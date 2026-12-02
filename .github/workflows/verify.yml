@@ -6,7 +6,7 @@ name: verify
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지 판정
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, 민감한 경로 없음 → 머지
 # 민감한 경로가 있으면 'needs-owner' 라벨과 댓글만 남기고 소유자의 머지를 기다린다.
-# 이 저장소는 브랜치 보호를 쓸 수 없으므로(무료 비공개) 머지 판단을 이 워크플로가 맡는다.
+# main 브랜치 보호가 verify·secret-scan 통과를 요구하고, 어떤 PR을 머지할지는 이 워크플로가 정한다.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]

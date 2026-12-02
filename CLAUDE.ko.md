@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:3dadecd8cde6 -->
+<!-- source: CLAUDE.md sha256:c26faa66fb0d -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -34,7 +34,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 
 ## 머지
 
-머지는 코드를 쓴 에이전트가 아니라 CI가 정한다. 이 저장소는 브랜치 보호를 쓸 수 없으므로(무료 비공개 저장소) 아래 규칙이 안전장치다.
+머지는 코드를 쓴 에이전트가 아니라 CI가 정한다. 이 저장소는 공개 저장소다. `main`의 브랜치 보호는 PR과 `verify`·`secret-scan` 통과를 요구하고 관리자에게도 적용되므로, 소유자 토큰으로도 `main`에 푸시할 수 없다. 어떤 PR을 머지할지는 아래 규칙이 정한다.
 
 - PR을 직접 머지하지 않고 `main`에 푸시하지 않는다. 작업 브랜치에서 PR을 연다.
 - 머지를 요청하려면 `automerge` 라벨을 붙인다. `verify` 워크플로가 `npm run verify:full`을 돌리고, 통과하고 PR이 `.github/CODEOWNERS`에 적힌 경로를 건드리지 않았을 때만 머지한다.
@@ -60,7 +60,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | 날짜는 공통 `DatePicker` | lint `web-use-common-datepicker` (프로젝트) |
 | 번역은 원본과 일치 | lint `doc-translation-in-sync` (zstack 엔진) |
 | 코드, 설정, 기본값, 히스토리에 비밀 금지 | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack 엔진) + CI `secret-scan` |
-| 머지는 CI만, 민감한 경로는 소유자를 기다림 | CI `verify` 워크플로 + `owner-gate` (`.github/CODEOWNERS`) |
+| 머지는 CI만, 민감한 경로는 소유자를 기다림 | `main` 브랜치 보호 + CI `verify` 워크플로 + `owner-gate` (`.github/CODEOWNERS`) |
 | 로직 위치, 객체 전달 방식 | 판단: zstack `principle-three-layer-flow` |
 | JWT는 게이트웨이만 검증 | lint `jwt-verify-only-in-gateway` (프로젝트), zstack `principle-gateway-trust` |
 | 포맷과 계산은 응답에서 | 판단: zstack `principle-thin-client` |
