@@ -27,10 +27,15 @@ import java.util.List;
  *   1. path_pattern + http_method 로 정책 매칭 (sort_order ASC)
  *   2. 매칭 정책의 access_level 기준으로 허용/거부 판단
  *   3. 매칭 정책 없음 → ServiceProperties.defaultLevel 적용
+ *
+ * 단, 경로에 /admin 세그먼트가 있으면 DB 정책과 상관없이 항상 ADMIN 을 요구한다.
+ * 정책 행이 빠지거나 잘못 들어가도 일반 사용자가 관리자 API 에 닿지 않게 하는 바닥선이다.
  */
 public class DynamicAccessPolicyFilter extends OncePerRequestFilter {
 
     private static final String ROLE_ADMIN = "ROLE_ADMIN";
+
+    private static final String ADMIN_PATH_PATTERN = "/**/admin/**";
 
     private final PolicyCache         policyCache;
     private final ServiceMemberChecker memberChecker;
@@ -64,7 +69,9 @@ public class DynamicAccessPolicyFilter extends OncePerRequestFilter {
         String method = request.getMethod();
 
         AccessPolicyRecord matchedPolicy = resolvePolicy(path, method);
-        AccessLevel required = matchedPolicy != null ? matchedPolicy.accessLevel() : props.getDefaultLevel();
+        AccessLevel required = isAdminPath(path)
+                ? AccessLevel.ADMIN
+                : matchedPolicy != null ? matchedPolicy.accessLevel() : props.getDefaultLevel();
 
         if (required == AccessLevel.PUBLIC) {
             chain.doFilter(request, response);
@@ -126,6 +133,11 @@ public class DynamicAccessPolicyFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    /* /admin 세그먼트가 있는 경로(끝이 /admin 인 경로 포함). /administrator 같은 이름은 해당하지 않는다 */
+    private boolean isAdminPath(String path) {
+        return matcher.match(ADMIN_PATH_PATTERN, path);
     }
 
     private AccessPolicyRecord resolvePolicy(String path, String method) {

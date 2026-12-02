@@ -142,4 +142,53 @@ class DynamicAccessPolicyFilterTest {
         verify(memberChecker).isMember(USER_ID);
         assertThat(chain.getRequest()).isNotNull();
     }
+
+    @Test
+    @DisplayName("관리자 정책 행이 없어도 /admin 경로는 일반 사용자를 403으로 거절한다")
+    void adminPathWithoutAdminPolicyStillRequiresAdmin() throws Exception {
+        /* given: invest·plan처럼 /admin 정책 행이 없고 넓은 AUTHENTICATED 정책만 있는 경우 */
+        given(policyCache.get()).willReturn(List.of(
+                new AccessPolicyRecord("p9", "/api/v1/**", "ANY", AccessLevel.AUTHENTICATED, null, "로그인", 1)));
+        login("ROLE_USER");
+
+        /* when */
+        MockFilterChain gradesChain = new MockFilterChain();
+        MockHttpServletResponse gradesResponse = call("/api/v1/invest/admin/grades", gradesChain);
+        MockFilterChain rootChain = new MockFilterChain();
+        MockHttpServletResponse rootResponse = call("/api/v1/invest/admin", rootChain);
+
+        /* then */
+        assertThat(gradesChain.getRequest()).isNull();
+        assertThat(gradesResponse.getStatus()).isEqualTo(403);
+        assertThat(gradesResponse.getContentAsString()).contains("\"code\":\"COMMON106\"");
+        assertThat(rootChain.getRequest()).isNull();
+        assertThat(rootResponse.getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("관리자는 정책 행이 없는 /admin 경로도 통과하고, /admin 세그먼트가 아닌 경로는 강제하지 않는다")
+    void adminFloorOnlyForAdminSegment() throws Exception {
+        /* given */
+        given(policyCache.get()).willReturn(List.of(
+                new AccessPolicyRecord("p9", "/api/v1/**", "ANY", AccessLevel.AUTHENTICATED, null, "로그인", 1)));
+        login("ROLE_ADMIN");
+        MockFilterChain adminChain = new MockFilterChain();
+
+        /* when */
+        call("/api/v1/invest/admin/grades", adminChain);
+
+        /* then */
+        assertThat(adminChain.getRequest()).isNotNull();
+
+        /* given */
+        SecurityContextHolder.clearContext();
+        login("ROLE_USER");
+        MockFilterChain userChain = new MockFilterChain();
+
+        /* when */
+        call("/api/v1/invest/administrators-guide", userChain);
+
+        /* then */
+        assertThat(userChain.getRequest()).isNotNull();
+    }
 }
