@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 public class NotificationSettingService {
@@ -52,7 +54,7 @@ public class NotificationSettingService {
                 .id(UlidUtils.generate())
                 .userId(userId)
                 .label(req.getLabel() != null && !req.getLabel().isBlank() ? req.getLabel() : "브리핑")
-                .notifyTime(req.getNotifyTime())
+                .notifyTime(normalizeNotifyTime(req.getNotifyTime()))
                 .activeYn(req.isActive() ? "Y" : "N")
                 .emailYn(req.isEmailEnabled() ? "Y" : "N")
                 .emailAddress(req.getEmailAddress())
@@ -61,7 +63,7 @@ public class NotificationSettingService {
                 .build();
 
         InvNotificationSetting saved = notificationSettingRepository.save(setting);
-        log.info("[NotificationSettingService] 알림 설정 추가 - userId: {}, id: {}, time: {}", userId, saved.getId(), req.getNotifyTime());
+        log.info("[NotificationSettingService] 알림 설정 추가 - userId: {}, id: {}, time: {}", userId, saved.getId(), saved.getNotifyTime());
         return NotificationSettingResponse.from(saved, isKakaoConnected(userId), List.of());
     }
 
@@ -70,7 +72,7 @@ public class NotificationSettingService {
         InvNotificationSetting setting = getOwnedSetting(userId, settingId);
 
         setting.setLabel(req.getLabel() != null && !req.getLabel().isBlank() ? req.getLabel() : setting.getLabel());
-        setting.setNotifyTime(req.getNotifyTime());
+        setting.setNotifyTime(normalizeNotifyTime(req.getNotifyTime()));
         setting.setActiveYn(req.isActive() ? "Y" : "N");
         setting.setEmailYn(req.isEmailEnabled() ? "Y" : "N");
         setting.setEmailAddress(req.getEmailAddress());
@@ -199,5 +201,21 @@ public class NotificationSettingService {
                 .stream()
                 .filter(s -> "Y".equals(s.getIncludeYn()))
                 .toList();
+    }
+
+    private static final Pattern NOTIFY_TIME = Pattern.compile("^(\\d{1,2}):(\\d{2})$");
+
+    /* 스케줄러가 매분 "HH:mm" 문자열과 정확히 일치하는 행을 찾으므로, "9:00" 같은 값은 "09:00"으로 맞추고 범위 밖은 거부한다 */
+    static String normalizeNotifyTime(final String raw) {
+        final Matcher m = raw == null ? null : NOTIFY_TIME.matcher(raw.trim());
+        if (m == null || !m.matches()) {
+            throw new ZemnnniException(InvestErrorCode.NOTIFY_TIME_INVALID, raw);
+        }
+        final int hour = Integer.parseInt(m.group(1));
+        final int minute = Integer.parseInt(m.group(2));
+        if (hour > 23 || minute > 59) {
+            throw new ZemnnniException(InvestErrorCode.NOTIFY_TIME_INVALID, raw);
+        }
+        return String.format("%02d:%02d", hour, minute);
     }
 }

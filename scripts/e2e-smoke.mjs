@@ -155,6 +155,16 @@ await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async (
   return `hasKeys=${r.json.data?.hasKeys}`;
 });
 
+await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
+  const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
+  const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));
+  expect(ok(created) && created.json.data.notifyTime === '09:00', `9:00 저장 → ${created.status} ${created.json?.data?.notifyTime}`);
+  const bad = await call('POST', '/api/v1/invest/notification/settings', body('25:00'));
+  expect(bad.status === 400 && bad.json?.code === 'INV010', `25:00 → ${bad.status} ${bad.json?.code ?? ''}`);
+  expect(ok(await call('DELETE', `/api/v1/invest/notification/settings/${created.json.data.id}`)), '알림 설정 삭제 실패');
+  return '9:00 → 09:00';
+});
+
 await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 조회·상한 → 댓글', async () => {
   expect(ok(await call('POST', '/api/v1/plan/membership/join')), '가입 실패');
   let calendars = await call('GET', '/api/v1/plan/calendars');
