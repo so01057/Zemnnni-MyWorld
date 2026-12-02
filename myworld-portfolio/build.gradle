@@ -8,6 +8,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.flywaydb:flyway-core'
     runtimeOnly "org.postgresql:postgresql:${postgresqlVersion}"
 
     /* Gemini API HTTP 클라이언트 (로컬 CLI에서 직접 호출, 서버는 제거됨) */

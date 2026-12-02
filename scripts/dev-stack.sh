@@ -129,7 +129,6 @@ service_env() {
 # 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. plan은 Flyway가 스키마와 시드를 직접 넣어 여기 없다.
 seed_files() {
   case $1 in
-    portfolio) echo "myworld-portfolio/src/main/resources/db/membership-schema.sql" ;;
     invest) echo "myworld-invest/src/main/resources/db/access-policy-seed.sql" ;;
   esac
 }
