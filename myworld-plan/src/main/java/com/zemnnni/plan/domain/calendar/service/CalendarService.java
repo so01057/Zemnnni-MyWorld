@@ -214,7 +214,10 @@ public class CalendarService {
         }
 
         memberRepository.deleteByCalendarIdAndUserId(calendarId, targetUserId);
-        log.info("[CalendarService] 캘린더 멤버 제거 완료 - CalendarId: {}, Target: {}, Requester: {}", calendarId, targetUserId, requesterId);
+        final int eventAssignees = eventAssigneeRepository.deleteAllByCalendarIdAndUserId(calendarId, targetUserId);
+        final int ruleAssignees = recurrenceRuleAssigneeRepository.deleteAllByCalendarIdAndUserId(calendarId, targetUserId);
+        log.info("[CalendarService] 캘린더 멤버 제거 완료 - CalendarId: {}, Target: {}, Requester: {}, 담당 해제 일정: {}, 규칙: {}",
+                calendarId, targetUserId, requesterId, eventAssignees, ruleAssignees);
     }
 
     /* 캘린더 안에서만 통용되는 내 별명 설정 - 다른 멤버의 별명은 바꿀 수 없음(본인만 수정 가능) */
