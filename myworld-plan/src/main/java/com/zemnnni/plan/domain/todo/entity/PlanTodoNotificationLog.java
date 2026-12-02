@@ -33,7 +33,7 @@ public class PlanTodoNotificationLog extends BaseEntity {
     @Column(name = "todo_id", nullable = false, length = 26)
     private String todoId;
 
-    @Column(name = "user_id", nullable = false, length = 50)
+    @Column(name = "user_id", nullable = false, length = 26)
     private String userId;
 
     @Column(name = "notified_date", nullable = false)
