@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:c26faa66fb0d -->
+<!-- source: CLAUDE.md sha256:80cf89d6649c -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -53,7 +53,11 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | `src/main`에서 `@Autowired` 금지 | lint `java-no-autowired-in-main` (spring 팩) |
 | 로그는 `[클래스명]`으로 시작 | lint `java-log-class-prefix` (spring 팩) |
 | 컨트롤러는 DAO를 쓰지 않음 | lint `java-controller-no-dao` (spring 팩) |
+| 계층은 한 방향으로만 의존(데이터 계층은 컨트롤러·서비스를, 서비스는 서블릿·웹 바인딩 타입을 import하지 않음) | lint `java-layer-direction` (project) |
+| Lombok `@Data` 금지 | lint `java-no-lombok-data` (project) |
+| 빈 `catch` 금지 | lint `java-no-empty-catch` (project) |
 | `BOOLEAN` 컬럼 금지 | lint `sql-no-boolean` (spring 팩) |
+| 커밋 제목은 `type(scope): 제목` | `commit-msg` 훅 (`.githooks/`) |
 | Dockerfile에 `npx vite` 금지 | lint `docker-no-npx-vite` (react 팩) |
 | Vite 앱은 `workspaces`에 등록 | lint `web-workspace-registered` (react 팩) |
 | Vite 앱은 PWA 파일을 가짐 | lint `web-pwa-files` (react 팩) |
