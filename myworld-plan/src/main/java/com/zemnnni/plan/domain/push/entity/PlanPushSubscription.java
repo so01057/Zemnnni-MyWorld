@@ -30,7 +30,7 @@ public class PlanPushSubscription extends BaseEntity {
     @Column(length = 26)
     private String id; /* VARCHAR(26) - ULID PK */
 
-    @Column(name = "user_id", nullable = false, length = 50)
+    @Column(name = "user_id", nullable = false, length = 26)
     private String userId;
 
     @Column(nullable = false, length = 1000)

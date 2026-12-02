@@ -32,7 +32,7 @@ public class PlanEventNotificationLog extends BaseEntity {
     @Column(name = "event_id", nullable = false, length = 26)
     private String eventId;
 
-    @Column(name = "user_id", nullable = false, length = 50)
+    @Column(name = "user_id", nullable = false, length = 26)
     private String userId;
 
     @Column(name = "notified_date", nullable = false)
