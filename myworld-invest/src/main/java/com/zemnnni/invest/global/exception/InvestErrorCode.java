@@ -19,7 +19,8 @@ public enum InvestErrorCode implements ErrorCode {
     NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "INV006"),
     WATCH_STOCK_NOT_FOUND(HttpStatus.NOT_FOUND, "INV007"),
     KAKAO_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "INV008"),
-    NOTIFICATION_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "INV009");
+    NOTIFICATION_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "INV009"),
+    NOTIFY_TIME_INVALID(HttpStatus.BAD_REQUEST, "INV010");
 
     private final HttpStatus status;
     private final String code;
