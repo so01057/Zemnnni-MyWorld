@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# 커밋 메시지 첫 줄 형식 검사: type(scope): 제목
+# 예) feat(plan): 일정 기간 조회에 최대 400일 상한
+# type: feat fix docs refactor test chore perf build ci style revert, scope는 생략 가능
+# 활성화: git config core.hooksPath .githooks  (npm install 시 prepare 스크립트가 자동 설정)
+subject=$(grep -v '^#' "$1" | head -1)
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0 ;;
+esac
+if printf '%s' "$subject" | grep -Eq '^(feat|fix|docs|refactor|test|chore|perf|build|ci|style|revert)(\([a-z0-9, _/-]+\))?!?: [^ ]'; then
+  exit 0
+fi
+echo "✗ 커밋 메시지 첫 줄이 'type(scope): 제목' 형식이 아니다: $subject" >&2
+echo "  type: feat fix docs refactor test chore perf build ci style revert (scope는 생략 가능)" >&2
+echo "  예) feat(plan): 일정 기간 조회에 최대 400일 상한" >&2
+exit 1

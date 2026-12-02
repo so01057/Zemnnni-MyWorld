@@ -32,5 +32,49 @@ export default function projectRules(ctx) {
         }
       },
     },
+    {
+      id: 'java-no-lombok-data',
+      message: 'No Lombok @Data. It adds setters to every field and equals/hashCode over all fields (breaks JPA entities and lazy loading). Use @Getter and named methods that change state, or a record for a DTO.',
+      check(push) {
+        for (const f of javaMain()) {
+          ctx.read(f).split('\n').forEach((text, idx) => {
+            if (/^\s*@(lombok\.)?Data\b/.test(text)) push(f, idx + 1);
+          });
+        }
+      },
+    },
+    {
+      id: 'java-no-empty-catch',
+      message: 'No empty catch block. Handle the exception, rethrow it as a domain exception, or log it with the "[ClassName]" prefix and say why it is safe to continue.',
+      check(push) {
+        for (const f of javaAll()) {
+          const src = ctx.read(f);
+          for (const m of src.matchAll(/catch\s*\([^)]*\)\s*\{\s*\}/g)) push(f, src.slice(0, m.index).split('\n').length);
+        }
+      },
+    },
+    {
+      id: 'java-layer-direction',
+      message: 'Layers depend one way: controller → service → repository/entity. A repository, DAO, or entity never imports a controller or service, and a service never imports servlet or web-binding types (jakarta.servlet, org.springframework.web.bind.annotation). Pass plain values or domain objects down instead.',
+      check(push) {
+        for (const f of javaMain()) {
+          const data = /\/(repository|dao|entity)\/[^/]+\.java$/.test(f);
+          const service = /\/service\/[^/]+\.java$/.test(f);
+          if (!data && !service) continue;
+          ctx.read(f).split('\n').forEach((text, idx) => {
+            if (data && /^import\s+com\.zemnnni\.[\w.]*\.(controller|service)\./.test(text)) push(f, idx + 1);
+            if (service && /^import\s+(jakarta\.servlet\.|org\.springframework\.web\.bind\.annotation\.)/.test(text)) push(f, idx + 1);
+          });
+        }
+      },
+    },
   ];
+
+  function javaAll() {
+    return ctx.files.filter((p) => /^myworld-[^/]+\/src\/.*\.java$/.test(p));
+  }
+
+  function javaMain() {
+    return ctx.files.filter((p) => /^myworld-[^/]+\/src\/main\/.*\.java$/.test(p));
+  }
 }

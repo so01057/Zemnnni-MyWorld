@@ -52,7 +52,11 @@ Each rule paired with what enforces it (pstack `/correct`). When a "judgment" ru
 | No `@Autowired` in `src/main` | lint `java-no-autowired-in-main` (spring pack) |
 | Logs start with `[ClassName]` | lint `java-log-class-prefix` (spring pack) |
 | Controllers never use DAOs | lint `java-controller-no-dao` (spring pack) |
+| Layers depend one way (data never imports controller/service, services never import servlet/web-binding types) | lint `java-layer-direction` (project) |
+| No Lombok `@Data` | lint `java-no-lombok-data` (project) |
+| No empty `catch` | lint `java-no-empty-catch` (project) |
 | No `BOOLEAN` columns | lint `sql-no-boolean` (spring pack) |
+| Commit subject is `type(scope): subject` | `commit-msg` hook (`.githooks/`) |
 | No `npx vite` in Dockerfiles | lint `docker-no-npx-vite` (react pack) |
 | Vite apps are in `workspaces` | lint `web-workspace-registered` (react pack) |
 | Vite apps ship PWA files | lint `web-pwa-files` (react pack) |
