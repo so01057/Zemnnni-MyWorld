@@ -329,6 +329,33 @@ body {
   transform: translateY(0) scale(0.98);
 }
 
+/* ── 계정 목록 검색·페이지 이동 ── */
+.user-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.user-search .form-input { flex: 1; min-width: 0; }
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pager-status {
+  color: var(--color-text-3);
+  font-size: 0.85rem;
+}
+
+.btn-refresh:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* ── 테이블 ── */
 .state-box {
   padding: 48px;

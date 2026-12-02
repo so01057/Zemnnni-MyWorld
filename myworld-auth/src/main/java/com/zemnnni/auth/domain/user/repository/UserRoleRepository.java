@@ -4,6 +4,8 @@
 
 package com.zemnnni.auth.domain.user.repository;
 
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
 import com.zemnnni.auth.domain.user.entity.UserRole;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -44,4 +46,8 @@ public interface UserRoleRepository extends JpaRepository<UserRole, String> {
      * @param userId 회원 고유 식별 ID (ULID)
      */
     void deleteByUserId(String userId);
+
+    /* 해당 역할을 가진 회원 수(한 회원이 같은 역할을 두 번 가져도 한 번) */
+    @Query("SELECT COUNT(DISTINCT ur.userId) FROM UserRole ur WHERE ur.roleId = :roleId")
+    long countDistinctUsersByRoleId(@Param("roleId") String roleId);
 }

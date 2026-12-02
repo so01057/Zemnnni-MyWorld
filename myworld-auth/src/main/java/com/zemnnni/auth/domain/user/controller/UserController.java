@@ -1,5 +1,7 @@
 package com.zemnnni.auth.domain.user.controller;
 
+import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserCreateRequest;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.service.UserService;
@@ -10,7 +12,6 @@ import com.zemnnni.common.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
@@ -26,12 +27,26 @@ public class UserController {
         this.userService = userService;
     }
 
+    /* 관리자: 회원 목록(페이지 단위, page는 0부터). keyword로 로그인 ID·닉네임 검색 */
     @GetMapping
-    public ApiResponse<List<UserDetailResponse>> findAllUsers(@AuthenticationPrincipal final AuthUser authUser) {
+    public ApiResponse<PageResponse<UserDetailResponse>> findUsers(
+            @RequestParam(value = "page", defaultValue = "0") final int page,
+            @RequestParam(value = "size", defaultValue = "20") final int size,
+            @RequestParam(value = "keyword", required = false) final String keyword,
+            @AuthenticationPrincipal final AuthUser authUser) {
         if (!authUser.isAdmin()) {
             throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
         }
-        return ApiResponse.success(userService.findAllUsers());
+        return ApiResponse.success(userService.findUsers(page, size, keyword));
+    }
+
+    /* 관리자: 계정 수 집계(전체·활성·관리자) */
+    @GetMapping("/summary")
+    public ApiResponse<UserSummaryResponse> getSummary(@AuthenticationPrincipal final AuthUser authUser) {
+        if (!authUser.isAdmin()) {
+            throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
+        }
+        return ApiResponse.success(userService.getSummary());
     }
 
     /* 공개: 가입 전 로그인 ID 중복 확인(게이트웨이 화이트리스트) */

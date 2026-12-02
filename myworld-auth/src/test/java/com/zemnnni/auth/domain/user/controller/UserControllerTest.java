@@ -6,6 +6,10 @@
  */
 package com.zemnnni.auth.domain.user.controller;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
+import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zemnnni.auth.domain.user.dto.UserCreateRequest;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
@@ -122,8 +126,8 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("전체 회원 목록 조회 시 Mock 데이터 리스트를 200 OK로 반환한다")
-    void findAllUsers_Success() throws Exception {
+    @DisplayName("회원 목록 조회 시 page·size·keyword를 넘기고 페이지 응답(items·page·totalElements)을 200 OK로 반환한다")
+    void findUsers_Success() throws Exception {
         /* given */
         UserDetailResponse user1 = UserDetailResponse.builder()
                 .id("01hqp15abcde1234567890ef01")
@@ -143,17 +147,41 @@ class UserControllerTest {
                 .role("USER")
                 .build();
 
-        given(userService.findAllUsers()).willReturn(List.of(user1, user2));
+        given(userService.findUsers(1, 2, "user"))
+                .willReturn(PageResponse.of(new PageImpl<>(List.of(user1, user2), PageRequest.of(1, 2), 5), u -> u));
 
         /* when & then */
         mockMvc.perform(get("/api/v1/users")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .param("keyword", "user")
                         .with(loginAs(ADMIN_ID, "ROLE_ADMIN"))
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].loginId").value("user1"))
-                .andExpect(jsonPath("$.data[0].role").value("ADMIN"))
-                .andExpect(jsonPath("$.data[1].loginId").value("user2"))
-                .andExpect(jsonPath("$.data[1].useYn").value("N"));
+                .andExpect(jsonPath("$.data.items[0].loginId").value("user1"))
+                .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"))
+                .andExpect(jsonPath("$.data.items[1].useYn").value("N"))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(2))
+                .andExpect(jsonPath("$.data.totalElements").value(5))
+                .andExpect(jsonPath("$.data.totalPages").value(3))
+                .andExpect(jsonPath("$.data.hasNext").value(true));
+    }
+
+    @Test
+    @DisplayName("관리자는 계정 수 집계를 조회하고, 일반 사용자는 403으로 막힌다")
+    void summary_AdminOnly() throws Exception {
+        /* given */
+        given(userService.getSummary()).willReturn(new UserSummaryResponse(10, 8, 2));
+
+        /* when & then */
+        mockMvc.perform(get("/api/v1/users/summary").with(loginAs(ADMIN_ID, "ROLE_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(10))
+                .andExpect(jsonPath("$.data.active").value(8))
+                .andExpect(jsonPath("$.data.admin").value(2));
+        mockMvc.perform(get("/api/v1/users/summary").with(loginAs("01hqp15abcde1234567890efgh", "ROLE_USER")))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -222,7 +250,7 @@ class UserControllerTest {
 
     @Test
     @DisplayName("관리자가 아닌 사용자가 회원 전체 조회를 요청하면 403으로 막힌다")
-    void findAllUsers_NonAdmin_Forbidden() throws Exception {
+    void findUsers_NonAdmin_Forbidden() throws Exception {
         mockMvc.perform(get("/api/v1/users")
                         .with(loginAs("01hqp15abcde1234567890efgh", "ROLE_USER")))
                 .andExpect(status().isForbidden());

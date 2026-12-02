@@ -96,6 +96,13 @@ await step('포털 서비스 목록은 공개, 일반 사용자의 등록은 403
   return `서비스 ${list.json.data.length}개`;
 });
 
+await step('일반 사용자는 회원 목록·계정 집계에서 403', async () => {
+  for (const p of ['/api/v1/users?page=0&size=20', '/api/v1/users/summary']) {
+    const r = await call('GET', p);
+    expect(r.status === 403, `${p} → ${r.status}`);
+  }
+});
+
 await step('OAuth: 내 연동 현황은 비어 있고, 없는 pending token은 410', async () => {
   const conn = await call('GET', '/api/v1/auth/oauth/connections');
   expect(ok(conn) && Array.isArray(conn.json.data) && conn.json.data.length === 0, `연동 현황 status ${conn.status}`);
