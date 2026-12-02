@@ -1,0 +1,85 @@
+server:
+  port: 8081
+
+spring:
+  messages:
+    # 에러 문구: 서비스 문구(messages.properties) + 공통 문구(common-messages.properties, myworld-common)
+    basename: messages,common-messages
+  application:
+    name: myworld-auth
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:55432/myworld_auth}
+    username: ${SPRING_DATASOURCE_USERNAME:myworld_auth}
+    password: ${SPRING_DATASOURCE_PASSWORD:local-dev-only}
+    driver-class-name: org.postgresql.Driver
+
+  sql:
+    init:
+      mode: always
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        show_sql: true
+        format_sql: true
+        use_sql_comments: true
+    open-in-view: false
+    defer-datasource-initialization: true
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+# 사용자별 커스텀 앱 아이콘 저장용 오브젝트 스토리지(MinIO/S3/R2 호환).
+# STORAGE_ENDPOINT가 비어있으면 STORAGE_LOCAL_DIR(PVC 경로)로 자동 폴백해서 로컬 디스크에 저장한다 -
+# 나중에 실제 오브젝트 스토리지를 붙일 땐 STORAGE_ENDPOINT/ACCESS_KEY/SECRET_KEY/BUCKET만 채우면
+# LocalDiskStorageClient 대신 S3StorageClient가 자동으로 활성화된다(코드 변경 불필요).
+myworld:
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:}
+    region: ${STORAGE_REGION:us-east-1}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    bucket: ${STORAGE_BUCKET:}
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL:}
+    local-dir: ${STORAGE_LOCAL_DIR:}
+  frontend:
+    # manifest.json이 게이트웨이(다른 origin)에서 서빙되므로 icons/start_url/scope를
+    # 절대경로로 만들 때 필요 - 상대경로면 이 도메인이 아니라 API 도메인 기준으로 풀려버림
+    invest-url: ${INVEST_FRONTEND_URL:https://invest.zemnnni.com}
+    portfolio-url: ${PORTFOLIO_FRONTEND_URL:https://portfolio.zemnnni.com}
+    plan-url: ${PLAN_FRONTEND_URL:https://plan.zemnnni.com}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:https://*.zemnnni.com,http://localhost:*}
+
+# OAuth2 소셜 로그인 설정 (env 에 값이 없으면 빈 문자열 → OAuth2Config 가 빈 키는 무시)
+oauth2:
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+  kakao:
+    client-id: ${KAKAO_CLIENT_ID:}
+    client-secret: ${KAKAO_CLIENT_SECRET:}
+  redirect-base-url: ${OAUTH2_REDIRECT_BASE_URL:https://api.zemnnni.com}
+  success-redirect-url: ${OAUTH2_SUCCESS_REDIRECT_URL:https://portfolio.zemnnni.com}
+  failure-redirect-url: ${OAUTH2_FAILURE_REDIRECT_URL:https://portfolio.zemnnni.com/login}
+  auth-ui-url: ${OAUTH2_AUTH_UI_URL:https://auth.zemnnni.com}
+
+toss:
+  secret-key: ${TOSS_SECRET_KEY:}
+
+logging:
+  pattern:
+    # 로그 줄마다 요청·스케줄 작업의 추적 ID(MDC traceId). 에러 응답의 traceId와 같은 값
+    level: "%5p [%X{traceId:-}]"

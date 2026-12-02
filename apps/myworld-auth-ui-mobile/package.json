@@ -1,0 +1,20 @@
+{
+  "name": "myworld-auth-ui-mobile",
+  "private": true,
+  "version": "0.0.1",
+  "scripts": {
+    "start": "expo start --port 8085",
+    "android": "expo start --android --port 8085",
+    "ios": "expo start --ios --port 8085",
+    "web": "expo start --web --port 8085"
+  },
+  "dependencies": {
+    "expo": "~50.0.0",
+    "expo-status-bar": "~1.11.1",
+    "react": "18.2.0",
+    "react-native": "0.73.2"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.20.0"
+  }
+}

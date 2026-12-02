@@ -1,0 +1,10 @@
+# 로컬 개발 전용(--spring.profiles.active=local): Vite·Expo 개발 서버(localhost 임의 포트)에서 게이트웨이 호출 허용.
+# 운영(기본 프로필)에서는 application.yml의 명시 Origin 목록만 허용한다.
+spring:
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns:
+              - "http://localhost:*"

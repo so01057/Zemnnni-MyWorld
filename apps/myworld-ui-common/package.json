@@ -1,0 +1,21 @@
+{
+  "name": "@myworld/ui-common",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "peerDependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "dependencies": {
+    "date-fns": "^3.6.0",
+    "react-datepicker": "^7.5.0"
+  }
+}

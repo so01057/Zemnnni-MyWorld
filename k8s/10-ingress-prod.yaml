@@ -1,0 +1,123 @@
+# ==========================================================================
+# [myworld] 프로덕션 도메인 Ingress (zemnnni.com)
+# 서브도메인 구조:
+#   zemnnni.com           → 홈 포털 (서비스 디렉터리)
+#   api.zemnnni.com       → API 게이트웨이 (8080)
+#   auth.zemnnni.com      → 인증 UI (로그인 / 회원가입 / SSO)
+#   admin.zemnnni.com     → 운영 관리 포털 (계정 관리, Gateway 모니터링)
+#   portfolio.zemnnni.com → 포트폴리오 UI
+#   invest.zemnnni.com    → 투자 관리 UI
+#   plan.zemnnni.com      → 공유 캘린더/TODO UI
+# ==========================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: myworld-ingress-prod
+  namespace: myworld
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: myworld-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - zemnnni.com
+      secretName: tls-home-zemnnni
+    - hosts:
+        - api.zemnnni.com
+      secretName: tls-api-zemnnni
+    - hosts:
+        - auth.zemnnni.com
+      secretName: tls-auth-zemnnni
+    - hosts:
+        - admin.zemnnni.com
+      secretName: tls-admin-zemnnni
+    - hosts:
+        - portfolio.zemnnni.com
+      secretName: tls-portfolio-zemnnni
+    - hosts:
+        - invest.zemnnni.com
+      secretName: tls-invest-zemnnni
+    - hosts:
+        - plan.zemnnni.com
+      secretName: tls-plan-zemnnni
+  rules:
+    - host: zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-home-web-service
+                port:
+                  number: 80
+
+    - host: api.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-gateway-service
+                port:
+                  number: 8080
+
+    - host: auth.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-auth-ui-service
+                port:
+                  number: 80
+
+    - host: admin.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-admin-ui-service
+                port:
+                  number: 80
+
+    - host: portfolio.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-portfolio-ui-service
+                port:
+                  number: 80
+
+    - host: invest.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-invest-ui-service
+                port:
+                  number: 80
+
+    - host: plan.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-plan-ui-service
+                port:
+                  number: 80
+

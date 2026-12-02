@@ -1,0 +1,125 @@
+import { useMemo } from 'react';
+import ReactDatePicker, { registerLocale } from 'react-datepicker';
+import { format } from 'date-fns';
+import { ko, enUS, ja, zhCN } from 'date-fns/locale';
+import SegmentedDateInput from './SegmentedDateInput.jsx';
+import 'react-datepicker/dist/react-datepicker.css';
+import './datepicker.css';
+
+/* 지원 로케일 등록 — 필요한 언어권이 늘어나면 이 목록과 아래 두 맵에만 추가하면 됨 */
+const LOCALE_OBJECTS = { ko, en: enUS, ja, zh: zhCN };
+Object.entries(LOCALE_OBJECTS).forEach(([code, obj]) => registerLocale(code, obj));
+
+const SUPPORTED_LOCALES = Object.keys(LOCALE_OBJECTS);
+
+/* 브라우저 지역설정(navigator.language)을 등록된 로케일 코드로 매핑, 미지원 언어는 en으로 폴백 */
+function resolveLocale(explicit) {
+  if (explicit && SUPPORTED_LOCALES.includes(explicit)) return explicit;
+  const nav = typeof navigator !== 'undefined' ? navigator.language : 'ko';
+  const lang = (nav || 'ko').toLowerCase().split('-')[0];
+  return SUPPORTED_LOCALES.includes(lang) ? lang : 'en';
+}
+
+const FORMAT_BY_MODE = {
+  date: 'yyyy-MM-dd',
+  datetime: 'yyyy-MM-dd HH:mm',
+};
+
+/* 달력 헤더 "몇년 몇월" 표기 순서는 로케일마다 다름 — 헤더 라벨을 자연스러운 관용구로 직접 조립 */
+const HEADER_PATTERN_BY_LOCALE = {
+  ko: 'yyyy년 M월',
+  ja: 'yyyy年 M月',
+  zh: 'yyyy年M月',
+  en: 'MMMM yyyy',
+};
+function formatHeaderMonth(date, localeCode) {
+  return format(date, HEADER_PATTERN_BY_LOCALE[localeCode] ?? 'MMMM yyyy', { locale: LOCALE_OBJECTS[localeCode] });
+}
+
+const TIME_CAPTION_BY_LOCALE = { ko: '시간', ja: '時間', zh: '时间', en: 'Time' };
+
+/* 화살표를 react-datepicker 기본 폰트/테두리 트릭 대신 SVG로 그려 기기·폰트에 상관없이 동일하게 렌더링 */
+function ChevronIcon({ direction = 'left' }) {
+  const points = direction === 'left' ? '15 18 9 12 15 6' : '9 18 15 12 9 6';
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points={points} />
+    </svg>
+  );
+}
+
+/**
+ * myworld 공통 DatePicker.
+ *
+ * Props:
+ *   mode             — 'date'(날짜만) | 'datetime'(날짜+시간). 기본 'date'
+ *   selected          — 선택된 Date 객체 (또는 null)
+ *   onChange          — (date: Date | null) => void
+ *   locale            — 'ko' | 'en' | 'ja' | 'zh' (생략 시 navigator.language로 자동 판별)
+ *   minDate / maxDate — 선택 가능 범위 제한
+ *   timeIntervals     — datetime 모드에서 시간 목록 간격(분), 기본 30
+ *   disabled          — 비활성화 여부
+ *   className         — 입력창에 추가할 클래스 (기본 form-input과 함께 적용)
+ *   withPortal        — true면 document.body에 포탈로 렌더링 (모달 내부 사용 시 잘림 방지, 기본 true)
+ */
+export default function DatePicker({
+  mode = 'date',
+  selected,
+  onChange,
+  locale,
+  minDate,
+  maxDate,
+  timeIntervals = 30,
+  disabled,
+  className = '',
+  withPortal = true,
+  ...rest
+}) {
+  const resolvedLocale = useMemo(() => resolveLocale(locale), [locale]);
+  const isDatetime = mode === 'datetime';
+
+  return (
+    <ReactDatePicker
+      selected={selected}
+      onChange={onChange}
+      locale={resolvedLocale}
+      dateFormat={FORMAT_BY_MODE[isDatetime ? 'datetime' : 'date']}
+      showTimeSelect={isDatetime}
+      timeIntervals={timeIntervals}
+      timeCaption={TIME_CAPTION_BY_LOCALE[resolvedLocale] ?? 'Time'}
+      minDate={minDate}
+      maxDate={maxDate}
+      disabled={disabled}
+      customInput={<SegmentedDateInput mode={mode} selected={selected} onCommit={onChange} disabled={disabled} className={className} />}
+      calendarClassName="myworld-datepicker"
+      popperClassName="myworld-datepicker-popper"
+      withPortal={withPortal}
+      portalId="myworld-datepicker-portal"
+      shouldCloseOnSelect={!isDatetime}
+      renderCustomHeader={({ date, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled }) => (
+        <div className="myworld-datepicker-header">
+          <button
+            type="button"
+            aria-label="Previous Month"
+            className="react-datepicker__navigation react-datepicker__navigation--previous"
+            onClick={decreaseMonth}
+            disabled={prevMonthButtonDisabled}
+          >
+            <ChevronIcon direction="left" />
+          </button>
+          <span className="react-datepicker__current-month">{formatHeaderMonth(date, resolvedLocale)}</span>
+          <button
+            type="button"
+            aria-label="Next Month"
+            className="react-datepicker__navigation react-datepicker__navigation--next"
+            onClick={increaseMonth}
+            disabled={nextMonthButtonDisabled}
+          >
+            <ChevronIcon direction="right" />
+          </button>
+        </div>
+      )}
+      {...rest}
+    />
+  );
+}

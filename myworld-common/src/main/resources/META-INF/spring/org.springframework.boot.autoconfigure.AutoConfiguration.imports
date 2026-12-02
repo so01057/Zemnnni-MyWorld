@@ -1,0 +1,9 @@
+com.zemnnni.common.health.HealthAutoConfiguration
+com.zemnnni.common.security.SecurityAutoConfiguration
+com.zemnnni.common.membership.ServiceMembershipAutoConfiguration
+com.zemnnni.common.mail.MailAutoConfiguration
+com.zemnnni.common.storage.StorageAutoConfiguration
+com.zemnnni.common.storage.LocalDiskStorageAutoConfiguration
+com.zemnnni.common.audit.JpaAuditingAutoConfiguration
+com.zemnnni.common.exception.ExceptionHandlingAutoConfiguration
+com.zemnnni.common.trace.TraceIdSchedulingAutoConfiguration

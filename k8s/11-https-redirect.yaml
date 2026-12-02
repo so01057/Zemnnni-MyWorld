@@ -1,0 +1,13 @@
+# ==========================================================================
+# [myworld] HTTP → HTTPS 자동 리다이렉트 Middleware
+# ==========================================================================
+
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: myworld
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

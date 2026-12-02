@@ -1,0 +1,5 @@
+/gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+# 번역 문서 검사(doc-translation-in-sync)는 원문 바이트를 해시한다. Windows(core.autocrlf)에서도 LF로 두어 해시가 CI와 같게 한다
+*.md text eol=lf

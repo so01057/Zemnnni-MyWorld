@@ -1,0 +1,53 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : adminApi
+ * @작성일 : 2026-10-28
+ * @설명 : 관리자 포털 서버 호출 모음. 공용 API 클라이언트(useAuthSession의 api)를 받아 경로만 정한다.
+ *        성공이면 data, 실패면 ApiError(code·detail·traceId)를 던진다.
+ */
+import { GATEWAY_URL } from '../constants.js';
+
+const USERS = '/api/v1/users';
+const PORTAL_SERVICES = '/api/v1/portal/services';
+const ADMIN_SETTINGS = '/api/v1/users/admin/settings';
+
+export const appIconPath = (appKey) => `/api/v1/users/admin/apps/${appKey}/icon`;
+
+export function createAdminApi(api) {
+  return {
+    listUsers: () => api.get(USERS),
+    createUser: ({ loginId, password, nickname }) => api.post(USERS, { loginId, password, nickname }),
+    changeUserRole: (userId, role) => api.patch(`${USERS}/${userId}/role`, undefined, { query: { role } }),
+    toggleUserStatus: (userId) => api.patch(`${USERS}/${userId}/toggle-status`),
+    deleteUser: (userId) => api.delete(`${USERS}/${userId}`),
+
+    listServices: () => api.get(PORTAL_SERVICES, { query: { all: true } }),
+    createService: (body) => api.post(PORTAL_SERVICES, body),
+    updateService: (id, body) => api.put(`${PORTAL_SERVICES}/${id}`, body),
+    deleteService: (id) => api.delete(`${PORTAL_SERVICES}/${id}`),
+
+    getAppIcon: (appKey) => api.get(appIconPath(appKey)),
+    resetAppIcon: (appKey) => api.delete(appIconPath(appKey)),
+
+    listSettings: () => api.get(ADMIN_SETTINGS),
+    updateSetting: (key, value) => api.put(`${ADMIN_SETTINGS}/${key}`, { value }),
+
+    /* 헬스체크 — 실패를 예외 대신 false로 */
+    isGatewayUp: async () => {
+      try {
+        const res = await fetch(`${GATEWAY_URL}/health`);
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
+    isAuthServerUp: async () => {
+      try {
+        await api.get(USERS);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+}

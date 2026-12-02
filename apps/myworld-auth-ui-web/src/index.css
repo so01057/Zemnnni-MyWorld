@@ -1,0 +1,83 @@
+/* ==========================================================================
+   myworld Auth UI — 로그인/SSO 전용 스타일
+   ========================================================================== */
+
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+
+/* ── 디자인 토큰 ── */
+:root {
+  --color-primary:       #3182F6;
+  --color-primary-hover: #1b64da;
+
+  --color-bg-base:    #F9FAFB;
+  --color-bg-surface: #FFFFFF;
+
+  --color-border:  #E5E8EB;
+  --color-text-1: #191F28;
+  --color-text-2: #4E5968;
+  --color-text-3: #8B95A1;
+  --color-red:    #F04438;
+
+  --font-sans: 'Pretendard', 'Inter', system-ui, sans-serif;
+
+  --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── 리셋 ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background-color: var(--color-bg-base);
+  color: var(--color-text-1);
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+/* ── 폼 ── */
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.btn-primary {
+  background: var(--color-primary);
+  border: none;
+  color: #fff;
+  padding: 15px 24px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(49, 130, 246, 0.2);
+  transition: var(--transition);
+  letter-spacing: -0.01em;
+  margin-top: 4px;
+}
+
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+  box-shadow: 0 6px 16px rgba(49, 130, 246, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* ── 다크 모드 ── */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg-base:    #0F172A;
+    --color-bg-surface: #1E293B;
+    --color-border:     #334155;
+    --color-text-1: #F8FAF0;
+    --color-text-2: #CBD5E1;
+    --color-text-3: #64748B;
+  }
+}

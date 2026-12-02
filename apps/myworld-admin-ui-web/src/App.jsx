@@ -1,0 +1,101 @@
+/**
+ * @작성자 : jaemin.shin
+ * @파일명 : App
+ * @작성일 : 2026-06-18
+ * @설명 : myworld 운영 관리자 포털 — 로그인 세션·ADMIN 확인·탭 전환만 맡고, 탭별 화면과 서버 호출은
+ *        features/·api/에 둔다(U-1). 토큰은 메모리에만 두고 공용 API 클라이언트로 Gateway에 Bearer 통신한다.
+ */
+import { useMemo, useState } from 'react';
+import {
+  AppHeader, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession,
+  darkenHex, hasRole, redirectToLogin, resolveAccentColor,
+} from '@myworld/ui-common';
+import { ADMIN_TABS, ADMIN_TOUR_STEPS, AUTH_UI_URL, GATEWAY_URL } from './constants.js';
+import { createAdminApi } from './api/adminApi.js';
+import UsersTab from './features/users/UsersTab.jsx';
+import ServicesTab from './features/services/ServicesTab.jsx';
+import MonitoringTab from './features/monitoring/MonitoringTab.jsx';
+import IconsTab from './features/icons/IconsTab.jsx';
+import SettingsTab from './features/settings/SettingsTab.jsx';
+
+export default function App() {
+  const { accessToken, checking, isLoggedIn, api, logout } = useAuthSession(GATEWAY_URL);
+  const adminApi = useMemo(() => createAdminApi(api), [api]);
+  const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'adminAccentColor');
+  const [activeTab, setActiveTab] = useState('accounts');
+  const [accountsReloadKey, setAccountsReloadKey] = useState(0);
+
+  if (checking) return null;
+
+  if (!isLoggedIn) {
+    redirectToLogin(AUTH_UI_URL);
+    return null;
+  }
+
+  if (!hasRole(accessToken, 'ADMIN')) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', flexDirection: 'column', gap: '1rem', color: '#667085' }}>
+        <div style={{ fontSize: '2rem' }}>🔒</div>
+        <div style={{ fontSize: '1.1rem', fontWeight: 600 }}>접근 권한이 없습니다</div>
+        <div style={{ fontSize: '0.9rem' }}>ADMIN 계정만 이용할 수 있습니다.</div>
+        <button style={{ marginTop: '0.5rem', padding: '8px 20px', cursor: 'pointer' }} onClick={() => redirectToLogin(AUTH_UI_URL)}>
+          다른 계정으로 로그인
+        </button>
+      </div>
+    );
+  }
+
+  /* 로그아웃 후 토큰이 비면 위의 !isLoggedIn 분기가 로그인 화면으로 보낸다 */
+  const handleLogout = () => { logout(); };
+
+  const handleBrandClick = () => {
+    setActiveTab('accounts');
+    setAccountsReloadKey((k) => k + 1);
+  };
+
+  const primaryColor = resolveAccentColor(accentColor, false);
+
+  return (
+    <div
+      className="app-layout"
+      style={{ '--color-primary': primaryColor, '--color-primary-hover': darkenHex(primaryColor) }}
+    >
+      <AppHeader
+        logo="W"
+        serviceName="Admin"
+        activeService="admin"
+        onBrandClick={handleBrandClick}
+        center={
+          <div className="header-nav-tabs" data-tour="nav-tabs">
+            {ADMIN_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                className={`nav-tab${activeTab === tab.key ? ' active' : ''}`}
+                onClick={() => setActiveTab(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        }
+        moreActions={[{ key: 'logout', label: '로그아웃', onClick: handleLogout }]}
+        moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
+      >
+        <OnboardingGuide steps={ADMIN_TOUR_STEPS} />
+        <div className="header-badge">Console ACTIVE</div>
+      </AppHeader>
+
+      <main className="app-main">
+        {activeTab === 'accounts' && <UsersTab key={accountsReloadKey} adminApi={adminApi} />}
+        {activeTab === 'services' && <ServicesTab adminApi={adminApi} />}
+        {activeTab === 'gateway' && <MonitoringTab adminApi={adminApi} />}
+        {activeTab === 'icons' && <IconsTab adminApi={adminApi} accessToken={accessToken} />}
+        {activeTab === 'settings' && <SettingsTab adminApi={adminApi} />}
+      </main>
+
+      <footer className="app-footer">
+        © 2026 <strong>myworld</strong> Platform · Admin Portal
+      </footer>
+    </div>
+  );
+}

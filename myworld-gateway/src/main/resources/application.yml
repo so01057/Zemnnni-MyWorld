@@ -1,0 +1,125 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: myworld-gateway
+
+  messages:
+    # 필터 거절 응답(ProblemDetail) 문구: 공통 문구(common-messages.properties, myworld-common)
+    basename: common-messages
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            # 실제로 API를 호출하는 UI만 명시한다(와일드카드·localhost 금지 — 자격증명 쿠키를 함께 보내므로).
+            # 로컬 개발의 localhost는 application-local.yml에서 더한다. UI가 늘면 CORS_ALLOWED_ORIGINS(쉼표 구분)로 바꾼다.
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:https://zemnnni.com,https://auth.zemnnni.com,https://admin.zemnnni.com,https://portfolio.zemnnni.com,https://invest.zemnnni.com,https://plan.zemnnni.com}
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # 인증 서버 라우팅
+        - id: myworld-auth-route
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/auth/**, /api/v1/users/**, /api/v1/portal/**
+
+        # OAuth2 소셜 로그인 플로우 라우팅 (auth-service 직접 처리)
+        - id: myworld-auth-oauth2-route
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/oauth2/**, /login/oauth2/**
+        
+        # 포트폴리오 분석 서비스 라우팅
+        - id: myworld-portfolio-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/portfolios/**
+
+        # 포트폴리오 서비스 멤버십 가입/조회 라우팅
+        - id: myworld-membership-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/membership/**
+
+        # 기술 스택 마스터 데이터 조회 라우팅 (공개 API)
+        - id: myworld-tech-stacks-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/tech-stacks/**
+
+        # 공통 코드 조회 라우팅 (공개 API)
+        - id: myworld-codes-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/codes/**
+
+        # 이력서 동기화 라우팅 (인증 필요)
+        - id: myworld-job-sync-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/job-sync/**
+
+        # 브라우저 동기화 서비스 (WebSocket + REST)
+        - id: myworld-sync-service-route
+          uri: ${SYNC_SERVICE_URL:http://myworld-sync-service:3001}
+          predicates:
+            - Path=/sync/**
+
+        # 헬스체크 라우팅 (각 서비스 직접 헬스 확인용)
+        - id: myworld-auth-health
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/auth/health
+          filters:
+            - RewritePath=/auth/health, /health
+
+        - id: myworld-portfolio-health
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/portfolio/health
+          filters:
+            - RewritePath=/portfolio/health, /health
+
+        # 투자 관리 서비스 라우팅
+        - id: myworld-invest-route
+          uri: ${INVEST_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/invest/**
+
+        - id: myworld-invest-health
+          uri: ${INVEST_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/invest/health
+          filters:
+            - RewritePath=/invest/health, /health
+
+        # 공유 캘린더/TODO 서비스 라우팅
+        - id: myworld-plan-route
+          uri: ${PLAN_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/plan/**
+
+        - id: myworld-plan-health
+          uri: ${PLAN_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/plan/health
+          filters:
+            - RewritePath=/plan/health, /health

@@ -1,0 +1,398 @@
+/* ==========================================================================
+   myworld 공통 DatePicker — react-datepicker 기본 스타일을 걷어내고
+   각 앱의 디자인 토큰(--color-*, --radius-*, --shadow-*)에 맞춰 재정의
+   ========================================================================== */
+
+/* ── 세그먼트 직접입력 (연-월-일 [시:분]) ── */
+.myworld-segmented-date {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-base);
+  padding: 0 3px 0 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.myworld-segmented-date:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.myworld-seg {
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  color: var(--color-text-1);
+  padding: 9px 1px;
+  width: 24px;
+  min-width: 0;
+  transition: background-color 0.12s ease;
+}
+
+.myworld-seg--year {
+  width: 42px;
+}
+
+.myworld-seg:focus {
+  outline: none;
+  background: var(--color-bg-alt);
+  border-radius: 4px;
+}
+
+.myworld-seg::placeholder {
+  color: var(--color-text-3);
+}
+
+.myworld-seg-sep {
+  color: var(--color-text-3);
+  font-size: 0.85rem;
+}
+
+.myworld-seg-sep--wide {
+  width: 8px;
+}
+
+.myworld-seg-calendar-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.myworld-seg-calendar-btn:hover {
+  background: var(--color-bg-alt);
+  color: var(--color-primary);
+}
+
+/* ── 포탈 오버레이(모달 안에서 열려도 잘리지 않도록 body에 렌더링) ── */
+.react-datepicker__portal {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* ── 캘린더 박스 ── */
+@keyframes myworld-datepicker-in {
+  from { opacity: 0; transform: scale(0.97) translateY(-2px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.myworld-datepicker.react-datepicker {
+  font-family: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-modal), 0 0 0 1px color-mix(in srgb, var(--color-primary) 6%, transparent);
+  color: var(--color-text-1);
+  display: inline-flex;
+  overflow: hidden;
+  animation: myworld-datepicker-in 0.16s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.myworld-datepicker .react-datepicker__triangle {
+  display: none;
+}
+
+.myworld-datepicker .react-datepicker__month-container {
+  padding: 14px;
+}
+
+/* ── 헤더(월 전환) ── */
+.myworld-datepicker .react-datepicker__header {
+  background: transparent;
+  border-bottom: none;
+  padding: 0 0 8px;
+}
+
+.myworld-datepicker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.myworld-datepicker .react-datepicker__current-month {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-1);
+}
+
+/* 선으로만 그리는 화살표 아이콘이라 배경색으로는 포인트 컬러가 안 드러나서 아이콘 색 자체를
+   accentColor로 맞춤 (달력류 다른 화살표/아이콘 버튼과 동일한 처리) */
+.myworld-datepicker .react-datepicker__navigation {
+  position: static;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.myworld-datepicker .react-datepicker__navigation:hover:not(:disabled) {
+  background: var(--color-bg-alt);
+}
+
+.myworld-datepicker .react-datepicker__navigation:disabled {
+  color: var(--color-text-3);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── 요일 헤더 ── */
+.myworld-datepicker .react-datepicker__day-names {
+  display: flex;
+  margin-bottom: 2px;
+}
+
+.myworld-datepicker .react-datepicker__day-name {
+  width: 34px;
+  line-height: 28px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-text-3);
+}
+
+.myworld-datepicker .react-datepicker__day-name:first-child {
+  color: #E03131;
+}
+
+.myworld-datepicker .react-datepicker__day-name:last-child {
+  color: #3172E0;
+}
+
+/* ── 날짜 셀 ── */
+.myworld-datepicker .react-datepicker__week {
+  display: flex;
+}
+
+.myworld-datepicker .react-datepicker__day {
+  position: relative;
+  width: 34px;
+  line-height: 34px;
+  margin: 1px;
+  border-radius: 50%;
+  font-size: 0.86rem;
+  color: var(--color-text-1);
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.myworld-datepicker .react-datepicker__day:hover {
+  background: var(--color-bg-alt);
+  transform: scale(1.08);
+}
+
+.myworld-datepicker .react-datepicker__day--outside-month {
+  color: var(--color-text-3);
+  opacity: 0.5;
+}
+
+/* 오늘 날짜 - 색+굵기뿐 아니라 아래 작은 점으로도 표시해서 선택색과 헷갈리지 않게 */
+.myworld-datepicker .react-datepicker__day--today {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.myworld-datepicker .react-datepicker__day--today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
+.myworld-datepicker .react-datepicker__day--selected,
+.myworld-datepicker .react-datepicker__day--keyboard-selected {
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.myworld-datepicker .react-datepicker__day--selected::after,
+.myworld-datepicker .react-datepicker__day--keyboard-selected::after {
+  background: #fff;
+}
+
+.myworld-datepicker .react-datepicker__day--selected:hover,
+.myworld-datepicker .react-datepicker__day--keyboard-selected:hover {
+  background: var(--color-primary-hover);
+  transform: scale(1.08);
+}
+
+.myworld-datepicker .react-datepicker__day--disabled {
+  color: var(--color-text-3);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.myworld-datepicker .react-datepicker__day--disabled:hover {
+  background: transparent;
+}
+
+/* ── 시간 선택 패널 ── */
+.myworld-datepicker .react-datepicker__time-container {
+  border-left: 1px solid var(--color-border);
+  width: 100px;
+}
+
+.myworld-datepicker .react-datepicker__time-container .react-datepicker__time,
+.myworld-datepicker .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box {
+  background: var(--color-bg-surface);
+}
+
+.myworld-datepicker .react-datepicker__header--time {
+  padding: 0 0 8px;
+}
+
+.myworld-datepicker .react-datepicker-time__header {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-1);
+}
+
+.myworld-datepicker .react-datepicker__time-box {
+  width: 100% !important;
+}
+
+.myworld-datepicker .react-datepicker__time-list {
+  padding: 0 !important;
+}
+
+.myworld-datepicker .react-datepicker__time-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px !important;
+  font-size: 0.84rem;
+  color: var(--color-text-1);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.myworld-datepicker .react-datepicker__time-list-item:hover {
+  background: var(--color-bg-alt) !important;
+}
+
+.myworld-datepicker .react-datepicker__time-list-item--selected {
+  background: var(--color-primary) !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+
+/* 기본 스크롤바가 두껍고 튀어서 얇게 다듬음 */
+.myworld-datepicker .react-datepicker__time-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.myworld-datepicker .react-datepicker__time-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.myworld-datepicker .react-datepicker__time-list::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 3px;
+}
+
+.myworld-datepicker .react-datepicker__time-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 애니메이션 최소화를 선호하는 사용자는 팝업 등장 효과/확대 호버를 끔 */
+@media (prefers-reduced-motion: reduce) {
+  .myworld-datepicker.react-datepicker { animation: none; }
+  .myworld-datepicker .react-datepicker__day { transition: none; }
+  .myworld-datepicker .react-datepicker__day:hover,
+  .myworld-datepicker .react-datepicker__day--selected:hover,
+  .myworld-datepicker .react-datepicker__day--keyboard-selected:hover {
+    transform: none;
+  }
+}
+
+/* ── 다크모드 ── */
+[data-theme="dark"] .myworld-datepicker .react-datepicker__day--outside-month {
+  opacity: 0.35;
+}
+
+/* ── 모바일: 터치 탭 타겟 확대 + iOS Safari 자동 확대 방지 ── */
+@media (max-width: 480px) {
+  .myworld-seg {
+    font-size: 16px;
+    width: 30px;
+    padding: 11px 2px;
+  }
+
+  .myworld-seg--year {
+    width: 50px;
+  }
+
+  .myworld-seg-calendar-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .myworld-datepicker .react-datepicker__navigation {
+    width: 40px;
+    height: 40px;
+  }
+
+  .myworld-datepicker .react-datepicker__day-name {
+    width: 38px;
+  }
+
+  .myworld-datepicker .react-datepicker__day {
+    width: 38px;
+    line-height: 38px;
+    font-size: 0.92rem;
+  }
+
+  /* 캘린더+시간 패널을 좌우로 나란히 두면 좁은 화면에서 잘리므로 세로로 쌓음 */
+  .myworld-datepicker.react-datepicker {
+    flex-direction: column;
+    max-width: calc(100vw - 32px);
+  }
+
+  .myworld-datepicker .react-datepicker__time-container {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .myworld-datepicker .react-datepicker__time-box {
+    max-height: 200px;
+  }
+
+  .myworld-datepicker .react-datepicker__time-list {
+    max-height: 200px !important;
+  }
+
+  .myworld-datepicker .react-datepicker__time-list-item {
+    height: 44px !important;
+    font-size: 0.9rem;
+  }
+}

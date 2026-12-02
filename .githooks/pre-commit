@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 커밋 전에 컨벤션 검사만 빠르게 돌린다 (전체 검증은 npm run verify).
+# 활성화: git config core.hooksPath .githooks  (npm install 시 prepare 스크립트가 자동 설정)
+exec node "$(git rev-parse --show-toplevel)/scripts/lint-conventions.mjs"

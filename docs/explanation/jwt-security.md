@@ -1,0 +1,77 @@
+# 모바일/웹 크로스 플랫폼 JWT 보안 가이드 (JWT Security Guide)
+
+이 문서는 단순 웹 브라우저 환경을 넘어 **모바일 앱(iOS / Android)** 환경까지 완벽히 대응하는 사용자 인증 시스템 구축을 위해, JWT(JSON Web Token)의 잠재적 취약점을 도출하고 이를 완벽하게 보완하기 위한 고도화된 보안 설계와 대응 방안을 제시합니다.
+
+---
+
+## 1. 모바일 앱 vs 웹 브라우저 토큰 저장 및 탈취 방지 전략
+
+웹 브라우저와 모바일 앱은 해킹 공격(XSS, Reverse Engineering 등)에 노출되는 방식이 사뭇 다르기 때문에 클라이언트 환경에 맞춘 저장소 이원화 전략을 취해야 합니다.
+
+### 1.1 크로스 플랫폼 저장소 표준 가이드
+
+> **현재 상태 (2026-12):** 웹에서 HttpOnly 쿠키에 담는 것은 리프레시 토큰(`refreshToken`)뿐이다. 액세스 토큰은 응답 본문으로 받아 메모리·localStorage에 두고 Bearer로 게이트웨이에 보낸다. 예전의 `accessToken` 쿠키와 그것을 auth가 직접 검증하던 `JwtCookieFilter`는 없앴다(`auth-architecture.md` 5.2). 아래 표의 "어드민 UI 적용 완료"는 그 이전 상태다.
+
+| 클라이언트 환경 | 사용 저장소 | 보안 장점 및 위협 대응 |
+| :--- | :--- | :--- |
+| **웹 브라우저 (Web)** | **HttpOnly, Secure, SameSite=Strict Cookie** | 자바스크립트(`document.cookie`)로의 접근을 완벽히 차단하여 **XSS(크로스 사이트 스크립팅) 공격에 따른 토큰 유출을 원천 방어**합니다. ✅ myworld-auth 어드민 UI 적용 완료 (`localStorage` → HttpOnly 쿠키 전환, 2026-06-05) |
+| **모바일 네이티브 앱 (App)** | **iOS Keychain / Android Keystore (EncryptedSharedPreferences)** | 단순 내부 DB나 SharedPreferences는 디바이스 루팅 시 평문 노출 위험이 큽니다. OS 레벨에서 하드웨어 암호화 칩셋을 활용하는 **키체인 및 암호화 공유 저장소**를 강제하여 물리적 추출을 방어합니다. |
+
+---
+
+## 2. JWT 핵심 취약점 및 아키텍처적 대응 방안 (Core Countermeasures)
+
+JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이 존재합니다. 인증 서버와 API 게이트웨이 수준에서 구현할 4가지 보안 핵심 기법을 명문화합니다.
+
+### 2.1 [위협 1] Access Token 탈취 시 실시간 강제 로그아웃 불가 (Stateless의 한계)
+*   **문제점:** JWT는 한 번 발급되면 서버가 상태를 추적하지 않으므로, 유저가 비밀번호를 변경하거나 로그아웃을 수행하고 해킹 피해를 인지하더라도, 이미 유출된 Access Token은 만료시간(Time-To-Live)까지 정상 토큰으로 통과됩니다.
+*   ✅ **구현 완료 (2026-07-21):** Redis 기반 **로그아웃 시각 마커** 방식으로 전 서비스 통합 로그아웃을 구현.
+    *   **왜 토큰 문자열 블랙리스트가 아닌 "유저별 로그아웃 시각"인가:** myworld는 auth-ui-web의 SSO 자동 로그인(`/api/v1/auth/silent`)을 통해 invest/portfolio/plan/admin 등 각 프론트엔드 서비스가 **서로 다른 origin에서 각자 독립적으로 발급받은 JWT**를 자신의 `localStorage`에 저장한다(§6 참고). 즉 한 유저가 로그아웃하는 시점에 여러 서비스에 걸쳐 서로 다른 토큰 문자열이 동시에 살아있을 수 있어, 로그아웃한 토큰 1건만 블랙리스트에 올리는 방식으로는 나머지 서비스의 토큰을 무효화할 수 없다. 대신 "이 유저는 T 시각에 로그아웃했다"를 기록해두고, 게이트웨이가 토큰의 발급시각(`iat`)과 비교하는 방식을 채택하면 그 유저에게 발급된 **모든 토큰을 한 번에** 무효화할 수 있다.
+    *   **Redis 키 포맷:** `auth:logout:{userId}` → value: 로그아웃 처리 시각(epoch millis)
+    *   **기록 시점:** `POST /api/v1/auth/logout` 호출 시 요청의 `Authorization: Bearer <token>`을 파싱해 `userId`를 추출하고, `AuthService.logout()`이 Redis에 현재 시각을 기록 (`myworld-auth/.../auth/service/AuthService.java`, `myworld-auth/.../auth/controller/AuthController.java`).
+    *   **만료 시간(TTL):** Access Token의 최대 수명(`JwtUtils.getExpirationTimeMs()`, 1시간)과 동일하게 설정 — 그 이후에는 어차피 모든 토큰이 자연 만료되므로 마커를 계속 들고 있을 필요가 없다.
+    *   **검증 시점:** API 게이트웨이의 `JwtAuthorizationFilter`가 서명/만료 검증에 성공한 직후, `ReactiveStringRedisTemplate`로 `auth:logout:{userId}` 마커를 조회해 토큰의 `iat`(발급시각)이 마커 시각보다 이르면(= 로그아웃 이전에 발급된 토큰이면) 만료 전이라도 즉시 401로 차단한다.
+    *   **인프라:** 이 마커 전용 Redis는 `k8s/23-redis.yaml`에 ClusterIP 전용 파드로 신규 배포했으며(비영속 `emptyDir` — TTL로 자동 소멸하는 데이터라 영속화 불필요), auth·gateway 양쪽 모두 `REDIS_HOST/PORT/PASSWORD` 환경변수로 접속한다.
+
+### 2.2 [위협 2] Refresh Token 탈취에 따른 반영구적 토큰 재발급 피해
+*   **문제점:** 탈취당한 Refresh Token을 해커가 사용해 지속적으로 새로운 Access Token을 갱신받아 유저 계정을 도용할 수 있습니다.
+*   **보안 대책: RTR (Refresh Token Rotation) 기법 및 재사용 감지(Replay Detection)**
+    1.  **일회용 토큰화:** 클라이언트가 Refresh Token을 제출하여 Access/Refresh Token을 갱신할 때, **기존의 Refresh Token은 즉시 파기(무효화)** 처리하고 **완전히 새로운 Refresh Token과 Access Token 세트를 통째로 새로 발급**해 줍니다.
+    2.  **탈취 시도 감지 및 전체 세션 파기:** 만약 이미 무효화된(이미 사용된) 옛날 Refresh Token이 다시 갱신 요청으로 서버에 인입되면, 이는 **"토큰 복제 및 탈취 시도"**로 즉각 간주합니다.
+    3.  **대응 액션:** 서버는 해당 유저의 보안을 보호하기 위해 **Redis에 등록된 해당 사용자의 모든 Refresh Token을 즉각 강제 삭제(전체 로그아웃)** 처리하여 이미 유출된 정상 토큰까지 일괄 비활성화합니다.
+
+```text
+[정상 시나리오: RTR 작동]
+유저 (Refresh-A) ──▶ 인증서버 ──▶ 검증 완료 후 기존 A 삭제 후 (Refresh-B, Access-B) 발급
+
+[비정상 시나리오: 탈취 및 Replay Attack 감지]
+해커 (탈취한 Refresh-A 제출) ──▶ 인증서버 ──▶ "이미 사용된 A 감지!" ──▶ 해당 유저의 모든 토큰 일괄 무효화 및 강제 로그아웃
+```
+
+### 2.3 [위협 3] 서명 우회 공격 (Signature Bypass - `alg: none`)
+*   **문제점:** 해커가 JWT 헤더의 암호화 알고리즘(`alg`) 필드를 `none`으로 조작하고 서명(Signature) 부분을 공백으로 제거해 검증 필터를 통과시키는 알려진 보안 홀입니다.
+*   **보안 대책: API 게이트웨이의 강력한 화이트리스트 알고리즘 검증 규칙**
+    *   API 게이트웨이의 JWT 파싱 및 서명 검증 라이브러리는 헤더의 `alg` 값을 확인하여, 우리가 약속한 알고리즘(예: `RS256` 또는 `HS256`)이 아닐 경우(특히 `none` 또는 빈 값) **예외 처리 과정 없이 즉각 요청을 폐기**하도록 하드코딩 처리합니다.
+
+### 2.4 [위협 4] 대칭 키 유출 시 토큰 위조 가능성 및 무차별 대입 공격 (Brute-Force)
+> **현재 상태 (2026-12):** 아래 비대칭 키(RS256) 설계는 아직 구현되지 않았다. 지금은 HS256 대칭 키 하나를 auth(발급)와 gateway(검증)가 같이 쓴다. 키는 k8s secret `myworld-jwt-secret`의 `JWT_SECRET`으로만 받고, 없거나 32바이트보다 짧으면 두 서비스가 기동하지 않는다(`JwtUtils`). 코드에 박혀 있던 기본 키는 제거했고, 그 키는 git 히스토리에 남아 있으므로 운영 키는 새로 만들어야 한다.
+
+*   **문제점:** 단일 대칭 키(HS256)를 사용하면 게이트웨이나 다른 연동 서버 중 단 한 곳이라도 소스 코드나 설정 환경 변수가 탈취될 시 전체 시스템의 토큰 위조 권한이 해커에게 넘어갑니다. 또한 키 길이가 충분히 길지 않으면 사전 공격(Dictionary Attack)으로 대칭 키가 뚫립니다.
+*   **보안 대책: 비대칭 키(RS256 / ES256) 알고리즘 강제 및 주기적 키 로테이션**
+    *   **비대칭 키 도입:** **인증 서버는 오직 개인 키(Private Key)로만 토큰을 생성**하고, **API 게이트웨이는 공개 키(Public Key)로만 토큰을 해독 및 검증**합니다.
+    *   이렇게 하면 최전방에 노출되어 해킹 위협이 상대적으로 높은 API 게이트웨이 서버의 환경 변수나 소스 코드가 털려도, 개인 키가 없기 때문에 토큰을 마음대로 생성(위조)하는 것은 절대 불가능해집니다.
+    *   공개 키 배포는 JWKS(JSON Web Key Set) 엔드포인트를 노출하여 게이트웨이가 주기적으로 갱신하도록 처리합니다.
+
+---
+
+## 3. 기기 바인딩을 통한 2차 방어선 구축 (Device Binding / Fingerprinting)
+
+웹브라우저의 위장 IP 및 모바일 앱 복제를 원천 방어하기 위해 토큰에 요청 기기의 고유 지문을 강제로 맵핑합니다.
+
+1.  **디바이스 지문(Device Fingerprint) 추출:**
+    *   **앱(App):** 모바일 네이티브 UUID (Android ID, iOS IdentifierForVendor)
+    *   **웹(Web):** 클라이언트 최초 로그인 시 수집한 브라우저 헤더 정보와 기기 정보를 결합한 고유 식별 해시값
+2.  **토큰 바인딩(Binding):**
+    *   로그인 및 토큰 발행 시, 이 디바이스 정보를 Refresh Token의 Claim 또는 Redis 세션 객체 내부에 함께 매핑해 둡니다.
+3.  **갱신 검증:**
+    *   Access Token 갱신 요청이 들어올 때마다, 요청을 보낸 디바이스 고유 UUID를 다시 확인하여 Redis에 바인딩된 식별자와 일치하지 않으면 **토큰 탈취로 판단하고 즉시 갱신을 차단**합니다.

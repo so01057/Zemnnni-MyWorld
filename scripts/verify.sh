@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
+#
+#   bash scripts/verify.sh          lint + java + web 전부
+#   bash scripts/verify.sh lint     컨벤션 검사만 (1초 이내)
+#   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
+#   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음)
+#   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
+#   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
+#
+# 통과 못 한 단계가 있으면 0 이 아닌 코드로 끝난다.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+TARGET="${1:-all}"
+
+# 테스트 코드가 운영 코드 변경을 따라가지 못해 현재 컴파일되지 않는 모듈.
+# 테스트를 고치면 이 목록에서 지운다. 목록이 비면 모든 모듈 테스트가 verify 에 포함된다.
+BROKEN_TEST_MODULES=()
+
+step() { printf '\n▶ %s\n' "$1"; }
+
+run_lint() {
+  step "lint: 컨벤션 검사 (scripts/lint-conventions.mjs)"
+  node scripts/lint-conventions.mjs || return 1
+}
+
+run_java() {
+  step "java: compileJava + test (제외: ${BROKEN_TEST_MODULES[*]:-없음})"
+  local excludes=()
+  for m in "${BROKEN_TEST_MODULES[@]}"; do excludes+=(-x ":$m:test"); done
+  ./gradlew --no-daemon -q compileJava test "${excludes[@]}" || return 1
+  echo "✓ java 통과"
+}
+
+run_web() {
+  step "web: vite 앱 빌드"
+  if [ ! -d node_modules ]; then
+    echo "node_modules 가 없습니다. 루트에서 npm ci 를 먼저 실행하세요." >&2
+    return 1
+  fi
+  local out
+  out="$(mktemp -d)"
+  trap 'rm -rf "$out"' RETURN
+  for pkg in apps/*/package.json; do
+    local dir="${pkg%/package.json}"
+    grep -q '"vite"' "$pkg" || continue
+    local name="${dir#apps/}"
+    printf '  %s ... ' "$name"
+    if (cd "$dir" && npx --no-install vite build --outDir "$out/$name" --emptyOutDir --logLevel error >"$out/$name.log" 2>&1); then
+      echo ok
+    else
+      echo FAIL
+      cat "$out/$name.log" >&2
+      return 1
+    fi
+  done
+  echo "✓ web 통과"
+}
+
+# 로컬 스택(Postgres, Redis, 서비스 5개)을 띄우고 게이트웨이를 거친 실제 흐름과 화면을 확인한다.
+# 몇 분 걸리므로 all 에는 넣지 않는다. 무인 실행의 완료 조건은 all 과 e2e 둘 다 통과다.
+run_e2e() {
+  step "e2e: 로컬 스택 기동 (scripts/dev-stack.sh)"
+  bash scripts/dev-stack.sh up || return 1
+  step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
+  node scripts/e2e-smoke.mjs || return 1
+  local app
+  for app in plan portfolio invest; do
+    step "e2e: $app 화면 (scripts/e2e-screens.mjs)"
+    node scripts/e2e-screens.mjs "$app" || return 1
+  done
+  echo "✓ e2e 통과. 증거: .dev/evidence/"
+}
+
+case "$TARGET" in
+  lint) run_lint ;;
+  java) run_java ;;
+  web) run_web ;;
+  e2e) run_e2e ;;
+  all) run_lint && run_java && run_web ;;
+  full) run_lint && run_java && run_web && run_e2e ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|web|all|e2e|full]" >&2; exit 2 ;;
+esac

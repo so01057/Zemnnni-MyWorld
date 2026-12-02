@@ -1,0 +1,20 @@
+/**
+ * @작성자 : jaemin.shin
+ * @파일명 : UserRepository
+ * @작성일 : 2026-06-02
+ * @설명 : 회원 데이터 접근용 DAO 인터페이스 (JPA 및 하이브리드 바인딩 대응)
+ */
+package com.zemnnni.auth.domain.user.repository;
+
+import com.zemnnni.auth.domain.user.entity.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository /* 팀 코딩 표준 가이드: DAO 인터페이스에 @Repository 명시 필수 */
+public interface UserRepository extends JpaRepository<User, String> {
+    Optional<User> findByLoginId(String loginId);
+    Optional<User> findByEmail(String email);
+    Optional<User> findByAuthProviderAndOauth2Id(com.zemnnni.auth.domain.user.entity.AuthProvider authProvider, String oauth2Id);
+}

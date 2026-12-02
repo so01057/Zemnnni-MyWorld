@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# ==========================================================================
+# [myworld-home-web] zemnnni.com 홈 포털 Dockerfile
+# ==========================================================================
+
+FROM node:20-alpine AS builder
+WORKDIR /workspace
+
+COPY package.json package-lock.json .npmrc ./
+COPY apps/myworld-home-web/package.json ./apps/myworld-home-web/
+
+RUN npm ci
+
+COPY apps/myworld-home-web/ ./apps/myworld-home-web/
+
+# lockfile로 설치한 Vite를 그대로 쓴다. npx는 설치본을 못 찾으면 최신판을 내려받아 빌드가 매번 달라질 수 있다.
+# build 스크립트(npm run build)는 앱에 따라 eslint를 먼저 돌리므로 쓰지 않는다.
+RUN cd apps/myworld-home-web && ../../node_modules/.bin/vite build
+
+FROM nginx:1.25-alpine
+
+RUN echo $' \n\
+server { \n\
+    listen 80; \n\
+    server_name localhost; \n\
+ \n\
+    location / { \n\
+        root /usr/share/nginx/html; \n\
+        index index.html index.htm; \n\
+        try_files $uri $uri/ /index.html; \n\
+    } \n\
+ \n\
+    location = /index.html { \
+        root /usr/share/nginx/html; \
+        add_header Cache-Control "no-cache, no-store, must-revalidate"; \
+    } \
+ \
+    error_page 500 502 503 504 /50x.html; \n\
+    location = /50x.html { \n\
+        root /usr/share/nginx/html; \n\
+    } \n\
+} \n\
+' > /etc/nginx/conf.d/default.conf
+
+COPY --from=builder /workspace/apps/myworld-home-web/dist /usr/share/nginx/html
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

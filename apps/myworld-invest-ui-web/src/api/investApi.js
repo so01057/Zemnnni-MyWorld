@@ -1,0 +1,46 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : investApi
+ * @작성일 : 2026-10-28
+ * @설명 : invest 앱 서버 호출 모음. 공용 API 클라이언트(useAuthSession의 api)를 받아 경로만 정한다.
+ *        성공이면 data, 실패면 ApiError(message = 서버 detail)를 던진다.
+ *        대시보드 실시간 스트림(SSE)은 EventSource라 여기에 두지 않는다(DASHBOARD_STREAM_PATH만 공유).
+ */
+
+const INVEST = '/api/v1/invest';
+const BROKER_KEYS = `${INVEST}/broker-keys`;
+const NOTIF = `${INVEST}/notification`;
+const stockPath = (stockCode) => `${INVEST}/stocks/${encodeURIComponent(stockCode)}`;
+
+export const DASHBOARD_STREAM_PATH = `${INVEST}/dashboard/stream`;
+
+export function createInvestApi(api) {
+  return {
+    getDashboard: () => api.get(`${INVEST}/dashboard`),
+
+    listBrokerKeys: () => api.get(BROKER_KEYS),
+    createBrokerKey: (body) => api.post(BROKER_KEYS, body),
+    updateBrokerKey: (id, body) => api.put(`${BROKER_KEYS}/${id}`, body),
+    updateBrokerKeyNickname: (id, nickname) => api.patch(`${BROKER_KEYS}/${id}/nickname`, { nickname }),
+    deleteBrokerKey: (id) => api.delete(`${BROKER_KEYS}/${id}`),
+
+    searchStocks: (q, limit) => api.get(`${INVEST}/stocks/search`, { query: { q, limit } }),
+    getStockChart: (stockCode, period) => api.get(`${stockPath(stockCode)}/chart`, { query: { period } }),
+    getStockPrice: (stockCode) => api.get(`${stockPath(stockCode)}/price`),
+    getStockDetail: (stockCode) => api.get(`${stockPath(stockCode)}/detail`),
+
+    placeOrder: (body) => api.post(`${INVEST}/orders`, body),
+
+    listNotificationSettings: () => api.get(`${NOTIF}/settings`),
+    createNotificationSetting: (body) => api.post(`${NOTIF}/settings`, body),
+    updateNotificationSetting: (id, body) => api.put(`${NOTIF}/settings/${id}`, body),
+    deleteNotificationSetting: (id) => api.delete(`${NOTIF}/settings/${id}`),
+    sendTestNotification: (id) => api.post(`${NOTIF}/settings/${id}/test`),
+    upsertWatch: (settingId, body) => api.post(`${NOTIF}/settings/${settingId}/watchlist`, body),
+    deleteWatch: (settingId, watchId) => api.delete(`${NOTIF}/settings/${settingId}/watchlist/${watchId}`),
+    getKakaoAuthUrl: () => api.get(`${NOTIF}/kakao/auth-url`),
+    disconnectKakao: () => api.post(`${NOTIF}/kakao/disconnect`),
+
+    getMyIcon: (appKey) => api.get('/api/v1/users/me/icon', { query: { app: appKey } }),
+  };
+}

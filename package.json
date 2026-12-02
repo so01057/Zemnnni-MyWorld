@@ -1,0 +1,37 @@
+{
+  "name": "myworld-unified-monorepo",
+  "version": "1.0.0",
+  "description": "Unified Backend/Frontend Monorepo for myworld platform",
+  "private": true,
+  "workspaces": [
+    "apps/myworld-ui-common",
+    "apps/myworld-auth-ui-web",
+    "apps/myworld-admin-ui-web",
+    "apps/myworld-auth-ui-mobile",
+    "apps/myworld-portfolio-ui-web",
+    "apps/myworld-invest-ui-web",
+    "apps/myworld-home-web",
+    "apps/myworld-plan-ui-web"
+  ],
+  "scripts": {
+    "auth:dev": "npm run dev --workspace=myworld-auth-ui-web",
+    "auth:build": "npm run build --workspace=myworld-auth-ui-web",
+    "admin:dev": "npm run dev --workspace=myworld-admin-ui-web",
+    "admin:build": "npm run build --workspace=myworld-admin-ui-web",
+    "portfolio:dev": "npm run dev --workspace=myworld-portfolio-ui-web",
+    "portfolio:build": "npm run build --workspace=myworld-portfolio-ui-web",
+    "mobile:start": "npm run start --workspace=myworld-auth-ui-mobile",
+    "plan:dev": "npm run dev --workspace=myworld-plan-ui-web",
+    "plan:build": "npm run build --workspace=myworld-plan-ui-web",
+    "verify": "bash scripts/verify.sh",
+    "verify:lint": "bash scripts/verify.sh lint",
+    "verify:java": "bash scripts/verify.sh java",
+    "verify:web": "bash scripts/verify.sh web",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "verify:e2e": "bash scripts/verify.sh e2e",
+    "verify:full": "bash scripts/verify.sh full",
+    "stack:up": "bash scripts/dev-stack.sh up",
+    "stack:down": "bash scripts/dev-stack.sh down",
+    "stack:status": "bash scripts/dev-stack.sh status"
+  }
+}

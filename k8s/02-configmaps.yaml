@@ -1,0 +1,68 @@
+# ==========================================================================
+# [myworld] 서비스별 ConfigMap 명세
+# ==========================================================================
+
+# 게이트웨이 ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-gateway-config
+  namespace: myworld
+data:
+  AUTH_SERVICE_URL: "http://myworld-auth-service:8081"
+  PORTFOLIO_SERVICE_URL: "http://myworld-portfolio-service:8082"
+  INVEST_SERVICE_URL: "http://myworld-invest-service:8083"
+  PLAN_SERVICE_URL: "http://myworld-plan-service:8084"
+  SYNC_SERVICE_URL: "http://myworld-sync-service:3001"
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
+
+---
+
+# 인증 서비스 ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-auth-config
+  namespace: myworld
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_auth"
+  CORS_ALLOWED_ORIGIN_PATTERNS: "https://*.zemnnni.com"
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
+
+---
+
+# 포트폴리오 서비스 ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-portfolio-config
+  namespace: myworld
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_portfolio"
+
+---
+
+# 투자 서비스 ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-invest-config
+  namespace: myworld
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_invest"
+  MEILISEARCH_URL: "http://myworld-meilisearch-service:7700"
+
+---
+
+# 공유 캘린더(TODO) 서비스 ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-plan-config
+  namespace: myworld
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_plan"
+  AUTH_SERVICE_URL: "http://myworld-auth-service:8081"
+

@@ -1,0 +1,208 @@
+# ==========================================================================
+# [myworld-auth] 인증 마이크로서비스 배포 명세 (포트 8081)
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-auth
+  namespace: myworld
+  labels:
+    app: myworld-auth
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-auth
+  template:
+    metadata:
+      labels:
+        app: myworld-auth
+    spec:
+      containers:
+        - name: auth
+          image: REGISTRY/myworld-auth:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8081
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-jwt-secret
+                  key: JWT_SECRET
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: SPRING_DATASOURCE_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-auth-db-secret
+                  key: SPRING_DATASOURCE_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-auth-db-secret
+                  key: SPRING_DATASOURCE_PASSWORD
+            - name: CORS_ALLOWED_ORIGIN_PATTERNS
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: CORS_ALLOWED_ORIGIN_PATTERNS
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+            # OAuth2 소셜 로그인 키
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-oauth2-secret
+                  key: GOOGLE_CLIENT_ID
+                  optional: true
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-oauth2-secret
+                  key: GOOGLE_CLIENT_SECRET
+                  optional: true
+            - name: KAKAO_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-oauth2-secret
+                  key: KAKAO_CLIENT_ID
+                  optional: true
+            - name: KAKAO_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-oauth2-secret
+                  key: KAKAO_CLIENT_SECRET
+                  optional: true
+            - name: TOSS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-oauth2-secret
+                  key: TOSS_SECRET_KEY
+                  optional: true
+            - name: OAUTH2_REDIRECT_BASE_URL
+              value: "https://api.zemnnni.com"
+            - name: OAUTH2_SUCCESS_REDIRECT_URL
+              value: "https://portfolio.zemnnni.com"
+            - name: OAUTH2_FAILURE_REDIRECT_URL
+              value: "https://portfolio.zemnnni.com/login"
+            # 사용자 커스텀 앱 아이콘 저장용 오브젝트 스토리지 (미설정 시 아이콘 API만 실패, 나머지 기능엔 영향 없음)
+            - name: STORAGE_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_ENDPOINT
+                  optional: true
+            - name: STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_ACCESS_KEY
+                  optional: true
+            - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_SECRET_KEY
+                  optional: true
+            - name: STORAGE_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_BUCKET
+                  optional: true
+            - name: STORAGE_PUBLIC_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_PUBLIC_BASE_URL
+                  optional: true
+            # STORAGE_ENDPOINT가 비어있을 때(오브젝트 스토리지 미설정) 아이콘을 저장할 로컬 디스크 경로 -
+            # 아래 volumeMounts의 PVC와 반드시 같은 경로여야 한다
+            - name: STORAGE_LOCAL_DIR
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_LOCAL_DIR
+                  optional: true
+          volumeMounts:
+            - name: icon-storage
+              mountPath: /data/icons
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "300m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 20
+            failureThreshold: 24
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: icon-storage
+          persistentVolumeClaim:
+            claimName: myworld-auth-icon-storage
+
+---
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myworld-auth-icon-storage
+  namespace: myworld
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-auth-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-auth
+  ports:
+    - protocol: TCP
+      port: 8081
+      targetPort: 8081
+  type: ClusterIP

@@ -1,0 +1,93 @@
+<!-- source: CLAUDE.md sha256:3dadecd8cde6 -->
+# CLAUDE.md
+
+myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
+
+`/zstack:zemnnni-mode`로 zstack 방식에 따라 일한다. 공통 원칙, 플레이북, 언어 팩, pstack 스킬은 모두 `.claude/settings.json`에 자동 업데이트로 선언한 zstack 플러그인에 있다. 이 파일에는 이 저장소의 사실과 규칙 표만 둔다. 이 파일은 `CLAUDE.md`의 한국어 번역이다. zstack은 컴퓨터마다 한 번 설치한다:
+
+```bash
+/plugin marketplace add so01057/AI-REPO
+/plugin install zstack@zstack
+```
+
+## 스택 팩
+
+| 언어 | 위치 | lint 팩 | 컨벤션 스킬 |
+|---|---|---|---|
+| Java / Spring Boot | `myworld-*/` | `scripts/lint/packs/spring.mjs` | `zstack:spring-conventions` |
+| React / Vite | `apps/` | `scripts/lint/packs/react.mjs` | `zstack:react-conventions`, `zstack:design-system` |
+
+## 끝내기 전에
+
+```bash
+npm run verify          # lint + 모든 모듈 Java 컴파일·테스트 + Vite 앱 빌드, 약 20초
+npm run verify:lint     # 컨벤션만, 1초
+npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 스크린샷, 스택이 떠 있으면 약 40초
+npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
+```
+
+- verify 출력 없이 "완료"라고 하지 않는다. API, 인증, 데이터, 화면 동작이 바뀌었으면 `npm run verify:e2e`도 돌리고 증거를 보인다(`verify-myworld` 스킬). 새 엔드포인트에는 스모크 단계를 더한다.
+- 로컬 스택(`npm run stack:up`)은 모든 것을 로컬 DB로 돌린다. 원격 DB나 운영 도메인에 닿지 않는다.
+- 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
+- `myworld-invest`와 `myworld-plan`은 핵심 계산(`DashboardService`, `RecurrenceExpansionService`)에만 단위 테스트가 있다. 그 밖의 변경은 `verify:e2e`에 기댄다. 고치는 로직에는 단위 테스트를 함께 둔다.
+- 빌드 결과물(`apps/*/dist`)이 커밋돼 있다. verify는 임시 폴더로 빌드하므로 건드리지 않는다. 배포용 `dist` 갱신은 별도 커밋으로 한다.
+
+## 머지
+
+머지는 코드를 쓴 에이전트가 아니라 CI가 정한다. 이 저장소는 브랜치 보호를 쓸 수 없으므로(무료 비공개 저장소) 아래 규칙이 안전장치다.
+
+- PR을 직접 머지하지 않고 `main`에 푸시하지 않는다. 작업 브랜치에서 PR을 연다.
+- 머지를 요청하려면 `automerge` 라벨을 붙인다. `verify` 워크플로가 `npm run verify:full`을 돌리고, 통과하고 PR이 `.github/CODEOWNERS`에 적힌 경로를 건드리지 않았을 때만 머지한다.
+- 적힌 경로(인증, 게이트웨이, SQL과 `db/`, `application*.yml`, `k8s/`, `.github/`, 에이전트 설정)를 건드린 PR은 `needs-owner` 라벨이 붙고 소유자의 머지를 기다린다. `node scripts/owner-gate.mjs origin/main`으로 직접 확인한다.
+- 민감한 변경은 따로 PR로 나눠서, 나머지가 기다리지 않고 머지되게 한다.
+- PR 열기, 라벨 붙이기, CI 확인은 이 저장소에 로그인한 GitHub CLI(`gh`)로 한다. 클라우드 세션에는 이미 있다. 로컬에서는 첫 PR 전에 `gh auth status`로 확인하고, `gh`가 없으면 설치한 뒤(Windows: `winget install --id GitHub.cli`) 소유자에게 `gh auth login`을 부탁한다. `git push`만으로는 PR이 열리지 않는다.
+
+## 규칙 표
+
+규칙과 그것을 강제하는 수단의 짝이다(pstack `/correct`). "판단" 규칙이 두 번 어겨지면 한 단계 위(아키텍처 → 타입 → lint → 테스트)로 올리고 이 표를 고친다. 실수가 더는 생길 수 없게 되면 줄을 지운다.
+
+| 규칙 | 강제 수단 |
+|---|---|
+| Java `//` 라인 주석 금지 | lint `java-no-line-comment` (spring 팩) |
+| `@RequiredArgsConstructor` 금지 | lint `java-no-required-args-constructor` (spring 팩) |
+| `src/main`에서 `@Autowired` 금지 | lint `java-no-autowired-in-main` (spring 팩) |
+| 로그는 `[클래스명]`으로 시작 | lint `java-log-class-prefix` (spring 팩) |
+| 컨트롤러는 DAO를 쓰지 않음 | lint `java-controller-no-dao` (spring 팩) |
+| `BOOLEAN` 컬럼 금지 | lint `sql-no-boolean` (spring 팩) |
+| Dockerfile에 `npx vite` 금지 | lint `docker-no-npx-vite` (react 팩) |
+| Vite 앱은 `workspaces`에 등록 | lint `web-workspace-registered` (react 팩) |
+| Vite 앱은 PWA 파일을 가짐 | lint `web-pwa-files` (react 팩) |
+| 날짜는 공통 `DatePicker` | lint `web-use-common-datepicker` (프로젝트) |
+| 번역은 원본과 일치 | lint `doc-translation-in-sync` (zstack 엔진) |
+| 코드, 설정, 기본값, 히스토리에 비밀 금지 | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack 엔진) + CI `secret-scan` |
+| 머지는 CI만, 민감한 경로는 소유자를 기다림 | CI `verify` 워크플로 + `owner-gate` (`.github/CODEOWNERS`) |
+| 로직 위치, 객체 전달 방식 | 판단: zstack `principle-three-layer-flow` |
+| JWT는 게이트웨이만 검증 | lint `jwt-verify-only-in-gateway` (프로젝트), zstack `principle-gateway-trust` |
+| 포맷과 계산은 응답에서 | 판단: zstack `principle-thin-client` |
+| 코드성 값은 code 테이블 | 판단: zstack `principle-codes-in-tables` |
+| ULID 키, Y/N, 테이블 접두사, 제약 이름 | 판단: zstack `principle-data-identity` |
+| 공통 UI는 `@myworld/ui-common`에서 | 판단: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
+
+lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위반은 `scripts/lint-baseline.json`에 있다. 고친 파일이 baseline에 남으면 lint가 실패하므로 목록은 줄어들기만 한다. `scripts/lint/` 아래 엔진과 팩 규칙은 사본이다. 손으로 고치지 말고 `/zstack:sync`로 갱신한다. 저장소 전용 규칙은 `scripts/lint/project-rules.mjs`에 둔다.
+
+## 테이블 접두사
+
+| 서비스 | 접두사 |
+|---|---|
+| `myworld-auth` | `auth_`, `portal_` |
+| `myworld-portfolio` | `pf_` |
+| `myworld-invest` | `inv_` |
+| `myworld-plan` | `pl_` |
+
+새 서비스는 테이블을 만들기 전에 여기에 접두사를 추가한다.
+
+## 프로젝트 스킬 (`.claude/skills/`)
+
+| 스킬 | 쓰는 때 |
+|---|---|
+| `verify-myworld` | 변경을 끝까지 증명할 때: 로컬 스택, 스모크 흐름, 스크린샷, 증거. 무인 실행의 완료 조건 |
+| `myworld-local-run` | 개발하면서 서비스와 앱을 로컬에서 띄울 때. 포트 표가 있다 |
+| `myworld-new-service` | 백엔드 서비스나 프론트엔드 앱을 추가할 때 |
+| `myworld-deploy` | k3s 배포, 운영 확인, 도메인 변경. 롤아웃 전에 사용자에게 확인한다 |
+
+스킬마다 옆에 한국어 `SKILL.ko.md`가 있다. 사람이 읽는 설계 문서는 한국어로 [`docs/`](docs/README.md)에 있다.

@@ -1,0 +1,84 @@
+# ==========================================================================
+# [myworld] 통합 로그아웃 전파용 Redis (게이트웨이/auth 서비스 공유)
+# 용도: 로그아웃 시각(auth:logout:{userId})을 기록해, 게이트웨이가 매 요청마다
+#      "이 JWT가 마지막 로그아웃 이후에 발급된 것인지"를 검사해 즉시 무효화한다.
+# 포트: 6379 | ClusterIP 전용 (외부 미노출)
+# 데이터: emptyDir — pod 재기동 시 로그아웃 기록이 초기화되지만, 어차피 TTL(토큰
+#         만료시간)로 자동 소멸하는 휘발성 데이터라 영속 볼륨이 필요 없음
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-redis
+  namespace: myworld
+  labels:
+    app: myworld-redis
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-redis
+  template:
+    metadata:
+      labels:
+        app: myworld-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["redis-server"]
+          args:
+            - "--requirepass"
+            - "$(REDIS_PASSWORD)"
+            - "--appendonly"
+            - "no"
+          ports:
+            - containerPort: 6379
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "192Mi"
+              cpu: "150m"
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "-a", "$(REDIS_PASSWORD)", "--no-auth-warning", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "-a", "$(REDIS_PASSWORD)", "--no-auth-warning", "ping"]
+            periodSeconds: 20
+            failureThreshold: 3
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+      volumes:
+        - name: redis-data
+          emptyDir: {}
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-redis-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-redis
+  ports:
+    - protocol: TCP
+      port: 6379
+      targetPort: 6379
+  type: ClusterIP

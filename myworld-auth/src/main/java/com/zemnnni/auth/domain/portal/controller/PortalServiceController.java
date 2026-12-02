@@ -1,0 +1,73 @@
+/**
+ * @작성자 : jaemin.shin
+ * @파일명 : PortalServiceController
+ * @작성일 : 2026-06-29
+ * @설명 : 포털 서비스 디렉터리 CRUD
+ *         GET  /api/v1/portal/services         — 공개 (포털 홈에서 사용)
+ *         POST/PUT/DELETE                      — ADMIN 전용
+ */
+package com.zemnnni.auth.domain.portal.controller;
+
+import com.zemnnni.auth.domain.portal.dto.PortalServiceRequest;
+import com.zemnnni.auth.domain.portal.dto.PortalServiceResponse;
+import com.zemnnni.auth.domain.portal.service.PortalServiceService;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.common.auth.AuthUser;
+import com.zemnnni.common.exception.ZemnnniException;
+import com.zemnnni.common.response.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@PreAuthorize("isAuthenticated()")
+@RestController
+@RequestMapping("/api/v1/portal/services")
+public class PortalServiceController {
+
+    private final PortalServiceService portalServiceService;
+
+    public PortalServiceController(PortalServiceService portalServiceService) {
+        this.portalServiceService = portalServiceService;
+    }
+
+    /* ── 공개: 포털 홈에서 보여줄 서비스 목록 ── */
+    /* 공개: 포털 서비스 디렉터리 조회(게이트웨이 화이트리스트) */
+    @PreAuthorize("permitAll()")
+    @GetMapping
+    public ApiResponse<List<PortalServiceResponse>> list(
+            @RequestParam(defaultValue = "false") boolean all) {
+        return ApiResponse.success(portalServiceService.getServices(all));
+    }
+
+    /* ── ADMIN: 서비스 등록 ── */
+    @PostMapping
+    public ApiResponse<PortalServiceResponse> create(@RequestBody final PortalServiceRequest request,
+                                                     @AuthenticationPrincipal final AuthUser authUser) {
+        requireAdmin(authUser);
+        return ApiResponse.success(portalServiceService.create(request));
+    }
+
+    /* ── ADMIN: 서비스 수정 ── */
+    @PutMapping("/{id}")
+    public ApiResponse<PortalServiceResponse> update(@PathVariable final String id, @AuthenticationPrincipal final AuthUser authUser,
+                                                     @RequestBody final PortalServiceRequest request) {
+        requireAdmin(authUser);
+        return ApiResponse.success(portalServiceService.update(id, request));
+    }
+
+    /* ── ADMIN: 서비스 삭제 ── */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable final String id, @AuthenticationPrincipal final AuthUser authUser) {
+        requireAdmin(authUser);
+        portalServiceService.delete(id);
+        return ApiResponse.success(null);
+    }
+
+    private void requireAdmin(final AuthUser authUser) {
+        if (!authUser.isAdmin()) {
+            throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
+        }
+    }
+}

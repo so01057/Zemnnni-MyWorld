@@ -1,0 +1,80 @@
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:bfda4fb25976 -->
+---
+name: verify-myworld
+description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
+---
+
+# verify myworld
+
+여기 있는 것은 모두 이 컴퓨터에서 로컬 DB를 상대로 돈다. 원격 DB나 운영 도메인에 닿지 않으므로 클라우드 세션과 무인 실행에서도 안전하다.
+
+## 기동
+
+```bash
+npm run stack:up          # bash scripts/dev-stack.sh up [서비스...]
+```
+
+- Postgres를 55432, Redis를 56379에 띄우고(로컬 바이너리, 없으면 Docker), 서비스마다 DB와 계정을 만들고, 서비스 5개를 로컬 전용 설정으로 띄우고, 서비스별 시드 SQL을 적용하고, `/health`를 기다린다.
+- `✓ 로컬 스택 준비됨`이 나오면 준비된 것이다. 빈 상태에서 약 40초.
+- 다시 돌려도 안전하다. 이미 떠 있는 서비스는 건드리지 않고 다시 빌드하지 않는다. 바꾼 백엔드 코드를 반영하려면 `npm run stack:down` 후 `npm run stack:up`.
+- `bash scripts/dev-stack.sh env <서비스>`는 서비스 하나를 손으로(예: IDE에서) 띄울 때 쓸 환경 변수를 출력한다.
+
+## 점검
+
+```bash
+npm run stack:status
+```
+
+모든 줄이 `up`이나 `healthy`여야 한다. 내려간 서비스가 있으면 `.dev/logs/<서비스>.log`를 읽는다. `/health`가 `401`이면 접근 정책 시드가 들어가지 않은 것이다. 기동 출력의 `시드 적용` 줄을 확인한다.
+
+## 조작
+
+| 무엇 | 명령 | 증명하는 것 |
+|---|---|---|
+| API 흐름 | `node scripts/e2e-smoke.mjs` | 가입, 로그인, 토큰 없이 401, `X-User-Id`로 본인 조회, 서비스 회원(가입 전 403), 링크가 있는 포트폴리오 생성·목록·삭제, invest 대시보드, plan 캘린더와 일정 기간 조회, 로그아웃이 모든 곳에서 토큰을 무효화 |
+| 화면 | `node scripts/e2e-screens.mjs <앱> [경로]` | 앱이 로그인된 상태로 라이트, 다크, 휴대폰 폭에서 뜨고, 페이지 예외와 로컬 요청 실패가 없음 |
+| 전부 | `npm run verify:e2e` | 기동, 스모크 흐름, plan·portfolio·invest 화면 |
+
+새 엔드포인트를 확인하려면 `scripts/e2e-smoke.mjs`에서 가장 가까운 단계 옆에 단계를 더한다. 실행마다 새 사용자를 만들므로 단계가 남은 데이터에 기대지 않는다.
+
+손으로 호출할 때는 게이트웨이로 로그인해서 토큰을 재사용한다.
+
+```bash
+curl -s -X POST localhost:8080/api/v1/users -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!","nickname":"me"}'
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
+curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
+```
+
+항상 게이트웨이(8080)를 거친다. 게이트웨이가 토큰을 검증하고 `X-User-Id`를 넣는다. 서비스 포트를 직접 부르면 그 과정이 빠져 동작이 다르다.
+
+## 증거
+
+- 스모크는 모든 요청과 응답을 `.dev/evidence/smoke-<시각>.json`에 남긴다.
+- 스크린샷은 `.dev/evidence/screens/<앱>-<light|dark|phone>-<시각>.png`에 남는다.
+- 증명 기준: 사용자가 게이트웨이를 거쳐 가는 실제 경로를 쓰고, 테스트 전용 엔드포인트는 쓰지 않는다. "컴파일된다"가 아니라 응답 본문이나 스크린샷을 보인다. 쓰기는 API로 다시 읽어 확인한다.
+- `⚠ 외부 리소스` 경고는 제한된 네트워크가 막은 CDN 파일(웹 폰트, 카카오 SDK) 목록이다. 실패가 아니다.
+
+## 정리
+
+```bash
+npm run stack:down
+```
+
+이 스택이 띄운 프로세스만 끄고, 그다음 Redis와 Postgres를 끈다. 데이터는 다음 기동을 위해 `.dev/pg`에 남는다. `.dev/evidence/`의 증거는 지우지 않는다. 빈 DB로 시작하려면 `.dev/`를 지운다.
+
+## 기능 지도
+
+| 기능 | 사용자 진입점 | 조작 | 증명하는 끝 상태 |
+|---|---|---|---|
+| 가입과 로그인 | 인증 웹 (5173) | 스모크 2–3단계 | subject가 새 사용자인 `accessToken` |
+| 통합 로그아웃 | 아무 앱의 로그아웃 | 스모크 마지막 단계 | 옛 토큰이 모든 서비스에서 401 |
+| 서비스 회원 | 앱 첫 방문 | 스모크 회원 단계 | 가입 전 403, 가입 후 200 |
+| 링크가 있는 포트폴리오 CRUD | 포트폴리오 웹 (5174) | 스모크 portfolio 단계, `e2e-screens portfolio` | 만든 항목과 링크가 목록에 나오고 삭제됨 |
+| plan 캘린더와 일정 | 일정 웹 (5176) | 스모크 plan 단계, `e2e-screens plan` | 새 일정이 기간 조회에 나옴 |
+| invest 대시보드 | 투자 웹 (5175) | 스모크 invest 단계, `e2e-screens invest` | 새 사용자에게 `hasKeys=false`로 응답 |
+
+## 주의
+
+- 관리자, OAuth(Google, 카카오), 메일, 푸시, 증권사, 오브젝트 스토리지는 외부 키가 필요해 여기서 다루지 않는다.
+- plan 앱은 다크 모드를 자체 토글로 관리하므로, 다크 스크린샷은 앱이 시스템 설정을 읽는 범위에서만 다크로 나온다.
+- Vite 앱은 `dev` 스크립트의 포트를 쓴다. 화면 확인 전에 손으로 띄운 개발 서버는 끈다.

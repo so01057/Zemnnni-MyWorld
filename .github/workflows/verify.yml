@@ -1,0 +1,148 @@
+name: verify
+
+# PR마다 npm run verify:full 을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
+#   - verify      : lint, 모든 모듈 테스트, 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
+#   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
+#   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지 판정
+#   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, 민감한 경로 없음 → 머지
+# 민감한 경로가 있으면 'needs-owner' 라벨과 댓글만 남기고 소유자의 머지를 기다린다.
+# 이 저장소는 브랜치 보호를 쓸 수 없으므로(무료 비공개) 머지 판단을 이 워크플로가 맡는다.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.event.action != 'labeled' || github.event.label.name == 'automerge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: verify:full
+        run: npm run verify:full
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence
+          path: |
+            .dev/evidence/
+            .dev/logs/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Stop local stack
+        if: always()
+        run: bash scripts/dev-stack.sh down || true
+
+  secret-scan:
+    if: github.event.action != 'labeled' || github.event.label.name == 'automerge'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.21.2
+          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan new commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
+            range="-1 $HEAD"
+          else
+            range="$BASE..$HEAD"
+          fi
+          echo "scanning $range"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="$range" .
+
+  owner-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      sensitive: ${{ steps.gate.outputs.sensitive }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - id: gate
+        run: node scripts/owner-gate.mjs "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}" | tee "$RUNNER_TEMP/gate.txt"
+      - name: Mark for owner review
+        if: steps.gate.outputs.sensitive == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create needs-owner --color d93f0b --description "민감한 경로: 소유자가 직접 머지" 2>/dev/null || true
+          gh pr edit "$PR" --add-label needs-owner
+          if ! gh pr view "$PR" --json comments --jq '.comments[].body' | grep -q '<!-- owner-gate -->'; then
+            {
+              echo '<!-- owner-gate -->'
+              echo '이 PR은 `.github/CODEOWNERS`의 민감한 경로를 건드려 자동 머지하지 않습니다. 검토 후 직접 머지해 주세요.'
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/gate.txt"
+              echo '```'
+            } > "$RUNNER_TEMP/comment.md"
+            gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
+          fi
+
+  automerge:
+    needs: [verify, secret-scan, owner-gate]
+    # 라벨은 이벤트 내용이 아니라 지금 PR에서 읽는다. PR을 열자마자 라벨을 붙이면 두 실행이 겹치고,
+    # 동시 실행 제한이 라벨 이벤트 쪽을 취소해서 라벨이 없던 시점의 실행만 남을 수 있다.
+    if: >-
+      github.event_name == 'pull_request' &&
+      needs.owner-gate.outputs.sensitive == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name' | grep -qx automerge; then
+            echo "automerge 라벨이 없어 머지하지 않는다."
+            exit 0
+          fi
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$HEAD_SHA"

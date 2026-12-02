@@ -1,0 +1,755 @@
+/* ==========================================================================
+   myworld Plan UI — 공유 캘린더
+   ========================================================================== */
+
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
+
+:root {
+  --color-primary:       #3172E0;
+  --color-primary-hover: #1a5cc4;
+
+  --color-bg-base:    #F0F2F5;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-alt:     #E9ECF0;
+
+  --color-border:       #DEE2E6;
+  --color-border-hover: #C8CDD3;
+
+  --color-text-1: #1A1D21;
+  --color-text-2: #495057;
+  --color-text-3: #868E96;
+
+  --color-today: #E03131;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-modal: 0 20px 60px rgba(0,0,0,0.15);
+}
+
+[data-theme="dark"] {
+  --color-bg-base:    #0d1117;
+  --color-bg-surface: #161b22;
+  --color-bg-alt:     #1c2128;
+
+  --color-border:       #30363d;
+  --color-border-hover: #484f58;
+
+  --color-text-1: #e6edf3;
+  --color-text-2: #adbac7;
+  --color-text-3: #768390;
+
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+  --shadow-modal: 0 20px 60px rgba(0,0,0,0.5);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--color-bg-base);
+  color: var(--color-text-1);
+}
+
+.app-layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 캘린더 옵션 메뉴(캘린더 선택 + 표시 설정 + 반복 일정 관리를 하나로 합친 패널) ── */
+.calendar-dropdown { position: relative; }
+
+.calendar-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-modal);
+  padding: 8px;
+}
+
+.calendar-dropdown-divider { border-top: 1px solid var(--color-border); margin: 6px 4px; }
+.calendar-dropdown-panel > .btn-secondary { width: 100%; margin-top: 4px; }
+.plan-options-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-3);
+  margin: 6px 8px 4px;
+}
+
+/* ── 정보 툴팁 - 드롭다운과 동일한 팝오버 패턴(클릭으로 열고 닫힘, 모바일 안전 너비) ── */
+.info-tooltip { position: relative; display: inline-flex; }
+.info-tooltip-trigger {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  color: var(--color-text-3);
+  font-size: 0.76rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  padding: 0;
+}
+.info-tooltip-trigger:hover { background: var(--color-bg-alt); }
+.info-tooltip-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: min(300px, calc(100vw - 32px));
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-modal);
+  padding: 14px;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--color-text-2);
+  white-space: pre-line;
+}
+
+.calendar-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.calendar-item:hover { background: var(--color-bg-alt); }
+.calendar-item.active { background: var(--color-bg-alt); border-color: var(--color-border); }
+
+.calendar-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.calendar-item-name {
+  flex: 1;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-item-role {
+  font-size: 0.68rem;
+  color: var(--color-text-3);
+  background: var(--color-bg-alt);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.calendar-item-solo {
+  font-size: 0.72rem;
+  padding: 3px 6px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+.calendar-item-solo:hover { color: var(--color-primary); }
+
+.calendar-dropdown-showall {
+  width: 100%;
+  text-align: left;
+  font-size: 0.82rem;
+  color: var(--color-primary);
+  padding: 7px 10px;
+  margin-bottom: 4px;
+}
+
+/* ── 일정 캘린더 / 생리 캘린더 화면 전환 탭 ── */
+.plan-view-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); }
+.plan-view-tab {
+  border: none;
+  background: transparent;
+  padding: 10px 4px 12px;
+  margin-right: 20px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-3);
+  cursor: pointer;
+  font-family: inherit;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.plan-view-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+
+/* ── 캘린더 드롭다운 + 공휴일/기념일 표시 토글을 한 줄에 배치하는 상단 툴바 ── */
+.plan-toolbar-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.notif-time-setting { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-2); padding: 5px 0; }
+.notif-time-setting .form-input { width: auto; padding: 4px 8px; }
+
+/* ── 메인 캘린더 영역 ── */
+.plan-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0; /* 아래 calendar-wrap이 flex:1로 남는 세로 공간을 정확히 계산해 채우려면 필요 */
+  padding: 20px 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.plan-toolbar-left { display: flex; align-items: center; gap: 10px; }
+.plan-month-label { font-size: 1.3rem; font-weight: 700; min-width: 130px; }
+
+/* 캘린더 탭에서 화면에 남는 세로 공간을 달력이 전부 채우도록 - 새 일정 FAB의 기준점도 됨 */
+.calendar-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ── 월간 캘린더 그리드 - 화면 크기에 맞춰 가로/세로 모두 꽉 채움(fixed 108px 대신 flex+grid로 남는 공간을 분배) ── */
+.calendar-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.calendar-weekdays,
+.calendar-weeks {
+  display: grid;
+  /* minmax(0, 1fr) 필수 - 그냥 1fr이면 긴 텍스트(공휴일명 등) 때문에 트랙이
+     min-content 밑으로 못 줄어들어 좁은 화면에서 마지막 칼럼이 넘쳐 잘림 */
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calendar-weekdays {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.calendar-weeks {
+  flex: 1;
+  min-height: 0;
+  /* 5주/6주 그리드 둘 다 남는 세로 공간을 균등하게 나눠 가짐 - 짧은 달이라고 칸이 작아지지 않음 */
+  grid-auto-rows: 1fr;
+}
+
+.calendar-weekday {
+  text-align: center;
+  padding: 10px 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text-3);
+}
+
+.calendar-weekday.sun { color: #E03131; }
+.calendar-weekday.sat { color: #3172E0; }
+
+.calendar-cell {
+  min-height: 84px; /* 화면이 아주 짧을 때의 최소 보장값 - 평소엔 grid-auto-rows:1fr이 실제 높이를 결정 */
+  min-width: 0; /* grid item 기본 min-width:auto가 내부 nowrap 텍스트 폭만큼 강제로 넓혀버리는 것 방지 */
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.calendar-cell:hover { background: var(--color-bg-alt); }
+.calendar-cell.outside { opacity: 0.38; }
+
+.calendar-cell-date {
+  font-size: 0.82rem;
+  font-weight: 600;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.calendar-cell-date.today { background: var(--color-today); color: #fff; }
+.calendar-cell-date.holiday { color: #E03131; }
+.calendar-cell-date.holiday.today { background: #E03131; color: #fff; }
+.calendar-cell-date.sun { color: #E03131; }
+.calendar-cell-date.sat { color: #3172E0; }
+
+/* 날짜 숫자와 같은 줄에 배치 - 이 줄은 기념일 유무와 무관하게 항상 존재하므로
+   일정 표시 영역(.calendar-cell-events)의 높이에는 전혀 영향을 주지 않는다 */
+.calendar-cell-top-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.calendar-cell-holiday-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #E03131;
+  flex-shrink: 0;
+}
+
+/* ── 생리 주기 오버레이 - 날짜 색과 겹치지 않도록 셀 배경으로만 표시.
+   실제 기록은 꽉 찬 배경, 예측(미래) 구간은 "아직 확정 아님"이 보이도록 점선 테두리만(Flo 방식) ── */
+.calendar-cell.period-day { background: rgba(224, 49, 49, 0.10); }
+.calendar-cell.period-day:hover { background: rgba(224, 49, 49, 0.16); }
+.calendar-cell.period-day.predicted {
+  background: transparent;
+  border: 1.5px dashed rgba(224, 49, 49, 0.55);
+}
+.calendar-cell.period-day.predicted:hover { background: rgba(224, 49, 49, 0.06); }
+
+.calendar-cell.fertile-day { background: rgba(159, 84, 219, 0.08); }
+.calendar-cell.fertile-day:hover { background: rgba(159, 84, 219, 0.14); }
+.calendar-cell.fertile-day.predicted {
+  background: transparent;
+  border: 1.5px dashed rgba(159, 84, 219, 0.5);
+}
+.calendar-cell.fertile-day.predicted:hover { background: rgba(159, 84, 219, 0.06); }
+
+[data-theme="dark"] .calendar-cell.period-day { background: rgba(224, 49, 49, 0.18); }
+[data-theme="dark"] .calendar-cell.period-day:hover { background: rgba(224, 49, 49, 0.24); }
+[data-theme="dark"] .calendar-cell.period-day.predicted { background: transparent; border-color: rgba(224, 49, 49, 0.6); }
+[data-theme="dark"] .calendar-cell.fertile-day { background: rgba(159, 84, 219, 0.16); }
+[data-theme="dark"] .calendar-cell.fertile-day:hover { background: rgba(159, 84, 219, 0.22); }
+[data-theme="dark"] .calendar-cell.fertile-day.predicted { background: transparent; border-color: rgba(159, 84, 219, 0.55); }
+
+/* 생리/가임기/배란일을 알려주는 텍스트 라벨 - 마커(시작/종료)가 찍힌 날은 클릭해서 바로 수정 가능.
+   predicted(예측)는 채운 배지 대신 테두리만 있는 배지로 - 셀 테두리 스타일과 같은 언어 사용 */
+.period-label {
+  align-self: flex-start;
+  font-size: 0.66rem;
+  border-radius: 4px;
+  padding: 1px 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.period-label-period { color: #fff; background: #E03131; }
+.period-label-fertile { color: #fff; background: #9F54DB; }
+.period-label-ovulation { color: #fff; background: #9F54DB; font-weight: 700; }
+.period-label.predicted { background: transparent; border: 1px dashed currentColor; }
+.period-label-period.predicted { color: #E03131; }
+.period-label-fertile.predicted { color: #9F54DB; }
+.period-label-ovulation.predicted { color: #9F54DB; }
+.period-label.clickable { cursor: pointer; }
+.period-label.clickable:hover { filter: brightness(0.9); }
+
+/* 좌우로 -6px 마진을 줘서 부모(.calendar-cell)의 6px 패딩을 상쇄 - 일정 칩 텍스트 영역이
+   날짜 셀 전체 너비를 그대로 쓰도록(글자가 너무 좁게 잘리지 않도록) */
+.calendar-cell-events { display: flex; flex-direction: column; gap: 3px; overflow: hidden; margin: 0 -6px; flex-shrink: 0; }
+
+.event-pill {
+  font-size: 0.72rem;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.event-pill-more {
+  font-size: 0.7rem;
+  color: var(--color-text-3);
+  padding: 0 6px;
+}
+
+/* 해당 주(행)에 실제로 공유 생리 막대가 있을 때만 그 행의 날짜 칸에 예약해두는 자리
+   (높이는 레인 수에 따라 인라인으로 지정) - 막대가 없는 주까지 매번 빈 자리를 예약하면
+   달력 전체가 불필요하게 밀려 보이므로, 필요한 행에만 존재하도록 렌더링 자체를 건너뛴다 */
+.calendar-cell-period-track { flex-shrink: 0; margin-top: auto; }
+
+/* ── 공유 생리 기간 막대 - 시작일 칸부터 종료일 칸까지 grid-column을 걸쳐 이어진 한 줄로 표시.
+   day cell들과 같은 .calendar-weeks 그리드의 형제 아이템으로 그려지며, grid-row/grid-column을
+   직접 지정해 얹으므로 실제 렌더된 행 높이와 항상 정확히 맞아떨어진다(픽셀 계산 불필요).
+   멤버별 캘린더 색과 무관하게 본인 생리 라벨과 동일한 빨간 계열로 고정 ── */
+.shared-period-bar {
+  align-self: end;
+  height: 15px;
+  line-height: 13px;
+  font-size: 0.6rem;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid #E03131;
+  background: #E03131;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 3;
+}
+
+/* 다음 예정일 투사값 - 확정 기록과 구분되게 배경 없이 점선 테두리로만 표시 */
+.shared-period-bar.predicted { background: transparent; border-style: dashed; color: #E03131; }
+
+/* ── 버튼 ── */
+.btn-primary, .btn-secondary, .btn-danger, .btn-ghost {
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px 16px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.btn-primary { background: var(--color-primary); color: #fff; }
+.btn-primary:hover { background: var(--color-primary-hover); }
+.btn-secondary { background: var(--color-bg-alt); color: var(--color-text-1); border: 1px solid var(--color-border); }
+.btn-secondary:hover { background: var(--color-border); }
+.btn-danger { background: #fff0f0; color: #E03131; border: 1px solid #ffc9c9; }
+[data-theme="dark"] .btn-danger { background: rgba(224,49,49,0.14); border-color: rgba(224,49,49,0.3); }
+.btn-ghost { background: transparent; color: var(--color-text-2); padding: 6px 10px; }
+.btn-ghost:hover { background: var(--color-bg-alt); }
+
+/* stroke="currentColor"로 그리는 선 아이콘(달력 이전/다음 달 화살표, 알림 종, 옵션 톱니)들은
+   테두리만 있고 배경색이 없어서 포인트 컬러를 적용해도 안 보이던 부분 - 아이콘 자체 색을
+   accentColor로 맞춰서 나머지 버튼들과 일관되게 테마가 반영되도록 함 */
+.icon-btn {
+  width: 32px; height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  color: var(--color-primary);
+  cursor: pointer;
+  font-size: 1rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover { background: var(--color-bg-alt); }
+
+/* ── 새 일정 FAB - 툴바 자리를 차지하던 "+ 새 일정" 버튼을 달력 위에 살짝 투명하게 띄워서
+   그만큼 달력이 쓸 수 있는 세로 공간을 넓혔다 ── */
+.fab-new-event {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 5;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: color-mix(in srgb, var(--color-primary) 88%, transparent);
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(2px);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.fab-new-event:hover { background: var(--color-primary); transform: scale(1.05); }
+.fab-new-event:active { transform: scale(0.97); }
+
+/* ── 헤더 알림 벨 ── */
+.notif-bell-wrap { position: relative; }
+.notif-bell-btn { position: relative; }
+.notif-bell-badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 16px; height: 16px; padding: 0 3px;
+  border-radius: 8px;
+  background: #E03131; color: #fff;
+  font-size: 0.62rem; font-weight: 700; line-height: 16px; text-align: center;
+}
+.notif-bell-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-modal);
+  padding: 10px;
+}
+.notif-bell-header { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 0.9rem; padding: 2px 4px 8px; }
+.notif-bell-permission { padding: 4px 4px 10px; border-bottom: 1px solid var(--color-border); margin-bottom: 8px; }
+.notif-bell-permission .btn-secondary { width: 100%; }
+.notif-bell-subscribed { font-size: 0.78rem; color: var(--color-text-3); padding: 2px 4px 8px; margin: 0; }
+.notif-bell-list { display: flex; flex-direction: column; gap: 6px; }
+.notif-bell-empty { font-size: 0.82rem; color: var(--color-text-3); padding: 8px 4px; }
+.notif-bell-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-alt);
+  cursor: pointer;
+}
+.notif-bell-item.unread { border-left: 3px solid var(--color-primary); }
+.notif-bell-item-title { font-size: 0.85rem; font-weight: 700; margin: 0; }
+.notif-bell-item-body { font-size: 0.8rem; color: var(--color-text-3); margin: 2px 0 0; }
+
+/* 테마 포인트 컬러 선택 CSS는 @myworld/ui-common의 ThemeColorPicker가 자체 import함 */
+
+/* ── 모달 ── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.modal-box {
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  width: 100%;
+  max-width: 440px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 22px;
+}
+
+/* 시작/종료를 나란히 두는 폼(datetime 세그먼트 입력 2개)이 있는 모달 전용 -
+   기본 440px는 "YYYY-MM-DD HH:mm + 달력버튼"이 반쪽 칸에 다 안 들어가서 오른쪽 칸이 넘친다 */
+.modal-box-wide { max-width: 540px; }
+
+.modal-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 16px; }
+
+.modal-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); }
+.modal-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 4px 10px;
+  margin-right: 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text-3);
+  cursor: pointer;
+  font-family: inherit;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.modal-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+
+.form-row { margin-bottom: 14px; }
+.form-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-text-2); margin-bottom: 6px; }
+
+.form-input, .form-textarea, .form-select {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+  color: var(--color-text-1);
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+.form-textarea { resize: vertical; min-height: 70px; }
+.form-row-inline { display: flex; gap: 10px; }
+.form-row-inline .form-row { flex: 1; }
+
+.form-check { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; }
+
+.form-assignee-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-base);
+}
+.form-assignee-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  font-size: 0.82rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.form-assignee-chip input { margin: 0; }
+.form-assignee-chip.checked {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.form-assignee-empty { font-size: 0.82rem; color: var(--color-text-2); padding: 4px 2px; }
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+.toggle-row-label { font-size: 0.84rem; color: var(--color-text-2); }
+
+.toggle-switch { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; }
+.toggle-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.toggle-switch-track {
+  position: absolute;
+  inset: 0;
+  background: var(--color-border);
+  border-radius: 999px;
+  transition: background 0.15s ease;
+}
+.toggle-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+.toggle-switch input:checked ~ .toggle-switch-track { background: var(--color-primary); }
+.toggle-switch input:checked ~ .toggle-switch-track .toggle-switch-thumb { transform: translateX(16px); }
+.toggle-switch input:focus-visible ~ .toggle-switch-track { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.color-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.color-swatch {
+  width: 26px; height: 26px; border-radius: 50%;
+  cursor: pointer; border: 2px solid transparent;
+}
+.color-swatch.selected { border-color: var(--color-text-1); }
+.color-swatch-default {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-bg-alt); color: var(--color-text-3);
+  font-size: 0.7rem; border-color: var(--color-border);
+}
+
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.modal-actions-split { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+
+/* ── 멤버/초대 ── */
+.member-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--color-border); font-size: 0.86rem; }
+.member-row:last-child { border-bottom: none; }
+.invite-code-box {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--color-bg-alt);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-family: monospace;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  justify-content: space-between;
+}
+
+/* ── 댓글 ── */
+.comment-list { display: flex; flex-direction: column; gap: 10px; max-height: 180px; overflow-y: auto; margin: 10px 0; }
+.comment-item { background: var(--color-bg-alt); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 0.84rem; border: 1px solid transparent; }
+.comment-item.active { border-color: var(--color-primary); }
+.comment-meta { font-size: 0.7rem; color: var(--color-text-3); margin-top: 4px; }
+.comment-input-row { display: flex; gap: 8px; }
+.comment-input-row .form-input { flex: 1; }
+
+/* ── 할 일(체크리스트) ── */
+.todo-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; margin: 10px 0; }
+.todo-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--color-bg-alt); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 0.84rem;
+}
+.todo-item-check { display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; min-width: 0; }
+.todo-item-content { overflow-wrap: anywhere; }
+.todo-item.done .todo-item-content { text-decoration: line-through; color: var(--color-text-3); }
+.todo-item-due { font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
+.todo-item-due.overdue { color: #E03131; font-weight: 600; }
+
+/* ── 칸반 보드 ── */
+.kanban-board { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding-bottom: 8px; }
+.kanban-column {
+  flex: 1; min-width: 220px;
+  background: var(--color-bg-alt); border-radius: var(--radius-sm);
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.kanban-column.drag-over { outline: 2px dashed var(--color-primary); outline-offset: -2px; }
+.kanban-column-header { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 0.9rem; padding: 2px 4px 6px; }
+.kanban-column-count { font-weight: 400; color: var(--color-text-3); font-size: 0.8rem; }
+.kanban-cards { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.kanban-card {
+  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  padding: 8px 10px; cursor: grab; font-size: 0.84rem;
+}
+.kanban-card:active { cursor: grabbing; }
+.kanban-card-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.kanban-card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.kanban-card-date { color: var(--color-text-3); font-size: 0.76rem; margin-top: 3px; }
+.kanban-empty { color: var(--color-text-3); font-size: 0.8rem; padding: 6px 4px; }
+
+/* ── 빈 상태 ── */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px;
+  padding: 60px 20px;
+  color: var(--color-text-3);
+  text-align: center;
+}
+
+/* ── 모바일 ── */
+@media (max-width: 720px) {
+  .plan-main { padding: 14px; }
+  .calendar-cell { min-height: 68px; }
+  .event-pill { font-size: 0.62rem; }
+  .fab-new-event { right: 14px; bottom: 14px; width: 48px; height: 48px; font-size: 1.4rem; }
+
+  /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
+  .form-input, .form-textarea, .form-select { font-size: 16px; }
+
+  /* 터치 탭 타겟 44px 이상 확보 (Apple HIG / Material 가이드 기준) */
+  .icon-btn { width: 44px; height: 44px; }
+  .btn-primary, .btn-secondary, .btn-danger { padding: 11px 16px; }
+  .modal-box { padding: 18px; }
+
+  /* 시작/종료를 나란히 두면 세그먼트 날짜 입력(시:분 포함)이 좁아져 화면 밖으로 잘림 —
+     좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함 */
+  .form-row-inline { flex-direction: column; gap: 14px; }
+}

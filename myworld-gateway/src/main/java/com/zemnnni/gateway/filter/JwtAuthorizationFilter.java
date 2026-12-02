@@ -1,0 +1,151 @@
+/**
+ * @작성자 : jaemin.shin
+ * @파일명 : JwtAuthorizationFilter
+ * @작성일 : 2026-06-02
+ * @설명 : API Gateway 내부로 유입되는 JWT 토큰을 리액티브하게 검증하고 다운스트림용 연동 헤더를 바인딩하는 핵심 인가 글로벌 필터
+ */
+package com.zemnnni.gateway.filter;
+
+import com.zemnnni.common.constants.AuthConstants;
+import com.zemnnni.common.exception.CommonErrorCode;
+import com.zemnnni.common.util.JwtUtils;
+import io.jsonwebtoken.Claims;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.util.Date;
+import java.util.regex.Pattern;
+
+/**
+ * Custom Global Filter responsible for verifying JWT signatures using JwtUtils,
+ * enforcing authorization rules on non-whitelisted paths, and propagating
+ * secure 'X-User-Id' and 'X-User-Role' headers to downstream microservices.
+ */
+@Slf4j
+@Component
+public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
+
+    /* 게이트웨이 자신의 /health와 서비스별 /<서비스>/health(라우트에서 각 서비스의 /health로 RewritePath).
+       서비스를 추가할 때 목록을 손으로 맞추지 않아도 되도록 모양으로 허용한다. */
+    private static final Pattern HEALTH_PATH = Pattern.compile("^(/[a-z][a-z-]*)?/health$");
+
+
+    private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
+    private final GatewayProblemWriter problemWriter;
+
+    /* 수동 생성자 주입 표준 */
+    public JwtAuthorizationFilter(ReactiveStringRedisTemplate reactiveStringRedisTemplate, GatewayProblemWriter problemWriter) {
+        this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
+        this.problemWriter = problemWriter;
+        JwtUtils.requireSecret();
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        ServerHttpRequest request = exchange.getRequest();
+        String path = request.getURI().getPath();
+        String method = request.getMethod() != null ? request.getMethod().name() : "";
+
+        /* 1. CORS Preflight 및 화이트리스트 경로 여부 판별 */
+        boolean isCorsPreflight = "OPTIONS".equalsIgnoreCase(method);
+        boolean isWhitelisted = isCorsPreflight ||
+                ("POST".equalsIgnoreCase(method) && ("/api/v1/users".equals(path) || "/api/v1/auth/login".equals(path) ||
+                        "/api/v1/auth/silent".equals(path) || "/api/v1/auth/logout".equals(path) ||
+                        "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path))) ||
+                ("GET".equalsIgnoreCase(method) && ("/api/v1/users/check-exists".equals(path) ||
+                        HEALTH_PATH.matcher(path).matches() ||
+                        path.startsWith("/api/v1/tech-stacks") ||
+                        path.startsWith("/api/v1/codes") ||
+                        "/api/v1/portal/services".equals(path) ||
+                        /* 브라우저가 홈 화면 설치/WebAPK 갱신 시 인증 헤더 없이 직접 fetch하는 사용자별 manifest.json */
+                        (path.startsWith("/api/v1/users/") && path.endsWith("/icon/manifest")) ||
+                        /* manifest.json이 참조하는 아이콘 이미지 자체 - 오브젝트 스토리지 미설정 시
+                           LocalDiskStorageClient가 이 경로로 서빙하며, 실제 파일은 인증 없이도 공개 접근 가능해야 함 */
+                        path.startsWith("/api/v1/users/icon-files/"))) ||
+                /* OAuth2 소셜 로그인 플로우 — 세션 기반으로 auth-service가 직접 처리 */
+                path.startsWith("/oauth2/") ||
+                path.startsWith("/login/oauth2/") ||
+                /* 카카오 OAuth 콜백 — 브라우저 리다이렉트라 JWT 없음 */
+                "/api/v1/invest/notification/kakao/callback".equals(path);
+
+        String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+
+        /* SSE EventSource 는 커스텀 헤더를 지원하지 않으므로
+           ?access_token=xxx 쿼리 파라미터로 JWT를 전달받을 수 있도록 폴백 처리 */
+        if (authHeader == null || authHeader.isBlank()) {
+            String queryToken = request.getQueryParams().getFirst("access_token");
+            if (queryToken != null && !queryToken.isBlank()) {
+                authHeader = "Bearer " + queryToken;
+            }
+        }
+
+        /* 2. Authorization Bearer JWT 헤더 존재 여부 식별 */
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            if (isWhitelisted) {
+                /* 화이트리스트 API는 토큰 없이 통과 허용 */
+                return chain.filter(exchange);
+            }
+            /* 비인가 요청 즉시 차단 (401 Unauthorized) */
+            log.info("[JwtAuthorizationFilter] 토큰 없는 보호 자원 요청 차단 path={}", path);
+            return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
+        }
+
+        String token = authHeader.substring(7).trim();
+
+        try {
+            /* 3. 공통 JwtUtils를 활용하여 서명(Signature) 및 만료(Expiration) 일치 정밀 검증 */
+            Claims claims = JwtUtils.parseAndValidateToken(token);
+            String userId = claims.getSubject();
+            String userRole = claims.get("role", String.class);
+            Date issuedAt = claims.getIssuedAt();
+
+            if (userId != null && !userId.isEmpty()) {
+                /* 3-1. 통합 로그아웃 여부 확인 - 이 토큰이 마지막 로그아웃 이전에 발급된 것이면
+                   만료 전이라도 즉시 거부한다(다른 서비스 탭에 남아있던 토큰까지 함께 무효화) */
+                return reactiveStringRedisTemplate.opsForValue()
+                        .get(AuthConstants.logoutKey(userId))
+                        .defaultIfEmpty("")
+                        .flatMap(logoutMarker -> {
+                            if (!logoutMarker.isEmpty() && issuedAt != null
+                                    && issuedAt.getTime() <= Long.parseLong(logoutMarker)) {
+                                log.info("[JwtAuthorizationFilter] 마지막 로그아웃 이전에 발급된 토큰 차단 userId={}", userId);
+                                return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
+                            }
+
+                            /* 4. 게이트웨이가 신뢰하여 해독해낸 식별 정보를 전방 헤더에 인젝션 주입 */
+                            ServerHttpRequest mutatedRequest = request.mutate()
+                                    .header(AuthConstants.HEADER_USER_ID, userId)
+                                    .header(AuthConstants.HEADER_USER_ROLE, userRole)
+                                    .build();
+
+                            log.debug("[JwtAuthorizationFilter] 인증 성공 userId={} role={}", userId, userRole);
+                            return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                        });
+            }
+
+        } catch (Exception e) {
+            /* 토큰 서명 불일치, 만료 등으로 파싱 실패 시 예외 캐치 */
+            log.info("[JwtAuthorizationFilter] 토큰 검증 실패 path={} reason={}", path, e.getClass().getSimpleName());
+            if (!isWhitelisted) {
+                /* 보호 자원에 대해 유효하지 않은 토큰 전달 시 즉시 401 차단(만료·위조 등 사유는 응답에 노출하지 않음) */
+                return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
+            }
+        }
+
+        return chain.filter(exchange);
+    }
+
+    @Override
+    public int getOrder() {
+        /* 헤더 세척 필터(HeaderSanitizerFilter)가 위조 요청을 차단한 직후에 돌도록 순서 조정 */
+        return Ordered.HIGHEST_PRECEDENCE + 10;
+    }
+}

@@ -1,0 +1,111 @@
+# ==========================================================================
+# [myworld-plan] 공유 캘린더/TODO 마이크로서비스 배포 명세 (포트 8084)
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-plan
+  namespace: myworld
+  labels:
+    app: myworld-plan
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-plan
+  template:
+    metadata:
+      labels:
+        app: myworld-plan
+    spec:
+      containers:
+        - name: plan
+          image: REGISTRY/myworld-plan:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8084
+          env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: SPRING_DATASOURCE_URL
+            - name: AUTH_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: AUTH_SERVICE_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-db-secret
+                  key: SPRING_DATASOURCE_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-db-secret
+                  key: SPRING_DATASOURCE_PASSWORD
+            - name: DATA_GO_KR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-datagokr-secret
+                  key: DATA_GO_KR_API_KEY
+            - name: VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-push-secret
+                  key: VAPID_PUBLIC_KEY
+            - name: VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-push-secret
+                  key: VAPID_PRIVATE_KEY
+            - name: VAPID_SUBJECT
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-push-secret
+                  key: VAPID_SUBJECT
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "150m"
+            limits:
+              memory: "768Mi"
+              cpu: "400m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8084
+            initialDelaySeconds: 20
+            failureThreshold: 24
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8084
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8084
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-plan-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-plan
+  ports:
+    - protocol: TCP
+      port: 8084
+      targetPort: 8084
+  type: ClusterIP

@@ -1,0 +1,40 @@
+server:
+  port: 8082
+
+myworld:
+  service:
+    code: PORTFOLIO
+    member-table: pf_service_member
+    policy-table: pf_access_policy
+    grade-table: pf_grade_master
+    cache-ttl-seconds: 30
+    default-level: AUTHENTICATED
+
+spring:
+  messages:
+    # 에러 문구: 서비스 문구(messages.properties) + 공통 문구(common-messages.properties, myworld-common)
+    basename: messages,common-messages
+  application:
+    name: myworld-portfolio
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:55432/myworld_portfolio}
+    username: ${SPRING_DATASOURCE_USERNAME:myworld_portfolio}
+    password: ${SPRING_DATASOURCE_PASSWORD:local-dev-only}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        show_sql: true
+        format_sql: true
+        use_sql_comments: true
+    open-in-view: false
+
+
+logging:
+  pattern:
+    # 로그 줄마다 요청·스케줄 작업의 추적 ID(MDC traceId). 에러 응답의 traceId와 같은 값
+    level: "%5p [%X{traceId:-}]"

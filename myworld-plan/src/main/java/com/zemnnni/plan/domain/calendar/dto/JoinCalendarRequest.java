@@ -1,0 +1,12 @@
+package com.zemnnni.plan.domain.calendar.dto;
+
+import lombok.*;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class JoinCalendarRequest {
+
+    private String inviteCode;
+}

@@ -1,0 +1,101 @@
+plugins {
+    id 'org.springframework.boot' version '3.2.5' apply false
+    id 'io.spring.dependency-management' version '1.1.4' apply false
+    id 'java'
+}
+
+ext {
+    // 라이브러리 전역 버전 통합 관리
+    springBootVersion = '3.2.5'
+    postgresqlVersion = '42.7.3'
+    lombokVersion = '1.18.32'
+    ulidCreatorVersion = '5.2.3'
+    querydslVersion = '5.1.0'
+    springCloudVersion = '2023.0.1'
+    awsSdkVersion = '2.25.60'
+}
+
+allprojects {
+    group = 'com.zemnnni'
+    version = '0.0.1-SNAPSHOT'
+
+    repositories {
+        mavenCentral()
+    }
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'io.spring.dependency-management'
+    apply plugin: 'jacoco'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    tasks.withType(JavaCompile) {
+        options.encoding = 'UTF-8'
+    }
+
+    dependencyManagement {
+        imports {
+            mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+        }
+    }
+
+    dependencies {
+        // 모든 서브모듈에 공통 적용할 초경량 유틸
+        compileOnly "org.projectlombok:lombok:${lombokVersion}"
+        annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
+        
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    test {
+        useJUnitPlatform()
+        /* JwtUtils 는 JWT_SECRET 없이는 뜨지 않는다. 테스트 전용 값이다. */
+        environment 'JWT_SECRET', 'test-only-jwt-secret-not-for-production-0123456789'
+        finalizedBy 'jacocoTestReport'
+    }
+
+    /* 테스트 커버리지(JaCoCo). 리포트는 테스트 뒤 자동 생성(build/reports/jacoco).
+       목표 70%는 경고 수준이라 빌드에 묶지 않고, 확인은 ./gradlew jacocoTestCoverageVerification 으로 한다.
+       엔티티·DTO·설정·Querydsl Q클래스·기동 클래스는 측정에서 뺀다 */
+    jacoco {
+        toolVersion = '0.8.12'
+    }
+
+    def coverageExcludes = ['**/entity/**', '**/dto/**', '**/config/**', '**/Q*.class', '**/*Application.class']
+
+    jacocoTestReport {
+        dependsOn test
+        reports {
+            xml.required = true
+            html.required = true
+        }
+        afterEvaluate {
+            classDirectories.setFrom(files(classDirectories.files.collect { fileTree(dir: it, exclude: coverageExcludes) }))
+        }
+    }
+
+    jacocoTestCoverageVerification {
+        violationRules {
+            rule {
+                limit {
+                    minimum = 0.70
+                }
+            }
+        }
+        afterEvaluate {
+            classDirectories.setFrom(files(classDirectories.files.collect { fileTree(dir: it, exclude: coverageExcludes) }))
+        }
+    }
+
+    /* 빌드(jar 패키징) 수행 전에 단위 테스트가 반드시 선행 통과되어야 하도록 선언 */
+    build.dependsOn test
+}
+

@@ -1,0 +1,26 @@
+{
+  "extraKnownMarketplaces": {
+    "zstack": {
+      "source": {
+        "source": "github",
+        "repo": "so01057/AI-REPO"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "zstack@zstack": true
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-lint.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

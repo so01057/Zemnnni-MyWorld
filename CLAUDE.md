@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+myworld is one platform where a single account uses the auth, portfolio, invest, and plan services. Spring Boot microservices (Gradle multi-module) and React web apps (npm workspaces) live in this repository and deploy to the owner's k3s cluster.
+
+Work the zstack way with `/zstack:zemnnni-mode`. Shared principles, playbooks, language packs, and pstack's skills all live in the zstack plugin, declared in `.claude/settings.json` with auto-update. This file holds only facts about this repository and its rule table. A Korean translation is in `CLAUDE.ko.md`. Install zstack once per machine:
+
+```bash
+/plugin marketplace add so01057/AI-REPO
+/plugin install zstack@zstack
+```
+
+## Stack packs
+
+| Language | Where | Lint pack | Conventions skill |
+|---|---|---|---|
+| Java / Spring Boot | `myworld-*/` | `scripts/lint/packs/spring.mjs` | `zstack:spring-conventions` |
+| React / Vite | `apps/` | `scripts/lint/packs/react.mjs` | `zstack:react-conventions`, `zstack:design-system` |
+
+## Before you finish
+
+```bash
+npm run verify          # lint + Java compile and tests for every module + Vite app builds, about 20 seconds
+npm run verify:lint     # conventions only, 1 second
+npm run verify:e2e      # local stack + gateway smoke flows + screenshots, about 40 seconds when the stack is up
+npm run verify:full     # verify + verify:e2e: the exit condition of unattended runs
+```
+
+- Never say "done" without verify output. If an API, auth, data, or screen behavior changed, also run `npm run verify:e2e` and show its evidence (the `verify-myworld` skill). Add a smoke step for a new endpoint.
+- The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
+- Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
+- `myworld-invest` and `myworld-plan` have unit tests only for their core calculations (`DashboardService`, `RecurrenceExpansionService`). Other changes there lean on `verify:e2e`. Add a unit test next to any logic you change.
+- Build output (`apps/*/dist`) is committed. Verify builds into a temporary folder and leaves it alone. Refresh `dist` for deploys in a separate commit.
+
+## Merging
+
+CI decides merges, not the agent that wrote the code. This repository cannot use branch protection (free private repository), so these rules are what keep it safe.
+
+- Never merge a PR yourself and never push to `main`. Open the PR from the working branch.
+- To ask for a merge, add the `automerge` label. The `verify` workflow runs `npm run verify:full` and merges only when it passes and the PR touches no path listed in `.github/CODEOWNERS`.
+- A PR that touches a listed path (auth, gateway, SQL and `db/`, `application*.yml`, `k8s/`, `.github/`, agent settings) gets the `needs-owner` label and waits for the owner to merge. Check it yourself with `node scripts/owner-gate.mjs origin/main`.
+- Keep sensitive changes in their own PR so the rest can merge without waiting.
+- Opening PRs, adding labels, and reading CI use the GitHub CLI (`gh`), signed in to this repository. Cloud sessions have it. On a local machine, check `gh auth status` before the first PR; if `gh` is missing, install it (Windows: `winget install --id GitHub.cli`) and ask the owner to run `gh auth login`. `git push` alone does not open a PR.
+
+## Rule table
+
+Each rule paired with what enforces it (pstack `/correct`). When a "judgment" rule is broken twice, move it up a level (architecture → types → lint → test) and update this table. Drop a row once its mistake can no longer happen.
+
+| Rule | Enforced by |
+|---|---|
+| No `//` line comments in Java | lint `java-no-line-comment` (spring pack) |
+| No `@RequiredArgsConstructor` | lint `java-no-required-args-constructor` (spring pack) |
+| No `@Autowired` in `src/main` | lint `java-no-autowired-in-main` (spring pack) |
+| Logs start with `[ClassName]` | lint `java-log-class-prefix` (spring pack) |
+| Controllers never use DAOs | lint `java-controller-no-dao` (spring pack) |
+| No `BOOLEAN` columns | lint `sql-no-boolean` (spring pack) |
+| No `npx vite` in Dockerfiles | lint `docker-no-npx-vite` (react pack) |
+| Vite apps are in `workspaces` | lint `web-workspace-registered` (react pack) |
+| Vite apps ship PWA files | lint `web-pwa-files` (react pack) |
+| Dates use the shared `DatePicker` | lint `web-use-common-datepicker` (project) |
+| Translations match their source | lint `doc-translation-in-sync` (zstack engine) |
+| No secrets in code, config, defaults, or history | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack engine) + CI `secret-scan` |
+| Only CI merges, sensitive paths wait for the owner | CI `verify` workflow + `owner-gate` (`.github/CODEOWNERS`) |
+| Where logic lives, how objects pass | judgment: zstack `principle-three-layer-flow` |
+| Only the gateway verifies JWTs | lint `jwt-verify-only-in-gateway` (project), zstack `principle-gateway-trust` |
+| Format and compute in the response | judgment: zstack `principle-thin-client` |
+| Code-like values in code tables | judgment: zstack `principle-codes-in-tables` |
+| ULID keys, Y/N, table prefixes, constraint names | judgment: zstack `principle-data-identity` |
+| Shared UI comes from `@myworld/ui-common` | judgment: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
+
+List lint rules with `node scripts/lint-conventions.mjs --list`. Existing violations are in `scripts/lint-baseline.json`. A fixed file left in the baseline fails lint, so the list only shrinks. The engine and pack rules under `scripts/lint/` are vendored. Update them with `/zstack:sync`, never by hand. Repository-only rules go in `scripts/lint/project-rules.mjs`.
+
+## Table prefixes
+
+| Service | Prefix |
+|---|---|
+| `myworld-auth` | `auth_`, `portal_` |
+| `myworld-portfolio` | `pf_` |
+| `myworld-invest` | `inv_` |
+| `myworld-plan` | `pl_` |
+
+Add a new service's prefix here before creating its tables.
+
+## Project skills (`.claude/skills/`)
+
+| Skill | Use it when |
+|---|---|
+| `verify-myworld` | Proving a change end to end: local stack, smoke flows, screenshots, evidence. Exit condition of unattended runs |
+| `myworld-local-run` | Starting services and apps locally while developing. Has the port table |
+| `myworld-new-service` | Adding a backend service or a frontend app |
+| `myworld-deploy` | Deploying to k3s, checking production, changing domains. Confirms with the user before rollout |
+
+Each skill has a Korean `SKILL.ko.md` beside it. Human design docs are in Korean under [`docs/`](docs/README.md).

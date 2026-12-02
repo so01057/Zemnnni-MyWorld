@@ -1,0 +1,65 @@
+# ==========================================================================
+# [myworld-admin-ui-web] 운영 관리 포털 배포 명세 (Nginx 포트 80)
+# 도메인: admin.zemnnni.com
+# 인증: JWT localStorage Bearer (SSO via auth.zemnnni.com)
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-admin-ui
+  namespace: myworld
+  labels:
+    app: myworld-admin-ui
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-admin-ui
+  template:
+    metadata:
+      labels:
+        app: myworld-admin-ui
+    spec:
+      containers:
+        - name: admin-ui
+          image: REGISTRY/myworld-admin-ui-web:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+          livenessProbe:
+            httpGet:
+              path: /index.html
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-admin-ui-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-admin-ui
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+  type: ClusterIP

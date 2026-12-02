@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# myworld 로컬 스택: Postgres, Redis, 백엔드 서비스를 이 컴퓨터 안에서만 띄운다.
+# 원격 DB나 운영 Redis에 닿지 않으므로 클라우드 세션과 무인 실행에서도 그대로 돈다.
+#
+#   bash scripts/dev-stack.sh up [서비스...]   기본: gateway auth portfolio invest plan
+#   bash scripts/dev-stack.sh status
+#   bash scripts/dev-stack.sh down
+#   bash scripts/dev-stack.sh env <서비스>     그 서비스를 직접 띄울 때 쓸 환경 변수 출력
+#
+# 몇 번을 다시 돌려도 같은 상태가 된다. 이미 떠 있는 것은 건너뛴다.
+# Postgres 55432, Redis 56379를 쓴다. 운영 기본 포트(5432, 6379)와 겹치지 않는다.
+# DB 비밀번호는 이 스택 전용 로컬 값이다. 운영 값이 아니다.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+
+STATE=${MYWORLD_DEV_DIR:-$ROOT/.dev}
+PG_PORT=${MYWORLD_PG_PORT:-55432}
+REDIS_PORT=${MYWORLD_REDIS_PORT:-56379}
+LOCAL_DB_PASSWORD=local-dev-only
+JWT_SECRET_LOCAL=myworld-local-dev-stack-jwt-secret-not-for-production-0123456789
+ENCRYPTION_KEY_LOCAL=local-dev-only-encryption-key-0123456789
+ALL_SERVICES=(gateway auth portfolio invest plan)
+
+port_of() {
+  case $1 in
+    gateway) echo 8080 ;; auth) echo 8081 ;; portfolio) echo 8082 ;; invest) echo 8083 ;; plan) echo 8084 ;;
+    *) echo "알 수 없는 서비스: $1" >&2; return 1 ;;
+  esac
+}
+needs_db() { [ "$1" != gateway ]; }
+
+log() { printf '  %s\n' "$*"; }
+listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+pg_bin() {
+  command -v pg_ctl >/dev/null 2>&1 && { dirname "$(command -v pg_ctl)"; return; }
+  ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1
+}
+have_docker() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
+
+# Postgres는 root로 실행되기를 거부한다. root면 postgres 사용자로 돌린다.
+as_pg() {
+  if [ "$(id -u)" = 0 ]; then runuser -u postgres -- "$@"; else "$@"; fi
+}
+
+psql_admin() {
+  local bin; bin=$(pg_bin)
+  if [ -n "$bin" ] && [ -d "$STATE/pg" ]; then
+    as_pg "$bin/psql" -h 127.0.0.1 -p "$PG_PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"
+  else
+    docker exec -i myworld-dev-pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"
+  fi
+}
+
+start_postgres() {
+  if listening "$PG_PORT"; then log "postgres :$PG_PORT 이미 실행 중"; return; fi
+  local bin; bin=$(pg_bin)
+  if [ -n "$bin" ]; then
+    mkdir -p "$STATE"
+    if [ ! -f "$STATE/pg/PG_VERSION" ]; then
+      mkdir -p "$STATE/pg"
+      [ "$(id -u)" = 0 ] && chown postgres "$STATE/pg" && chmod o+x "$STATE"
+      as_pg "$bin/initdb" -D "$STATE/pg" -U postgres --auth=trust -E UTF8 --locale=C.UTF-8 >/dev/null
+    fi
+    as_pg "$bin/pg_ctl" -D "$STATE/pg" -l "$STATE/pg/server.log" -w \
+      -o "-p $PG_PORT -k $STATE/pg -c listen_addresses=127.0.0.1" start >/dev/null
+    log "postgres :$PG_PORT 시작 (로컬 바이너리)"
+  elif have_docker; then
+    docker run -d --rm --name myworld-dev-pg -p "127.0.0.1:$PG_PORT:5432" \
+      -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16 >/dev/null
+    for _ in $(seq 1 30); do docker exec myworld-dev-pg pg_isready -q && break; sleep 1; done
+    log "postgres :$PG_PORT 시작 (docker)"
+  else
+    echo "Postgres를 띄울 수 없다. postgresql 패키지나 Docker가 필요하다." >&2; return 1
+  fi
+}
+
+start_redis() {
+  if listening "$REDIS_PORT"; then log "redis :$REDIS_PORT 이미 실행 중"; return; fi
+  mkdir -p "$STATE"
+  if command -v redis-server >/dev/null 2>&1; then
+    redis-server --port "$REDIS_PORT" --bind 127.0.0.1 --daemonize yes \
+      --dir "$STATE" --save '' --appendonly no --logfile "$STATE/redis.log" --pidfile "$STATE/redis.pid"
+    log "redis :$REDIS_PORT 시작 (로컬 바이너리)"
+  elif have_docker; then
+    docker run -d --rm --name myworld-dev-redis -p "127.0.0.1:$REDIS_PORT:6379" redis:7-alpine >/dev/null
+    log "redis :$REDIS_PORT 시작 (docker)"
+  else
+    echo "Redis를 띄울 수 없다. redis-server나 Docker가 필요하다." >&2; return 1
+  fi
+}
+
+ensure_db() {
+  local name="myworld_$1"
+  psql_admin <<SQL
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$name') THEN
+    CREATE ROLE $name LOGIN PASSWORD '$LOCAL_DB_PASSWORD';
+  END IF;
+END \$\$;
+SQL
+  if [ -z "$(psql_admin -c "SELECT 1 FROM pg_database WHERE datname = '$name'")" ]; then
+    psql_admin -c "CREATE DATABASE $name OWNER $name" >/dev/null
+    log "DB $name 생성"
+  fi
+}
+
+service_env() {
+  local svc=$1
+  echo "JWT_SECRET=$JWT_SECRET_LOCAL"
+  echo "REDIS_HOST=127.0.0.1"
+  echo "REDIS_PORT=$REDIS_PORT"
+  echo "AUTH_SERVICE_URL=http://localhost:8081"
+  echo "PORTFOLIO_SERVICE_URL=http://localhost:8082"
+  echo "INVEST_SERVICE_URL=http://localhost:8083"
+  echo "PLAN_SERVICE_URL=http://localhost:8084"
+  echo "STORAGE_LOCAL_DIR=$STATE/storage"
+  echo "SPRING_PROFILES_ACTIVE=local"
+  [ "$svc" = invest ] && echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
+  if needs_db "$svc"; then
+    echo "SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/myworld_$svc"
+    echo "SPRING_DATASOURCE_USERNAME=myworld_$svc"
+    echo "SPRING_DATASOURCE_PASSWORD=$LOCAL_DB_PASSWORD"
+  fi
+}
+
+# 서비스가 기동 때 스스로 넣지 않는 시드. 모두 몇 번을 돌려도 같은 결과다.
+# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다.
+seed_files() {
+  case $1 in
+    portfolio) echo "myworld-portfolio/src/main/resources/db/membership-schema.sql" ;;
+    invest) echo "myworld-invest/src/main/resources/db/access-policy-seed.sql" ;;
+    plan) echo "myworld-plan/src/main/resources/data.sql" ;;
+  esac
+}
+
+apply_seeds() {
+  local svc=$1 f
+  for f in $(seed_files "$svc"); do
+    if [ -n "$(pg_bin)" ] && [ -d "$STATE/pg" ]; then
+      as_pg "$(pg_bin)/psql" -h 127.0.0.1 -p "$PG_PORT" -U postgres -d "myworld_$svc" -v ON_ERROR_STOP=1 -q -f "$ROOT/$f" >/dev/null
+    else
+      docker exec -i myworld-dev-pg psql -U postgres -d "myworld_$svc" -v ON_ERROR_STOP=1 -q <"$ROOT/$f" >/dev/null
+    fi
+    log "$svc 시드 적용: $f"
+  done
+}
+
+wait_started() {
+  local svc=$1
+  for _ in $(seq 1 180); do
+    grep -q 'Started .*Application' "$STATE/logs/$svc.log" 2>/dev/null && return 0
+    local pid; pid=$(cat "$STATE/$svc.pid" 2>/dev/null || true)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      echo "$svc 가 시작 중에 종료됐다. 로그 끝:" >&2; tail -30 "$STATE/logs/$svc.log" >&2; return 1
+    fi
+    sleep 1
+  done
+  echo "$svc 가 180초 안에 시작되지 않았다. 로그: $STATE/logs/$svc.log" >&2; return 1
+}
+
+jar_of() { ls "$ROOT/myworld-$1/build/libs/"*.jar 2>/dev/null | grep -v -- '-plain.jar' | head -1; }
+
+start_service() {
+  local svc=$1 port; port=$(port_of "$svc")
+  if listening "$port"; then log "$svc :$port 이미 실행 중"; return; fi
+  local jar; jar=$(jar_of "$svc")
+  mkdir -p "$STATE/logs" "$STATE/storage"
+  # shellcheck disable=SC2046
+  env $(service_env "$svc" | xargs) nohup java -jar "$jar" >"$STATE/logs/$svc.log" 2>&1 &
+  echo $! >"$STATE/$svc.pid"
+  log "$svc :$port 시작 중 (pid $!, 로그 .dev/logs/$svc.log)"
+}
+
+wait_healthy() {
+  local svc=$1 port; port=$(port_of "$svc")
+  for _ in $(seq 1 120); do
+    if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$port/health" 2>/dev/null; then log "$svc :$port 준비됨"; return 0; fi
+    local pid; pid=$(cat "$STATE/$svc.pid" 2>/dev/null || true)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      echo "$svc 가 시작 중에 종료됐다. 로그 끝:" >&2; tail -30 "$STATE/logs/$svc.log" >&2; return 1
+    fi
+    sleep 1
+  done
+  echo "$svc 가 120초 안에 /health 에 응답하지 않았다. 로그: $STATE/logs/$svc.log" >&2; return 1
+}
+
+cmd_up() {
+  local services=("$@"); [ ${#services[@]} -eq 0 ] && services=("${ALL_SERVICES[@]}")
+  echo "▶ 인프라"
+  start_postgres
+  start_redis
+  for svc in "${services[@]}"; do needs_db "$svc" && ensure_db "$svc"; done
+  # 실행 중인 서비스의 jar를 다시 빌드하면 그 JVM이 클래스를 못 찾고 멈춘다. 꺼져 있는 것만 빌드하고 띄운다.
+  local pending=() svc
+  for svc in "${services[@]}"; do
+    if listening "$(port_of "$svc")"; then log "$svc :$(port_of "$svc") 이미 실행 중 (바꾼 코드를 반영하려면 down 후 up)"; else pending+=("$svc"); fi
+  done
+  if [ ${#pending[@]} -gt 0 ]; then
+    echo "▶ 빌드"
+    local tasks=(); for svc in "${pending[@]}"; do tasks+=(":myworld-$svc:bootJar"); done
+    ./gradlew --no-daemon -q "${tasks[@]}"
+    echo "▶ 서비스"
+    for svc in "${pending[@]}"; do start_service "$svc"; done
+    for svc in "${pending[@]}"; do wait_started "$svc"; apply_seeds "$svc"; done
+  fi
+  for svc in "${services[@]}"; do wait_healthy "$svc"; done
+  echo "✓ 로컬 스택 준비됨. 게이트웨이 http://localhost:8080"
+}
+
+cmd_status() {
+  printf '  %-10s %s\n' postgres "$(listening "$PG_PORT" && echo ":$PG_PORT up" || echo down)"
+  printf '  %-10s %s\n' redis "$(listening "$REDIS_PORT" && echo ":$REDIS_PORT up" || echo down)"
+  for svc in "${ALL_SERVICES[@]}"; do
+    local port; port=$(port_of "$svc")
+    printf '  %-10s %s\n' "$svc" "$(curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$port/health" 2>/dev/null && echo ":$port healthy" || echo down)"
+  done
+}
+
+# 이 스크립트가 띄운 것만 끈다. 프로세스 이름으로 일괄 종료하지 않는다.
+cmd_down() {
+  for svc in "${ALL_SERVICES[@]}"; do
+    local f="$STATE/$svc.pid"
+    if [ -f "$f" ]; then
+      local pid; pid=$(cat "$f")
+      if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid"
+        for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+        log "$svc 종료"
+      fi
+      rm -f "$f"
+    fi
+  done
+  if [ -f "$STATE/redis.pid" ]; then kill "$(cat "$STATE/redis.pid")" 2>/dev/null || true; rm -f "$STATE/redis.pid"; log "redis 종료"; fi
+  have_docker && docker rm -f myworld-dev-redis myworld-dev-pg >/dev/null 2>&1 || true
+  local bin; bin=$(pg_bin)
+  if [ -n "$bin" ] && [ -f "$STATE/pg/postmaster.pid" ]; then
+    as_pg "$bin/pg_ctl" -D "$STATE/pg" -m fast stop >/dev/null && log "postgres 종료"
+  fi
+}
+
+case "${1:-}" in
+  up) shift; cmd_up "$@" ;;
+  status) cmd_status ;;
+  down) cmd_down ;;
+  env) service_env "${2:?서비스 이름}" ;;
+  *) echo "사용법: bash scripts/dev-stack.sh up [서비스...] | status | down | env <서비스>" >&2; exit 2 ;;
+esac

@@ -1,0 +1,113 @@
+# ==========================================================================
+# [myworld-gateway] API 게이트웨이 배포 명세 (포트 8080)
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-gateway
+  namespace: myworld
+  labels:
+    app: myworld-gateway
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-gateway
+  template:
+    metadata:
+      labels:
+        app: myworld-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: REGISTRY/myworld-gateway:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-jwt-secret
+                  key: JWT_SECRET
+            - name: AUTH_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: AUTH_SERVICE_URL
+            - name: PORTFOLIO_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: PORTFOLIO_SERVICE_URL
+            - name: SYNC_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: SYNC_SERVICE_URL
+            - name: INVEST_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: INVEST_SERVICE_URL
+            - name: PLAN_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: PLAN_SERVICE_URL
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "300m"
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 20
+            failureThreshold: 24
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-gateway-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-gateway
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP

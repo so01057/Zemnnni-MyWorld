@@ -1,0 +1,13 @@
+export { default as AppHeader } from './src/Header.jsx';
+export { default as DatePicker } from './src/DatePicker.jsx';
+export { default as OnboardingGuide } from './src/OnboardingGuide.jsx';
+export { default as IconUploader } from './src/IconUploader.jsx';
+export { default as ThemeColorPicker } from './src/ThemeColorPicker.jsx';
+export { trySilentLogin } from './src/silentAuth.js';
+export { useAccentColor } from './src/useAccentColor.js';
+export { ACCENT_COLOR_PRESETS, DEFAULT_ACCENT_COLOR, darkenHex, hexToRgba, resolveAccentColor } from './src/theme.js';
+export { createApiClient, ApiError, errorMessage } from './src/api/client.js';
+export { useAuthSession } from './src/auth/useAuthSession.js';
+export { readAccessTokenFromUrl, clearAccessTokenFromUrl, loginPageUrl, redirectToLogin, serverLogout } from './src/auth/session.js';
+export { decodeJwtPayload, getRole, hasRole, getExpiresAt } from './src/auth/jwt.js';
+export { pad2, formatDateTime } from './src/format/date.js';

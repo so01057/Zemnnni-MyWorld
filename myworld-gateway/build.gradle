@@ -1,0 +1,13 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
+dependencies {
+    implementation project(':myworld-common')
+    
+    // Spring Cloud Gateway 및 WebFlux 기반 Reactive 리액티브 의존성 주입
+    implementation 'org.springframework.cloud:spring-cloud-starter-gateway'
+
+    // 통합 로그아웃 전파용 Reactive Redis (auth 서비스가 기록한 로그아웃 시각 조회)
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive'
+}

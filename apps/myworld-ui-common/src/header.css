@@ -1,0 +1,293 @@
+/* ── AppHeader 공통 스타일 (myworld-ui-common) ── */
+.app-header {
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+/* 예전에는 max-width:1280px + margin:0 auto로 헤더 내용을 가운데 박스에 담았는데, 넓은
+   화면에서는 로고가 화면 왼쪽 끝이 아니라 안쪽으로 들어가 보이고, 각 앱 본문 max-width와도
+   서로 안 맞아서(1180~1400px 제각각) 헤더 로고와 본문 좌측 경계가 어긋나 보였다.
+   패딩만으로 양쪽 끝에 붙여서 화면 크기와 무관하게 항상 동일하게 보이도록 통일 */
+.header-inner {
+  padding: 0 24px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  background: var(--color-primary);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #fff;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.brand-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-1);
+  letter-spacing: -0.02em;
+}
+.brand-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: rgba(49, 130, 246, 0.1);
+  padding: 2px 8px;
+  border-radius: 10px;
+  margin-left: 4px;
+}
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── 아이콘형 헤더 버튼(다크모드 토글/더보기 등) - 서비스별로 각자 만드는 도움말/알림 버튼과
+   항상 같은 모양(32x32, 흰 배경, 옅은 테두리)을 쓰도록 공통 클래스로 제공.
+   글자/선 아이콘이라 배경색으로는 포인트 컬러가 안 드러나서 색 자체를 accentColor로 맞춤 ── */
+.app-header-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  color: var(--color-primary);
+  font-size: 1rem;
+  cursor: pointer;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+.app-header-icon-btn:hover {
+  background: var(--color-bg-alt);
+}
+
+/* ── 서비스 전환 메뉴 ── */
+.svc-menu-wrap {
+  position: relative;
+}
+.svc-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--color-primary);
+  transition: all 0.15s;
+}
+.svc-menu-btn:hover,
+.svc-menu-btn.open {
+  background: var(--color-bg-alt);
+}
+.svc-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 1000;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  padding: 8px;
+  min-width: 220px;
+}
+.svc-menu-label {
+  font-size: 0.7rem;
+  color: var(--color-text-3);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+  padding-left: 8px;
+}
+.svc-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  text-decoration: none;
+  background: transparent;
+  transition: background 0.12s;
+}
+.svc-menu-item:hover {
+  background: var(--color-bg-alt);
+}
+.svc-menu-item.svc-active {
+  background: var(--color-bg-alt);
+}
+.svc-menu-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.svc-menu-info {
+  flex: 1;
+}
+.svc-menu-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-1);
+  margin-bottom: 1px;
+}
+.svc-menu-desc {
+  font-size: 0.75rem;
+  color: var(--color-text-3);
+}
+.svc-menu-current {
+  font-size: 0.7rem;
+  color: var(--color-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── 헤더 탭 네비게이션 ── */
+.header-nav-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--color-bg-alt);
+  border-radius: 8px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+}
+.nav-tab {
+  padding: 6px 16px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--color-text-3);
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.nav-tab:hover {
+  color: var(--color-text-1);
+}
+.nav-tab.active {
+  background: var(--color-bg-surface);
+  color: var(--color-text-1);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* ── 더보기(⋯) 메뉴 - 가이드/서비스 전환을 뺀 나머지 유틸리티(다크모드, 알림, 테마 컬러 등)를
+   화면 크기와 무관하게 항상 여기 하나로 모아서 헤더를 덜 복잡하게 유지한다 ── */
+.header-more-wrap { position: relative; }
+.header-more-btn { font-size: 1.1rem; letter-spacing: 0.1em; }
+.header-more-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  min-width: 180px;
+  z-index: 9999;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  transform-origin: top right;
+  animation: header-dropdown-open 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.header-more-dropdown.closing {
+  animation: header-dropdown-close 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+}
+.header-more-dropdown > button {
+  background: none;
+  border: none;
+  padding: 10px 18px;
+  text-align: left;
+  font-size: 0.88rem;
+  color: var(--color-text-1);
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.header-more-dropdown > button:hover { background: var(--color-bg-alt); }
+
+/* moreChildren(알림 벨/테마 컬러피커 등 자체 팝오버를 가진 컨트롤)은 텍스트 목록과 구분되게
+   위쪽에 구분선을 두고 아이콘 버튼들을 가로로 나열한다 */
+.header-more-children {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+@keyframes header-dropdown-open {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
+}
+@keyframes header-dropdown-close {
+  from { opacity: 1; transform: translateY(0)    scale(1); }
+  to   { opacity: 0; transform: translateY(-6px) scale(0.97); }
+}
+
+@media (max-width: 640px) {
+  /* 예전엔 화면이 좁아지면 탭 자체를 숨겼는데, admin-ui처럼 헤더 탭이 유일한 화면 전환
+     수단인 경우 모바일에서 그 화면들에 접근할 방법이 아예 없어지는 문제가 있었음.
+     숨기는 대신 가로 스크롤 가능한 좁은 탭바로 축소해서 접근성은 유지 */
+  .header-nav-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .header-nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab { padding: 6px 10px; font-size: 0.78rem; }
+  .header-inner { padding: 0 12px; }
+  .app-header .brand-name,
+  .app-header .brand-tag { display: none !important; }
+  .header-controls { flex-shrink: 0; }
+}
+
+/* 각 서비스(plan-ui 등)가 헤더 children에 직접 넣는 아이콘 버튼(.icon-btn 등)은
+   좁은 화면에서 터치 타겟 44px로 커지는데, 여기 공통 헤더 버튼은 그대로 32px라
+   같은 줄에서 크기가 안 맞아 보였다 - 동일한 720px 기준으로 같이 키워 맞춘다 */
+@media (max-width: 720px) {
+  .app-header-icon-btn,
+  .svc-menu-btn {
+    width: 44px;
+    height: 44px;
+  }
+}

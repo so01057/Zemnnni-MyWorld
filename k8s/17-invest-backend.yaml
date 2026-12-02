@@ -1,0 +1,140 @@
+# ==========================================================================
+# [myworld-invest] 투자 관리 마이크로서비스 배포 명세 (포트 8083)
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-invest
+  namespace: myworld
+  labels:
+    app: myworld-invest
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-invest
+  template:
+    metadata:
+      labels:
+        app: myworld-invest
+    spec:
+      containers:
+        - name: invest
+          image: REGISTRY/myworld-invest:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8083
+          env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-invest-config
+                  key: SPRING_DATASOURCE_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-db-secret
+                  key: SPRING_DATASOURCE_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-db-secret
+                  key: SPRING_DATASOURCE_PASSWORD
+            - name: MEILISEARCH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-invest-config
+                  key: MEILISEARCH_URL
+            - name: MEILISEARCH_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-meilisearch-secret
+                  key: MEILI_MASTER_KEY
+            - name: INVEST_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-crypto-secret
+                  key: INVEST_ENCRYPTION_KEY
+            - name: KAKAO_APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-notification-secret
+                  key: KAKAO_APP_KEY
+            - name: KAKAO_APP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-notification-secret
+                  key: KAKAO_APP_SECRET
+            - name: KAKAO_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-notification-secret
+                  key: KAKAO_REDIRECT_URI
+            - name: INVEST_FRONTEND_URL
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-notification-secret
+                  key: INVEST_FRONTEND_URL
+            - name: MAIL_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-mail-secret
+                  key: MAIL_FROM
+            - name: MAIL_HOST
+              value: "smtp.gmail.com"
+            - name: MAIL_PORT
+              value: "587"
+            - name: MAIL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-mail-secret
+                  key: MAIL_USERNAME
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-mail-secret
+                  key: MAIL_PASSWORD
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "200m"
+            limits:
+              memory: "1280Mi"
+              cpu: "500m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 20
+            failureThreshold: 24
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-invest-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-invest
+  ports:
+    - protocol: TCP
+      port: 8083
+      targetPort: 8083
+  type: ClusterIP

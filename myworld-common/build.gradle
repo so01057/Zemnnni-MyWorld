@@ -1,0 +1,45 @@
+plugins {
+    id 'java-library'
+}
+
+jar { enabled = true }
+
+/* compileOnly로 선언한 웹·보안 라이브러리를 테스트 클래스패스에서도 쓴다(필터 단위 테스트용, 새 라이브러리 추가 없음) */
+configurations {
+    testImplementation.extendsFrom compileOnly
+}
+
+dependencies {
+    /* 공통 DTO와 JPA Entity(BaseModel)에 쓰일 핵심 롬복 및 스프링 부트 라이브러리 의존 */
+    implementation "org.springframework.boot:spring-boot-starter-data-jpa:${springBootVersion}"
+    compileOnly "org.springframework.boot:spring-boot-starter-web:${springBootVersion}"
+    compileOnly "org.springframework.boot:spring-boot-starter-security:${springBootVersion}"
+    compileOnly "org.springframework.boot:spring-boot-starter-mail:${springBootVersion}"
+    compileOnly "software.amazon.awssdk:s3:${awsSdkVersion}"
+    api "com.github.f4b6a3:ulid-creator:${ulidCreatorVersion}"
+    api 'io.jsonwebtoken:jjwt-api:0.12.5'
+    api 'io.jsonwebtoken:jjwt-impl:0.12.5'
+    api 'io.jsonwebtoken:jjwt-jackson:0.12.5'
+
+    /* Querydsl 의존성 및 어노테이션 프로세서 (BaseModel QClass 생성용) */
+    implementation "com.querydsl:querydsl-jpa:${querydslVersion}:jakarta"
+    annotationProcessor "com.querydsl:querydsl-apt:${querydslVersion}:jakarta"
+    annotationProcessor "jakarta.persistence:jakarta.persistence-api:3.1.0"
+    annotationProcessor "jakarta.annotation:jakarta.annotation-api:2.1.1"
+}
+
+/* Querydsl QClass 소스 자동 생성 경로 설정 */
+def querydslDir = layout.buildDirectory.dir("generated/querydsl").get().asFile
+
+sourceSets {
+    main.java.srcDirs += [ querydslDir ]
+}
+
+tasks.withType(JavaCompile) {
+    options.getGeneratedSourceOutputDirectory().set(querydslDir)
+}
+
+clean {
+    delete file(querydslDir)
+}
+

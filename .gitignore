@@ -1,0 +1,68 @@
+HELP.md
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Java compiled ###
+*.class
+
+### Secrets ###
+.env
+.env.local
+.env.*.local
+
+### Node ###
+node_modules/
+**/node_modules/
+
+
+# sync-resume tool
+tools/sync-resume/.env
+tools/sync-resume/node_modules/
+
+# PDF 및 Windows Zone.Identifier
+*.pdf
+*:Zone.Identifier
+
+# 테스트 결과
+test-results/
+playwright-report/
+
+# scripts/dev-stack.sh 로컬 스택 상태 (DB 데이터, 로그)
+.dev/
+
+# 실제 값이 든 k8s 시크릿 (템플릿: k8s/01-secrets.example.yaml)
+k8s/*.local.yaml

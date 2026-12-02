@@ -1,0 +1,178 @@
+package com.zemnnni.auth.domain.auth.service;
+
+import com.zemnnni.auth.domain.auth.dto.LoginRequest;
+import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.user.entity.User;
+import com.zemnnni.auth.domain.user.repository.UserRepository;
+import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
+import com.zemnnni.auth.domain.user.service.UserRoleResolver;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.common.constants.AuthConstants;
+import com.zemnnni.common.exception.ZemnnniException;
+import com.zemnnni.common.util.JwtUtils;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Duration;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private UserRoleResolver userRoleResolver;
+
+    @Mock
+    private UserPreferenceRepository userPreferenceRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private StringRedisTemplate stringRedisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @InjectMocks
+    private AuthService authService;
+
+    @Test
+    @DisplayName("올바른 로그인 정보 입력 시 로그인 성공 및 JWT·리프레시 토큰 반환")
+    void login_Success() {
+        /* given */
+        LoginRequest request = new LoginRequest("testuser", "correct_pwd");
+        
+        User mockUser = User.builder()
+                .id("01hqp15abcde1234567890efgh")
+                .loginId("testuser")
+                .password("hashed_pwd")
+                .nickname("투자천재")
+                .useYn("Y")
+                .build();
+
+        given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+        given(passwordEncoder.matches("correct_pwd", "hashed_pwd")).willReturn(true);
+        given(userRoleResolver.resolvePrimaryRole(mockUser.getId())).willReturn("USER");
+        given(userPreferenceRepository.findByUserId(mockUser.getId())).willReturn(Optional.empty());
+        given(refreshTokenService.issue(mockUser.getId())).willReturn("raw-refresh-token");
+
+        /* when */
+        AuthService.AuthTokens tokens = authService.login(request);
+        LoginResponse response = tokens.response();
+
+        /* then */
+        assertThat(response).isNotNull();
+        assertThat(response.getAccessToken()).isNotNull();
+        assertThat(tokens.refreshToken()).isEqualTo("raw-refresh-token");
+        assertThat(response.getUser().getLoginId()).isEqualTo("testuser");
+        assertThat(response.getUser().getRole()).isEqualTo("USER");
+    }
+
+    @Test
+    @DisplayName("비밀번호 불일치 시 예외 발생 검증")
+    void login_PasswordMismatch_ThrowsException() {
+        /* given */
+        LoginRequest request = new LoginRequest("testuser", "wrong_pwd");
+        
+        User mockUser = User.builder()
+                .id("01hqp15abcde1234567890efgh")
+                .loginId("testuser")
+                .password("hashed_pwd")
+                .useYn("Y")
+                .build();
+
+        given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+        given(passwordEncoder.matches("wrong_pwd", "hashed_pwd")).willReturn(false);
+
+        /* when & then */
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
+            authService.login(request);
+        });
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
+    }
+
+    @Test
+    @DisplayName("잠금된 계정(useYn = N) 로그인 시도 시 예외 발생 검증")
+    void login_LockedAccount_ThrowsException() {
+        /* given */
+        LoginRequest request = new LoginRequest("testuser", "correct_pwd");
+
+        User mockUser = User.builder()
+                .id("01hqp15abcde1234567890efgh")
+                .loginId("testuser")
+                .password("hashed_pwd")
+                .useYn("N")
+                .build();
+
+        given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+
+        /* when & then */
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
+            authService.login(request);
+        });
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.ACCOUNT_LOCKED);
+    }
+
+    @Test
+    @DisplayName("게이트웨이가 넣어 준 사용자로 로그아웃하면 Redis에 로그아웃 시각 마커가 TTL과 함께 기록된다")
+    void logout_RecordsLogoutMarkerInRedis() {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        /* when */
+        authService.logout(userId, null);
+
+        /* then */
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), eq(Duration.ofMillis(JwtUtils.getExpirationTimeMs())));
+        verify(refreshTokenService).revokeAllForUser(userId);
+    }
+
+    @Test
+    @DisplayName("게이트웨이가 사용자를 넣지 않았어도(토큰 없음·무효) 리프레시 토큰으로 사용자를 찾으면 리프레시 토큰을 전부 폐기한다")
+    void logout_InvalidAccessToken_RevokesByRefreshToken() {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+        given(refreshTokenService.findUserIdByRawToken("raw-refresh-token")).willReturn(Optional.of(userId));
+
+        /* when */
+        authService.logout(null, "raw-refresh-token");
+
+        /* then */
+        verify(stringRedisTemplate, never()).opsForValue();
+        verify(refreshTokenService).revokeAllForUser(userId);
+    }
+
+    @Test
+    @DisplayName("사용자도 리프레시 토큰도 없으면 예외 없이 무시되고 Redis에 기록되지 않는다")
+    void logout_InvalidToken_DoesNothing() {
+        /* when & then */
+        assertDoesNotThrow(() -> authService.logout(" ", null));
+        verify(stringRedisTemplate, never()).opsForValue();
+        verify(refreshTokenService, never()).revokeAllForUser(anyString());
+    }
+}

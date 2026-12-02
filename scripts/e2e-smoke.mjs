@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+/*
+ * 게이트웨이를 거쳐 실제 사용자 흐름을 한 바퀴 돌리는 스모크 테스트.
+ * scripts/dev-stack.sh up 으로 띄운 로컬 스택을 대상으로 한다. 운영 주소로는 돌리지 않는다.
+ *
+ *   node scripts/e2e-smoke.mjs [게이트웨이 URL]     기본 http://localhost:8080
+ *
+ * 매 실행마다 새 사용자를 만든다. 단계마다 결과를 출력하고, 요청과 응답 원문은
+ * .dev/evidence/smoke-<시각>.json 에 남긴다. 하나라도 실패하면 종료 코드 1.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const gateway = (process.argv[2] ?? 'http://localhost:8080').replace(/\/$/, '');
+if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(gateway)) {
+  console.error(`로컬 스택 전용이다. 운영 주소(${gateway})로는 돌리지 않는다.`);
+  process.exit(2);
+}
+
+const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const evidence = [];
+let token = null;
+let failures = 0;
+
+async function call(method, path, body, { auth = true } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(gateway + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 본문이 JSON이 아니면 원문만 남긴다 */ }
+  evidence.push({ method, path, request: body ?? null, status: res.status, response: json ?? text });
+  return { status: res.status, json };
+}
+
+async function step(name, fn) {
+  try {
+    const detail = await fn();
+    console.log(`  ✓ ${name}${detail ? `  ${detail}` : ''}`);
+  } catch (e) {
+    failures++;
+    console.log(`  ✗ ${name}  ${e.message}`);
+  }
+}
+
+function expect(cond, message) {
+  if (!cond) throw new Error(message);
+}
+const ok = (r) => r.status === 200 && r.json?.success !== false;
+
+const loginId = `smoke${Date.now().toString(36)}`;
+const password = 'Smoke-test-1!';
+let userId = null;
+
+console.log(`▶ 스모크 테스트 (${gateway}, 사용자 ${loginId})`);
+
+await step('헬스 체크: gateway, auth, portfolio, invest, plan', async () => {
+  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health']) {
+    const r = await call('GET', p, undefined, { auth: false });
+    expect(r.status === 200, `${p} → ${r.status}`);
+  }
+});
+
+await step('회원 가입', async () => {
+  const r = await call('POST', '/api/v1/users', { loginId, password, nickname: '스모크' }, { auth: false });
+  expect(ok(r), `status ${r.status}`);
+  userId = r.json.data.id;
+  return `id=${userId}`;
+});
+
+await step('로그인 → 액세스 토큰', async () => {
+  const r = await call('POST', '/api/v1/auth/login', { loginId, password }, { auth: false });
+  expect(ok(r) && r.json.data.accessToken, `status ${r.status}`);
+  token = r.json.data.accessToken;
+  expect(r.json.data.user.id === userId, '토큰의 사용자가 가입한 사용자와 다름');
+});
+
+await step('토큰 없이 보호된 API 호출 → 401', async () => {
+  const r = await call('GET', `/api/v1/users/${userId}`, undefined, { auth: false });
+  expect(r.status === 401, `status ${r.status}`);
+});
+
+await step('내 정보 조회 (게이트웨이가 넣은 X-User-Id로 본인 확인)', async () => {
+  const r = await call('GET', `/api/v1/users/${userId}`);
+  expect(ok(r) && r.json.data.loginId === loginId, `status ${r.status}`);
+});
+
+await step('포털 서비스 목록은 공개, 일반 사용자의 등록은 403', async () => {
+  const list = await call('GET', '/api/v1/portal/services', undefined, { auth: false });
+  expect(ok(list) && Array.isArray(list.json.data), `목록 status ${list.status}`);
+  const create = await call('POST', '/api/v1/portal/services', { serviceKey: 'smoke', name: 'smoke', url: 'http://localhost' });
+  expect(create.status === 403, `등록 status ${create.status}`);
+  return `서비스 ${list.json.data.length}개`;
+});
+
+await step('OAuth: 내 연동 현황은 비어 있고, 없는 pending token은 410', async () => {
+  const conn = await call('GET', '/api/v1/auth/oauth/connections');
+  expect(ok(conn) && Array.isArray(conn.json.data) && conn.json.data.length === 0, `연동 현황 status ${conn.status}`);
+  const pending = await call('GET', '/api/v1/auth/oauth/pending/no-such-token');
+  expect(pending.status === 410, `pending status ${pending.status}`);
+});
+
+await step('portfolio: 정회원 가입 전에는 403', async () => {
+  const r = await call('GET', '/api/v1/portfolios');
+  expect(r.status === 403, `status ${r.status}`);
+});
+
+let portfolioId = null;
+await step('portfolio: 정회원 가입 → 생성 → 목록 → 삭제', async () => {
+  expect(ok(await call('POST', '/api/v1/membership/join')), '가입 실패');
+  const created = await call('POST', '/api/v1/portfolios', {
+    portfolioName: '스모크 포트폴리오',
+    techStack: 'Java, React',
+    links: [{ linkType: 'GITHUB', linkLabel: 'GitHub', linkUrl: 'https://github.com/example', sortOrder: 0 }],
+  });
+  expect(ok(created), `생성 status ${created.status}`);
+  portfolioId = created.json.data.id;
+  expect(created.json.data.links.length === 1, '링크가 저장되지 않음');
+  const list = await call('GET', '/api/v1/portfolios');
+  expect(ok(list) && list.json.data.some((p) => p.id === portfolioId), '목록에 없음');
+  expect(ok(await call('DELETE', `/api/v1/portfolios/${portfolioId}`)), '삭제 실패');
+  return `id=${portfolioId}`;
+});
+
+await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async () => {
+  expect(ok(await call('POST', '/api/v1/invest/membership/join')), '가입 실패');
+  const r = await call('GET', '/api/v1/invest/dashboard');
+  expect(ok(r), `status ${r.status}`);
+  return `hasKeys=${r.json.data?.hasKeys}`;
+});
+
+await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 조회', async () => {
+  expect(ok(await call('POST', '/api/v1/plan/membership/join')), '가입 실패');
+  let calendars = await call('GET', '/api/v1/plan/calendars');
+  expect(ok(calendars), `캘린더 조회 status ${calendars.status}`);
+  let calendarId = calendars.json.data?.[0]?.id;
+  if (!calendarId) {
+    const c = await call('POST', '/api/v1/plan/calendars', { calendarName: '스모크', color: '#4f46e5' });
+    expect(ok(c), `캘린더 생성 status ${c.status}`);
+    calendarId = c.json.data.id;
+  }
+  const start = new Date(Date.now() + 86400000);
+  start.setUTCHours(1, 0, 0, 0);
+  const iso = (d) => d.toISOString().slice(0, 19);
+  const end = new Date(start.getTime() + 3600000);
+  const e = await call('POST', '/api/v1/plan/events', {
+    calendarId, title: '스모크 일정', startDt: iso(start), endDt: iso(end), allDayYn: 'N',
+  });
+  expect(ok(e), `일정 생성 status ${e.status}`);
+  const from = iso(new Date(start.getTime() - 86400000));
+  const to = iso(new Date(end.getTime() + 86400000));
+  const list = await call('GET', `/api/v1/plan/events?calendarId=${calendarId}&from=${from}&to=${to}`);
+  expect(ok(list) && list.json.data.some((x) => x.id === e.json.data.id), '기간 조회에 일정이 없음');
+});
+
+await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
+  expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
+  const r = await call('GET', `/api/v1/users/${userId}`);
+  expect(r.status === 401, `로그아웃 뒤 status ${r.status}`);
+});
+
+const dir = join(root, '.dev', 'evidence');
+mkdirSync(dir, { recursive: true });
+const file = join(dir, `smoke-${stamp}.json`);
+writeFileSync(file, JSON.stringify({ gateway, loginId, failures, calls: evidence }, null, 2));
+console.log(`${failures ? '✗' : '✓'} 스모크 ${failures ? `실패 ${failures}건` : '통과'}. 증거: ${file}`);
+process.exitCode = failures ? 1 : 0;

@@ -1,0 +1,189 @@
+# ==========================================================================
+# [myworld] SaaS & Kubernetes (AWS EKS / OCI OKE) 분산 통합 배포 명세서 (k8s-deployment.yaml)
+# ==========================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-auth-config
+  namespace: default
+data:
+  # 데이터베이스 및 CORS 허용 주소 전역 관리 (SaaS 멀티테넌시 대응)
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://<DB_HOST>:15432/myworld_auth"
+  SPRING_DATASOURCE_USERNAME: "myworld_auth"
+  CORS_ALLOWED_ORIGINS: "http://myworld-auth-ui.com,http://localhost:5173"
+
+---
+
+# 1. 인증 마이크로서비스 백엔드 배포 명세 (myworld-auth-backend)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-auth-backend
+  namespace: default
+  labels:
+    app: myworld-auth-backend
+spec:
+  replicas: 2 # 고가용성(HA)을 위한 기본 복제본 2개 설정
+  selector:
+    matchLabels:
+      app: myworld-auth-backend
+  template:
+    metadata:
+      labels:
+        app: myworld-auth-backend
+    spec:
+      containers:
+        - name: auth-backend
+          image: myworld-registry.azurecr.io/myworld-auth:latest # 사용자의 ECR/OCR 레포지토리 경로로 치환 필요
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8081
+          env:
+            # ConfigMap으로부터 동적 환경변수 바인딩
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: SPRING_DATASOURCE_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: SPRING_DATASOURCE_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "myworld_auth_pwd!" # 보안상 실제 Secret으로 이관 권장
+            - name: CORS_ALLOWED_ORIGINS
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-auth-config
+                  key: CORS_ALLOWED_ORIGINS
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1024Mi"
+              cpu: "500m"
+          # 기동 헬스체크 및 무중단 배포를 위한 Probe 셋업
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 10
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-auth-backend-service
+  namespace: default
+spec:
+  selector:
+    app: myworld-auth-backend
+  ports:
+    - protocol: TCP
+      port: 8081
+      targetPort: 8081
+  type: ClusterIP
+
+---
+
+# 2. React 관리자 웹 포털 프론트엔드 배포 명세 (myworld-auth-frontend)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-auth-frontend
+  namespace: default
+  labels:
+    app: myworld-auth-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: myworld-auth-frontend
+  template:
+    metadata:
+      labels:
+        app: myworld-auth-frontend
+    spec:
+      containers:
+        - name: auth-frontend
+          image: myworld-registry.azurecr.io/myworld-auth-ui-web:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          livenessProbe:
+            httpGet:
+              path: /index.html
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-auth-frontend-service
+  namespace: default
+spec:
+  selector:
+    app: myworld-auth-frontend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+  type: ClusterIP
+
+---
+
+# 3. L7 로드밸런서 및 외부 도메인 라우팅 제어 Ingress 명세 (SaaS 멀티도메인 대응)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: myworld-auth-ingress
+  namespace: default
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    # AWS ALB/NLB 연동 시 어노테이션 추가 가능
+spec:
+  rules:
+    # SaaS 프론트엔드 전용 외부 접속 도메인 바인딩
+    - host: admin.myworld.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-auth-frontend-service
+                port:
+                  number: 80
+    # SaaS 백엔드 API 전용 외부 접속 도메인 바인딩
+    - host: api-auth.myworld.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-auth-backend-service
+                port:
+                  number: 8081
