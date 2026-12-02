@@ -19,6 +19,11 @@ import com.zemnnni.auth.domain.user.repository.RoleRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
+import com.zemnnni.auth.domain.user.repository.UserOauthRepository;
+import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
+import com.zemnnni.auth.domain.user.constants.IconStatus;
+import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import java.time.LocalDateTime;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.constants.Language;
@@ -54,16 +59,23 @@ public class UserService {
     private final UserPreferenceRepository userPreferenceRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserRoleResolver userRoleResolver;
+    private final UserOauthRepository userOauthRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final UserAppIconRepository userAppIconRepository;
 
     /* 수동 생성자 주입 강제 표준 준수 */
     public UserService(UserRepository userRepository, RoleRepository roleRepository, UserRoleRepository userRoleRepository, UserPreferenceRepository userPreferenceRepository, PasswordEncoder passwordEncoder,
-                       UserRoleResolver userRoleResolver) {
+                       UserRoleResolver userRoleResolver, UserOauthRepository userOauthRepository,
+                       RefreshTokenRepository refreshTokenRepository, UserAppIconRepository userAppIconRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.userPreferenceRepository = userPreferenceRepository;
         this.passwordEncoder = passwordEncoder;
         this.userRoleResolver = userRoleResolver;
+        this.userOauthRepository = userOauthRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.userAppIconRepository = userAppIconRepository;
     }
 
     /**
@@ -268,8 +280,12 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
 
-        /* 1. DB 외래키 무결성 제약조건 에러를 방지하기 위해 유저 권한 매핑 테이블 정보 선제 제거 */
+        /* 1. 회원에 딸린 행을 먼저 정리한다. 소셜 연동이 남으면 같은 소셜 계정으로 다시 로그인할 때 지워진 회원 ID로 연결된다 */
         userRoleRepository.deleteByUserId(user.getId());
+        userOauthRepository.deleteAllByUserId(user.getId());
+        refreshTokenRepository.deleteAllByUserId(user.getId());
+        userPreferenceRepository.deleteAllByUserId(user.getId());
+        userAppIconRepository.orphanAllByUserId(user.getId(), IconStatus.ACTIVE.value(), IconStatus.ORPHANED.value(), LocalDateTime.now());
 
         /* 2. 유저 테이블 원본 레코드 물리 삭제 집행 */
         userRepository.delete(user);

@@ -63,7 +63,7 @@ class UserServicePagingTest {
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, roleRepository, userRoleRepository, userPreferenceRepository,
-                passwordEncoder, userRoleResolver);
+                passwordEncoder, userRoleResolver, null, null, null);
     }
 
     @Test
