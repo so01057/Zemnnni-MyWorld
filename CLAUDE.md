@@ -33,7 +33,7 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 
 ## Merging
 
-CI decides merges, not the agent that wrote the code. This repository cannot use branch protection (free private repository), so these rules are what keep it safe.
+CI decides merges, not the agent that wrote the code. This is a public repository. Branch protection on `main` requires a PR and passing `verify` and `secret-scan` checks, and it applies to admins too, so even the owner's token cannot push to `main`. The rules below decide which PRs merge.
 
 - Never merge a PR yourself and never push to `main`. Open the PR from the working branch.
 - To ask for a merge, add the `automerge` label. The `verify` workflow runs `npm run verify:full` and merges only when it passes and the PR touches no path listed in `.github/CODEOWNERS`.
@@ -59,7 +59,7 @@ Each rule paired with what enforces it (pstack `/correct`). When a "judgment" ru
 | Dates use the shared `DatePicker` | lint `web-use-common-datepicker` (project) |
 | Translations match their source | lint `doc-translation-in-sync` (zstack engine) |
 | No secrets in code, config, defaults, or history | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack engine) + CI `secret-scan` |
-| Only CI merges, sensitive paths wait for the owner | CI `verify` workflow + `owner-gate` (`.github/CODEOWNERS`) |
+| Only CI merges, sensitive paths wait for the owner | branch protection on `main` + CI `verify` workflow + `owner-gate` (`.github/CODEOWNERS`) |
 | Where logic lives, how objects pass | judgment: zstack `principle-three-layer-flow` |
 | Only the gateway verifies JWTs | lint `jwt-verify-only-in-gateway` (project), zstack `principle-gateway-trust` |
 | Format and compute in the response | judgment: zstack `principle-thin-client` |
