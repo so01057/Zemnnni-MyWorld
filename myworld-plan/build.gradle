@@ -9,6 +9,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.flywaydb:flyway-core'
     runtimeOnly "org.postgresql:postgresql:${postgresqlVersion}"
 
     /* 마감일 웹 푸시(Web Push) 발송 - VAPID 서명/암호화 포함.

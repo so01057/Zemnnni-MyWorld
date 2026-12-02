@@ -42,6 +42,7 @@ bash scripts/dev-stack.sh env plan     # environment for running one service by 
 - To run one service from an IDE or with `./gradlew :<module>:bootRun`, start the infrastructure with the stack and export `bash scripts/dev-stack.sh env <service>` first. `Started ...Application` in the log means ready.
 - The gateway starts without a database. `GatewayApplication` excludes `DataSourceAutoConfiguration`.
 - Auth loads role master data from `data.sql` on start.
+- Plan builds its schema with Flyway (`myworld-plan/src/main/resources/db/migration`) and Hibernate only validates it. Change plan tables by adding a new `V<n>__<description>.sql`, never by editing an applied file.
 - Call through the gateway (8080). It verifies the JWT and injects `X-User-Id`, so calling an internal port directly behaves differently.
 
 ## Frontend
