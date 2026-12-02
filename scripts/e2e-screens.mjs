@@ -63,7 +63,7 @@ await api('POST', '/api/v1/users', { loginId, password, nickname: '화면확인'
 const { accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password });
 if (membershipJoin) await api('POST', membershipJoin, undefined, accessToken);
 
-const vite = spawn(join(root, 'node_modules', '.bin', 'vite'), ['--port', String(port), '--strictPort'], {
+const vite = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
   cwd: join(root, appDir),
   stdio: ['ignore', 'pipe', 'pipe'],
 });
