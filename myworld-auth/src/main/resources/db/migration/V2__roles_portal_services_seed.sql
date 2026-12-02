@@ -1,6 +1,7 @@
-/* ==========================================================================
-   [myworld-auth] 전사 마스터 역할(Role) 정보 초기 마이그레이션 SQL (data.sql)
-   ========================================================================== */
+/*
+ * 역할·포털 서비스 시드 (B-8). 예전 data.sql(sql.init.mode: always로 기동마다 실행)을 옮겼다.
+ * 운영 DB에도 한 번 실행되지만 ON CONFLICT DO NOTHING이라 이미 있는 행은 건드리지 않는다.
+ */
 
 /* 1. 일반 회원 등급 (ROLE_USER) 영속 데이터 적재 */
 INSERT INTO auth_roles (id, role_name, description, creator, create_dt, modifier, modify_dt)

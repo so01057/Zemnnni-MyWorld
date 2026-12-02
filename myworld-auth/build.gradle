@@ -11,6 +11,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     runtimeOnly "org.postgresql:postgresql:${postgresqlVersion}"
+    implementation 'org.flywaydb:flyway-core'
 
     // 통합 로그아웃 전파용 Redis (게이트웨이와 로그아웃 시각 공유)
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
