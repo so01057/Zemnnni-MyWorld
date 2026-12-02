@@ -184,6 +184,43 @@ await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 �
   return '400일 초과 조회는 PLAN044';
 });
 
+await step('plan: 캘린더에서 나간 멤버는 일정 담당자에서도 빠짐 (알림이 더 가지 않음)', async () => {
+  const ownerToken = token;
+  const c = await call('POST', '/api/v1/plan/calendars', { calendarName: '스모크 공유', color: '#0ea5e9' });
+  expect(ok(c), `캘린더 생성 status ${c.status}`);
+  const calendarId = c.json.data.id;
+  const otherId = `${loginId}b`;
+  const signup = await call('POST', '/api/v1/users', { loginId: otherId, password, nickname: '스모크2' }, { auth: false });
+  expect(ok(signup), `두 번째 사용자 가입 status ${signup.status}`);
+  const memberId = signup.json.data.id;
+  const login = await call('POST', '/api/v1/auth/login', { loginId: otherId, password }, { auth: false });
+  expect(ok(login), `두 번째 사용자 로그인 status ${login.status}`);
+  const memberToken = login.json.data.accessToken;
+  try {
+    token = memberToken;
+    expect(ok(await call('POST', '/api/v1/plan/membership/join')), '두 번째 사용자 정회원 가입 실패');
+    expect(ok(await call('POST', '/api/v1/plan/calendars/join', { inviteCode: c.json.data.inviteCode })), '초대 코드 참여 실패');
+    token = ownerToken;
+    const start = new Date(Date.now() + 2 * 86400000);
+    start.setUTCHours(2, 0, 0, 0);
+    const iso = (d) => d.toISOString().slice(0, 19);
+    const e = await call('POST', '/api/v1/plan/events', {
+      calendarId, title: '담당자 일정', startDt: iso(start), endDt: iso(new Date(start.getTime() + 3600000)), allDayYn: 'N',
+      assigneeUserIds: [memberId],
+    });
+    expect(ok(e) && e.json.data.assignees?.some((a) => a.userId === memberId), `담당자 지정 일정 생성 status ${e.status}`);
+    token = memberToken;
+    expect(ok(await call('DELETE', `/api/v1/plan/calendars/${calendarId}/members/${memberId}`)), '캘린더 나가기 실패');
+    token = ownerToken;
+    const after = await call('GET', `/api/v1/plan/events/${e.json.data.id}`);
+    expect(ok(after), `일정 조회 status ${after.status}`);
+    expect(!after.json.data.assignees?.some((a) => a.userId === memberId), '나간 멤버가 아직 담당자로 남아 있음');
+    return `담당자 ${after.json.data.assignees?.length ?? 0}명 남음`;
+  } finally {
+    token = ownerToken;
+  }
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);
