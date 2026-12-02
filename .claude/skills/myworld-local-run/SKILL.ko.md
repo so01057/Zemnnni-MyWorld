@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:eeb02bf5ae1d -->
+<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:2666e7786c9e -->
 ---
 name: myworld-local-run
 description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 띄운다. 기능을 실제로 호출하거나 화면을 열어 확인해야 할 때 쓴다.
@@ -43,7 +43,7 @@ bash scripts/dev-stack.sh env plan     # 서비스 하나를 손으로 띄울 �
 - 서비스 하나를 IDE나 `./gradlew :<모듈>:bootRun`으로 띄우려면 스택으로 인프라를 먼저 띄우고 `bash scripts/dev-stack.sh env <서비스>`의 환경 변수를 export한다. 로그에 `Started ...Application`이 나오면 준비된 것이다.
 - 게이트웨이는 DB 없이 뜬다. `GatewayApplication`이 `DataSourceAutoConfiguration`을 제외한다.
 - auth는 뜰 때 역할 마스터 데이터를 `data.sql`로 넣는다.
-- plan은 Flyway(`myworld-plan/src/main/resources/db/migration`)로 스키마를 만들고, Hibernate는 맞는지만 확인한다. plan 테이블을 바꿀 때는 새 `V<번호>__<설명>.sql`을 추가하고, 이미 적용된 파일은 고치지 않는다.
+- plan과 invest는 Flyway(`myworld-<서비스>/src/main/resources/db/migration`)로 스키마를 만들고, Hibernate는 맞는지만 확인한다. 테이블을 바꿀 때는 새 `V<번호>__<설명>.sql`을 추가하고, 이미 적용된 파일은 고치지 않는다.
 - 확인은 게이트웨이(8080)를 거쳐 호출한다. 게이트웨이가 JWT를 검증하고 `X-User-Id`를 넣어 주므로, 내부 서비스 포트를 직접 부르면 인증 동작이 다르다.
 
 ## 프론트엔드

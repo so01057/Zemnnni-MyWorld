@@ -1,7 +1,6 @@
 /* ==========================================================================
-   [myworld-invest] 접근 정책 시드 (access-policy-seed.sql)
-   inv_access_policy 테이블은 JPA(ddl-auto)가 만든다. 서비스가 한 번 뜬 뒤 실행한다.
-   몇 번을 실행해도 같은 결과가 되도록 경로와 메서드가 이미 있으면 넣지 않는다.
+   [myworld-invest] 접근 정책 시드 (Flyway V2, 예전 db/access-policy-seed.sql)
+   운영 DB에 같은 경로·메서드 정책이 이미 있으면 넣지 않는다.
    ========================================================================== */
 
 /* /health는 k8s liveness/readiness/startup probe가 인증 없이 호출하므로 PUBLIC 필수 */
