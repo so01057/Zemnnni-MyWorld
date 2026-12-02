@@ -13,4 +13,5 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
     List<RefreshToken> findAllByUserIdAndRevokedYn(String userId, String revokedYn);
+    void deleteAllByUserId(String userId);
 }

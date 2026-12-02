@@ -22,4 +22,6 @@ public interface UserPreferenceRepository extends JpaRepository<UserPreference, 
      * @return 개인화 설정 엔티티 Optional
      */
     Optional<UserPreference> findByUserId(String userId);
+
+    void deleteAllByUserId(String userId);
 }
