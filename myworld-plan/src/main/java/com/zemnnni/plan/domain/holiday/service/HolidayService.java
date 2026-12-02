@@ -4,6 +4,7 @@
 
 package com.zemnnni.plan.domain.holiday.service;
 
+import com.zemnnni.plan.global.util.QueryRanges;
 import com.zemnnni.common.util.YnUtils;
 import com.zemnnni.plan.domain.holiday.dto.HolidayResponse;
 import com.zemnnni.plan.domain.holiday.repository.PlanHolidayRepository;
@@ -26,6 +27,7 @@ public class HolidayService {
     }
 
     public List<HolidayResponse> getHolidaysInRange(final LocalDate from, final LocalDate to) {
+        QueryRanges.check(from, to);
         return holidayRepository.findAllByLocdateBetweenAndUseYnOrderByLocdateAsc(from, to, YnUtils.Y).stream()
                 .map(HolidayResponse::of)
                 .collect(Collectors.toList());

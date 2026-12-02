@@ -8,6 +8,7 @@ import com.zemnnni.portfolio.domain.techstack.dto.TechStackResponse;
 import com.zemnnni.portfolio.domain.techstack.repository.TechStackRepository;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,9 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class TechStackService {
+
+    /* 이름 검색 결과 상한 (B-9). 키워드 없는 전체 목록은 관리 데이터라 상한 없음 */
+    static final int MAX_SEARCH_RESULTS = 50;
 
     private final TechStackRepository techStackRepository;
 
@@ -47,7 +51,7 @@ public class TechStackService {
                     .collect(Collectors.toList());
         }
 
-        return techStackRepository.findAllByUseYnAndNameContainingIgnoreCaseOrderByCategoryAscNameAsc(YnUtils.Y, keyword.trim()).stream()
+        return techStackRepository.findAllByUseYnAndNameContainingIgnoreCaseOrderByCategoryAscNameAsc(YnUtils.Y, keyword.trim(), Limit.of(MAX_SEARCH_RESULTS)).stream()
                 .map(TechStackResponse::of)
                 .collect(Collectors.toList());
     }

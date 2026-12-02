@@ -4,6 +4,7 @@
 
 package com.zemnnni.plan.domain.event.service;
 
+import com.zemnnni.plan.global.util.QueryRanges;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
@@ -112,6 +113,7 @@ public class EventService {
      */
     public List<EventResponse> getEventsInRange(final String calendarId, final String userId,
                                                  final LocalDateTime from, final LocalDateTime to) {
+        QueryRanges.check(from.toLocalDate(), to.toLocalDate());
         final List<String> calendarIds;
         if (calendarId != null && !calendarId.isBlank()) {
             calendarService.requireMembership(calendarId, userId);

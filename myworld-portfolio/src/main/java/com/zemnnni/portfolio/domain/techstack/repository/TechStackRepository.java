@@ -5,6 +5,7 @@
 package com.zemnnni.portfolio.domain.techstack.repository;
 
 import com.zemnnni.portfolio.domain.techstack.entity.TechStack;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -34,5 +35,5 @@ public interface TechStackRepository extends JpaRepository<TechStack, String> {
      * @param name 이름 검색 키워드
      * @return 검색 조건에 부합하는 기술 스택 목록
      */
-    List<TechStack> findAllByUseYnAndNameContainingIgnoreCaseOrderByCategoryAscNameAsc(String useYn, String name);
+    List<TechStack> findAllByUseYnAndNameContainingIgnoreCaseOrderByCategoryAscNameAsc(String useYn, String name, Limit limit);
 }
