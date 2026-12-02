@@ -15,7 +15,9 @@ export const appIconPath = (appKey) => `/api/v1/users/admin/apps/${appKey}/icon`
 
 export function createAdminApi(api) {
   return {
-    listUsers: () => api.get(USERS),
+    /* 페이지 단위 목록: { items, page, size, hasNext, totalElements, totalPages } (page는 0부터) */
+    listUsers: ({ page = 0, size = 20, keyword } = {}) => api.get(USERS, { query: { page, size, keyword: keyword || undefined } }),
+    getUserSummary: () => api.get(`${USERS}/summary`),
     createUser: ({ loginId, password, nickname }) => api.post(USERS, { loginId, password, nickname }),
     changeUserRole: (userId, role) => api.patch(`${USERS}/${userId}/role`, undefined, { query: { role } }),
     toggleUserStatus: (userId) => api.patch(`${USERS}/${userId}/toggle-status`),

@@ -96,6 +96,13 @@ await step('포털 서비스 목록은 공개, 일반 사용자의 등록은 403
   return `서비스 ${list.json.data.length}개`;
 });
 
+await step('일반 사용자는 회원 목록·계정 집계에서 403', async () => {
+  for (const p of ['/api/v1/users?page=0&size=20', '/api/v1/users/summary']) {
+    const r = await call('GET', p);
+    expect(r.status === 403, `${p} → ${r.status}`);
+  }
+});
+
 await step('일반 사용자는 서비스 관리자 API에서 403 (정책 행이 없어도)', async () => {
   for (const p of ['/api/v1/invest/admin/grades', '/api/v1/plan/admin/grades']) {
     const r = await call('GET', p);

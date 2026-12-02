@@ -4,6 +4,12 @@
 
 package com.zemnnni.auth.domain.user.service;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.entity.Role;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -24,8 +30,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * [UserService] 회원 계정 권한 정보 처리 핵심 비즈니스 로직 클래스.
@@ -40,6 +44,9 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true) /* 클래스 레벨 읽기전용 트랜잭션 최적화 */
 public class UserService {
+
+    /* 관리자 회원 목록 페이지 크기 상한 (B-9) */
+    static final int MAX_PAGE_SIZE = 100;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -87,23 +94,33 @@ public class UserService {
     }
 
     /**
-     * 전체 회원 목록을 해당 회원의 권한(Role) 정보와 함께 일괄 리스트 조회합니다.
+     * 관리자 회원 목록을 페이지 단위로 조회합니다(최근 가입 순). keyword가 있으면 로그인 ID·닉네임 포함 검색 (B-9).
      *
-     * @return 가공 완료된 전체 회원 상세 DTO 목록 리스트
+     * @param page 0부터 시작하는 페이지 번호(음수는 0)
+     * @param size 페이지 크기(1~MAX_PAGE_SIZE로 보정)
+     * @param keyword 검색어(선택)
+     * @return 역할이 채워진 회원 페이지
      */
-    public List<UserDetailResponse> findAllUsers() {
-        log.debug("[UserService] 전체 회원 목록 라이브 감시 조회 프로세스 시작");
+    public PageResponse<UserDetailResponse> findUsers(final int page, final int size, final String keyword) {
+        final Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "createDt").and(Sort.by("id")));
+        final Page<User> users = keyword == null || keyword.isBlank()
+                ? userRepository.findAll(pageable)
+                : userRepository.findByLoginIdContainingIgnoreCaseOrNicknameContainingIgnoreCase(keyword.trim(), keyword.trim(), pageable);
+        log.debug("[UserService] 회원 목록 조회 - page: {}, size: {}, total: {}", pageable.getPageNumber(), pageable.getPageSize(), users.getTotalElements());
+        return PageResponse.of(users, user -> UserDetailResponse.of(user, userRoleResolver.resolvePrimaryRole(user.getId())));
+    }
 
-        List<User> userList = userRepository.findAll();
-        List<UserDetailResponse> responseList = new ArrayList<>();
-
-        for (User user : userList) {
-            String roleName = userRoleResolver.resolvePrimaryRole(user.getId());
-            responseList.add(UserDetailResponse.of(user, roleName));
-        }
-
-        log.debug("[UserService] 전체 회원 목록 조회 완료 - 총 회원수: {}", responseList.size());
-        return responseList;
+    /**
+     * 관리자 화면 집계: 전체·활성(use_yn = Y)·관리자 역할 계정 수.
+     *
+     * @return 계정 수 집계
+     */
+    public UserSummaryResponse getSummary() {
+        final long admin = roleRepository.findByRoleName(RoleCode.ADMIN.dbName())
+                .map(role -> userRoleRepository.countDistinctUsersByRoleId(role.getId()))
+                .orElse(0L);
+        return new UserSummaryResponse(userRepository.count(), userRepository.countByUseYn(YnUtils.Y), admin);
     }
 
     /**

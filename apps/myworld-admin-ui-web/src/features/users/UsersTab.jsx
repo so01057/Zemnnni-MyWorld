@@ -3,14 +3,21 @@
  * @파일명 : UsersTab
  * @작성일 : 2026-10-28
  * @설명 : 계정 관리 탭 — 계정 현황, 신규 계정 등록, 역할·사용 여부 변경, 삭제
+ *        목록은 서버 페이지 단위(20개)로 받고, 계정 수는 서버 집계를 그대로 보여준다 (B-9)
  */
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 
 const EMPTY_FORM = { loginId: '', password: '', nickname: '', role: 'USER' };
+const PAGE_SIZE = 20;
+const EMPTY_PAGE = { items: [], page: 0, hasNext: false, totalElements: 0, totalPages: 0 };
 
 export default function UsersTab({ adminApi }) {
-  const [users, setUsers] = useState([]);
+  const [userPage, setUserPage] = useState(EMPTY_PAGE);
+  const [summary, setSummary] = useState(null);
+  const [page, setPage] = useState(0);
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -19,16 +26,26 @@ export default function UsersTab({ adminApi }) {
     setLoading(true);
     setError(null);
     try {
-      const data = await adminApi.listUsers();
-      setUsers(Array.isArray(data) ? data : []);
+      const [data, counts] = await Promise.all([
+        adminApi.listUsers({ page, size: PAGE_SIZE, keyword }),
+        adminApi.getUserSummary(),
+      ]);
+      setUserPage(data ?? EMPTY_PAGE);
+      setSummary(counts);
     } catch (err) {
       setError(errorMessage(err, '데이터를 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
-  }, [adminApi]);
+  }, [adminApi, page, keyword]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    setPage(0);
+    setKeyword(searchInput.trim());
+  };
 
   const updateForm = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
@@ -80,8 +97,8 @@ export default function UsersTab({ adminApi }) {
     }
   };
 
-  const activeUsers = users.filter((u) => u.useYn === 'Y').length;
-  const adminUsers = users.filter((u) => u.role === 'ADMIN').length;
+  const users = userPage.items;
+  const count = (key) => (summary ? summary[key] : '—');
 
   return (
     <>
@@ -89,21 +106,21 @@ export default function UsersTab({ adminApi }) {
         <div className="stat-card stat-blue">
           <p className="stat-label">전체 계정</p>
           <div className="stat-row">
-            <span className="stat-value stat-color-blue">{loading ? '—' : users.length}</span>
+            <span className="stat-value stat-color-blue">{count('total')}</span>
             <span className="stat-unit">Users</span>
           </div>
         </div>
         <div className="stat-card stat-green">
           <p className="stat-label">활성 계정</p>
           <div className="stat-row">
-            <span className="stat-value stat-color-green">{loading ? '—' : activeUsers}</span>
+            <span className="stat-value stat-color-green">{count('active')}</span>
             <span className="stat-unit">Active</span>
           </div>
         </div>
         <div className="stat-card stat-amber">
           <p className="stat-label">관리자 계정</p>
           <div className="stat-row">
-            <span className="stat-value stat-color-amber">{loading ? '—' : adminUsers}</span>
+            <span className="stat-value stat-color-amber">{count('admin')}</span>
             <span className="stat-unit">Admin</span>
           </div>
         </div>
@@ -171,10 +188,21 @@ export default function UsersTab({ adminApi }) {
             <button className="btn-refresh" onClick={fetchUsers}>새로고침</button>
           </div>
 
+          <form className="user-search" onSubmit={handleSearch}>
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="아이디 또는 닉네임 검색"
+              className="form-input"
+            />
+            <button type="submit" className="btn-refresh">검색</button>
+          </form>
+
           {loading ? (
             <div className="state-box">데이터를 불러오는 중...</div>
           ) : users.length === 0 ? (
-            <div className="state-box">등록된 계정이 없습니다.</div>
+            <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (
             <div className="table-wrap">
               <table className="user-table">
@@ -221,6 +249,14 @@ export default function UsersTab({ adminApi }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {userPage.totalPages > 1 && (
+            <div className="pager">
+              <button className="btn-refresh" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>이전</button>
+              <span className="pager-status">{userPage.page + 1} / {userPage.totalPages} · {userPage.totalElements}명</span>
+              <button className="btn-refresh" disabled={!userPage.hasNext || loading} onClick={() => setPage(page + 1)}>다음</button>
             </div>
           )}
         </section>
