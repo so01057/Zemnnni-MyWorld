@@ -125,6 +125,14 @@ await step('portfolio: 정회원 가입 → 생성 → 목록 → 삭제', async
   return `id=${portfolioId}`;
 });
 
+await step('portfolio: 기술 스택 검색·동기화 이력 (상한 있는 목록)', async () => {
+  const stacks = await call('GET', '/api/v1/tech-stacks?keyword=a');
+  expect(ok(stacks) && stacks.json.data.length <= 50, `기술 스택 검색 status ${stacks.status}`);
+  const history = await call('GET', '/api/v1/job-sync/history');
+  expect(ok(history) && history.json.data.length <= 50, `동기화 이력 status ${history.status}`);
+  return `검색 ${stacks.json.data.length}건, 이력 ${history.json.data.length}건`;
+});
+
 await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async () => {
   expect(ok(await call('POST', '/api/v1/invest/membership/join')), '가입 실패');
   const r = await call('GET', '/api/v1/invest/dashboard');
@@ -132,7 +140,7 @@ await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async (
   return `hasKeys=${r.json.data?.hasKeys}`;
 });
 
-await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 조회', async () => {
+await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 조회·상한 → 댓글', async () => {
   expect(ok(await call('POST', '/api/v1/plan/membership/join')), '가입 실패');
   let calendars = await call('GET', '/api/v1/plan/calendars');
   expect(ok(calendars), `캘린더 조회 status ${calendars.status}`);
@@ -154,6 +162,11 @@ await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 �
   const to = iso(new Date(end.getTime() + 86400000));
   const list = await call('GET', `/api/v1/plan/events?calendarId=${calendarId}&from=${from}&to=${to}`);
   expect(ok(list) && list.json.data.some((x) => x.id === e.json.data.id), '기간 조회에 일정이 없음');
+  const tooLong = await call('GET', `/api/v1/plan/events?from=${from}&to=${iso(new Date(start.getTime() + 401 * 86400000))}`);
+  expect(tooLong.status === 400 && tooLong.json?.code === 'PLAN044', `401일 조회 → ${tooLong.status} ${tooLong.json?.code ?? ''}`);
+  const comments = await call('GET', `/api/v1/plan/events/${e.json.data.id}/comments`);
+  expect(ok(comments), `댓글 조회 status ${comments.status}`);
+  return '400일 초과 조회는 PLAN044';
 });
 
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {

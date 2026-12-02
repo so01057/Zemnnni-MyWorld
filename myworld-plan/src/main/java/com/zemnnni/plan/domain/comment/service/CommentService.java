@@ -16,9 +16,12 @@ import com.zemnnni.plan.domain.event.repository.PlanEventRepository;
 import com.zemnnni.plan.domain.event.service.EventService;
 import com.zemnnni.plan.global.exception.PlanErrorCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -26,6 +29,9 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class CommentService {
+
+    /* 일정 하나에 보여줄 최대 댓글 수. 넘으면 최근 것만 */
+    static final int MAX_COMMENTS = 100;
 
     private final PlanEventCommentRepository commentRepository;
     private final PlanEventRepository eventRepository;
@@ -47,9 +53,12 @@ public class CommentService {
         if (materialized == null) {
             return List.of();
         }
-        return commentRepository.findAllByEventIdOrderByCreateDtAsc(materialized.getId()).stream()
+        /* 최근 MAX_COMMENTS개만 가져와 오래된 순으로 돌려준다(B-9) */
+        final List<CommentResponse> latest = commentRepository.findAllByEventIdOrderByCreateDtDesc(materialized.getId(), Limit.of(MAX_COMMENTS)).stream()
                 .map(CommentResponse::of)
-                .collect(Collectors.toList());
+                .collect(Collectors.toCollection(ArrayList::new));
+        Collections.reverse(latest);
+        return latest;
     }
 
     /* eventId가 가상 회차 ID면 댓글을 달기 전에 먼저 실체화(copy-on-write)한다 */

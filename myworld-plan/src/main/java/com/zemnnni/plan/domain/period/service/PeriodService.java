@@ -4,6 +4,7 @@
 
 package com.zemnnni.plan.domain.period.service;
 
+import com.zemnnni.plan.global.util.QueryRanges;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
@@ -147,6 +148,7 @@ public class PeriodService {
      * 종료는 평균 기간으로 보정), 마지막 시작일 뒤로 평균/수동 주기 길이만큼 미래 주기를 이어 붙인다.
      */
     public List<PeriodDayResponse> getPredictions(final String userId, final LocalDate from, final LocalDate to) {
+        QueryRanges.check(from, to);
         final List<PlanPeriodMarker> markers = periodMarkerRepository.findAllByUserIdAndUseYnOrderByDateAscCreateDtAsc(userId, YnUtils.Y);
         if (markers.isEmpty()) {
             return List.of();
@@ -234,6 +236,7 @@ public class PeriodService {
      * markerId는 애초에 내려주지 않으므로 캘린더 화면에서 수정 진입은 불가.
      */
     public List<SharedPeriodResponse> getSharedPeriods(final String viewerId, final LocalDate from, final LocalDate to) {
+        QueryRanges.check(from, to);
         final List<PlanPeriodShare> myConnections = periodShareRepository.findAllByViewerIdAndUseYn(viewerId, YnUtils.Y);
 
         final List<SharedPeriodResponse> result = new ArrayList<>();

@@ -52,7 +52,9 @@ public enum PlanErrorCode implements ErrorCode {
     SHARE_UPDATE_OWNER_ONLY(HttpStatus.FORBIDDEN, "PLAN039"),
     SHARE_LABEL_TOO_LONG(HttpStatus.BAD_REQUEST, "PLAN040"),
     CYCLE_LENGTH_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "PLAN041"),
-    HISTORY_CYCLE_COUNT_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "PLAN042");
+    HISTORY_CYCLE_COUNT_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "PLAN042"),
+    QUERY_RANGE_INVALID(HttpStatus.BAD_REQUEST, "PLAN043"),
+    QUERY_RANGE_TOO_LONG(HttpStatus.BAD_REQUEST, "PLAN044");
 
     private final HttpStatus status;
     private final String code;
