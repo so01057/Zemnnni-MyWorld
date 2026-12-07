@@ -26,6 +26,7 @@
     "verify": "bash scripts/verify.sh",
     "verify:lint": "bash scripts/verify.sh lint",
     "verify:java": "bash scripts/verify.sh java",
+    "verify:go": "bash scripts/verify.sh go",
     "verify:web": "bash scripts/verify.sh web",
     "prepare": "git config core.hooksPath .githooks || true",
     "verify:e2e": "bash scripts/verify.sh e2e",
