@@ -18,7 +18,8 @@ public interface StockMasterRepository extends JpaRepository<StockMaster, String
     /**
      * 종목명(한글/영문) 또는 종목코드 부분 일치 검색 (대소문자 무시)
      * ILIKE: PostgreSQL 전용 — case-insensitive LIKE
-     * 결과: 국내(KR) 우선, 이름 오름차순, 최대 15건
+     * 결과: 종목코드 정확 일치 → 코드 앞부분 일치 → 국내(KR) 우선 → 이름 오름차순, 최대 15건
+     *       ("NVDA"를 치면 NVDA가 NVDL 같은 파생 ETF보다 먼저 나온다)
      */
     @Query(value = """
             SELECT * FROM inv_stock_master
@@ -27,6 +28,9 @@ public interface StockMasterRepository extends JpaRepository<StockMaster, String
                 OR name_en ILIKE '%' || :q || '%'
                 OR stock_code ILIKE '%' || :q || '%')
             ORDER BY
+              CASE WHEN UPPER(stock_code) = UPPER(:q) THEN 0
+                   WHEN stock_code ILIKE :q || '%' THEN 1
+                   ELSE 2 END,
               CASE WHEN country = 'KR' THEN 0 ELSE 1 END,
               name_kr
             LIMIT 15

@@ -23,8 +23,6 @@ function dateToYmd(date) {
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL    ?? 'http://localhost:8080';
 const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL    ?? 'http://localhost:5173';
-const SYNC_HTTP_URL  = import.meta.env.VITE_SYNC_HTTP_URL  ?? 'https://api.zemnnni.com';
-const SYNC_WS_URL    = SYNC_HTTP_URL.replace('https://', 'wss://').replace('http://', 'ws://');
 
 /* 온보딩 가이드 — 실제 화면 흐름 순서대로. 대상이 없는 단계(빈 상태 등)는 자동으로 건너뜀 */
 const PORTFOLIO_TOUR_STEPS = [
@@ -47,11 +45,6 @@ const PORTFOLIO_TOUR_STEPS = [
     selector: '[data-tour="view-toggle"]',
     title: '카드 / 간트 뷰',
     description: '카드형 목록과 일정이 한눈에 보이는 간트 차트 뷰를 전환할 수 있어요.',
-  },
-  {
-    selector: '[data-tour="sync-tab"]',
-    title: '이력서 동기화',
-    description: '구직 사이트용 이력서 정보를 여기서 자동으로 동기화할 수 있어요.',
   },
 ];
 
@@ -661,302 +654,6 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
 }
 
 /* ──────────────────────────────────────────────────── */
-/* 동기화 모달 — 라이브 브라우저 스트리밍                     */
-/* ──────────────────────────────────────────────────── */
-
-function SyncModal({ siteCode, siteName, portfolioApi, onClose }) {
-  const [phase, setPhase]         = useState('starting');
-  const [screenshot, setShot]     = useState(null);
-  const [logs, setLogs]           = useState([]);
-  const [result, setResult]       = useState(null);
-  const [keyInput, setKeyInput]   = useState('');
-  const wsRef     = useRef(null);
-  const imgRef    = useRef(null);
-  const logsEnd   = useRef(null);
-
-  useEffect(() => {
-    let ws;
-    portfolioApi.startSync(siteCode)
-      .then(({ sessionId, error } = {}) => {
-        if (error || !sessionId) {
-          setResult({ success: false, message: error || '세션 생성 실패' });
-          setPhase('done');
-          return;
-        }
-        ws = new WebSocket(`${SYNC_WS_URL}/sync/ws?s=${sessionId}`);
-        wsRef.current = ws;
-
-        ws.onmessage = (e) => {
-          const msg = JSON.parse(e.data);
-          if      (msg.type === 'screenshot') setShot(msg.data);
-          else if (msg.type === 'phase')   { setPhase(msg.phase); setLogs(p => [...p, `▶ ${msg.message}`]); }
-          else if (msg.type === 'log')     setLogs(p => [...p.slice(-100), msg.message]);
-          else if (msg.type === 'done')    { setResult({ success: msg.success, message: msg.message }); setPhase('done'); }
-        };
-        ws.onerror = () => { setResult({ success: false, message: 'WebSocket 연결 오류' }); setPhase('done'); };
-      })
-      .catch(e => { setResult({ success: false, message: `서비스 연결 실패: ${e.message}` }); setPhase('done'); });
-
-    return () => ws?.close();
-  }, []);
-
-  useEffect(() => { logsEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [logs]);
-
-  const sendWs = (msg) => { if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(msg)); };
-
-  const handleImgClick = (e) => {
-    if (phase !== 'login') return;
-    const rect = imgRef.current.getBoundingClientRect();
-    sendWs({ type: 'click', x: Math.round((e.clientX - rect.left) / rect.width * 1280), y: Math.round((e.clientY - rect.top) / rect.height * 800) });
-  };
-
-  const handleImgWheel = (e) => {
-    if (phase !== 'login') return;
-    sendWs({ type: 'scroll', deltaY: e.deltaY > 0 ? 200 : -200 });
-  };
-
-  const handleKeyChange = (e) => {
-    const added = e.target.value.slice(keyInput.length);
-    if (added) sendWs({ type: 'type', text: added });
-    setKeyInput(e.target.value);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter')     { sendWs({ type: 'key', key: 'Enter'     }); setKeyInput(''); e.preventDefault(); }
-    else if (e.key === 'Tab')  { sendWs({ type: 'key', key: 'Tab'       }); e.preventDefault(); }
-    else if (e.key === 'Escape') sendWs({ type: 'key', key: 'Escape' });
-  };
-
-  const phaseLabel = {
-    starting: '브라우저 시작 중...',
-    login:    '직접 로그인하세요',
-    ai:       'Gemini AI 자동 작성 중',
-    done:     result?.success ? '완료' : '실패',
-  }[phase] ?? phase;
-
-  return (
-    <div className="sync-modal-overlay" onClick={onClose}>
-      <div className="sync-modal" onClick={e => e.stopPropagation()}>
-        <div className="sync-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span className="sync-modal-title">{siteName} 이력서 동기화</span>
-            <span className={`sync-phase-tag sync-phase-${phase}`}>{phaseLabel}</span>
-          </div>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <div className="sync-modal-body">
-          {screenshot ? (
-            <div className="sync-browser-wrap">
-              <img
-                ref={imgRef}
-                src={`data:image/jpeg;base64,${screenshot}`}
-                alt="browser"
-                className={`sync-browser-img${phase === 'login' ? ' sync-browser-interactive' : ''}`}
-                onClick={handleImgClick}
-                onWheel={handleImgWheel}
-              />
-            </div>
-          ) : phase !== 'done' && (
-            <div className="sync-browser-placeholder">
-              <div className="empty-spinner" />
-              <p style={{ marginTop: '12px', color: 'var(--color-text-3)' }}>브라우저 로딩 중...</p>
-            </div>
-          )}
-
-          {phase === 'login' && (
-            <div className="sync-login-ctrl">
-              <input
-                type="text"
-                value={keyInput}
-                onChange={handleKeyChange}
-                onKeyDown={handleKeyDown}
-                className="form-input sync-login-input"
-                placeholder="여기에 입력하면 브라우저에 전달됩니다"
-                autoFocus
-              />
-              <div className="sync-key-btns">
-                {['Tab', 'Enter', 'Escape', 'Backspace'].map(k => (
-                  <button key={k} className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                    onClick={() => sendWs({ type: 'key', key: k })}>{k}</button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {phase === 'done' && result && (
-            <div className={`sync-result ${result.success ? 'sync-result-ok' : 'sync-result-fail'}`}>
-              {result.success ? '완료: ' : '실패: '}{result.message}
-            </div>
-          )}
-
-          <div className="sync-log-box">
-            {logs.map((l, i) => <div key={i} className="sync-log-line">{l}</div>)}
-            <div ref={logsEnd} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────────── */
-/* 이력서 동기화 탭                                        */
-/* ──────────────────────────────────────────────────── */
-
-function JobSyncTab({ portfolioApi }) {
-  const [profile, setProfile]         = useState({ summary: '' });
-  const [profileEditing, setProfileEditing] = useState(false);
-  const [history, setHistory]         = useState([]);
-  const [siteMeta, setSiteMeta]       = useState({});
-  const [loading, setLoading]         = useState(true);
-  const [syncModal, setSyncModal]     = useState(null); /* { siteCode, siteName } */
-
-  useEffect(() => {
-    portfolioApi.listCodes('JOB_SITE')
-      .then(codes => {
-        const meta = {};
-        (codes || []).forEach(c => {
-          let ext = {};
-          try { ext = JSON.parse(c.extJson || '{}'); } catch (_) {}
-          meta[c.code] = { label: c.codeName, color: ext.color || '#888' };
-        });
-        setSiteMeta(meta);
-      })
-      .catch(() => {});
-  }, [portfolioApi]);
-
-  /* 프로필·이력은 서로 독립 — 한쪽이 실패해도 다른 쪽은 보여준다 */
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [profileResult, historyResult] = await Promise.allSettled([
-      portfolioApi.getJobProfile(),
-      portfolioApi.getJobHistory(),
-    ]);
-    if (profileResult.status === 'fulfilled') setProfile(profileResult.value || { summary: '' });
-    if (historyResult.status === 'fulfilled') setHistory(historyResult.value || []);
-    setLoading(false);
-  }, [portfolioApi]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const saveProfile = async (summary) => {
-    try {
-      setProfile(await portfolioApi.saveJobProfile(summary));
-      setProfileEditing(false);
-    } catch (err) {
-      alert(errorMessage(err, '저장에 실패했습니다.'));
-    }
-  };
-
-  if (loading) return <div className="empty-state"><div className="empty-spinner" /><p>불러오는 중...</p></div>;
-
-  return (
-    <div className="sync-page">
-      {syncModal && (
-        <SyncModal
-          siteCode={syncModal.siteCode}
-          siteName={syncModal.siteName}
-          portfolioApi={portfolioApi}
-          onClose={() => { setSyncModal(null); load(); }}
-        />
-      )}
-
-      {/* 자기소개 섹션 */}
-      <section className="sync-section">
-        <div className="sync-section-header">
-          <h3 className="sync-section-title">자기소개 / 요약</h3>
-          {!profileEditing && (
-            <button className="btn-secondary" style={{ padding: '6px 14px', fontSize: '0.82rem' }} onClick={() => setProfileEditing(true)}>편집</button>
-          )}
-        </div>
-        {profileEditing ? (
-          <ProfileEditor initial={profile?.summary ?? ''} onSave={saveProfile} onCancel={() => setProfileEditing(false)} />
-        ) : (
-          <div className="sync-summary-box">
-            {profile?.summary
-              ? <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '0.9rem' }}>{profile.summary}</p>
-              : <p style={{ color: 'var(--color-text-3)', fontSize: '0.88rem' }}>자기소개를 입력하면 이력서 동기화 시 각 사이트의 자기소개 섹션에 반영됩니다.</p>
-            }
-          </div>
-        )}
-      </section>
-
-      {/* 사이트 목록 */}
-      <section className="sync-section">
-        <div className="sync-section-header">
-          <h3 className="sync-section-title">구인구직 사이트</h3>
-        </div>
-        <div className="sync-site-grid">
-          {Object.entries(siteMeta).map(([code, meta]) => (
-            <div key={code} className="sync-site-card">
-              <div className="sync-site-top">
-                <span className="sync-site-dot" style={{ background: meta.color }} />
-                <span className="sync-site-name">{meta.label}</span>
-              </div>
-              <button
-                className="btn-primary sync-btn"
-                style={{ marginTop: '10px', width: '100%', fontSize: '0.82rem', padding: '7px 0' }}
-                onClick={() => setSyncModal({ siteCode: code, siteName: meta.label })}
-              >
-                동기화 시작
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 히스토리 섹션 */}
-      <section className="sync-section">
-        <div className="sync-section-header">
-          <h3 className="sync-section-title">동기화 히스토리</h3>
-          <button className="btn-secondary" style={{ padding: '6px 14px', fontSize: '0.82rem' }} onClick={load}>새로고침</button>
-        </div>
-        {history.length === 0 ? (
-          <p style={{ color: 'var(--color-text-3)', fontSize: '0.88rem' }}>아직 동기화 기록이 없습니다.</p>
-        ) : (
-          <div className="sync-history-list">
-            {history.slice(0, 20).map(h => (
-              <div key={h.id} className="sync-history-item">
-                <span className={`sync-status-badge sync-status-${h.status.toLowerCase()}`}>{h.status}</span>
-                <span className="sync-history-site">{siteMeta[h.siteCode]?.label ?? h.siteName}</span>
-                <span className="sync-history-msg">{h.message}</span>
-                <span className="sync-history-dt">{h.createDt}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────────── */
-/* 수동 로그인 모달 (스크린샷 뷰어 + 인터랙션)              */
-/* ──────────────────────────────────────────────────── */
-
-
-function ProfileEditor({ initial, onSave, onCancel }) {
-  const [value, setValue] = useState(initial);
-  return (
-    <div>
-      <textarea
-        value={value}
-        onChange={e => setValue(e.target.value)}
-        className="form-input"
-        style={{ minHeight: '140px', resize: 'vertical', lineHeight: 1.7 }}
-        placeholder="자기소개를 입력하세요. 이력서 동기화 시 각 사이트에 반영됩니다."
-        autoFocus
-      />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-        <button className="btn-secondary" onClick={onCancel}>취소</button>
-        <button className="btn-primary" onClick={() => onSave(value)}>저장</button>
-      </div>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────────── */
 /* 메인 앱                                               */
 /* ──────────────────────────────────────────────────── */
 
@@ -973,13 +670,12 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
   const [detailPortfolio, setDetailPortfolio] = useState(null);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('portfolio');
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, api, logout, expire: expireSession } = useAuthSession(GATEWAY_URL);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
-  const portfolioApi = useMemo(() => createPortfolioApi(api, { syncHttpUrl: SYNC_HTTP_URL }), [api]);
+  const portfolioApi = useMemo(() => createPortfolioApi(api), [api]);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('localDarkMode') === 'Y');
   const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'portfolioAccentColor');
 
@@ -1157,12 +853,6 @@ export default function App() {
         activeService="portfolio"
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
-        center={
-          <div className="header-nav-tabs">
-            <button className={`nav-tab${activeTab === 'portfolio' ? ' active' : ''}`} onClick={() => setActiveTab('portfolio')}>포트폴리오</button>
-            <button className={`nav-tab${activeTab === 'sync' ? ' active' : ''}`} data-tour="sync-tab" onClick={() => setActiveTab('sync')}>이력서 동기화</button>
-          </div>
-        }
         moreActions={[
           { key: 'icon', label: '아이콘', onClick: () => setShowIconUploader(true) },
           { key: 'logout', label: '로그아웃', onClick: handleLogout },
@@ -1171,11 +861,9 @@ export default function App() {
         moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
-        {activeTab === 'portfolio' && (
-          <button className="btn-primary btn-create" data-tour="new-portfolio" onClick={() => setModal({ mode: 'create' })}>
-            + 새 포트폴리오
-          </button>
-        )}
+        <button className="btn-primary btn-create" data-tour="new-portfolio" onClick={() => setModal({ mode: 'create' })}>
+          + 새 포트폴리오
+        </button>
       </AppHeader>
       {showWithdrawal && (
         <WithdrawalDialog api={api} onClose={() => setShowWithdrawal(false)}
@@ -1183,11 +871,6 @@ export default function App() {
       )}
 
       <main className="app-main">
-        {/* 이력서 동기화 탭 */}
-        {activeTab === 'sync' && (
-          <JobSyncTab portfolioApi={portfolioApi} />
-        )}
-        {activeTab !== 'sync' && (<>
         {/* 통계 카드 */}
         <section className="stats-grid" data-tour="stats-grid">
           <div className="stat-card stat-blue">
@@ -1281,7 +964,6 @@ export default function App() {
             ))}
           </div>
         )}
-        </>)}
       </main>
 
       <footer className="app-footer">© 2026 <strong>myworld</strong> · Portfolio</footer>

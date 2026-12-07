@@ -51,7 +51,7 @@ public class StockChartController {
     }
 
     /**
-     * 종목 마스터 수동 동기화 (KRX + Nasdaq FTP → DB → MeiliSearch)
+     * 종목 마스터 수동 동기화 (KRX + Nasdaq FTP → DB)
      * POST /api/v1/invest/stocks/sync
      */
     @PostMapping("/sync")
