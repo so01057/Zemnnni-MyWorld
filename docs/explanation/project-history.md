@@ -122,7 +122,7 @@
 *   **반영 내역:**
     *   **전역 Web CORS Config 클래스 신설**: [WebMvcConfig.java](../../myworld-auth/src/main/java/com/zemnnni/auth/global/config/WebMvcConfig.java)를 구축하여, 외부 환경 변수 프로퍼티 값을 주입받아 전역적으로 CORS 허용 정책(`GET`, `POST`, `PATCH`, `DELETE` 등 전체 개방)을 단일 지점에서 통제 완료.
     *   **하드코딩 CORS 제거**: [UserController.java](../../myworld-auth/src/main/java/com/zemnnni/auth/domain/user/controller/UserController.java) 클래스 레벨 상단에 선언되어 관리 지점을 분산시키던 `@CrossOrigin` 개별 어노테이션 완전 삭제 완수.
-    *   **마스터 역할 데이터 SQL 이관**: [data.sql](../../myworld-auth/src/main/resources/data.sql) 파일을 신규 설계하여, 3대 전사 표준 역할 정보(`ROLE_USER`, `ROLE_PREMIUM`, `ROLE_ADMIN`) 및 26자리 소문자 ULID ID, BaseModel 감사 필드 상수를 PostgreSQL 전용 방어 코드인 `ON CONFLICT (role_name) DO NOTHING` 매커니즘과 함께 무결하게 적재.
+    *   **마스터 역할 데이터 SQL 이관**: `data.sql`(2026-12 Flyway 전환으로 [V2 시드](../../myworld-auth/src/main/resources/db/migration/V2__roles_portal_services_seed.sql)로 옮김) 파일을 신규 설계하여, 3대 전사 표준 역할 정보(`ROLE_USER`, `ROLE_PREMIUM`, `ROLE_ADMIN`) 및 26자리 소문자 ULID ID, BaseModel 감사 필드 상수를 PostgreSQL 전용 방어 코드인 `ON CONFLICT (role_name) DO NOTHING` 매커니즘과 함께 무결하게 적재.
     *   **JPA 기동 순서 격리 및 기존 자바 엔진 무력화**: `application.yml` 설정을 개편하여 DDL 테이블 생성이 완료된 후 안전하게 `data.sql`이 가동되도록 `defer-datasource-initialization: true` 처리하고, 기존 하드코딩 CommandLineRunner 파일인 [RoleInitializer.java](../../myworld-auth/src/main/java/com/zemnnni/auth/global/init/RoleInitializer.java)는 빈 등록 어노테이션(`@Component`)을 전격 제거하여 안전하게 무력화 폐지 완료.
     *   **컨벤션 스타일 가이드 사수**: 새로 신설된 `WebMvcConfig.java` 및 모든 환경 설정 소스에 라인 주석 `//`을 사용하지 않고 오직 `/* */` 주석과 Javadoc 규격만을 100% 사수 적용함.
 
