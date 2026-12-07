@@ -31,7 +31,9 @@ public class MembershipConfig {
     }
 
     @Bean
-    public GradeMasterService gradeMasterService(GradeMasterRepository gradeMasterRepository) {
-        return new GradeMasterService(gradeMasterRepository);
+    public GradeMasterService gradeMasterService(GradeMasterRepository gradeMasterRepository,
+                                                 ServiceMemberRepository serviceMemberRepository,
+                                                 AccessPolicyRepository accessPolicyRepository) {
+        return new GradeMasterService(gradeMasterRepository, serviceMemberRepository, accessPolicyRepository);
     }
 }

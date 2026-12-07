@@ -14,4 +14,6 @@ import java.util.Optional;
 public interface ServiceMemberRepository extends JpaRepository<ServiceMember, String> {
 
     Optional<ServiceMember> findByUserIdAndStatus(String userId, String status);
+
+    long countByGrade(String grade);
 }
