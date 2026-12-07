@@ -1,0 +1,14 @@
+{
+  "categories": [
+    { "code": "go-study", "name": "Go 공부", "sortOrder": 1 },
+    { "code": "work-log", "name": "작업 기록", "sortOrder": 2 },
+    { "code": "troubleshooting", "name": "문제 해결", "sortOrder": 3 },
+    { "code": "architecture", "name": "구조와 설계", "sortOrder": 4 }
+  ],
+  "series": [
+    { "code": "go-intro", "title": "Go 입문", "description": "Spring에 익숙한 사람이 myworld 블로그를 Go로 만들며 배운 것" },
+    { "code": "myworld-platform", "title": "myworld 플랫폼 이야기", "description": "인증, 보안, 운영 서버처럼 서비스 전체에 걸친 결정" }
+  ],
+  "directives": ["callout", "tabs", "tab", "compare", "steps", "badge"],
+  "calloutTypes": ["note", "tip", "warn", "danger", "java-vs-go"]
+}

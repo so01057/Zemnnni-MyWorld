@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:a5518d9bc146 -->
+<!-- source: CLAUDE.md sha256:ff276332c20c -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -71,6 +71,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | 코드성 값은 code 테이블 | 판단: zstack `principle-codes-in-tables` |
 | ULID 키, Y/N, 테이블 접두사, 제약 이름 | 판단: zstack `principle-data-identity` |
 | 공통 UI는 `@myworld/ui-common`에서 | 판단: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
+| 배운 것이 있는 PR은 블로그 글(`blog/posts/`)을 남긴다 | lint `blog-post-frontmatter` (project)가 글을 검사, 판단: `myworld-blog-post` 스킬 |
 
 lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위반은 `scripts/lint-baseline.json`에 있다. 고친 파일이 baseline에 남으면 lint가 실패하므로 목록은 줄어들기만 한다. `scripts/lint/` 아래 엔진과 팩 규칙은 사본이다. 손으로 고치지 말고 `/zstack:sync`로 갱신한다. 저장소 전용 규칙은 `scripts/lint/project-rules.mjs`에 둔다.
 
@@ -82,6 +83,7 @@ lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위�
 | `myworld-portfolio` | `pf_` |
 | `myworld-invest` | `inv_` |
 | `myworld-plan` | `pl_` |
+| `myworld-blog` | `bl_` |
 
 새 서비스는 테이블을 만들기 전에 여기에 접두사를 추가한다.
 
@@ -93,5 +95,6 @@ lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위�
 | `myworld-local-run` | 개발하면서 서비스와 앱을 로컬에서 띄울 때. 포트 표가 있다 |
 | `myworld-new-service` | 백엔드 서비스나 프론트엔드 앱을 추가할 때 |
 | `myworld-deploy` | k3s 배포, 운영 확인, 도메인 변경. 롤아웃 전에 사용자에게 확인한다 |
+| `myworld-blog-post` | 배운 것이 있는 PR을 열거나 긴 작업을 마칠 때: 개발 블로그 글로 정리 |
 
 스킬마다 옆에 한국어 `SKILL.ko.md`가 있다. 사람이 읽는 설계 문서는 한국어로 [`docs/`](docs/README.md)에 있다.
