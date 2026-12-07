@@ -25,4 +25,8 @@ public interface PlanEventAssigneeRepository extends JpaRepository<PlanEventAssi
     @Modifying
     @Query("DELETE FROM PlanEventAssignee a WHERE a.userId = :userId AND a.eventId IN (SELECT e.id FROM PlanEvent e WHERE e.calendarId = :calendarId)")
     int deleteAllByCalendarIdAndUserId(@Param("calendarId") String calendarId, @Param("userId") String userId);
+
+    @Modifying
+    @Query("delete from PlanEventAssignee x where x.userId = :userId")
+    int deleteAllByUserIdInBulk(@Param("userId") String userId);
 }

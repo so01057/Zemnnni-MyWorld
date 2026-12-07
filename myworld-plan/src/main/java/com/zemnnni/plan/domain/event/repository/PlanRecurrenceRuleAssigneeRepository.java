@@ -24,4 +24,8 @@ public interface PlanRecurrenceRuleAssigneeRepository extends JpaRepository<Plan
     @Modifying
     @Query("DELETE FROM PlanRecurrenceRuleAssignee a WHERE a.userId = :userId AND a.ruleId IN (SELECT r.id FROM PlanRecurrenceRule r WHERE r.calendarId = :calendarId)")
     int deleteAllByCalendarIdAndUserId(@Param("calendarId") String calendarId, @Param("userId") String userId);
+
+    @Modifying
+    @Query("delete from PlanRecurrenceRuleAssignee x where x.userId = :userId")
+    int deleteAllByUserIdInBulk(@Param("userId") String userId);
 }

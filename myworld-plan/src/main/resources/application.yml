@@ -2,6 +2,9 @@ server:
   port: 8084
 
 myworld:
+  withdrawal:
+    # 회원 탈퇴 이벤트를 읽는 주기 (DM-1)
+    consume-interval-ms: ${WITHDRAWAL_CONSUME_INTERVAL_MS:30000}
   service:
     code: PLAN
     member-table: pl_service_member
@@ -29,6 +32,11 @@ auth:
     url: ${AUTH_SERVICE_URL:http://localhost:8081}
 
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   messages:
     # 에러 문구: 서비스 문구(messages.properties) + 공통 문구(common-messages.properties, myworld-common)
     basename: messages,common-messages

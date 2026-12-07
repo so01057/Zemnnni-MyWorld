@@ -1,0 +1,125 @@
+package com.zemnnni.auth.domain.user.service;
+
+import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
+import com.zemnnni.auth.domain.user.entity.User;
+import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
+import com.zemnnni.auth.domain.user.repository.UserOauthRepository;
+import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
+import com.zemnnni.auth.domain.user.repository.UserRepository;
+import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
+import com.zemnnni.common.exception.ZemnnniException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+/**
+ * @작성자 : zemnnni
+ * @파일명 : UserWithdrawalServiceTest
+ * @작성일 : 2026-12-07
+ * @설명 : 회원 탈퇴가 회원 행을 지우지 않고 DELETED로 바꾸며 개인정보·딸린 행을 정리하고 토큰을 막는지 검증 (DM-1)
+ */
+@ExtendWith(MockitoExtension.class)
+class UserWithdrawalServiceTest {
+
+    private static final String USER_ID = "01hqp15user000000000000000";
+
+    @Mock private UserRepository userRepository;
+    @Mock private UserRoleRepository userRoleRepository;
+    @Mock private UserOauthRepository userOauthRepository;
+    @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private UserPreferenceRepository userPreferenceRepository;
+    @Mock private UserAppIconRepository userAppIconRepository;
+    @Mock private TossVerificationRepository tossVerificationRepository;
+    @Mock private StringRedisTemplate stringRedisTemplate;
+    @Mock private ValueOperations<String, String> valueOperations;
+
+    private UserWithdrawalService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
+                userPreferenceRepository, userAppIconRepository, tossVerificationRepository, stringRedisTemplate);
+    }
+
+    @Test
+    @DisplayName("회원 행은 남기고 DELETED로 바꾸며 로그인 수단과 개인정보를 비운다")
+    void softDeletesAndClearsPersonalData() {
+        User user = User.builder().id(USER_ID).loginId("u1").password("hash").email("a@b.c").oauth2Id("g-1")
+                .nickname("하나").status("ACTIVE").useYn("Y").identityVerified("Y").build();
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        service.withdraw(USER_ID);
+
+        assertThat(user.getStatus()).isEqualTo("DELETED");
+        assertThat(user.getUseYn()).isEqualTo("N");
+        assertThat(user.getLoginId()).isNull();
+        assertThat(user.getPassword()).isNull();
+        assertThat(user.getEmail()).isNull();
+        assertThat(user.getOauth2Id()).isNull();
+        assertThat(user.getNickname()).isEqualTo("탈퇴한 회원");
+        assertThat(user.getIdentityVerified()).isEqualTo("N");
+        assertThat(user.getWithdrawnDt()).isNotNull();
+        assertThat(user.getWithdrawalSentYn()).isEqualTo("N");
+        verify(userRepository).save(user);
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("소셜 연동·리프레시 토큰·설정·본인인증 이력을 지우고 아이콘은 정리 대상으로 돌리며 발급된 토큰을 막는다")
+    void clearsLinkedRowsAndRevokesTokens() {
+        User user = User.builder().id(USER_ID).loginId("u1").nickname("하나").status("ACTIVE").useYn("Y").build();
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        service.withdraw(USER_ID);
+
+        verify(userRoleRepository).deleteByUserId(USER_ID);
+        verify(userOauthRepository).deleteAllByUserId(USER_ID);
+        verify(refreshTokenRepository).deleteAllByUserId(USER_ID);
+        verify(userPreferenceRepository).deleteAllByUserId(USER_ID);
+        verify(tossVerificationRepository).deleteAllByUserId(USER_ID);
+        verify(userAppIconRepository).orphanAllByUserId(eq(USER_ID), eq("ACTIVE"), eq("ORPHANED"), any(LocalDateTime.class));
+        verify(valueOperations).set(eq("auth:logout:" + USER_ID), anyString(), any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("이미 탈퇴한 회원이면 아무것도 바꾸지 않는다")
+    void alreadyWithdrawnIsNoop() {
+        User user = User.builder().id(USER_ID).nickname("탈퇴한 회원").status("DELETED").useYn("N").build();
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        service.withdraw(USER_ID);
+
+        verify(userRepository, never()).save(any());
+        verify(userOauthRepository, never()).deleteAllByUserId(anyString());
+    }
+
+    @Test
+    @DisplayName("없는 회원이면 AUTH009")
+    void missingUser() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.withdraw(USER_ID)).isInstanceOf(ZemnnniException.class);
+        verify(userOauthRepository, never()).deleteAllByUserId(anyString());
+    }
+}

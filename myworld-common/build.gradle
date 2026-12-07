@@ -15,6 +15,7 @@ dependencies {
     compileOnly "org.springframework.boot:spring-boot-starter-web:${springBootVersion}"
     compileOnly "org.springframework.boot:spring-boot-starter-security:${springBootVersion}"
     compileOnly "org.springframework.boot:spring-boot-starter-mail:${springBootVersion}"
+    compileOnly "org.springframework.boot:spring-boot-starter-data-redis:${springBootVersion}"
     compileOnly "software.amazon.awssdk:s3:${awsSdkVersion}"
     api "com.github.f4b6a3:ulid-creator:${ulidCreatorVersion}"
     api 'io.jsonwebtoken:jjwt-api:0.12.5'

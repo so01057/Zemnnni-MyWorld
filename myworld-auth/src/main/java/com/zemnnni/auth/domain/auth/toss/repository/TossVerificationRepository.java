@@ -9,4 +9,6 @@ import java.util.Optional;
 @Repository
 public interface TossVerificationRepository extends JpaRepository<TossVerification, String> {
     Optional<TossVerification> findByVerificationId(String verificationId);
+
+    void deleteAllByUserId(String userId);
 }

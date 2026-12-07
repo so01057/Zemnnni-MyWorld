@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zemnnni.auth.domain.user.dto.UserCreateRequest;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.service.UserService;
+import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
 import com.zemnnni.common.auth.AuthUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +56,9 @@ class UserControllerTest {
 
     @MockBean
     private UserService userService;
+
+    @MockBean
+    private UserWithdrawalService userWithdrawalService;
 
     private static final String ADMIN_ID = "01hqp15admin00000000000000";
 
@@ -234,10 +238,10 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("특정 회원을 강제탈퇴(물리 삭제)하는 API 호출 시 200 OK와 성공 메시지를 반환한다")
+    @DisplayName("관리자가 특정 회원을 탈퇴시키면 200 OK를 반환한다")
     void deleteUser_Success() throws Exception {
         /* given */
-        willDoNothing().given(userService).deleteUser("01hqp15abcde1234567890efgh");
+        willDoNothing().given(userWithdrawalService).withdraw("01hqp15abcde1234567890efgh");
 
         /* when & then */
         mockMvc.perform(delete("/api/v1/users/{id}", "01hqp15abcde1234567890efgh")

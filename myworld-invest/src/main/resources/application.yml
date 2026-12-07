@@ -23,6 +23,9 @@ invest:
     enabled: false  # true로 변경 시 실제 주문 API 호출 (각 BrokerClient placeOrder TODO 주석 해제 필요)
 
 myworld:
+  withdrawal:
+    # 회원 탈퇴 이벤트를 읽는 주기 (DM-1)
+    consume-interval-ms: ${WITHDRAWAL_CONSUME_INTERVAL_MS:30000}
   encryption:
     key: ${INVEST_ENCRYPTION_KEY:}
   mail:
@@ -36,6 +39,11 @@ myworld:
     default-level: AUTHENTICATED
 
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   messages:
     # 에러 문구: 서비스 문구(messages.properties) + 공통 문구(common-messages.properties, myworld-common)
     basename: messages,common-messages

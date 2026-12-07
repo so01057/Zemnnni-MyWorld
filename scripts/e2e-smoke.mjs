@@ -232,6 +232,81 @@ await step('plan: 캘린더에서 나간 멤버는 일정 담당자에서도 빠
   }
 });
 
+/* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */
+const internal = {
+  auth: process.env.AUTH_SERVICE_URL ?? 'http://localhost:8081',
+  portfolio: process.env.PORTFOLIO_SERVICE_URL ?? 'http://localhost:8082',
+  invest: process.env.INVEST_SERVICE_URL ?? 'http://localhost:8083',
+  plan: process.env.PLAN_SERVICE_URL ?? 'http://localhost:8084',
+};
+async function callAs(base, asUserId, role, method, path) {
+  const res = await fetch(base + path, { method, headers: { Accept: 'application/json', 'X-User-Id': asUserId, 'X-User-Role': role } });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 본문이 JSON이 아니면 원문만 남긴다 */ }
+  evidence.push({ method, path: `${base}${path}`, asUserId, role, status: res.status, response: json ?? text });
+  return { status: res.status, json };
+}
+
+await step('회원 탈퇴 → 로그인·토큰 즉시 차단 → 서비스 데이터 삭제 → 공유 캘린더 주인 이전', async () => {
+  const mainToken = token;
+  const leaverLogin = `${loginId}w`;
+  const signup = await call('POST', '/api/v1/users', { loginId: leaverLogin, password, nickname: '탈퇴예정' }, { auth: false });
+  expect(ok(signup), `가입 status ${signup.status}`);
+  const leaverId = signup.json.data.id;
+  const login = await call('POST', '/api/v1/auth/login', { loginId: leaverLogin, password }, { auth: false });
+  expect(ok(login), `로그인 status ${login.status}`);
+  const leaverToken = login.json.data.accessToken;
+  let sharedId = null;
+  try {
+    token = leaverToken;
+    expect(ok(await call('POST', '/api/v1/membership/join')), 'portfolio 가입 실패');
+    expect(ok(await call('POST', '/api/v1/portfolios', { portfolioName: '탈퇴 전', techStack: 'Java',
+      links: [{ linkType: 'GITHUB', linkLabel: 'GitHub', linkUrl: 'https://github.com/example', sortOrder: 0 }] })), '포트폴리오 생성 실패');
+    expect(ok(await call('POST', '/api/v1/invest/membership/join')), 'invest 가입 실패');
+    expect(ok(await call('POST', '/api/v1/invest/notification/settings',
+      { label: '탈퇴 전', notifyTime: '09:00', active: false, emailEnabled: false, kakaoEnabled: false })), '알림 설정 실패');
+    expect(ok(await call('POST', '/api/v1/plan/membership/join')), 'plan 가입 실패');
+    const shared = await call('POST', '/api/v1/plan/calendars', { calendarName: '탈퇴자 공유', color: '#16a34a' });
+    expect(ok(shared), `공유 캘린더 생성 status ${shared.status}`);
+    sharedId = shared.json.data.id;
+    token = mainToken;
+    expect(ok(await call('POST', '/api/v1/plan/calendars/join', { inviteCode: shared.json.data.inviteCode })), '공유 캘린더 참여 실패');
+  } finally {
+    token = mainToken;
+  }
+
+  const withdraw = await callAs(internal.auth, '01smokeadmin00000000000000', 'ROLE_ADMIN', 'DELETE', `/api/v1/users/${leaverId}`);
+  expect(withdraw.status === 200, `탈퇴 status ${withdraw.status}`);
+  const relogin = await call('POST', '/api/v1/auth/login', { loginId: leaverLogin, password }, { auth: false });
+  expect(relogin.status === 401, `탈퇴 뒤 로그인 status ${relogin.status}`);
+  token = leaverToken;
+  const old = await call('GET', '/api/v1/plan/calendars');
+  token = mainToken;
+  expect(old.status === 401, `탈퇴 전에 받은 토큰 status ${old.status}`);
+  const again = await call('POST', '/api/v1/users', { loginId: leaverLogin, password, nickname: '재가입' }, { auth: false });
+  expect(ok(again), `같은 로그인 ID로 재가입 status ${again.status}`);
+
+  const checks = [
+    [internal.portfolio, '/api/v1/membership/status'],
+    [internal.invest, '/api/v1/invest/membership/status'],
+    [internal.plan, '/api/v1/plan/membership/status'],
+  ];
+  const deadline = Date.now() + 60000;
+  let left = checks;
+  while (left.length && Date.now() < deadline) {
+    const results = await Promise.all(left.map(([base, path]) => callAs(base, leaverId, 'ROLE_USER', 'GET', path)));
+    left = left.filter((_, i) => !(ok(results[i]) && results[i].json.data === false));
+    if (left.length) await new Promise((r) => setTimeout(r, 1000));
+  }
+  expect(!left.length, `60초 안에 정회원 데이터가 지워지지 않음: ${left.map(([, p]) => p).join(', ')}`);
+
+  const calendars = await call('GET', '/api/v1/plan/calendars');
+  const moved = calendars.json?.data?.find((c) => c.id === sharedId);
+  expect(moved?.myRole === 'OWNER', `공유 캘린더 주인 이전 안 됨: ${moved?.myRole ?? '캘린더 없음'}`);
+  return `portfolio·invest·plan 정회원 삭제, 캘린더 주인 → 남은 멤버, 같은 ID 재가입 가능`;
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);

@@ -117,6 +117,8 @@ service_env() {
   echo "PLAN_SERVICE_URL=http://localhost:8084"
   echo "STORAGE_LOCAL_DIR=$STATE/storage"
   echo "SPRING_PROFILES_ACTIVE=local"
+  echo "WITHDRAWAL_PUBLISH_INTERVAL_MS=1000"
+  echo "WITHDRAWAL_CONSUME_INTERVAL_MS=1000"
   [ "$svc" = invest ] && echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
   if needs_db "$svc"; then
     echo "SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/myworld_$svc"
