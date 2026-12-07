@@ -46,6 +46,9 @@ spring:
 # 나중에 실제 오브젝트 스토리지를 붙일 땐 STORAGE_ENDPOINT/ACCESS_KEY/SECRET_KEY/BUCKET만 채우면
 # LocalDiskStorageClient 대신 S3StorageClient가 자동으로 활성화된다(코드 변경 불필요).
 myworld:
+  withdrawal:
+    # 탈퇴 이벤트를 Redis Stream에 보내는 주기 (DM-1)
+    publish-interval-ms: ${WITHDRAWAL_PUBLISH_INTERVAL_MS:10000}
   storage:
     endpoint: ${STORAGE_ENDPOINT:}
     region: ${STORAGE_REGION:us-east-1}

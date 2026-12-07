@@ -12,6 +12,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "auth_users")
 @Getter
@@ -54,4 +56,11 @@ public class User extends BaseEntity {
     @Column(name = "identity_verified", length = 1, nullable = false)
     @Builder.Default
     private String identityVerified = YnUtils.N; /* 토스 본인인증 완료 여부 */
+
+    @Column(name = "withdrawn_dt")
+    private LocalDateTime withdrawnDt; /* 탈퇴 시각. 탈퇴 전에는 null */
+
+    @Column(name = "withdrawal_sent_yn", length = 1, nullable = false)
+    @Builder.Default
+    private String withdrawalSentYn = YnUtils.N; /* 탈퇴 이벤트를 Redis Stream에 보냈는지. 탈퇴 회원만 의미가 있다 */
 }

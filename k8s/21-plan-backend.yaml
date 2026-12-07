@@ -27,6 +27,22 @@ spec:
           ports:
             - containerPort: 8084
           env:
+            # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
             - name: SPRING_DATASOURCE_URL
               valueFrom:
                 configMapKeyRef:

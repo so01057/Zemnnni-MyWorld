@@ -88,12 +88,12 @@ export default function UsersTab({ adminApi }) {
   };
 
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm('이 계정을 영구 삭제하시겠습니까?')) return;
+    if (!window.confirm('이 회원을 탈퇴시키겠습니까?\n로그인이 바로 막히고 각 서비스의 데이터가 지워집니다. 주인인 공유 캘린더는 가장 먼저 참여한 멤버에게 넘어갑니다.')) return;
     try {
       await adminApi.deleteUser(userId);
       fetchUsers();
     } catch (err) {
-      alert(errorMessage(err, '계정 삭제에 실패했습니다.'));
+      alert(errorMessage(err, '회원 탈퇴 처리에 실패했습니다.'));
     }
   };
 

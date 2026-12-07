@@ -41,6 +41,9 @@ metadata:
   namespace: myworld
 data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_portfolio"
+  # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
 
 ---
 
@@ -53,6 +56,9 @@ metadata:
 data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_invest"
   MEILISEARCH_URL: "http://myworld-meilisearch-service:7700"
+  # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
 
 ---
 
@@ -65,4 +71,7 @@ metadata:
 data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_plan"
   AUTH_SERVICE_URL: "http://myworld-auth-service:8081"
+  # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
 

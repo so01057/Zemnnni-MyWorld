@@ -6,6 +6,9 @@ package com.zemnnni.portfolio.domain.portfolio.repository;
 
 import com.zemnnni.portfolio.domain.portfolio.entity.Portfolio;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -38,4 +41,8 @@ public interface PortfolioRepository extends JpaRepository<Portfolio, String> {
      * @return 조회 완료된 포트폴리오 엔티티 목록 리스트
      */
     List<Portfolio> findAllByUserId(String userId);
+
+    @Modifying
+    @Query("delete from Portfolio x where x.userId = :userId")
+    int deleteAllByUserIdInBulk(@Param("userId") String userId);
 }

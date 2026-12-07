@@ -31,6 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -151,28 +152,7 @@ public class CalendarService {
         findActiveCalendar(calendarId);
         requireOwner(calendarId, userId);
 
-        final List<String> eventIds = eventRepository.findAllByCalendarId(calendarId).stream()
-                .map(PlanEvent::getId)
-                .collect(Collectors.toList());
-        if (!eventIds.isEmpty()) {
-            eventCommentRepository.deleteAllByEventIdIn(eventIds);
-            eventAssigneeRepository.deleteAllByEventIdIn(eventIds);
-            eventTodoRepository.deleteAllByEventIdIn(eventIds);
-        }
-        eventRepository.deleteAllByCalendarId(calendarId);
-
-        final List<String> ruleIds = recurrenceRuleRepository.findAllByCalendarId(calendarId).stream()
-                .map(PlanRecurrenceRule::getId)
-                .collect(Collectors.toList());
-        if (!ruleIds.isEmpty()) {
-            recurrenceExclusionRepository.deleteAllByRuleIdIn(ruleIds);
-            recurrenceRuleAssigneeRepository.deleteAllByRuleIdIn(ruleIds);
-        }
-        recurrenceRuleRepository.deleteAllByCalendarId(calendarId);
-
-        memberRepository.deleteAllByCalendarId(calendarId);
-        calendarRepository.deleteById(calendarId);
-
+        purgeCalendar(calendarId);
         log.info("[CalendarService] 캘린더 삭제 완료 - ID: {}, Operator: {}", calendarId, userId);
     }
 
@@ -247,6 +227,77 @@ public class CalendarService {
 
         log.info("[CalendarService] 초대 코드 재발급 완료 - CalendarId: {}", calendarId);
         return CalendarResponse.of(calendar, ROLE_OWNER);
+    }
+
+    /**
+     * 탈퇴한 회원을 모든 캘린더에서 뺀다 (DM-1). 여러 번 불려도 결과가 같다.
+     * 주인인 캘린더는 다른 멤버가 있으면 가장 먼저 들어온 멤버에게 주인을 넘기고, 혼자였으면 일정·규칙까지 모두 지운다.
+     * 멤버였던 캘린더는 나가기와 같이 멤버 행과 그 캘린더의 담당자 지정을 지운다. 탈퇴한 회원이 쓴 일정·댓글은 공유 기록이라 남긴다.
+     *
+     * @return 주인을 넘긴 캘린더 수, 지운 캘린더 수, 멤버로 있다 빠진 캘린더 수
+     */
+    @Transactional
+    public CalendarRelease releaseCalendarsOf(final String userId) {
+        int transferred = 0;
+        int purged = 0;
+        int left = 0;
+        for (PlanCalendarMember membership : memberRepository.findAllByUserId(userId)) {
+            final String calendarId = membership.getCalendarId();
+            if (ROLE_OWNER.equals(membership.getMemberRole())) {
+                final PlanCalendarMember successor = memberRepository.findAllByCalendarId(calendarId).stream()
+                        .filter(m -> !userId.equals(m.getUserId()))
+                        .min(Comparator.comparing(PlanCalendarMember::getCreateDt, Comparator.nullsLast(Comparator.naturalOrder()))
+                                .thenComparing(PlanCalendarMember::getId))
+                        .orElse(null);
+                if (successor == null) {
+                    purgeCalendar(calendarId);
+                    purged++;
+                    continue;
+                }
+                successor.setMemberRole(ROLE_OWNER);
+                memberRepository.save(successor);
+                calendarRepository.findById(calendarId).ifPresent(calendar -> {
+                    calendar.setOwnerId(successor.getUserId());
+                    calendarRepository.save(calendar);
+                });
+                log.info("[CalendarService] 탈퇴 회원의 캘린더 주인 이전 - CalendarId: {}, From: {}, To: {}", calendarId, userId, successor.getUserId());
+                transferred++;
+            } else {
+                left++;
+            }
+            memberRepository.deleteByCalendarIdAndUserId(calendarId, userId);
+            eventAssigneeRepository.deleteAllByCalendarIdAndUserId(calendarId, userId);
+            recurrenceRuleAssigneeRepository.deleteAllByCalendarIdAndUserId(calendarId, userId);
+        }
+        return new CalendarRelease(transferred, purged, left);
+    }
+
+    public record CalendarRelease(int transferred, int purged, int left) {
+    }
+
+    /* 캘린더와 그 안의 일정·댓글·담당자·할 일·반복 규칙·멤버를 모두 지운다 */
+    private void purgeCalendar(final String calendarId) {
+        final List<String> eventIds = eventRepository.findAllByCalendarId(calendarId).stream()
+                .map(PlanEvent::getId)
+                .collect(Collectors.toList());
+        if (!eventIds.isEmpty()) {
+            eventCommentRepository.deleteAllByEventIdIn(eventIds);
+            eventAssigneeRepository.deleteAllByEventIdIn(eventIds);
+            eventTodoRepository.deleteAllByEventIdIn(eventIds);
+        }
+        eventRepository.deleteAllByCalendarId(calendarId);
+
+        final List<String> ruleIds = recurrenceRuleRepository.findAllByCalendarId(calendarId).stream()
+                .map(PlanRecurrenceRule::getId)
+                .collect(Collectors.toList());
+        if (!ruleIds.isEmpty()) {
+            recurrenceExclusionRepository.deleteAllByRuleIdIn(ruleIds);
+            recurrenceRuleAssigneeRepository.deleteAllByRuleIdIn(ruleIds);
+        }
+        recurrenceRuleRepository.deleteAllByCalendarId(calendarId);
+
+        memberRepository.deleteAllByCalendarId(calendarId);
+        calendarRepository.deleteById(calendarId);
     }
 
     /* ── 내부 유틸 ── */

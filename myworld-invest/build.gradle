@@ -3,6 +3,8 @@ plugins {
 }
 
 dependencies {
+    /* 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1) */
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation project(':myworld-common')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'

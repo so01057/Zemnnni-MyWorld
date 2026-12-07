@@ -12,6 +12,7 @@ import com.zemnnni.auth.domain.user.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository /* 팀 코딩 표준 가이드: DAO 인터페이스에 @Repository 명시 필수 */
@@ -24,4 +25,7 @@ public interface UserRepository extends JpaRepository<User, String> {
     long countByUseYn(String useYn);
     Optional<User> findByEmail(String email);
     Optional<User> findByAuthProviderAndOauth2Id(com.zemnnni.auth.domain.user.entity.AuthProvider authProvider, String oauth2Id);
+
+    /* 탈퇴 이벤트를 아직 보내지 못한 회원(오래된 탈퇴부터) */
+    List<User> findTop100ByStatusAndWithdrawalSentYnOrderByWithdrawnDtAsc(String status, String withdrawalSentYn);
 }

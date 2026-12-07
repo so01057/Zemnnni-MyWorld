@@ -2,6 +2,9 @@ package com.zemnnni.plan.domain.period.repository;
 
 import com.zemnnni.plan.domain.period.entity.PlanPeriodMarker;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -18,4 +21,8 @@ public interface PlanPeriodMarkerRepository extends JpaRepository<PlanPeriodMark
 
     /* 수정 시 자기 자신은 제외하고 중복 검사하기 위함 */
     boolean existsByUserIdAndDateAndTypeAndUseYnAndIdNot(String userId, LocalDate date, String type, String useYn, String id);
+
+    @Modifying
+    @Query("delete from PlanPeriodMarker x where x.userId = :userId")
+    int deleteAllByUserIdInBulk(@Param("userId") String userId);
 }

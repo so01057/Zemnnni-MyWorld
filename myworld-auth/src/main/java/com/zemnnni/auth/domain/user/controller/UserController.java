@@ -5,6 +5,7 @@ import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserCreateRequest;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.service.UserService;
+import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.auth.AuthUser;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -22,9 +23,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 public class UserController {
 
     private final UserService userService;
+    private final UserWithdrawalService userWithdrawalService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, UserWithdrawalService userWithdrawalService) {
         this.userService = userService;
+        this.userWithdrawalService = userWithdrawalService;
     }
 
     /* 관리자: 회원 목록(페이지 단위, page는 0부터). keyword로 로그인 ID·닉네임 검색 */
@@ -103,7 +106,7 @@ public class UserController {
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteUser(@PathVariable("id") final String id, @AuthenticationPrincipal final AuthUser authUser) {
         if (!authUser.isAdmin()) throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
-        userService.deleteUser(id);
+        userWithdrawalService.withdraw(id);
         return ApiResponse.success(null);
     }
 }
