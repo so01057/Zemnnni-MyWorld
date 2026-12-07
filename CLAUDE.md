@@ -29,7 +29,7 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
 - Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
 - `myworld-invest` and `myworld-plan` have unit tests only for their core calculations (`DashboardService`, `RecurrenceExpansionService`). Other changes there lean on `verify:e2e`. Add a unit test next to any logic you change.
-- Build output (`apps/*/dist`) is committed. Verify builds into a temporary folder and leaves it alone. Refresh `dist` for deploys in a separate commit.
+- Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
 ## Merging
 

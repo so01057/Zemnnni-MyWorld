@@ -66,3 +66,6 @@ playwright-report/
 
 # 실제 값이 든 k8s 시크릿 (템플릿: k8s/01-secrets.example.yaml)
 k8s/*.local.yaml
+
+# Vite build output (Dockerfiles build from source)
+apps/*/dist/
