@@ -75,3 +75,39 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
     *   로그인 및 토큰 발행 시, 이 디바이스 정보를 Refresh Token의 Claim 또는 Redis 세션 객체 내부에 함께 매핑해 둡니다.
 3.  **갱신 검증:**
     *   Access Token 갱신 요청이 들어올 때마다, 요청을 보낸 디바이스 고유 UUID를 다시 확인하여 Redis에 바인딩된 식별자와 일치하지 않으면 **토큰 탈취로 판단하고 즉시 갱신을 차단**합니다.
+
+---
+
+## 4. 현재 구현 점검 (2026-12-08)
+
+위 가이드와 실제 코드를 비교한 결과다. 고친 것은 없고, 보완할 일을 기록해 둔다.
+
+### 4.1 인증 흐름 요약
+
+1. 브라우저가 access token(JWT)을 화면 메모리에, refresh token을 HttpOnly 쿠키에 둔다.
+2. 요청마다 `Authorization: Bearer <JWT>`를 게이트웨이로 보낸다.
+3. 게이트웨이가 외부에서 온 `X-User-Id`, `X-User-Role`을 먼저 지우고(`HeaderSanitizerFilter`), JWT 서명·만료·로그아웃 시각을 검증한 뒤(`JwtAuthorizationFilter`) 두 헤더를 토큰 값으로 다시 붙인다.
+4. 서비스는 JWT를 보지 않고 헤더만 믿는다. 서비스 언어(Java, Go)와 무관하다.
+5. access token이 만료되면 refresh 쿠키로 새 토큰을 받는다(silent).
+
+### 4.2 이미 되어 있는 것
+
+| 항목 | 위치 |
+|---|---|
+| access token은 메모리에만 둔다(localStorage 미사용) | `useAuthSession` (`@myworld/ui-common`) |
+| refresh 쿠키 `HttpOnly`, `Secure`, `SameSite=Strict` | `AuthCookieWriter` |
+| refresh token 회전과 재사용 감지(30초 유예) | `RefreshTokenService` |
+| 로그아웃 시각 이전 토큰 일괄 무효화(Redis) | `JwtAuthorizationFilter`, `AuthConstants.logoutKey` |
+| 서명 키는 auth와 게이트웨이에만 있다 | `JwtUtils`, lint `jwt-verify-only-in-gateway` |
+| 백엔드 서비스는 `ClusterIP`, 외부에는 게이트웨이와 UI만 열린다 | `k8s/*.yaml` |
+
+### 4.3 보완할 일 (위험이 큰 순서)
+
+| 순위 | 위험 | 지금 상태 | 대응 |
+|---|---|---|---|
+| 1 | XSS로 메모리의 토큰을 꺼내거나 사용자 대신 API 호출 | CSP 헤더 없음 | nginx(각 UI) 또는 Traefik 미들웨어로 `Content-Security-Policy` 추가 |
+| 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | invest 대시보드 스트림 `?access_token=` (`apps/myworld-invest-ui-web/src/App.jsx`, `DashboardController`) | 수명이 짧은 일회용 스트림 토큰 발급, 또는 로그에서 쿼리 문자열 마스킹 |
+| 3 | 클러스터 내부에서 헤더를 위조해 서비스를 직접 호출 | NetworkPolicy 없음 | 백엔드 서비스는 게이트웨이 pod에서 오는 요청만 받도록 NetworkPolicy 추가 |
+| 4 | 탈취된 access token의 유효 시간 | 기본 60분(`JWT_ACCESS_TOKEN_MINUTES`) | 15~30분으로 줄임. silent refresh가 있어 사용자 영향 없음 |
+| 5 | refresh 쿠키가 모든 경로에 전송됨 | `path=/` | `/api/v1/auth`로 좁힘 |
+| 6 | `JWT_SECRET` 유출 시 임의 토큰 위조 | 단일 대칭 키 | 운영 서버 이전 때 키 교체 검토(전 사용자 재로그인), 장기적으로 2.4의 비대칭 키 |
