@@ -77,18 +77,6 @@ spring:
           predicates:
             - Path=/api/v1/codes/**
 
-        # 이력서 동기화 라우팅 (인증 필요)
-        - id: myworld-job-sync-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/job-sync/**
-
-        # 브라우저 동기화 서비스 (WebSocket + REST)
-        - id: myworld-sync-service-route
-          uri: ${SYNC_SERVICE_URL:http://myworld-sync-service:3001}
-          predicates:
-            - Path=/sync/**
-
         # 헬스체크 라우팅 (각 서비스 직접 헬스 확인용)
         - id: myworld-auth-health
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}

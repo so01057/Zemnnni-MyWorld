@@ -42,11 +42,6 @@ spec:
                 configMapKeyRef:
                   name: myworld-gateway-config
                   key: PORTFOLIO_SERVICE_URL
-            - name: SYNC_SERVICE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: myworld-gateway-config
-                  key: SYNC_SERVICE_URL
             - name: INVEST_SERVICE_URL
               valueFrom:
                 configMapKeyRef:
