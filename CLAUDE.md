@@ -70,6 +70,7 @@ Each rule paired with what enforces it (pstack `/correct`). When a "judgment" ru
 | Code-like values in code tables | judgment: zstack `principle-codes-in-tables` |
 | ULID keys, Y/N, table prefixes, constraint names | judgment: zstack `principle-data-identity` |
 | Shared UI comes from `@myworld/ui-common` | judgment: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
+| A PR that taught something gets a blog post (`blog/posts/`) | lint `blog-post-frontmatter` (project) checks the post, judgment: `myworld-blog-post` skill |
 
 List lint rules with `node scripts/lint-conventions.mjs --list`. Existing violations are in `scripts/lint-baseline.json`. A fixed file left in the baseline fails lint, so the list only shrinks. The engine and pack rules under `scripts/lint/` are vendored. Update them with `/zstack:sync`, never by hand. Repository-only rules go in `scripts/lint/project-rules.mjs`.
 
@@ -81,6 +82,7 @@ List lint rules with `node scripts/lint-conventions.mjs --list`. Existing violat
 | `myworld-portfolio` | `pf_` |
 | `myworld-invest` | `inv_` |
 | `myworld-plan` | `pl_` |
+| `myworld-blog` | `bl_` |
 
 Add a new service's prefix here before creating its tables.
 
@@ -92,5 +94,6 @@ Add a new service's prefix here before creating its tables.
 | `myworld-local-run` | Starting services and apps locally while developing. Has the port table |
 | `myworld-new-service` | Adding a backend service or a frontend app |
 | `myworld-deploy` | Deploying to k3s, checking production, changing domains. Confirms with the user before rollout |
+| `myworld-blog-post` | Opening a PR or finishing a long task that taught something: write it up as a dev blog post |
 
 Each skill has a Korean `SKILL.ko.md` beside it. Human design docs are in Korean under [`docs/`](docs/README.md).

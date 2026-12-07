@@ -68,6 +68,64 @@ export default function projectRules(ctx) {
         }
       },
     },
+    {
+      id: 'blog-post-frontmatter',
+      message: 'Blog posts live at blog/posts/<YYYY>/<MM>/<slug>/index.md with frontmatter title, slug (= folder name), date (YYYY-MM-DD, same year/month as the path), and a category from blog/blog.config.json. series needs an integer seriesOrder, slugs are unique, and only the directives listed in blog/blog.config.json are allowed. See the myworld-blog-post skill.',
+      check(push) {
+        const posts = ctx.files.filter((p) => p.startsWith('blog/posts/'));
+        if (!posts.length) return;
+        const config = ctx.exists('blog/blog.config.json') ? JSON.parse(ctx.read('blog/blog.config.json')) : null;
+        if (!config) {
+          push(posts[0], 1, 'blog/blog.config.json is missing');
+          return;
+        }
+        const categories = new Set(config.categories.map((c) => c.code));
+        const series = new Set(config.series.map((s) => s.code));
+        const directives = new Set(config.directives);
+        const calloutTypes = new Set(config.calloutTypes);
+        const slugs = new Map();
+        for (const f of posts.filter((p) => p.endsWith('.md'))) {
+          const path = f.match(/^blog\/posts\/(\d{4})\/(\d{2})\/([a-z0-9]+(?:-[a-z0-9]+)*)\/index\.md$/);
+          if (!path) {
+            push(f, 1, 'path must be blog/posts/<YYYY>/<MM>/<kebab-slug>/index.md');
+            continue;
+          }
+          const text = ctx.read(f).replace(/\r\n/g, '\n');
+          const fm = text.match(/^---\n([\s\S]*?)\n---\n/);
+          if (!fm) {
+            push(f, 1, 'missing frontmatter');
+            continue;
+          }
+          const meta = blogFrontmatter(fm[1]);
+          for (const key of ['title', 'slug', 'date', 'category']) {
+            if (!meta[key]) push(f, 1, `frontmatter needs ${key}`);
+          }
+          if (meta.slug && meta.slug !== path[3]) push(f, 1, `slug "${meta.slug}" must equal the folder name "${path[3]}"`);
+          if (meta.date && !new RegExp(`^${path[1]}-${path[2]}-[0-9]{2}$`).test(meta.date)) push(f, 1, `date ${meta.date} must be YYYY-MM-DD in ${path[1]}-${path[2]}`);
+          if (meta.category && !categories.has(meta.category)) push(f, 1, `unknown category "${meta.category}"`);
+          if (meta.series && !series.has(meta.series)) push(f, 1, `unknown series "${meta.series}"`);
+          if (meta.series && !/^\d+$/.test(meta.seriesOrder || '')) push(f, 1, 'series needs an integer seriesOrder');
+          if (meta.slug) {
+            if (slugs.has(meta.slug)) push(f, 1, `slug "${meta.slug}" is also used by ${slugs.get(meta.slug)}`);
+            slugs.set(meta.slug, f);
+          }
+          let inFence = false;
+          text.split('\n').forEach((line, idx) => {
+            if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+            if (inFence) return;
+            const block = line.match(/^:{3,}([a-z-]+)(\{[^}]*\})?/);
+            if (block && !directives.has(block[1])) push(f, idx + 1, `unknown directive ":::${block[1]}"`);
+            if (block && block[1] === 'callout') {
+              const type = (block[2] || '').match(/type=["']?([a-z-]+)/);
+              if (!type || !calloutTypes.has(type[1])) push(f, idx + 1, 'callout needs type= one of ' + [...calloutTypes].join(', '));
+            }
+            for (const m of line.replace(/`[^`]*`/g, '').matchAll(/(?<![:\w]):([a-z]+)\[/g)) {
+              if (!directives.has(m[1])) push(f, idx + 1, `unknown inline directive ":${m[1]}[...]"`);
+            }
+          });
+        }
+      },
+    },
   ];
 
   function javaAll() {
@@ -76,5 +134,14 @@ export default function projectRules(ctx) {
 
   function javaMain() {
     return ctx.files.filter((p) => /^myworld-[^/]+\/src\/main\/.*\.java$/.test(p));
+  }
+
+  function blogFrontmatter(block) {
+    const meta = {};
+    for (const line of block.split(/\r?\n/)) {
+      const m = line.match(/^([A-Za-z]+):\s*(.*)$/);
+      if (m) meta[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+    }
+    return meta;
   }
 }
