@@ -5,7 +5,9 @@ import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.portfolio.domain.membership.dto.GradeMasterRequest;
 import com.zemnnni.portfolio.domain.membership.dto.GradeMasterResponse;
 import com.zemnnni.portfolio.domain.membership.entity.GradeMaster;
+import com.zemnnni.portfolio.domain.membership.repository.AccessPolicyRepository;
 import com.zemnnni.portfolio.domain.membership.repository.GradeMasterRepository;
+import com.zemnnni.portfolio.domain.membership.repository.ServiceMemberRepository;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -14,9 +16,15 @@ import java.util.List;
 public class GradeMasterService {
 
     private final GradeMasterRepository gradeMasterRepository;
+    private final ServiceMemberRepository serviceMemberRepository;
+    private final AccessPolicyRepository accessPolicyRepository;
 
-    public GradeMasterService(GradeMasterRepository gradeMasterRepository) {
+    public GradeMasterService(GradeMasterRepository gradeMasterRepository,
+                              ServiceMemberRepository serviceMemberRepository,
+                              AccessPolicyRepository accessPolicyRepository) {
         this.gradeMasterRepository = gradeMasterRepository;
+        this.serviceMemberRepository = serviceMemberRepository;
+        this.accessPolicyRepository = accessPolicyRepository;
     }
 
     public List<GradeMasterResponse> getAll() {
@@ -50,6 +58,12 @@ public class GradeMasterService {
     public void delete(String gradeCode) {
         if (!gradeMasterRepository.existsById(gradeCode)) {
             throw new ZemnnniException(CommonErrorCode.GRADE_NOT_FOUND);
+        }
+        /* 정회원이나 접근 정책이 쓰는 등급은 지우지 않는다. DB 외래 키(V5)보다 먼저 막아 409로 알린다 */
+        long members = serviceMemberRepository.countByGrade(gradeCode);
+        long policies = accessPolicyRepository.countByRequiredGrade(gradeCode);
+        if (members > 0 || policies > 0) {
+            throw new ZemnnniException(CommonErrorCode.GRADE_IN_USE, gradeCode, members, policies);
         }
         gradeMasterRepository.deleteById(gradeCode);
         log.info("[GradeMasterService] 등급 삭제 - gradeCode: {}", gradeCode);

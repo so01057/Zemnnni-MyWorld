@@ -8,4 +8,6 @@ import java.util.List;
 public interface AccessPolicyRepository extends JpaRepository<AccessPolicy, String> {
 
     List<AccessPolicy> findAllByOrderBySortOrderAsc();
+
+    long countByRequiredGrade(String requiredGrade);
 }
