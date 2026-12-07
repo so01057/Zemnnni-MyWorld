@@ -141,12 +141,10 @@ await step('portfolio: 정회원 가입 → 생성 → 목록 → 삭제', async
   return `id=${portfolioId}`;
 });
 
-await step('portfolio: 기술 스택 검색·동기화 이력 (상한 있는 목록)', async () => {
+await step('portfolio: 기술 스택 검색 (상한 있는 목록)', async () => {
   const stacks = await call('GET', '/api/v1/tech-stacks?keyword=a');
   expect(ok(stacks) && stacks.json.data.length <= 50, `기술 스택 검색 status ${stacks.status}`);
-  const history = await call('GET', '/api/v1/job-sync/history');
-  expect(ok(history) && history.json.data.length <= 50, `동기화 이력 status ${history.status}`);
-  return `검색 ${stacks.json.data.length}건, 이력 ${history.json.data.length}건`;
+  return `검색 ${stacks.json.data.length}건`;
 });
 
 await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async () => {

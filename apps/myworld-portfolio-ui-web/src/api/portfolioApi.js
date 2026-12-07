@@ -7,10 +7,9 @@
  */
 
 const PORTFOLIOS = '/api/v1/portfolios';
-const JOB_SYNC = '/api/v1/job-sync';
 const PREFERENCES = '/api/v1/users/me/preferences';
 
-export function createPortfolioApi(api, { syncHttpUrl } = {}) {
+export function createPortfolioApi(api) {
   return {
     joinMembership: () => api.post('/api/v1/membership/join'),
 
@@ -26,12 +25,5 @@ export function createPortfolioApi(api, { syncHttpUrl } = {}) {
     getPreferences: () => api.get(PREFERENCES),
     updatePreferences: (body) => api.put(PREFERENCES, body),
     getMyIcon: (appKey) => api.get('/api/v1/users/me/icon', { query: { app: appKey } }),
-
-    getJobProfile: () => api.get(`${JOB_SYNC}/profile`),
-    getJobHistory: () => api.get(`${JOB_SYNC}/history`),
-    saveJobProfile: (summary) => api.put(`${JOB_SYNC}/profile`, { summary }),
-
-    /* 이력서 동기화 서버(별도 주소) — 응답이 ApiResponse가 아니라 { sessionId, error } 그대로 */
-    startSync: (siteCode) => api.post(`${syncHttpUrl}/sync/start`, { siteCode }),
   };
 }

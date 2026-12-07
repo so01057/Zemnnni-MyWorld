@@ -7,8 +7,6 @@
 package com.zemnnni.invest.global.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.meilisearch.sdk.Client;
-import com.meilisearch.sdk.Config;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.zemnnni.invest.domain.broker.repository.BrokerApiConfigRepository;
 import com.zemnnni.invest.domain.broker.repository.UserBrokerKeyRepository;
@@ -79,17 +77,9 @@ public class InvestConfig {
     /* ── 기존 빈 ── */
 
     @Bean
-    public Client meiliSearchClient(@Value("${meilisearch.url}") String url,
-                                    @Value("${meilisearch.key}") String key) {
-        return new Client(new Config(url, key));
-    }
-
-    @Bean
     public StockMasterSyncService stockMasterSyncService(StockMasterRepository stockMasterRepository,
-                                                         JdbcTemplate jdbcTemplate,
-                                                         Client meiliSearchClient,
-                                                         ObjectMapper objectMapper) {
-        return new StockMasterSyncService(stockMasterRepository, jdbcTemplate, meiliSearchClient, objectMapper);
+                                                         JdbcTemplate jdbcTemplate) {
+        return new StockMasterSyncService(stockMasterRepository, jdbcTemplate);
     }
 
     @Bean
