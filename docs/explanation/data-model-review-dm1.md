@@ -73,5 +73,5 @@ WHERE required_grade IS NOT NULL AND required_grade <> 'MEMBER' AND required_gra
 
 ## 따로 발견한 것
 
-- CI 화면 캡처 단계가 가끔 30초 시간 초과로 실패한다(#15에서 한 번, 재실행으로 통과). 다시 나면 캡처 대기 시간을 늘린다.
+- CI 화면 캡처 단계가 가끔 30초 시간 초과로 실패했다(#15). 원인은 응답 없는 외부 폰트 CSS(jsdelivr)가 `load`를 붙잡는 것. `e2e-screens.mjs`가 DOMContentLoaded까지만 필수로 기다리고 한 번 재시도하도록 고쳤다.
 - 각 앱 Dockerfile은 소스에서 다시 빌드하므로 저장소의 `apps/*/dist`는 배포에 쓰이지 않는다. CLAUDE.md의 "dist는 배포용으로 따로 커밋" 규칙은 실제 배포 방식과 맞지 않으니 규칙을 고칠지 정할 것.

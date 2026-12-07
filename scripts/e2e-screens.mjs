@@ -106,12 +106,17 @@ try {
       const u = new URL(r.url());
       if (r.status() >= 500 && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) errors.push(`[${v.name}] ${r.status()} ${r.url()}`);
     });
-    /* 폴링이나 응답 없는 외부 요청이 있으면 networkidle이 오지 않으므로 load까지만 필수로 기다린다 */
-    try {
-      await page.goto(url, { waitUntil: 'load', timeout: 30000 });
-    } catch (e) {
-      errors.push(`[${v.name}] 페이지가 30초 안에 load 되지 않았다 (${e.name})`);
+    /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
+    let loaded = false;
+    for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        loaded = true;
+      } catch (e) {
+        if (attempt === 2) errors.push(`[${v.name}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name})`);
+      }
     }
+    await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(800);
     const file = join(outDir, `${app}-${v.name}-${stamp}.png`);
