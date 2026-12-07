@@ -3,3 +3,8 @@
 *.jar binary
 # 번역 문서 검사(doc-translation-in-sync)는 원문 바이트를 해시한다. Windows(core.autocrlf)에서도 LF로 두어 해시가 CI와 같게 한다
 *.md text eol=lf
+# gofmt 는 LF 만 정상 서식으로 본다. Windows(core.autocrlf)에서도 Go 파일은 LF 로 둔다
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+go.work text eol=lf
