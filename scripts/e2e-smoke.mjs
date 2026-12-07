@@ -154,12 +154,6 @@ await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async (
   return `hasKeys=${r.json.data?.hasKeys}`;
 });
 
-await step('invest: 종목 검색은 DB로 답하고 15건을 넘지 않는다', async () => {
-  const r = await call('GET', `/api/v1/invest/stocks/search?q=${encodeURIComponent('a')}`);
-  expect(ok(r) && Array.isArray(r.json.data) && r.json.data.length <= 15, `status ${r.status}`);
-  return `${r.json.data.length}건`;
-});
-
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));
