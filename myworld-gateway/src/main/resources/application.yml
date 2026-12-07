@@ -53,6 +53,12 @@ spring:
           predicates:
             - Path=/api/v1/portfolios/**
 
+        # 포트폴리오 서비스 관리자 API (등급, 접근 정책). 권한은 서비스의 접근 정책 필터가 /**/admin/** 를 관리자 전용으로 본다
+        - id: myworld-portfolio-admin-route
+          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/portfolio/**
+
         # 포트폴리오 서비스 멤버십 가입/조회 라우팅
         - id: myworld-membership-route
           uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}

@@ -104,11 +104,12 @@ await step('일반 사용자는 회원 목록·계정 집계에서 403', async (
 });
 
 await step('일반 사용자는 서비스 관리자 API에서 403 (정책 행이 없어도)', async () => {
-  for (const p of ['/api/v1/invest/admin/grades', '/api/v1/plan/admin/grades']) {
+  for (const p of ['/api/v1/invest/admin/grades', '/api/v1/plan/admin/grades', '/api/v1/portfolio/admin/grades',
+                  '/api/v1/portfolio/admin/access-policies']) {
     const r = await call('GET', p);
     expect(r.status === 403 && r.json?.code === 'COMMON106', `${p} → ${r.status} ${r.json?.code ?? ''}`);
   }
-  return 'invest, plan (portfolio 관리자 API는 게이트웨이 라우트가 없음)';
+  return 'invest, plan, portfolio';
 });
 
 await step('OAuth: 내 연동 현황은 비어 있고, 없는 pending token은 410', async () => {

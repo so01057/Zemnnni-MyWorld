@@ -9,10 +9,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/* 접근 정책 관리 API — ADMIN 전용 (/api/v1/admin/** 은 pf_access_policy 에서 ADMIN 레벨로 설정됨) */
+/* 접근 정책 관리 API — ADMIN 전용 (경로에 admin 이 들어가면 접근 정책 필터가 관리자 전용으로 본다) */
 @Slf4j
 @RestController
-@RequestMapping("/api/v1/admin/access-policies")
+@RequestMapping("/api/v1/portfolio/admin/access-policies")
 public class AccessPolicyAdminController {
 
     private final AccessPolicyService accessPolicyService;
