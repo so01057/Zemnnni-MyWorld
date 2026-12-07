@@ -307,6 +307,33 @@ await step('회원 탈퇴 → 로그인·토큰 즉시 차단 → 서비스 데�
   return `portfolio·invest·plan 정회원 삭제, 캘린더 주인 → 남은 멤버, 같은 ID 재가입 가능`;
 });
 
+await step('본인 탈퇴: 안내 조회 → 확인 문구·비밀번호 검증 → 탈퇴 → 토큰·로그인 차단', async () => {
+  const mainToken = token;
+  const selfLogin = `${loginId}s`;
+  const signup = await call('POST', '/api/v1/users', { loginId: selfLogin, password, nickname: '본인탈퇴' }, { auth: false });
+  expect(ok(signup), `가입 status ${signup.status}`);
+  const login = await call('POST', '/api/v1/auth/login', { loginId: selfLogin, password }, { auth: false });
+  expect(ok(login), `로그인 status ${login.status}`);
+  try {
+    token = login.json.data.accessToken;
+    const info = await call('GET', '/api/v1/users/me/withdrawal');
+    expect(ok(info) && info.json.data.passwordRequired === true && info.json.data.confirmText === '탈퇴'
+      && info.json.data.consequences.length > 0, `안내 조회 ${info.status} ${JSON.stringify(info.json?.data ?? {})}`);
+    const noConfirm = await call('POST', '/api/v1/users/me/withdrawal', { password, confirmText: '네' });
+    expect(noConfirm.status === 400 && noConfirm.json?.code === 'AUTH042', `확인 문구 틀림 → ${noConfirm.status} ${noConfirm.json?.code ?? ''}`);
+    const badPassword = await call('POST', '/api/v1/users/me/withdrawal', { password: `${password}x`, confirmText: '탈퇴' });
+    expect(badPassword.status === 400 && badPassword.json?.code === 'AUTH041', `비밀번호 틀림 → ${badPassword.status} ${badPassword.json?.code ?? ''}`);
+    expect(ok(await call('POST', '/api/v1/users/me/withdrawal', { password, confirmText: '탈퇴' })), '탈퇴 실패');
+    const after = await call('GET', '/api/v1/users/me/withdrawal');
+    expect(after.status === 401, `탈퇴 뒤 같은 토큰 status ${after.status}`);
+  } finally {
+    token = mainToken;
+  }
+  const relogin = await call('POST', '/api/v1/auth/login', { loginId: selfLogin, password }, { auth: false });
+  expect(relogin.status === 401, `탈퇴 뒤 로그인 status ${relogin.status}`);
+  return '확인 문구 틀림 AUTH042, 비밀번호 틀림 AUTH041, 탈퇴 뒤 토큰·로그인 401';
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);

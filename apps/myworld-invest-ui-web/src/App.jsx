@@ -5,7 +5,7 @@
  * @설명 : myworld 투자 관리 대시보드 — SSE 실시간 스트림 + 애니메이션
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, darkenHex, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -2228,7 +2228,8 @@ function NotificationSettingEditor({ investApi, positions, setting, kakaoConnect
 export default function App() {
     /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
        만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-    const { accessToken, checking: ssoChecking, isLoggedIn, api, logout: handleLogout } = useAuthSession(GATEWAY_URL);
+    const { accessToken, checking: ssoChecking, isLoggedIn, api, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+    const [showWithdrawal, setShowWithdrawal] = useState(false);
     const investApi = useMemo(() => createInvestApi(api), [api]);
     const [darkMode, setDarkMode]         = useState(() => localStorage.getItem('investDark') === 'Y');
     const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'investAccentColor');
@@ -2498,6 +2499,7 @@ export default function App() {
                     { key: 'icon', label: '아이콘 설정', onClick: () => setShowIconUploader(true) },
                     { key: 'stealth', label: '워크 모드', onClick: toggleStealth },
                     { key: 'logout', label: '로그아웃', onClick: handleLogout },
+                    { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
                 ]}
                 moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
             >
@@ -2513,6 +2515,10 @@ export default function App() {
                 <button className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
                 <OnboardingGuide steps={INVEST_TOUR_STEPS} />
             </AppHeader>
+            {showWithdrawal && (
+              <WithdrawalDialog api={api} onClose={() => setShowWithdrawal(false)}
+                                onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
+            )}
 
             <main className="dash-main">
                 {/* 종목 상세 풀페이지 */}

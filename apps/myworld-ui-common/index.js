@@ -11,3 +11,4 @@ export { useAuthSession } from './src/auth/useAuthSession.js';
 export { readAccessTokenFromUrl, clearAccessTokenFromUrl, loginPageUrl, redirectToLogin, serverLogout } from './src/auth/session.js';
 export { decodeJwtPayload, getRole, hasRole, getExpiresAt } from './src/auth/jwt.js';
 export { pad2, formatDateTime } from './src/format/date.js';
+export { default as WithdrawalDialog } from './src/WithdrawalDialog.jsx';

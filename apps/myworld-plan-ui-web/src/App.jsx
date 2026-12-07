@@ -5,7 +5,7 @@
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -1872,7 +1872,8 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
 export default function App() {
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-  const { accessToken, checking: ssoChecking, api: sessionApi, logout: handleLogout } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking: ssoChecking, api: sessionApi, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+  const [showWithdrawal, setShowWithdrawal] = useState(false);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('planDark') === 'Y');
   /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
      로드 전까지는 전부 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일) */
@@ -2237,7 +2238,10 @@ export default function App() {
         activeService="plan"
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
-        moreActions={[{ key: 'logout', label: '로그아웃', onClick: handleLogout }]}
+        moreActions={[
+          { key: 'logout', label: '로그아웃', onClick: handleLogout },
+          { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
+        ]}
         moreChildren={
           <>
             <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
@@ -2247,6 +2251,10 @@ export default function App() {
       >
         <OnboardingGuide steps={PLAN_TOUR_STEPS} />
       </AppHeader>
+      {showWithdrawal && (
+        <WithdrawalDialog api={sessionApi} onClose={() => setShowWithdrawal(false)}
+                          onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
+      )}
 
       <main className="plan-main">
         <div className="plan-view-tabs">

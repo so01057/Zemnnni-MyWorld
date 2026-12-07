@@ -5,7 +5,7 @@
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ThemeColorPicker, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ThemeColorPicker, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 
 
@@ -977,7 +977,8 @@ export default function App() {
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-  const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, api, logout } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, api, logout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+  const [showWithdrawal, setShowWithdrawal] = useState(false);
   const portfolioApi = useMemo(() => createPortfolioApi(api, { syncHttpUrl: SYNC_HTTP_URL }), [api]);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('localDarkMode') === 'Y');
   const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'portfolioAccentColor');
@@ -1165,6 +1166,7 @@ export default function App() {
         moreActions={[
           { key: 'icon', label: '아이콘', onClick: () => setShowIconUploader(true) },
           { key: 'logout', label: '로그아웃', onClick: handleLogout },
+          { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
         ]}
         moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
       >
@@ -1175,6 +1177,10 @@ export default function App() {
           </button>
         )}
       </AppHeader>
+      {showWithdrawal && (
+        <WithdrawalDialog api={api} onClose={() => setShowWithdrawal(false)}
+                          onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
+      )}
 
       <main className="app-main">
         {/* 이력서 동기화 탭 */}
