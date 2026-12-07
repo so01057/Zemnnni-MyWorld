@@ -9,6 +9,8 @@ package com.zemnnni.auth.domain.user.service;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
+import com.zemnnni.auth.domain.user.dto.WithdrawalInfoResponse;
+import com.zemnnni.auth.domain.user.dto.WithdrawalRequest;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
 import com.zemnnni.auth.domain.user.repository.UserOauthRepository;
@@ -22,11 +24,13 @@ import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -34,6 +38,13 @@ public class UserWithdrawalService {
 
     public static final String STATUS_DELETED = "DELETED";
     static final String WITHDRAWN_NICKNAME = "탈퇴한 회원";
+    static final String CONFIRM_TEXT = "탈퇴";
+    private static final List<String> CONSEQUENCES = List.of(
+            "로그인이 바로 막히고, 같은 아이디·이메일로 다시 가입할 수 있게 됩니다.",
+            "Portfolio의 포트폴리오와 프로필, Invest의 증권사 키·알림 설정·관심 종목, Plan의 개인 일정 데이터가 지워집니다.",
+            "혼자 쓰던 캘린더는 지워지고, 다른 멤버가 있는 내 캘린더는 가장 먼저 참여한 멤버에게 넘어갑니다.",
+            "공유 캘린더에 남긴 일정과 댓글은 남고, 작성자는 \"탈퇴한 회원\"으로 보입니다.",
+            "되돌릴 수 없습니다.");
 
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
@@ -43,11 +54,13 @@ public class UserWithdrawalService {
     private final UserAppIconRepository userAppIconRepository;
     private final TossVerificationRepository tossVerificationRepository;
     private final StringRedisTemplate stringRedisTemplate;
+    private final PasswordEncoder passwordEncoder;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
-                                 TossVerificationRepository tossVerificationRepository, StringRedisTemplate stringRedisTemplate) {
+                                 TossVerificationRepository tossVerificationRepository, StringRedisTemplate stringRedisTemplate,
+                                 PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userOauthRepository = userOauthRepository;
@@ -56,6 +69,36 @@ public class UserWithdrawalService {
         this.userAppIconRepository = userAppIconRepository;
         this.tossVerificationRepository = tossVerificationRepository;
         this.stringRedisTemplate = stringRedisTemplate;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /* 본인 탈퇴 화면에 보여 줄 내용. 비밀번호로 가입한 계정만 비밀번호를 다시 묻는다(소셜로만 가입한 계정은 비밀번호가 없다) */
+    @Transactional(readOnly = true)
+    public WithdrawalInfoResponse getSelfWithdrawalInfo(final String userId) {
+        User user = findActive(userId);
+        return new WithdrawalInfoResponse(user.getPassword() != null, CONFIRM_TEXT, CONSEQUENCES);
+    }
+
+    /* 본인 탈퇴. 확인 문구와(비밀번호가 있으면) 비밀번호를 확인한 뒤 관리자 탈퇴와 같은 처리를 한다 */
+    @Transactional
+    public void withdrawSelf(final String userId, final WithdrawalRequest request) {
+        User user = findActive(userId);
+        String confirm = request == null || request.getConfirmText() == null ? "" : request.getConfirmText().trim();
+        if (!CONFIRM_TEXT.equals(confirm)) {
+            throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_CONFIRM_REQUIRED, CONFIRM_TEXT);
+        }
+        if (user.getPassword() != null
+                && (request.getPassword() == null || !passwordEncoder.matches(request.getPassword(), user.getPassword()))) {
+            throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        }
+        withdraw(userId);
+        log.info("[UserWithdrawalService] 본인 탈퇴 - userId: {}", userId);
+    }
+
+    private User findActive(final String userId) {
+        return userRepository.findById(userId)
+                .filter(u -> !STATUS_DELETED.equals(u.getStatus()))
+                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
     }
 
     /**

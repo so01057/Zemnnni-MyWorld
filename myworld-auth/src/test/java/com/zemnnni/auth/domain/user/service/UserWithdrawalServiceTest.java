@@ -17,6 +17,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import com.zemnnni.auth.domain.user.dto.WithdrawalRequest;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -51,13 +54,14 @@ class UserWithdrawalServiceTest {
     @Mock private TossVerificationRepository tossVerificationRepository;
     @Mock private StringRedisTemplate stringRedisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private PasswordEncoder passwordEncoder;
 
     private UserWithdrawalService service;
 
     @BeforeEach
     void setUp() {
         service = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
-                userPreferenceRepository, userAppIconRepository, tossVerificationRepository, stringRedisTemplate);
+                userPreferenceRepository, userAppIconRepository, tossVerificationRepository, stringRedisTemplate, passwordEncoder);
     }
 
     @Test
@@ -121,5 +125,59 @@ class UserWithdrawalServiceTest {
 
         assertThatThrownBy(() -> service.withdraw(USER_ID)).isInstanceOf(ZemnnniException.class);
         verify(userOauthRepository, never()).deleteAllByUserId(anyString());
+    }
+
+    @Test
+    @DisplayName("본인 탈퇴: 확인 문구가 다르면 AUTH042이고 아무것도 지우지 않는다")
+    void selfWithdrawRequiresConfirmText() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(active("hash")));
+
+        assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest("pw", "네")))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting("errorCode").isEqualTo(AuthErrorCode.WITHDRAWAL_CONFIRM_REQUIRED);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("본인 탈퇴: 비밀번호가 있는 계정은 비밀번호가 틀리면 AUTH041")
+    void selfWithdrawChecksPassword() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(active("hash")));
+        given(passwordEncoder.matches("wrong", "hash")).willReturn(false);
+
+        assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest("wrong", "탈퇴")))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting("errorCode").isEqualTo(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("본인 탈퇴: 비밀번호와 확인 문구가 맞으면 탈퇴한다")
+    void selfWithdrawWithPassword() {
+        User user = active("hash");
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(passwordEncoder.matches("pw", "hash")).willReturn(true);
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        service.withdrawSelf(USER_ID, new WithdrawalRequest("pw", " 탈퇴 "));
+
+        assertThat(user.getStatus()).isEqualTo("DELETED");
+    }
+
+    @Test
+    @DisplayName("본인 탈퇴: 소셜로만 가입해 비밀번호가 없는 계정은 확인 문구만으로 탈퇴한다")
+    void selfWithdrawSocialOnly() {
+        User user = active(null);
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        assertThat(service.getSelfWithdrawalInfo(USER_ID).isPasswordRequired()).isFalse();
+        service.withdrawSelf(USER_ID, new WithdrawalRequest(null, "탈퇴"));
+
+        assertThat(user.getStatus()).isEqualTo("DELETED");
+        verify(passwordEncoder, never()).matches(any(), any());
+    }
+
+    private static User active(String passwordHash) {
+        return User.builder().id(USER_ID).loginId("u1").password(passwordHash).nickname("하나").status("ACTIVE").useYn("Y").build();
     }
 }
