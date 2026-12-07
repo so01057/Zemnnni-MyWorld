@@ -30,4 +30,4 @@
 | [broker-open-api-architecture.md](./explanation/broker-open-api-architecture.md) | 증권사 오픈 API 연동 구조 검토 |
 | [project-history.md](./explanation/project-history.md) | 초기 구축부터의 결정 이력 |
 | [data-model-review-dm1.md](./explanation/data-model-review-dm1.md) | DM-1 데이터 모델 정비: Flyway 이전, 제약 이름, 외래 키, 탈퇴 흐름 |
-| [blog-service-design.md](./explanation/blog-service-design.md) | 개발 블로그(첫 Go 서비스): 글 원본, 데이터 모델, API, 에이전트 글쓰기 흐름 |
+| [blog-service-design.md](./explanation/blog-service-design.md) | 개발 블로그(첫 Go 서비스): 공개 우선 접근, 원본 md 하나에서 뷰어용·학습용 출력, 비회원 댓글, 에이전트 글쓰기 흐름 |
