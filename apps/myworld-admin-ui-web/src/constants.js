@@ -14,8 +14,27 @@ export const ADMIN_TABS = [
   { key: 'services', label: '서비스 관리' },
   { key: 'gateway', label: 'Gateway 모니터링' },
   { key: 'icons', label: '아이콘 관리' },
+  { key: 'policies', label: '등급·접근 정책' },
   { key: 'settings', label: '시스템 설정' },
 ];
+
+/* 등급·접근 정책 탭에서 고를 서비스 — 모두 /api/v1/{key}/admin/grades, /admin/access-policies 를 같은 모양으로 낸다 */
+export const POLICY_SERVICES = [
+  { key: 'portfolio', label: 'Portfolio' },
+  { key: 'invest', label: 'Invest' },
+  { key: 'plan', label: 'Plan' },
+];
+
+/* myworld-common AccessLevel 열거형 값. 아래로 갈수록 요구 자격이 높다 */
+export const ACCESS_LEVELS = [
+  { value: 'PUBLIC', label: 'PUBLIC — 누구나(비로그인 포함)' },
+  { value: 'AUTHENTICATED', label: 'AUTHENTICATED — 로그인한 통합회원' },
+  { value: 'SERVICE_MEMBER', label: 'SERVICE_MEMBER — 이 서비스 정회원' },
+  { value: 'SERVICE_GRADE', label: 'SERVICE_GRADE — 정회원 중 지정 등급 이상' },
+  { value: 'ADMIN', label: 'ADMIN — 관리자만' },
+];
+
+export const HTTP_METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 /* 웹앱 아이콘 관리 대상 - myworld-auth의 ALLOWED_APP_KEYS와 동일하게 유지 */
 export const ICON_APPS = [
@@ -29,7 +48,7 @@ export const ADMIN_TOUR_STEPS = [
   {
     selector: '[data-tour="nav-tabs"]',
     title: '관리 영역',
-    description: '계정 관리, 서비스 관리, Gateway 모니터링, 아이콘 관리, 시스템 설정 탭을 오가며 전체 시스템을 관리할 수 있어요.',
+    description: '계정 관리, 서비스 관리, Gateway 모니터링, 아이콘 관리, 등급·접근 정책, 시스템 설정 탭을 오가며 전체 시스템을 관리할 수 있어요.',
   },
   {
     selector: '[data-tour="stats-grid"]',

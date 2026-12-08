@@ -783,3 +783,21 @@ body {
 
   .code-chip { background: #1E293B; color: #93C5FD; }
 }
+
+/* 등급·접근 정책 탭 */
+.policies-tab { display: flex; flex-direction: column; gap: 20px; }
+.sub-tabs { display: inline-flex; align-self: flex-start; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--color-bg-alt); border-radius: var(--radius-md, 10px); }
+.sub-tab { padding: 6px 14px; font: inherit; font-size: 0.88rem; color: var(--color-text-2); background: none; border: none; border-radius: var(--radius-sm, 6px); cursor: pointer; }
+.sub-tab.active { color: var(--color-text-1); font-weight: 600; background: var(--color-bg-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.policy-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 12px 0 16px; padding: 16px; background: var(--color-bg-alt); border-radius: var(--radius-md, 10px); }
+.policy-wide { grid-column: 1 / -1; }
+.policy-form .form-input, .policy-form .form-select { width: 100%; box-sizing: border-box; }
+.policy-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; }
+.policies-tab .user-table th, .policies-tab .user-table td { white-space: nowrap; }
+.policy-form-actions { display: flex; gap: 8px; align-items: center; }
+.policy-error { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-red); }
+.policy-warn { margin: 0; padding: 8px 12px; font-size: 0.85rem; color: #B35C1E; background: rgba(232, 89, 12, 0.08); border-radius: var(--radius-sm, 6px); }
+.cell-muted { color: var(--color-text-3); font-size: 0.85rem; }
+.cell-actions { display: flex; gap: 4px; white-space: nowrap; }
+.row-off td { opacity: 0.55; }
+.badge-level { display: inline-block; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; color: var(--color-text-2); background: var(--color-bg-alt); border-radius: 999px; }
