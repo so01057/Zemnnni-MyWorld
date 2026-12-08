@@ -11,7 +11,8 @@
     "apps/myworld-portfolio-ui-web",
     "apps/myworld-invest-ui-web",
     "apps/myworld-home-web",
-    "apps/myworld-plan-ui-web"
+    "apps/myworld-plan-ui-web",
+    "apps/myworld-blog-ui-web"
   ],
   "scripts": {
     "auth:dev": "npm run dev --workspace=myworld-auth-ui-web",
@@ -23,6 +24,8 @@
     "mobile:start": "npm run start --workspace=myworld-auth-ui-mobile",
     "plan:dev": "npm run dev --workspace=myworld-plan-ui-web",
     "plan:build": "npm run build --workspace=myworld-plan-ui-web",
+    "blog:dev": "npm run dev --workspace=myworld-blog-ui-web",
+    "blog:build": "npm run build --workspace=myworld-blog-ui-web",
     "verify": "bash scripts/verify.sh",
     "verify:lint": "bash scripts/verify.sh lint",
     "verify:java": "bash scripts/verify.sh java",
