@@ -18,7 +18,7 @@ ADMIN만 부를 수 있다. 게이트웨이가 넣은 `X-User-Role`로 확인한
 
 | 필드 | 뜻 |
 |---|---|
-| `key` | 설정 키. 점으로 나눈 소문자 (`comment.rate.per_minute`) |
+| `key` | 설정 키. 점으로 나눈 소문자 (`comment.rate.per_minute`). API 주소에만 쓰고 화면에는 보이지 않는다 |
 | `value` | 값. 언제나 문자열 |
 | `valueType` | `INT`, `YN`, `TEXT`. 화면이 숫자 칸, 켜기/끄기 스위치, 글자 칸을 고른다. 없으면 `TEXT` |
 | `minValue`, `maxValue`, `unit` | `INT`의 허용 범위와 단위(개, 일). 화면은 보여 주기만 하고 검사는 서버가 한다 |

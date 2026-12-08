@@ -12,7 +12,7 @@
 .settings-row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .settings-row-text { min-width: 0; }
 .settings-name { margin: 0; font-weight: 600; color: var(--color-text-1); }
-.settings-key { margin: 2px 0 0; font-family: var(--font-mono, monospace); font-size: 0.78rem; color: var(--color-text-3); word-break: break-all; }
+.settings-hint { margin: 2px 0 0; font-size: 0.8rem; color: var(--color-text-3); }
 .settings-edit { display: flex; align-items: center; gap: 6px; }
 .settings-value { font-size: 1.1rem; font-weight: 600; color: var(--color-text-1); }
 .settings-unit { margin-left: 2px; font-size: 0.85rem; font-weight: 400; color: var(--color-text-3); }

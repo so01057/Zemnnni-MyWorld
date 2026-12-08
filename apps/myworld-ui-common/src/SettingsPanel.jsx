@@ -4,6 +4,7 @@
  *        PUT {base}/admin/settings/{key} {value})으로 설정을 내주므로, 각 앱의 운영 관리 화면과
  *        관리자 포털이 이것 하나로 그린다. 값 검사는 서버가 하고, 화면은 서버 메시지를 그대로 보인다.
  *        valueType: INT(숫자, minValue~maxValue), YN(켜기/끄기, 누르면 바로 저장), TEXT. 없으면 TEXT.
+ *        키(comment.rate.per_minute 같은 것)는 API 주소에만 쓰고 화면에는 설명만 보인다.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from './api/client.js';
@@ -72,7 +73,7 @@ function SettingRow({ item, save, onSaved }) {
       <div className="settings-row-head">
         <div className="settings-row-text">
           <p className="settings-name">{item.description || item.key}</p>
-          <p className="settings-key">{item.key}{range && ` · ${range}`}</p>
+          {range && <p className="settings-hint">허용 범위 {range}</p>}
         </div>
         {type === 'YN' ? (
           <button
