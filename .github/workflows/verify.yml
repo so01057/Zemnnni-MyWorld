@@ -1,7 +1,7 @@
 name: verify
 
 # PR마다 npm run verify:full 을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
-#   - verify      : lint, 모든 모듈 테스트, 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
+#   - verify      : lint, 모든 모듈 테스트(Java, Go), 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지 판정
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, 민감한 경로 없음 → 머지
@@ -32,6 +32,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: myworld-blog/go.mod
+          cache-dependency-path: '**/go.sum'
       - uses: actions/setup-node@v4
         with:
           node-version: 20

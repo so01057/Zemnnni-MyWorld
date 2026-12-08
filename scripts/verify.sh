@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
-#   bash scripts/verify.sh          lint + java + web 전부
+#   bash scripts/verify.sh          lint + java + go + web 전부
 #   bash scripts/verify.sh lint     컨벤션 검사만 (1초 이내)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
+#   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음)
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
 #   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
@@ -31,6 +32,29 @@ run_java() {
   for m in "${BROKEN_TEST_MODULES[@]}"; do excludes+=(-x ":$m:test"); done
   ./gradlew --no-daemon -q compileJava test "${excludes[@]}" || return 1
   echo "✓ java 통과"
+}
+
+# go.work 에 등록된 Go 모듈마다 gofmt, vet, test. DB 가 필요한 통합 테스트는 e2e 에서 돈다.
+run_go() {
+  step "go: gofmt + vet + test (go.work)"
+  if ! command -v go >/dev/null 2>&1; then
+    echo "go 가 없습니다. https://go.dev/dl 에서 설치하세요." >&2
+    return 1
+  fi
+  local mods m unformatted
+  mods=$(sed -n 's#^[[:space:]]*\./\([A-Za-z0-9_-]*\)[[:space:]]*$#\1#p' go.work)
+  unformatted=$(gofmt -l $mods)
+  if [ -n "$unformatted" ]; then
+    echo "gofmt 가 필요한 파일:" >&2
+    echo "$unformatted" >&2
+    return 1
+  fi
+  for m in $mods; do
+    printf '  %s ... ' "$m"
+    (cd "$m" && go vet ./... && go test ./... >/dev/null) || return 1
+    echo ok
+  done
+  echo "✓ go 통과"
 }
 
 run_web() {
@@ -63,6 +87,9 @@ run_web() {
 run_e2e() {
   step "e2e: 로컬 스택 기동 (scripts/dev-stack.sh)"
   bash scripts/dev-stack.sh up || return 1
+  step "e2e: myworld-blog 통합 테스트 (로컬 Postgres)"
+  (cd myworld-blog && BLOG_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+    go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
   local app
@@ -76,9 +103,10 @@ run_e2e() {
 case "$TARGET" in
   lint) run_lint ;;
   java) run_java ;;
+  go) run_go ;;
   web) run_web ;;
   e2e) run_e2e ;;
-  all) run_lint && run_java && run_web ;;
-  full) run_lint && run_java && run_web && run_e2e ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|web|all|e2e|full]" >&2; exit 2 ;;
+  all) run_lint && run_java && run_go && run_web ;;
+  full) run_lint && run_java && run_go && run_web && run_e2e ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|all|e2e|full]" >&2; exit 2 ;;
 esac
