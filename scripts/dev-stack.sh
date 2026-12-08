@@ -2,7 +2,7 @@
 # myworld 로컬 스택: Postgres, Redis, 백엔드 서비스를 이 컴퓨터 안에서만 띄운다.
 # 원격 DB나 운영 Redis에 닿지 않으므로 클라우드 세션과 무인 실행에서도 그대로 돈다.
 #
-#   bash scripts/dev-stack.sh up [서비스...]   기본: gateway auth portfolio invest plan
+#   bash scripts/dev-stack.sh up [서비스...]   기본: gateway auth portfolio invest plan blog
 #   bash scripts/dev-stack.sh status
 #   bash scripts/dev-stack.sh down
 #   bash scripts/dev-stack.sh env <서비스>     그 서비스를 직접 띄울 때 쓸 환경 변수 출력
@@ -20,15 +20,17 @@ REDIS_PORT=${MYWORLD_REDIS_PORT:-56379}
 LOCAL_DB_PASSWORD=local-dev-only
 JWT_SECRET_LOCAL=myworld-local-dev-stack-jwt-secret-not-for-production-0123456789
 ENCRYPTION_KEY_LOCAL=local-dev-only-encryption-key-0123456789
-ALL_SERVICES=(gateway auth portfolio invest plan)
+ALL_SERVICES=(gateway auth portfolio invest plan blog)
 
 port_of() {
   case $1 in
-    gateway) echo 8080 ;; auth) echo 8081 ;; portfolio) echo 8082 ;; invest) echo 8083 ;; plan) echo 8084 ;;
+    gateway) echo 8080 ;; auth) echo 8081 ;; portfolio) echo 8082 ;; invest) echo 8083 ;; plan) echo 8084 ;; blog) echo 8085 ;;
     *) echo "알 수 없는 서비스: $1" >&2; return 1 ;;
   esac
 }
 needs_db() { [ "$1" != gateway ]; }
+# Go 서비스: Gradle 대신 go build 로 만들고, 바이너리를 바로 띄운다
+is_go() { [ "$1" = blog ]; }
 
 log() { printf '  %s\n' "$*"; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -108,6 +110,15 @@ SQL
 
 service_env() {
   local svc=$1
+  if is_go "$svc"; then
+    echo "PORT=$(port_of "$svc")"
+    echo "DB_URL=postgres://127.0.0.1:$PG_PORT/myworld_$svc?sslmode=disable"
+    echo "DB_USERNAME=myworld_$svc"
+    echo "DB_PASSWORD=$LOCAL_DB_PASSWORD"
+    echo "POSTS_DIR=$ROOT/blog/posts"
+    echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
+    return
+  fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"
   echo "REDIS_HOST=127.0.0.1"
   echo "REDIS_PORT=$REDIS_PORT"
@@ -115,6 +126,7 @@ service_env() {
   echo "PORTFOLIO_SERVICE_URL=http://localhost:8082"
   echo "INVEST_SERVICE_URL=http://localhost:8083"
   echo "PLAN_SERVICE_URL=http://localhost:8084"
+  echo "BLOG_SERVICE_URL=http://localhost:8085"
   echo "STORAGE_LOCAL_DIR=$STATE/storage"
   echo "SPRING_PROFILES_ACTIVE=local"
   echo "WITHDRAWAL_PUBLISH_INTERVAL_MS=1000"
@@ -147,9 +159,10 @@ apply_seeds() {
 }
 
 wait_started() {
-  local svc=$1
+  local svc=$1 pattern='Started .*Application'
+  is_go "$svc" && pattern='\[main\] listening'
   for _ in $(seq 1 180); do
-    grep -q 'Started .*Application' "$STATE/logs/$svc.log" 2>/dev/null && return 0
+    grep -q "$pattern" "$STATE/logs/$svc.log" 2>/dev/null && return 0
     local pid; pid=$(cat "$STATE/$svc.pid" 2>/dev/null || true)
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
       echo "$svc 가 시작 중에 종료됐다. 로그 끝:" >&2; tail -30 "$STATE/logs/$svc.log" >&2; return 1
@@ -164,10 +177,15 @@ jar_of() { ls "$ROOT/myworld-$1/build/libs/"*.jar 2>/dev/null | grep -v -- '-pla
 start_service() {
   local svc=$1 port; port=$(port_of "$svc")
   if listening "$port"; then log "$svc :$port 이미 실행 중"; return; fi
-  local jar; jar=$(jar_of "$svc")
   mkdir -p "$STATE/logs" "$STATE/storage"
-  # shellcheck disable=SC2046
-  env $(service_env "$svc" | xargs) nohup java -jar "$jar" >"$STATE/logs/$svc.log" 2>&1 &
+  if is_go "$svc"; then
+    # shellcheck disable=SC2046
+    env $(service_env "$svc" | xargs) nohup "$STATE/bin/myworld-$svc" >"$STATE/logs/$svc.log" 2>&1 &
+  else
+    local jar; jar=$(jar_of "$svc")
+    # shellcheck disable=SC2046
+    env $(service_env "$svc" | xargs) nohup java -jar "$jar" >"$STATE/logs/$svc.log" 2>&1 &
+  fi
   echo $! >"$STATE/$svc.pid"
   log "$svc :$port 시작 중 (pid $!, 로그 .dev/logs/$svc.log)"
 }
@@ -198,8 +216,15 @@ cmd_up() {
   done
   if [ ${#pending[@]} -gt 0 ]; then
     echo "▶ 빌드"
-    local tasks=(); for svc in "${pending[@]}"; do tasks+=(":myworld-$svc:bootJar"); done
-    ./gradlew --no-daemon -q "${tasks[@]}"
+    local tasks=(); for svc in "${pending[@]}"; do
+      if is_go "$svc"; then
+        mkdir -p "$STATE/bin"
+        (cd "myworld-$svc" && go build -o "$STATE/bin/myworld-$svc" ./cmd/server)
+      else
+        tasks+=(":myworld-$svc:bootJar")
+      fi
+    done
+    [ ${#tasks[@]} -gt 0 ] && ./gradlew --no-daemon -q "${tasks[@]}"
     echo "▶ 서비스"
     for svc in "${pending[@]}"; do start_service "$svc"; done
     for svc in "${pending[@]}"; do wait_started "$svc"; apply_seeds "$svc"; done

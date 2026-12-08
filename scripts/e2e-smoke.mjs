@@ -57,8 +57,8 @@ let userId = null;
 
 console.log(`▶ 스모크 테스트 (${gateway}, 사용자 ${loginId})`);
 
-await step('헬스 체크: gateway, auth, portfolio, invest, plan', async () => {
-  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health']) {
+await step('헬스 체크: gateway, auth, portfolio, invest, plan, blog', async () => {
+  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health', '/blog/health']) {
     const r = await call('GET', p, undefined, { auth: false });
     expect(r.status === 200, `${p} → ${r.status}`);
   }
@@ -330,6 +330,28 @@ await step('본인 탈퇴: 안내 조회 → 확인 문구·비밀번호 검증 
   const relogin = await call('POST', '/api/v1/auth/login', { loginId: selfLogin, password }, { auth: false });
   expect(relogin.status === 401, `탈퇴 뒤 로그인 status ${relogin.status}`);
   return '확인 문구 틀림 AUTH042, 비밀번호 틀림 AUTH041, 탈퇴 뒤 토큰·로그인 401';
+});
+
+await step('blog: 로그인 없이 목록 → 글(목차) → 순수 md → llms.txt, 없는 글은 COMMON404', async () => {
+  const list = await call('GET', '/api/v1/blog/posts?size=5', undefined, { auth: false });
+  expect(ok(list) && list.json.data.items.length > 0, `목록 status ${list.status}`);
+  const slug = list.json.data.items[0].slug;
+  const post = await call('GET', `/api/v1/blog/posts/${slug}`, undefined, { auth: false });
+  expect(ok(post) && post.json.data.body && Array.isArray(post.json.data.toc), `글 status ${post.status}`);
+  const md = await fetch(`${gateway}/api/v1/blog/posts/${slug}.md`);
+  const mdText = await md.text();
+  expect(md.status === 200 && (md.headers.get('content-type') || '').startsWith('text/markdown'), `md status ${md.status}`);
+  expect(!/^:::/m.test(mdText.replace(/```[\s\S]*?```/g, '')), '순수 md에 지시문이 남아 있음');
+  const llms = await fetch(`${gateway}/api/v1/blog/llms.txt`);
+  expect(llms.status === 200 && (await llms.text()).includes(`/posts/${slug}.md`), `llms.txt status ${llms.status}`);
+  const missing = await call('GET', '/api/v1/blog/posts/no-such-post', undefined, { auth: false });
+  expect(missing.status === 404 && missing.json?.code === 'COMMON404', `없는 글 ${missing.status} ${missing.json?.code}`);
+  return `글 ${list.json.data.totalElements}개, 첫 글 ${slug}`;
+});
+
+await step('blog: 로그인 토큰을 보내도 같은 글을 읽는다 (공개 경로에서 토큰은 개인화용)', async () => {
+  const r = await call('GET', '/api/v1/blog/categories');
+  expect(ok(r) && r.json.data.length > 0, `카테고리 status ${r.status}`);
 });
 
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {

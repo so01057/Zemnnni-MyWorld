@@ -97,6 +97,9 @@ run_e2e() {
     step "e2e: $app 화면 (scripts/e2e-screens.mjs)"
     node scripts/e2e-screens.mjs "$app" || return 1
   done
+  step "e2e: blog 글 화면 (scripts/e2e-screens.mjs)"
+  node scripts/e2e-screens.mjs blog / || return 1
+  node scripts/e2e-screens.mjs blog /posts/go-first-service || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
 
