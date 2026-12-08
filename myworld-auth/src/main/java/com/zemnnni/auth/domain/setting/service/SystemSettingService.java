@@ -9,6 +9,7 @@
  */
 package com.zemnnni.auth.domain.setting.service;
 
+import com.zemnnni.auth.domain.auth.service.RefreshTokenService;
 import com.zemnnni.auth.domain.setting.dto.SystemSettingResponse;
 import com.zemnnni.auth.domain.setting.entity.SystemSetting;
 import com.zemnnni.auth.domain.setting.repository.SystemSettingRepository;
@@ -33,7 +34,7 @@ public class SystemSettingService {
     /* 부팅 시 DB에 값이 없으면 채워넣을 기본값 + 설명 - admin-ui 목록에도 이 설명이 그대로 노출됨.
        새 설정을 추가하고 싶으면 여기 한 줄만 늘리면 됨 */
     private static final Map<String, String[]> DEFAULTS = Map.of(
-            REFRESH_TOKEN_EXPIRY_DAYS, new String[]{"30", "리프레시 토큰(자동 로그인 유지) 만료 기간 - 일 단위"}
+            REFRESH_TOKEN_EXPIRY_DAYS, new String[]{"30", "리프레시 토큰(자동 로그인 유지) 만료 기간 - 일 단위, 최대 " + RefreshTokenService.ABSOLUTE_MAX_DAYS + "일"}
     );
 
     private final SystemSettingRepository settingRepository;
@@ -48,7 +49,14 @@ public class SystemSettingService {
     public void init() {
         for (Map.Entry<String, String[]> entry : DEFAULTS.entrySet()) {
             settingRepository.findById(entry.getKey()).ifPresentOrElse(
-                    existing -> cache.put(existing.getSettingKey(), existing.getSettingValue()),
+                    existing -> {
+                        cache.put(existing.getSettingKey(), existing.getSettingValue());
+                        /* 설명(허용 범위 안내 포함)은 코드가 기준이라, 바뀌었으면 이미 있는 행에도 반영한다 */
+                        if (!entry.getValue()[1].equals(existing.getDescription())) {
+                            existing.setDescription(entry.getValue()[1]);
+                            settingRepository.save(existing);
+                        }
+                    },
                     () -> {
                         SystemSetting seeded = SystemSetting.builder()
                                 .settingKey(entry.getKey())
@@ -92,7 +100,8 @@ public class SystemSettingService {
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SETTING_KEY_NOT_FOUND, key));
 
         if (REFRESH_TOKEN_EXPIRY_DAYS.equals(key)) {
-            validatePositiveInt(key, value, 1, 3650);
+            /* 토큰 절대 수명보다 길게 저장하면 화면에는 바뀐 것처럼 보여도 실제 로그인 유지는 절대 수명에서 끊긴다 */
+            validatePositiveInt(key, value, 1, RefreshTokenService.ABSOLUTE_MAX_DAYS);
         }
 
         setting.setSettingValue(value);
