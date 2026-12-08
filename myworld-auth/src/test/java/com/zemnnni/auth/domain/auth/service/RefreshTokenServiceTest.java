@@ -185,4 +185,17 @@ class RefreshTokenServiceTest {
         assertThat(saved.getValue().getAbsoluteExpiresDt()).isEqualTo(NOW.plusDays(RefreshTokenService.ABSOLUTE_MAX_DAYS));
         assertThat(saved.getValue().getExpiresDt()).isEqualTo(NOW.plusDays(30));
     }
+
+    @Test
+    @DisplayName("설정 만료일이 절대 수명(90일)보다 커도 토큰과 쿠키는 90일을 넘지 않는다")
+    void expiryDaysCappedAtAbsoluteMax() {
+        given(settingService.getInt(eq(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS), eq(30))).willReturn(365);
+
+        assertThat(service.getExpiryDays()).isEqualTo(RefreshTokenService.ABSOLUTE_MAX_DAYS);
+
+        service.issue(USER_ID);
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().getExpiresDt()).isEqualTo(NOW.plusDays(RefreshTokenService.ABSOLUTE_MAX_DAYS));
+    }
 }

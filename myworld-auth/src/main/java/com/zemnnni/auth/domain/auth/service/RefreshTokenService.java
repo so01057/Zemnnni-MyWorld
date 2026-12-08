@@ -43,8 +43,9 @@ public class RefreshTokenService {
     /* 동시에 여러 앱이 같은 리프레시 토큰으로 로테이션을 시도하는 정상적인 경합을
        도난 재사용과 구분하기 위한 유예 시간 */
     private static final long REUSE_GRACE_PERIOD_SECONDS = 30;
-    /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다 */
-    static final long ABSOLUTE_MAX_DAYS = 90;
+    /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다.
+       관리자가 고르는 만료일(refresh.token.expiry.days)의 상한도 이 값이다 */
+    public static final int ABSOLUTE_MAX_DAYS = 90;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final RefreshTokenRepository refreshTokenRepository;
@@ -141,7 +142,7 @@ public class RefreshTokenService {
     /* 새 토큰의 만료는 (지금 + 설정 일수)와 절대 만료 중 이른 쪽 */
     private IssuedToken createToken(final String userId, final LocalDateTime absoluteExpiresDt) {
         final String raw = generateRawToken();
-        final int days = settingService.getInt(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS, 30);
+        final int days = getExpiryDays();
         final LocalDateTime slidingExpiresDt = LocalDateTime.now(clock).plusDays(days);
 
         final RefreshToken entity = RefreshToken.builder()
@@ -156,9 +157,10 @@ public class RefreshTokenService {
         return new IssuedToken(entity, raw);
     }
 
-    /* admin-ui에서 만료일을 바꿨을 때 이 값이 쿠키 Max-Age 계산에도 그대로 쓰이도록 노출 */
+    /* admin-ui에서 고른 만료일. 쿠키 Max-Age도 이 값을 쓴다. 상한 도입 전에 저장된 큰 값이 남아 있어도
+       토큰보다 오래 사는 쿠키가 생기지 않도록 절대 수명으로 자른다 */
     public int getExpiryDays() {
-        return settingService.getInt(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS, 30);
+        return Math.min(settingService.getInt(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS, 30), ABSOLUTE_MAX_DAYS);
     }
 
     private static String generateRawToken() {
