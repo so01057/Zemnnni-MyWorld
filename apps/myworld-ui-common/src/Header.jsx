@@ -6,6 +6,7 @@ const SERVICES = [
   { key: 'portfolio', icon: '📁', name: 'Portfolio',    desc: '프로젝트 포트폴리오',  href: 'https://portfolio.zemnnni.com' },
   { key: 'invest',    icon: '📈', name: 'Invest',       desc: '투자 포트폴리오 관리', href: 'https://invest.zemnnni.com' },
   { key: 'plan',      icon: '📅', name: 'Plan',         desc: '공유 캘린더 · TODO',   href: 'https://plan.zemnnni.com' },
+  { key: 'blog',      icon: '📝', name: 'Blog',         desc: '개발 블로그 (공개)',   href: 'https://blog.zemnnni.com' },
 ];
 
 /**
@@ -17,7 +18,7 @@ const SERVICES = [
  *   logoIconUrl      — 사용자/관리자가 업로드한 커스텀 앱 아이콘 URL (선택). 있으면 로고 자리에
  *                      이 이미지를 대신 표시하고, 로드 실패 시 자동으로 logo 글자로 되돌아간다.
  *   serviceName      — 서비스 태그 텍스트 (예: 'Invest', 'Portfolio', 'Admin')
- *   activeService    — 현재 활성 서비스 키 ('admin' | 'portfolio' | 'invest' | 'ai')
+ *   activeService    — 현재 활성 서비스 키 ('admin' | 'portfolio' | 'invest' | 'plan' | 'blog')
  *   onBrandClick     — 브랜드 클릭 핸들러 (선택)
  *   darkMode         — 다크모드 여부 (선택, 제공 시 "⋯ 더보기" 안에 토글 항목 자동 추가)
  *   onToggleDarkMode — 다크모드 토글 핸들러 (선택)
