@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: myworld-home-web
-          image: myworld-home-web:latest
+          image: REGISTRY/myworld-home-web:latest
           imagePullPolicy: Never
           ports:
             - containerPort: 80
