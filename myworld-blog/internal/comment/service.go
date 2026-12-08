@@ -15,18 +15,17 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/setting"
 )
 
-// Limits from the design doc (§2.1).
+// Fixed limits from the design doc (§2.1). Rate limits and the link hold are settings an
+// admin changes on the manage screen (setting.CommentRules).
 const (
 	maxNameLen     = 30
 	maxBodyLen     = 2000
 	minPasswordLen = 4
 	maxPasswordLen = 72 // bcrypt ignores bytes past 72
-	perMinute      = 3
-	perDay         = 30
-	holdLinksOver  = 3
-	ipHashKeepDays = 30
 )
 
 // Errors the UI shows as they are.
@@ -35,7 +34,13 @@ var (
 	ErrTooMany       = &response.Error{Status: http.StatusTooManyRequests, Code: "BLOG002", Detail: "댓글을 너무 자주 쓰고 있습니다. 잠시 뒤에 다시 써 주세요."}
 	ErrBadParent     = &response.Error{Status: http.StatusBadRequest, Code: "BLOG003", Detail: "답글을 달 수 없는 댓글입니다."}
 	ErrNotYours      = &response.Error{Status: http.StatusForbidden, Code: "BLOG004", Detail: "내가 쓴 댓글만 고치거나 지울 수 있습니다."}
+	ErrClosed        = &response.Error{Status: http.StatusForbidden, Code: "BLOG005", Detail: "지금은 댓글을 받지 않습니다."}
 )
+
+// Rules gives the comment settings an admin can change.
+type Rules interface {
+	CommentRules(ctx context.Context) (setting.CommentRules, error)
+}
 
 var kst = time.FixedZone("KST", 9*60*60)
 
@@ -44,12 +49,13 @@ var linkPattern = regexp.MustCompile(`(?i)https?://`)
 // Service holds the comment rules. The handler only reads requests and writes responses.
 type Service struct {
 	repo     *Repository
+	rules    Rules
 	ipSecret string
 	now      func() time.Time
 }
 
-func NewService(repo *Repository, ipSecret string) *Service {
-	return &Service{repo: repo, ipSecret: ipSecret, now: time.Now}
+func NewService(repo *Repository, rules Rules, ipSecret string) *Service {
+	return &Service{repo: repo, rules: rules, ipSecret: ipSecret, now: time.Now}
 }
 
 // Comment is one comment as the viewer shows it. Replies sit under their parent.
@@ -67,7 +73,9 @@ type Comment struct {
 }
 
 // List is the comment tree of a post. Everyone sees shown comments; admins see all.
+// Open is false while an admin has turned comments off: the form hides, the list stays.
 type List struct {
+	Open     bool      `json:"open"`
 	Count    int       `json:"count"`
 	Comments []Comment `json:"comments"`
 }
@@ -88,9 +96,10 @@ type Created struct {
 	Message string `json:"message"`
 }
 
-// statusFor holds a comment with many links for an admin to check; the rest show at once.
-func statusFor(body string) string {
-	if len(linkPattern.FindAllStringIndex(body, -1)) > holdLinksOver {
+// statusFor holds a comment with more than holdOver links for an admin to check; the rest
+// show at once.
+func statusFor(body string, holdOver int) string {
+	if len(linkPattern.FindAllStringIndex(body, -1)) > holdOver {
 		return StatusHeld
 	}
 	return StatusShown
@@ -118,7 +127,13 @@ func (s *Service) List(ctx context.Context, slug string, u authheader.User) (Lis
 	if err != nil {
 		return List{}, err
 	}
-	return tree(rows, u), nil
+	rules, err := s.rules.CommentRules(ctx)
+	if err != nil {
+		return List{}, err
+	}
+	out := tree(rows, u)
+	out.Open = rules.Enabled
+	return out, nil
 }
 
 // tree turns rows (oldest first) into the viewer's list: top-level comments with their
@@ -199,6 +214,13 @@ func (s *Service) Create(ctx context.Context, slug string, in NewInput, u authhe
 	if len(fields) > 0 {
 		return Created{}, &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "입력 값을 확인해 주세요.", Fields: fields}
 	}
+	rules, err := s.rules.CommentRules(ctx)
+	if err != nil {
+		return Created{}, err
+	}
+	if !rules.Enabled && !u.Admin() {
+		return Created{}, ErrClosed
+	}
 
 	postID, err := s.postID(ctx, slug)
 	if err != nil {
@@ -227,7 +249,7 @@ func (s *Service) Create(ctx context.Context, slug string, in NewInput, u authhe
 		for _, lim := range []struct {
 			since time.Duration
 			max   int
-		}{{time.Minute, perMinute}, {24 * time.Hour, perDay}} {
+		}{{time.Minute, rules.PerMinute}, {24 * time.Hour, rules.PerDay}} {
 			n, err := s.repo.CountWithin(ctx, ipHash, lim.since)
 			if err != nil {
 				return Created{}, err
@@ -249,7 +271,7 @@ func (s *Service) Create(ctx context.Context, slug string, in NewInput, u authhe
 		h := string(hash)
 		c.PasswordHash = &h
 	}
-	c.Status = statusFor(body)
+	c.Status = statusFor(body, rules.HoldLinksOver)
 	if err := s.repo.Insert(ctx, c); err != nil {
 		return Created{}, err
 	}
@@ -333,7 +355,11 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) (int, error) {
 	return s.repo.RemoveByUser(ctx, userID)
 }
 
-// ForgetOldIPs clears IP hashes past the keep period.
+// ForgetOldIPs clears IP hashes past the keep period an admin set.
 func (s *Service) ForgetOldIPs(ctx context.Context) (int64, error) {
-	return s.repo.ClearOldIPHashes(ctx, ipHashKeepDays)
+	rules, err := s.rules.CommentRules(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return s.repo.ClearOldIPHashes(ctx, rules.IPKeepDays)
 }

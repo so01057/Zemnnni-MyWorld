@@ -18,6 +18,13 @@ export const ADMIN_TABS = [
   { key: 'settings', label: '시스템 설정' },
 ];
 
+/* 설정 탭에서 고를 서비스 — 모두 같은 규격(GET {path}, PUT {path}/{key})으로 설정을 내준다.
+   새 서비스가 설정을 내주면 여기에 한 줄 더한다 */
+export const SETTING_SERVICES = [
+  { key: 'auth', label: '로그인·계정', path: '/api/v1/users/admin/settings' },
+  { key: 'blog', label: '블로그', path: '/api/v1/blog/admin/settings' },
+];
+
 /* 등급·접근 정책 탭에서 고를 서비스 — 모두 /api/v1/{key}/admin/grades, /admin/access-policies 를 같은 모양으로 낸다 */
 export const POLICY_SERVICES = [
   { key: 'portfolio', label: 'Portfolio' },

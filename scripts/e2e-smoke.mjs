@@ -236,9 +236,12 @@ const internal = {
   portfolio: process.env.PORTFOLIO_SERVICE_URL ?? 'http://localhost:8082',
   invest: process.env.INVEST_SERVICE_URL ?? 'http://localhost:8083',
   plan: process.env.PLAN_SERVICE_URL ?? 'http://localhost:8084',
+  blog: process.env.BLOG_SERVICE_URL ?? 'http://localhost:8085',
 };
-async function callAs(base, asUserId, role, method, path) {
-  const res = await fetch(base + path, { method, headers: { Accept: 'application/json', 'X-User-Id': asUserId, 'X-User-Role': role } });
+async function callAs(base, asUserId, role, method, path, body) {
+  const headers = { Accept: 'application/json', 'X-User-Id': asUserId, 'X-User-Role': role };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* 본문이 JSON이 아니면 원문만 남긴다 */ }
@@ -377,6 +380,32 @@ await step('blog 댓글: 로그인 없이 쓰기 → 답글 → 틀린 비밀번
   const delMine = await call('DELETE', `/api/v1/blog/comments/${mine.json.data.id}`);
   expect(ok(delMine), `내 댓글 삭제 ${delMine.status}`);
   return `댓글 ${seen.json.data.count}개였다가 정리`;
+});
+
+await step('blog 설정: 일반 사용자 403 → 관리자가 댓글 끄면 바로 BLOG005 → 범위 밖 값 400 → 되돌림', async () => {
+  const settings = '/api/v1/blog/admin/settings';
+  const asUser = await call('GET', settings);
+  expect(asUser.status === 403, `일반 사용자 설정 조회 ${asUser.status}`);
+  const admin = (method, path, body) => callAs(internal.blog, '01smokeadmin00000000000000', 'ADMIN', method, path, body);
+  const list = await admin('GET', settings);
+  const perMinute = list.json?.data?.find((s) => s.key === 'comment.rate.per_minute');
+  expect(perMinute?.valueType === 'INT' && perMinute.maxValue === 60, `설정 목록 ${list.status}`);
+  const bad = await admin('PUT', `${settings}/comment.rate.per_minute`, { value: '0' });
+  expect(bad.status === 400 && bad.json?.errors?.value, `범위 밖 값 ${bad.status}`);
+  const posts = await call('GET', '/api/v1/blog/posts?size=1', undefined, { auth: false });
+  const path = `/api/v1/blog/posts/${posts.json.data.items[0].slug}/comments`;
+  try {
+    expect(ok(await admin('PUT', `${settings}/comment.enabled`, { value: 'N' })), '댓글 끄기 실패');
+    const closed = await call('GET', path, undefined, { auth: false });
+    expect(closed.json?.data?.open === false, '목록이 닫힘을 알리지 않음');
+    const write = await call('POST', path, { authorName: '닫힘', password: `c-${Date.now().toString(36)}`, body: 'x' }, { auth: false });
+    expect(write.status === 403 && write.json?.code === 'BLOG005', `닫힌 뒤 쓰기 ${write.status} ${write.json?.code}`);
+  } finally {
+    await admin('PUT', `${settings}/comment.enabled`, { value: 'Y' });
+  }
+  const reopened = await call('GET', path, undefined, { auth: false });
+  expect(reopened.json?.data?.open === true, '댓글이 다시 열리지 않음');
+  return `설정 ${list.json.data.length}개`;
 });
 
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {

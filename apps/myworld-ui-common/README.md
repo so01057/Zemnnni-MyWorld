@@ -28,6 +28,23 @@ import { DatePicker } from '@myworld/ui-common';
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
 - 실제 사용 예: `apps/myworld-plan-ui-web/src/App.jsx`의 `EventModal`.
 
+## `SettingsPanel` (`src/SettingsPanel.jsx`)
+
+서비스 설정 화면은 모두 이것을 쓴다. 서비스마다 같은 규격으로 설정을 내주고([`docs/reference/service-settings.md`](../../docs/reference/service-settings.md)), 각 앱의 운영 관리 화면과 관리자 포털이 같은 컴포넌트로 그린다.
+
+```jsx
+import { SettingsPanel } from '@myworld/ui-common';
+
+<SettingsPanel
+  title="댓글 설정"
+  load={() => api.get('/api/v1/blog/admin/settings')}
+  save={(key, value) => api.put(`/api/v1/blog/admin/settings/${key}`, { value })}
+/>
+```
+
+- 항목의 `valueType`이 `INT`면 숫자 칸과 허용 범위, `YN`이면 누르면 바로 저장되는 스위치, 그 밖에는 글자 칸이다.
+- 값 검사는 서버가 한다. 저장이 거절되면 서버 메시지를 그 항목 아래에 그대로 보인다.
+
 ## 그 밖의 컴포넌트
 
 `IconUploader`, `OnboardingGuide`, `SegmentedDateInput`, `ThemeColorPicker`, `useAccentColor`, `silentAuth`, `theme`가 있다. 쓰기 전에 `index.js`의 export와 소스를 읽는다.

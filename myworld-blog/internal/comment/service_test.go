@@ -48,10 +48,10 @@ func TestTreeNestsRepliesAndHidesWhatUsersMayNotSee(t *testing.T) {
 }
 
 func TestStatusForHoldsManyLinks(t *testing.T) {
-	if statusFor("참고 https://a.com http://b.com HTTPS://c.com") != StatusShown {
+	if statusFor("참고 https://a.com http://b.com HTTPS://c.com", 3) != StatusShown {
 		t.Fatal("three links should show")
 	}
-	if statusFor(strings.Repeat("https://x.com ", 4)) != StatusHeld {
+	if statusFor(strings.Repeat("https://x.com ", 4), 3) != StatusHeld {
 		t.Fatal("four links should be held")
 	}
 }

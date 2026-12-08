@@ -1,0 +1,63 @@
+/* SettingsPanel — 색·모서리는 각 앱 index.css 토큰을 따른다 */
+.settings-panel { display: flex; flex-direction: column; gap: 10px; }
+.settings-panel-title { margin: 0; font-size: 1.15rem; color: var(--color-text-1); }
+.settings-panel-desc { margin: 0; font-size: 0.9rem; color: var(--color-text-3); }
+.settings-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.settings-row {
+  padding: 14px 16px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 10px);
+}
+.settings-row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.settings-row-text { min-width: 0; }
+.settings-name { margin: 0; font-weight: 600; color: var(--color-text-1); }
+.settings-hint { margin: 2px 0 0; font-size: 0.8rem; color: var(--color-text-3); }
+.settings-edit { display: flex; align-items: center; gap: 6px; }
+.settings-value { font-size: 1.1rem; font-weight: 600; color: var(--color-text-1); }
+.settings-unit { margin-left: 2px; font-size: 0.85rem; font-weight: 400; color: var(--color-text-3); }
+.settings-input {
+  width: 90px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--color-text-1);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+}
+.settings-input:focus { outline: none; border-color: var(--color-primary); }
+.settings-btn {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--color-text-2);
+  background: var(--color-bg-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+.settings-btn.primary { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+.settings-btn:disabled { opacity: 0.6; cursor: default; }
+.settings-switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 0; background: none; border: none; cursor: pointer;
+  font: inherit; font-size: 0.85rem; color: var(--color-text-2);
+}
+.settings-switch-track {
+  position: relative; display: inline-block; width: 40px; height: 22px; border-radius: 11px;
+  background: var(--color-border); transition: background 0.15s;
+}
+.settings-switch.on .settings-switch-track { background: var(--color-primary); }
+.settings-switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 0.15s;
+}
+.settings-switch.on .settings-switch-knob { transform: translateX(18px); }
+.settings-switch-text { min-width: 2.5em; text-align: left; }
+.settings-switch:disabled { opacity: 0.6; cursor: default; }
+.settings-error { margin: 6px 0 0; font-size: 0.82rem; color: var(--color-danger, var(--color-red, #E03131)); }
+.settings-meta { margin: 6px 0 0; font-size: 0.78rem; color: var(--color-text-3); }
+/* 여러 서비스의 설정을 한 화면에서 고를 때(관리자 포털) 쓰는 선택 줄 */
+.settings-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 16px; background: var(--color-bg-alt); border-radius: var(--radius-md, 10px); }
+.settings-tab { padding: 6px 14px; font: inherit; font-size: 0.88rem; color: var(--color-text-2); background: none; border: none; border-radius: var(--radius-sm, 6px); cursor: pointer; }
+.settings-tab.active { color: var(--color-text-1); font-weight: 600; background: var(--color-bg-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
