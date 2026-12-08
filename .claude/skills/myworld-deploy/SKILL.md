@@ -10,11 +10,11 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 
 ## Layout
 
-- Cluster: k3s on the user's WSL2, namespace `myworld`. Traefik ingress, Let's Encrypt certificates that renew themselves.
-- External path: public IP ports 80/443 → router port forwarding → Windows `netsh portproxy` → WSL2 → Traefik → services.
-- Manifests: `k8s/NN-*.yaml`, applied in number order.
+- Cluster: k3s on the Ubuntu server reached as SSH alias `myworld-srv`, namespace `myworld`. Traefik ingress, Let's Encrypt certificates that renew themselves. Secrets are encrypted at rest.
+- External path: public IP ports 80/443 → router port forwarding → `myworld-srv` → Traefik → services. A cron job on the server (`~/myworld/myworld-ddns.sh`) updates the Cloudflare A records when the public IP changes.
+- Build on the PC, run on the server. The server has no Docker. On it, `sudo` without a password covers only `/usr/local/bin/k3s`, so every command below runs as `ssh myworld-srv 'sudo k3s kubectl ...'`.
+- Manifests: `k8s/NN-*.yaml`. `k8s/deploy.sh` applies them in a safe order.
 - Every app Deployment uses `imagePullPolicy: Never`. Images come only from `k3s ctr images import`, never from a registry.
-- This repository has no `.github/workflows/`. Whether push-to-deploy still works cannot be confirmed from here. Treat the manual steps below as the procedure.
 
 ## Deploy
 
@@ -22,25 +22,26 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 2. **Read the real image name first.** Registry prefixes differ per service. Build under another name and the rollout "succeeds" without the new image.
 
    ```bash
-   kubectl get deployment <name> -n myworld -o jsonpath='{.spec.template.spec.containers[0].image}'
+   ssh myworld-srv "sudo k3s kubectl -n myworld get deployment <name> -o jsonpath='{.spec.template.spec.containers[0].image}'"
    ```
 
 3. Pass `npm run verify`.
-4. Build under exactly that name and import it into k3s.
+4. Build under exactly that name and import it into the server's k3s. Docker Desktop must be running on the PC.
 
    ```bash
-   docker build -t <image name you read> -f <module>/Dockerfile .
-   docker save <image name you read> | sudo k3s ctr images import -
+   ./k8s/deploy.sh --remote myworld-srv --only <image name without registry>
    ```
 
-   For everything at once, `./k8s/deploy.sh --local --apply`. It reads secrets from the root `.env`.
+   For everything at once, `./k8s/deploy.sh --remote myworld-srv --apply`. It starts JVM services one at a time and waits until each is ready. It never writes secrets unless `k8s/01-secrets.local.yaml` exists.
 5. **Stop and confirm with the user.** Say what restarts with which image.
 6. Roll out and wait.
 
    ```bash
-   kubectl rollout restart deployment/<name> -n myworld
-   kubectl rollout status deployment/<name> -n myworld --timeout=120s
+   ssh myworld-srv 'sudo k3s kubectl -n myworld rollout restart deployment/<name>'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld rollout status deployment/<name> --timeout=420s'
    ```
+
+   A service that uses Flyway migrates its database on start. Before the first start against an older database, compare its V1 baseline with the live schema: a baseline marks V1 as applied without checking it.
 
 7. Prove it. Paste output showing the new pod runs the image you read, the health endpoint answers, and the changed feature works on the production domain.
 
@@ -49,12 +50,13 @@ A deploy ends in the same state however many times it runs (pstack **principle-m
 ## Operations
 
 ```bash
-kubectl get pods -n myworld
-kubectl logs -n myworld deployment/<name> -f
-kubectl get certificate -n myworld
-kubectl describe certificate <certificate> -n myworld
-sudo systemctl restart k3s
+ssh myworld-srv 'sudo k3s kubectl -n myworld get pods'
+ssh myworld-srv 'sudo k3s kubectl -n myworld logs deployment/<name> --tail=200'
+ssh myworld-srv 'sudo k3s kubectl -n myworld get certificate'
+ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <certificate>'
 ```
+
+The owner can also open the cluster in Headlamp on the PC: `powershell -ExecutionPolicy Bypass -File "$HOME\myworld-gui.ps1"` opens an SSH tunnel and uses a service account limited to the `myworld` namespace.
 
 ## Domains
 
@@ -64,7 +66,11 @@ sudo systemctl restart k3s
 | `admin.zemnnni.com` | Auth admin UI |
 | `portfolio.zemnnni.com` | Portfolio UI |
 | `invest.zemnnni.com` | Invest UI |
-| `storage.zemnnni.com` | App icon object storage (MinIO) on a separate machine outside the cluster. When `STORAGE_ENDPOINT` and `STORAGE_PUBLIC_BASE_URL` in `myworld-storage-secret` are empty, only the icon API turns off |
+| `plan.zemnnni.com` | Plan UI |
+| `blog.zemnnni.com` | Blog UI |
+| `zemnnni.com` | Home |
+
+App icon object storage is not set up. While `STORAGE_ENDPOINT` in `myworld-storage-secret` is empty, auth stores icons on its PVC.
 
 The sources of truth are `k8s/10-ingress-prod.yaml` and `SERVICES` in `apps/myworld-ui-common/src/Header.jsx`.
 
@@ -81,7 +87,8 @@ Never edit app source for this. URLs arrive through `import.meta.env.*`. Local d
 
 ## Secrets
 
-- `k8s/01-secrets.example.yaml` is an empty template. Real values live in `k8s/01-secrets.local.yaml` (ignored by git) or directly in the cluster, never in a commit. `deploy.sh --apply` applies the local file only when it exists and otherwise leaves cluster secrets alone.
+- Production secrets live only in the server's cluster, with a backup in the owner's password manager. Manage them with `~/myworld/myworld-secrets.sh` on the server (`status` shows which keys are filled without printing values, `set` asks for external keys, `rotate` regenerates internal keys). Never print a value into the chat.
+- `k8s/01-secrets.example.yaml` is an empty template that lists every key. `deploy.sh --apply` applies `k8s/01-secrets.local.yaml` (ignored by git) only when it exists and otherwise leaves cluster secrets alone.
 - No secret, password, key, or remote host goes into code or a default value (`${VAR:default}`, `|| 'default'`). Defaults point at the local stack or are empty.
 - Mail secrets (`myworld-mail-secret`) follow [`docs/how-to/send-email.md`](../../../docs/how-to/send-email.md).
 - Install the self-hosted runner with `./scripts/setup-runner.sh <GitHub PAT>`. Keep the PAT out of shell history.
