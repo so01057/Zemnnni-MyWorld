@@ -5,9 +5,13 @@
  * @설명 : myworld ID 인증 포털 — 로그인 / 회원가입 / OAuth 확인 / OAuth 가입
  */
 import { useState, useEffect } from 'react';
+import { allowedRedirect, parsePatterns } from './redirect.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5176';
+/* 토큰을 붙여 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
+const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 'http://localhost:*,http://127.0.0.1:*');
+const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
 
@@ -25,7 +29,7 @@ export default function App() {
   const [error, setError]             = useState('');
   const [submitting, setSubmitting]   = useState(false);
 
-  const storedRedirect = () => sessionStorage.getItem('oauth_redirect_uri') || redirectUri || ADMIN_URL;
+  const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
 
   const goToService = (token) => {
     const target = storedRedirect();
@@ -72,7 +76,7 @@ export default function App() {
 
   /* ── OAuth 버튼 클릭 ── */
   const handleOAuthLogin = (provider) => {
-    if (redirectUri) sessionStorage.setItem('oauth_redirect_uri', redirectUri);
+    if (safeRedirect(redirectUri)) sessionStorage.setItem('oauth_redirect_uri', redirectUri);
     window.location.href = `${AUTH_URL}/oauth2/authorization/${provider}`;
   };
 

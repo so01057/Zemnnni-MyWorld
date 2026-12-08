@@ -5,7 +5,7 @@
 #   bash scripts/verify.sh lint     컨벤션 검사만 (1초 이내)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
-#   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음)
+#   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
 #   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
 #
@@ -37,6 +37,12 @@ run_java() {
 # go.work 에 등록된 Go 모듈마다 gofmt, vet, test. DB 가 필요한 통합 테스트는 e2e 에서 돈다.
 run_go() {
   step "go: gofmt + vet + test (go.work)"
+  # Go 설치 전에 뜬 프로그램은 낡은 PATH 를 물려준다. 기본 설치 경로에 있으면 그것을 쓴다.
+  local d
+  for d in "$HOME/AppData/Local/Programs/go/bin" "/c/Program Files/Go/bin" "/usr/local/go/bin"; do
+    command -v go >/dev/null 2>&1 && break
+    if [ -d "$d" ]; then PATH="$d:$PATH"; fi
+  done
   if ! command -v go >/dev/null 2>&1; then
     echo "go 가 없습니다. https://go.dev/dl 에서 설치하세요." >&2
     return 1
@@ -79,6 +85,14 @@ run_web() {
       return 1
     fi
   done
+  # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test)
+  local tests
+  tests="$(find apps/*/src -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null | sort)"
+  if [ -n "$tests" ]; then
+    printf '  node --test (%s개) ... ' "$(echo "$tests" | wc -l | tr -d ' ')"
+    # shellcheck disable=SC2086
+    if node --test $tests >"$out/node-test.log" 2>&1; then echo ok; else echo FAIL; cat "$out/node-test.log" >&2; return 1; fi
+  fi
   echo "✓ web 통과"
 }
 

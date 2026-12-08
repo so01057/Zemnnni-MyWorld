@@ -30,6 +30,17 @@ export function createAdminApi(api) {
     getAppIcon: (appKey) => api.get(appIconPath(appKey)),
     resetAppIcon: (appKey) => api.delete(appIconPath(appKey)),
 
+    /* 서비스별 등급·접근 정책 (portfolio, invest, plan 공통 모양) */
+    listGrades: (svc) => api.get(`/api/v1/${svc}/admin/grades`),
+    createGrade: (svc, body) => api.post(`/api/v1/${svc}/admin/grades`, body),
+    updateGrade: (svc, code, body) => api.put(`/api/v1/${svc}/admin/grades/${encodeURIComponent(code)}`, body),
+    deleteGrade: (svc, code) => api.delete(`/api/v1/${svc}/admin/grades/${encodeURIComponent(code)}`),
+    listPolicies: (svc) => api.get(`/api/v1/${svc}/admin/access-policies`),
+    createPolicy: (svc, body) => api.post(`/api/v1/${svc}/admin/access-policies`, body),
+    updatePolicy: (svc, id, body) => api.put(`/api/v1/${svc}/admin/access-policies/${encodeURIComponent(id)}`, body),
+    deletePolicy: (svc, id) => api.delete(`/api/v1/${svc}/admin/access-policies/${encodeURIComponent(id)}`),
+    refreshPolicies: (svc) => api.post(`/api/v1/${svc}/admin/access-policies/refresh`),
+
     /* 서비스 공용 설정 규격: path는 constants의 SETTING_SERVICES에서 고른다 */
     listSettings: (path) => api.get(path),
     updateSetting: (path, key, value) => api.put(`${path}/${encodeURIComponent(key)}`, { value }),
