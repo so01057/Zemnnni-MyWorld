@@ -17,6 +17,7 @@ import ServicesTab from './features/services/ServicesTab.jsx';
 import MonitoringTab from './features/monitoring/MonitoringTab.jsx';
 import IconsTab from './features/icons/IconsTab.jsx';
 import SettingsTab from './features/settings/SettingsTab.jsx';
+import PoliciesTab from './features/policies/PoliciesTab.jsx';
 
 export default function App() {
   const { accessToken, checking, isLoggedIn, api, logout } = useAuthSession(GATEWAY_URL);
@@ -90,6 +91,7 @@ export default function App() {
         {activeTab === 'services' && <ServicesTab adminApi={adminApi} />}
         {activeTab === 'gateway' && <MonitoringTab adminApi={adminApi} />}
         {activeTab === 'icons' && <IconsTab adminApi={adminApi} accessToken={accessToken} />}
+        {activeTab === 'policies' && <PoliciesTab adminApi={adminApi} />}
         {activeTab === 'settings' && <SettingsTab adminApi={adminApi} />}
       </main>
 
