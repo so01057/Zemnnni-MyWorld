@@ -8,6 +8,7 @@
 #   portfolio.zemnnni.com → 포트폴리오 UI
 #   invest.zemnnni.com    → 투자 관리 UI
 #   plan.zemnnni.com      → 공유 캘린더/TODO UI
+#   blog.zemnnni.com      → 개발 블로그 UI (공개)
 # ==========================================================================
 
 apiVersion: networking.k8s.io/v1
@@ -43,6 +44,9 @@ spec:
     - hosts:
         - plan.zemnnni.com
       secretName: tls-plan-zemnnni
+    - hosts:
+        - blog.zemnnni.com
+      secretName: tls-blog-zemnnni
   rules:
     - host: zemnnni.com
       http:
@@ -118,6 +122,17 @@ spec:
             backend:
               service:
                 name: myworld-plan-ui-service
+                port:
+                  number: 80
+
+    - host: blog.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-blog-ui-service
                 port:
                   number: 80
 
