@@ -37,6 +37,12 @@ run_java() {
 # go.work 에 등록된 Go 모듈마다 gofmt, vet, test. DB 가 필요한 통합 테스트는 e2e 에서 돈다.
 run_go() {
   step "go: gofmt + vet + test (go.work)"
+  # Go 설치 전에 뜬 프로그램은 낡은 PATH 를 물려준다. 기본 설치 경로에 있으면 그것을 쓴다.
+  local d
+  for d in "$HOME/AppData/Local/Programs/go/bin" "/c/Program Files/Go/bin" "/usr/local/go/bin"; do
+    command -v go >/dev/null 2>&1 && break
+    if [ -d "$d" ]; then PATH="$d:$PATH"; fi
+  done
   if ! command -v go >/dev/null 2>&1; then
     echo "go 가 없습니다. https://go.dev/dl 에서 설치하세요." >&2
     return 1
