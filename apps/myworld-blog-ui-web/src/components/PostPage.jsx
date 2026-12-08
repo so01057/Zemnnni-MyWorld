@@ -1,12 +1,13 @@
 /**
  * @파일명 : PostPage
- * @설명 : 글 화면. 위에서부터 메타 정보, 요약 박스, 원문(md) 버튼, 본문, 시리즈 이전·다음, 같은 태그 글.
+ * @설명 : 글 화면. 위에서부터 메타 정보, 요약 박스, 원문(md) 버튼, 본문, 시리즈 이전·다음, 같은 태그 글, 댓글.
  *        넓은 화면에서는 오른쪽에 목차가 따라온다.
  */
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import { absolute, blogApi, downloadMarkdown } from '../api.js';
 import { Link, listPath } from '../router.jsx';
+import { Comments } from './Comments.jsx';
 import { PostCard } from './PostCard.jsx';
 import { Toc } from './Toc.jsx';
 
@@ -111,6 +112,8 @@ export function PostPage({ slug, dark }) {
             </div>
           </section>
         )}
+
+        <Comments slug={post.slug} />
 
         <Link to="/" className="back-link">← 목록으로</Link>
       </article>

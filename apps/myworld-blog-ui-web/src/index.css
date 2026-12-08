@@ -184,6 +184,45 @@ button { font: inherit; cursor: pointer; }
 
 .back-link { display: inline-block; margin-top: 32px; font-size: 14px; }
 
+/* 댓글 */
+.comments { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--color-border); }
+.comments h2 { font-size: 20px; margin: 0 0 16px; }
+.comment-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.comment-form-row, .comment-manage-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.comment-form-row input { flex: 1 1 160px; }
+.comment-form input, .comment-form textarea, .comment-manage input, .comment-manage textarea {
+  padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-bg-surface); color: var(--color-text-1); font: inherit; font-size: 15px; min-width: 0;
+}
+.comment-form textarea, .comment-manage textarea { resize: vertical; line-height: 1.6; width: 100%; }
+.comment-form input:focus, .comment-form textarea:focus, .comment-manage input:focus, .comment-manage textarea:focus {
+  outline: none; border-color: var(--color-primary);
+}
+.comment-trap { position: absolute; left: -10000px; width: 1px; height: 1px; opacity: 0; }
+.comment-form-foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.comment-hint { margin-right: auto; color: var(--color-text-3); font-size: 12px; }
+.comments button {
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--color-border);
+  background: var(--color-bg-surface); color: var(--color-text-2); font-size: 13px;
+}
+.comments button:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.comments button.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.comments button.primary:hover { color: #fff; opacity: 0.9; }
+.comments button:disabled { opacity: 0.6; cursor: default; }
+.comment-notice { color: var(--color-text-2); font-size: 13px; margin: 0; }
+.comment-list, .comment-replies { list-style: none; margin: 0; padding: 0; }
+.comment-list > li { border-top: 1px solid var(--color-border); padding: 14px 0; }
+.comment-replies { margin: 10px 0 0 20px; padding-left: 14px; border-left: 2px solid var(--color-border); display: flex; flex-direction: column; gap: 12px; }
+.comment-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+.comment-time { color: var(--color-text-3); font-size: 12px; }
+.comment-badge { font-size: 11px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-primary); }
+.comment-body { margin: 6px 0 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-deleted { color: var(--color-text-3); font-size: 14px; font-style: italic; }
+.comment-actions { display: flex; gap: 4px; margin-top: 6px; }
+.comment-actions button { padding: 2px 8px; border: 0; background: transparent; color: var(--color-text-3); font-size: 12px; }
+.comment-manage { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.comment-manage-row input { flex: 1 1 140px; }
+
 /* ── 본문 타이포그래피 ── */
 .prose { font-size: 17px; line-height: 1.75; color: var(--color-text-1); word-break: keep-all; overflow-wrap: anywhere; }
 .prose > :first-child { margin-top: 28px; }

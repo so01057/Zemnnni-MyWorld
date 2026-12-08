@@ -25,17 +25,27 @@ type Config struct {
 	DBPassword string
 	PostsDir   string
 	ConfigFile string
+	// Redis carries the user-withdrawn events. When it is down the consumer retries.
+	RedisHost     string
+	RedisPort     string
+	RedisPassword string
+	// IPHashSecret salts comment IP hashes. Empty means a random one per process.
+	IPHashSecret string
 }
 
 // LoadConfig reads the environment, with local defaults for everything that is not secret.
 func LoadConfig() Config {
 	return Config{
-		Port:       env("PORT", "8085"),
-		DBURL:      env("DB_URL", "postgres://localhost:55432/myworld_blog?sslmode=disable"),
-		DBUser:     env("DB_USERNAME", "myworld_blog"),
-		DBPassword: os.Getenv("DB_PASSWORD"),
-		PostsDir:   env("POSTS_DIR", "../blog/posts"),
-		ConfigFile: env("BLOG_CONFIG", "../blog/blog.config.json"),
+		Port:          env("PORT", "8085"),
+		DBURL:         env("DB_URL", "postgres://localhost:55432/myworld_blog?sslmode=disable"),
+		DBUser:        env("DB_USERNAME", "myworld_blog"),
+		DBPassword:    os.Getenv("DB_PASSWORD"),
+		PostsDir:      env("POSTS_DIR", "../blog/posts"),
+		ConfigFile:    env("BLOG_CONFIG", "../blog/blog.config.json"),
+		RedisHost:     env("REDIS_HOST", "localhost"),
+		RedisPort:     env("REDIS_PORT", "56379"),
+		RedisPassword: os.Getenv("REDIS_PASSWORD"),
+		IPHashSecret:  os.Getenv("IP_HASH_SECRET"),
 	}
 }
 

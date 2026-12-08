@@ -1,6 +1,6 @@
 /**
  * @파일명 : App
- * @설명 : myworld 개발 블로그. 누구나 로그인 없이 읽는다. 로그인 연동(개인화)과 댓글은 다음 단계에서 붙인다.
+ * @설명 : myworld 개발 블로그. 누구나 로그인 없이 읽고 댓글을 단다. 로그인 연동(개인화)은 다음 단계에서 붙인다.
  */
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@myworld/ui-common';

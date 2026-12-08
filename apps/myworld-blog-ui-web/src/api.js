@@ -1,6 +1,6 @@
 /**
  * @파일명 : api
- * @설명 : 블로그 읽기 API. 전부 공개 경로라 토큰 없이 부른다. 응답은 서버가 이미 정리한 값(날짜 문구, 목차)을 그대로 쓴다.
+ * @설명 : 블로그 API. 전부 공개 경로라 토큰 없이 부른다. 댓글은 닉네임과 비밀번호로 쓰고 고친다. 응답은 서버가 이미 정리한 값(날짜 문구, 목차)을 그대로 쓴다.
  */
 import { ApiError, createApiClient } from '@myworld/ui-common';
 
@@ -16,6 +16,10 @@ export const blogApi = {
   categories: () => client.get(`${BASE}/categories`),
   tags: () => client.get(`${BASE}/tags`),
   series: () => client.get(`${BASE}/series`),
+  comments: (slug) => client.get(`${BASE}/posts/${encodeURIComponent(slug)}/comments`),
+  writeComment: (slug, input) => client.post(`${BASE}/posts/${encodeURIComponent(slug)}/comments`, input),
+  editComment: (id, password, body) => client.put(`${BASE}/comments/${encodeURIComponent(id)}`, { password, body }),
+  deleteComment: (id, password) => client.delete(`${BASE}/comments/${encodeURIComponent(id)}`, { body: { password } }),
 };
 
 /* 서버가 준 경로(/api/v1/blog/...)를 절대 주소로 바꾼다 */
