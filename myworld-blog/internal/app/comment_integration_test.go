@@ -116,4 +116,42 @@ func commentFlow(t *testing.T, base string) {
 	if !strings.Contains(call("POST", path, map[string]string{"authorName": "빠름", "password": "pw1234", "body": "넷째"}, ip("10.0.0.6"), 429), "BLOG002") {
 		t.Fatal("fourth comment in a minute must answer BLOG002")
 	}
+
+	settingsFlow(t, call, admin, member, ip)
+}
+
+// settingsFlow checks the admin settings contract and that comments follow the new values
+// without a restart.
+func settingsFlow(t *testing.T, call func(string, string, any, map[string]string, int) string, admin, member map[string]string, ip func(string) map[string]string) {
+	t.Helper()
+	const path = "/api/v1/blog/posts/first/comments"
+	const settings = "/api/v1/blog/admin/settings"
+	call("GET", settings, nil, member, 403)
+	var r struct {
+		Data []struct {
+			Key, Value, ValueType string
+			MaxValue              *int
+		} `json:"data"`
+	}
+	decode(t, call("GET", settings, nil, admin, 200), &r)
+	if len(r.Data) != 5 || r.Data[1].Key != "comment.rate.per_minute" || r.Data[1].Value != "3" || r.Data[1].MaxValue == nil || *r.Data[1].MaxValue != 60 {
+		t.Fatalf("settings = %+v", r.Data)
+	}
+	call("PUT", settings+"/comment.rate.per_minute", map[string]string{"value": "61"}, admin, 400)
+	call("PUT", settings+"/nope", map[string]string{"value": "1"}, admin, 404)
+	call("PUT", settings+"/comment.rate.per_minute", map[string]string{"value": "1"}, member, 403)
+	if !strings.Contains(call("PUT", settings+"/comment.rate.per_minute", map[string]string{"value": "4"}, admin, 200), `"modifyText"`) {
+		t.Fatal("update must answer the changed setting with modifyText")
+	}
+	call("POST", path, map[string]string{"authorName": "빠름", "password": "pw1234", "body": "넷째"}, ip("10.0.0.6"), 201)
+
+	call("PUT", settings+"/comment.enabled", map[string]string{"value": "N"}, admin, 200)
+	if !strings.Contains(call("GET", path, nil, nil, 200), `"open":false`) {
+		t.Fatal("list must say comments are closed")
+	}
+	if !strings.Contains(call("POST", path, map[string]string{"authorName": "닫힘", "password": "pw1234", "body": "x"}, ip("10.0.0.7"), 403), "BLOG005") {
+		t.Fatal("closed comments must answer BLOG005")
+	}
+	call("PUT", settings+"/comment.enabled", map[string]string{"value": "Y"}, admin, 200)
+	call("PUT", settings+"/comment.rate.per_minute", map[string]string{"value": "3"}, admin, 200)
 }

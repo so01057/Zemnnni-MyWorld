@@ -12,3 +12,4 @@ export { readAccessTokenFromUrl, clearAccessTokenFromUrl, loginPageUrl, redirect
 export { decodeJwtPayload, getRole, hasRole, getExpiresAt } from './src/auth/jwt.js';
 export { pad2, formatDateTime } from './src/format/date.js';
 export { default as WithdrawalDialog } from './src/WithdrawalDialog.jsx';
+export { default as SettingsPanel } from './src/SettingsPanel.jsx';

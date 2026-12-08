@@ -29,7 +29,9 @@ export function Comments({ slug }) {
   return (
     <section className="comments" aria-label="댓글">
       <h2>댓글 {data ? <span className="count">{data.count}</span> : null}</h2>
-      <CommentForm slug={slug} onDone={load} />
+      {data && !data.open
+        ? <p className="comment-closed">지금은 댓글을 받지 않습니다.</p>
+        : <CommentForm slug={slug} onDone={load} />}
       {error && <p className="state-error" role="alert">{error}</p>}
       {!data && !error && <p className="state-loading">댓글을 불러오는 중…</p>}
       {data && data.comments.length === 0 && <p className="state-empty">첫 댓글을 남겨 주세요.</p>}

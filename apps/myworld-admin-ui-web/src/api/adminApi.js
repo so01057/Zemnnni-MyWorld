@@ -9,7 +9,6 @@ import { GATEWAY_URL } from '../constants.js';
 
 const USERS = '/api/v1/users';
 const PORTAL_SERVICES = '/api/v1/portal/services';
-const ADMIN_SETTINGS = '/api/v1/users/admin/settings';
 
 export const appIconPath = (appKey) => `/api/v1/users/admin/apps/${appKey}/icon`;
 
@@ -31,8 +30,9 @@ export function createAdminApi(api) {
     getAppIcon: (appKey) => api.get(appIconPath(appKey)),
     resetAppIcon: (appKey) => api.delete(appIconPath(appKey)),
 
-    listSettings: () => api.get(ADMIN_SETTINGS),
-    updateSetting: (key, value) => api.put(`${ADMIN_SETTINGS}/${key}`, { value }),
+    /* 서비스 공용 설정 규격: path는 constants의 SETTING_SERVICES에서 고른다 */
+    listSettings: (path) => api.get(path),
+    updateSetting: (path, key, value) => api.put(`${path}/${encodeURIComponent(key)}`, { value }),
 
     /* 헬스체크 — 실패를 예외 대신 false로 */
     isGatewayUp: async () => {

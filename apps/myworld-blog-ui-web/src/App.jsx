@@ -1,12 +1,13 @@
 /**
  * @파일명 : App
- * @설명 : myworld 개발 블로그. 누구나 로그인 없이 읽고 댓글을 단다. 로그인 연동(개인화)은 다음 단계에서 붙인다.
+ * @설명 : myworld 개발 블로그. 누구나 로그인 없이 읽고 댓글을 단다. 운영 관리(/manage)만 로그인과 ADMIN이 필요하다.
  */
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@myworld/ui-common';
 import { Link, useLocation } from './router.jsx';
 import { PostListPage } from './components/PostListPage.jsx';
 import { PostPage } from './components/PostPage.jsx';
+import { ManagePage } from './components/ManagePage.jsx';
 
 const DARK_KEY = 'blogDark';
 const initialDark = () => {
@@ -39,10 +40,12 @@ export function App() {
       <main className="blog-main">
         {postSlug
           ? <PostPage slug={decodeURIComponent(postSlug)} dark={dark} />
-          : path === '/' ? <PostListPage query={query} /> : <NotFound />}
+          : path === '/' ? <PostListPage query={query} />
+            : /^\/manage\/?$/.test(path) ? <ManagePage /> : <NotFound />}
       </main>
       <footer className="blog-foot">
         <p>myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.</p>
+        <p><Link to="/manage" className="foot-link">운영 관리</Link></p>
       </footer>
     </div>
   );

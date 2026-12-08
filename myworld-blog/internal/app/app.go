@@ -25,6 +25,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/post"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/postsync"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/setting"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/migrations"
 )
 
@@ -47,16 +48,18 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) (post
 	return postsync.Run(ctx, pool, blogCfg, posts)
 }
 
-// Router serves /health, the public read API and comments.
+// Router serves /health, the public read API, comments and the admin settings.
 func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 	svc := post.NewService(post.NewRepository(pool), BasePath)
-	comments := comment.NewService(comment.NewRepository(pool), ipHashSecret(cfg))
+	settings := setting.NewService(setting.NewRepository(pool))
+	comments := comment.NewService(comment.NewRepository(pool), settings, ipHashSecret(cfg))
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
 	r.Get("/health", health.Handler)
 	r.Route(BasePath, func(r chi.Router) {
 		post.NewHandler(svc, cfg.PostsDir).Routes(r)
 		comment.NewHandler(comments).Routes(r)
+		setting.NewHandler(settings).Routes(r)
 	})
 	return r
 }
@@ -64,7 +67,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 // Background starts the jobs that run beside the server until ctx ends: the user-withdrawn
 // consumer and the daily IP hash cleanup.
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) {
-	comments := comment.NewService(comment.NewRepository(pool), "")
+	comments := comment.NewService(comment.NewRepository(pool), setting.NewService(setting.NewRepository(pool)), "")
 	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.RedisHost, cfg.RedisPort), Password: cfg.RedisPassword})
 	go func() {
 		<-ctx.Done()

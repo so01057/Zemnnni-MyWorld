@@ -187,6 +187,10 @@ button { font: inherit; cursor: pointer; }
 /* 댓글 */
 .comments { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--color-border); }
 .comments h2 { font-size: 20px; margin: 0 0 16px; }
+.manage-page { display: flex; flex-direction: column; gap: 20px; max-width: var(--content-width); margin: 0 auto; }
+.manage-title { margin: 0; font-size: 1.6rem; color: var(--color-text-1); }
+.foot-link { color: var(--color-text-3); font-size: 0.8rem; }
+.comment-closed { margin: 0 0 20px; padding: 12px 14px; font-size: 0.9rem; color: var(--color-text-3); background: var(--color-bg-alt); border-radius: var(--radius-md); }
 .comment-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
 .comment-form-row, .comment-manage-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .comment-form-row input { flex: 1 1 160px; }
