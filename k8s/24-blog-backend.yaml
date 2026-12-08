@@ -1,6 +1,7 @@
 # ==========================================================================
 # [myworld-blog] 개발 블로그 Go 서비스 배포 명세 (포트 8085)
 # 기동 때 goose 마이그레이션(bl_ 테이블)과 이미지 안 글(/app/posts) 동기화를 한다.
+# 댓글: 회원 탈퇴 이벤트를 Redis Stream에서 받아 그 회원 댓글을 지운다.
 # Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
 # ==========================================================================
 
@@ -46,6 +47,28 @@ spec:
                 secretKeyRef:
                   name: myworld-blog-db-secret
                   key: DB_PASSWORD
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-blog-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-blog-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+            # 댓글 IP 해시용 비밀값. 없으면 기동마다 무작위 값을 써서 재시작 뒤 같은 IP를 다른 사람으로 본다
+            - name: IP_HASH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-blog-secret
+                  key: IP_HASH_SECRET
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

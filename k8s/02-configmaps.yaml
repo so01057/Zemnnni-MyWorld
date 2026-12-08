@@ -84,4 +84,6 @@ metadata:
   namespace: myworld
 data:
   DB_URL: "postgres://182.224.140.98:15432/myworld_blog"
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"
 

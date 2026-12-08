@@ -1,0 +1,96 @@
+package comment
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+// Withdrawal stream contract, shared with myworld-common's UserWithdrawal (Java).
+const (
+	withdrawalStream = "myworld:events:user-withdrawn"
+	withdrawalGroup  = "myworld-blog"
+	withdrawalField  = "userId"
+	consumerName     = "blog-1"
+)
+
+// ConsumeWithdrawals reads user-withdrawn events with the blog's own consumer group and
+// removes that user's comments. It retries quietly until ctx ends, like the Java consumer.
+func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, svc *Service, every time.Duration) {
+	slog.Info("[ConsumeWithdrawals] 탈퇴 이벤트 소비 시작", "group", withdrawalGroup, "every", every.String())
+	groupReady := false
+	for {
+		if !groupReady {
+			err := rdb.XGroupCreateMkStream(ctx, withdrawalStream, withdrawalGroup, "0").Err()
+			if err == nil || strings.Contains(err.Error(), "BUSYGROUP") {
+				groupReady = true
+			} else {
+				slog.Warn("[ConsumeWithdrawals] 소비자 그룹 준비 실패, 다음 주기에 다시 시도", "error", err.Error())
+			}
+		}
+		if groupReady {
+			if err := readOnce(ctx, rdb, svc); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Warn("[ConsumeWithdrawals] 탈퇴 이벤트 읽기 실패, 다음 주기에 다시 시도", "error", err.Error())
+				if strings.Contains(err.Error(), "NOGROUP") {
+					groupReady = false
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
+}
+
+func readOnce(ctx context.Context, rdb *redis.Client, svc *Service) error {
+	// "0" first re-reads messages this consumer took but never acknowledged, then ">" reads new ones.
+	for _, start := range []string{"0", ">"} {
+		res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
+			Group: withdrawalGroup, Consumer: consumerName, Streams: []string{withdrawalStream, start}, Count: 50, Block: -1,
+		}).Result()
+		if errors.Is(err, redis.Nil) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, s := range res {
+			for _, m := range s.Messages {
+				userID, _ := m.Values[withdrawalField].(string)
+				if userID != "" {
+					n, err := svc.RemoveUser(ctx, userID)
+					if err != nil {
+						return err
+					}
+					slog.Info("[ConsumeWithdrawals] 탈퇴 회원 댓글 정리", "userId", userID, "comments", n)
+				}
+				if err := rdb.XAck(ctx, withdrawalStream, withdrawalGroup, m.ID).Err(); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// ForgetOldIPsDaily clears expired IP hashes now and then once a day.
+func ForgetOldIPsDaily(ctx context.Context, svc *Service) {
+	for {
+		if n, err := svc.ForgetOldIPs(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("[ForgetOldIPsDaily] IP 해시 정리 실패", "error", err.Error())
+		} else if n > 0 {
+			slog.Info("[ForgetOldIPsDaily] 오래된 IP 해시 정리", "rows", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
+}

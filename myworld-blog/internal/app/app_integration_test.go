@@ -108,6 +108,8 @@ func TestIntegration(t *testing.T) {
 	}
 	get("/health", 200)
 
+	commentFlow(t, srv.URL)
+
 	if err := os.RemoveAll(filepath.Join(cfg.PostsDir, "2026/12/second")); err != nil {
 		t.Fatal(err)
 	}

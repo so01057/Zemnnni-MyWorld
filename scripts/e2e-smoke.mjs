@@ -354,6 +354,31 @@ await step('blog: 로그인 토큰을 보내도 같은 글을 읽는다 (공개 
   expect(ok(r) && r.json.data.length > 0, `카테고리 status ${r.status}`);
 });
 
+await step('blog 댓글: 로그인 없이 쓰기 → 답글 → 틀린 비밀번호 BLOG001 → 삭제, 로그인하면 내 댓글', async () => {
+  const list = await call('GET', '/api/v1/blog/posts?size=1', undefined, { auth: false });
+  const path = `/api/v1/blog/posts/${list.json.data.items[0].slug}/comments`;
+  const pw = `c-${Date.now().toString(36)}`;
+  const top = await call('POST', path, { authorName: '스모크', password: pw, body: '스모크 댓글' }, { auth: false });
+  expect(top.status === 201 && top.json.data.status === 'SHOWN', `익명 댓글 ${top.status}`);
+  const reply = await call('POST', path, { parentId: top.json.data.id, authorName: '답글', password: pw, body: '스모크 답글' }, { auth: false });
+  expect(reply.status === 201, `답글 ${reply.status}`);
+  const mine = await call('POST', path, { authorName: '회원', body: '로그인 댓글' });
+  expect(mine.status === 201, `회원 댓글 ${mine.status}`);
+  const seen = await call('GET', path);
+  const found = seen.json?.data?.comments?.find((c) => c.id === top.json.data.id);
+  expect(found?.replies?.length === 1, '답글이 부모 아래에 없음');
+  expect(seen.json.data.comments.some((c) => c.id === mine.json.data.id && c.mine && c.member), '로그인 댓글이 내 댓글로 보이지 않음');
+  const wrong = await call('DELETE', `/api/v1/blog/comments/${reply.json.data.id}`, { password: `${pw}x` }, { auth: false });
+  expect(wrong.status === 403 && wrong.json?.code === 'BLOG001', `틀린 비밀번호 ${wrong.status} ${wrong.json?.code}`);
+  for (const id of [reply.json.data.id, top.json.data.id]) {
+    const del = await call('DELETE', `/api/v1/blog/comments/${id}`, { password: pw }, { auth: false });
+    expect(ok(del), `삭제 ${del.status}`);
+  }
+  const delMine = await call('DELETE', `/api/v1/blog/comments/${mine.json.data.id}`);
+  expect(ok(delMine), `내 댓글 삭제 ${delMine.status}`);
+  return `댓글 ${seen.json.data.count}개였다가 정리`;
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);

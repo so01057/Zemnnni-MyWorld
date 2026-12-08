@@ -117,6 +117,8 @@ service_env() {
     echo "DB_PASSWORD=$LOCAL_DB_PASSWORD"
     echo "POSTS_DIR=$ROOT/blog/posts"
     echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
+    echo "REDIS_HOST=127.0.0.1"
+    echo "REDIS_PORT=$REDIS_PORT"
     return
   fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"

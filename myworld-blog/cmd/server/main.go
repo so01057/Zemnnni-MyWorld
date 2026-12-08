@@ -40,6 +40,8 @@ func run() error {
 		return err
 	}
 
+	app.Background(ctx, pool, cfg)
+
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: app.Router(pool, cfg), ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() {
