@@ -145,8 +145,24 @@ func TestRepositoryPostsLoad(t *testing.T) {
 		t.Fatal("expected the posts in blog/posts")
 	}
 	for _, p := range posts {
-		if strings.Contains(p.BodyPlain, "\n:::") {
+		if strings.Contains(outsideFences(p.BodyPlain), "\n:::") {
 			t.Errorf("%s: plain markdown still has a directive", p.Slug)
 		}
 	}
+}
+
+// outsideFences drops fenced code blocks: a post may show directive syntax as an example.
+func outsideFences(md string) string {
+	var b strings.Builder
+	inFence := false
+	for _, line := range strings.Split(md, "\n") {
+		if fence.MatchString(line) {
+			inFence = !inFence
+			continue
+		}
+		if !inFence {
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
 }
