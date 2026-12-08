@@ -127,18 +127,11 @@ if [ "$DO_APPLY" = true ]; then
   else
     echo "  [시크릿 건너뜀: k8s/01-secrets.local.yaml 없음, 클러스터 값 유지]"
   fi
-  if [ -n "${RESUME_SYNC_ENCRYPTION_KEY:-}" ]; then
-    echo "  [시크릿 갱신: myworld-resume-sync-secret (.env)]"
-    kubectl create secret generic myworld-resume-sync-secret \
-      --namespace myworld \
-      --from-literal=RESUME_SYNC_ENCRYPTION_KEY="${RESUME_SYNC_ENCRYPTION_KEY}" \
-      --dry-run=client -o yaml | kubectl apply -f -
-  fi
 
   [ -f "${TEMP_DIR}/02-configmaps.yaml" ] && kubectl apply -f "${TEMP_DIR}/02-configmaps.yaml"
 
   # UI/ingress는 CPU 부하 없으므로 한번에
-  for f in 06-auth-ui.yaml 07-portfolio-ui.yaml 08-ingress.yaml 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 16-invest-ui.yaml 15-sync-service.yaml 22-plan-ui.yaml; do
+  for f in 06-auth-ui.yaml 07-portfolio-ui.yaml 08-ingress.yaml 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 16-invest-ui.yaml 22-plan-ui.yaml; do
     [ -f "${TEMP_DIR}/$f" ] && kubectl apply -f "${TEMP_DIR}/$f"
   done
 

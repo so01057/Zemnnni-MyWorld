@@ -58,16 +58,6 @@ spec:
                 secretKeyRef:
                   name: myworld-invest-db-secret
                   key: SPRING_DATASOURCE_PASSWORD
-            - name: MEILISEARCH_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: myworld-invest-config
-                  key: MEILISEARCH_URL
-            - name: MEILISEARCH_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: myworld-meilisearch-secret
-                  key: MEILI_MASTER_KEY
             - name: INVEST_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
