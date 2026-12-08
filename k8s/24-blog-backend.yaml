@@ -1,0 +1,92 @@
+# ==========================================================================
+# [myworld-blog] 개발 블로그 Go 서비스 배포 명세 (포트 8085)
+# 기동 때 goose 마이그레이션(bl_ 테이블)과 이미지 안 글(/app/posts) 동기화를 한다.
+# Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-blog
+  namespace: myworld
+  labels:
+    app: myworld-blog
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-blog
+  template:
+    metadata:
+      labels:
+        app: myworld-blog
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: blog
+          image: REGISTRY/myworld-blog:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8085
+          env:
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-blog-config
+                  key: DB_URL
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-blog-db-secret
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-blog-db-secret
+                  key: DB_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "20m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8085
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8085
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8085
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-blog-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-blog
+  ports:
+    - protocol: TCP
+      port: 8085
+      targetPort: 8085
+  type: ClusterIP

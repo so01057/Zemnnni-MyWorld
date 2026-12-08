@@ -26,5 +26,6 @@ COPY blog/posts ./posts/
 COPY blog/blog.config.json ./blog.config.json
 ENV PORT=8085 POSTS_DIR=/app/posts BLOG_CONFIG=/app/blog.config.json
 EXPOSE 8085
-USER nonroot
+# 숫자 UID여야 k8s runAsNonRoot 가 사용자를 확인할 수 있다 (distroless nonroot = 65532)
+USER 65532:65532
 ENTRYPOINT ["/app/server"]

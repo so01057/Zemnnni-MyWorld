@@ -52,6 +52,11 @@ spec:
                 configMapKeyRef:
                   name: myworld-gateway-config
                   key: PLAN_SERVICE_URL
+            - name: BLOG_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: BLOG_SERVICE_URL
             - name: REDIS_HOST
               valueFrom:
                 configMapKeyRef:

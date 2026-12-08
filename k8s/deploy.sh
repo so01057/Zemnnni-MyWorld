@@ -54,6 +54,8 @@ IMAGES=(
   "myworld-portfolio-ui-web:${REGISTRY}/myworld-portfolio-ui-web:latest:${ROOT_DIR}/apps/myworld-portfolio-ui-web/Dockerfile:${ROOT_DIR}"
   "myworld-invest-ui-web:${REGISTRY}/myworld-invest-ui-web:latest:${ROOT_DIR}/apps/myworld-invest-ui-web/Dockerfile:${ROOT_DIR}"
   "myworld-plan-ui-web:${REGISTRY}/myworld-plan-ui-web:latest:${ROOT_DIR}/apps/myworld-plan-ui-web/Dockerfile:${ROOT_DIR}"
+  "myworld-blog:${REGISTRY}/myworld-blog:latest:${ROOT_DIR}/myworld-blog/Dockerfile:${ROOT_DIR}"
+  "myworld-blog-ui-web:${REGISTRY}/myworld-blog-ui-web:latest:${ROOT_DIR}/apps/myworld-blog-ui-web/Dockerfile:${ROOT_DIR}"
 )
 
 echo "=========================================="
@@ -134,6 +136,7 @@ if [ "$DO_APPLY" = true ]; then
   for f in 06-auth-ui.yaml 07-portfolio-ui.yaml 08-ingress.yaml 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 16-invest-ui.yaml 22-plan-ui.yaml; do
     [ -f "${TEMP_DIR}/$f" ] && kubectl apply -f "${TEMP_DIR}/$f"
   done
+  [ -f "${TEMP_DIR}/25-blog-ui.yaml" ] && kubectl apply -f "${TEMP_DIR}/25-blog-ui.yaml"
 
   # JVM 백엔드: 60초 간격 순차 기동으로 CPU 스파이크 분산
   echo "  [gateway 기동...]"
@@ -158,6 +161,10 @@ if [ "$DO_APPLY" = true ]; then
 
   echo "  [plan 기동...]"
   kubectl apply -f "${TEMP_DIR}/21-plan-backend.yaml"
+
+  # Go 서비스는 JVM처럼 CPU를 몰아 쓰지 않아 대기 없이 띄운다
+  echo "  [blog 기동...]"
+  kubectl apply -f "${TEMP_DIR}/24-blog-backend.yaml"
 
   echo ""
   echo "  배포 현황 확인 중..."
