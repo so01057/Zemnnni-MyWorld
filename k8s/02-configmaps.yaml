@@ -13,7 +13,6 @@ data:
   PORTFOLIO_SERVICE_URL: "http://myworld-portfolio-service:8082"
   INVEST_SERVICE_URL: "http://myworld-invest-service:8083"
   PLAN_SERVICE_URL: "http://myworld-plan-service:8084"
-  SYNC_SERVICE_URL: "http://myworld-sync-service:3001"
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"
 
@@ -55,7 +54,6 @@ metadata:
   namespace: myworld
 data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_invest"
-  MEILISEARCH_URL: "http://myworld-meilisearch-service:7700"
   # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"

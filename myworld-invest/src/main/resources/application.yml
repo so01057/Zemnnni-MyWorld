@@ -1,10 +1,6 @@
 server:
   port: 8083
 
-meilisearch:
-  url: ${MEILISEARCH_URL:http://localhost:7700}
-  key: ${MEILISEARCH_KEY:}
-
 invest:
   kakao:
     app-key:      ${KAKAO_APP_KEY:}          # Kakao Developers REST API 키
