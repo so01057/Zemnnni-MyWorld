@@ -14,8 +14,9 @@ COPY apps/myworld-ui-common/package.json ./apps/myworld-ui-common/
 # 의존성 일괄 셋업 (npm workspaces)
 RUN npm ci
 
-# 소스코드 전체 복사 및 Vite 빌드 실행 (정적 린트 강제 선행)
-COPY . .
+# 앱과 공용 UI 소스만 복사한다. 저장소 전체를 복사하면 PC 의 node_modules 가 컨테이너 것을 덮어쓴다.
+COPY apps/myworld-admin-ui-web/ ./apps/myworld-admin-ui-web/
+COPY apps/myworld-ui-common/ ./apps/myworld-ui-common/
 # lockfile로 설치한 Vite를 그대로 쓴다. npx는 설치본을 못 찾으면 최신판을 내려받아 빌드가 매번 달라질 수 있다.
 # build 스크립트(npm run build)는 앱에 따라 eslint를 먼저 돌리므로 쓰지 않는다.
 RUN cd apps/myworld-admin-ui-web && ../../node_modules/.bin/vite build

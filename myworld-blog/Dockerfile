@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # myworld-blog: Go 서비스. 빌드 컨텍스트는 저장소 루트다 (go-common, blog/posts 를 함께 쓴다).
 #   docker build -f myworld-blog/Dockerfile -t myworld-blog .
-#   docker buildx build --platform linux/arm64 ...   운영 서버(ARM)용. Go 가 교차 컴파일하므로 에뮬레이션이 필요 없다.
+#   docker buildx build --platform linux/arm64 ...   다른 아키텍처용. Go 가 교차 컴파일하므로 에뮬레이션이 필요 없다.
 
-FROM --platform=$BUILDPLATFORM golang:1.25 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
