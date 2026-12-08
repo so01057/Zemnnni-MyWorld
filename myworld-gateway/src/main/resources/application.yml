@@ -24,7 +24,7 @@ spring:
           '[/**]':
             # 실제로 API를 호출하는 UI만 명시한다(와일드카드·localhost 금지 — 자격증명 쿠키를 함께 보내므로).
             # 로컬 개발의 localhost는 application-local.yml에서 더한다. UI가 늘면 CORS_ALLOWED_ORIGINS(쉼표 구분)로 바꾼다.
-            allowedOrigins: ${CORS_ALLOWED_ORIGINS:https://zemnnni.com,https://auth.zemnnni.com,https://admin.zemnnni.com,https://portfolio.zemnnni.com,https://invest.zemnnni.com,https://plan.zemnnni.com}
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:https://zemnnni.com,https://auth.zemnnni.com,https://admin.zemnnni.com,https://portfolio.zemnnni.com,https://invest.zemnnni.com,https://plan.zemnnni.com,https://blog.zemnnni.com}
             allowedMethods:
               - GET
               - POST
@@ -117,3 +117,16 @@ spring:
             - Path=/plan/health
           filters:
             - RewritePath=/plan/health, /health
+
+        # 개발 블로그 (Go 서비스). 전부 공개 경로이고, 관리 경로(/admin/**)는 블로그 서비스가 X-User-Role로 막는다
+        - id: myworld-blog-route
+          uri: ${BLOG_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/v1/blog/**
+
+        - id: myworld-blog-health
+          uri: ${BLOG_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/blog/health
+          filters:
+            - RewritePath=/blog/health, /health

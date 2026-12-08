@@ -14,6 +14,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -22,6 +23,7 @@ import reactor.core.publisher.Mono;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -137,7 +139,7 @@ class JwtAuthorizationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/health", "/auth/health", "/portfolio/health", "/invest/health", "/plan/health", "/sync/health"})
+    @ValueSource(strings = {"/health", "/auth/health", "/portfolio/health", "/invest/health", "/plan/health", "/blog/health"})
     @DisplayName("서비스 헬스 체크 경로는 토큰 없이 통과한다 (k8s probe, 외부 모니터링)")
     void allowsHealthCheckWithoutToken(final String path) {
         /* given */
@@ -154,7 +156,25 @@ class JwtAuthorizationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/plan/events", "/api/v1/plan/health", "/plan/health/extra"})
+    @ValueSource(strings = {"GET", "POST", "PUT", "DELETE"})
+    @DisplayName("블로그 API는 공개 서비스라 어떤 메서드든 토큰 없이 통과하고, 사용자 헤더는 붙지 않는다")
+    void allowsBlogWithoutToken(final String method) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(HttpMethod.valueOf(method), "/api/v1/blog/posts").build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(argThat(forwarded -> forwarded.getRequest().getHeaders().getFirst("X-User-Id") == null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/plan/events", "/api/v1/plan/health", "/plan/health/extra", "/api/v1/blogger"})
     @DisplayName("헬스 체크 모양이 아닌 경로는 토큰 없이 401로 막힌다")
     void blocksOtherPathsWithoutToken(final String path) {
         /* given */

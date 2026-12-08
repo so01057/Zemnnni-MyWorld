@@ -74,7 +74,10 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                 path.startsWith("/oauth2/") ||
                 path.startsWith("/login/oauth2/") ||
                 /* 카카오 OAuth 콜백 — 브라우저 리다이렉트라 JWT 없음 */
-                "/api/v1/invest/notification/kakao/callback".equals(path);
+                "/api/v1/invest/notification/kakao/callback".equals(path) ||
+                /* 개발 블로그는 공개 서비스다. 읽기와 비회원 댓글이 로그인 없이 동작해야 한다(모든 메서드).
+                   유효한 토큰이 있으면 아래에서 X-User-* 헤더를 넣어 개인화하고, 관리 API 권한은 블로그 서비스가 확인한다 */
+                path.startsWith("/api/v1/blog/");
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
