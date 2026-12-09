@@ -8,6 +8,7 @@ package authheader
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 )
@@ -33,8 +34,11 @@ type User struct {
 // SignedIn reports whether the request carried a verified user.
 func (u User) SignedIn() bool { return u.ID != "" }
 
-// Admin reports whether the user has the ADMIN role.
-func (u User) Admin() bool { return u.Role == RoleAdmin }
+// Admin reports whether the user has the ADMIN role. Like the Java RoleCode.isAdmin it also
+// accepts the ROLE_ADMIN form, which internal callers and tests send.
+func (u User) Admin() bool {
+	return strings.EqualFold(strings.TrimPrefix(strings.ToUpper(u.Role), "ROLE_"), RoleAdmin)
+}
 
 type key struct{}
 

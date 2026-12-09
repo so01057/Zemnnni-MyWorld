@@ -104,6 +104,9 @@ run_e2e() {
   step "e2e: myworld-blog 통합 테스트 (로컬 Postgres)"
   (cd myworld-blog && BLOG_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
     go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  step "e2e: myworld-portfolio 통합 테스트 (로컬 Postgres)"
+  (cd myworld-portfolio && PORTFOLIO_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+    go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
   local app

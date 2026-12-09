@@ -1,34 +1,29 @@
 # syntax=docker/dockerfile:1
-# ==========================================================================
-# [myworld-portfolio] SaaS/Kubernetes 대응 백엔드 Dockerfile
-# ==========================================================================
+# myworld-portfolio: Go 서비스. 빌드 컨텍스트는 저장소 루트다 (go-common 을 함께 쓴다).
+#   docker build -f myworld-portfolio/Dockerfile -t myworld-portfolio .
+#   docker buildx build --platform linux/arm64 ...   다른 아키텍처용. Go 가 교차 컴파일하므로 에뮬레이션이 필요 없다.
 
-FROM gradle:8.7.0-jdk21 AS builder
-WORKDIR /workspace
+FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
+ARG TARGETOS=linux
+ARG TARGETARCH
+WORKDIR /src
 
-COPY --chown=gradle:gradle settings.gradle build.gradle gradlew ./
-COPY --chown=gradle:gradle gradle gradle/
-COPY --chown=gradle:gradle myworld-common/build.gradle myworld-common/
-COPY --chown=gradle:gradle myworld-portfolio/build.gradle myworld-portfolio/
+COPY go-common/go.mod go-common/go.sum go-common/
+COPY myworld-portfolio/go.mod myworld-portfolio/go.sum myworld-portfolio/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd myworld-portfolio && go mod download
 
-RUN --mount=type=cache,target=/home/gradle/.gradle,uid=1000,gid=1000 \
-    chmod +x gradlew && ./gradlew :myworld-portfolio:dependencies --no-daemon
+COPY go-common go-common/
+COPY myworld-portfolio myworld-portfolio/
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    cd myworld-portfolio && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOWORK=off \
+    go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
-COPY --chown=gradle:gradle . .
-RUN --mount=type=cache,target=/home/gradle/.gradle,uid=1000,gid=1000 \
-    chmod +x gradlew && ./gradlew :myworld-portfolio:build -x test --no-daemon
-
-# Ubuntu jammy: eclipse-temurin Alpine 대신 사용 (glibc 기반 의존성 호환)
-FROM eclipse-temurin:21-jre-jammy
+FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
-
-COPY --from=builder /workspace/myworld-portfolio/build/libs/myworld-portfolio-0.0.1-SNAPSHOT.jar app.jar
-
-# CHROME_WS_URL 이 설정된 경우 connectOverCDP로 원격 Chrome에 연결 — 로컬 브라우저 불필요
-# PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 : 브라우저 다운로드/설치 시도 차단 (타임아웃 방지)
-ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-
+COPY --from=builder /out/server ./server
+ENV PORT=8082
 EXPOSE 8082
-
-ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2", "-XX:MaxRAMPercentage=70.0", "-XX:InitialRAMPercentage=40.0", "-Dfile.encoding=UTF-8", "-jar", "app.jar"]
+# 숫자 UID여야 k8s runAsNonRoot 가 사용자를 확인할 수 있다 (distroless nonroot = 65532)
+USER 65532:65532
+ENTRYPOINT ["/app/server"]
