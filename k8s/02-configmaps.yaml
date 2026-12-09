@@ -40,7 +40,8 @@ metadata:
   name: myworld-portfolio-config
   namespace: myworld
 data:
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://182.224.140.98:15432/myworld_portfolio"
+  # Go 서비스(pgx)라 JDBC 가 아닌 postgres:// 형식. 계정과 비밀번호는 Secret 에서 따로 받는다
+  DB_URL: "postgres://182.224.140.98:15432/myworld_portfolio"
   # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"

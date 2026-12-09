@@ -1,0 +1,15 @@
+// Package migrations holds the portfolio schema as goose SQL files, embedded in the binary so
+// the service migrates itself at startup. 00001..00006 are the Flyway V1..V6 files of the Java
+// service; add new changes as the next number and never edit an applied file.
+package migrations
+
+import "embed"
+
+// FS is the migration files at the root of this package.
+//
+//go:embed *.sql
+var FS embed.FS
+
+// LastFlyway is the highest version the Java service's Flyway applied. pgdb.AdoptFlyway records
+// up to this version as applied on a database Flyway managed.
+const LastFlyway = 6

@@ -1,5 +1,8 @@
 # ==========================================================================
-# [myworld-portfolio] 포트폴리오 마이크로서비스 배포 명세 (포트 8082)
+# [myworld-portfolio] 포트폴리오 Go 서비스 배포 명세 (포트 8082)
+# 기동 때 goose 마이그레이션(pf_ 테이블)을 한다. Java 때 Flyway 이력이 있는 DB는
+# 처음 한 번 goose 이력으로 옮긴다(pgdb.AdoptFlyway).
+# Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
 # ==========================================================================
 
 apiVersion: apps/v1
@@ -20,6 +23,8 @@ spec:
       labels:
         app: myworld-portfolio
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: portfolio
           image: REGISTRY/myworld-portfolio:latest
@@ -43,35 +48,38 @@ spec:
                 secretKeyRef:
                   name: myworld-redis-secret
                   key: REDIS_PASSWORD
-            - name: SPRING_DATASOURCE_URL
+            - name: DB_URL
               valueFrom:
                 configMapKeyRef:
                   name: myworld-portfolio-config
-                  key: SPRING_DATASOURCE_URL
-            - name: SPRING_DATASOURCE_USERNAME
+                  key: DB_URL
+            # Secret 키 이름은 Java 때 그대로 둔다(값만 쓴다)
+            - name: DB_USERNAME
               valueFrom:
                 secretKeyRef:
                   name: myworld-portfolio-db-secret
                   key: SPRING_DATASOURCE_USERNAME
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: myworld-portfolio-db-secret
                   key: SPRING_DATASOURCE_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           resources:
             requests:
-              memory: "512Mi"
-              cpu: "200m"
+              memory: "32Mi"
+              cpu: "20m"
             limits:
-              memory: "1280Mi"
-              cpu: "500m"
+              memory: "128Mi"
+              cpu: "200m"
           startupProbe:
             httpGet:
               path: /health
               port: 8082
-            initialDelaySeconds: 20
-            failureThreshold: 24
-            periodSeconds: 10
+            failureThreshold: 30
+            periodSeconds: 2
           livenessProbe:
             httpGet:
               path: /health

@@ -30,7 +30,7 @@ port_of() {
 }
 needs_db() { [ "$1" != gateway ]; }
 # Go 서비스: Gradle 대신 go build 로 만들고, 바이너리를 바로 띄운다
-is_go() { [ "$1" = blog ]; }
+is_go() { [ "$1" = blog ] || [ "$1" = portfolio ]; }
 
 log() { printf '  %s\n' "$*"; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -115,10 +115,13 @@ service_env() {
     echo "DB_URL=postgres://127.0.0.1:$PG_PORT/myworld_$svc?sslmode=disable"
     echo "DB_USERNAME=myworld_$svc"
     echo "DB_PASSWORD=$LOCAL_DB_PASSWORD"
-    echo "POSTS_DIR=$ROOT/blog/posts"
-    echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
     echo "REDIS_HOST=127.0.0.1"
     echo "REDIS_PORT=$REDIS_PORT"
+    echo "WITHDRAWAL_CONSUME_INTERVAL_MS=1000"
+    if [ "$svc" = blog ]; then
+      echo "POSTS_DIR=$ROOT/blog/posts"
+      echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
+    fi
     return
   fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"
@@ -142,7 +145,7 @@ service_env() {
 }
 
 # 서비스가 기동 때 스스로 넣지 않는 시드. 모두 몇 번을 돌려도 같은 결과다.
-# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. plan·invest·portfolio는 Flyway가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
+# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. plan·invest는 Flyway가, portfolio·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
 seed_files() {
   case $1 in
   esac
