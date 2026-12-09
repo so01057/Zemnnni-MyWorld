@@ -115,8 +115,9 @@ run_e2e() {
     node scripts/e2e-screens.mjs "$app" || return 1
   done
   step "e2e: blog 글 화면 (scripts/e2e-screens.mjs)"
-  node scripts/e2e-screens.mjs blog / || return 1
-  node scripts/e2e-screens.mjs blog /posts/go-first-service || return 1
+  # Windows Git Bash 는 '/' 로 시작하는 인자를 Windows 경로로 바꾼다. 화면 경로는 그대로 넘긴다
+  MSYS_NO_PATHCONV=1 node scripts/e2e-screens.mjs blog / || return 1
+  MSYS_NO_PATHCONV=1 node scripts/e2e-screens.mjs blog /posts/go-first-service || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
 
