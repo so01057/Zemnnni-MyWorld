@@ -1,0 +1,200 @@
+// Package push stores browsers' Web Push subscriptions and sends pushes to them. Without VAPID
+// keys the service still starts; sending is skipped with one warning at startup.
+//
+// Java counterpart: com.zemnnni.plan.domain.push (PushSenderService, PushController).
+package push
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/web"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/webpush"
+)
+
+// Subscription is one pl_push_subscriptions row.
+type Subscription struct {
+	ID       string
+	UserID   string
+	Endpoint string
+	P256dh   string
+	Auth     string
+	CreateDt *time.Time
+	ModifyDt *time.Time
+}
+
+// Service keeps subscriptions and sends.
+type Service struct {
+	pool      *pgxpool.Pool
+	sender    *webpush.Sender
+	publicKey string
+}
+
+// NewService builds the service. With an empty key sending is off; a key pair that does not
+// parse also turns it off, logged, without stopping the service.
+func NewService(pool *pgxpool.Pool, publicKey, privateKey, subject string) *Service {
+	s := &Service{pool: pool, publicKey: publicKey}
+	if publicKey == "" || privateKey == "" {
+		slog.Warn("[PushSenderService] VAPID 키가 설정되지 않아 웹 푸시 발송이 비활성화됩니다.")
+		return s
+	}
+	keys, err := webpush.ParseKeys(publicKey, privateKey)
+	if err != nil {
+		slog.Error("[PushSenderService] PushService 초기화 실패", "error", err.Error())
+		return s
+	}
+	s.sender = webpush.NewSender(keys, subject, nil)
+	slog.Info("[PushSenderService] VAPID 기반 웹 푸시 서비스 초기화 완료")
+	return s
+}
+
+// SubscribeRequest is what the browser sends after PushManager.subscribe.
+type SubscribeRequest struct {
+	Endpoint *string `json:"endpoint"`
+	P256dh   *string `json:"p256dh"`
+	Auth     *string `json:"auth"`
+}
+
+// Subscribe upserts by endpoint: the same browser subscribing again only updates the keys
+// (and the owner).
+func (s *Service) Subscribe(ctx context.Context, in SubscribeRequest, userID string) error {
+	now := platform.Now()
+	tag, err := s.pool.Exec(ctx, `INSERT INTO pl_push_subscriptions
+		(id, user_id, endpoint, p256dh_key, auth_key, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $2, $6, $2, $6)
+		ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh_key = EXCLUDED.p256dh_key,
+			auth_key = EXCLUDED.auth_key, modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
+		platform.NewID(), userID, in.Endpoint, in.P256dh, in.Auth, now)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "[PushSenderService] 푸시 구독 등록·갱신", "user", userID, "rows", tag.RowsAffected())
+	return nil
+}
+
+// Unsubscribe removes the endpoint when it belongs to the user.
+func (s *Service) Unsubscribe(ctx context.Context, endpoint *string, userID string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE endpoint = $1 AND user_id = $2`, endpoint, userID)
+	return err
+}
+
+// SubscriptionInfo is the debugging view of one subscription.
+type SubscriptionInfo struct {
+	ID        string          `json:"id"`
+	Endpoint  string          `json:"endpoint"`
+	P256dhLen int             `json:"p256dhLen"`
+	AuthLen   int             `json:"authLen"`
+	CreateDt  *jtime.DateTime `json:"createDt"`
+	ModifyDt  *jtime.DateTime `json:"modifyDt"`
+}
+
+// List shows the user's subscriptions (count, endpoint, key lengths) for debugging stale ones.
+func (s *Service) List(ctx context.Context, userID string) ([]SubscriptionInfo, error) {
+	subs, err := s.byUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := []SubscriptionInfo{}
+	for _, x := range subs {
+		out = append(out, SubscriptionInfo{ID: x.ID, Endpoint: x.Endpoint, P256dhLen: len(x.P256dh), AuthLen: len(x.Auth),
+			CreateDt: jtime.DateTimePtr(x.CreateDt), ModifyDt: jtime.DateTimePtr(x.ModifyDt)})
+	}
+	return out, nil
+}
+
+func (s *Service) byUser(ctx context.Context, userID string) ([]Subscription, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, user_id, endpoint, p256dh_key, auth_key, create_dt, modify_dt
+		FROM pl_push_subscriptions WHERE user_id = $1 ORDER BY create_dt, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Subscription, error) {
+		var x Subscription
+		err := r.Scan(&x.ID, &x.UserID, &x.Endpoint, &x.P256dh, &x.Auth, &x.CreateDt, &x.ModifyDt)
+		return x, err
+	})
+}
+
+// Payload is what the service worker shows: title, body and the page to open.
+func Payload(title, body string, eventID *string) []byte {
+	url := "/"
+	if eventID != nil {
+		url = "/?eventId=" + *eventID
+	}
+	b, _ := json.Marshal(map[string]string{"title": title, "body": body, "url": url})
+	return b
+}
+
+// SendToUser pushes to every subscription of the user. A subscription the push service says
+// is gone (404, 410) is deleted. Failures are logged; the caller's work is already committed.
+func (s *Service) SendToUser(ctx context.Context, userID, title, body string, eventID *string) {
+	if s.sender == nil {
+		return
+	}
+	subs, err := s.byUser(ctx, userID)
+	if err != nil {
+		slog.ErrorContext(ctx, "[PushSenderService] 구독 조회 실패", "user", userID, "error", err.Error())
+		return
+	}
+	slog.InfoContext(ctx, "[PushSenderService] sendToUser 시작", "user", userID, "subscriptions", len(subs))
+	payload := Payload(title, body, eventID)
+	for _, sub := range subs {
+		status, err := s.sender.Send(ctx, webpush.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, payload)
+		switch {
+		case err != nil:
+			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "endpoint", sub.Endpoint, "error", err.Error())
+		case status == http.StatusNotFound || status == http.StatusGone:
+			if _, err := s.pool.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE id = $1`, sub.ID); err != nil {
+				slog.ErrorContext(ctx, "[PushSenderService] 만료된 구독 삭제 실패", "endpoint", sub.Endpoint, "error", err.Error())
+			} else {
+				slog.InfoContext(ctx, "[PushSenderService] 만료된 구독 삭제", "endpoint", sub.Endpoint)
+			}
+		case status >= 400:
+			slog.WarnContext(ctx, "[PushSenderService] 푸시 발송 실패", "status", status, "endpoint", sub.Endpoint)
+		default:
+			slog.InfoContext(ctx, "[PushSenderService] 발송 결과", "status", status, "endpoint", sub.Endpoint)
+		}
+	}
+}
+
+// Handler serves /api/v1/plan/push.
+type Handler struct{ svc *Service }
+
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+func (h *Handler) Routes(r chi.Router) {
+	r.Route("/api/v1/plan/push", func(r chi.Router) {
+		r.Use(authheader.RequireUser)
+		r.Get("/public-key", func(w http.ResponseWriter, r *http.Request) {
+			web.Reply(w, r, map[string]string{"publicKey": h.svc.publicKey}, nil)
+		})
+		r.Get("/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+			out, err := h.svc.List(r.Context(), web.UserID(r))
+			web.Reply(w, r, out, err)
+		})
+		r.Post("/subscribe", func(w http.ResponseWriter, r *http.Request) {
+			var in SubscribeRequest
+			if web.Decode(w, r, &in) {
+				web.Done(w, r, h.svc.Subscribe(r.Context(), in, web.UserID(r)))
+			}
+		})
+		r.Delete("/subscribe", func(w http.ResponseWriter, r *http.Request) {
+			var in struct {
+				Endpoint *string `json:"endpoint"`
+			}
+			if web.Decode(w, r, &in) {
+				web.Done(w, r, h.svc.Unsubscribe(r.Context(), in.Endpoint, web.UserID(r)))
+			}
+		})
+	})
+}

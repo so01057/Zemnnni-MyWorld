@@ -3,5 +3,6 @@ go 1.26.0
 use (
 	./go-common
 	./myworld-blog
+	./myworld-plan
 	./myworld-portfolio
 )
