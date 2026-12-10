@@ -200,7 +200,7 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("reused state -> %s", loc)
 	}
 	var access string
-	if err := pool.QueryRow(ctx, `SELECT access_token FROM inv_user_kakao_auth WHERE user_id = $1`, user.ID).Scan(&access); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT kakao_access_token FROM inv_user_kakao_auth WHERE user_id = $1`, user.ID).Scan(&access); err != nil {
 		t.Fatal(err)
 	}
 	if plain, err := cipher.Decrypt(access); err != nil || plain != "kakao-access" {
