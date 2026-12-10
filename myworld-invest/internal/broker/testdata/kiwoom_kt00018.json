@@ -1,0 +1,6 @@
+{"tot_pur_amt":"000000017598258","tot_evlt_amt":"000000018123456","tot_evlt_pl":"+00000000525198","tot_prft_rt":"+0002.98",
+ "acnt_evlt_remn_indv_tot":[
+  {"stk_cd":"A005930","stk_nm":"삼성전자","rmnd_qty":"000000000000010","pur_pric":"000000000071000","cur_prc":"+000000075500",
+   "evlt_amt":"000000000755000","evltv_prft":"+00000000045000","prft_rt":"+0006.34"},
+  {"stk_cd":"Q","stk_nm":" ETN ","rmnd_qty":"+0001536.40","pur_pric":"","cur_prc":"-000000001200","evlt_amt":"1,000","evltv_prft":"-","prft_rt":null}
+ ],"return_code":0,"return_msg":"조회가 완료되었습니다"}

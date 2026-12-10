@@ -1,0 +1,5 @@
+{"rt_cd":"0","output1":[
+  {"pdno":"005930","prdt_name":"삼성전자","hldg_qty":"10","pchs_avg_pric":"71000.0000","prpr":"75500","evlu_amt":"755000",
+   "evlu_pfls_amt":"45000","evlu_pfls_rt":"6.34"},
+  {"pdno":"035720","prdt_name":"카카오","hldg_qty":"","pchs_avg_pric":"-","prpr":null,"evlu_amt":"1,234","evlu_pfls_amt":"-500","evlu_pfls_rt":"-3.1"}
+],"output2":[{"scts_evlu_amt":"756234","pchs_amt_smtl_amt":"711734","evlu_pfls_smtl_amt":"44500","asst_icdc_erng_rt":"6.25300000"}]}

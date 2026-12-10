@@ -1,0 +1,237 @@
+package stock
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/text/encoding/korean"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+)
+
+// Java: StockMasterSyncServiceTest
+func TestIsKrEtfName(t *testing.T) {
+	for _, name := range []string{"KODEX 200", "TIGER 미국S&P500", "ACE 미국나스닥100", "SOL 미국배당다우존스", "파워 코스피100", "히어로즈 TDF2050액티브"} {
+		if !IsKrEtfName(name) {
+			t.Errorf("%s is an ETF", name)
+		}
+	}
+	for _, name := range []string{"삼성전자", "파워로직스", "파워넷", "마이티안전", "히어로즈캐피탈"} {
+		if IsKrEtfName(name) {
+			t.Errorf("%s is not an ETF", name)
+		}
+	}
+}
+
+// Java: ExternalValuesTest.countryOfStockCode
+func TestCountryOf(t *testing.T) {
+	for code, want := range map[string]string{"005930": "KR", "AAPL": "US", "": "US", "0059301": "US", "٠٠٥٩٣٠": "US"} {
+		if got := CountryOf(code); got != want {
+			t.Errorf("CountryOf(%q) = %s", code, got)
+		}
+	}
+}
+
+func TestParseKind(t *testing.T) {
+	html := `<table><tr><th>회사명</th><th>시장구분</th><th>종목코드</th></tr>
+<TR class="x"><td>삼성전자</td><td>유가증권</td><td style="mso-number-format:'\@'">005930</td></TR>
+<tr><td> <a href="#">KODEX 200</a> </td><td>유가증권</td><td>069500</td></tr>
+<tr><td>카카오게임즈</td><td>코스닥</td><td>293490</td></tr>
+<tr><td>스팩</td><td>코스닥</td><td>12345</td></tr>
+<tr><td></td><td>코스닥</td><td>000001</td></tr>
+<tr><td>짧음</td><td>코스닥</td></tr></table>`
+	raw, err := korean.EUCKR.NewEncoder().Bytes([]byte(html))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ParseKind(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rows {
+		got = append(got, strings.Join([]string{r.Code, r.NameKr, r.NameEn, r.Market, r.Country, r.StockType}, "/"))
+	}
+	want := "005930/삼성전자//KOSPI/KR/STOCK,069500/KODEX 200//KOSPI/KR/ETF,293490/카카오게임즈//KOSDAQ/KR/STOCK"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("rows = %v", got)
+	}
+}
+
+func TestParseNasdaq(t *testing.T) {
+	nasdaq := "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\n" +
+		"AAPL|Apple Inc. - Common Stock|Q|N|N|100|N|N\n" +
+		"QQQ|Invesco QQQ Trust|G|N|N|100|Y|N\n" +
+		"ZZZT|Test Co|Q|Y|N|100|N|N\n" +
+		"BRK.A|Berkshire|Q|N|N|100|N|N\n" +
+		"SHORT|x|y\n" +
+		"File Creation Time: 1211202602:00|||||||\n\n"
+	other := "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\r\n" +
+		"IBM|International Business Machines|N|IBM|N|100|N|IBM\r\n" +
+		"SPY|SPDR S&P 500|P|SPY|Y|100|N|SPY\r\n" +
+		"XYZ|Odd|Z|XYZ|N|100|N|XYZ\r\n" +
+		"TST|Test|A|TST|N|100|Y|TST\r\n"
+	var got []string
+	for _, r := range append(ParseNasdaq(nasdaq, true), ParseNasdaq(other, false)...) {
+		got = append(got, strings.Join([]string{r.Code, r.NameEn, r.Market, r.StockType}, "/"))
+	}
+	want := "AAPL/Apple Inc. - Common Stock/NASDAQ/STOCK,QQQ/Invesco QQQ Trust/NASDAQ/ETF," +
+		"IBM/International Business Machines/NYSE/STOCK,SPY/SPDR S&P 500/NYSE ARCA/ETF,XYZ/Odd/US/STOCK"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("rows = %v", got)
+	}
+}
+
+func TestKrMarketState(t *testing.T) {
+	kst := time.FixedZone("KST", 9*3600)
+	for at, want := range map[time.Time]string{
+		time.Date(2026, 12, 12, 10, 0, 0, 0, kst):       "CLOSED",
+		time.Date(2026, 12, 11, 8, 59, 59, 0, kst):      "PRE",
+		time.Date(2026, 12, 11, 9, 0, 0, 0, kst):        "REGULAR",
+		time.Date(2026, 12, 11, 15, 30, 0, 0, kst):      "REGULAR",
+		time.Date(2026, 12, 11, 15, 30, 0, 1000, kst):   "POST",
+		time.Date(2026, 12, 11, 0, 30, 0, 0, time.UTC):  "REGULAR",
+		time.Date(2026, 12, 10, 23, 30, 0, 0, time.UTC): "PRE",
+		time.Date(2026, 12, 13, 15, 30, 0, 0, time.UTC): "PRE",
+		time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC): "CLOSED",
+	} {
+		if got := KrMarketState(at); got != want {
+			t.Errorf("%v = %s, want %s", at, got, want)
+		}
+	}
+}
+
+type masters map[string]*Master
+
+func (m masters) Find(_ context.Context, code string) (*Master, error) { return m[code], nil }
+func (m masters) SetStockType(_ context.Context, code, t string) error {
+	m[code].StockType = &t
+	return nil
+}
+
+type noKeys struct{}
+
+func (noKeys) Decrypted(context.Context, string) ([]broker.Key, error) { return nil, nil }
+
+type noCandles struct{}
+
+func (noCandles) FetchCandles(context.Context, string, string, string, string, int, bool, string) []broker.Candle {
+	return nil
+}
+
+func p(s string) *string { return &s }
+
+func fakeMarkets(t *testing.T) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") == "" {
+			t.Error("User-Agent missing")
+		}
+		switch {
+		case r.URL.Path == "/v8/finance/chart/005930.KS":
+			w.WriteHeader(404)
+		case r.URL.Path == "/v8/finance/chart/005930.KQ":
+			_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"KRW","exchangeTimezoneName":"Asia/Seoul","fiftyTwoWeekHigh":88800,
+				"fiftyTwoWeekLow":49900.5,"longName":"Samsung Electronics","fullExchangeName":"KOE"},
+				"timestamp":[1765411200,1765497600,1765530000],
+				"indicators":{"quote":[{"open":[100.5,null,7],"high":[101,null,8],"low":[99,null,6],"close":[100,null,7.25],"volume":[1000,null,null]}]}}]}}`))
+		case r.URL.Path == "/v8/finance/chart/AAPL":
+			if r.URL.RawQuery != "interval=15m&range=5d&includePrePost=true" && r.URL.RawQuery != "interval=1d&range=5d" {
+				t.Errorf("query = %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"USD","exchangeTimezoneName":"America/New_York","regularMarketPrice":201.5,
+				"chartPreviousClose":200,"regularMarketDayHigh":202,"regularMarketDayLow":199.25,"regularMarketVolume":12345,
+				"marketState":"POST","shortName":"Apple","fullExchangeName":"NasdaqGS"},
+				"timestamp":[1765463400,1765486800],"indicators":{"quote":[{"open":[1,2],"high":[1,2],"low":[1,2],"close":[1,2],"volume":[5,6]}]}}]}}`))
+		case r.URL.Path == "/api/realtime":
+			if r.URL.RawQuery != "query=SERVICE_ITEM:005930" {
+				t.Errorf("naver query = %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`{"result":{"areas":[{"datas":[{"nv":75500,"sv":74000,"ov":74500,"hv":76000,"lv":74100,"eps":"4,950",
+				"bps":52000.5,"dv":1444,"aq":1234567,"aa":93212345678.6,"countOfListedStock":5969782550,"nav":null}]}]}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+}
+
+func TestChartFromYahoo(t *testing.T) {
+	srv := fakeMarkets(t)
+	defer srv.Close()
+	svc := NewChartService(masters{}, noKeys{}, noCandles{}, srv.URL)
+	c, err := svc.Get(context.Background(), "u1", "005930", "3M")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(c)
+	want := `{"stockCode":"005930","stockName":"Samsung Electronics","currency":"KRW","candles":[` +
+		`{"date":"2025-12-11","open":100.5,"high":101.0,"low":99.0,"close":100.0,"volume":1000,"extended":false},` +
+		`{"date":"2025-12-12","open":7.0,"high":8.0,"low":6.0,"close":7.25,"volume":0,"extended":false}]}`
+	if string(raw) != want {
+		t.Fatalf("chart =\n%s\nwant\n%s", raw, want)
+	}
+	us, err := svc.Get(context.Background(), "u1", "AAPL", "1W")
+	if err != nil {
+		t.Fatal(err)
+	}
+	/* 09:30 and 16:00 New York: the first is regular, the second is after hours */
+	if len(us.Candles) != 2 || us.Candles[0].Date != "2025-12-11 09:30" || us.Candles[0].Extended || !us.Candles[1].Extended {
+		t.Fatalf("us = %+v", us.Candles)
+	}
+	if *us.StockName != "Apple" || us.Currency != "USD" {
+		t.Fatalf("us meta = %s %s", *us.StockName, us.Currency)
+	}
+	missing, err := svc.Get(context.Background(), "u1", "NOPE", "1M")
+	if err != nil || len(missing.Candles) != 0 || *missing.StockName != "NOPE" || missing.Currency != "USD" {
+		t.Fatalf("missing = %+v %v", missing, err)
+	}
+}
+
+func TestDetailAndQuote(t *testing.T) {
+	srv := fakeMarkets(t)
+	defer srv.Close()
+	m := masters{"005930": {StockCode: "005930", NameKr: p("삼성전자"), Country: p("KR"), StockType: p("ETF")}}
+	svc := NewDetailService(m, srv.URL, srv.URL)
+	d, err := svc.Detail(context.Background(), "005930")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(d)
+	want := `{"stockCode":"005930","stockName":"삼성전자","market":"KOSDAQ","country":"KR","stockType":"ETF","currency":"KRW",` +
+		`"currentPrice":75500,"prevClosePrice":74000,"priceChange":1500,"priceChangeRate":2.027000,"openPrice":74500,` +
+		`"highPrice":76000,"lowPrice":74100,"weekHigh52":88800.0,"weekLow52":49900.5,"volume":1234567,"tradingAmount":93212345679,` +
+		`"eps":null,"bps":52000.5,"per":null,"pbr":1.45,"dividendPerShare":1444,"dividendYield":1.912600,` +
+		`"sharesOutstanding":5969782550,"marketCap":450718582525000}`
+	if string(raw) != want {
+		t.Fatalf("detail =\n%s\nwant\n%s", raw, want)
+	}
+	/* nav is null, so Naver does not confirm an ETF: the master's ETF stays and is not rewritten */
+	if *m["005930"].StockType != "ETF" {
+		t.Fatal("stock type changed")
+	}
+	q, err := svc.Quote(context.Background(), "AAPL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(q)
+	if !strings.HasPrefix(string(raw), `{"stockCode":"AAPL","currency":"USD","currentPrice":201.5,"prevClosePrice":200.0,"priceChange":1.5,`+
+		`"priceChangeRate":0.750000,"highPrice":202.0,"lowPrice":199.25,"marketState":"POST","asOf":`) {
+		t.Fatalf("quote = %s", raw)
+	}
+}
+
+func TestResolveZone(t *testing.T) {
+	for in, want := range map[string]string{"": "Asia/Seoul", "Local": "Asia/Seoul", "Nowhere/City": "Asia/Seoul", "America/New_York": "America/New_York"} {
+		v := in
+		if got := ResolveZone(&v).String(); got != want {
+			t.Errorf("%q = %s", in, got)
+		}
+	}
+	if ResolveZone(nil).String() != "Asia/Seoul" {
+		t.Error("nil")
+	}
+}
