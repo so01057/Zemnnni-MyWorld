@@ -1,6 +1,7 @@
 // Package migrations holds the invest schema as goose SQL files, embedded in the binary so the
 // service migrates itself at startup. 00001..00005 are the Flyway V1..V5 files of the Java
-// service, same SQL; add new changes as the next number and never edit an applied file.
+// service, same SQL; 00006 onward are goose-only. Add new changes as the next number and never
+// edit an applied file.
 package migrations
 
 import "embed"

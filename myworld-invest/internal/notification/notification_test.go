@@ -195,3 +195,84 @@ func TestMailMessage(t *testing.T) {
 		}
 	}
 }
+
+// memStates keeps states the way the inv_kakao_oauth_state SQL does: PutState clears expired
+// rows first, TakeState deletes a live row and returns its user.
+type memStates struct {
+	rows map[string]struct {
+		user    string
+		expires time.Time
+	}
+}
+
+func (m *memStates) PutState(_ context.Context, state, userID string, now, expiresAt time.Time) error {
+	for k, r := range m.rows {
+		if r.expires.Before(now) {
+			delete(m.rows, k)
+		}
+	}
+	m.rows[state] = struct {
+		user    string
+		expires time.Time
+	}{userID, expiresAt}
+	return nil
+}
+
+func (m *memStates) TakeState(_ context.Context, state *string, now time.Time) (*string, error) {
+	if state == nil {
+		return nil, nil
+	}
+	r, ok := m.rows[*state]
+	if !ok || r.expires.Before(now) {
+		return nil, nil
+	}
+	delete(m.rows, *state)
+	return &r.user, nil
+}
+
+func TestKakaoStateRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	states := &memStates{rows: map[string]struct {
+		user    string
+		expires time.Time
+	}{}}
+	tokens := &fakeTokens{}
+	kakao := &fakeKakao{tokens: Tokens{AccessToken: "a", RefreshToken: "r", ExpiresIn: 60, Scope: "talk_message"}}
+	svc := NewConnectService(states, tokens, kakao, prefixCipher{}, "https://kauth.kakao.com", "APPKEY", "https://x/cb")
+
+	url, err := svc.AuthURL(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := url[strings.LastIndex(url, "state=")+len("state="):]
+	if len(states.rows) != 1 || states.rows[state].user != "u1" {
+		t.Fatalf("stored %v for %s", states.rows, state)
+	}
+	if exp := states.rows[state].expires.Sub(time.Now().UTC()); exp < 4*time.Minute || exp > 5*time.Minute {
+		t.Fatalf("state expires in %s, want 5m on the UTC wall clock", exp)
+	}
+	if got, err := svc.Connect(ctx, "code", &state); err != nil || got != Connected {
+		t.Fatalf("first callback = %s %v", got, err)
+	}
+	if got, _ := svc.Connect(ctx, "code", &state); got != Failed || kakao.exchanged != 1 {
+		t.Fatalf("state must work once: %s, exchanged %d", got, kakao.exchanged)
+	}
+	if got, _ := svc.Connect(ctx, "code", nil); got != Failed {
+		t.Fatalf("no state = %s", got)
+	}
+
+	url, _ = svc.AuthURL(ctx, "u2")
+	old := url[strings.LastIndex(url, "state=")+len("state="):]
+	r := states.rows[old]
+	r.expires = time.Now().UTC().Add(-time.Second)
+	states.rows[old] = r
+	if got, _ := svc.Connect(ctx, "code", &old); got != Failed || kakao.exchanged != 1 {
+		t.Fatalf("expired state = %s", got)
+	}
+	if _, err := svc.AuthURL(ctx, "u3"); err != nil || len(states.rows) != 1 {
+		t.Fatalf("a new state clears expired ones: %d rows", len(states.rows))
+	}
+	if strings.Join(tokens.saved, ",") != "u1:enc-a:enc-r" {
+		t.Fatalf("saved %v", tokens.saved)
+	}
+}

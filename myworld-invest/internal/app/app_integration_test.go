@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,9 @@ const testKey = "myworld-local-encryption-key-32b"
 // tossApp is the plain app value the test registers. Not a real broker credential.
 const tossApp = "TOSSAPPKEY1234"
 
+// itKakaoClientID is the Kakao client id the fake Kakao server accepts. Not a real app.
+const itKakaoClientID = "it-kakao-client"
+
 func TestIntegrationAPI(t *testing.T) {
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it")
@@ -65,8 +69,17 @@ func TestIntegrationAPI(t *testing.T) {
 	   need a broker answer */
 	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer dead.Close()
+	kakao := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/oauth/token" {
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"kakao-access","refresh_token":"kakao-refresh","expires_in":21599,"scope":"talk_message"}`))
+	}))
+	defer kakao.Close()
 	cfg := platform.Config{URLs: platform.URLs{Toss: dead.URL, KIS: dead.URL, Kiwoom: dead.URL, Yahoo: dead.URL, Naver: dead.URL,
-		KIND: dead.URL, Nasdaq: dead.URL, KakaoAuth: dead.URL, KakaoAPI: dead.URL}}
+		KIND: dead.URL, Nasdaq: dead.URL, KakaoAuth: kakao.URL, KakaoAPI: dead.URL},
+		Kakao: platform.Kakao{AppKey: itKakaoClientID, RedirectURI: "http://localhost/cb", FrontendURL: "http://localhost/notify"}}
 	srv := httptest.NewServer(Router(ctx, guard, Build(pool, cfg, cipher, paths)))
 	defer srv.Close()
 
@@ -150,6 +163,58 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("missing watch code %v", code)
 	}
 
+	// Kakao connect through inv_kakao_oauth_state: the state is stored, taken once by the
+	// callback, and an expired one is refused. The callback is called with the user's headers
+	// because no PUBLIC policy row covers it (same as Java).
+	authURL := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(string)
+	state := authURL[strings.LastIndex(authURL, "state=")+len("state="):]
+	var stateUser string
+	var ttl float64
+	if err := pool.QueryRow(ctx, `SELECT user_id, EXTRACT(EPOCH FROM expires_at - create_dt)::float8 FROM inv_kakao_oauth_state WHERE state = $1`,
+		state).Scan(&stateUser, &ttl); err != nil || stateUser != user.ID || ttl != 300 {
+		t.Fatalf("stored state user=%q ttl=%v err=%v", stateUser, ttl, err)
+	}
+	callback := func(state string) string {
+		t.Helper()
+		req, _ := http.NewRequest("GET", srv.URL+"/api/v1/invest/notification/kakao/callback?code=c1&state="+state, nil)
+		req.Header.Set(authheader.HeaderUserID, user.ID)
+		req.Header.Set(authheader.HeaderUserRole, user.Role)
+		noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := noFollow.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 302 {
+			t.Fatalf("callback status %d", resp.StatusCode)
+		}
+		return resp.Header.Get("Location")
+	}
+	if loc := callback(state); loc != "http://localhost/notify?kakao=connected" {
+		t.Fatalf("first callback -> %s", loc)
+	}
+	if loc := callback(state); loc != "http://localhost/notify?kakao=error" {
+		t.Fatalf("reused state -> %s", loc)
+	}
+	var access string
+	if err := pool.QueryRow(ctx, `SELECT access_token FROM inv_user_kakao_auth WHERE user_id = $1`, user.ID).Scan(&access); err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := cipher.Decrypt(access); err != nil || plain != "kakao-access" {
+		t.Fatalf("stored access token -> %q, %v", plain, err)
+	}
+	if s := call(user, "GET", "/api/v1/invest/notification/settings", nil, 200)["data"].([]any); s[0].(map[string]any)["kakaoConnected"] != true {
+		t.Fatalf("settings after connect = %v", s)
+	}
+	expired := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(string)
+	expired = expired[strings.LastIndex(expired, "state=")+len("state="):]
+	if _, err := pool.Exec(ctx, `UPDATE inv_kakao_oauth_state SET expires_at = expires_at - interval '10 minutes' WHERE state = $1`, expired); err != nil {
+		t.Fatal(err)
+	}
+	if loc := callback(expired); loc != "http://localhost/notify?kakao=error" {
+		t.Fatalf("expired state -> %s", loc)
+	}
+
 	/* withdrawal removes everything the user left, twice is harmless, the other user stays */
 	for i := 0; i < 2; i++ {
 		if err := RemoveUser(ctx, pool, user.ID); err != nil {
@@ -161,6 +226,7 @@ func TestIntegrationAPI(t *testing.T) {
 		(SELECT count(*) FROM inv_user_broker_key WHERE user_id = $1) +
 		(SELECT count(*) FROM inv_notification_setting WHERE user_id = $1) +
 		(SELECT count(*) FROM inv_watch_stock WHERE setting_id = $2) +
+		(SELECT count(*) FROM inv_user_kakao_auth WHERE user_id = $1) +
 		(SELECT count(*) FROM inv_service_member WHERE user_id = $1)`, user.ID, sid).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +240,8 @@ func TestIntegrationAPI(t *testing.T) {
 TestIntegrationAdoptFlyway builds a database the way the Java service left it (Flyway at V5,
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
-	without rerunning them, drops the constraint and keeps the data.
+	without rerunning them, runs 00006 over a state table that is already there, drops the
+	constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -189,6 +256,10 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		`ALTER TABLE inv_user_broker_key ADD CONSTRAINT uq_inv_user_broker_key_user_broker UNIQUE (user_id, broker_code)`,
 		`INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, use_yn, create_dt)
 		 VALUES ('01KEEP0000000000000000000', '01U', 'TOSS', 'k', 's', 'Y', now())`,
+		// production may already have the state table, made by hand with looser types
+		`DROP TABLE inv_kakao_oauth_state`,
+		`CREATE TABLE inv_kakao_oauth_state (state varchar(100) PRIMARY KEY, user_id varchar(26) NOT NULL, expires_at timestamp NOT NULL, create_dt timestamp NOT NULL)`,
+		`INSERT INTO inv_kakao_oauth_state VALUES ('keepstate', '01U', now() + interval '1 day', now())`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -199,13 +270,14 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway {
+	if err != nil || len(versions) != migrations.LastFlyway+1 || versions[len(versions)-1] != 6 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
 	if err := pool.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_inv_user_broker_key_user_broker'),
-		EXISTS (SELECT 1 FROM inv_user_broker_key WHERE id = '01KEEP0000000000000000000')`).Scan(&constraintLeft, &kept); err != nil {
+		EXISTS (SELECT 1 FROM inv_user_broker_key WHERE id = '01KEEP0000000000000000000')
+		AND EXISTS (SELECT 1 FROM inv_kakao_oauth_state WHERE state = 'keepstate')`).Scan(&constraintLeft, &kept); err != nil {
 		t.Fatal(err)
 	}
 	if constraintLeft || !kept {
