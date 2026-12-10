@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:eb7b6515cbce -->
+<!-- source: CLAUDE.md sha256:96f2a1c8f430 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -100,5 +100,6 @@ lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위�
 | `myworld-new-service` | 백엔드 서비스나 프론트엔드 앱을 추가할 때 |
 | `myworld-deploy` | k3s 배포, 운영 확인, 도메인 변경. 롤아웃 전에 사용자에게 확인한다 |
 | `myworld-blog-post` | 배운 것이 있는 PR을 열거나 긴 작업을 마칠 때: 개발 블로그 글로 정리 |
+| `myworld-orca-orchestrate` | 작업을 Orca에서 병렬 에이전트로 돌릴 때: 영역마다 워크트리와 PR 하나로 나누고 워커를 감독한다 |
 
 스킬마다 옆에 한국어 `SKILL.ko.md`가 있다. 사람이 읽는 설계 문서는 한국어로 [`docs/`](docs/README.md)에 있다.

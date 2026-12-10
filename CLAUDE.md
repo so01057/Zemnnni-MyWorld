@@ -99,5 +99,6 @@ Add a new service's prefix here before creating its tables.
 | `myworld-new-service` | Adding a backend service or a frontend app |
 | `myworld-deploy` | Deploying to k3s, checking production, changing domains. Confirms with the user before rollout |
 | `myworld-blog-post` | Opening a PR or finishing a long task that taught something: write it up as a dev blog post |
+| `myworld-orca-orchestrate` | Running a task as parallel agents in Orca: split it into one worktree and one PR per area, supervise the workers |
 
 Each skill has a Korean `SKILL.ko.md` beside it. Human design docs are in Korean under [`docs/`](docs/README.md).
