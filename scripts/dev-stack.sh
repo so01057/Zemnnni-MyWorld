@@ -21,6 +21,9 @@ LOCAL_DB_PASSWORD=local-dev-only
 JWT_SECRET_LOCAL=myworld-local-dev-stack-jwt-secret-not-for-production-0123456789
 ENCRYPTION_KEY_LOCAL=local-dev-only-encryption-key-0123456789
 ALL_SERVICES=(gateway auth portfolio invest plan blog)
+# 포트가 고정이라 한 컴퓨터에서 스택은 하나만 뜬다. 어느 체크아웃(워크트리)이 띄웠는지 여기 적는다.
+# 다른 체크아웃이 띄운 스택을 "이미 실행 중"으로 재사용하면 엉뚱한 코드로 검증이 통과하므로 막는다.
+OWNER_FILE=${MYWORLD_STACK_OWNER_FILE:-${TMPDIR:-/tmp}/myworld-dev-stack.owner}
 
 port_of() {
   case $1 in
@@ -208,8 +211,23 @@ wait_healthy() {
   echo "$svc 가 120초 안에 /health 에 응답하지 않았다. 로그: $STATE/logs/$svc.log" >&2; return 1
 }
 
+stack_owner() { cat "$OWNER_FILE" 2>/dev/null || true; }
+
+# 다른 체크아웃이 띄운 스택이 아직 살아 있으면 멈춘다. 주인이 없거나 이미 내려갔으면 통과.
+guard_owner() {
+  local owner; owner=$(stack_owner)
+  [ -z "$owner" ] || [ "$owner" = "$ROOT" ] && return 0
+  if listening "$PG_PORT" || listening "$(port_of gateway)"; then
+    echo "로컬 스택을 다른 체크아웃이 쓰고 있다: $owner" >&2
+    echo "그 체크아웃에서 npm run stack:down 을 한 뒤 다시 실행한다." >&2
+    return 1
+  fi
+}
+
 cmd_up() {
   local services=("$@"); [ ${#services[@]} -eq 0 ] && services=("${ALL_SERVICES[@]}")
+  guard_owner
+  printf '%s\n' "$ROOT" >"$OWNER_FILE"
   echo "▶ 인프라"
   start_postgres
   start_redis
@@ -239,6 +257,7 @@ cmd_up() {
 }
 
 cmd_status() {
+  printf '  %-10s %s\n' owner "$(stack_owner | grep . || echo 없음)"
   printf '  %-10s %s\n' postgres "$(listening "$PG_PORT" && echo ":$PG_PORT up" || echo down)"
   printf '  %-10s %s\n' redis "$(listening "$REDIS_PORT" && echo ":$REDIS_PORT up" || echo down)"
   for svc in "${ALL_SERVICES[@]}"; do
@@ -262,11 +281,17 @@ cmd_down() {
     fi
   done
   if [ -f "$STATE/redis.pid" ]; then kill "$(cat "$STATE/redis.pid")" 2>/dev/null || true; rm -f "$STATE/redis.pid"; log "redis 종료"; fi
-  have_docker && docker rm -f myworld-dev-redis myworld-dev-pg >/dev/null 2>&1 || true
+  # docker 컨테이너는 이름이 하나라 다른 체크아웃이 띄운 것일 수 있다. 내 스택일 때만 지운다.
+  local owner; owner=$(stack_owner)
+  if [ -z "$owner" ] || [ "$owner" = "$ROOT" ]; then
+    have_docker && docker rm -f myworld-dev-redis myworld-dev-pg >/dev/null 2>&1 || true
+  fi
   local bin; bin=$(pg_bin)
   if [ -n "$bin" ] && [ -f "$STATE/pg/postmaster.pid" ]; then
     as_pg "$bin/pg_ctl" -D "$STATE/pg" -m fast stop >/dev/null && log "postgres 종료"
   fi
+  [ "$(stack_owner)" = "$ROOT" ] && rm -f "$OWNER_FILE"
+  return 0
 }
 
 case "${1:-}" in
