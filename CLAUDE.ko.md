@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:ff276332c20c -->
+<!-- source: CLAUDE.md sha256:eb7b6515cbce -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -31,6 +31,10 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
 - `myworld-invest`와 `myworld-plan`은 핵심 계산(`DashboardService`, `RecurrenceExpansionService`)에만 단위 테스트가 있다. 그 밖의 변경은 `verify:e2e`에 기댄다. 고치는 로직에는 단위 테스트를 함께 둔다.
 - 빌드 결과물(`apps/*/dist`)은 커밋하지 않는다. 앱 Dockerfile이 소스에서 빌드하고, verify는 임시 폴더로 빌드한다.
+
+## 병렬 워크트리 (Orca)
+
+`orca.yaml`이 새 워크트리를 준비하고(`scripts/orca/setup.sh`: `npm ci`, Java 컴파일, Go 모듈), 지우기 전에 그 워크트리의 로컬 스택을 내린다(`scripts/orca/archive.sh`). 로컬 스택은 포트가 고정이라 한 번에 한 체크아웃만 띄운다. `dev-stack.sh`가 주인을 적어 두고, 다른 체크아웃의 스택이 떠 있으면 `up`을 거부한다. 주인 쪽에서 먼저 `npm run stack:down`을 한다. Gradle 빌드 캐시(`gradle.properties`)는 워크트리끼리 공유한다.
 
 ## 머지
 

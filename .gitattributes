@@ -8,3 +8,5 @@
 go.mod text eol=lf
 go.sum text eol=lf
 go.work text eol=lf
+# 셸 스크립트는 Windows(core.autocrlf)에서도 LF 로 둔다. CRLF 면 bash 가 $'\r' 오류로 멈춘다
+*.sh text eol=lf

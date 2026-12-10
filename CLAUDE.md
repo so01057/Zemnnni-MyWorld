@@ -31,6 +31,10 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - `myworld-invest` and `myworld-plan` have unit tests only for their core calculations (`DashboardService`, `RecurrenceExpansionService`). Other changes there lean on `verify:e2e`. Add a unit test next to any logic you change.
 - Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
+## Parallel worktrees (Orca)
+
+`orca.yaml` prepares each new worktree (`scripts/orca/setup.sh`: `npm ci`, Java compile, Go modules) and stops its local stack before removal (`scripts/orca/archive.sh`). The local stack uses fixed ports, so only one checkout runs it at a time. `dev-stack.sh` records the owner and refuses `up` while another checkout's stack is running. Run `npm run stack:down` in the owner first. Gradle's build cache (`gradle.properties`) is shared between worktrees.
+
 ## Merging
 
 CI decides merges, not the agent that wrote the code. This is a public repository. Branch protection on `main` requires a PR and passing `verify` and `secret-scan` checks, and it applies to admins too, so even the owner's token cannot push to `main`. The rules below decide which PRs merge.
