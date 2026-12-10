@@ -1,0 +1,159 @@
+// Package broker is the users' broker API keys (stored encrypted) and the clients that read
+// balances and trades from Toss, KIS and Kiwoom with those keys.
+//
+// Java counterpart: com.zemnnni.invest.domain.broker and com.zemnnni.invest.global.integration.
+package broker
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+)
+
+// Broker codes (BrokerCode). EBEST exists as a code but has no client, so it is unsupported.
+const (
+	Toss   = "TOSS"
+	KIS    = "KIS"
+	Kiwoom = "KIWOOM"
+)
+
+// Currencies and countries the clients put on positions.
+const (
+	KRW = "KRW"
+	USD = "USD"
+)
+
+// Balance is BrokerBalance. A nil amount is a Java null; the dashboard reads it as zero.
+type Balance struct {
+	TotalEvaluationAmount *jv.Decimal
+	TotalPurchaseAmount   *jv.Decimal
+	TotalProfitAmount     *jv.Decimal
+	TotalProfitRate       *jv.Decimal
+	DomesticEvaluationKrw *jv.Decimal
+	DomesticPurchaseKrw   *jv.Decimal
+	ForeignEvaluationUsd  *jv.Decimal
+	ForeignEvaluationKrw  *jv.Decimal
+	ForeignPurchaseKrw    *jv.Decimal
+	UsdKrwRate            *jv.Decimal
+	Positions             []Position
+}
+
+// Position is BrokerPosition. Amounts are in the stock's own currency; EvaluationAmountKrw is
+// nil when the broker did not convert (KIS).
+type Position struct {
+	StockCode           string
+	StockName           *string
+	Market              *string
+	Currency            *string
+	Quantity            int64
+	AvgPrice            *jv.Decimal
+	CurrentPrice        *jv.Decimal
+	EvaluationAmount    *jv.Decimal
+	EvaluationAmountKrw *jv.Decimal
+	ProfitAmount        *jv.Decimal
+	ProfitRate          *jv.Decimal
+}
+
+// Transaction is BrokerTransaction. TradeDate is a calendar date (yyyy-MM-dd).
+type Transaction struct {
+	TradeDate string
+	StockCode string
+	StockName *string
+	TradeType string
+	Currency  *string
+	Quantity  int64
+	Price     *jv.Decimal
+	Amount    *jv.Decimal
+	Fee       *jv.Decimal
+}
+
+// OrderResult is BrokerOrderResult. OrderID is nil when the broker call failed before an ID.
+type OrderResult struct {
+	OrderID *string
+	Status  string
+	Message string
+}
+
+// Client is BrokerClient. FetchBalance and FetchTransactions never fail on the Java side (each
+// client logs and returns an empty result); the error is for test doubles and the dashboard,
+// which skips a broker that fails.
+type Client interface {
+	Code() string
+	FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error)
+	FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error)
+	PlaceOrder(ctx context.Context, appKey, appSecret string, accountNo, stockCode, orderType, priceType *string,
+		quantity int64, price *jv.Decimal) (OrderResult, error)
+}
+
+// Clients is BrokerClientFactory.
+type Clients struct {
+	byCode map[string]Client
+	order  []string
+}
+
+// errNullBroker is the NullPointerException Java threw on a null broker code (a 500).
+var errNullBroker = errors.New("[broker] broker code is null")
+
+// NewClients registers the clients. supported lists them in the order Java's HashMap gave
+// (KIS, TOSS, KIWOOM); the web app shows that order.
+func NewClients(clients ...Client) *Clients {
+	c := &Clients{byCode: map[string]Client{}}
+	for _, x := range clients {
+		c.byCode[x.Code()] = x
+	}
+	for _, code := range []string{KIS, Toss, Kiwoom} {
+		if _, ok := c.byCode[code]; ok {
+			c.order = append(c.order, code)
+		}
+	}
+	for _, x := range clients {
+		if !contains(c.order, x.Code()) {
+			c.order = append(c.order, x.Code())
+		}
+	}
+	return c
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Get returns the client for a code, case-insensitively. Unknown codes are INV003 with the
+// code as sent.
+func (c *Clients) Get(code *string) (Client, error) {
+	if code == nil {
+		return nil, errNullBroker
+	}
+	x, ok := c.byCode[strings.ToUpper(*code)]
+	if !ok {
+		return nil, httpx.ErrUnsupportedBroker(*code)
+	}
+	return x, nil
+}
+
+// Supported lists the broker codes with a client.
+func (c *Clients) Supported() []string { return append([]string{}, c.order...) }
+
+// emptyBalance is the zero balance Toss and Kiwoom return on failure: every amount ZERO.
+func emptyBalance() Balance {
+	z := func() *jv.Decimal { return jv.Zero().Ptr() }
+	return Balance{TotalEvaluationAmount: z(), TotalPurchaseAmount: z(), TotalProfitAmount: z(), TotalProfitRate: z(),
+		DomesticEvaluationKrw: z(), DomesticPurchaseKrw: z(), ForeignEvaluationUsd: z(), ForeignEvaluationKrw: z(),
+		ForeignPurchaseKrw: z(), UsdKrwRate: z(), Positions: []Position{}}
+}
+
+func str(s string) *string { return &s }
+
+func dec(d jv.Decimal) *jv.Decimal { return &d }
+
+// today is LocalDate.now() on the UTC JVM.
+func today() time.Time { return time.Now().UTC() }

@@ -1,0 +1,8 @@
+{"result":{"orders":[
+  {"status":"FILLED","orderedAt":"2026-11-03T09:12:44+09:00","symbol":"005930","side":"BUY","currency":"KRW",
+   "execution":{"filledQuantity":"5","averageFilledPrice":"71,200","filledAmount":356000,"commission":"53.4"}},
+  {"status":"CANCELED","orderedAt":"2026-11-04T09:00:00","symbol":"000660","side":"SELL"},
+  {"status":"filled","orderedAt":"2026-11-05T22:30:00.123Z","symbol":"AAPL","side":"SELL","currency":"",
+   "execution":{"filledQuantity":2,"averageFilledPrice":199.5,"filledAmount":"399.0","commission":0.1}},
+  {"status":"FILLED","orderedAt":"","symbol":"MSFT","side":"BUY","currency":"USD","execution":null}
+],"hasNext":false}}

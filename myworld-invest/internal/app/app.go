@@ -1,0 +1,215 @@
+// Package app assembles the invest service: migrate and seed, build the router, start the
+// background work. main only adds the HTTP server around it, so tests can build the same handler.
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/health"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/membership"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/withdrawal"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dashboard"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/order"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/migrations"
+)
+
+// VersionTable is where goose records the invest migrations.
+const VersionTable = "inv_goose_db_version"
+
+// Tables are the invest membership tables.
+var Tables = membership.Tables{Member: "inv_service_member", Policy: "inv_access_policy", Grade: "inv_grade_master"}
+
+// Withdrawal consumer group and name, the same the Java service read with.
+const (
+	withdrawalGroup    = "invest"
+	withdrawalConsumer = "main"
+)
+
+// Prepare brings the schema up to date (a Flyway-managed database is handed over to goose
+// first), drops the old one-key-per-broker constraint (SchemaUpgradeRunner) and seeds the
+// broker API paths. It returns the loaded path cache.
+func Prepare(ctx context.Context, pool *pgxpool.Pool) (*broker.Paths, error) {
+	if _, err := pgdb.AdoptFlyway(ctx, pool, VersionTable, migrations.LastFlyway); err != nil {
+		return nil, err
+	}
+	if err := pgdb.Migrate(ctx, pool, migrations.FS, VersionTable); err != nil {
+		return nil, err
+	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE inv_user_broker_key DROP CONSTRAINT IF EXISTS uq_inv_user_broker_key_user_broker`); err != nil {
+		return nil, err
+	}
+	repo := broker.NewRepository(pool)
+	if err := repo.SeedConfigs(ctx, httpx.Now()); err != nil {
+		return nil, err
+	}
+	configs, err := repo.ActiveConfigs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	paths := &broker.Paths{}
+	paths.Load(configs)
+	return paths, nil
+}
+
+// Guard builds the access policy guard. Paths no policy matches need a signed-in user.
+func Guard(pool *pgxpool.Pool) (*membership.Guard, error) {
+	return membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
+}
+
+// Services is every service of the invest API, built once and shared by the router and the
+// background jobs.
+type Services struct {
+	Keys      *broker.KeyService
+	Clients   *broker.Clients
+	Dashboard *dashboard.Service
+	Orders    *order.Service
+	Syncer    *stock.Syncer
+	Chart     *stock.ChartService
+	Detail    *stock.DetailService
+	Settings  *notification.SettingService
+	Connect   *notification.ConnectService
+	Scheduler *notification.Scheduler
+	cfg       platform.Config
+}
+
+// Build wires the services. The cipher must come from a non-blank key.
+func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths *broker.Paths) *Services {
+	u := cfg.URLs
+	toss := broker.NewTossClient(u.Toss, paths)
+	clients := broker.NewClients(toss, broker.NewKISClient(u.KIS), broker.NewKiwoomClient(u.Kiwoom))
+	keyRepo := broker.NewRepository(pool)
+	keys := broker.NewKeyService(keyRepo, cipher, clients)
+	dash := dashboard.NewService(keys, clients)
+	stocks := stock.NewRepository(pool)
+	detail := stock.NewDetailService(stocks, u.Naver, u.Yahoo)
+	notes := notification.NewRepository(pool)
+	settings := notification.NewSettingService(notes)
+	kakao := notification.NewKakaoClient(notes, cipher, u.KakaoAuth, u.KakaoAPI, cfg.Kakao.AppKey, cfg.Kakao.AppSecret)
+	mail := notification.NewMailer(cfg.Mail.Host, cfg.Mail.Port, cfg.Mail.Username, cfg.Mail.Password, cfg.Mail.From)
+	brief := notification.NewBriefBuilder(dash, detail)
+	return &Services{
+		Keys: keys, Clients: clients, Dashboard: dash,
+		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
+		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
+		Chart:     stock.NewChartService(stocks, keys, toss, u.Yahoo),
+		Detail:    detail,
+		Settings:  settings,
+		Connect:   notification.NewConnectService(notes, settings, kakao, cipher, u.KakaoAuth, cfg.Kakao.AppKey, cfg.Kakao.RedirectURI),
+		Scheduler: notification.NewScheduler(settings, notes, brief, mail, kakao),
+		cfg:       cfg,
+	}
+}
+
+// Router serves /health and the invest APIs behind the access policies. bg is the context
+// background work started by a request (the manual stock sync) runs in.
+func Router(bg context.Context, guard *membership.Guard, s *Services) http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer, trace.Middleware)
+	r.Get("/health", health.Handler)
+	r.Group(func(r chi.Router) {
+		r.Use(authheader.Optional, guard.Middleware)
+		Mount(r, bg, s)
+		guard.Routes(r, "/api/v1/invest/membership", "/api/v1/invest/admin")
+	})
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, response.ErrNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, errMethod) })
+	return r
+}
+
+// Mount adds the invest API routes (everything but /health and the membership API).
+func Mount(r chi.Router, bg context.Context, s *Services) {
+	broker.NewHandler(s.Keys).Routes(r)
+	dashboard.NewHandler(s.Dashboard, bg.Done()).Routes(r)
+	order.NewHandler(s.Orders).Routes(r)
+	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
+	notification.NewHandler(s.Settings, s.Connect, s.Scheduler, s.cfg.Kakao.FrontendURL).Routes(r)
+}
+
+var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMMON405", Detail: "지원하지 않는 요청 방식입니다."}
+
+// Background starts the work that runs beside the API until ctx ends: the stock master fill
+// at startup, the weekly stock sync, the per-minute morning brief and the withdrawal consumer.
+func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s *Services) {
+	if cfg.StockSyncOnStart {
+		go s.Syncer.InitOnStartup(ctx)
+	}
+	go weekly(ctx, time.Monday, 1, s.Syncer.SyncAll)
+	go s.Scheduler.Run(ctx)
+
+	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.RedisHost, cfg.RedisPort), Password: cfg.RedisPassword})
+	go func() {
+		<-ctx.Done()
+		_ = rdb.Close()
+	}()
+	go withdrawal.Consume(ctx, rdb, withdrawalGroup, withdrawalConsumer, cfg.WithdrawalEvery, func(ctx context.Context, userID string) error {
+		return RemoveUser(ctx, pool, userID)
+	})
+}
+
+// NextWeekly is the next time at weekday hour:00 UTC strictly after now (cron "0 0 h ? * DAY"
+// on the UTC container).
+func NextWeekly(now time.Time, day time.Weekday, hour int) time.Time {
+	now = now.UTC()
+	t := time.Date(now.Year(), now.Month(), now.Day(), hour, 0, 0, 0, time.UTC)
+	for !t.After(now) || t.Weekday() != day {
+		t = t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+func weekly(ctx context.Context, day time.Weekday, hour int, job func(context.Context)) {
+	for {
+		next := NextWeekly(time.Now(), day, hour)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Until(next)):
+		}
+		job(ctx)
+	}
+}
+
+// RemoveUser deletes what a withdrawn user left here, in one transaction and in the Java
+// order: watch stocks of the user's settings, settings, broker keys, the Kakao connection and
+// the membership row. Running it twice gives the same result.
+func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var counts [5]int64
+		for i, sql := range []string{
+			`DELETE FROM inv_watch_stock WHERE setting_id IN (SELECT id FROM inv_notification_setting WHERE user_id = $1)`,
+			`DELETE FROM inv_notification_setting WHERE user_id = $1`,
+			`DELETE FROM inv_user_broker_key WHERE user_id = $1`,
+			`DELETE FROM inv_user_kakao_auth WHERE user_id = $1`,
+			`DELETE FROM inv_service_member WHERE user_id = $1`,
+		} {
+			tag, err := tx.Exec(ctx, sql, userID)
+			if err != nil {
+				return err
+			}
+			counts[i] = tag.RowsAffected()
+		}
+		slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", "userId", userID, "watchStocks", counts[0],
+			"settings", counts[1], "brokerKeys", counts[2], "kakaoAuth", counts[3], "members", counts[4])
+		return nil
+	})
+}
