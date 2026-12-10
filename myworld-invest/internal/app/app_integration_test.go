@@ -54,7 +54,7 @@ func TestIntegrationAPI(t *testing.T) {
 	if _, err := Prepare(ctx, pool); err != nil {
 		t.Fatalf("second Prepare must change nothing: %v", err)
 	}
-	if _, err := paths.Path("TOSS", "BALANCE"); err != nil {
+	if _, err := paths.Path("TOSS", "HOLDINGS"); err != nil {
 		t.Fatalf("seeded paths: %v", err)
 	}
 	guard, err := Guard(pool)
@@ -122,7 +122,10 @@ func TestIntegrationAPI(t *testing.T) {
 	key := call(user, "POST", "/api/v1/invest/broker-keys", map[string]any{
 		"brokerCode": "TOSS", "appKey": tossApp, "appSecret": "토스 시크릿", "accountNo": "7", "nickname": "메인"}, 200)["data"].(map[string]any)
 	keyID := key["id"].(string)
-	if key["appKeyMasked"] != "TOSS****" || key["useYn"] != "Y" || key["brokerCode"] != "TOSS" {
+	/* Java masked the stored (encrypted) app key, so the mask shows four Base64 characters, not
+	   the plain key's start. Go keeps that. */
+	if masked, _ := key["appKeyMasked"].(string); len(masked) != 8 || !strings.HasSuffix(masked, "****") || masked == "TOSS****" ||
+		key["useYn"] != "Y" || key["brokerCode"] != "TOSS" {
 		t.Fatalf("registered key = %v", key)
 	}
 	var storedKey, storedSecret string
