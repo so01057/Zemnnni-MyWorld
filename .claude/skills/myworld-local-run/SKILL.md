@@ -41,8 +41,8 @@ bash scripts/dev-stack.sh env plan     # environment for running one service by 
 
 - To run one service from an IDE or with `./gradlew :<module>:bootRun`, start the infrastructure with the stack and export `bash scripts/dev-stack.sh env <service>` first. `Started ...Application` in the log means ready.
 - The gateway starts without a database. `GatewayApplication` excludes `DataSourceAutoConfiguration`.
-- Auth and invest build their schema with Flyway (`myworld-<service>/src/main/resources/db/migration`) and Hibernate only validates it. Change their tables by adding a new `V<n>__<description>.sql`, never by editing an applied file.
-- The Go services (portfolio, plan, blog) migrate themselves at startup with goose (`myworld-<service>/migrations/<5-digit number>_<description>.sql`, starting with `-- +goose Up`). Add the next number, never edit an applied file. `[main] listening` in the log means ready.
+- Auth builds its schema with Flyway (`myworld-auth/src/main/resources/db/migration`) and Hibernate only validates it. Change its tables by adding a new `V<n>__<description>.sql`, never by editing an applied file.
+- The Go services (portfolio, invest, plan, blog) migrate themselves at startup with goose (`myworld-<service>/migrations/<5-digit number>_<description>.sql`, starting with `-- +goose Up`). Add the next number, never edit an applied file. `[main] listening` in the log means ready.
 - Call through the gateway (8080). It verifies the JWT and injects `X-User-Id`, so calling an internal port directly behaves differently.
 
 ## Frontend

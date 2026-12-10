@@ -31,7 +31,8 @@ func TestKakaoOAuthStateTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sql := string(raw)
+	/* a Windows checkout (core.autocrlf) gives the .sql file CRLF line ends */
+	sql := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	if !strings.Contains(sql, "-- +goose Up") || strings.Contains(sql, "-- +goose Down") {
 		t.Fatal("00006 must be an Up-only goose file")
 	}

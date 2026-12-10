@@ -33,7 +33,7 @@ port_of() {
 }
 needs_db() { [ "$1" != gateway ]; }
 # Go 서비스: Gradle 대신 go build 로 만들고, 바이너리를 바로 띄운다
-is_go() { [ "$1" = blog ] || [ "$1" = portfolio ] || [ "$1" = plan ]; }
+is_go() { [ "$1" = blog ] || [ "$1" = portfolio ] || [ "$1" = plan ] || [ "$1" = invest ]; }
 
 log() { printf '  %s\n' "$*"; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -129,6 +129,10 @@ service_env() {
     if [ "$svc" = plan ]; then
       echo "AUTH_SERVICE_URL=http://localhost:8081"
     fi
+    # invest 는 브로커 키와 카카오 토큰을 암호화한다. 키가 없으면 기동하지 않는다(Java 때와 같다)
+    if [ "$svc" = invest ]; then
+      echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
+    fi
     return
   fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"
@@ -143,7 +147,6 @@ service_env() {
   echo "SPRING_PROFILES_ACTIVE=local"
   echo "WITHDRAWAL_PUBLISH_INTERVAL_MS=1000"
   echo "WITHDRAWAL_CONSUME_INTERVAL_MS=1000"
-  [ "$svc" = invest ] && echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
   if needs_db "$svc"; then
     echo "SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/myworld_$svc"
     echo "SPRING_DATASOURCE_USERNAME=myworld_$svc"
@@ -152,7 +155,7 @@ service_env() {
 }
 
 # 서비스가 기동 때 스스로 넣지 않는 시드. 모두 몇 번을 돌려도 같은 결과다.
-# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. invest는 Flyway가, portfolio·plan·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
+# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. portfolio·invest·plan·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
 seed_files() {
   case $1 in
   esac
