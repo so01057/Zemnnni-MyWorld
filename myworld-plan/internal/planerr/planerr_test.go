@@ -1,0 +1,29 @@
+package planerr
+
+import (
+	"fmt"
+	"testing"
+)
+
+/* Ported from PlanErrorCodeMessageTest: every code from PLAN001 to PLAN044 has wording. */
+func TestEveryCodeHasMessage(t *testing.T) {
+	if n := len(Codes()); n != 44 {
+		t.Fatalf("codes = %d, want 44", n)
+	}
+	for i := 1; i <= 44; i++ {
+		c := Code(fmt.Sprintf("PLAN%03d", i))
+		e := New(c)
+		if e.Detail == "" || e.Status < 400 {
+			t.Fatalf("%s: %+v", c, e)
+		}
+	}
+}
+
+func TestArgumentsFillPlaceholders(t *testing.T) {
+	if got := New(PeriodMarkerDuplicated, "2026-12-10", "시작").Detail; got != "이미 2026-12-10에 같은 종류(시작) 기록이 있어요." {
+		t.Fatalf("got %q", got)
+	}
+	if got := New(CycleLengthOutOfRange, 15, 60).Detail; got != "주기 길이는 15~60일 사이로 입력해주세요." {
+		t.Fatalf("got %q", got)
+	}
+}

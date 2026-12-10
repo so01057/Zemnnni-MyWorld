@@ -33,7 +33,7 @@ port_of() {
 }
 needs_db() { [ "$1" != gateway ]; }
 # Go 서비스: Gradle 대신 go build 로 만들고, 바이너리를 바로 띄운다
-is_go() { [ "$1" = blog ] || [ "$1" = portfolio ]; }
+is_go() { [ "$1" = blog ] || [ "$1" = portfolio ] || [ "$1" = plan ]; }
 
 log() { printf '  %s\n' "$*"; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -125,6 +125,10 @@ service_env() {
       echo "POSTS_DIR=$ROOT/blog/posts"
       echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
     fi
+    # plan 은 계정 닉네임을 auth 서비스에 직접 묻는다. 공휴일 키와 VAPID 키가 없으면 동기화와 푸시만 건너뛴다
+    if [ "$svc" = plan ]; then
+      echo "AUTH_SERVICE_URL=http://localhost:8081"
+    fi
     return
   fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"
@@ -148,7 +152,7 @@ service_env() {
 }
 
 # 서비스가 기동 때 스스로 넣지 않는 시드. 모두 몇 번을 돌려도 같은 결과다.
-# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. plan·invest는 Flyway가, portfolio·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
+# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. invest는 Flyway가, portfolio·plan·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
 seed_files() {
   case $1 in
   esac

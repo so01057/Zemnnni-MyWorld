@@ -1,5 +1,8 @@
 # ==========================================================================
-# [myworld-plan] 공유 캘린더/TODO 마이크로서비스 배포 명세 (포트 8084)
+# [myworld-plan] 공유 캘린더/TODO Go 서비스 배포 명세 (포트 8084)
+# 기동 때 goose 마이그레이션(pl_ 테이블)을 한다. Java 때 Flyway 이력이 있는 DB는
+# 처음 한 번 goose 이력으로 옮긴다(pgdb.AdoptFlyway).
+# Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
 # ==========================================================================
 
 apiVersion: apps/v1
@@ -20,6 +23,8 @@ spec:
       labels:
         app: myworld-plan
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: plan
           image: REGISTRY/myworld-plan:latest
@@ -43,22 +48,23 @@ spec:
                 secretKeyRef:
                   name: myworld-redis-secret
                   key: REDIS_PASSWORD
-            - name: SPRING_DATASOURCE_URL
+            - name: DB_URL
               valueFrom:
                 configMapKeyRef:
                   name: myworld-plan-config
-                  key: SPRING_DATASOURCE_URL
+                  key: DB_URL
             - name: AUTH_SERVICE_URL
               valueFrom:
                 configMapKeyRef:
                   name: myworld-plan-config
                   key: AUTH_SERVICE_URL
-            - name: SPRING_DATASOURCE_USERNAME
+            # Secret 키 이름은 Java 때 그대로 둔다(값만 쓴다)
+            - name: DB_USERNAME
               valueFrom:
                 secretKeyRef:
                   name: myworld-plan-db-secret
                   key: SPRING_DATASOURCE_USERNAME
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: myworld-plan-db-secret
@@ -83,20 +89,22 @@ spec:
                 secretKeyRef:
                   name: myworld-plan-push-secret
                   key: VAPID_SUBJECT
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           resources:
             requests:
-              memory: "384Mi"
-              cpu: "150m"
+              memory: "32Mi"
+              cpu: "20m"
             limits:
-              memory: "768Mi"
-              cpu: "400m"
+              memory: "128Mi"
+              cpu: "200m"
           startupProbe:
             httpGet:
               path: /health
               port: 8084
-            initialDelaySeconds: 20
-            failureThreshold: 24
-            periodSeconds: 10
+            failureThreshold: 30
+            periodSeconds: 2
           livenessProbe:
             httpGet:
               path: /health
