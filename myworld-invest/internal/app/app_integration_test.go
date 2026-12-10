@@ -169,7 +169,7 @@ func TestIntegrationAPI(t *testing.T) {
 	// Kakao connect through inv_kakao_oauth_state: the state is stored, taken once by the
 	// callback, and an expired one is refused. The callback is called with the user's headers
 	// because no PUBLIC policy row covers it (same as Java).
-	authURL := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(string)
+	authURL := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(map[string]any)["url"].(string)
 	state := authURL[strings.LastIndex(authURL, "state=")+len("state="):]
 	var stateUser string
 	var ttl float64
@@ -209,7 +209,7 @@ func TestIntegrationAPI(t *testing.T) {
 	if s := call(user, "GET", "/api/v1/invest/notification/settings", nil, 200)["data"].([]any); s[0].(map[string]any)["kakaoConnected"] != true {
 		t.Fatalf("settings after connect = %v", s)
 	}
-	expired := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(string)
+	expired := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(map[string]any)["url"].(string)
 	expired = expired[strings.LastIndex(expired, "state=")+len("state="):]
 	if _, err := pool.Exec(ctx, `UPDATE inv_kakao_oauth_state SET expires_at = expires_at - interval '10 minutes' WHERE state = $1`, expired); err != nil {
 		t.Fatal(err)
