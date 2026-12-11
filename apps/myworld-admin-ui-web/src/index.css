@@ -223,6 +223,7 @@ body {
 }
 
 .btn-refresh {
+  white-space: nowrap;
   background: var(--color-bg-alt);
   border: 1px solid var(--color-border);
   color: var(--color-text-2);
@@ -470,6 +471,7 @@ body {
 
 /* ── 삭제 버튼 ── */
 .btn-delete {
+  white-space: nowrap;
   background: transparent;
   border: none;
   color: var(--color-red);
@@ -801,3 +803,10 @@ body {
 .cell-actions { display: flex; gap: 4px; white-space: nowrap; }
 .row-off td { opacity: 0.55; }
 .badge-level { display: inline-block; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; color: var(--color-text-2); background: var(--color-bg-alt); border-radius: 999px; }
+
+/* 표 행 끝의 버튼 묶음. td 자체를 flex로 두면 표 레이아웃이 깨져 버튼 글자가 세로로 줄바꿈됐다 */
+.row-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}

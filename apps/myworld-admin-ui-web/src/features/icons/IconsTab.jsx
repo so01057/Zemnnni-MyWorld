@@ -62,9 +62,9 @@ export default function IconsTab({ adminApi, accessToken }) {
                   </div>
                 </div>
                 <div className="health-status-row">
-                  <button className="btn-secondary" onClick={() => setUploaderApp(key)}>아이콘 변경</button>
+                  <button className="btn-refresh" onClick={() => setUploaderApp(key)}>아이콘 변경</button>
                   {state?.uploaded && (
-                    <button className="btn-secondary" onClick={() => handleReset(key)}>기본으로 되돌리기</button>
+                    <button className="btn-refresh" onClick={() => handleReset(key)}>기본으로 되돌리기</button>
                   )}
                 </div>
               </div>
