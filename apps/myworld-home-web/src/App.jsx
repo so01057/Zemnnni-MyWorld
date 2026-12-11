@@ -24,15 +24,21 @@ const STATUS_META = {
 export default function App() {
   const [services, setServices] = useState([]);
   const [loading, setLoading]   = useState(true);
+  const [failed, setFailed]     = useState(false);
   const [darkMode, setDarkMode] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-  useEffect(() => {
+  /* 실패를 빈 목록처럼 두면 서비스 카드 자리가 아무 말 없이 비어 보였다. 실패는 문구와 다시 시도로 알린다 */
+  const loadServices = () => {
+    setLoading(true);
+    setFailed(false);
     fetch(`${API_URL}/api/v1/portal/services`)
-      .then(r => r.ok ? r.json() : null)
-      .then(j => { if (j) setServices(j.data); })
-      .catch(() => {})
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(j => setServices(j.data ?? []))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(loadServices, []);
 
   /* 카테고리별 그룹핑 */
   const grouped = services.reduce((acc, s) => {
@@ -48,12 +54,12 @@ export default function App() {
     <div style={{ ...theme.bg, minHeight: '100vh', fontFamily: "'Pretendard', -apple-system, sans-serif" }}>
       {/* 헤더 */}
       <header style={{ ...theme.header, position: 'sticky', top: 0, zIndex: 100 }}>
-        <div style={wrap}>
+        <div style={{ ...wrap, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0 24px', height: 60 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={logo}>W</span>
             <span style={{ ...theme.text, fontWeight: 800, fontSize: '1.1rem', letterSpacing: '-0.03em' }}>myworld</span>
           </div>
-          <button onClick={() => setDarkMode(d => !d)} style={{ ...theme.btn, padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer' }}>
+          <button onClick={() => setDarkMode(d => !d)} style={{ ...theme.btn, minHeight: 36, padding: '6px 12px', fontSize: '0.85rem', cursor: 'pointer' }}>
             {darkMode ? '☀ 라이트' : '☾ 다크'}
           </button>
         </div>
@@ -76,6 +82,11 @@ export default function App() {
       <section style={{ ...wrap, padding: '0 24px 64px' }}>
         {loading ? (
           <div style={{ textAlign: 'center', ...theme.sub, padding: '48px 0' }}>서비스를 불러오는 중...</div>
+        ) : failed ? (
+          <div role="alert" style={{ textAlign: 'center', ...theme.sub, padding: '48px 0' }}>
+            <p style={{ marginBottom: 16 }}>서비스 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+            <button onClick={loadServices} style={{ ...theme.btn, minHeight: 40, padding: '8px 18px', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>다시 시도</button>
+          </div>
         ) : (
           Object.entries(grouped).map(([cat, list]) => (
             <div key={cat} style={{ marginBottom: 48 }}>
