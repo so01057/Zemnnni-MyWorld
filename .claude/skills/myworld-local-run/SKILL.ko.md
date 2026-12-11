@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:956faa805621 -->
+<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:2d79367192c7 -->
 ---
 name: myworld-local-run
 description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 띄운다. 기능을 실제로 호출하거나 화면을 열어 확인해야 할 때 쓴다.
@@ -18,7 +18,7 @@ description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 
 | 투자 | `myworld-invest` | 8083 |
 | 일정 | `myworld-plan` | 8084 |
 | 인증 웹 | `apps/myworld-auth-ui-web` | 5173 (vite 기본값) |
-| 어드민 웹 | `apps/myworld-admin-ui-web` | 5173 (vite 기본값, 인증 웹과 동시에 띄우면 vite가 다음 빈 포트로 옮긴다) |
+| 어드민 웹 | `apps/myworld-admin-ui-web` | 5178 |
 | 포트폴리오 웹 | `apps/myworld-portfolio-ui-web` | 5174 |
 | 투자 웹 | `apps/myworld-invest-ui-web` | 5175 |
 | 일정 웹 | `apps/myworld-plan-ui-web` | 5176 |
