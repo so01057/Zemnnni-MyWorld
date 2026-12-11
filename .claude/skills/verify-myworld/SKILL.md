@@ -31,8 +31,8 @@ Every line should read `up` or `healthy`. If a service is down, read its log in 
 | What | Command | Proves |
 |---|---|---|
 | API flows | `node scripts/e2e-smoke.mjs` | Sign-up, login, 401 without a token, own profile through `X-User-Id`, service membership (403 before joining), portfolio create, list, delete with links, invest dashboard, plan calendar and event range query, logout revoking the token everywhere |
-| Screens | `node scripts/e2e-screens.mjs <app> [path]` | The app loads signed in, in light mode, dark mode, and phone width, with no page exceptions and no failed local requests |
-| Everything | `npm run verify:e2e` | Launch, the smoke flows, and screens for plan, portfolio, invest |
+| Screens | `node scripts/e2e-screens.mjs --all`, `<app>`, or `<app> <path>` | Every web app's main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, and every scripted click found |
+| Everything | `npm run verify:e2e` | Launch, the Go integration tests, the smoke flows, and screens for every web app |
 
 To drive a new endpoint, add a step to `scripts/e2e-smoke.mjs` next to the closest existing one. Each step gets a fresh user, so steps do not depend on leftover data.
 
@@ -49,7 +49,8 @@ Always go through the gateway (8080). It verifies the token and injects `X-User-
 ## Evidence
 
 - Smoke runs write every request and response to `.dev/evidence/smoke-<time>.json`.
-- Screenshots go to `.dev/evidence/screens/<app>-<light|dark|phone>-<time>.png`.
+- Screenshots go to `.dev/evidence/screens/<time>/<app>-<screen>-<desktop|mobile>-<light|dark>.png`. `summary.json` in the same folder lists horizontal overflow and touch targets under 24px (WCAG 2.2 2.5.8) for each screenshot.
+- The screen list is `APPS` in `scripts/e2e-screens.mjs`. Add a screen there when you add one to an app. Loading and error states are made by holding or failing the app's data requests in the browser, so the services stay untouched. The admin screens give their user `ROLE_ADMIN` in the local auth database only.
 - Proof standard: exercise the real path a user takes through the gateway, never a test-only endpoint. Show the response body or the screenshot, not "it compiles". For writes, read the data back through the API.
 - `⚠ 외부 리소스` warnings list CDN files (web fonts, the Kakao SDK) that a restricted network blocks. They are not failures.
 
@@ -75,5 +76,5 @@ Stops only the processes this stack started, then Redis and Postgres. Data stays
 ## Gotchas
 
 - Admin, OAuth (Google, Kakao), mail, push, brokers, and object storage need external keys and are not exercised here.
-- The plan app keeps its own dark mode toggle, so its dark screenshot follows the system setting only where the app reads it.
+- Apps keep dark mode in different places (a `localStorage` key, or the account's preferences for portfolio). The screens set the one each app reads, next to the browser's color scheme. The auth app and the React Native app (`myworld-auth-ui-mobile`, which needs Expo) are not captured in dark or at all, respectively.
 - Vite apps reuse the ports in their `dev` scripts. Stop a dev server you started by hand before running the screens.

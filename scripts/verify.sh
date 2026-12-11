@@ -112,15 +112,8 @@ run_e2e() {
     go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
-  local app
-  for app in plan portfolio invest; do
-    step "e2e: $app 화면 (scripts/e2e-screens.mjs)"
-    node scripts/e2e-screens.mjs "$app" || return 1
-  done
-  step "e2e: blog 글 화면 (scripts/e2e-screens.mjs)"
-  # Windows Git Bash 는 '/' 로 시작하는 인자를 Windows 경로로 바꾼다. 화면 경로는 그대로 넘긴다
-  MSYS_NO_PATHCONV=1 node scripts/e2e-screens.mjs blog / || return 1
-  MSYS_NO_PATHCONV=1 node scripts/e2e-screens.mjs blog /posts/go-first-service || return 1
+  step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --all)"
+  node scripts/e2e-screens.mjs --all || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
 

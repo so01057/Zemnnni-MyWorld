@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:ab8370b7a05a -->
+<!-- source: CLAUDE.md sha256:83b70763ce00 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -22,7 +22,7 @@ myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를
 ```bash
 npm run verify          # lint + 모든 모듈 Java 컴파일·테스트 + Vite 앱 빌드, 약 20초
 npm run verify:lint     # 컨벤션만, 1초
-npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 스크린샷, 스택이 떠 있으면 약 40초
+npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 모든 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면, 스택이 떠 있으면 약 3분
 npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 ```
 

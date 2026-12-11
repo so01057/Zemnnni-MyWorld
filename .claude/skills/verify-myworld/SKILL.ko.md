@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:bfda4fb25976 -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:aa10706fb564 -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -32,8 +32,8 @@ npm run stack:status
 | 무엇 | 명령 | 증명하는 것 |
 |---|---|---|
 | API 흐름 | `node scripts/e2e-smoke.mjs` | 가입, 로그인, 토큰 없이 401, `X-User-Id`로 본인 조회, 서비스 회원(가입 전 403), 링크가 있는 포트폴리오 생성·목록·삭제, invest 대시보드, plan 캘린더와 일정 기간 조회, 로그아웃이 모든 곳에서 토큰을 무효화 |
-| 화면 | `node scripts/e2e-screens.mjs <앱> [경로]` | 앱이 로그인된 상태로 라이트, 다크, 휴대폰 폭에서 뜨고, 페이지 예외와 로컬 요청 실패가 없음 |
-| 전부 | `npm run verify:e2e` | 기동, 스모크 흐름, plan·portfolio·invest 화면 |
+| 화면 | `node scripts/e2e-screens.mjs --all`, `<앱>`, `<앱> <경로>` | 모든 웹앱의 주요 화면과 상태(빈 상태, 데이터 있음, 로딩, 오류, 대화상자)가 데스크톱·휴대폰 폭과 라이트·다크 테마로 뜨고, 페이지 예외, 로컬 요청 실패, 찾지 못한 조작이 없음 |
+| 전부 | `npm run verify:e2e` | 기동, Go 통합 테스트, 스모크 흐름, 모든 웹앱 화면 |
 
 새 엔드포인트를 확인하려면 `scripts/e2e-smoke.mjs`에서 가장 가까운 단계 옆에 단계를 더한다. 실행마다 새 사용자를 만들므로 단계가 남은 데이터에 기대지 않는다.
 
@@ -50,7 +50,8 @@ curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 ## 증거
 
 - 스모크는 모든 요청과 응답을 `.dev/evidence/smoke-<시각>.json`에 남긴다.
-- 스크린샷은 `.dev/evidence/screens/<앱>-<light|dark|phone>-<시각>.png`에 남는다.
+- 스크린샷은 `.dev/evidence/screens/<시각>/<앱>-<화면>-<desktop|mobile>-<light|dark>.png`에 남는다. 같은 폴더의 `summary.json`에 스크린샷마다 가로 넘침과 24px 미만 터치 대상(WCAG 2.2 2.5.8)을 적는다.
+- 화면 목록은 `scripts/e2e-screens.mjs`의 `APPS`다. 앱에 화면을 더하면 여기에도 더한다. 로딩·오류 상태는 브라우저에서 앱의 데이터 요청을 보류하거나 실패시켜 만들므로 서비스는 건드리지 않는다. 관리자 화면은 로컬 auth DB에서만 그 사용자에게 `ROLE_ADMIN`을 준다.
 - 증명 기준: 사용자가 게이트웨이를 거쳐 가는 실제 경로를 쓰고, 테스트 전용 엔드포인트는 쓰지 않는다. "컴파일된다"가 아니라 응답 본문이나 스크린샷을 보인다. 쓰기는 API로 다시 읽어 확인한다.
 - `⚠ 외부 리소스` 경고는 제한된 네트워크가 막은 CDN 파일(웹 폰트, 카카오 SDK) 목록이다. 실패가 아니다.
 
@@ -76,5 +77,5 @@ npm run stack:down
 ## 주의
 
 - 관리자, OAuth(Google, 카카오), 메일, 푸시, 증권사, 오브젝트 스토리지는 외부 키가 필요해 여기서 다루지 않는다.
-- plan 앱은 다크 모드를 자체 토글로 관리하므로, 다크 스크린샷은 앱이 시스템 설정을 읽는 범위에서만 다크로 나온다.
+- 앱마다 다크 모드를 두는 곳이 다르다(`localStorage` 키, portfolio는 계정 설정). 화면 확인은 브라우저의 색 구성표와 함께 앱이 읽는 그 값을 맞춘다. auth 앱은 다크 화면이 없고, React Native 앱(`myworld-auth-ui-mobile`, Expo 필요)은 찍지 않는다.
 - Vite 앱은 `dev` 스크립트의 포트를 쓴다. 화면 확인 전에 손으로 띄운 개발 서버는 끈다.
