@@ -7,7 +7,7 @@
 
 export const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 export const AUTH_URL = import.meta.env.VITE_AUTH_URL ?? 'http://localhost:8080';
-export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5175';
+export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
 
 export const ADMIN_TABS = [
   { key: 'accounts', label: '계정 관리' },
