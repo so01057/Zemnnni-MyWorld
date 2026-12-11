@@ -266,15 +266,30 @@
   /* 예전엔 화면이 좁아지면 탭 자체를 숨겼는데, admin-ui처럼 헤더 탭이 유일한 화면 전환
      수단인 경우 모바일에서 그 화면들에 접근할 방법이 아예 없어지는 문제가 있었음.
      숨기는 대신 가로 스크롤 가능한 좁은 탭바로 축소해서 접근성은 유지 */
+  /* 탭을 로고·버튼과 같은 줄에 두면, 오른쪽 버튼(배지, 도움말, 더보기)이 폭을 다 가져가
+     탭바가 60px 남짓으로 줄어 탭 이름이 반쯤 잘린 채 하나만 보였다(admin-ui 390px).
+     탭이 있으면 헤더를 두 줄로 나누고 탭바는 둘째 줄 전체 폭을 쓴다 */
+  .header-inner:has(.header-nav-tabs) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 60px;
+    row-gap: 0;
+    padding-bottom: 8px;
+  }
+  .header-inner:has(.header-nav-tabs) > .header-left,
+  .header-inner:has(.header-nav-tabs) > .header-controls {
+    height: 60px;
+  }
   .header-nav-tabs {
-    flex: 1 1 auto;
+    order: 3;
+    flex: 1 0 100%;
     min-width: 0;
     overflow-x: auto;
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
   .header-nav-tabs::-webkit-scrollbar { display: none; }
-  .nav-tab { padding: 6px 10px; font-size: 0.78rem; }
+  .nav-tab { padding: 9px 12px; font-size: 0.82rem; }
   .header-inner { padding: 0 12px; }
   .app-header .brand-name,
   .app-header .brand-tag { display: none !important; }
