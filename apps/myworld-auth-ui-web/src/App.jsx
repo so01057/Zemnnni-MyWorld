@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 import { allowedRedirect, parsePatterns } from './redirect.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
-const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5176';
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5178';
 /* 토큰을 붙여 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
 const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 'http://localhost:*,http://127.0.0.1:*');
 const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
