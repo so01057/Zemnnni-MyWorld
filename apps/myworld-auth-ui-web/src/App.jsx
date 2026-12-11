@@ -15,6 +15,10 @@ const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
 
+/* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
+const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
+const messageOf = (err, fallback) => (err instanceof TypeError ? NETWORK_ERROR : err.message || fallback);
+
 export default function App() {
   const urlParams   = new URLSearchParams(window.location.search);
   const redirectUri = urlParams.get('redirect_uri');
@@ -97,7 +101,7 @@ export default function App() {
       const json = await res.json();
       if (res.ok) goToService(json.data.accessToken);
       else throw new Error(json.detail || '로그인에 실패했습니다.');
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
 
@@ -126,7 +130,7 @@ export default function App() {
       });
       const loginJson = await loginRes.json();
       if (loginRes.ok) goToService(loginJson.data.accessToken);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
 
@@ -139,7 +143,7 @@ export default function App() {
       const json = await res.json();
       if (res.ok) goToService(json.data.accessToken);
       else throw new Error(json.detail || '로그인에 실패했습니다.');
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
 
@@ -158,7 +162,7 @@ export default function App() {
       const json = await res.json();
       if (res.ok) goToService(json.data.accessToken);
       else throw new Error(json.detail || '가입에 실패했습니다.');
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
 
@@ -167,7 +171,7 @@ export default function App() {
   const inp   = { width: '100%', padding: '13px 16px', borderRadius: '12px', border: '1.5px solid #E5E8EB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' };
   const lbl   = { display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#4E5968', marginBottom: '7px' };
   const btn   = { width: '100%', padding: '13px', borderRadius: '12px', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', border: 'none', background: 'linear-gradient(135deg, #3182F6, #7C3AED)', color: '#fff' };
-  const ghost = { background: 'none', border: 'none', color: '#3182F6', fontWeight: 600, fontSize: '0.87rem', cursor: 'pointer', padding: 0 };
+  const ghost = { background: 'none', border: 'none', color: '#3182F6', fontWeight: 600, fontSize: '0.87rem', cursor: 'pointer', padding: '6px 4px', minHeight: 32 };
   const divider = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '22px 0', color: '#8B95A1', fontSize: '0.8rem' }}>
       <div style={{ flex: 1, height: '1px', backgroundColor: '#E5E8EB' }} /> 또는 <div style={{ flex: 1, height: '1px', backgroundColor: '#E5E8EB' }} />
