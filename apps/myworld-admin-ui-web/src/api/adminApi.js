@@ -45,11 +45,13 @@ export function createAdminApi(api) {
     listSettings: (path) => api.get(path),
     updateSetting: (path, key, value) => api.put(`${path}/${encodeURIComponent(key)}`, { value }),
 
-    /* 헬스체크 — 실패를 예외 대신 false로 */
+    /* 헬스체크 — 실패를 예외 대신 false로.
+       게이트웨이 자신의 /health 는 라우트가 아니라 CORS 헤더가 붙지 않아 브라우저가 늘 막았다(항상 OFFLINE).
+       CORS가 붙는 라우트 /auth/health 를 부르고, 응답이 오기만 하면(뒤의 auth가 502여도) 게이트웨이는 살아 있다 */
     isGatewayUp: async () => {
       try {
-        const res = await fetch(`${GATEWAY_URL}/health`);
-        return res.ok;
+        await fetch(`${GATEWAY_URL}/auth/health`);
+        return true;
       } catch {
         return false;
       }
