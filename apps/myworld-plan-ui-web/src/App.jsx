@@ -1908,6 +1908,8 @@ export default function App() {
   const [periodCreateDate, setPeriodCreateDate] = useState(null); /* 생리 캘린더에서 날짜를 클릭해 새 기록을 추가할 때 그 날짜를 prefill */
   const [settingsCalId, setSettingsCalId] = useState(null);
   const [loading, setLoading] = useState(false);
+  /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
+  const [calendarsFailed, setCalendarsFailed] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
@@ -2052,8 +2054,19 @@ export default function App() {
   useEffect(() => {
     if (!accessToken) return;
     setLoading(true);
-    loadCalendars().finally(() => setLoading(false));
+    setCalendarsFailed(false);
+    loadCalendars()
+      .catch(() => setCalendarsFailed(true))
+      .finally(() => setLoading(false));
   }, [accessToken, loadCalendars]);
+
+  const retryCalendars = () => {
+    setLoading(true);
+    setCalendarsFailed(false);
+    loadCalendars()
+      .catch(() => setCalendarsFailed(true))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     if (!accessToken || calendars.length === 0) return;
@@ -2295,7 +2308,12 @@ export default function App() {
               />
             </div>
 
-            {calendars.length === 0 && sharedPeriodDays.length === 0 && !loading ? (
+            {calendarsFailed && calendars.length === 0 && !loading ? (
+              <div className="empty-state" role="alert">
+                <p>캘린더를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
+                <button className="btn-primary" onClick={retryCalendars}>다시 시도</button>
+              </div>
+            ) : calendars.length === 0 && sharedPeriodDays.length === 0 && !loading ? (
               <div className="empty-state">
                 <p style={{ fontSize: '2rem', margin: 0 }}>📅</p>
                 <p>아직 참여 중인 캘린더가 없어요.</p>
