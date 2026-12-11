@@ -201,6 +201,8 @@ export default function UsersTab({ adminApi }) {
 
           {loading ? (
             <div className="state-box">데이터를 불러오는 중...</div>
+          ) : users.length === 0 && error ? (
+            <div className="state-box">목록을 불러오지 못했습니다. 위의 다시 시도를 눌러 주세요.</div>
           ) : users.length === 0 ? (
             <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (

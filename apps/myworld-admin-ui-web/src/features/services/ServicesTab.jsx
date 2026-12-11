@@ -134,10 +134,12 @@ export default function ServicesTab({ adminApi }) {
                     <td className="cell-mono">{s.serviceKey}</td>
                     <td className="cell-bold"><a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{s.name}</a></td>
                     <td><span className={`badge-status ${s.status === 'ACTIVE' ? 'active' : 'locked'}`}><span className="badge-dot" />{s.status}</span></td>
-                    <td><span style={{ color: s.visibleYn === 'Y' ? '#12B76A' : '#F04438', fontWeight: 600 }}>{s.visibleYn === 'Y' ? '노출' : '숨김'}</span></td>
-                    <td style={{ display: 'flex', gap: 4 }}>
-                      <button className="btn-retry" onClick={() => openEditSvc(s)}>수정</button>
-                      <button className="btn-delete" onClick={() => handleDelete(s.id)}>삭제</button>
+                    <td><span style={{ color: s.visibleYn === 'Y' ? '#12B76A' : '#F04438', fontWeight: 600, whiteSpace: 'nowrap' }}>{s.visibleYn === 'Y' ? '노출' : '숨김'}</span></td>
+                    <td>
+                      <div className="row-actions">
+                        <button className="btn-refresh" onClick={() => openEditSvc(s)}>수정</button>
+                        <button className="btn-delete" onClick={() => handleDelete(s.id)}>삭제</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
