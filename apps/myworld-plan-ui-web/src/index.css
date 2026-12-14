@@ -246,6 +246,33 @@ body {
   overflow: hidden;
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-card);
+  position: relative; /* 로딩 진행 막대(.plan-progress)의 기준점 */
+}
+
+/* ── 불러오는 동안 달력 카드 맨 위의 3px 불확정 진행 막대. transform만 움직여 레이아웃을 건드리지 않는다 ── */
+.plan-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  z-index: 4;
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.plan-progress-indicator {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--color-primary);
+  animation: plan-progress-slide 1.2s ease-in-out infinite;
+}
+@keyframes plan-progress-slide {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-progress-indicator { animation-duration: 3s; }
 }
 
 .calendar-weekdays,
@@ -395,7 +422,72 @@ body {
   font-size: 0.7rem;
   color: var(--color-text-3);
   padding: 0 6px;
+  white-space: nowrap;
 }
+
+/* 여러 날 일정 막대가 다음 칸으로 이어질 때는 이어지는 쪽 모서리를 펴서 한 줄로 보이게 */
+.event-pill.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.event-pill.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+/* ── 시간 일정: 색 점 + 시작 시각 + 제목 (종일·여러 날 일정만 막대) ── */
+.event-timed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--color-text-1);
+}
+.event-timed:hover { background: var(--color-bg-alt); }
+.event-timed-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.event-timed-time { color: var(--color-text-3); flex-shrink: 0; }
+.event-timed-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ── 좁은 화면의 월 칸: 일정 점(최대 3개)만 ── */
+.calendar-cell-dots { display: flex; justify-content: center; gap: 3px; flex-shrink: 0; }
+.calendar-cell-dot { width: 6px; height: 6px; border-radius: 50%; }
+.calendar-cell.selected { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.calendar-cell.selected:hover { background: color-mix(in srgb, var(--color-primary) 16%, transparent); }
+
+/* ── 좁은 화면에서 달력 아래 고른 날의 일정 목록 ── */
+.day-events {
+  margin-top: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-card);
+  padding: 10px 12px 12px;
+}
+.day-events-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-events-date { font-weight: 700; font-size: 0.95rem; }
+.day-events-holiday { margin: 2px 0 6px; font-size: 0.82rem; color: var(--color-today); }
+.day-events-empty { margin: 8px 0 2px; font-size: 0.88rem; color: var(--color-text-3); }
+.day-events-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
+.day-event {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-1);
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.day-events-list li:last-child .day-event { border-bottom: none; }
+.day-event:hover { background: var(--color-bg-alt); }
+.day-event-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.day-event-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-event-time { margin-left: auto; flex-shrink: 0; color: var(--color-text-3); font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 해당 주(행)에 실제로 공유 생리 막대가 있을 때만 그 행의 날짜 칸에 예약해두는 자리
    (높이는 레인 수에 따라 인라인으로 지정) - 막대가 없는 주까지 매번 빈 자리를 예약하면
@@ -716,7 +808,7 @@ body {
 .kanban-column-count { font-weight: 400; color: var(--color-text-3); font-size: 0.8rem; }
 .kanban-cards { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
 .kanban-card {
-  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   padding: 8px 10px; cursor: grab; font-size: 0.84rem;
 }
 .kanban-card:active { cursor: grabbing; }
@@ -724,6 +816,32 @@ body {
 .kanban-card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .kanban-card-date { color: var(--color-text-3); font-size: 0.76rem; margin-top: 3px; }
 .kanban-empty { color: var(--color-text-3); font-size: 0.8rem; padding: 6px 4px; }
+
+/* ── 좁은 화면 칸반: 세그먼트 상태 탭 + 한 번에 한 열 ── */
+.kanban-segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-alt);
+}
+.kanban-segment {
+  flex: 1;
+  min-height: 40px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-2);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kanban-segment.active { background: var(--color-bg-surface); color: var(--color-primary); box-shadow: var(--shadow-card); }
+.kanban-segment-count { font-weight: 400; color: var(--color-text-3); }
+.kanban-board.compact { overflow-x: visible; }
+.kanban-board.compact .kanban-column { min-width: 0; }
 
 /* ── 빈 상태 ── */
 .empty-state {
@@ -737,9 +855,11 @@ body {
 /* ── 모바일 ── */
 @media (max-width: 720px) {
   .plan-main { padding: 14px; }
-  .calendar-cell { min-height: 68px; }
-  .event-pill { font-size: 0.62rem; }
-  .fab-new-event { right: 14px; bottom: 14px; width: 48px; height: 48px; font-size: 1.4rem; }
+  /* 월 칸에는 점만 두고 일정 목록이 달력 아래로 오므로, 달력이 화면 높이를 다 채우지 않는다 */
+  .calendar-wrap { flex: none; }
+  .calendar-grid.compact .calendar-weeks { grid-auto-rows: auto; }
+  .calendar-grid.compact .calendar-cell { min-height: 52px; padding: 4px; align-items: center; }
+  .fab-new-event { position: fixed; right: 16px; bottom: 16px; width: 52px; height: 52px; font-size: 1.4rem; }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
   .form-input, .form-textarea, .form-select { font-size: 16px; }
