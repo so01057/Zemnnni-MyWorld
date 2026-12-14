@@ -4,6 +4,7 @@
  *        필터는 주소 쿼리(?category=&tag=&series=)에 두어 그대로 공유할 수 있다.
  */
 import { useEffect, useReducer, useState } from 'react';
+import { ScrollFade } from '@myworld/ui-common';
 import { blogApi } from '../api.js';
 import { Link, listPath } from '../router.jsx';
 import { initialListState, LIST_ERROR_NOTICE, listReducer } from '../state/loadState.js';
@@ -49,7 +50,7 @@ export function PostListPage({ query }) {
   return (
     <div className="list-layout">
       <section className="list-main">
-        <nav className="category-tabs" aria-label="카테고리">
+        <ScrollFade as="nav" className="category-tabs" aria-label="카테고리">
           <Link to={listPath({ tag: filters.tag })} className={!filters.category ? 'active' : ''}>전체</Link>
           {groups.categories.map((c) => (
             <Link key={c.code} to={listPath({ category: c.code, tag: filters.tag })}
@@ -57,7 +58,7 @@ export function PostListPage({ query }) {
               {c.name} <span className="count">{c.postCount}</span>
             </Link>
           ))}
-        </nav>
+        </ScrollFade>
 
         {(filters.tag || activeSeries) && (
           <p className="filter-note">
