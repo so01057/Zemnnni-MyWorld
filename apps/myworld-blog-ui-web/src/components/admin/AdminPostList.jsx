@@ -5,7 +5,7 @@
  */
 import { useEffect, useReducer, useState } from 'react';
 import { ScrollFade } from '@myworld/ui-common';
-import { adminListPath, editorPath } from '../../admin/postEditor.js';
+import { adminListPath, editorPath, publishDateLabel } from '../../admin/postEditor.js';
 import { Link } from '../../router.jsx';
 import { initialListState, listReducer } from '../../state/loadState.js';
 import { StateNotice } from '../StateNotice.jsx';
@@ -71,7 +71,7 @@ export function AdminPostList({ posts, status }) {
                   </div>
                   <h3><Link to={editorPath(p.postId)}>{p.title}</Link></h3>
                   <p className="admin-post-sub">
-                    <span>발행 {p.publishDateText}</span>
+                    <span>{publishDateLabel(p)}</span>
                     {p.modifyText && <><span aria-hidden="true">·</span><span>수정 {p.modifyText}</span></>}
                     <span aria-hidden="true">·</span>
                     <span className="admin-post-slug">/{p.slug}</span>

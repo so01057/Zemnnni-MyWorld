@@ -27,6 +27,7 @@
   --color-tip:    #0CA678;
   --color-warn:   #E8590C;
   --color-danger: #E03131;
+  --color-danger-text: #C92A2A; /* 흰 바탕 5.5:1. 글자로 쓰는 오류색 */
   --color-java:   #B35C1E;
 
   --radius-sm: 6px;
@@ -62,6 +63,7 @@
   --color-tip:    #20C997;
   --color-warn:   #ff922b;
   --color-danger: #ff6b6b;
+  --color-danger-text: #ff6b6b; /* 카드 바탕 6.2:1 */
   --color-java:   #e8a15a;
 
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
@@ -479,14 +481,17 @@ a.button-primary:hover { text-decoration: none; }
 }
 .field > textarea { resize: vertical; line-height: 1.6; }
 .field > input:focus, .field > textarea:focus, .field > select:focus { outline: none; border-color: var(--color-primary); }
-.field [aria-invalid="true"] { border-color: var(--color-text-3); background: var(--color-bg-alt); }
+.field [aria-invalid="true"] { border-color: var(--color-danger); box-shadow: inset 0 0 0 1px var(--color-danger); }
+.field [aria-invalid="true"]:focus { border-color: var(--color-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 20%, transparent); }
 .field > .editor-body { min-height: 420px; font-family: var(--font-mono); font-size: 14px; tab-size: 2; }
 .field-hint { margin: 0; font-size: 12px; color: var(--color-text-3); }
-/* 입력 문제도 빨강이 아닌 중립 색으로, 무엇을 고치면 되는지만 보인다 */
-.field-error {
-  margin: 0; padding: 6px 10px; font-size: 13px; color: var(--color-text-1); line-height: 1.5;
-  background: var(--color-bg-alt); border-left: 3px solid var(--color-text-3); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+/* 입력 문제는 칸 테두리와 오류색 글자로 분명히 보인다(WCAG 3.3.1). 404 같은 안내만 중립 색을 쓴다 */
+.field-error { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--color-danger-text); }
+.field-error-icon {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-top: 2px;
+  border-radius: 50%; background: var(--color-danger-text); color: var(--color-bg-surface); font-size: 11px; font-weight: 700; line-height: 1;
 }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .editor-form .state-notice { margin: 0; padding: 20px 16px; }
 .editor-form .state-notice-title { font-size: 16px; }
 

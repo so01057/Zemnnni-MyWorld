@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, formFromPost, initialEditorState,
-  isDirty, isoToDate, statusActions, toInput, validate,
+  adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, fieldAria, firstInvalidField, formFromPost,
+  initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput, validate,
 } from './postEditor.js';
 
 const describe = (err) => err.detail || '서버 오류';
@@ -115,4 +115,27 @@ test('날짜는 로컬 날짜 그대로 YYYY-MM-DD 로 오간다', () => {
   assert.equal(dateToIso(null), '');
   assert.equal(dateToIso(isoToDate('2026-12-14')), '2026-12-14');
   assert.equal(isoToDate('nope'), null);
+});
+
+test('문제가 있는 칸은 aria-invalid 와 오류 문구를, 없는 칸은 안내 문구를 가리킨다', () => {
+  assert.deepEqual(fieldAria('slug', { error: '주소를 확인해 주세요.', hint: '영문 소문자' }),
+    { 'aria-invalid': 'true', 'aria-describedby': 'slug-error' });
+  assert.deepEqual(fieldAria('slug', { hint: '영문 소문자' }), { 'aria-invalid': undefined, 'aria-describedby': 'slug-hint' });
+  assert.deepEqual(fieldAria('title'), { 'aria-invalid': undefined, 'aria-describedby': undefined });
+});
+
+test('저장이 막히면 화면에서 가장 위에 있는 문제 칸으로 포커스를 옮긴다', () => {
+  const errors = validate({ ...emptyForm, slug: 'Bad Slug', seriesCode: 'go', seriesOrder: '0' });
+  assert.equal(firstInvalidField(errors), 'title');
+  assert.equal(firstInvalidField({ body: 'x', categoryCode: 'y' }), 'categoryCode');
+  assert.equal(firstInvalidField({ tags: 'x', prNumber: 'y' }), 'prNumber');
+  assert.equal(firstInvalidField({}), null);
+});
+
+test('공개된 글만 발행일로 보이고, 내린 글은 처음 발행한 날짜로 보인다', () => {
+  const dated = { publishDate: '2026-12-10', publishDateText: '2026년 12월 10일' };
+  assert.equal(publishDateLabel({ ...dated, status: 'PUBLISHED' }), '발행 2026년 12월 10일');
+  assert.equal(publishDateLabel({ ...dated, status: 'DRAFT' }), '처음 발행 2026년 12월 10일');
+  assert.equal(publishDateLabel({ ...dated, status: 'HIDDEN' }), '처음 발행 2026년 12월 10일');
+  assert.equal(publishDateLabel({ status: 'DRAFT', publishDateText: '날짜 없음' }), '발행 전');
 });

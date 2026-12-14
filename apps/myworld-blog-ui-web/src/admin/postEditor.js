@@ -87,6 +87,26 @@ export function validate(form) {
 
 export const hasErrors = (errors) => Object.keys(errors).length > 0;
 
+/* 화면 위에서 아래로 놓인 입력칸 순서. 입력칸 id 와 같다 */
+export const FIELD_ORDER = ['title', 'slug', 'summary', 'categoryCode', 'seriesCode', 'seriesOrder', 'prNumber', 'tags', 'body'];
+
+/* 문제가 있는 첫 입력칸. 저장이나 발행이 막히면 여기로 포커스를 옮긴다. 없으면 null */
+export function firstInvalidField(errors) {
+  return FIELD_ORDER.find((f) => errors[f]) ?? null;
+}
+
+/* 입력칸에 붙일 접근성 속성. 문제가 있으면 aria-invalid 와 오류 문구를, 없으면 안내 문구를 가리킨다 */
+export function fieldAria(id, { error, hint } = {}) {
+  if (error) return { 'aria-invalid': 'true', 'aria-describedby': `${id}-error` };
+  return { 'aria-invalid': undefined, 'aria-describedby': hint ? `${id}-hint` : undefined };
+}
+
+/* 글 머리와 목록의 날짜 문구. 지금 공개된 글만 '발행', 초안이나 숨김으로 내린 글은 '처음 발행'으로 지난 날짜임을 밝힌다 */
+export function publishDateLabel(p) {
+  if (p.status === STATUS.PUBLISHED) return `발행 ${p.publishDateText}`;
+  return p.publishDate ? `처음 발행 ${p.publishDateText}` : '발행 전';
+}
+
 /* 저장한 뒤로 바뀐 것이 있는지. 서버에 보낼 값 기준이라 앞뒤 공백만 바꾼 것은 변경이 아니다 */
 export function isDirty(form, saved) {
   return JSON.stringify(toInput(form)) !== JSON.stringify(toInput(saved));

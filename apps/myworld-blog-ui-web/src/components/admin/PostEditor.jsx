@@ -4,13 +4,14 @@
  *        공개 글 화면과 같은 렌더러(Mermaid, 콜아웃 포함)로 그린 미리보기다. 좁은 화면에서는 탭으로 오간다.
  *        저장(초안 저장), 발행, 숨김, 초안으로 되돌리기를 하고, 저장하지 않은 내용이 있으면 떠나기 전에 묻는다.
  */
-import { lazy, Suspense, useDeferredValue, useEffect, useReducer, useRef, useState } from 'react';
+import { cloneElement, lazy, Suspense, useDeferredValue, useEffect, useReducer, useRef, useState } from 'react';
 import { DatePicker, errorMessage } from '@myworld/ui-common';
 import { absolute } from '../../api.js';
 import { assetPath } from '../../admin/postApi.js';
 import {
   ACTION_STATUS, DONE_MESSAGE, LEAVE_MESSAGE, STATUS, adminListPath, apiFailure, dateToIso, editorPath, editorReducer,
-  hasErrors, initialEditorState, isDirty, isoToDate, statusActions, toInput, validate,
+  fieldAria, firstInvalidField, hasErrors, initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput,
+  validate,
 } from '../../admin/postEditor.js';
 import { Link, navigate, setLeaveGuard } from '../../router.jsx';
 import { StateNotice } from '../StateNotice.jsx';
@@ -23,6 +24,7 @@ export function PostEditor({ posts, postId, dark }) {
   const [state, dispatch] = useReducer(editorReducer, initialEditorState);
   const [codes, setCodes] = useState({ categories: [], series: [] });
   const [view, setView] = useState('write');
+  const [focusRequest, setFocusRequest] = useState(null);
   const { post, form, saved, errors, notice, message, pending, publishDate, loading } = state;
   const dirty = isDirty(form, saved);
   const dirtyRef = useRef(dirty);
@@ -71,6 +73,17 @@ export function PostEditor({ posts, postId, dark }) {
     };
   }, []);
 
+  /* 저장이나 발행이 막히면 쓰기 화면으로 돌아가 첫 문제 칸에 포커스를 둔다. 칸이 그려진 뒤에 옮긴다 */
+  useEffect(() => {
+    if (focusRequest) document.getElementById(focusRequest.field)?.focus();
+  }, [focusRequest]);
+
+  const focusField = (field) => {
+    if (!field) return;
+    setView('write');
+    setFocusRequest({ field });
+  };
+
   const deferredBody = useDeferredValue(form.body);
   const deferredSlug = useDeferredValue(form.slug.trim());
 
@@ -94,6 +107,7 @@ export function PostEditor({ posts, postId, dark }) {
       const found = validate(form);
       if (hasErrors(found)) {
         dispatch({ type: 'invalid', errors: found });
+        focusField(firstInvalidField(found));
         return;
       }
     }
@@ -112,7 +126,9 @@ export function PostEditor({ posts, postId, dark }) {
       }
       dispatch({ type: 'done', message: DONE_MESSAGE[kind] });
     } catch (err) {
-      dispatch({ type: 'failed', failure: apiFailure(err, describe) });
+      const failure = apiFailure(err, describe);
+      dispatch({ type: 'failed', failure });
+      focusField(failure.field);
     }
   };
 
@@ -129,7 +145,7 @@ export function PostEditor({ posts, postId, dark }) {
         </div>
         <div className="editor-state">
           <span className={`status-badge status-${status.toLowerCase()}`}>{post?.statusName ?? '새 초안'}</span>
-          {post && <span className="editor-date">발행 {post.publishDateText}</span>}
+          {post && <span className="editor-date">{publishDateLabel(post)}</span>}
           {post?.public && post.publicUrl && (
             <a href={post.publicUrl} className="pill-button" target="_blank" rel="noreferrer noopener">글 보기 ↗</a>
           )}
@@ -144,17 +160,17 @@ export function PostEditor({ posts, postId, dark }) {
       <div className={`editor-grid show-${view}`}>
         <form className="editor-form" onSubmit={(e) => { e.preventDefault(); run('save'); }} noValidate>
           <Field id="title" label="제목" error={errors.title}>
-            <input id="title" value={form.title} onChange={change('title')} maxLength={200} aria-invalid={!!errors.title} />
+            <input id="title" value={form.title} onChange={change('title')} maxLength={200} />
           </Field>
           <Field id="slug" label="주소" hint="영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다." error={errors.slug}>
-            <input id="slug" value={form.slug} onChange={change('slug')} maxLength={120} autoCapitalize="off" spellCheck={false} aria-invalid={!!errors.slug} />
+            <input id="slug" value={form.slug} onChange={change('slug')} maxLength={120} autoCapitalize="off" spellCheck={false} />
           </Field>
           <Field id="summary" label="요약" error={errors.summary}>
             <textarea id="summary" rows={2} value={form.summary} onChange={change('summary')} />
           </Field>
           <div className="field-row">
             <Field id="categoryCode" label="카테고리" error={errors.categoryCode}>
-              <select id="categoryCode" value={form.categoryCode} onChange={change('categoryCode')} aria-invalid={!!errors.categoryCode}>
+              <select id="categoryCode" value={form.categoryCode} onChange={change('categoryCode')}>
                 <option value="">고르기</option>
                 {categoryOptions.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </select>
@@ -169,18 +185,18 @@ export function PostEditor({ posts, postId, dark }) {
           <div className="field-row">
             {form.seriesCode && (
               <Field id="seriesOrder" label="시리즈 순서" error={errors.seriesOrder}>
-                <input id="seriesOrder" inputMode="numeric" value={form.seriesOrder} onChange={change('seriesOrder')} aria-invalid={!!errors.seriesOrder} />
+                <input id="seriesOrder" inputMode="numeric" value={form.seriesOrder} onChange={change('seriesOrder')} />
               </Field>
             )}
             <Field id="prNumber" label="PR 번호" error={errors.prNumber}>
-              <input id="prNumber" inputMode="numeric" value={form.prNumber} onChange={change('prNumber')} aria-invalid={!!errors.prNumber} />
+              <input id="prNumber" inputMode="numeric" value={form.prNumber} onChange={change('prNumber')} />
             </Field>
           </div>
           <Field id="tags" label="태그" hint="쉼표로 나눕니다. 10개까지." error={errors.tags}>
-            <input id="tags" value={form.tags} onChange={change('tags')} aria-invalid={!!errors.tags} />
+            <input id="tags" value={form.tags} onChange={change('tags')} />
           </Field>
           <Field id="body" label="본문 (Markdown)" error={errors.body}>
-            <textarea id="body" className="editor-body" value={form.body} onChange={change('body')} spellCheck={false} aria-invalid={!!errors.body} />
+            <textarea id="body" className="editor-body" value={form.body} onChange={change('body')} spellCheck={false} />
           </Field>
 
           {actions.publish && post && (
@@ -231,12 +247,18 @@ export function PostEditor({ posts, postId, dark }) {
   );
 }
 
+/* 입력칸 하나. 문제가 있으면 칸에 aria-invalid 와 오류 문구 연결을 붙이고, 칸 아래에 오류색 문구를 보인다 */
 function Field({ id, label, hint, error, children }) {
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>{label}</label>
-      {children}
-      {error ? <p className="field-error" id={`${id}-error`}>{error}</p> : hint && <p className="field-hint">{hint}</p>}
+      {cloneElement(children, fieldAria(id, { error, hint }))}
+      {error ? (
+        <p className="field-error" id={`${id}-error`}>
+          <span className="field-error-icon" aria-hidden="true">!</span>
+          <span><span className="sr-only">오류: </span>{error}</span>
+        </p>
+      ) : hint && <p className="field-hint" id={`${id}-hint`}>{hint}</p>}
     </div>
   );
 }
