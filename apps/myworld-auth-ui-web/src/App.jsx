@@ -166,78 +166,72 @@ export default function App() {
     setSubmitting(false);
   };
 
-  /* ── 공통 스타일 ── */
-  const card  = { width: '100%', maxWidth: '420px', backgroundColor: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 24px rgba(0,0,0,0.06)', border: '1px solid #E5E8EB' };
-  const inp   = { width: '100%', padding: '13px 16px', borderRadius: '12px', border: '1.5px solid #E5E8EB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' };
-  const lbl   = { display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#4E5968', marginBottom: '7px' };
-  const btn   = { width: '100%', padding: '13px', borderRadius: '12px', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', border: 'none', background: 'linear-gradient(135deg, #3182F6, #7C3AED)', color: '#fff' };
-  const ghost = { background: 'none', border: 'none', color: '#3182F6', fontWeight: 600, fontSize: '0.87rem', cursor: 'pointer', padding: '6px 4px', minHeight: 32 };
   const divider = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '22px 0', color: '#8B95A1', fontSize: '0.8rem' }}>
-      <div style={{ flex: 1, height: '1px', backgroundColor: '#E5E8EB' }} /> 또는 <div style={{ flex: 1, height: '1px', backgroundColor: '#E5E8EB' }} />
+    <div className="auth-divider">
+      <div className="auth-divider-line" /> 또는 <div className="auth-divider-line" />
     </div>
   );
 
   const Brand = () => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '32px' }}>
-      <span style={{ width: 32, height: 32, borderRadius: 8, background: 'linear-gradient(135deg,#3182F6,#7C3AED)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: '0.9rem' }}>W</span>
-      <span style={{ fontSize: '1.15rem', fontWeight: 700, letterSpacing: '-0.03em', color: '#191F28' }}>myworld ID</span>
+    <div className="auth-brand">
+      <span className="auth-brand-mark">W</span>
+      <span className="auth-brand-name">myworld ID</span>
     </div>
   );
 
-  const ErrorMsg = () => error ? <p style={{ color: '#F04438', fontSize: '0.82rem', margin: '10px 0', fontWeight: 500 }}>⚠️ {error}</p> : null;
+  const ErrorMsg = () => error ? <p className="auth-error">⚠️ {error}</p> : null;
 
   if (view === 'checking') return null;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB', fontFamily: 'var(--font-sans)', padding: '24px' }}>
-      <div style={card}>
+    <div className="auth-page">
+      <div className="auth-card">
         <Brand />
 
         {/* ── 로그인 ── */}
         {view === 'login' && (
           <form onSubmit={handleLogin}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '6px', color: '#191F28' }}>로그인</h1>
-            <p style={{ color: '#4E5968', fontSize: '0.88rem', marginBottom: '24px' }}>myworld 통합 계정으로 로그인하세요.</p>
+            <h1 className="auth-title">로그인</h1>
+            <p className="auth-desc">myworld 통합 계정으로 로그인하세요.</p>
 
-            <div style={{ marginBottom: 14 }}><label style={lbl}>아이디</label><input style={inp} autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
-            <div style={{ marginBottom: 8 }}><label style={lbl}>비밀번호</label><input style={inp} type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
+            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
+            <div className="auth-field auth-field--last"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
             <ErrorMsg />
-            <button style={{ ...btn, marginTop: 18, opacity: submitting ? 0.7 : 1 }} disabled={submitting}>{submitting ? '로그인 중...' : '로그인'}</button>
+            <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '로그인 중...' : '로그인'}</button>
 
             {divider}
 
-            <button type="button" onClick={() => handleOAuthLogin('google')} style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: '1.5px solid #E5E8EB', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: '0.9rem', fontWeight: 600, color: '#191F28', cursor: 'pointer', marginBottom: 10 }}>
+            <button type="button" onClick={() => handleOAuthLogin('google')} className="auth-social auth-social--google">
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908C16.658 14.015 17.64 11.707 17.64 9.2z" fill="#4285F4"/><path d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z" fill="#34A853"/><path d="M3.964 10.707A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.707V4.961H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.039l3.007-2.332z" fill="#FBBC05"/><path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.961L3.964 7.293C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/></svg>
               Google로 계속
             </button>
 
-            <button type="button" onClick={() => handleOAuthLogin('kakao')} style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: 'none', background: '#FEE500', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: '0.9rem', fontWeight: 600, color: '#191919', cursor: 'pointer' }}>
+            <button type="button" onClick={() => handleOAuthLogin('kakao')} className="auth-social auth-social--kakao">
               <svg width="18" height="17" viewBox="0 0 18 17" fill="none"><path fillRule="evenodd" clipRule="evenodd" d="M9 0C4.029 0 0 3.073 0 6.864c0 2.427 1.607 4.557 4.032 5.777L3.01 16.47a.265.265 0 00.386.288L8.13 13.7c.287.02.578.03.87.03 4.971 0 9-3.073 9-6.866C18 3.073 13.971 0 9 0z" fill="#191919"/></svg>
               카카오로 계속
             </button>
 
-            <p style={{ textAlign: 'center', marginTop: 22, fontSize: '0.87rem', color: '#4E5968' }}>
-              계정이 없으신가요?{' '}<button type="button" style={ghost} onClick={() => { setView('register'); setError(''); }}>회원가입</button>
+            <p className="auth-foot">
+              계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); }}>회원가입</button>
             </p>
-            {redirectUri && <p style={{ textAlign: 'center', marginTop: 8 }}><button type="button" style={{ ...ghost, color: '#8B95A1', fontSize: '0.82rem' }} onClick={() => window.location.href = redirectUri}>돌아가기</button></p>}
+            {redirectUri && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => window.location.href = redirectUri}>돌아가기</button></p>}
           </form>
         )}
 
         {/* ── 회원가입 ── */}
         {view === 'register' && (
           <form onSubmit={handleRegister}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '6px', color: '#191F28' }}>회원가입</h1>
-            <p style={{ color: '#4E5968', fontSize: '0.88rem', marginBottom: '24px' }}>myworld 통합 계정을 만드세요.</p>
+            <h1 className="auth-title">회원가입</h1>
+            <p className="auth-desc">myworld 통합 계정을 만드세요.</p>
 
-            <div style={{ marginBottom: 14 }}><label style={lbl}>아이디</label><input style={inp} autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
-            <div style={{ marginBottom: 14 }}><label style={lbl}>비밀번호</label><input style={inp} type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
-            <div style={{ marginBottom: 8 }}><label style={lbl}>닉네임</label><input style={inp} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" /></div>
+            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
+            <div className="auth-field"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
+            <div className="auth-field auth-field--last"><label className="auth-label">닉네임</label><input className="auth-input" value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" /></div>
             <ErrorMsg />
-            <button style={{ ...btn, marginTop: 18, opacity: submitting ? 0.7 : 1 }} disabled={submitting}>{submitting ? '가입 중...' : '가입 완료'}</button>
+            <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '가입 중...' : '가입 완료'}</button>
 
-            <p style={{ textAlign: 'center', marginTop: 20, fontSize: '0.87rem', color: '#4E5968' }}>
-              이미 계정이 있으신가요?{' '}<button type="button" style={ghost} onClick={() => { setView('login'); setError(''); setInputPassword(''); setInputNickname(''); }}>로그인</button>
+            <p className="auth-foot auth-foot--register">
+              이미 계정이 있으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setInputPassword(''); setInputNickname(''); }}>로그인</button>
             </p>
           </form>
         )}
@@ -245,28 +239,28 @@ export default function App() {
         {/* ── OAuth 기존 계정 확인 ── */}
         {view === 'oauth-confirm' && pendingInfo && (
           <div>
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'linear-gradient(135deg,#3182F6,#7C3AED)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', marginBottom: 20 }}>
+            <div className="auth-avatar">
               {pendingInfo.provider === 'KAKAO' ? '💬' : '🔵'}
             </div>
-            <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '8px', color: '#191F28' }}>연동된 계정이 있어요</h1>
-            <p style={{ color: '#4E5968', fontSize: '0.9rem', lineHeight: 1.6, marginBottom: '24px' }}>
+            <h1 className="auth-title auth-title--sm">연동된 계정이 있어요</h1>
+            <p className="auth-desc auth-desc--lg">
               <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정이 아래 myworld 통합 계정과 연결되어 있습니다.
             </p>
 
-            <div style={{ background: '#F9FAFB', border: '1.5px solid #E5E8EB', borderRadius: 12, padding: '16px 18px', marginBottom: 24 }}>
-              <div style={{ fontSize: '0.78rem', color: '#8B95A1', marginBottom: 4 }}>연결된 계정</div>
-              <div style={{ fontWeight: 700, fontSize: '1rem', color: '#191F28' }}>{pendingInfo.email || '(이메일 없음)'}</div>
+            <div className="auth-account">
+              <div className="auth-account-label">연결된 계정</div>
+              <div className="auth-account-value">{pendingInfo.email || '(이메일 없음)'}</div>
             </div>
 
             <ErrorMsg />
 
-            <button style={{ ...btn, opacity: submitting ? 0.7 : 1 }} disabled={submitting} onClick={handleOAuthConfirm}>
+            <button className="auth-btn" disabled={submitting} onClick={handleOAuthConfirm}>
               {submitting ? '로그인 중...' : '이 계정으로 로그인'}
             </button>
 
-            <p style={{ textAlign: 'center', marginTop: 16, fontSize: '0.85rem', color: '#4E5968' }}>
+            <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
-              <button type="button" style={ghost} onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+              <button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
             </p>
           </div>
         )}
@@ -274,28 +268,28 @@ export default function App() {
         {/* ── OAuth 신규 가입 ── */}
         {view === 'oauth-register' && pendingInfo && (
           <form onSubmit={handleOAuthRegister}>
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#FEE500', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', marginBottom: 20 }}>
+            <div className="auth-avatar auth-avatar--kakao">
               {pendingInfo.provider === 'KAKAO' ? '💬' : '🔵'}
             </div>
-            <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '8px', color: '#191F28' }}>
+            <h1 className="auth-title auth-title--sm">
               {PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}으로 가입
             </h1>
-            <p style={{ color: '#4E5968', fontSize: '0.88rem', marginBottom: '24px', lineHeight: 1.6 }}>
+            <p className="auth-desc">
               처음 오셨군요! myworld 통합 계정을 만들어 드릴게요.
-              {pendingInfo.email && <><br /><span style={{ fontSize: '0.82rem', color: '#8B95A1' }}>{pendingInfo.email}</span></>}
+              {pendingInfo.email && <><br /><span className="auth-desc-sub">{pendingInfo.email}</span></>}
             </p>
 
-            <div style={{ marginBottom: 8 }}>
-              <label style={lbl}>닉네임</label>
-              <input style={inp} autoFocus value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
+            <div className="auth-field auth-field--last">
+              <label className="auth-label">닉네임</label>
+              <input className="auth-input" autoFocus value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
             </div>
             <ErrorMsg />
-            <button style={{ ...btn, marginTop: 18, opacity: submitting ? 0.7 : 1 }} disabled={submitting} type="submit">
+            <button className="auth-btn auth-btn--spaced" disabled={submitting} type="submit">
               {submitting ? '가입 중...' : '가입 완료'}
             </button>
 
-            <p style={{ textAlign: 'center', marginTop: 16, fontSize: '0.85rem', color: '#4E5968' }}>
-              <button type="button" style={{ ...ghost, color: '#8B95A1' }} onClick={() => { setView('login'); setError(''); }}>취소</button>
+            <p className="auth-foot auth-foot--compact">
+              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { setView('login'); setError(''); }}>취소</button>
             </p>
           </form>
         )}
