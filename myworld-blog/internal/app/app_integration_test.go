@@ -313,10 +313,10 @@ func adminFlow(t *testing.T, base string, get func(string, int) string) {
 	call("GET", "/posts/no-such-id", nil, admin, 404)
 }
 
-// TestUpgradeKeepsSyncedPosts is production's path: a database at version 3 already holds the
+// TestIntegrationUpgradeKeepsSyncedPosts is production's path: a database at version 3 already holds the
 // posts the old startup sync wrote, with their own ULIDs and comments. Migrating up must keep
 // each post_id, refresh the row from the files, and hide a post the files no longer have.
-func TestUpgradeKeepsSyncedPosts(t *testing.T) {
+func TestIntegrationUpgradeKeepsSyncedPosts(t *testing.T) {
 	adminURL := os.Getenv("BLOG_IT_ADMIN_URL")
 	if adminURL == "" {
 		t.Skip("BLOG_IT_ADMIN_URL not set")
