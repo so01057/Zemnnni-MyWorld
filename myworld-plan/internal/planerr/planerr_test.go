@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-/* Ported from PlanErrorCodeMessageTest: every code from PLAN001 to PLAN044 has wording. */
+/* Ported from PlanErrorCodeMessageTest: every code from PLAN001 to the last code has wording. */
 func TestEveryCodeHasMessage(t *testing.T) {
-	if n := len(Codes()); n != 44 {
-		t.Fatalf("codes = %d, want 44", n)
+	if n := len(Codes()); n != 50 {
+		t.Fatalf("codes = %d, want 50", n)
 	}
-	for i := 1; i <= 44; i++ {
+	for i := 1; i <= 50; i++ {
 		c := Code(fmt.Sprintf("PLAN%03d", i))
 		e := New(c)
 		if e.Detail == "" || e.Status < 400 {

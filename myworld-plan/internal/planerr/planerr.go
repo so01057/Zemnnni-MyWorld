@@ -1,5 +1,5 @@
 // Package planerr holds the plan error codes PLAN001..PLAN044 with the same HTTP status and
-// wording as the Java PlanErrorCode and messages.properties. A code's meaning never changes
+// wording as the Java PlanErrorCode and messages.properties; PLAN045 on are Go-only. A code's meaning never changes
 // once deployed; add new ones at the end.
 package planerr
 
@@ -60,6 +60,12 @@ const (
 	HistoryCycleCountOutOfRange Code = "PLAN042"
 	QueryRangeInvalid           Code = "PLAN043"
 	QueryRangeTooLong           Code = "PLAN044"
+	DayPhotoNotFound            Code = "PLAN045"
+	DayPhotoFileRequired        Code = "PLAN046"
+	DayPhotoTooLarge            Code = "PLAN047"
+	DayPhotoTypeInvalid         Code = "PLAN048"
+	DayPhotoUnreadable          Code = "PLAN049"
+	DayPhotoTooManyPixels       Code = "PLAN050"
 )
 
 type entry struct {
@@ -113,6 +119,12 @@ var table = map[Code]entry{
 	HistoryCycleCountOutOfRange: {http.StatusBadRequest, "평균 계산 주기 개수는 {0}~{1}개 사이로 입력해주세요."},
 	QueryRangeInvalid:           {http.StatusBadRequest, "조회 기간이 올바르지 않습니다. 종료일이 시작일보다 앞설 수 없습니다."},
 	QueryRangeTooLong:           {http.StatusBadRequest, "조회 기간은 최대 {0}일입니다."},
+	DayPhotoNotFound:            {http.StatusNotFound, "사진을 찾을 수 없습니다."},
+	DayPhotoFileRequired:        {http.StatusBadRequest, "사진 파일을 file 항목으로 올려주세요."},
+	DayPhotoTooLarge:            {http.StatusRequestEntityTooLarge, "사진은 {0}MB까지 올릴 수 있습니다."},
+	DayPhotoTypeInvalid:         {http.StatusBadRequest, "JPEG, PNG, WebP 사진만 올릴 수 있습니다."},
+	DayPhotoUnreadable:          {http.StatusBadRequest, "사진을 읽을 수 없습니다. 파일이 손상되지 않았는지 확인해주세요."},
+	DayPhotoTooManyPixels:       {http.StatusBadRequest, "사진 해상도는 {0}만 화소까지 올릴 수 있습니다."},
 }
 
 // New builds the error response for code, filling {0}, {1}, ... with args in order, the way

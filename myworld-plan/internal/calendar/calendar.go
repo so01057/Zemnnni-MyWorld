@@ -78,14 +78,21 @@ func response(c Calendar, role string) Response {
 	return Response{ID: c.ID, CalendarName: c.Name, Color: c.Color, OwnerID: c.OwnerID, InviteCode: c.InviteCode, MyRole: role}
 }
 
-// Service holds the calendar rules.
-type Service struct {
-	pool *pgxpool.Pool
-	auth *authclient.Client
+// Files removes what a deleted calendar keeps outside the database (its day photos in object
+// storage). It runs after the delete is committed; a failure is logged and never undoes it.
+type Files interface {
+	RemoveCalendar(ctx context.Context, calendarID string)
 }
 
-func NewService(pool *pgxpool.Pool, auth *authclient.Client) *Service {
-	return &Service{pool: pool, auth: auth}
+// Service holds the calendar rules.
+type Service struct {
+	pool  *pgxpool.Pool
+	auth  *authclient.Client
+	files Files
+}
+
+func NewService(pool *pgxpool.Pool, auth *authclient.Client, files Files) *Service {
+	return &Service{pool: pool, auth: auth, files: files}
 }
 
 // CreateRequest and UpdateRequest carry the editable fields.
@@ -222,6 +229,7 @@ func (s *Service) Delete(ctx context.Context, calendarID, userID string) error {
 		return Purge(ctx, tx, calendarID)
 	})
 	if err == nil {
+		s.files.RemoveCalendar(ctx, calendarID)
 		slog.InfoContext(ctx, "[CalendarService] 캘린더 삭제 완료", "id", calendarID, "operator", userID)
 	}
 	return err
@@ -359,9 +367,11 @@ func (s *Service) RegenerateInviteCode(ctx context.Context, calendarID, userID s
 	return response(c, RoleOwner), nil
 }
 
-// Release counts what ReleaseCalendarsOf did.
+// Release counts what ReleaseCalendarsOf did. PurgedIDs are the deleted calendars, whose
+// stored files the caller removes once the transaction commits.
 type Release struct {
 	Transferred, Purged, Left int
+	PurgedIDs                 []string
 }
 
 // ReleaseCalendarsOf takes a withdrawn user out of every calendar; running it twice changes
@@ -388,6 +398,7 @@ func ReleaseCalendarsOf(ctx context.Context, db platform.DB, userID string) (Rel
 					return out, err
 				}
 				out.Purged++
+				out.PurgedIDs = append(out.PurgedIDs, m.CalendarID)
 				continue
 			}
 			if err != nil {
@@ -428,8 +439,9 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 	return events, rules, err
 }
 
-// Purge deletes the calendar with its events, comments, assignees, to-dos, rules, exclusions
-// and members.
+// Purge deletes the calendar with its events, comments, assignees, to-dos, rules, exclusions,
+// day photo rows and their history, and members. The photo files go through Files after the
+// commit.
 func Purge(ctx context.Context, db platform.DB, calendarID string) error {
 	for _, q := range []string{
 		`DELETE FROM pl_event_comments WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
@@ -439,6 +451,8 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) error {
 		`DELETE FROM pl_recurrence_exclusions WHERE rule_id IN (SELECT id FROM pl_recurrence_rules WHERE calendar_id = $1)`,
 		`DELETE FROM pl_recurrence_rule_assignees WHERE rule_id IN (SELECT id FROM pl_recurrence_rules WHERE calendar_id = $1)`,
 		`DELETE FROM pl_recurrence_rules WHERE calendar_id = $1`,
+		`DELETE FROM pl_day_photo_logs WHERE calendar_id = $1`,
+		`DELETE FROM pl_day_photos WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendar_members WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendars WHERE id = $1`,
 	} {

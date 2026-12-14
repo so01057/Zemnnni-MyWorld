@@ -89,6 +89,39 @@ spec:
                 secretKeyRef:
                   name: myworld-plan-push-secret
                   key: VAPID_SUBJECT
+            # 날짜별 사진 저장소(MinIO, S3 호환). auth 와 같은 시크릿을 읽는다. 키가 없어도 파드는 뜬다.
+            # STORAGE_ENDPOINT 가 비면 로컬 디스크로 가는데, 이 파드는 루트 파일시스템이 읽기 전용이라 사진 등록만 실패한다.
+            # STORAGE_REGION 은 없으면 us-east-1 (MinIO 기본값)
+            - name: STORAGE_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_ENDPOINT
+                  optional: true
+            - name: STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_ACCESS_KEY
+                  optional: true
+            - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_SECRET_KEY
+                  optional: true
+            - name: STORAGE_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_BUCKET
+                  optional: true
+            - name: STORAGE_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_REGION
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -96,8 +129,9 @@ spec:
             requests:
               memory: "32Mi"
               cpu: "20m"
+            # 사진 썸네일을 만들 때 원본을 한 장씩(동시 1장) 풀어 해상도만큼 메모리를 쓴다(최대 4000만 화소)
             limits:
-              memory: "128Mi"
+              memory: "256Mi"
               cpu: "200m"
           startupProbe:
             httpGet:

@@ -5,13 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
+	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -129,7 +136,7 @@ func TestIntegrationAPI(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer authSrv.Close()
-	cfg := platform.Config{AuthServiceURL: authSrv.URL}
+	cfg := platform.Config{AuthServiceURL: authSrv.URL, StorageLocalDir: t.TempDir()}
 	services := Build(pool, cfg)
 	pushes := &pushed{}
 	services.Notification.SetPusher(pushes)
@@ -536,6 +543,238 @@ func TestIntegrationAPI(t *testing.T) {
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 404)
 }
 
+/* upload sends data as the multipart part "file", the way a browser form does. */
+func (c client) upload(u authheader.User, method, path string, data []byte, want int) map[string]any {
+	c.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if data != nil {
+		fw, _ := mw.CreateFormFile("file", "photo")
+		_, _ = fw.Write(data)
+	}
+	_ = mw.Close()
+	req, _ := http.NewRequest(method, c.url+path, &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set(authheader.HeaderUserID, u.ID)
+	req.Header.Set(authheader.HeaderUserRole, u.Role)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != want {
+		c.t.Fatalf("%s %s = %d, want %d: %s", method, path, resp.StatusCode, want, raw)
+	}
+	out := map[string]any{}
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+/* raw GETs a path and returns the response with its body read. */
+func (c client) raw(u authheader.User, path string) (*http.Response, []byte) {
+	c.t.Helper()
+	req, _ := http.NewRequest("GET", c.url+path, nil)
+	req.Header.Set(authheader.HeaderUserID, u.ID)
+	req.Header.Set(authheader.HeaderUserRole, u.Role)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp, body
+}
+
+func testImage(format string, w, h int) []byte {
+	m := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range m.Pix {
+		m.Pix[i] = uint8(i)
+	}
+	var b bytes.Buffer
+	if format == "png" {
+		_ = png.Encode(&b, m)
+	} else {
+		_ = jpeg.Encode(&b, m, nil)
+	}
+	return b.Bytes()
+}
+
+// TestIntegrationDayPhotos covers the day photos: members share every photo of the calendar,
+// the cover rules, the history rows, serving the files, and removing rows and files with the
+// calendar (by its owner and by the withdrawal cleanup).
+func TestIntegrationDayPhotos(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_photos")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	services := Build(pool, platform.Config{StorageLocalDir: dir})
+	srv := httptest.NewServer(Router(services, guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	countRows := func(q string, args ...any) int {
+		var n int
+		if err := pool.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	owner := authheader.User{ID: "01itphow000000000000000000", Role: authheader.RoleUser}
+	member := authheader.User{ID: "01itphmb000000000000000000", Role: authheader.RoleUser}
+	outsider := authheader.User{ID: "01itphot000000000000000000", Role: authheader.RoleUser}
+	for _, u := range []authheader.User{owner, member, outsider} {
+		c.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+	cal := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "사진", "color": "#4f46e5"}, 200))
+	calID := cal["id"].(string)
+	c.call(member, "POST", "/api/v1/plan/calendars/join", map[string]any{"inviteCode": cal["inviteCode"]}, 200)
+	base := "/api/v1/plan/calendars/" + calID
+	day := base + "/days/2026-12-14"
+
+	/* Validation and access */
+	if got := c.upload(outsider, "POST", day+"/photos", testImage("png", 8, 8), 403); got["code"] != "PLAN002" {
+		t.Fatalf("outsider upload: %v", got)
+	}
+	if got := c.upload(owner, "POST", day+"/photos", []byte("GIF89a\x01\x00\x01\x00"), 400); got["code"] != "PLAN048" {
+		t.Fatalf("gif: %v", got)
+	}
+	if got := c.upload(owner, "POST", day+"/photos", nil, 400); got["code"] != "PLAN046" {
+		t.Fatalf("no file: %v", got)
+	}
+	c.code(owner, "GET", base+"/days/2026-13-01/photos", nil, 400, "COMMON400")
+
+	/* The first photo is the cover, the second is not. */
+	p1 := data(c.upload(owner, "POST", day+"/photos", testImage("png", 800, 600), 200))
+	p2 := data(c.upload(member, "POST", day+"/photos", testImage("jpeg", 300, 500), 200))
+	if p1["coverYn"] != "Y" || p2["coverYn"] != "N" || p1["contentType"] != "image/png" || p1["width"] != float64(800) || p1["date"] != "2026-12-14" {
+		t.Fatalf("uploaded %v / %v", p1, p2)
+	}
+	if p2["uploaderId"] != member.ID || p1["thumbnailUrl"] != base+"/photos/"+p1["id"].(string)+"/thumbnail?v=1" {
+		t.Fatalf("uploader and urls %v", p2)
+	}
+	photos := list(c.call(member, "GET", day+"/photos", nil, 200))
+	if len(photos) != 2 || photos[0].(map[string]any)["id"] != p1["id"] {
+		t.Fatalf("photos %v", photos)
+	}
+	c.code(outsider, "GET", day+"/photos", nil, 403, "PLAN002")
+
+	/* Files are served to members only, with cache headers by version. */
+	resp, body := c.raw(member, p1["thumbnailUrl"].(string))
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/jpeg" || resp.Header.Get("Cache-Control") != "private, max-age=31536000, immutable" {
+		t.Fatalf("thumbnail %d %v", resp.StatusCode, resp.Header)
+	}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(body)); err != nil || cfg.Width != 400 || cfg.Height != 300 {
+		t.Fatalf("thumbnail size %v %v", cfg, err)
+	}
+	resp, _ = c.raw(owner, p1["imageUrl"].(string))
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("original %d %v", resp.StatusCode, resp.Header)
+	}
+	if resp, _ = c.raw(outsider, p1["imageUrl"].(string)); resp.StatusCode != 403 {
+		t.Fatalf("outsider got the file: %d", resp.StatusCode)
+	}
+
+	/* Month view */
+	covers := list(c.call(member, "GET", base+"/photo-covers?from=2026-12-01&to=2026-12-31", nil, 200))
+	if len(covers) != 1 {
+		t.Fatalf("covers %v", covers)
+	}
+	cv := covers[0].(map[string]any)
+	if cv["date"] != "2026-12-14" || cv["photoCount"] != float64(2) || cv["coverPhotoId"] != p1["id"] || cv["coverThumbnailUrl"] != p1["thumbnailUrl"] {
+		t.Fatalf("cover %v", cv)
+	}
+	c.code(member, "GET", base+"/photo-covers?from=2026-01-01&to=2027-12-31", nil, 400, "PLAN044")
+	c.code(member, "GET", base+"/photo-covers?from=2026-12-31&to=2026-12-01", nil, 400, "PLAN043")
+
+	/* Any member moves the cover; a photo of another day is PLAN045. */
+	moved := list(c.call(member, "PUT", day+"/cover", map[string]any{"photoId": p2["id"]}, 200))
+	if moved[0].(map[string]any)["coverYn"] != "N" || moved[1].(map[string]any)["coverYn"] != "Y" {
+		t.Fatalf("cover moved %v", moved)
+	}
+	c.code(member, "PUT", base+"/days/2026-12-15/cover", map[string]any{"photoId": p2["id"]}, 404, "PLAN045")
+
+	/* Replace: new version, new URL, the old version's files are gone. */
+	oldFile := filepath.Join(dir, "plan", "day-photos", calID, "2026-12-14", p1["id"].(string), "v1", "original")
+	if _, err := os.Stat(oldFile); err != nil {
+		t.Fatalf("stored file: %v", err)
+	}
+	r1 := data(c.upload(member, "PUT", base+"/photos/"+p1["id"].(string), testImage("jpeg", 200, 100), 200))
+	if r1["contentType"] != "image/jpeg" || r1["imageUrl"] != base+"/photos/"+p1["id"].(string)+"/original?v=2" || r1["coverYn"] != "N" {
+		t.Fatalf("replaced %v", r1)
+	}
+	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
+		t.Fatalf("old version file left: %v", err)
+	}
+	if resp, _ = c.raw(owner, p1["imageUrl"].(string)); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("stale URL %d %v", resp.StatusCode, resp.Header)
+	}
+	c.upload(member, "PUT", base+"/photos/nope", testImage("png", 4, 4), 404)
+
+	/* Deleting the cover hands it to the oldest photo left. */
+	c.call(owner, "DELETE", base+"/photos/"+p2["id"].(string), nil, 200)
+	c.code(owner, "DELETE", base+"/photos/"+p2["id"].(string), nil, 404, "PLAN045")
+	left := list(c.call(owner, "GET", day+"/photos", nil, 200))
+	if len(left) != 1 || left[0].(map[string]any)["coverYn"] != "Y" {
+		t.Fatalf("after deleting the cover %v", left)
+	}
+
+	/* History, newest first, with names from the code table. */
+	history := list(c.call(member, "GET", day+"/photo-logs", nil, 200))
+	var actions []string
+	for _, h := range history {
+		actions = append(actions, h.(map[string]any)["action"].(string))
+	}
+	if strings.Join(actions, ",") != "COVER,DELETE,REPLACE,COVER,UPLOAD,UPLOAD" {
+		t.Fatalf("history %v", actions)
+	}
+	if h := history[1].(map[string]any); h["actionName"] != "사진 삭제" || h["actorId"] != owner.ID || h["photoId"] != p2["id"] {
+		t.Fatalf("delete log %v", h)
+	}
+
+	/* The last photo goes: no cover, no month entry. */
+	c.call(member, "DELETE", base+"/photos/"+p1["id"].(string), nil, 200)
+	if got := list(c.call(member, "GET", base+"/photo-covers?from=2026-12-01&to=2026-12-31", nil, 200)); len(got) != 0 {
+		t.Fatalf("covers after all deleted %v", got)
+	}
+
+	/* Deleting the calendar removes its photo rows, history and files. */
+	data(c.upload(member, "POST", day+"/photos", testImage("png", 4, 4), 200))
+	c.call(owner, "DELETE", base, nil, 200)
+	if n := countRows(`SELECT count(*) FROM pl_day_photos WHERE calendar_id = $1`, calID) + countRows(`SELECT count(*) FROM pl_day_photo_logs WHERE calendar_id = $1`, calID); n != 0 {
+		t.Fatalf("rows left after calendar delete: %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plan", "day-photos", calID)); !os.IsNotExist(err) {
+		t.Fatalf("files left after calendar delete: %v", err)
+	}
+
+	/* Withdrawal: a lone calendar is deleted with its files; a shared one keeps the photos. */
+	solo := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "혼자"}, 200))["id"].(string)
+	c.upload(owner, "POST", "/api/v1/plan/calendars/"+solo+"/days/2026-12-20/photos", testImage("png", 4, 4), 200)
+	shared := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "같이"}, 200))
+	c.call(member, "POST", "/api/v1/plan/calendars/join", map[string]any{"inviteCode": shared["inviteCode"]}, 200)
+	kept := data(c.upload(owner, "POST", "/api/v1/plan/calendars/"+shared["id"].(string)+"/days/2026-12-20/photos", testImage("png", 4, 4), 200))
+	if err := services.Cleanup.RemoveUser(ctx, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plan", "day-photos", solo)); !os.IsNotExist(err) {
+		t.Fatalf("lone calendar files left: %v", err)
+	}
+	still := list(c.call(member, "GET", "/api/v1/plan/calendars/"+shared["id"].(string)+"/days/2026-12-20/photos", nil, 200))
+	if len(still) != 1 || still[0].(map[string]any)["uploaderId"] != owner.ID {
+		t.Fatalf("shared photos after withdrawal %v", still)
+	}
+	if resp, _ = c.raw(member, kept["thumbnailUrl"].(string)); resp.StatusCode != 200 {
+		t.Fatalf("shared photo file after withdrawal: %d", resp.StatusCode)
+	}
+}
+
 // TestIntegrationPushWaitsForCommit is PushNotificationListenerTest: a notification stored in
 // a transaction that rolls back is never pushed; a committed one is.
 func TestIntegrationPushWaitsForCommit(t *testing.T) {
@@ -578,11 +817,21 @@ func TestIntegrationPushWaitsForCommit(t *testing.T) {
 }
 
 // TestIntegrationAdoptFlyway builds a database the way the Java service left it (Flyway at V4,
-// no goose table) and checks that Prepare records V1..V4, runs nothing again and keeps data.
+// no goose table) and checks that Prepare records V1..V4, runs only the Go-era files after them
+// and keeps data.
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_flyway")
-	if err := pgdb.Migrate(ctx, pool, migrations.FS, VersionTable); err != nil {
+	flywayEra := fstest.MapFS{}
+	for v := 1; v <= migrations.LastFlyway; v++ {
+		names, _ := fs.Glob(migrations.FS, fmt.Sprintf("%05d_*.sql", v))
+		body, err := fs.ReadFile(migrations.FS, names[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		flywayEra[names[0]] = &fstest.MapFile{Data: body}
+	}
+	if err := pgdb.Migrate(ctx, pool, flywayEra, VersionTable); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -600,7 +849,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 4 || versions[3] != 4 {
+	if err != nil || len(versions) != 5 || versions[3] != 4 || versions[4] != 5 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
