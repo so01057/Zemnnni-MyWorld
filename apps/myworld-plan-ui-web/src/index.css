@@ -856,7 +856,7 @@ body {
 @media (max-width: 720px) {
   .plan-main { padding: 14px; }
   /* 월 칸에는 점만 두고 일정 목록이 달력 아래로 오므로, 달력이 화면 높이를 다 채우지 않는다 */
-  .calendar-wrap { flex: none; }
+  .calendar-wrap { flex: none; flex-direction: column; }
   .calendar-grid.compact .calendar-weeks { grid-auto-rows: auto; }
   .calendar-grid.compact .calendar-cell { min-height: 52px; padding: 4px; align-items: center; }
   .fab-new-event { position: fixed; right: 16px; bottom: 16px; width: 52px; height: 52px; font-size: 1.4rem; }
