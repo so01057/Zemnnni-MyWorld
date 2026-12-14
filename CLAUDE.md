@@ -28,7 +28,7 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - Never say "done" without verify output. If an API, auth, data, or screen behavior changed, also run `npm run verify:e2e` and show its evidence (the `verify-myworld` skill). Add a smoke step for a new endpoint.
 - The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
 - Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
-- `myworld-invest` has unit tests only for its core calculation (`DashboardService`). Other changes there lean on `verify:e2e`. Add a unit test next to any logic you change. The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs.
+- The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. Add a unit test next to any logic you change.
 - Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
 ## Parallel worktrees (Orca)
