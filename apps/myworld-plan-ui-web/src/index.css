@@ -247,33 +247,7 @@ body {
   overflow: hidden;
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-card);
-  position: relative; /* 로딩 진행 막대(.plan-progress)의 기준점 */
-}
-
-/* ── 불러오는 동안 달력 카드 맨 위의 3px 불확정 진행 막대. transform만 움직여 레이아웃을 건드리지 않는다 ── */
-.plan-progress {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  overflow: hidden;
-  z-index: 4;
-  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
-}
-.plan-progress-indicator {
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  background: var(--color-primary);
-  animation: plan-progress-slide 1.2s ease-in-out infinite;
-}
-@keyframes plan-progress-slide {
-  from { transform: translateX(-100%); }
-  to   { transform: translateX(250%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .plan-progress-indicator { animation-duration: 3s; }
+  position: relative; /* 로딩 진행 막대(ProgressBar)의 기준점 */
 }
 
 .calendar-weekdays,
@@ -453,7 +427,6 @@ body {
 .calendar-cell-dot { width: 6px; height: 6px; border-radius: 50%; }
 .calendar-cell.selected { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
 .calendar-grid.compact .calendar-cell:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.kanban-segment:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .calendar-cell.selected:hover { background: color-mix(in srgb, var(--color-primary) 16%, transparent); }
 
 /* ── 좁은 화면에서 달력 아래 고른 날의 일정 목록 ── */
@@ -820,29 +793,7 @@ body {
 .kanban-card-date { color: var(--color-text-3); font-size: 0.76rem; margin-top: 3px; }
 .kanban-empty { color: var(--color-text-3); font-size: 0.8rem; padding: 6px 4px; }
 
-/* ── 좁은 화면 칸반: 세그먼트 상태 탭 + 한 번에 한 열 ── */
-.kanban-segments {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-alt);
-}
-.kanban-segment {
-  flex: 1;
-  min-height: 40px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-2);
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.kanban-segment.active { background: var(--color-bg-surface); color: var(--color-primary); box-shadow: var(--shadow-card); }
-.kanban-segment-count { font-weight: 400; color: var(--color-text-3); }
+/* ── 좁은 화면 칸반: 상태 SegmentedControl + 한 번에 한 열 ── */
 .kanban-board.compact { overflow-x: visible; }
 .kanban-board.compact .kanban-column { min-width: 0; }
 

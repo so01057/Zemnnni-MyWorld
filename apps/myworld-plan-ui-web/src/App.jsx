@@ -5,7 +5,7 @@
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -593,15 +593,6 @@ function OwnPeriodBars({ bars }) {
    툴바 전체가 여러 줄로 쌓여 모바일에서 캘린더 도달까지 스크롤이 길어진다 -
    CalendarDropdown과 동일한 트리거+패널 패턴으로 접어서 화면 폭과 무관하게 한 줄을 유지 */
 /* ── 월간 캘린더 그리드 ── */
-/* ── 데이터를 불러오는 동안 달력 카드 맨 위에 붙는 얇은 불확정 진행 막대(3px). 달력 틀은 그대로 둔다 ── */
-function LoadingBar() {
-  return (
-    <div className="plan-progress" role="progressbar" aria-label="일정 불러오는 중">
-      <span className="plan-progress-indicator" />
-    </div>
-  );
-}
-
 function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, onDayClick, onOutsideDayClick, onEventClick, compact, selectedKey, loading }) {
   const today = new Date();
   const days = useMemo(() => buildMonthGrid(year, month), [year, month]);
@@ -611,7 +602,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
 
   return (
     <div className={`calendar-grid${compact ? ' compact' : ''}`} data-tour="calendar-grid" aria-busy={loading}>
-      {loading && <LoadingBar />}
+      {loading && <ProgressBar label="일정 불러오는 중" />}
       <div className="calendar-weekdays">
         {WEEKDAY_LABELS.map((w, i) => (
           <div key={w} className={`calendar-weekday${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}`}>{w}</div>
@@ -879,19 +870,13 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
   return (
     <>
     {compact && (
-      <div className="kanban-segments" role="group" aria-label="일정 상태">
-        {KANBAN_STATUS_COLUMNS.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={key === activeStatus}
-            className={`kanban-segment${key === activeStatus ? ' active' : ''}`}
-            onClick={() => setActiveStatus(key)}
-          >
-            {label} <span className="kanban-segment-count">{columns[key].length}</span>
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="일정 상태"
+        options={KANBAN_STATUS_COLUMNS.map(({ key, label }) => ({ value: key, label, count: columns[key].length }))}
+        value={activeStatus}
+        onChange={setActiveStatus}
+        stretch
+      />
     )}
     <div className={`kanban-board${compact ? ' compact' : ''}`}>
       {shownColumns.map(({ key, label }) => (
