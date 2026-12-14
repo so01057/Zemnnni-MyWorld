@@ -2235,6 +2235,9 @@ export default function App() {
     const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'investAccentColor');
     const [refreshInterval, setRefreshInterval] = useState(() => parseInt(localStorage.getItem('investInterval') || '5', 10));
     const [dashboard, setDashboard]       = useState(null);
+    /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
+    const [dashboardFailed, setDashboardFailed] = useState(false);
+    const [streamAttempt, setStreamAttempt]     = useState(0);
     const [keys, setKeys]                 = useState([]);
     const [loading, setLoading]           = useState(false);
     const [showModal, setShowModal]       = useState(false);
@@ -2364,6 +2367,9 @@ export default function App() {
 
         setSseStatus('disconnected');
         setLoading(true);
+        setDashboardFailed(false);
+        let received = false;
+        let fallingBack = false;
 
         /* EventSource 는 커스텀 헤더 미지원 → 쿼리 파라미터로 JWT 전달
            게이트웨이 JwtAuthorizationFilter 에서 access_token 파라미터 폴백 처리 */
@@ -2381,10 +2387,12 @@ export default function App() {
                 const chartChanged = fp !== prevFingerprintRef.current;
                 prevFingerprintRef.current = fp;
 
+                received = true;
                 setDashboard(data);
                 setLastUpdated(new Date());
                 if (chartChanged) setChartKey(k => k + 1);
                 setSseStatus('connected');
+                setDashboardFailed(false);
                 setLoading(false);
             } catch { /* JSON 파싱 오류 무시 */ }
         });
@@ -2392,7 +2400,19 @@ export default function App() {
         es.onopen  = () => setSseStatus('connected');
         es.onerror = () => {
             setSseStatus('error');
-            /* EventSource가 자동 재연결하므로 별도 처리 불필요 */
+            /* 연결이 끊긴 것이면 EventSource가 다시 붙는다. 하지만 첫 데이터를 받기 전에 실패했으면(서버 오류 응답은
+               재연결도 하지 않는다) 스피너가 끝없이 돌았다. 한 번 REST로 받아 보고, 그것도 실패하면 오류를 보인다 */
+            if (received || fallingBack) return;
+            fallingBack = true;
+            investApi.getDashboard()
+                .then((data) => {
+                    received = true;
+                    setDashboard(data);
+                    setLastUpdated(new Date());
+                    setChartKey(k => k + 1);
+                })
+                .catch(() => setDashboardFailed(true))
+                .finally(() => setLoading(false));
         };
 
         /* 키 목록은 SSE와 별도로 한 번만 로드 */
@@ -2402,7 +2422,7 @@ export default function App() {
             es.close();
             setSseStatus('disconnected');
         };
-    }, [isLoggedIn, accessToken, refreshInterval]);
+    }, [isLoggedIn, accessToken, refreshInterval, streamAttempt]);
 
     const handleDeleteKey = async (id) => {
         try {
@@ -2537,6 +2557,13 @@ export default function App() {
                 {!stockDetailCtx && loading && !d && (
                     <div className="loading-overlay">
                         <div className="spinner" /><p>실시간 데이터를 불러오는 중...</p>
+                    </div>
+                )}
+
+                {!stockDetailCtx && !loading && !d && dashboardFailed && (
+                    <div className="loading-overlay" role="alert">
+                        <p>자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+                        <button className="btn-primary" onClick={() => setStreamAttempt(n => n + 1)}>다시 시도</button>
                     </div>
                 )}
 

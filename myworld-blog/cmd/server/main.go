@@ -1,5 +1,5 @@
-// Command server runs myworld-blog: it migrates the database, syncs blog/posts into it,
-// and serves the public read API under /api/v1/blog.
+// Command server runs myworld-blog: it migrates the database and serves the public read API
+// and the admin API under /api/v1/blog.
 package main
 
 import (
@@ -36,7 +36,7 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	if _, err := app.Prepare(ctx, pool, cfg); err != nil {
+	if err := app.Prepare(ctx, pool); err != nil {
 		return err
 	}
 

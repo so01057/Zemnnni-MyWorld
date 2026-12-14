@@ -222,7 +222,7 @@ function PortfolioCard({ portfolio, onEdit, onToggle, onDelete, onClick }) {
           {portfolio.subtitle && (
             <p className="card-subtitle">{portfolio.subtitle}</p>
           )}
-          <p className="card-period">{portfolio.startDt || '—'} ~ {portfolio.endDt || '진행 중'}</p>
+          <p className="card-period">{portfolio.startDt || portfolio.endDt ? `${portfolio.startDt || '—'} ~ ${portfolio.endDt || '진행 중'}` : '기간 미설정'}</p>
         </div>
       </div>
 
@@ -616,7 +616,8 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
             <label className="form-label">기술 스택</label>
             <TechStackPicker selected={selectedStacks} onChange={setSelectedStacks} allStacks={allStacks} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }} data-tour="modal-dates">
+          {/* 1fr 1fr 로 고정하면 휴대폰 폭에서 날짜 입력의 최소 폭 때문에 둘째 칸이 대화상자 밖으로 밀려났다. 좁으면 한 줄에 하나 */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px' }} data-tour="modal-dates">
             <div className="form-field">
               <label className="form-label">시작일</label>
               <DatePicker mode="date" selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
@@ -939,7 +940,7 @@ export default function App() {
           </div>
         ) : view === 'gantt' ? (
           <GanttChart portfolios={filtered} onDetail={setDetailPortfolio} />
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && error ? null : filtered.length === 0 ? (
           <div className="empty-state">
             <p className="empty-title">
               {portfolios.length === 0 ? '등록된 포트폴리오가 없습니다.' : '검색 결과가 없습니다.'}

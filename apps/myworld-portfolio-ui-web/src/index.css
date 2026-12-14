@@ -1065,6 +1065,7 @@ body {
 }
 
 /* ── 다크 모드 ── */
+/* text-3은 라벨과 보조 버튼 글자에도 쓰여 배경 대비 4.5:1 이상이어야 한다(WCAG 1.4.3). 예전 #484F58은 약 1.9:1이었다 */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-bg-base:    #111418;
@@ -1074,7 +1075,7 @@ body {
     --color-border-hover: #484F58;
     --color-text-1: #E6EDF3;
     --color-text-2: #8B949E;
-    --color-text-3: #484F58;
+    --color-text-3: #848D97;
     --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.3);
     --shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.4);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.4);
@@ -1089,7 +1090,7 @@ body.dark-mode {
   --color-border-hover: #484F58;
   --color-text-1: #E6EDF3;
   --color-text-2: #8B949E;
-  --color-text-3: #484F58;
+  --color-text-3: #848D97;
   --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.3);
   --shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.4);

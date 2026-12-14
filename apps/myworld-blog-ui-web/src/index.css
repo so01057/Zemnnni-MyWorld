@@ -9,6 +9,7 @@
   --color-primary:       #0CA678;
   --color-primary-hover: #099268;
   --color-primary-soft:  rgba(12, 166, 120, 0.08);
+  --color-on-primary:    #FFFFFF;
 
   --color-bg-base:    #F7F8FA;
   --color-bg-surface: #FFFFFF;
@@ -43,6 +44,7 @@
   --color-primary:       #20C997;
   --color-primary-hover: #38D9A9;
   --color-primary-soft:  rgba(32, 201, 151, 0.10);
+  --color-on-primary:    #0d1117;
 
   --color-bg-base:    #0d1117;
   --color-bg-surface: #161b22;
@@ -90,6 +92,21 @@ button { font: inherit; cursor: pointer; }
 .state-error { color: var(--color-danger); padding: 12px 0; }
 .state-page { max-width: var(--content-width); margin: 0 auto; }
 
+/* 없는 글·불러오기 실패 안내. 오류 빨강이 아닌 중립 색으로 다음 할 일을 보인다 */
+.state-notice {
+  margin: 24px 0; padding: 48px 24px; text-align: center;
+  background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+}
+.state-notice-title { margin: 0 0 8px; font-size: 20px; color: var(--color-text-1); }
+.state-notice-body { margin: 0; color: var(--color-text-2); line-height: 1.6; }
+.state-notice-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+.button-primary {
+  min-height: 44px; padding: 10px 24px; border-radius: 999px; font-weight: 600;
+  border: 1px solid var(--color-primary); background: var(--color-primary); color: var(--color-on-primary);
+}
+.button-primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.button-primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
 /* ── 공통 칩 ── */
 .category-badge {
   display: inline-block; padding: 2px 10px; border-radius: 999px;
@@ -109,7 +126,8 @@ button { font: inherit; cursor: pointer; }
    ========================================================================== */
 .list-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; }
 
-.category-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); margin-bottom: 20px; }
+/* ScrollFade(mw-scroll-fade)가 가로 스크롤과 가장자리 흐림을 준다. 탭 밑줄이 테두리에 1px 겹쳐 생기는 세로 스크롤은 막는다 */
+.category-tabs { display: flex; gap: 4px; flex-wrap: wrap; overflow-y: hidden; border-bottom: 1px solid var(--color-border); margin-bottom: 20px; }
 .category-tabs a {
   padding: 10px 14px; color: var(--color-text-2); font-weight: 500; font-size: 15px;
   border-bottom: 2px solid transparent; margin-bottom: -1px;
@@ -294,8 +312,9 @@ button { font: inherit; cursor: pointer; }
 /* ── 흐름도 ── */
 .mermaid-box {
   margin: 0 0 1.4em; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
-  background: var(--color-bg-surface); overflow-x: auto; text-align: center;
+  background: var(--color-bg-surface); text-align: center;
 }
+.mermaid-scroll { overscroll-behavior-x: contain; }
 .mermaid-box svg { max-width: 100%; height: auto; }
 .mermaid-loading { color: var(--color-text-3); font-size: 14px; }
 
@@ -404,7 +423,7 @@ button { font: inherit; cursor: pointer; }
 }
 @media (max-width: 640px) {
   .blog-main { padding: 18px 14px 36px; }
-  .category-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .category-tabs { flex-wrap: nowrap; scrollbar-width: none; }
   .category-tabs a { white-space: nowrap; padding: 10px 12px; }
   .mermaid-box svg { max-width: none; min-width: 520px; }
   .post-head h1 { font-size: 25px; }

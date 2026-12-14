@@ -1,17 +1,16 @@
-// Package content reads blog posts from blog/posts and turns each one into the two
-// outputs the design asks for: the source markdown (with directives, for the viewer) and
-// plain markdown (directives unwrapped, for LLMs and the .md download).
+// Package content turns a post body into the two outputs the design asks for: the source
+// markdown (with directives, for the viewer) and plain markdown (directives unwrapped, for LLMs
+// and the .md download). It also parses the old blog/posts files, which cmd/postsql turns into
+// a migration until those files are removed.
 package content
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -21,24 +20,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
-
-// Config is blog/blog.config.json: the code tables the sync writes to the database.
-type Config struct {
-	Categories []Category `json:"categories"`
-	Series     []Series   `json:"series"`
-}
-
-type Category struct {
-	Code      string `json:"code"`
-	Name      string `json:"name"`
-	SortOrder int    `json:"sortOrder"`
-}
-
-type Series struct {
-	Code        string `json:"code"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-}
 
 // Post is one parsed blog/posts/<YYYY>/<MM>/<slug>/index.md.
 type Post struct {
@@ -68,16 +49,6 @@ type frontmatter struct {
 	SeriesOrder int      `yaml:"seriesOrder"`
 	Summary     string   `yaml:"summary"`
 	PR          int      `yaml:"pr"`
-}
-
-// LoadConfig reads blog.config.json.
-func LoadConfig(file string) (Config, error) {
-	var c Config
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return c, err
-	}
-	return c, json.Unmarshal(b, &c)
 }
 
 var postPath = regexp.MustCompile(`^(\d{4})/(\d{2})/([a-z0-9]+(?:-[a-z0-9]+)*)/index\.md$`)
@@ -139,7 +110,7 @@ func Parse(raw []byte) (Post, error) {
 		Slug:           fm.Slug,
 		PublishDate:    date,
 		Category:       fm.Category,
-		Tags:           normalizeTags(fm.Tags),
+		Tags:           NormalizeTags(fm.Tags),
 		Series:         fm.Series,
 		SeriesOrder:    fm.SeriesOrder,
 		Summary:        fm.Summary,
@@ -147,11 +118,12 @@ func Parse(raw []byte) (Post, error) {
 		BodySource:     body,
 		BodyPlain:      Plain(body),
 		BodyHash:       hex.EncodeToString(sum[:]),
-		ReadingMinutes: readingMinutes(body),
+		ReadingMinutes: ReadingMinutes(body),
 	}, nil
 }
 
-func normalizeTags(tags []string) []string {
+// NormalizeTags lowercases and trims tags, drops empty ones and keeps the first of duplicates.
+func NormalizeTags(tags []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, t := range tags {
@@ -164,8 +136,8 @@ func normalizeTags(tags []string) []string {
 	return out
 }
 
-// readingMinutes assumes about 500 Korean characters a minute and never returns 0.
-func readingMinutes(body string) int {
+// ReadingMinutes assumes about 500 Korean characters a minute and never returns 0.
+func ReadingMinutes(body string) int {
 	n := utf8.RuneCountInString(body) / 500
 	if n < 1 {
 		return 1

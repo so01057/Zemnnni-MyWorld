@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 /*
- * 프론트엔드 앱을 로컬 스택에 붙여 띄우고, 로그인된 화면을 라이트, 다크, 휴대폰 폭으로 찍는다.
+ * 웹앱을 로컬 스택에 붙여 띄우고, 화면마다 데스크톱·모바일 폭과 라이트·다크 테마로 찍는다.
  * scripts/dev-stack.sh up 이 먼저 떠 있어야 한다.
  *
- *   node scripts/e2e-screens.mjs <앱> [경로]
+ *   node scripts/e2e-screens.mjs --all          모든 앱의 모든 화면 (verify:e2e)
+ *   node scripts/e2e-screens.mjs <앱>           그 앱의 모든 화면
+ *   node scripts/e2e-screens.mjs <앱> <경로>    그 앱의 한 경로만
  *   예) node scripts/e2e-screens.mjs plan
- *       node scripts/e2e-screens.mjs portfolio /
+ *       node scripts/e2e-screens.mjs blog /posts/go-first-service
  *
- * <앱>은 apps/myworld-<앱>-ui-web 또는 apps/myworld-<앱>-web 이다.
- * 새 사용자를 만들어 API로 로그인하고, 그 서비스에 정회원으로 가입시킨 뒤
- * ?accessToken= 으로 앱을 연다. 스크린샷은 .dev/evidence/screens/ 에 남는다.
- * 페이지 오류(콘솔 error, 처리 안 된 예외)가 있으면 종료 코드 1.
+ * <앱>은 apps/myworld-<앱>-ui-web 또는 apps/myworld-<앱>-web 이다. 화면 목록은 아래 APPS 에 있다.
+ * 앱마다 새 사용자를 만들어 API로 로그인하고, 그 서비스에 정회원으로 가입시킨 뒤 ?accessToken= 으로 연다.
+ * 관리자 화면은 로컬 DB에서 그 사용자에게 ROLE_ADMIN 을 준다. 원격 DB에는 닿지 않는다.
+ * 오류·로딩 화면은 앱의 데이터 API 응답을 Playwright로 바꿔 만든다(500 응답, 응답 보류).
+ *
+ * 스크린샷은 .dev/evidence/screens/<시각>/<앱>-<화면>-<desktop|mobile>-<light|dark>.png 에 남고,
+ * 같은 폴더의 summary.json 에 화면마다 가로 넘침과 24px 미만 터치 영역(WCAG 2.5.8)을 적는다.
+ * 페이지 오류(콘솔 error, 처리 안 된 예외, 로컬 요청 실패, 5xx)나 찾지 못한 조작이 있으면 종료 코드 1.
+ * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
  */
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,20 +28,140 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const gateway = 'http://localhost:8080';
-const [app, path = '/'] = process.argv.slice(2);
-if (!app) {
-  console.error('사용법: node scripts/e2e-screens.mjs <앱> [경로]');
-  process.exit(2);
-}
 
-const appDir = [`apps/myworld-${app}-ui-web`, `apps/myworld-${app}-web`].find((d) => existsSync(join(root, d)));
-if (!appDir) {
-  console.error(`앱을 찾을 수 없다: ${app}`);
-  process.exit(2);
-}
-const pkg = JSON.parse(readFileSync(join(root, appDir, 'package.json'), 'utf8'));
-const port = Number(pkg.scripts.dev.match(/--port\s+(\d+)/)?.[1] ?? 5173);
-const membershipJoin = { portfolio: '/api/v1/membership/join', invest: '/api/v1/invest/membership/join', plan: '/api/v1/plan/membership/join' }[app];
+/* 앱의 데이터 API. 오류·로딩 화면은 이 요청만 바꾼다(로그인, 정회원 확인은 그대로 둔다) */
+const DATA = {
+  portfolio: /\/api\/v1\/portfolios/,
+  invest: /\/api\/v1\/invest\/dashboard/,
+  plan: /\/api\/v1\/plan\/(calendars|events)/,
+  blog: /\/api\/v1\/blog\/posts/,
+  home: /\/api\/v1\/portal\/services/,
+  admin: /\/api\/v1\/users(\?|$)/,
+};
+
+/*
+ * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
+ *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
+ *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
+ *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED).
+ *   anonymous: true 면 로그인하지 않고 연다.
+ */
+const APPS = {
+  auth: {
+    port: 5173,
+    anonymousOnly: true,
+    scenes: [
+      { name: 'login' },
+      { name: 'register', actions: [{ click: '회원가입' }] },
+      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }] },
+      { name: 'server-down', mockAll: 'error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 800 }] },
+    ],
+  },
+  home: {
+    port: 5180,
+    env: { VITE_API_URL: gateway },
+    anonymousOnly: true,
+    scenes: [
+      { name: 'services' },
+      { name: 'loading', mock: 'loading' },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+  portfolio: {
+    port: 5174,
+    join: '/api/v1/membership/join',
+    /* 다크 모드를 계정 설정(서버)에서 읽어 로컬 값을 덮어쓴다. 다크 화면은 그 설정을 켜고 찍는다 */
+    darkPref: true,
+    scenes: [
+      { name: 'empty' },
+      { name: 'list', seed: true },
+      { name: 'list-table', seed: true, actions: [{ css: '[data-tour="view-toggle"] button:last-child' }] },
+      { name: 'new', actions: [{ css: '[data-tour="new-portfolio"]' }, { wait: 400 }] },
+      { name: 'loading', mock: 'loading' },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+  invest: {
+    port: 5175,
+    join: '/api/v1/invest/membership/join',
+    darkKey: ['investDark', 'Y'],
+    scenes: [
+      { name: 'dashboard' },
+      { name: 'loading', mock: 'loading' },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+  plan: {
+    port: 5176,
+    join: '/api/v1/plan/membership/join',
+    darkKey: ['planDark', 'Y'],
+    scenes: [
+      { name: 'calendar-empty' },
+      { name: 'calendar', seed: true },
+      { name: 'kanban', seed: true, actions: [{ click: '칸반 보드' }] },
+      { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
+      { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
+      { name: 'event-detail', seed: true, actions: [{ click: '주간 회의' }, { wait: 400 }] },
+      { name: 'new-calendar', actions: [{ click: '캘린더 만들기' }, { wait: 400 }] },
+      { name: 'loading', mock: 'loading' },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+  blog: {
+    port: 5177,
+    darkKey: ['blogDark', 'Y'],
+    lightKey: ['blogDark', 'N'],
+    scenes: [
+      { name: 'list', anonymous: true },
+      { name: 'post', path: '/posts/go-first-service', anonymous: true },
+      { name: 'not-found', path: '/posts/no-such-post', anonymous: true },
+      { name: 'loading', mock: 'loading', anonymous: true },
+      { name: 'error', mock: 'error', anonymous: true },
+      { name: 'manage', path: '/manage', admin: true },
+    ],
+  },
+  admin: {
+    port: 5178,
+    admin: true,
+    scenes: [
+      { name: 'accounts' },
+      { name: 'services', actions: [{ click: '서비스 관리' }] },
+      { name: 'gateway', actions: [{ click: 'Gateway 모니터링' }] },
+      { name: 'icons', actions: [{ click: '아이콘 관리' }] },
+      { name: 'policies', actions: [{ click: '등급·접근 정책' }] },
+      { name: 'settings', actions: [{ click: '시스템 설정' }] },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+};
+
+/* 데이터가 있는 화면을 만들기 위해 API로 넣는 값 */
+const SEED = {
+  async portfolio(token) {
+    const items = [
+      { portfolioName: '사내 결재 시스템 개편', techStack: 'Java, Spring Boot, React', links: [{ linkType: 'GITHUB', linkLabel: 'GitHub', linkUrl: 'https://github.com/example/a', sortOrder: 0 }] },
+      { portfolioName: '아주 긴 이름을 가진 포트폴리오 항목으로 줄바꿈과 말줄임을 확인한다', techStack: 'Go, PostgreSQL, Redis, Kubernetes, TypeScript, Vite', links: [] },
+      { portfolioName: '모바일 앱', techStack: 'React Native', links: [] },
+    ];
+    for (const p of items) await api('POST', '/api/v1/portfolios', p, token);
+  },
+  async plan(token) {
+    let calendarId = (await api('GET', '/api/v1/plan/calendars', undefined, token))?.[0]?.id;
+    if (!calendarId) calendarId = (await api('POST', '/api/v1/plan/calendars', { calendarName: '개인', color: '#4f46e5' }, token)).id;
+    const iso = (d) => d.toISOString().slice(0, 19);
+    const day = (offset, hour, title, allDay = false) => {
+      const s = new Date(Date.now() + offset * 86400000);
+      s.setUTCHours(hour, 0, 0, 0);
+      return { calendarId, title, startDt: iso(s), endDt: iso(new Date(s.getTime() + 3600000)), allDayYn: allDay ? 'Y' : 'N' };
+    };
+    const events = [
+      day(0, 1, '주간 회의'), day(0, 3, '점심 약속'), day(0, 5, '코드 리뷰'), day(0, 7, '운동'),
+      day(1, 2, '아주 긴 제목의 일정으로 칸 안에서 어떻게 잘리는지 확인하기 위한 일정'),
+      day(3, 0, '휴가', true), day(-2, 4, '병원'),
+    ];
+    for (const e of events) await api('POST', '/api/v1/plan/events', e, token);
+  },
+};
 
 async function api(method, p, body, token) {
   const res = await fetch(gateway + p, {
@@ -57,87 +184,236 @@ async function waitFor(url, seconds) {
   throw new Error(`${url} 가 ${seconds}초 안에 응답하지 않았다`);
 }
 
-const loginId = `screen${Date.now().toString(36)}`;
-const password = 'Screen-test-1!';
-await api('POST', '/api/v1/users', { loginId, password, nickname: '화면확인' });
-const { accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password });
-if (membershipJoin) await api('POST', membershipJoin, undefined, accessToken);
-
-const vite = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
-  cwd: join(root, appDir),
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
-let viteLog = '';
-vite.stdout.on('data', (d) => { viteLog += d; });
-vite.stderr.on('data', (d) => { viteLog += d; });
-
-const outDir = join(root, '.dev', 'evidence', 'screens');
-mkdirSync(outDir, { recursive: true });
-const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-const errors = [];
-const external = [];
-const shots = [];
-
-try {
-  const base = `http://localhost:${port}`;
-  await waitFor(base, 60);
-  const { chromium } = require('playwright');
-  const browser = await chromium.launch();
-  const url = `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(accessToken)}`;
-  const variants = [
-    { name: 'light', viewport: { width: 1280, height: 860 }, colorScheme: 'light' },
-    { name: 'dark', viewport: { width: 1280, height: 860 }, colorScheme: 'dark' },
-    { name: 'phone', viewport: { width: 390, height: 844 }, colorScheme: 'light', isMobile: true },
-  ];
-  for (const v of variants) {
-    const context = await browser.newContext({ viewport: v.viewport, colorScheme: v.colorScheme, isMobile: v.isMobile ?? false });
-    const page = await context.newPage();
-    page.on('pageerror', (e) => errors.push(`[${v.name}] ${e.message}`));
-    /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
-    page.on('console', (m) => {
-      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(`[${v.name}] console: ${m.text()}`);
-    });
-    page.on('requestfailed', (r) => {
-      const where = new URL(r.url()).hostname;
-      const line = `[${v.name}] ${r.failure()?.errorText} ${r.url()}`;
-      (where === 'localhost' || where === '127.0.0.1' ? errors : external).push(line);
-    });
-    page.on('response', (r) => {
-      const u = new URL(r.url());
-      if (r.status() >= 500 && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) errors.push(`[${v.name}] ${r.status()} ${r.url()}`);
-    });
-    /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
-    let loaded = false;
-    for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
-      try {
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-        loaded = true;
-      } catch (e) {
-        if (attempt === 2) errors.push(`[${v.name}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name})`);
-      }
-    }
-    await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
-    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-    await page.waitForTimeout(800);
-    const file = join(outDir, `${app}-${v.name}-${stamp}.png`);
-    await page.screenshot({ path: file, fullPage: false });
-    shots.push(file);
-    await context.close();
+/* 로컬 스택의 auth DB에서만 실행한다. dev-stack.sh 의 psql_admin 과 같은 순서로 로컬 psql, 없으면 컨테이너 */
+function localAuthSql(sql) {
+  const pgPort = process.env.MYWORLD_PG_PORT ?? '55432';
+  const args = ['-h', '127.0.0.1', '-p', pgPort, '-U', 'postgres', '-d', 'myworld_auth', '-v', 'ON_ERROR_STOP=1', '-qAt', '-c', sql];
+  if (existsSync(join(root, '.dev', 'pg', 'PG_VERSION'))) {
+    execFileSync('psql', args, { stdio: 'pipe' });
+  } else {
+    execFileSync('docker', ['exec', '-i', 'myworld-dev-pg', 'psql', '-U', 'postgres', '-d', 'myworld_auth', '-v', 'ON_ERROR_STOP=1', '-qAt', '-c', sql], { stdio: 'pipe' });
   }
-  await browser.close();
-} finally {
-  vite.kill();
 }
 
-for (const f of shots) console.log(`  📸 ${f}`);
-if (external.length) {
-  console.log(`  ⚠ 외부 리소스 ${new Set(external.map((l) => l.split(' ').pop())).size}개를 받지 못했다 (네트워크 제한 환경이면 정상):`);
-  for (const u of [...new Set(external.map((l) => l.split(' ').pop()))].slice(0, 5)) console.log(`    ${u}`);
+function ulid() {
+  const alphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+  let s = Date.now().toString(32).padStart(10, '0');
+  for (let i = 0; i < 16; i++) s += alphabet[Math.floor(Math.random() * 32)];
+  return s.slice(0, 26);
+}
+
+let userSeq = 0;
+async function newUser(app, { admin = false } = {}) {
+  const loginId = `scr${Date.now().toString(36)}${(userSeq++).toString(36)}`;
+  const password = 'Screen-test-1!';
+  await api('POST', '/api/v1/users', { loginId, password, nickname: '화면확인' });
+  let { accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password });
+  if (admin) {
+    const userId = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()).sub;
+    localAuthSql(`INSERT INTO auth_user_roles (id, user_id, role_id, creator, create_dt) SELECT '${ulid()}', '${userId}', id, 'e2e-screens', now() FROM auth_roles WHERE role_name = 'ROLE_ADMIN' ON CONFLICT DO NOTHING`);
+    ({ accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password }));
+  }
+  if (APPS[app].join) await api('POST', APPS[app].join, undefined, accessToken);
+  return accessToken;
+}
+
+const VARIANTS = [
+  { name: 'desktop-light', viewport: { width: 1280, height: 860 }, dark: false },
+  { name: 'desktop-dark', viewport: { width: 1280, height: 860 }, dark: true },
+  { name: 'mobile-light', viewport: { width: 390, height: 844 }, dark: false, mobile: true },
+  { name: 'mobile-dark', viewport: { width: 390, height: 844 }, dark: true, mobile: true },
+];
+
+/* 화면에서 바로 잴 수 있는 것: 가로 넘침, 24px 미만 터치 대상(WCAG 2.2 2.5.8) */
+function measurePage() {
+  const doc = document.documentElement;
+  const overflowX = Math.max(doc.scrollWidth, document.body?.scrollWidth ?? 0) - window.innerWidth;
+  const small = [];
+  for (const el of document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [onclick]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    if (el.tagName === 'A' && style.display === 'inline' && el.closest('p, li, td')) continue;
+    if (r.width < 24 || r.height < 24) {
+      const label = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.tagName).trim().slice(0, 30);
+      small.push(`${el.tagName.toLowerCase()} "${label}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+    }
+  }
+  return { overflowX: overflowX > 1 ? overflowX : 0, smallTargets: [...new Set(small)] };
+}
+
+async function act(page, a) {
+  if (a.wait) return page.waitForTimeout(a.wait);
+  if (a.press) return page.keyboard.press(a.press);
+  if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  const target = a.click ? page.getByText(a.click, { exact: true }).first() : page.locator(a.css).first();
+  await target.click({ timeout: 5000 });
+  await page.waitForTimeout(500);
+}
+
+async function runApp(browser, app, outDir, onlyPath, summary) {
+  const conf = APPS[app];
+  const appDir = [`apps/myworld-${app}-ui-web`, `apps/myworld-${app}-web`].find((d) => existsSync(join(root, d)));
+  if (!appDir || !conf) throw new Error(`앱을 찾을 수 없다: ${app}`);
+  const port = conf.port;
+  const vite = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
+    cwd: join(root, appDir),
+    env: { ...process.env, ...(conf.env ?? {}) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let viteLog = '';
+  vite.stdout.on('data', (d) => { viteLog += d; });
+  vite.stderr.on('data', (d) => { viteLog += d; });
+
+  const errors = [];
+  const external = new Set();
+  const shots = [];
+  const scenes = onlyPath ? [{ name: onlyPath.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root', path: onlyPath }] : conf.scenes;
+  try {
+    const base = `http://localhost:${port}`;
+    await waitFor(base, 60).catch((e) => { throw new Error(`${e.message}\n${viteLog}`); });
+    const users = {};
+    const tokenFor = async (scene) => {
+      if (conf.anonymousOnly || scene.anonymous) return null;
+      const key = `${scene.admin || conf.admin ? 'admin' : 'user'}${scene.seed ? '-seed' : ''}`;
+      if (!users[key]) {
+        users[key] = await newUser(app, { admin: !!(scene.admin || conf.admin) });
+        if (scene.seed) await SEED[app](users[key]);
+      }
+      return users[key];
+    };
+    for (const scene of scenes) {
+      const token = await tokenFor(scene);
+      const path = scene.path ?? '/';
+      const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
+      const mocked = !!(scene.mock || scene.mockAll);
+      for (const v of VARIANTS) {
+        const tag = `${scene.name}/${v.name}`;
+        const sceneErrors = [];
+        const context = await browser.newContext({
+          viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
+          isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR',
+        });
+        if (conf.darkPref && token) await api('PUT', '/api/v1/users/me/preferences', { darkModeYn: v.dark ? 'Y' : 'N' }, token);
+        const key = v.dark ? conf.darkKey : conf.lightKey;
+        if (key) await context.addInitScript(([k, val]) => { try { localStorage.setItem(k, val); } catch { /* 저장소 없음 */ } }, key);
+        const page = await context.newPage();
+        if (scene.mock) {
+          await context.route(DATA[app], (route) => (scene.mock === 'error'
+            ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: '일시적인 서버 오류', code: 'E2E500' }) })
+            : new Promise(() => {})));
+        }
+        if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
+        page.on('pageerror', (e) => sceneErrors.push(`[${tag}] ${e.message}`));
+        /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
+        page.on('console', (m) => {
+          if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) sceneErrors.push(`[${tag}] console: ${m.text()}`);
+        });
+        page.on('requestfailed', (r) => {
+          const where = new URL(r.url()).hostname;
+          if (where === 'localhost' || where === '127.0.0.1') {
+            if (r.failure()?.errorText !== 'net::ERR_ABORTED') sceneErrors.push(`[${tag}] ${r.failure()?.errorText} ${r.url()}`);
+          } else external.add(r.url());
+        });
+        page.on('response', (r) => {
+          const u = new URL(r.url());
+          if (r.status() >= 500 && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) sceneErrors.push(`[${tag}] ${r.status()} ${r.url()}`);
+        });
+        /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
+        let loaded = false;
+        for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
+          try {
+            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+            loaded = true;
+          } catch (e) {
+            if (attempt === 2) errors.push(`[${app} ${tag}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name})`);
+          }
+        }
+        if (scene.mock === 'loading') {
+          await page.waitForTimeout(1500);
+        } else {
+          await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+          await page.waitForTimeout(600);
+        }
+        for (const a of scene.actions ?? []) {
+          try {
+            await act(page, a);
+          } catch (e) {
+            errors.push(`[${app} ${tag}] 조작 실패 ${JSON.stringify(a)}: ${e.message.split('\n')[0]}`);
+            break;
+          }
+        }
+        const metrics = await page.evaluate(measurePage).catch(() => ({ overflowX: 0, smallTargets: [] }));
+        const file = join(outDir, `${app}-${scene.name}-${v.name}.png`);
+        await page.screenshot({ path: file, fullPage: true });
+        shots.push(file);
+        summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
+        if (!mocked) errors.push(...sceneErrors.map((e) => `[${app} ${e.slice(1)}`));
+        await context.close();
+      }
+    }
+  } finally {
+    vite.kill();
+  }
+  return { app, shots, errors, external };
+}
+
+const args = process.argv.slice(2);
+const all = args[0] === '--all';
+const [appArg, pathArg] = all ? [] : args;
+if (!all && !appArg) {
+  console.error('사용법: node scripts/e2e-screens.mjs --all | <앱> [경로]');
+  process.exit(2);
+}
+if (!all && !APPS[appArg]) {
+  console.error(`앱을 찾을 수 없다: ${appArg} (있는 앱: ${Object.keys(APPS).join(', ')})`);
+  process.exit(2);
+}
+
+const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const outDir = join(root, '.dev', 'evidence', 'screens', stamp);
+mkdirSync(outDir, { recursive: true });
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const summary = [];
+const results = [];
+/* 앱마다 포트가 달라 동시에 돌려도 된다. 한 번에 세 앱까지 */
+const queue = all ? Object.keys(APPS) : [appArg];
+async function worker() {
+  while (queue.length) {
+    const app = queue.shift();
+    try {
+      results.push(await runApp(browser, app, outDir, all ? undefined : pathArg, summary));
+    } catch (e) {
+      results.push({ app, shots: [], errors: [`[${app}] ${e.message}`], external: new Set() });
+    }
+  }
+}
+await Promise.all([worker(), worker(), worker()]);
+await browser.close();
+
+summary.sort((a, b) => a.file.localeCompare(b.file));
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
+
+const errors = results.flatMap((r) => r.errors);
+const external = new Set(results.flatMap((r) => [...r.external]));
+for (const r of results.sort((a, b) => a.app.localeCompare(b.app))) console.log(`  📸 ${r.app}: ${r.shots.length}장`);
+console.log(`  폴더: ${outDir}`);
+const overflow = summary.filter((s) => s.overflowX);
+if (overflow.length) {
+  console.log(`  ⚠ 가로 넘침 ${overflow.length}장 (summary.json):`);
+  for (const s of overflow.slice(0, 8)) console.log(`    ${s.app} ${s.scene} ${s.variant} +${s.overflowX}px`);
+}
+if (external.size) {
+  console.log(`  ⚠ 외부 리소스 ${external.size}개를 받지 못했다 (네트워크 제한 환경이면 정상):`);
+  for (const u of [...external].slice(0, 5)) console.log(`    ${u}`);
 }
 if (errors.length) {
   console.log(`✗ 페이지 오류 ${errors.length}건`);
-  for (const e of [...new Set(errors)].slice(0, 10)) console.log(`  ${e}`);
+  for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
   process.exitCode = 1;
 } else {
-  console.log(`✓ ${app} 화면 ${shots.length}장, 페이지 오류 없음`);
+  console.log(`✓ 화면 ${summary.length}장, 페이지 오류 없음`);
 }

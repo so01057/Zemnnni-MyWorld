@@ -21,7 +21,7 @@ Work the zstack way with `/zstack:zemnnni-mode`. Shared principles, playbooks, l
 ```bash
 npm run verify          # lint + Java compile and tests for every module + Vite app builds, about 20 seconds
 npm run verify:lint     # conventions only, 1 second
-npm run verify:e2e      # local stack + gateway smoke flows + screenshots, about 40 seconds when the stack is up
+npm run verify:e2e      # local stack + gateway smoke flows + every web app at desktop and phone width, light and dark, about 3 minutes when the stack is up
 npm run verify:full     # verify + verify:e2e: the exit condition of unattended runs
 ```
 

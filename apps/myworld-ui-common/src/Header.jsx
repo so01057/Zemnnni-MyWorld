@@ -1,13 +1,32 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import './header.css';
 
 const SERVICES = [
-  { key: 'admin',     icon: '🔐', name: 'Admin Portal', desc: '계정 및 권한 관리',    href: 'https://admin.zemnnni.com' },
-  { key: 'portfolio', icon: '📁', name: 'Portfolio',    desc: '프로젝트 포트폴리오',  href: 'https://portfolio.zemnnni.com' },
-  { key: 'invest',    icon: '📈', name: 'Invest',       desc: '투자 포트폴리오 관리', href: 'https://invest.zemnnni.com' },
-  { key: 'plan',      icon: '📅', name: 'Plan',         desc: '공유 캘린더 · TODO',   href: 'https://plan.zemnnni.com' },
-  { key: 'blog',      icon: '📝', name: 'Blog',         desc: '개발 블로그 (공개)',   href: 'https://blog.zemnnni.com' },
+  { key: 'admin',     mark: 'A', name: 'Admin',     href: 'https://admin.zemnnni.com' },
+  { key: 'portfolio', mark: 'P', name: 'Portfolio', href: 'https://portfolio.zemnnni.com' },
+  { key: 'invest',    mark: 'I', name: 'Invest',    href: 'https://invest.zemnnni.com' },
+  { key: 'plan',      mark: 'P', name: 'Plan',      href: 'https://plan.zemnnni.com' },
+  { key: 'blog',      mark: 'B', name: 'Blog',      href: 'https://blog.zemnnni.com' },
 ];
+
+function GridIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2" y="2" width="5" height="5" rx="1" />
+      <rect x="9" y="2" width="5" height="5" rx="1" />
+      <rect x="2" y="9" width="5" height="5" rx="1" />
+      <rect x="9" y="9" width="5" height="5" rx="1" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 /**
  * @파일명 : Header
@@ -40,6 +59,8 @@ export default function AppHeader({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const menuBtnRef = useRef(null);
+  const menuId = useId();
 
   /* logoIconUrl이 바뀌면(예: 방금 새 아이콘을 업로드) 이전 URL에서의 로드 실패 여부를 초기화 */
   const [iconFailed, setIconFailed] = useState(false);
@@ -56,6 +77,18 @@ export default function AppHeader({
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
+
+  /* Escape로 닫으면 포커스를 메뉴 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다 */
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuBtnRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   const closeMore = () => {
     setMoreClosing(true);
@@ -79,29 +112,38 @@ export default function AppHeader({
         <div className="header-left">
           <div className="svc-menu-wrap" ref={menuRef}>
             <button
-              className={`svc-menu-btn${menuOpen ? ' open' : ''}`}
+              ref={menuBtnRef}
+              type="button"
+              className="svc-menu-btn"
               onClick={() => setMenuOpen(v => !v)}
+              aria-label="서비스 전환"
+              aria-haspopup="true"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
               title="서비스 전환"
-            >⊞</button>
+            ><GridIcon /></button>
             {menuOpen && (
-              <div className="svc-menu-dropdown">
-                <p className="svc-menu-label">ZEMNNNI SERVICES</p>
-                {SERVICES.map(svc => (
-                  <a
-                    key={svc.key}
-                    href={svc.href}
-                    className={`svc-menu-item${activeService === svc.key ? ' svc-active' : ''}`}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <span className="svc-menu-icon">{svc.icon}</span>
-                    <div className="svc-menu-info">
-                      <p className="svc-menu-name">{svc.name}</p>
-                      <p className="svc-menu-desc">{svc.desc}</p>
-                    </div>
-                    {activeService === svc.key && <span className="svc-menu-current">현재</span>}
-                  </a>
-                ))}
-              </div>
+              <nav id={menuId} className="svc-menu-dropdown" aria-label="서비스">
+                <ul className="svc-menu-list">
+                  {SERVICES.map(svc => {
+                    const current = activeService === svc.key;
+                    return (
+                      <li key={svc.key}>
+                        <a
+                          href={svc.href}
+                          className={`svc-menu-item${current ? ' svc-active' : ''}`}
+                          aria-current={current ? 'page' : undefined}
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          <span className="svc-menu-mark" aria-hidden="true">{svc.mark}</span>
+                          <span className="svc-menu-name">{svc.name}</span>
+                          {current && <span className="svc-menu-check"><CheckIcon /></span>}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
             )}
           </div>
 

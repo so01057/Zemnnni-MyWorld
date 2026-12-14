@@ -17,7 +17,7 @@ To prove a change, start the changed service and the gateway in front of it, the
 | Invest | `myworld-invest` | 8083 |
 | Plan | `myworld-plan` | 8084 |
 | Auth web | `apps/myworld-auth-ui-web` | 5173 (Vite default) |
-| Admin web | `apps/myworld-admin-ui-web` | 5173 (Vite default; started with auth web, Vite moves to the next free port) |
+| Admin web | `apps/myworld-admin-ui-web` | 5178 |
 | Portfolio web | `apps/myworld-portfolio-ui-web` | 5174 |
 | Invest web | `apps/myworld-invest-ui-web` | 5175 |
 | Plan web | `apps/myworld-plan-ui-web` | 5176 |

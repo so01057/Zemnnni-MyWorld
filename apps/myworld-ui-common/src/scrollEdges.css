@@ -1,0 +1,92 @@
+/* ── 가로 스크롤 가장자리 표시 (TableWrap, ScrollFade) ──
+   useScrollEdges가 스크롤 요소에 data-more-start / data-more-end를 붙이면 그쪽 가장자리에
+   그림자(표)나 흐림(탭, 그림)을 켠다. 모두 겹쳐 그리기만 해서 자리를 밀지 않는다. */
+:root {
+  --mw-edge-shadow: rgb(0 0 0 / 0.14);
+  --mw-edge-shadow-size: 16px;
+  --mw-fade-size: 32px;
+}
+
+/* ── TableWrap ── */
+.mw-table-wrap {
+  position: relative;
+}
+.mw-table-wrap-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.mw-table-wrap-scroll:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.mw-table-wrap::before,
+.mw-table-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--mw-edge-shadow-size);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 2;
+}
+.mw-table-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--mw-edge-shadow), transparent);
+}
+.mw-table-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--mw-edge-shadow), transparent);
+}
+.mw-table-wrap:has(> [data-more-start])::before,
+.mw-table-wrap:has(> [data-more-end])::after {
+  opacity: 1;
+}
+
+/* 좁은 화면: 첫 열 고정. 고정 칸은 뒤 칸이 비치지 않게 배경을 채운다(:where로 우선순위를 0으로
+   낮춰 앱이 th에 준 배경이 있으면 그것을 쓴다). 왼쪽 그림자는 고정 열의 오른쪽 끝에 붙인다 */
+@media (max-width: 720px) {
+  .mw-table-wrap--sticky tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+  }
+  :where(.mw-table-wrap--sticky) :where(tr) > :where(td, th):first-child {
+    background: var(--color-bg-surface);
+  }
+  .mw-table-wrap--sticky::before {
+    display: none;
+  }
+  .mw-table-wrap--sticky .mw-table-wrap-scroll tr > :first-child {
+    transition: box-shadow 0.15s;
+  }
+  .mw-table-wrap--sticky .mw-table-wrap-scroll[data-more-start] tr > :first-child {
+    box-shadow: 6px 0 6px -6px var(--mw-edge-shadow);
+  }
+}
+
+/* ── ScrollFade ── 마스크로 가장자리를 투명하게 해 배경색과 상관없이 흐려 보인다 */
+.mw-scroll-fade {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  --mw-fade-start: 0px;
+  --mw-fade-end: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black var(--mw-fade-start), black calc(100% - var(--mw-fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black var(--mw-fade-start), black calc(100% - var(--mw-fade-end)), transparent 100%);
+}
+.mw-scroll-fade[data-more-start] {
+  --mw-fade-start: var(--mw-fade-size);
+}
+.mw-scroll-fade[data-more-end] {
+  --mw-fade-end: var(--mw-fade-size);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-table-wrap::before,
+  .mw-table-wrap::after,
+  .mw-table-wrap--sticky .mw-table-wrap-scroll tr > :first-child {
+    transition: none;
+  }
+}
