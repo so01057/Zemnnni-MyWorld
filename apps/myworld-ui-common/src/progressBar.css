@@ -1,0 +1,46 @@
+/* 3px 불확정 진행 막대. transform만 움직여 레이아웃을 건드리지 않는다.
+   색은 --mw-progress-color(기본: 앱 --color-primary, 없으면 --mw-color-text-secondary)로 바꾼다. */
+.mw-progress {
+  --mw-progress-height: 3px;
+  --mw-progress-color: var(--color-primary, var(--mw-color-text-secondary));
+  position: relative;
+  height: var(--mw-progress-height);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--mw-progress-color) 18%, var(--mw-color-border));
+  pointer-events: none;
+}
+
+.mw-progress-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+}
+
+.mw-progress-indicator {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--mw-progress-color);
+  animation: mw-progress-slide 1.2s ease-in-out infinite;
+}
+
+.mw-progress[data-motion="static"] .mw-progress-indicator {
+  width: 100%;
+  animation: none;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-progress-indicator {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+@keyframes mw-progress-slide {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(250%); }
+}

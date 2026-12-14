@@ -6,7 +6,7 @@
 
 서비스 전환 메뉴, 로고, 다크 모드 토글이 들어간 공통 헤더다. 새 서비스를 메뉴에 보이게 하려면 `SERVICES` 배열에 항목(`key`, 한 글자 `mark`, `name`, `href`)을 추가한다.
 
-서비스 전환 메뉴는 꾸밈 없이 둔다. 중립 테두리 아이콘 버튼, 이름과 단색 글자 표시만 있는 목록, 현재 서비스는 굵은 글자와 체크다. 그라디언트, 이모지, 소개 문구, 튀는 애니메이션을 넣지 않는다. 버튼은 `aria-haspopup`, `aria-expanded`를 갖고, Escape로 닫으면 포커스가 버튼으로 돌아온다. 항목 높이는 44px이다.
+서비스 전환 메뉴는 꾸밈 없이 둔다. 중립 테두리 아이콘 버튼, 이름과 단색 글자 표시만 있는 목록, 현재 서비스는 굵은 글자와 체크다. 그라디언트, 이모지, 소개 문구, 튀는 애니메이션을 넣지 않는다. 버튼은 `aria-haspopup`, `aria-expanded`를 갖고, Escape로 닫으면 포커스가 버튼으로 돌아온다. 열려 있으면 위아래 화살표, Home, End로 항목 사이를 옮기고(버튼에서 ArrowDown이면 첫 항목), Tab으로 메뉴 밖으로 나가면 닫힌다. 항목 높이는 44px이다. 전환 버튼은 데스크톱에서 보이는 크기 32px를 두고 누르는 영역만 44px로 넓히며, 720px 이하에서는 보이는 크기도 44px이다.
 
 ## `TableWrap` (`src/TableWrap.jsx`)
 
@@ -50,6 +50,57 @@ useScrollEdges(ref);
 - `useScrollEdges(ref)`는 요소에 `data-more-start`, `data-more-end`를 붙이고 뗀다. 스크롤, 크기 변화, 내용 변화 때 다시 잰다. 다시 렌더링하지 않고 자리도 밀지 않는다.
 - `.mw-scroll-fade` CSS는 `useScrollEdges`와 함께 들어오므로 따로 import하지 않는다.
 - 흐림 폭은 `--mw-fade-size`(기본 32px)로 바꾼다.
+
+## `ProgressBar` (`src/ProgressBar.jsx`)
+
+카드나 영역 맨 위에 붙는 3px 불확정 진행 막대다. 불러오는 동안 내용을 가리지 않고 보여 줄 때 쓴다. 앱마다 만든 `.plan-progress` 같은 막대 대신 이것을 쓴다.
+
+```jsx
+import { ProgressBar } from '@myworld/ui-common';
+
+<section className="calendar-card" style={{ position: 'relative' }}>
+  {loading && <ProgressBar label="일정 불러오는 중" />}
+  …
+</section>
+```
+
+- `role="progressbar"`와 `aria-busy="true"`를 갖는다. `label`이 스크린 리더 이름이다(기본 `불러오는 중`).
+- 기본 `placement="top"`은 부모 맨 위에 겹쳐 붙으므로 부모에 `position: relative`를 준다. 흐름 안에 놓으려면 `placement="inline"`.
+- `prefers-reduced-motion: reduce`면 움직이지 않는 막대로 보인다. 설정이 바뀌면 바로 따라간다(`data-motion="static"|"animated"`).
+- 막대 색은 `--mw-progress-color`(기본: 앱 `--color-primary`, 없으면 `--mw-color-text-secondary`), 높이는 `--mw-progress-height`로 바꾼다. 바탕은 막대 색을 `--mw-color-border`에 옅게 섞는다. `transform`만 움직여 레이아웃을 건드리지 않는다.
+
+## `SegmentedControl` (`src/SegmentedControl.jsx`)
+
+보기 전환이나 상태 필터처럼 하나만 고르는 칸 묶음이다. 앱마다 만든 `.kanban-segments`, 전체/활성/비활성 필터, 카드/간트 전환 대신 이것을 쓴다.
+
+```jsx
+import { SegmentedControl } from '@myworld/ui-common';
+
+<SegmentedControl
+  label="일정 상태"
+  options={[
+    { value: 'TODO', label: '할 일', count: 3 },
+    { value: 'DOING', label: '진행 중', count: 1 },
+    { value: 'DONE', label: '완료', count: 12 },
+  ]}
+  value={status}
+  onChange={setStatus}
+/>
+
+<SegmentedControl
+  label="보기"
+  options={[{ value: 'card', label: '카드' }, { value: 'gantt', label: '간트' }]}
+  value={view}
+  onChange={setView}
+  stretch
+/>
+```
+
+- `radiogroup`과 `radio`(`aria-checked`)로 그린다. `ThemeModeControl`과 같은 방식이다. 고른 칸만 Tab으로 들어오고, 좌우(위아래) 화살표, Home, End로 옮기면 바로 고른다. 끝에서 넘기면 반대쪽 끝으로 돈다.
+- `count`를 주면 이름 옆에 흐린 글자로 개수를 보인다. 개수는 화면 글자에 들어가므로 스크린 리더도 함께 읽는다. 개수 값은 서버나 상위에서 센 값을 그대로 넘긴다.
+- 칸 높이는 44px이다. 칸이 많아 넘치면 묶음 안에서 가로로 넘긴다. `stretch`면 칸을 같은 폭으로 부모 폭에 채운다.
+- 색은 `--mw-color-*` 토큰을 따라 라이트와 다크에서 함께 바뀐다. 고른 칸 글자색은 `--mw-segmented-accent`(기본: 앱 `--color-primary`, 없으면 본문색)로 바꾼다.
+- 키 처리는 `rovingIndex(key, index, length, orientation)`(`src/rovingIndex.js`)에 있다. 직접 만드는 칸 묶음도 이 함수를 쓴다.
 
 ## `DatePicker` (`src/DatePicker.jsx`)
 
@@ -134,6 +185,10 @@ Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`�
 | `--mw-color-text-primary` | 본문, 제목 | `#1f2328` | `#e6edf3` |
 | `--mw-color-text-secondary` | 본문 보조 | `#424a53` | `#adbac7` |
 | `--mw-color-text-muted` | 보조 글자, 캡션 | `#59636e` (흰 카드 위 6.1:1) | `#8b949e` (카드 `#161b22` 위 5.6:1, `#1c2128` 위 5.3:1) |
+
+## `createApiClient`와 `ApiError` (`src/api/client.js`)
+
+실패 응답은 `ApiError`(`status`, `code`, `detail`, `traceId`, `fields`)로 던진다. `fields`는 ProblemDetail의 필드별 오류(`errors` 또는 `fields`)를 `{ 필드: 메시지 }`로 맞춘 객체이고, 없으면 빈 객체다. Go의 맵과 Spring의 `[{ field, message }]` 배열을 모두 받는다(예: `err.fields.title`을 입력칸 아래에 보인다).
 
 ## 그 밖의 컴포넌트
 
