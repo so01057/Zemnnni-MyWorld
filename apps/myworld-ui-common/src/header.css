@@ -92,7 +92,8 @@
   background: var(--color-bg-alt);
 }
 
-/* ── 서비스 전환 메뉴 ── */
+/* ── 서비스 전환 메뉴 ── 꾸밈 없이 중립 테두리 아이콘 버튼과 이름 목록만 둔다.
+   현재 서비스는 굵은 글자와 체크로만 표시한다 */
 .svc-menu-wrap {
   position: relative;
 }
@@ -102,77 +103,78 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: none;
+  padding: 0;
+  background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 6px);
   cursor: pointer;
-  font-size: 16px;
-  color: var(--color-primary);
-  transition: all 0.15s;
+  color: var(--color-text-2);
+  font-family: inherit;
 }
 .svc-menu-btn:hover,
-.svc-menu-btn.open {
+.svc-menu-btn[aria-expanded="true"] {
   background: var(--color-bg-alt);
+  color: var(--color-text-1);
+}
+.svc-menu-btn:focus-visible,
+.svc-menu-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .svc-menu-dropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   left: 0;
   z-index: 1000;
+  min-width: 200px;
+  padding: 4px;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-  padding: 8px;
-  min-width: 220px;
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-card, none);
 }
-.svc-menu-label {
-  font-size: 0.7rem;
-  color: var(--color-text-3);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  margin-bottom: 4px;
-  padding-left: 8px;
+.svc-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .svc-menu-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
-  border-radius: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm, 6px);
+  color: var(--color-text-1);
+  font-size: 0.875rem;
+  line-height: 1.2;
   text-decoration: none;
-  background: transparent;
-  transition: background 0.12s;
 }
 .svc-menu-item:hover {
   background: var(--color-bg-alt);
 }
-.svc-menu-item.svc-active {
-  background: var(--color-bg-alt);
-}
-.svc-menu-icon {
-  font-size: 18px;
-  line-height: 1;
+.svc-menu-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-}
-.svc-menu-info {
-  flex: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--color-text-3);
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 .svc-menu-name {
-  font-size: 0.85rem;
+  flex: 1;
+}
+.svc-menu-item.svc-active .svc-menu-name {
   font-weight: 600;
-  color: var(--color-text-1);
-  margin-bottom: 1px;
 }
-.svc-menu-desc {
-  font-size: 0.75rem;
-  color: var(--color-text-3);
-}
-.svc-menu-current {
-  font-size: 0.7rem;
-  color: var(--color-primary);
-  font-weight: 700;
-  white-space: nowrap;
+.svc-menu-check {
+  display: inline-flex;
+  color: var(--color-text-2);
 }
 
 /* ── 헤더 탭 네비게이션 ── */
