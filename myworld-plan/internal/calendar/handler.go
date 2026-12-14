@@ -14,7 +14,9 @@ type Handler struct{ svc *Service }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
-func (h *Handler) Routes(r chi.Router) {
+// Routes mounts the calendar routes and calls sub for routes under /{id} that other packages
+// own (day photos).
+func (h *Handler) Routes(r chi.Router, sub ...func(chi.Router)) {
 	r.Route("/api/v1/plan/calendars", func(r chi.Router) {
 		r.Use(authheader.RequireUser)
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
@@ -65,5 +67,8 @@ func (h *Handler) Routes(r chi.Router) {
 			out, err := h.svc.RegenerateInviteCode(r.Context(), chi.URLParam(r, "id"), web.UserID(r))
 			web.Reply(w, r, out, err)
 		})
+		for _, mount := range sub {
+			mount(r)
+		}
 	})
 }
