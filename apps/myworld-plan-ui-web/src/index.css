@@ -874,6 +874,7 @@ body {
   .modal-box { padding: 18px; }
 
   /* 시작/종료를 나란히 두면 세그먼트 날짜 입력(시:분 포함)이 좁아져 화면 밖으로 잘림 —
-     좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함 */
-  .form-row-inline { flex-direction: column; gap: 14px; }
+     좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함.
+     세로 간격은 .form-row의 margin-bottom(14px)이 맡으므로 gap은 0 (다른 필드 간격과 같게) */
+  .form-row-inline { flex-direction: column; gap: 0; }
 }
