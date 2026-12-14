@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -45,7 +46,8 @@ type PostInput struct {
 }
 
 // StatusInput is the body of PUT /admin/posts/{postId}/status. PublishDate (YYYY-MM-DD) is
-// optional: publishing without one keeps the post's date, or uses today when it has none.
+// optional: publishing without one keeps the post's date, or uses today when it has none
+// (see publishDate).
 type StatusInput struct {
 	Status      string `json:"status"`
 	PublishDate string `json:"publishDate"`
@@ -70,7 +72,8 @@ type PostItem struct {
 	PublishDate     string   `json:"publishDate,omitempty"`
 	PublishDateText string   `json:"publishDateText"`
 	ModifyText      string   `json:"modifyText,omitempty"`
-	PublicURL       string   `json:"publicUrl,omitempty"`
+	// PublicURL is the reader's page of a published post on the blog web app.
+	PublicURL string `json:"publicUrl,omitempty"`
 }
 
 // PostDetail is one post for the editor: the list fields plus the markdown body.
@@ -105,12 +108,13 @@ type SeriesItem struct {
 
 // Service checks admin input and turns rows into ready-to-draw responses.
 type Service struct {
-	repo     *Repository
-	basePath string
+	repo   *Repository
+	webURL string
 }
 
-func NewService(repo *Repository, basePath string) *Service {
-	return &Service{repo: repo, basePath: basePath}
+// NewService takes webURL, the origin of the public blog web app that publicUrl points to.
+func NewService(repo *Repository, webURL string) *Service {
+	return &Service{repo: repo, webURL: strings.TrimRight(webURL, "/")}
 }
 
 const maxPageSize = 50
@@ -211,14 +215,24 @@ func (s *Service) SetStatus(ctx context.Context, postID string, in StatusInput, 
 	if !ok {
 		return PostDetail{}, response.ErrNotFound
 	}
-	if status == StatusPublished && date == nil && current.PublishDate == nil {
-		today := Today(time.Now())
-		date = &today
-	}
+	date = publishDate(status, date, current.PublishDate, time.Now())
 	if _, err := s.repo.SetStatus(ctx, postID, status, date, actor); err != nil {
 		return PostDetail{}, err
 	}
 	return s.GetPost(ctx, postID)
+}
+
+// publishDate is the date to store with a status change, or nil to keep the stored one.
+// A date the admin asked for always wins. The first publish without one uses today. Publishing
+// again after DRAFT or HIDDEN keeps the first date: it is the date readers saw, the list and
+// series order follow it, and pulling a post back for a fix must not move it to the top.
+// An admin who wants a new date sends it.
+func publishDate(status string, requested, stored *time.Time, now time.Time) *time.Time {
+	if requested != nil || status != StatusPublished || stored != nil {
+		return requested
+	}
+	today := Today(now)
+	return &today
 }
 
 // Today is the date in Korea at now, the date a post published now carries.
@@ -393,7 +407,7 @@ func (s *Service) item(x postRow, tags []string) PostItem {
 		it.ModifyText = x.ModifyDt.In(kst).Format("2006.01.02 15:04") // pgx reads TIMESTAMP as UTC
 	}
 	if it.Public {
-		it.PublicURL = s.basePath + "/posts/" + x.Slug
+		it.PublicURL = s.webURL + "/posts/" + url.PathEscape(x.Slug)
 	}
 	return it
 }

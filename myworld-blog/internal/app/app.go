@@ -41,7 +41,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 	svc := post.NewService(post.NewRepository(pool), BasePath)
 	settings := setting.NewService(setting.NewRepository(pool))
 	comments := comment.NewService(comment.NewRepository(pool), settings, ipHashSecret(cfg))
-	admin := postadmin.NewService(postadmin.NewRepository(pool), BasePath)
+	admin := postadmin.NewService(postadmin.NewRepository(pool), cfg.BlogWebURL)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
 	r.Get("/health", health.Handler)
