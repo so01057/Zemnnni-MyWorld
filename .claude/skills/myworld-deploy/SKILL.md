@@ -92,7 +92,7 @@ Never edit app source for this. URLs arrive through `import.meta.env.*`. Local d
 - `myworld-minio-secret` holds the root user (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`). Generate it on the server, never in the repository. Only the MinIO pod reads it.
 - Apps never use the root key. They use an access key whose policy covers only `myworld-files`. The bucket policy lets anonymous users `GetObject` under `icons/*` and nothing else.
 - Run `mc` inside the pod: `ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- mc ...'`. Set the alias first with the root user from the secret, inside the same `sh -c` so values never reach the chat.
-- Back up the data with `mc mirror` from the pod to a folder on the server, or copy the PVC's `local-path` folder while MinIO is stopped.
+- Back up off the server disk: open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder. The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`).
 
 ## Secrets
 

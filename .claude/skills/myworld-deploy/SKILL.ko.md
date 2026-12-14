@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:1fe677af226e -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:38f68b768f00 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -93,7 +93,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 - `myworld-minio-secret`에 루트 사용자(`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`)가 있다. 서버에서 만들고 저장소에는 넣지 않는다. MinIO 파드만 읽는다.
 - 앱은 루트 키를 쓰지 않는다. 정책이 `myworld-files`에만 닿는 접근 키를 쓴다. 버킷 정책은 익명 사용자에게 `icons/*`의 `GetObject`만 허용한다.
 - `mc`는 파드 안에서 돌린다: `ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- mc ...'`. 먼저 같은 `sh -c` 안에서 시크릿의 루트 사용자로 alias를 잡아, 값이 대화에 나오지 않게 한다.
-- 데이터 백업은 파드에서 서버 폴더로 `mc mirror`를 하거나, MinIO를 멈춘 상태에서 PVC의 `local-path` 폴더를 복사한다.
+- 백업은 서버 디스크 밖에 둔다. `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'`을 열고 PC에서 `mc mirror`로 로컬 폴더에 받는다. PVC는 다른 데이터와 같은 디스크에 있어서 그 자체로는 백업이 아니다. PVC를 지우면 데이터도 지워진다(`local-path` 회수 정책이 `Delete`).
 
 ## 비밀 값
 
