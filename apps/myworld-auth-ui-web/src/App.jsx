@@ -5,6 +5,7 @@
  * @설명 : myworld ID 인증 포털 — 로그인 / 회원가입 / OAuth 확인 / OAuth 가입
  */
 import { useState, useEffect } from 'react';
+import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
@@ -20,6 +21,9 @@ const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확
 const messageOf = (err, fallback) => (err instanceof TypeError ? NETWORK_ERROR : err.message || fallback);
 
 export default function App() {
+  /* 로그인 전 화면이라 토큰이 없다. 훅은 서버를 부르지 않고 이 기기의 마지막 값(없으면 시스템 설정)으로 칠한다 */
+  useThemePreference();
+
   const urlParams   = new URLSearchParams(window.location.search);
   const redirectUri = urlParams.get('redirect_uri');
   const oauthPending = urlParams.get('oauth_pending');
