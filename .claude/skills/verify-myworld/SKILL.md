@@ -76,5 +76,5 @@ Stops only the processes this stack started, then Redis and Postgres. Data stays
 ## Gotchas
 
 - Admin, OAuth (Google, Kakao), mail, push, brokers, and object storage need external keys and are not exercised here.
-- Apps keep dark mode in different places (a `localStorage` key, or the account's preferences for portfolio). The screens set the one each app reads, next to the browser's color scheme. The auth app and the React Native app (`myworld-auth-ui-mobile`, which needs Expo) are not captured in dark or at all, respectively.
+- Apps keep dark mode in different places (a `localStorage` key, or the account's preferences for portfolio). The screens set the one each app reads, next to the browser's color scheme. The auth app has no dark screens.
 - Vite apps reuse the ports in their `dev` scripts. Stop a dev server you started by hand before running the screens.

@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:aa10706fb564 -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:d784a1d506d7 -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -77,5 +77,5 @@ npm run stack:down
 ## 주의
 
 - 관리자, OAuth(Google, 카카오), 메일, 푸시, 증권사, 오브젝트 스토리지는 외부 키가 필요해 여기서 다루지 않는다.
-- 앱마다 다크 모드를 두는 곳이 다르다(`localStorage` 키, portfolio는 계정 설정). 화면 확인은 브라우저의 색 구성표와 함께 앱이 읽는 그 값을 맞춘다. auth 앱은 다크 화면이 없고, React Native 앱(`myworld-auth-ui-mobile`, Expo 필요)은 찍지 않는다.
+- 앱마다 다크 모드를 두는 곳이 다르다(`localStorage` 키, portfolio는 계정 설정). 화면 확인은 브라우저의 색 구성표와 함께 앱이 읽는 그 값을 맞춘다. auth 앱은 다크 화면이 없다.
 - Vite 앱은 `dev` 스크립트의 포트를 쓴다. 화면 확인 전에 손으로 띄운 개발 서버는 끈다.
