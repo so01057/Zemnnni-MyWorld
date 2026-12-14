@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.dto;
 
+import com.zemnnni.auth.domain.code.ThemeModeCode;
 import com.zemnnni.auth.domain.user.entity.UserPreference;
 import lombok.*;
 
@@ -16,7 +17,8 @@ import lombok.*;
 @AllArgsConstructor
 public class UserPreferenceResponse {
 
-    private String darkModeYn;
+    private String themeModeCd;
+    private String darkModeYn; /* 호환용: themeModeCd가 DARK면 Y, 아니면 N */
     private String language;
     private String accentColor;
 
@@ -25,7 +27,8 @@ public class UserPreferenceResponse {
             return null;
         }
         return UserPreferenceResponse.builder()
-                .darkModeYn(pref.getDarkModeYn())
+                .themeModeCd(pref.getThemeModeCd())
+                .darkModeYn(ThemeModeCode.toDarkModeYn(pref.getThemeModeCd()))
                 .language(pref.getLanguage())
                 .accentColor(pref.getAccentColor())
                 .build();

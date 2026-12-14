@@ -52,7 +52,8 @@ public enum AuthErrorCode implements ErrorCode {
     TOSS_VERIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH039"),
     TOSS_ALREADY_COMPLETED(HttpStatus.CONFLICT, "AUTH040"),
     WITHDRAWAL_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "AUTH041"),
-    WITHDRAWAL_CONFIRM_REQUIRED(HttpStatus.BAD_REQUEST, "AUTH042");
+    WITHDRAWAL_CONFIRM_REQUIRED(HttpStatus.BAD_REQUEST, "AUTH042"),
+    THEME_MODE_VALUE_INVALID(HttpStatus.BAD_REQUEST, "AUTH043");
 
     private final HttpStatus status;
     private final String code;

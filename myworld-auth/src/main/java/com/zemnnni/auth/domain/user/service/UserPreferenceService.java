@@ -1,5 +1,7 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.code.ThemeModeCode;
+import com.zemnnni.auth.domain.code.repository.AuthCodeRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.constants.Language;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -28,10 +30,12 @@ public class UserPreferenceService {
     private static final java.util.regex.Pattern HEX_COLOR_PATTERN = java.util.regex.Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     private final UserPreferenceRepository userPreferenceRepository;
+    private final AuthCodeRepository authCodeRepository;
 
     /* 수동 생성자 주입 표준 */
-    public UserPreferenceService(UserPreferenceRepository userPreferenceRepository) {
+    public UserPreferenceService(UserPreferenceRepository userPreferenceRepository, AuthCodeRepository authCodeRepository) {
         this.userPreferenceRepository = userPreferenceRepository;
+        this.authCodeRepository = authCodeRepository;
     }
 
     /**
@@ -51,6 +55,7 @@ public class UserPreferenceService {
                     UserPreference newPref = UserPreference.builder()
                             .id(UlidUtils.generate())
                             .userId(userId)
+                            .themeModeCd(ThemeModeCode.SYSTEM)
                             .darkModeYn(YnUtils.N)
                             .language(Language.KOREAN.value())
                             .accentColor(DEFAULT_ACCENT_COLOR)
@@ -81,12 +86,19 @@ public class UserPreferenceService {
         UserPreference pref = userPreferenceRepository.findByUserId(userId)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.PREFERENCE_NOT_FOUND));
 
-        if (request.getDarkModeYn() != null) {
+        /* themeModeCd가 오면 그 값이 이기고, darkModeYn만 오면 Y → DARK, N → LIGHT로 옮긴다 */
+        if (request.getThemeModeCd() != null) {
+            String themeModeCd = request.getThemeModeCd().trim().toUpperCase();
+            if (!authCodeRepository.existsByGroupCodeAndCodeAndUseYn(ThemeModeCode.GROUP, themeModeCd, YnUtils.Y)) {
+                throw new ZemnnniException(AuthErrorCode.THEME_MODE_VALUE_INVALID, request.getThemeModeCd());
+            }
+            applyThemeMode(pref, themeModeCd);
+        } else if (request.getDarkModeYn() != null) {
             String yn = request.getDarkModeYn().trim().toUpperCase();
             if (!YnUtils.Y.equals(yn) && !YnUtils.N.equals(yn)) {
                 throw new ZemnnniException(AuthErrorCode.DARK_MODE_VALUE_INVALID);
             }
-            pref.setDarkModeYn(yn);
+            applyThemeMode(pref, ThemeModeCode.fromDarkModeYn(yn));
         }
 
         if (request.getLanguage() != null && !request.getLanguage().isBlank()) {
@@ -103,7 +115,13 @@ public class UserPreferenceService {
 
         UserPreference saved = userPreferenceRepository.save(pref);
 
-        log.info("[UserPreferenceService] 개인화 설정 수정 성공 - User: {}, DarkMode: {}", userId, saved.getDarkModeYn());
+        log.info("[UserPreferenceService] 개인화 설정 수정 성공 - User: {}, ThemeMode: {}", userId, saved.getThemeModeCd());
         return UserPreferenceResponse.of(saved);
+    }
+
+    /* dark_mode_yn 컬럼을 지우기 전까지 두 값을 함께 맞춰 저장한다 */
+    private void applyThemeMode(final UserPreference pref, final String themeModeCd) {
+        pref.setThemeModeCd(themeModeCd);
+        pref.setDarkModeYn(ThemeModeCode.toDarkModeYn(themeModeCd));
     }
 }

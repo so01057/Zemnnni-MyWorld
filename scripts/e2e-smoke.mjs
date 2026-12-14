@@ -88,6 +88,23 @@ await step('내 정보 조회 (게이트웨이가 넣은 X-User-Id로 본인 확
   expect(ok(r) && r.json.data.loginId === loginId, `status ${r.status}`);
 });
 
+await step('계정 설정 테마: 기본 SYSTEM → themeModeCd 변경 → darkModeYn 호환 → 없는 값 AUTH043', async () => {
+  const path = '/api/v1/users/me/preferences';
+  const theme = (r) => `${r.json?.data?.themeModeCd}/${r.json?.data?.darkModeYn}`;
+  const initial = await call('GET', path);
+  expect(ok(initial) && theme(initial) === 'SYSTEM/N', `가입 직후 → ${initial.status} ${theme(initial)}`);
+  const dark = await call('PUT', path, { themeModeCd: 'DARK' });
+  expect(ok(dark) && theme(dark) === 'DARK/Y', `DARK → ${dark.status} ${theme(dark)}`);
+  const legacyOff = await call('PUT', path, { darkModeYn: 'N' });
+  expect(ok(legacyOff) && theme(legacyOff) === 'LIGHT/N', `darkModeYn N → ${legacyOff.status} ${theme(legacyOff)}`);
+  const both = await call('PUT', path, { themeModeCd: 'SYSTEM', darkModeYn: 'Y' });
+  expect(ok(both) && theme(both) === 'SYSTEM/N', `둘 다 → ${both.status} ${theme(both)}`);
+  const bad = await call('PUT', path, { themeModeCd: 'AUTO' });
+  expect(bad.status === 400 && bad.json?.code === 'AUTH043', `AUTO → ${bad.status} ${bad.json?.code ?? ''}`);
+  const after = await call('GET', path);
+  expect(ok(after) && theme(after) === 'SYSTEM/N', `다시 조회 → ${theme(after)}`);
+});
+
 await step('포털 서비스 목록은 공개, 일반 사용자의 등록은 403', async () => {
   const list = await call('GET', '/api/v1/portal/services', undefined, { auth: false });
   expect(ok(list) && Array.isArray(list.json.data), `목록 status ${list.status}`);

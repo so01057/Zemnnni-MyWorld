@@ -1,5 +1,6 @@
 package com.zemnnni.auth;
 
+import com.zemnnni.auth.domain.code.repository.AuthCodeRepository;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceResponse;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceUpdateRequest;
 import com.zemnnni.auth.domain.user.entity.UserPreference;
@@ -10,6 +11,9 @@ import com.zemnnni.common.exception.ZemnnniException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -19,93 +23,105 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 public class UserPreferenceServiceTest {
 
+    private static final String USER_ID = "01hqp15abcde1234567890efgh";
+
     @Mock
     private UserPreferenceRepository userPreferenceRepository;
+
+    @Mock
+    private AuthCodeRepository authCodeRepository;
 
     @InjectMocks
     private UserPreferenceService userPreferenceService;
 
-    @Test
-    @DisplayName("사용자 ID 기준 개인화 설정 조회 성공 검증")
-    void getUserPreference_Success() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockPref = UserPreference.builder()
+    private static UserPreference pref(final String themeModeCd, final String darkModeYn, final String accentColor) {
+        return UserPreference.builder()
                 .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("Y")
+                .userId(USER_ID)
+                .themeModeCd(themeModeCd)
+                .darkModeYn(darkModeYn)
                 .language("ko")
-                .accentColor("#3172E0")
+                .accentColor(accentColor)
                 .build();
+    }
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.of(mockPref));
+    private void givenExisting(final UserPreference existing) {
+        given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.of(existing));
+    }
 
-        /* when */
-        UserPreferenceResponse response = userPreferenceService.getUserPreference(userId);
+    private void givenSaveReturnsArgument() {
+        given(userPreferenceRepository.save(any(UserPreference.class))).willAnswer(invocation -> invocation.getArgument(0));
+    }
 
-        /* then */
-        assertThat(response).isNotNull();
-        assertThat(response.getDarkModeYn()).isEqualTo("Y");
-        assertThat(response.getLanguage()).isEqualTo("ko");
-        assertThat(response.getAccentColor()).isEqualTo("#3172E0");
-        verify(userPreferenceRepository, times(1)).findByUserId(userId);
+    private void givenThemeModeCodes() {
+        given(authCodeRepository.existsByGroupCodeAndCodeAndUseYn(anyString(), anyString(), anyString()))
+                .willAnswer(invocation -> "THEME_MODE".equals(invocation.getArgument(0))
+                        && java.util.Set.of("SYSTEM", "LIGHT", "DARK").contains(invocation.getArgument(1))
+                        && "Y".equals(invocation.getArgument(2)));
     }
 
     @Test
-    @DisplayName("개인화 설정이 존재하지 않을 시 기본값으로 생성 자동 기입 검증")
-    void getUserPreference_GenerateDefault() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockSaved = UserPreference.builder()
-                .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("N")
-                .language("ko")
-                .accentColor("#3172E0")
-                .build();
+    @DisplayName("사용자 ID 기준 개인화 설정 조회 성공 검증")
+    void getUserPreference_Success() {
+        givenExisting(pref("DARK", "Y", "#3172E0"));
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.empty());
-        given(userPreferenceRepository.save(any(UserPreference.class))).willReturn(mockSaved);
+        UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
 
-        /* when */
-        UserPreferenceResponse response = userPreferenceService.getUserPreference(userId);
-
-        /* then */
         assertThat(response).isNotNull();
+        assertThat(response.getThemeModeCd()).isEqualTo("DARK");
+        assertThat(response.getDarkModeYn()).isEqualTo("Y");
+        assertThat(response.getLanguage()).isEqualTo("ko");
+        assertThat(response.getAccentColor()).isEqualTo("#3172E0");
+        verify(userPreferenceRepository, times(1)).findByUserId(USER_ID);
+    }
+
+    @ParameterizedTest(name = "themeModeCd {0} → 응답 darkModeYn {1}")
+    @CsvSource({"SYSTEM,N", "LIGHT,N", "DARK,Y"})
+    @DisplayName("응답의 darkModeYn은 themeModeCd가 DARK일 때만 Y")
+    void getUserPreference_DarkModeYnFollowsThemeMode(final String themeModeCd, final String expectedYn) {
+        givenExisting(pref(themeModeCd, "N", "#3172E0"));
+
+        UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
+
+        assertThat(response.getThemeModeCd()).isEqualTo(themeModeCd);
+        assertThat(response.getDarkModeYn()).isEqualTo(expectedYn);
+    }
+
+    @Test
+    @DisplayName("개인화 설정이 없으면 테마 SYSTEM, darkModeYn N 기본값으로 생성")
+    void getUserPreference_GenerateDefault() {
+        given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.empty());
+        givenSaveReturnsArgument();
+
+        UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
+
+        ArgumentCaptor<UserPreference> saved = ArgumentCaptor.forClass(UserPreference.class);
+        verify(userPreferenceRepository, times(1)).save(saved.capture());
+        assertThat(saved.getValue().getThemeModeCd()).isEqualTo("SYSTEM");
+        assertThat(saved.getValue().getDarkModeYn()).isEqualTo("N");
+        assertThat(response.getThemeModeCd()).isEqualTo("SYSTEM");
         assertThat(response.getDarkModeYn()).isEqualTo("N");
         assertThat(response.getLanguage()).isEqualTo("ko");
         assertThat(response.getAccentColor()).isEqualTo("#3172E0");
-        verify(userPreferenceRepository, times(1)).findByUserId(userId);
-        verify(userPreferenceRepository, times(1)).save(any(UserPreference.class));
     }
 
     @Test
     @DisplayName("accent_color 컬럼 추가 이전 기존 레코드(null) 조회 시 기본값 보정 검증")
     void getUserPreference_BackfillsMissingAccentColor() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockPref = UserPreference.builder()
-                .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("N")
-                .language("ko")
-                .accentColor(null)
-                .build();
+        givenExisting(pref("SYSTEM", "N", null));
+        givenSaveReturnsArgument();
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.of(mockPref));
-        given(userPreferenceRepository.save(any(UserPreference.class))).willAnswer(invocation -> invocation.getArgument(0));
+        UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
 
-        /* when */
-        UserPreferenceResponse response = userPreferenceService.getUserPreference(userId);
-
-        /* then */
         assertThat(response).isNotNull();
         assertThat(response.getAccentColor()).isEqualTo("#3172E0");
         verify(userPreferenceRepository, times(1)).save(any(UserPreference.class));
@@ -114,84 +130,111 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("사용자 다크모드/언어/포인트 컬러 설정 변경 성공 검증")
     void updateUserPreference_Success() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockPref = UserPreference.builder()
-                .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("N")
-                .language("ko")
-                .accentColor("#3172E0")
-                .build();
+        givenExisting(pref("SYSTEM", "N", "#3172E0"));
+        givenSaveReturnsArgument();
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.of(mockPref));
-        given(userPreferenceRepository.save(any(UserPreference.class))).willAnswer(invocation -> invocation.getArgument(0));
+        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest("Y", "en", "#f06595", null);
 
-        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest("Y", "en", "#f06595");
+        UserPreferenceResponse response = userPreferenceService.updateUserPreference(USER_ID, request);
 
-        /* when */
-        UserPreferenceResponse response = userPreferenceService.updateUserPreference(userId, request);
-
-        /* then */
         assertThat(response).isNotNull();
+        assertThat(response.getThemeModeCd()).isEqualTo("DARK");
         assertThat(response.getDarkModeYn()).isEqualTo("Y");
         assertThat(response.getLanguage()).isEqualTo("en");
         assertThat(response.getAccentColor()).isEqualTo("#F06595");
-        verify(userPreferenceRepository, times(1)).findByUserId(userId);
+        verify(userPreferenceRepository, times(1)).findByUserId(USER_ID);
         verify(userPreferenceRepository, times(1)).save(any(UserPreference.class));
+    }
+
+    @ParameterizedTest(name = "themeModeCd {0} → 저장 {1}, darkModeYn {2}")
+    @CsvSource({"SYSTEM,SYSTEM,N", "light,LIGHT,N", "' DARK ',DARK,Y"})
+    @DisplayName("themeModeCd로 테마를 바꾸면 dark_mode_yn도 함께 맞춘다")
+    void updateUserPreference_ThemeModeCd(final String requested, final String expectedCd, final String expectedYn) {
+        UserPreference existing = pref("SYSTEM", "N", "#3172E0");
+        givenExisting(existing);
+        givenSaveReturnsArgument();
+        givenThemeModeCodes();
+
+        UserPreferenceResponse response = userPreferenceService.updateUserPreference(USER_ID,
+                new UserPreferenceUpdateRequest(null, null, null, requested));
+
+        assertThat(response.getThemeModeCd()).isEqualTo(expectedCd);
+        assertThat(response.getDarkModeYn()).isEqualTo(expectedYn);
+        assertThat(existing.getThemeModeCd()).isEqualTo(expectedCd);
+        assertThat(existing.getDarkModeYn()).isEqualTo(expectedYn);
+    }
+
+    @ParameterizedTest(name = "darkModeYn {0}만 오면 → {1}")
+    @CsvSource({"Y,DARK,Y", "N,LIGHT,N", "n,LIGHT,N"})
+    @DisplayName("darkModeYn만 온 요청은 Y → DARK, N → LIGHT")
+    void updateUserPreference_DarkModeYnOnly(final String requestedYn, final String expectedCd, final String expectedYn) {
+        UserPreference existing = pref("SYSTEM", "N", "#3172E0");
+        givenExisting(existing);
+        givenSaveReturnsArgument();
+
+        UserPreferenceResponse response = userPreferenceService.updateUserPreference(USER_ID,
+                new UserPreferenceUpdateRequest(requestedYn, null, null, null));
+
+        assertThat(response.getThemeModeCd()).isEqualTo(expectedCd);
+        assertThat(response.getDarkModeYn()).isEqualTo(expectedYn);
+        assertThat(existing.getDarkModeYn()).isEqualTo(expectedYn);
+        verify(authCodeRepository, never()).existsByGroupCodeAndCodeAndUseYn(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("themeModeCd와 darkModeYn이 함께 오면 themeModeCd가 이긴다")
+    void updateUserPreference_ThemeModeCdWinsOverDarkModeYn() {
+        givenExisting(pref("DARK", "Y", "#3172E0"));
+        givenSaveReturnsArgument();
+        givenThemeModeCodes();
+
+        UserPreferenceResponse response = userPreferenceService.updateUserPreference(USER_ID,
+                new UserPreferenceUpdateRequest("Y", null, null, "SYSTEM"));
+
+        assertThat(response.getThemeModeCd()).isEqualTo("SYSTEM");
+        assertThat(response.getDarkModeYn()).isEqualTo("N");
+    }
+
+    @Test
+    @DisplayName("코드 테이블에 없는 themeModeCd는 AUTH043")
+    void updateUserPreference_InvalidThemeModeCd() {
+        givenExisting(pref("SYSTEM", "N", "#3172E0"));
+        givenThemeModeCodes();
+
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () ->
+                userPreferenceService.updateUserPreference(USER_ID, new UserPreferenceUpdateRequest(null, null, null, "AUTO")));
+
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.THEME_MODE_VALUE_INVALID);
+        verify(userPreferenceRepository, never()).save(any(UserPreference.class));
     }
 
     @Test
     @DisplayName("다크모드 수정 값 오류 시 예외 발생 검증")
     void updateUserPreference_InvalidValue() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockPref = UserPreference.builder()
-                .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("N")
-                .language("ko")
-                .accentColor("#3172E0")
-                .build();
+        givenExisting(pref("SYSTEM", "N", "#3172E0"));
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.of(mockPref));
+        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest("ABC", "ko", null, null);
 
-        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest("ABC", "ko", null);
-
-        /* when & then */
-        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
-            userPreferenceService.updateUserPreference(userId, request);
-        });
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () ->
+                userPreferenceService.updateUserPreference(USER_ID, request));
 
         assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.DARK_MODE_VALUE_INVALID);
-        verify(userPreferenceRepository, times(1)).findByUserId(userId);
-        verify(userPreferenceRepository, times(0)).save(any(UserPreference.class));
+        verify(userPreferenceRepository, times(1)).findByUserId(USER_ID);
+        verify(userPreferenceRepository, never()).save(any(UserPreference.class));
     }
 
     @Test
     @DisplayName("포인트 컬러 HEX 형식 오류 시 예외 발생 검증")
     void updateUserPreference_InvalidAccentColor() {
-        /* given */
-        String userId = "01hqp15abcde1234567890efgh";
-        UserPreference mockPref = UserPreference.builder()
-                .id("01pref15abcde1234567890efgh")
-                .userId(userId)
-                .darkModeYn("N")
-                .language("ko")
-                .accentColor("#3172E0")
-                .build();
+        givenExisting(pref("SYSTEM", "N", "#3172E0"));
 
-        given(userPreferenceRepository.findByUserId(userId)).willReturn(Optional.of(mockPref));
+        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest(null, null, "핑크색", null);
 
-        UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest(null, null, "핑크색");
-
-        /* when & then */
-        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
-            userPreferenceService.updateUserPreference(userId, request);
-        });
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () ->
+                userPreferenceService.updateUserPreference(USER_ID, request));
 
         assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.ACCENT_COLOR_INVALID);
-        verify(userPreferenceRepository, times(1)).findByUserId(userId);
-        verify(userPreferenceRepository, times(0)).save(any(UserPreference.class));
+        verify(userPreferenceRepository, times(1)).findByUserId(USER_ID);
+        verify(userPreferenceRepository, never()).save(any(UserPreference.class));
     }
 }
