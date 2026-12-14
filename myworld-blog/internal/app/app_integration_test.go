@@ -314,6 +314,7 @@ func adminFlow(t *testing.T, base string, get func(string, int) string) {
 	if !strings.Contains(get("/api/v1/blog/posts/second", 200), `"publishDate":"2026-12-05"`) {
 		t.Fatal("the public post must show the new date")
 	}
+	call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "PUBLISHED", "publishDate": "2026-12-02"}, admin, 200)
 	hidden := view(call("POST", "/posts", input("hidden", 3), admin, 201))
 	if v := view(call("PUT", "/posts/"+hidden.PostID+"/status", map[string]any{"status": "HIDDEN"}, admin, 200)); v.Status != "HIDDEN" {
 		t.Fatalf("hidden = %+v", v)
