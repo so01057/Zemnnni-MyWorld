@@ -58,14 +58,14 @@ useScrollEdges(ref);
 ```jsx
 import { ProgressBar } from '@myworld/ui-common';
 
-<section className="calendar-card" style={{ position: 'relative' }}>
+<section className="calendar-card" style={{ position: 'relative', overflow: 'hidden' }}>
   {loading && <ProgressBar label="일정 불러오는 중" />}
   …
 </section>
 ```
 
 - `role="progressbar"`와 `aria-busy="true"`를 갖는다. `label`이 스크린 리더 이름이다(기본 `불러오는 중`).
-- 기본 `placement="top"`은 부모 맨 위에 겹쳐 붙으므로 부모에 `position: relative`를 준다. 흐름 안에 놓으려면 `placement="inline"`.
+- 기본 `placement="top"`은 부모 맨 위에 겹쳐 붙으므로 부모에 `position: relative`를 준다. 부모 모서리가 둥글면 `overflow: hidden`도 줘야 막대 끝이 모서리 밖으로 나오지 않는다. 흐름 안에 놓으려면 `placement="inline"`.
 - `prefers-reduced-motion: reduce`면 움직이지 않는 막대로 보인다. 설정이 바뀌면 바로 따라간다(`data-motion="static"|"animated"`).
 - 막대 색은 `--mw-progress-color`(기본: 앱 `--color-primary`, 없으면 `--mw-color-text-secondary`), 높이는 `--mw-progress-height`로 바꾼다. 바탕은 막대 색을 `--mw-color-border`에 옅게 섞는다. `transform`만 움직여 레이아웃을 건드리지 않는다.
 
