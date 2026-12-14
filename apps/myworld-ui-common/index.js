@@ -16,3 +16,6 @@ export { default as SettingsPanel } from './src/SettingsPanel.jsx';
 export { default as TableWrap } from './src/TableWrap.jsx';
 export { default as ScrollFade } from './src/ScrollFade.jsx';
 export { useScrollEdges } from './src/useScrollEdges.js';
+export { useThemePreference } from './src/useThemePreference.js';
+export { default as ThemeModeControl } from './src/ThemeModeControl.jsx';
+export { THEME_MODES, THEME_STORAGE_KEY, THEME_BOOT_SCRIPT, themeBootScript, resolveThemeMode } from './src/themeMode.js';

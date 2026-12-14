@@ -1,0 +1,33 @@
+/* 공통 색 토큰. 앱 index.css의 --color-* 와 겹치지 않게 --mw-color- 접두어를 쓴다.
+   useThemePreference가 <html>에 붙이는 data-theme를 따르고, 속성이 아직 없으면 시스템 설정을 따른다. */
+:root {
+  --mw-color-bg-base: #f6f8fa;
+  --mw-color-bg-surface: #ffffff;
+  --mw-color-bg-raised: #eff2f5;
+  --mw-color-border: #d0d7de;
+  --mw-color-text-primary: #1f2328;
+  --mw-color-text-secondary: #424a53;
+  --mw-color-text-muted: #59636e;
+}
+
+:root[data-theme="dark"] {
+  --mw-color-bg-base: #0d1117;
+  --mw-color-bg-surface: #161b22;
+  --mw-color-bg-raised: #1c2128;
+  --mw-color-border: #30363d;
+  --mw-color-text-primary: #e6edf3;
+  --mw-color-text-secondary: #adbac7;
+  --mw-color-text-muted: #8b949e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --mw-color-bg-base: #0d1117;
+    --mw-color-bg-surface: #161b22;
+    --mw-color-bg-raised: #1c2128;
+    --mw-color-border: #30363d;
+    --mw-color-text-primary: #e6edf3;
+    --mw-color-text-secondary: #adbac7;
+    --mw-color-text-muted: #8b949e;
+  }
+}
