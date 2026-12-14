@@ -6,6 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -592,7 +593,16 @@ function OwnPeriodBars({ bars }) {
    툴바 전체가 여러 줄로 쌓여 모바일에서 캘린더 도달까지 스크롤이 길어진다 -
    CalendarDropdown과 동일한 트리거+패널 패턴으로 접어서 화면 폭과 무관하게 한 줄을 유지 */
 /* ── 월간 캘린더 그리드 ── */
-function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, onDayClick, onOutsideDayClick, onEventClick }) {
+/* ── 데이터를 불러오는 동안 달력 카드 맨 위에 붙는 얇은 불확정 진행 막대(3px). 달력 틀은 그대로 둔다 ── */
+function LoadingBar() {
+  return (
+    <div className="plan-progress" role="progressbar" aria-label="일정 불러오는 중">
+      <span className="plan-progress-indicator" />
+    </div>
+  );
+}
+
+function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, onDayClick, onOutsideDayClick, onEventClick, compact, selectedKey, loading }) {
   const today = new Date();
   const days = useMemo(() => buildMonthGrid(year, month), [year, month]);
   const sharedEntries = useMemo(() => Object.values(sharedPeriodByDay).flat(), [sharedPeriodByDay]);
@@ -600,7 +610,8 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
   const rowLanes = useMemo(() => maxLanesByRow(sharedBars), [sharedBars]);
 
   return (
-    <div className="calendar-grid" data-tour="calendar-grid">
+    <div className={`calendar-grid${compact ? ' compact' : ''}`} data-tour="calendar-grid" aria-busy={loading}>
+      {loading && <LoadingBar />}
       <div className="calendar-weekdays">
         {WEEKDAY_LABELS.map((w, i) => (
           <div key={w} className={`calendar-weekday${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}`}>{w}</div>
@@ -643,9 +654,21 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
           return (
             <div
               key={key}
-              className={`calendar-cell${outside ? ' outside' : ''}${periodCellClass}`}
+              className={`calendar-cell${outside ? ' outside' : ''}${compact && key === selectedKey ? ' selected' : ''}${periodCellClass}`}
               style={{ gridRow: Math.floor(i / 7) + 1, gridColumn: (i % 7) + 1 }}
               onClick={() => (outside ? onOutsideDayClick(d) : onDayClick(d))}
+              {...(compact ? {
+                /* 좁은 화면에서는 날짜 칸이 그날 일정 목록을 여는 유일한 길이라 키보드로도 고를 수 있어야 한다 */
+                role: 'button',
+                tabIndex: 0,
+                'aria-pressed': key === selectedKey,
+                'aria-label': `${d.getMonth() + 1}월 ${d.getDate()}일${dayEvents.length ? `, 일정 ${dayEvents.length}개` : ''}`,
+                onKeyDown: (e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  if (outside) onOutsideDayClick(d); else onDayClick(d);
+                },
+              } : {})}
             >
               {/* 기념일은 참고용 데이터라 일정 표시 영역 크기에 전혀 영향을 주면 안 됨 - 날짜 숫자 옆에
                   작은 점 표시(+title 툴팁)로만 얹어서, 있든 없든 이 줄의 높이가 늘 동일하게 유지되도록 함 */}
@@ -663,23 +686,49 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
                   {periodLabel.text}
                 </span>
               )}
-              <div className="calendar-cell-events">
-                {dayEvents.slice(0, 3).map((ev) => {
-                  const assigneeNames = ev.assignees?.length ? ev.assignees.map((a) => a.nickname).join(', ') : '';
-                  return (
-                    <div
-                      key={ev.id}
-                      className="event-pill"
-                      style={{ background: ev.color }}
-                      title={assigneeNames ? `${ev.title} · ${assigneeNames}` : ev.title}
-                      onClick={(e) => { e.stopPropagation(); onEventClick(ev); }}
-                    >
-                      {ev.title}
-                    </div>
-                  );
-                })}
-                {dayEvents.length > 3 && <span className="event-pill-more">+{dayEvents.length - 3}개 더보기</span>}
-              </div>
+              {compact ? (
+                /* 좁은 화면: 칸에는 일정 점만(최대 3개). 일정 내용은 달력 아래 고른 날 목록에서 본다 */
+                dayEvents.length > 0 && (
+                  <div className="calendar-cell-dots" aria-hidden="true">
+                    {dayEvents.slice(0, 3).map((ev) => (
+                      <span key={ev.id} className="calendar-cell-dot" style={{ background: ev.color }} />
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="calendar-cell-events">
+                  {dayEvents.slice(0, 3).map((ev) => {
+                    const assigneeNames = ev.assignees?.length ? ev.assignees.map((a) => a.nickname).join(', ') : '';
+                    const tooltip = assigneeNames ? `${ev.title} · ${assigneeNames}` : ev.title;
+                    const openEvent = (e) => { e.stopPropagation(); onEventClick(ev); };
+                    if (isBarEvent(ev)) {
+                      /* 여러 날 일정은 날마다 막대를 이어 그리고, 제목은 시작일과 각 주의 첫 칸에만 단다 */
+                      const isStart = String(ev.startDt).slice(0, 10) === key;
+                      const isEnd = String(ev.endDt).slice(0, 10) === key;
+                      const showTitle = isStart || dow === 0;
+                      return (
+                        <div
+                          key={ev.id}
+                          className={`event-pill${isStart ? '' : ' cont-left'}${isEnd ? '' : ' cont-right'}`}
+                          style={{ background: ev.color }}
+                          title={tooltip}
+                          onClick={openEvent}
+                        >
+                          {showTitle ? ev.title : ' '}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={ev.id} className="event-timed" title={tooltip} onClick={openEvent}>
+                        <span className="event-timed-dot" style={{ background: ev.color }} />
+                        <span className="event-timed-time">{formatEventTime(ev.startDt)}</span>
+                        <span className="event-timed-title">{ev.title}</span>
+                      </div>
+                    );
+                  })}
+                  {dayEvents.length > 3 && <span className="event-pill-more">+{dayEvents.length - 3}개</span>}
+                </div>
+              )}
               {trackLanes > 0 && <div className="calendar-cell-period-track" style={{ height: trackLanes === 1 ? 17 : 34 }} />}
             </div>
           );
@@ -690,7 +739,32 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
   );
 }
 
-/* ── 생리 주기 전용 캘린더 그리드 - 일정 캘린더와 완전히 분리된 화면에서 "내" 생리 기록만 관리.
+/* ── 좁은 화면에서 달력 아래에 보이는 고른 날의 일정 목록. 시각은 오른쪽 정렬 ── */
+function DayEventList({ date, events, holidays, loading, onEventClick, onCreate }) {
+  return (
+    <section className="day-events" aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일 일정`}>
+      <div className="day-events-header">
+        <span className="day-events-date">{date.getMonth() + 1}월 {date.getDate()}일 ({WEEKDAY_LABELS[date.getDay()]})</span>
+        <button className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
+      </div>
+      {holidays.length > 0 && <p className="day-events-holiday">{holidays.map((h) => h.dateName).join(', ')}</p>}
+      {events.length === 0 && !loading && <p className="day-events-empty">일정이 없어요.</p>}
+      <ul className="day-events-list">
+        {events.map((ev) => (
+          <li key={ev.id}>
+            <button type="button" className="day-event" onClick={() => onEventClick(ev)}>
+              <span className="day-event-dot" style={{ background: ev.color }} />
+              <span className="day-event-title">{ev.title}</span>
+              <span className="day-event-time">{eventTimeLabel(ev)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ── 생리 주기 전용 캘린더 그리드 -일정 캘린더와 완전히 분리된 화면에서 "내" 생리 기록만 관리.
    다른 멤버의 공유 생리 기간은 여기서 보여주지 않는다 - 이 탭은 개인용 관리 화면이고, 다른 사람
    기록은 일정 캘린더(병합 대시보드) 쪽에만 노출하는 게 맞다.
    날짜를 클릭하면 그 날짜에 실제 마커가 있으면 수정, 없으면 그 날짜로 새 기록 추가 모달이 뜬다 ── */
@@ -772,8 +846,10 @@ const KANBAN_STATUS_COLUMNS = [
 /* ── 칸반 보드 - 캘린더 탭에서 이미 로드해둔 events(현재 cursor 월 기준 앞뒤 약 3개월 범위)를
    상태별로 나눠 보여준다. 반복 일정의 가상 회차도 그대로 포함됨(합성 id라 드래그해서 옮기면
    서버가 알아서 실체화 후 상태를 저장). 드래그앤드롭은 별도 라이브러리 없이 HTML5 네이티브 API로 처리 ── */
-function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChange }) {
+function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChange, compact }) {
   const [dragOverStatus, setDragOverStatus] = useState(null);
+  /* 좁은 화면에서는 상태 탭으로 한 번에 한 열만 보인다(데스크톱은 3열 그대로) */
+  const [activeStatus, setActiveStatus] = useState('TODO');
   const colorOf = (calId) => calendars.find((c) => c.id === calId)?.color ?? '#3172E0';
 
   const columns = useMemo(() => {
@@ -797,9 +873,27 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
     onStatusChange(id, status);
   };
 
+  const shownColumns = compact ? KANBAN_STATUS_COLUMNS.filter(({ key }) => key === activeStatus) : KANBAN_STATUS_COLUMNS;
+
   return (
-    <div className="kanban-board">
-      {KANBAN_STATUS_COLUMNS.map(({ key, label }) => (
+    <>
+    {compact && (
+      <div className="kanban-segments" role="group" aria-label="일정 상태">
+        {KANBAN_STATUS_COLUMNS.map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={key === activeStatus}
+            className={`kanban-segment${key === activeStatus ? ' active' : ''}`}
+            onClick={() => setActiveStatus(key)}
+          >
+            {label} <span className="kanban-segment-count">{columns[key].length}</span>
+          </button>
+        ))}
+      </div>
+    )}
+    <div className={`kanban-board${compact ? ' compact' : ''}`}>
+      {shownColumns.map(({ key, label }) => (
         <div
           key={key}
           className={`kanban-column${dragOverStatus === key ? ' drag-over' : ''}`}
@@ -807,10 +901,12 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
           onDragLeave={() => setDragOverStatus((s) => (s === key ? null : s))}
           onDrop={(e) => handleDrop(e, key)}
         >
-          <div className="kanban-column-header">
-            <span>{label}</span>
-            <span className="kanban-column-count">{columns[key].length}</span>
-          </div>
+          {!compact && (
+            <div className="kanban-column-header">
+              <span>{label}</span>
+              <span className="kanban-column-count">{columns[key].length}</span>
+            </div>
+          )}
           <div className="kanban-cards">
             {columns[key].length === 0 && <p className="kanban-empty">일정이 없어요.</p>}
             {columns[key].map((ev) => {
@@ -836,6 +932,7 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
         </div>
       ))}
     </div>
+    </>
   );
 }
 
@@ -1908,6 +2005,10 @@ export default function App() {
   const [periodCreateDate, setPeriodCreateDate] = useState(null); /* 생리 캘린더에서 날짜를 클릭해 새 기록을 추가할 때 그 날짜를 prefill */
   const [settingsCalId, setSettingsCalId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const compact = useCompactLayout();
+  /* 좁은 화면에서 달력 아래 목록에 보일 날. 보고 있는 달 밖이면 오늘(같은 달일 때) 또는 1일로 대신한다 */
+  const [selectedDay, setSelectedDay] = useState(() => new Date());
   /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
   const [calendarsFailed, setCalendarsFailed] = useState(false);
 
@@ -2070,7 +2171,10 @@ export default function App() {
 
   useEffect(() => {
     if (!accessToken || calendars.length === 0) return;
-    loadEvents();
+    setEventsLoading(true);
+    loadEvents()
+      .catch(() => {})
+      .finally(() => setEventsLoading(false));
   }, [accessToken, calendars.length, loadEvents]);
 
   useEffect(() => {
@@ -2112,7 +2216,7 @@ export default function App() {
       }
     }
     for (const key of Object.keys(map)) {
-      map[key].sort((a, b) => new Date(a.startDt) - new Date(b.startDt));
+      map[key].sort(compareDayEvents);
     }
     return map;
   }, [events, visibleIds, calendars]);
@@ -2227,6 +2331,12 @@ export default function App() {
     api(`/calendars/${settingsCalId}`).then(setSettingsDetail).catch(() => {});
   }, [settingsCalId, api]);
 
+  const today = new Date();
+  const shownDay = selectedDay.getFullYear() === year && selectedDay.getMonth() === month
+    ? selectedDay
+    : today.getFullYear() === year && today.getMonth() === month ? today : new Date(year, month, 1);
+  const shownDayKey = dateKey(shownDay);
+
   const isLoggedIn = !!accessToken;
 
   if (ssoChecking) return null;
@@ -2327,8 +2437,21 @@ export default function App() {
                 <CalendarGrid
                   year={year} month={month}
                   eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
-                  onDayClick={openCreateEvent} onOutsideDayClick={gotoMonth} onEventClick={openEditEvent}
+                  onDayClick={compact ? setSelectedDay : openCreateEvent}
+                  onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); }}
+                  onEventClick={openEditEvent}
+                  compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
                 />
+                {compact && (
+                  <DayEventList
+                    date={shownDay}
+                    events={eventsByDay[shownDayKey] ?? []}
+                    holidays={holidaysByDay[shownDayKey] ?? []}
+                    loading={loading || eventsLoading}
+                    onEventClick={openEditEvent}
+                    onCreate={openCreateEvent}
+                  />
+                )}
                 <button className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
               </div>
             )}
@@ -2353,6 +2476,7 @@ export default function App() {
               visibleIds={visibleIds}
               onCardClick={openEditEvent}
               onStatusChange={updateEventStatus}
+              compact={compact}
             />
           </>
         )}
