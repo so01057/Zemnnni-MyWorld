@@ -174,6 +174,61 @@ body {
   font-weight: 400;
 }
 
+/* 모바일: 카드 3장을 세로로 쌓으면 첫 화면을 다 차지해 목록이 밀려난다.
+   한 카드 안 3열 요약(큰 숫자 위, 작은 라벨 아래, 열 사이 구분선)으로 줄인다 */
+@media (max-width: 640px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    padding: 14px 0;
+  }
+
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 8px;
+    min-width: 0;
+  }
+
+  .stat-card + .stat-card {
+    border-left: 1px solid var(--color-border);
+  }
+
+  .stat-row {
+    order: -1;
+    margin-top: 0;
+    gap: 2px;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+
+  .stat-unit {
+    font-size: 0.75rem;
+  }
+
+  .stat-label {
+    margin-top: 4px;
+    font-size: 0.72rem;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
 /* ── 툴바 ── */
 .toolbar {
   display: flex;
