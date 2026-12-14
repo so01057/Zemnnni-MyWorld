@@ -126,7 +126,8 @@ button { font: inherit; cursor: pointer; }
    ========================================================================== */
 .list-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; }
 
-.category-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); margin-bottom: 20px; }
+/* ScrollFade(mw-scroll-fade)가 가로 스크롤과 가장자리 흐림을 준다. 탭 밑줄이 테두리에 1px 겹쳐 생기는 세로 스크롤은 막는다 */
+.category-tabs { display: flex; gap: 4px; flex-wrap: wrap; overflow-y: hidden; border-bottom: 1px solid var(--color-border); margin-bottom: 20px; }
 .category-tabs a {
   padding: 10px 14px; color: var(--color-text-2); font-weight: 500; font-size: 15px;
   border-bottom: 2px solid transparent; margin-bottom: -1px;
@@ -311,8 +312,9 @@ button { font: inherit; cursor: pointer; }
 /* ── 흐름도 ── */
 .mermaid-box {
   margin: 0 0 1.4em; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
-  background: var(--color-bg-surface); overflow-x: auto; text-align: center;
+  background: var(--color-bg-surface); text-align: center;
 }
+.mermaid-scroll { overscroll-behavior-x: contain; }
 .mermaid-box svg { max-width: 100%; height: auto; }
 .mermaid-loading { color: var(--color-text-3); font-size: 14px; }
 
@@ -421,7 +423,7 @@ button { font: inherit; cursor: pointer; }
 }
 @media (max-width: 640px) {
   .blog-main { padding: 18px 14px 36px; }
-  .category-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .category-tabs { flex-wrap: nowrap; scrollbar-width: none; }
   .category-tabs a { white-space: nowrap; padding: 10px 12px; }
   .mermaid-box svg { max-width: none; min-width: 520px; }
   .post-head h1 { font-size: 25px; }
