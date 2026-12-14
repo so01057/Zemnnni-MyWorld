@@ -13,6 +13,7 @@ import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.entity.Role;
 import com.zemnnni.auth.domain.user.entity.User;
+import com.zemnnni.auth.domain.code.ThemeModeCode;
 import com.zemnnni.auth.domain.user.entity.UserPreference;
 import com.zemnnni.auth.domain.user.entity.UserRole;
 import com.zemnnni.auth.domain.user.repository.RoleRepository;
@@ -176,10 +177,11 @@ public class UserService {
         
         userRoleRepository.save(mapping);
 
-        /* 회원 가입 시 기본 개인화 설정인 다크모드 미활성('N'), 한국어('ko')를 강제 생성 매핑 처리 */
+        /* 회원 가입 시 기본 개인화 설정: 테마는 기기 설정 따름(SYSTEM, 호환 컬럼 dark_mode_yn은 'N'), 한국어('ko') */
         UserPreference pref = UserPreference.builder()
                 .id(UlidUtils.generate())
                 .userId(savedUser.getId())
+                .themeModeCd(ThemeModeCode.SYSTEM)
                 .darkModeYn(YnUtils.N)
                 .language(Language.KOREAN.value())
                 .build();

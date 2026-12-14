@@ -15,7 +15,8 @@ import lombok.*;
 @AllArgsConstructor
 public class UserPreferenceUpdateRequest {
 
-    private String darkModeYn;
+    private String darkModeYn; /* 호환용: themeModeCd가 함께 오면 무시한다 */
     private String language;
     private String accentColor;
+    private String themeModeCd; /* SYSTEM, LIGHT, DARK */
 }

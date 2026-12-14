@@ -34,7 +34,10 @@ public class UserPreference extends BaseEntity {
     private String userId; /* VARCHAR(26) - 회원 ID (ULID FK) */
 
     @Column(name = "dark_mode_yn", length = 1, nullable = false)
-    private String darkModeYn; /* Boolean 배제: VARCHAR(1) 기반 'Y' / 'N' 표준 */
+    private String darkModeYn; /* 옮기는 동안만 유지: themeModeCd가 DARK면 Y, 아니면 N으로 함께 저장 */
+
+    @Column(name = "theme_mode_cd", length = 50, nullable = false)
+    private String themeModeCd; /* auth_code THEME_MODE 그룹 (SYSTEM, LIGHT, DARK) */
 
     @Column(nullable = false, length = 10)
     private String language; /* 기본 언어 (ko, en 등) */
