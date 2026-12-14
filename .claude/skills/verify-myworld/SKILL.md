@@ -34,6 +34,8 @@ Every line should read `up` or `healthy`. If a service is down, read its log in 
 | Screens | `node scripts/e2e-screens.mjs --all`, `<app>`, or `<app> <path>` | Every web app's main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, and every scripted click found |
 | Everything | `npm run verify:e2e` | Launch, the Go integration tests, the smoke flows, and screens for every web app |
 
+Screens use `playwright` from the root `devDependencies`, so `npm ci` is all a new worktree needs. Browsers are not part of `npm ci`: on a machine without them, run `npx playwright install chromium` once.
+
 To drive a new endpoint, add a step to `scripts/e2e-smoke.mjs` next to the closest existing one. Each step gets a fresh user, so steps do not depend on leftover data.
 
 For a manual call, sign in through the gateway and reuse the token.

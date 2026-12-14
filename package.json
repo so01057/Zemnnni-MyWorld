@@ -39,5 +39,8 @@
     "stack:up": "bash scripts/dev-stack.sh up",
     "stack:down": "bash scripts/dev-stack.sh down",
     "stack:status": "bash scripts/dev-stack.sh status"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }
