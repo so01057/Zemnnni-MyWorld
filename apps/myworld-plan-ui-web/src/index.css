@@ -451,6 +451,8 @@ body {
 .calendar-cell-dots { display: flex; justify-content: center; gap: 3px; flex-shrink: 0; }
 .calendar-cell-dot { width: 6px; height: 6px; border-radius: 50%; }
 .calendar-cell.selected { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.calendar-grid.compact .calendar-cell:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.kanban-segment:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .calendar-cell.selected:hover { background: color-mix(in srgb, var(--color-primary) 16%, transparent); }
 
 /* ── 좁은 화면에서 달력 아래 고른 날의 일정 목록 ── */

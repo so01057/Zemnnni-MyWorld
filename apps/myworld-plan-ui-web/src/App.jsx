@@ -657,6 +657,18 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
               className={`calendar-cell${outside ? ' outside' : ''}${compact && key === selectedKey ? ' selected' : ''}${periodCellClass}`}
               style={{ gridRow: Math.floor(i / 7) + 1, gridColumn: (i % 7) + 1 }}
               onClick={() => (outside ? onOutsideDayClick(d) : onDayClick(d))}
+              {...(compact ? {
+                /* 좁은 화면에서는 날짜 칸이 그날 일정 목록을 여는 유일한 길이라 키보드로도 고를 수 있어야 한다 */
+                role: 'button',
+                tabIndex: 0,
+                'aria-pressed': key === selectedKey,
+                'aria-label': `${d.getMonth() + 1}월 ${d.getDate()}일${dayEvents.length ? `, 일정 ${dayEvents.length}개` : ''}`,
+                onKeyDown: (e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  if (outside) onOutsideDayClick(d); else onDayClick(d);
+                },
+              } : {})}
             >
               {/* 기념일은 참고용 데이터라 일정 표시 영역 크기에 전혀 영향을 주면 안 됨 - 날짜 숫자 옆에
                   작은 점 표시(+title 툴팁)로만 얹어서, 있든 없든 이 줄의 높이가 늘 동일하게 유지되도록 함 */}
@@ -677,7 +689,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
               {compact ? (
                 /* 좁은 화면: 칸에는 일정 점만(최대 3개). 일정 내용은 달력 아래 고른 날 목록에서 본다 */
                 dayEvents.length > 0 && (
-                  <div className="calendar-cell-dots" aria-label={`일정 ${dayEvents.length}개`}>
+                  <div className="calendar-cell-dots" aria-hidden="true">
                     {dayEvents.slice(0, 3).map((ev) => (
                       <span key={ev.id} className="calendar-cell-dot" style={{ background: ev.color }} />
                     ))}
@@ -866,13 +878,12 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
   return (
     <>
     {compact && (
-      <div className="kanban-segments" role="tablist" aria-label="일정 상태">
+      <div className="kanban-segments" role="group" aria-label="일정 상태">
         {KANBAN_STATUS_COLUMNS.map(({ key, label }) => (
           <button
             key={key}
             type="button"
-            role="tab"
-            aria-selected={key === activeStatus}
+            aria-pressed={key === activeStatus}
             className={`kanban-segment${key === activeStatus ? ' active' : ''}`}
             onClick={() => setActiveStatus(key)}
           >
