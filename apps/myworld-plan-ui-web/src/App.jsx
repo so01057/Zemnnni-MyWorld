@@ -741,6 +741,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
 
 /* ── 좁은 화면에서 달력 아래에 보이는 고른 날의 일정 목록. 시각은 오른쪽 정렬 ── */
 function DayEventList({ date, events, holidays, loading, onEventClick, onCreate }) {
+  const dayKey = dateKey(date);
   return (
     <section className="day-events" aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일 일정`}>
       <div className="day-events-header">
@@ -755,7 +756,7 @@ function DayEventList({ date, events, holidays, loading, onEventClick, onCreate 
             <button type="button" className="day-event" onClick={() => onEventClick(ev)}>
               <span className="day-event-dot" style={{ background: ev.color }} />
               <span className="day-event-title">{ev.title}</span>
-              <span className="day-event-time">{eventTimeLabel(ev)}</span>
+              <span className="day-event-time">{eventTimeLabel(ev, dayKey)}</span>
             </button>
           </li>
         ))}
@@ -1581,6 +1582,8 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
         color: form.color || null,
         assigneeUserIds: form.assigneeUserIds ?? [],
       };
+      /* 상태는 수정 폼에서만 고른다 - 칸반 드래그와 같은 PUT /events/{id}의 status 필드 */
+      if (mode === 'edit' && form.status) payload.status = form.status;
       if (isRecurring) {
         const recurrenceExtra = {};
         if (form.recurrenceType === 'WEEKLY') {
@@ -1692,6 +1695,15 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           <label className="form-label">제목</label>
           <input className="form-input" value={form.title ?? ''} onChange={(e) => set('title', e.target.value)} autoFocus />
         </div>
+
+        {mode === 'edit' && (
+          <div className="form-row">
+            <label className="form-label" htmlFor="event-status">상태</label>
+            <select id="event-status" className="form-select" value={form.status ?? 'TODO'} onChange={(e) => set('status', e.target.value)}>
+              {KANBAN_STATUS_COLUMNS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
+        )}
 
         <div className="form-row">
           <label className="form-label">라벨 색상</label>

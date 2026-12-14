@@ -862,6 +862,8 @@ body {
   .calendar-grid.compact .calendar-weeks { grid-auto-rows: auto; }
   .calendar-grid.compact .calendar-cell { min-height: 52px; padding: 4px; align-items: center; }
   .fab-new-event { position: fixed; right: 16px; bottom: 16px; width: 52px; height: 52px; font-size: 1.4rem; }
+  /* 떠 있는 + 버튼(52px + 아래 16px)이 목록 마지막 줄을 가리지 않도록 그만큼 아래 여백을 둔다 */
+  .day-events { margin-bottom: calc(52px + 16px + 12px); }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
   .form-input, .form-textarea, .form-select { font-size: 16px; }
@@ -872,6 +874,7 @@ body {
   .modal-box { padding: 18px; }
 
   /* 시작/종료를 나란히 두면 세그먼트 날짜 입력(시:분 포함)이 좁아져 화면 밖으로 잘림 —
-     좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함 */
-  .form-row-inline { flex-direction: column; gap: 14px; }
+     좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함.
+     세로 간격은 .form-row의 margin-bottom(14px)이 맡으므로 gap은 0 (다른 필드 간격과 같게) */
+  .form-row-inline { flex-direction: column; gap: 0; }
 }
