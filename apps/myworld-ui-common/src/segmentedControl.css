@@ -1,0 +1,58 @@
+/* 하나만 고르는 칸 묶음. ThemeModeControl과 같은 모양이다.
+   고른 칸 글자색은 --mw-segmented-accent(기본: 앱 --color-primary, 없으면 본문색)로 바꾼다. */
+.mw-segmented {
+  --mw-segmented-radius: 10px;
+  --mw-segmented-accent: var(--color-primary, var(--mw-color-text-primary));
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--mw-color-border);
+  border-radius: var(--mw-segmented-radius);
+  background: var(--mw-color-bg-raised);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mw-segmented::-webkit-scrollbar { display: none; }
+
+.mw-segmented-stretch { display: flex; }
+.mw-segmented-stretch .mw-segmented-option { flex: 1 1 0; }
+
+.mw-segmented-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--mw-segmented-radius) - 3px);
+  background: transparent;
+  color: var(--mw-color-text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mw-segmented-option:hover { color: var(--mw-color-text-primary); }
+
+.mw-segmented-option[aria-checked="true"] {
+  border-color: var(--mw-color-border);
+  background: var(--mw-color-bg-surface);
+  color: var(--mw-segmented-accent);
+  font-weight: 700;
+}
+
+.mw-segmented-count {
+  color: var(--mw-color-text-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-segmented-option:focus-visible {
+  outline: 2px solid var(--mw-color-text-primary);
+  outline-offset: 1px;
+}

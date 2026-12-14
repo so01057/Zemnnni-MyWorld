@@ -98,6 +98,7 @@
   position: relative;
 }
 .svc-menu-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -110,6 +111,12 @@
   cursor: pointer;
   color: var(--color-text-2);
   font-family: inherit;
+}
+/* 보이는 크기는 32px 그대로 두고, 누를 수 있는 영역만 사방 6px 넓혀 44px로 맞춘다 */
+.svc-menu-btn::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
 }
 .svc-menu-btn:hover,
 .svc-menu-btn[aria-expanded="true"] {
@@ -307,4 +314,5 @@
     width: 44px;
     height: 44px;
   }
+  .svc-menu-btn::before { inset: 0; }
 }

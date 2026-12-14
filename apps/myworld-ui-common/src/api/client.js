@@ -3,19 +3,40 @@
  * @파일명 : client
  * @작성일 : 2026-10-28
  * @설명 : 4개 앱 공용 서버 호출 클라이언트. Bearer 헤더를 붙이고, 성공이면 ApiResponse의 data만 돌려주고,
- *        실패면 ProblemDetail(problem+json)의 code·detail·traceId를 담은 ApiError를 던진다.
+ *        실패면 ProblemDetail(problem+json)의 code·detail·traceId·필드별 오류(fields)를 담은 ApiError를 던진다.
  *        401이면 refreshAccessToken(SSO silent 재발급)으로 토큰을 다시 받아 한 번만 재시도하고,
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
  */
 
+/**
+ * @설명 : ProblemDetail의 필드별 오류를 { 필드: 메시지 }로 맞춘다. 서버는 errors(또는 fields)로 내려준다.
+ *         Go 서비스는 { field: message } 맵, Spring은 [{ field, message }] 배열이다. 없거나 깨졌으면 빈 객체.
+ */
+export function toFieldErrors(raw) {
+  const fields = {};
+  if (Array.isArray(raw)) {
+    raw.forEach((item) => {
+      if (item && typeof item.field === 'string' && item.field && !(item.field in fields)) {
+        fields[item.field] = typeof item.message === 'string' ? item.message : '';
+      }
+    });
+  } else if (raw && typeof raw === 'object') {
+    Object.entries(raw).forEach(([key, value]) => {
+      if (typeof value === 'string') fields[key] = value;
+    });
+  }
+  return fields;
+}
+
 export class ApiError extends Error {
-  constructor({ status, code, detail, traceId }) {
+  constructor({ status, code, detail, traceId, fields }) {
     super(detail || `요청이 실패했습니다. (${status})`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code || null;
     this.detail = detail || null;
     this.traceId = traceId || null;
+    this.fields = toFieldErrors(fields);
   }
 }
 
@@ -31,7 +52,9 @@ async function toApiError(res) {
   if (contentType.includes('json')) {
     try {
       const body = await res.json();
-      return new ApiError({ status: res.status, code: body.code, detail: body.detail, traceId: body.traceId });
+      return new ApiError({
+        status: res.status, code: body.code, detail: body.detail, traceId: body.traceId, fields: body.fields ?? body.errors,
+      });
     } catch { /* 본문이 깨졌으면 상태 코드만으로 만든다 */ }
   }
   return new ApiError({ status: res.status });

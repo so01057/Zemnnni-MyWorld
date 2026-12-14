@@ -1,4 +1,5 @@
 import { useState, useEffect, useId, useRef } from 'react';
+import { focusLeft, rovingIndex } from './rovingIndex.js';
 import './header.css';
 
 const SERVICES = [
@@ -90,6 +91,21 @@ export default function AppHeader({
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
+  /* 위아래 화살표·Home·End로 항목 사이를 옮긴다. 메뉴가 열린 채 버튼에서 ArrowDown이면 첫 항목으로 들어간다 */
+  const onMenuKeyDown = (e) => {
+    if (!menuOpen || !menuRef.current) return;
+    const items = Array.from(menuRef.current.querySelectorAll('.svc-menu-item'));
+    const next = rovingIndex(e.key, items.indexOf(document.activeElement), items.length, 'vertical');
+    if (next === null) return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
+
+  /* Tab으로 메뉴 밖(다음 헤더 컨트롤 등)으로 나가면 닫는다 */
+  const onMenuBlur = (e) => {
+    if (menuOpen && focusLeft(menuRef.current, e.relatedTarget)) setMenuOpen(false);
+  };
+
   const closeMore = () => {
     setMoreClosing(true);
     setTimeout(() => { setMoreOpen(false); setMoreClosing(false); }, 140);
@@ -110,7 +126,7 @@ export default function AppHeader({
 
         {/* 왼쪽: 서비스 전환 + 브랜드 */}
         <div className="header-left">
-          <div className="svc-menu-wrap" ref={menuRef}>
+          <div className="svc-menu-wrap" ref={menuRef} onKeyDown={onMenuKeyDown} onBlur={onMenuBlur}>
             <button
               ref={menuBtnRef}
               type="button"
