@@ -21,8 +21,18 @@ export function formatEventTime(dt) {
   return `${h < 12 ? '오전' : '오후'} ${hour12}시${m ? ` ${m}분` : ''}`;
 }
 
-/* 고른 날 목록의 오른쪽 시각 칸: 종일·여러 날 일정은 "종일", 시간 일정은 시작 시각 */
-export const eventTimeLabel = (ev) => (isBarEvent(ev) ? '종일' : formatEventTime(ev.startDt));
+/* 고른 날 목록의 오른쪽 시각 칸(dayKey는 "YYYY-MM-DD").
+   종일 일정은 "종일", 하루 안의 시간 일정은 시작 시각.
+   여러 날에 걸친 시간 일정은 그날 기준으로: 첫날 "시작 시각 ~", 마지막 날 "~ 끝 시각", 중간 날 "종일" */
+export function eventTimeLabel(ev, dayKey) {
+  if (ev.allDayYn === 'Y') return '종일';
+  const startKey = String(ev.startDt).slice(0, 10);
+  const endKey = String(ev.endDt).slice(0, 10);
+  if (startKey === endKey) return formatEventTime(ev.startDt);
+  if (dayKey === startKey) return `${formatEventTime(ev.startDt)} ~`;
+  if (dayKey === endKey) return `~ ${formatEventTime(ev.endDt)}`;
+  return '종일';
+}
 
 /* 막대 일정이 먼저, 그다음 시간 일정을 시작 시각 순으로 */
 export function compareDayEvents(a, b) {
