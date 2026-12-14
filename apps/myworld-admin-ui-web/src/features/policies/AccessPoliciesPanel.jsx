@@ -6,7 +6,7 @@
  *        저장하면 서버가 캐시를 바로 갱신하고, 다른 레플리카는 캐시 TTL(30초) 안에 따라온다.
  */
 import { useState } from 'react';
-import { errorMessage } from '@myworld/ui-common';
+import { errorMessage, TableWrap } from '@myworld/ui-common';
 import { ACCESS_LEVELS, HTTP_METHODS } from '../../constants.js';
 
 const EMPTY = { pathPattern: '', httpMethod: 'ANY', accessLevel: 'SERVICE_MEMBER', requiredGrade: '', description: '', useYn: 'Y', sortOrder: 1 };
@@ -144,7 +144,7 @@ export default function AccessPoliciesPanel({ adminApi, svc, grades, policies, o
       )}
       {message && <p className="policy-error" role="alert">{message}</p>}
 
-      <div className="table-wrap">
+      <TableWrap label="접근 정책 목록" stickyFirst={false}>
         <table className="user-table">
           <thead><tr><th>순서</th><th>메서드</th><th>경로</th><th>접근 레벨</th><th>필요 등급</th><th>사용</th><th>설명</th><th></th></tr></thead>
           <tbody>
@@ -175,7 +175,7 @@ export default function AccessPoliciesPanel({ adminApi, svc, grades, policies, o
             {policies.length === 0 && <tr><td colSpan={8} className="cell-muted">등록된 정책이 없습니다.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </section>
   );
 }

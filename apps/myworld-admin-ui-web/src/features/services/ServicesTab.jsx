@@ -5,7 +5,7 @@
  * @설명 : 서비스 관리 탭 — 포털에 노출되는 서비스 등록·수정·삭제
  */
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage } from '@myworld/ui-common';
+import { errorMessage, TableWrap } from '@myworld/ui-common';
 
 const EMPTY_FORM = { serviceKey: '', name: '', description: '', url: '', icon: '', category: '', sortOrder: 0, visibleYn: 'Y', status: 'ACTIVE' };
 
@@ -124,7 +124,7 @@ export default function ServicesTab({ adminApi }) {
         ) : error ? (
           <div className="state-box">{error}</div>
         ) : (
-          <div className="table-wrap">
+          <TableWrap label="서비스 목록">
             <table className="user-table">
               <thead><tr><th>아이콘</th><th>키</th><th>이름</th><th>상태</th><th>노출</th><th></th></tr></thead>
               <tbody>
@@ -145,7 +145,7 @@ export default function ServicesTab({ adminApi }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         {!editingSvc && <button className="btn-primary" style={{ marginTop: 12, width: '100%' }} onClick={openNewSvc}>+ 새 서비스 등록</button>}
       </section>
