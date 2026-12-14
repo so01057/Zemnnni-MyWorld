@@ -6,9 +6,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import { absolute, blogApi, downloadMarkdown } from '../api.js';
-import { Link, listPath } from '../router.jsx';
+import { Link, listPath, navigate } from '../router.jsx';
+import { postFailure } from '../state/loadState.js';
 import { Comments } from './Comments.jsx';
 import { PostCard } from './PostCard.jsx';
+import { StateNotice } from './StateNotice.jsx';
 import { Toc } from './Toc.jsx';
 
 /* 본문 렌더러(마크다운, 코드 강조)는 무거워서 글을 열 때만 불러온다. 목록 화면은 가볍게 */
@@ -18,27 +20,28 @@ const REPO_URL = import.meta.env.VITE_REPO_URL || '';
 
 export function PostPage({ slug, dark }) {
   const [post, setPost] = useState(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     setPost(null);
-    setError('');
+    setFailure(null);
     blogApi.post(slug)
       .then((p) => { if (!cancelled) { setPost(p); document.title = `${p.title} — myworld Blog`; } })
       .catch((err) => {
         if (cancelled) return;
-        setError(err?.status === 404 ? '글을 찾을 수 없습니다. 주소를 확인해 주세요.' : errorMessage(err, '글을 불러오지 못했습니다.'));
+        setFailure(postFailure(err, (e) => errorMessage(e, '잠시 후 다시 열어 주세요.')));
       });
     return () => { cancelled = true; };
   }, [slug]);
 
-  if (error) {
+  if (failure) {
     return (
       <div className="state-page">
-        <p className="state-error" role="alert">{error}</p>
-        <Link to="/" className="back-link">← 목록으로</Link>
+        <StateNotice title={failure.title} body={failure.body} alert={!failure.notFound}>
+          <button type="button" className="button-primary" onClick={() => navigate('/')}>{failure.action}</button>
+        </StateNotice>
       </div>
     );
   }
