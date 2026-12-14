@@ -6,7 +6,7 @@
  *        목록은 서버 페이지 단위(20개)로 받고, 계정 수는 서버 집계를 그대로 보여준다 (B-9)
  */
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage } from '@myworld/ui-common';
+import { errorMessage, TableWrap } from '@myworld/ui-common';
 
 const EMPTY_FORM = { loginId: '', password: '', nickname: '', role: 'USER' };
 const PAGE_SIZE = 20;
@@ -206,7 +206,7 @@ export default function UsersTab({ adminApi }) {
           ) : users.length === 0 ? (
             <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (
-            <div className="table-wrap">
+            <TableWrap label="계정 목록" stickyFirst={false}>
               <table className="user-table">
                 <thead>
                   <tr>
@@ -251,7 +251,7 @@ export default function UsersTab({ adminApi }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
 
           {userPage.totalPages > 1 && (

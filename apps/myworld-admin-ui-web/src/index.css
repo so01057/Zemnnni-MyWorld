@@ -83,6 +83,11 @@ body {
   white-space: nowrap;
 }
 
+/* 폰 폭에서는 헤더 한 줄에 로고·도움말·더보기만 남긴다. 배지가 자리를 차지해 제목이 잘렸다(D11) */
+@media (max-width: 720px) {
+  .header-badge { display: none; }
+}
+
 /* ── 통계 카드 ── */
 .stats-grid {
   display: grid;
@@ -364,8 +369,6 @@ body {
   color: var(--color-text-3);
   font-size: 0.9rem;
 }
-
-.table-wrap { overflow-x: auto; }
 
 .user-table {
   width: 100%;
