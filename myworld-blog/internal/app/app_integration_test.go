@@ -75,7 +75,7 @@ func TestIntegration(t *testing.T) {
 	}
 	decode(t, get("/api/v1/blog/posts?tag=TEST", 200), &list)
 	if list.Data.TotalElements != 2 || list.Data.Items[0].Slug != "second" ||
-		list.Data.Items[0].PublishDateText != "2026년 12월 2일" || strings.Join(list.Data.Items[0].Tags, ",") != "go,test" {
+		list.Data.Items[0].PublishDateText != "2026년 12월 2일" || strings.Join(list.Data.Items[0].Tags, ",") != "fresh-tag,go,test" {
 		t.Fatalf("list = %+v", list.Data)
 	}
 
