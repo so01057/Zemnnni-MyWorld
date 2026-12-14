@@ -3,21 +3,20 @@
  * @설명 : 글 목록. 위쪽 카테고리 탭, 옆쪽 태그와 시리즈, 카드형 목록과 "더 보기".
  *        필터는 주소 쿼리(?category=&tag=&series=)에 두어 그대로 공유할 수 있다.
  */
-import { useEffect, useState } from 'react';
-import { errorMessage } from '@myworld/ui-common';
+import { useEffect, useReducer, useState } from 'react';
 import { blogApi } from '../api.js';
 import { Link, listPath } from '../router.jsx';
+import { initialListState, LIST_ERROR_NOTICE, listReducer } from '../state/loadState.js';
 import { PostCard } from './PostCard.jsx';
+import { StateNotice } from './StateNotice.jsx';
 
 export function PostListPage({ query }) {
   const filters = { category: query.get('category') || '', tag: query.get('tag') || '', series: query.get('series') || '' };
   const filterKey = `${filters.category}|${filters.tag}|${filters.series}`;
 
   const [groups, setGroups] = useState({ categories: [], tags: [], series: [] });
-  const [page, setPage] = useState(null);
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [list, dispatch] = useReducer(listReducer, initialListState);
+  const { items, page, loading, failed } = list;
 
   useEffect(() => {
     Promise.all([blogApi.categories(), blogApi.tags(), blogApi.series()])
@@ -27,25 +26,22 @@ export function PostListPage({ query }) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError('');
+    dispatch({ type: 'request' });
     blogApi.posts({ ...filters, page: 0 })
-      .then((res) => { if (!cancelled) { setPage(res); setItems(res.items); } })
-      .catch((err) => { if (!cancelled) setError(errorMessage(err, '글 목록을 불러오지 못했습니다.')); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((res) => { if (!cancelled) dispatch({ type: 'loaded', page: res }); })
+      .catch(() => { if (!cancelled) dispatch({ type: 'failed' }); });
     return () => { cancelled = true; };
-    // 필터가 바뀔 때만 처음부터 다시 부른다
+    // 필터가 바뀌거나 다시 시도할 때만 처음부터 다시 부른다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey]);
+  }, [filterKey, list.attempt]);
 
   useEffect(() => { document.title = 'myworld Blog — 개발 블로그'; }, []);
 
   const loadMore = () => {
-    setLoading(true);
+    dispatch({ type: 'request' });
     blogApi.posts({ ...filters, page: page.page + 1 })
-      .then((res) => { setPage(res); setItems((prev) => [...prev, ...res.items]); })
-      .catch((err) => setError(errorMessage(err, '글을 더 불러오지 못했습니다.')))
-      .finally(() => setLoading(false));
+      .then((res) => dispatch({ type: 'loaded', page: res, append: true }))
+      .catch(() => dispatch({ type: 'failed' }));
   };
 
   const activeSeries = groups.series.find((s) => s.code === filters.series);
@@ -71,15 +67,19 @@ export function PostListPage({ query }) {
           </p>
         )}
 
-        {error && <p className="state-error" role="alert">{error}</p>}
-        {!error && !loading && items.length === 0 && <p className="state-empty">아직 글이 없습니다.</p>}
+        {failed && (
+          <StateNotice body={LIST_ERROR_NOTICE.body} alert>
+            <button type="button" className="button-primary" onClick={() => dispatch({ type: 'retry' })}>{LIST_ERROR_NOTICE.action}</button>
+          </StateNotice>
+        )}
+        {!failed && !loading && items.length === 0 && <p className="state-empty">아직 글이 없습니다.</p>}
 
         <ul className="post-list">
           {items.map((p) => <li key={p.slug}><PostCard post={p} /></li>)}
         </ul>
 
         {loading && <p className="state-loading">불러오는 중…</p>}
-        {!loading && page?.hasNext && (
+        {!loading && !failed && page?.hasNext && (
           <button type="button" className="more-button" onClick={loadMore}>더 보기</button>
         )}
       </section>
