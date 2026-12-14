@@ -247,6 +247,45 @@ await step('plan: 캘린더에서 나간 멤버는 일정 담당자에서도 빠
   }
 });
 
+await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네일 → 월 대표 조회 → 대표 변경 → 삭제(다음 장이 대표) → 이력', async () => {
+  const c = await call('POST', '/api/v1/plan/calendars', { calendarName: '스모크 사진', color: '#f59e0b' });
+  expect(ok(c), `캘린더 생성 status ${c.status}`);
+  const base = `/api/v1/plan/calendars/${c.json.data.id}`;
+  const day = `${base}/days/2026-12-14`;
+  /* 1x1 PNG. 게이트웨이를 거쳐 multipart 로 올린다 */
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const upload = async () => {
+    const form = new FormData();
+    form.append('file', new Blob([png], { type: 'image/png' }), 'smoke.png');
+    const res = await fetch(gateway + day + '/photos', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+    const json = await res.json().catch(() => null);
+    evidence.push({ method: 'POST', path: day + '/photos', request: 'multipart file (1x1 PNG)', status: res.status, response: json });
+    return { status: res.status, json };
+  };
+  const first = await upload();
+  const second = await upload();
+  expect(ok(first) && ok(second), `사진 등록 status ${first.status}/${second.status}`);
+  const a = first.json.data, b = second.json.data;
+  expect(a.coverYn === 'Y' && b.coverYn === 'N', `첫 장만 대표여야 함: ${a.coverYn}/${b.coverYn}`);
+  const photos = await call('GET', `${day}/photos`);
+  expect(ok(photos) && photos.json.data.length === 2, '날짜 사진 목록이 2장이 아님');
+  const thumb = await fetch(gateway + a.thumbnailUrl, { headers: { Authorization: `Bearer ${token}` } });
+  evidence.push({ method: 'GET', path: a.thumbnailUrl, status: thumb.status, response: `${thumb.headers.get('content-type')} ${thumb.headers.get('cache-control')}` });
+  expect(thumb.status === 200 && thumb.headers.get('content-type') === 'image/jpeg', `썸네일 status ${thumb.status}`);
+  const covers = await call('GET', `${base}/photo-covers?from=2026-12-01&to=2026-12-31`);
+  expect(ok(covers) && covers.json.data.length === 1 && covers.json.data[0].photoCount === 2 && covers.json.data[0].coverPhotoId === a.id, '월 대표 조회가 맞지 않음');
+  const moved = await call('PUT', `${day}/cover`, { photoId: b.id });
+  expect(ok(moved) && moved.json.data.find((p) => p.id === b.id)?.coverYn === 'Y', '대표 변경 실패');
+  expect(ok(await call('DELETE', `${base}/photos/${b.id}`)), '사진 삭제 실패');
+  const left = await call('GET', `${day}/photos`);
+  expect(ok(left) && left.json.data.length === 1 && left.json.data[0].coverYn === 'Y', '대표를 지우면 남은 사진이 대표가 되어야 함');
+  const logs = await call('GET', `${day}/photo-logs`);
+  const actions = logs.json?.data?.map((l) => l.action).join(',');
+  expect(ok(logs) && actions === 'COVER,DELETE,COVER,UPLOAD,UPLOAD', `이력 ${actions}`);
+  expect(ok(await call('DELETE', base)), '캘린더 삭제 실패');
+  return `이력 ${actions}`;
+});
+
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */
 const internal = {
   auth: process.env.AUTH_SERVICE_URL ?? 'http://localhost:8081',
