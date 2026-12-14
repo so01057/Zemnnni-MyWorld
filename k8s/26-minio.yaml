@@ -1,0 +1,132 @@
+# ==========================================================================
+# [myworld] 오브젝트 저장소 (MinIO, S3 호환)
+# 용도: plan 날짜 사진(plan/day-photos/...)과 auth 사용자 앱 아이콘(icons/...)을 버킷 하나에 저장한다.
+#       두 서비스는 myworld-storage-secret 의 STORAGE_* 로 http://myworld-minio:9000 에 path-style 로 붙는다.
+# 포트: 9000 (S3 API) | ClusterIP 전용. 브라우저가 직접 받아야 하는 아이콘만 27-minio-public-ingress.yaml 로 연다.
+# 데이터: PVC myworld-minio-data (local-path, 서버 디스크). 파드를 지워도 데이터는 남는다.
+# 루트 자격 증명: myworld-minio-secret (서버에서 생성, 저장소에 없음). 앱은 루트 키가 아니라
+#                 버킷 하나에만 권한이 있는 별도 접근 키를 쓴다 (운영 절차는 myworld-deploy 스킬).
+# 콘솔(웹 UI)은 끈다. 관리는 파드 안 mc 또는 kubectl port-forward 로 한다.
+# ==========================================================================
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myworld-minio-data
+  namespace: myworld
+  labels:
+    app: myworld-minio
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      # local-path 는 크기를 강제하지 않고 늘릴 수도 없다(allowVolumeExpansion false). 실제 한도는 서버 디스크다.
+      # 사진 한 장 최대 10MB, 아이콘 한 벌 수십 KB 기준으로 수천 장을 담는 크기를 적어 둔다.
+      storage: 20Gi
+
+---
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: myworld-minio
+  namespace: myworld
+  labels:
+    app: myworld-minio
+spec:
+  serviceName: myworld-minio
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-minio
+  template:
+    metadata:
+      labels:
+        app: myworld-minio
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: minio
+          # 태그를 고정한다. latest 를 쓰지 않는다. 바꿀 때는 서버에 이미지를 먼저 넣고 이 줄을 고친다.
+          image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+          imagePullPolicy: IfNotPresent
+          args: ["server", "/data"]
+          ports:
+            - name: s3
+              containerPort: 9000
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-secret
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-secret
+                  key: MINIO_ROOT_PASSWORD
+            - name: MINIO_BROWSER
+              value: "off"
+            # 루트가 아닌 사용자라 기본 설정 폴더(~/.minio) 대신 쓰기 가능한 /tmp 를 홈으로 쓴다.
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            # 평소 100~200Mi 를 쓴다. 10MB 사진 업로드와 내부 캐시 여유로 limit 1Gi. 노드 16GB 중 여유가 크다.
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: myworld-minio-data
+        - name: tmp
+          emptyDir: {}
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-minio
+  namespace: myworld
+  labels:
+    app: myworld-minio
+spec:
+  selector:
+    app: myworld-minio
+  ports:
+    - name: s3
+      protocol: TCP
+      port: 9000
+      targetPort: 9000
+  type: ClusterIP
