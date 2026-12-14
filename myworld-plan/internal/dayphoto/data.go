@@ -80,7 +80,7 @@ func deletePhoto(ctx context.Context, db platform.DB, photoID string) error {
 
 func insertLog(ctx context.Context, db platform.DB, p Photo, action, actor string, now time.Time) error {
 	_, err := db.Exec(ctx, `INSERT INTO pl_day_photo_logs (id, calendar_id, photo_date, photo_id, action_code, actor_id, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $6, $7)`, platform.NewID(), p.CalendarID, p.Date, p.ID, action, actor, now)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $6, $7)`, newID(), p.CalendarID, p.Date, p.ID, action, actor, now)
 	return err
 }
 

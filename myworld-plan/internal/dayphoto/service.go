@@ -141,7 +141,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 	if err != nil {
 		return PhotoResponse{}, err
 	}
-	p := Photo{ID: platform.NewID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
+	p := Photo{ID: newID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
 		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
 		ImageVersion: 1, CreateDt: platform.Now()}
 	if err := s.putFiles(ctx, p, img); err != nil {
