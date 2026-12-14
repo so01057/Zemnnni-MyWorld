@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:db848c731d4a -->
+<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:f287637d2ba2 -->
 ---
 name: myworld-local-run
 description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 띄운다. 기능을 실제로 호출하거나 화면을 열어 확인해야 할 때 쓴다.
@@ -29,6 +29,7 @@ description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 
 ## 준비
 
 - Java 17 이상, Node 20.
+- `playwright`는 루트 `devDependencies`에 있어 `npm ci`만으로 설치된다. 따로 설치하지 않는다. 브라우저는 내려받지 않으므로 브라우저가 없는 기기에서는 `npx playwright install chromium`을 한 번 돌린다.
 - 기본은 로컬 스택이다. `npm run stack:up`이 Postgres, Redis, 모든 백엔드 서비스를 로컬 DB로 띄운다(`verify-myworld` 스킬 참고). 오프라인과 클라우드 세션에서도 된다.
 - 원격 개발 DB는 사용자 본인의 세션에서만 쓴다. 각 서비스의 `spring.datasource`가 환경 변수로 읽는다. 비밀번호를 명령, 문서, 커밋에 쓰지 않는다.
 

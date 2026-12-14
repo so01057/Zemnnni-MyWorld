@@ -28,6 +28,7 @@ The sources of truth are `server.port` in each module's `application.yml` and ea
 ## Prerequisites
 
 - Java 17 or newer, Node 20.
+- `npm ci` installs `playwright` from the root `devDependencies`, with no separate install. It does not download browsers. On a machine without them, run `npx playwright install chromium` once.
 - Default to the local stack: `npm run stack:up` starts Postgres, Redis, and every backend service against a local database (see the `verify-myworld` skill). It works offline and in cloud sessions.
 - The remote development database is for the user's own sessions only. Each service's `spring.datasource` reads it from environment variables. Never put a password in a command, doc, or commit.
 
