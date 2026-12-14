@@ -90,6 +90,51 @@ import { SettingsPanel } from '@myworld/ui-common';
 - 항목의 `valueType`이 `INT`면 숫자 칸과 허용 범위, `YN`이면 누르면 바로 저장되는 스위치, 그 밖에는 글자 칸이다.
 - 값 검사는 서버가 한다. 저장이 거절되면 서버 메시지를 그 항목 아래에 그대로 보인다.
 
+## `useThemePreference`와 `ThemeModeControl` (`src/useThemePreference.js`, `src/ThemeModeControl.jsx`)
+
+화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. `GET /api/v1/users/me/preferences`의 `themeModeCd`(`SYSTEM`|`LIGHT`|`DARK`, 기본 `SYSTEM`)를 읽고, 바꾸면 `PUT`으로 `{ themeModeCd }`만 저장한다. 응답의 `darkModeYn`은 쓰지 않는다. 모든 앱이 이 훅으로 같은 값을 읽는다.
+
+```jsx
+import { useThemePreference, ThemeModeControl } from '@myworld/ui-common';
+
+/* api: createApiClient 결과. 없으면 gatewayUrl로 직접 fetch한다 */
+const { mode, resolved, setMode } = useThemePreference({ accessToken, api });
+/* 또는 useThemePreference({ accessToken, gatewayUrl: GATEWAY_URL }) */
+
+<ThemeModeControl mode={mode} onChange={setMode} />
+```
+
+- 반환값: `mode`는 계정 설정(`SYSTEM`|`LIGHT`|`DARK`), `resolved`는 실제 화면 값(`'light'`|`'dark'`), `setMode(mode)`는 바로 적용하고 서버에 저장한다.
+- `<html>`에 늘 실제 값 `data-theme="light|dark"`와 `color-scheme`을 붙인다. 앱 CSS는 `[data-theme="dark"]`로 다크 토큰을 바꾼다. 앱이 따로 `data-theme`를 붙이던 코드는 이 훅을 쓰면 지운다.
+- `SYSTEM`이면 `prefers-color-scheme`을 따르고, 시스템 설정이 바뀌면 바로 따라간다.
+- 로그인 전(`accessToken`이 비어 있음)에는 서버를 부르지 않고 마지막 캐시 값(없으면 `SYSTEM`)으로 동작한다. 서버 호출이 실패하거나 `themeModeCd`가 없으면 `SYSTEM`으로 동작하고, 오류를 화면에 띄우지 않는다. 실패한 응답은 캐시를 바꾸지 않는다.
+- 마지막 모드는 `localStorage`의 `mwThemeMode`에 캐시해, 다음 방문 때 서버 응답 전에 먼저 칠한다.
+- `ThemeModeControl`은 시스템/라이트/다크 세 칸 `radiogroup`이다. 고른 칸만 Tab으로 들어오고 좌우 화살표, Home, End로 옮기면 바로 고른다. 칸 높이는 44px이다. `label`로 묶음 이름을 바꾼다.
+
+### 첫 화면 깜빡임 줄이기
+
+번들이 뜨기 전에 캐시 값으로 칠하려면 앱 `index.html`의 `<head>`, 스타일시트 앞에 인라인 스크립트를 넣는다. 내용은 `THEME_BOOT_SCRIPT`(키를 바꿨으면 `themeBootScript(storageKey)`)와 같다.
+
+```html
+<script>(function(){try{var m=localStorage.getItem("mwThemeMode");var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();</script>
+```
+
+Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`를 `<head>`에 끼운다. CSP를 쓰는 앱은 이 스크립트의 해시를 허용 목록에 넣는다.
+
+### 공통 색 토큰 (`src/themeTokens.css`)
+
+훅이나 `ThemeModeControl`을 import하면 함께 들어온다. 앱 `index.css`의 `--color-*`와 겹치지 않게 `--mw-color-` 접두어를 쓴다. `data-theme`를 따르고, 속성이 아직 없으면 시스템 설정을 따른다. 대비는 WCAG 2.1 기준이다.
+
+| 변수 | 쓰임 | 라이트 | 다크 |
+|---|---|---|---|
+| `--mw-color-bg-base` | 페이지 바탕 | `#f6f8fa` | `#0d1117` |
+| `--mw-color-bg-surface` | 카드, 패널 | `#ffffff` | `#161b22` |
+| `--mw-color-bg-raised` | 카드 안 강조 칸, 세그먼트 바탕 | `#eff2f5` | `#1c2128` |
+| `--mw-color-border` | 테두리, 구분선 | `#d0d7de` | `#30363d` |
+| `--mw-color-text-primary` | 본문, 제목 | `#1f2328` | `#e6edf3` |
+| `--mw-color-text-secondary` | 본문 보조 | `#424a53` | `#adbac7` |
+| `--mw-color-text-muted` | 보조 글자, 캡션 | `#59636e` (흰 카드 위 6.1:1) | `#8b949e` (카드 `#161b22` 위 5.6:1, `#1c2128` 위 5.3:1) |
+
 ## 그 밖의 컴포넌트
 
 `IconUploader`, `OnboardingGuide`, `SegmentedDateInput`, `ThemeColorPicker`, `useAccentColor`, `silentAuth`, `theme`가 있다. 쓰기 전에 `index.js`의 export와 소스를 읽는다.
