@@ -6,11 +6,14 @@
  *        목록은 서버 페이지 단위(20개)로 받고, 계정 수는 서버 집계를 그대로 보여준다 (B-9)
  */
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage } from '@myworld/ui-common';
+import { errorMessage, TableWrap } from '@myworld/ui-common';
 
 const EMPTY_FORM = { loginId: '', password: '', nickname: '', role: 'USER' };
 const PAGE_SIZE = 20;
 const EMPTY_PAGE = { items: [], page: 0, hasNext: false, totalElements: 0, totalPages: 0 };
+
+/* 행을 알아보는 첫 열 값. 소셜 가입 계정은 아이디가 없어 닉네임으로 대신한다 */
+const displayName = (user) => user.loginId || user.nickname || '—';
 
 export default function UsersTab({ adminApi }) {
   const [userPage, setUserPage] = useState(EMPTY_PAGE);
@@ -206,23 +209,22 @@ export default function UsersTab({ adminApi }) {
           ) : users.length === 0 ? (
             <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (
-            <div className="table-wrap">
+            <TableWrap label="계정 목록">
               <table className="user-table">
                 <thead>
                   <tr>
-                    <th>식별자 (ULID)</th>
                     <th>아이디</th>
                     <th>닉네임</th>
                     <th>상태</th>
                     <th>역할</th>
+                    <th className="col-ulid">식별자 (ULID)</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
-                      <td className="cell-mono">{user.id}</td>
-                      <td className="cell-bold">{user.loginId}</td>
+                      <td className="cell-bold cell-login-id">{displayName(user)}</td>
                       <td className="cell-sub">{user.nickname}</td>
                       <td>
                         <button
@@ -242,6 +244,7 @@ export default function UsersTab({ adminApi }) {
                           <option value="ADMIN">ADMIN</option>
                         </select>
                       </td>
+                      <td className="cell-mono col-ulid">{user.id}</td>
                       <td>
                         <button onClick={() => handleDeleteUser(user.id)} className="btn-delete">
                           삭제
@@ -251,7 +254,7 @@ export default function UsersTab({ adminApi }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
 
           {userPage.totalPages > 1 && (

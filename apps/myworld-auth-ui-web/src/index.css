@@ -1,17 +1,25 @@
 /* ==========================================================================
    myworld Auth UI — 로그인/SSO 전용 스타일
+   색은 모두 아래 토큰에서 온다. 다크는 시스템 설정(prefers-color-scheme)과
+   루트의 data-theme="dark" 둘 다로 켜진다. data-theme="light"를 주면 시스템이
+   다크여도 라이트로 고정된다(나중에 계정 설정 themeModeCd를 따를 자리).
    ========================================================================== */
 
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
 
-/* ── 디자인 토큰 ── */
+/* ── 디자인 토큰: 라이트 ── */
 :root {
+  color-scheme: light;
+
   --color-primary:       #3182F6;
-  --color-primary-hover: #1b64da;
+  --color-brand-gradient: linear-gradient(135deg, #3182F6, #7C3AED);
+  --color-on-brand: #FFFFFF;
+  --color-link: #3182F6;
 
   --color-bg-base:    #F9FAFB;
   --color-bg-surface: #FFFFFF;
+  --color-bg-alt:     #F9FAFB;
 
   --color-border:  #E5E8EB;
   --color-text-1: #191F28;
@@ -19,9 +27,68 @@
   --color-text-3: #8B95A1;
   --color-red:    #F04438;
 
+  /* 소셜 로그인 버튼: Google은 테마를 따르고, 카카오 노랑은 브랜드 규정상 고정이다 */
+  --color-google-bg:     #FFFFFF;
+  --color-google-border: #E5E8EB;
+  --color-google-text:   #191F28;
+  --color-kakao-bg:   #FEE500;
+  --color-kakao-text: #191919;
+
+  --radius-md: 12px;
+  --radius-xl: 24px;
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.06);
+
   --font-sans: 'Pretendard', 'Inter', system-ui, sans-serif;
 
-  --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── 디자인 토큰: 다크 ──
+   plan·invest 앱의 다크 팔레트(#0d1117 계열)에 맞춘다. 보조 글자·오류·링크는
+   카드(#161b22) 위에서 WCAG AA(4.5:1)를 넘도록 한 단계 밝게 둔다. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-link: #58a6ff;
+
+  --color-bg-base:    #0d1117;
+  --color-bg-surface: #161b22;
+  --color-bg-alt:     #1c2128;
+
+  --color-border:  #30363d;
+  --color-text-1: #e6edf3;
+  --color-text-2: #adbac7;
+  --color-text-3: #8b949e;
+  --color-red:    #ff7b72;
+
+  --color-google-bg:     #1c2128;
+  --color-google-border: #30363d;
+  --color-google-text:   #e6edf3;
+
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-link: #58a6ff;
+
+    --color-bg-base:    #0d1117;
+    --color-bg-surface: #161b22;
+    --color-bg-alt:     #1c2128;
+
+    --color-border:  #30363d;
+    --color-text-1: #e6edf3;
+    --color-text-2: #adbac7;
+    --color-text-3: #8b949e;
+    --color-red:    #ff7b72;
+
+    --color-google-bg:     #1c2128;
+    --color-google-border: #30363d;
+    --color-google-text:   #e6edf3;
+
+    --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.4);
+  }
 }
 
 /* ── 리셋 ── */
@@ -37,47 +104,148 @@ body {
   min-height: 100vh;
 }
 
-/* ── 폼 ── */
-.form-stack {
+/* ── 화면 틀 ── */
+.auth-page {
+  min-height: 100vh;
   display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.btn-primary {
-  background: var(--color-primary);
-  border: none;
-  color: #fff;
-  padding: 15px 24px;
-  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-bg-base);
   font-family: var(--font-sans);
+  padding: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  background-color: var(--color-bg-surface);
+  border-radius: var(--radius-xl);
+  padding: 40px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--color-border);
+}
+
+.auth-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
+.auth-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-brand-gradient);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-on-brand);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.auth-brand-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text-1); }
+
+/* ── 글자 ── */
+.auth-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; color: var(--color-text-1); }
+.auth-title--sm { font-size: 1.35rem; margin-bottom: 8px; }
+.auth-desc { color: var(--color-text-2); font-size: 0.88rem; margin-bottom: 24px; line-height: 1.6; }
+.auth-desc--lg { font-size: 0.9rem; }
+.auth-desc-sub { font-size: 0.82rem; color: var(--color-text-3); }
+.auth-error { color: var(--color-red); font-size: 0.82rem; margin: 10px 0; font-weight: 500; }
+
+/* ── 입력 ── */
+.auth-field { margin-bottom: 14px; }
+.auth-field--last { margin-bottom: 8px; }
+.auth-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-text-2); margin-bottom: 7px; }
+.auth-input {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-border);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-1);
+  font-family: inherit;
   font-size: 0.95rem;
-  font-weight: 700;
+  outline: none;
+}
+.auth-input::placeholder { color: var(--color-text-3); }
+.auth-input:focus { border-color: var(--color-primary); }
+
+/* ── 버튼 ── */
+.auth-btn {
+  width: 100%;
+  padding: 13px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(49, 130, 246, 0.2);
-  transition: var(--transition);
-  letter-spacing: -0.01em;
-  margin-top: 4px;
+  border: none;
+  background: var(--color-brand-gradient);
+  color: var(--color-on-brand);
 }
+.auth-btn--spaced { margin-top: 18px; }
+.auth-btn:disabled { opacity: 0.7; }
 
-.btn-primary:hover {
-  background: var(--color-primary-hover);
-  box-shadow: 0 6px 16px rgba(49, 130, 246, 0.28);
-  transform: translateY(-1px);
+.auth-ghost {
+  background: none;
+  border: none;
+  color: var(--color-link);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.87rem;
+  cursor: pointer;
+  padding: 6px 4px;
+  min-height: 32px;
 }
+.auth-ghost--muted { color: var(--color-text-3); }
+.auth-ghost--small { font-size: 0.82rem; }
 
-.btn-primary:active {
-  transform: translateY(0) scale(0.98);
+.auth-social {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
 }
+.auth-social--google {
+  border: 1.5px solid var(--color-google-border);
+  background: var(--color-google-bg);
+  color: var(--color-google-text);
+  margin-bottom: 10px;
+}
+.auth-social--kakao { border: none; background: var(--color-kakao-bg); color: var(--color-kakao-text); }
 
-/* ── 다크 모드 ── */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg-base:    #0F172A;
-    --color-bg-surface: #1E293B;
-    --color-border:     #334155;
-    --color-text-1: #F8FAF0;
-    --color-text-2: #CBD5E1;
-    --color-text-3: #64748B;
-  }
+/* ── 구분선, 꼬리말 ── */
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--color-text-3); font-size: 0.8rem; }
+.auth-divider-line { flex: 1; height: 1px; background-color: var(--color-border); }
+
+.auth-foot { text-align: center; margin-top: 22px; font-size: 0.87rem; color: var(--color-text-2); }
+.auth-foot--compact { margin-top: 16px; font-size: 0.85rem; }
+.auth-foot--register { margin-top: 20px; }
+.auth-back { text-align: center; margin-top: 8px; }
+
+/* ── OAuth 확인 ── */
+.auth-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-brand-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 20px;
 }
+.auth-avatar--kakao { background: var(--color-kakao-bg); }
+
+.auth-account {
+  background: var(--color-bg-alt);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin-bottom: 24px;
+}
+.auth-account-label { font-size: 0.78rem; color: var(--color-text-3); margin-bottom: 4px; }
+.auth-account-value { font-weight: 700; font-size: 1rem; color: var(--color-text-1); }

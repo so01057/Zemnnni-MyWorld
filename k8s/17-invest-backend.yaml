@@ -1,5 +1,8 @@
 # ==========================================================================
-# [myworld-invest] 투자 관리 마이크로서비스 배포 명세 (포트 8083)
+# [myworld-invest] 투자 관리 Go 서비스 배포 명세 (포트 8083)
+# 기동 때 goose 마이그레이션(inv_ 테이블)을 한다. Java 때 Flyway 이력이 있는 DB는
+# 처음 한 번 goose 이력으로 옮긴다(pgdb.AdoptFlyway).
+# Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
 # ==========================================================================
 
 apiVersion: apps/v1
@@ -20,6 +23,8 @@ spec:
       labels:
         app: myworld-invest
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: invest
           image: REGISTRY/myworld-invest:latest
@@ -43,17 +48,18 @@ spec:
                 secretKeyRef:
                   name: myworld-redis-secret
                   key: REDIS_PASSWORD
-            - name: SPRING_DATASOURCE_URL
+            - name: DB_URL
               valueFrom:
                 configMapKeyRef:
                   name: myworld-invest-config
-                  key: SPRING_DATASOURCE_URL
-            - name: SPRING_DATASOURCE_USERNAME
+                  key: DB_URL
+            # Secret 키 이름은 Java 때 그대로 둔다(값만 쓴다)
+            - name: DB_USERNAME
               valueFrom:
                 secretKeyRef:
                   name: myworld-invest-db-secret
                   key: SPRING_DATASOURCE_USERNAME
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: myworld-invest-db-secret
@@ -102,20 +108,22 @@ spec:
                 secretKeyRef:
                   name: myworld-mail-secret
                   key: MAIL_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           resources:
             requests:
-              memory: "512Mi"
-              cpu: "200m"
+              memory: "48Mi"
+              cpu: "20m"
             limits:
-              memory: "1280Mi"
-              cpu: "500m"
+              memory: "192Mi"
+              cpu: "300m"
           startupProbe:
             httpGet:
               path: /health
               port: 8083
-            initialDelaySeconds: 20
-            failureThreshold: 24
-            periodSeconds: 10
+            failureThreshold: 30
+            periodSeconds: 2
           livenessProbe:
             httpGet:
               path: /health

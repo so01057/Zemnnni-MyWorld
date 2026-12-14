@@ -6,7 +6,7 @@
  *        정회원이나 접근 정책이 쓰는 등급은 서버가 삭제를 거절한다(COMMON110).
  */
 import { useState } from 'react';
-import { errorMessage, formatDateTime } from '@myworld/ui-common';
+import { errorMessage, formatDateTime, TableWrap } from '@myworld/ui-common';
 
 const EMPTY = { gradeCode: '', gradeName: '', priority: 1, useYn: 'Y' };
 
@@ -93,7 +93,7 @@ export default function GradesPanel({ adminApi, svc, grades, onChanged }) {
       )}
       {message && <p className="policy-error" role="alert">{message}</p>}
 
-      <div className="table-wrap">
+      <TableWrap label="회원 등급 목록">
         <table className="user-table">
           <thead><tr><th>코드</th><th>이름</th><th>우선순위</th><th>사용</th><th>수정</th><th></th></tr></thead>
           <tbody>
@@ -122,7 +122,7 @@ export default function GradesPanel({ adminApi, svc, grades, onChanged }) {
             {grades.length === 0 && <tr><td colSpan={6} className="cell-muted">등록된 등급이 없습니다.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </section>
   );
 }

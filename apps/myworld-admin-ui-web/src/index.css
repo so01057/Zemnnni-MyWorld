@@ -83,6 +83,11 @@ body {
   white-space: nowrap;
 }
 
+/* 폰 폭에서는 헤더 한 줄에 로고·도움말·더보기만 남긴다. 배지가 자리를 차지해 제목이 잘렸다(D11) */
+@media (max-width: 720px) {
+  .header-badge { display: none; }
+}
+
 /* ── 통계 카드 ── */
 .stats-grid {
   display: grid;
@@ -365,8 +370,6 @@ body {
   font-size: 0.9rem;
 }
 
-.table-wrap { overflow-x: auto; }
-
 .user-table {
   width: 100%;
   border-collapse: separate;
@@ -409,6 +412,17 @@ body {
 }
 
 .cell-bold { font-weight: 700; }
+
+/* 계정 표: 첫 열(아이디)은 좁은 화면에서 고정되므로 너비를 묶고, ULID는 숨긴다 */
+@media (max-width: 720px) {
+  .cell-login-id {
+    max-width: 128px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .user-table .col-ulid { display: none; }
+}
 .cell-sub  { color: var(--color-text-2) !important; }
 
 /* ── 상태 뱃지 ── */
@@ -801,7 +815,9 @@ body {
 .policy-warn { margin: 0; padding: 8px 12px; font-size: 0.85rem; color: #B35C1E; background: rgba(232, 89, 12, 0.08); border-radius: var(--radius-sm, 6px); }
 .cell-muted { color: var(--color-text-3); font-size: 0.85rem; }
 .cell-actions { display: flex; gap: 4px; white-space: nowrap; }
-.row-off td { opacity: 0.55; }
+/* 꺼진 행은 글자색으로만 흐리게 한다. opacity는 고정 첫 열 뒤로 다른 칸이 비친다.
+   --color-text-2는 표면색 대비 라이트 7.1:1(hover 6.8:1), 다크 9.9:1로 AA를 넘는다 */
+.row-off td { color: var(--color-text-2); }
 .badge-level { display: inline-block; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; color: var(--color-text-2); background: var(--color-bg-alt); border-radius: 999px; }
 
 /* 표 행 끝의 버튼 묶음. td 자체를 flex로 두면 표 레이아웃이 깨져 버튼 글자가 세로로 줄바꿈됐다 */

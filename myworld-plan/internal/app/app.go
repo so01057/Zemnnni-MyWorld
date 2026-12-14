@@ -24,9 +24,11 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/cleanup"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/comment"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/dayphoto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/event"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/holiday"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/period"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/periodshare"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
@@ -72,6 +74,7 @@ type Services struct {
 	Event        *event.Service
 	Holidays     *holiday.Repository
 	Cleanup      *cleanup.Service
+	DayPhoto     *dayphoto.Service
 	cfg          platform.Config
 	pool         *pgxpool.Pool
 }
@@ -82,13 +85,15 @@ func Build(pool *pgxpool.Pool, cfg platform.Config) *Services {
 	pushes := push.NewService(pool, cfg.VapidPublicKey, cfg.VapidPrivateKey, cfg.VapidSubject)
 	notes := notification.NewService(pool, pushes)
 	holidays := holiday.NewRepository(pool)
+	photos := dayphoto.NewService(pool, objectstore.New(cfg))
 	return &Services{
 		Push:         pushes,
 		Notification: notes,
-		Calendar:     calendar.NewService(pool, auth),
+		Calendar:     calendar.NewService(pool, auth, photos),
 		Event:        event.NewService(pool, holidays, notes),
 		Holidays:     holidays,
-		Cleanup:      cleanup.NewService(pool),
+		Cleanup:      cleanup.NewService(pool, photos),
+		DayPhoto:     photos,
 		cfg:          cfg,
 		pool:         pool,
 	}
@@ -103,7 +108,7 @@ func Router(s *Services, guard *membership.Guard) http.Handler {
 	r.Get("/health", health.Handler)
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional, guard.Middleware)
-		calendar.NewHandler(s.Calendar).Routes(r)
+		calendar.NewHandler(s.Calendar).Routes(r, dayphoto.NewHandler(s.DayPhoto).Mount)
 		event.NewHandler(s.Event, s.Calendar).Routes(r,
 			comment.NewService(pool, s.Event).Mount,
 			todo.NewService(pool, s.Event).Mount)

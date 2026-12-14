@@ -31,6 +31,9 @@ type Config struct {
 	RedisPassword string
 	// IPHashSecret salts comment IP hashes. Empty means a random one per process.
 	IPHashSecret string
+	// BlogWebURL is the origin of the public blog web app, where readers open /posts/<slug>.
+	// The admin API links each published post there.
+	BlogWebURL string
 }
 
 // LoadConfig reads the environment, with local defaults for everything that is not secret.
@@ -45,6 +48,7 @@ func LoadConfig() Config {
 		RedisPort:     env("REDIS_PORT", "56379"),
 		RedisPassword: os.Getenv("REDIS_PASSWORD"),
 		IPHashSecret:  os.Getenv("IP_HASH_SECRET"),
+		BlogWebURL:    env("BLOG_WEB_URL", "https://blog.zemnnni.com"),
 	}
 }
 

@@ -33,25 +33,40 @@ type Config struct {
 	VapidPublicKey  string
 	VapidPrivateKey string
 	VapidSubject    string
+	// Storage holds the day photos. With StorageEndpoint set it is S3-compatible object storage
+	// (MinIO in production); empty, the files go under StorageLocalDir on local disk (empty:
+	// myworld-plan-storage in the system temp folder).
+	StorageEndpoint  string
+	StorageAccessKey string
+	StorageSecretKey string
+	StorageBucket    string
+	StorageRegion    string
+	StorageLocalDir  string
 }
 
 // Load reads the environment, with local-stack defaults for everything that is not secret.
 func Load() Config {
 	return Config{
-		Port:            env("PORT", "8084"),
-		DBURL:           env("DB_URL", "postgres://localhost:55432/myworld_plan?sslmode=disable"),
-		DBUser:          env("DB_USERNAME", "myworld_plan"),
-		DBPassword:      os.Getenv("DB_PASSWORD"),
-		RedisHost:       env("REDIS_HOST", "localhost"),
-		RedisPort:       env("REDIS_PORT", "56379"),
-		RedisPassword:   os.Getenv("REDIS_PASSWORD"),
-		WithdrawalEvery: millis("WITHDRAWAL_CONSUME_INTERVAL_MS", 30*time.Second),
-		AuthServiceURL:  strings.TrimRight(env("AUTH_SERVICE_URL", "http://localhost:8081"), "/"),
-		DataGoKrKey:     strings.TrimSpace(os.Getenv("DATA_GO_KR_API_KEY")),
-		DataGoKrBaseURL: "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService",
-		VapidPublicKey:  strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
-		VapidPrivateKey: strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
-		VapidSubject:    env("VAPID_SUBJECT", "mailto:admin@zemnnni.com"),
+		Port:             env("PORT", "8084"),
+		DBURL:            env("DB_URL", "postgres://localhost:55432/myworld_plan?sslmode=disable"),
+		DBUser:           env("DB_USERNAME", "myworld_plan"),
+		DBPassword:       os.Getenv("DB_PASSWORD"),
+		RedisHost:        env("REDIS_HOST", "localhost"),
+		RedisPort:        env("REDIS_PORT", "56379"),
+		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
+		WithdrawalEvery:  millis("WITHDRAWAL_CONSUME_INTERVAL_MS", 30*time.Second),
+		AuthServiceURL:   strings.TrimRight(env("AUTH_SERVICE_URL", "http://localhost:8081"), "/"),
+		DataGoKrKey:      strings.TrimSpace(os.Getenv("DATA_GO_KR_API_KEY")),
+		DataGoKrBaseURL:  "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService",
+		VapidPublicKey:   strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
+		VapidPrivateKey:  strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
+		VapidSubject:     env("VAPID_SUBJECT", "mailto:admin@zemnnni.com"),
+		StorageEndpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("STORAGE_ENDPOINT")), "/"),
+		StorageAccessKey: strings.TrimSpace(os.Getenv("STORAGE_ACCESS_KEY")),
+		StorageSecretKey: strings.TrimSpace(os.Getenv("STORAGE_SECRET_KEY")),
+		StorageBucket:    strings.TrimSpace(os.Getenv("STORAGE_BUCKET")),
+		StorageRegion:    env("STORAGE_REGION", "us-east-1"),
+		StorageLocalDir:  strings.TrimSpace(os.Getenv("STORAGE_LOCAL_DIR")),
 	}
 }
 

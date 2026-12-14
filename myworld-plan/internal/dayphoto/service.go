@@ -1,0 +1,365 @@
+// Package dayphoto is the photos of a calendar date. Every member of the calendar can add,
+// replace, delete and pick the cover of any photo there; others get PLAN002, as with events.
+// The files live in object storage under plan/day-photos/<calendarId>/<date>/<photoId>/ and
+// are served back through this service after the same membership check, never from a public
+// bucket URL. Every change writes a pl_day_photo_logs row.
+package dayphoto
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/planerr"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/queryrange"
+)
+
+// MaxLogs is how many history rows one date shows, newest first.
+const MaxLogs = 100
+
+// File kinds served for a photo.
+const (
+	KindOriginal  = "original"
+	KindThumbnail = "thumbnail"
+)
+
+// PhotoResponse is one photo as the date screen shows it. The URLs carry the image version,
+// so a replaced photo gets a new URL and the old one can be cached for good.
+type PhotoResponse struct {
+	ID           string          `json:"id"`
+	CalendarID   string          `json:"calendarId"`
+	Date         jtime.Date      `json:"date"`
+	UploaderID   string          `json:"uploaderId"`
+	CoverYn      string          `json:"coverYn"`
+	ContentType  string          `json:"contentType"`
+	ByteSize     int64           `json:"byteSize"`
+	Width        int             `json:"width"`
+	Height       int             `json:"height"`
+	ImageURL     string          `json:"imageUrl"`
+	ThumbnailURL string          `json:"thumbnailUrl"`
+	CreateDt     *jtime.DateTime `json:"createDt"`
+}
+
+// CoverResponse is one date of the month view: how many photos and the cover's thumbnail.
+type CoverResponse struct {
+	Date              jtime.Date `json:"date"`
+	PhotoCount        int        `json:"photoCount"`
+	CoverPhotoID      *string    `json:"coverPhotoId"`
+	CoverThumbnailURL *string    `json:"coverThumbnailUrl"`
+}
+
+// LogResponse is one history row; actionName comes from pl_day_photo_actions.
+type LogResponse struct {
+	ID         string          `json:"id"`
+	PhotoID    string          `json:"photoId"`
+	Action     string          `json:"action"`
+	ActionName string          `json:"actionName"`
+	ActorID    string          `json:"actorId"`
+	CreateDt   *jtime.DateTime `json:"createDt"`
+}
+
+// File is stored image bytes with what the response headers need.
+type File struct {
+	Data        []byte
+	ContentType string
+	Version     int
+}
+
+func fileURL(calendarID, photoID, kind string, version int) string {
+	return "/api/v1/plan/calendars/" + calendarID + "/photos/" + photoID + "/" + kind + "?v=" + strconv.Itoa(version)
+}
+
+func responseOf(p Photo) PhotoResponse {
+	created := p.CreateDt
+	return PhotoResponse{ID: p.ID, CalendarID: p.CalendarID, Date: jtime.Date(p.Date), UploaderID: p.UploaderID, CoverYn: p.CoverYn,
+		ContentType: p.ContentType, ByteSize: p.ByteSize, Width: p.Width, Height: p.Height,
+		ImageURL:     fileURL(p.CalendarID, p.ID, KindOriginal, p.ImageVersion),
+		ThumbnailURL: fileURL(p.CalendarID, p.ID, KindThumbnail, p.ImageVersion),
+		CreateDt:     jtime.DateTimePtr(&created)}
+}
+
+func coverOf(calendarID string, date time.Time, count int, coverID *string, version *int) CoverResponse {
+	out := CoverResponse{Date: jtime.Date(date), PhotoCount: count, CoverPhotoID: coverID}
+	if coverID != nil && version != nil {
+		out.CoverThumbnailURL = platform.Ptr(fileURL(calendarID, *coverID, KindThumbnail, *version))
+	}
+	return out
+}
+
+/* Storage keys: one folder per calendar (removed whole with the calendar), per photo, per image version. */
+func calendarPrefix(calendarID string) string { return "plan/day-photos/" + calendarID + "/" }
+
+func photoPrefix(p Photo) string {
+	return calendarPrefix(p.CalendarID) + jtime.FormatDate(p.Date) + "/" + p.ID + "/"
+}
+
+func fileKey(p Photo, kind string) string {
+	return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/" + kind
+}
+
+// Service holds the day photo rules.
+type Service struct {
+	pool  *pgxpool.Pool
+	store objectstore.Store
+}
+
+func NewService(pool *pgxpool.Pool, store objectstore.Store) *Service {
+	return &Service{pool: pool, store: store}
+}
+
+// List returns the date's photos, oldest first, with the cover flagged.
+func (s *Service) List(ctx context.Context, calendarID string, date time.Time, userID string) ([]PhotoResponse, error) {
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return nil, err
+	}
+	day, err := loadDay(ctx, s.pool, calendarID, date)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PhotoResponse, 0, len(day))
+	for _, p := range day {
+		out = append(out, responseOf(p))
+	}
+	return out, nil
+}
+
+// Upload checks the image, stores it with its thumbnail and adds it to the date. The first
+// photo of a date becomes its cover.
+func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time, data []byte, userID string) (PhotoResponse, error) {
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return PhotoResponse{}, err
+	}
+	img, err := Check(data)
+	if err != nil {
+		return PhotoResponse{}, err
+	}
+	p := Photo{ID: newID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
+		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
+		ImageVersion: 1, CreateDt: platform.Now()}
+	if err := s.putFiles(ctx, p, img); err != nil {
+		return PhotoResponse{}, err
+	}
+	err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
+			return err
+		}
+		day, err := loadDay(ctx, tx, calendarID, p.Date)
+		if err != nil {
+			return err
+		}
+		p.CoverYn = day.NewPhotoCoverYn()
+		if err := insertPhoto(ctx, tx, p, userID); err != nil {
+			return err
+		}
+		return insertLog(ctx, tx, p, ActionUpload, userID, p.CreateDt)
+	})
+	if err != nil {
+		s.removeFiles(ctx, photoPrefix(p))
+		return PhotoResponse{}, err
+	}
+	slog.InfoContext(ctx, "[DayPhotoService] 사진 등록", "calendarId", calendarID, "photoId", p.ID, "cover", p.CoverYn, "operator", userID)
+	return responseOf(p), nil
+}
+
+// Replace swaps the photo's image. The new version is stored under its own key inside the
+// transaction, so a failure leaves the old image and row as they were.
+func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data []byte, userID string) (PhotoResponse, error) {
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return PhotoResponse{}, err
+	}
+	img, err := Check(data)
+	if err != nil {
+		return PhotoResponse{}, err
+	}
+	var old, p Photo
+	err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		found, err := findPhoto(ctx, tx, calendarID, photoID)
+		if err != nil {
+			return err
+		}
+		if err := lockDay(ctx, tx, calendarID, found.Date); err != nil {
+			return err
+		}
+		if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
+			return err
+		}
+		p = old
+		p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
+		p.ImageVersion = old.ImageVersion + 1
+		if err := s.putFiles(ctx, p, img); err != nil {
+			return err
+		}
+		now := platform.Now()
+		if err := updateImage(ctx, tx, p, userID, now); err != nil {
+			return err
+		}
+		return insertLog(ctx, tx, p, ActionReplace, userID, now)
+	})
+	if err != nil {
+		if p.ImageVersion > old.ImageVersion {
+			s.removeFiles(ctx, photoPrefix(p)+"v"+strconv.Itoa(p.ImageVersion)+"/")
+		}
+		return PhotoResponse{}, err
+	}
+	s.removeFiles(ctx, photoPrefix(old)+"v"+strconv.Itoa(old.ImageVersion)+"/")
+	slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
+	return responseOf(p), nil
+}
+
+// SetCover makes the photo its date's cover and returns the date's photos.
+func (s *Service) SetCover(ctx context.Context, calendarID string, date time.Time, photoID, userID string) ([]PhotoResponse, error) {
+	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		if err := lockDay(ctx, tx, calendarID, date); err != nil {
+			return err
+		}
+		day, err := loadDay(ctx, tx, calendarID, date)
+		if err != nil {
+			return err
+		}
+		changed, err := day.SetCover(photoID)
+		if err != nil || !changed {
+			return err
+		}
+		p, _ := day.Find(photoID)
+		now := platform.Now()
+		if err := moveCover(ctx, tx, calendarID, date, photoID, userID, now); err != nil {
+			return err
+		}
+		return insertLog(ctx, tx, p, ActionCover, userID, now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "[DayPhotoService] 대표사진 지정", "calendarId", calendarID, "photoId", photoID, "operator", userID)
+	return s.List(ctx, calendarID, date, userID)
+}
+
+// Delete removes the photo. When it was the cover, the oldest photo left becomes the cover
+// (logged as a COVER change by the same member). The files go after the commit.
+func (s *Service) Delete(ctx context.Context, calendarID, photoID, userID string) error {
+	var p Photo
+	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		found, err := findPhoto(ctx, tx, calendarID, photoID)
+		if err != nil {
+			return err
+		}
+		if err := lockDay(ctx, tx, calendarID, found.Date); err != nil {
+			return err
+		}
+		day, err := loadDay(ctx, tx, calendarID, found.Date)
+		if err != nil {
+			return err
+		}
+		if p, err = day.Find(photoID); err != nil {
+			return err
+		}
+		next := day.CoverAfterDelete(photoID)
+		now := platform.Now()
+		if err := deletePhoto(ctx, tx, photoID); err != nil {
+			return err
+		}
+		if err := insertLog(ctx, tx, p, ActionDelete, userID, now); err != nil {
+			return err
+		}
+		if next == "" {
+			return nil
+		}
+		np, _ := day.Find(next)
+		if err := moveCover(ctx, tx, calendarID, p.Date, next, userID, now); err != nil {
+			return err
+		}
+		return insertLog(ctx, tx, np, ActionCover, userID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.removeFiles(ctx, photoPrefix(p))
+	slog.InfoContext(ctx, "[DayPhotoService] 사진 삭제", "calendarId", calendarID, "photoId", photoID, "operator", userID)
+	return nil
+}
+
+// Covers lists the dates from..to that have photos, with the count and cover thumbnail, for
+// the month view. The range rule is the events' (PLAN043, PLAN044).
+func (s *Service) Covers(ctx context.Context, calendarID string, from, to *time.Time, userID string) ([]CoverResponse, error) {
+	if err := queryrange.Check(from, to); err != nil {
+		return nil, err
+	}
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return nil, err
+	}
+	out, err := covers(ctx, s.pool, calendarID, jtime.DateOf(*from), jtime.DateOf(*to))
+	return platform.NonNil(out), err
+}
+
+// Logs returns the date's latest MaxLogs changes, newest first.
+func (s *Service) Logs(ctx context.Context, calendarID string, date time.Time, userID string) ([]LogResponse, error) {
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return nil, err
+	}
+	out, err := logs(ctx, s.pool, calendarID, date, MaxLogs)
+	return platform.NonNil(out), err
+}
+
+// Image reads the photo's original or thumbnail for a member.
+func (s *Service) Image(ctx context.Context, calendarID, photoID, kind, userID string) (File, error) {
+	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
+		return File{}, err
+	}
+	p, err := findPhoto(ctx, s.pool, calendarID, photoID)
+	if err != nil {
+		return File{}, err
+	}
+	data, err := s.store.Get(ctx, fileKey(p, kind))
+	if errors.Is(err, objectstore.ErrNotFound) {
+		slog.WarnContext(ctx, "[DayPhotoService] 행은 있는데 파일이 없음", "photoId", photoID, "kind", kind)
+		return File{}, planerr.New(planerr.DayPhotoNotFound)
+	}
+	if err != nil {
+		return File{}, err
+	}
+	ct := p.ContentType
+	if kind == KindThumbnail {
+		ct = thumbnailType
+	}
+	return File{Data: data, ContentType: ct, Version: p.ImageVersion}, nil
+}
+
+// RemoveCalendar deletes every stored file of a calendar. calendar.Service and the withdrawal
+// cleanup call it after the calendar's rows are committed away; a failure is logged and
+// leaves only unreachable files behind.
+func (s *Service) RemoveCalendar(ctx context.Context, calendarID string) {
+	s.removeFiles(ctx, calendarPrefix(calendarID))
+}
+
+func (s *Service) putFiles(ctx context.Context, p Photo, img Image) error {
+	if err := s.store.Put(ctx, fileKey(p, KindOriginal), img.ContentType, img.Data); err != nil {
+		return err
+	}
+	return s.store.Put(ctx, fileKey(p, KindThumbnail), thumbnailType, img.Thumbnail)
+}
+
+func (s *Service) removeFiles(ctx context.Context, prefix string) {
+	if err := s.store.DeletePrefix(context.WithoutCancel(ctx), prefix); err != nil {
+		slog.ErrorContext(ctx, "[DayPhotoService] 스토리지 파일 삭제 실패", "prefix", prefix, "error", err)
+	}
+}

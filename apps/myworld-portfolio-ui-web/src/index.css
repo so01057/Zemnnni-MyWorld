@@ -300,6 +300,13 @@ body {
 .search-input::placeholder { color: var(--color-text-3); }
 .search-input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 
+/* 모바일: 툴바가 두 줄로 접히면 검색창이 260px에서 끊겨 오른쪽이 빈다. 한 줄을 다 쓰게 한다 */
+@media (max-width: 720px) {
+  .search-wrap {
+    flex: 1 1 100%;
+  }
+}
+
 /* ── 에러 배너 ── */
 .error-banner {
   background: rgba(224, 49, 49, 0.05);
@@ -494,6 +501,29 @@ body {
 .btn-activate:hover { border-color: var(--color-green); color: var(--color-green); background: rgba(47, 158, 68, 0.06); }
 .btn-deactivate:hover { border-color: var(--color-amber); color: var(--color-amber); background: rgba(230, 119, 0, 0.06); }
 .btn-delete:hover { border-color: var(--color-red); color: var(--color-red); background: rgba(224, 49, 49, 0.06); }
+
+/* 모바일: 카드의 수정·비활성화·삭제 버튼이 24px 높이라 손가락으로 누르기 어렵다.
+   WCAG 2.5.8 최소선(24px)을 넉넉히 넘기고 HIG 44px에 가깝게 40px로 키운다.
+   같은 줄의 링크 버튼(GitHub 등)도 같은 높이로 맞춰 줄이 어긋나지 않게 한다 */
+@media (max-width: 720px) {
+  .card-actions,
+  .card-links {
+    gap: 8px;
+  }
+
+  .card-actions .btn-icon {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.8rem;
+  }
+
+  .card-links .btn-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+  }
+}
 
 /* ── 빈 상태 ── */
 .empty-state {

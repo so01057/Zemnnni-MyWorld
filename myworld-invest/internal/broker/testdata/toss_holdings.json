@@ -1,0 +1,13 @@
+{"result":{
+  "totalPurchaseAmount":{"krw":"1,250,000","usd":"812.37"},
+  "marketValue":{"amount":{"krw":1500000,"usd":905.5},"amountAfterCost":{"krw":1499000}},
+  "profitLoss":{"amount":{"krw":"250000","usd":"93.13"},"rate":0.1516},
+  "items":[
+    {"symbol":"005930","name":" 삼성전자 ","marketCountry":"KR","currency":"KRW","quantity":"10","averagePurchasePrice":"71,000",
+     "lastPrice":75500,"marketValue":{"purchaseAmount":"710000","amount":755000.0},"profitLoss":{"amount":45000,"rate":"0.0633"}},
+    {"symbol":"AAPL","name":"Apple","marketCountry":"US","currency":"","quantity":3,"averagePurchasePrice":"180.25",
+     "lastPrice":201.333,"marketValue":{"purchaseAmount":540.75,"amount":"603.999"},"profitLoss":{"amount":"63.249","rate":0.11696}},
+    {"symbol":"TSLA","name":null,"marketCountry":"US","quantity":"N/A","marketValue":null,"profitLoss":null},
+    {"symbol":"BIG","marketCountry":"KR","marketValue":{"purchaseAmount":1.0E7,"amount":12345678.9},"profitLoss":{"rate":1e-7}}
+  ]
+}}

@@ -1,0 +1,2 @@
+{"result":{"totalPurchaseAmount":"500","marketValue":{"amount":{"krw":"600"}},"profitLoss":{"amount":{"krw":"100"},"rate":"0.2"},
+  "items":[{"symbol":"NVDA","currency":"USD","marketValue":{"purchaseAmount":"100","amount":"120.5"},"profitLoss":{"amount":"20.5","rate":"0.205"}}]}}

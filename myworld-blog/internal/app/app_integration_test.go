@@ -41,7 +41,7 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("second migrate must be a no-op: %v", err)
 	}
 
-	cfg := platform.Config{PostsDir: t.TempDir()}
+	cfg := platform.Config{PostsDir: t.TempDir(), BlogWebURL: "https://blog.example.test"}
 	write(t, filepath.Join(cfg.PostsDir, "2026/12/go-first-service/flow.png"), "png")
 
 	srv := httptest.NewServer(Router(pool, cfg))
@@ -111,7 +111,7 @@ func TestIntegration(t *testing.T) {
 	commentFlow(t, srv.URL)
 }
 
-// migratedPosts checks that migration 00005 left the posts that used to live in blog/posts,
+// migratedPosts checks that the post migrations left the posts that used to live in blog/posts,
 // published, with their bodies, tags, categories and series.
 func migratedPosts(t *testing.T, get func(string, int) string) {
 	t.Helper()
@@ -150,8 +150,8 @@ func migratedPosts(t *testing.T, get func(string, int) string) {
 	}
 }
 
-// migratedCount is how many posts migrations/00005_posts_from_files.sql moves into the database.
-const migratedCount = 14
+// migratedCount is how many posts the post migrations (00005 and later) move into the database.
+const migratedCount = 15
 
 func freshDatabase(t *testing.T, ctx context.Context, adminURL, name string) *pgxpool.Pool {
 	t.Helper()
@@ -278,7 +278,7 @@ func adminFlow(t *testing.T, base string, get func(string, int) string) {
 
 	published := view(call("PUT", "/posts/"+first.PostID+"/status", map[string]any{"status": "PUBLISHED", "publishDate": "2026-12-01"}, admin, 200))
 	if published.Status != "PUBLISHED" || !published.Public || published.PublishDateText != "2026년 12월 1일" ||
-		published.PublicURL != "/api/v1/blog/posts/first" {
+		published.PublicURL != "https://blog.example.test/posts/first" {
 		t.Fatalf("published = %+v", published)
 	}
 
@@ -300,9 +300,21 @@ func adminFlow(t *testing.T, base string, get func(string, int) string) {
 		t.Fatalf("unpublished = %+v", v)
 	}
 	get("/api/v1/blog/posts/second", 404)
-	if v := view(call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "PUBLISHED"}, admin, 200)); v.PublishDate != "2026-12-02" {
+	if v := view(call("GET", "/posts/"+second.PostID, nil, admin, 200)); v.PublishDate != "2026-12-02" || v.PublicURL != "" {
+		t.Fatalf("an unpublished post must still show the date it will keep, without a public link: %+v", v)
+	}
+	if v := view(call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "PUBLISHED"}, admin, 200)); v.PublishDate != "2026-12-02" ||
+		v.PublicURL != "https://blog.example.test/posts/second" {
 		t.Fatalf("republishing must keep the first date: %+v", v)
 	}
+	call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "HIDDEN"}, admin, 200)
+	if v := view(call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "PUBLISHED", "publishDate": "2026-12-05"}, admin, 200)); v.PublishDate != "2026-12-05" {
+		t.Fatalf("republishing with a date must move it: %+v", v)
+	}
+	if !strings.Contains(get("/api/v1/blog/posts/second", 200), `"publishDate":"2026-12-05"`) {
+		t.Fatal("the public post must show the new date")
+	}
+	call("PUT", "/posts/"+second.PostID+"/status", map[string]any{"status": "PUBLISHED", "publishDate": "2026-12-02"}, admin, 200)
 	hidden := view(call("POST", "/posts", input("hidden", 3), admin, 201))
 	if v := view(call("PUT", "/posts/"+hidden.PostID+"/status", map[string]any{"status": "HIDDEN"}, admin, 200)); v.Status != "HIDDEN" {
 		t.Fatalf("hidden = %+v", v)
