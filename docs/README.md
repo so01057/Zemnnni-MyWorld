@@ -19,6 +19,7 @@
 | [ui-style.md](./reference/ui-style.md) | Google·Toss 스타일 디자인 토큰과 컴포넌트 예시 |
 | [k8s-cloud-deployment.yaml](./reference/k8s-cloud-deployment.yaml) | 클라우드(EKS, OKE) 배포용 참고 매니페스트. 지금 운영은 `k8s/` |
 | [service-settings.md](./reference/service-settings.md) | 서비스 설정 규격: 운영 중에 바꾸는 값을 각 서비스와 관리자 포털에서 고치는 법 |
+| [OpenAPI활용가이드_한국천문연구원_천문우주정보__특일_정보제공_서비스_v1.4.docx](./reference/OpenAPI활용가이드_한국천문연구원_천문우주정보__특일_정보제공_서비스_v1.4.docx) | 한국천문연구원 특일 정보 OpenAPI 활용 가이드 v1.4 (plan 공휴일 동기화가 호출하는 API) |
 | [ui-common README](../apps/myworld-ui-common/README.md) | 공통 UI 컴포넌트 |
 
 ## Explanation (왜 이렇게 생겼나)
