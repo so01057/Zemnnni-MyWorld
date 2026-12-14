@@ -127,7 +127,8 @@ func (s *Service) Markdown(ctx context.Context, slug string) (string, error) {
 	return b.String(), nil
 }
 
-// SourceDir returns the post's folder under the posts root, for serving its images.
+// SourceDir returns the post's folder under the posts root, for serving its images. Posts
+// written in the database have no folder and so no images.
 func (s *Service) SourceDir(ctx context.Context, slug string) (string, error) {
 	_, body, ok, err := s.repo.FindBySlug(ctx, slug)
 	if err != nil {
@@ -136,7 +137,10 @@ func (s *Service) SourceDir(ctx context.Context, slug string) (string, error) {
 	if !ok {
 		return "", response.ErrNotFound
 	}
-	return body.SourceDir, nil
+	if body.SourceDir == nil {
+		return "", response.ErrNotFound
+	}
+	return *body.SourceDir, nil
 }
 
 func (s *Service) Categories(ctx context.Context) ([]Group, error) { return s.repo.Categories(ctx) }

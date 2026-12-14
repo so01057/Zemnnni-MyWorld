@@ -52,7 +52,7 @@ func scanRow(r pgx.Row) (row, error) {
 	return x, err
 }
 
-const filterWhere = ` WHERE p.use_yn = 'Y'
+const filterWhere = ` WHERE p.status_code = 'PUBLISHED'
 	AND ($1 = '' OR p.category_code = $1)
 	AND ($2 = '' OR p.series_code = $2)
 	AND ($3 = '' OR EXISTS (SELECT 1 FROM bl_post_tag pt JOIN bl_tag t ON t.tag_id = pt.tag_id
@@ -95,7 +95,7 @@ func collect(rows pgx.Rows) ([]row, error) {
 type Body struct {
 	Source    string
 	Plain     string
-	SourceDir string
+	SourceDir *string
 }
 
 // FindBySlug returns the post and its body, or ok=false.
@@ -103,7 +103,7 @@ func (r *Repository) FindBySlug(ctx context.Context, slug string) (row, Body, bo
 	var b Body
 	var x row
 	err := r.pool.QueryRow(ctx, `SELECT `+rowColumns+`, p.body_source, p.body_plain, p.source_dir`+
-		rowFrom+` WHERE p.use_yn = 'Y' AND p.slug = $1`, slug).Scan(
+		rowFrom+` WHERE p.status_code = 'PUBLISHED' AND p.slug = $1`, slug).Scan(
 		&x.PostID, &x.Slug, &x.Title, &x.Summary, &x.CategoryCode, &x.CategoryName,
 		&x.SeriesCode, &x.SeriesTitle, &x.SeriesOrder, &x.PRNumber, &x.ReadingMinutes, &x.PublishDate,
 		&b.Source, &b.Plain, &b.SourceDir)
@@ -117,7 +117,7 @@ func (r *Repository) FindBySlug(ctx context.Context, slug string) (row, Body, bo
 func (r *Repository) SeriesNeighbors(ctx context.Context, series string, order int) (prev, next *row, err error) {
 	find := func(cmp, dir string) (*row, error) {
 		x, err := scanRow(r.pool.QueryRow(ctx, `SELECT `+rowColumns+rowFrom+
-			` WHERE p.use_yn = 'Y' AND p.series_code = $1 AND p.series_order `+cmp+` $2
+			` WHERE p.status_code = 'PUBLISHED' AND p.series_code = $1 AND p.series_order `+cmp+` $2
 			  ORDER BY p.series_order `+dir+` LIMIT 1`, series, order))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -139,7 +139,7 @@ func (r *Repository) Related(ctx context.Context, postID string, limit int) ([]r
 		        JOIN bl_post_tag other ON other.tag_id = mine.tag_id AND other.post_id <> mine.post_id
 		       WHERE mine.post_id = $1
 		       GROUP BY other.post_id) rel ON rel.post_id = p.post_id
-		WHERE p.use_yn = 'Y'
+		WHERE p.status_code = 'PUBLISHED'
 		ORDER BY rel.shared DESC, p.publish_date DESC LIMIT $2`, postID, limit)
 	if err != nil {
 		return nil, err
@@ -179,13 +179,13 @@ type Group struct {
 
 func (r *Repository) Categories(ctx context.Context) ([]Group, error) {
 	return r.groups(ctx, `SELECT c.category_code, c.name, NULL::text, count(p.post_id)
-		FROM bl_category c LEFT JOIN bl_post p ON p.category_code = c.category_code AND p.use_yn = 'Y'
+		FROM bl_category c LEFT JOIN bl_post p ON p.category_code = c.category_code AND p.status_code = 'PUBLISHED'
 		WHERE c.use_yn = 'Y' GROUP BY c.category_code, c.name, c.sort_order ORDER BY c.sort_order`)
 }
 
 func (r *Repository) Series(ctx context.Context) ([]Group, error) {
 	return r.groups(ctx, `SELECT s.series_code, s.title, s.description, count(p.post_id)
-		FROM bl_series s LEFT JOIN bl_post p ON p.series_code = s.series_code AND p.use_yn = 'Y'
+		FROM bl_series s LEFT JOIN bl_post p ON p.series_code = s.series_code AND p.status_code = 'PUBLISHED'
 		WHERE s.use_yn = 'Y' GROUP BY s.series_code, s.title, s.description ORDER BY s.title`)
 }
 
@@ -193,7 +193,7 @@ func (r *Repository) Series(ctx context.Context) ([]Group, error) {
 func (r *Repository) Tags(ctx context.Context) ([]Group, error) {
 	return r.groups(ctx, `SELECT t.name, t.name, NULL::text, count(*)
 		FROM bl_tag t JOIN bl_post_tag pt ON pt.tag_id = t.tag_id
-		JOIN bl_post p ON p.post_id = pt.post_id AND p.use_yn = 'Y'
+		JOIN bl_post p ON p.post_id = pt.post_id AND p.status_code = 'PUBLISHED'
 		GROUP BY t.name ORDER BY count(*) DESC, t.name`)
 }
 
@@ -217,7 +217,7 @@ func (r *Repository) groups(ctx context.Context, sql string) ([]Group, error) {
 // All returns every visible post, newest first, for llms.txt.
 func (r *Repository) All(ctx context.Context) ([]row, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+rowColumns+rowFrom+
-		` WHERE p.use_yn = 'Y' ORDER BY p.publish_date DESC, p.post_id DESC`)
+		` WHERE p.status_code = 'PUBLISHED' ORDER BY p.publish_date DESC, p.post_id DESC`)
 	if err != nil {
 		return nil, err
 	}

@@ -408,6 +408,54 @@ await step('blog 설정: 일반 사용자 403 → 관리자가 댓글 끄면 바
   return `설정 ${list.json.data.length}개`;
 });
 
+await step('blog 글 관리: 일반 사용자 403 → 카테고리·시리즈 추가 → 초안은 비공개 → 발행하면 공개 → 수정(새 태그) → 발행 취소 → 숨김', async () => {
+  const asUser = await call('GET', '/api/v1/blog/admin/posts');
+  expect(asUser.status === 403, `일반 사용자 글 목록 ${asUser.status}`);
+  const admin = (method, path, body) => callAs(internal.blog, '01smokeadmin00000000000000', 'ADMIN', method, `/api/v1/blog/admin${path}`, body);
+  const run = Date.now().toString(36);
+  const category = `smoke-${run}`;
+  const series = `smoke-${run}`;
+  expect((await admin('POST', '/categories', { code: category, name: '스모크', sortOrder: 99 })).status === 201, '카테고리 추가 실패');
+  expect(ok(await admin('PUT', `/categories/${category}`, { name: '스모크 카테고리', sortOrder: 99 })), '카테고리 수정 실패');
+  expect((await admin('POST', '/series', { code: series, title: '스모크 시리즈', description: '스모크' })).status === 201, '시리즈 추가 실패');
+  expect(ok(await admin('PUT', `/series/${series}`, { title: '스모크 시리즈', description: '고침' })), '시리즈 수정 실패');
+  const cats = await admin('GET', '/categories');
+  const sers = await admin('GET', '/series');
+  expect(cats.json?.data?.some((c) => c.code === category) && sers.json?.data?.some((s) => s.code === series), '카테고리·시리즈 목록에 없음');
+  const statuses = await admin('GET', '/post-statuses');
+  expect(statuses.json?.data?.map((s) => s.code).join(',') === 'DRAFT,PUBLISHED,HIDDEN', `상태 코드 ${statuses.status}`);
+
+  const slug = `smoke-${run}`;
+  const input = { slug, title: '스모크 글', summary: '스모크', body: '## 처음\n\n본문', categoryCode: category,
+    seriesCode: series, seriesOrder: 1, tags: ['smoke', `smoke-${run}`] };
+  const created = await admin('POST', '/posts', input);
+  expect(created.status === 201 && created.json.data.status === 'DRAFT' && created.json.data.publishDateText === '날짜 없음', `글 쓰기 ${created.status}`);
+  const id = created.json.data.postId;
+  expect((await call('GET', `/api/v1/blog/posts/${slug}`, undefined, { auth: false })).status === 404, '초안이 공개됨');
+  const drafts = await admin('GET', '/posts?status=DRAFT');
+  expect(drafts.json?.data?.items?.some((p) => p.postId === id), '관리 목록에 초안이 없음');
+  expect(ok(await admin('GET', `/posts/${id}`)), '글 하나 조회 실패');
+
+  const published = await admin('PUT', `/posts/${id}/status`, { status: 'PUBLISHED' });
+  expect(ok(published) && published.json.data.public && published.json.data.publishDateText.endsWith('일'), `발행 ${published.status}`);
+  const pub = await call('GET', `/api/v1/blog/posts/${slug}`, undefined, { auth: false });
+  expect(ok(pub) && pub.json.data.toc.length === 1, `발행한 글 ${pub.status}`);
+  const edited = await admin('PUT', `/posts/${id}`, { ...input, tags: [...input.tags, `fresh-${run}`] });
+  expect(ok(edited) && edited.json.data.tags.includes(`fresh-${run}`), '수정 실패');
+  const tags = await call('GET', '/api/v1/blog/tags', undefined, { auth: false });
+  expect(tags.json?.data?.some((t) => t.code === `fresh-${run}`), '새 태그가 만들어지지 않음');
+  const dup = await admin('POST', '/posts', input);
+  expect(dup.status === 409 && dup.json?.code === 'BLOG006', `같은 주소 ${dup.status} ${dup.json?.code}`);
+
+  expect(ok(await admin('PUT', `/posts/${id}/status`, { status: 'DRAFT' })), '발행 취소 실패');
+  expect((await call('GET', `/api/v1/blog/posts/${slug}`, undefined, { auth: false })).status === 404, '발행 취소한 글이 보임');
+  const hidden = await admin('PUT', `/posts/${id}/status`, { status: 'HIDDEN' });
+  expect(ok(hidden) && hidden.json.data.status === 'HIDDEN', `숨김 ${hidden.status}`);
+  await admin('PUT', `/categories/${category}`, { name: '스모크 카테고리', sortOrder: 99, useYn: 'N' });
+  await admin('PUT', `/series/${series}`, { title: '스모크 시리즈', useYn: 'N' });
+  return `글 ${slug}: 초안 → 발행(${published.json.data.publishDateText}) → 취소 → 숨김`;
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);

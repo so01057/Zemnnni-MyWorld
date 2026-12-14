@@ -1,0 +1,3 @@
+# Migrations carry post bodies inside SQL strings. Keep them LF on Windows too (core.autocrlf),
+# or a local database would store the bodies with CRLF.
+*.sql text eol=lf

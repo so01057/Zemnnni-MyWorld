@@ -1,5 +1,5 @@
-// Package app assembles the service: migrate, sync posts, build the router. main only adds
-// the HTTP server around it, so tests can build the exact same handler.
+// Package app assembles the service: migrate, build the router. main only adds the HTTP server
+// around it, so tests can build the exact same handler.
 package app
 
 import (
@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -21,10 +20,9 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/comment"
-	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/content"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/post"
-	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/postsync"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/postadmin"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/setting"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/migrations"
 )
@@ -32,27 +30,18 @@ import (
 // BasePath is where the gateway routes blog traffic.
 const BasePath = "/api/v1/blog"
 
-// Prepare migrates the database and syncs the posts on disk into it.
-func Prepare(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) (postsync.Result, error) {
-	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
-		return postsync.Result{}, err
-	}
-	blogCfg, err := content.LoadConfig(cfg.ConfigFile)
-	if err != nil {
-		return postsync.Result{}, err
-	}
-	posts, err := content.LoadPosts(os.DirFS(cfg.PostsDir))
-	if err != nil {
-		return postsync.Result{}, err
-	}
-	return postsync.Run(ctx, pool, blogCfg, posts)
+// Prepare migrates the database. Posts, categories and series live there: the admin API writes
+// them, and blog/posts files reached the database once through a migration (cmd/postsql).
+func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
+	return platform.Migrate(ctx, pool, migrations.FS)
 }
 
-// Router serves /health, the public read API, comments and the admin settings.
+// Router serves /health, the public read API, comments, and the admin settings and post API.
 func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 	svc := post.NewService(post.NewRepository(pool), BasePath)
 	settings := setting.NewService(setting.NewRepository(pool))
 	comments := comment.NewService(comment.NewRepository(pool), settings, ipHashSecret(cfg))
+	admin := postadmin.NewService(postadmin.NewRepository(pool), BasePath)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
 	r.Get("/health", health.Handler)
@@ -60,6 +49,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 		post.NewHandler(svc, cfg.PostsDir).Routes(r)
 		comment.NewHandler(comments).Routes(r)
 		setting.NewHandler(settings).Routes(r)
+		postadmin.NewHandler(admin).Routes(r)
 	})
 	return r
 }
