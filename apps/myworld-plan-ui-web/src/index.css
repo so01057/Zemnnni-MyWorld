@@ -830,3 +830,9 @@ body {
      세로 간격은 .form-row의 margin-bottom(14px)이 맡으므로 gap은 0 (다른 필드 간격과 같게) */
   .form-row-inline { flex-direction: column; gap: 0; }
 }
+
+/* ── 더보기 메뉴: 테마 세 칸은 한 줄을 다 쓰고, 포인트 색·알림은 그 아래 줄에 둔다 ── */
+.plan-more-extras { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+.plan-more-icons { display: flex; align-items: center; gap: 8px; }
+.plan-theme-mode { display: flex; }
+.plan-theme-mode .mw-theme-mode-option { flex: 1; white-space: nowrap; }

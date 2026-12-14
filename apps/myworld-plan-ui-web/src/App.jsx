@@ -2357,11 +2357,13 @@ export default function App() {
           { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
         ]}
         moreChildren={
-          <>
-            <ThemeModeControl mode={themeMode} onChange={setThemeMode} />
-            <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
-            <NotificationBell api={api} />
-          </>
+          <div className="plan-more-extras">
+            <ThemeModeControl mode={themeMode} onChange={setThemeMode} className="plan-theme-mode" />
+            <div className="plan-more-icons">
+              <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
+              <NotificationBell api={api} />
+            </div>
+          </div>
         }
       >
         <OnboardingGuide steps={PLAN_TOUR_STEPS} />
