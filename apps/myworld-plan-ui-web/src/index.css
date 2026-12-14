@@ -29,16 +29,17 @@
   --shadow-modal: 0 20px 60px rgba(0,0,0,0.15);
 }
 
+/* 다크 값이 공통 토큰(@myworld/ui-common themeTokens.css)과 같은 것은 공통 토큰을 따른다 */
 [data-theme="dark"] {
-  --color-bg-base:    #0d1117;
-  --color-bg-surface: #161b22;
-  --color-bg-alt:     #1c2128;
+  --color-bg-base:    var(--mw-color-bg-base, #0d1117);
+  --color-bg-surface: var(--mw-color-bg-surface, #161b22);
+  --color-bg-alt:     var(--mw-color-bg-raised, #1c2128);
 
-  --color-border:       #30363d;
+  --color-border:       var(--mw-color-border, #30363d);
   --color-border-hover: #484f58;
 
-  --color-text-1: #e6edf3;
-  --color-text-2: #adbac7;
+  --color-text-1: var(--mw-color-text-primary, #e6edf3);
+  --color-text-2: var(--mw-color-text-secondary, #adbac7);
   --color-text-3: #768390;
 
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);

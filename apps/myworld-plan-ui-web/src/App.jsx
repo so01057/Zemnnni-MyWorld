@@ -5,7 +5,7 @@
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -1983,7 +1983,9 @@ export default function App() {
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, api: sessionApi, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('planDark') === 'Y');
+  /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
+     설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
+  const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api: sessionApi });
   /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
      로드 전까지는 전부 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일) */
   const [showHolidays, setShowHolidays] = useState(true);
@@ -2023,11 +2025,6 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
   const [calendarsFailed, setCalendarsFailed] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
-    localStorage.setItem('planDark', darkMode ? 'Y' : 'N');
-  }, [darkMode]);
 
   /* 테마 포인트 컬러 - 다크모드와 무관한 별도 축. myworld-auth의 전역 개인화 설정(UserPreference)에
      저장되어 기기가 바뀌어도 유지된다 (4개 앱 공용 훅) */
@@ -2358,11 +2355,10 @@ export default function App() {
     return null;
   }
 
-  const primaryColor = resolveAccentColor(accentColor, darkMode);
+  const primaryColor = resolveAccentColor(accentColor, resolvedTheme === 'dark');
 
   return (
     <div
-      data-theme={darkMode ? 'dark' : 'light'}
       className="app-layout"
       style={{ '--color-primary': primaryColor, '--color-primary-hover': darkenHex(primaryColor) }}
     >
@@ -2371,14 +2367,13 @@ export default function App() {
         logoIconUrl={logoIconUrl}
         serviceName="Plan"
         activeService="plan"
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
         moreActions={[
           { key: 'logout', label: '로그아웃', onClick: handleLogout },
           { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
         ]}
         moreChildren={
           <>
+            <ThemeModeControl mode={themeMode} onChange={setThemeMode} />
             <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
             <NotificationBell api={api} />
           </>
