@@ -51,10 +51,10 @@ func scan(r pgx.Row) (row, error) {
 	return x, err
 }
 
-// PostID finds an active post by slug. ok is false when there is none.
+// PostID finds a published post by slug. ok is false when there is none.
 func (r *Repository) PostID(ctx context.Context, slug string) (string, bool, error) {
 	var id string
-	err := r.pool.QueryRow(ctx, `SELECT post_id FROM bl_post WHERE slug = $1 AND use_yn = 'Y'`, slug).Scan(&id)
+	err := r.pool.QueryRow(ctx, `SELECT post_id FROM bl_post WHERE slug = $1 AND status_code = 'PUBLISHED'`, slug).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
