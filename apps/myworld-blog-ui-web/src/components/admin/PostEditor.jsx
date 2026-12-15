@@ -78,9 +78,8 @@ export function PostEditor({ posts, postId, dark }) {
      칸 오류 없이 안내 상자만 있으면 안내 상자에 포커스를 두고 화면 안으로 스크롤한다 */
   useEffect(() => {
     if (!focusRequest) return;
-    /* 발행일처럼 칸이 여러 입력으로 된 묶음이면 그 안의 첫 입력에 둔다 */
-    const el = document.getElementById(focusRequest.field);
-    const target = el?.querySelector('input') ?? el;
+    /* 발행일 칸은 DatePicker가 id를 연도 조각에 붙여서 id로 찾으면 바로 첫 입력이다 */
+    const target = document.getElementById(focusRequest.field);
     target?.focus();
     if (focusRequest.field === NOTICE_ID) target?.scrollIntoView?.({ block: 'nearest' });
   }, [focusRequest]);
@@ -212,15 +211,12 @@ export function PostEditor({ posts, postId, dark }) {
             <Field
               id="publishDate"
               label="발행일 (선택)"
-              group
               error={errors.publishDate}
               hint={post.publishDate
                 ? `비워 두면 처음 발행한 날짜(${post.publishDate})를 그대로 씁니다.`
                 : '비워 두면 발행하는 오늘 날짜를 씁니다.'}
             >
-              <div id="publishDate" role="group" aria-labelledby="publishDate-label">
-                <DatePicker mode="date" selected={isoToDate(publishDate)} onChange={(d) => dispatch({ type: 'publishDate', value: dateToIso(d) })} />
-              </div>
+              <DatePicker id="publishDate" mode="date" selected={isoToDate(publishDate)} onChange={(d) => dispatch({ type: 'publishDate', value: dateToIso(d) })} />
             </Field>
           )}
 
@@ -260,14 +256,12 @@ export function PostEditor({ posts, postId, dark }) {
 
 /*
  * 입력칸 하나. 문제가 있으면 칸에 aria-invalid 와 오류 문구 연결을 붙이고, 칸 아래에 오류색 문구를 보인다.
- * group이면 칸이 입력 여러 개를 묶은 role="group"이라 label 대신 aria-labelledby가 가리킬 제목을 둔다.
+ * 발행일 칸의 DatePicker는 이 속성을 날짜 조각 input 모두에, id를 연도 조각에 붙인다.
  */
-function Field({ id, label, hint, error, group = false, children }) {
+function Field({ id, label, hint, error, children }) {
   return (
     <div className="field">
-      {group
-        ? <span className="field-label" id={`${id}-label`}>{label}</span>
-        : <label className="field-label" htmlFor={id}>{label}</label>}
+      <label className="field-label" htmlFor={id}>{label}</label>
       {cloneElement(children, fieldAria(id, { error, hint }))}
       {error ? (
         <p className="field-error" id={`${id}-error`}>

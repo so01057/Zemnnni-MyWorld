@@ -61,6 +61,11 @@ function ChevronIcon({ direction = 'left' }) {
  *   disabled          — 비활성화 여부
  *   className         — 입력창에 추가할 클래스 (기본 form-input과 함께 적용)
  *   withPortal        — true면 document.body에 포탈로 렌더링 (모달 내부 사용 시 잘림 방지, 기본 true)
+ *   id                — 첫 조각(연도) input의 id. <label htmlFor>로 이어 붙일 때 쓴다
+ *   aria-invalid      — 모든 조각 input에 붙는다. 오류가 있으면 'true'
+ *   aria-describedby  — 모든 조각 input에 붙는다. 오류·도움 문구의 id
+ *   (세 값은 customInput이 아니라 ReactDatePicker의 id·ariaInvalid·ariaDescribedBy로 넘긴다.
+ *    react-datepicker가 customInput을 복제하며 이 이름들을 자기 값으로 덮어쓰기 때문이다)
  */
 export default function DatePicker({
   mode = 'date',
@@ -73,6 +78,9 @@ export default function DatePicker({
   disabled,
   className = '',
   withPortal = true,
+  id,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
   ...rest
 }) {
   const resolvedLocale = useMemo(() => resolveLocale(locale), [locale]);
@@ -90,6 +98,9 @@ export default function DatePicker({
       minDate={minDate}
       maxDate={maxDate}
       disabled={disabled}
+      id={id}
+      ariaInvalid={ariaInvalid}
+      ariaDescribedBy={ariaDescribedBy}
       customInput={<SegmentedDateInput mode={mode} selected={selected} onCommit={onChange} disabled={disabled} className={className} />}
       calendarClassName="myworld-datepicker"
       popperClassName="myworld-datepicker-popper"

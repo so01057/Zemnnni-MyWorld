@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { pad2 } from './format/date.js';
+import { segmentAria } from './segmentAria.js';
 
 function CalendarIcon() {
   return (
@@ -30,9 +31,11 @@ function segmentsFromDate(date) {
  * 자유 텍스트 파싱(react-datepicker 기본)은 형식이 조금만 어긋나도 깨지기 쉬워서,
  * 칸별로 숫자만 받아 자동으로 다음 칸으로 넘어가는 방식으로 대체.
  * 옆의 달력 아이콘을 누르면 기존 팝업 캘린더가 그대로 열림(react-datepicker가 onClick을 주입).
+ * id, aria-invalid, aria-describedby는 react-datepicker가 자기 id·ariaInvalid·ariaDescribedBy prop으로 주입한다.
+ * id는 연도 조각에, aria 두 속성은 모든 조각에 붙인다(segmentAria).
  */
 const SegmentedDateInput = forwardRef(function SegmentedDateInput(
-  { mode = 'date', selected, onCommit, onClick, disabled, className = '' },
+  { mode = 'date', selected, onCommit, onClick, disabled, className = '', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy },
   ref
 ) {
   const isDatetime = mode === 'datetime';
@@ -81,6 +84,7 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
   };
 
   const segProps = (key, maxLen, nextKey, prevKey) => ({
+    ...segmentAria(key, { id, ariaInvalid, ariaDescribedBy }),
     ref: refs[key],
     value: seg[key],
     disabled,
