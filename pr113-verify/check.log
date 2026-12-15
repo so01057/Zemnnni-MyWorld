@@ -1,0 +1,163 @@
+
+=== 1-date-real-desktop-light (scrollBefore 0)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCDV83PT833VEGWVW1G5HX/status","code":"COMMON400","traceId":"46337f265c194d908c8ed0bb6b3309fc","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":647,"docH":1513,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 1-date-real-desktop-dark (scrollBefore 0)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCDXQVQFZSD5WNH52DHTG4/status","code":"COMMON400","traceId":"4e59502834984b3c8d17eed9b378f8fc","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":647,"docH":1513,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 1-date-real-mobile-light (scrollBefore 0)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCDZ7D0Q8V36R15HT24HBY/status","code":"COMMON400","traceId":"57663314c70d42c29aa0c4ebf93600b4","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":736,"docH":1580,"active":"input# (in group #publishDate)","activeVis":{"top":567,"bottom":608,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":566,"bottom":609,"inView":true,"fully":true,"covered":[]}}
+
+=== 1-date-real-mobile-dark (scrollBefore 0)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCE0MQVZNEV2NABG7VEWGC/status","code":"COMMON400","traceId":"dfa1f5c934564c22b2f0314048941968","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":736,"docH":1580,"active":"input# (in group #publishDate)","activeVis":{"top":567,"bottom":608,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":566,"bottom":609,"inView":true,"fully":true,"covered":[]}}
+
+=== 2-status-real-desktop-light (scrollBefore 0)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCE260DM8XVET72YVZ5WSK/status","code":"COMMON400","traceId":"219c45fcecdd473b9cbd1c821c498233","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 2-status-real-desktop-dark (scrollBefore 0)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCE3NFRM4KCA8R9Q8GFXAB/status","code":"COMMON400","traceId":"d78712e143ac48e4a01b91e1fcac580b","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 2-status-real-mobile-light (scrollBefore 0)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCE546KY11JGHW2TENRY89/status","code":"COMMON400","traceId":"4a96fc27af5f42358023756f88ce96f4","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 2-status-real-mobile-dark (scrollBefore 0)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCE6JA44SJ47HJ4J946PA3/status","code":"COMMON400","traceId":"ee177b7b76fd4a9baa40eeb7eed28fec","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3a-500-mock-desktop-light (scrollBefore 647)
+  exchange mock 500  {"type":"about:blank","title":"Internal Server Error","status":500,"detail":"일시적인 서버 오류입니다.","code":"E500"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"저장하지 못했어요 일시적인 서버 오류입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3a-500-mock-desktop-dark (scrollBefore 647)
+  exchange mock 500  {"type":"about:blank","title":"Internal Server Error","status":500,"detail":"일시적인 서버 오류입니다.","code":"E500"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"저장하지 못했어요 일시적인 서버 오류입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3a-500-mock-mobile-light (scrollBefore 730)
+  exchange mock 500  {"type":"about:blank","title":"Internal Server Error","status":500,"detail":"일시적인 서버 오류입니다.","code":"E500"}
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"저장하지 못했어요 일시적인 서버 오류입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3a-500-mock-mobile-dark (scrollBefore 730)
+  exchange mock 500  {"type":"about:blank","title":"Internal Server Error","status":500,"detail":"일시적인 서버 오류입니다.","code":"E500"}
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"저장하지 못했어요 일시적인 서버 오류입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3b-403-mock-desktop-light (scrollBefore 647)
+  exchange mock 403  {"type":"about:blank","title":"Forbidden","status":403,"detail":"권한이 없습니다.","code":"AUTH403"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"권한을 확인해 주세요 관리자로 다시 로그인한 뒤 시도해 주세요.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3b-403-mock-desktop-dark (scrollBefore 647)
+  exchange mock 403  {"type":"about:blank","title":"Forbidden","status":403,"detail":"권한이 없습니다.","code":"AUTH403"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"권한을 확인해 주세요 관리자로 다시 로그인한 뒤 시도해 주세요.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3b-403-mock-mobile-light (scrollBefore 730)
+  exchange mock 403  {"type":"about:blank","title":"Forbidden","status":403,"detail":"권한이 없습니다.","code":"AUTH403"}
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"권한을 확인해 주세요 관리자로 다시 로그인한 뒤 시도해 주세요.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3b-403-mock-mobile-dark (scrollBefore 730)
+  exchange mock 403  {"type":"about:blank","title":"Forbidden","status":403,"detail":"권한이 없습니다.","code":"AUTH403"}
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"권한을 확인해 주세요 관리자로 다시 로그인한 뒤 시도해 주세요.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3c-404-mock-desktop-light (scrollBefore 647)
+  exchange mock 404  {"type":"about:blank","title":"Not Found","status":404,"detail":"글이 없습니다.","code":"BLOG001"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"글을 찾을 수 없어요 삭제됐거나 주소가 잘못됐어요. 목록에서 다시 골라 주세요.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3c-404-mock-desktop-dark (scrollBefore 647)
+  exchange mock 404  {"type":"about:blank","title":"Not Found","status":404,"detail":"글이 없습니다.","code":"BLOG001"}
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"글을 찾을 수 없어요 삭제됐거나 주소가 잘못됐어요. 목록에서 다시 골라 주세요.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3c-404-mock-mobile-light (scrollBefore 730)
+  exchange mock 404  {"type":"about:blank","title":"Not Found","status":404,"detail":"글이 없습니다.","code":"BLOG001"}
+   {"scrollY":0,"docH":1708,"active":"section#editor-notice","activeVis":{"top":288,"bottom":408,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"글을 찾을 수 없어요 삭제됐거나 주소가 잘못됐어요. 목록에서 다시 골라 주세요.","aboveTitle":true,"vis":{"top":288,"bottom":408,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 3c-404-mock-mobile-dark (scrollBefore 730)
+  exchange mock 404  {"type":"about:blank","title":"Not Found","status":404,"detail":"글이 없습니다.","code":"BLOG001"}
+   {"scrollY":0,"docH":1708,"active":"section#editor-notice","activeVis":{"top":288,"bottom":408,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"글을 찾을 수 없어요 삭제됐거나 주소가 잘못됐어요. 목록에서 다시 골라 주세요.","aboveTitle":true,"vis":{"top":288,"bottom":408,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 4a-mixed-title-status-mock-desktop-light (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"title":"제목을 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":0,"docH":1641,"active":"input#title","activeVis":{"top":374,"bottom":418,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["title-error: !오류: 제목을 써 주세요."],"firstErrVis":{"id":"title","top":374,"bottom":418,"inView":true,"fully":true,"covered":[]}}
+
+=== 4a-mixed-title-status-mock-desktop-dark (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"title":"제목을 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":0,"docH":1641,"active":"input#title","activeVis":{"top":374,"bottom":418,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["title-error: !오류: 제목을 써 주세요."],"firstErrVis":{"id":"title","top":374,"bottom":418,"inView":true,"fully":true,"covered":[]}}
+
+=== 4a-mixed-title-status-mock-mobile-light (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"title":"제목을 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":0,"docH":1708,"active":"input#title","activeVis":{"top":418,"bottom":462,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["title-error: !오류: 제목을 써 주세요."],"firstErrVis":{"id":"title","top":418,"bottom":462,"inView":true,"fully":true,"covered":[]}}
+
+=== 4a-mixed-title-status-mock-mobile-dark (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"title":"제목을 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":0,"docH":1708,"active":"input#title","activeVis":{"top":418,"bottom":462,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["title-error: !오류: 제목을 써 주세요."],"firstErrVis":{"id":"title","top":418,"bottom":462,"inView":true,"fully":true,"covered":[]}}
+
+=== 4b-mixed-date-status-mock-desktop-light (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":756,"docH":1621,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":-512,"bottom":-417,"inView":false,"fully":false,"covered":["1:div.header-inner"]}},"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 4b-mixed-date-status-mock-desktop-dark (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":756,"docH":1621,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":-512,"bottom":-417,"inView":false,"fully":false,"covered":["1:div.header-inner"]}},"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 4b-mixed-date-status-mock-mobile-light (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":844,"docH":1688,"active":"input# (in group #publishDate)","activeVis":{"top":568,"bottom":609,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":-556,"bottom":-461,"inView":false,"fully":false,"covered":["1:div.header-inner"]}},"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":567,"bottom":610,"inView":true,"fully":true,"covered":[]}}
+
+=== 4b-mixed-date-status-mock-mobile-dark (scrollBefore 0)
+  exchange mock 400  {"type":"about:blank","title":"Bad Request","status":400,"detail":"입력을 확인해 주세요.","code":"COMMON400","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요.","status":"없는 상태입니다."}}
+   {"scrollY":844,"docH":1688,"active":"input# (in group #publishDate)","activeVis":{"top":568,"bottom":609,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":-556,"bottom":-461,"inView":false,"fully":false,"covered":["1:div.header-inner"]}},"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":567,"bottom":610,"inView":true,"fully":true,"covered":[]}}
+
+=== 5a-long-date-real-desktop-light (scrollBefore 647)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCF8Z8BD3ZS7GRSNFS9N6J/status","code":"COMMON400","traceId":"f8d7729f4d6542c4bdb62258b8add2d6","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":647,"docH":1513,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 5a-long-date-real-desktop-dark (scrollBefore 647)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCFAYVKQKNW8BK27PPBYVX/status","code":"COMMON400","traceId":"e87d10322a8943aabe64fad0cd4d9760","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":647,"docH":1513,"active":"input# (in group #publishDate)","activeVis":{"top":612,"bottom":647,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":611,"bottom":648,"inView":true,"fully":true,"covered":[]}}
+
+=== 5a-long-date-real-mobile-light (scrollBefore 745)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCFCZBFW3PZEV47KZCASNY/status","code":"COMMON400","traceId":"d6e9fd0854b245c28f56f1549eb41943","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":736,"docH":1580,"active":"input# (in group #publishDate)","activeVis":{"top":567,"bottom":608,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":566,"bottom":609,"inView":true,"fully":true,"covered":[]}}
+
+=== 5a-long-date-real-mobile-dark (scrollBefore 745)
+  exchange real 400 {"status":"PUBLISHED","publishDate":"2026-02-30"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"날짜는 YYYY-MM-DD 로 써 주세요.","instance":"/api/v1/blog/admin/posts/01M9WCFEWJY6QTVRFD03577K96/status","code":"COMMON400","traceId":"1e37417f0dab4083a8f87c6d69e24f8b","errors":{"publishDate":"날짜는 YYYY-MM-DD 로 써 주세요."}}
+
+   {"scrollY":736,"docH":1580,"active":"input# (in group #publishDate)","activeVis":{"top":567,"bottom":608,"inView":true,"fully":true,"covered":[]},"notice":null,"group":{"role":"group","ariaInvalid":"true","describedby":"publishDate-error","describedText":"!오류: 날짜는 YYYY-MM-DD 로 써 주세요.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":["publishDate-error: !오류: 날짜는 YYYY-MM-DD 로 써 주세요."],"firstErrVis":{"id":"publishDate","top":566,"bottom":609,"inView":true,"fully":true,"covered":[]}}
+
+=== 5b-long-status-real-desktop-light (scrollBefore 647)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCFGRGS52JRRZCMT8KM1HB/status","code":"COMMON400","traceId":"2b3eb88a1c584bba83ee1ad166a888a3","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 5b-long-status-real-desktop-dark (scrollBefore 647)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCFJR0M0GTFCJA9X65ZB9J/status","code":"COMMON400","traceId":"bf19d74e028b49c499c9102f6cda3424","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1616,"active":"section#editor-notice","activeVis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":244,"bottom":339,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 5b-long-status-real-mobile-light (scrollBefore 745)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCFMP7D0G44Z18YVCP5F54/status","code":"COMMON400","traceId":"be756cd22de24015a6599ceac271a6c3","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+=== 5b-long-status-real-mobile-dark (scrollBefore 745)
+  exchange real 400 {"status":"BOGUS"} {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 상태입니다.","instance":"/api/v1/blog/admin/posts/01M9WCFPJ6JZ8YNB57EPGM6FTB/status","code":"COMMON400","traceId":"c77a18d2630f42eca04aa91324bea192","errors":{"status":"없는 상태입니다."}}
+
+   {"scrollY":0,"docH":1683,"active":"section#editor-notice","activeVis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]},"notice":{"role":"alert","tabIndex":"-1","text":"입력을 확인해 주세요 없는 상태입니다.","aboveTitle":true,"vis":{"top":288,"bottom":383,"inView":true,"fully":true,"covered":[]}},"group":{"role":"group","ariaInvalid":null,"describedby":"publishDate-hint","describedText":"비워 두면 발행하는 오늘 날짜를 씁니다.","labelledby":"publishDate-label","label":"발행일 (선택)"},"fieldErrors":[],"firstErrVis":null}
+
+page errors: 0 []
+운영 도메인 요청: 0건 []
