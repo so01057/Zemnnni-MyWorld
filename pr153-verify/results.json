@@ -1,0 +1,1265 @@
+{
+  "prodRequests": [],
+  "results": [
+    {
+      "tag": "pr-320-light",
+      "build": "pr",
+      "width": 320,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533,
+        "width": 296,
+        "height": 472,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 470,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 1007,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "pr-320-dark",
+      "build": "pr",
+      "width": 320,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533,
+        "width": 296,
+        "height": 472,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 470,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 1007,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "pr-390-light",
+      "build": "pr",
+      "width": 390,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809,
+        "width": 320,
+        "height": 748,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 746,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 731,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "pr-390-dark",
+      "build": "pr",
+      "width": 390,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809,
+        "width": 320,
+        "height": 748,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 746,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 731,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "pr-1280-light",
+      "build": "pr",
+      "width": 1280,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      }
+    },
+    {
+      "tag": "pr-1280-dark",
+      "build": "pr",
+      "width": 1280,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      }
+    },
+    {
+      "tag": "main-320-light",
+      "build": "main",
+      "width": 320,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": -113.7,
+        "right": 174.3,
+        "top": 183,
+        "bottom": 580.6,
+        "width": 288,
+        "height": 398,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 396,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": false,
+      "scroll": {
+        "panelScrollTop": 1081,
+        "atBottom": true,
+        "lastVisible": false,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 13
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "main-320-dark",
+      "build": "main",
+      "width": 320,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": -113.7,
+        "right": 174.3,
+        "top": 183,
+        "bottom": 580.6,
+        "width": 288,
+        "height": 398,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 396,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": false,
+      "scroll": {
+        "panelScrollTop": 1081,
+        "atBottom": true,
+        "lastVisible": false,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 13
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "main-390-light",
+      "build": "main",
+      "width": 390,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": -75.7,
+        "right": 244.3,
+        "top": 183,
+        "bottom": 773.8,
+        "width": 320,
+        "height": 591,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 589,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": false,
+      "scroll": {
+        "panelScrollTop": 888,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "main-390-dark",
+      "build": "main",
+      "width": 390,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": -75.7,
+        "right": 244.3,
+        "top": 183,
+        "bottom": 773.8,
+        "width": 320,
+        "height": 591,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 589,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": false,
+      "scroll": {
+        "panelScrollTop": 888,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "main-1280-light",
+      "build": "main",
+      "width": 1280,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "main-1280-dark",
+      "build": "main",
+      "width": 1280,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": null
+      }
+    },
+    {
+      "tag": "merged-320-light",
+      "build": "merged",
+      "width": 320,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533,
+        "width": 296,
+        "height": 472,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 470,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 1007,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "merged-320-dark",
+      "build": "merged",
+      "width": 320,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 59,
+        "right": 308,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533,
+        "width": 296,
+        "height": 472,
+        "innerWidth": 320,
+        "innerHeight": 568,
+        "scrollHeight": 1477,
+        "clientHeight": 470,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 1007,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "merged-390-light",
+      "build": "merged",
+      "width": 390,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809,
+        "width": 320,
+        "height": 748,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 746,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 731,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "merged-390-dark",
+      "build": "merged",
+      "width": 390,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 129,
+        "right": 378,
+        "top": 60,
+        "bottom": 291,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809,
+        "width": 320,
+        "height": 748,
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollHeight": 1477,
+        "clientHeight": 746,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "static"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 731,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "BODY",
+        "bellExpanded": "true"
+      }
+    },
+    {
+      "tag": "merged-1280-light",
+      "build": "merged",
+      "width": 1280,
+      "theme": "light",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      }
+    },
+    {
+      "tag": "merged-1280-dark",
+      "build": "merged",
+      "width": 1280,
+      "theme": "dark",
+      "errors": [],
+      "moreMenu": {
+        "left": 1007,
+        "right": 1256,
+        "top": 54,
+        "bottom": 273,
+        "items": [
+          "로그아웃",
+          "회원 탈퇴"
+        ]
+      },
+      "panel": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767,
+        "width": 320,
+        "height": 602,
+        "innerWidth": 1280,
+        "innerHeight": 860,
+        "scrollHeight": 1477,
+        "clientHeight": 600,
+        "items": 25,
+        "docOverflowX": false,
+        "bellWrapPos": "relative"
+      },
+      "inViewport": true,
+      "scroll": {
+        "panelScrollTop": 877,
+        "atBottom": true,
+        "lastVisible": true,
+        "windowScrollYBefore": 0,
+        "windowScrollYAfter": 0
+      },
+      "composingEscape": {
+        "panelOpen": true,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "true"
+      },
+      "escape1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      },
+      "escape2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "more",
+        "bellExpanded": null
+      },
+      "outsideClick": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "focus": "BODY",
+        "bellExpanded": null
+      },
+      "bellReclick": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "focus": "bell",
+        "bellExpanded": "false"
+      }
+    }
+  ]
+}
