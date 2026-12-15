@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatYearMonth } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
 
 test('ko 로케일 이름', () => {
   const labels = datePickerLabels('ko');
@@ -12,6 +12,7 @@ test('ko 로케일 이름', () => {
   assert.equal(labels.chooseDay, '선택');
   assert.equal(labels.disabledDay, '선택 불가');
   assert.equal(labels.month, '달력');
+  assert.equal(labels.selected, '선택한 날짜');
   assert.deepEqual(labels.segments, { y: '연도', mo: '월', d: '일', h: '시', mi: '분' });
 });
 
@@ -25,6 +26,7 @@ test('en 로케일 이름', () => {
   assert.equal(labels.chooseDay, 'Choose');
   assert.equal(labels.disabledDay, 'Not available');
   assert.equal(labels.month, 'Month');
+  assert.equal(labels.selected, 'Selected date');
   assert.deepEqual(labels.segments, { y: 'Year', mo: 'Month', d: 'Day', h: 'Hour', mi: 'Minute' });
 });
 
@@ -54,4 +56,25 @@ test('연월 글자는 로케일 어순을 따른다', () => {
   assert.equal(formatYearMonth(nov, 'ja'), '2026年11月');
   assert.equal(formatYearMonth(nov, 'zh'), '2026年11月');
   assert.equal(formatYearMonth(nov, 'fr'), 'November 2026');
+});
+
+test('선택 알림은 로케일 문구로 날짜를 읽는다', () => {
+  const nov = new Date(2026, 10, 15, 15, 0);
+  assert.equal(formatSelectedAnnouncement(nov, 'ko'), '선택한 날짜: 2026년 11월 15일');
+  assert.equal(formatSelectedAnnouncement(nov, 'en'), 'Selected date: November 15, 2026');
+  assert.equal(formatSelectedAnnouncement(nov, 'ja'), '選択した日付: 2026年11月15日');
+  assert.equal(formatSelectedAnnouncement(nov, 'zh'), '已选日期: 2026年11月15日');
+  assert.equal(formatSelectedAnnouncement(nov, 'fr'), 'Selected date: November 15, 2026');
+});
+
+test('datetime 선택 알림은 시각까지 읽는다', () => {
+  const nov = new Date(2026, 10, 15, 15, 0);
+  assert.equal(formatSelectedAnnouncement(nov, 'ko', true), '선택한 날짜: 2026년 11월 15일 오후 3:00');
+  assert.match(formatSelectedAnnouncement(nov, 'en', true), /^Selected date: November 15, 2026(,| at) 3:00\sPM$/);
+});
+
+test('빈 값이면 선택 알림도 비어 있다', () => {
+  assert.equal(formatSelectedAnnouncement(null, 'ko'), '');
+  assert.equal(formatSelectedAnnouncement(undefined, 'en', true), '');
+  assert.equal(formatSelectedAnnouncement(new Date(Number.NaN), 'ko'), '');
 });

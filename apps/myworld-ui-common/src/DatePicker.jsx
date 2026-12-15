@@ -3,7 +3,7 @@ import ReactDatePicker, { registerLocale } from 'react-datepicker';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatYearMonth } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
@@ -36,8 +36,19 @@ function MonthLiveRegion({ text }) {
     if (text !== openedWith.current) setMoved(true);
   }, [text]);
   return (
-    <span role="alert" aria-live="polite" className="myworld-datepicker-live">
+    <span role="status" aria-live="polite" className="myworld-datepicker-live">
       {moved ? text : ''}
+    </span>
+  );
+}
+
+/* 날짜를 고른 뒤의 알림. react-datepicker도 입력칸 옆에 같은 알림(.react-datepicker__aria-live)을 그리지만
+   "Selected date:" 앞말이 영어로 고정이고 바꿀 prop이 없다. 그 알림은 datepicker.css에서 숨기고,
+   달력에서 고른 뒤에만 로케일 문구(formatSelectedAnnouncement)를 채운다. 처음 그릴 때는 비어 있다 */
+function SelectedLiveRegion({ text }) {
+  return (
+    <span role="status" aria-live="polite" className="myworld-datepicker-live">
+      {text}
     </span>
   );
 }
@@ -122,6 +133,12 @@ export default function DatePicker({
   const containerRef = useRef(null);
   const openerRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+
+  const handlePick = (date, event) => {
+    setAnnouncement(formatSelectedAnnouncement(date, resolvedLocale, isDatetime));
+    onChange?.(date, event);
+  };
 
   /* 포커스가 칸(달력 버튼)에 있든 portal 달력 안에 있든 Escape를 먼저 받아 닫는다.
      capture 단계에서 전파를 멈춰 감싼 모달이 같은 Escape로 함께 닫히지 않게 한다 */
@@ -150,70 +167,73 @@ export default function DatePicker({
   };
 
   return (
-    <ReactDatePicker
-      selected={selected}
-      onChange={onChange}
-      locale={resolvedLocale}
-      dateFormat={FORMAT_BY_MODE[isDatetime ? 'datetime' : 'date']}
-      showTimeSelect={isDatetime}
-      timeIntervals={timeIntervals}
-      timeCaption={TIME_CAPTION_BY_LOCALE[resolvedLocale] ?? 'Time'}
-      minDate={minDate}
-      maxDate={maxDate}
-      disabled={disabled}
-      id={id}
-      ariaInvalid={ariaInvalid}
-      ariaDescribedBy={ariaDescribedBy}
-      ariaLabelledBy={ariaLabelledBy}
-      chooseDayAriaLabelPrefix={labels.chooseDay}
-      disabledDayAriaLabelPrefix={labels.disabledDay}
-      monthAriaLabelPrefix={labels.month}
-      calendarContainer={CALENDAR_CONTAINER_BY_LOCALE[resolvedLocale]}
-      ref={pickerRef}
-      onCalendarOpen={handleCalendarOpen}
-      onCalendarClose={handleCalendarClose}
-      customInput={(
-        <SegmentedDateInput
-          mode={mode}
-          selected={selected}
-          onCommit={onChange}
-          disabled={disabled}
-          className={className}
-          containerRef={containerRef}
-          aria-label={ariaLabel}
-          labels={labels}
-        />
-      )}
-      calendarClassName="myworld-datepicker"
-      popperClassName="myworld-datepicker-popper"
-      withPortal={withPortal}
-      portalId="myworld-datepicker-portal"
-      shouldCloseOnSelect={!isDatetime}
-      renderCustomHeader={({ date, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled }) => (
-        <div className="myworld-datepicker-header">
-          <MonthLiveRegion text={formatYearMonth(date, resolvedLocale)} />
-          <button
-            type="button"
-            aria-label={labels.prev}
-            className="react-datepicker__navigation react-datepicker__navigation--previous"
-            onClick={decreaseMonth}
-            disabled={prevMonthButtonDisabled}
-          >
-            <ChevronIcon direction="left" />
-          </button>
-          <span className="react-datepicker__current-month">{formatYearMonth(date, resolvedLocale)}</span>
-          <button
-            type="button"
-            aria-label={labels.next}
-            className="react-datepicker__navigation react-datepicker__navigation--next"
-            onClick={increaseMonth}
-            disabled={nextMonthButtonDisabled}
-          >
-            <ChevronIcon direction="right" />
-          </button>
-        </div>
-      )}
-      {...rest}
-    />
+    <>
+      <ReactDatePicker
+        selected={selected}
+        onChange={handlePick}
+        locale={resolvedLocale}
+        dateFormat={FORMAT_BY_MODE[isDatetime ? 'datetime' : 'date']}
+        showTimeSelect={isDatetime}
+        timeIntervals={timeIntervals}
+        timeCaption={TIME_CAPTION_BY_LOCALE[resolvedLocale] ?? 'Time'}
+        minDate={minDate}
+        maxDate={maxDate}
+        disabled={disabled}
+        id={id}
+        ariaInvalid={ariaInvalid}
+        ariaDescribedBy={ariaDescribedBy}
+        ariaLabelledBy={ariaLabelledBy}
+        chooseDayAriaLabelPrefix={labels.chooseDay}
+        disabledDayAriaLabelPrefix={labels.disabledDay}
+        monthAriaLabelPrefix={labels.month}
+        calendarContainer={CALENDAR_CONTAINER_BY_LOCALE[resolvedLocale]}
+        ref={pickerRef}
+        onCalendarOpen={handleCalendarOpen}
+        onCalendarClose={handleCalendarClose}
+        customInput={(
+          <SegmentedDateInput
+            mode={mode}
+            selected={selected}
+            onCommit={onChange}
+            disabled={disabled}
+            className={className}
+            containerRef={containerRef}
+            aria-label={ariaLabel}
+            labels={labels}
+          />
+        )}
+        calendarClassName="myworld-datepicker"
+        popperClassName="myworld-datepicker-popper"
+        withPortal={withPortal}
+        portalId="myworld-datepicker-portal"
+        shouldCloseOnSelect={!isDatetime}
+        renderCustomHeader={({ date, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled }) => (
+          <div className="myworld-datepicker-header">
+            <MonthLiveRegion text={formatYearMonth(date, resolvedLocale)} />
+            <button
+              type="button"
+              aria-label={labels.prev}
+              className="react-datepicker__navigation react-datepicker__navigation--previous"
+              onClick={decreaseMonth}
+              disabled={prevMonthButtonDisabled}
+            >
+              <ChevronIcon direction="left" />
+            </button>
+            <span className="react-datepicker__current-month">{formatYearMonth(date, resolvedLocale)}</span>
+            <button
+              type="button"
+              aria-label={labels.next}
+              className="react-datepicker__navigation react-datepicker__navigation--next"
+              onClick={increaseMonth}
+              disabled={nextMonthButtonDisabled}
+            >
+              <ChevronIcon direction="right" />
+            </button>
+          </div>
+        )}
+        {...rest}
+      />
+      <SelectedLiveRegion text={announcement} />
+    </>
   );
 }

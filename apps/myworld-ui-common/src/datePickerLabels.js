@@ -5,6 +5,7 @@
  *   dialogDate·dialogDateTime  달력 팝업(role="dialog") 이름. react-datepicker 기본은 "Choose Date"·"Choose Date and Time"
  *   chooseDay·disabledDay      날짜 칸 이름 앞말(react-datepicker chooseDayAriaLabelPrefix·disabledDayAriaLabelPrefix)
  *   month            날짜 목록(role="listbox") 이름 앞말(react-datepicker monthAriaLabelPrefix)
+ *   selected         날짜를 고른 뒤 읽히는 알림의 앞말(formatSelectedAnnouncement)
  *   segments         연·월·일·시·분 조각 input 이름
  */
 export const DATE_PICKER_LABELS_BY_LOCALE = {
@@ -17,6 +18,7 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
     chooseDay: '선택',
     disabledDay: '선택 불가',
     month: '달력',
+    selected: '선택한 날짜',
     segments: { y: '연도', mo: '월', d: '일', h: '시', mi: '분' },
   },
   en: {
@@ -28,6 +30,7 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
     chooseDay: 'Choose',
     disabledDay: 'Not available',
     month: 'Month',
+    selected: 'Selected date',
     segments: { y: 'Year', mo: 'Month', d: 'Day', h: 'Hour', mi: 'Minute' },
   },
   ja: {
@@ -39,6 +42,7 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
     chooseDay: '選択',
     disabledDay: '選択不可',
     month: 'カレンダー',
+    selected: '選択した日付',
     segments: { y: '年', mo: '月', d: '日', h: '時', mi: '分' },
   },
   zh: {
@@ -50,6 +54,7 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
     chooseDay: '选择',
     disabledDay: '不可选',
     month: '日历',
+    selected: '已选日期',
     segments: { y: '年', mo: '月', d: '日', h: '时', mi: '分' },
   },
 };
@@ -63,4 +68,15 @@ export function datePickerLabels(localeCode) {
 export function formatYearMonth(date, localeCode) {
   const locale = DATE_PICKER_LABELS_BY_LOCALE[localeCode] ? localeCode : 'en';
   return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(date);
+}
+
+/* 날짜를 고른 뒤 읽히는 알림 글자(ko 선택한 날짜: 2026년 11월 15일). withTime이면 시각까지 붙인다
+   (ko 2026년 11월 15일 오후 3:00). 날짜와 시각의 어순은 Intl이 로케일마다 정한다. 빈 값이면 빈 글자다 */
+export function formatSelectedAnnouncement(date, localeCode, withTime = false) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+  const locale = DATE_PICKER_LABELS_BY_LOCALE[localeCode] ? localeCode : 'en';
+  const options = { year: 'numeric', month: 'long', day: 'numeric' };
+  if (withTime) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
+  const text = new Intl.DateTimeFormat(locale, options).format(date);
+  return `${DATE_PICKER_LABELS_BY_LOCALE[locale].selected}: ${text}`;
 }
