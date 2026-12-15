@@ -11,16 +11,18 @@
   --color-primary-soft:  rgba(12, 166, 120, 0.08);
   --color-on-primary:    #FFFFFF;
 
-  --color-bg-base:    #F7F8FA;
-  --color-bg-surface: #FFFFFF;
-  --color-bg-alt:     #F1F3F5;
+  /* 바탕, 테두리, 본문 글자는 모든 앱이 함께 쓰는 --mw-color-* 토큰(@myworld/ui-common)을 따른다.
+     토큰이 data-theme에 맞춰 바뀌므로 아래 다크 블록에서 다시 정의하지 않는다 */
+  --color-bg-base:    var(--mw-color-bg-base);
+  --color-bg-surface: var(--mw-color-bg-surface);
+  --color-bg-alt:     var(--mw-color-bg-raised);
   --color-bg-code:    #F6F8FA;
 
-  --color-border:       #E3E6EA;
+  --color-border:       var(--mw-color-border);
   --color-border-hover: #C8CDD3;
 
-  --color-text-1: #1A1D21;
-  --color-text-2: #495057;
+  --color-text-1: var(--mw-color-text-primary);
+  --color-text-2: var(--mw-color-text-secondary);
   --color-text-3: #868E96;
 
   --color-note:   #1971C2;
@@ -47,16 +49,10 @@
   --color-primary-soft:  rgba(32, 201, 151, 0.10);
   --color-on-primary:    #0d1117;
 
-  --color-bg-base:    #0d1117;
-  --color-bg-surface: #161b22;
-  --color-bg-alt:     #1c2128;
   --color-bg-code:    #11161d;
 
-  --color-border:       #30363d;
   --color-border-hover: #484f58;
 
-  --color-text-1: #e6edf3;
-  --color-text-2: #adbac7;
   --color-text-3: #768390;
 
   --color-note:   #4dabf7;
@@ -71,6 +67,10 @@
 }
 
 * { box-sizing: border-box; }
+
+/* 헤더 "더보기" 안의 테마 컨트롤(ThemeModeControl). 항목이 이것 하나라 위 구분선을 빼고, 칸 이름이 줄바꿈되지 않게 한다 */
+.header-more-children:first-child { margin-top: 0; border-top: 0; padding-top: 4px; }
+.header-more-children .mw-theme-mode-option { white-space: nowrap; }
 
 body {
   margin: 0;
