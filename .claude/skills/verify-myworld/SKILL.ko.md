@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:346c8b74e82d -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:dc71ea890305 -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -102,7 +102,7 @@ npm run stack:down
 1. `npm run stack:down`, 그다음 `docker ps`로 myworld 컨테이너가 남지 않았는지 확인한다.
 2. 확인용으로 만든 컨테이너, 이미지, buildx builder는 내보낸 뒤 지운다.
 3. 띄운 프로세스를 모두 끈다: dev 서버, `go run`, java와 gradle, node, Playwright 브라우저, `kubectl port-forward`.
-4. coordinator(`myworld-lead`)에게 "스택 반납"을 알린다. Docker Desktop은 lead가 끄라고 할 때만 끈다.
+4. Docker 차례를 맡은 쪽(Orca 팀 작업에서는 `myworld-verifier`)에게 "스택 반납"을 알린다. Docker Desktop은 그쪽이 끄라고 할 때만 끈다.
 5. 워커는 끝 보고에 정리한 내용을 적는다.
 
 `npm run stack:clean`이 이 체크아웃의 1~3단계를 한다: 끌 것을 출력하고 끈다(`--dry-run`이면 출력만 한다). 다른 체크아웃의 스택, 무관한 컨테이너, Docker Desktop은 건드리지 않는다.

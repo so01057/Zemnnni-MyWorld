@@ -1,0 +1,29 @@
+# 웹 화면 공통 (ui-common · home · 디자인 기준)
+
+화면(`apps/`)을 건드리는 일과 화면 검토 전에 읽는다. 새로 알게 된 사실은 이 문서에 PR로 더한다.
+
+## 범위
+
+- 공통 UI: `apps/myworld-ui-common/` (`@myworld/ui-common`). 쓰는 법은 그 폴더의 README.
+- 홈: `apps/myworld-home-web/`
+- 모든 앱의 PWA 파일과 `verify:e2e` 스크린샷
+- 서비스 앱(`apps/myworld-*-ui-web`)의 서비스 쪽 사실은 각 서비스 문서에 있다.
+
+## 지켜야 할 것
+
+- 공통 UI는 `@myworld/ui-common`에서 가져온다. 앱마다 같은 컴포넌트를 새로 만들지 않는다. 필요하면 ui-common을 고치는 spec을 먼저 만든다.
+- 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
+- 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
+- 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
+
+## 디자인 기준
+
+- 비교 기준: 캘린더는 Google Calendar, 투자는 토스증권, 블로그는 velog. 그리고 Material, Apple HIG, WCAG.
+- 점검은 데스크톱·모바일 폭, 라이트·다크 모두 찍는다. 항목마다 스크린샷·레퍼런스·심각도를 붙인다.
+- 명백한 버그는 앱별 PR로 고친다. 디자인 방향은 제안만 하고 주인이 정한다.
+- 주인 취향: 헤더의 제품 이동 버튼 같은 UI에서 "AI 티" 나는 장식을 빼고 심플하게 만든다.
+- 디자인 방향을 제안할 때는 글로만 쓰지 않고 예시 화면(스크린샷·목업)을 함께 보여 준다.
+
+## 열린 과제
+
+- 화면 개선 D1~D11 (2026-12-15 myworld-web에 넘겼던 목록). 전환하면서 남은 항목을 planner 대기열로 옮긴다.

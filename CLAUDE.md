@@ -25,7 +25,7 @@ npm run verify:e2e      # local stack + gateway smoke flows + every web app at d
 npm run verify:full     # verify + verify:e2e: the exit condition of unattended runs
 ```
 
-- Never say "done" without verify output. If an API, auth, data, or screen behavior changed, also run `npm run verify:e2e` and show its evidence (the `verify-myworld` skill). Add a smoke step for a new endpoint.
+- Never say "done" without verify output. If an API, auth, data, or screen behavior changed, `npm run verify:e2e` evidence (the `verify-myworld` skill) must exist before merge. Working alone, run it yourself. In an Orca team run ([`docs/how-to/orca-bot-team.md`](docs/how-to/orca-bot-team.md)), the developer worker stops at `npm run verify` and never uses Docker; a separate verifier worker runs `verify:e2e` and leaves the evidence on the PR. Add a smoke step for a new endpoint.
 - The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
 - Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
 - The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. Add a unit test next to any logic you change.
@@ -38,7 +38,7 @@ When a local check or a production image build ends, clean up right away, whethe
 1. `npm run stack:down`, then `docker ps` to confirm no myworld container is left.
 2. Export the containers, images, and buildx builders you made for checks or builds, then delete them. Give such containers `--label myworld.checkout=$PWD` so `stack:clean` finds them.
 3. Stop every process you started: dev servers, `go run`, java and gradle, node, Playwright browsers, `kubectl port-forward`.
-4. Tell the coordinator (`myworld-lead`) "스택 반납" when done. Stop Docker Desktop only when the lead says to (`docker desktop stop`, or end the Docker Desktop process if that fails).
+4. Tell whoever owns the Docker queue (`myworld-verifier` in an Orca team run) "스택 반납" when done. Stop Docker Desktop only when it says to (`docker desktop stop`, or end the Docker Desktop process if that fails).
 5. A worker lists what it cleaned up in its final report.
 
 `npm run stack:clean` does steps 1 to 3 for this checkout in one go: it runs `stack:down`, removes this stack's containers and containers labeled with this checkout, and stops processes on the stack and app ports that belong to this checkout. It prints what it stops first, and `--dry-run` only prints. It never touches another checkout's stack, containers unrelated to myworld, Docker's own processes, or Docker Desktop. Processes it cannot find by port, images, and builders are still yours to stop.

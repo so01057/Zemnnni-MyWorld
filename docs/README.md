@@ -7,6 +7,7 @@
 | 문서 | 내용 |
 |---|---|
 | [send-email.md](./how-to/send-email.md) | 새 서비스에서 공통 메일 발송 쓰기, SMTP 계정과 k8s 시크릿 |
+| [orca-bot-team.md](./how-to/orca-bot-team.md) | Orca 봇 팀: 단계별 봇(lead, planner, builder, verifier, reviewer, ops), 넘기는 형식, Worker spec, Docker 규칙 |
 | [`myworld-deploy` 스킬](../.claude/skills/myworld-deploy/SKILL.md) | k3s 배포, 운영 명령, 도메인 변경 |
 | [`myworld-new-service` 스킬](../.claude/skills/myworld-new-service/SKILL.md) | 새 백엔드 서비스, 새 프론트엔드 앱 추가 |
 | [`myworld-local-run` 스킬](../.claude/skills/myworld-local-run/SKILL.md) | 로컬에서 서비스와 앱 띄우기 |
@@ -21,6 +22,7 @@
 | [service-settings.md](./reference/service-settings.md) | 서비스 설정 규격: 운영 중에 바꾸는 값을 각 서비스와 관리자 포털에서 고치는 법 |
 | [OpenAPI활용가이드_한국천문연구원_천문우주정보__특일_정보제공_서비스_v1.4.docx](./reference/OpenAPI활용가이드_한국천문연구원_천문우주정보__특일_정보제공_서비스_v1.4.docx) | 한국천문연구원 특일 정보 OpenAPI 활용 가이드 v1.4 (plan 공휴일 동기화가 호출하는 API) |
 | [ui-common README](../apps/myworld-ui-common/README.md) | 공통 UI 컴포넌트 |
+| [services/](./reference/services/) | 서비스별로 작업 전에 알아야 할 사실: [auth-gateway](./reference/services/auth-gateway.md), [portfolio](./reference/services/portfolio.md), [plan](./reference/services/plan.md), [invest](./reference/services/invest.md), [blog](./reference/services/blog.md), [web-ui](./reference/services/web-ui.md) |
 
 ## Explanation (왜 이렇게 생겼나)
 

@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:5fabad15ec0a -->
+<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:f68e62fb1583 -->
 ---
 name: myworld-orca-orchestrate
 description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전트에 나눠 맡기고(작업마다 워크트리 하나, 에이전트 하나, PR 하나) 감독한다. 사용자가 작업을 병렬로 돌리거나, 여러 에이전트에 나누거나, 한 세션의 서브에이전트 대신 Orca로 조율하자고 할 때 쓴다.
@@ -22,7 +22,7 @@ description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전
 | 민감한 경로(`.github/CODEOWNERS`: auth, gateway, `db/`와 SQL, `application*.yml`, `k8s/`, `.github/`, 에이전트 설정)는 따로 작업을 만든다 | 그 PR은 소유자를 기다리고, 나머지는 알아서 머지된다 |
 | 두 작업이 같은 파일을 고치지 않는다. 공유 파일(`CLAUDE.md`와 번역, `scripts/lint-baseline.json`, 루트 `package.json`과 `package-lock.json`, `settings.gradle`, `go.work`)은 딱 한 작업이 맡는다 | 워커끼리 머지 충돌을 피한다 |
 | 다른 작업에 기대는 작업(새 API와 그것을 부르는 화면)은 앞 PR이 머지될 때까지 기다린다 | 워커는 `main`에서 브랜치를 딴다 |
-| 동시에 워커 3개까지 | 각자 Gradle, Vite, 에이전트를 돌린다. 데스크탑 메모리는 같이 쓴다 |
+| 동시에 워커 3개까지: 개발 워커 2개와 검증 워커 1개 | 각자 Gradle, Vite, 에이전트를 돌린다. 데스크탑 메모리는 같이 쓴다. Docker는 검증 워커만 써서 하나뿐인 Docker Desktop을 두 워커가 같이 쓰지 않는다 |
 
 ## 워커 명세
 
@@ -31,15 +31,16 @@ description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전
 ```
 Goal: <한 문장>
 Scope: <이 작업이 맡은 파일이나 모듈. 그 밖은 고치지 않는다>
-Done when: npm run verify passes; for API, auth, data or screen changes also npm run verify:e2e.
-Local stack: one checkout runs it at a time. If stack:up refuses because another checkout owns it,
-  ask the coordinator (orca orchestration ask). Never stop another checkout's stack.
-Clean up: 확인과 이미지 빌드가 끝나면 PASS든 FAIL이든 npm run stack:clean을 돌리고, 만든 컨테이너·이미지·
-  buildx builder는 내보낸 뒤 지우고, 띄운 프로세스를 모두 끄고, coordinator에게 "스택 반납"을 알린다.
-  Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 끝 보고(worker_done)에 정리한 내용을 적는다.
-Deliver: commit as type(scope): subject, push the branch, open a PR to main, add the automerge label.
-  Never merge and never push to main. Put the PR URL in worker_done.
+Done when: npm run verify passes. Do not use Docker or the local stack (no stack:up, no verify:e2e);
+  the verifier worker does that on the PR. Add a unit test next to any logic you change.
+Clean up: 띄운 프로세스(개발 서버, go run, java·gradle, node)를 모두 끄고 끝 보고(worker_done)에 적는다.
+Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do not add the automerge
+  label; the verifier adds it after PASS. Never merge and never push to main. Put the PR URL in worker_done.
 ```
+
+## 검증 워커
+
+개발 워커의 PR이 열리면 코드를 한 줄도 쓰지 않은 새 워커를 띄운다. 검증 워커는 PR 브랜치를 체크아웃해 `npm run verify:e2e`를 돌리고, 바뀐 서비스·앱의 Dockerfile로 이미지를 빌드해 띄운 뒤, health와 바뀐 동작을 사용자처럼 확인하고(`verify-myworld`), PR에 `PASS`, `PASS+NOTES`, `FAIL`과 증거를 코멘트로 남긴다. `PASS`면 `automerge` 라벨을 붙이고, `needs-owner` PR이면 붙이지 않고 보고한다. `FAIL`이면 그 코멘트를 담아 같은 브랜치에 개발 워커를 띄운다. 결과와 상관없이 끝나면 CLAUDE.md "확인이 끝나면 정리한다"대로 정리한다: `npm run stack:clean`을 돌리고, 자기가 만든 컨테이너·이미지·buildx builder만 지우고(`docker image prune` 금지), 띄운 프로세스를 모두 끝내고, coordinator에게 "스택 반납"을 알린다. Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 봇 역할과 전체 흐름: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
 
 ## 루프
 

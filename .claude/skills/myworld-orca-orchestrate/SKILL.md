@@ -21,7 +21,7 @@ You are the coordinator. Workers are coding agents that Orca starts, each in its
 | Sensitive paths (`.github/CODEOWNERS`: auth, gateway, `db/` and SQL, `application*.yml`, `k8s/`, `.github/`, agent settings) get their own task | Their PR waits for the owner; the rest merges on its own |
 | Two tasks never edit the same file. Shared files (`CLAUDE.md` and its translation, `scripts/lint-baseline.json`, root `package.json` and `package-lock.json`, `settings.gradle`, `go.work`) belong to exactly one task | Avoids merge conflicts between workers |
 | A task that depends on another (a new API and the screen that calls it) waits for the first PR to merge | Workers branch from `main` |
-| Up to 3 workers at a time | Each runs Gradle, Vite, and an agent. The desktop's memory is shared |
+| Up to 3 workers at a time: two developer workers and one verifier worker | Each runs Gradle, Vite, and an agent. The desktop's memory is shared. Only the verifier uses Docker, so the one Docker Desktop never has two users |
 
 ## Worker spec
 
@@ -30,16 +30,17 @@ Give each task a spec that stands alone. The worker sees only it and the reposit
 ```
 Goal: <one sentence>
 Scope: <files or modules this task owns. Do not edit anything else>
-Done when: npm run verify passes; for API, auth, data or screen changes also npm run verify:e2e.
-Local stack: one checkout runs it at a time. If stack:up refuses because another checkout owns it,
-  ask the coordinator (orca orchestration ask). Never stop another checkout's stack.
-Clean up: when checks or image builds end, pass or fail, run npm run stack:clean, export then delete the
-  containers, images, and buildx builders you made, stop every process you started, and tell the
-  coordinator "스택 반납". Stop Docker Desktop only when the coordinator says to.
-  List what you cleaned up in the final report (worker_done).
-Deliver: commit as type(scope): subject, push the branch, open a PR to main, add the automerge label.
-  Never merge and never push to main. Put the PR URL in worker_done.
+Done when: npm run verify passes. Do not use Docker or the local stack (no stack:up, no verify:e2e);
+  the verifier worker does that on the PR. Add a unit test next to any logic you change.
+Clean up: stop every process you started (dev servers, go run, java and gradle, node) and list them
+  in the final report (worker_done).
+Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do not add the automerge
+  label; the verifier adds it after PASS. Never merge and never push to main. Put the PR URL in worker_done.
 ```
+
+## Verifier worker
+
+When a developer worker's PR is open, start a new worker that wrote none of the code. It checks out the PR branch, runs `npm run verify:e2e`, builds the changed services' and apps' Dockerfiles, runs them, checks health and the changed behavior like a user (`verify-myworld`), and comments `PASS`, `PASS+NOTES` or `FAIL` with evidence on the PR. After `PASS` it adds the `automerge` label; for a `needs-owner` PR it reports instead. On `FAIL`, start a developer worker on the same branch with the comment. Either way it then cleans up as in CLAUDE.md "Clean up after checking": `npm run stack:clean`, removes only the containers, images, and buildx builders it made (never `docker image prune`), ends every process it started, and tells the coordinator "스택 반납". Stop Docker Desktop only when the coordinator says to. Bot roles and the full flow: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
 
 ## Loop
 
