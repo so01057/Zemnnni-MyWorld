@@ -1,0 +1,833 @@
+{
+  "results": [
+    {
+      "tag": "main-portfolio-390-light",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-390-light-filtered",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "활성"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "간트"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-1280-light",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-1280-light-filtered",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "활성"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "간트"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-390-dark",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-1280-dark",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-boundary",
+      "seq": [
+        {
+          "width": 481,
+          "load": true,
+          "segs": [
+            {
+              "label": "프로젝트 상태",
+              "stretch": false,
+              "width": 207,
+              "parent": 207,
+              "opts": [
+                64,
+                64,
+                67
+              ],
+              "checked": "전체"
+            },
+            {
+              "label": "보기",
+              "stretch": false,
+              "width": 138,
+              "parent": 138,
+              "opts": [
+                64,
+                64
+              ],
+              "checked": "카드"
+            }
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true,
+            true
+          ]
+        },
+        {
+          "width": 481,
+          "segs": [
+            false,
+            false
+          ]
+        },
+        {
+          "width": 390,
+          "segs": [
+            true,
+            true
+          ]
+        },
+        {
+          "width": 1280,
+          "segs": [
+            false,
+            false
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true,
+            true
+          ]
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-portfolio-480-load",
+      "segs": [
+        true,
+        true
+      ]
+    },
+    {
+      "tag": "main-portfolio-progress-reduced-false",
+      "first": "animated",
+      "afterToggle": "static"
+    },
+    {
+      "tag": "main-portfolio-progress-reduced-true",
+      "first": "static",
+      "afterToggle": "animated"
+    },
+    {
+      "tag": "main-blog-manage-390-light",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-manage-390-light-filtered",
+      "afterClick": "DRAFT",
+      "afterReload": "DRAFT",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "초안"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-manage-1280-light",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-manage-1280-light-filtered",
+      "afterClick": "DRAFT",
+      "afterReload": "DRAFT",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "초안"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-manage-390-dark",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-manage-1280-dark",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "main-blog-boundary",
+      "seq": [
+        {
+          "width": 481,
+          "segs": [
+            false
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true
+          ]
+        },
+        {
+          "width": 481,
+          "segs": [
+            false
+          ]
+        },
+        {
+          "width": 390,
+          "segs": [
+            true
+          ]
+        },
+        {
+          "width": 1280,
+          "segs": [
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "pr-portfolio-390-light",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-390-light-filtered",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "활성"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "간트"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-1280-light",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-1280-light-filtered",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "활성"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "간트"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-390-dark",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": true,
+          "width": 200,
+          "parent": 200,
+          "opts": [
+            63,
+            63,
+            63
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": true,
+          "width": 134,
+          "parent": 134,
+          "opts": [
+            62,
+            62
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-1280-dark",
+      "segs": [
+        {
+          "label": "프로젝트 상태",
+          "stretch": false,
+          "width": 207,
+          "parent": 207,
+          "opts": [
+            64,
+            64,
+            67
+          ],
+          "checked": "전체"
+        },
+        {
+          "label": "보기",
+          "stretch": false,
+          "width": 138,
+          "parent": 138,
+          "opts": [
+            64,
+            64
+          ],
+          "checked": "카드"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-boundary",
+      "seq": [
+        {
+          "width": 481,
+          "load": true,
+          "segs": [
+            {
+              "label": "프로젝트 상태",
+              "stretch": false,
+              "width": 207,
+              "parent": 207,
+              "opts": [
+                64,
+                64,
+                67
+              ],
+              "checked": "전체"
+            },
+            {
+              "label": "보기",
+              "stretch": false,
+              "width": 138,
+              "parent": 138,
+              "opts": [
+                64,
+                64
+              ],
+              "checked": "카드"
+            }
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true,
+            true
+          ]
+        },
+        {
+          "width": 481,
+          "segs": [
+            false,
+            false
+          ]
+        },
+        {
+          "width": 390,
+          "segs": [
+            true,
+            true
+          ]
+        },
+        {
+          "width": 1280,
+          "segs": [
+            false,
+            false
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true,
+            true
+          ]
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-portfolio-480-load",
+      "segs": [
+        true,
+        true
+      ]
+    },
+    {
+      "tag": "pr-portfolio-progress-reduced-false",
+      "first": "animated",
+      "afterToggle": "static"
+    },
+    {
+      "tag": "pr-portfolio-progress-reduced-true",
+      "first": "static",
+      "afterToggle": "animated"
+    },
+    {
+      "tag": "pr-blog-manage-390-light",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-manage-390-light-filtered",
+      "afterClick": "DRAFT",
+      "afterReload": "DRAFT",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "초안"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-manage-1280-light",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-manage-1280-light-filtered",
+      "afterClick": "DRAFT",
+      "afterReload": "DRAFT",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "초안"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-manage-390-dark",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": true,
+          "width": 362,
+          "parent": 362,
+          "opts": [
+            87,
+            87,
+            87,
+            87
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-manage-1280-dark",
+      "segs": [
+        {
+          "label": "상태",
+          "stretch": false,
+          "width": 270,
+          "parent": 1140,
+          "opts": [
+            64,
+            64,
+            64,
+            64
+          ],
+          "checked": "전체"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tag": "pr-blog-boundary",
+      "seq": [
+        {
+          "width": 481,
+          "segs": [
+            false
+          ]
+        },
+        {
+          "width": 480,
+          "segs": [
+            true
+          ]
+        },
+        {
+          "width": 481,
+          "segs": [
+            false
+          ]
+        },
+        {
+          "width": 390,
+          "segs": [
+            true
+          ]
+        },
+        {
+          "width": 1280,
+          "segs": [
+            false
+          ]
+        }
+      ]
+    }
+  ],
+  "prod": []
+}
