@@ -24,8 +24,9 @@
   --color-text-2: var(--mw-color-text-secondary, #424a53);
   --color-text-3: var(--mw-color-text-muted, #59636e); /* 흰 카드 위 6.1:1. 예전 #868E96은 약 3.3:1 */
 
-  --color-up:   #E03131;
-  --color-down: #3172E0;
+  /* 작은 글자 AA: 흰 5.17, #f6f8fa 4.86, #eff2f5 4.60(상승) / 5.55, 5.22, 4.94(하락) */
+  --color-up:   #D02B2B;
+  --color-down: #2463D1;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -266,7 +267,8 @@ body {
   font-size: 0.86rem; font-weight: 600; color: var(--color-warning);
 }
 .stream-error-banner p { display: flex; align-items: center; gap: 8px; }
-.stream-error-overlay p { color: var(--color-warning); font-weight: 600; text-align: center; }
+.stream-error-overlay p,
+.dashboard-failed-overlay p { color: var(--color-warning); font-weight: 600; }
 .stream-error-overlay p,
 .dashboard-failed-overlay p { display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; }
 
@@ -328,6 +330,7 @@ body {
 
 /* ── 로딩 ── */
 .loading-overlay {
+  word-break: keep-all;
   display: flex; flex-direction: column; align-items: center;
   justify-content: center; padding: 80px; gap: 16px; flex: 1;
 }
@@ -566,7 +569,7 @@ body {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 0.64rem; font-weight: 800; letter-spacing: 0.04em;
   padding: 2px 7px; border-radius: 20px;
-  background: #fff0f0; color: #E03131;
+  background: #fff0f0; color: var(--color-up);
 }
 [data-theme="dark"] .live-badge { background: rgba(224,49,49,0.18); }
 .live-badge--off {
