@@ -292,7 +292,7 @@ function NotificationBell({ api }) {
 
   return (
     <div className="notif-bell-wrap" ref={rootRef}>
-      <button className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label="알림" title="알림">
+      <button className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
         <BellIcon />
         {unreadCount > 0 && <span className="notif-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>
@@ -2352,16 +2352,18 @@ export default function App() {
         logoIconUrl={logoIconUrl}
         serviceName="Plan"
         activeService="plan"
-        moreActions={[
-          { key: 'logout', label: '로그아웃', onClick: handleLogout },
-          { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
-        ]}
         moreChildren={
+          /* 자주 쓰는 설정을 위에, 되돌리기 어려운 계정 동작은 구분선 뒤 맨 아래에 둔다.
+             AppHeader는 moreActions를 늘 moreChildren 위에 그리므로 계정 버튼도 여기서 직접 그린다 */
           <div className="plan-more-extras">
             <ThemeModeControl mode={themeMode} onChange={setThemeMode} className="plan-theme-mode" />
             <div className="plan-more-icons">
               <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
               <NotificationBell api={api} />
+            </div>
+            <div className="plan-more-account" role="group" aria-label="계정">
+              <button type="button" onClick={handleLogout}>로그아웃</button>
+              <button type="button" onClick={() => setShowWithdrawal(true)}>회원 탈퇴</button>
             </div>
           </div>
         }
