@@ -41,7 +41,7 @@ Done when: npm run verify 통과. 로직을 바꿨으면 옆에 단위 테스트
 Deliver: type(scope): 한글 요약으로 커밋, 브랜치 push, main으로 PR. automerge 라벨은 붙이지 않는다.
   머지·main push 금지. worker_done에 PR URL.
 Setup: setup이 건너뛰어졌으면 bash scripts/orca/setup.sh를 먼저 실행. go.work.sum 등 setup이 만든 파일은 커밋하지 않는다.
-Blog: 배운 게 있으면 myworld-blog-post 스킬로 글을 PR에 함께 넣는다.
+Blog: 배운 게 있으면 myworld-blog-post 스킬로 초안을 PR 코멘트에 남긴다(저장소에 커밋하지 않는다. 운영 등록은 주인 세션의 node e2e/blog-draft.mjs --prod, 워커·verifier는 --prod 금지).
 Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·로그는 영어 그대로.
 ```
 

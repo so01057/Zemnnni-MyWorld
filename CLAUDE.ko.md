@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:7a92d2a70fa1 -->
+<!-- source: CLAUDE.md sha256:a7cc2daaa213 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -87,7 +87,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | 코드성 값은 code 테이블 | 판단: zstack `principle-codes-in-tables` |
 | ULID 키, Y/N, 테이블 접두사, 제약 이름 | 판단: zstack `principle-data-identity` |
 | 공통 UI는 `@myworld/ui-common`에서 | 판단: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
-| 배운 것이 있는 PR은 블로그 글(`blog/posts/`)을 남긴다 | lint `blog-post-frontmatter` (project)가 글을 검사, 판단: `myworld-blog-post` 스킬 |
+| 배운 것이 있는 PR은 블로그 초안을 PR 코멘트로 남기고, 주인 세션이 `e2e/blog-draft.mjs`로 등록한다 | 판단: `myworld-blog-post` 스킬 |
 
 lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위반은 `scripts/lint-baseline.json`에 있다. 고친 파일이 baseline에 남으면 lint가 실패하므로 목록은 줄어들기만 한다. `scripts/lint/` 아래 엔진과 팩 규칙은 사본이다. 손으로 고치지 말고 `/zstack:sync`로 갱신한다. 저장소 전용 규칙은 `scripts/lint/project-rules.mjs`에 둔다.
 

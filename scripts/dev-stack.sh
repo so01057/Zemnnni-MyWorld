@@ -121,10 +121,6 @@ service_env() {
     echo "REDIS_HOST=127.0.0.1"
     echo "REDIS_PORT=$REDIS_PORT"
     echo "WITHDRAWAL_CONSUME_INTERVAL_MS=1000"
-    if [ "$svc" = blog ]; then
-      echo "POSTS_DIR=$ROOT/blog/posts"
-      echo "BLOG_CONFIG=$ROOT/blog/blog.config.json"
-    fi
     # plan 은 계정 닉네임을 auth 서비스에 직접 묻는다. 공휴일 키와 VAPID 키가 없으면 동기화와 푸시만 건너뛴다
     if [ "$svc" = plan ]; then
       echo "AUTH_SERVICE_URL=http://localhost:8081"
