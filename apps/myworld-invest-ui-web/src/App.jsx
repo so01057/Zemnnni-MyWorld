@@ -2601,13 +2601,13 @@ export default function App() {
 
                 {!stockDetailCtx && errorNotice.showBanner && (d || !dashboardFailed) && (
                     <div className={d ? 'stream-error-banner' : 'loading-overlay stream-error-overlay'} role="alert">
-                        <p>{d && <ErrorNoticeIcon />}{streamError.message}</p>
+                        <p><ErrorNoticeIcon />{streamError.message}</p>
                     </div>
                 )}
 
                 {!stockDetailCtx && !loading && !d && dashboardFailed && (
-                    <div className="loading-overlay" role="alert">
-                        <p>자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+                    <div className="loading-overlay dashboard-failed-overlay" role="alert">
+                        <p><ErrorNoticeIcon />자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
                         <button className="btn-primary" onClick={() => setStreamAttempt(n => n + 1)}>다시 시도</button>
                     </div>
                 )}
