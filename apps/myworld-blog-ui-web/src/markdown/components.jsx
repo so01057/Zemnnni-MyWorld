@@ -95,7 +95,7 @@ export function CodeBlock({ children, dark }) {
   );
 }
 
-/* 이미지: https·data 주소만 그리고 대체 텍스트를 캡션으로. 누르면 크게. 그 밖의 경로는 대체 글로 */
+/* 이미지: https·data:image 주소만 그리고 대체 텍스트를 캡션으로. 누르면 크게. 그 밖의 경로는 대체 글로 */
 export function Figure({ src = '', alt = '', onOpen }) {
   if (!isDrawableImageSrc(src)) {
     return (

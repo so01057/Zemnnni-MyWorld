@@ -9,6 +9,7 @@ import remarkDirective from 'remark-directive';
 import rehypeSlug from 'rehype-slug';
 import rehypeHighlight from 'rehype-highlight';
 import { remarkMyworldDirectives } from './directives.js';
+import { markdownUrlTransform } from './imageSrc.js';
 import { Badge, Callout, CodeBlock, Compare, Figure, MdLink, Steps, Tab, Tabs } from './components.jsx';
 
 const REMARK = [remarkGfm, remarkDirective, remarkMyworldDirectives];
@@ -40,7 +41,7 @@ export function Markdown({ source, dark }) {
   return (
     <>
       <div className="prose">
-        <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={components}>
+        <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} urlTransform={markdownUrlTransform} components={components}>
           {source}
         </ReactMarkdown>
       </div>
