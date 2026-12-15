@@ -216,8 +216,11 @@ func TestIntegrationAPI(t *testing.T) {
 	}
 
 	// Kakao connect through inv_kakao_oauth_state: the state is stored, taken once by the
-	// callback, and an expired one is refused. The callback is called with the user's headers
-	// because no PUBLIC policy row covers it (same as Java).
+	// callback, and an expired one is refused. The browser comes back from Kakao without a token,
+	// so the callback sits outside the access policies and the state alone names the user.
+	call(anon, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 401)
+	call(anon, "POST", "/api/v1/invest/notification/kakao/disconnect", nil, 401)
+	call(anon, "GET", "/api/v1/invest/notification/settings", nil, 401)
 	authURL := call(user, "GET", "/api/v1/invest/notification/kakao/auth-url", nil, 200)["data"].(map[string]any)["url"].(string)
 	state := authURL[strings.LastIndex(authURL, "state=")+len("state="):]
 	var stateUser string
@@ -226,24 +229,42 @@ func TestIntegrationAPI(t *testing.T) {
 		state).Scan(&stateUser, &ttl); err != nil || stateUser != user.ID || ttl != 300 {
 		t.Fatalf("stored state user=%q ttl=%v err=%v", stateUser, ttl, err)
 	}
-	callback := func(state string) string {
+	callbackAs := func(u authheader.User, query string, want int) string {
 		t.Helper()
-		req, _ := http.NewRequest("GET", srv.URL+"/api/v1/invest/notification/kakao/callback?code=c1&state="+state, nil)
-		req.Header.Set(authheader.HeaderUserID, user.ID)
-		req.Header.Set(authheader.HeaderUserRole, user.Role)
+		req, _ := http.NewRequest("GET", srv.URL+"/api/v1/invest/notification/kakao/callback"+query, nil)
+		if u.ID != "" {
+			req.Header.Set(authheader.HeaderUserID, u.ID)
+			req.Header.Set(authheader.HeaderUserRole, u.Role)
+		}
 		noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		resp, err := noFollow.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != 302 {
-			t.Fatalf("callback status %d", resp.StatusCode)
+		if resp.StatusCode != want {
+			t.Fatalf("callback %s status %d, want %d", query, resp.StatusCode, want)
 		}
 		return resp.Header.Get("Location")
 	}
-	if loc := callback(state); loc != "http://localhost/notify?kakao=connected" {
+	callback := func(state string) string { t.Helper(); return callbackAs(anon, "?code=c1&state="+state, 302) }
+	callbackAs(anon, "?state="+state, 400)
+	if loc := callback("not-a-state"); loc != "http://localhost/notify?kakao=error" {
+		t.Fatalf("unknown state -> %s", loc)
+	}
+	if loc := callbackAs(anon, "?code=c1", 302); loc != "http://localhost/notify?kakao=error" {
+		t.Fatalf("missing state -> %s", loc)
+	}
+	var connected int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_user_kakao_auth`).Scan(&connected); err != nil || connected != 0 {
+		t.Fatalf("bad states connected %d users, err=%v", connected, err)
+	}
+	/* a user header on the callback changes nothing: the state's user gets the tokens */
+	if loc := callbackAs(other, "?code=c1&state="+state, 302); loc != "http://localhost/notify?kakao=connected" {
 		t.Fatalf("first callback -> %s", loc)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_user_kakao_auth WHERE user_id = $1`, other.ID).Scan(&connected); err != nil || connected != 0 {
+		t.Fatalf("header user got the tokens: %d, err=%v", connected, err)
 	}
 	if loc := callback(state); loc != "http://localhost/notify?kakao=error" {
 		t.Fatalf("reused state -> %s", loc)

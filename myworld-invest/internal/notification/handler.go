@@ -12,7 +12,9 @@ import (
 )
 
 // Handler serves /api/v1/invest/notification (NotificationController). Every route needs a
-// user except the Kakao OAuth callback, which the browser reaches without a token.
+// user except the Kakao OAuth callback, which the browser reaches without a token: the router
+// mounts it outside the access policies with CallbackPath and KakaoCallback, and the one-time
+// state from auth-url names the user instead.
 type Handler struct {
 	settings    *SettingService
 	connect     *ConnectService
@@ -24,9 +26,12 @@ func NewHandler(settings *SettingService, connect *ConnectService, scheduler *Sc
 	return &Handler{settings: settings, connect: connect, scheduler: scheduler, frontendURL: frontendURL}
 }
 
+// CallbackPath is where Kakao sends the browser back after consent.
+const CallbackPath = "/api/v1/invest/notification/kakao/callback"
+
+// Routes adds every notification route but the callback; all of them need a user.
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/api/v1/invest/notification", func(r chi.Router) {
-		r.Get("/kakao/callback", h.kakaoCallback)
 		r.Group(func(r chi.Router) {
 			r.Use(authheader.RequireUser)
 			r.Get("/settings", h.list)
@@ -171,9 +176,10 @@ func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, r, nil, h.connect.Disconnect(r.Context(), userID(r)))
 }
 
-// kakaoCallback finishes the OAuth flow and sends the browser back to the web app with
-// ?kakao=connected|no_consent|error. Failures become "error" instead of an error page.
-func (h *Handler) kakaoCallback(w http.ResponseWriter, r *http.Request) {
+// KakaoCallback finishes the OAuth flow and sends the browser back to the web app with
+// ?kakao=connected|no_consent|error. Failures become "error" instead of an error page. It
+// trusts no user header: the user comes from the state ConnectService.Connect takes.
+func (h *Handler) KakaoCallback(w http.ResponseWriter, r *http.Request) {
 	code, err := httpx.Param(r, "code")
 	if err != nil {
 		httpx.Reply(w, r, nil, err)

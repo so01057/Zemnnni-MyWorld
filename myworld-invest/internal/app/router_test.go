@@ -29,6 +29,7 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 	s := Build(nil, cfg, cipher, &broker.Paths{})
 	r := chi.NewRouter()
 	r.Use(authheader.Optional)
+	Public(r, s)
 	Mount(r, context.Background(), s)
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -68,6 +69,8 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 			[]string{`"code":"INV010"`, "알림 시각은 HH:mm 형식(00:00~23:59)이어야 합니다: 25:00"}},
 		{true, "GET", "/api/v1/invest/notification/kakao/auth-url", "", 503, []string{`"code":"INV008"`}},
 		{false, "GET", "/api/v1/invest/notification/kakao/callback", "", 400, []string{"필수 요청 값이 없습니다: code"}},
+		{false, "GET", "/api/v1/invest/notification/kakao/auth-url", "", 401, []string{`"code":"COMMON401"`}},
+		{false, "POST", "/api/v1/invest/notification/kakao/disconnect", "", 401, []string{`"code":"COMMON401"`}},
 		{false, "GET", "/api/v1/invest/notification/settings", "", 401, []string{`"code":"COMMON401"`}},
 	} {
 		status, body := call(c.user, c.method, c.path, c.body)

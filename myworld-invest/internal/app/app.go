@@ -120,12 +120,14 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	}
 }
 
-// Router serves /health and the invest APIs behind the access policies. bg is the context
-// background work started by a request (the manual stock sync) runs in.
+// Router serves /health and the Kakao OAuth callback to anyone, and the other invest APIs
+// behind the access policies. The callback stays outside because the browser comes back from
+// Kakao without a token; its state, stored for the user who asked for the auth URL, names the
+// user. bg is the context background work started by a request (the manual stock sync) runs in.
 func Router(bg context.Context, guard *membership.Guard, s *Services) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware)
-	r.Get("/health", health.Handler)
+	Public(r, s)
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional, guard.Middleware)
 		Mount(r, bg, s)
@@ -136,13 +138,25 @@ func Router(bg context.Context, guard *membership.Guard, s *Services) http.Handl
 	return r
 }
 
-// Mount adds the invest API routes (everything but /health and the membership API).
+// Public adds the routes anyone may call, outside the access policies: /health and the Kakao
+// OAuth callback.
+func Public(r chi.Router, s *Services) {
+	r.Get("/health", health.Handler)
+	r.Get(notification.CallbackPath, s.notifications().KakaoCallback)
+}
+
+// Mount adds the invest API routes (everything but /health, the Kakao callback and the
+// membership API).
 func Mount(r chi.Router, bg context.Context, s *Services) {
 	broker.NewHandler(s.Keys).Routes(r)
 	dashboard.NewHandler(s.Dashboard, bg.Done()).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
-	notification.NewHandler(s.Settings, s.Connect, s.Scheduler, s.cfg.Kakao.FrontendURL).Routes(r)
+	s.notifications().Routes(r)
+}
+
+func (s *Services) notifications() *notification.Handler {
+	return notification.NewHandler(s.Settings, s.Connect, s.Scheduler, s.cfg.Kakao.FrontendURL)
 }
 
 var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMMON405", Detail: "지원하지 않는 요청 방식입니다."}
