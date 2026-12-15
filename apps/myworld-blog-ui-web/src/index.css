@@ -23,7 +23,7 @@
 
   --color-text-1: var(--mw-color-text-primary);
   --color-text-2: var(--mw-color-text-secondary);
-  --color-text-3: #868E96;
+  --color-text-3: var(--mw-color-text-muted);
 
   --color-note:   #1971C2;
   --color-tip:    #0CA678;
@@ -52,8 +52,6 @@
   --color-bg-code:    #11161d;
 
   --color-border-hover: #484f58;
-
-  --color-text-3: #768390;
 
   --color-note:   #4dabf7;
   --color-tip:    #20C997;
