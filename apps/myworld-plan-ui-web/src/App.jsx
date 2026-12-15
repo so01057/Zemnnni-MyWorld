@@ -5,7 +5,7 @@
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, ThemeColorPicker, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -292,7 +292,7 @@ function NotificationBell({ api }) {
 
   return (
     <div className="notif-bell-wrap" ref={rootRef}>
-      <button className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label="알림" title="알림">
+      <button className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
         <BellIcon />
         {unreadCount > 0 && <span className="notif-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>
@@ -593,15 +593,6 @@ function OwnPeriodBars({ bars }) {
    툴바 전체가 여러 줄로 쌓여 모바일에서 캘린더 도달까지 스크롤이 길어진다 -
    CalendarDropdown과 동일한 트리거+패널 패턴으로 접어서 화면 폭과 무관하게 한 줄을 유지 */
 /* ── 월간 캘린더 그리드 ── */
-/* ── 데이터를 불러오는 동안 달력 카드 맨 위에 붙는 얇은 불확정 진행 막대(3px). 달력 틀은 그대로 둔다 ── */
-function LoadingBar() {
-  return (
-    <div className="plan-progress" role="progressbar" aria-label="일정 불러오는 중">
-      <span className="plan-progress-indicator" />
-    </div>
-  );
-}
-
 function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, onDayClick, onOutsideDayClick, onEventClick, compact, selectedKey, loading }) {
   const today = new Date();
   const days = useMemo(() => buildMonthGrid(year, month), [year, month]);
@@ -611,7 +602,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
 
   return (
     <div className={`calendar-grid${compact ? ' compact' : ''}`} data-tour="calendar-grid" aria-busy={loading}>
-      {loading && <LoadingBar />}
+      {loading && <ProgressBar label="일정 불러오는 중" />}
       <div className="calendar-weekdays">
         {WEEKDAY_LABELS.map((w, i) => (
           <div key={w} className={`calendar-weekday${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}`}>{w}</div>
@@ -879,19 +870,13 @@ function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChang
   return (
     <>
     {compact && (
-      <div className="kanban-segments" role="group" aria-label="일정 상태">
-        {KANBAN_STATUS_COLUMNS.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={key === activeStatus}
-            className={`kanban-segment${key === activeStatus ? ' active' : ''}`}
-            onClick={() => setActiveStatus(key)}
-          >
-            {label} <span className="kanban-segment-count">{columns[key].length}</span>
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="일정 상태"
+        options={KANBAN_STATUS_COLUMNS.map(({ key, label }) => ({ value: key, label, count: columns[key].length }))}
+        value={activeStatus}
+        onChange={setActiveStatus}
+        stretch
+      />
     )}
     <div className={`kanban-board${compact ? ' compact' : ''}`}>
       {shownColumns.map(({ key, label }) => (
@@ -1983,7 +1968,9 @@ export default function App() {
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, api: sessionApi, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('planDark') === 'Y');
+  /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
+     설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
+  const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api: sessionApi });
   /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
      로드 전까지는 전부 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일) */
   const [showHolidays, setShowHolidays] = useState(true);
@@ -2023,11 +2010,6 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
   const [calendarsFailed, setCalendarsFailed] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
-    localStorage.setItem('planDark', darkMode ? 'Y' : 'N');
-  }, [darkMode]);
 
   /* 테마 포인트 컬러 - 다크모드와 무관한 별도 축. myworld-auth의 전역 개인화 설정(UserPreference)에
      저장되어 기기가 바뀌어도 유지된다 (4개 앱 공용 훅) */
@@ -2358,11 +2340,10 @@ export default function App() {
     return null;
   }
 
-  const primaryColor = resolveAccentColor(accentColor, darkMode);
+  const primaryColor = resolveAccentColor(accentColor, resolvedTheme === 'dark');
 
   return (
     <div
-      data-theme={darkMode ? 'dark' : 'light'}
       className="app-layout"
       style={{ '--color-primary': primaryColor, '--color-primary-hover': darkenHex(primaryColor) }}
     >
@@ -2371,17 +2352,20 @@ export default function App() {
         logoIconUrl={logoIconUrl}
         serviceName="Plan"
         activeService="plan"
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
-        moreActions={[
-          { key: 'logout', label: '로그아웃', onClick: handleLogout },
-          { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
-        ]}
         moreChildren={
-          <>
-            <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
-            <NotificationBell api={api} />
-          </>
+          /* 자주 쓰는 설정을 위에, 되돌리기 어려운 계정 동작은 구분선 뒤 맨 아래에 둔다.
+             AppHeader는 moreActions를 늘 moreChildren 위에 그리므로 계정 버튼도 여기서 직접 그린다 */
+          <div className="plan-more-extras">
+            <ThemeModeControl mode={themeMode} onChange={setThemeMode} className="plan-theme-mode" />
+            <div className="plan-more-icons">
+              <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
+              <NotificationBell api={api} />
+            </div>
+            <div className="plan-more-account" role="group" aria-label="계정">
+              <button type="button" onClick={handleLogout}>로그아웃</button>
+              <button type="button" onClick={() => setShowWithdrawal(true)}>회원 탈퇴</button>
+            </div>
+          </div>
         }
       >
         <OnboardingGuide steps={PLAN_TOUR_STEPS} />
