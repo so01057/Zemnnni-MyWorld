@@ -1,0 +1,42 @@
+상태 코드: [{"code":"DRAFT","name":"초안"},{"code":"PUBLISHED","name":"공개"},{"code":"HIDDEN","name":"숨김"}]
+실서버 없는 seriesCode → 400 {"type":"about:blank","title":"Bad Request","status":400,"detail":"없는 시리즈입니다.","instance":"/api/v1/blog/admin/posts/01M9W3CA1T084A7YW896KKXCK0","code":"COMMON400","traceId":"c672bb35dc534ebb8b115092134fd2f2","errors":{"seriesCode":"없는 시리즈입니다."}}
+실서버 태그 11개 → 400 {"type":"about:blank","title":"Bad Request","status":400,"detail":"태그는 10개까지 붙일 수 있습니다.","instance":"/api/v1/blog/admin/posts/01M9W3CA1T084A7YW896KKXCK0","code":"COMMON400","traceId":"8e87576c549d4581aaae53a79b87404d","errors":{"tags":"태그는 10개까지 붙일 수 있습니다."}}
+실서버 slug 중복 → 409 {"type":"about:blank","title":"Conflict","status":409,"detail":"이미 쓰고 있는 주소입니다.","instance":"/api/v1/blog/admin/posts/01M9W3CA1T084A7YW896KKXCK0","code":"BLOG006","traceId":"6f0b6f0cf8f540479d7cae9ef36a2217","errors":{"slug":"이미 쓰고 있는 주소입니다."}}
+[1 desktop-light] 칸: ["전체","초안","공개","숨김"] URL http://localhost:5177/manage
+[1 desktop-light] '숨김' 누른 뒤 URL ?status=HIDDEN 글 5 개, PR108 글: ["숨김","숨김","숨김"]
+[1 desktop-light] 크기 {"groupW":270,"parentW":1140,"items":[{"t":"전체","w":64,"clipped":false,"pressed":"false"},{"t":"초안","w":64,"clipped":false,"pressed":"false"},{"t":"공개","w":64,"clipped":false,"pressed":"false"},{"t":"숨김","w":64,"clipped":false,"pressed":"true"}],"overflowX":0}
+[1 desktop-light] 뒤로 가기 URL  선택 ["전체"]
+[1 desktop-dark] 칸: ["전체","초안","공개","숨김"] URL http://localhost:5177/manage
+[1 desktop-dark] '숨김' 누른 뒤 URL ?status=HIDDEN 글 5 개, PR108 글: ["숨김","숨김","숨김"]
+[1 desktop-dark] 크기 {"groupW":270,"parentW":1140,"items":[{"t":"전체","w":64,"clipped":false,"pressed":"false"},{"t":"초안","w":64,"clipped":false,"pressed":"false"},{"t":"공개","w":64,"clipped":false,"pressed":"false"},{"t":"숨김","w":64,"clipped":false,"pressed":"true"}],"overflowX":0}
+[1 desktop-dark] 뒤로 가기 URL  선택 ["전체"]
+[1 mobile-light] 칸: ["전체","초안","공개","숨김"] URL http://localhost:5177/manage
+[1 mobile-light] '숨김' 누른 뒤 URL ?status=HIDDEN 글 5 개, PR108 글: ["숨김","숨김","숨김"]
+[1 mobile-light] 크기 {"groupW":362,"parentW":362,"items":[{"t":"전체","w":87,"clipped":false,"pressed":"false"},{"t":"초안","w":87,"clipped":false,"pressed":"false"},{"t":"공개","w":87,"clipped":false,"pressed":"false"},{"t":"숨김","w":87,"clipped":false,"pressed":"true"}],"overflowX":0}
+[1 mobile-light] 뒤로 가기 URL  선택 ["전체"]
+[1 mobile-dark] 칸: ["전체","초안","공개","숨김"] URL http://localhost:5177/manage
+[1 mobile-dark] '숨김' 누른 뒤 URL ?status=HIDDEN 글 5 개, PR108 글: ["숨김","숨김","숨김"]
+[1 mobile-dark] 크기 {"groupW":362,"parentW":362,"items":[{"t":"전체","w":87,"clipped":false,"pressed":"false"},{"t":"초안","w":87,"clipped":false,"pressed":"false"},{"t":"공개","w":87,"clipped":false,"pressed":"false"},{"t":"숨김","w":87,"clipped":false,"pressed":"true"}],"overflowX":0}
+[1 mobile-dark] 뒤로 가기 URL  선택 ["전체"]
+[2a-real-series desktop-light] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다."] 안내=[]
+[2b-multi-fields desktop-light] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=[]
+[3-mixed desktop-light] 포커스=title 칸오류=["title-error: !\n오류:\n제목은 1~200자로 써 주세요.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=["입력을 확인해 주세요\n\n날짜는 YYYY-MM-DD 로 써 주세요. 없는 상태입니다."]
+[3b-unknown-only desktop-light] 포커스=BODY 칸오류=[] 안내=["입력을 확인해 주세요\n\n없는 상태입니다."]
+[4-blog006 desktop-light] 포커스=slug 칸오류=["slug-error: !\n오류:\n이미 쓰고 있는 주소입니다."] 안내=[]
+[2a-real-series desktop-dark] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다."] 안내=[]
+[2b-multi-fields desktop-dark] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=[]
+[3-mixed desktop-dark] 포커스=title 칸오류=["title-error: !\n오류:\n제목은 1~200자로 써 주세요.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=["입력을 확인해 주세요\n\n날짜는 YYYY-MM-DD 로 써 주세요. 없는 상태입니다."]
+[3b-unknown-only desktop-dark] 포커스=BODY 칸오류=[] 안내=["입력을 확인해 주세요\n\n없는 상태입니다."]
+[4-blog006 desktop-dark] 포커스=slug 칸오류=["slug-error: !\n오류:\n이미 쓰고 있는 주소입니다."] 안내=[]
+[2a-real-series mobile-light] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다."] 안내=[]
+[2b-multi-fields mobile-light] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=[]
+[3-mixed mobile-light] 포커스=title 칸오류=["title-error: !\n오류:\n제목은 1~200자로 써 주세요.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=["입력을 확인해 주세요\n\n날짜는 YYYY-MM-DD 로 써 주세요. 없는 상태입니다."]
+[3b-unknown-only mobile-light] 포커스=BODY 칸오류=[] 안내=["입력을 확인해 주세요\n\n없는 상태입니다."]
+[4-blog006 mobile-light] 포커스=slug 칸오류=["slug-error: !\n오류:\n이미 쓰고 있는 주소입니다."] 안내=[]
+[2a-real-series mobile-dark] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다."] 안내=[]
+[2b-multi-fields mobile-dark] 포커스=seriesCode 칸오류=["seriesCode-error: !\n오류:\n없는 시리즈입니다.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=[]
+[3-mixed mobile-dark] 포커스=title 칸오류=["title-error: !\n오류:\n제목은 1~200자로 써 주세요.","tags-error: !\n오류:\n태그는 10개까지 붙일 수 있습니다."] 안내=["입력을 확인해 주세요\n\n날짜는 YYYY-MM-DD 로 써 주세요. 없는 상태입니다."]
+[3b-unknown-only mobile-dark] 포커스=BODY 칸오류=[] 안내=["입력을 확인해 주세요\n\n없는 상태입니다."]
+[4-blog006 mobile-dark] 포커스=slug 칸오류=["slug-error: !\n오류:\n이미 쓰고 있는 주소입니다."] 안내=[]
+페이지 오류: 0 []
+운영 도메인 요청: 0건
