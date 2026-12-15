@@ -18,6 +18,7 @@ The owner is new to Go and studies from these posts. Posts are public, written b
 Posts are not committed to the repository. The worker that did the work leaves the post (frontmatter + body) as a comment on its PR: the first line is `<!-- myworld-blog-draft -->`, and below it one ```` ```markdown ```` block. Use a four-backtick fence (```` ````markdown ````) when the body has code blocks of its own. That comment is the draft that always stays, and the fallback when registering fails.
 
 - Registering on production happens only in the owner's session: `node e2e/blog-draft.mjs --prod --pr <number>`. The owner logs in in the window it opens. It saves the post as a draft in `/manage`. Workers and the verifier never use `--prod`; to try a post, run `--local` against the local stack.
+- Prepare once per checkout before the first run: `cd e2e && npm ci && npx playwright install chromium`. The script imports `@playwright/test`, which is only in `e2e/package.json`, so the root `npm ci` does not install it. Without it the script stops and prints this step.
 - If registering fails, the owner pastes the comment into `/manage/posts/new`. Publishing is the owner's, in `/manage`.
 - Pick the category and series from the `/manage` editor lists (`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`). If the post needs a new category or series, ask the owner. The script does not create them.
 

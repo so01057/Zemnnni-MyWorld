@@ -26,6 +26,12 @@ E2E_LOGIN_ID=... E2E_LOGIN_PASSWORD=... npx playwright test auth-login.spec.js
 
 운영 도메인으로 쓰기 요청을 보내는 것은 이 폴더에서도, 저장소 전체에서도 `blog-draft.mjs --prod` 하나다. 에이전트가 PR 코멘트로 남긴 학습 글을 blog `/manage` 편집기에 **초안**으로 올린다. 발행·숨김·수정은 하지 않는다.
 
+처음 한 번, 체크아웃마다 준비한다. 스크립트가 쓰는 `@playwright/test`는 `e2e/package.json`에만 있어서 루트 `npm ci`로는 깔리지 않는다. 없으면 스크립트가 이 준비 단계를 안내하고 끝난다.
+
+```bash
+cd e2e && npm ci && npx playwright install chromium && cd ..
+```
+
 ```bash
 node e2e/blog-draft.mjs --prod --pr <번호>      # 주인 세션에서만. 열린 창에서 주인이 로그인한다
 node e2e/blog-draft.mjs --local <post.md>       # 로컬 스택. 검증·무인 실행은 이것만 쓴다

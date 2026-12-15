@@ -25,6 +25,18 @@ import { fileURLToPath } from 'node:url';
 import { isProdUrl } from '../scripts/e2e-prod-guard.mjs';
 import { validate } from '../apps/myworld-blog-ui-web/src/admin/postEditor.js';
 
+export const PLAYWRIGHT_HINT = '@playwright/test 패키지가 없다. 먼저 cd e2e && npm ci 를 실행하고, 브라우저가 없으면 cd e2e && npx playwright install chromium 도 실행한다.';
+
+/* @playwright/test는 e2e/package.json에만 있다. 루트 npm ci만 한 체크아웃이면 준비 단계를 안내하고 끝낸다. */
+async function loadPlaywright() {
+  try {
+    return await import('@playwright/test');
+  } catch (e) {
+    if (e?.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes('@playwright/test')) throw new Stop(PLAYWRIGHT_HINT);
+    throw e;
+  }
+}
+
 export const DRAFT_MARKER = '<!-- myworld-blog-draft -->';
 
 export const TARGETS = {
@@ -269,7 +281,7 @@ async function register(opts) {
   } else if (envId && envPw) login = { id: envId, pw: envPw };
   const headless = !prod && !!login && !opts.headed;
 
-  const { chromium } = await import('@playwright/test');
+  const { chromium } = await loadPlaywright();
   const blocked = new Map();
   const prodHits = [];
   let wsBlocked = 0;
