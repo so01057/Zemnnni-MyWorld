@@ -4,10 +4,11 @@ import { format } from 'date-fns';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
+import { navLabels } from './datePickerLabels.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
-/* 지원 로케일 등록 — 필요한 언어권이 늘어나면 이 목록과 아래 두 맵에만 추가하면 됨 */
+/* 지원 로케일 등록 — 필요한 언어권이 늘어나면 이 목록과 아래 맵들, datePickerLabels.js의 NAV_LABELS_BY_LOCALE에 추가하면 됨 */
 const LOCALE_OBJECTS = { ko, en: enUS, ja, zh: zhCN };
 Object.entries(LOCALE_OBJECTS).forEach(([code, obj]) => registerLocale(code, obj));
 
@@ -165,7 +166,7 @@ export default function DatePicker({
         <div className="myworld-datepicker-header">
           <button
             type="button"
-            aria-label="Previous Month"
+            aria-label={navLabels(resolvedLocale).prev}
             className="react-datepicker__navigation react-datepicker__navigation--previous"
             onClick={decreaseMonth}
             disabled={prevMonthButtonDisabled}
@@ -175,7 +176,7 @@ export default function DatePicker({
           <span className="react-datepicker__current-month">{formatHeaderMonth(date, resolvedLocale)}</span>
           <button
             type="button"
-            aria-label="Next Month"
+            aria-label={navLabels(resolvedLocale).next}
             className="react-datepicker__navigation react-datepicker__navigation--next"
             onClick={increaseMonth}
             disabled={nextMonthButtonDisabled}
