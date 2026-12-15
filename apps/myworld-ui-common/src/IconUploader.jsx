@@ -174,7 +174,7 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   };
 
   return createPortal(
-    <div className="myworld-icon-uploader-backdrop" ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="myworld-icon-uploader-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
            tabIndex={-1} ref={dialogRef} onKeyDown={trapTab}>
         <div className="myworld-icon-uploader-header">

@@ -119,7 +119,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   };
 
   return createPortal(
-    <div className="myworld-withdrawal-backdrop" ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
+    <div className="myworld-withdrawal-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
       <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
             tabIndex={-1} ref={dialogRef} onKeyDown={trapTab} onSubmit={submit}>
         <h2 id={titleId} className="myworld-withdrawal-title">회원 탈퇴</h2>
