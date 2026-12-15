@@ -19,6 +19,3 @@ export const postAdminApi = (api) => ({
   categories: () => api.get(`${ADMIN}/categories`),
   series: () => api.get(`${ADMIN}/series`),
 });
-
-/* 글 본문의 이미지 상대 경로가 붙는 곳. 공개 글 응답의 assetBase와 같은 규칙이다 */
-export const assetPath = (slug) => `${BLOG_BASE}/assets/${slug}/`;

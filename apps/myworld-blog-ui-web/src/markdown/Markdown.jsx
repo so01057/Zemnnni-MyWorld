@@ -9,12 +9,13 @@ import remarkDirective from 'remark-directive';
 import rehypeSlug from 'rehype-slug';
 import rehypeHighlight from 'rehype-highlight';
 import { remarkMyworldDirectives } from './directives.js';
+import { markdownUrlTransform } from './imageSrc.js';
 import { Badge, Callout, CodeBlock, Compare, Figure, MdLink, Steps, Tab, Tabs } from './components.jsx';
 
 const REMARK = [remarkGfm, remarkDirective, remarkMyworldDirectives];
 const REHYPE = [rehypeSlug, [rehypeHighlight, { plainText: ['mermaid', 'text', 'txt'] }]];
 
-export function Markdown({ source, assetBase, dark }) {
+export function Markdown({ source, dark }) {
   const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
@@ -32,15 +33,15 @@ export function Markdown({ source, assetBase, dark }) {
     'md-steps': ({ children }) => <Steps>{children}</Steps>,
     'md-badge': ({ tone, children }) => <Badge tone={tone}>{children}</Badge>,
     pre: ({ children }) => <CodeBlock dark={dark}>{children}</CodeBlock>,
-    img: ({ src, alt }) => <Figure src={src} alt={alt} assetBase={assetBase} onOpen={setZoom} />,
+    img: ({ src, alt }) => <Figure src={src} alt={alt} onOpen={setZoom} />,
     a: ({ href, children }) => <MdLink href={href}>{children}</MdLink>,
     table: ({ children }) => <div className="table-wrap"><table>{children}</table></div>,
-  }), [assetBase, dark]);
+  }), [dark]);
 
   return (
     <>
       <div className="prose">
-        <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={components}>
+        <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} urlTransform={markdownUrlTransform} components={components}>
           {source}
         </ReactMarkdown>
       </div>

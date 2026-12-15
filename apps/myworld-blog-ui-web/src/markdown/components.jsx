@@ -6,6 +6,7 @@
 import { Children, isValidElement, useState } from 'react';
 import { navigate } from '../router.jsx';
 import { Mermaid } from './Mermaid.jsx';
+import { isDrawableImageSrc } from './imageSrc.js';
 
 const CALLOUT = {
   note: { icon: 'ℹ️', label: '참고' },
@@ -94,12 +95,18 @@ export function CodeBlock({ children, dark }) {
   );
 }
 
-/* 이미지: 글 폴더 기준 상대 경로를 서버 자산 주소로 바꾸고, 대체 텍스트를 캡션으로. 누르면 크게 */
-export function Figure({ src = '', alt = '', assetBase, onOpen }) {
-  const url = /^(https?:|data:|\/)/.test(src) ? src : `${assetBase}${src.replace(/^\.\//, '')}`;
+/* 이미지: https·data:image 주소만 그리고 대체 텍스트를 캡션으로. 누르면 크게. 그 밖의 경로는 대체 글로 */
+export function Figure({ src = '', alt = '', onOpen }) {
+  if (!isDrawableImageSrc(src)) {
+    return (
+      <span className="md-figure">
+        <span className="md-figure-missing">이미지를 불러올 수 없어요{alt ? `: ${alt}` : ''}</span>
+      </span>
+    );
+  }
   return (
     <span className="md-figure">
-      <img src={url} alt={alt} loading="lazy" onClick={() => onOpen({ src: url, alt })} />
+      <img src={src} alt={alt} loading="lazy" onClick={() => onOpen({ src, alt })} />
       {alt && <span className="md-caption">{alt}</span>}
     </span>
   );

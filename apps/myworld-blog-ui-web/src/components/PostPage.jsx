@@ -89,7 +89,7 @@ export function PostPage({ slug, dark }) {
         </div>
 
         <Suspense fallback={<p className="state-loading">본문을 그리는 중…</p>}>
-          <Markdown source={post.body} assetBase={absolute(post.assetBase)} dark={dark} />
+          <Markdown source={post.body} dark={dark} />
         </Suspense>
 
         {(post.prevInSeries || post.nextInSeries) && (
