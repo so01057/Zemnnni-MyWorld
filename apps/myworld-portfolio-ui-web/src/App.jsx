@@ -4,7 +4,7 @@
  * @작성일 : 2026-06-11
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 
@@ -560,6 +560,8 @@ const PORTFOLIO_MODAL_TOUR_STEPS = [
 ];
 
 function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCodes }) {
+  const startLabelId = useId();
+  const endLabelId = useId();
   useEffect(() => {
     const handler = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', handler);
@@ -629,12 +631,12 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
           {/* 1fr 1fr 로 고정하면 휴대폰 폭에서 날짜 입력의 최소 폭 때문에 둘째 칸이 대화상자 밖으로 밀려났다. 좁으면 한 줄에 하나 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px' }} data-tour="modal-dates">
             <div className="form-field">
-              <label className="form-label">시작일</label>
-              <DatePicker mode="date" selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
+              <label className="form-label" id={startLabelId}>시작일</label>
+              <DatePicker mode="date" aria-labelledby={startLabelId} selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
             </div>
             <div className="form-field">
-              <label className="form-label">종료일 (미입력 시 진행 중)</label>
-              <DatePicker mode="date" selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
+              <label className="form-label" id={endLabelId}>종료일 (미입력 시 진행 중)</label>
+              <DatePicker mode="date" aria-labelledby={endLabelId} selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
               {endDt && (
                 <button type="button" className="btn-link" style={{ alignSelf: 'flex-start', marginTop: '6px', background: 'none', cursor: 'pointer' }} onClick={() => setEndDt('')}>
                   종료일 지우기 (진행 중)
