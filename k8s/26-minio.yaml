@@ -51,11 +51,16 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
+        # local-path 는 hostPath 기반이라 fsGroup 으로 /data 소유권이 바뀌지 않는다.
+        # 기본 헬퍼가 디렉터리를 0777 로 만들어 uid 1000 이 쓸 수 있다. "file access denied" 로 죽으면 이 권한을 본다.
         fsGroup: 1000
       containers:
         - name: minio
-          # 태그를 고정한다. latest 를 쓰지 않는다. 바꿀 때는 서버에 이미지를 먼저 넣고 이 줄을 고친다.
-          image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+          # quay.io·Docker Hub 의 공식 MinIO 서버 이미지는 더는 받을 수 없어 Chainguard 빌드를 쓴다.
+          # 무료 태그는 latest 뿐이라 digest 로 고정한다(2026-12-15 기준, minio RELEASE.2026-12-14T00-10-59Z).
+          # 바꿀 때는 PC 에서 받은 이미지의 digest 를 확인하고 서버에 먼저 넣은 뒤 이 줄을 고친다.
+          # ENTRYPOINT 가 /usr/bin/minio 라 args 만 준다. 이미지 안에 sh 와 mc(/usr/bin/mc)가 있다.
+          image: cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990
           imagePullPolicy: IfNotPresent
           args: ["server", "/data"]
           ports:
