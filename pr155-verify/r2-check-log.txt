@@ -1,0 +1,42 @@
+OK   (1) plan 시작 datetime ko-KR 1280 15:00 고른 뒤 role=status 알림 "선택한 날짜: 2026년 11월 15일 15:00" {"ax":[{"role":"status","text":"선택한 날짜: 2026년 11월 15일 15:00"}],"dom":"선택한 날짜: 2026년 11월 15일 15:00","afterDayOnly":[{"role":"status","text":"선택한 날짜: 2026년 11월 15일 09:00"}]}
+OK   (1) plan 시작 datetime ko-KR 1280 알림에 오전/오후 없음 "선택한 날짜: 2026년 11월 15일 15:00"
+OK   (4) plan 시작 datetime ko-KR 1280 시간 목록 HH:mm {"n":48,"first":["00:00","00:30","01:00"],"around15":["14:00","14:30","15:00","15:30"]}
+OK   plan 시작 datetime ko-KR 1280 조각 값 2026/11/15/15/00 ["2026","11","15","15","00"]
+OK   (3) plan 시작 datetime ko-KR 1280 같은 날짜(15일) 다시 고르면 바로 비고 {"r1":"","r1atMs":3,"ax1":[{"role":"status","text":""},{"role":"status","text":""},{"role":"status","text":""}]}
+OK   (3) plan 시작 datetime ko-KR 1280 약 100ms 뒤 같은 문구로 다시 채워짐 {"r2":"선택한 날짜: 2026년 11월 15일 15:00","r2atMs":334,"ax2":[{"role":"status","text":"선택한 날짜: 2026년 11월 15일 15:00"}],"gapMs":100,"selLog":[{"dt":21,"text":""},{"dt":121,"text":"선택한 날짜: 2026년 11월 15일 15:00"}]}
+INFO (3) plan 시작 datetime ko-KR 1280 같은 시각 15:00 다시 고르기 {"right":"","after300":"선택한 날짜: 2026년 11월 15일 15:00","selLog":[{"dt":26,"text":""},{"dt":135,"text":"선택한 날짜: 2026년 11월 15일 15:00"}]}
+OK   (2) 수정 전 알림 채워져 있음 "선택한 날짜: 2026년 11월 15일 15:00"
+OK   (2) plan 시작 datetime ko-KR 1280 시 조각에 "1" 입력 직후 알림 빔(DOM·트리) {"dom":"","ax":[]}
+OK   (2) plan 시작 datetime ko-KR 1280 "16"까지 입력해 값이 바뀐 뒤에도 빈 채 유지 {"dom":"","vals":["2026","11","15","16","00"]}
+OK   (2) plan 시작 datetime ko-KR 1280 일 조각 Backspace로 지운 직후 알림 빔 {"before":"선택한 날짜: 2026년 11월 15일 16:00","after":"","ax":[],"vals":["2026","11","","16","00"]}
+INFO (2) plan 시작 datetime ko-KR 1280 일 조각 다시 15 입력 뒤 알림 {"dom":"","vals":["2026","11","15","16","00"]}
+OK   (2) plan 시작 datetime ko-KR 1280 연도 조각 입력 직후 알림 빔 {"before":"선택한 날짜: 2026년 11월 15일 16:00","after":"","vals":["2","11","15","16","00"]}
+OK   (1) plan 시작 datetime ko-KR 390 15:00 고른 뒤 role=status 알림 "선택한 날짜: 2026년 11월 15일 15:00" {"ax":[{"role":"status","text":"선택한 날짜: 2026년 11월 15일 15:00"}],"dom":"선택한 날짜: 2026년 11월 15일 15:00","afterDayOnly":[{"role":"status","text":"선택한 날짜: 2026년 11월 15일 09:00"}]}
+OK   (1) plan 시작 datetime ko-KR 390 알림에 오전/오후 없음 "선택한 날짜: 2026년 11월 15일 15:00"
+OK   (4) plan 시작 datetime ko-KR 390 시간 목록 HH:mm {"n":48,"first":["00:00","00:30","01:00"],"around15":["14:00","14:30","15:00","15:30"]}
+OK   plan 시작 datetime ko-KR 390 조각 값 2026/11/15/15/00 ["2026","11","15","15","00"]
+INFO (4) PR plan ko-KR 1280 {"caption":"시간","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: 선택한 날짜: 2026년 11월 15일 15:00"]}
+OK   (4) PR plan ko-KR 1280 목록이 모두 HH:mm, 15시 칸 "15:00" {"caption":"시간","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: 선택한 날짜: 2026년 11월 15일 15:00"]}
+OK   (1) PR plan ko-KR 1280 알림 시각 24시간제(15:00, 오전/오후·AM/PM·上午/下午 없음) [{"role":"status","text":"선택한 날짜: 2026년 11월 15일 15:00"}]
+INFO (4) PR plan en-US 1280 {"caption":"Time","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: Selected date: November 15, 2026 at 15:00"]}
+OK   (4) PR plan en-US 1280 목록이 모두 HH:mm, 15시 칸 "15:00" {"caption":"Time","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: Selected date: November 15, 2026 at 15:00"]}
+OK   (1) PR plan en-US 1280 알림 시각 24시간제(15:00, 오전/오후·AM/PM·上午/下午 없음) [{"role":"status","text":"Selected date: November 15, 2026 at 15:00"}]
+INFO (4) PR plan en-US 390 {"caption":"Time","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: Selected date: November 15, 2026 at 15:00"]}
+OK   (4) PR plan en-US 390 목록이 모두 HH:mm, 15시 칸 "15:00" {"caption":"Time","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: Selected date: November 15, 2026 at 15:00"]}
+OK   (1) PR plan en-US 390 알림 시각 24시간제(15:00, 오전/오후·AM/PM·上午/下午 없음) [{"role":"status","text":"Selected date: November 15, 2026 at 15:00"}]
+INFO (4) PR plan zh-CN 1280 {"caption":"时间","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: 已选日期: 2026年11月15日 15:00"]}
+OK   (4) PR plan zh-CN 1280 목록이 모두 HH:mm, 15시 칸 "15:00" {"caption":"时间","n":48,"first3":["00:00","00:30","01:00"],"item15":"15:00","last":"23:30","announce":["status: 已选日期: 2026年11月15日 15:00"]}
+OK   (1) PR plan zh-CN 1280 알림 시각 24시간제(15:00, 오전/오후·AM/PM·上午/下午 없음) [{"role":"status","text":"已选日期: 2026年11月15日 15:00"}]
+OK   (5) plan 시작 하루 종일(date) ko-KR 390 달 넘김 알림 status "2026년 11월" 하나 {"monthAx":[{"role":"status","text":"2026년 11월"}],"aria":["- status: 2026년 11월"]}
+OK   (5) plan 시작 하루 종일(date) ko-KR 390 날짜만 칸 알림 "선택한 날짜: 2026년 11월 15일" [{"role":"status","text":"선택한 날짜: 2026년 11월 15일"}]
+OK   (3) plan 시작 하루 종일(date) ko-KR 390 같은 날짜 다시 고르면 비었다가 다시 채움 {"right":"","after300":"선택한 날짜: 2026년 11월 15일"}
+OK   (5) plan 저장 ko-KR 1280 시작·종료 칸 각자 알림 [{"role":"status","text":"선택한 날짜: 2026년 11월 15일 15:00"},{"role":"status","text":"선택한 날짜: 2026년 11월 15일 16:00"}]
+OK   (5) plan 저장 ko-KR 1280 저장 후 API startDt·endDt {"title":"PR155 검증 일정","startDt":"2026-11-15T15:00:00","endDt":"2026-11-15T16:00:00"}
+INFO blog 발행일 date ko-KR 1280 칸 모드 "date"
+OK   (5) blog 발행일 date ko-KR 1280 달 넘김 알림 "2026년 11월" [{"role":"status","text":"2026년 11월"}]
+OK   (5) blog 발행일 date ko-KR 1280 알림 "선택한 날짜: 2026년 11월 15일" [{"role":"status","text":"선택한 날짜: 2026년 11월 15일"}]
+OK   (5) blog 발행일 date ko-KR 1280 발행 후 API publishDate {"status":"PUBLISHED","publishDate":"2026-11-15"}
+OK   운영 도메인 요청 0건 []
+
+통과 32/32, 실패 0: 
+운영 도메인 요청: 0건

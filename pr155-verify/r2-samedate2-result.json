@@ -1,0 +1,534 @@
+{
+  "results": [
+    {
+      "name": "plan 하루 종일 1280 첫 선택 알림",
+      "ok": true,
+      "detail": "선택한 날짜: 2026년 11월 15일"
+    },
+    {
+      "name": "plan 하루 종일 1280 재선택",
+      "info": true,
+      "detail": {
+        "before": {
+          "value": "2026-11-15",
+          "live": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "right": {
+          "dom": "",
+          "ax": []
+        },
+        "later": {
+          "dom": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "log": [
+          {
+            "dt": 336,
+            "text": ""
+          },
+          {
+            "dt": 433,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "after": {
+          "value": "2026-11-15",
+          "calendarOpen": false
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 1280 직후 비어 있음(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "",
+        "ax": []
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 1280 300ms 뒤 \"선택한 날짜: 2026년 11월 15일\"로 다시 채워짐(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "선택한 날짜: 2026년 11월 15일",
+        "ax": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 1280 비움→채움 간격 약 100ms",
+      "ok": true,
+      "detail": {
+        "log": [
+          {
+            "dt": 336,
+            "text": ""
+          },
+          {
+            "dt": 433,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "gap": 97
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 1280 값 그대로",
+      "ok": true,
+      "detail": {
+        "before": "2026-11-15",
+        "after": "2026-11-15"
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 1280 달력 닫힘(열림=false)",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 1280 재선택 중 게이트웨이 요청 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "(2) plan 하루 종일 1280 달력 닫힘이 첫 선택과 같음",
+      "ok": true,
+      "detail": {
+        "firstClosed": true,
+        "repickClosed": true
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 1280 저장 버튼 상태 그대로",
+      "ok": true,
+      "detail": {
+        "before": false,
+        "after": false
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 재선택 뒤 저장 → API 값 11-15 하루 종일",
+      "ok": true,
+      "detail": {
+        "startDt": "2026-11-15T00:00:00",
+        "endDt": "2026-12-16T10:00:00",
+        "allDayYn": "Y"
+      }
+    },
+    {
+      "name": "plan 하루 종일 390 첫 선택 알림",
+      "ok": true,
+      "detail": "선택한 날짜: 2026년 11월 15일"
+    },
+    {
+      "name": "plan 하루 종일 390 재선택",
+      "info": true,
+      "detail": {
+        "before": {
+          "value": "2026-11-15",
+          "live": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "right": {
+          "dom": "",
+          "ax": []
+        },
+        "later": {
+          "dom": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "log": [
+          {
+            "dt": 347,
+            "text": ""
+          },
+          {
+            "dt": 444,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "after": {
+          "value": "2026-11-15",
+          "calendarOpen": false
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 390 직후 비어 있음(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "",
+        "ax": []
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 390 300ms 뒤 \"선택한 날짜: 2026년 11월 15일\"로 다시 채워짐(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "선택한 날짜: 2026년 11월 15일",
+        "ax": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "(1) plan 하루 종일 ko 390 비움→채움 간격 약 100ms",
+      "ok": true,
+      "detail": {
+        "log": [
+          {
+            "dt": 347,
+            "text": ""
+          },
+          {
+            "dt": 444,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "gap": 97
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 390 값 그대로",
+      "ok": true,
+      "detail": {
+        "before": "2026-11-15",
+        "after": "2026-11-15"
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 390 달력 닫힘(열림=false)",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "name": "(2) plan 하루 종일 ko 390 재선택 중 게이트웨이 요청 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "(2) plan 하루 종일 390 달력 닫힘이 첫 선택과 같음",
+      "ok": true,
+      "detail": {
+        "firstClosed": true,
+        "repickClosed": true
+      }
+    },
+    {
+      "name": "(2) plan 하루 종일 390 저장 버튼 상태 그대로",
+      "ok": true,
+      "detail": {
+        "before": false,
+        "after": false
+      }
+    },
+    {
+      "name": "blog 발행일 1280 첫 선택 알림",
+      "ok": true,
+      "detail": "선택한 날짜: 2026년 11월 15일"
+    },
+    {
+      "name": "blog 발행일 1280 재선택",
+      "info": true,
+      "detail": {
+        "before": {
+          "value": "2026-11-15",
+          "live": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "right": {
+          "dom": "",
+          "ax": []
+        },
+        "later": {
+          "dom": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "log": [
+          {
+            "dt": 323,
+            "text": ""
+          },
+          {
+            "dt": 416,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "after": {
+          "value": "2026-11-15",
+          "calendarOpen": false
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 1280 직후 비어 있음(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "",
+        "ax": []
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 1280 300ms 뒤 \"선택한 날짜: 2026년 11월 15일\"로 다시 채워짐(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "선택한 날짜: 2026년 11월 15일",
+        "ax": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 1280 비움→채움 간격 약 100ms",
+      "ok": true,
+      "detail": {
+        "log": [
+          {
+            "dt": 323,
+            "text": ""
+          },
+          {
+            "dt": 416,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "gap": 93
+      }
+    },
+    {
+      "name": "(2) blog 발행일 ko 1280 값 그대로",
+      "ok": true,
+      "detail": {
+        "before": "2026-11-15",
+        "after": "2026-11-15"
+      }
+    },
+    {
+      "name": "(2) blog 발행일 ko 1280 달력 닫힘(열림=false)",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "name": "(2) blog 발행일 ko 1280 재선택 중 게이트웨이 요청 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "(2) blog 발행일 1280 달력 닫힘이 첫 선택과 같음",
+      "ok": true,
+      "detail": {
+        "firstClosed": true,
+        "repickClosed": true
+      }
+    },
+    {
+      "name": "(2) blog 발행일 1280 재선택 전후 버튼·변경 문구·값 같음",
+      "ok": true,
+      "detail": {
+        "처음": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "--"
+        },
+        "첫선택뒤": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "2026-11-15"
+        },
+        "재선택뒤": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "2026-11-15"
+        }
+      }
+    },
+    {
+      "name": "(3) blog 재선택 뒤 발행 → API",
+      "ok": true,
+      "detail": {
+        "status": "PUBLISHED",
+        "publishDate": "2026-11-15",
+        "requests": [
+          "PUT /api/v1/blog/admin/posts/01M9XY69QDRW7WH64P2Q3TA0D7/status"
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 390 첫 선택 알림",
+      "ok": true,
+      "detail": "선택한 날짜: 2026년 11월 15일"
+    },
+    {
+      "name": "blog 발행일 390 재선택",
+      "info": true,
+      "detail": {
+        "before": {
+          "value": "2026-11-15",
+          "live": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "right": {
+          "dom": "",
+          "ax": []
+        },
+        "later": {
+          "dom": "선택한 날짜: 2026년 11월 15일",
+          "ax": [
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        },
+        "log": [
+          {
+            "dt": 333,
+            "text": ""
+          },
+          {
+            "dt": 426,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "after": {
+          "value": "2026-11-15",
+          "calendarOpen": false
+        },
+        "requests": []
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 390 직후 비어 있음(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "",
+        "ax": []
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 390 300ms 뒤 \"선택한 날짜: 2026년 11월 15일\"로 다시 채워짐(DOM·트리)",
+      "ok": true,
+      "detail": {
+        "dom": "선택한 날짜: 2026년 11월 15일",
+        "ax": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "(1) blog 발행일 ko 390 비움→채움 간격 약 100ms",
+      "ok": true,
+      "detail": {
+        "log": [
+          {
+            "dt": 333,
+            "text": ""
+          },
+          {
+            "dt": 426,
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "gap": 93
+      }
+    },
+    {
+      "name": "(2) blog 발행일 ko 390 값 그대로",
+      "ok": true,
+      "detail": {
+        "before": "2026-11-15",
+        "after": "2026-11-15"
+      }
+    },
+    {
+      "name": "(2) blog 발행일 ko 390 달력 닫힘(열림=false)",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "name": "(2) blog 발행일 ko 390 재선택 중 게이트웨이 요청 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "(2) blog 발행일 390 달력 닫힘이 첫 선택과 같음",
+      "ok": true,
+      "detail": {
+        "firstClosed": true,
+        "repickClosed": true
+      }
+    },
+    {
+      "name": "(2) blog 발행일 390 재선택 전후 버튼·변경 문구·값 같음",
+      "ok": true,
+      "detail": {
+        "처음": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "--"
+        },
+        "첫선택뒤": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "2026-11-15"
+        },
+        "재선택뒤": {
+          "buttons": [
+            "",
+            "숨기기",
+            "초안 저장(disabled)",
+            "발행"
+          ],
+          "message": "(없음)",
+          "value": "2026-11-15"
+        }
+      }
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "prodRequests": []
+}
