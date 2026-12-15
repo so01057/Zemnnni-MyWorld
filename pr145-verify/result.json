@@ -1,0 +1,727 @@
+{
+  "results": [
+    {
+      "name": "blog ko-KR 1280 조각 이름",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일"
+      ]
+    },
+    {
+      "name": "blog ko-KR 1280 달력 열기 버튼",
+      "ok": true,
+      "detail": "달력 열기"
+    },
+    {
+      "name": "blog ko-KR 1280 dialog 이름",
+      "ok": true,
+      "detail": "날짜 선택"
+    },
+    {
+      "name": "blog ko-KR 1280 이전·다음 달",
+      "ok": true,
+      "detail": "이전 달 / 다음 달"
+    },
+    {
+      "name": "blog ko-KR 1280 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "달력 12월, 2026"
+    },
+    {
+      "name": "blog ko-KR 1280 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "선택 2026년 11월 29일 일요일"
+    },
+    {
+      "name": "blog ko-KR 이전·다음 달 동작",
+      "ok": true,
+      "detail": "2026년 12월 → 2026년 11월 → 2027년 1월 → 2026년 12월"
+    },
+    {
+      "name": "blog ko-KR 날짜 고름",
+      "ok": true,
+      "detail": "2026-12-10"
+    },
+    {
+      "name": "blog 발행 후 API 읽기",
+      "ok": true,
+      "detail": "status=PUBLISHED publishDate=2026-12-10"
+    },
+    {
+      "name": "blog ko-KR 390 조각 이름",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일"
+      ]
+    },
+    {
+      "name": "blog ko-KR 390 달력 열기 버튼",
+      "ok": true,
+      "detail": "달력 열기"
+    },
+    {
+      "name": "blog ko-KR 390 dialog 이름",
+      "ok": true,
+      "detail": "날짜 선택"
+    },
+    {
+      "name": "blog ko-KR 390 이전·다음 달",
+      "ok": true,
+      "detail": "이전 달 / 다음 달"
+    },
+    {
+      "name": "blog ko-KR 390 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "달력 12월, 2026"
+    },
+    {
+      "name": "blog ko-KR 390 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "선택 2026년 11월 29일 일요일"
+    },
+    {
+      "name": "blog en-US 1280 조각 이름",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day"
+      ]
+    },
+    {
+      "name": "blog en-US 1280 달력 열기 버튼",
+      "ok": true,
+      "detail": "Open calendar"
+    },
+    {
+      "name": "blog en-US 1280 dialog 이름",
+      "ok": true,
+      "detail": "Choose Date"
+    },
+    {
+      "name": "blog en-US 1280 이전·다음 달",
+      "ok": true,
+      "detail": "Previous month / Next month"
+    },
+    {
+      "name": "blog en-US 1280 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "Month December, 2026"
+    },
+    {
+      "name": "blog en-US 1280 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "Choose Sunday, November 29th, 2026"
+    },
+    {
+      "name": "blog fr-FR 390 (→en) 조각 이름",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day"
+      ]
+    },
+    {
+      "name": "blog fr-FR 390 (→en) 달력 열기 버튼",
+      "ok": true,
+      "detail": "Open calendar"
+    },
+    {
+      "name": "blog fr-FR 390 (→en) dialog 이름",
+      "ok": true,
+      "detail": "Choose Date"
+    },
+    {
+      "name": "blog fr-FR 390 (→en) 이전·다음 달",
+      "ok": true,
+      "detail": "Previous month / Next month"
+    },
+    {
+      "name": "blog fr-FR 390 (→en) 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "Month December, 2026"
+    },
+    {
+      "name": "blog fr-FR 390 (→en) 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "Choose Sunday, November 29th, 2026"
+    },
+    {
+      "name": "main(비교용) ko 1280 dialog 이름은 옛 값",
+      "ok": true,
+      "detail": "Choose Date / 열기 달력 열기"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 조각 이름",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일"
+      ]
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 달력 열기 버튼",
+      "ok": true,
+      "detail": "달력 열기"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) dialog 이름",
+      "ok": true,
+      "detail": "날짜 선택"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 이전·다음 달",
+      "ok": true,
+      "detail": "이전 달 / 다음 달"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "달력 12월, 2026"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "선택 2026년 12월 10일 목요일"
+    },
+    {
+      "name": "테스트페이지 ko-KR date(minDate) 비활성 날짜(disabledDay)",
+      "ok": true,
+      "detail": "선택 불가 2026년 11월 29일 일요일"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 조각 이름",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일",
+        "시",
+        "분"
+      ]
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 달력 열기 버튼",
+      "ok": true,
+      "detail": "달력 열기"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime dialog 이름",
+      "ok": true,
+      "detail": "날짜와 시간 선택"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 이전·다음 달",
+      "ok": true,
+      "detail": "이전 달 / 다음 달"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "달력 12월, 2026"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "선택 2026년 12월 10일 목요일"
+    },
+    {
+      "name": "테스트페이지 ko-KR datetime 비활성 날짜(disabledDay)",
+      "ok": true,
+      "detail": "선택 불가 2026년 11월 29일 일요일"
+    },
+    {
+      "name": "테스트페이지 ko datetime 조각 5개",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일",
+        "시",
+        "분"
+      ]
+    },
+    {
+      "name": "테스트페이지 en-US datetime 조각 이름",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day",
+        "Hour",
+        "Minute"
+      ]
+    },
+    {
+      "name": "테스트페이지 en-US datetime 달력 열기 버튼",
+      "ok": true,
+      "detail": "Open calendar"
+    },
+    {
+      "name": "테스트페이지 en-US datetime dialog 이름",
+      "ok": true,
+      "detail": "Choose Date and Time"
+    },
+    {
+      "name": "테스트페이지 en-US datetime 이전·다음 달",
+      "ok": true,
+      "detail": "Previous month / Next month"
+    },
+    {
+      "name": "테스트페이지 en-US datetime 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "Month December, 2026"
+    },
+    {
+      "name": "테스트페이지 en-US datetime 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "Choose Thursday, December 10th, 2026"
+    },
+    {
+      "name": "테스트페이지 en-US datetime 비활성 날짜(disabledDay)",
+      "ok": true,
+      "detail": "Not available Sunday, November 29th, 2026"
+    },
+    {
+      "name": "테스트페이지 en datetime 조각 5개",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day",
+        "Hour",
+        "Minute"
+      ]
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 조각 이름",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day"
+      ]
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 달력 열기 버튼",
+      "ok": true,
+      "detail": "Open calendar"
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) dialog 이름",
+      "ok": true,
+      "detail": "Choose Date"
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 이전·다음 달",
+      "ok": true,
+      "detail": "Previous month / Next month"
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "Month December, 2026"
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "Choose Thursday, December 10th, 2026"
+    },
+    {
+      "name": "테스트페이지 fr-FR (→en) 비활성 날짜(disabledDay)",
+      "ok": true,
+      "detail": "Not available Sunday, November 29th, 2026"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 조각 이름",
+      "ok": true,
+      "detail": [
+        "Year",
+        "Month",
+        "Day"
+      ]
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 달력 열기 버튼",
+      "ok": true,
+      "detail": "Open calendar"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop dialog 이름",
+      "ok": true,
+      "detail": "Choose Date"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 이전·다음 달",
+      "ok": true,
+      "detail": "Previous month / Next month"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "Month December, 2026"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "Choose Thursday, December 10th, 2026"
+    },
+    {
+      "name": "테스트페이지 브라우저 ko + locale=\"en\" prop 비활성 날짜(disabledDay)",
+      "ok": true,
+      "detail": "Not available Sunday, November 29th, 2026"
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) 조각 이름",
+      "ok": true,
+      "detail": [
+        "연도",
+        "월",
+        "일",
+        "시",
+        "분"
+      ]
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) 달력 열기 버튼",
+      "ok": true,
+      "detail": "달력 열기"
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) dialog 이름",
+      "ok": true,
+      "detail": "날짜와 시간 선택"
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) 이전·다음 달",
+      "ok": true,
+      "detail": "이전 달 / 다음 달"
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) 월 목록(monthAriaLabelPrefix)",
+      "ok": true,
+      "detail": "달력 12월, 2026"
+    },
+    {
+      "name": "plan ko-KR 390 시작(datetime) 날짜 칸(chooseDay)",
+      "ok": true,
+      "detail": "선택 2026년 11월 29일 일요일"
+    },
+    {
+      "name": "plan 시작 고름",
+      "ok": true,
+      "detail": "2027,01,20,09,00"
+    },
+    {
+      "name": "plan Escape 뒤 달력 닫힘, 새 일정 모달 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 저장 후 API 읽기",
+      "ok": true,
+      "detail": "startDt=2027-01-20T09:00:00 endDt=2027-01-20T10:00:00"
+    },
+    {
+      "name": "모양 비교 blog-ko-1280b-cal.png vs main-blog-ko-1280-cal.png",
+      "ok": true,
+      "detail": {
+        "differing": 0,
+        "total": 93636
+      }
+    },
+    {
+      "name": "모양 비교 blog-ko-390-cal.png vs main-blog-ko-390-cal.png",
+      "ok": true,
+      "detail": {
+        "differing": 0,
+        "total": 112224
+      }
+    },
+    {
+      "name": "모양 비교 blog-ko-390-open.png vs main-blog-ko-390-open.png",
+      "ok": true,
+      "detail": {
+        "differing": 0,
+        "total": 329160
+      }
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "ok": true,
+      "detail": "0건 []"
+    },
+    {
+      "name": "페이지 오류 없음",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "report": {
+    "blogKo": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "날짜 선택",
+      "listbox": "달력 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "선택 2026년 11월 29일 일요일",
+      "disabledDay": null,
+      "snap": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\": \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+      "headers": [
+        "2026년 12월",
+        "2026년 11월",
+        "2027년 1월",
+        "2026년 12월"
+      ],
+      "groupLabelledBy": "publishDate-label",
+      "value": "2026-12-10",
+      "live": [
+        "11월 2026",
+        "12월 2026",
+        "1월 2027"
+      ]
+    },
+    "blogKo1280b": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "날짜 선택",
+      "listbox": "달력 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "선택 2026년 11월 29일 일요일",
+      "disabledDay": null,
+      "snap": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\": \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+      "headers": [
+        "2026년 12월",
+        "2026년 11월",
+        "2027년 1월",
+        "2026년 12월"
+      ],
+      "groupLabelledBy": "publishDate-label"
+    },
+    "blogKo390": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "날짜 선택",
+      "listbox": "달력 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "선택 2026년 11월 29일 일요일",
+      "disabledDay": null,
+      "snap": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\": \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+      "headers": [
+        "2026년 12월",
+        "2026년 11월",
+        "2027년 1월",
+        "2026년 12월"
+      ],
+      "groupLabelledBy": "publishDate-label"
+    },
+    "blogEn": {
+      "segs": [
+        "Year",
+        "Month",
+        "Day"
+      ],
+      "openBtn": "Open calendar",
+      "dialogName": "Choose Date",
+      "listbox": "Month December, 2026",
+      "prev": "Previous month",
+      "next": "Next month",
+      "header": "December 2026",
+      "enabledDay": "Choose Sunday, November 29th, 2026",
+      "disabledDay": null,
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"Previous month\":\n    - img\n  - text: December 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"\n    - option \"Choose Sunday, December 6th, 2026\": \"6\"\n    - option \"Choose Monday, December 7th, 2026\": \"7\"\n    - option \"Choose Tuesday, December 8th, 2026\": \"8\"\n    - option \"Choose Wednesday, December 9th, 2026\": \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\": \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Choose Monday, December 21st, 2026\": \"21\"\n    - option \"Choose Tuesday, December 22nd, 2026\": \"22\"\n    - option \"Choose Wednesday, December 23rd, 2026\": \"23\"\n    - option \"Choose Thursday, December 24th, 2026\": \"24\"\n    - option \"Choose Friday, December 25th, 2026\": \"25\"\n    - option \"Choose Saturday, December 26th, 2026\": \"26\"\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"",
+      "headers": [
+        "December 2026",
+        "November 2026",
+        "January 2027",
+        "December 2026"
+      ],
+      "groupLabelledBy": "publishDate-label",
+      "value": "2026-12-10",
+      "live": [
+        "November 2026",
+        "December 2026",
+        "January 2027"
+      ]
+    },
+    "blogFr": {
+      "segs": [
+        "Year",
+        "Month",
+        "Day"
+      ],
+      "openBtn": "Open calendar",
+      "dialogName": "Choose Date",
+      "listbox": "Month December, 2026",
+      "prev": "Previous month",
+      "next": "Next month",
+      "header": "December 2026",
+      "enabledDay": "Choose Sunday, November 29th, 2026",
+      "disabledDay": null,
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"Previous month\":\n    - img\n  - text: December 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"\n    - option \"Choose Sunday, December 6th, 2026\": \"6\"\n    - option \"Choose Monday, December 7th, 2026\": \"7\"\n    - option \"Choose Tuesday, December 8th, 2026\": \"8\"\n    - option \"Choose Wednesday, December 9th, 2026\": \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\": \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Choose Monday, December 21st, 2026\": \"21\"\n    - option \"Choose Tuesday, December 22nd, 2026\": \"22\"\n    - option \"Choose Wednesday, December 23rd, 2026\": \"23\"\n    - option \"Choose Thursday, December 24th, 2026\": \"24\"\n    - option \"Choose Friday, December 25th, 2026\": \"25\"\n    - option \"Choose Saturday, December 26th, 2026\": \"26\"\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"",
+      "headers": [
+        "December 2026",
+        "November 2026",
+        "January 2027",
+        "December 2026"
+      ],
+      "groupLabelledBy": "publishDate-label"
+    },
+    "mainKo1280": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "Choose Date",
+      "listbox": "Month 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "Choose 2026년 11월 29일 일요일",
+      "disabledDay": null,
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"Month 12월, 2026\":\n    - option \"Choose 2026년 11월 29일 일요일\": \"29\"\n    - option \"Choose 2026년 11월 30일 월요일\": \"30\"\n    - option \"Choose 2026년 12월 1일 화요일\": \"1\"\n    - option \"Choose 2026년 12월 2일 수요일\": \"2\"\n    - option \"Choose 2026년 12월 3일 목요일\": \"3\"\n    - option \"Choose 2026년 12월 4일 금요일\": \"4\"\n    - option \"Choose 2026년 12월 5일 토요일\": \"5\"\n    - option \"Choose 2026년 12월 6일 일요일\": \"6\"\n    - option \"Choose 2026년 12월 7일 월요일\": \"7\"\n    - option \"Choose 2026년 12월 8일 화요일\": \"8\"\n    - option \"Choose 2026년 12월 9일 수요일\": \"9\"\n    - option \"Choose 2026년 12월 10일 목요일\": \"10\"\n    - option \"Choose 2026년 12월 11일 금요일\": \"11\"\n    - option \"Choose 2026년 12월 12일 토요일\": \"12\"\n    - option \"Choose 2026년 12월 13일 일요일\": \"13\"\n    - option \"Choose 2026년 12월 14일 월요일\": \"14\"\n    - option \"Choose 2026년 12월 15일 화요일\": \"15\"\n    - option \"Choose 2026년 12월 16일 수요일\": \"16\"\n    - option \"Choose 2026년 12월 17일 목요일\": \"17\"\n    - option \"Choose 2026년 12월 18일 금요일\": \"18\"\n    - option \"Choose 2026년 12월 19일 토요일\": \"19\"\n    - option \"Choose 2026년 12월 20일 일요일\": \"20\"\n    - option \"Choose 2026년 12월 21일 월요일\": \"21\"\n    - option \"Choose 2026년 12월 22일 화요일\": \"22\"\n    - option \"Choose 2026년 12월 23일 수요일\": \"23\"\n    - option \"Choose 2026년 12월 24일 목요일\": \"24\"\n    - option \"Choose 2026년 12월 25일 금요일\": \"25\"\n    - option \"Choose 2026년 12월 26일 토요일\": \"26\"\n    - option \"Choose 2026년 12월 27일 일요일\": \"27\"\n    - option \"Choose 2026년 12월 28일 월요일\": \"28\"\n    - option \"Choose 2026년 12월 29일 화요일\": \"29\"\n    - option \"Choose 2026년 12월 30일 수요일\": \"30\"\n    - option \"Choose 2026년 12월 31일 목요일\": \"31\"\n    - option \"Choose 2027년 1월 1일 금요일\": \"1\"\n    - option \"Choose 2027년 1월 2일 토요일\": \"2\"",
+      "headers": [
+        "2026년 12월",
+        "2026년 11월",
+        "2027년 1월",
+        "2026년 12월"
+      ],
+      "groupLabelledBy": "publishDate-label"
+    },
+    "mainKo390": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "Choose Date",
+      "listbox": "Month 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "Choose 2026년 11월 29일 일요일",
+      "disabledDay": null,
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"Month 12월, 2026\":\n    - option \"Choose 2026년 11월 29일 일요일\": \"29\"\n    - option \"Choose 2026년 11월 30일 월요일\": \"30\"\n    - option \"Choose 2026년 12월 1일 화요일\": \"1\"\n    - option \"Choose 2026년 12월 2일 수요일\": \"2\"\n    - option \"Choose 2026년 12월 3일 목요일\": \"3\"\n    - option \"Choose 2026년 12월 4일 금요일\": \"4\"\n    - option \"Choose 2026년 12월 5일 토요일\": \"5\"\n    - option \"Choose 2026년 12월 6일 일요일\": \"6\"\n    - option \"Choose 2026년 12월 7일 월요일\": \"7\"\n    - option \"Choose 2026년 12월 8일 화요일\": \"8\"\n    - option \"Choose 2026년 12월 9일 수요일\": \"9\"\n    - option \"Choose 2026년 12월 10일 목요일\": \"10\"\n    - option \"Choose 2026년 12월 11일 금요일\": \"11\"\n    - option \"Choose 2026년 12월 12일 토요일\": \"12\"\n    - option \"Choose 2026년 12월 13일 일요일\": \"13\"\n    - option \"Choose 2026년 12월 14일 월요일\": \"14\"\n    - option \"Choose 2026년 12월 15일 화요일\": \"15\"\n    - option \"Choose 2026년 12월 16일 수요일\": \"16\"\n    - option \"Choose 2026년 12월 17일 목요일\": \"17\"\n    - option \"Choose 2026년 12월 18일 금요일\": \"18\"\n    - option \"Choose 2026년 12월 19일 토요일\": \"19\"\n    - option \"Choose 2026년 12월 20일 일요일\": \"20\"\n    - option \"Choose 2026년 12월 21일 월요일\": \"21\"\n    - option \"Choose 2026년 12월 22일 화요일\": \"22\"\n    - option \"Choose 2026년 12월 23일 수요일\": \"23\"\n    - option \"Choose 2026년 12월 24일 목요일\": \"24\"\n    - option \"Choose 2026년 12월 25일 금요일\": \"25\"\n    - option \"Choose 2026년 12월 26일 토요일\": \"26\"\n    - option \"Choose 2026년 12월 27일 일요일\": \"27\"\n    - option \"Choose 2026년 12월 28일 월요일\": \"28\"\n    - option \"Choose 2026년 12월 29일 화요일\": \"29\"\n    - option \"Choose 2026년 12월 30일 수요일\": \"30\"\n    - option \"Choose 2026년 12월 31일 목요일\": \"31\"\n    - option \"Choose 2027년 1월 1일 금요일\": \"1\"\n    - option \"Choose 2027년 1월 2일 토요일\": \"2\"",
+      "headers": [
+        "2026년 12월",
+        "2026년 11월",
+        "2027년 1월",
+        "2026년 12월"
+      ],
+      "groupLabelledBy": "publishDate-label"
+    },
+    "hKo": {
+      "segs": [
+        "연도",
+        "월",
+        "일"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "날짜 선택",
+      "listbox": "달력 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "선택 2026년 12월 10일 목요일",
+      "disabledDay": "선택 불가 2026년 11월 29일 일요일",
+      "snap": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\" [disabled]:\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\" [disabled]:\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 불가 2026년 11월 29일 일요일\" [disabled]: \"29\"\n    - option \"선택 불가 2026년 11월 30일 월요일\" [disabled]: \"30\"\n    - option \"선택 불가 2026년 12월 1일 화요일\" [disabled]: \"1\"\n    - option \"선택 불가 2026년 12월 2일 수요일\" [disabled]: \"2\"\n    - option \"선택 불가 2026년 12월 3일 목요일\" [disabled]: \"3\"\n    - option \"선택 불가 2026년 12월 4일 금요일\" [disabled]: \"4\"\n    - option \"선택 불가 2026년 12월 5일 토요일\" [disabled]: \"5\"\n    - option \"선택 불가 2026년 12월 6일 일요일\" [disabled]: \"6\"\n    - option \"선택 불가 2026년 12월 7일 월요일\" [disabled]: \"7\"\n    - option \"선택 불가 2026년 12월 8일 화요일\" [disabled]: \"8\"\n    - option \"선택 불가 2026년 12월 9일 수요일\" [disabled]: \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\" [selected]: \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 불가 2026년 12월 21일 월요일\" [disabled]: \"21\"\n    - option \"선택 불가 2026년 12월 22일 화요일\" [disabled]: \"22\"\n    - option \"선택 불가 2026년 12월 23일 수요일\" [disabled]: \"23\"\n    - option \"선택 불가 2026년 12월 24일 목요일\" [disabled]: \"24\"\n    - option \"선택 불가 2026년 12월 25일 금요일\" [disabled]: \"25\"\n    - option \"선택 불가 2026년 12월 26일 토요일\" [disabled]: \"26\"\n    - option \"선택 불가 2026년 12월 27일 일요일\" [disabled]: \"27\"\n    - option \"선택 불가 2026년 12월 28일 월요일\" [disabled]: \"28\"\n    - option \"선택 불가 2026년 12월 29일 화요일\" [disabled]: \"29\"\n    - option \"선택 불가 2026년 12월 30일 수요일\" [disabled]: \"30\"\n    - option \"선택 불가 2026년 12월 31일 목요일\" [disabled]: \"31\"\n    - option \"선택 불가 2027년 1월 1일 금요일\" [disabled]: \"1\"\n    - option \"선택 불가 2027년 1월 2일 토요일\" [disabled]: \"2\""
+    },
+    "hKoDT": {
+      "segs": [
+        "연도",
+        "월",
+        "일",
+        "시",
+        "분"
+      ],
+      "openBtn": "달력 열기",
+      "dialogName": "날짜와 시간 선택",
+      "listbox": "달력 12월, 2026",
+      "prev": "이전 달",
+      "next": "다음 달",
+      "header": "2026년 12월",
+      "enabledDay": "선택 2026년 12월 10일 목요일",
+      "disabledDay": "선택 불가 2026년 11월 29일 일요일",
+      "snap": "- dialog \"날짜와 시간 선택\":\n  - alert\n  - button \"이전 달\" [disabled]:\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\" [disabled]:\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 불가 2026년 11월 29일 일요일\" [disabled]: \"29\"\n    - option \"선택 불가 2026년 11월 30일 월요일\" [disabled]: \"30\"\n    - option \"선택 불가 2026년 12월 1일 화요일\" [disabled]: \"1\"\n    - option \"선택 불가 2026년 12월 2일 수요일\" [disabled]: \"2\"\n    - option \"선택 불가 2026년 12월 3일 목요일\" [disabled]: \"3\"\n    - option \"선택 불가 2026년 12월 4일 금요일\" [disabled]: \"4\"\n    - option \"선택 불가 2026년 12월 5일 토요일\" [disabled]: \"5\"\n    - option \"선택 불가 2026년 12월 6일 일요일\" [disabled]: \"6\"\n    - option \"선택 불가 2026년 12월 7일 월요일\" [disabled]: \"7\"\n    - option \"선택 불가 2026년 12월 8일 화요일\" [disabled]: \"8\"\n    - option \"선택 불가 2026년 12월 9일 수요일\" [disabled]: \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\" [selected]: \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 불가 2026년 12월 21일 월요일\" [disabled]: \"21\"\n    - option \"선택 불가 2026년 12월 22일 화요일\" [disabled]: \"22\"\n    - option \"선택 불가 2026년 12월 23일 수요일\" [disabled]: \"23\"\n    - option \"선택 불가 2026년 12월 24일 목요일\" [disabled]: \"24\"\n    - option \"선택 불가 2026년 12월 25일 금요일\" [disabled]: \"25\"\n    - option \"선택 불가 2026년 12월 26일 토요일\" [disabled]: \"26\"\n    - option \"선택 불가 2026년 12월 27일 일요일\" [disabled]: \"27\"\n    - option \"선택 불가 2026년 12월 28일 월요일\" [disabled]: \"28\"\n    - option \"선택 불가 2026년 12월 29일 화요일\" [disabled]: \"29\"\n    - option \"선택 불가 2026년 12월 30일 수요일\" [disabled]: \"30\"\n    - option \"선택 불가 2026년 12월 31일 목요일\" [disabled]: \"31\"\n    - option \"선택 불가 2027년 1월 1일 금요일\" [disabled]: \"1\"\n    - option \"선택 불가 2027년 1월 2일 토요일\" [disabled]: \"2\"\n  - text: 시간\n  - listbox \"시간\":\n    - option \"00:00\"\n    - option \"00:30\"\n    - option \"01:00\"\n    - option \"01:30\"\n    - option \"02:00\"\n    - option \"02:30\"\n    - option \"03:00\"\n    - option \"03:30\"\n    - option \"04:00\"\n    - option \"04:30\"\n    - option \"05:00\"\n    - option \"05:30\"\n    - option \"06:00\"\n    - option \"06:30\"\n    - option \"07:00\"\n    - option \"07:30\"\n    - option \"08:00\"\n    - option \"08:30\"\n    - option \"09:00\" [selected]\n    - option \"09:30\"\n    - option \"10:00\"\n    - option \"10:30\"\n    - option \"11:00\"\n    - option \"11:30\"\n    - option \"12:00\"\n    - option \"12:30\"\n    - option \"13:00\"\n    - option \"13:30\"\n    - option \"14:00\"\n    - option \"14:30\"\n    - option \"15:00\"\n    - option \"15:30\"\n    - option \"16:00\"\n    - option \"16:30\"\n    - option \"17:00\"\n    - option \"17:30\"\n    - option \"18:00\"\n    - option \"18:30\"\n    - option \"19:00\"\n    - option \"19:30\"\n    - option \"20:00\"\n    - option \"20:30\"\n    - option \"21:00\"\n    - option \"21:30\"\n    - option \"22:00\"\n    - option \"22:30\"\n    - option \"23:00\"\n    - option \"23:30\""
+    },
+    "hEn": {
+      "segs": [
+        "Year",
+        "Month",
+        "Day",
+        "Hour",
+        "Minute"
+      ],
+      "openBtn": "Open calendar",
+      "dialogName": "Choose Date and Time",
+      "listbox": "Month December, 2026",
+      "prev": "Previous month",
+      "next": "Next month",
+      "header": "December 2026",
+      "enabledDay": "Choose Thursday, December 10th, 2026",
+      "disabledDay": "Not available Sunday, November 29th, 2026",
+      "snap": "- dialog \"Choose Date and Time\":\n  - alert\n  - button \"Previous month\" [disabled]:\n    - img\n  - text: December 2026\n  - button \"Next month\" [disabled]:\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Not available Sunday, November 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Monday, November 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Tuesday, December 1st, 2026\" [disabled]: \"1\"\n    - option \"Not available Wednesday, December 2nd, 2026\" [disabled]: \"2\"\n    - option \"Not available Thursday, December 3rd, 2026\" [disabled]: \"3\"\n    - option \"Not available Friday, December 4th, 2026\" [disabled]: \"4\"\n    - option \"Not available Saturday, December 5th, 2026\" [disabled]: \"5\"\n    - option \"Not available Sunday, December 6th, 2026\" [disabled]: \"6\"\n    - option \"Not available Monday, December 7th, 2026\" [disabled]: \"7\"\n    - option \"Not available Tuesday, December 8th, 2026\" [disabled]: \"8\"\n    - option \"Not available Wednesday, December 9th, 2026\" [disabled]: \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\" [selected]: \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Not available Monday, December 21st, 2026\" [disabled]: \"21\"\n    - option \"Not available Tuesday, December 22nd, 2026\" [disabled]: \"22\"\n    - option \"Not available Wednesday, December 23rd, 2026\" [disabled]: \"23\"\n    - option \"Not available Thursday, December 24th, 2026\" [disabled]: \"24\"\n    - option \"Not available Friday, December 25th, 2026\" [disabled]: \"25\"\n    - option \"Not available Saturday, December 26th, 2026\" [disabled]: \"26\"\n    - option \"Not available Sunday, December 27th, 2026\" [disabled]: \"27\"\n    - option \"Not available Monday, December 28th, 2026\" [disabled]: \"28\"\n    - option \"Not available Tuesday, December 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Wednesday, December 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Thursday, December 31st, 2026\" [disabled]: \"31\"\n    - option \"Not available Friday, January 1st, 2027\" [disabled]: \"1\"\n    - option \"Not available Saturday, January 2nd, 2027\" [disabled]: \"2\"\n  - text: Time\n  - listbox \"Time\":\n    - option \"12:00 AM\"\n    - option \"12:30 AM\"\n    - option \"1:00 AM\"\n    - option \"1:30 AM\"\n    - option \"2:00 AM\"\n    - option \"2:30 AM\"\n    - option \"3:00 AM\"\n    - option \"3:30 AM\"\n    - option \"4:00 AM\"\n    - option \"4:30 AM\"\n    - option \"5:00 AM\"\n    - option \"5:30 AM\"\n    - option \"6:00 AM\"\n    - option \"6:30 AM\"\n    - option \"7:00 AM\"\n    - option \"7:30 AM\"\n    - option \"8:00 AM\"\n    - option \"8:30 AM\"\n    - option \"9:00 AM\" [selected]\n    - option \"9:30 AM\"\n    - option \"10:00 AM\"\n    - option \"10:30 AM\"\n    - option \"11:00 AM\"\n    - option \"11:30 AM\"\n    - option \"12:00 PM\"\n    - option \"12:30 PM\"\n    - option \"1:00 PM\"\n    - option \"1:30 PM\"\n    - option \"2:00 PM\"\n    - option \"2:30 PM\"\n    - option \"3:00 PM\"\n    - option \"3:30 PM\"\n    - option \"4:00 PM\"\n    - option \"4:30 PM\"\n    - option \"5:00 PM\"\n    - option \"5:30 PM\"\n    - option \"6:00 PM\"\n    - option \"6:30 PM\"\n    - option \"7:00 PM\"\n    - option \"7:30 PM\"\n    - option \"8:00 PM\"\n    - option \"8:30 PM\"\n    - option \"9:00 PM\"\n    - option \"9:30 PM\"\n    - option \"10:00 PM\"\n    - option \"10:30 PM\"\n    - option \"11:00 PM\"\n    - option \"11:30 PM\""
+    },
+    "hFr": {
+      "segs": [
+        "Year",
+        "Month",
+        "Day"
+      ],
+      "openBtn": "Open calendar",
+      "dialogName": "Choose Date",
+      "listbox": "Month December, 2026",
+      "prev": "Previous month",
+      "next": "Next month",
+      "header": "December 2026",
+      "enabledDay": "Choose Thursday, December 10th, 2026",
+      "disabledDay": "Not available Sunday, November 29th, 2026",
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"Previous month\" [disabled]:\n    - img\n  - text: December 2026\n  - button \"Next month\" [disabled]:\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Not available Sunday, November 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Monday, November 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Tuesday, December 1st, 2026\" [disabled]: \"1\"\n    - option \"Not available Wednesday, December 2nd, 2026\" [disabled]: \"2\"\n    - option \"Not available Thursday, December 3rd, 2026\" [disabled]: \"3\"\n    - option \"Not available Friday, December 4th, 2026\" [disabled]: \"4\"\n    - option \"Not available Saturday, December 5th, 2026\" [disabled]: \"5\"\n    - option \"Not available Sunday, December 6th, 2026\" [disabled]: \"6\"\n    - option \"Not available Monday, December 7th, 2026\" [disabled]: \"7\"\n    - option \"Not available Tuesday, December 8th, 2026\" [disabled]: \"8\"\n    - option \"Not available Wednesday, December 9th, 2026\" [disabled]: \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\" [selected]: \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Not available Monday, December 21st, 2026\" [disabled]: \"21\"\n    - option \"Not available Tuesday, December 22nd, 2026\" [disabled]: \"22\"\n    - option \"Not available Wednesday, December 23rd, 2026\" [disabled]: \"23\"\n    - option \"Not available Thursday, December 24th, 2026\" [disabled]: \"24\"\n    - option \"Not available Friday, December 25th, 2026\" [disabled]: \"25\"\n    - option \"Not available Saturday, December 26th, 2026\" [disabled]: \"26\"\n    - option \"Not available Sunday, December 27th, 2026\" [disabled]: \"27\"\n    - option \"Not available Monday, December 28th, 2026\" [disabled]: \"28\"\n    - option \"Not available Tuesday, December 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Wednesday, December 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Thursday, December 31st, 2026\" [disabled]: \"31\"\n    - option \"Not available Friday, January 1st, 2027\" [disabled]: \"1\"\n    - option \"Not available Saturday, January 2nd, 2027\" [disabled]: \"2\""
+    },
+    "hPropEn": {
+      "segs": [
+        "Year",
+        "Month",
+        "Day"
+      ],
+      "openBtn": "Open calendar",
+      "dialogName": "Choose Date",
+      "listbox": "Month December, 2026",
+      "prev": "Previous month",
+      "next": "Next month",
+      "header": "December 2026",
+      "enabledDay": "Choose Thursday, December 10th, 2026",
+      "disabledDay": "Not available Sunday, November 29th, 2026",
+      "snap": "- dialog \"Choose Date\":\n  - alert\n  - button \"Previous month\" [disabled]:\n    - img\n  - text: December 2026\n  - button \"Next month\" [disabled]:\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Not available Sunday, November 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Monday, November 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Tuesday, December 1st, 2026\" [disabled]: \"1\"\n    - option \"Not available Wednesday, December 2nd, 2026\" [disabled]: \"2\"\n    - option \"Not available Thursday, December 3rd, 2026\" [disabled]: \"3\"\n    - option \"Not available Friday, December 4th, 2026\" [disabled]: \"4\"\n    - option \"Not available Saturday, December 5th, 2026\" [disabled]: \"5\"\n    - option \"Not available Sunday, December 6th, 2026\" [disabled]: \"6\"\n    - option \"Not available Monday, December 7th, 2026\" [disabled]: \"7\"\n    - option \"Not available Tuesday, December 8th, 2026\" [disabled]: \"8\"\n    - option \"Not available Wednesday, December 9th, 2026\" [disabled]: \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\" [selected]: \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Not available Monday, December 21st, 2026\" [disabled]: \"21\"\n    - option \"Not available Tuesday, December 22nd, 2026\" [disabled]: \"22\"\n    - option \"Not available Wednesday, December 23rd, 2026\" [disabled]: \"23\"\n    - option \"Not available Thursday, December 24th, 2026\" [disabled]: \"24\"\n    - option \"Not available Friday, December 25th, 2026\" [disabled]: \"25\"\n    - option \"Not available Saturday, December 26th, 2026\" [disabled]: \"26\"\n    - option \"Not available Sunday, December 27th, 2026\" [disabled]: \"27\"\n    - option \"Not available Monday, December 28th, 2026\" [disabled]: \"28\"\n    - option \"Not available Tuesday, December 29th, 2026\" [disabled]: \"29\"\n    - option \"Not available Wednesday, December 30th, 2026\" [disabled]: \"30\"\n    - option \"Not available Thursday, December 31st, 2026\" [disabled]: \"31\"\n    - option \"Not available Friday, January 1st, 2027\" [disabled]: \"1\"\n    - option \"Not available Saturday, January 2nd, 2027\" [disabled]: \"2\""
+    }
+  },
+  "prod": [],
+  "errors": []
+}
