@@ -1,0 +1,3154 @@
+{
+  "prodRequests": [],
+  "kakaoIntercepted": [],
+  "results": [
+    {
+      "tag": "pr-320-light",
+      "target": "pr",
+      "width": 320,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 ",
+            "복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 252,
+          "clientWidth": 252,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "pr-320-dark",
+      "target": "pr",
+      "width": 320,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 ",
+            "복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 252,
+          "clientWidth": 252,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "pr-360-light",
+      "target": "pr",
+      "width": 360,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 ",
+            "보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 292,
+          "clientWidth": 292,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "pr-360-dark",
+      "target": "pr",
+      "width": 360,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 ",
+            "보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 292,
+          "clientWidth": 292,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "pr-390-light",
+      "target": "pr",
+      "width": 390,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 ",
+            "주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 322,
+          "clientWidth": 322,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "pr-390-dark",
+      "target": "pr",
+      "width": 390,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 ",
+            "주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 322,
+          "clientWidth": 322,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "pr-1280-light",
+      "target": "pr",
+      "width": 1280,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 396,
+          "clientWidth": 396,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "pr-1280-dark",
+      "target": "pr",
+      "width": 1280,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 396,
+          "clientWidth": 396,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "keep-all",
+          "overflowWrap": "anywhere"
+        },
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "main-320-light",
+      "target": "main",
+      "width": 320,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 108,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 ",
+            "복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 252,
+          "clientWidth": 252,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 108,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "main-320-dark",
+      "target": "main",
+      "width": 320,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 108,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 ",
+            "복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 252,
+          "clientWidth": 252,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 288,
+          "clientWidth": 288
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 108,
+          "width": 252
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "main-360-light",
+      "target": "main",
+      "width": 360,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 ",
+            "보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 292,
+          "clientWidth": 292,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "main-360-dark",
+      "target": "main",
+      "width": 360,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 ",
+            "보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 292,
+          "clientWidth": 292,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 328,
+          "clientWidth": 328
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 292
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "main-390-light",
+      "target": "main",
+      "width": 390,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주",
+            "세요."
+          ],
+          "midBreak": true,
+          "scrollWidth": 322,
+          "clientWidth": 322,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "main-390-dark",
+      "target": "main",
+      "width": 390,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        },
+        {
+          "text": "사진",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "+ 일정 추가",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 83
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주",
+            "세요."
+          ],
+          "midBreak": true,
+          "scrollWidth": 322,
+          "clientWidth": 322,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 358,
+          "clientWidth": 358
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 74,
+          "width": 322
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    },
+    {
+      "tag": "main-1280-light",
+      "target": "main",
+      "width": 1280,
+      "theme": "light",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 396,
+          "clientWidth": 396,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "light"
+      }
+    },
+    {
+      "tag": "main-1280-dark",
+      "target": "main",
+      "width": 1280,
+      "theme": "dark",
+      "errs": [],
+      "others": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        }
+      ],
+      "dropdownOthers": [
+        {
+          "text": "오늘",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 44
+        },
+        {
+          "text": "⚙",
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "w": 24
+        }
+      ],
+      "before": {
+        "warning": null,
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      },
+      "after": {
+        "warning": {
+          "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+          "lines": [
+            "카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요."
+          ],
+          "midBreak": false,
+          "scrollWidth": 396,
+          "clientWidth": 396,
+          "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+          "letterSpacing": "normal",
+          "fontSize": "13.12px",
+          "wordBreak": "normal",
+          "overflowWrap": "normal"
+        },
+        "modal": {
+          "scrollWidth": 440,
+          "clientWidth": 440
+        },
+        "docOverflow": false,
+        "row": {
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px",
+          "height": 48,
+          "width": 396
+        },
+        "code": {
+          "text": "K7Q2M9XA",
+          "fontFamily": "monospace",
+          "letterSpacing": "1.28px",
+          "fontSize": "16px"
+        },
+        "invBtns": [
+          {
+            "text": "복사",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "카카오톡 공유",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          },
+          {
+            "text": "재발급",
+            "fontFamily": "monospace",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px",
+            "lines": 28
+          }
+        ],
+        "otherBtns": [
+          {
+            "text": "제외",
+            "cls": "btn-ghost",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "캘린더 삭제",
+            "cls": "btn-danger",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          },
+          {
+            "text": "닫기",
+            "cls": "btn-secondary",
+            "fontFamily": "Pretendard, -apple-system, BlinkMacSystemFont, sans-serif",
+            "letterSpacing": "normal",
+            "fontSize": "13.76px"
+          }
+        ],
+        "theme": "dark"
+      }
+    }
+  ]
+}
