@@ -59,6 +59,10 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
   },
 };
 
+/* 달력 시간 목록의 글자 형식(date-fns). 기본값 'p'는 로케일마다 12·24시간제가 달라(en 3:00 PM, ko 15:00)
+   시 조각(0~23)과 선택 알림(hourCycle h23)에 맞춰 24시간제로 고정한다 */
+export const TIME_LIST_FORMAT = 'HH:mm';
+
 export function datePickerLabels(localeCode) {
   return DATE_PICKER_LABELS_BY_LOCALE[localeCode] ?? DATE_PICKER_LABELS_BY_LOCALE.en;
 }
@@ -71,12 +75,13 @@ export function formatYearMonth(date, localeCode) {
 }
 
 /* 날짜를 고른 뒤 읽히는 알림 글자(ko 선택한 날짜: 2026년 11월 15일). withTime이면 시각까지 붙인다
-   (ko 2026년 11월 15일 오후 3:00). 날짜와 시각의 어순은 Intl이 로케일마다 정한다. 빈 값이면 빈 글자다 */
+   (ko 2026년 11월 15일 15:00). 시각은 시간 목록(TIME_LIST_FORMAT)·시 조각과 같은 24시간제(hourCycle h23)다.
+   날짜와 시각의 어순은 Intl이 로케일마다 정한다. 빈 값이면 빈 글자다 */
 export function formatSelectedAnnouncement(date, localeCode, withTime = false) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const locale = DATE_PICKER_LABELS_BY_LOCALE[localeCode] ? localeCode : 'en';
   const options = { year: 'numeric', month: 'long', day: 'numeric' };
-  if (withTime) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
+  if (withTime) Object.assign(options, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const text = new Intl.DateTimeFormat(locale, options).format(date);
   return `${DATE_PICKER_LABELS_BY_LOCALE[locale].selected}: ${text}`;
 }

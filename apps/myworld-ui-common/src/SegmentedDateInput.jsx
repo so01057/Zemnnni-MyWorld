@@ -37,10 +37,11 @@ function segmentsFromDate(date) {
  * datePickerLabels(locale)로 골라 넘김)를 따르고, 없으면 ko 이름이다.
  * aria-labelledby(react-datepicker의 ariaLabelledBy가 주입)나 aria-label(DatePicker가 직접 넘김)을 받으면
  * 감싸는 div가 칸 제목으로 이름 붙은 group이 된다(groupAria). containerRef는 DatePicker가 Escape 뒤 포커스를 돌릴 때 쓴다.
+ * onEdit은 조각 글자가 바뀔 때마다(값이 다 차지 않았거나 지워져도) 불린다. DatePicker가 이전 선택 알림을 비울 때 쓴다.
  */
 const SegmentedDateInput = forwardRef(function SegmentedDateInput(
   {
-    mode = 'date', selected, onCommit, onClick, disabled, className = '', id, containerRef, labels = datePickerLabels('ko'),
+    mode = 'date', selected, onCommit, onEdit, onClick, disabled, className = '', id, containerRef, labels = datePickerLabels('ko'),
     'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy, 'aria-labelledby': ariaLabelledBy, 'aria-label': ariaLabel,
   },
   ref
@@ -77,6 +78,7 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
     const digits = raw.replace(/\D/g, '').slice(0, maxLen);
     const next = { ...seg, [key]: digits };
     setSeg(next);
+    if (digits !== seg[key]) onEdit?.();
     if (digits.length === maxLen && nextKey && refs[nextKey].current) {
       refs[nextKey].current.focus();
       refs[nextKey].current.select();

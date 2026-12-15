@@ -3,7 +3,8 @@ import ReactDatePicker, { registerLocale } from 'react-datepicker';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, TIME_LIST_FORMAT, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
+import { SAME_DAY_PICK_PROPS, createSelectedAnnouncer } from './selectedAnnouncer.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
@@ -44,13 +45,23 @@ function MonthLiveRegion({ text }) {
 
 /* 날짜를 고른 뒤의 알림. react-datepicker도 입력칸 옆에 같은 알림(.react-datepicker__aria-live)을 그리지만
    "Selected date:" 앞말이 영어로 고정이고 바꿀 prop이 없다. 그 알림은 datepicker.css에서 숨기고,
-   달력에서 고른 뒤에만 로케일 문구(formatSelectedAnnouncement)를 채운다. 처음 그릴 때는 비어 있다 */
+   달력에서 고른 뒤에만 로케일 문구(formatSelectedAnnouncement)를 채운다. 처음 그릴 때는 비어 있다.
+   글자를 바꾸는 규칙(같은 날짜 다시 읽기, 조각 입력 뒤 비우기)은 useSelectedAnnouncement에 있다 */
 function SelectedLiveRegion({ text }) {
   return (
     <span role="status" aria-live="polite" className="myworld-datepicker-live">
       {text}
     </span>
   );
+}
+
+/* 선택 알림 글자와 그 글자를 바꾸는 announce·clear. 규칙은 selectedAnnouncer.js에 있다 */
+function useSelectedAnnouncement() {
+  const [text, setText] = useState('');
+  const announcerRef = useRef(null);
+  if (!announcerRef.current) announcerRef.current = createSelectedAnnouncer(setText);
+  useEffect(() => () => announcerRef.current.dispose(), []);
+  return [text, announcerRef.current];
 }
 
 const TIME_CAPTION_BY_LOCALE = { ko: '시간', ja: '時間', zh: '时间', en: 'Time' };
@@ -133,10 +144,10 @@ export default function DatePicker({
   const containerRef = useRef(null);
   const openerRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, announcer] = useSelectedAnnouncement();
 
   const handlePick = (date, event) => {
-    setAnnouncement(formatSelectedAnnouncement(date, resolvedLocale, isDatetime));
+    announcer.announce(formatSelectedAnnouncement(date, resolvedLocale, isDatetime));
     onChange?.(date, event);
   };
 
@@ -171,10 +182,12 @@ export default function DatePicker({
       <ReactDatePicker
         selected={selected}
         onChange={handlePick}
+        {...SAME_DAY_PICK_PROPS}
         locale={resolvedLocale}
         dateFormat={FORMAT_BY_MODE[isDatetime ? 'datetime' : 'date']}
         showTimeSelect={isDatetime}
         timeIntervals={timeIntervals}
+        timeFormat={TIME_LIST_FORMAT}
         timeCaption={TIME_CAPTION_BY_LOCALE[resolvedLocale] ?? 'Time'}
         minDate={minDate}
         maxDate={maxDate}
@@ -195,6 +208,7 @@ export default function DatePicker({
             mode={mode}
             selected={selected}
             onCommit={onChange}
+            onEdit={announcer.clear}
             disabled={disabled}
             className={className}
             containerRef={containerRef}

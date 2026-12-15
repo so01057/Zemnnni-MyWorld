@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, TIME_LIST_FORMAT, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
 
 test('ko 로케일 이름', () => {
   const labels = datePickerLabels('ko');
@@ -69,9 +69,22 @@ test('선택 알림은 로케일 문구로 날짜를 읽는다', () => {
 
 test('datetime 선택 알림은 시각까지 읽는다', () => {
   const nov = new Date(2026, 10, 15, 15, 0);
-  /* 오전·오후 글자는 Node·브라우저의 ICU(CLDR) 판에 따라 '오후' 또는 'PM'이다 */
-  assert.match(formatSelectedAnnouncement(nov, 'ko', true), /^선택한 날짜: 2026년 11월 15일 (오후|PM) 3:00$/);
-  assert.match(formatSelectedAnnouncement(nov, 'en', true), /^Selected date: November 15, 2026(,| at) 3:00\sPM$/);
+  assert.equal(formatSelectedAnnouncement(nov, 'ko', true), '선택한 날짜: 2026년 11월 15일 15:00');
+  assert.equal(formatSelectedAnnouncement(nov, 'ja', true), '選択した日付: 2026年11月15日 15:00');
+  assert.equal(formatSelectedAnnouncement(nov, 'zh', true), '已选日期: 2026年11月15日 15:00');
+  /* en의 날짜·시각 사이 글자는 Node·브라우저의 ICU(CLDR) 판에 따라 ', ' 또는 ' at '이다 */
+  assert.match(formatSelectedAnnouncement(nov, 'en', true), /^Selected date: November 15, 2026(,| at) 15:00$/);
+});
+
+test('datetime 선택 알림 시각은 시간 목록과 같은 24시간제다', () => {
+  assert.equal(TIME_LIST_FORMAT, 'HH:mm');
+  const morning = new Date(2026, 10, 15, 9, 5);
+  const midnight = new Date(2026, 10, 15, 0, 30);
+  assert.equal(formatSelectedAnnouncement(morning, 'ko', true), '선택한 날짜: 2026년 11월 15일 09:05');
+  assert.equal(formatSelectedAnnouncement(midnight, 'ko', true), '선택한 날짜: 2026년 11월 15일 00:30');
+  for (const locale of ['ko', 'en', 'ja', 'zh']) {
+    assert.doesNotMatch(formatSelectedAnnouncement(morning, locale, true), /오전|오후|AM|PM|午前|午後|上午|下午/);
+  }
 });
 
 test('빈 값이면 선택 알림도 비어 있다', () => {
