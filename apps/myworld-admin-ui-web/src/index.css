@@ -33,8 +33,9 @@
   /* 상태색을 글자로 쓸 때의 값. 위 막대·점용 색은 흰 바탕 글자로 1.8~3.8:1이라 AA 미달이다.
      바탕·카드·bg-alt·뱃지 옅은 바탕 위 모두 4.5:1 이상(contrast.test.js가 확인) */
   --color-green-text:  #047857;
+  /* 공통 --mw-color-danger 라이트 #cf222e는 빨강 뱃지 옅은 바탕(rgba(240,68,56,0.1)) over bg-alt 위 4.28:1이라 앱 값을 둔다 */
   --color-red-text:    #B42318;
-  --color-amber-text:  #92400E;
+  --color-amber-text:  var(--mw-color-warning, #8a5c00);
   --color-purple-text: #6D28D9;
 
   --radius-sm: 8px;
@@ -167,17 +168,34 @@ body {
   font-weight: 500;
 }
 
-/* ── 에러 배너 ── */
+/* ── 에러 배너: 오류·실패 안내는 공통 경고색(앰버)과 ! 아이콘 ── */
+.notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  color: currentColor;
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: -0.15em;
+}
+
 .error-banner {
-  background: rgba(240, 68, 56, 0.06);
-  border: 1px solid rgba(240, 68, 56, 0.2);
+  background: rgba(242, 171, 40, 0.08);
+  border: 1px solid rgba(242, 171, 40, 0.35);
   border-radius: var(--radius-lg);
   padding: 16px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  color: var(--color-red-text);
+  color: var(--color-amber-text);
   font-size: 0.9rem;
   font-weight: 500;
 }
@@ -435,8 +453,17 @@ body {
   .user-table .col-ulid { display: none; }
 }
 .cell-sub  { color: var(--color-text-2) !important; }
-/* 닉네임은 "탈퇴한 회원"(한글 6자)이 글자 단위로 꺾이지 않게 한 줄로 둔다 */
-.cell-nickname { white-space: nowrap; min-width: 8em; }
+/* 닉네임은 "탈퇴한 회원"(한글 6자)이 글자 단위로 꺾이지 않게 한 줄로 두고, 긴 이름은 말줄임해 표가 넓어지지 않게 한다 */
+.cell-nickname {
+  white-space: nowrap;
+  min-width: 8em;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+  .cell-nickname { max-width: 8em; }
+}
 
 /* ── 상태 뱃지 ── */
 .badge-status {
@@ -815,7 +842,6 @@ body {
   --color-text-3: var(--mw-color-text-muted);
   --color-green-text:  #3fb950;
   --color-red-text:    #ff7b72;
-  --color-amber-text:  #d29922;
   --color-purple-text: #a371f7;
   --shadow-card:  0 4px 20px 0 rgba(0, 0, 0, 0.25);
   --shadow-hover: 0 8px 30px 0 rgba(0, 0, 0, 0.4);
@@ -834,7 +860,7 @@ body {
 .policy-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; }
 .policies-tab .user-table th, .policies-tab .user-table td { white-space: nowrap; }
 .policy-form-actions { display: flex; gap: 8px; align-items: center; }
-.policy-error { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-red-text); }
+.policy-error { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-amber-text); }
 .policy-warn { margin: 0; padding: 8px 12px; font-size: 0.85rem; color: var(--color-amber-text); background: rgba(232, 89, 12, 0.08); border-radius: var(--radius-sm, 6px); }
 .cell-muted { color: var(--color-text-3); font-size: 0.85rem; }
 .cell-actions { display: flex; gap: 4px; white-space: nowrap; }
