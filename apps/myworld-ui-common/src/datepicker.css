@@ -20,6 +20,23 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
 }
 
+/* 오류: 조각마다 상자를 그리지 않고 칸 전체에 테두리 하나를 그린다. 색은 오류 안내 규칙대로 앰버(--mw-color-warning).
+   조각 input의 aria-invalid는 그대로 두고, 앱이 [aria-invalid="true"]에 준 테두리·그림자를 조각에서 걷어낸다 */
+.myworld-segmented-date:has(.myworld-seg[aria-invalid="true"]) {
+  border-color: var(--mw-color-warning, #8a5c00);
+}
+
+.myworld-segmented-date:has(.myworld-seg[aria-invalid="true"]):focus-within {
+  border-color: var(--mw-color-warning, #8a5c00);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mw-color-warning, #8a5c00) 20%, transparent);
+}
+
+.myworld-segmented-date .myworld-seg[aria-invalid="true"],
+.myworld-segmented-date .myworld-seg[aria-invalid="true"]:focus {
+  border: none;
+  box-shadow: none;
+}
+
 .myworld-seg {
   border: none;
   background: transparent;

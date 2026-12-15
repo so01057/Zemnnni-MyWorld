@@ -1,27 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { segmentAria } from './segmentAria.js';
+import { SEGMENT_NAMES, groupAria, segmentAria } from './segmentAria.js';
 
-test('prop이 없으면 어느 조각에도 속성을 붙이지 않는다', () => {
-  for (const key of ['y', 'mo', 'd', 'h', 'mi']) assert.deepEqual(segmentAria(key), {});
-  assert.deepEqual(segmentAria('y', { id: undefined, ariaInvalid: undefined, ariaDescribedBy: undefined }), {});
+const KEYS = ['y', 'mo', 'd', 'h', 'mi'];
+const named = (key, extra = {}) => ({ 'aria-label': SEGMENT_NAMES[key], ...extra });
+
+test('조각 5개는 연도·월·일·시·분으로 이름 붙는다', () => {
+  assert.deepEqual(KEYS.map((key) => segmentAria(key)['aria-label']), ['연도', '월', '일', '시', '분']);
+});
+
+test('prop이 없으면 조각에 이름 말고는 속성을 붙이지 않는다', () => {
+  for (const key of KEYS) assert.deepEqual(segmentAria(key), named(key));
+  assert.deepEqual(segmentAria('y', { id: undefined, ariaInvalid: undefined, ariaDescribedBy: undefined }), named('y'));
 });
 
 test('id는 연도 조각에만 붙는다', () => {
-  assert.deepEqual(segmentAria('y', { id: 'publishDate' }), { id: 'publishDate' });
-  for (const key of ['mo', 'd', 'h', 'mi']) assert.deepEqual(segmentAria(key, { id: 'publishDate' }), {});
+  assert.deepEqual(segmentAria('y', { id: 'publishDate' }), named('y', { id: 'publishDate' }));
+  for (const key of ['mo', 'd', 'h', 'mi']) assert.deepEqual(segmentAria(key, { id: 'publishDate' }), named(key));
 });
 
 test('aria-invalid와 aria-describedby는 모든 조각에 붙는다', () => {
   const props = { id: 'publishDate', ariaInvalid: 'true', ariaDescribedBy: 'publishDate-error' };
-  assert.deepEqual(segmentAria('y', props), { id: 'publishDate', 'aria-invalid': 'true', 'aria-describedby': 'publishDate-error' });
+  assert.deepEqual(segmentAria('y', props), named('y', { id: 'publishDate', 'aria-invalid': 'true', 'aria-describedby': 'publishDate-error' }));
   for (const key of ['mo', 'd', 'h', 'mi']) {
-    assert.deepEqual(segmentAria(key, props), { 'aria-invalid': 'true', 'aria-describedby': 'publishDate-error' });
+    assert.deepEqual(segmentAria(key, props), named(key, { 'aria-invalid': 'true', 'aria-describedby': 'publishDate-error' }));
   }
 });
 
 test('aria-invalid는 true를 문자열로 바꾸고 false는 붙이지 않는다', () => {
-  assert.deepEqual(segmentAria('d', { ariaInvalid: true }), { 'aria-invalid': 'true' });
-  assert.deepEqual(segmentAria('d', { ariaInvalid: false }), {});
-  assert.deepEqual(segmentAria('d', { ariaInvalid: 'false' }), { 'aria-invalid': 'false' });
+  assert.deepEqual(segmentAria('d', { ariaInvalid: true }), named('d', { 'aria-invalid': 'true' }));
+  assert.deepEqual(segmentAria('d', { ariaInvalid: false }), named('d'));
+  assert.deepEqual(segmentAria('d', { ariaInvalid: 'false' }), named('d', { 'aria-invalid': 'false' }));
+});
+
+test('group: aria-labelledby만 받으면 그 이름의 group이 된다', () => {
+  assert.deepEqual(groupAria({ ariaLabelledBy: 'publishDate-label' }), { role: 'group', 'aria-labelledby': 'publishDate-label' });
+});
+
+test('group: aria-label만 받으면 그 이름의 group이 된다', () => {
+  assert.deepEqual(groupAria({ ariaLabel: '발행일' }), { role: 'group', 'aria-label': '발행일' });
+});
+
+test('group: 이름이 없으면 role도 이름도 붙이지 않는다', () => {
+  assert.deepEqual(groupAria(), {});
+  assert.deepEqual(groupAria({ ariaLabelledBy: undefined, ariaLabel: '' }), {});
+});
+
+test('group: 오류 속성은 group에 붙이지 않는다', () => {
+  const attrs = groupAria({ ariaLabelledBy: 'x-label', ariaInvalid: 'true', ariaDescribedBy: 'x-error' });
+  assert.equal(attrs['aria-invalid'], undefined);
+  assert.equal(attrs['aria-describedby'], undefined);
 });

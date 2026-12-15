@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDatePicker, { registerLocale } from 'react-datepicker';
 import { format } from 'date-fns';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
+import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
@@ -64,8 +65,13 @@ function ChevronIcon({ direction = 'left' }) {
  *   id                — 첫 조각(연도) input의 id. <label htmlFor>로 이어 붙일 때 쓴다
  *   aria-invalid      — 모든 조각 input에 붙는다. 오류가 있으면 'true'
  *   aria-describedby  — 모든 조각 input에 붙는다. 오류·도움 문구의 id
- *   (세 값은 customInput이 아니라 ReactDatePicker의 id·ariaInvalid·ariaDescribedBy로 넘긴다.
- *    react-datepicker가 customInput을 복제하며 이 이름들을 자기 값으로 덮어쓰기 때문이다)
+ *   aria-labelledby   — 칸 제목(<label id>)의 id. 조각을 감싼 div가 이 이름의 role="group"이 된다
+ *   aria-label        — 칸 제목 글자. 보이는 제목이 없을 때 aria-labelledby 대신 쓴다
+ *   (id·aria-invalid·aria-describedby·aria-labelledby는 customInput이 아니라 ReactDatePicker의
+ *    id·ariaInvalid·ariaDescribedBy·ariaLabelledBy로 넘긴다. react-datepicker가 customInput을 복제하며
+ *    이 이름들을 자기 값으로 덮어쓰기 때문이다. aria-label은 덮어쓰지 않아 customInput에 바로 넘긴다)
+ *
+ * 달력이 열려 있으면 Escape로 닫고 포커스를 달력을 연 자리(연도 조각 또는 달력 버튼)로 돌린다.
  */
 export default function DatePicker({
   mode = 'date',
@@ -81,10 +87,44 @@ export default function DatePicker({
   id,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
+  'aria-labelledby': ariaLabelledBy,
+  'aria-label': ariaLabel,
+  onCalendarOpen,
+  onCalendarClose,
   ...rest
 }) {
   const resolvedLocale = useMemo(() => resolveLocale(locale), [locale]);
   const isDatetime = mode === 'datetime';
+  const pickerRef = useRef(null);
+  const containerRef = useRef(null);
+  const openerRef = useRef(null);
+  const [open, setOpen] = useState(false);
+
+  /* 포커스가 칸(달력 버튼)에 있든 portal 달력 안에 있든 Escape를 먼저 받아 닫는다.
+     capture 단계에서 전파를 멈춰 감싼 모달이 같은 Escape로 함께 닫히지 않게 한다 */
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (!isCalendarEscape(event, true)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pickerRef.current?.setOpen(false);
+      const target = calendarReturnFocus(openerRef.current, containerRef.current);
+      setTimeout(() => target?.focus({ preventScroll: true }));
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open]);
+
+  const handleCalendarOpen = () => {
+    openerRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    setOpen(true);
+    onCalendarOpen?.();
+  };
+  const handleCalendarClose = () => {
+    setOpen(false);
+    onCalendarClose?.();
+  };
 
   return (
     <ReactDatePicker
@@ -101,7 +141,21 @@ export default function DatePicker({
       id={id}
       ariaInvalid={ariaInvalid}
       ariaDescribedBy={ariaDescribedBy}
-      customInput={<SegmentedDateInput mode={mode} selected={selected} onCommit={onChange} disabled={disabled} className={className} />}
+      ariaLabelledBy={ariaLabelledBy}
+      ref={pickerRef}
+      onCalendarOpen={handleCalendarOpen}
+      onCalendarClose={handleCalendarClose}
+      customInput={(
+        <SegmentedDateInput
+          mode={mode}
+          selected={selected}
+          onCommit={onChange}
+          disabled={disabled}
+          className={className}
+          containerRef={containerRef}
+          aria-label={ariaLabel}
+        />
+      )}
       calendarClassName="myworld-datepicker"
       popperClassName="myworld-datepicker-popper"
       withPortal={withPortal}
