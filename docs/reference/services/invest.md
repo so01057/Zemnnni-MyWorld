@@ -6,6 +6,7 @@
 
 - 서비스: `myworld-invest/` (Go, `go.work`에 포함, 마이그레이션은 `myworld-invest/migrations/`). 2026-12-15 10:48 KST부터 운영도 Go다(PR #51).
 - 화면: `apps/myworld-invest-ui-web/`
+  - 대시보드 오류 표시: 오류·실패 안내는 앰버(`--mw-color-warning`)와 ! 아이콘, `ALL_BROKERS_FAILED`는 실패 목록 상자 하나로 보인다.
 - 테이블: `inv_`
 
 ## 지켜야 할 것

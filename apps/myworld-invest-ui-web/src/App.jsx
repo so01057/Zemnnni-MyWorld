@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
-import { REASON_DECRYPT_FAILED, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
+import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
 const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL  ?? 'http://localhost:5173';
@@ -251,11 +251,20 @@ function KpiCard({ label, amount, suffix = '원', prefix = '', decimals = 0, sig
 
 /* ── 대시보드에서 빠진 계좌 ──
    문구는 서버가 만든 message를 그대로 쓴다. 키를 읽지 못한 계좌는 다시 등록해야 하므로 키 관리로 가는 버튼을 둔다 */
-function FailedBrokersNotice({ failedBrokers, onManageKeys }) {
+function ErrorNoticeIcon() {
+    return <span className="error-notice-icon" aria-hidden="true">!</span>;
+}
+
+/* title이 오면 스트림 오류 문구를 제목으로 올려 상자 하나로 합친다. 개수는 제목 뒤에 남긴다 */
+function FailedBrokersNotice({ failedBrokers, title, onManageKeys }) {
     if (failedBrokers.length === 0) return null;
+    const count = `불러오지 못한 계좌 ${failedBrokers.length}개`;
     return (
         <section className="failed-brokers" role="alert" aria-label="불러오지 못한 계좌">
-            <div className="failed-brokers-title">불러오지 못한 계좌 {failedBrokers.length}개</div>
+            <div className="failed-brokers-title">
+                <ErrorNoticeIcon />
+                {title ? <span>{title} <span className="failed-brokers-count">({count})</span></span> : <span>{count}</span>}
+            </div>
             <ul className="failed-brokers-list">
                 {failedBrokers.map((f) => (
                     <li key={f.keyId} className="failed-brokers-item">
@@ -2506,6 +2515,7 @@ export default function App() {
     const d          = dashboard;
     const hasKeys    = d?.hasKeys;
     const hasTossKey = keys?.some(k => k.brokerCode === 'TOSS');
+    const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), Boolean(d && hasKeys));
 
     const toggleStealth = () => setStealthMode(m => {
         const next = !m;
@@ -2589,9 +2599,9 @@ export default function App() {
                     </div>
                 )}
 
-                {!stockDetailCtx && streamError && (d || !dashboardFailed) && (
+                {!stockDetailCtx && errorNotice.showBanner && (d || !dashboardFailed) && (
                     <div className={d ? 'stream-error-banner' : 'loading-overlay stream-error-overlay'} role="alert">
-                        <p>{streamError.message}</p>
+                        <p>{d && <ErrorNoticeIcon />}{streamError.message}</p>
                     </div>
                 )}
 
@@ -2608,7 +2618,7 @@ export default function App() {
 
                 {!stockDetailCtx && d && hasKeys && (
                     <>
-                        <FailedBrokersNotice failedBrokers={failedBrokersOf(d)} onManageKeys={() => setShowModal(true)} />
+                        <FailedBrokersNotice failedBrokers={failedBrokersOf(d)} title={errorNotice.noticeTitle} onManageKeys={() => setShowModal(true)} />
                         {!hasTossKey && (
                             <div className="toss-key-banner">
                                 <span>📈 <strong>토스증권 API 키</strong>를 등록하면 실시간 시세·차트를 토스 데이터로 볼 수 있어요.</span>
