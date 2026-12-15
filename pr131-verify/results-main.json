@@ -1,0 +1,625 @@
+[
+  {
+    "tag": "stream-error-first-desktop-light",
+    "errors": [],
+    "restCalls": 0,
+    "found": true,
+    "cls": "loading-overlay stream-error-overlay",
+    "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+    "icon": null,
+    "textColor": {
+      "fg": "#8a5c00",
+      "bg": "#f6f8fa",
+      "ratio": 5.46
+    },
+    "textLines": 1,
+    "iconSameLine": null,
+    "centerOffset": 0,
+    "pDisplay": "block",
+    "justify": "normal",
+    "overflowX": 0,
+    "a11yIconText": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+  },
+  {
+    "tag": "dashboard-failed-desktop-light",
+    "errors": [],
+    "restCalls": 1,
+    "found": false,
+    "text": "I\nmyworldInvest\n재연결 중...\n종목검색\n⋯\n\n자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.\n\n다시 시도"
+  },
+  {
+    "tag": "allfailed-desktop-light",
+    "errors": [],
+    "titleText": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+    "countText": "(불러오지 못한 계좌 2개)",
+    "countLines": 1,
+    "titleLines": 1,
+    "countWhiteSpace": "normal",
+    "titleScroll": "1023/1023",
+    "boxScroll": "1055/1055",
+    "overflowingInside": [],
+    "pageOverflowX": 0,
+    "banners": 0
+  },
+  {
+    "tag": "normal-desktop-light",
+    "errors": [],
+    "theme": "light",
+    "vars": {
+      "up": "#E03131",
+      "down": "#3172E0"
+    },
+    "items": [
+      {
+        "text": "+4.86%",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "매입금액 18,500,000원",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "손익 +1,500,000원 (+13.64%)",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "12.48px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      },
+      {
+        "text": "+1,500,000원",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "+13.64%",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "$434.78",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      }
+    ],
+    "sseLive": {
+      "fg": "#2f9e44",
+      "bg": "#ffffff",
+      "ratio": 3.45,
+      "bgRaw": "rgba(0, 0, 0, 0)"
+    },
+    "overflowX": 0,
+    "stock": {
+      "buyBg": "rgb(224, 49, 49)",
+      "buyFg": "rgb(255, 255, 255)",
+      "sellBg": "rgb(25, 113, 194)",
+      "sellFg": "rgb(255, 255, 255)",
+      "liveBadgeBg": "rgb(255, 240, 240)",
+      "liveBadgeFg": "rgb(224, 49, 49)",
+      "liveDot": "rgb(224, 49, 49)",
+      "chartStrokes": [
+        "#2F9E44"
+      ],
+      "upDownText": [
+        {
+          "text": "125,000원",
+          "font": "32px",
+          "fg": "#e03131",
+          "bg": "#ffffff",
+          "ratio": 4.51
+        },
+        {
+          "text": "▲ 5,000원 (+4.17%)",
+          "font": "14.4px",
+          "fg": "#e03131",
+          "bg": "#ffffff",
+          "ratio": 4.51
+        },
+        {
+          "text": "▲ 5,000 (+4.17%) LIVE",
+          "font": "14.08px",
+          "fg": "#e03131",
+          "bg": "#ffffff",
+          "ratio": 4.51
+        },
+        {
+          "text": "126,000원",
+          "font": "14.4px",
+          "fg": "#e03131",
+          "bg": "#ffffff",
+          "ratio": 4.51
+        },
+        {
+          "text": "119,000원",
+          "font": "14.4px",
+          "fg": "#3172e0",
+          "bg": "#ffffff",
+          "ratio": 4.55
+        },
+        {
+          "text": "+1,500,000원 +13.64%",
+          "font": "14.72px",
+          "fg": "#e03131",
+          "bg": "#ffffff",
+          "ratio": 4.51
+        }
+      ],
+      "orderModal": {
+        "buyTabBg": "rgb(224, 49, 49)",
+        "submitBg": "rgb(224, 49, 49)"
+      }
+    }
+  },
+  {
+    "tag": "stream-error-first-desktop-dark",
+    "errors": [],
+    "restCalls": 0,
+    "found": true,
+    "cls": "loading-overlay stream-error-overlay",
+    "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+    "icon": null,
+    "textColor": {
+      "fg": "#d29922",
+      "bg": "#0d1117",
+      "ratio": 7.5
+    },
+    "textLines": 1,
+    "iconSameLine": null,
+    "centerOffset": 0,
+    "pDisplay": "block",
+    "justify": "normal",
+    "overflowX": 0,
+    "a11yIconText": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+  },
+  {
+    "tag": "dashboard-failed-desktop-dark",
+    "errors": [],
+    "restCalls": 1,
+    "found": false,
+    "text": "I\nmyworldInvest\n재연결 중...\n종목검색\n⋯\n\n자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.\n\n다시 시도"
+  },
+  {
+    "tag": "allfailed-desktop-dark",
+    "errors": [],
+    "titleText": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+    "countText": "(불러오지 못한 계좌 2개)",
+    "countLines": 1,
+    "titleLines": 1,
+    "countWhiteSpace": "normal",
+    "titleScroll": "1023/1023",
+    "boxScroll": "1055/1055",
+    "overflowingInside": [],
+    "pageOverflowX": 0,
+    "banners": 0
+  },
+  {
+    "tag": "normal-desktop-dark",
+    "errors": [],
+    "theme": "dark",
+    "vars": {
+      "up": "#E03131",
+      "down": "#3172E0"
+    },
+    "items": [
+      {
+        "text": "+4.86%",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "매입금액 18,500,000원",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "손익 +1,500,000원 (+13.64%)",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "12.48px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      },
+      {
+        "text": "+1,500,000원",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "+13.64%",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "$434.78",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      }
+    ],
+    "sseLive": {
+      "fg": "#2f9e44",
+      "bg": "#161b22",
+      "ratio": 5.02,
+      "bgRaw": "rgba(0, 0, 0, 0)"
+    },
+    "overflowX": 0,
+    "stock": {
+      "buyBg": "rgb(224, 49, 49)",
+      "buyFg": "rgb(255, 255, 255)",
+      "sellBg": "rgb(25, 113, 194)",
+      "sellFg": "rgb(255, 255, 255)",
+      "liveBadgeBg": "rgba(224, 49, 49, 0.18)",
+      "liveBadgeFg": "rgb(224, 49, 49)",
+      "liveDot": "rgb(224, 49, 49)",
+      "chartStrokes": [
+        "#2F9E44"
+      ],
+      "upDownText": [
+        {
+          "text": "125,000원",
+          "font": "32px",
+          "fg": "#e03131",
+          "bg": "#161b22",
+          "ratio": 3.83
+        },
+        {
+          "text": "▲ 5,000원 (+4.17%)",
+          "font": "14.4px",
+          "fg": "#e03131",
+          "bg": "#161b22",
+          "ratio": 3.83
+        },
+        {
+          "text": "▲ 5,000 (+4.17%) LIVE",
+          "font": "14.08px",
+          "fg": "#e03131",
+          "bg": "#161b22",
+          "ratio": 3.83
+        },
+        {
+          "text": "126,000원",
+          "font": "14.4px",
+          "fg": "#e03131",
+          "bg": "#161b22",
+          "ratio": 3.83
+        },
+        {
+          "text": "119,000원",
+          "font": "14.4px",
+          "fg": "#3172e0",
+          "bg": "#161b22",
+          "ratio": 3.8
+        },
+        {
+          "text": "+1,500,000원 +13.64%",
+          "font": "14.72px",
+          "fg": "#e03131",
+          "bg": "#161b22",
+          "ratio": 3.83
+        }
+      ],
+      "orderModal": {
+        "buyTabBg": "rgb(224, 49, 49)",
+        "submitBg": "rgb(224, 49, 49)"
+      }
+    }
+  },
+  {
+    "tag": "stream-error-first-mobile-light",
+    "errors": [],
+    "restCalls": 0,
+    "found": true,
+    "cls": "loading-overlay stream-error-overlay",
+    "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+    "icon": null,
+    "textColor": {
+      "fg": "#8a5c00",
+      "bg": "#f6f8fa",
+      "ratio": 5.46
+    },
+    "textLines": 2,
+    "iconSameLine": null,
+    "centerOffset": 0,
+    "pDisplay": "block",
+    "justify": "normal",
+    "overflowX": 0,
+    "a11yIconText": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+  },
+  {
+    "tag": "dashboard-failed-mobile-light",
+    "errors": [],
+    "restCalls": 1,
+    "found": false,
+    "text": "I\n종목검색\n⋯\n\n자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.\n\n다시 시도"
+  },
+  {
+    "tag": "allfailed-mobile-light",
+    "errors": [],
+    "titleText": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+    "countText": "(불러오지 못한 계좌 2개)",
+    "countLines": 2,
+    "titleLines": 2,
+    "countWhiteSpace": "normal",
+    "titleScroll": "329/329",
+    "boxScroll": "361/361",
+    "overflowingInside": [],
+    "pageOverflowX": 0,
+    "banners": 0
+  },
+  {
+    "tag": "normal-mobile-light",
+    "errors": [],
+    "theme": "light",
+    "vars": {
+      "up": "#E03131",
+      "down": "#3172E0"
+    },
+    "items": [
+      {
+        "text": "+4.86%",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "매입금액 18,500,000원",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "손익 +1,500,000원 (+13.64%)",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "12.48px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      },
+      {
+        "text": "+1,500,000원",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "+13.64%",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#ffffff",
+        "ratio": 4.51
+      },
+      {
+        "text": "$434.78",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#ffffff",
+        "ratio": 4.55
+      }
+    ],
+    "sseLive": {
+      "fg": "#2f9e44",
+      "bg": "#ffffff",
+      "ratio": 3.45,
+      "bgRaw": "rgba(0, 0, 0, 0)"
+    },
+    "overflowX": 0,
+    "stock": null
+  },
+  {
+    "tag": "stream-error-first-mobile-dark",
+    "errors": [],
+    "restCalls": 0,
+    "found": true,
+    "cls": "loading-overlay stream-error-overlay",
+    "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+    "icon": null,
+    "textColor": {
+      "fg": "#d29922",
+      "bg": "#0d1117",
+      "ratio": 7.5
+    },
+    "textLines": 2,
+    "iconSameLine": null,
+    "centerOffset": 0,
+    "pDisplay": "block",
+    "justify": "normal",
+    "overflowX": 0,
+    "a11yIconText": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+  },
+  {
+    "tag": "dashboard-failed-mobile-dark",
+    "errors": [],
+    "restCalls": 1,
+    "found": false,
+    "text": "I\n종목검색\n⋯\n\n자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.\n\n다시 시도"
+  },
+  {
+    "tag": "allfailed-mobile-dark",
+    "errors": [],
+    "titleText": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+    "countText": "(불러오지 못한 계좌 2개)",
+    "countLines": 2,
+    "titleLines": 2,
+    "countWhiteSpace": "normal",
+    "titleScroll": "329/329",
+    "boxScroll": "361/361",
+    "overflowingInside": [],
+    "pageOverflowX": 0,
+    "banners": 0
+  },
+  {
+    "tag": "normal-mobile-dark",
+    "errors": [],
+    "theme": "dark",
+    "vars": {
+      "up": "#E03131",
+      "down": "#3172E0"
+    },
+    "items": [
+      {
+        "text": "+4.86%",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "매입금액 18,500,000원",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "손익 +1,500,000원 (+13.64%)",
+        "kind": "up",
+        "font": "12.48px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "12.48px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      },
+      {
+        "text": "+1,500,000원",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "+13.64%",
+        "kind": "up",
+        "font": "13.12px/400",
+        "fg": "#e03131",
+        "bg": "#161b22",
+        "ratio": 3.83
+      },
+      {
+        "text": "$434.78",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      },
+      {
+        "text": "-8.00%",
+        "kind": "down",
+        "font": "13.12px/400",
+        "fg": "#3172e0",
+        "bg": "#161b22",
+        "ratio": 3.8
+      }
+    ],
+    "sseLive": {
+      "fg": "#2f9e44",
+      "bg": "#161b22",
+      "ratio": 5.02,
+      "bgRaw": "rgba(0, 0, 0, 0)"
+    },
+    "overflowX": 0,
+    "stock": null
+  },
+  {
+    "label": "main",
+    "prodRequests": 0,
+    "prodList": []
+  }
+]
