@@ -19,7 +19,7 @@
   --color-border-hover: #C8CDD3;
 
   --color-text-1: #1A1D21;
-  --color-text-2: #495057;
+  --color-text-2: var(--mw-color-text-secondary, #424a53);
   --color-text-3: var(--mw-color-text-muted, #59636e); /* 흰 카드 위 6.1:1. 예전 #868E96은 약 3.3:1 */
 
   --color-green:  #2F9E44;
@@ -1118,7 +1118,8 @@ body {
 /* 테마는 @myworld/ui-common useThemePreference가 <html data-theme="light|dark">로 정한다(index.html 첫 칠하기 스크립트 포함).
    data-theme가 아직 없을 때만 시스템 설정을 따른다.
    text-3은 라벨과 보조 버튼 글자에도 쓰여 배경 대비 4.5:1 이상이어야 한다(WCAG 1.4.3). 예전 #484F58은 약 1.9:1, #848D97은 bg-alt 위 약 4.2:1이었다.
-   그래서 text-3은 여기서 다시 쓰지 않고 :root의 공통 muted 토큰(다크 #8b949e, bg-alt 위 4.64:1)을 따른다.
+   그래서 보조 글자는 여기서 다시 쓰지 않고 :root의 공통 토큰을 따른다: text-2는 secondary(다크 #adbac7), text-3은 muted(다크 #8b949e, bg-alt 위 4.64:1).
+   text-2가 text-3보다 진해서 두 단계가 다크에서도 구분된다.
    값이 공통 토큰(themeTokens.css)과 같은 것은 공통 토큰을 따른다 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
@@ -1128,7 +1129,6 @@ body {
     --color-border:       #30363D;
     --color-border-hover: #484F58;
     --color-text-1: #E6EDF3;
-    --color-text-2: #8B949E;
     --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.3);
     --shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.4);
     --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.4);
@@ -1142,7 +1142,6 @@ body {
   --color-border:       var(--mw-color-border, #30363D);
   --color-border-hover: #484F58;
   --color-text-1: var(--mw-color-text-primary, #E6EDF3);
-  --color-text-2: #8B949E;
   --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.3);
   --shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.4);
