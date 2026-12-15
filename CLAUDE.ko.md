@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:950919410498 -->
+<!-- source: CLAUDE.md sha256:7a92d2a70fa1 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -26,7 +26,7 @@ npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 모
 npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 ```
 
-- verify 출력 없이 "완료"라고 하지 않는다. API, 인증, 데이터, 화면 동작이 바뀌었으면 `npm run verify:e2e`도 돌리고 증거를 보인다(`verify-myworld` 스킬). 새 엔드포인트에는 스모크 단계를 더한다.
+- verify 출력 없이 "완료"라고 하지 않는다. API, 인증, 데이터, 화면 동작이 바뀌었으면 머지 전에 `npm run verify:e2e` 증거(`verify-myworld` 스킬)가 있어야 한다. 혼자 일할 때는 직접 돌린다. Orca 팀으로 돌 때([`docs/how-to/orca-bot-team.md`](docs/how-to/orca-bot-team.md))는 개발 워커가 `npm run verify`까지만 하고 Docker를 쓰지 않으며, 별도 검증 워커가 `verify:e2e`를 돌려 PR에 증거를 남긴다. 새 엔드포인트에는 스모크 단계를 더한다.
 - 로컬 스택(`npm run stack:up`)은 모든 것을 로컬 DB로 돌린다. 원격 DB나 운영 도메인에 닿지 않는다.
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
 - Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
@@ -39,7 +39,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 1. `npm run stack:down`, 그다음 `docker ps`로 myworld 컨테이너가 남지 않았는지 확인한다.
 2. 확인·빌드용으로 만든 컨테이너, 이미지, buildx builder는 내보낸 뒤 지운다. 그런 컨테이너에는 `--label myworld.checkout=$PWD`를 붙여 `stack:clean`이 찾게 한다.
 3. 띄운 프로세스를 모두 끈다: dev 서버, `go run`, java와 gradle, node, Playwright 브라우저, `kubectl port-forward`.
-4. 정리를 마치면 coordinator(`myworld-lead`)에게 "스택 반납"을 알린다. Docker Desktop은 lead가 끄라고 답할 때만 끈다(`docker desktop stop`, 안 되면 Docker Desktop 프로세스 종료).
+4. 정리를 마치면 Docker 차례를 맡은 쪽(Orca 팀 작업에서는 `myworld-verifier`)에게 "스택 반납"을 알린다. Docker Desktop은 그쪽이 끄라고 답할 때만 끈다(`docker desktop stop`, 안 되면 Docker Desktop 프로세스 종료).
 5. 워커는 끝 보고에 정리한 내용을 적는다.
 
 `npm run stack:clean`이 이 체크아웃의 1~3단계를 한 번에 한다: `stack:down`을 돌리고, 이 스택의 컨테이너와 이 체크아웃 라벨이 붙은 컨테이너를 지우고, 스택·앱 포트를 점유한 이 체크아웃의 프로세스를 끈다. 끌 것을 먼저 출력하고, `--dry-run`이면 출력만 한다. 다른 체크아웃의 스택, myworld와 무관한 컨테이너, Docker 자체 프로세스, Docker Desktop은 건드리지 않는다. 포트로 찾을 수 없는 프로세스, 이미지, builder는 여전히 직접 끈다.

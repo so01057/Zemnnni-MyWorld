@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:44bd4aa6567c -->
+<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:31c184fa26aa -->
 ---
 name: myworld-local-run
 description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 띄운다. 기능을 실제로 호출하거나 화면을 열어 확인해야 할 때 쓴다.
@@ -62,4 +62,4 @@ npm run dev --workspace=<앱 이름>
 
 `npm run stack:down`은 스택이 띄운 것을 끈다. 그 밖에는 내가 띄운 프로세스만 끈다. 프로세스 이름으로 일괄 종료하지 않는다. 사용자가 이미 띄워 둔 인스턴스가 있으면 같은 포트에 겹쳐 띄우지 않는다.
 
-PASS든 FAIL이든 끝나면 띄운 것을 모두 끄고(dev 서버, `go run`, java와 gradle, node, Playwright 브라우저, `kubectl port-forward`), 만든 컨테이너, 이미지, buildx builder는 내보낸 뒤 지운다. `npm run stack:clean`이 이 체크아웃의 스택, 라벨 붙은 컨테이너, 포트 점유 프로세스를 한 번에 끈다(`--dry-run`이면 목록만). Docker Desktop은 같이 쓴다: coordinator(`myworld-lead`)에게 "스택 반납"을 알리고, lead가 끄라고 할 때만 끈다. 전체 규칙은 `CLAUDE.md`의 "확인이 끝나면 정리한다"에 있다.
+PASS든 FAIL이든 끝나면 띄운 것을 모두 끄고(dev 서버, `go run`, java와 gradle, node, Playwright 브라우저, `kubectl port-forward`), 만든 컨테이너, 이미지, buildx builder는 내보낸 뒤 지운다. `npm run stack:clean`이 이 체크아웃의 스택, 라벨 붙은 컨테이너, 포트 점유 프로세스를 한 번에 끈다(`--dry-run`이면 목록만). Docker Desktop은 같이 쓴다: Docker 차례를 맡은 쪽(Orca 팀 작업에서는 `myworld-verifier`)에게 "스택 반납"을 알리고, 그쪽이 끄라고 할 때만 끈다. 전체 규칙은 `CLAUDE.md`의 "확인이 끝나면 정리한다"에 있다.
