@@ -5,12 +5,14 @@
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
 import PlanModal from './PlanModal.jsx';
+import DayDetailSheet from './DayDetailSheet.jsx';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -666,9 +668,10 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
               key={key}
               className={`calendar-cell${outside ? ' outside' : ''}${compact && key === selectedKey ? ' selected' : ''}${periodCellClass}${dayPhoto?.coverUrl ? ' has-photo' : ''}`}
               style={{ gridRow: Math.floor(i / 7) + 1, gridColumn: (i % 7) + 1 }}
+              data-day={key}
               onClick={() => (outside ? onOutsideDayClick(d) : onDayClick(d))}
               {...(compact ? {
-                /* 좁은 화면에서는 날짜 칸이 그날 일정 목록을 여는 유일한 길이라 키보드로도 고를 수 있어야 한다 */
+                /* 좁은 화면에서는 날짜 칸이 그날 창을 여는 유일한 길이라 키보드로도 고를 수 있어야 한다 */
                 role: 'button',
                 tabIndex: 0,
                 'aria-pressed': key === selectedKey,
@@ -767,41 +770,6 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
         <SharedPeriodBars bars={sharedBars} />
       </div>
     </div>
-  );
-}
-
-/* ── 좁은 화면에서 달력 아래에 보이는 고른 날의 일정 목록. 시각은 오른쪽 정렬 ── */
-function DayEventList({ date, events, holidays, loading, photo, accessToken, onEventClick, onCreate, onOpenPhotos }) {
-  const dayKey = dateKey(date);
-  return (
-    <section className="day-events" aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일 일정`}>
-      <div className="day-events-header">
-        <span className="day-events-date">{date.getMonth() + 1}월 {date.getDate()}일 ({WEEKDAY_LABELS[date.getDay()]})</span>
-        <span className="day-events-actions">
-          <button type="button" className="btn-ghost" onClick={() => onOpenPhotos(date)}>사진</button>
-          <button type="button" className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
-        </span>
-      </div>
-      {photo?.coverUrl && (
-        <button type="button" className="day-events-photo" onClick={() => onOpenPhotos(date)}>
-          <AuthorizedImage className="day-events-photo-img" url={photo.coverUrl} accessToken={accessToken} alt="" />
-          <span>사진 {photo.photoCount}장 보기</span>
-        </button>
-      )}
-      {holidays.length > 0 && <p className="day-events-holiday">{holidays.map((h) => h.dateName).join(', ')}</p>}
-      {events.length === 0 && !loading && <p className="day-events-empty">일정이 없어요.</p>}
-      <ul className="day-events-list">
-        {events.map((ev) => (
-          <li key={ev.id}>
-            <button type="button" className="day-event" onClick={() => onEventClick(ev)}>
-              <span className="day-event-dot" style={{ background: ev.color }} />
-              <span className="day-event-title">{ev.title}</span>
-              <span className="day-event-time">{eventTimeLabel(ev, dayKey)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -2068,8 +2036,10 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
   const compact = useCompactLayout();
-  /* 좁은 화면에서 달력 아래 목록에 보일 날. 보고 있는 달 밖이면 오늘(같은 달일 때) 또는 1일로 대신한다 */
+  /* 좁은 화면에서 강조할 고른 날. 보고 있는 달 밖이면 오늘(같은 달일 때) 또는 1일로 대신한다 */
   const [selectedDay, setSelectedDay] = useState(() => new Date());
+  /* 좁은 화면에서 날짜를 눌러 연 그날 창의 날(null이면 닫힘) */
+  const [daySheetDay, setDaySheetDay] = useState(null);
   /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
   const [calendarsFailed, setCalendarsFailed] = useState(false);
   /* 날짜 사진: 보이는 캘린더별 photo-covers 응답({ [calendarId]: CoverResponse[] | null })과 연 시트의 날 */
@@ -2382,6 +2352,21 @@ export default function App() {
     });
   };
 
+  /* 좁은 화면: 날짜를 누르면 그 날을 고르고 그날 창을 연다 */
+  const openDaySheet = (d) => { setSelectedDay(d); setDaySheetDay(d); };
+  /* 그날 창이 사라지면 누른 날짜 칸으로 포커스를 돌려준다. 다른 달 칸이었으면 달을 넘긴 뒤의 같은 날 칸이다 */
+  const focusDayCell = (d) => {
+    document.querySelector(`.calendar-cell[data-day="${dateKey(d)}"]`)?.focus();
+  };
+  /*
+   * 그날 창을 먼저 닫아(포커스가 날짜 칸으로 돌아온 뒤) 일정 모달을 연다. 그래야 모달이 날짜 칸을
+   * 연 요소로 기억해 닫을 때 그 칸으로 포커스를 돌려준다
+   */
+  const closeDaySheetThen = (open) => {
+    flushSync(() => setDaySheetDay(null));
+    open();
+  };
+
   const openEditEvent = (ev) => {
     setEventModal({ mode: 'edit', initial: { ...ev, assigneeUserIds: (ev.assignees ?? []).map((a) => a.userId) } });
   };
@@ -2523,25 +2508,12 @@ export default function App() {
                 <CalendarGrid
                   year={year} month={month}
                   eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
-                  onDayClick={compact ? setSelectedDay : openCreateEvent}
-                  onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); }}
+                  onDayClick={compact ? openDaySheet : openCreateEvent}
+                  onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); if (compact) setDaySheetDay(d); }}
                   onEventClick={openEditEvent}
                   photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
                   compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
                 />
-                {compact && (
-                  <DayEventList
-                    date={shownDay}
-                    events={eventsByDay[shownDayKey] ?? []}
-                    holidays={holidaysByDay[shownDayKey] ?? []}
-                    loading={loading || eventsLoading}
-                    photo={photosByDay[shownDayKey]}
-                    accessToken={accessToken}
-                    onEventClick={openEditEvent}
-                    onCreate={openCreateEvent}
-                    onOpenPhotos={setPhotoSheetDay}
-                  />
-                )}
                 <button type="button" className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
               </div>
             )}
@@ -2702,6 +2674,22 @@ export default function App() {
         />
       )}
 
+      {compact && daySheetDay && activeView === 'events' && (
+        <DayDetailSheet
+          date={daySheetDay}
+          dayKey={dateKey(daySheetDay)}
+          events={eventsByDay[dateKey(daySheetDay)] ?? []}
+          holidays={holidaysByDay[dateKey(daySheetDay)] ?? []}
+          loading={loading || eventsLoading}
+          photo={photosByDay[dateKey(daySheetDay)]}
+          accessToken={accessToken}
+          onClose={() => setDaySheetDay(null)}
+          returnFocus={() => focusDayCell(daySheetDay)}
+          onEventClick={(ev) => closeDaySheetThen(() => openEditEvent(ev))}
+          onCreate={(d) => closeDaySheetThen(() => openCreateEvent(d))}
+          onOpenPhotos={setPhotoSheetDay}
+        />
+      )}
       {photoSheetDay && (
         <DayPhotoSheet
           date={photoSheetDay}

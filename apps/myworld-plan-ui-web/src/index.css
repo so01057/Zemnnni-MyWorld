@@ -567,28 +567,47 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-history-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 .day-photo-history-list li { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--color-text-2); }
 
-/* ── 좁은 화면에서 달력 아래 고른 날의 일정 목록 ── */
-.day-events {
-  margin-top: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+/* ── 좁은 화면에서 날짜를 누르면 아래에서 올라오는 그날 창 ── */
+.day-sheet-overlay { align-items: flex-end; padding: 0; }
+.day-sheet {
+  width: 100%;
+  max-height: 75vh;
+  max-height: 75dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-bg-surface);
-  box-shadow: var(--shadow-card);
-  padding: 10px 12px 12px;
+  color: var(--color-text-1);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-modal);
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
 }
-.day-events-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.day-events-actions { display: flex; align-items: center; gap: 2px; }
-.day-events-photo {
+.day-sheet:focus { outline: none; }
+.day-sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-sheet-date { margin: 0; font-size: 1rem; font-weight: 700; }
+.day-sheet-actions { display: flex; align-items: center; gap: 2px; }
+.day-sheet-btn { min-height: 44px; }
+.day-sheet-close {
+  width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: var(--radius-md);
+  background: transparent; color: var(--color-text-2);
+  font: inherit; font-size: 1.1rem; cursor: pointer;
+}
+.day-sheet-close:hover { background: var(--color-bg-alt); }
+.day-sheet-close:focus-visible, .day-sheet-photo:focus-visible, .day-event:focus-visible {
+  outline: 2px solid var(--color-primary); outline-offset: -2px;
+}
+.day-sheet-photo {
   display: flex; align-items: center; gap: 10px;
   width: 100%; min-height: 44px; margin: 6px 0 2px; padding: 4px;
   border: 1px solid var(--color-border); border-radius: var(--radius-md);
   background: var(--color-bg-alt); color: var(--color-text-1);
   font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer;
 }
-.day-events-photo-img { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm); object-fit: cover; }
-.day-events-date { font-weight: 700; font-size: 0.95rem; }
-.day-events-holiday { margin: 2px 0 6px; font-size: 0.82rem; color: var(--color-today); }
-.day-events-empty { margin: 8px 0 2px; font-size: 0.88rem; color: var(--color-text-3); }
+.day-sheet-photo-img { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm); object-fit: cover; }
+.day-sheet-holiday { margin: 2px 0 6px; font-size: 0.82rem; color: var(--color-today); }
+.day-sheet-empty { margin: 8px 0 2px; font-size: 0.88rem; color: var(--color-text-3); }
+.day-sheet-create { width: 100%; min-height: 44px; margin-top: 10px; }
 .day-events-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
 .day-event {
   width: 100%;
@@ -1011,13 +1030,10 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* ── 모바일 ── */
 @media (max-width: 720px) {
   .plan-main { padding: 14px; }
-  /* 월 칸에는 점만 두고 일정 목록이 달력 아래로 오므로, 달력이 화면 높이를 다 채우지 않는다 */
-  .calendar-wrap { flex: none; flex-direction: column; }
-  .calendar-grid.compact .calendar-weeks { grid-auto-rows: auto; }
+  /* 그날 일정은 날짜를 누르면 뜨는 창(.day-sheet)에 보이므로, 달력이 남는 높이를 다 채운다.
+     .app-layout(min-height 100vh) → .plan-main → .calendar-wrap이 flex:1로 이어지고 주(행)는 1fr로 나눈다 */
   .calendar-grid.compact .calendar-cell { min-height: 52px; padding: 4px; align-items: center; }
   .fab-new-event { position: fixed; right: 16px; bottom: 16px; width: 52px; height: 52px; font-size: 1.4rem; }
-  /* 떠 있는 + 버튼(52px + 아래 16px)이 목록 마지막 줄을 가리지 않도록 그만큼 아래 여백을 둔다 */
-  .day-events { margin-bottom: calc(52px + 16px + 12px); }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
   .form-input, .form-textarea, .form-select { font-size: 16px; }

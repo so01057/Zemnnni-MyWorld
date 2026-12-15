@@ -53,7 +53,7 @@ export function useInertBackground(overlayRef) {
   }, [overlayRef]);
 }
 
-function isTopOverlay(overlay) {
+export function isTopOverlay(overlay) {
   return openOverlays[openOverlays.length - 1] === overlay;
 }
 
