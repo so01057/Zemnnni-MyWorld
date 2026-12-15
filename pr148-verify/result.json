@@ -1,0 +1,4315 @@
+{
+  "results": [
+    {
+      "name": "blog date ko-KR 1280 열 때 머리",
+      "ok": true,
+      "detail": "2026년 12월"
+    },
+    {
+      "name": "blog date ko-KR 1280 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 이전 달 머리",
+      "ok": true,
+      "detail": "2026년 11월"
+    },
+    {
+      "name": "blog date ko-KR 1280 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "11월 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026년 11월",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": ""
+        },
+        {
+          "role": "alert",
+          "text": "2026년 11월"
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026년 11월"
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월"
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "11월 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026년 11월"
+        ]
+      ]
+    },
+    {
+      "name": "blog date ko-KR 1280 다음 달 머리",
+      "ok": true,
+      "detail": "2027년 1월"
+    },
+    {
+      "name": "blog date ko-KR 1280 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "aria": [
+          "- alert: 2027년 1월"
+        ]
+      }
+    },
+    {
+      "name": "blog date ko-KR 1280 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "이전 달",
+        "다음 달"
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 열 때 머리",
+      "ok": true,
+      "detail": "December 2026"
+    },
+    {
+      "name": "blog date en-US 1280 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 이전 달 머리",
+      "ok": true,
+      "detail": "November 2026"
+    },
+    {
+      "name": "blog date en-US 1280 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "November 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "November 2026",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": ""
+        },
+        {
+          "role": "alert",
+          "text": "November 2026"
+        }
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: November 2026"
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "November 2026",
+        "November 2026"
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "November 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "November 2026"
+        ]
+      ]
+    },
+    {
+      "name": "blog date en-US 1280 다음 달 머리",
+      "ok": true,
+      "detail": "January 2027"
+    },
+    {
+      "name": "blog date en-US 1280 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "January 2027"
+          }
+        ],
+        "aria": [
+          "- alert: January 2027"
+        ]
+      }
+    },
+    {
+      "name": "blog date en-US 1280 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "Previous month",
+        "Next month"
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 열 때 머리",
+      "ok": true,
+      "detail": "2026年12月"
+    },
+    {
+      "name": "blog date ja-JP 1280 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 이전 달 머리",
+      "ok": true,
+      "detail": "2026年11月"
+    },
+    {
+      "name": "blog date ja-JP 1280 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "11月 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026年11月",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": ""
+        },
+        {
+          "role": "alert",
+          "text": "2026年11月"
+        }
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026年11月"
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026年11月",
+        "2026年11月"
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "11月 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026年11月"
+        ]
+      ]
+    },
+    {
+      "name": "blog date ja-JP 1280 다음 달 머리",
+      "ok": true,
+      "detail": "2027年1月"
+    },
+    {
+      "name": "blog date ja-JP 1280 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027年1月"
+          }
+        ],
+        "aria": [
+          "- alert: 2027年1月"
+        ]
+      }
+    },
+    {
+      "name": "blog date ja-JP 1280 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "前の月",
+        "次の月"
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 열 때 머리",
+      "ok": true,
+      "detail": "2026年12月"
+    },
+    {
+      "name": "blog date zh-CN 1280 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 이전 달 머리",
+      "ok": true,
+      "detail": "2026年11月"
+    },
+    {
+      "name": "blog date zh-CN 1280 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "十一月 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026年11月",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": ""
+        },
+        {
+          "role": "alert",
+          "text": "2026年11月"
+        }
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026年11月"
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026年11月",
+        "2026年11月"
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "十一月 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026年11月"
+        ]
+      ]
+    },
+    {
+      "name": "blog date zh-CN 1280 다음 달 머리",
+      "ok": true,
+      "detail": "2027年1月"
+    },
+    {
+      "name": "blog date zh-CN 1280 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027年1月"
+          }
+        ],
+        "aria": [
+          "- alert: 2027年1月"
+        ]
+      }
+    },
+    {
+      "name": "blog date zh-CN 1280 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "上个月",
+        "下个月"
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 열 때 머리",
+      "ok": true,
+      "detail": "2026년 12월"
+    },
+    {
+      "name": "blog date ko-KR 390 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 이전 달 머리",
+      "ok": true,
+      "detail": "2026년 11월"
+    },
+    {
+      "name": "blog date ko-KR 390 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "11월 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026년 11월",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": ""
+        },
+        {
+          "role": "alert",
+          "text": "2026년 11월"
+        }
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026년 11월"
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월"
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "11월 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026년 11월"
+        ]
+      ]
+    },
+    {
+      "name": "blog date ko-KR 390 다음 달 머리",
+      "ok": true,
+      "detail": "2027년 1월"
+    },
+    {
+      "name": "blog date ko-KR 390 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "aria": [
+          "- alert: 2027년 1월"
+        ]
+      }
+    },
+    {
+      "name": "blog date ko-KR 390 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "이전 달",
+        "다음 달"
+      ]
+    },
+    {
+      "name": "blog 2026-11-20 고른 칸 값",
+      "ok": true,
+      "detail": [
+        "2026",
+        "11",
+        "20"
+      ]
+    },
+    {
+      "name": "blog 발행 후 API publishDate",
+      "ok": true,
+      "detail": {
+        "status": "PUBLISHED",
+        "publishDate": "2026-11-20"
+      }
+    },
+    {
+      "name": "모양 1280 달력 영역 다른 픽셀 0개",
+      "ok": true,
+      "detail": {
+        "sameSize": true,
+        "w": 306,
+        "h": 306,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": [],
+        "pr": {
+          "x": 487.515625,
+          "y": 277.96875,
+          "width": 304.96875,
+          "height": 304.0625
+        },
+        "main": {
+          "x": 487.515625,
+          "y": 277.96875,
+          "width": 304.96875,
+          "height": 304.0625
+        },
+        "prHeader": "2026년 12월",
+        "mainHeader": "2026년 12월"
+      }
+    },
+    {
+      "name": "모양 390 달력 영역 다른 픽셀 0개",
+      "ok": true,
+      "detail": {
+        "sameSize": true,
+        "w": 334,
+        "h": 336,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": [],
+        "pr": {
+          "x": 28.515625,
+          "y": 254.96875,
+          "width": 332.96875,
+          "height": 334.0625
+        },
+        "main": {
+          "x": 28.515625,
+          "y": 254.96875,
+          "width": 332.96875,
+          "height": 334.0625
+        },
+        "prHeader": "2026년 12월",
+        "mainHeader": "2026년 12월"
+      }
+    },
+    {
+      "name": "plan datetime ko-KR 390 열 때 머리",
+      "ok": true,
+      "detail": "2026년 12월"
+    },
+    {
+      "name": "plan datetime ko-KR 390 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 이전 달 머리",
+      "ok": true,
+      "detail": "2026년 11월"
+    },
+    {
+      "name": "plan datetime ko-KR 390 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "11월 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026년 11월",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "alert",
+          "text": "2026년 11월"
+        }
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026년 11월"
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "11월 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026년 11월"
+        ]
+      ]
+    },
+    {
+      "name": "plan datetime ko-KR 390 다음 달 머리",
+      "ok": true,
+      "detail": "2027년 1월"
+    },
+    {
+      "name": "plan datetime ko-KR 390 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "aria": [
+          "- alert: 2027년 1월"
+        ]
+      }
+    },
+    {
+      "name": "plan datetime ko-KR 390 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "이전 달",
+        "다음 달"
+      ]
+    },
+    {
+      "name": "plan 시작 고른 값",
+      "ok": true,
+      "detail": [
+        "2027",
+        "01",
+        "20",
+        "09",
+        "00"
+      ]
+    },
+    {
+      "name": "plan 저장 후 API startDt·endDt",
+      "ok": true,
+      "detail": {
+        "id": "01m9xhct2wvcnkkt4b4gd9rwvm",
+        "calendarId": "01m9xhbrgebey09j01n94dsfgv",
+        "title": "PR148 검증 일정",
+        "memo": "",
+        "startDt": "2027-01-20T09:00:00",
+        "endDt": "2027-01-20T10:00:00",
+        "allDayYn": "N",
+        "color": null,
+        "creator": "01m9xhbr9cbra9b8en2c0hp89t",
+        "createDt": "2026-12-15T19:03:15.804621",
+        "recurrenceGroupId": null,
+        "recurrenceRuleId": null,
+        "virtual": false,
+        "status": "TODO",
+        "assignees": []
+      }
+    },
+    {
+      "name": "plan datetime en-US 390 열 때 머리",
+      "ok": true,
+      "detail": "December 2026"
+    },
+    {
+      "name": "plan datetime en-US 390 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 이전 달 머리",
+      "ok": true,
+      "detail": "November 2026"
+    },
+    {
+      "name": "plan datetime en-US 390 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "November 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "November 2026",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "alert",
+          "text": "November 2026"
+        }
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: November 2026"
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "November 2026",
+        "November 2026",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "November 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "November 2026"
+        ]
+      ]
+    },
+    {
+      "name": "plan datetime en-US 390 다음 달 머리",
+      "ok": true,
+      "detail": "January 2027"
+    },
+    {
+      "name": "plan datetime en-US 390 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "January 2027"
+          }
+        ],
+        "aria": [
+          "- alert: January 2027"
+        ]
+      }
+    },
+    {
+      "name": "plan datetime en-US 390 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "Previous month",
+        "Next month"
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 열 때 머리",
+      "ok": true,
+      "detail": "2026년 12월"
+    },
+    {
+      "name": "plan date ko-KR 390 열 때 live 비어 있음",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 이전 달 머리",
+      "ok": true,
+      "detail": "2026년 11월"
+    },
+    {
+      "name": "plan date ko-KR 390 이전 달 live 문구",
+      "ok": true,
+      "detail": [
+        {
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "text": "11월 2026",
+          "display": "none",
+          "ariaHidden": false,
+          "directChild": true
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "alert",
+          "text": "2026년 11월",
+          "display": "block",
+          "ariaHidden": false,
+          "directChild": false
+        }
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 이전 달 접근성 트리 alert 하나",
+      "ok": true,
+      "detail": [
+        {
+          "role": "alert",
+          "text": "2026년 11월"
+        }
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 이전 달 ariaSnapshot alert",
+      "ok": true,
+      "detail": [
+        "- alert: 2026년 11월"
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 접근성 트리에 옛 어순 문구 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 원래 알림 display:none",
+      "ok": true,
+      "detail": [
+        [
+          "react-datepicker__aria-live",
+          "none",
+          "11월 2026"
+        ],
+        [
+          "myworld-datepicker-live",
+          "block",
+          "2026년 11월"
+        ]
+      ]
+    },
+    {
+      "name": "plan date ko-KR 390 다음 달 머리",
+      "ok": true,
+      "detail": "2027년 1월"
+    },
+    {
+      "name": "plan date ko-KR 390 다음 달 live",
+      "ok": true,
+      "detail": {
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "aria": [
+          "- alert: 2027년 1월"
+        ]
+      }
+    },
+    {
+      "name": "plan date ko-KR 390 이전·다음 달 버튼 이름",
+      "ok": true,
+      "detail": [
+        "이전 달",
+        "다음 달"
+      ]
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "dump": {
+    "blog-ko-KR-1280": {
+      "s0": {
+        "dom": {
+          "header": "2026년 12월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026년 12월",
+          "-",
+          "-",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\": \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026년 11월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "11월 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026년 11월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2026년 11월"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026년 11월",
+          "-",
+          "-",
+          "2026년 11월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2026년 11월\n  - button \"이전 달\":\n    - img\n  - text: 2026년 11월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 11월, 2026\":\n    - option \"선택 2026년 11월 1일 일요일\": \"1\"\n    - option \"선택 2026년 11월 2일 월요일\": \"2\"\n    - option \"선택 2026년 11월 3일 화요일\": \"3\"\n    - option \"선택 2026년 11월 4일 수요일\": \"4\"\n    - option \"선택 2026년 11월 5일 목요일\": \"5\"\n    - option \"선택 2026년 11월 6일 금요일\": \"6\"\n    - option \"선택 2026년 11월 7일 토요일\": \"7\"\n    - option \"선택 2026년 11월 8일 일요일\": \"8\"\n    - option \"선택 2026년 11월 9일 월요일\": \"9\"\n    - option \"선택 2026년 11월 10일 화요일\": \"10\"\n    - option \"선택 2026년 11월 11일 수요일\": \"11\"\n    - option \"선택 2026년 11월 12일 목요일\": \"12\"\n    - option \"선택 2026년 11월 13일 금요일\": \"13\"\n    - option \"선택 2026년 11월 14일 토요일\": \"14\"\n    - option \"선택 2026년 11월 15일 일요일\": \"15\"\n    - option \"선택 2026년 11월 16일 월요일\": \"16\"\n    - option \"선택 2026년 11월 17일 화요일\": \"17\"\n    - option \"선택 2026년 11월 18일 수요일\": \"18\"\n    - option \"선택 2026년 11월 19일 목요일\": \"19\"\n    - option \"선택 2026년 11월 20일 금요일\": \"20\"\n    - option \"선택 2026년 11월 21일 토요일\": \"21\"\n    - option \"선택 2026년 11월 22일 일요일\": \"22\"\n    - option \"선택 2026년 11월 23일 월요일\": \"23\"\n    - option \"선택 2026년 11월 24일 화요일\": \"24\"\n    - option \"선택 2026년 11월 25일 수요일\": \"25\"\n    - option \"선택 2026년 11월 26일 목요일\": \"26\"\n    - option \"선택 2026년 11월 27일 금요일\": \"27\"\n    - option \"선택 2026년 11월 28일 토요일\": \"28\"\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027년 1월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "1월 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027년 1월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2027년 1월",
+          "-",
+          "-",
+          "2027년 1월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2027년 1월\n  - button \"이전 달\":\n    - img\n  - text: 2027년 1월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 1월, 2027\":\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"\n    - option \"선택 2027년 1월 3일 일요일\": \"3\"\n    - option \"선택 2027년 1월 4일 월요일\": \"4\"\n    - option \"선택 2027년 1월 5일 화요일\": \"5\"\n    - option \"선택 2027년 1월 6일 수요일\": \"6\"\n    - option \"선택 2027년 1월 7일 목요일\": \"7\"\n    - option \"선택 2027년 1월 8일 금요일\": \"8\"\n    - option \"선택 2027년 1월 9일 토요일\": \"9\"\n    - option \"선택 2027년 1월 10일 일요일\": \"10\"\n    - option \"선택 2027년 1월 11일 월요일\": \"11\"\n    - option \"선택 2027년 1월 12일 화요일\": \"12\"\n    - option \"선택 2027년 1월 13일 수요일\": \"13\"\n    - option \"선택 2027년 1월 14일 목요일\": \"14\"\n    - option \"선택 2027년 1월 15일 금요일\": \"15\"\n    - option \"선택 2027년 1월 16일 토요일\": \"16\"\n    - option \"선택 2027년 1월 17일 일요일\": \"17\"\n    - option \"선택 2027년 1월 18일 월요일\": \"18\"\n    - option \"선택 2027년 1월 19일 화요일\": \"19\"\n    - option \"선택 2027년 1월 20일 수요일\": \"20\"\n    - option \"선택 2027년 1월 21일 목요일\": \"21\"\n    - option \"선택 2027년 1월 22일 금요일\": \"22\"\n    - option \"선택 2027년 1월 23일 토요일\": \"23\"\n    - option \"선택 2027년 1월 24일 일요일\": \"24\"\n    - option \"선택 2027년 1월 25일 월요일\": \"25\"\n    - option \"선택 2027년 1월 26일 화요일\": \"26\"\n    - option \"선택 2027년 1월 27일 수요일\": \"27\"\n    - option \"선택 2027년 1월 28일 목요일\": \"28\"\n    - option \"선택 2027년 1월 29일 금요일\": \"29\"\n    - option \"선택 2027년 1월 30일 토요일\": \"30\"\n    - option \"선택 2027년 1월 31일 일요일\": \"31\"\n    - option \"선택 2027년 2월 1일 월요일\": \"1\"\n    - option \"선택 2027년 2월 2일 화요일\": \"2\"\n    - option \"선택 2027년 2월 3일 수요일\": \"3\"\n    - option \"선택 2027년 2월 4일 목요일\": \"4\"\n    - option \"선택 2027년 2월 5일 금요일\": \"5\"\n    - option \"선택 2027년 2월 6일 토요일\": \"6\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "blog-en-US-1280": {
+      "s0": {
+        "dom": {
+          "header": "December 2026",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "December 2026",
+          "-",
+          "-",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date\":\n  - alert\n  - button \"Previous month\":\n    - img\n  - text: December 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"\n    - option \"Choose Sunday, December 6th, 2026\": \"6\"\n    - option \"Choose Monday, December 7th, 2026\": \"7\"\n    - option \"Choose Tuesday, December 8th, 2026\": \"8\"\n    - option \"Choose Wednesday, December 9th, 2026\": \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\": \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Choose Monday, December 21st, 2026\": \"21\"\n    - option \"Choose Tuesday, December 22nd, 2026\": \"22\"\n    - option \"Choose Wednesday, December 23rd, 2026\": \"23\"\n    - option \"Choose Thursday, December 24th, 2026\": \"24\"\n    - option \"Choose Friday, December 25th, 2026\": \"25\"\n    - option \"Choose Saturday, December 26th, 2026\": \"26\"\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "November 2026",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "November 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "November 2026",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "November 2026"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "November 2026",
+          "-",
+          "-",
+          "November 2026",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date\":\n  - alert: November 2026\n  - button \"Previous month\":\n    - img\n  - text: November 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month November, 2026\":\n    - option \"Choose Sunday, November 1st, 2026\": \"1\"\n    - option \"Choose Monday, November 2nd, 2026\": \"2\"\n    - option \"Choose Tuesday, November 3rd, 2026\": \"3\"\n    - option \"Choose Wednesday, November 4th, 2026\": \"4\"\n    - option \"Choose Thursday, November 5th, 2026\": \"5\"\n    - option \"Choose Friday, November 6th, 2026\": \"6\"\n    - option \"Choose Saturday, November 7th, 2026\": \"7\"\n    - option \"Choose Sunday, November 8th, 2026\": \"8\"\n    - option \"Choose Monday, November 9th, 2026\": \"9\"\n    - option \"Choose Tuesday, November 10th, 2026\": \"10\"\n    - option \"Choose Wednesday, November 11th, 2026\": \"11\"\n    - option \"Choose Thursday, November 12th, 2026\": \"12\"\n    - option \"Choose Friday, November 13th, 2026\": \"13\"\n    - option \"Choose Saturday, November 14th, 2026\": \"14\"\n    - option \"Choose Sunday, November 15th, 2026\": \"15\"\n    - option \"Choose Monday, November 16th, 2026\": \"16\"\n    - option \"Choose Tuesday, November 17th, 2026\": \"17\"\n    - option \"Choose Wednesday, November 18th, 2026\": \"18\"\n    - option \"Choose Thursday, November 19th, 2026\": \"19\"\n    - option \"Choose Friday, November 20th, 2026\": \"20\"\n    - option \"Choose Saturday, November 21st, 2026\": \"21\"\n    - option \"Choose Sunday, November 22nd, 2026\": \"22\"\n    - option \"Choose Monday, November 23rd, 2026\": \"23\"\n    - option \"Choose Tuesday, November 24th, 2026\": \"24\"\n    - option \"Choose Wednesday, November 25th, 2026\": \"25\"\n    - option \"Choose Thursday, November 26th, 2026\": \"26\"\n    - option \"Choose Friday, November 27th, 2026\": \"27\"\n    - option \"Choose Saturday, November 28th, 2026\": \"28\"\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "January 2027",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "January 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "January 2027",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "January 2027"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "January 2027",
+          "-",
+          "-",
+          "January 2027",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date\":\n  - alert: January 2027\n  - button \"Previous month\":\n    - img\n  - text: January 2027\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month January, 2027\":\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"\n    - option \"Choose Sunday, January 3rd, 2027\": \"3\"\n    - option \"Choose Monday, January 4th, 2027\": \"4\"\n    - option \"Choose Tuesday, January 5th, 2027\": \"5\"\n    - option \"Choose Wednesday, January 6th, 2027\": \"6\"\n    - option \"Choose Thursday, January 7th, 2027\": \"7\"\n    - option \"Choose Friday, January 8th, 2027\": \"8\"\n    - option \"Choose Saturday, January 9th, 2027\": \"9\"\n    - option \"Choose Sunday, January 10th, 2027\": \"10\"\n    - option \"Choose Monday, January 11th, 2027\": \"11\"\n    - option \"Choose Tuesday, January 12th, 2027\": \"12\"\n    - option \"Choose Wednesday, January 13th, 2027\": \"13\"\n    - option \"Choose Thursday, January 14th, 2027\": \"14\"\n    - option \"Choose Friday, January 15th, 2027\": \"15\"\n    - option \"Choose Saturday, January 16th, 2027\": \"16\"\n    - option \"Choose Sunday, January 17th, 2027\": \"17\"\n    - option \"Choose Monday, January 18th, 2027\": \"18\"\n    - option \"Choose Tuesday, January 19th, 2027\": \"19\"\n    - option \"Choose Wednesday, January 20th, 2027\": \"20\"\n    - option \"Choose Thursday, January 21st, 2027\": \"21\"\n    - option \"Choose Friday, January 22nd, 2027\": \"22\"\n    - option \"Choose Saturday, January 23rd, 2027\": \"23\"\n    - option \"Choose Sunday, January 24th, 2027\": \"24\"\n    - option \"Choose Monday, January 25th, 2027\": \"25\"\n    - option \"Choose Tuesday, January 26th, 2027\": \"26\"\n    - option \"Choose Wednesday, January 27th, 2027\": \"27\"\n    - option \"Choose Thursday, January 28th, 2027\": \"28\"\n    - option \"Choose Friday, January 29th, 2027\": \"29\"\n    - option \"Choose Saturday, January 30th, 2027\": \"30\"\n    - option \"Choose Sunday, January 31st, 2027\": \"31\"\n    - option \"Choose Monday, February 1st, 2027\": \"1\"\n    - option \"Choose Tuesday, February 2nd, 2027\": \"2\"\n    - option \"Choose Wednesday, February 3rd, 2027\": \"3\"\n    - option \"Choose Thursday, February 4th, 2027\": \"4\"\n    - option \"Choose Friday, February 5th, 2027\": \"5\"\n    - option \"Choose Saturday, February 6th, 2027\": \"6\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "blog-ja-JP-1280": {
+      "s0": {
+        "dom": {
+          "header": "2026年12月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026年12月",
+          "-",
+          "-",
+          "日",
+          "月",
+          "火",
+          "水",
+          "木",
+          "金",
+          "土",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"日付を選択\":\n  - alert\n  - button \"前の月\":\n    - img\n  - text: 2026年12月\n  - button \"次の月\":\n    - img\n  - text: 日 月 火 水 木 金 土\n  - listbox \"カレンダー 12月, 2026\":\n    - option \"選択 2026年11月29日日曜日\": \"29\"\n    - option \"選択 2026年11月30日月曜日\": \"30\"\n    - option \"選択 2026年12月1日火曜日\": \"1\"\n    - option \"選択 2026年12月2日水曜日\": \"2\"\n    - option \"選択 2026年12月3日木曜日\": \"3\"\n    - option \"選択 2026年12月4日金曜日\": \"4\"\n    - option \"選択 2026年12月5日土曜日\": \"5\"\n    - option \"選択 2026年12月6日日曜日\": \"6\"\n    - option \"選択 2026年12月7日月曜日\": \"7\"\n    - option \"選択 2026年12月8日火曜日\": \"8\"\n    - option \"選択 2026年12月9日水曜日\": \"9\"\n    - option \"選択 2026年12月10日木曜日\": \"10\"\n    - option \"選択 2026年12月11日金曜日\": \"11\"\n    - option \"選択 2026年12月12日土曜日\": \"12\"\n    - option \"選択 2026年12月13日日曜日\": \"13\"\n    - option \"選択 2026年12月14日月曜日\": \"14\"\n    - option \"選択 2026年12月15日火曜日\": \"15\"\n    - option \"選択 2026年12月16日水曜日\": \"16\"\n    - option \"選択 2026年12月17日木曜日\": \"17\"\n    - option \"選択 2026年12月18日金曜日\": \"18\"\n    - option \"選択 2026年12月19日土曜日\": \"19\"\n    - option \"選択 2026年12月20日日曜日\": \"20\"\n    - option \"選択 2026年12月21日月曜日\": \"21\"\n    - option \"選択 2026年12月22日火曜日\": \"22\"\n    - option \"選択 2026年12月23日水曜日\": \"23\"\n    - option \"選択 2026年12月24日木曜日\": \"24\"\n    - option \"選択 2026年12月25日金曜日\": \"25\"\n    - option \"選択 2026年12月26日土曜日\": \"26\"\n    - option \"選択 2026年12月27日日曜日\": \"27\"\n    - option \"選択 2026年12月28日月曜日\": \"28\"\n    - option \"選択 2026年12月29日火曜日\": \"29\"\n    - option \"選択 2026年12月30日水曜日\": \"30\"\n    - option \"選択 2026年12月31日木曜日\": \"31\"\n    - option \"選択 2027年1月1日金曜日\": \"1\"\n    - option \"選択 2027年1月2日土曜日\": \"2\"",
+        "navNames": [
+          "前の月",
+          "次の月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026年11月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "11月 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026年11月",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2026年11月"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026年11月",
+          "-",
+          "-",
+          "2026年11月",
+          "日",
+          "月",
+          "火",
+          "水",
+          "木",
+          "金",
+          "土",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"日付を選択\":\n  - alert: 2026年11月\n  - button \"前の月\":\n    - img\n  - text: 2026年11月\n  - button \"次の月\":\n    - img\n  - text: 日 月 火 水 木 金 土\n  - listbox \"カレンダー 11月, 2026\":\n    - option \"選択 2026年11月1日日曜日\": \"1\"\n    - option \"選択 2026年11月2日月曜日\": \"2\"\n    - option \"選択 2026年11月3日火曜日\": \"3\"\n    - option \"選択 2026年11月4日水曜日\": \"4\"\n    - option \"選択 2026年11月5日木曜日\": \"5\"\n    - option \"選択 2026年11月6日金曜日\": \"6\"\n    - option \"選択 2026年11月7日土曜日\": \"7\"\n    - option \"選択 2026年11月8日日曜日\": \"8\"\n    - option \"選択 2026年11月9日月曜日\": \"9\"\n    - option \"選択 2026年11月10日火曜日\": \"10\"\n    - option \"選択 2026年11月11日水曜日\": \"11\"\n    - option \"選択 2026年11月12日木曜日\": \"12\"\n    - option \"選択 2026年11月13日金曜日\": \"13\"\n    - option \"選択 2026年11月14日土曜日\": \"14\"\n    - option \"選択 2026年11月15日日曜日\": \"15\"\n    - option \"選択 2026年11月16日月曜日\": \"16\"\n    - option \"選択 2026年11月17日火曜日\": \"17\"\n    - option \"選択 2026年11月18日水曜日\": \"18\"\n    - option \"選択 2026年11月19日木曜日\": \"19\"\n    - option \"選択 2026年11月20日金曜日\": \"20\"\n    - option \"選択 2026年11月21日土曜日\": \"21\"\n    - option \"選択 2026年11月22日日曜日\": \"22\"\n    - option \"選択 2026年11月23日月曜日\": \"23\"\n    - option \"選択 2026年11月24日火曜日\": \"24\"\n    - option \"選択 2026年11月25日水曜日\": \"25\"\n    - option \"選択 2026年11月26日木曜日\": \"26\"\n    - option \"選択 2026年11月27日金曜日\": \"27\"\n    - option \"選択 2026年11月28日土曜日\": \"28\"\n    - option \"選択 2026年11月29日日曜日\": \"29\"\n    - option \"選択 2026年11月30日月曜日\": \"30\"\n    - option \"選択 2026年12月1日火曜日\": \"1\"\n    - option \"選択 2026年12月2日水曜日\": \"2\"\n    - option \"選択 2026年12月3日木曜日\": \"3\"\n    - option \"選択 2026年12月4日金曜日\": \"4\"\n    - option \"選択 2026年12月5日土曜日\": \"5\"",
+        "navNames": [
+          "前の月",
+          "次の月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027年1月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "1月 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027年1月",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027年1月"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2027年1月",
+          "-",
+          "-",
+          "2027年1月",
+          "日",
+          "月",
+          "火",
+          "水",
+          "木",
+          "金",
+          "土",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"日付を選択\":\n  - alert: 2027年1月\n  - button \"前の月\":\n    - img\n  - text: 2027年1月\n  - button \"次の月\":\n    - img\n  - text: 日 月 火 水 木 金 土\n  - listbox \"カレンダー 1月, 2027\":\n    - option \"選択 2026年12月27日日曜日\": \"27\"\n    - option \"選択 2026年12月28日月曜日\": \"28\"\n    - option \"選択 2026年12月29日火曜日\": \"29\"\n    - option \"選択 2026年12月30日水曜日\": \"30\"\n    - option \"選択 2026年12月31日木曜日\": \"31\"\n    - option \"選択 2027年1月1日金曜日\": \"1\"\n    - option \"選択 2027年1月2日土曜日\": \"2\"\n    - option \"選択 2027年1月3日日曜日\": \"3\"\n    - option \"選択 2027年1月4日月曜日\": \"4\"\n    - option \"選択 2027年1月5日火曜日\": \"5\"\n    - option \"選択 2027年1月6日水曜日\": \"6\"\n    - option \"選択 2027年1月7日木曜日\": \"7\"\n    - option \"選択 2027年1月8日金曜日\": \"8\"\n    - option \"選択 2027年1月9日土曜日\": \"9\"\n    - option \"選択 2027年1月10日日曜日\": \"10\"\n    - option \"選択 2027年1月11日月曜日\": \"11\"\n    - option \"選択 2027年1月12日火曜日\": \"12\"\n    - option \"選択 2027年1月13日水曜日\": \"13\"\n    - option \"選択 2027年1月14日木曜日\": \"14\"\n    - option \"選択 2027年1月15日金曜日\": \"15\"\n    - option \"選択 2027年1月16日土曜日\": \"16\"\n    - option \"選択 2027年1月17日日曜日\": \"17\"\n    - option \"選択 2027年1月18日月曜日\": \"18\"\n    - option \"選択 2027年1月19日火曜日\": \"19\"\n    - option \"選択 2027年1月20日水曜日\": \"20\"\n    - option \"選択 2027年1月21日木曜日\": \"21\"\n    - option \"選択 2027年1月22日金曜日\": \"22\"\n    - option \"選択 2027年1月23日土曜日\": \"23\"\n    - option \"選択 2027年1月24日日曜日\": \"24\"\n    - option \"選択 2027年1月25日月曜日\": \"25\"\n    - option \"選択 2027年1月26日火曜日\": \"26\"\n    - option \"選択 2027年1月27日水曜日\": \"27\"\n    - option \"選択 2027年1月28日木曜日\": \"28\"\n    - option \"選択 2027年1月29日金曜日\": \"29\"\n    - option \"選択 2027年1月30日土曜日\": \"30\"\n    - option \"選択 2027年1月31日日曜日\": \"31\"\n    - option \"選択 2027年2月1日月曜日\": \"1\"\n    - option \"選択 2027年2月2日火曜日\": \"2\"\n    - option \"選択 2027年2月3日水曜日\": \"3\"\n    - option \"選択 2027年2月4日木曜日\": \"4\"\n    - option \"選択 2027年2月5日金曜日\": \"5\"\n    - option \"選択 2027年2月6日土曜日\": \"6\"",
+        "navNames": [
+          "前の月",
+          "次の月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "blog-zh-CN-1280": {
+      "s0": {
+        "dom": {
+          "header": "2026年12月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026年12月",
+          "-",
+          "-",
+          "一",
+          "二",
+          "三",
+          "四",
+          "五",
+          "六",
+          "日",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"选择日期\":\n  - alert\n  - button \"上个月\":\n    - img\n  - text: 2026年12月\n  - button \"下个月\":\n    - img\n  - text: 一 二 三 四 五 六 日\n  - listbox \"日历 十二月, 2026\":\n    - option \"选择 2026年11月30日 星期一\": \"30\"\n    - option \"选择 2026年12月1日 星期二\": \"1\"\n    - option \"选择 2026年12月2日 星期三\": \"2\"\n    - option \"选择 2026年12月3日 星期四\": \"3\"\n    - option \"选择 2026年12月4日 星期五\": \"4\"\n    - option \"选择 2026年12月5日 星期六\": \"5\"\n    - option \"选择 2026年12月6日 星期日\": \"6\"\n    - option \"选择 2026年12月7日 星期一\": \"7\"\n    - option \"选择 2026年12月8日 星期二\": \"8\"\n    - option \"选择 2026年12月9日 星期三\": \"9\"\n    - option \"选择 2026年12月10日 星期四\": \"10\"\n    - option \"选择 2026年12月11日 星期五\": \"11\"\n    - option \"选择 2026年12月12日 星期六\": \"12\"\n    - option \"选择 2026年12月13日 星期日\": \"13\"\n    - option \"选择 2026年12月14日 星期一\": \"14\"\n    - option \"选择 2026年12月15日 星期二\": \"15\"\n    - option \"选择 2026年12月16日 星期三\": \"16\"\n    - option \"选择 2026年12月17日 星期四\": \"17\"\n    - option \"选择 2026年12月18日 星期五\": \"18\"\n    - option \"选择 2026年12月19日 星期六\": \"19\"\n    - option \"选择 2026年12月20日 星期日\": \"20\"\n    - option \"选择 2026年12月21日 星期一\": \"21\"\n    - option \"选择 2026年12月22日 星期二\": \"22\"\n    - option \"选择 2026年12月23日 星期三\": \"23\"\n    - option \"选择 2026年12月24日 星期四\": \"24\"\n    - option \"选择 2026年12月25日 星期五\": \"25\"\n    - option \"选择 2026年12月26日 星期六\": \"26\"\n    - option \"选择 2026年12月27日 星期日\": \"27\"\n    - option \"选择 2026年12月28日 星期一\": \"28\"\n    - option \"选择 2026年12月29日 星期二\": \"29\"\n    - option \"选择 2026年12月30日 星期三\": \"30\"\n    - option \"选择 2026年12月31日 星期四\": \"31\"\n    - option \"选择 2027年1月1日 星期五\": \"1\"\n    - option \"选择 2027年1月2日 星期六\": \"2\"\n    - option \"选择 2027年1月3日 星期日\": \"3\"",
+        "navNames": [
+          "上个月",
+          "下个月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026年11月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "十一月 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026年11月",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2026年11月"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2026年11月",
+          "-",
+          "-",
+          "2026年11月",
+          "一",
+          "二",
+          "三",
+          "四",
+          "五",
+          "六",
+          "日",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"选择日期\":\n  - alert: 2026年11月\n  - button \"上个月\":\n    - img\n  - text: 2026年11月\n  - button \"下个月\":\n    - img\n  - text: 一 二 三 四 五 六 日\n  - listbox \"日历 十一月, 2026\":\n    - option \"选择 2026年10月26日 星期一\": \"26\"\n    - option \"选择 2026年10月27日 星期二\": \"27\"\n    - option \"选择 2026年10月28日 星期三\": \"28\"\n    - option \"选择 2026年10月29日 星期四\": \"29\"\n    - option \"选择 2026年10月30日 星期五\": \"30\"\n    - option \"选择 2026年10月31日 星期六\": \"31\"\n    - option \"选择 2026年11月1日 星期日\": \"1\"\n    - option \"选择 2026年11月2日 星期一\": \"2\"\n    - option \"选择 2026年11月3日 星期二\": \"3\"\n    - option \"选择 2026年11月4日 星期三\": \"4\"\n    - option \"选择 2026年11月5日 星期四\": \"5\"\n    - option \"选择 2026年11月6日 星期五\": \"6\"\n    - option \"选择 2026年11月7日 星期六\": \"7\"\n    - option \"选择 2026年11月8日 星期日\": \"8\"\n    - option \"选择 2026年11月9日 星期一\": \"9\"\n    - option \"选择 2026年11月10日 星期二\": \"10\"\n    - option \"选择 2026年11月11日 星期三\": \"11\"\n    - option \"选择 2026年11月12日 星期四\": \"12\"\n    - option \"选择 2026年11月13日 星期五\": \"13\"\n    - option \"选择 2026年11月14日 星期六\": \"14\"\n    - option \"选择 2026年11月15日 星期日\": \"15\"\n    - option \"选择 2026年11月16日 星期一\": \"16\"\n    - option \"选择 2026年11月17日 星期二\": \"17\"\n    - option \"选择 2026年11月18日 星期三\": \"18\"\n    - option \"选择 2026年11月19日 星期四\": \"19\"\n    - option \"选择 2026年11月20日 星期五\": \"20\"\n    - option \"选择 2026年11月21日 星期六\": \"21\"\n    - option \"选择 2026年11月22日 星期日\": \"22\"\n    - option \"选择 2026年11月23日 星期一\": \"23\"\n    - option \"选择 2026年11月24日 星期二\": \"24\"\n    - option \"选择 2026年11月25日 星期三\": \"25\"\n    - option \"选择 2026年11月26日 星期四\": \"26\"\n    - option \"选择 2026年11月27日 星期五\": \"27\"\n    - option \"选择 2026年11月28日 星期六\": \"28\"\n    - option \"选择 2026年11月29日 星期日\": \"29\"\n    - option \"选择 2026年11月30日 星期一\": \"30\"\n    - option \"选择 2026年12月1日 星期二\": \"1\"\n    - option \"选择 2026年12月2日 星期三\": \"2\"\n    - option \"选择 2026年12月3日 星期四\": \"3\"\n    - option \"选择 2026年12月4日 星期五\": \"4\"\n    - option \"选择 2026年12月5日 星期六\": \"5\"\n    - option \"选择 2026年12月6日 星期日\": \"6\"",
+        "navNames": [
+          "上个月",
+          "下个月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027年1月",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "一月 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027年1月",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027年1月"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "PR148 검증 글",
+          "달력 연월 어순 확인",
+          "본문",
+          "2027年1月",
+          "-",
+          "-",
+          "2027年1月",
+          "一",
+          "二",
+          "三",
+          "四",
+          "五",
+          "六",
+          "日",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"选择日期\":\n  - alert: 2027年1月\n  - button \"上个月\":\n    - img\n  - text: 2027年1月\n  - button \"下个月\":\n    - img\n  - text: 一 二 三 四 五 六 日\n  - listbox \"日历 一月, 2027\":\n    - option \"选择 2026年12月28日 星期一\": \"28\"\n    - option \"选择 2026年12月29日 星期二\": \"29\"\n    - option \"选择 2026年12月30日 星期三\": \"30\"\n    - option \"选择 2026年12月31日 星期四\": \"31\"\n    - option \"选择 2027年1月1日 星期五\": \"1\"\n    - option \"选择 2027年1月2日 星期六\": \"2\"\n    - option \"选择 2027年1月3日 星期日\": \"3\"\n    - option \"选择 2027年1月4日 星期一\": \"4\"\n    - option \"选择 2027年1月5日 星期二\": \"5\"\n    - option \"选择 2027年1月6日 星期三\": \"6\"\n    - option \"选择 2027年1月7日 星期四\": \"7\"\n    - option \"选择 2027年1月8日 星期五\": \"8\"\n    - option \"选择 2027年1月9日 星期六\": \"9\"\n    - option \"选择 2027年1月10日 星期日\": \"10\"\n    - option \"选择 2027年1月11日 星期一\": \"11\"\n    - option \"选择 2027年1月12日 星期二\": \"12\"\n    - option \"选择 2027年1月13日 星期三\": \"13\"\n    - option \"选择 2027年1月14日 星期四\": \"14\"\n    - option \"选择 2027年1月15日 星期五\": \"15\"\n    - option \"选择 2027年1月16日 星期六\": \"16\"\n    - option \"选择 2027年1月17日 星期日\": \"17\"\n    - option \"选择 2027年1月18日 星期一\": \"18\"\n    - option \"选择 2027年1月19日 星期二\": \"19\"\n    - option \"选择 2027年1月20日 星期三\": \"20\"\n    - option \"选择 2027年1月21日 星期四\": \"21\"\n    - option \"选择 2027年1月22日 星期五\": \"22\"\n    - option \"选择 2027年1月23日 星期六\": \"23\"\n    - option \"选择 2027年1月24日 星期日\": \"24\"\n    - option \"选择 2027年1月25日 星期一\": \"25\"\n    - option \"选择 2027年1月26日 星期二\": \"26\"\n    - option \"选择 2027年1月27日 星期三\": \"27\"\n    - option \"选择 2027年1月28日 星期四\": \"28\"\n    - option \"选择 2027年1月29日 星期五\": \"29\"\n    - option \"选择 2027年1月30日 星期六\": \"30\"\n    - option \"选择 2027年1月31日 星期日\": \"31\"",
+        "navNames": [
+          "上个月",
+          "下个月"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "blog-ko-KR-390": {
+      "s0": {
+        "dom": {
+          "header": "2026년 12월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "쓰기",
+          "미리보기",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "2026년 12월",
+          "-",
+          "-",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\": \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026년 11월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "11월 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026년 11월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2026년 11월"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "쓰기",
+          "미리보기",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "2026년 11월",
+          "-",
+          "-",
+          "2026년 11월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2026년 11월\n  - button \"이전 달\":\n    - img\n  - text: 2026년 11월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 11월, 2026\":\n    - option \"선택 2026년 11월 1일 일요일\": \"1\"\n    - option \"선택 2026년 11월 2일 월요일\": \"2\"\n    - option \"선택 2026년 11월 3일 화요일\": \"3\"\n    - option \"선택 2026년 11월 4일 수요일\": \"4\"\n    - option \"선택 2026년 11월 5일 목요일\": \"5\"\n    - option \"선택 2026년 11월 6일 금요일\": \"6\"\n    - option \"선택 2026년 11월 7일 토요일\": \"7\"\n    - option \"선택 2026년 11월 8일 일요일\": \"8\"\n    - option \"선택 2026년 11월 9일 월요일\": \"9\"\n    - option \"선택 2026년 11월 10일 화요일\": \"10\"\n    - option \"선택 2026년 11월 11일 수요일\": \"11\"\n    - option \"선택 2026년 11월 12일 목요일\": \"12\"\n    - option \"선택 2026년 11월 13일 금요일\": \"13\"\n    - option \"선택 2026년 11월 14일 토요일\": \"14\"\n    - option \"선택 2026년 11월 15일 일요일\": \"15\"\n    - option \"선택 2026년 11월 16일 월요일\": \"16\"\n    - option \"선택 2026년 11월 17일 화요일\": \"17\"\n    - option \"선택 2026년 11월 18일 수요일\": \"18\"\n    - option \"선택 2026년 11월 19일 목요일\": \"19\"\n    - option \"선택 2026년 11월 20일 금요일\": \"20\"\n    - option \"선택 2026년 11월 21일 토요일\": \"21\"\n    - option \"선택 2026년 11월 22일 일요일\": \"22\"\n    - option \"선택 2026년 11월 23일 월요일\": \"23\"\n    - option \"선택 2026년 11월 24일 화요일\": \"24\"\n    - option \"선택 2026년 11월 25일 수요일\": \"25\"\n    - option \"선택 2026년 11월 26일 목요일\": \"26\"\n    - option \"선택 2026년 11월 27일 금요일\": \"27\"\n    - option \"선택 2026년 11월 28일 토요일\": \"28\"\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027년 1월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "1월 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027년 1월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "allTexts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "쓰기",
+          "미리보기",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "PR148 검증 글",
+          "pr148-mxp2jbcz",
+          "달력 연월 어순 확인",
+          "본문",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "2027년 1월",
+          "-",
+          "-",
+          "2027년 1월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2027년 1월\n  - button \"이전 달\":\n    - img\n  - text: 2027년 1월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 1월, 2027\":\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"\n    - option \"선택 2027년 1월 3일 일요일\": \"3\"\n    - option \"선택 2027년 1월 4일 월요일\": \"4\"\n    - option \"선택 2027년 1월 5일 화요일\": \"5\"\n    - option \"선택 2027년 1월 6일 수요일\": \"6\"\n    - option \"선택 2027년 1월 7일 목요일\": \"7\"\n    - option \"선택 2027년 1월 8일 금요일\": \"8\"\n    - option \"선택 2027년 1월 9일 토요일\": \"9\"\n    - option \"선택 2027년 1월 10일 일요일\": \"10\"\n    - option \"선택 2027년 1월 11일 월요일\": \"11\"\n    - option \"선택 2027년 1월 12일 화요일\": \"12\"\n    - option \"선택 2027년 1월 13일 수요일\": \"13\"\n    - option \"선택 2027년 1월 14일 목요일\": \"14\"\n    - option \"선택 2027년 1월 15일 금요일\": \"15\"\n    - option \"선택 2027년 1월 16일 토요일\": \"16\"\n    - option \"선택 2027년 1월 17일 일요일\": \"17\"\n    - option \"선택 2027년 1월 18일 월요일\": \"18\"\n    - option \"선택 2027년 1월 19일 화요일\": \"19\"\n    - option \"선택 2027년 1월 20일 수요일\": \"20\"\n    - option \"선택 2027년 1월 21일 목요일\": \"21\"\n    - option \"선택 2027년 1월 22일 금요일\": \"22\"\n    - option \"선택 2027년 1월 23일 토요일\": \"23\"\n    - option \"선택 2027년 1월 24일 일요일\": \"24\"\n    - option \"선택 2027년 1월 25일 월요일\": \"25\"\n    - option \"선택 2027년 1월 26일 화요일\": \"26\"\n    - option \"선택 2027년 1월 27일 수요일\": \"27\"\n    - option \"선택 2027년 1월 28일 목요일\": \"28\"\n    - option \"선택 2027년 1월 29일 금요일\": \"29\"\n    - option \"선택 2027년 1월 30일 토요일\": \"30\"\n    - option \"선택 2027년 1월 31일 일요일\": \"31\"\n    - option \"선택 2027년 2월 1일 월요일\": \"1\"\n    - option \"선택 2027년 2월 2일 화요일\": \"2\"\n    - option \"선택 2027년 2월 3일 수요일\": \"3\"\n    - option \"선택 2027년 2월 4일 목요일\": \"4\"\n    - option \"선택 2027년 2월 5일 금요일\": \"5\"\n    - option \"선택 2027년 2월 6일 토요일\": \"6\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "plan-ko-KR-datetime": {
+      "s0": {
+        "dom": {
+          "header": "2026년 12월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 12월",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "시간",
+          "00:00",
+          "00:30",
+          "01:00",
+          "01:30",
+          "02:00",
+          "02:30",
+          "03:00",
+          "03:30",
+          "04:00",
+          "04:30",
+          "05:00",
+          "05:30",
+          "06:00",
+          "06:30",
+          "07:00",
+          "07:30",
+          "08:00",
+          "08:30",
+          "09:00",
+          "09:30",
+          "10:00",
+          "10:30",
+          "11:00",
+          "11:30",
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:30",
+          "14:00",
+          "14:30",
+          "15:00",
+          "15:30",
+          "16:00",
+          "16:30",
+          "17:00",
+          "17:30",
+          "18:00",
+          "18:30",
+          "19:00",
+          "19:30",
+          "20:00",
+          "20:30",
+          "21:00",
+          "21:30",
+          "22:00",
+          "22:30",
+          "23:00",
+          "23:30",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜와 시간 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\" [selected]: \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"\n  - text: 시간\n  - listbox \"시간\":\n    - option \"00:00\"\n    - option \"00:30\"\n    - option \"01:00\"\n    - option \"01:30\"\n    - option \"02:00\"\n    - option \"02:30\"\n    - option \"03:00\"\n    - option \"03:30\"\n    - option \"04:00\"\n    - option \"04:30\"\n    - option \"05:00\"\n    - option \"05:30\"\n    - option \"06:00\"\n    - option \"06:30\"\n    - option \"07:00\"\n    - option \"07:30\"\n    - option \"08:00\"\n    - option \"08:30\"\n    - option \"09:00\" [selected]\n    - option \"09:30\"\n    - option \"10:00\"\n    - option \"10:30\"\n    - option \"11:00\"\n    - option \"11:30\"\n    - option \"12:00\"\n    - option \"12:30\"\n    - option \"13:00\"\n    - option \"13:30\"\n    - option \"14:00\"\n    - option \"14:30\"\n    - option \"15:00\"\n    - option \"15:30\"\n    - option \"16:00\"\n    - option \"16:30\"\n    - option \"17:00\"\n    - option \"17:30\"\n    - option \"18:00\"\n    - option \"18:30\"\n    - option \"19:00\"\n    - option \"19:30\"\n    - option \"20:00\"\n    - option \"20:30\"\n    - option \"21:00\"\n    - option \"21:30\"\n    - option \"22:00\"\n    - option \"22:30\"\n    - option \"23:00\"\n    - option \"23:30\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026년 11월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "11월 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026년 11월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2026년 11월"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 11월",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "2026년 11월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "시간",
+          "00:00",
+          "00:30",
+          "01:00",
+          "01:30",
+          "02:00",
+          "02:30",
+          "03:00",
+          "03:30",
+          "04:00",
+          "04:30",
+          "05:00",
+          "05:30",
+          "06:00",
+          "06:30",
+          "07:00",
+          "07:30",
+          "08:00",
+          "08:30",
+          "09:00",
+          "09:30",
+          "10:00",
+          "10:30",
+          "11:00",
+          "11:30",
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:30",
+          "14:00",
+          "14:30",
+          "15:00",
+          "15:30",
+          "16:00",
+          "16:30",
+          "17:00",
+          "17:30",
+          "18:00",
+          "18:30",
+          "19:00",
+          "19:30",
+          "20:00",
+          "20:30",
+          "21:00",
+          "21:30",
+          "22:00",
+          "22:30",
+          "23:00",
+          "23:30",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜와 시간 선택\":\n  - alert: 2026년 11월\n  - button \"이전 달\":\n    - img\n  - text: 2026년 11월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 11월, 2026\":\n    - option \"선택 2026년 11월 1일 일요일\": \"1\"\n    - option \"선택 2026년 11월 2일 월요일\": \"2\"\n    - option \"선택 2026년 11월 3일 화요일\": \"3\"\n    - option \"선택 2026년 11월 4일 수요일\": \"4\"\n    - option \"선택 2026년 11월 5일 목요일\": \"5\"\n    - option \"선택 2026년 11월 6일 금요일\": \"6\"\n    - option \"선택 2026년 11월 7일 토요일\": \"7\"\n    - option \"선택 2026년 11월 8일 일요일\": \"8\"\n    - option \"선택 2026년 11월 9일 월요일\": \"9\"\n    - option \"선택 2026년 11월 10일 화요일\": \"10\"\n    - option \"선택 2026년 11월 11일 수요일\": \"11\"\n    - option \"선택 2026년 11월 12일 목요일\": \"12\"\n    - option \"선택 2026년 11월 13일 금요일\": \"13\"\n    - option \"선택 2026년 11월 14일 토요일\": \"14\"\n    - option \"선택 2026년 11월 15일 일요일\": \"15\"\n    - option \"선택 2026년 11월 16일 월요일\": \"16\"\n    - option \"선택 2026년 11월 17일 화요일\": \"17\"\n    - option \"선택 2026년 11월 18일 수요일\": \"18\"\n    - option \"선택 2026년 11월 19일 목요일\": \"19\"\n    - option \"선택 2026년 11월 20일 금요일\": \"20\"\n    - option \"선택 2026년 11월 21일 토요일\": \"21\"\n    - option \"선택 2026년 11월 22일 일요일\": \"22\"\n    - option \"선택 2026년 11월 23일 월요일\": \"23\"\n    - option \"선택 2026년 11월 24일 화요일\": \"24\"\n    - option \"선택 2026년 11월 25일 수요일\": \"25\"\n    - option \"선택 2026년 11월 26일 목요일\": \"26\"\n    - option \"선택 2026년 11월 27일 금요일\": \"27\"\n    - option \"선택 2026년 11월 28일 토요일\": \"28\"\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n  - text: 시간\n  - listbox \"시간\":\n    - option \"00:00\"\n    - option \"00:30\"\n    - option \"01:00\"\n    - option \"01:30\"\n    - option \"02:00\"\n    - option \"02:30\"\n    - option \"03:00\"\n    - option \"03:30\"\n    - option \"04:00\"\n    - option \"04:30\"\n    - option \"05:00\"\n    - option \"05:30\"\n    - option \"06:00\"\n    - option \"06:30\"\n    - option \"07:00\"\n    - option \"07:30\"\n    - option \"08:00\"\n    - option \"08:30\"\n    - option \"09:00\" [selected]\n    - option \"09:30\"\n    - option \"10:00\"\n    - option \"10:30\"\n    - option \"11:00\"\n    - option \"11:30\"\n    - option \"12:00\"\n    - option \"12:30\"\n    - option \"13:00\"\n    - option \"13:30\"\n    - option \"14:00\"\n    - option \"14:30\"\n    - option \"15:00\"\n    - option \"15:30\"\n    - option \"16:00\"\n    - option \"16:30\"\n    - option \"17:00\"\n    - option \"17:30\"\n    - option \"18:00\"\n    - option \"18:30\"\n    - option \"19:00\"\n    - option \"19:30\"\n    - option \"20:00\"\n    - option \"20:30\"\n    - option \"21:00\"\n    - option \"21:30\"\n    - option \"22:00\"\n    - option \"22:30\"\n    - option \"23:00\"\n    - option \"23:30\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027년 1월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "1월 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027년 1월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2027년 1월",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "2027년 1월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "시간",
+          "00:00",
+          "00:30",
+          "01:00",
+          "01:30",
+          "02:00",
+          "02:30",
+          "03:00",
+          "03:30",
+          "04:00",
+          "04:30",
+          "05:00",
+          "05:30",
+          "06:00",
+          "06:30",
+          "07:00",
+          "07:30",
+          "08:00",
+          "08:30",
+          "09:00",
+          "09:30",
+          "10:00",
+          "10:30",
+          "11:00",
+          "11:30",
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:30",
+          "14:00",
+          "14:30",
+          "15:00",
+          "15:30",
+          "16:00",
+          "16:30",
+          "17:00",
+          "17:30",
+          "18:00",
+          "18:30",
+          "19:00",
+          "19:30",
+          "20:00",
+          "20:30",
+          "21:00",
+          "21:30",
+          "22:00",
+          "22:30",
+          "23:00",
+          "23:30",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜와 시간 선택\":\n  - alert: 2027년 1월\n  - button \"이전 달\":\n    - img\n  - text: 2027년 1월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 1월, 2027\":\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"\n    - option \"선택 2027년 1월 3일 일요일\": \"3\"\n    - option \"선택 2027년 1월 4일 월요일\": \"4\"\n    - option \"선택 2027년 1월 5일 화요일\": \"5\"\n    - option \"선택 2027년 1월 6일 수요일\": \"6\"\n    - option \"선택 2027년 1월 7일 목요일\": \"7\"\n    - option \"선택 2027년 1월 8일 금요일\": \"8\"\n    - option \"선택 2027년 1월 9일 토요일\": \"9\"\n    - option \"선택 2027년 1월 10일 일요일\": \"10\"\n    - option \"선택 2027년 1월 11일 월요일\": \"11\"\n    - option \"선택 2027년 1월 12일 화요일\": \"12\"\n    - option \"선택 2027년 1월 13일 수요일\": \"13\"\n    - option \"선택 2027년 1월 14일 목요일\": \"14\"\n    - option \"선택 2027년 1월 15일 금요일\": \"15\"\n    - option \"선택 2027년 1월 16일 토요일\": \"16\"\n    - option \"선택 2027년 1월 17일 일요일\": \"17\"\n    - option \"선택 2027년 1월 18일 월요일\": \"18\"\n    - option \"선택 2027년 1월 19일 화요일\": \"19\"\n    - option \"선택 2027년 1월 20일 수요일\": \"20\"\n    - option \"선택 2027년 1월 21일 목요일\": \"21\"\n    - option \"선택 2027년 1월 22일 금요일\": \"22\"\n    - option \"선택 2027년 1월 23일 토요일\": \"23\"\n    - option \"선택 2027년 1월 24일 일요일\": \"24\"\n    - option \"선택 2027년 1월 25일 월요일\": \"25\"\n    - option \"선택 2027년 1월 26일 화요일\": \"26\"\n    - option \"선택 2027년 1월 27일 수요일\": \"27\"\n    - option \"선택 2027년 1월 28일 목요일\": \"28\"\n    - option \"선택 2027년 1월 29일 금요일\": \"29\"\n    - option \"선택 2027년 1월 30일 토요일\": \"30\"\n    - option \"선택 2027년 1월 31일 일요일\": \"31\"\n    - option \"선택 2027년 2월 1일 월요일\": \"1\"\n    - option \"선택 2027년 2월 2일 화요일\": \"2\"\n    - option \"선택 2027년 2월 3일 수요일\": \"3\"\n    - option \"선택 2027년 2월 4일 목요일\": \"4\"\n    - option \"선택 2027년 2월 5일 금요일\": \"5\"\n    - option \"선택 2027년 2월 6일 토요일\": \"6\"\n  - text: 시간\n  - listbox \"시간\":\n    - option \"00:00\"\n    - option \"00:30\"\n    - option \"01:00\"\n    - option \"01:30\"\n    - option \"02:00\"\n    - option \"02:30\"\n    - option \"03:00\"\n    - option \"03:30\"\n    - option \"04:00\"\n    - option \"04:30\"\n    - option \"05:00\"\n    - option \"05:30\"\n    - option \"06:00\"\n    - option \"06:30\"\n    - option \"07:00\"\n    - option \"07:30\"\n    - option \"08:00\"\n    - option \"08:30\"\n    - option \"09:00\" [selected]\n    - option \"09:30\"\n    - option \"10:00\"\n    - option \"10:30\"\n    - option \"11:00\"\n    - option \"11:30\"\n    - option \"12:00\"\n    - option \"12:30\"\n    - option \"13:00\"\n    - option \"13:30\"\n    - option \"14:00\"\n    - option \"14:30\"\n    - option \"15:00\"\n    - option \"15:30\"\n    - option \"16:00\"\n    - option \"16:30\"\n    - option \"17:00\"\n    - option \"17:30\"\n    - option \"18:00\"\n    - option \"18:30\"\n    - option \"19:00\"\n    - option \"19:30\"\n    - option \"20:00\"\n    - option \"20:30\"\n    - option \"21:00\"\n    - option \"21:30\"\n    - option \"22:00\"\n    - option \"22:30\"\n    - option \"23:00\"\n    - option \"23:30\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "plan-en-US-datetime": {
+      "s0": {
+        "dom": {
+          "header": "December 2026",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "December 2026",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "Time",
+          "12:00 AM",
+          "12:30 AM",
+          "1:00 AM",
+          "1:30 AM",
+          "2:00 AM",
+          "2:30 AM",
+          "3:00 AM",
+          "3:30 AM",
+          "4:00 AM",
+          "4:30 AM",
+          "5:00 AM",
+          "5:30 AM",
+          "6:00 AM",
+          "6:30 AM",
+          "7:00 AM",
+          "7:30 AM",
+          "8:00 AM",
+          "8:30 AM",
+          "9:00 AM",
+          "9:30 AM",
+          "10:00 AM",
+          "10:30 AM",
+          "11:00 AM",
+          "11:30 AM",
+          "12:00 PM",
+          "12:30 PM",
+          "1:00 PM",
+          "1:30 PM",
+          "2:00 PM",
+          "2:30 PM",
+          "3:00 PM",
+          "3:30 PM",
+          "4:00 PM",
+          "4:30 PM",
+          "5:00 PM",
+          "5:30 PM",
+          "6:00 PM",
+          "6:30 PM",
+          "7:00 PM",
+          "7:30 PM",
+          "8:00 PM",
+          "8:30 PM",
+          "9:00 PM",
+          "9:30 PM",
+          "10:00 PM",
+          "10:30 PM",
+          "11:00 PM",
+          "11:30 PM",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date and Time\":\n  - alert\n  - button \"Previous month\":\n    - img\n  - text: December 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month December, 2026\":\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"\n    - option \"Choose Sunday, December 6th, 2026\": \"6\"\n    - option \"Choose Monday, December 7th, 2026\": \"7\"\n    - option \"Choose Tuesday, December 8th, 2026\": \"8\"\n    - option \"Choose Wednesday, December 9th, 2026\": \"9\"\n    - option \"Choose Thursday, December 10th, 2026\": \"10\"\n    - option \"Choose Friday, December 11th, 2026\": \"11\"\n    - option \"Choose Saturday, December 12th, 2026\": \"12\"\n    - option \"Choose Sunday, December 13th, 2026\": \"13\"\n    - option \"Choose Monday, December 14th, 2026\": \"14\"\n    - option \"Choose Tuesday, December 15th, 2026\": \"15\"\n    - option \"Choose Wednesday, December 16th, 2026\" [selected]: \"16\"\n    - option \"Choose Thursday, December 17th, 2026\": \"17\"\n    - option \"Choose Friday, December 18th, 2026\": \"18\"\n    - option \"Choose Saturday, December 19th, 2026\": \"19\"\n    - option \"Choose Sunday, December 20th, 2026\": \"20\"\n    - option \"Choose Monday, December 21st, 2026\": \"21\"\n    - option \"Choose Tuesday, December 22nd, 2026\": \"22\"\n    - option \"Choose Wednesday, December 23rd, 2026\": \"23\"\n    - option \"Choose Thursday, December 24th, 2026\": \"24\"\n    - option \"Choose Friday, December 25th, 2026\": \"25\"\n    - option \"Choose Saturday, December 26th, 2026\": \"26\"\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"\n  - text: Time\n  - listbox \"Time\":\n    - option \"12:00 AM\"\n    - option \"12:30 AM\"\n    - option \"1:00 AM\"\n    - option \"1:30 AM\"\n    - option \"2:00 AM\"\n    - option \"2:30 AM\"\n    - option \"3:00 AM\"\n    - option \"3:30 AM\"\n    - option \"4:00 AM\"\n    - option \"4:30 AM\"\n    - option \"5:00 AM\"\n    - option \"5:30 AM\"\n    - option \"6:00 AM\"\n    - option \"6:30 AM\"\n    - option \"7:00 AM\"\n    - option \"7:30 AM\"\n    - option \"8:00 AM\"\n    - option \"8:30 AM\"\n    - option \"9:00 AM\" [selected]\n    - option \"9:30 AM\"\n    - option \"10:00 AM\"\n    - option \"10:30 AM\"\n    - option \"11:00 AM\"\n    - option \"11:30 AM\"\n    - option \"12:00 PM\"\n    - option \"12:30 PM\"\n    - option \"1:00 PM\"\n    - option \"1:30 PM\"\n    - option \"2:00 PM\"\n    - option \"2:30 PM\"\n    - option \"3:00 PM\"\n    - option \"3:30 PM\"\n    - option \"4:00 PM\"\n    - option \"4:30 PM\"\n    - option \"5:00 PM\"\n    - option \"5:30 PM\"\n    - option \"6:00 PM\"\n    - option \"6:30 PM\"\n    - option \"7:00 PM\"\n    - option \"7:30 PM\"\n    - option \"8:00 PM\"\n    - option \"8:30 PM\"\n    - option \"9:00 PM\"\n    - option \"9:30 PM\"\n    - option \"10:00 PM\"\n    - option \"10:30 PM\"\n    - option \"11:00 PM\"\n    - option \"11:30 PM\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "November 2026",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "November 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "November 2026",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "November 2026"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "November 2026",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "November 2026",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "Time",
+          "12:00 AM",
+          "12:30 AM",
+          "1:00 AM",
+          "1:30 AM",
+          "2:00 AM",
+          "2:30 AM",
+          "3:00 AM",
+          "3:30 AM",
+          "4:00 AM",
+          "4:30 AM",
+          "5:00 AM",
+          "5:30 AM",
+          "6:00 AM",
+          "6:30 AM",
+          "7:00 AM",
+          "7:30 AM",
+          "8:00 AM",
+          "8:30 AM",
+          "9:00 AM",
+          "9:30 AM",
+          "10:00 AM",
+          "10:30 AM",
+          "11:00 AM",
+          "11:30 AM",
+          "12:00 PM",
+          "12:30 PM",
+          "1:00 PM",
+          "1:30 PM",
+          "2:00 PM",
+          "2:30 PM",
+          "3:00 PM",
+          "3:30 PM",
+          "4:00 PM",
+          "4:30 PM",
+          "5:00 PM",
+          "5:30 PM",
+          "6:00 PM",
+          "6:30 PM",
+          "7:00 PM",
+          "7:30 PM",
+          "8:00 PM",
+          "8:30 PM",
+          "9:00 PM",
+          "9:30 PM",
+          "10:00 PM",
+          "10:30 PM",
+          "11:00 PM",
+          "11:30 PM",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date and Time\":\n  - alert: November 2026\n  - button \"Previous month\":\n    - img\n  - text: November 2026\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month November, 2026\":\n    - option \"Choose Sunday, November 1st, 2026\": \"1\"\n    - option \"Choose Monday, November 2nd, 2026\": \"2\"\n    - option \"Choose Tuesday, November 3rd, 2026\": \"3\"\n    - option \"Choose Wednesday, November 4th, 2026\": \"4\"\n    - option \"Choose Thursday, November 5th, 2026\": \"5\"\n    - option \"Choose Friday, November 6th, 2026\": \"6\"\n    - option \"Choose Saturday, November 7th, 2026\": \"7\"\n    - option \"Choose Sunday, November 8th, 2026\": \"8\"\n    - option \"Choose Monday, November 9th, 2026\": \"9\"\n    - option \"Choose Tuesday, November 10th, 2026\": \"10\"\n    - option \"Choose Wednesday, November 11th, 2026\": \"11\"\n    - option \"Choose Thursday, November 12th, 2026\": \"12\"\n    - option \"Choose Friday, November 13th, 2026\": \"13\"\n    - option \"Choose Saturday, November 14th, 2026\": \"14\"\n    - option \"Choose Sunday, November 15th, 2026\": \"15\"\n    - option \"Choose Monday, November 16th, 2026\": \"16\"\n    - option \"Choose Tuesday, November 17th, 2026\": \"17\"\n    - option \"Choose Wednesday, November 18th, 2026\": \"18\"\n    - option \"Choose Thursday, November 19th, 2026\": \"19\"\n    - option \"Choose Friday, November 20th, 2026\": \"20\"\n    - option \"Choose Saturday, November 21st, 2026\": \"21\"\n    - option \"Choose Sunday, November 22nd, 2026\": \"22\"\n    - option \"Choose Monday, November 23rd, 2026\": \"23\"\n    - option \"Choose Tuesday, November 24th, 2026\": \"24\"\n    - option \"Choose Wednesday, November 25th, 2026\": \"25\"\n    - option \"Choose Thursday, November 26th, 2026\": \"26\"\n    - option \"Choose Friday, November 27th, 2026\": \"27\"\n    - option \"Choose Saturday, November 28th, 2026\": \"28\"\n    - option \"Choose Sunday, November 29th, 2026\": \"29\"\n    - option \"Choose Monday, November 30th, 2026\": \"30\"\n    - option \"Choose Tuesday, December 1st, 2026\": \"1\"\n    - option \"Choose Wednesday, December 2nd, 2026\": \"2\"\n    - option \"Choose Thursday, December 3rd, 2026\": \"3\"\n    - option \"Choose Friday, December 4th, 2026\": \"4\"\n    - option \"Choose Saturday, December 5th, 2026\": \"5\"\n  - text: Time\n  - listbox \"Time\":\n    - option \"12:00 AM\"\n    - option \"12:30 AM\"\n    - option \"1:00 AM\"\n    - option \"1:30 AM\"\n    - option \"2:00 AM\"\n    - option \"2:30 AM\"\n    - option \"3:00 AM\"\n    - option \"3:30 AM\"\n    - option \"4:00 AM\"\n    - option \"4:30 AM\"\n    - option \"5:00 AM\"\n    - option \"5:30 AM\"\n    - option \"6:00 AM\"\n    - option \"6:30 AM\"\n    - option \"7:00 AM\"\n    - option \"7:30 AM\"\n    - option \"8:00 AM\"\n    - option \"8:30 AM\"\n    - option \"9:00 AM\" [selected]\n    - option \"9:30 AM\"\n    - option \"10:00 AM\"\n    - option \"10:30 AM\"\n    - option \"11:00 AM\"\n    - option \"11:30 AM\"\n    - option \"12:00 PM\"\n    - option \"12:30 PM\"\n    - option \"1:00 PM\"\n    - option \"1:30 PM\"\n    - option \"2:00 PM\"\n    - option \"2:30 PM\"\n    - option \"3:00 PM\"\n    - option \"3:30 PM\"\n    - option \"4:00 PM\"\n    - option \"4:30 PM\"\n    - option \"5:00 PM\"\n    - option \"5:30 PM\"\n    - option \"6:00 PM\"\n    - option \"6:30 PM\"\n    - option \"7:00 PM\"\n    - option \"7:30 PM\"\n    - option \"8:00 PM\"\n    - option \"8:30 PM\"\n    - option \"9:00 PM\"\n    - option \"9:30 PM\"\n    - option \"10:00 PM\"\n    - option \"10:30 PM\"\n    - option \"11:00 PM\"\n    - option \"11:30 PM\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "January 2027",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "January 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "January 2027",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "January 2027"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "January 2027",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "January 2027",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "Time",
+          "12:00 AM",
+          "12:30 AM",
+          "1:00 AM",
+          "1:30 AM",
+          "2:00 AM",
+          "2:30 AM",
+          "3:00 AM",
+          "3:30 AM",
+          "4:00 AM",
+          "4:30 AM",
+          "5:00 AM",
+          "5:30 AM",
+          "6:00 AM",
+          "6:30 AM",
+          "7:00 AM",
+          "7:30 AM",
+          "8:00 AM",
+          "8:30 AM",
+          "9:00 AM",
+          "9:30 AM",
+          "10:00 AM",
+          "10:30 AM",
+          "11:00 AM",
+          "11:30 AM",
+          "12:00 PM",
+          "12:30 PM",
+          "1:00 PM",
+          "1:30 PM",
+          "2:00 PM",
+          "2:30 PM",
+          "3:00 PM",
+          "3:30 PM",
+          "4:00 PM",
+          "4:30 PM",
+          "5:00 PM",
+          "5:30 PM",
+          "6:00 PM",
+          "6:30 PM",
+          "7:00 PM",
+          "7:30 PM",
+          "8:00 PM",
+          "8:30 PM",
+          "9:00 PM",
+          "9:30 PM",
+          "10:00 PM",
+          "10:30 PM",
+          "11:00 PM",
+          "11:30 PM",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"Choose Date and Time\":\n  - alert: January 2027\n  - button \"Previous month\":\n    - img\n  - text: January 2027\n  - button \"Next month\":\n    - img\n  - text: Su Mo Tu We Th Fr Sa\n  - listbox \"Month January, 2027\":\n    - option \"Choose Sunday, December 27th, 2026\": \"27\"\n    - option \"Choose Monday, December 28th, 2026\": \"28\"\n    - option \"Choose Tuesday, December 29th, 2026\": \"29\"\n    - option \"Choose Wednesday, December 30th, 2026\": \"30\"\n    - option \"Choose Thursday, December 31st, 2026\": \"31\"\n    - option \"Choose Friday, January 1st, 2027\": \"1\"\n    - option \"Choose Saturday, January 2nd, 2027\": \"2\"\n    - option \"Choose Sunday, January 3rd, 2027\": \"3\"\n    - option \"Choose Monday, January 4th, 2027\": \"4\"\n    - option \"Choose Tuesday, January 5th, 2027\": \"5\"\n    - option \"Choose Wednesday, January 6th, 2027\": \"6\"\n    - option \"Choose Thursday, January 7th, 2027\": \"7\"\n    - option \"Choose Friday, January 8th, 2027\": \"8\"\n    - option \"Choose Saturday, January 9th, 2027\": \"9\"\n    - option \"Choose Sunday, January 10th, 2027\": \"10\"\n    - option \"Choose Monday, January 11th, 2027\": \"11\"\n    - option \"Choose Tuesday, January 12th, 2027\": \"12\"\n    - option \"Choose Wednesday, January 13th, 2027\": \"13\"\n    - option \"Choose Thursday, January 14th, 2027\": \"14\"\n    - option \"Choose Friday, January 15th, 2027\": \"15\"\n    - option \"Choose Saturday, January 16th, 2027\": \"16\"\n    - option \"Choose Sunday, January 17th, 2027\": \"17\"\n    - option \"Choose Monday, January 18th, 2027\": \"18\"\n    - option \"Choose Tuesday, January 19th, 2027\": \"19\"\n    - option \"Choose Wednesday, January 20th, 2027\": \"20\"\n    - option \"Choose Thursday, January 21st, 2027\": \"21\"\n    - option \"Choose Friday, January 22nd, 2027\": \"22\"\n    - option \"Choose Saturday, January 23rd, 2027\": \"23\"\n    - option \"Choose Sunday, January 24th, 2027\": \"24\"\n    - option \"Choose Monday, January 25th, 2027\": \"25\"\n    - option \"Choose Tuesday, January 26th, 2027\": \"26\"\n    - option \"Choose Wednesday, January 27th, 2027\": \"27\"\n    - option \"Choose Thursday, January 28th, 2027\": \"28\"\n    - option \"Choose Friday, January 29th, 2027\": \"29\"\n    - option \"Choose Saturday, January 30th, 2027\": \"30\"\n    - option \"Choose Sunday, January 31st, 2027\": \"31\"\n    - option \"Choose Monday, February 1st, 2027\": \"1\"\n    - option \"Choose Tuesday, February 2nd, 2027\": \"2\"\n    - option \"Choose Wednesday, February 3rd, 2027\": \"3\"\n    - option \"Choose Thursday, February 4th, 2027\": \"4\"\n    - option \"Choose Friday, February 5th, 2027\": \"5\"\n    - option \"Choose Saturday, February 6th, 2027\": \"6\"\n  - text: Time\n  - listbox \"Time\":\n    - option \"12:00 AM\"\n    - option \"12:30 AM\"\n    - option \"1:00 AM\"\n    - option \"1:30 AM\"\n    - option \"2:00 AM\"\n    - option \"2:30 AM\"\n    - option \"3:00 AM\"\n    - option \"3:30 AM\"\n    - option \"4:00 AM\"\n    - option \"4:30 AM\"\n    - option \"5:00 AM\"\n    - option \"5:30 AM\"\n    - option \"6:00 AM\"\n    - option \"6:30 AM\"\n    - option \"7:00 AM\"\n    - option \"7:30 AM\"\n    - option \"8:00 AM\"\n    - option \"8:30 AM\"\n    - option \"9:00 AM\" [selected]\n    - option \"9:30 AM\"\n    - option \"10:00 AM\"\n    - option \"10:30 AM\"\n    - option \"11:00 AM\"\n    - option \"11:30 AM\"\n    - option \"12:00 PM\"\n    - option \"12:30 PM\"\n    - option \"1:00 PM\"\n    - option \"1:30 PM\"\n    - option \"2:00 PM\"\n    - option \"2:30 PM\"\n    - option \"3:00 PM\"\n    - option \"3:30 PM\"\n    - option \"4:00 PM\"\n    - option \"4:30 PM\"\n    - option \"5:00 PM\"\n    - option \"5:30 PM\"\n    - option \"6:00 PM\"\n    - option \"6:30 PM\"\n    - option \"7:00 PM\"\n    - option \"7:30 PM\"\n    - option \"8:00 PM\"\n    - option \"8:30 PM\"\n    - option \"9:00 PM\"\n    - option \"9:30 PM\"\n    - option \"10:00 PM\"\n    - option \"10:30 PM\"\n    - option \"11:00 PM\"\n    - option \"11:30 PM\"",
+        "navNames": [
+          "Previous month",
+          "Next month"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    },
+    "plan-ko-KR-date": {
+      "s0": {
+        "dom": {
+          "header": "2026년 12월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": ""
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 12월",
+          "-",
+          "-",
+          "-",
+          "-",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "2026",
+          "12",
+          "16",
+          "2026",
+          "12",
+          "16"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert\n  - button \"이전 달\":\n    - img\n  - text: 2026년 12월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 12월, 2026\":\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"\n    - option \"선택 2026년 12월 6일 일요일\": \"6\"\n    - option \"선택 2026년 12월 7일 월요일\": \"7\"\n    - option \"선택 2026년 12월 8일 화요일\": \"8\"\n    - option \"선택 2026년 12월 9일 수요일\": \"9\"\n    - option \"선택 2026년 12월 10일 목요일\": \"10\"\n    - option \"선택 2026년 12월 11일 금요일\": \"11\"\n    - option \"선택 2026년 12월 12일 토요일\": \"12\"\n    - option \"선택 2026년 12월 13일 일요일\": \"13\"\n    - option \"선택 2026년 12월 14일 월요일\": \"14\"\n    - option \"선택 2026년 12월 15일 화요일\": \"15\"\n    - option \"선택 2026년 12월 16일 수요일\" [selected]: \"16\"\n    - option \"선택 2026년 12월 17일 목요일\": \"17\"\n    - option \"선택 2026년 12월 18일 금요일\": \"18\"\n    - option \"선택 2026년 12월 19일 토요일\": \"19\"\n    - option \"선택 2026년 12월 20일 일요일\": \"20\"\n    - option \"선택 2026년 12월 21일 월요일\": \"21\"\n    - option \"선택 2026년 12월 22일 화요일\": \"22\"\n    - option \"선택 2026년 12월 23일 수요일\": \"23\"\n    - option \"선택 2026년 12월 24일 목요일\": \"24\"\n    - option \"선택 2026년 12월 25일 금요일\": \"25\"\n    - option \"선택 2026년 12월 26일 토요일\": \"26\"\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s1": {
+        "dom": {
+          "header": "2026년 11월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "11월 2026",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2026년 11월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2026년 11월"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 11월",
+          "-",
+          "-",
+          "-",
+          "-",
+          "2026년 11월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "2026",
+          "12",
+          "16",
+          "2026",
+          "12",
+          "16"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2026년 11월\n  - button \"이전 달\":\n    - img\n  - text: 2026년 11월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 11월, 2026\":\n    - option \"선택 2026년 11월 1일 일요일\": \"1\"\n    - option \"선택 2026년 11월 2일 월요일\": \"2\"\n    - option \"선택 2026년 11월 3일 화요일\": \"3\"\n    - option \"선택 2026년 11월 4일 수요일\": \"4\"\n    - option \"선택 2026년 11월 5일 목요일\": \"5\"\n    - option \"선택 2026년 11월 6일 금요일\": \"6\"\n    - option \"선택 2026년 11월 7일 토요일\": \"7\"\n    - option \"선택 2026년 11월 8일 일요일\": \"8\"\n    - option \"선택 2026년 11월 9일 월요일\": \"9\"\n    - option \"선택 2026년 11월 10일 화요일\": \"10\"\n    - option \"선택 2026년 11월 11일 수요일\": \"11\"\n    - option \"선택 2026년 11월 12일 목요일\": \"12\"\n    - option \"선택 2026년 11월 13일 금요일\": \"13\"\n    - option \"선택 2026년 11월 14일 토요일\": \"14\"\n    - option \"선택 2026년 11월 15일 일요일\": \"15\"\n    - option \"선택 2026년 11월 16일 월요일\": \"16\"\n    - option \"선택 2026년 11월 17일 화요일\": \"17\"\n    - option \"선택 2026년 11월 18일 수요일\": \"18\"\n    - option \"선택 2026년 11월 19일 목요일\": \"19\"\n    - option \"선택 2026년 11월 20일 금요일\": \"20\"\n    - option \"선택 2026년 11월 21일 토요일\": \"21\"\n    - option \"선택 2026년 11월 22일 일요일\": \"22\"\n    - option \"선택 2026년 11월 23일 월요일\": \"23\"\n    - option \"선택 2026년 11월 24일 화요일\": \"24\"\n    - option \"선택 2026년 11월 25일 수요일\": \"25\"\n    - option \"선택 2026년 11월 26일 목요일\": \"26\"\n    - option \"선택 2026년 11월 27일 금요일\": \"27\"\n    - option \"선택 2026년 11월 28일 토요일\": \"28\"\n    - option \"선택 2026년 11월 29일 일요일\": \"29\"\n    - option \"선택 2026년 11월 30일 월요일\": \"30\"\n    - option \"선택 2026년 12월 1일 화요일\": \"1\"\n    - option \"선택 2026년 12월 2일 수요일\": \"2\"\n    - option \"선택 2026년 12월 3일 목요일\": \"3\"\n    - option \"선택 2026년 12월 4일 금요일\": \"4\"\n    - option \"선택 2026년 12월 5일 토요일\": \"5\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      },
+      "s2": {
+        "dom": {
+          "header": "2027년 1월",
+          "lives": [
+            {
+              "cls": "react-datepicker__aria-live",
+              "role": "alert",
+              "text": "1월 2027",
+              "display": "none",
+              "ariaHidden": false,
+              "directChild": true
+            },
+            {
+              "cls": "myworld-datepicker-live",
+              "role": "alert",
+              "text": "2027년 1월",
+              "display": "block",
+              "ariaHidden": false,
+              "directChild": false
+            }
+          ],
+          "calClass": "react-datepicker myworld-datepicker"
+        },
+        "alerts": [
+          {
+            "role": "alert",
+            "text": "2027년 1월"
+          }
+        ],
+        "allTexts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2027년 1월",
+          "-",
+          "-",
+          "-",
+          "-",
+          "2027년 1월",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "2026",
+          "12",
+          "16",
+          "2026",
+          "12",
+          "16"
+        ],
+        "ignoredLives": 0,
+        "aria": "- dialog \"날짜 선택\":\n  - alert: 2027년 1월\n  - button \"이전 달\":\n    - img\n  - text: 2027년 1월\n  - button \"다음 달\":\n    - img\n  - text: 일 월 화 수 목 금 토\n  - listbox \"달력 1월, 2027\":\n    - option \"선택 2026년 12월 27일 일요일\": \"27\"\n    - option \"선택 2026년 12월 28일 월요일\": \"28\"\n    - option \"선택 2026년 12월 29일 화요일\": \"29\"\n    - option \"선택 2026년 12월 30일 수요일\": \"30\"\n    - option \"선택 2026년 12월 31일 목요일\": \"31\"\n    - option \"선택 2027년 1월 1일 금요일\": \"1\"\n    - option \"선택 2027년 1월 2일 토요일\": \"2\"\n    - option \"선택 2027년 1월 3일 일요일\": \"3\"\n    - option \"선택 2027년 1월 4일 월요일\": \"4\"\n    - option \"선택 2027년 1월 5일 화요일\": \"5\"\n    - option \"선택 2027년 1월 6일 수요일\": \"6\"\n    - option \"선택 2027년 1월 7일 목요일\": \"7\"\n    - option \"선택 2027년 1월 8일 금요일\": \"8\"\n    - option \"선택 2027년 1월 9일 토요일\": \"9\"\n    - option \"선택 2027년 1월 10일 일요일\": \"10\"\n    - option \"선택 2027년 1월 11일 월요일\": \"11\"\n    - option \"선택 2027년 1월 12일 화요일\": \"12\"\n    - option \"선택 2027년 1월 13일 수요일\": \"13\"\n    - option \"선택 2027년 1월 14일 목요일\": \"14\"\n    - option \"선택 2027년 1월 15일 금요일\": \"15\"\n    - option \"선택 2027년 1월 16일 토요일\": \"16\"\n    - option \"선택 2027년 1월 17일 일요일\": \"17\"\n    - option \"선택 2027년 1월 18일 월요일\": \"18\"\n    - option \"선택 2027년 1월 19일 화요일\": \"19\"\n    - option \"선택 2027년 1월 20일 수요일\": \"20\"\n    - option \"선택 2027년 1월 21일 목요일\": \"21\"\n    - option \"선택 2027년 1월 22일 금요일\": \"22\"\n    - option \"선택 2027년 1월 23일 토요일\": \"23\"\n    - option \"선택 2027년 1월 24일 일요일\": \"24\"\n    - option \"선택 2027년 1월 25일 월요일\": \"25\"\n    - option \"선택 2027년 1월 26일 화요일\": \"26\"\n    - option \"선택 2027년 1월 27일 수요일\": \"27\"\n    - option \"선택 2027년 1월 28일 목요일\": \"28\"\n    - option \"선택 2027년 1월 29일 금요일\": \"29\"\n    - option \"선택 2027년 1월 30일 토요일\": \"30\"\n    - option \"선택 2027년 1월 31일 일요일\": \"31\"\n    - option \"선택 2027년 2월 1일 월요일\": \"1\"\n    - option \"선택 2027년 2월 2일 화요일\": \"2\"\n    - option \"선택 2027년 2월 3일 수요일\": \"3\"\n    - option \"선택 2027년 2월 4일 목요일\": \"4\"\n    - option \"선택 2027년 2월 5일 금요일\": \"5\"\n    - option \"선택 2027년 2월 6일 토요일\": \"6\"",
+        "navNames": [
+          "이전 달",
+          "다음 달"
+        ],
+        "legacyType": "page.accessibility 없음(playwright 1.63)"
+      }
+    }
+  },
+  "prodRequests": []
+}

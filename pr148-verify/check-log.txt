@@ -1,0 +1,98 @@
+OK   blog date ko-KR 1280 열 때 머리 "2026년 12월"
+OK   blog date ko-KR 1280 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ko-KR 1280 이전 달 머리 "2026년 11월"
+OK   blog date ko-KR 1280 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"11월 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026년 11월","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ko-KR 1280 이전 달 접근성 트리 alert 하나 [{"role":"status","text":""},{"role":"alert","text":"2026년 11월"}]
+OK   blog date ko-KR 1280 이전 달 ariaSnapshot alert ["- alert: 2026년 11월"]
+OK   blog date ko-KR 1280 접근성 트리에 옛 어순 문구 없음 ["2026년 11월","2026년 11월"]
+OK   blog date ko-KR 1280 원래 알림 display:none [["react-datepicker__aria-live","none","11월 2026"],["myworld-datepicker-live","block","2026년 11월"]]
+OK   blog date ko-KR 1280 다음 달 머리 "2027년 1월"
+OK   blog date ko-KR 1280 다음 달 live {"alerts":[{"role":"status","text":""},{"role":"alert","text":"2027년 1월"}],"aria":["- alert: 2027년 1월"]}
+OK   blog date ko-KR 1280 이전·다음 달 버튼 이름 ["이전 달","다음 달"]
+OK   blog date en-US 1280 열 때 머리 "December 2026"
+OK   blog date en-US 1280 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date en-US 1280 이전 달 머리 "November 2026"
+OK   blog date en-US 1280 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"November 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"November 2026","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date en-US 1280 이전 달 접근성 트리 alert 하나 [{"role":"status","text":""},{"role":"alert","text":"November 2026"}]
+OK   blog date en-US 1280 이전 달 ariaSnapshot alert ["- alert: November 2026"]
+OK   blog date en-US 1280 접근성 트리에 옛 어순 문구 없음 ["November 2026","November 2026"]
+OK   blog date en-US 1280 원래 알림 display:none [["react-datepicker__aria-live","none","November 2026"],["myworld-datepicker-live","block","November 2026"]]
+OK   blog date en-US 1280 다음 달 머리 "January 2027"
+OK   blog date en-US 1280 다음 달 live {"alerts":[{"role":"status","text":""},{"role":"alert","text":"January 2027"}],"aria":["- alert: January 2027"]}
+OK   blog date en-US 1280 이전·다음 달 버튼 이름 ["Previous month","Next month"]
+OK   blog date ja-JP 1280 열 때 머리 "2026年12月"
+OK   blog date ja-JP 1280 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ja-JP 1280 이전 달 머리 "2026年11月"
+OK   blog date ja-JP 1280 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"11月 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026年11月","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ja-JP 1280 이전 달 접근성 트리 alert 하나 [{"role":"status","text":""},{"role":"alert","text":"2026年11月"}]
+OK   blog date ja-JP 1280 이전 달 ariaSnapshot alert ["- alert: 2026年11月"]
+OK   blog date ja-JP 1280 접근성 트리에 옛 어순 문구 없음 ["2026年11月","2026年11月"]
+OK   blog date ja-JP 1280 원래 알림 display:none [["react-datepicker__aria-live","none","11月 2026"],["myworld-datepicker-live","block","2026年11月"]]
+OK   blog date ja-JP 1280 다음 달 머리 "2027年1月"
+OK   blog date ja-JP 1280 다음 달 live {"alerts":[{"role":"status","text":""},{"role":"alert","text":"2027年1月"}],"aria":["- alert: 2027年1月"]}
+OK   blog date ja-JP 1280 이전·다음 달 버튼 이름 ["前の月","次の月"]
+OK   blog date zh-CN 1280 열 때 머리 "2026年12月"
+OK   blog date zh-CN 1280 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date zh-CN 1280 이전 달 머리 "2026年11月"
+OK   blog date zh-CN 1280 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"十一月 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026年11月","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date zh-CN 1280 이전 달 접근성 트리 alert 하나 [{"role":"status","text":""},{"role":"alert","text":"2026年11月"}]
+OK   blog date zh-CN 1280 이전 달 ariaSnapshot alert ["- alert: 2026年11月"]
+OK   blog date zh-CN 1280 접근성 트리에 옛 어순 문구 없음 ["2026年11月","2026年11月"]
+OK   blog date zh-CN 1280 원래 알림 display:none [["react-datepicker__aria-live","none","十一月 2026"],["myworld-datepicker-live","block","2026年11月"]]
+OK   blog date zh-CN 1280 다음 달 머리 "2027年1月"
+OK   blog date zh-CN 1280 다음 달 live {"alerts":[{"role":"status","text":""},{"role":"alert","text":"2027年1月"}],"aria":["- alert: 2027年1月"]}
+OK   blog date zh-CN 1280 이전·다음 달 버튼 이름 ["上个月","下个月"]
+OK   blog date ko-KR 390 열 때 머리 "2026년 12월"
+OK   blog date ko-KR 390 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ko-KR 390 이전 달 머리 "2026년 11월"
+OK   blog date ko-KR 390 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"11월 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026년 11월","display":"block","ariaHidden":false,"directChild":false}]
+OK   blog date ko-KR 390 이전 달 접근성 트리 alert 하나 [{"role":"status","text":""},{"role":"alert","text":"2026년 11월"}]
+OK   blog date ko-KR 390 이전 달 ariaSnapshot alert ["- alert: 2026년 11월"]
+OK   blog date ko-KR 390 접근성 트리에 옛 어순 문구 없음 ["2026년 11월","2026년 11월"]
+OK   blog date ko-KR 390 원래 알림 display:none [["react-datepicker__aria-live","none","11월 2026"],["myworld-datepicker-live","block","2026년 11월"]]
+OK   blog date ko-KR 390 다음 달 머리 "2027년 1월"
+OK   blog date ko-KR 390 다음 달 live {"alerts":[{"role":"status","text":""},{"role":"alert","text":"2027년 1월"}],"aria":["- alert: 2027년 1월"]}
+OK   blog date ko-KR 390 이전·다음 달 버튼 이름 ["이전 달","다음 달"]
+OK   blog 2026-11-20 고른 칸 값 ["2026","11","20"]
+OK   blog 발행 후 API publishDate {"status":"PUBLISHED","publishDate":"2026-11-20"}
+OK   모양 1280 달력 영역 다른 픽셀 0개 {"sameSize":true,"w":306,"h":306,"diff":0,"maxDelta":0,"where":[],"pr":{"x":487.515625,"y":277.96875,"width":304.96875,"height":304.0625},"main":{"x":487.515625,"y":277.96875,"width":304.96875,"height":304.0625},"prHeader":"2026년 12월","mainHeader":"2026년 12월"}
+OK   모양 390 달력 영역 다른 픽셀 0개 {"sameSize":true,"w":334,"h":336,"diff":0,"maxDelta":0,"where":[],"pr":{"x":28.515625,"y":254.96875,"width":332.96875,"height":334.0625},"main":{"x":28.515625,"y":254.96875,"width":332.96875,"height":334.0625},"prHeader":"2026년 12월","mainHeader":"2026년 12월"}
+OK   plan datetime ko-KR 390 열 때 머리 "2026년 12월"
+OK   plan datetime ko-KR 390 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan datetime ko-KR 390 이전 달 머리 "2026년 11월"
+OK   plan datetime ko-KR 390 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"11월 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026년 11월","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan datetime ko-KR 390 이전 달 접근성 트리 alert 하나 [{"role":"alert","text":"2026년 11월"}]
+OK   plan datetime ko-KR 390 이전 달 ariaSnapshot alert ["- alert: 2026년 11월"]
+OK   plan datetime ko-KR 390 접근성 트리에 옛 어순 문구 없음 ["2026년 11월","2026년 11월","2026","2026"]
+OK   plan datetime ko-KR 390 원래 알림 display:none [["react-datepicker__aria-live","none","11월 2026"],["myworld-datepicker-live","block","2026년 11월"]]
+OK   plan datetime ko-KR 390 다음 달 머리 "2027년 1월"
+OK   plan datetime ko-KR 390 다음 달 live {"alerts":[{"role":"alert","text":"2027년 1월"}],"aria":["- alert: 2027년 1월"]}
+OK   plan datetime ko-KR 390 이전·다음 달 버튼 이름 ["이전 달","다음 달"]
+OK   plan 시작 고른 값 ["2027","01","20","09","00"]
+OK   plan 저장 후 API startDt·endDt {"id":"01m9xhct2wvcnkkt4b4gd9rwvm","calendarId":"01m9xhbrgebey09j01n94dsfgv","title":"PR148 검증 일정","memo":"","startDt":"2027-01-20T09:00:00","endDt":"2027-01-20T10:00:00","allDayYn":"N","color":null,"creator":"01m9xhbr9cbra9b8en2c0hp89t","createDt":"2026-12-15T19:03:15.804621","recurrenceGroupId":null,"recurrenceRuleId":null,"virtual":false,"status":"TODO","assignees":[]}
+OK   plan datetime en-US 390 열 때 머리 "December 2026"
+OK   plan datetime en-US 390 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan datetime en-US 390 이전 달 머리 "November 2026"
+OK   plan datetime en-US 390 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"November 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"November 2026","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan datetime en-US 390 이전 달 접근성 트리 alert 하나 [{"role":"alert","text":"November 2026"}]
+OK   plan datetime en-US 390 이전 달 ariaSnapshot alert ["- alert: November 2026"]
+OK   plan datetime en-US 390 접근성 트리에 옛 어순 문구 없음 ["November 2026","November 2026","2026","2026"]
+OK   plan datetime en-US 390 원래 알림 display:none [["react-datepicker__aria-live","none","November 2026"],["myworld-datepicker-live","block","November 2026"]]
+OK   plan datetime en-US 390 다음 달 머리 "January 2027"
+OK   plan datetime en-US 390 다음 달 live {"alerts":[{"role":"alert","text":"January 2027"}],"aria":["- alert: January 2027"]}
+OK   plan datetime en-US 390 이전·다음 달 버튼 이름 ["Previous month","Next month"]
+OK   plan date ko-KR 390 열 때 머리 "2026년 12월"
+OK   plan date ko-KR 390 열 때 live 비어 있음 [{"cls":"react-datepicker__aria-live","role":"alert","text":"","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan date ko-KR 390 이전 달 머리 "2026년 11월"
+OK   plan date ko-KR 390 이전 달 live 문구 [{"cls":"react-datepicker__aria-live","role":"alert","text":"11월 2026","display":"none","ariaHidden":false,"directChild":true},{"cls":"myworld-datepicker-live","role":"alert","text":"2026년 11월","display":"block","ariaHidden":false,"directChild":false}]
+OK   plan date ko-KR 390 이전 달 접근성 트리 alert 하나 [{"role":"alert","text":"2026년 11월"}]
+OK   plan date ko-KR 390 이전 달 ariaSnapshot alert ["- alert: 2026년 11월"]
+OK   plan date ko-KR 390 접근성 트리에 옛 어순 문구 없음 ["2026년 11월","2026년 11월","2026","2026"]
+OK   plan date ko-KR 390 원래 알림 display:none [["react-datepicker__aria-live","none","11월 2026"],["myworld-datepicker-live","block","2026년 11월"]]
+OK   plan date ko-KR 390 다음 달 머리 "2027년 1월"
+OK   plan date ko-KR 390 다음 달 live {"alerts":[{"role":"alert","text":"2027년 1월"}],"aria":["- alert: 2027년 1월"]}
+OK   plan date ko-KR 390 이전·다음 달 버튼 이름 ["이전 달","다음 달"]
+OK   운영 도메인 요청 0건 []
+
+통과 95/95, 실패 0: 
+운영 도메인 요청: 0건
