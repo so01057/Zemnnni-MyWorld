@@ -1,0 +1,856 @@
+{
+  "loginIdPrefix": "v156",
+  "unread": {
+    "count": 25
+  },
+  "prodRequests": 0,
+  "prod": [],
+  "results": [
+    {
+      "tag": "320-light",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 254,
+        "y": 68,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 81.5,
+            "bottom": 98.5,
+            "centerY": 90,
+            "left": 26,
+            "right": 50.9,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 88.4,
+            "right": 171.2,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 177.2,
+            "right": 248,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 68,
+            "bottom": 112,
+            "centerY": 90,
+            "left": 254,
+            "right": 298,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(73, 80, 87)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(255, 255, 255)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.18
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 470,
+        "scrollTop": 1011,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "light"
+      },
+      "overflowX": 0
+    },
+    {
+      "tag": "320-dark",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 254,
+        "y": 68,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 11,
+        "right": 307,
+        "top": 61,
+        "bottom": 533
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 81.5,
+            "bottom": 98.5,
+            "centerY": 90,
+            "left": 26,
+            "right": 50.9,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 88.4,
+            "right": 171.2,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 177.2,
+            "right": 248,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 68,
+            "bottom": 112,
+            "centerY": 90,
+            "left": 254,
+            "right": 298,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(173, 186, 199)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(22, 27, 34)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.75
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 470,
+        "scrollTop": 1011,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "dark"
+      },
+      "overflowX": 0
+    },
+    {
+      "tag": "390-light",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 324,
+        "y": 68,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 81.5,
+            "bottom": 98.5,
+            "centerY": 90,
+            "left": 72,
+            "right": 96.9,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 158.4,
+            "right": 241.2,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 247.2,
+            "right": 318,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 68,
+            "bottom": 112,
+            "centerY": 90,
+            "left": 324,
+            "right": 368,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(73, 80, 87)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(255, 255, 255)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.18
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 746,
+        "scrollTop": 735,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "light"
+      },
+      "overflowX": 0
+    },
+    {
+      "tag": "390-dark",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 324,
+        "y": 68,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 57,
+        "right": 377,
+        "top": 61,
+        "bottom": 809
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 81.5,
+            "bottom": 98.5,
+            "centerY": 90,
+            "left": 72,
+            "right": 96.9,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 158.4,
+            "right": 241.2,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 76,
+            "bottom": 104,
+            "centerY": 90,
+            "left": 247.2,
+            "right": 318,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 68,
+            "bottom": 112,
+            "centerY": 90,
+            "left": 324,
+            "right": 368,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(173, 186, 199)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(22, 27, 34)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.75
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 746,
+        "scrollTop": 735,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "dark"
+      },
+      "overflowX": 0
+    },
+    {
+      "tag": "1280-light",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 1045.3,
+        "y": 172,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 185.5,
+            "bottom": 202.5,
+            "centerY": 194,
+            "left": 793.3,
+            "right": 818.2,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 180,
+            "bottom": 208,
+            "centerY": 194,
+            "left": 879.7,
+            "right": 962.5,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 180,
+            "bottom": 208,
+            "centerY": 194,
+            "left": 968.5,
+            "right": 1039.3,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 172,
+            "bottom": 216,
+            "centerY": 194,
+            "left": 1045.3,
+            "right": 1089.3,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(73, 80, 87)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(255, 255, 255)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.18
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 600,
+        "scrollTop": 881,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "light"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "light"
+      },
+      "overflowX": 0
+    },
+    {
+      "tag": "1280-dark",
+      "errors": [],
+      "notifItems": 25,
+      "closeRect": {
+        "x": 1045.3,
+        "y": 172,
+        "w": 44,
+        "h": 44
+      },
+      "panelRect": {
+        "left": 778.3,
+        "right": 1098.3,
+        "top": 165,
+        "bottom": 767
+      },
+      "inViewport": true,
+      "closeHitTest": true,
+      "header": {
+        "headerHeight": 42,
+        "items": [
+          {
+            "text": "알림",
+            "top": 185.5,
+            "bottom": 202.5,
+            "centerY": 194,
+            "left": 793.3,
+            "right": 818.2,
+            "w": 24.9,
+            "h": 17,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "테스트 알림",
+            "top": 180,
+            "bottom": 208,
+            "centerY": 194,
+            "left": 879.7,
+            "right": 962.5,
+            "w": 82.7,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "모두 읽음",
+            "top": 180,
+            "bottom": 208,
+            "centerY": 194,
+            "left": 968.5,
+            "right": 1039.3,
+            "w": 70.8,
+            "h": 28,
+            "clipped": false,
+            "textLines": 1
+          },
+          {
+            "text": "알림 닫기",
+            "top": 172,
+            "bottom": 216,
+            "centerY": 194,
+            "left": 1045.3,
+            "right": 1089.3,
+            "w": 44,
+            "h": 44,
+            "clipped": false,
+            "textLines": 3
+          }
+        ]
+      },
+      "mouse": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "tap": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "focus": {
+        "tabsFromBell": 3,
+        "focusVisible": true,
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(173, 186, 199)",
+        "outlineOffset": "-2px",
+        "panelBg": "rgb(22, 27, 34)",
+        "btnBg": "rgba(0, 0, 0, 0)",
+        "contrastVsPanel": 8.75
+      },
+      "keyEnter": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "keySpace": {
+        "tabs": 3,
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "scroll": {
+        "scrollHeight": 1481,
+        "clientHeight": 600,
+        "scrollTop": 881,
+        "atEnd": true,
+        "pageScrollBefore": 0,
+        "pageScrollAfter": 0
+      },
+      "esc1": {
+        "panelOpen": false,
+        "moreOpen": true,
+        "moreExpanded": "true",
+        "bellExpanded": "false",
+        "focus": "bell",
+        "theme": "dark"
+      },
+      "esc2": {
+        "panelOpen": false,
+        "moreOpen": false,
+        "moreExpanded": "false",
+        "focus": "more",
+        "theme": "dark"
+      },
+      "overflowX": 0
+    }
+  ]
+}
