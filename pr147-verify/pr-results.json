@@ -1,0 +1,2092 @@
+{
+  "label": "pr",
+  "base": "http://localhost:15175",
+  "loginId": "p147prmxp25eqt",
+  "variants": {
+    "light-1280": {
+      "dataTheme": "light",
+      "sseLive": [
+        {
+          "sel": ".sse-live",
+          "text": "LIVE",
+          "color": "#1a7f37",
+          "bg": "#ffffff",
+          "ratio": 5.08,
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        }
+      ],
+      "kpiSub": [
+        {
+          "sel": ".kpi-sub",
+          "text": "2개 종목 보유",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+5.26%",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "매입금액 1,900,000원",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "손익 -20,000원 (-2.78%)",
+          "color": "#2463d1",
+          "bg": "#ffffff",
+          "ratio": 5.55,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(36, 99, 209)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "≈ 1,300,000원",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+10.17%",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "1달러 기준 · 토스 결제환율",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        }
+      ],
+      "kpiValue": [
+        {
+          "sel": ".kpi-value",
+          "text": "2,000,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+100,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+5.26%",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "700,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "$942.00",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+120,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "1,380원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        }
+      ],
+      "badges": [
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NASDAQ",
+          "color": "#1f5bbf",
+          "bg": "#e7effd",
+          "ratio": 5.49,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 91, 191)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#1a7f37",
+          "bg": "#e6f9ee",
+          "ratio": 4.63,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "AMEX",
+          "color": "#9a4a00",
+          "bg": "#fff3e0",
+          "ratio": 5.71,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(154, 74, 0)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE ARCA",
+          "color": "#165ea3",
+          "bg": "#e8f4fd",
+          "ratio": 5.94,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(22, 94, 163)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSPI",
+          "color": "#c0262d",
+          "bg": "#fff5f5",
+          "ratio": 5.52,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(192, 38, 45)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSDAQ",
+          "color": "#a3237a",
+          "bg": "#fff0fb",
+          "ratio": 6.21,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(163, 35, 122)"
+        }
+      ],
+      "badgeClasses": [
+        "stock-mkt-badge mkt-nasdaq",
+        "stock-mkt-badge mkt-nyse",
+        "stock-mkt-badge mkt-amex",
+        "stock-mkt-badge mkt-nysearca",
+        "stock-mkt-badge mkt-kospi",
+        "stock-mkt-badge mkt-kosdaq"
+      ],
+      "liveBadge": [
+        {
+          "sel": ".live-badge",
+          "text": "LIVE",
+          "color": "#d02b2b",
+          "bg": "#fff0f0",
+          "ratio": 4.67,
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        }
+      ],
+      "detailBadge": [
+        {
+          "sel": ".stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#1a7f37",
+          "bg": "#e6f9ee",
+          "ratio": 4.63,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        }
+      ],
+      "order_success": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "주문이 접수되었습니다.주문번호: ORD-20261216-0001",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(105, 219, 124)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문이 접수되었습니다.",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(26, 127, 55)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: ORD-20261216-0001",
+            "color": "#424a53",
+            "bg": "#ebfbee",
+            "ratio": 8.38,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(66, 74, 83)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [],
+        "boxBg": "rgb(235, 251, 238)"
+      },
+      "order_failed": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "!주문 가능 금액이 부족합니다.",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "alert",
+            "ariaHidden": null,
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문 가능 금액이 부족합니다.",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "id": [],
+        "icon": [
+          {
+            "sel": ".order-result .error-notice-icon",
+            "text": "!",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "11.52px",
+            "fontWeight": "800",
+            "display": "flex",
+            "visible": true,
+            "role": null,
+            "ariaHidden": "true",
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "mockBadge": [],
+        "boxBg": "rgb(255, 248, 230)"
+      },
+      "order_mock": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "모의모의 주문으로 처리되었습니다.주문번호: MOCK-TOSS-176585",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(105, 219, 124)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "모의 주문으로 처리되었습니다.",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(26, 127, 55)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: MOCK-TOSS-1765850000000",
+            "color": "#424a53",
+            "bg": "#ebfbee",
+            "ratio": 8.38,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(66, 74, 83)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [
+          {
+            "sel": ".order-result .order-mock-badge",
+            "text": "모의",
+            "color": "#ffffff",
+            "bg": "#e67700",
+            "ratio": 3,
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(255, 255, 255)"
+          }
+        ],
+        "boxBg": "rgb(235, 251, 238)"
+      },
+      "orderCalls": 3
+    },
+    "dark-1280": {
+      "dataTheme": "dark",
+      "sseLive": [
+        {
+          "sel": ".sse-live",
+          "text": "LIVE",
+          "color": "#2f9e44",
+          "bg": "#161b22",
+          "ratio": 5.02,
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(47, 158, 68)"
+        }
+      ],
+      "kpiSub": [
+        {
+          "sel": ".kpi-sub",
+          "text": "2개 종목 보유",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+5.26%",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "매입금액 1,900,000원",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "손익 -20,000원 (-2.78%)",
+          "color": "#58a6ff",
+          "bg": "#161b22",
+          "ratio": 6.85,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(88, 166, 255)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "≈ 1,300,000원",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+10.17%",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "1달러 기준 · 토스 결제환율",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        }
+      ],
+      "kpiValue": [
+        {
+          "sel": ".kpi-value",
+          "text": "2,000,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+100,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+5.26%",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "700,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "$942.00",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+120,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "1,380원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "24px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        }
+      ],
+      "badges": [
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NASDAQ",
+          "color": "#79a8ff",
+          "bg": "#1a2a44",
+          "ratio": 6.07,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(121, 168, 255)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#56d364",
+          "bg": "#16301f",
+          "ratio": 7.38,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(86, 211, 100)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "AMEX",
+          "color": "#f0a35a",
+          "bg": "#3a2610",
+          "ratio": 6.89,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(240, 163, 90)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE ARCA",
+          "color": "#6cb6ff",
+          "bg": "#152a3d",
+          "ratio": 6.83,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(108, 182, 255)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSPI",
+          "color": "#ff8a8a",
+          "bg": "#3b1a1a",
+          "ratio": 6.86,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 138, 138)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSDAQ",
+          "color": "#f08bd0",
+          "bg": "#3a1630",
+          "ratio": 6.96,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(240, 139, 208)"
+        }
+      ],
+      "badgeClasses": [
+        "stock-mkt-badge mkt-nasdaq",
+        "stock-mkt-badge mkt-nyse",
+        "stock-mkt-badge mkt-amex",
+        "stock-mkt-badge mkt-nysearca",
+        "stock-mkt-badge mkt-kospi",
+        "stock-mkt-badge mkt-kosdaq"
+      ],
+      "liveBadge": [
+        {
+          "sel": ".live-badge",
+          "text": "LIVE",
+          "color": "#ff6b6b",
+          "bg": "#3a1f25",
+          "ratio": 5.39,
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        }
+      ],
+      "detailBadge": [
+        {
+          "sel": ".stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#56d364",
+          "bg": "#16301f",
+          "ratio": 7.38,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(86, 211, 100)"
+        }
+      ],
+      "order_success": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "주문이 접수되었습니다.주문번호: ORD-20261216-0001",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(47, 158, 68)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문이 접수되었습니다.",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(140, 233, 154)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: ORD-20261216-0001",
+            "color": "#adbac7",
+            "bg": "#1b3a22",
+            "ratio": 6.34,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(173, 186, 199)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [],
+        "boxBg": "rgb(27, 58, 34)"
+      },
+      "order_failed": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "!주문 가능 금액이 부족합니다.",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "alert",
+            "ariaHidden": null,
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문 가능 금액이 부족합니다.",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "id": [],
+        "icon": [
+          {
+            "sel": ".order-result .error-notice-icon",
+            "text": "!",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "11.52px",
+            "fontWeight": "800",
+            "display": "flex",
+            "visible": true,
+            "role": null,
+            "ariaHidden": "true",
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "mockBadge": [],
+        "boxBg": "rgb(46, 36, 16)"
+      },
+      "order_mock": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "모의모의 주문으로 처리되었습니다.주문번호: MOCK-TOSS-176585",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(47, 158, 68)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "모의 주문으로 처리되었습니다.",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(140, 233, 154)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: MOCK-TOSS-1765850000000",
+            "color": "#adbac7",
+            "bg": "#1b3a22",
+            "ratio": 6.34,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(173, 186, 199)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [
+          {
+            "sel": ".order-result .order-mock-badge",
+            "text": "모의",
+            "color": "#ffffff",
+            "bg": "#e67700",
+            "ratio": 3,
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(255, 255, 255)"
+          }
+        ],
+        "boxBg": "rgb(27, 58, 34)"
+      },
+      "orderCalls": 3
+    },
+    "light-390": {
+      "dataTheme": "light",
+      "sseLive": [
+        {
+          "sel": ".sse-live",
+          "text": "LIVE",
+          "color": "#1a7f37",
+          "bg": "#ffffff",
+          "ratio": 5.08,
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "display": "none",
+          "visible": false,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        }
+      ],
+      "kpiSub": [
+        {
+          "sel": ".kpi-sub",
+          "text": "2개 종목 보유",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+5.26%",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "매입금액 1,900,000원",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "손익 -20,000원 (-2.78%)",
+          "color": "#2463d1",
+          "bg": "#ffffff",
+          "ratio": 5.55,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(36, 99, 209)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "≈ 1,300,000원",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+10.17%",
+          "color": "#d02b2b",
+          "bg": "#ffffff",
+          "ratio": 5.17,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "1달러 기준 · 토스 결제환율",
+          "color": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(89, 99, 110)"
+        }
+      ],
+      "kpiValue": [
+        {
+          "sel": ".kpi-value",
+          "text": "2,000,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+100,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+5.26%",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "700,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "$942.00",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+120,000원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "1,380원",
+          "color": "#1f2328",
+          "bg": "#ffffff",
+          "ratio": 15.8,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 35, 40)"
+        }
+      ],
+      "badges": [
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NASDAQ",
+          "color": "#1f5bbf",
+          "bg": "#e7effd",
+          "ratio": 5.49,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(31, 91, 191)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#1a7f37",
+          "bg": "#e6f9ee",
+          "ratio": 4.63,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "AMEX",
+          "color": "#9a4a00",
+          "bg": "#fff3e0",
+          "ratio": 5.71,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(154, 74, 0)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE ARCA",
+          "color": "#165ea3",
+          "bg": "#e8f4fd",
+          "ratio": 5.94,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(22, 94, 163)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSPI",
+          "color": "#c0262d",
+          "bg": "#fff5f5",
+          "ratio": 5.52,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(192, 38, 45)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSDAQ",
+          "color": "#a3237a",
+          "bg": "#fff0fb",
+          "ratio": 6.21,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(163, 35, 122)"
+        }
+      ],
+      "badgeClasses": [
+        "stock-mkt-badge mkt-nasdaq",
+        "stock-mkt-badge mkt-nyse",
+        "stock-mkt-badge mkt-amex",
+        "stock-mkt-badge mkt-nysearca",
+        "stock-mkt-badge mkt-kospi",
+        "stock-mkt-badge mkt-kosdaq"
+      ],
+      "liveBadge": [
+        {
+          "sel": ".live-badge",
+          "text": "LIVE",
+          "color": "#d02b2b",
+          "bg": "#fff0f0",
+          "ratio": 4.67,
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(208, 43, 43)"
+        }
+      ],
+      "detailBadge": [
+        {
+          "sel": ".stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#1a7f37",
+          "bg": "#e6f9ee",
+          "ratio": 4.63,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(26, 127, 55)"
+        }
+      ],
+      "order_success": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "주문이 접수되었습니다.주문번호: ORD-20261216-0001",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(105, 219, 124)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문이 접수되었습니다.",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(26, 127, 55)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: ORD-20261216-0001",
+            "color": "#424a53",
+            "bg": "#ebfbee",
+            "ratio": 8.38,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(66, 74, 83)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [],
+        "boxBg": "rgb(235, 251, 238)"
+      },
+      "order_failed": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "!주문 가능 금액이 부족합니다.",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "alert",
+            "ariaHidden": null,
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문 가능 금액이 부족합니다.",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "id": [],
+        "icon": [
+          {
+            "sel": ".order-result .error-notice-icon",
+            "text": "!",
+            "color": "#8a5c00",
+            "bg": "#fff8e6",
+            "ratio": 5.49,
+            "fontSize": "11.52px",
+            "fontWeight": "800",
+            "display": "flex",
+            "visible": true,
+            "role": null,
+            "ariaHidden": "true",
+            "border": "rgb(138, 92, 0)"
+          }
+        ],
+        "mockBadge": [],
+        "boxBg": "rgb(255, 248, 230)"
+      },
+      "order_mock": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "모의모의 주문으로 처리되었습니다.주문번호: MOCK-TOSS-176585",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(105, 219, 124)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "모의 주문으로 처리되었습니다.",
+            "color": "#1a7f37",
+            "bg": "#ebfbee",
+            "ratio": 4.73,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(26, 127, 55)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: MOCK-TOSS-1765850000000",
+            "color": "#424a53",
+            "bg": "#ebfbee",
+            "ratio": 8.38,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(66, 74, 83)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [
+          {
+            "sel": ".order-result .order-mock-badge",
+            "text": "모의",
+            "color": "#ffffff",
+            "bg": "#e67700",
+            "ratio": 3,
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(255, 255, 255)"
+          }
+        ],
+        "boxBg": "rgb(235, 251, 238)"
+      },
+      "orderCalls": 3
+    },
+    "dark-390": {
+      "dataTheme": "dark",
+      "sseLive": [
+        {
+          "sel": ".sse-live",
+          "text": "LIVE",
+          "color": "#2f9e44",
+          "bg": "#161b22",
+          "ratio": 5.02,
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "display": "none",
+          "visible": false,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(47, 158, 68)"
+        }
+      ],
+      "kpiSub": [
+        {
+          "sel": ".kpi-sub",
+          "text": "2개 종목 보유",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+5.26%",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "매입금액 1,900,000원",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "손익 -20,000원 (-2.78%)",
+          "color": "#58a6ff",
+          "bg": "#161b22",
+          "ratio": 6.85,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(88, 166, 255)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "≈ 1,300,000원",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "+10.17%",
+          "color": "#ff6b6b",
+          "bg": "#161b22",
+          "ratio": 6.23,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        },
+        {
+          "sel": ".kpi-sub",
+          "text": "1달러 기준 · 토스 결제환율",
+          "color": "#8b949e",
+          "bg": "#161b22",
+          "ratio": 5.62,
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(139, 148, 158)"
+        }
+      ],
+      "kpiValue": [
+        {
+          "sel": ".kpi-value",
+          "text": "2,000,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+100,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+5.26%",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "700,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "$942.00",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "+120,000원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        },
+        {
+          "sel": ".kpi-value",
+          "text": "1,380원",
+          "color": "#e6edf3",
+          "bg": "#161b22",
+          "ratio": 14.64,
+          "fontSize": "19.2px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(230, 237, 243)"
+        }
+      ],
+      "badges": [
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NASDAQ",
+          "color": "#79a8ff",
+          "bg": "#1a2a44",
+          "ratio": 6.07,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(121, 168, 255)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#56d364",
+          "bg": "#16301f",
+          "ratio": 7.38,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(86, 211, 100)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "AMEX",
+          "color": "#f0a35a",
+          "bg": "#3a2610",
+          "ratio": 6.89,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(240, 163, 90)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "NYSE ARCA",
+          "color": "#6cb6ff",
+          "bg": "#152a3d",
+          "ratio": 6.83,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(108, 182, 255)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSPI",
+          "color": "#ff8a8a",
+          "bg": "#3b1a1a",
+          "ratio": 6.86,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 138, 138)"
+        },
+        {
+          "sel": ".stock-dropdown .stock-mkt-badge",
+          "text": "KOSDAQ",
+          "color": "#f08bd0",
+          "bg": "#3a1630",
+          "ratio": 6.96,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "inline-block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(240, 139, 208)"
+        }
+      ],
+      "badgeClasses": [
+        "stock-mkt-badge mkt-nasdaq",
+        "stock-mkt-badge mkt-nyse",
+        "stock-mkt-badge mkt-amex",
+        "stock-mkt-badge mkt-nysearca",
+        "stock-mkt-badge mkt-kospi",
+        "stock-mkt-badge mkt-kosdaq"
+      ],
+      "liveBadge": [
+        {
+          "sel": ".live-badge",
+          "text": "LIVE",
+          "color": "#ff6b6b",
+          "bg": "#3a1f25",
+          "ratio": 5.39,
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "display": "flex",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(255, 107, 107)"
+        }
+      ],
+      "detailBadge": [
+        {
+          "sel": ".stock-mkt-badge",
+          "text": "NYSE",
+          "color": "#56d364",
+          "bg": "#16301f",
+          "ratio": 7.38,
+          "fontSize": "9.92px",
+          "fontWeight": "700",
+          "display": "block",
+          "visible": true,
+          "role": null,
+          "ariaHidden": null,
+          "border": "rgb(86, 211, 100)"
+        }
+      ],
+      "order_success": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "주문이 접수되었습니다.주문번호: ORD-20261216-0001",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(47, 158, 68)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문이 접수되었습니다.",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(140, 233, 154)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: ORD-20261216-0001",
+            "color": "#adbac7",
+            "bg": "#1b3a22",
+            "ratio": 6.34,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(173, 186, 199)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [],
+        "boxBg": "rgb(27, 58, 34)"
+      },
+      "order_failed": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "!주문 가능 금액이 부족합니다.",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "alert",
+            "ariaHidden": null,
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "주문 가능 금액이 부족합니다.",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "id": [],
+        "icon": [
+          {
+            "sel": ".order-result .error-notice-icon",
+            "text": "!",
+            "color": "#d29922",
+            "bg": "#2e2410",
+            "ratio": 6.05,
+            "fontSize": "11.52px",
+            "fontWeight": "800",
+            "display": "flex",
+            "visible": true,
+            "role": null,
+            "ariaHidden": "true",
+            "border": "rgb(210, 153, 34)"
+          }
+        ],
+        "mockBadge": [],
+        "boxBg": "rgb(46, 36, 16)"
+      },
+      "order_mock": {
+        "box": [
+          {
+            "sel": ".order-result",
+            "text": "모의모의 주문으로 처리되었습니다.주문번호: MOCK-TOSS-176585",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": "status",
+            "ariaHidden": null,
+            "border": "rgb(47, 158, 68)"
+          }
+        ],
+        "msg": [
+          {
+            "sel": ".order-result-msg > span:not(.order-mock-badge):not(.error-notice-icon), .order-result > span:not(.order-mock-badge)",
+            "text": "모의 주문으로 처리되었습니다.",
+            "color": "#8ce99a",
+            "bg": "#1b3a22",
+            "ratio": 8.5,
+            "fontSize": "13.44px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(140, 233, 154)"
+          }
+        ],
+        "id": [
+          {
+            "sel": ".order-result-id, .order-result > div",
+            "text": "주문번호: MOCK-TOSS-1765850000000",
+            "color": "#adbac7",
+            "bg": "#1b3a22",
+            "ratio": 6.34,
+            "fontSize": "11.84px",
+            "fontWeight": "400",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(173, 186, 199)"
+          }
+        ],
+        "icon": [],
+        "mockBadge": [
+          {
+            "sel": ".order-result .order-mock-badge",
+            "text": "모의",
+            "color": "#ffffff",
+            "bg": "#e67700",
+            "ratio": 3,
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "display": "block",
+            "visible": true,
+            "role": null,
+            "ariaHidden": null,
+            "border": "rgb(255, 255, 255)"
+          }
+        ],
+        "boxBg": "rgb(27, 58, 34)"
+      },
+      "orderCalls": 3
+    }
+  },
+  "errors": [],
+  "prodRequests": 0,
+  "externalBlocked": [
+    "cdn.jsdelivr.net"
+  ]
+}
