@@ -2,15 +2,17 @@
  * @작성자 : zemnnni
  * @파일명 : DayPhotoSheet
  * @작성일 : 2026-12-15
- * @설명 : 날짜 사진 시트(보기 전용) - 보이는 캘린더별 썸네일 격자, 대표 표시, 올린 사람, 원본 크게 보기
+ * @설명 : 날짜 사진 시트 - 캘린더별 썸네일 격자, 원본 보기, 사진 올리기, 대표 바꾸기, 삭제, 변경 이력
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { gatewayImageUrl, uploaderName } from './dayPhotos.js';
+import {
+  applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, uploaderName,
+} from './dayPhotos.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
-const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])';
 
 /* 헤더가 필요한 사진. 받는 중이거나 실패하면 같은 크기의 회색 자리만 보인다 */
 export function AuthorizedImage({ url, accessToken, alt, className }) {
@@ -21,31 +23,45 @@ export function AuthorizedImage({ url, accessToken, alt, className }) {
 
 /*
  * calendars: 보이는 캘린더를 /calendars 순서대로({ id, calendarName, color }).
- * 캘린더마다 그날 사진 목록과 상세(members)를 받는다. 실패한 캘린더는 건너뛴다.
+ * 캘린더마다 그날 사진 목록과 상세(members)를 받는다. 사진 목록을 못 받은 캘린더는 건너뛴다.
+ * onChanged(calendarId): 올리기·대표 변경·삭제 뒤 부른다. 부모가 그 캘린더의 그날 대표를 다시 받는다.
  */
-export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, onClose }) {
-  const [groups, setGroups] = useState(null);
-  const [viewing, setViewing] = useState(null); /* { photo, uploader } */
+export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, onClose, onChanged }) {
+  const [groups, setGroups] = useState(null); /* [{ calendar, photos, members }] - 사진이 0장인 캘린더도 담는다 */
+  const [viewing, setViewing] = useState(null); /* { calendarId, photoId } */
+  const [targetId, setTargetId] = useState(calendars[0]?.id ?? '');
+  const [upload, setUpload] = useState(null); /* { total, done, running, failures: [{ name, message }] } */
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [history, setHistory] = useState({ logs: null, failed: false });
   const boxRef = useRef(null);
   const closeRef = useRef(null);
   const backRef = useRef(null);
+  const fileRef = useRef(null);
   const thumbRefs = useRef(new Map());
   const lastViewedId = useRef(null);
+  const historyOpen = useRef(false);
   const dayKey = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
   const calendarIdsKey = calendars.map((c) => c.id).join(',');
+  const dayPath = (calendarId) => `/calendars/${calendarId}/days/${dayKey}`;
 
   useEffect(() => {
     let active = true;
     setGroups(null);
     Promise.all(calendars.map(async (cal) => {
       const photos = await api(`/calendars/${cal.id}/days/${dayKey}/photos`).catch(() => null);
-      if (!photos || photos.length === 0) return null;
+      if (!photos) return null;
       const detail = await api(`/calendars/${cal.id}`).catch(() => null);
       return { calendar: cal, photos, members: detail?.members ?? [] };
     })).then((list) => { if (active) setGroups(list.filter(Boolean)); });
     return () => { active = false; };
     /* calendars 배열은 렌더마다 새로 만들어지므로 id 목록으로 비교한다 */
   }, [api, dayKey, calendarIdsKey]);
+
+  /* 올릴 캘린더가 보이는 목록에서 빠지면 첫 캘린더로 */
+  useEffect(() => {
+    if (!calendars.some((c) => c.id === targetId)) setTargetId(calendars[0]?.id ?? '');
+  }, [calendarIdsKey]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -65,7 +81,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     };
   }, []);
 
-  /* 원본 보기로 바뀌면 ← 목록으로, 목록으로 돌아오면 보던 썸네일로 */
+  /* 원본 보기로 바뀌면 ← 목록으로, 목록으로 돌아오면 보던 썸네일로(지워졌으면 닫기로) */
   useLayoutEffect(() => {
     if (viewing) {
       backRef.current?.focus();
@@ -86,17 +102,119 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
 
-  const openPhoto = (photo, uploader) => {
-    lastViewedId.current = photo.id;
-    setViewing({ photo, uploader });
+  const setPhotosOf = (calendarId, update) => setGroups((prev) => (prev ?? []).map((g) => (
+    g.calendar.id === calendarId ? { ...g, photos: update(g.photos) } : g)));
+
+  const loadHistory = async () => {
+    setHistory({ logs: null, failed: false });
+    const entries = await Promise.all((groups ?? []).map(async (g) => {
+      const logs = await api(`${dayPath(g.calendar.id)}/photo-logs`).catch(() => null);
+      return logs ? { calendar: g.calendar, logs, members: g.members } : null;
+    }));
+    const ok = entries.filter(Boolean);
+    setHistory({ logs: mergePhotoLogs(ok), failed: ok.length === 0 && entries.length > 0 });
+  };
+
+  /* 바뀐 뒤: 부모의 월 칸 대표를 다시 받고, 펼친 이력도 다시 받는다 */
+  const afterChange = (calendarId) => {
+    onChanged?.(calendarId);
+    if (historyOpen.current) loadHistory();
+  };
+
+  /* 고른 사진을 한 장씩 차례로 올린다. 검사에 걸린 장은 보내지 않고 문구만 남긴다 */
+  const uploadFiles = async (fileList) => {
+    const files = [...(fileList ?? [])];
+    const calendarId = targetId;
+    if (files.length === 0 || !calendarId) return;
+    setActionError('');
+    setBusy(true);
+    const failures = [];
+    let uploaded = 0;
+    setUpload({ total: files.length, done: 0, running: true, failures });
+    for (const [i, file] of files.entries()) {
+      const invalid = checkPhotoFile(file);
+      if (invalid) {
+        failures.push({ name: file.name, message: invalid });
+      } else {
+        try {
+          const form = new FormData();
+          form.append('file', file);
+          const photo = await api(`${dayPath(calendarId)}/photos`, { method: 'POST', body: form });
+          setPhotosOf(calendarId, (photos) => applyUploadedPhoto(photos, photo));
+          uploaded += 1;
+        } catch (e) {
+          failures.push({ name: file.name, message: e.message });
+        }
+      }
+      setUpload({ total: files.length, done: i + 1, running: i + 1 < files.length, failures: [...failures] });
+    }
+    setBusy(false);
+    if (uploaded > 0) afterChange(calendarId);
+  };
+
+  const makeCover = async (calendarId, photoId) => {
+    setActionError('');
+    setBusy(true);
+    try {
+      const photos = await api(`${dayPath(calendarId)}/cover`, { method: 'PUT', body: { photoId } });
+      setPhotosOf(calendarId, () => photos ?? []);
+      afterChange(calendarId);
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deletePhoto = async (calendarId, photoId) => {
+    if (!window.confirm('이 사진을 지울까요? 캘린더 멤버 모두에게서 사라져요.')) return;
+    setActionError('');
+    setBusy(true);
+    try {
+      await api(`/calendars/${calendarId}/photos/${photoId}`, { method: 'DELETE' });
+      /* 대표를 지우면 서버가 다음으로 오래된 사진을 대표로 올리므로 목록을 다시 받는다 */
+      const photos = await api(`${dayPath(calendarId)}/photos`).catch(() => null);
+      setPhotosOf(calendarId, (prev) => photos ?? prev.filter((p) => p.id !== photoId));
+      /* 원본 보기에서 지웠으면 목록으로 돌아가며 썸네일 대신 닫기로 포커스가 간다(useLayoutEffect) */
+      if (viewing) setViewing(null); else closeRef.current?.focus();
+      afterChange(calendarId);
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openPhoto = (calendarId, photoId) => {
+    lastViewedId.current = photoId;
+    setViewing({ calendarId, photoId });
+  };
+
+  const toggleHistory = (e) => {
+    const open = e.currentTarget.open;
+    historyOpen.current = open;
+    if (open) loadHistory();
   };
 
   const title = `${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAY_LABELS[date.getDay()]}) 사진`;
+  const shown = (groups ?? []).filter((g) => g.photos.length > 0);
+  const viewGroup = viewing && groups?.find((g) => g.calendar.id === viewing.calendarId);
+  const viewPhoto = viewGroup?.photos.find((p) => p.id === viewing.photoId);
+  const viewUploader = viewPhoto ? uploaderName(viewGroup.members, viewPhoto.uploaderId) : '';
+
+  const photoActions = (calendarId, p) => (
+    <span className="day-photo-actions">
+      {p.coverYn !== 'Y' && (
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => makeCover(calendarId, p.id)}>대표로</button>
+      )}
+      <button type="button" className="btn-danger" disabled={busy} onClick={() => deletePhoto(calendarId, p.id)}>삭제</button>
+    </span>
+  );
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={trapTab} onClick={(e) => e.stopPropagation()}>
-        {viewing ? (
+        {viewPhoto ? (
           <div className="day-photo-viewer">
             <div className="day-photo-sheet-header">
               <button type="button" className="btn-ghost" ref={backRef} onClick={() => setViewing(null)}>← 목록</button>
@@ -104,11 +222,15 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
             </div>
             <AuthorizedImage
               className="day-photo-original"
-              url={gatewayImageUrl(gatewayUrl, viewing.photo.imageUrl)}
+              url={gatewayImageUrl(gatewayUrl, viewPhoto.imageUrl)}
               accessToken={accessToken}
               alt={`${title} 원본`}
             />
-            <p className="day-photo-caption">{viewing.uploader}{viewing.photo.coverYn === 'Y' ? ' · 대표' : ''}</p>
+            <div className="day-photo-viewer-footer">
+              <p className="day-photo-caption">{viewUploader}{viewPhoto.coverYn === 'Y' ? ' · 대표' : ''}</p>
+              {photoActions(viewing.calendarId, viewPhoto)}
+            </div>
+            {actionError && <p className="day-photo-error" role="alert">{actionError}</p>}
           </div>
         ) : (
           <>
@@ -116,12 +238,49 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
               <p className="modal-title">{title}</p>
               <button type="button" className="btn-ghost" ref={closeRef} onClick={onClose} aria-label="닫기">닫기</button>
             </div>
+            {groups !== null && calendars.length > 0 && (
+              <div className="day-photo-upload">
+                {calendars.length > 1 && (
+                  <select
+                    className="form-select day-photo-upload-target"
+                    aria-label="사진을 올릴 캘린더"
+                    value={targetId}
+                    disabled={busy}
+                    onChange={(e) => setTargetId(e.target.value)}
+                  >
+                    {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
+                  </select>
+                )}
+                <button type="button" className="btn-primary" disabled={busy || !targetId} onClick={() => fileRef.current?.click()}>사진 올리기</button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept={PHOTO_ACCEPT}
+                  multiple
+                  hidden
+                  onChange={(e) => { const files = e.target.files; uploadFiles(files); e.target.value = ''; }}
+                />
+              </div>
+            )}
+            {upload && (
+              <div className="day-photo-upload-status" role="status" aria-live="polite">
+                <p className="day-photo-upload-progress">
+                  {upload.running ? `올리는 중 ${upload.done + 1}/${upload.total}` : `${upload.total - upload.failures.length}/${upload.total}장 올렸어요`}
+                </p>
+                {upload.failures.length > 0 && (
+                  <ul className="day-photo-upload-failures">
+                    {upload.failures.map((f, i) => <li key={i} className="day-photo-error">{f.name}: {f.message}</li>)}
+                  </ul>
+                )}
+              </div>
+            )}
+            {actionError && <p className="day-photo-error" role="alert">{actionError}</p>}
             {groups === null ? (
               <p className="day-photo-empty">사진 불러오는 중...</p>
-            ) : groups.length === 0 ? (
+            ) : shown.length === 0 ? (
               <p className="day-photo-empty">이 날 사진이 없어요.</p>
             ) : (
-              groups.map(({ calendar, photos, members }) => (
+              shown.map(({ calendar, photos, members }) => (
                 <section key={calendar.id} className="day-photo-group" aria-label={`${calendar.calendarName} 사진 ${photos.length}장`}>
                   <h3 className="day-photo-group-title">
                     <span className="day-photo-group-dot" style={{ background: calendar.color }} />
@@ -137,7 +296,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             type="button"
                             className="day-photo-thumb"
                             ref={(el) => { if (el) thumbRefs.current.set(p.id, el); else thumbRefs.current.delete(p.id); }}
-                            onClick={() => openPhoto(p, uploader)}
+                            onClick={() => openPhoto(calendar.id, p.id)}
                             aria-label={`${uploader}님 사진${p.coverYn === 'Y' ? ', 대표' : ''} 크게 보기`}
                           >
                             <AuthorizedImage
@@ -149,12 +308,32 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             {p.coverYn === 'Y' && <span className="day-photo-cover-badge">대표</span>}
                           </button>
                           <span className="day-photo-uploader">{uploader}</span>
+                          {photoActions(calendar.id, p)}
                         </li>
                       );
                     })}
                   </ul>
                 </section>
               ))
+            )}
+            {groups !== null && groups.length > 0 && (
+              <details className="day-photo-history" onToggle={toggleHistory}>
+                <summary>변경 이력</summary>
+                {history.logs === null ? (
+                  <p className="day-photo-empty">{history.failed ? '이력을 불러오지 못했어요.' : '불러오는 중...'}</p>
+                ) : history.logs.length === 0 ? (
+                  <p className="day-photo-empty">{history.failed ? '이력을 불러오지 못했어요.' : '변경 이력이 없어요.'}</p>
+                ) : (
+                  <ol className="day-photo-history-list">
+                    {history.logs.map((l) => (
+                      <li key={l.id}>
+                        <span className="day-photo-group-dot" style={{ background: l.color }} aria-hidden="true" />
+                        {l.actor} · {l.actionName} · {l.time}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </details>
             )}
           </>
         )}

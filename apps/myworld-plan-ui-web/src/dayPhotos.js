@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : dayPhotos
  * @작성일 : 2026-12-15
- * @설명 : 날짜 사진 화면 규칙(월 격자 조회 범위, 여러 캘린더 대표사진 합치기, 이미지 URL 조립, 올린 사람 이름)
+ * @설명 : 날짜 사진 화면 규칙(월 격자 조회 범위, 대표사진 합치기·갱신, 이미지 URL, 올린 사람 이름, 올리기 전 검사, 변경 이력)
  */
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -55,4 +55,73 @@ export function uploaderName(members, userId) {
   const m = (members ?? []).find((x) => x.userId === userId);
   if (m) return m.displayName || displayName(m.userId, m.nickname);
   return displayName(userId, null);
+}
+
+/* 서버 한도(dayphoto/image.go)와 같은 값. 형식은 서버가 파일 앞 바이트로 다시 판별한다 */
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
+const PHOTO_TYPES = PHOTO_ACCEPT.split(',');
+const PHOTO_TOO_LARGE = '사진은 10MB까지 올릴 수 있습니다.';
+const PHOTO_TYPE_INVALID = 'JPEG, PNG, WebP 사진만 올릴 수 있습니다.';
+
+/*
+ * 올리기 전 검사. 통과하면 null, 아니면 서버(PLAN047/048)와 같은 문구.
+ * 브라우저가 형식을 모르면(type이 빈 값) 막지 않고 서버 판별에 맡긴다. 사진을 줄이지 않는다.
+ */
+export function checkPhotoFile(file) {
+  if (file.size > PHOTO_MAX_BYTES) return PHOTO_TOO_LARGE;
+  if (file.type && !PHOTO_TYPES.includes(file.type)) return PHOTO_TYPE_INVALID;
+  return null;
+}
+
+/*
+ * 업로드 응답(사진 한 장)을 그날 목록 끝에 붙인다(서버 목록도 올린 순).
+ * 새 사진이 대표(첫 장)면 나머지는 대표가 아니다. 같은 id가 이미 있으면 그 자리를 바꾼다.
+ */
+export function applyUploadedPhoto(photos, uploaded) {
+  const rest = (photos ?? []).filter((p) => p.id !== uploaded.id);
+  const list = uploaded.coverYn === 'Y' ? rest.map((p) => (p.coverYn === 'Y' ? { ...p, coverYn: 'N' } : p)) : rest;
+  return [...list, uploaded];
+}
+
+/*
+ * 한 캘린더의 photo-covers(월 격자 범위)에서 그날 항목만 새 응답으로 바꾼다.
+ * fresh: 그날 하루(from=to=date)로 받은 응답. 비었으면 그날 사진이 없어진 것이다.
+ */
+export function replaceDayCover(covers, date, fresh) {
+  const kept = (Array.isArray(covers) ? covers : []).filter((c) => c.date !== date);
+  const day = (fresh ?? []).filter((c) => c.date === date && c.photoCount > 0);
+  return [...kept, ...day].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/* 서버 시각은 UTC를 시간대 없이 준다("2026-12-15T03:04:05.123456"). 화면 시간대로 "12월 15일 오후 12:04" */
+export function formatLogTime(createDt) {
+  if (!createDt) return '';
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(createDt) ? createDt : `${createDt}Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad2(d.getMinutes())}`;
+}
+
+/*
+ * 캘린더별 photo-logs를 하나로: 최신순 limit건, "닉네임 · 행동 이름 · 시각"에 쓸 값.
+ * entries: [{ calendar, logs, members }] - logs는 서버가 이미 최신순으로 준다.
+ */
+export function mergePhotoLogs(entries, limit = 100) {
+  const all = [];
+  for (const { calendar, logs, members } of entries ?? []) {
+    for (const l of logs ?? []) {
+      all.push({
+        id: l.id,
+        calendarId: calendar.id,
+        color: calendar.color,
+        actor: uploaderName(members, l.actorId),
+        actionName: l.actionName || l.action,
+        at: l.createDt ?? '',
+        time: formatLogTime(l.createDt),
+      });
+    }
+  }
+  all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : (a.id < b.id ? 1 : -1)));
+  return all.slice(0, limit).map(({ at, ...rest }) => rest);
 }
