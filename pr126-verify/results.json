@@ -1,0 +1,1756 @@
+{
+  "mixed-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          321,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          321,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-banner-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          129,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          145,
+          316,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      },
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          160,
+          178,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "stream-error-banner",
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-banner-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          129,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          145,
+          316,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      },
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          160,
+          178,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "stream-error-banner",
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-banner-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          143,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          159,
+          407,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      },
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          174,
+          192,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "stream-error-banner",
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "mixed-banner-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          143,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 2개\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          159,
+          407,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 2개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      },
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          174,
+          192,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "stream-error-banner",
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 2개\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": "rgb(31, 35, 40)"
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": "rgb(230, 237, 243)"
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          343,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": "rgb(31, 35, 40)"
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          343,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": "rgb(230, 237, 243)"
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "dashfailed-first-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [
+      {
+        "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          840,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(31, 35, 40)",
+        "bg": "rgb(246, 248, 250)"
+      }
+    ],
+    "failed": [],
+    "title": null,
+    "icons": [],
+    "upSample": [],
+    "alerts": [
+      "loading-overlay stream-error-overlay"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "dashfailed-first-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [
+      {
+        "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          840,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "bg": "rgb(13, 17, 23)"
+      }
+    ],
+    "failed": [],
+    "title": null,
+    "icons": [],
+    "upSample": [],
+    "alerts": [
+      "loading-overlay stream-error-overlay"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "dashfailed-first-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [
+      {
+        "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          832,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(31, 35, 40)",
+        "bg": "rgb(246, 248, 250)"
+      }
+    ],
+    "failed": [],
+    "title": null,
+    "icons": [],
+    "upSample": [],
+    "alerts": [
+      "loading-overlay stream-error-overlay"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "dashfailed-first-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [
+      {
+        "text": "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          832,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "bg": "rgb(13, 17, 23)"
+      }
+    ],
+    "failed": [],
+    "title": null,
+    "icons": [],
+    "upSample": [],
+    "alerts": [
+      "loading-overlay stream-error-overlay"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 1,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-emptylist-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다.",
+        "box": [
+          81,
+          129,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "overlay": [],
+    "failed": [],
+    "title": null,
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "stream-error-banner"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 등록된 증권사 계좌를 하나도 불러오지 못했습니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-emptylist-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다.",
+        "box": [
+          81,
+          129,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "overlay": [],
+    "failed": [],
+    "title": null,
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "stream-error-banner"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 등록된 증권사 계좌를 하나도 불러오지 못했습니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-emptylist-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다.",
+        "box": [
+          73,
+          121,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "overlay": [],
+    "failed": [],
+    "title": null,
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "stream-error-banner"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 등록된 증권사 계좌를 하나도 불러오지 못했습니다."
+    ],
+    "pageErrors": []
+  },
+  "allfailed-emptylist-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다.",
+        "box": [
+          73,
+          121,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": null,
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "overlay": [],
+    "failed": [],
+    "title": null,
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "stream-error-banner"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert:\n  - paragraph: 등록된 증권사 계좌를 하나도 불러오지 못했습니다."
+    ],
+    "pageErrors": []
+  },
+  "late-partial-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 1개\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          190,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 1개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 1개\n  - list:\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-partial-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 1개\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          190,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 1개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 1개\n  - list:\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-partial-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 1개\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          203,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 1개",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 1개\n  - list:\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-partial-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n불러오지 못한 계좌 1개\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          203,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n불러오지 못한 계좌 1개",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": null
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          88,
+          106,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [
+      {
+        "text": "+13.64%",
+        "color": "rgb(224, 49, 49)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 0,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 불러오지 못한 계좌 1개\n  - list:\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-allfailed-desktop-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": "rgb(31, 35, 40)"
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-allfailed-desktop-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          81,
+          252,
+          20,
+          1080
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": "rgb(230, 237, 243)"
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          96,
+          114,
+          40,
+          58
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-allfailed-mobile-light": {
+    "theme": "light",
+    "tokens": {
+      "warning": "#8a5c00",
+      "mwWarning": "#8a5c00",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          343,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "count": "rgb(31, 35, 40)"
+    },
+    "icons": [
+      {
+        "color": "rgb(138, 92, 0)",
+        "border": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "late-allfailed-mobile-dark": {
+    "theme": "dark",
+    "tokens": {
+      "warning": "#d29922",
+      "mwWarning": "#d29922",
+      "up": "#E03131"
+    },
+    "banner": [],
+    "overlay": [],
+    "failed": [
+      {
+        "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n한국투자증권\n주계좌\n\n저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n\nAPI 키 관리\n키움증권\n해외계좌\n\n증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+        "box": [
+          73,
+          343,
+          12,
+          378
+        ],
+        "role": "alert",
+        "ariaLive": null,
+        "ariaLabel": "불러오지 못한 계좌",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)"
+      }
+    ],
+    "title": {
+      "text": "!\n등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "count": "rgb(230, 237, 243)"
+    },
+    "icons": [
+      {
+        "color": "rgb(210, 153, 34)",
+        "border": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "ariaHidden": "true",
+        "size": [
+          99,
+          117,
+          32,
+          50
+        ]
+      }
+    ],
+    "upSample": [],
+    "alerts": [
+      "failed-brokers"
+    ],
+    "countAllMsg": 1,
+    "countDashMsg": 0,
+    "spinner": false,
+    "overflowX": 0,
+    "aria": [
+      "- alert \"불러오지 못한 계좌\":\n  - text: 등록된 증권사 계좌를 하나도 불러오지 못했습니다. (불러오지 못한 계좌 2개)\n  - list:\n    - listitem:\n      - text: 한국투자증권\n      - strong: 주계좌\n      - paragraph: 저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.\n      - button \"API 키 관리\"\n    - listitem:\n      - text: 키움증권\n      - strong: 해외계좌\n      - paragraph: 증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다."
+    ],
+    "pageErrors": []
+  },
+  "_restHits": 0,
+  "_prod": []
+}
