@@ -95,6 +95,16 @@ export function firstInvalidField(errors) {
   return FIELD_ORDER.find((f) => errors[f]) ?? null;
 }
 
+/* 칸 없는 오류 안내 상자의 id. 포커스 대상이 된다 */
+export const NOTICE_ID = 'editor-notice';
+
+/* 실패 뒤 포커스를 옮길 곳. 칸 오류가 하나라도 있으면 첫 오류 칸, 칸 오류 없이 안내 상자만 있으면 안내 상자, 둘 다 없으면 null */
+export function failureFocusTarget(failure) {
+  const field = firstInvalidField(failure?.fields ?? {});
+  if (field) return field;
+  return failure?.title ? NOTICE_ID : null;
+}
+
 /* 입력칸에 붙일 접근성 속성. 문제가 있으면 aria-invalid 와 오류 문구를, 없으면 안내 문구를 가리킨다 */
 export function fieldAria(id, { error, hint } = {}) {
   if (error) return { 'aria-invalid': 'true', 'aria-describedby': `${id}-error` };

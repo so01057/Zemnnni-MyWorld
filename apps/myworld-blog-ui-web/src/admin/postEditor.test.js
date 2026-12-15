@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FIELD_ORDER, adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, fieldAria, firstInvalidField, formFromPost,
+  FIELD_ORDER, NOTICE_ID, adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, failureFocusTarget, fieldAria, firstInvalidField, formFromPost,
   initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput, validate,
 } from './postEditor.js';
 
@@ -211,4 +211,22 @@ test('공개된 글만 발행일로 보이고, 내린 글은 처음 발행한 �
   assert.equal(publishDateLabel({ ...dated, status: 'DRAFT' }), '처음 발행 2026년 12월 10일');
   assert.equal(publishDateLabel({ ...dated, status: 'HIDDEN' }), '처음 발행 2026년 12월 10일');
   assert.equal(publishDateLabel({ status: 'DRAFT', publishDateText: '날짜 없음' }), '발행 전');
+});
+
+test('실패 뒤 포커스: 칸 오류가 하나라도 있으면 첫 오류 칸, 안내 상자가 같이 와도 칸이 먼저다', () => {
+  const err = { status: 400, detail: '없는 상태입니다.', fields: { status: '없는 상태입니다.', body: '본문을 써 주세요.', publishDate: 'x' } };
+  assert.equal(failureFocusTarget(apiFailure(err, describe)), 'body');
+});
+
+test('실패 뒤 포커스: 칸 없는 오류만 오면 안내 상자로 간다', () => {
+  const statusOnly = { status: 400, detail: '없는 상태입니다.', fields: { status: '없는 상태입니다.' } };
+  assert.equal(failureFocusTarget(apiFailure(statusOnly, describe)), NOTICE_ID);
+  for (const status of [500, 403, 404]) {
+    assert.equal(failureFocusTarget(apiFailure({ status, detail: 'x' }, describe)), NOTICE_ID);
+  }
+});
+
+test('실패 뒤 포커스: 칸 오류도 안내도 없으면 옮기지 않는다', () => {
+  assert.equal(failureFocusTarget({}), null);
+  assert.equal(failureFocusTarget(undefined), null);
 });
