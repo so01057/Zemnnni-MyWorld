@@ -211,6 +211,7 @@ export function PostEditor({ posts, postId, dark }) {
             <Field
               id="publishDate"
               label="발행일 (선택)"
+              group
               error={errors.publishDate}
               hint={post.publishDate
                 ? `비워 두면 처음 발행한 날짜(${post.publishDate})를 그대로 씁니다.`
@@ -256,13 +257,16 @@ export function PostEditor({ posts, postId, dark }) {
 
 /*
  * 입력칸 하나. 문제가 있으면 칸에 aria-invalid 와 오류 문구 연결을 붙이고, 칸 아래에 오류색 문구를 보인다.
- * 발행일 칸의 DatePicker는 이 속성을 날짜 조각 input 모두에, id를 연도 조각에 붙인다.
+ * group이면 칸이 날짜 조각처럼 입력 여러 개라 role="group"으로 감싸 label을 묶음 이름으로 준다.
+ * 오류 속성은 묶음이 아니라 안쪽 DatePicker에 주고, DatePicker가 조각 input 모두에, id를 연도 조각에 붙인다.
+ * label의 htmlFor는 그대로 두어 라벨을 누르면 연도 조각으로 간다.
  */
-function Field({ id, label, hint, error, children }) {
+function Field({ id, label, hint, error, group = false, children }) {
+  const input = cloneElement(children, fieldAria(id, { error, hint }));
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>{label}</label>
-      {cloneElement(children, fieldAria(id, { error, hint }))}
+      <label className="field-label" htmlFor={id} id={group ? `${id}-label` : undefined}>{label}</label>
+      {group ? <div role="group" aria-labelledby={`${id}-label`}>{input}</div> : input}
       {error ? (
         <p className="field-error" id={`${id}-error`}>
           <span className="field-error-icon" aria-hidden="true">!</span>
