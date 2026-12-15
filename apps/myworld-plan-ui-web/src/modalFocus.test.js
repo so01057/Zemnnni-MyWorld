@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialFocusIndex, trapTabIndex } from './modalFocus.js';
+import { initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 
 const button = { tagName: 'BUTTON' };
 const text = { tagName: 'INPUT', type: 'text' };
@@ -32,4 +32,15 @@ test('포커스가 목록 밖이면 방향에 맞는 끝으로 보낸다', () =>
   assert.equal(trapTabIndex(3, -1, false), 0);
   assert.equal(trapTabIndex(3, -1, true), 2);
   assert.equal(trapTabIndex(0, -1, false), -1);
+});
+
+test('닫을 때 연 요소가 남아 있으면 그리로, 사라졌으면 메뉴 트리거로, 둘 다 없으면 null', () => {
+  const opener = { isConnected: true };
+  const gone = { isConnected: false };
+  const trigger = { isConnected: true };
+  assert.equal(returnFocusTarget(opener, trigger), opener);
+  assert.equal(returnFocusTarget(gone, trigger), trigger);
+  assert.equal(returnFocusTarget(gone, null), null);
+  assert.equal(returnFocusTarget(gone, gone), null);
+  assert.equal(returnFocusTarget(null, undefined), null);
 });

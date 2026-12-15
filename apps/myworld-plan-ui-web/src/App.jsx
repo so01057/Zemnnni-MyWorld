@@ -383,8 +383,8 @@ function PlanOptionsMenu({
   const visibleCount = calendars.filter((c) => visibleIds.includes(c.id)).length;
 
   return (
-    <div className="calendar-dropdown" ref={rootRef}>
-      <button className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션">
+    <div className="calendar-dropdown" ref={rootRef} data-menu-root>
+      <button className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
         <span aria-hidden="true">⚙</span>
       </button>
 

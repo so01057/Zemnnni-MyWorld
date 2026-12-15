@@ -37,3 +37,13 @@ export function trapTabIndex(count, activeIndex, shiftKey) {
   if (!shiftKey && activeIndex === count - 1) return 0;
   return -1;
 }
+
+/*
+ * 모달을 닫을 때 포커스를 돌려줄 자리. 연 요소가 DOM에 남아 있으면 그것, 메뉴 항목처럼 함께 사라졌으면
+ * 그 메뉴를 연 버튼(fallback), 둘 다 없으면 null(브라우저 기본에 맡긴다).
+ */
+export function returnFocusTarget(opener, fallback) {
+  if (opener?.isConnected) return opener;
+  if (fallback?.isConnected) return fallback;
+  return null;
+}

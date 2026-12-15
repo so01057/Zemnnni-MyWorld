@@ -11,21 +11,30 @@
  *   wide     — 넓은 상자(modal-box-wide)
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FOCUSABLE, initialFocusIndex, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 
-/* 열린 모달 겉 틀(overlay) 목록. 맨 위 하나만 Escape를 받고, 그 형제들(뒤 화면)을 inert로 막는다 */
+/*
+ * 열린 모달 겉 틀(overlay) 목록. 맨 위 하나만 Escape를 받고, 그 형제들(뒤 화면)을 inert로 막는다.
+ * inert만으로는 Playwright getByRole 같은 접근성 조회가 뒤 요소를 계속 찾으므로 aria-hidden도 함께 붙인다.
+ * 원래 aria-hidden 값을 기억해 두었다가 풀 때 그대로 되돌린다.
+ */
 const openOverlays = [];
-const inertMarked = new Set();
+const inertMarked = new Map();
 
 function applyInert() {
-  inertMarked.forEach((el) => el.removeAttribute('inert'));
+  inertMarked.forEach((ariaHidden, el) => {
+    el.removeAttribute('inert');
+    if (ariaHidden === null) el.removeAttribute('aria-hidden');
+    else el.setAttribute('aria-hidden', ariaHidden);
+  });
   inertMarked.clear();
   const top = openOverlays[openOverlays.length - 1];
   if (!top?.parentElement) return;
   for (const sibling of top.parentElement.children) {
     if (sibling === top || sibling.hasAttribute('inert')) continue;
+    inertMarked.set(sibling, sibling.getAttribute('aria-hidden'));
     sibling.setAttribute('inert', '');
-    inertMarked.add(sibling);
+    sibling.setAttribute('aria-hidden', 'true');
   }
 }
 
@@ -56,8 +65,15 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
   const titleId = useId();
   const overlayRef = useRef(null);
   const boxRef = useRef(null);
-  /* autoFocus가 포커스를 옮기기 전, 첫 렌더 때 포커스를 가진 요소가 모달을 연 버튼이다 */
-  const [opener] = useState(() => document.activeElement);
+  /*
+   * autoFocus가 포커스를 옮기기 전, 첫 렌더 때 포커스를 가진 요소가 모달을 연 버튼이다.
+   * 메뉴 항목에서 열었다면 그 항목은 메뉴와 함께 사라지므로, 메뉴를 연 버튼(data-menu-trigger)도 기억해 둔다.
+   */
+  const [{ opener, menuTrigger }] = useState(() => {
+    const active = document.activeElement;
+    const menuRoot = active?.closest?.('[data-menu-root]');
+    return { opener: active, menuTrigger: menuRoot?.querySelector('[data-menu-trigger]') ?? null };
+  });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -71,9 +87,10 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
       (at >= 0 ? items[at] : box).focus();
     }
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const target = returnFocusTarget(opener, menuTrigger);
+      if (target instanceof HTMLElement) target.focus();
     };
-  }, [opener]);
+  }, [opener, menuTrigger]);
 
   /* 달력 팝업·툴팁이 먼저 Escape를 받아 막으면(defaultPrevented) 모달은 닫지 않는다 */
   useEffect(() => {
