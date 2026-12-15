@@ -15,7 +15,7 @@
 - JWT 검증은 gateway에서만 한다(lint `jwt-verify-only-in-gateway`). 플랫폼 멤버십과 서비스별 멤버십은 다르다(zstack `principle-gateway-trust`).
 - 이 영역 PR은 모두 CODEOWNERS 경로라 needs-owner로 주인이 머지한다. spec에 `Sensitive: yes`.
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
-- 보안·인증 정책 판단은 lead를 거쳐 주인에게 묻는다.
+- 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 
 ## 이력
 

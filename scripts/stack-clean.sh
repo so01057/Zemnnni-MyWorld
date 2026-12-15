@@ -178,5 +178,5 @@ done
 echo "▶ 직접 확인할 것"
 say "go run, gradle 데몬, playwright 브라우저, kubectl port-forward 처럼 포트로 찾을 수 없는 것은 내가 띄웠으면 직접 끈다"
 say "검증·빌드용 이미지와 buildx builder 는 내보낸 뒤 지운다 (docker image rm, docker buildx rm)"
-say "Docker Desktop 은 끄지 않는다. coordinator(myworld-lead)에게 스택 반납을 알리고, 끄라고 할 때만 끈다"
+say "Docker Desktop 은 끄지 않는다. Docker 차례를 맡은 쪽(Orca 팀 작업에서는 myworld-verifier)에게 스택 반납을 알리고, 그쪽이 끄라고 할 때만 끈다"
 if [ $DRY = 1 ]; then echo "✓ dry-run 끝. 아무것도 끄지 않았다"; else echo "✓ 정리 끝"; fi

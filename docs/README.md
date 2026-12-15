@@ -7,7 +7,7 @@
 | 문서 | 내용 |
 |---|---|
 | [send-email.md](./how-to/send-email.md) | 새 서비스에서 공통 메일 발송 쓰기, SMTP 계정과 k8s 시크릿 |
-| [orca-bot-team.md](./how-to/orca-bot-team.md) | Orca 봇 팀: 단계별 봇(lead, planner, builder, verifier, reviewer, ops), 넘기는 형식, Worker spec, Docker 규칙 |
+| [orca-bot-team.md](./how-to/orca-bot-team.md) | Orca 봇 팀: 단계별 봇(planner, builder, verifier, reviewer, ops), 넘기는 형식, Worker spec, Docker 규칙 |
 | [`myworld-deploy` 스킬](../.claude/skills/myworld-deploy/SKILL.md) | k3s 배포, 운영 명령, 도메인 변경 |
 | [`myworld-new-service` 스킬](../.claude/skills/myworld-new-service/SKILL.md) | 새 백엔드 서비스, 새 프론트엔드 앱 추가 |
 | [`myworld-local-run` 스킬](../.claude/skills/myworld-local-run/SKILL.md) | 로컬에서 서비스와 앱 띄우기 |
