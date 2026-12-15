@@ -51,3 +51,9 @@ test('group: 오류 속성은 group에 붙이지 않는다', () => {
   assert.equal(attrs['aria-invalid'], undefined);
   assert.equal(attrs['aria-describedby'], undefined);
 });
+
+test('names를 넘기면 그 이름이 조각 이름이 된다', () => {
+  const names = { y: 'Year', mo: 'Month', d: 'Day', h: 'Hour', mi: 'Minute' };
+  assert.deepEqual(KEYS.map((key) => segmentAria(key, { names })['aria-label']), ['Year', 'Month', 'Day', 'Hour', 'Minute']);
+  assert.deepEqual(segmentAria('y', { id: 'publishDate', names }), { 'aria-label': 'Year', id: 'publishDate' });
+});
