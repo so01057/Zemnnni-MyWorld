@@ -4,7 +4,7 @@
  * @작성일 : 2026-07-03
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
@@ -1113,6 +1113,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
   const initialEditMarker = initialEditId ? markers.find((m) => m.id === initialEditId) : null;
   const [editingId, setEditingId] = useState(initialEditId ?? null);
   const [date, setDate] = useState(initialEditMarker?.date ?? initialDate ?? dateKey(new Date()));
+  const dateLabelId = useId();
   const [type, setType] = useState(initialEditMarker?.type ?? 'START');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1253,8 +1254,8 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
             </select>
           </div>
           <div className="form-row">
-            <label className="form-label">날짜</label>
-            <DatePicker mode="date" selected={stringToDate(date)} onChange={(d) => setDate(dateToString(d, 'date'))} />
+            <label className="form-label" id={dateLabelId}>날짜</label>
+            <DatePicker mode="date" aria-labelledby={dateLabelId} selected={stringToDate(date)} onChange={(d) => setDate(dateToString(d, 'date'))} />
           </div>
         </div>
 
@@ -1545,6 +1546,9 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   const [form, setForm] = useState(initial);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
+  const startLabelId = useId();
+  const endLabelId = useId();
+  const untilLabelId = useId();
   const [todos, setTodos] = useState([]);
   const [todoText, setTodoText] = useState('');
   const [todoDueDate, setTodoDueDate] = useState(null);
@@ -1780,8 +1784,9 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
 
         <div className="form-row-inline">
           <div className="form-row">
-            <label className="form-label">시작</label>
+            <label className="form-label" id={startLabelId}>시작</label>
             <DatePicker
+              aria-labelledby={startLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.startDt)}
               onChange={(date) => set('startDt', form.allDayYn === 'Y'
@@ -1790,8 +1795,9 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             />
           </div>
           <div className="form-row">
-            <label className="form-label">종료</label>
+            <label className="form-label" id={endLabelId}>종료</label>
             <DatePicker
+              aria-labelledby={endLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.endDt)}
               onChange={(date) => set('endDt', form.allDayYn === 'Y'
@@ -1890,12 +1896,13 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
         {isRecurring && (
           <>
             <div className="form-row">
-              <label className="form-label">반복 종료일</label>
+              <label className="form-label" id={untilLabelId}>반복 종료일</label>
               {form.noEndDate ? (
                 <p style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>끝없이 반복돼요.</p>
               ) : (
                 <DatePicker
                   mode="date"
+                  aria-labelledby={untilLabelId}
                   selected={form.recurrenceUntil ? stringToDate(form.recurrenceUntil) : null}
                   onChange={(date) => set('recurrenceUntil', dateToString(date, 'date'))}
                 />
@@ -1952,7 +1959,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             </div>
             <div className="comment-input-row">
               <input className="form-input" value={todoText} onChange={(e) => setTodoText(e.target.value)} placeholder="할 일 추가" onKeyDown={(e) => e.key === 'Enter' && addTodo()} />
-              <DatePicker mode="date" selected={todoDueDate} onChange={setTodoDueDate} />
+              <DatePicker mode="date" aria-label="할 일 마감일" selected={todoDueDate} onChange={setTodoDueDate} />
               <button className="btn-secondary" onClick={addTodo}>추가</button>
             </div>
           </div>
@@ -2532,9 +2539,9 @@ export default function App() {
             <div className="plan-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
               <div className="plan-toolbar-left" style={{ flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>기간</span>
-                <DatePicker mode="date" selected={kanbanFrom} onChange={setKanbanFrom} />
+                <DatePicker mode="date" aria-label="기간 시작" selected={kanbanFrom} onChange={setKanbanFrom} />
                 <span style={{ color: 'var(--color-text-3)' }}>~</span>
-                <DatePicker mode="date" selected={kanbanTo} onChange={setKanbanTo} />
+                <DatePicker mode="date" aria-label="기간 끝" selected={kanbanTo} onChange={setKanbanTo} />
                 <button className="btn-ghost" onClick={resetKanbanRange}>기본값</button>
               </div>
               <button className="btn-primary" onClick={() => openCreateEvent(new Date())}>+ 새 일정</button>
