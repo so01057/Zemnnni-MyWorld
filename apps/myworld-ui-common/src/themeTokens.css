@@ -4,7 +4,8 @@
    - primary, primary-hover, primary-active: 버튼 바탕. 그 위 글자는 on-primary.
    - primary-text: 바탕(bg-base, bg-surface, bg-raised) 위 링크, 강조 글자.
    - warning: 오류·실패 안내 글자·테두리. 앰버라서 시세 상승 빨강과 헷갈리지 않는다.
-   - danger: 삭제·탈퇴 같은 되돌릴 수 없는 위험 동작 글자.
+   - danger: 삭제·탈퇴 같은 되돌릴 수 없는 위험 동작 글자. 위험 버튼 바탕으로도 쓰고(마우스 올림은 danger-hover), 그 위 글자는 on-danger.
+     다크 danger #ff7b72는 밝아서 흰 글자가 2.52:1이므로 on-danger는 다크에서 어두운 색이다.
    다크 primary #1f6feb는 어두운 바탕 위 글자로 쓰면 4.08:1이라 모자라므로 글자에는 primary-text를 쓴다. */
 :root {
   --mw-color-bg-base: #f6f8fa;
@@ -21,6 +22,8 @@
   --mw-color-primary-text: #0969da;
   --mw-color-warning: #8a5c00;
   --mw-color-danger: #cf222e;
+  --mw-color-danger-hover: #a40e26;
+  --mw-color-on-danger: #ffffff;
 }
 
 :root[data-theme="dark"] {
@@ -38,6 +41,8 @@
   --mw-color-primary-text: #4493f8;
   --mw-color-warning: #d29922;
   --mw-color-danger: #ff7b72;
+  --mw-color-danger-hover: #ffa198;
+  --mw-color-on-danger: #0d1117;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -56,5 +61,7 @@
     --mw-color-primary-text: #4493f8;
     --mw-color-warning: #d29922;
     --mw-color-danger: #ff7b72;
+    --mw-color-danger-hover: #ffa198;
+    --mw-color-on-danger: #0d1117;
   }
 }

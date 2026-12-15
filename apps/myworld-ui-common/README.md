@@ -240,13 +240,17 @@ Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`�
 | `--mw-color-on-primary` | primary 바탕 위 글자, 아이콘 | `#ffffff` | `#ffffff` |
 | `--mw-color-primary-text` | 바탕 위 링크, 강조 글자 | `#0969da` (`bg-raised` 위 4.6:1, `bg-base` 위 4.9:1) | `#4493f8` (`bg-raised` 위 5.2:1, `bg-base` 위 6.1:1) |
 | `--mw-color-warning` | 오류·실패 안내 글자, 테두리(앰버, 시세 상승 빨강과 구분) | `#8a5c00` (`bg-raised` 위 5.2:1) | `#d29922` (`bg-raised` 위 6.4:1) |
-| `--mw-color-danger` | 삭제·탈퇴 같은 위험 동작 글자 | `#cf222e` (`bg-raised` 위 4.8:1) | `#ff7b72` (`bg-raised` 위 6.4:1) |
+| `--mw-color-danger` | 삭제·탈퇴 같은 위험 동작 글자, 위험 버튼 바탕(글자는 `on-danger`) | `#cf222e` (`bg-raised` 위 4.8:1, 흰 글자 5.4:1) | `#ff7b72` (`bg-raised` 위 6.4:1, `#0d1117` 글자 7.5:1) |
+| `--mw-color-danger-hover` | 위험 버튼 바탕, 마우스 올림 | `#a40e26` | `#ffa198` |
+| `--mw-color-on-danger` | danger 바탕 위 글자. 다크 danger는 밝아서 흰 글자가 2.5:1이라 어두운 색 | `#ffffff` | `#0d1117` |
 
-primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글자는 `on-primary`로 칠한다. 링크나 강조 글자처럼 바탕 위에 primary 색 글자를 쓸 때는 `primary-text`를 쓴다. 다크 `#1f6feb`를 어두운 바탕 위 글자로 쓰면 4.08:1이라 4.5:1에 모자란다. 대비는 `src/themeTokens.test.js`가 확인한다.
+primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글자는 `on-primary`로 칠한다. 위험 버튼도 같아서 danger·danger-hover 바탕 위 글자는 `on-danger`다. 링크나 강조 글자처럼 바탕 위에 primary 색 글자를 쓸 때는 `primary-text`를 쓴다. 다크 `#1f6feb`를 어두운 바탕 위 글자로 쓰면 4.08:1이라 4.5:1에 모자란다. 대비는 `src/themeTokens.test.js`가 확인한다.
 
 ## `WithdrawalDialog` (`src/WithdrawalDialog.jsx`)
 
 회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있고, 아직 `index.js`로 내보내지 않는다. 다른 공통 모달이 생기면 그때 내보낸다.
+
+오류 문구는 앰버(`--mw-color-warning`) 글자 앞에 `aria-hidden` ! 아이콘을 붙이고, 탈퇴 버튼은 `--mw-color-danger` 바탕에 `--mw-color-on-danger` 글자다(비활성은 흐리게 하지 않고 `bg-raised` 바탕·`text-muted` 글자). 입력칸 포커스는 `primary-text` 2px 윤곽선을 2px 띄워 보인다. 확인은 `src/withdrawalDialog.test.js`.
 
 ## `createApiClient`와 `ApiError` (`src/api/client.js`)
 

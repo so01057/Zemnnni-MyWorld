@@ -59,15 +59,36 @@
   font-size: 0.92rem;
 }
 
+/* 포커스 링은 2px 윤곽선 + 2px 띄움. primary-text는 라이트·다크 카드 바탕 위 4.5:1 이상이라 WCAG 1.4.11(3:1)을 넘는다 */
 .myworld-withdrawal-field input:focus {
-  outline: none;
-  border-color: var(--color-primary);
+  outline: 2px solid var(--mw-color-primary-text);
+  outline-offset: 2px;
+  border-color: var(--mw-color-primary-text);
 }
 
+/* 오류는 앰버 글자 + ! 아이콘(web-ui 규칙). 빨강은 위험 동작 버튼에만 쓴다 */
 .myworld-withdrawal-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   margin: 0 0 12px;
   font-size: 0.84rem;
-  color: var(--color-red, #F04438);
+  color: var(--mw-color-warning);
+}
+
+.myworld-withdrawal-error-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  margin-top: 0.15em;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .myworld-withdrawal-actions {
@@ -96,10 +117,23 @@
   color: var(--color-text-1);
 }
 
+/* 위험 동작 버튼. 다크 danger는 밝아서 글자는 on-danger(다크에서 어두운 색)로 칠한다.
+   비활성은 흐리게(opacity) 하지 않고 중립 바탕·muted 글자로 바꿔 글자 대비 4.5:1을 지킨다 */
 .myworld-withdrawal-submit {
-  border: none;
-  background: var(--color-red, #F04438);
-  color: #fff;
+  border: 1px solid transparent;
+  background: var(--mw-color-danger);
+  color: var(--mw-color-on-danger);
+}
+
+.myworld-withdrawal-submit:hover:not(:disabled) {
+  background: var(--mw-color-danger-hover);
+}
+
+.myworld-withdrawal-actions .myworld-withdrawal-submit:disabled {
+  opacity: 1;
+  border-color: var(--mw-color-border);
+  background: var(--mw-color-bg-raised);
+  color: var(--mw-color-text-muted);
 }
 
 .myworld-withdrawal-dialog:focus { outline: none; }

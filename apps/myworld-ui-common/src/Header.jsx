@@ -193,6 +193,7 @@ export default function AppHeader({
           {(onToggleDarkMode || moreActions.length > 0 || moreChildren) && (
             <div className="header-more-wrap" ref={moreRef}>
               <button
+                type="button"
                 className="app-header-icon-btn header-more-btn"
                 onClick={() => (moreOpen ? closeMore() : setMoreOpen(true))}
                 aria-label="더보기"
@@ -206,7 +207,7 @@ export default function AppHeader({
                     actionCount: moreActions.length,
                   }).map((section) => {
                     if (section === 'darkToggle') return (
-                      <button key="darkToggle" onClick={() => { onToggleDarkMode(); closeMore(); }}>
+                      <button key="darkToggle" type="button" onClick={() => { onToggleDarkMode(); closeMore(); }}>
                         {darkMode ? '☀ 라이트 모드' : '☾ 다크 모드'}
                       </button>
                     );
@@ -219,6 +220,7 @@ export default function AppHeader({
                     return moreActions.map((action) => (
                       <button
                         key={action.key ?? action.label}
+                        type="button"
                         className={isDangerAction(action) ? 'header-more-danger' : undefined}
                         data-tour={action.dataTour}
                         onClick={() => { action.onClick?.(); closeMore(); }}

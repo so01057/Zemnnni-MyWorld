@@ -33,3 +33,10 @@ test('더보기 메뉴 위험 동작 버튼은 --mw-color-danger 토큰으로 �
   assert.doesNotMatch(body.replace(/var\([^)]*\)/g, ''), /color:\s*#/);
   assert.equal(rule('[data-theme="dark"] .header-more-dropdown > button.header-more-danger'), null);
 });
+
+test('Header의 모든 <button>은 type="button"이라 폼 안에서도 제출하지 않는다', () => {
+  const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
+  const buttons = [...jsx.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]);
+  assert.ok(buttons.length >= 4, `button이 ${buttons.length}개뿐이다`);
+  for (const tag of buttons) assert.match(tag, /type="button"/, tag);
+});
