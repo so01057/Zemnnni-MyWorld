@@ -139,11 +139,12 @@ import { DatePicker } from '@myworld/ui-common';
 ```
 
 - 색, 글꼴, 다크 모드는 각 앱 `index.css`의 `--color-*`, `--radius-*`, `--shadow-*` 토큰을 따른다(`src/datepicker.css`). 앱마다 토큰을 다르게 정의하면 DatePicker도 그 톤을 따른다.
-- 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `HEADER_PATTERN_BY_LOCALE`, `TIME_CAPTION_BY_LOCALE` 세 맵과 `src/datePickerLabels.js`의 `DATE_PICKER_LABELS_BY_LOCALE`에 항목을 넣는다.
+- 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `TIME_CAPTION_BY_LOCALE` 두 맵과 `src/datePickerLabels.js`의 `DATE_PICKER_LABELS_BY_LOCALE`에 항목을 넣는다.
 - 달력 안팎의 접근성 이름(`aria-label`)은 모두 `locale`을 따른다. 이름은 `src/datePickerLabels.js` 한 표에 있고, 없는 로케일은 en이다.
   - 칸 밖: 조각 이름(ko `연도`·`월`·`일`·`시`·`분`, en `Year`·`Month`·`Day`·`Hour`·`Minute`), 달력 열기 버튼(ko `달력 열기`, en `Open calendar`).
   - 달력 안: 팝업 dialog(ko `날짜 선택`·`날짜와 시간 선택`, en `Choose Date`·`Choose Date and Time`), 이전·다음 달 버튼(ko `이전 달`·`다음 달`), 날짜 칸 앞말(ko `선택`·`선택 불가`), 날짜 목록 앞말(ko `달력`). 날짜 칸의 날짜 글자와 요일 이름은 date-fns 로케일로 적힌다.
   - react-datepicker의 dialog 이름은 바꿀 prop이 없어 `calendarContainer`로 같은 div를 다시 그린다. 선택 직후 읽히는 `Selected date: …` 알림은 react-datepicker가 고정으로 붙여 아직 영어다.
+  - 달력 머리와 달 넘김 알림의 연월은 로케일 어순을 따른다(`formatYearMonth`, `Intl.DateTimeFormat`: ko `2026년 11월`, en `November 2026`, ja·zh `2026年11月`). react-datepicker의 달 넘김 알림은 순서가 고정이라 숨기고 같은 자리에 다시 그린다. 날짜 목록(`role="listbox"`) 이름 뒤 연월(`달력 11월, 2026`)은 react-datepicker가 `MMMM, yyyy`로 고정해 아직 바꾸지 못한다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
 - 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 조각마다 `aria-label`로 로케일에 맞는 이름(ko `연도`·`월`·`일`·`시`·`분`)이 붙는다(placeholder는 이름이 되지 않는다).
 - 칸 이름과 오류는 아래 속성으로 붙인다. 넘기지 않은 속성은 붙지 않는다.

@@ -57,3 +57,10 @@ export const DATE_PICKER_LABELS_BY_LOCALE = {
 export function datePickerLabels(localeCode) {
   return DATE_PICKER_LABELS_BY_LOCALE[localeCode] ?? DATE_PICKER_LABELS_BY_LOCALE.en;
 }
+
+/* 달력 머리와 달 넘김 알림의 연월 글자. 어순은 Intl이 로케일마다 정한다
+   (ko 2026년 11월, en November 2026, ja·zh 2026年11月). 없는 로케일은 en이다 */
+export function formatYearMonth(date, localeCode) {
+  const locale = DATE_PICKER_LABELS_BY_LOCALE[localeCode] ? localeCode : 'en';
+  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(date);
+}
