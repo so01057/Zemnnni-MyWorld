@@ -10,7 +10,7 @@ import { absolute } from '../../api.js';
 import { assetPath } from '../../admin/postApi.js';
 import {
   ACTION_STATUS, DONE_MESSAGE, LEAVE_MESSAGE, STATUS, adminListPath, apiFailure, dateToIso, editorPath, editorReducer,
-  fieldAria, firstInvalidField, hasErrors, initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput,
+  NOTICE_ID, failureFocusTarget, fieldAria, firstInvalidField, hasErrors, initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput,
   validate,
 } from '../../admin/postEditor.js';
 import { Link, navigate, setLeaveGuard } from '../../router.jsx';
@@ -73,9 +73,16 @@ export function PostEditor({ posts, postId, dark }) {
     };
   }, []);
 
-  /* 저장이나 발행이 막히면 쓰기 화면으로 돌아가 첫 문제 칸에 포커스를 둔다. 칸이 그려진 뒤에 옮긴다 */
+  /* 저장이나 발행이 막히면 쓰기 화면으로 돌아가 첫 문제 칸에 포커스를 둔다. 칸이 그려진 뒤에 옮긴다.
+     칸이 없는 오류 안내 상자는 폼 맨 위에 있어서 포커스가 아래 칸으로 가도 첫 화면에 보이고, role="alert"로 읽힌다.
+     칸 오류 없이 안내 상자만 있으면 안내 상자에 포커스를 두고 화면 안으로 스크롤한다 */
   useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.field)?.focus();
+    if (!focusRequest) return;
+    /* 발행일처럼 칸이 여러 입력으로 된 묶음이면 그 안의 첫 입력에 둔다 */
+    const el = document.getElementById(focusRequest.field);
+    const target = el?.querySelector('input') ?? el;
+    target?.focus();
+    if (focusRequest.field === NOTICE_ID) target?.scrollIntoView?.({ block: 'nearest' });
   }, [focusRequest]);
 
   const focusField = (field) => {
@@ -128,7 +135,7 @@ export function PostEditor({ posts, postId, dark }) {
     } catch (err) {
       const failure = apiFailure(err, describe);
       dispatch({ type: 'failed', failure });
-      if (failure.fields) focusField(firstInvalidField(failure.fields));
+      focusField(failureFocusTarget(failure));
     }
   };
 
@@ -159,6 +166,8 @@ export function PostEditor({ posts, postId, dark }) {
 
       <div className={`editor-grid show-${view}`}>
         <form className="editor-form" onSubmit={(e) => { e.preventDefault(); run('save'); }} noValidate>
+          {notice && <StateNotice id={NOTICE_ID} title={notice.title} body={notice.body} alert />}
+
           <Field id="title" label="제목" error={errors.title}>
             <input id="title" value={form.title} onChange={change('title')} maxLength={200} />
           </Field>
@@ -200,18 +209,20 @@ export function PostEditor({ posts, postId, dark }) {
           </Field>
 
           {actions.publish && post && (
-            <div className="field">
-              <span className="field-label">발행일 (선택)</span>
-              <DatePicker mode="date" selected={isoToDate(publishDate)} onChange={(d) => dispatch({ type: 'publishDate', value: dateToIso(d) })} />
-              <p className="field-hint">
-                {post.publishDate
-                  ? `비워 두면 처음 발행한 날짜(${post.publishDate})를 그대로 씁니다.`
-                  : '비워 두면 발행하는 오늘 날짜를 씁니다.'}
-              </p>
-            </div>
+            <Field
+              id="publishDate"
+              label="발행일 (선택)"
+              group
+              error={errors.publishDate}
+              hint={post.publishDate
+                ? `비워 두면 처음 발행한 날짜(${post.publishDate})를 그대로 씁니다.`
+                : '비워 두면 발행하는 오늘 날짜를 씁니다.'}
+            >
+              <div id="publishDate" role="group" aria-labelledby="publishDate-label">
+                <DatePicker mode="date" selected={isoToDate(publishDate)} onChange={(d) => dispatch({ type: 'publishDate', value: dateToIso(d) })} />
+              </div>
+            </Field>
           )}
-
-          {notice && <StateNotice title={notice.title} body={notice.body} alert />}
 
           <div className="editor-actions">
             <span className="editor-message" role="status">
@@ -247,11 +258,16 @@ export function PostEditor({ posts, postId, dark }) {
   );
 }
 
-/* 입력칸 하나. 문제가 있으면 칸에 aria-invalid 와 오류 문구 연결을 붙이고, 칸 아래에 오류색 문구를 보인다 */
-function Field({ id, label, hint, error, children }) {
+/*
+ * 입력칸 하나. 문제가 있으면 칸에 aria-invalid 와 오류 문구 연결을 붙이고, 칸 아래에 오류색 문구를 보인다.
+ * group이면 칸이 입력 여러 개를 묶은 role="group"이라 label 대신 aria-labelledby가 가리킬 제목을 둔다.
+ */
+function Field({ id, label, hint, error, group = false, children }) {
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>{label}</label>
+      {group
+        ? <span className="field-label" id={`${id}-label`}>{label}</span>
+        : <label className="field-label" htmlFor={id}>{label}</label>}
       {cloneElement(children, fieldAria(id, { error, hint }))}
       {error ? (
         <p className="field-error" id={`${id}-error`}>
