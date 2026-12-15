@@ -1,5 +1,9 @@
 /* 공통 색 토큰. 앱 index.css의 --color-* 와 겹치지 않게 --mw-color- 접두어를 쓴다.
-   useThemePreference가 <html>에 붙이는 data-theme를 따르고, 속성이 아직 없으면 시스템 설정을 따른다. */
+   useThemePreference가 <html>에 붙이는 data-theme를 따르고, 속성이 아직 없으면 시스템 설정을 따른다.
+   primary 계열 쓰임:
+   - primary, primary-hover, primary-active: 버튼 바탕. 그 위 글자는 on-primary.
+   - primary-text: 바탕(bg-base, bg-surface, bg-raised) 위 링크, 강조 글자.
+   다크 primary #1f6feb는 어두운 바탕 위 글자로 쓰면 4.08:1이라 모자라므로 글자에는 primary-text를 쓴다. */
 :root {
   --mw-color-bg-base: #f6f8fa;
   --mw-color-bg-surface: #ffffff;
@@ -8,6 +12,11 @@
   --mw-color-text-primary: #1f2328;
   --mw-color-text-secondary: #424a53;
   --mw-color-text-muted: #59636e;
+  --mw-color-primary: #0969da;
+  --mw-color-primary-hover: #0860ca;
+  --mw-color-primary-active: #0550ae;
+  --mw-color-on-primary: #ffffff;
+  --mw-color-primary-text: #0969da;
 }
 
 :root[data-theme="dark"] {
@@ -18,6 +27,11 @@
   --mw-color-text-primary: #e6edf3;
   --mw-color-text-secondary: #adbac7;
   --mw-color-text-muted: #8b949e;
+  --mw-color-primary: #1f6feb;
+  --mw-color-primary-hover: #1158c7;
+  --mw-color-primary-active: #0550ae;
+  --mw-color-on-primary: #ffffff;
+  --mw-color-primary-text: #4493f8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,5 +43,10 @@
     --mw-color-text-primary: #e6edf3;
     --mw-color-text-secondary: #adbac7;
     --mw-color-text-muted: #8b949e;
+    --mw-color-primary: #1f6feb;
+    --mw-color-primary-hover: #1158c7;
+    --mw-color-primary-active: #0550ae;
+    --mw-color-on-primary: #ffffff;
+    --mw-color-primary-text: #4493f8;
   }
 }
