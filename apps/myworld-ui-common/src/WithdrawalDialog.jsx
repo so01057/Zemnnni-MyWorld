@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
 import { FOCUSABLE, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import './themeTokens.css';
 import './withdrawalDialog.css';
 
 export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
@@ -103,7 +104,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
       <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby="myworld-withdrawal-title"
             tabIndex={-1} ref={dialogRef} onKeyDown={trapTab} onSubmit={submit}>
         <h2 id="myworld-withdrawal-title" className="myworld-withdrawal-title">회원 탈퇴</h2>
-        {loadError && <p className="myworld-withdrawal-error">{loadError}</p>}
+        {loadError && <p className="myworld-withdrawal-error"><ErrorIcon />{loadError}</p>}
         {!info && !loadError && <p className="myworld-withdrawal-desc">불러오는 중…</p>}
         {info && (
           <>
@@ -124,7 +125,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
             </label>
           </>
         )}
-        {error && <p className="myworld-withdrawal-error">{error}</p>}
+        {error && <p className="myworld-withdrawal-error"><ErrorIcon />{error}</p>}
         <div className="myworld-withdrawal-actions">
           <button type="button" className="myworld-withdrawal-cancel" onClick={onClose} disabled={submitting}>취소</button>
           <button type="submit" className="myworld-withdrawal-submit" disabled={!ready || submitting}>
@@ -135,6 +136,10 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     </div>,
     document.body,
   );
+}
+
+function ErrorIcon() {
+  return <span className="myworld-withdrawal-error-icon" aria-hidden="true">!</span>;
 }
 
 function focusableIn(box) {

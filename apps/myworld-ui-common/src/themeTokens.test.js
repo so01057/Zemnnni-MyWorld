@@ -83,3 +83,19 @@ for (const [name, vars] of Object.entries(themes)) {
     });
   }
 }
+
+for (const [name, vars] of Object.entries(themes)) {
+  for (const bg of ['danger', 'danger-hover']) {
+    test(`${name}: on-danger 대 ${bg} 대비가 4.5:1 이상이다`, () => {
+      const fg = vars['--mw-color-on-danger'];
+      const back = vars[`--mw-color-${bg}`];
+      assert.ok(fg && back, `${name} 블록에 on-danger나 ${bg}가 없다`);
+      const ratio = contrast(fg, back);
+      assert.ok(ratio >= 4.5, `${fg} 대 ${back} = ${ratio.toFixed(2)}:1`);
+    });
+  }
+  test(`${name}: text-muted 대 bg-raised 대비가 4.5:1 이상이다(비활성 위험 버튼)`, () => {
+    const ratio = contrast(vars['--mw-color-text-muted'], vars['--mw-color-bg-raised']);
+    assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1`);
+  });
+}
