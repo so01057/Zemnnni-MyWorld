@@ -768,6 +768,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 시작/종료를 나란히 두는 폼(datetime 세그먼트 입력 2개)이 있는 모달 전용 -
    기본 440px는 "YYYY-MM-DD HH:mm + 달력버튼"이 반쪽 칸에 다 안 들어가서 오른쪽 칸이 넘친다 */
 .modal-box-wide { max-width: 540px; }
+.modal-box:focus { outline: none; }
 
 .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 16px; }
 

@@ -9,6 +9,7 @@ import {
   applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
+import { useInertBackground } from './PlanModal.jsx';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -44,6 +45,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const actionTimer = useRef(null);
   const [history, setHistory] = useState({ logs: null, failed: false });
   const boxRef = useRef(null);
+  const overlayRef = useRef(null);
+  /* 시트가 떠 있는 동안 뒤 달력은 inert로 막아 스크린 리더·Tab이 닿지 않게 한다 */
+  useInertBackground(overlayRef);
   const closeRef = useRef(null);
   const backRef = useRef(null);
   const fileRef = useRef(null);
@@ -254,7 +258,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   );
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" ref={overlayRef} onClick={onClose}>
       <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={trapTab} onClick={(e) => e.stopPropagation()}>
         {viewPhoto ? (
           <div className="day-photo-viewer">

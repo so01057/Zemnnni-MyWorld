@@ -10,6 +10,7 @@ import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSd
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
+import PlanModal from './PlanModal.jsx';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -334,7 +335,8 @@ function InfoTooltip({ text }) {
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    const handleEscape = (e) => { if (e.key === 'Escape') setOpen(false); };
+    /* preventDefault로 이 Escape는 쓰였다고 알려, 감싼 모달(PlanModal)이 함께 닫히지 않게 한다 */
+    const handleEscape = (e) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -368,7 +370,8 @@ function PlanOptionsMenu({
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    const handleEscape = (e) => { if (e.key === 'Escape') setOpen(false); };
+    /* preventDefault로 이 Escape는 쓰였다고 알려, 감싼 모달(PlanModal)이 함께 닫히지 않게 한다 */
+    const handleEscape = (e) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -985,9 +988,7 @@ function RecurrenceRuleManagerModal({ api, onClose, onGoToRule, onDeleted }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">반복 일정 관리</p>
+    <PlanModal title="반복 일정 관리" onClose={onClose}>
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
         {rules === null ? (
           <p style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>불러오는 중...</p>
@@ -1016,8 +1017,7 @@ function RecurrenceRuleManagerModal({ api, onClose, onGoToRule, onDeleted }) {
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 
@@ -1061,9 +1061,7 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">캘린더 추가</p>
+    <PlanModal title="캘린더 추가" onClose={onClose}>
         <div className="modal-tabs">
           <button className={`modal-tab${tab === 'create' ? ' active' : ''}`} onClick={() => switchTab('create')}>새로 만들기</button>
           <button className={`modal-tab${tab === 'join' ? ' active' : ''}`} onClick={() => switchTab('join')}>초대 코드로 참여</button>
@@ -1101,8 +1099,7 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
             <button className="btn-primary" onClick={submitJoin} disabled={saving || !code.trim()}>{saving ? '참여 중...' : '참여하기'}</button>
           )}
         </div>
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 
@@ -1194,9 +1191,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">{editingId ? 'Pink 기록 수정' : 'Pink 기록'}</p>
+    <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose}>
 
         <div className="form-row">
           <label className="form-label">다음 예정일 계산 방식</label>
@@ -1284,8 +1279,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 
@@ -1347,9 +1341,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
   const connectedCount = shares.filter((s) => s.status === 'ACTIVE').length;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">Pink 주기 공유 관리</p>
+    <PlanModal title="Pink 주기 공유 관리" onClose={onClose}>
 
         <div className="form-row">
           <label className="form-label">받은 코드로 연결하기</label>
@@ -1426,8 +1418,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
           <span />
           <button className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 
@@ -1464,9 +1455,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">캘린더 설정</p>
+    <PlanModal title="캘린더 설정" onClose={onClose}>
 
         <div className="form-row">
           <label className="form-label">캘린더 이름</label>
@@ -1536,8 +1525,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
           )}
           <button className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 
@@ -1705,14 +1693,18 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box modal-box-wide" onClick={(e) => e.stopPropagation()}>
-        <p className="modal-title">
+    <PlanModal
+      onClose={onClose}
+      wide
+      title={(
+        <>
           {mode === 'create' ? '새 일정' : '일정 수정'}
           {(form.recurrenceGroupId || form.recurrenceRuleId) && (
             <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-3)' }}>🔁 반복 일정</span>
           )}
-        </p>
+        </>
+      )}
+    >
 
         <div className="form-row">
           <label className="form-label">캘린더</label>
@@ -2005,8 +1997,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             <button className="btn-primary" onClick={submit} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
           </div>
         </div>
-      </div>
-    </div>
+    </PlanModal>
   );
 }
 

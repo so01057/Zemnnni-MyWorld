@@ -12,6 +12,7 @@
 
 - 반복 일정 계산을 고치면 단위 테스트를 함께 둔다.
 - `go-common`을 바꿔야 하면 별도 spec으로 myworld-ops에게 넘긴다.
+- 모달은 role=dialog·aria-modal·제목 이름(`PlanModal`), 열려 있는 동안 뒤 화면 inert.
 
 ## 주인 결정
 
