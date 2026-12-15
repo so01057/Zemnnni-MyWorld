@@ -1,0 +1,1729 @@
+{
+  "head": "18d3e4f",
+  "adminId": "v127admmxoq506z",
+  "longId": "v127r2verylongloginidaccountmxoq506z",
+  "longNick": "아주긴닉네임을가진검증용사용자계정입니다",
+  "variants": {
+    "390-light": {
+      "table": {
+        "viewport": 390,
+        "wrap": {
+          "left": 57,
+          "right": 351,
+          "clientWidth": 294,
+          "scrollWidth": 445,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              141,
+              84
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              141,
+              253,
+              112
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              253,
+              340,
+              87
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              340,
+              440,
+              100
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              0,
+              0,
+              0
+            ],
+            "padL": "8px",
+            "display": "none"
+          },
+          {
+            "text": "",
+            "rect": [
+              440,
+              502,
+              62
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 332,
+        "statusTdMaxRight": 340,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            141,
+            84
+          ],
+          "scrollWidth": 277,
+          "clientWidth": 84,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 36,
+            "visible": 7,
+            "truncated": true,
+            "shown": "v127r2v…"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            141,
+            253,
+            112
+          ],
+          "scrollWidth": 112,
+          "clientWidth": 112,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            141,
+            253,
+            112
+          ],
+          "scrollWidth": 252,
+          "clientWidth": 112,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 7,
+            "truncated": true,
+            "shown": "아주긴닉네임을…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            141,
+            84
+          ],
+          "scrollWidth": 141,
+          "clientWidth": 84,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 16,
+            "visible": 8,
+            "truncated": true,
+            "shown": "v127nick…"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          }
+        ],
+        "rowCount": 16
+      },
+      "banner": [
+        {
+          "s": ".error-banner",
+          "role": "alert",
+          "text": "!서버 연결 오류: 데이터를 불러오지 못했습",
+          "border": "rgba(242, 171, 40, 0.35)",
+          "hex": "#8a5c00",
+          "bgHex": "#f8f4ea",
+          "ratio": 5.29
+        },
+        {
+          "s": ".error-banner .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#f8f4ea",
+          "ratio": 5.29
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#ffffff",
+          "ratio": 6.57
+        },
+        {
+          "s": ".badge-status.locked",
+          "role": null,
+          "text": "비활성",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#feeceb",
+          "ratio": 5.76
+        }
+      ],
+      "bannerIconAriaHidden": "true",
+      "bannerTableStillShown": 1,
+      "policy": [
+        {
+          "s": ".policy-error",
+          "role": "alert",
+          "text": "!정책을 저장하지 못했습니다.",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#ffffff",
+          "ratio": 5.81
+        },
+        {
+          "s": ".policy-error .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#ffffff",
+          "ratio": 5.81
+        },
+        {
+          "s": ".policy-warn",
+          "role": null,
+          "text": "관리 경로를 ADMIN보다 낮추면 관리자가 ",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#f1e8e3",
+          "ratio": 4.82
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#ffffff",
+          "ratio": 6.57
+        }
+      ],
+      "pageErrors": []
+    },
+    "720-light": {
+      "table": {
+        "viewport": 720,
+        "wrap": {
+          "left": 57,
+          "right": 663,
+          "clientWidth": 606,
+          "scrollWidth": 606,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              171,
+              114
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              171,
+              324,
+              153
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              324,
+              443,
+              119
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              443,
+              579,
+              136
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              0,
+              0,
+              0
+            ],
+            "padL": "8px",
+            "display": "none"
+          },
+          {
+            "text": "",
+            "rect": [
+              579,
+              663,
+              84
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 403,
+        "statusTdMaxRight": 443,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            171,
+            114
+          ],
+          "scrollWidth": 277,
+          "clientWidth": 114,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 36,
+            "visible": 12,
+            "truncated": true,
+            "shown": "v127r2verylo…"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            171,
+            324,
+            153
+          ],
+          "scrollWidth": 153,
+          "clientWidth": 153,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            171,
+            324,
+            153
+          ],
+          "scrollWidth": 252,
+          "clientWidth": 153,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 10,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            171,
+            114
+          ],
+          "scrollWidth": 141,
+          "clientWidth": 114,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 16,
+            "visible": 11,
+            "truncated": true,
+            "shown": "v127nickmxo…"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          }
+        ],
+        "rowCount": 16
+      },
+      "pageErrors": []
+    },
+    "721-light": {
+      "table": {
+        "viewport": 721,
+        "wrap": {
+          "left": 57,
+          "right": 664,
+          "clientWidth": 607,
+          "scrollWidth": 936,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              346,
+              289
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              346,
+              514,
+              168
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              514,
+              613,
+              99
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              613,
+              725,
+              112
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              725,
+              919,
+              194
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "",
+            "rect": [
+              919,
+              993,
+              74
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 599,
+        "statusTdMaxRight": 613,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            346,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 36,
+            "visible": 36,
+            "truncated": false,
+            "shown": "v127r2verylongloginidaccountmxoq506z"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            346,
+            514,
+            168
+          ],
+          "scrollWidth": 168,
+          "clientWidth": 168,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            346,
+            514,
+            168
+          ],
+          "scrollWidth": 264,
+          "clientWidth": 168,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 11,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검증…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            346,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 16,
+            "visible": 16,
+            "truncated": false,
+            "shown": "v127nickmxoq506z"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          }
+        ],
+        "rowCount": 16
+      },
+      "pageErrors": []
+    },
+    "1280-light": {
+      "table": {
+        "viewport": 1280,
+        "wrap": {
+          "left": 687,
+          "right": 1223,
+          "clientWidth": 536,
+          "scrollWidth": 936,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              687,
+              976,
+              289
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              976,
+              1144,
+              168
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              1144,
+              1243,
+              99
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              1243,
+              1355,
+              112
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              1355,
+              1549,
+              194
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "",
+            "rect": [
+              1549,
+              1623,
+              74
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 1229,
+        "statusTdMaxRight": 1243,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            687,
+            976,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 36,
+            "visible": 36,
+            "truncated": false,
+            "shown": "v127r2verylongloginidaccountmxoq506z"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            976,
+            1144,
+            168
+          ],
+          "scrollWidth": 168,
+          "clientWidth": 168,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            976,
+            1144,
+            168
+          ],
+          "scrollWidth": 264,
+          "clientWidth": 168,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 11,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검증…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            687,
+            976,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 16,
+            "visible": 16,
+            "truncated": false,
+            "shown": "v127nickmxoq506z"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          }
+        ],
+        "rowCount": 16
+      },
+      "banner": [
+        {
+          "s": ".error-banner",
+          "role": "alert",
+          "text": "!서버 연결 오류: 데이터를 불러오지 못했습",
+          "border": "rgba(242, 171, 40, 0.35)",
+          "hex": "#8a5c00",
+          "bgHex": "#f8f4ea",
+          "ratio": 5.29
+        },
+        {
+          "s": ".error-banner .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#f8f4ea",
+          "ratio": 5.29
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#ffffff",
+          "ratio": 6.57
+        },
+        {
+          "s": ".badge-status.locked",
+          "role": null,
+          "text": "비활성",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#feeceb",
+          "ratio": 5.76
+        }
+      ],
+      "bannerIconAriaHidden": "true",
+      "bannerTableStillShown": 1,
+      "policy": [
+        {
+          "s": ".policy-error",
+          "role": "alert",
+          "text": "!정책을 저장하지 못했습니다.",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#ffffff",
+          "ratio": 5.81
+        },
+        {
+          "s": ".policy-error .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#ffffff",
+          "ratio": 5.81
+        },
+        {
+          "s": ".policy-warn",
+          "role": null,
+          "text": "관리 경로를 ADMIN보다 낮추면 관리자가 ",
+          "border": "rgb(138, 92, 0)",
+          "hex": "#8a5c00",
+          "bgHex": "#f1e8e3",
+          "ratio": 4.82
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(180, 35, 24)",
+          "hex": "#b42318",
+          "bgHex": "#ffffff",
+          "ratio": 6.57
+        }
+      ],
+      "pageErrors": []
+    },
+    "390-dark": {
+      "table": {
+        "viewport": 390,
+        "wrap": {
+          "left": 57,
+          "right": 351,
+          "clientWidth": 294,
+          "scrollWidth": 445,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              141,
+              84
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              141,
+              253,
+              112
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              253,
+              340,
+              87
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              340,
+              440,
+              100
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              0,
+              0,
+              0
+            ],
+            "padL": "8px",
+            "display": "none"
+          },
+          {
+            "text": "",
+            "rect": [
+              440,
+              502,
+              62
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 332,
+        "statusTdMaxRight": 340,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            141,
+            84
+          ],
+          "scrollWidth": 277,
+          "clientWidth": 84,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 36,
+            "visible": 7,
+            "truncated": true,
+            "shown": "v127r2v…"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            141,
+            253,
+            112
+          ],
+          "scrollWidth": 112,
+          "clientWidth": 112,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            141,
+            253,
+            112
+          ],
+          "scrollWidth": 252,
+          "clientWidth": 112,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 7,
+            "truncated": true,
+            "shown": "아주긴닉네임을…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            141,
+            84
+          ],
+          "scrollWidth": 141,
+          "clientWidth": 84,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 16,
+            "visible": 8,
+            "truncated": true,
+            "shown": "v127nick…"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 112,
+            "clientWidth": 112
+          }
+        ],
+        "rowCount": 16
+      },
+      "banner": [
+        {
+          "s": ".error-banner",
+          "role": "alert",
+          "text": "!서버 연결 오류: 데이터를 불러오지 못했습",
+          "border": "rgba(242, 171, 40, 0.35)",
+          "hex": "#d29922",
+          "bgHex": "#1f1d18",
+          "ratio": 6.67
+        },
+        {
+          "s": ".error-banner .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#1f1d18",
+          "ratio": 6.67
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#161b22",
+          "ratio": 6.86
+        },
+        {
+          "s": ".badge-status.locked",
+          "role": null,
+          "text": "비활성",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#2c1f24",
+          "ratio": 6.27
+        }
+      ],
+      "bannerIconAriaHidden": "true",
+      "bannerTableStillShown": 1,
+      "policy": [
+        {
+          "s": ".policy-error",
+          "role": "alert",
+          "text": "!정책을 저장하지 못했습니다.",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#161b22",
+          "ratio": 6.85
+        },
+        {
+          "s": ".policy-error .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#161b22",
+          "ratio": 6.85
+        },
+        {
+          "s": ".policy-warn",
+          "role": null,
+          "text": "관리 경로를 ADMIN보다 낮추면 관리자가 ",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#2c2526",
+          "ratio": 5.94
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#161b22",
+          "ratio": 6.86
+        }
+      ],
+      "pageErrors": []
+    },
+    "720-dark": {
+      "table": {
+        "viewport": 720,
+        "wrap": {
+          "left": 57,
+          "right": 663,
+          "clientWidth": 606,
+          "scrollWidth": 606,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              171,
+              114
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              171,
+              324,
+              153
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              324,
+              443,
+              119
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              443,
+              579,
+              136
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              0,
+              0,
+              0
+            ],
+            "padL": "8px",
+            "display": "none"
+          },
+          {
+            "text": "",
+            "rect": [
+              579,
+              663,
+              84
+            ],
+            "padL": "8px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 403,
+        "statusTdMaxRight": 443,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            171,
+            114
+          ],
+          "scrollWidth": 277,
+          "clientWidth": 114,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 36,
+            "visible": 12,
+            "truncated": true,
+            "shown": "v127r2verylo…"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            171,
+            324,
+            153
+          ],
+          "scrollWidth": 153,
+          "clientWidth": 153,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            171,
+            324,
+            153
+          ],
+          "scrollWidth": 252,
+          "clientWidth": 153,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 10,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            171,
+            114
+          ],
+          "scrollWidth": 141,
+          "clientWidth": 114,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 16,
+            "visible": 11,
+            "truncated": true,
+            "shown": "v127nickmxo…"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 153,
+            "clientWidth": 153
+          }
+        ],
+        "rowCount": 16
+      },
+      "pageErrors": []
+    },
+    "721-dark": {
+      "table": {
+        "viewport": 721,
+        "wrap": {
+          "left": 57,
+          "right": 664,
+          "clientWidth": 607,
+          "scrollWidth": 936,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              57,
+              346,
+              289
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              346,
+              514,
+              168
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              514,
+              613,
+              99
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              613,
+              725,
+              112
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              725,
+              919,
+              194
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "",
+            "rect": [
+              919,
+              993,
+              74
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 599,
+        "statusTdMaxRight": 613,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            57,
+            346,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 36,
+            "visible": 36,
+            "truncated": false,
+            "shown": "v127r2verylongloginidaccountmxoq506z"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            346,
+            514,
+            168
+          ],
+          "scrollWidth": 168,
+          "clientWidth": 168,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            346,
+            514,
+            168
+          ],
+          "scrollWidth": 264,
+          "clientWidth": 168,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 11,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검증…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            57,
+            346,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 16,
+            "visible": 16,
+            "truncated": false,
+            "shown": "v127nickmxoq506z"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          }
+        ],
+        "rowCount": 16
+      },
+      "pageErrors": []
+    },
+    "1280-dark": {
+      "table": {
+        "viewport": 1280,
+        "wrap": {
+          "left": 687,
+          "right": 1223,
+          "clientWidth": 536,
+          "scrollWidth": 936,
+          "scrollLeft": 0
+        },
+        "ths": [
+          {
+            "text": "아이디",
+            "rect": [
+              687,
+              976,
+              289
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "닉네임",
+            "rect": [
+              976,
+              1144,
+              168
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "상태",
+            "rect": [
+              1144,
+              1243,
+              99
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "역할",
+            "rect": [
+              1243,
+              1355,
+              112
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "식별자 (ULID)",
+            "rect": [
+              1355,
+              1549,
+              194
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          },
+          {
+            "text": "",
+            "rect": [
+              1549,
+              1623,
+              74
+            ],
+            "padL": "14px",
+            "display": "table-cell"
+          }
+        ],
+        "statusMaxRight": 1229,
+        "statusTdMaxRight": 1243,
+        "statusAnyClipped": false,
+        "statusTexts": [
+          "비활성",
+          "활성"
+        ],
+        "longId": {
+          "rect": [
+            687,
+            976,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 36,
+            "visible": 36,
+            "truncated": false,
+            "shown": "v127r2verylongloginidaccountmxoq506z"
+          },
+          "lines": 1
+        },
+        "longIdNick": {
+          "rect": [
+            976,
+            1144,
+            168
+          ],
+          "scrollWidth": 168,
+          "clientWidth": 168,
+          "title": "긴아이디",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 4,
+            "visible": 4,
+            "truncated": false,
+            "shown": "긴아이디"
+          },
+          "lines": 1
+        },
+        "longNick": {
+          "rect": [
+            976,
+            1144,
+            168
+          ],
+          "scrollWidth": 264,
+          "clientWidth": 168,
+          "title": "아주긴닉네임을가진검증용사용자계정입니다",
+          "ariaLabel": null,
+          "textOverflow": "ellipsis",
+          "chars": {
+            "total": 20,
+            "visible": 11,
+            "truncated": true,
+            "shown": "아주긴닉네임을가진검증…"
+          },
+          "lines": 1
+        },
+        "longNickId": {
+          "rect": [
+            687,
+            976,
+            289
+          ],
+          "scrollWidth": 289,
+          "clientWidth": 289,
+          "title": null,
+          "ariaLabel": null,
+          "textOverflow": "clip",
+          "chars": {
+            "total": 16,
+            "visible": 16,
+            "truncated": false,
+            "shown": "v127nickmxoq506z"
+          },
+          "lines": 1
+        },
+        "withdrawn": [
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          },
+          {
+            "lines": 1,
+            "scrollWidth": 168,
+            "clientWidth": 168
+          }
+        ],
+        "rowCount": 16
+      },
+      "banner": [
+        {
+          "s": ".error-banner",
+          "role": "alert",
+          "text": "!서버 연결 오류: 데이터를 불러오지 못했습",
+          "border": "rgba(242, 171, 40, 0.35)",
+          "hex": "#d29922",
+          "bgHex": "#1f1d18",
+          "ratio": 6.67
+        },
+        {
+          "s": ".error-banner .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#1f1d18",
+          "ratio": 6.67
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#161b22",
+          "ratio": 6.86
+        },
+        {
+          "s": ".badge-status.locked",
+          "role": null,
+          "text": "비활성",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#2c1f24",
+          "ratio": 6.27
+        }
+      ],
+      "bannerIconAriaHidden": "true",
+      "bannerTableStillShown": 1,
+      "policy": [
+        {
+          "s": ".policy-error",
+          "role": "alert",
+          "text": "!정책을 저장하지 못했습니다.",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#161b22",
+          "ratio": 6.85
+        },
+        {
+          "s": ".policy-error .notice-icon",
+          "role": null,
+          "text": "!",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#161b22",
+          "ratio": 6.85
+        },
+        {
+          "s": ".policy-warn",
+          "role": null,
+          "text": "관리 경로를 ADMIN보다 낮추면 관리자가 ",
+          "border": "rgb(210, 153, 34)",
+          "hex": "#d29922",
+          "bgHex": "#2c2526",
+          "ratio": 5.94
+        },
+        {
+          "s": ".btn-delete",
+          "role": null,
+          "text": "삭제",
+          "border": "rgb(255, 123, 114)",
+          "hex": "#ff7b72",
+          "bgHex": "#161b22",
+          "ratio": 6.86
+        }
+      ],
+      "pageErrors": []
+    }
+  },
+  "prodRequests": 0
+}

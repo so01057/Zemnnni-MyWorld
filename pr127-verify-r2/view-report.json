@@ -1,0 +1,23 @@
+{
+  "1280-light": {
+    "wrapRight": 1223,
+    "statusBtnRightWithLongId": 1229,
+    "statusBtnRightWithoutLongId": 1094,
+    "statusThWithoutLongId": [
+      1009,
+      1108
+    ],
+    "scrollWidthWithoutLongId": 801
+  },
+  "1280-dark": {
+    "wrapRight": 1223,
+    "statusBtnRightWithLongId": 1229,
+    "statusBtnRightWithoutLongId": 1094,
+    "statusThWithoutLongId": [
+      1009,
+      1108
+    ],
+    "scrollWidthWithoutLongId": 801
+  },
+  "prodRequests": 0
+}
