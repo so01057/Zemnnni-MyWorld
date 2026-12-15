@@ -1,4 +1,4 @@
-# 로컬 개발 전용(--spring.profiles.active=local): Vite·Expo 개발 서버(localhost 임의 포트)에서 게이트웨이 호출 허용.
+# 로컬 개발 전용(--spring.profiles.active=local): Vite 개발 서버(localhost 임의 포트)에서 게이트웨이 호출 허용.
 # 운영(기본 프로필)에서는 application.yml의 명시 Origin 목록만 허용한다.
 spring:
   cloud:
@@ -8,3 +8,9 @@ spring:
           '[/**]':
             allowedOriginPatterns:
               - "http://localhost:*"
+
+myworld:
+  gateway:
+    # e2e는 실행마다 새 사용자를 만들어 invest를 부르므로 로컬에서만 주인 검사를 끈다.
+    # 켜서 확인하려면 INVEST_OWNER_CHECK_ENABLED=true, INVEST_OWNER_USER_ID=<ULID>로 gateway를 띄운다.
+    invest-owner-check-enabled: ${INVEST_OWNER_CHECK_ENABLED:false}

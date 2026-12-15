@@ -1,6 +1,12 @@
 server:
   port: 8080
 
+myworld:
+  gateway:
+    # invest API(/api/v1/invest/**)는 주인 한 명만 쓴다(2026-12-15 주인 결정). 비어 있으면 모든 로그인 사용자를 403으로 막는다
+    invest-owner-check-enabled: ${INVEST_OWNER_CHECK_ENABLED:true}
+    invest-owner-user-id: ${INVEST_OWNER_USER_ID:}
+
 spring:
   application:
     name: myworld-gateway

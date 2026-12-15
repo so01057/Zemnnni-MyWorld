@@ -19,7 +19,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
+
+import java.net.URI;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,6 +37,10 @@ import static org.mockito.Mockito.verify;
 class JwtAuthorizationFilterTest {
 
     private static final String USER_ID = "01hqp15abcde1234567890efgh";
+    private static final String OWNER_ID = "01hqp15owner1234567890efgh";
+
+    /* gateway 라우트 술어 Path=/api/v1/invest/** 와 같은 패턴 */
+    private static final PathPattern INVEST_ROUTE = PathPatternParser.defaultInstance.parse("/api/v1/invest/**");
 
     @Mock
     private ReactiveStringRedisTemplate reactiveStringRedisTemplate;
@@ -44,10 +52,15 @@ class JwtAuthorizationFilterTest {
 
     @BeforeEach
     void setUp() {
+        filter = newFilter(true, OWNER_ID);
+    }
+
+    private JwtAuthorizationFilter newFilter(final boolean investOwnerCheckEnabled, final String investOwnerUserId) {
         ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
         messageSource.setBasenames("common-messages");
         messageSource.setDefaultEncoding("UTF-8");
-        filter = new JwtAuthorizationFilter(reactiveStringRedisTemplate, new GatewayProblemWriter(messageSource));
+        return new JwtAuthorizationFilter(reactiveStringRedisTemplate, new GatewayProblemWriter(messageSource),
+                investOwnerCheckEnabled, investOwnerUserId);
     }
 
     @Test
@@ -187,6 +200,355 @@ class JwtAuthorizationFilterTest {
         /* then */
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         verify(chain, never()).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/invest/dashboard", "/api/v1/invest", "/api/v1/invest/admin/grades"})
+    @DisplayName("invest API는 주인 토큰이면 통과하고 X-User-Id를 붙인다")
+    void allowsInvest_forOwner(final String path) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken(path, OWNER_ID, "USER");
+        GatewayFilterChain chain = passingChain(OWNER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(argThat(forwarded -> OWNER_ID.equals(forwarded.getRequest().getHeaders().getFirst("X-User-Id"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"USER", "ADMIN"})
+    @DisplayName("invest API는 주인이 아니면 USER든 ADMIN이든 403(COMMON403)이다")
+    void blocksInvest_forNonOwner(final String role) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/dashboard", USER_ID, role);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("SSE의 ?access_token= 토큰도 주인이 아니면 invest에서 403이다")
+    void blocksInvestSse_forNonOwnerQueryToken() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/invest/stream?access_token=" + token).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("SSE의 ?access_token= 주인 토큰은 invest에서 통과한다")
+    void allowsInvestSse_forOwnerQueryToken() {
+        /* given */
+        String token = JwtUtils.generateToken(OWNER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/invest/stream?access_token=" + token).build());
+        GatewayFilterChain chain = passingChain(OWNER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("invest API를 토큰 없이 부르면 지금처럼 401이다")
+    void blocksInvestWithoutToken() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/invest/dashboard").build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+    }
+
+    @Test
+    @DisplayName("위조 X-User-Id만 보내면 HeaderSanitizerFilter가 지운 뒤 토큰이 없어 401이다")
+    void blocksInvestWithForgedHeaderOnly() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/invest/dashboard")
+                .header(AuthConstants.HEADER_USER_ID, OWNER_ID)
+                .header(AuthConstants.HEADER_USER_ROLE, "ROLE_ADMIN")
+                .build());
+        GatewayFilterChain sanitizedChain = mock(GatewayFilterChain.class);
+        GatewayFilterChain downstream = mock(GatewayFilterChain.class);
+        given(sanitizedChain.filter(any())).willAnswer(invocation -> filter.filter(invocation.getArgument(0), downstream));
+
+        /* when */
+        new HeaderSanitizerFilter().filter(exchange, sanitizedChain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(downstream, never()).filter(any());
+    }
+
+    @Test
+    @DisplayName("카카오 콜백은 공개 경로라 토큰이 없어도 통과한다")
+    void allowsKakaoCallbackWithoutToken() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/invest/notification/kakao/callback?code=abc").build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("카카오 콜백은 주인이 아닌 토큰이 붙어 와도 주인 검사를 하지 않고 통과한다")
+    void allowsKakaoCallbackWithNonOwnerToken() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/notification/kakao/callback", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("/invest/health는 주인이 아닌 토큰이 붙어 와도 통과한다")
+    void allowsInvestHealthWithNonOwnerToken() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/invest/health", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("주인 ID 설정이 비면 invest API는 모든 로그인 사용자에게 403이다(fail-closed)")
+    void blocksInvest_whenOwnerIdBlank(final String ownerId) {
+        /* given */
+        JwtAuthorizationFilter blankOwnerFilter = newFilter(true, ownerId);
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/dashboard", USER_ID, "ADMIN");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        blankOwnerFilter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("주인 검사가 꺼져 있으면(로컬 전용) 주인이 아니어도 invest API를 통과한다")
+    void allowsInvest_whenOwnerCheckDisabled() {
+        /* given */
+        JwtAuthorizationFilter disabledFilter = newFilter(false, "");
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/dashboard", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        disabledFilter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/portfolios", "/api/v1/plan/calendars", "/api/v1/investments", "/api/v1/invest-x"})
+    @DisplayName("invest가 아닌 경로는 주인 검사의 영향을 받지 않는다")
+    void allowsNonInvestPaths_forNonOwner(final String path) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken(path, USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/v1/invest;x=1/dashboard",
+            "/api/v1/invest;/admin/grades",
+            "/api/v1/invest;x=1",
+            "/api/v1;x=1/invest/dashboard",
+            "/api;x=1/v1/invest/dashboard",
+            "/api/v1/invest;x=%2F/dashboard",
+            "/api;x=%2Fv1/v1/invest/dashboard",
+            "/api/v1/inv%65st;x=1/dashboard",
+            "/api/v1/invest;x=1/notification/kakao/callback",
+            "/api/v1/invest/dashboard;x=1",
+            "/api/v1/invest//dashboard",
+            "/api/v1/invest/"})
+    @DisplayName("invest 라우트로 가는 경로 매개변수(;) 변형도 주인이 아니면 403이다")
+    void blocksInvestMatrixParamVariants_forNonOwner(final String path) {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertRoutesToInvest(exchange);
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("주인이 아닌 ADMIN도 경로 매개변수를 붙인 invest 관리 API에서 403이다")
+    void blocksInvestMatrixParam_forNonOwnerAdmin() {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/admin/grades", USER_ID, "ADMIN");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertRoutesToInvest(exchange);
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("경로 매개변수를 붙인 invest SSE도 ?access_token= 비주인 토큰이면 403이다")
+    void blocksInvestMatrixParamSse_forNonOwnerQueryToken() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(HttpMethod.GET, URI.create("/api/v1/invest;x=1/stream?access_token=" + token)).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertRoutesToInvest(exchange);
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("경로 매개변수를 붙인 invest API를 토큰 없이 부르면 401이다")
+    void blocksInvestMatrixParamWithoutToken() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(HttpMethod.GET, URI.create("/api/v1/invest;x=1/dashboard")).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertRoutesToInvest(exchange);
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+    }
+
+    @Test
+    @DisplayName("주인 토큰은 경로 매개변수를 붙인 invest API도 통과하고 X-User-Id를 붙인다")
+    void allowsInvestMatrixParam_forOwner() {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/dashboard", OWNER_ID, "USER");
+        GatewayFilterChain chain = passingChain(OWNER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertRoutesToInvest(exchange);
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(argThat(forwarded -> OWNER_ID.equals(forwarded.getRequest().getHeaders().getFirst("X-User-Id"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/API/v1/invest/dashboard",
+            "/api/v1/invest%3Bx=1/dashboard",
+            "//api/v1/invest/dashboard",
+            "/api/v1/investments;x=1"})
+    @DisplayName("invest 라우트 술어에 맞지 않는 변형은 invest로 가지 않고, investments는 비주인도 통과한다")
+    void nonMatchingVariants_doNotRouteToInvest(final String path) {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "USER");
+
+        /* then */
+        assertThat(INVEST_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication())).as(path).isFalse();
+        if ("/api/v1/investments;x=1".equals(path)) {
+            GatewayFilterChain chain = passingChain(USER_ID);
+            filter.filter(exchange, chain).block();
+            assertThat(exchange.getResponse().getStatusCode()).isNull();
+            verify(chain).filter(any());
+        }
+    }
+
+    private MockServerWebExchange rawExchangeWithToken(final String path, final String userId, final String role) {
+        String token = JwtUtils.generateToken(userId, role);
+        return MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.GET, URI.create(path))
+                .header("Authorization", "Bearer " + token).build());
+    }
+
+    private void assertRoutesToInvest(final MockServerWebExchange exchange) {
+        assertThat(INVEST_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication()))
+                .as(exchange.getRequest().getURI().getRawPath()).isTrue();
+    }
+
+    private MockServerWebExchange exchangeWithToken(final String path, final String userId, final String role) {
+        String token = JwtUtils.generateToken(userId, role);
+        return MockServerWebExchange.from(MockServerHttpRequest.get(path).header("Authorization", "Bearer " + token).build());
+    }
+
+    private void stubNoLogout(final String userId) {
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(userId))).willReturn(Mono.empty());
+    }
+
+    private GatewayFilterChain passingChain(final String userId) {
+        stubNoLogout(userId);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+        return chain;
+    }
+
+    private void assertForbidden(final MockServerWebExchange exchange, final GatewayFilterChain chain) {
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(chain, never()).filter(any());
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertThat(body != null && body.contains("\"code\":\"COMMON403\"") && body.contains("\"status\":403")).as(body).isTrue();
     }
 
     private MockServerWebExchange buildExchange(final String token) {
