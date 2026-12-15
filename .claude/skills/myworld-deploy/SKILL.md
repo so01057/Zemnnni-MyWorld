@@ -14,7 +14,7 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 - External path: public IP ports 80/443 → router port forwarding → `myworld-srv` → Traefik → services. A cron job on the server (`~/myworld/myworld-ddns.sh`) updates the Cloudflare A records when the public IP changes.
 - Build on the PC, run on the server. The server has no Docker. On it, `sudo` without a password covers only `/usr/local/bin/k3s`, so every command below runs as `ssh myworld-srv 'sudo k3s kubectl ...'`.
 - Manifests: `k8s/NN-*.yaml`. `k8s/deploy.sh` applies them in a safe order.
-- Every app Deployment uses `imagePullPolicy: Never`. Images come only from `k3s ctr images import`, never from a registry.
+- Every app Deployment uses `imagePullPolicy: Never`. Images come only from `k3s ctr images import`, never from a registry. Third-party images are pinned with `imagePullPolicy: IfNotPresent`: `redis` to a tag, MinIO (`cgr.dev/chainguard/minio`, because the official MinIO server image can no longer be pulled) to a digest. Pull the MinIO image on the server by digest before the first apply (`ssh myworld-srv "sudo k3s crictl pull <image@digest>"`) and check that `sudo k3s crictl images --digests` shows the manifest's digest. Never `docker save` a digest reference for `ctr import`: the tar has no RepoTags and a different manifest digest, so the manifest's reference is not found. Without the pull, kubelet pulls it at apply time anyway (`IfNotPresent`).
 
 ## Deploy
 
@@ -70,7 +70,7 @@ The owner can also open the cluster in Headlamp on the PC: `powershell -Executio
 | `blog.zemnnni.com` | Blog UI |
 | `zemnnni.com` | Home |
 
-App icon object storage is not set up. While `STORAGE_ENDPOINT` in `myworld-storage-secret` is empty, auth stores icons on its PVC.
+`api.zemnnni.com/myworld-files/icons/` goes to MinIO, not the gateway (`k8s/27-minio-public-ingress.yaml`). Browsers load app icons from there.
 
 The sources of truth are `k8s/10-ingress-prod.yaml` and `SERVICES` in `apps/myworld-ui-common/src/Header.jsx`.
 
@@ -84,6 +84,15 @@ Change all four places together. Missing one breaks CORS or the sign-in redirect
 4. `apps/myworld-portfolio-ui-web/.env.production`: `VITE_GATEWAY_URL`, `VITE_AUTH_UI_URL`.
 
 Never edit app source for this. URLs arrive through `import.meta.env.*`. Local defaults are in each app's `.env`.
+
+## Object storage (MinIO)
+
+`k8s/26-minio.yaml` runs one MinIO (StatefulSet `myworld-minio`, Service `myworld-minio:9000`, PVC `myworld-minio-data` on `local-path`). plan day photos (`plan/day-photos/...`) and auth app icons (`icons/...`) share the bucket `myworld-files`. Both services reach it through `myworld-storage-secret` with path-style requests. Only icons are public: plan serves photos itself after a membership check.
+
+- `myworld-minio-secret` holds the root user (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`). Generate it on the server, never in the repository. Only the MinIO pod reads it.
+- Apps never use the root key. They use an access key whose policy covers only `myworld-files`. The bucket policy lets anonymous users `GetObject` under `icons/*` and nothing else. Set it with a trailing slash, `mc anonymous set download local/myworld-files/icons/`: without the slash the resource becomes `myworld-files/icons*` and keys such as `icons-private/...` turn public too.
+- Run `mc` inside the pod: `ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- mc ...'`. Set the alias first with the root user from the secret, inside the same `sh -c` so values never reach the chat.
+- Back up off the server disk: open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder. The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`).
 
 ## Secrets
 
