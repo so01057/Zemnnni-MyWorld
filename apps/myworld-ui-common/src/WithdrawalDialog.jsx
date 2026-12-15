@@ -4,14 +4,18 @@
  * @작성일 : 2026-12-07
  * @설명 : 회원 본인 탈퇴 창. 무엇이 사라지는지, 비밀번호가 필요한지, 확인 문구는 서버(GET /api/v1/users/me/withdrawal)가 정하고
  *        이 창은 그대로 보여 준 뒤 POST로 탈퇴한다. 성공하면 onWithdrawn을 부른다(앱은 토큰을 비우고 로그인 화면으로 보낸다).
+ *        document.body에 포털로 그리고, 열린 동안 body의 다른 자식(앱 루트 등)을 inert·aria-hidden으로 막는다.
+ *        포커스는 열 때 대화상자 안으로(안내를 받으면 첫 입력칸), Tab은 안에서 돌고, 닫으면 연 자리로 돌아간다.
  *
  * Props:
  *   api          — createApiClient로 만든 클라이언트 (useAuthSession의 api)
  *   onClose      — 닫기
  *   onWithdrawn  — 탈퇴 성공 후 호출
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
+import { FOCUSABLE, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './withdrawalDialog.css';
 
 export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
@@ -21,6 +25,14 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [confirmText, setConfirmText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const backdropRef = useRef(null);
+  const dialogRef = useRef(null);
+  /* 첫 렌더 때 포커스를 가진 요소가 이 창을 연 자리다. 메뉴와 함께 사라질 수 있어 조상까지 잡아 둔다 */
+  const [openerChain] = useState(() => {
+    const chain = [];
+    for (let el = document.activeElement; el && el !== document.body; el = el.parentElement) chain.push(el);
+    return chain;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -30,13 +42,47 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     return () => { cancelled = true; };
   }, [api]);
 
+  useLayoutEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) return undefined;
+    return inertSiblings([...document.body.children], backdrop);
+  }, []);
+
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !submitting) onClose(); };
+    dialogRef.current?.focus();
+    return () => {
+      const target = returnFocusTarget(openerChain);
+      if (target instanceof HTMLElement) target.focus();
+    };
+  }, [openerChain]);
+
+  /* 안내를 받아 입력칸이 생기면, 사용자가 아직 포커스를 옮기지 않았을 때만 첫 입력칸으로 보낸다 */
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!info || !dialog || document.activeElement !== dialog) return;
+    const items = focusableIn(dialog);
+    const at = initialFocusIndex(items);
+    if (at >= 0) items[at].focus();
+  }, [info]);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !e.isComposing && !submitting) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, submitting]);
 
   const ready = info && confirmText.trim() === info.confirmText && (!info.passwordRequired || password);
+
+  const trapTab = (e) => {
+    const dialog = dialogRef.current;
+    if (e.key !== 'Tab' || !dialog) return;
+    const items = focusableIn(dialog);
+    if (items.length === 0) { e.preventDefault(); dialog.focus(); return; }
+    const next = trapTabIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -52,9 +98,10 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     }
   };
 
-  return (
-    <div className="myworld-withdrawal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
-      <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby="myworld-withdrawal-title" onSubmit={submit}>
+  return createPortal(
+    <div className="myworld-withdrawal-backdrop" ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
+      <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby="myworld-withdrawal-title"
+            tabIndex={-1} ref={dialogRef} onKeyDown={trapTab} onSubmit={submit}>
         <h2 id="myworld-withdrawal-title" className="myworld-withdrawal-title">회원 탈퇴</h2>
         {loadError && <p className="myworld-withdrawal-error">{loadError}</p>}
         {!info && !loadError && <p className="myworld-withdrawal-desc">불러오는 중…</p>}
@@ -85,6 +132,11 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
+}
+
+function focusableIn(box) {
+  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
 }

@@ -243,6 +243,10 @@ Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`�
 
 primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글자는 `on-primary`로 칠한다. 링크나 강조 글자처럼 바탕 위에 primary 색 글자를 쓸 때는 `primary-text`를 쓴다. 다크 `#1f6feb`를 어두운 바탕 위 글자로 쓰면 4.08:1이라 4.5:1에 모자란다. 대비는 `src/themeTokens.test.js`가 확인한다.
 
+## `WithdrawalDialog` (`src/WithdrawalDialog.jsx`)
+
+회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있고, 아직 `index.js`로 내보내지 않는다. 다른 공통 모달이 생기면 그때 내보낸다.
+
 ## `createApiClient`와 `ApiError` (`src/api/client.js`)
 
 실패 응답은 `ApiError`(`status`, `code`, `detail`, `traceId`, `fields`)로 던진다. `fields`는 ProblemDetail의 필드별 오류(`errors` 또는 `fields`)를 `{ 필드: 메시지 }`로 맞춘 객체이고, 없으면 빈 객체다. Go의 맵과 Spring의 `[{ field, message }]` 배열을 모두 받는다(예: `err.fields.title`을 입력칸 아래에 보인다).

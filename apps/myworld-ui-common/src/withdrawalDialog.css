@@ -101,3 +101,5 @@
   background: var(--color-red, #F04438);
   color: #fff;
 }
+
+.myworld-withdrawal-dialog:focus { outline: none; }

@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+
+const button = { tagName: 'BUTTON' };
+const text = { tagName: 'INPUT', type: 'text' };
+const password = { tagName: 'INPUT', type: 'password' };
+const checkbox = { tagName: 'INPUT', type: 'checkbox' };
+
+test('처음 포커스는 첫 입력칸으로 간다', () => {
+  assert.equal(initialFocusIndex([button, checkbox, password, text]), 2);
+  assert.equal(initialFocusIndex([text, button]), 0);
+});
+
+test('입력칸이 없으면 첫 버튼, 아무것도 없으면 -1', () => {
+  assert.equal(initialFocusIndex([checkbox, button]), 0);
+  assert.equal(initialFocusIndex([]), -1);
+});
+
+test('마지막에서 Tab은 처음으로, 처음에서 Shift+Tab은 마지막으로 돈다', () => {
+  assert.equal(trapTabIndex(3, 2, false), 0);
+  assert.equal(trapTabIndex(3, 0, true), 2);
+});
+
+test('가운데에서는 브라우저 기본 이동에 맡긴다', () => {
+  assert.equal(trapTabIndex(3, 1, false), -1);
+  assert.equal(trapTabIndex(3, 1, true), -1);
+  assert.equal(trapTabIndex(3, 0, false), -1);
+});
+
+test('포커스가 목록 밖이면 방향에 맞는 끝으로 보낸다', () => {
+  assert.equal(trapTabIndex(3, -1, false), 0);
+  assert.equal(trapTabIndex(3, -1, true), 2);
+  assert.equal(trapTabIndex(0, -1, false), -1);
+});
+
+function fakeEl(attrs = {}) {
+  const map = new Map(Object.entries(attrs));
+  return {
+    map,
+    hasAttribute: (k) => map.has(k),
+    getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+    setAttribute: (k, v) => map.set(k, v),
+    removeAttribute: (k) => map.delete(k),
+  };
+}
+
+test('대화상자를 뺀 형제에 inert와 aria-hidden을 붙이고 되돌린다', () => {
+  const root = fakeEl({ id: 'root' });
+  const portal = fakeEl();
+  const restore = inertSiblings([root, portal], portal);
+  assert.equal(root.getAttribute('inert'), '');
+  assert.equal(root.getAttribute('aria-hidden'), 'true');
+  assert.equal(portal.hasAttribute('inert'), false);
+  restore();
+  assert.deepEqual([...root.map.entries()], [['id', 'root']]);
+});
+
+test('원래 inert였던 요소는 건드리지 않고, 원래 aria-hidden 값은 되돌린다', () => {
+  const already = fakeEl({ inert: '', 'aria-hidden': 'false' });
+  const hiddenFalse = fakeEl({ 'aria-hidden': 'false' });
+  const restore = inertSiblings([already, hiddenFalse], null);
+  assert.equal(already.getAttribute('aria-hidden'), 'false');
+  assert.equal(hiddenFalse.getAttribute('aria-hidden'), 'true');
+  restore();
+  assert.equal(already.hasAttribute('inert'), true);
+  assert.equal(hiddenFalse.hasAttribute('inert'), false);
+  assert.equal(hiddenFalse.getAttribute('aria-hidden'), 'false');
+});
+
+test('닫을 때 연 요소가 남아 있으면 그 요소로 돌아간다', () => {
+  const opener = { isConnected: true };
+  assert.equal(returnFocusTarget([opener, { isConnected: true }]), opener);
+});
+
+test('연 요소가 사라졌으면 남아 있는 가장 가까운 조상의 첫 포커스 대상으로 간다', () => {
+  const moreButton = { name: '더보기' };
+  const wrap = { isConnected: true, querySelector: () => moreButton };
+  const dropdown = { isConnected: false, querySelector: () => null };
+  assert.equal(returnFocusTarget([{ isConnected: false }, dropdown, wrap]), moreButton);
+});
+
+test('돌아갈 곳이 없으면 null', () => {
+  assert.equal(returnFocusTarget([]), null);
+  assert.equal(returnFocusTarget([{ isConnected: false }]), null);
+  assert.equal(returnFocusTarget([null, { isConnected: true, querySelector: () => null }]), null);
+});
