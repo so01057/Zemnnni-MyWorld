@@ -1,0 +1,3639 @@
+{
+  "results": [
+    {
+      "name": "blog 발행일 칸 모드",
+      "ok": true,
+      "detail": "date"
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 처음 열 때 보이는 라이브 영역 모두 빈 값",
+      "ok": true,
+      "detail": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 숨긴 react-datepicker 알림은 display:none, 트리에 없음",
+      "ok": true,
+      "detail": {
+        "hidden": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          }
+        ],
+        "axEnglish": []
+      }
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 달 넘김 알림 role=status 하나 \"2026년 11월\"",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 옛 어순 달 글자 트리에 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월"
+      ]
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 선택 알림 문구",
+      "ok": true,
+      "detail": {
+        "text": "선택한 날짜: 2026년 11월 15일",
+        "afterDayOnly": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 ko-KR 1280 선택 알림 트리에 하나, 숨긴 영어 알림은 트리에 없음",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "dom": [
+          [
+            "myworld-datepicker-live",
+            "status",
+            "block",
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "blog 고른 칸 값 2026-11-15",
+      "ok": true,
+      "detail": [
+        "2026",
+        "11",
+        "15"
+      ]
+    },
+    {
+      "name": "blog 발행 후 API publishDate",
+      "ok": true,
+      "detail": {
+        "status": "PUBLISHED",
+        "publishDate": "2026-11-15"
+      }
+    },
+    {
+      "name": "blog 발행일 칸 모드",
+      "ok": true,
+      "detail": "date"
+    },
+    {
+      "name": "blog 발행일 en-US 1280 처음 열 때 보이는 라이브 영역 모두 빈 값",
+      "ok": true,
+      "detail": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 en-US 1280 숨긴 react-datepicker 알림은 display:none, 트리에 없음",
+      "ok": true,
+      "detail": {
+        "hidden": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          }
+        ],
+        "axEnglish": []
+      }
+    },
+    {
+      "name": "blog 발행일 en-US 1280 달 넘김 알림 role=status 하나 \"November 2026\"",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "November 2026"
+          }
+        ],
+        "aria": [
+          "- status: November 2026"
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 en-US 1280 옛 어순 달 글자 트리에 없음",
+      "ok": true,
+      "detail": [
+        "November 2026",
+        "November 2026"
+      ]
+    },
+    {
+      "name": "blog 발행일 en-US 1280 선택 알림 문구",
+      "ok": true,
+      "detail": {
+        "text": "Selected date: November 15, 2026",
+        "afterDayOnly": [
+          "Selected date: November 15, 2026"
+        ]
+      }
+    },
+    {
+      "name": "blog 발행일 en-US 1280 선택 알림 트리에 하나, 숨긴 영어 알림은 트리에 없음",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": "Selected date: November 15, 2026"
+          }
+        ],
+        "dom": [
+          [
+            "myworld-datepicker-live",
+            "status",
+            "block",
+            "Selected date: November 15, 2026"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 처음 열 때 보이는 라이브 영역 모두 빈 값",
+      "ok": true,
+      "detail": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 숨긴 react-datepicker 알림은 display:none, 트리에 없음",
+      "ok": true,
+      "detail": {
+        "hidden": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          }
+        ],
+        "axEnglish": []
+      }
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 달 넘김 알림 role=status 하나 \"2026년 11월\"",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 옛 어순 달 글자 트리에 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 선택 알림 문구",
+      "ok": true,
+      "detail": {
+        "text": "선택한 날짜: 2026년 11월 15일 오후 3:00",
+        "afterDayOnly": [
+          "선택한 날짜: 2026년 11월 15일 오전 9:00"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime ko-KR 390 선택 알림 트리에 하나, 숨긴 영어 알림은 트리에 없음",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일 오후 3:00"
+          }
+        ],
+        "dom": [
+          [
+            "react-datepicker__aria-live",
+            "alert",
+            "none",
+            "Selected date: 2026년 11월 15일 일요일 15:00"
+          ],
+          [
+            "myworld-datepicker-live",
+            "status",
+            "block",
+            "선택한 날짜: 2026년 11월 15일 오후 3:00"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 고른 값 2026-11-15 15:00",
+      "ok": true,
+      "detail": [
+        "2026",
+        "11",
+        "15",
+        "15",
+        "00"
+      ]
+    },
+    {
+      "name": "plan Escape 뒤 모달 남음",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "plan 종료 선택 알림(각 칸 자기 알림 하나씩)",
+      "ok": true,
+      "detail": [
+        {
+          "role": "status",
+          "text": "선택한 날짜: 2026년 11월 15일 오후 3:00"
+        },
+        {
+          "role": "status",
+          "text": "선택한 날짜: 2026년 11월 15일 오후 4:00"
+        }
+      ]
+    },
+    {
+      "name": "plan 저장 후 API startDt·endDt",
+      "ok": true,
+      "detail": {
+        "id": "01m9xqf0w8154s57vedg5qthnx",
+        "calendarId": "01m9xqdz2f0xdksq2jmgkhzeat",
+        "title": "PR152 검증 일정",
+        "memo": "",
+        "startDt": "2026-11-15T15:00:00",
+        "endDt": "2026-11-15T16:00:00",
+        "allDayYn": "N",
+        "color": null,
+        "creator": "01m9xqdyvds00bet4aabhh9cq0",
+        "createDt": "2026-12-15T20:49:19.752843",
+        "recurrenceGroupId": null,
+        "recurrenceRuleId": null,
+        "virtual": false,
+        "status": "TODO",
+        "assignees": []
+      }
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 처음 열 때 보이는 라이브 영역 모두 빈 값",
+      "ok": true,
+      "detail": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 숨긴 react-datepicker 알림은 display:none, 트리에 없음",
+      "ok": true,
+      "detail": {
+        "hidden": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          }
+        ],
+        "axEnglish": []
+      }
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 달 넘김 알림 role=status 하나 \"November 2026\"",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "November 2026"
+          }
+        ],
+        "aria": [
+          "- status: November 2026"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 옛 어순 달 글자 트리에 없음",
+      "ok": true,
+      "detail": [
+        "November 2026",
+        "November 2026",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 선택 알림 문구",
+      "ok": true,
+      "detail": {
+        "text": "Selected date: November 15, 2026 at 3:00 PM",
+        "afterDayOnly": [
+          "Selected date: November 15, 2026 at 9:00 AM"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 datetime en-US 390 선택 알림 트리에 하나, 숨긴 영어 알림은 트리에 없음",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": "Selected date: November 15, 2026 at 3:00 PM"
+          }
+        ],
+        "dom": [
+          [
+            "react-datepicker__aria-live",
+            "alert",
+            "none",
+            "Selected date: Sunday, November 15th, 2026 at 3:00 PM"
+          ],
+          [
+            "myworld-datepicker-live",
+            "status",
+            "block",
+            "Selected date: November 15, 2026 at 3:00 PM"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 처음 열 때 보이는 라이브 영역 모두 빈 값",
+      "ok": true,
+      "detail": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 숨긴 react-datepicker 알림은 display:none, 트리에 없음",
+      "ok": true,
+      "detail": {
+        "hidden": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          }
+        ],
+        "axEnglish": []
+      }
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 달 넘김 알림 role=status 하나 \"2026년 11월\"",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 옛 어순 달 글자 트리에 없음",
+      "ok": true,
+      "detail": [
+        "2026년 11월",
+        "2026년 11월",
+        "2026",
+        "2026"
+      ]
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 선택 알림 문구",
+      "ok": true,
+      "detail": {
+        "text": "선택한 날짜: 2026년 11월 15일",
+        "afterDayOnly": [
+          "선택한 날짜: 2026년 11월 15일"
+        ]
+      }
+    },
+    {
+      "name": "plan 시작 date ko-KR 390 선택 알림 트리에 하나, 숨긴 영어 알림은 트리에 없음",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일"
+          }
+        ],
+        "dom": [
+          [
+            "myworld-datepicker-live",
+            "status",
+            "block",
+            "선택한 날짜: 2026년 11월 15일"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "main blog 발행일 date ko (기준) 고른 뒤 알림",
+      "ok": true,
+      "detail": {
+        "ax": [],
+        "dom": []
+      }
+    },
+    {
+      "name": "main plan 시작 datetime ko (기준) 고른 뒤 알림",
+      "ok": true,
+      "detail": {
+        "ax": [
+          {
+            "role": "alert",
+            "text": "Selected date: 2026년 11월 15일 일요일 15:00"
+          }
+        ],
+        "dom": [
+          [
+            "react-datepicker__aria-live",
+            "alert",
+            "block",
+            "react-datepicker__input-container",
+            "Selected date: 2026년 11월 15일 일요일 15:00"
+          ],
+          [
+            "react-datepicker__aria-live",
+            "alert",
+            "none",
+            "react-datepicker myworld-datepicker",
+            "11월 2026"
+          ],
+          [
+            "myworld-datepicker-live",
+            "alert",
+            "block",
+            "myworld-datepicker-header",
+            "2026년 11월"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "배치 blog 390 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": false,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 390,
+          "h": 844,
+          "diff": 89,
+          "maxDelta": 2,
+          "where": [
+            [
+              43,
+              670
+            ],
+            [
+              44,
+              670
+            ],
+            [
+              45,
+              670
+            ],
+            [
+              111,
+              670
+            ],
+            [
+              112,
+              670
+            ]
+          ]
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 29,
+              "y": 572,
+              "width": 332,
+              "height": 43
+            },
+            "field": null,
+            "fieldChildren": null
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 29,
+              "y": 572,
+              "width": 332,
+              "height": 43
+            },
+            "field": null,
+            "fieldChildren": null
+          }
+        ],
+        "liveSpans": {
+          "pr": 1,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "배치 blog 1280 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": true,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 1280,
+          "h": 860,
+          "diff": 0,
+          "maxDelta": 0,
+          "where": []
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 91,
+              "y": 611,
+              "width": 516,
+              "height": 37
+            },
+            "field": null,
+            "fieldChildren": null
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 91,
+              "y": 611,
+              "width": 516,
+              "height": 37
+            },
+            "field": null,
+            "fieldChildren": null
+          }
+        ],
+        "liveSpans": {
+          "pr": 1,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "배치 plan 390 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": true,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 390,
+          "h": 844,
+          "diff": 0,
+          "maxDelta": 0,
+          "where": []
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 34,
+              "y": 450.640625,
+              "width": 322,
+              "height": 43
+            },
+            "field": {
+              "x": 34,
+              "y": 429.640625,
+              "width": 322,
+              "height": 64
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                34,
+                430,
+                322,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                34,
+                451,
+                322,
+                43
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                33,
+                493,
+                1,
+                1
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 34,
+              "y": 528.640625,
+              "width": 322,
+              "height": 43
+            },
+            "field": {
+              "x": 34,
+              "y": 507.640625,
+              "width": 322,
+              "height": 64
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                34,
+                508,
+                322,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                34,
+                529,
+                322,
+                43
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                33,
+                571,
+                1,
+                1
+              ]
+            ]
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 34,
+              "y": 450.640625,
+              "width": 322,
+              "height": 43
+            },
+            "field": {
+              "x": 34,
+              "y": 429.640625,
+              "width": 322,
+              "height": 64
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                34,
+                430,
+                322,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                34,
+                451,
+                322,
+                43
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 34,
+              "y": 528.640625,
+              "width": 322,
+              "height": 43
+            },
+            "field": {
+              "x": 34,
+              "y": 507.640625,
+              "width": 322,
+              "height": 64
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                34,
+                508,
+                322,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                34,
+                529,
+                322,
+                43
+              ]
+            ]
+          }
+        ],
+        "liveSpans": {
+          "pr": 2,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "배치 plan 1280 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": true,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 1280,
+          "h": 860,
+          "diff": 0,
+          "maxDelta": 0,
+          "where": []
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 392,
+              "y": 483,
+              "width": 243,
+              "height": 37
+            },
+            "field": {
+              "x": 392,
+              "y": 462,
+              "width": 243,
+              "height": 58
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                392,
+                462,
+                243,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                392,
+                483,
+                243,
+                37
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                391,
+                519,
+                1,
+                1
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 645,
+              "y": 483,
+              "width": 243,
+              "height": 37
+            },
+            "field": {
+              "x": 645,
+              "y": 462,
+              "width": 243,
+              "height": 58
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                645,
+                462,
+                243,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                645,
+                483,
+                243,
+                37
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                644,
+                519,
+                1,
+                1
+              ]
+            ]
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 392,
+              "y": 483,
+              "width": 243,
+              "height": 37
+            },
+            "field": {
+              "x": 392,
+              "y": 462,
+              "width": 243,
+              "height": 58
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                392,
+                462,
+                243,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                392,
+                483,
+                243,
+                37
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 645,
+              "y": 483,
+              "width": 243,
+              "height": 37
+            },
+            "field": {
+              "x": 645,
+              "y": 462,
+              "width": 243,
+              "height": 58
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                645,
+                462,
+                243,
+                15
+              ],
+              [
+                "DIV",
+                "",
+                645,
+                483,
+                243,
+                37
+              ]
+            ]
+          }
+        ],
+        "liveSpans": {
+          "pr": 2,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "배치 portfolio 390 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": true,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 390,
+          "h": 844,
+          "diff": 0,
+          "maxDelta": 0,
+          "where": []
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 57,
+              "y": 408.078125,
+              "width": 276,
+              "height": 43
+            },
+            "field": {
+              "x": 57,
+              "y": 381.609375,
+              "width": 276,
+              "height": 69.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                57,
+                382,
+                276,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                57,
+                408,
+                276,
+                43
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                56,
+                381,
+                1,
+                1
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 57,
+              "y": 493.546875,
+              "width": 276,
+              "height": 43
+            },
+            "field": {
+              "x": 57,
+              "y": 467.078125,
+              "width": 276,
+              "height": 69.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                57,
+                467,
+                276,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                57,
+                494,
+                276,
+                43
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                56,
+                466,
+                1,
+                1
+              ]
+            ]
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 57,
+              "y": 408.078125,
+              "width": 276,
+              "height": 43
+            },
+            "field": {
+              "x": 57,
+              "y": 381.609375,
+              "width": 276,
+              "height": 69.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                57,
+                382,
+                276,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                57,
+                408,
+                276,
+                43
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 57,
+              "y": 493.546875,
+              "width": 276,
+              "height": 43
+            },
+            "field": {
+              "x": 57,
+              "y": 467.078125,
+              "width": 276,
+              "height": 69.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                57,
+                467,
+                276,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                57,
+                494,
+                276,
+                43
+              ]
+            ]
+          }
+        ],
+        "liveSpans": {
+          "pr": 2,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "배치 portfolio 1280 화면 다른 픽셀 0개, 칸 위치·크기 같음",
+      "ok": true,
+      "detail": {
+        "diff": {
+          "sameSize": true,
+          "w": 1280,
+          "h": 860,
+          "diff": 0,
+          "maxDelta": 0,
+          "where": []
+        },
+        "boxesSame": true,
+        "pr": [
+          {
+            "group": {
+              "x": 363,
+              "y": 408.875,
+              "width": 269,
+              "height": 37
+            },
+            "field": {
+              "x": 363,
+              "y": 382.40625,
+              "width": 269,
+              "height": 63.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                363,
+                382,
+                269,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                363,
+                409,
+                269,
+                37
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                362,
+                381,
+                1,
+                1
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 648,
+              "y": 408.875,
+              "width": 269,
+              "height": 37
+            },
+            "field": {
+              "x": 648,
+              "y": 382.40625,
+              "width": 269,
+              "height": 63.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                648,
+                382,
+                269,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                648,
+                409,
+                269,
+                37
+              ],
+              [
+                "SPAN",
+                "myworld-datepicker-live",
+                647,
+                381,
+                1,
+                1
+              ]
+            ]
+          }
+        ],
+        "main": [
+          {
+            "group": {
+              "x": 363,
+              "y": 408.875,
+              "width": 269,
+              "height": 37
+            },
+            "field": {
+              "x": 363,
+              "y": 382.40625,
+              "width": 269,
+              "height": 63.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                363,
+                382,
+                269,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                363,
+                409,
+                269,
+                37
+              ]
+            ]
+          },
+          {
+            "group": {
+              "x": 648,
+              "y": 408.875,
+              "width": 269,
+              "height": 37
+            },
+            "field": {
+              "x": 648,
+              "y": 382.40625,
+              "width": 269,
+              "height": 63.46875
+            },
+            "fieldChildren": [
+              [
+                "LABEL",
+                "form-label",
+                648,
+                382,
+                269,
+                20
+              ],
+              [
+                "DIV",
+                "",
+                648,
+                409,
+                269,
+                37
+              ]
+            ]
+          }
+        ],
+        "liveSpans": {
+          "pr": 2,
+          "main": 0
+        }
+      }
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "dump": {
+    "blog 발행일 ko-KR 1280": {
+      "before": [
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": ""
+        },
+        {
+          "cls": "editor-message",
+          "role": "status",
+          "live": null,
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "editor-actions"
+        }
+      ],
+      "s0": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "selectedDateEnglish": [],
+        "texts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR152 검증 글",
+          "pr152-mxp6bzg0",
+          "선택 알림 확인",
+          "본문",
+          "PR152 검증 글",
+          "선택 알림 확인",
+          "본문",
+          "2026년 12월",
+          "-",
+          "-",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ]
+      },
+      "s1": {
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      },
+      "s2": {
+        "lives": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일"
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "선택한 날짜: 2026년 11월 15일",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          }
+        ]
+      },
+      "liveLog": [
+        {
+          "at": 2131,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "선택한 날짜: 2026년 11월 15일",
+          "display": "block"
+        }
+      ],
+      "vals": [
+        "2026",
+        "11",
+        "15"
+      ]
+    },
+    "blog 발행일 en-US 1280": {
+      "before": [
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": ""
+        },
+        {
+          "cls": "editor-message",
+          "role": "status",
+          "live": null,
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "editor-actions"
+        }
+      ],
+      "s0": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "selectedDateEnglish": [],
+        "texts": [
+          "초안",
+          "발행 전",
+          "B",
+          "← 글 목록",
+          "글 고치기",
+          "myworld 플랫폼을 만들며 배운 것을 적습니다. 모든 글은 Markdown 원문으로도 읽을 수 있습니다.",
+          "myworld",
+          "Blog",
+          "⋯",
+          "글 관리",
+          "댓글 설정",
+          "제목",
+          "주소",
+          "영문 소문자, 숫자, 하이픈. 독자 주소는 /posts/<주소> 입니다.",
+          "요약",
+          "카테고리",
+          "시리즈",
+          "PR 번호",
+          "태그",
+          "쉼표로 나눕니다. 10개까지.",
+          "본문 (Markdown)",
+          "발행일 (선택)",
+          "비워 두면 발행하는 오늘 날짜를 씁니다.",
+          "숨기기",
+          "초안 저장",
+          "발행",
+          "미리보기",
+          "PR152 검증 글",
+          "pr152e-mxp6c2wy",
+          "선택 알림 확인",
+          "본문",
+          "PR152 검증 글",
+          "선택 알림 확인",
+          "본문",
+          "December 2026",
+          "-",
+          "-",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2"
+        ]
+      },
+      "s1": {
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "November 2026"
+          }
+        ],
+        "aria": [
+          "- status: November 2026"
+        ]
+      },
+      "s2": {
+        "lives": [
+          {
+            "role": "status",
+            "text": "Selected date: November 15, 2026"
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "Selected date: November 15, 2026",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": ""
+          },
+          {
+            "cls": "editor-message",
+            "role": "status",
+            "live": null,
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "editor-actions"
+          }
+        ]
+      },
+      "liveLog": [
+        {
+          "at": 1367,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "Selected date: November 15, 2026",
+          "display": "block"
+        }
+      ],
+      "vals": [
+        "2026",
+        "11",
+        "15"
+      ]
+    },
+    "plan 시작 datetime ko-KR 390": {
+      "before": [
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        }
+      ],
+      "s0": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "selectedDateEnglish": [],
+        "texts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 12월",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "시간",
+          "00:00",
+          "00:30",
+          "01:00",
+          "01:30",
+          "02:00",
+          "02:30",
+          "03:00",
+          "03:30",
+          "04:00",
+          "04:30",
+          "05:00",
+          "05:30",
+          "06:00",
+          "06:30",
+          "07:00",
+          "07:30",
+          "08:00",
+          "08:30",
+          "09:00",
+          "09:30",
+          "10:00",
+          "10:30",
+          "11:00",
+          "11:30",
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:30",
+          "14:00",
+          "14:30",
+          "15:00",
+          "15:30",
+          "16:00",
+          "16:30",
+          "17:00",
+          "17:30",
+          "18:00",
+          "18:30",
+          "19:00",
+          "19:30",
+          "20:00",
+          "20:30",
+          "21:00",
+          "21:30",
+          "22:00",
+          "22:30",
+          "23:00",
+          "23:30",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ]
+      },
+      "s1": {
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      },
+      "s2": {
+        "lives": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일 오후 3:00"
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "dom": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "Selected date: 2026년 11월 15일 일요일 15:00",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker__input-container"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "선택한 날짜: 2026년 11월 15일 오후 3:00",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "11월 2026",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "2026년 11월",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ]
+      },
+      "liveLog": [
+        {
+          "at": 1882,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "선택한 날짜: 2026년 11월 15일 오전 9:00",
+          "display": "block"
+        },
+        {
+          "at": 2453,
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "live": "polite",
+          "text": "Selected date: 2026년 11월 15일 일요일 15:00",
+          "display": "none"
+        },
+        {
+          "at": 2453,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "선택한 날짜: 2026년 11월 15일 오후 3:00",
+          "display": "block"
+        }
+      ],
+      "vals": [
+        "2026",
+        "11",
+        "15",
+        "15",
+        "00"
+      ]
+    },
+    "plan 시작 datetime en-US 390": {
+      "before": [
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        }
+      ],
+      "s0": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "selectedDateEnglish": [],
+        "texts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "December 2026",
+          "-",
+          "-",
+          ":",
+          "-",
+          "-",
+          ":",
+          "Su",
+          "Mo",
+          "Tu",
+          "We",
+          "Th",
+          "Fr",
+          "Sa",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "Time",
+          "12:00 AM",
+          "12:30 AM",
+          "1:00 AM",
+          "1:30 AM",
+          "2:00 AM",
+          "2:30 AM",
+          "3:00 AM",
+          "3:30 AM",
+          "4:00 AM",
+          "4:30 AM",
+          "5:00 AM",
+          "5:30 AM",
+          "6:00 AM",
+          "6:30 AM",
+          "7:00 AM",
+          "7:30 AM",
+          "8:00 AM",
+          "8:30 AM",
+          "9:00 AM",
+          "9:30 AM",
+          "10:00 AM",
+          "10:30 AM",
+          "11:00 AM",
+          "11:30 AM",
+          "12:00 PM",
+          "12:30 PM",
+          "1:00 PM",
+          "1:30 PM",
+          "2:00 PM",
+          "2:30 PM",
+          "3:00 PM",
+          "3:30 PM",
+          "4:00 PM",
+          "4:30 PM",
+          "5:00 PM",
+          "5:30 PM",
+          "6:00 PM",
+          "6:30 PM",
+          "7:00 PM",
+          "7:30 PM",
+          "8:00 PM",
+          "8:30 PM",
+          "9:00 PM",
+          "9:30 PM",
+          "10:00 PM",
+          "10:30 PM",
+          "11:00 PM",
+          "11:30 PM",
+          "2026",
+          "12",
+          "16",
+          "09",
+          "00",
+          "2026",
+          "12",
+          "16",
+          "10",
+          "00"
+        ]
+      },
+      "s1": {
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "November 2026"
+          }
+        ],
+        "aria": [
+          "- status: November 2026"
+        ]
+      },
+      "s2": {
+        "lives": [
+          {
+            "role": "status",
+            "text": "Selected date: November 15, 2026 at 3:00 PM"
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "November 2026"
+          }
+        ],
+        "dom": [
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "Selected date: Sunday, November 15th, 2026 at 3:00 PM",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker__input-container"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "Selected date: November 15, 2026 at 3:00 PM",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "November 2026",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "November 2026",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ]
+      },
+      "liveLog": [
+        {
+          "at": 1896,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "Selected date: November 15, 2026 at 9:00 AM",
+          "display": "block"
+        },
+        {
+          "at": 2460,
+          "cls": "react-datepicker__aria-live",
+          "role": "alert",
+          "live": "polite",
+          "text": "Selected date: Sunday, November 15th, 2026 at 3:00 PM",
+          "display": "none"
+        },
+        {
+          "at": 2460,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "Selected date: November 15, 2026 at 3:00 PM",
+          "display": "block"
+        }
+      ],
+      "vals": [
+        "2026",
+        "11",
+        "15",
+        "15",
+        "00"
+      ]
+    },
+    "plan 시작 date ko-KR 390": {
+      "before": [
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        },
+        {
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "",
+          "display": "block",
+          "visibility": "visible",
+          "ariaHidden": false,
+          "parent": "form-row"
+        }
+      ],
+      "s0": {
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "react-datepicker__aria-live",
+            "role": "alert",
+            "live": "polite",
+            "text": "",
+            "display": "none",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "react-datepicker myworld-datepicker"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "myworld-datepicker-header"
+          }
+        ],
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "selectedDateEnglish": [],
+        "texts": [
+          "새 일정",
+          "캘린더",
+          "제목",
+          "라벨 색상",
+          "✕",
+          "멤버",
+          "시작",
+          "종료",
+          "메모",
+          "반복",
+          "취소",
+          "저장",
+          "2026년 12월",
+          "-",
+          "-",
+          "-",
+          "-",
+          "일",
+          "월",
+          "화",
+          "수",
+          "목",
+          "금",
+          "토",
+          "29",
+          "30",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "1",
+          "2",
+          "2026",
+          "12",
+          "16",
+          "2026",
+          "12",
+          "16"
+        ]
+      },
+      "s1": {
+        "lives": [
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": ""
+          },
+          {
+            "role": "status",
+            "text": "2026년 11월"
+          }
+        ],
+        "aria": [
+          "- status: 2026년 11월"
+        ]
+      },
+      "s2": {
+        "lives": [
+          {
+            "role": "status",
+            "text": "선택한 날짜: 2026년 11월 15일"
+          },
+          {
+            "role": "status",
+            "text": ""
+          }
+        ],
+        "dom": [
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "선택한 날짜: 2026년 11월 15일",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          },
+          {
+            "cls": "myworld-datepicker-live",
+            "role": "status",
+            "live": "polite",
+            "text": "",
+            "display": "block",
+            "visibility": "visible",
+            "ariaHidden": false,
+            "parent": "form-row"
+          }
+        ]
+      },
+      "liveLog": [
+        {
+          "at": 1881,
+          "cls": "myworld-datepicker-live",
+          "role": "status",
+          "live": "polite",
+          "text": "선택한 날짜: 2026년 11월 15일",
+          "display": "block"
+        }
+      ],
+      "vals": [
+        "2026",
+        "11",
+        "15"
+      ]
+    },
+    "layout-blog-390": {
+      "diff": {
+        "sameSize": true,
+        "w": 390,
+        "h": 844,
+        "diff": 89,
+        "maxDelta": 2,
+        "where": [
+          [
+            43,
+            670
+          ],
+          [
+            44,
+            670
+          ],
+          [
+            45,
+            670
+          ],
+          [
+            111,
+            670
+          ],
+          [
+            112,
+            670
+          ]
+        ]
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 29,
+            "y": 572,
+            "width": 332,
+            "height": 43
+          },
+          "field": null,
+          "fieldChildren": null
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 29,
+            "y": 572,
+            "width": 332,
+            "height": 43
+          },
+          "field": null,
+          "fieldChildren": null
+        }
+      ]
+    },
+    "layout-blog-1280": {
+      "diff": {
+        "sameSize": true,
+        "w": 1280,
+        "h": 860,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": []
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 91,
+            "y": 611,
+            "width": 516,
+            "height": 37
+          },
+          "field": null,
+          "fieldChildren": null
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 91,
+            "y": 611,
+            "width": 516,
+            "height": 37
+          },
+          "field": null,
+          "fieldChildren": null
+        }
+      ]
+    },
+    "layout-plan-390": {
+      "diff": {
+        "sameSize": true,
+        "w": 390,
+        "h": 844,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": []
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 34,
+            "y": 450.640625,
+            "width": 322,
+            "height": 43
+          },
+          "field": {
+            "x": 34,
+            "y": 429.640625,
+            "width": 322,
+            "height": 64
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              34,
+              430,
+              322,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              34,
+              451,
+              322,
+              43
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              33,
+              493,
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 34,
+            "y": 528.640625,
+            "width": 322,
+            "height": 43
+          },
+          "field": {
+            "x": 34,
+            "y": 507.640625,
+            "width": 322,
+            "height": 64
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              34,
+              508,
+              322,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              34,
+              529,
+              322,
+              43
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              33,
+              571,
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 34,
+            "y": 450.640625,
+            "width": 322,
+            "height": 43
+          },
+          "field": {
+            "x": 34,
+            "y": 429.640625,
+            "width": 322,
+            "height": 64
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              34,
+              430,
+              322,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              34,
+              451,
+              322,
+              43
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 34,
+            "y": 528.640625,
+            "width": 322,
+            "height": 43
+          },
+          "field": {
+            "x": 34,
+            "y": 507.640625,
+            "width": 322,
+            "height": 64
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              34,
+              508,
+              322,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              34,
+              529,
+              322,
+              43
+            ]
+          ]
+        }
+      ]
+    },
+    "layout-plan-1280": {
+      "diff": {
+        "sameSize": true,
+        "w": 1280,
+        "h": 860,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": []
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 392,
+            "y": 483,
+            "width": 243,
+            "height": 37
+          },
+          "field": {
+            "x": 392,
+            "y": 462,
+            "width": 243,
+            "height": 58
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              392,
+              462,
+              243,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              392,
+              483,
+              243,
+              37
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              391,
+              519,
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 645,
+            "y": 483,
+            "width": 243,
+            "height": 37
+          },
+          "field": {
+            "x": 645,
+            "y": 462,
+            "width": 243,
+            "height": 58
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              645,
+              462,
+              243,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              645,
+              483,
+              243,
+              37
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              644,
+              519,
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 392,
+            "y": 483,
+            "width": 243,
+            "height": 37
+          },
+          "field": {
+            "x": 392,
+            "y": 462,
+            "width": 243,
+            "height": 58
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              392,
+              462,
+              243,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              392,
+              483,
+              243,
+              37
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 645,
+            "y": 483,
+            "width": 243,
+            "height": 37
+          },
+          "field": {
+            "x": 645,
+            "y": 462,
+            "width": 243,
+            "height": 58
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              645,
+              462,
+              243,
+              15
+            ],
+            [
+              "DIV",
+              "",
+              645,
+              483,
+              243,
+              37
+            ]
+          ]
+        }
+      ]
+    },
+    "layout-portfolio-390": {
+      "diff": {
+        "sameSize": true,
+        "w": 390,
+        "h": 844,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": []
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 57,
+            "y": 408.078125,
+            "width": 276,
+            "height": 43
+          },
+          "field": {
+            "x": 57,
+            "y": 381.609375,
+            "width": 276,
+            "height": 69.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              57,
+              382,
+              276,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              57,
+              408,
+              276,
+              43
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              56,
+              381,
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 57,
+            "y": 493.546875,
+            "width": 276,
+            "height": 43
+          },
+          "field": {
+            "x": 57,
+            "y": 467.078125,
+            "width": 276,
+            "height": 69.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              57,
+              467,
+              276,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              57,
+              494,
+              276,
+              43
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              56,
+              466,
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 57,
+            "y": 408.078125,
+            "width": 276,
+            "height": 43
+          },
+          "field": {
+            "x": 57,
+            "y": 381.609375,
+            "width": 276,
+            "height": 69.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              57,
+              382,
+              276,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              57,
+              408,
+              276,
+              43
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 57,
+            "y": 493.546875,
+            "width": 276,
+            "height": 43
+          },
+          "field": {
+            "x": 57,
+            "y": 467.078125,
+            "width": 276,
+            "height": 69.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              57,
+              467,
+              276,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              57,
+              494,
+              276,
+              43
+            ]
+          ]
+        }
+      ]
+    },
+    "layout-portfolio-1280": {
+      "diff": {
+        "sameSize": true,
+        "w": 1280,
+        "h": 860,
+        "diff": 0,
+        "maxDelta": 0,
+        "where": []
+      },
+      "pr": [
+        {
+          "group": {
+            "x": 363,
+            "y": 408.875,
+            "width": 269,
+            "height": 37
+          },
+          "field": {
+            "x": 363,
+            "y": 382.40625,
+            "width": 269,
+            "height": 63.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              363,
+              382,
+              269,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              363,
+              409,
+              269,
+              37
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              362,
+              381,
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 648,
+            "y": 408.875,
+            "width": 269,
+            "height": 37
+          },
+          "field": {
+            "x": 648,
+            "y": 382.40625,
+            "width": 269,
+            "height": 63.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              648,
+              382,
+              269,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              648,
+              409,
+              269,
+              37
+            ],
+            [
+              "SPAN",
+              "myworld-datepicker-live",
+              647,
+              381,
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "main": [
+        {
+          "group": {
+            "x": 363,
+            "y": 408.875,
+            "width": 269,
+            "height": 37
+          },
+          "field": {
+            "x": 363,
+            "y": 382.40625,
+            "width": 269,
+            "height": 63.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              363,
+              382,
+              269,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              363,
+              409,
+              269,
+              37
+            ]
+          ]
+        },
+        {
+          "group": {
+            "x": 648,
+            "y": 408.875,
+            "width": 269,
+            "height": 37
+          },
+          "field": {
+            "x": 648,
+            "y": 382.40625,
+            "width": 269,
+            "height": 63.46875
+          },
+          "fieldChildren": [
+            [
+              "LABEL",
+              "form-label",
+              648,
+              382,
+              269,
+              20
+            ],
+            [
+              "DIV",
+              "",
+              648,
+              409,
+              269,
+              37
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "prodRequests": []
+}
