@@ -8,6 +8,7 @@
 - 화면: `apps/myworld-invest-ui-web/`
   - 대시보드 오류 표시: 오류·실패 안내는 앰버(`--mw-color-warning`)와 ! 아이콘, `ALL_BROKERS_FAILED`는 실패 목록 상자 하나로 보인다.
   - 다크 테마의 상승·하락 색은 #ff6b6b / #58a6ff(작은 글자 AA). 라이트는 #D02B2B / #2463D1(흰·#f6f8fa·#eff2f5 위 4.5:1 이상).
+  - LIVE 표시는 --color-live(라이트 #1a7f37, 다크 #2F9E44).
 - 테이블: `inv_`
 
 ## 지켜야 할 것

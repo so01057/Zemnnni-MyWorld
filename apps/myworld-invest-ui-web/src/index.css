@@ -28,6 +28,10 @@
   --color-up:   #D02B2B;
   --color-down: #2463D1;
 
+  /* LIVE 표시 초록. 0.72rem 작은 글자라 AA 4.5:1 이상이 필요하다(WCAG 1.4.3).
+     라이트 #1a7f37: #ffffff 5.08, #f6f8fa 4.77, #eff2f5 4.52. 예전 #2F9E44는 흰 바탕 3.45:1 */
+  --color-live: #1a7f37;
+
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -44,6 +48,8 @@
   /* 작은 글자 AA: 카드 #161b22 위 #ff6b6b 6.23:1, #58a6ff 6.85:1. 매수·매도 버튼 바탕은 #E03131을 직접 써서 그대로다 */
   --color-up:   #ff6b6b;
   --color-down: #58a6ff;
+  /* 다크 #2F9E44 유지: #161b22 5.02, #0d1117 5.49, #1c2128 4.70 */
+  --color-live: #2F9E44;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3);
 }
 
@@ -395,8 +401,8 @@ body {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.35; transform: scale(0.8); }
 }
-.sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: #2F9E44; letter-spacing: 0.05em; }
-.sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: #2F9E44; animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
+.sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
+.sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
 
 @keyframes chartFadeIn {
@@ -513,7 +519,7 @@ body {
   border-radius: 8px; margin-top: 3px; letter-spacing: 0.02em;
 }
 .mkt-nasdaq  { background: #e7effd; color: #3172E0; }
-.mkt-nyse    { background: #e6f9ee; color: #2F9E44; }
+.mkt-nyse    { background: #e6f9ee; color: var(--color-live); }
 .mkt-amex    { background: #fff3e0; color: #E67700; }
 .mkt-nysearca { background: #e8f4fd; color: #1971C2; }
 .mkt-kospi   { background: #fff5f5; color: #E03131; }
@@ -672,7 +678,7 @@ body {
   padding: 10px 14px; border-radius: var(--radius-sm); margin-top: 12px;
   font-size: 0.84rem; line-height: 1.5;
 }
-.order-result.success { background: #EBFBEE; border: 1px solid #69DB7C; color: #2F9E44; }
+.order-result.success { background: #EBFBEE; border: 1px solid #69DB7C; color: var(--color-live); }
 .order-result.error   { background: #FFF5F5; border: 1px solid #FFC9C9; color: #E03131; }
 .order-mock-badge {
   display: inline-block; font-size: 0.7rem; font-weight: 700;
