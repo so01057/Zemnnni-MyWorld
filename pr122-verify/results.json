@@ -1,0 +1,1039 @@
+{
+  "loginId": "pr122mxomoke6",
+  "fixedNow": "2026-12-15T11:38:33.650Z",
+  "cmp": [
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 390,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 719,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 721,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "main-merged",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "light",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "light",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "light",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 390,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": true,
+        "kanbanCols": 1
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 719,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": true,
+        "dots": 6,
+        "timed": 0,
+        "dayEventsPanel": true,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 721,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "calendar",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "kanban",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 0,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 3
+      }
+    },
+    {
+      "pair": "base-pr",
+      "width": 1280,
+      "theme": "dark",
+      "scene": "detail",
+      "bytesSame": true,
+      "stateSame": true,
+      "state": {
+        "gridCompact": false,
+        "dots": 0,
+        "timed": 5,
+        "dayEventsPanel": false,
+        "kanbanCompact": false,
+        "kanbanCols": 0
+      }
+    }
+  ],
+  "resize": [
+    {
+      "img": "main",
+      "seq": [
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 4
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 1
+        },
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 25
+        },
+        {
+          "w": 1280,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 15
+        },
+        {
+          "w": 390,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 23
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 19
+        }
+      ]
+    },
+    {
+      "img": "merged",
+      "seq": [
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 3
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 2
+        },
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 28
+        },
+        {
+          "w": 1280,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 22
+        },
+        {
+          "w": 390,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 27
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 14
+        }
+      ]
+    },
+    {
+      "img": "base",
+      "seq": [
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 3
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 2
+        },
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 4
+        },
+        {
+          "w": 1280,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 13
+        },
+        {
+          "w": 390,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 28
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 24
+        }
+      ]
+    },
+    {
+      "img": "pr",
+      "seq": [
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 3
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 1
+        },
+        {
+          "w": 719,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 4
+        },
+        {
+          "w": 1280,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 14
+        },
+        {
+          "w": 390,
+          "gridCompact": true,
+          "dots": 6,
+          "timed": 0,
+          "dayEventsPanel": true,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 28
+        },
+        {
+          "w": 721,
+          "gridCompact": false,
+          "dots": 0,
+          "timed": 5,
+          "dayEventsPanel": false,
+          "kanbanCompact": false,
+          "kanbanCols": 0,
+          "ms": 26
+        }
+      ]
+    }
+  ],
+  "resizeSame": true,
+  "prodRequests": [],
+  "errors": []
+}
