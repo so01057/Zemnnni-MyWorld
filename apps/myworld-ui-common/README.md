@@ -141,6 +141,11 @@ import { DatePicker } from '@myworld/ui-common';
 - 색, 글꼴, 다크 모드는 각 앱 `index.css`의 `--color-*`, `--radius-*`, `--shadow-*` 토큰을 따른다(`src/datepicker.css`). 앱마다 토큰을 다르게 정의하면 DatePicker도 그 톤을 따른다.
 - 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `HEADER_PATTERN_BY_LOCALE`, `TIME_CAPTION_BY_LOCALE` 세 맵에 항목을 넣는다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
+- 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 접근성 속성 세 가지를 받아 조각에 붙인다. 넘기지 않으면 조각에 아무 속성도 붙지 않아 DOM이 예전과 같다.
+  - `id`: 첫 조각(연도) input에만 붙는다. `<label htmlFor={id}>`를 누르거나 `getElementById(id).focus()`를 부르면 연도 조각으로 간다.
+  - `aria-invalid`: 모든 조각 input에 붙는다. 오류가 있으면 `'true'`(또는 `true`)를 넘긴다. 어느 조각에 포커스가 있어도 오류 상태가 읽힌다.
+  - `aria-describedby`: 모든 조각 input에 붙는다. 오류 문구나 도움 문구의 id를 넘긴다.
+  - 칸을 `role="group"`으로 감싸 그 묶음에 `aria-invalid`를 다는 우회는 쓰지 않는다. ARIA 1.2에서 group 역할의 `aria-invalid` 지원이 약하다. 사용 예: `apps/myworld-blog-ui-web/src/components/admin/PostEditor.jsx`의 발행일 칸.
 - 실제 사용 예: `apps/myworld-plan-ui-web/src/App.jsx`의 `EventModal`.
 
 ## `SettingsPanel` (`src/SettingsPanel.jsx`)
