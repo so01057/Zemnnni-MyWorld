@@ -366,6 +366,9 @@ function PlanOptionsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  /* 항목이 메뉴를 닫기 전에 포커스를 메뉴 버튼으로 옮긴다. 모달이 API 응답 뒤에 늦게 떠도 연 요소(메뉴 버튼)를 잃지 않는다 */
+  const closeToTrigger = () => { triggerRef.current?.focus(); setOpen(false); };
 
   useEffect(() => {
     if (!open) return;
@@ -384,7 +387,7 @@ function PlanOptionsMenu({
 
   return (
     <div className="calendar-dropdown" ref={rootRef} data-menu-root>
-      <button className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
+      <button ref={triggerRef} className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
         <span aria-hidden="true">⚙</span>
       </button>
 
@@ -420,11 +423,11 @@ function PlanOptionsMenu({
                 className="btn-ghost"
                 style={{ padding: '2px 6px' }}
                 title="캘린더 설정"
-                onClick={(e) => { e.stopPropagation(); setOpen(false); onSelectSettings(cal.id); }}
+                onClick={(e) => { e.stopPropagation(); closeToTrigger(); onSelectSettings(cal.id); }}
               >⚙</button>
             </div>
           ))}
-          <button className="btn-secondary" data-tour="add-calendar" onClick={() => { setOpen(false); onAdd(); }}>+ 캘린더 추가</button>
+          <button className="btn-secondary" data-tour="add-calendar" onClick={() => { closeToTrigger(); onAdd(); }}>+ 캘린더 추가</button>
 
           <div className="calendar-dropdown-divider" />
           <p className="plan-options-section-label">표시 설정</p>
@@ -440,7 +443,7 @@ function PlanOptionsMenu({
           )}
 
           <div className="calendar-dropdown-divider" />
-          <button className="btn-secondary" onClick={() => { setOpen(false); onShowRecurrenceManager(); }}>🔁 반복 일정 관리</button>
+          <button className="btn-secondary" onClick={() => { closeToTrigger(); onShowRecurrenceManager(); }}>🔁 반복 일정 관리</button>
         </div>
       )}
     </div>
