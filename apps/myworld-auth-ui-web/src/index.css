@@ -246,12 +246,16 @@ body {
   height: 56px;
   border-radius: 50%;
   background: var(--color-primary);
+  color: var(--color-on-brand);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
+  font-weight: 700;
   margin-bottom: 20px;
 }
+/* 제공자 로고는 로그인 버튼과 같은 바탕에 올린다. 파랑 단색 원은 제공자를 모를 때만 쓴다 */
+.auth-avatar--google { background: var(--color-google-bg); border: 1.5px solid var(--color-google-border); }
 .auth-avatar--kakao { background: var(--color-kakao-bg); }
 
 .auth-account {
