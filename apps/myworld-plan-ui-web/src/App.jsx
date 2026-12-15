@@ -2353,20 +2353,18 @@ export default function App() {
         serviceName="Plan"
         activeService="plan"
         moreChildren={
-          /* 자주 쓰는 설정을 위에, 되돌리기 어려운 계정 동작은 구분선 뒤 맨 아래에 둔다.
-             AppHeader는 moreActions를 늘 moreChildren 위에 그리므로 계정 버튼도 여기서 직접 그린다 */
           <div className="plan-more-extras">
             <ThemeModeControl mode={themeMode} onChange={setThemeMode} className="plan-theme-mode" />
             <div className="plan-more-icons">
               <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
               <NotificationBell api={api} />
             </div>
-            <div className="plan-more-account" role="group" aria-label="계정">
-              <button type="button" onClick={handleLogout}>로그아웃</button>
-              <button type="button" onClick={() => setShowWithdrawal(true)}>회원 탈퇴</button>
-            </div>
           </div>
         }
+        moreActions={[
+          { key: 'logout', label: '로그아웃', onClick: handleLogout },
+          { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
+        ]}
       >
         <OnboardingGuide steps={PLAN_TOUR_STEPS} />
       </AppHeader>

@@ -836,13 +836,3 @@ body {
 .plan-more-icons { display: flex; align-items: center; gap: 8px; }
 .plan-theme-mode { display: flex; }
 .plan-theme-mode .mw-theme-mode-option { flex: 1; }
-/* 계정 동작(로그아웃·회원 탈퇴)은 구분선 뒤 맨 아래. 메뉴의 텍스트 항목과 같은 모양 */
-.plan-more-account { display: flex; flex-direction: column; margin: 4px -18px 0; padding-top: 6px; border-top: 1px solid var(--color-border); }
-.plan-more-account button {
-  min-height: 44px; padding: 10px 18px; border: none; background: none;
-  text-align: left; font: inherit; font-size: 0.88rem; color: var(--color-text-1); cursor: pointer;
-}
-.plan-more-account button:hover { background: var(--color-bg-alt); }
-.plan-more-account button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-/* 텍스트 항목이 없으니 설정 묶음 위의 구분선은 뺀다(plan 앱에서만 읽히는 규칙) */
-.header-more-dropdown > .header-more-children:first-child { border-top: none; margin-top: 0; padding-top: 6px; }
