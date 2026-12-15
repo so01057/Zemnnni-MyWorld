@@ -72,12 +72,16 @@ spec:
                 secretKeyRef:
                   name: myworld-redis-secret
                   key: REDIS_PASSWORD
-            # invest API를 쓸 수 있는 주인 계정. 비어 있으면 invest API는 모든 로그인 사용자에게 403이다(fail-closed).
-            # 운영 반영 때 myworld-ops가 주인 계정 ULID로 채운다.
+            # invest API를 쓸 수 있는 주인 계정 ULID. 값은 서버에만 있는 시크릿 myworld-invest-owner-secret에 있어 배포로 덮이지 않는다.
+            # 시크릿이 없거나 값이 비면 invest API는 모든 로그인 사용자에게 403이다(fail-closed).
             - name: INVEST_OWNER_CHECK_ENABLED
               value: "true"
             - name: INVEST_OWNER_USER_ID
-              value: ""
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-owner-secret
+                  key: INVEST_OWNER_USER_ID
+                  optional: true
           resources:
             requests:
               memory: "256Mi"
