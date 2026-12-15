@@ -24,22 +24,21 @@ var kiwoomJSON = []string{"Content-Type", "application/json;charset=UTF-8"}
 
 // token answers {token, expires_dt "yyyyMMddHHmmss" in KST}. It is reused until 60 seconds
 // before it expires; an unreadable expiry counts as 30 minutes from now.
-func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) string {
+func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
 	if t, ok := c.tokens.get(appKey); ok {
-		return t
+		return t, nil
 	}
 	resp, err := callMap(ctx, post, c.base+"/oauth2/token",
 		jsonBody(map[string]string{"grant_type": "client_credentials", "appkey": appKey, "secretkey": appSecret}), kiwoomJSON...)
 	if err != nil {
-		slog.Error("[KiwoomInvestClient] 토큰 발급 실패", "err", err)
-		return ""
+		return "", c.fail(ctx, stepIssue, err)
 	}
-	if resp == nil {
-		return ""
+	if err := kiwoomResult(stepIssue, resp); err != nil {
+		return "", c.fail(ctx, stepIssue, err)
 	}
 	token := jv.Text(resp["token"])
 	if jv.IsBlank(token) {
-		return ""
+		return "", c.fail(ctx, stepIssue, apiError(Kiwoom, stepIssue, FailAuth, "token 없음"))
 	}
 	expiresDt := jv.Text(resp["expires_dt"])
 	expiresAt, err := time.ParseInLocation("20060102150405", expiresDt, seoul)
@@ -47,38 +46,71 @@ func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) stri
 		expiresAt = time.Now().Add(30 * time.Minute)
 	}
 	c.tokens.put(appKey, token, expiresAt.Add(-60*time.Second))
-	slog.Info("[KiwoomInvestClient] 토큰 발급 완료", "expires", expiresDt)
-	return token
+	slog.InfoContext(ctx, "[KiwoomInvestClient] 토큰 발급 완료", "expires", expiresDt)
+	return token, nil
 }
 
-func (c *KiwoomClient) acnt(ctx context.Context, token, apiID string, body map[string]string) (map[string]any, error) {
-	return callMap(ctx, post, c.base+"/api/dostk/acnt", jsonBody(body),
-		headers(kiwoomJSON, []string{"api-id", apiID, "authorization", "Bearer " + token})...)
-}
-
-func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret string, _ *string) (Balance, error) {
-	token := c.token(ctx, appKey, appSecret)
-	if token == "" {
-		return emptyBalance(), nil
+// kiwoomResult reads Kiwoom's return_code: anything but 0 failed even on HTTP 200. On the token
+// step, and when the message is about the token, it is an auth failure.
+func kiwoomResult(step string, resp map[string]any) error {
+	code := jv.Text(resp["return_code"])
+	if code == "" || code == "0" {
+		return nil
 	}
-	resp, err := c.acnt(ctx, token, "kt00018", map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
+	kind := FailResponse
+	msg := jv.Text(resp["return_msg"])
+	if step == stepIssue || strings.Contains(strings.ToLower(msg), "token") || strings.Contains(msg, "토큰") ||
+		strings.Contains(msg, "인증") {
+		kind = FailAuth
+	}
+	return apiError(Kiwoom, step, kind, "return_code="+code)
+}
+
+func (c *KiwoomClient) fail(ctx context.Context, step string, err error) *APIError {
+	e := classify(Kiwoom, step, err)
+	slog.ErrorContext(ctx, "[KiwoomInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	return e
+}
+
+func (c *KiwoomClient) acnt(ctx context.Context, token, apiID, step string, body map[string]string) (map[string]any, error) {
+	resp, err := callMap(ctx, post, c.base+"/api/dostk/acnt", jsonBody(body),
+		headers(kiwoomJSON, []string{"api-id", apiID, "authorization", "Bearer " + token})...)
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil {
+		return nil, errShape
+	}
+	if err := kiwoomResult(step, resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// FetchBalance fails on a token or kt00018 failure; an answer with no rows is a real empty account.
+func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret string, _ *string) (Balance, error) {
+	token, err := c.token(ctx, appKey, appSecret)
+	if err != nil {
+		return Balance{}, err
+	}
+	resp, err := c.acnt(ctx, token, "kt00018", stepBalance, map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
 	var b Balance
 	if err == nil {
 		b, err = ParseKiwoomBalance(resp)
 	}
 	if err != nil {
-		slog.Error("[KiwoomInvestClient] 잔고 조회 실패", "err", err)
-		return emptyBalance(), nil
+		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
 	return b, nil
 }
 
+// FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret string, _ *string) ([]Transaction, error) {
-	token := c.token(ctx, appKey, appSecret)
-	if token == "" {
+	token, err := c.token(ctx, appKey, appSecret)
+	if err != nil {
 		return []Transaction{}, nil
 	}
-	resp, err := c.acnt(ctx, token, "kt00007", map[string]string{
+	resp, err := c.acnt(ctx, token, "kt00007", "체결내역 조회", map[string]string{
 		"ord_dt": today().Format("20060102"), "qry_tp": "4", "stk_bond_tp": "1", "sell_tp": "0",
 		"stk_cd": "", "fr_ord_no": "", "dmst_stex_tp": "KRX",
 	})
@@ -87,7 +119,7 @@ func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret 
 		txs, err = ParseKiwoomTransactions(resp)
 	}
 	if err != nil {
-		slog.Error("[KiwoomInvestClient] 체결내역 조회 실패", "err", err)
+		c.fail(ctx, "체결내역 조회", err)
 		return []Transaction{}, nil
 	}
 	return txs, nil
@@ -95,10 +127,10 @@ func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret 
 
 func (c *KiwoomClient) PlaceOrder(ctx context.Context, appKey, appSecret string, _, stockCode, orderType, _ *string,
 	quantity int64, price *jv.Decimal) (OrderResult, error) {
-	if c.token(ctx, appKey, appSecret) == "" {
-		return failedOrder("토큰 발급 실패"), nil
+	if _, err := c.token(ctx, appKey, appSecret); err != nil {
+		return failedOrder(UserMessage(err)), nil
 	}
-	slog.Info("[KiwoomInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
+	slog.InfoContext(ctx, "[KiwoomInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
 		"quantity", quantity, "price", decText(price))
 	return mockOrder(Kiwoom), nil
 }

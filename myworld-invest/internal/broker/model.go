@@ -78,9 +78,10 @@ type OrderResult struct {
 	Message string
 }
 
-// Client is BrokerClient. FetchBalance and FetchTransactions never fail on the Java side (each
-// client logs and returns an empty result); the error is for test doubles and the dashboard,
-// which skips a broker that fails.
+// Client is BrokerClient. FetchBalance fails with an *APIError when the key is rejected, the
+// account is missing, or the broker is down or answers something unreadable, so a failure is
+// never shown as a zero account; the dashboard lists that account in failedBrokers.
+// FetchTransactions logs and gives no trades, and PlaceOrder gives a FAILED order.
 type Client interface {
 	Code() string
 	FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error)

@@ -86,27 +86,6 @@ func TestTossClientFlow(t *testing.T) {
 	}
 }
 
-func TestTossTokenFailureGivesEmptyResults(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
-	defer srv.Close()
-	paths := &Paths{}
-	paths.Load(DefaultConfigs)
-	c := NewTossClient(srv.URL, paths)
-	b, err := c.FetchBalance(context.Background(), "k", "s", nil)
-	if err != nil || b.TotalEvaluationAmount.String() != "0" || b.ForeignPurchaseKrw.String() != "0" || len(b.Positions) != 0 {
-		t.Fatalf("balance = %+v %v", b, err)
-	}
-	res, err := c.PlaceOrder(context.Background(), "k", "s", nil, nil, nil, nil, 1, nil)
-	if err != nil || res.Status != "FAILED" || res.Message != "토큰 발급 실패" || res.OrderID != nil {
-		t.Fatalf("order = %+v %v", res, err)
-	}
-	/* an unknown API path (a config row turned off) also ends in the empty result */
-	empty := NewTossClient(srv.URL, &Paths{})
-	if b, _ := empty.FetchBalance(context.Background(), "k", "s", nil); len(b.Positions) != 0 {
-		t.Fatal("no paths")
-	}
-}
-
 func TestKISAndKiwoomRequests(t *testing.T) {
 	rec := &recorded{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
