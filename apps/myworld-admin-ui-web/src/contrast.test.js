@@ -79,6 +79,46 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+/* 오류 배너의 다시 시도 버튼은 위험 동작이 아니므로 빨강 대신 카드 바탕 위 배너 글자색을 쓴다 */
+function rule(css, selector) {
+  const at = css.indexOf(`\n${selector} {`);
+  assert.ok(at >= 0, `${selector} 규칙이 없다`);
+  const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+  return Object.fromEntries([...body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme}: 다시 시도 버튼 글자는 버튼 바탕 위 4.5:1 이상이고 빨강을 쓰지 않는다`, () => {
+    const color = palette(theme);
+    const retry = rule(appCss, '.btn-retry');
+    const token = (value) => /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+    const [bg, text] = [token(retry.background), token(retry.color)];
+    assert.ok(bg && text, `.btn-retry background=${retry.background} color=${retry.color}`);
+    assert.doesNotMatch(`${bg} ${text}`, /red/);
+    const r = ratio(rgb(color(text)), rgb(color(bg)));
+    assert.ok(r >= 4.5, `.btn-retry ${color(text)} on ${color(bg)} = ${r.toFixed(2)}`);
+  });
+}
+
+/* hover는 opacity를 쓰지 않고 카드 바탕 위에 옅은 노랑을 겹치며, 글자·테두리 색은 바꾸지 않는다 */
+for (const theme of ['light', 'dark']) {
+  test(`${theme}: 다시 시도 버튼 hover는 opacity 없이 겹친 바탕 위 4.5:1 이상`, () => {
+    const color = palette(theme);
+    const retry = rule(appCss, '.btn-retry');
+    const hover = rule(appCss, '.btn-retry:hover');
+    assert.equal(hover.opacity, undefined, `.btn-retry:hover opacity=${hover.opacity}`);
+    assert.equal(hover.color, undefined);
+    assert.equal(hover.border, undefined);
+    const tint = /^linear-gradient\(rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(hover['background-image'] ?? '');
+    assert.ok(tint, `.btn-retry:hover background-image=${hover['background-image']}`);
+    const bg = /^var\((--[\w-]+)\)$/.exec(retry.background)[1];
+    const text = /^var\((--[\w-]+)\)$/.exec(retry.color)[1];
+    const under = over(tint.slice(1, 4).map(Number), Number(tint[4]), rgb(color(bg)));
+    const r = ratio(rgb(color(text)), under);
+    assert.ok(r >= 4.5, `.btn-retry:hover ${color(text)} on ${under.map(Math.round)} = ${r.toFixed(2)}`);
+  });
+}
+
 test('상태색 원색과 강조색은 글자로 쓰지 않는다(큰 숫자 stat·metric 파랑만 예외)', () => {
   const uses = [...appCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter(([, , body]) => /(^|[;\s])color:\s*var\(--color-(green|red|amber|purple|primary)\)/.test(body))
