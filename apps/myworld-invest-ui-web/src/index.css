@@ -250,6 +250,39 @@ body {
 .toss-key-banner-actions a { font-size: 0.8rem; color: var(--color-text-3); text-decoration: none; white-space: nowrap; }
 .toss-key-banner-actions a:hover { color: var(--color-primary); text-decoration: underline; }
 
+/* ── 스트림 오류, 불러오지 못한 계좌 ──
+   --color-danger는 바탕(라이트 #fff, 다크 #161b22) 대비 4.5:1 이상인 값을 쓴다 */
+:root { --color-danger: #cf222e; }
+[data-theme="dark"] { --color-danger: #ff7b72; }
+
+.stream-error-banner {
+  background: var(--color-bg-surface); border: 1px solid var(--color-danger);
+  border-left-width: 4px; border-radius: var(--radius-md); padding: 12px 16px;
+  font-size: 0.86rem; font-weight: 600; color: var(--color-danger);
+}
+.stream-error-overlay p { color: var(--color-danger); font-weight: 600; text-align: center; }
+
+.failed-brokers {
+  background: var(--color-bg-surface); border: 1px solid var(--color-danger);
+  border-left-width: 4px; border-radius: var(--radius-md); padding: 12px 16px;
+}
+.failed-brokers-title { font-size: 0.86rem; font-weight: 700; color: var(--color-danger); margin-bottom: 8px; }
+.failed-brokers-list { list-style: none; display: flex; flex-direction: column; }
+.failed-brokers-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-top: 1px solid var(--color-border);
+}
+.failed-brokers-item:first-child { border-top: none; padding-top: 0; }
+.failed-brokers-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.failed-brokers-name { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; color: var(--color-text-1); }
+.failed-brokers-name strong { overflow-wrap: anywhere; }
+.failed-brokers-message { font-size: 0.82rem; color: var(--color-text-1); overflow-wrap: anywhere; }
+.failed-brokers-action { flex-shrink: 0; min-height: 36px; display: inline-flex; align-items: center; }
+@media (max-width: 640px) {
+  .failed-brokers-item { flex-direction: column; align-items: stretch; }
+  .failed-brokers-action { min-height: 44px; justify-content: center; }
+}
+
 .toss-key-notice {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   flex-wrap: wrap;
