@@ -215,7 +215,7 @@ export default function UsersTab({ adminApi }) {
                   <tr>
                     <th>아이디</th>
                     <th>닉네임</th>
-                    <th>상태</th>
+                    <th className="cell-status">상태</th>
                     <th>역할</th>
                     <th className="col-ulid">식별자 (ULID)</th>
                     <th></th>
@@ -224,9 +224,9 @@ export default function UsersTab({ adminApi }) {
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
-                      <td className="cell-bold cell-login-id">{displayName(user)}</td>
+                      <td className="cell-bold cell-login-id" title={displayName(user)}>{displayName(user)}</td>
                       <td className="cell-sub cell-nickname" title={user.nickname}>{user.nickname}</td>
-                      <td>
+                      <td className="cell-status">
                         <button
                           onClick={() => handleToggleUseYn(user.id)}
                           className={`badge-status ${user.useYn === 'Y' ? 'active' : 'locked'}`}

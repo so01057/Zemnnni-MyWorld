@@ -79,6 +79,27 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+/* 오류 배너의 다시 시도 버튼은 위험 동작이 아니므로 빨강 대신 카드 바탕 위 배너 글자색을 쓴다 */
+function rule(css, selector) {
+  const at = css.indexOf(`\n${selector} {`);
+  assert.ok(at >= 0, `${selector} 규칙이 없다`);
+  const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+  return Object.fromEntries([...body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme}: 다시 시도 버튼 글자는 버튼 바탕 위 4.5:1 이상이고 빨강을 쓰지 않는다`, () => {
+    const color = palette(theme);
+    const retry = rule(appCss, '.btn-retry');
+    const token = (value) => /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+    const [bg, text] = [token(retry.background), token(retry.color)];
+    assert.ok(bg && text, `.btn-retry background=${retry.background} color=${retry.color}`);
+    assert.doesNotMatch(`${bg} ${text}`, /red/);
+    const r = ratio(rgb(color(text)), rgb(color(bg)));
+    assert.ok(r >= 4.5, `.btn-retry ${color(text)} on ${color(bg)} = ${r.toFixed(2)}`);
+  });
+}
+
 test('상태색 원색과 강조색은 글자로 쓰지 않는다(큰 숫자 stat·metric 파랑만 예외)', () => {
   const uses = [...appCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter(([, , body]) => /(^|[;\s])color:\s*var\(--color-(green|red|amber|purple|primary)\)/.test(body))

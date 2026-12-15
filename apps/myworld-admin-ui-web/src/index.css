@@ -200,10 +200,12 @@ body {
   font-weight: 500;
 }
 
+/* 다시 시도는 위험 동작이 아니므로 빨강을 쓰지 않는다. 카드 바탕 위 배너 글자색 보조 버튼:
+   라이트 #8a5c00 on #fff 5.81:1, 다크 #d29922 on 다크 surface 6.85:1(contrast.test.js가 확인) */
 .btn-retry {
-  background: var(--color-red);
-  color: #fff;
-  border: none;
+  background: var(--color-bg-surface);
+  color: var(--color-amber-text);
+  border: 1px solid currentColor;
   padding: 7px 16px;
   border-radius: var(--radius-md);
   font-size: 0.8rem;
@@ -442,16 +444,25 @@ body {
 
 .cell-bold { font-weight: 700; }
 
-/* 계정 표: 첫 열(아이디)은 좁은 화면에서 고정되므로 너비를 묶고, ULID는 숨긴다.
+/* 계정 표: 긴 아이디는 말줄임하고 전체는 title로 본다. 데스크톱 폭은 1280px 두 칸 패널에서
+   36자 아이디여도 상태 뱃지까지 표 보이는 폭 안에 들게 묶는다. 더 넓으면 TableWrap이 가로로 넘긴다 */
+.cell-login-id {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 상태 열은 뱃지("비활성")가 꺾이거나 잘리지 않게 한 줄로 두고 뱃지 폭만큼 자리를 잡는다 */
+.accounts-table .cell-status {
+  white-space: nowrap;
+  min-width: 6.5em;
+}
+
+/* 계정 표: 첫 열(아이디)은 좁은 화면에서 고정되므로 너비를 더 묶고, ULID는 숨긴다.
    390px에서 아이디 84 + 닉네임 112 + 상태 약 87(좌우 여백 8px)이 표 보이는 폭 294 안에 들게 여백도 줄인다 */
 @media (max-width: 720px) {
   .accounts-table th, .accounts-table td { padding-left: 8px; padding-right: 8px; }
-  .cell-login-id {
-    max-width: 84px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  .cell-login-id { max-width: 84px; }
   .user-table .col-ulid { display: none; }
 }
 .cell-sub  { color: var(--color-text-2) !important; }
