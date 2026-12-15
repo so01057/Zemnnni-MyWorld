@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:dc71ea890305 -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:326fb7dd90ed -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -25,6 +25,7 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
 - 페이지 밖에서 나가는 요청은 가드가 보지 못한다: `page.request`, `context.request`, Node의 `fetch`, `curl`. 이런 요청은 보내기 전에 `assertLocalUrl(url)`로 주소를 확인하거나 `gateway` 상수(`http://localhost:8080`)를 쓴다. `e2e-smoke.mjs`는 이미 localhost가 아닌 게이트웨이를 거부한다.
 - `node scripts/e2e-prod-guard.mjs --self-test`는 운영 도메인 자리에 `.invalid` 도메인을 세워, 운영을 건드리지 않고 가드를 확인한다. `verify:e2e`가 화면 확인 전에 돌린다.
 - 결과에 `운영 도메인 요청: 0건`과 그 숫자의 출처를 적는다. 0보다 크면 확인은 실패다. 앱을 구운 주소를 고치고, 그대로 다시 돌리지 않는다.
+- 예외는 `e2e/blog-draft.mjs --prod` 하나다: 주인 세션에서 주인이 로그인해 블로그 초안 하나를 올린다. 검증·무인 실행은 이것을 쓰지 않고, `--local`만 쓴다. 허용 목록은 [`e2e/README.md`](../../../e2e/README.md)에 있다.
 
 ## 기동
 
