@@ -17,6 +17,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -68,6 +69,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
         String method = request.getMethod() != null ? request.getMethod().name() : "";
+        String routeMatchPath = toRouteMatchPath(request);
 
         /* 1. CORS Preflight 및 화이트리스트 경로 여부 판별 */
         boolean isCorsPreflight = "OPTIONS".equalsIgnoreCase(method);
@@ -139,7 +141,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                             }
 
                             /* 3-2. invest API는 주인 한 명만 쓴다(2026-12-15 주인 결정). ADMIN도 예외 없고, 공개 경로(카카오 콜백)는 보지 않는다 */
-                            if (isInvestOwnerOnly(path, isWhitelisted) && !investOwnerUserId.equals(userId)) {
+                            if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted) && !investOwnerUserId.equals(userId)) {
                                 log.info("[JwtAuthorizationFilter] invest 주인이 아닌 사용자 차단 userId={} path={}", userId, path);
                                 return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
                             }
@@ -165,15 +167,34 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         }
 
         /* 서명은 맞지만 sub가 없는 토큰은 주인일 수 없다 */
-        if (isInvestOwnerOnly(path, isWhitelisted)) {
+        if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted)) {
             return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
         }
         return chain.filter(exchange);
     }
 
-    private boolean isInvestOwnerOnly(final String path, final boolean isWhitelisted) {
+    /* invest 주인 검사는 디코드 경로와 라우트 기준 경로 중 하나라도 invest면 대상으로 본다(fail-closed) */
+    private boolean isInvestOwnerOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
         return investOwnerCheckEnabled && !isWhitelisted
-                && (INVEST_API_PATH.equals(path) || path.startsWith(INVEST_API_PATH + "/"));
+                && (isInvestApiPath(path) || isInvestApiPath(routeMatchPath));
+    }
+
+    private static boolean isInvestApiPath(final String candidate) {
+        return INVEST_API_PATH.equals(candidate) || candidate.startsWith(INVEST_API_PATH + "/");
+    }
+
+    /* 라우트 술어(PathPattern)가 맞추는 것과 같은 경로를 만든다. 각 조각은 valueToMatch(;매개변수를 떼고 디코드한 값)를 쓰고,
+       빈 조각도 그대로 둬서 //가 사라지지 않게 한다. /api/v1/invest;x=1/dashboard 는 /api/v1/invest/dashboard 가 된다 */
+    private static String toRouteMatchPath(final ServerHttpRequest request) {
+        StringBuilder builder = new StringBuilder();
+        for (PathContainer.Element element : request.getPath().pathWithinApplication().elements()) {
+            if (element instanceof PathContainer.PathSegment segment) {
+                builder.append(segment.valueToMatch());
+            } else {
+                builder.append(element.value());
+            }
+        }
+        return builder.toString();
     }
 
     @Override
