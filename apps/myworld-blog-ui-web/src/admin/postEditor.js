@@ -87,8 +87,8 @@ export function validate(form) {
 
 export const hasErrors = (errors) => Object.keys(errors).length > 0;
 
-/* 화면 위에서 아래로 놓인 입력칸 순서. 입력칸 id 와 같다 */
-export const FIELD_ORDER = ['title', 'slug', 'summary', 'categoryCode', 'seriesCode', 'seriesOrder', 'prNumber', 'tags', 'body'];
+/* 화면 위에서 아래로 놓인 입력칸 순서. 입력칸 id 와 같다. 발행일(publishDate)은 본문 아래에 놓인다 */
+export const FIELD_ORDER = ['title', 'slug', 'summary', 'categoryCode', 'seriesCode', 'seriesOrder', 'prNumber', 'tags', 'body', 'publishDate'];
 
 /* 문제가 있는 첫 입력칸. 저장이나 발행이 막히면 여기로 포커스를 옮긴다. 없으면 null */
 export function firstInvalidField(errors) {
@@ -134,7 +134,7 @@ export const ACTION_STATUS = { publish: STATUS.PUBLISHED, draft: STATUS.DRAFT, h
 /*
  * API 실패를 안내로 바꾼다. 서버 ProblemDetail의 detail이 사람이 읽을 문구다.
  * 입력칸이 있는 필드 오류(ApiError.fields, 주소 중복 BLOG006 포함)는 { fields: { 필드: 문구 } }로 칸 옆에 보이고,
- * 칸이 없는 필드(status, publishDate 등)나 그 밖의 실패는 { title, body } 안내 상자로 보인다. 둘 다 올 수 있다.
+ * 칸이 없는 필드(status 등)나 그 밖의 실패는 { title, body } 안내 상자로 보인다. 둘 다 올 수 있다.
  * describe는 부르는 쪽의 errorMessage다.
  */
 export function apiFailure(err, describe) {
@@ -178,8 +178,11 @@ export function editorReducer(state, action) {
       delete errors[action.field];
       return { ...state, form: { ...state.form, [action.field]: action.value }, errors, message: '' };
     }
-    case 'publishDate':
-      return { ...state, publishDate: action.value };
+    case 'publishDate': {
+      const errors = { ...state.errors };
+      delete errors.publishDate;
+      return { ...state, publishDate: action.value, errors };
+    }
     case 'invalid':
       return { ...state, errors: action.errors, notice: null, message: '' };
     case 'request':

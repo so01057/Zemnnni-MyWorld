@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, fieldAria, firstInvalidField, formFromPost,
+  FIELD_ORDER, adminListPath, adminRoute, apiFailure, dateToIso, editorReducer, emptyForm, fieldAria, firstInvalidField, formFromPost,
   initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput, validate,
 } from './postEditor.js';
 
@@ -87,10 +87,53 @@ test('400에 입력칸이 없는 필드만 있거나 fields가 없으면 안내 
 });
 
 test('400에 칸 있는 필드와 없는 필드가 섞이면 칸 오류와 안내 상자를 함께 돌려준다', () => {
-  const err = { status: 400, detail: '제목은 1~200자로 써 주세요.', fields: { title: '제목은 1~200자로 써 주세요.', publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.' } };
-  assert.deepEqual(apiFailure(err, describe), {
-    fields: { title: '제목은 1~200자로 써 주세요.' }, title: '입력을 확인해 주세요', body: '날짜는 YYYY-MM-DD 로 써 주세요.',
+  const err = { status: 400, detail: '제목은 1~200자로 써 주세요.', fields: { title: '제목은 1~200자로 써 주세요.', status: '없는 상태입니다.' } };
+  const failure = apiFailure(err, describe);
+  assert.deepEqual(failure, {
+    fields: { title: '제목은 1~200자로 써 주세요.' }, title: '입력을 확인해 주세요', body: '없는 상태입니다.',
   });
+  assert.equal(firstInvalidField(failure.fields), 'title');
+});
+
+test('발행일(publishDate) 오류는 안내 상자가 아니라 발행일 칸으로 간다', () => {
+  const err = { status: 400, detail: '날짜는 YYYY-MM-DD 로 써 주세요.', fields: { publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.' } };
+  const failure = apiFailure(err, describe);
+  assert.deepEqual(failure, { fields: { publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.' } });
+  assert.equal(firstInvalidField(failure.fields), 'publishDate');
+});
+
+test('발행일은 화면 순서상 본문 뒤라 다른 칸 오류가 있으면 그 칸이 먼저다', () => {
+  assert.equal(FIELD_ORDER.at(-1), 'publishDate');
+  assert.ok(FIELD_ORDER.indexOf('body') < FIELD_ORDER.indexOf('publishDate'));
+  assert.equal(firstInvalidField({ publishDate: 'x', body: 'y' }), 'body');
+  assert.equal(firstInvalidField({ publishDate: 'x', tags: 'y' }), 'tags');
+});
+
+test('발행일 칸 오류와 칸 없는 오류가 함께 오면 포커스는 발행일, 안내 상자도 함께 보인다', () => {
+  const err = { status: 400, detail: '없는 상태입니다.', fields: { publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.', status: '없는 상태입니다.' } };
+  const failure = apiFailure(err, describe);
+  assert.deepEqual(failure, {
+    fields: { publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.' }, title: '입력을 확인해 주세요', body: '없는 상태입니다.',
+  });
+  assert.equal(firstInvalidField(failure.fields), 'publishDate');
+  const s = editorReducer(initialEditorState, { type: 'failed', failure });
+  assert.equal(s.errors.publishDate, '날짜는 YYYY-MM-DD 로 써 주세요.');
+  assert.deepEqual(s.notice, { title: '입력을 확인해 주세요', body: '없는 상태입니다.' });
+});
+
+test('발행일을 다시 고르면 발행일 칸 오류가 지워진다', () => {
+  const failed = { ...initialEditorState, errors: { publishDate: 'x', title: 'y' } };
+  const s = editorReducer(failed, { type: 'publishDate', value: '2026-12-01' });
+  assert.equal(s.publishDate, '2026-12-01');
+  assert.deepEqual(s.errors, { title: 'y' });
+});
+
+test('칸 없는 오류만 오면 칸 오류 없이 안내 상자만 보이고 포커스할 칸이 없다', () => {
+  const failure = apiFailure({ status: 400, detail: '없는 상태입니다.', fields: { status: '없는 상태입니다.' } }, describe);
+  assert.equal(failure.fields, undefined);
+  const s = editorReducer(initialEditorState, { type: 'failed', failure });
+  assert.deepEqual(s.errors, {});
+  assert.deepEqual(s.notice, { title: '입력을 확인해 주세요', body: '없는 상태입니다.' });
 });
 
 test('불러온 글은 저장된 기준이 되어 바뀐 것이 없다', () => {
