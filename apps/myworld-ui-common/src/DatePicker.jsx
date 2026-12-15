@@ -4,7 +4,7 @@ import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
 import { DATE_PICKER_LABELS_BY_LOCALE, TIME_LIST_FORMAT, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
-import { createSelectedAnnouncer } from './selectedAnnouncer.js';
+import { SAME_DAY_PICK_PROPS, createSelectedAnnouncer } from './selectedAnnouncer.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
@@ -182,6 +182,7 @@ export default function DatePicker({
       <ReactDatePicker
         selected={selected}
         onChange={handlePick}
+        {...SAME_DAY_PICK_PROPS}
         locale={resolvedLocale}
         dateFormat={FORMAT_BY_MODE[isDatetime ? 'datetime' : 'date']}
         showTimeSelect={isDatetime}

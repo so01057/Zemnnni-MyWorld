@@ -146,7 +146,7 @@ import { DatePicker } from '@myworld/ui-common';
   - react-datepicker의 dialog 이름은 바꿀 prop이 없어 `calendarContainer`로 같은 div를 다시 그린다.
   - 선택 알림과 달 넘김 알림은 로케일 문구의 `role="status"`(`aria-live="polite"`)다. 처음 그릴 때는 비어 있고, 달력에서 고른 뒤 ko `선택한 날짜: 2026년 11월 15일`(`datetime`이면 `… 15:00`까지, `formatSelectedAnnouncement`)을 읽는다. react-datepicker의 영어 `Selected date: …` 알림은 숨긴다.
   - 시각은 모든 로케일에서 24시간제다. 시간 목록(`timeFormat`, `TIME_LIST_FORMAT` `HH:mm`), 시 조각(0~23), 선택 알림(`hourCycle: 'h23'`)이 같다.
-  - 같은 날짜를 다시 고르면 알림을 비웠다가 100ms 뒤 다시 채워 또 읽힌다. 조각 입력으로 값을 고치거나 지우면 알림을 비운다(조각은 자기 이름으로 읽힌다). 규칙은 `src/selectedAnnouncer.js`(+ `selectedAnnouncer.test.js`)에 있다.
+  - 같은 날짜를 다시 고르면 알림을 비웠다가 100ms 뒤 다시 채워 또 읽힌다. 조각 입력으로 값을 고치거나 지우면 알림을 비운다(조각은 자기 이름으로 읽힌다). 날짜만 칸은 react-datepicker가 같은 날짜에 `onChange`를 부르지 않아 공식 prop `allowSameDay`(`SAME_DAY_PICK_PROPS`)를 넘긴다. 규칙은 `src/selectedAnnouncer.js`(+ `selectedAnnouncer.test.js`, `sameDayPick.test.js`)에 있다.
   - 달력 머리와 달 넘김 알림의 연월은 로케일 어순을 따른다(`formatYearMonth`, `Intl.DateTimeFormat`: ko `2026년 11월`, en `November 2026`, ja·zh `2026年11月`). react-datepicker의 달 넘김 알림은 순서가 고정이라 숨기고 같은 자리에 다시 그린다. 날짜 목록(`role="listbox"`) 이름 뒤 연월(`달력 11월, 2026`)은 react-datepicker가 `MMMM, yyyy`로 고정해 아직 바꾸지 못한다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
 - 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 조각마다 `aria-label`로 로케일에 맞는 이름(ko `연도`·`월`·`일`·`시`·`분`)이 붙는다(placeholder는 이름이 되지 않는다).
