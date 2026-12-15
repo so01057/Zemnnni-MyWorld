@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-blog-post/SKILL.md sha256:2674ae157c7c -->
+<!-- source: .claude/skills/myworld-blog-post/SKILL.md sha256:df7bd8eb660f -->
 ---
 name: myworld-blog-post
 description: 작업에서 배운 것(Go, Spring과 Go의 차이, 결정, 문제 해결)을 myworld 개발 블로그 글로 쓴다. PR을 열거나 긴 작업을 마칠 때, 그리고 사용자가 블로그 글로 정리해 달라고 할 때 쓴다.
