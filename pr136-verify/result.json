@@ -1,0 +1,245 @@
+{
+  "results": [
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 페이지 전체 getByRole('이전 달') 수",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 달력 안 getByRole('이전 달') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 달력 안 getByRole('다음 달') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] '이전 달' 누르면 달 제목 바뀜",
+      "detail": "2026년 12월 → 2026년 11월"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] '다음 달' 누르면 달 제목 바뀜",
+      "detail": "2026년 11월 → 2027년 1월"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 다시 원래 달로",
+      "detail": "2026년 12월"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] Tab 1번에 '다음 달' focus, Enter로 달 바뀜",
+      "detail": "2026년 12월 → 2027년 1월"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 날짜 고르면 칸에 들어감",
+      "detail": "2026년 12월 10일 → [2026-12-10]"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 발행 저장 후 API로 읽은 publishDate",
+      "detail": "status=PUBLISHED publishDate=2026-12-10"
+    },
+    {
+      "ok": true,
+      "what": "[blog ko-KR 1280] 페이지 오류 없음",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 페이지 전체 getByRole('Previous month') 수",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 달력 안 getByRole('Previous month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 달력 안 getByRole('Next month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 'Previous month' 누르면 달 제목 바뀜",
+      "detail": "December 2026 → November 2026"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 'Next month' 누르면 달 제목 바뀜",
+      "detail": "November 2026 → January 2027"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 다시 원래 달로",
+      "detail": "December 2026"
+    },
+    {
+      "ok": true,
+      "what": "[blog en-US 390 dark] 페이지 오류 없음",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 페이지 전체 getByRole('Previous month') 수",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 달력 안 getByRole('Previous month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 달력 안 getByRole('Next month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 'Previous month' 누르면 달 제목 바뀜",
+      "detail": "December 2026 → November 2026"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 'Next month' 누르면 달 제목 바뀜",
+      "detail": "November 2026 → January 2027"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 다시 원래 달로",
+      "detail": "December 2026"
+    },
+    {
+      "ok": true,
+      "what": "[blog fr-FR 1280 dark] 페이지 오류 없음",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 페이지 전체 getByRole('이전 달') 수",
+      "detail": "count=2"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 달력 안 getByRole('이전 달') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 달력 안 getByRole('다음 달') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] '이전 달' 누르면 달 제목 바뀜",
+      "detail": "2026년 12월 → 2026년 11월"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] '다음 달' 누르면 달 제목 바뀜",
+      "detail": "2026년 11월 → 2027년 1월"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 다시 원래 달로",
+      "detail": "2026년 12월"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] Tab 1번에 '다음 달' focus, Enter로 달 바뀜",
+      "detail": "2026년 12월 → 2027년 1월"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 시작 날짜 고르면 칸에 들어감",
+      "detail": "2027년 2월 20일 → [2027,02,20,09,00]"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 저장 후 API로 읽은 일정",
+      "detail": "startDt=2027-02-20T09:00:00 endDt=2027-02-20T10:00:00"
+    },
+    {
+      "ok": true,
+      "what": "[plan ko-KR 390 dark] 페이지 오류 없음",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 페이지 전체 getByRole('Previous month') 수",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 달력 안 getByRole('Previous month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 달력 안 getByRole('Next month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 'Previous month' 누르면 달 제목 바뀜",
+      "detail": "December 2026 → November 2026"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 'Next month' 누르면 달 제목 바뀜",
+      "detail": "November 2026 → January 2027"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 다시 원래 달로",
+      "detail": "December 2026"
+    },
+    {
+      "ok": true,
+      "what": "[plan en-US 1280] 페이지 오류 없음",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 페이지 전체 getByRole('Previous month') 수",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 달력 안 getByRole('Previous month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 달력 안 getByRole('Next month') 1개",
+      "detail": "count=1"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 'Previous month' 누르면 달 제목 바뀜",
+      "detail": "December 2026 → November 2026"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 'Next month' 누르면 달 제목 바뀜",
+      "detail": "November 2026 → January 2027"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 다시 원래 달로",
+      "detail": "December 2026"
+    },
+    {
+      "ok": true,
+      "what": "[plan fr-FR 390] 페이지 오류 없음",
+      "detail": ""
+    }
+  ],
+  "prodRequests": []
+}
