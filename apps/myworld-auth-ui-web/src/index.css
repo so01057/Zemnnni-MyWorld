@@ -10,8 +10,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
 
 /* ── 디자인 토큰: 라이트 ──
-   ui-common 공통 토큰(--mw-color-*)과 값이 같은 카드 바탕만 그쪽에 잇는다. 라이트의 바탕·테두리·
-   글자는 이 앱 값이 공통 값과 눈에 띄게 달라 그대로 둔다. */
+   ui-common 공통 토큰(--mw-color-*)과 값이 같은 카드 바탕, 그리고 보조 글자(--color-text-3)를
+   그쪽에 잇는다. 보조 글자는 앱 값 #8B95A1이 흰 바탕 대비 3.0:1로 AA(4.5:1)에 못 미쳐
+   --mw-color-text-muted(6.1:1)를 쓴다. 나머지 바탕·테두리·글자는 이 앱 값이 공통 값과
+   눈에 띄게 달라 그대로 둔다. */
 :root {
   color-scheme: light;
 
@@ -27,7 +29,7 @@
   --color-border:  #E5E8EB;
   --color-text-1: #191F28;
   --color-text-2: #4E5968;
-  --color-text-3: #8B95A1;
+  --color-text-3: var(--mw-color-text-muted);
   --color-red:    #F04438;
 
   /* 소셜 로그인 버튼: Google은 테마를 따르고, 카카오 노랑은 브랜드 규정상 고정이다 */
