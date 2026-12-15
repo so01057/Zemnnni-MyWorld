@@ -4,11 +4,11 @@ import { format } from 'date-fns';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
-import { navLabels } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels } from './datePickerLabels.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
-/* 지원 로케일 등록 — 필요한 언어권이 늘어나면 이 목록과 아래 맵들, datePickerLabels.js의 NAV_LABELS_BY_LOCALE에 추가하면 됨 */
+/* 지원 로케일 등록 — 필요한 언어권이 늘어나면 이 목록과 아래 맵들, datePickerLabels.js의 DATE_PICKER_LABELS_BY_LOCALE에 추가하면 됨 */
 const LOCALE_OBJECTS = { ko, en: enUS, ja, zh: zhCN };
 Object.entries(LOCALE_OBJECTS).forEach(([code, obj]) => registerLocale(code, obj));
 
@@ -39,6 +39,22 @@ function formatHeaderMonth(date, localeCode) {
 }
 
 const TIME_CAPTION_BY_LOCALE = { ko: '시간', ja: '時間', zh: '时间', en: 'Time' };
+
+/* 달력 팝업 바깥 div(role="dialog")의 이름. react-datepicker CalendarContainer는 "Choose Date and Time"을
+   고정으로 붙이고 바꿀 prop이 없어서, 같은 div를 로케일 이름으로 그리는 컨테이너를 calendarContainer로 넘긴다.
+   렌더마다 새 컴포넌트를 만들면 달력이 다시 마운트되므로 로케일마다 한 번만 만든다 */
+const CALENDAR_CONTAINER_BY_LOCALE = Object.fromEntries(
+  Object.entries(DATE_PICKER_LABELS_BY_LOCALE).map(([code, labels]) => {
+    function LocalizedCalendarContainer({ className, children, showTime = false }) {
+      return (
+        <div className={className} role="dialog" aria-label={showTime ? labels.dialogDateTime : labels.dialogDate} aria-modal="true">
+          {children}
+        </div>
+      );
+    }
+    return [code, LocalizedCalendarContainer];
+  }),
+);
 
 /* 화살표를 react-datepicker 기본 폰트/테두리 트릭 대신 SVG로 그려 기기·폰트에 상관없이 동일하게 렌더링 */
 function ChevronIcon({ direction = 'left' }) {
@@ -72,6 +88,7 @@ function ChevronIcon({ direction = 'left' }) {
  *    id·ariaInvalid·ariaDescribedBy·ariaLabelledBy로 넘긴다. react-datepicker가 customInput을 복제하며
  *    이 이름들을 자기 값으로 덮어쓰기 때문이다. aria-label은 덮어쓰지 않아 customInput에 바로 넘긴다)
  *
+ * 달력 안팎의 접근성 이름(달력 열기 버튼, 조각 이름, 달력 dialog, 이전·다음 달, 날짜 칸)은 모두 locale을 따른다.
  * 달력이 열려 있으면 Escape로 닫고 포커스를 달력을 연 자리(연도 조각 또는 달력 버튼)로 돌린다.
  */
 export default function DatePicker({
@@ -95,6 +112,7 @@ export default function DatePicker({
   ...rest
 }) {
   const resolvedLocale = useMemo(() => resolveLocale(locale), [locale]);
+  const labels = datePickerLabels(resolvedLocale);
   const isDatetime = mode === 'datetime';
   const pickerRef = useRef(null);
   const containerRef = useRef(null);
@@ -143,6 +161,10 @@ export default function DatePicker({
       ariaInvalid={ariaInvalid}
       ariaDescribedBy={ariaDescribedBy}
       ariaLabelledBy={ariaLabelledBy}
+      chooseDayAriaLabelPrefix={labels.chooseDay}
+      disabledDayAriaLabelPrefix={labels.disabledDay}
+      monthAriaLabelPrefix={labels.month}
+      calendarContainer={CALENDAR_CONTAINER_BY_LOCALE[resolvedLocale]}
       ref={pickerRef}
       onCalendarOpen={handleCalendarOpen}
       onCalendarClose={handleCalendarClose}
@@ -155,6 +177,7 @@ export default function DatePicker({
           className={className}
           containerRef={containerRef}
           aria-label={ariaLabel}
+          labels={labels}
         />
       )}
       calendarClassName="myworld-datepicker"
@@ -166,7 +189,7 @@ export default function DatePicker({
         <div className="myworld-datepicker-header">
           <button
             type="button"
-            aria-label={navLabels(resolvedLocale).prev}
+            aria-label={labels.prev}
             className="react-datepicker__navigation react-datepicker__navigation--previous"
             onClick={decreaseMonth}
             disabled={prevMonthButtonDisabled}
@@ -176,7 +199,7 @@ export default function DatePicker({
           <span className="react-datepicker__current-month">{formatHeaderMonth(date, resolvedLocale)}</span>
           <button
             type="button"
-            aria-label={navLabels(resolvedLocale).next}
+            aria-label={labels.next}
             className="react-datepicker__navigation react-datepicker__navigation--next"
             onClick={increaseMonth}
             disabled={nextMonthButtonDisabled}

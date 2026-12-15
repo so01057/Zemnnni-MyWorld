@@ -1,14 +1,17 @@
-/* 조각 input마다 스크린 리더가 읽을 이름. placeholder(YYYY·MM…)는 이름이 되지 않는다 */
-export const SEGMENT_NAMES = { y: '연도', mo: '월', d: '일', h: '시', mi: '분' };
+import { datePickerLabels } from './datePickerLabels.js';
+
+/* 조각 input마다 스크린 리더가 읽을 이름의 기본값(ko). DatePicker는 로케일에 맞는 이름을 names로 넘긴다.
+   placeholder(YYYY·MM…)는 이름이 되지 않는다 */
+export const SEGMENT_NAMES = datePickerLabels('ko').segments;
 
 /*
  * 날짜 조각 input 하나에 붙일 이름·id·aria 속성.
- * aria-label은 모든 조각에 이름(SEGMENT_NAMES)으로 붙는다.
+ * aria-label은 모든 조각에 이름(names, 기본 SEGMENT_NAMES)으로 붙는다.
  * id는 <label htmlFor>가 첫 조각(연도)에 포커스를 주도록 연도 조각에만, aria-invalid와 aria-describedby는
  * 어느 조각에 포커스가 있어도 오류가 읽히도록 모든 조각에 붙인다. 값이 없는 속성은 넣지 않는다.
  */
-export function segmentAria(key, { id, ariaInvalid, ariaDescribedBy } = {}) {
-  const attrs = { 'aria-label': SEGMENT_NAMES[key] };
+export function segmentAria(key, { id, ariaInvalid, ariaDescribedBy, names = SEGMENT_NAMES } = {}) {
+  const attrs = { 'aria-label': names[key] };
   if (key === 'y' && id) attrs.id = id;
   if (ariaInvalid !== undefined && ariaInvalid !== null && ariaInvalid !== false) attrs['aria-invalid'] = String(ariaInvalid);
   if (ariaDescribedBy) attrs['aria-describedby'] = ariaDescribedBy;
