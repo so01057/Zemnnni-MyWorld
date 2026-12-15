@@ -68,9 +68,8 @@
 
 * { box-sizing: border-box; }
 
-/* 헤더 "더보기" 안의 테마 컨트롤(ThemeModeControl). 항목이 이것 하나라 위 구분선을 빼고, 칸 이름이 줄바꿈되지 않게 한다 */
+/* 헤더 "더보기" 안의 항목이 테마 컨트롤(ThemeModeControl) 하나라 위 구분선을 뺀다 */
 .header-more-children:first-child { margin-top: 0; border-top: 0; padding-top: 4px; }
-.header-more-children .mw-theme-mode-option { white-space: nowrap; }
 
 body {
   margin: 0;
