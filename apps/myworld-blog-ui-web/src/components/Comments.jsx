@@ -32,7 +32,7 @@ export function Comments({ slug }) {
       {data && !data.open
         ? <p className="comment-closed">지금은 댓글을 받지 않습니다.</p>
         : <CommentForm slug={slug} onDone={load} />}
-      {error && <p className="state-error" role="alert">{error}</p>}
+      {error && <p className="state-error" role="alert"><span className="field-error-icon" aria-hidden="true">!</span>{error}</p>}
       {!data && !error && <p className="state-loading">댓글을 불러오는 중…</p>}
       {data && data.comments.length === 0 && <p className="state-empty">첫 댓글을 남겨 주세요.</p>}
       {data && data.comments.length > 0 && (
@@ -110,7 +110,7 @@ function CommentItem({ comment, onChanged, onReply }) {
             <button type="submit" className="primary" disabled={busy}>{mode === 'edit' ? '고치기' : '지우기'}</button>
             <button type="button" onClick={close}>취소</button>
           </div>
-          {error && <p className="state-error" role="alert">{error}</p>}
+          {error && <p className="state-error" role="alert"><span className="field-error-icon" aria-hidden="true">!</span>{error}</p>}
         </form>
       )}
     </div>
@@ -157,7 +157,7 @@ function CommentForm({ slug, parentId, replyName, compact, onDone, onCancel }) {
         <button type="submit" className="primary" disabled={busy}>{busy ? '남기는 중…' : parentId ? '답글 남기기' : '댓글 남기기'}</button>
       </div>
       {notice && <p className="comment-notice" role="status">{notice}</p>}
-      {error && <p className="state-error" role="alert">{error}</p>}
+      {error && <p className="state-error" role="alert"><span className="field-error-icon" aria-hidden="true">!</span>{error}</p>}
     </form>
   );
 }

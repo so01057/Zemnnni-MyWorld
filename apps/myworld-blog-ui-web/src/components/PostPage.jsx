@@ -85,7 +85,7 @@ export function PostPage({ slug, dark }) {
         <div className="source-actions">
           <a href={absolute(post.markdownUrl)} target="_blank" rel="noreferrer noopener">Markdown으로 보기</a>
           <button type="button" onClick={download}>.md 내려받기</button>
-          {notice && <span className="state-error" role="alert">{notice}</span>}
+          {notice && <span className="state-error" role="alert"><span className="field-error-icon" aria-hidden="true">!</span>{notice}</span>}
         </div>
 
         <Suspense fallback={<p className="state-loading">본문을 그리는 중…</p>}>
