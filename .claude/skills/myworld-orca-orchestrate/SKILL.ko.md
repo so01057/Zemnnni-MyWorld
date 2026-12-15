@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:26fe0f341168 -->
+<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:5fabad15ec0a -->
 ---
 name: myworld-orca-orchestrate
 description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전트에 나눠 맡기고(작업마다 워크트리 하나, 에이전트 하나, PR 하나) 감독한다. 사용자가 작업을 병렬로 돌리거나, 여러 에이전트에 나누거나, 한 세션의 서브에이전트 대신 Orca로 조율하자고 할 때 쓴다.
@@ -34,6 +34,9 @@ Scope: <이 작업이 맡은 파일이나 모듈. 그 밖은 고치지 않는다
 Done when: npm run verify passes; for API, auth, data or screen changes also npm run verify:e2e.
 Local stack: one checkout runs it at a time. If stack:up refuses because another checkout owns it,
   ask the coordinator (orca orchestration ask). Never stop another checkout's stack.
+Clean up: 확인과 이미지 빌드가 끝나면 PASS든 FAIL이든 npm run stack:clean을 돌리고, 만든 컨테이너·이미지·
+  buildx builder는 내보낸 뒤 지우고, 띄운 프로세스를 모두 끄고, coordinator에게 "스택 반납"을 알린다.
+  Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 끝 보고(worker_done)에 정리한 내용을 적는다.
 Deliver: commit as type(scope): subject, push the branch, open a PR to main, add the automerge label.
   Never merge and never push to main. Put the PR URL in worker_done.
 ```

@@ -33,6 +33,10 @@ Scope: <files or modules this task owns. Do not edit anything else>
 Done when: npm run verify passes; for API, auth, data or screen changes also npm run verify:e2e.
 Local stack: one checkout runs it at a time. If stack:up refuses because another checkout owns it,
   ask the coordinator (orca orchestration ask). Never stop another checkout's stack.
+Clean up: when checks or image builds end, pass or fail, run npm run stack:clean, export then delete the
+  containers, images, and buildx builders you made, stop every process you started, and tell the
+  coordinator "스택 반납". Stop Docker Desktop only when the coordinator says to.
+  List what you cleaned up in the final report (worker_done).
 Deliver: commit as type(scope): subject, push the branch, open a PR to main, add the automerge label.
   Never merge and never push to main. Put the PR URL in worker_done.
 ```

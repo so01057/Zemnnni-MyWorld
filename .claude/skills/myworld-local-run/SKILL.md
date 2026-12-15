@@ -60,3 +60,5 @@ Check screens with Playwright and save screenshots in light mode, dark mode, and
 ## Clean up
 
 `npm run stack:down` stops what the stack started. Otherwise stop only the processes you started. Never kill by process name. If the user already has an instance running, do not start a second one on the same port.
+
+When you finish, pass or fail, stop everything you started (dev servers, `go run`, java and gradle, node, Playwright browsers, `kubectl port-forward`) and delete the containers, images, and buildx builders you made after exporting them. `npm run stack:clean` stops this checkout's stack, labeled containers, and port holders in one go (`--dry-run` to only list them). Docker Desktop is shared: tell the coordinator (`myworld-lead`) "스택 반납" and stop it only when the lead says to. The full rule is in `CLAUDE.md` under "Clean up after checking".

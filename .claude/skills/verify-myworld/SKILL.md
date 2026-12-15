@@ -64,6 +64,16 @@ npm run stack:down
 
 Stops only the processes this stack started, then Redis and Postgres. Data stays in `.dev/pg` for the next launch. Evidence in `.dev/evidence/` is kept. Delete `.dev/` to start from an empty database.
 
+Clean up as soon as the check ends, whether it passed or failed. Docker Desktop is shared by several agents.
+
+1. `npm run stack:down`, then `docker ps` to confirm no myworld container is left.
+2. Export the containers, images, and buildx builders you made for the check, then delete them.
+3. Stop every process you started: dev servers, `go run`, java and gradle, node, Playwright browsers, `kubectl port-forward`.
+4. Tell the coordinator (`myworld-lead`) "스택 반납". Stop Docker Desktop only when the lead says to.
+5. As a worker, list what you cleaned up in your final report.
+
+`npm run stack:clean` does steps 1 to 3 for this checkout: it prints what it stops, then stops it (`--dry-run` only prints). It leaves another checkout's stack, unrelated containers, and Docker Desktop alone.
+
 ## Feature map
 
 | Feature | User-facing entry | Driven by | End state that proves it |

@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:59a52204572f -->
+<!-- source: CLAUDE.md sha256:950919410498 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -31,6 +31,18 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
 - Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
 - 빌드 결과물(`apps/*/dist`)은 커밋하지 않는다. 앱 Dockerfile이 소스에서 빌드하고, verify는 임시 폴더로 빌드한다.
+
+## 확인이 끝나면 정리한다
+
+로컬 확인과 운영 이미지 빌드가 끝나면 PASS든 FAIL이든 바로 정리한다. 이 컴퓨터의 Docker Desktop은 여러 에이전트가 같이 쓴다.
+
+1. `npm run stack:down`, 그다음 `docker ps`로 myworld 컨테이너가 남지 않았는지 확인한다.
+2. 확인·빌드용으로 만든 컨테이너, 이미지, buildx builder는 내보낸 뒤 지운다. 그런 컨테이너에는 `--label myworld.checkout=$PWD`를 붙여 `stack:clean`이 찾게 한다.
+3. 띄운 프로세스를 모두 끈다: dev 서버, `go run`, java와 gradle, node, Playwright 브라우저, `kubectl port-forward`.
+4. 정리를 마치면 coordinator(`myworld-lead`)에게 "스택 반납"을 알린다. Docker Desktop은 lead가 끄라고 답할 때만 끈다(`docker desktop stop`, 안 되면 Docker Desktop 프로세스 종료).
+5. 워커는 끝 보고에 정리한 내용을 적는다.
+
+`npm run stack:clean`이 이 체크아웃의 1~3단계를 한 번에 한다: `stack:down`을 돌리고, 이 스택의 컨테이너와 이 체크아웃 라벨이 붙은 컨테이너를 지우고, 스택·앱 포트를 점유한 이 체크아웃의 프로세스를 끈다. 끌 것을 먼저 출력하고, `--dry-run`이면 출력만 한다. 다른 체크아웃의 스택, myworld와 무관한 컨테이너, Docker 자체 프로세스, Docker Desktop은 건드리지 않는다. 포트로 찾을 수 없는 프로세스, 이미지, builder는 여전히 직접 끈다.
 
 ## 병렬 워크트리 (Orca)
 
