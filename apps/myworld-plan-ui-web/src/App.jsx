@@ -199,16 +199,20 @@ function NotificationBell({ api }) {
     return () => clearInterval(timer);
   }, [loadUnreadCount]);
 
+  /* Escape와 닫기 버튼이 함께 쓴다 - 닫은 뒤 포커스를 벨 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다 */
+  const closeAndFocusBell = useCallback(() => {
+    setOpen(false);
+    bellBtnRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    /* Escape로 닫으면 포커스를 벨 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다.
-       capture 단계에서 받고 전파를 멈춰, 패널을 감싼 더보기 메뉴가 같은 Escape로 함께 닫히지 않게 한다 */
+    /* capture 단계에서 받고 전파를 멈춰, 패널을 감싼 더보기 메뉴가 같은 Escape로 함께 닫히지 않게 한다 */
     const handleKey = (e) => {
       if (e.key !== 'Escape' || e.isComposing) return;
       e.stopPropagation();
-      setOpen(false);
-      bellBtnRef.current?.focus();
+      closeAndFocusBell();
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey, true);
@@ -216,7 +220,7 @@ function NotificationBell({ api }) {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey, true);
     };
-  }, [open]);
+  }, [open, closeAndFocusBell]);
 
   const toggleOpen = async () => {
     const next = !open;
@@ -306,9 +310,10 @@ function NotificationBell({ api }) {
         <div className="notif-bell-dropdown">
           <div className="notif-bell-header">
             <span>알림</span>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="notif-bell-header-actions">
               <button type="button" className="btn-ghost" onClick={sendTest}>테스트 알림</button>
               {notifications.length > 0 && <button type="button" className="btn-ghost" onClick={markAllRead}>모두 읽음</button>}
+              <button type="button" className="notif-bell-close" onClick={closeAndFocusBell} aria-label="알림 닫기">✕</button>
             </div>
           </div>
           {permission !== 'unsupported' && hasSubscription === false && (
