@@ -860,17 +860,20 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   letter-spacing: 0.08em;
   justify-content: space-between;
 }
-/* 캘린더 설정의 초대 코드 줄: 좁은 폭에서는 버튼 묶음이 코드 아래 줄로 내려가고, 버튼 글자는 끊기지 않는다 */
-.invite-code-row { flex-wrap: wrap; row-gap: 8px; }
-.invite-code-value { min-width: 0; overflow-wrap: anywhere; }
+/* 캘린더 설정의 초대 코드 줄: 좁은 폭에서는 버튼 묶음이 코드 아래 줄로 내려가고, 버튼 글자는 끊기지 않는다.
+   고정폭 글꼴과 넓은 자간은 코드 글자에만 주고, 버튼은 앱의 다른 버튼과 같은 글꼴·자간을 쓴다 */
+.invite-code-row { flex-wrap: wrap; row-gap: 8px; font-family: inherit; letter-spacing: normal; }
+.invite-code-value { min-width: 0; overflow-wrap: anywhere; font-family: monospace; letter-spacing: 0.08em; }
 .invite-code-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-.invite-code-actions button { white-space: nowrap; letter-spacing: normal; }
+.invite-code-actions button { white-space: nowrap; }
 .invite-code-actions button:disabled { opacity: 0.6; cursor: progress; }
 /* 공유 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
 .invite-share-warning {
   display: flex; align-items: flex-start; gap: 6px;
   margin-top: 6px;
   font-size: 0.82rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   color: var(--mw-color-warning, #8a5c00);
 }
 .invite-share-warning-icon {
