@@ -1,0 +1,209 @@
+{
+  "results": [
+    {
+      "tag": "pr-light-1280",
+      "view": 1280,
+      "theme": "LIGHT",
+      "errs": [],
+      "sseLive": {
+        "color": "#1a7f37",
+        "bg": "#ffffff",
+        "contrast": 5.08,
+        "fontSize": "11.52px",
+        "fontWeight": "700",
+        "text": "LIVE",
+        "dot": "#1a7f37",
+        "dotContrast": 5.08
+      },
+      "sseLiveDisplay": "flex",
+      "htmlTheme": "light",
+      "kpiSubs": [
+        "rgb(89, 99, 110)",
+        "rgb(208, 43, 43)",
+        "rgb(208, 43, 43)",
+        "rgb(36, 99, 209)",
+        "rgb(89, 99, 110)",
+        "rgb(208, 43, 43)",
+        "rgb(89, 99, 110)"
+      ],
+      "nyse": {
+        "color": "#1a7f37",
+        "bg": "#e6f9ee",
+        "contrast": 4.63,
+        "fontSize": "9.92px",
+        "fontWeight": "700",
+        "text": "NYSE"
+      },
+      "liveBadge": {
+        "color": "#d02b2b",
+        "bg": "#fff0f0",
+        "contrast": 4.67,
+        "fontSize": "10.24px",
+        "fontWeight": "800",
+        "text": "LIVE"
+      },
+      "orderSuccess": {
+        "color": "#1a7f37",
+        "bg": "#ebfbee",
+        "contrast": 4.73,
+        "fontSize": "13.44px",
+        "fontWeight": "400",
+        "text": "모의모의 주문이 접수되었습니다.주문번호: ORD-143"
+      }
+    },
+    {
+      "tag": "pr-light-390",
+      "view": 390,
+      "theme": "LIGHT",
+      "errs": [],
+      "sseLive": {
+        "color": "#1a7f37",
+        "bg": "#ffffff",
+        "contrast": 5.08,
+        "fontSize": "11.52px",
+        "fontWeight": "700",
+        "text": "LIVE",
+        "dot": "#1a7f37",
+        "dotContrast": 5.08
+      },
+      "sseLiveDisplay": "none",
+      "htmlTheme": "light",
+      "kpiSubs": [
+        "rgb(89, 99, 110)",
+        "rgb(208, 43, 43)",
+        "rgb(208, 43, 43)",
+        "rgb(36, 99, 209)",
+        "rgb(89, 99, 110)",
+        "rgb(208, 43, 43)",
+        "rgb(89, 99, 110)"
+      ],
+      "nyse": {
+        "color": "#1a7f37",
+        "bg": "#e6f9ee",
+        "contrast": 4.63,
+        "fontSize": "9.92px",
+        "fontWeight": "700",
+        "text": "NYSE"
+      },
+      "liveBadge": {
+        "color": "#d02b2b",
+        "bg": "#fff0f0",
+        "contrast": 4.67,
+        "fontSize": "10.24px",
+        "fontWeight": "800",
+        "text": "LIVE"
+      },
+      "orderSuccess": {
+        "color": "#1a7f37",
+        "bg": "#ebfbee",
+        "contrast": 4.73,
+        "fontSize": "13.44px",
+        "fontWeight": "400",
+        "text": "모의모의 주문이 접수되었습니다.주문번호: ORD-143"
+      }
+    },
+    {
+      "tag": "pr-dark-1280",
+      "view": 1280,
+      "theme": "DARK",
+      "errs": [],
+      "sseLive": {
+        "color": "#2f9e44",
+        "bg": "#161b22",
+        "contrast": 5.02,
+        "fontSize": "11.52px",
+        "fontWeight": "700",
+        "text": "LIVE",
+        "dot": "#2f9e44",
+        "dotContrast": 5.02
+      },
+      "sseLiveDisplay": "flex",
+      "htmlTheme": "dark",
+      "kpiSubs": [
+        "rgb(139, 148, 158)",
+        "rgb(255, 107, 107)",
+        "rgb(255, 107, 107)",
+        "rgb(88, 166, 255)",
+        "rgb(139, 148, 158)",
+        "rgb(255, 107, 107)",
+        "rgb(139, 148, 158)"
+      ],
+      "nyse": {
+        "color": "#2f9e44",
+        "bg": "#e6f9ee",
+        "contrast": 3.14,
+        "fontSize": "9.92px",
+        "fontWeight": "700",
+        "text": "NYSE"
+      },
+      "liveBadge": {
+        "color": "#ff6b6b",
+        "bg": "#3a1f25",
+        "contrast": 5.39,
+        "fontSize": "10.24px",
+        "fontWeight": "800",
+        "text": "LIVE"
+      },
+      "orderSuccess": {
+        "color": "#2f9e44",
+        "bg": "#ebfbee",
+        "contrast": 3.21,
+        "fontSize": "13.44px",
+        "fontWeight": "400",
+        "text": "모의모의 주문이 접수되었습니다.주문번호: ORD-143"
+      }
+    },
+    {
+      "tag": "pr-dark-390",
+      "view": 390,
+      "theme": "DARK",
+      "errs": [],
+      "sseLive": {
+        "color": "#2f9e44",
+        "bg": "#161b22",
+        "contrast": 5.02,
+        "fontSize": "11.52px",
+        "fontWeight": "700",
+        "text": "LIVE",
+        "dot": "#2f9e44",
+        "dotContrast": 5.02
+      },
+      "sseLiveDisplay": "none",
+      "htmlTheme": "dark",
+      "kpiSubs": [
+        "rgb(139, 148, 158)",
+        "rgb(255, 107, 107)",
+        "rgb(255, 107, 107)",
+        "rgb(88, 166, 255)",
+        "rgb(139, 148, 158)",
+        "rgb(255, 107, 107)",
+        "rgb(139, 148, 158)"
+      ],
+      "nyse": {
+        "color": "#2f9e44",
+        "bg": "#e6f9ee",
+        "contrast": 3.14,
+        "fontSize": "9.92px",
+        "fontWeight": "700",
+        "text": "NYSE"
+      },
+      "liveBadge": {
+        "color": "#ff6b6b",
+        "bg": "#3a1f25",
+        "contrast": 5.39,
+        "fontSize": "10.24px",
+        "fontWeight": "800",
+        "text": "LIVE"
+      },
+      "orderSuccess": {
+        "color": "#2f9e44",
+        "bg": "#ebfbee",
+        "contrast": 3.21,
+        "fontSize": "13.44px",
+        "fontWeight": "400",
+        "text": "모의모의 주문이 접수되었습니다.주문번호: ORD-143"
+      }
+    }
+  ],
+  "prodRequests": []
+}
