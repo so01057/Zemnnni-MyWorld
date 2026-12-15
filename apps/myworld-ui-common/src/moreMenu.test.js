@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isDangerAction, moreMenuSections } from './moreMenu.js';
+
+test('설정이 위, 구분선, 계정 동작이 아래', () => {
+  assert.deepEqual(
+    moreMenuSections({ hasDarkToggle: true, hasChildren: true, actionCount: 2 }),
+    ['darkToggle', 'children', 'divider', 'actions'],
+  );
+  assert.deepEqual(
+    moreMenuSections({ hasChildren: true, actionCount: 2 }),
+    ['children', 'divider', 'actions'],
+  );
+});
+
+test('moreChildren과 다크 모드 토글이 없으면 구분선 없이 계정 동작만', () => {
+  assert.deepEqual(moreMenuSections({ actionCount: 2 }), ['actions']);
+});
+
+test('계정 동작이 없으면 구분선도 없다', () => {
+  assert.deepEqual(moreMenuSections({ hasDarkToggle: true, hasChildren: true }), ['darkToggle', 'children']);
+  assert.deepEqual(moreMenuSections(), []);
+});
+
+test('회원 탈퇴는 파괴적인 동작으로 보고, danger를 주면 그 값을 따른다', () => {
+  assert.equal(isDangerAction({ key: 'withdraw', label: '회원 탈퇴' }), true);
+  assert.equal(isDangerAction({ key: 'logout', label: '로그아웃' }), false);
+  assert.equal(isDangerAction({ key: 'reset', label: '초기화', danger: true }), true);
+  assert.equal(isDangerAction({ key: 'withdraw', label: '회원 탈퇴', danger: false }), false);
+});
