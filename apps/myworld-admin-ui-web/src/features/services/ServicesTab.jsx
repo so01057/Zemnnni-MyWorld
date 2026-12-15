@@ -134,7 +134,7 @@ export default function ServicesTab({ adminApi }) {
                     <td className="cell-mono">{s.serviceKey}</td>
                     <td className="cell-bold"><a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{s.name}</a></td>
                     <td><span className={`badge-status ${s.status === 'ACTIVE' ? 'active' : 'locked'}`}><span className="badge-dot" />{s.status}</span></td>
-                    <td><span style={{ color: s.visibleYn === 'Y' ? '#12B76A' : '#F04438', fontWeight: 600, whiteSpace: 'nowrap' }}>{s.visibleYn === 'Y' ? '노출' : '숨김'}</span></td>
+                    <td><span className={`visible-flag ${s.visibleYn === 'Y' ? 'on' : 'off'}`}>{s.visibleYn === 'Y' ? '노출' : '숨김'}</span></td>
                     <td>
                       <div className="row-actions">
                         <button className="btn-refresh" onClick={() => openEditSvc(s)}>수정</button>

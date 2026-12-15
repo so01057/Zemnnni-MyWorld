@@ -225,7 +225,7 @@ export default function UsersTab({ adminApi }) {
                   {users.map((user) => (
                     <tr key={user.id}>
                       <td className="cell-bold cell-login-id">{displayName(user)}</td>
-                      <td className="cell-sub">{user.nickname}</td>
+                      <td className="cell-sub cell-nickname">{user.nickname}</td>
                       <td>
                         <button
                           onClick={() => handleToggleUseYn(user.id)}
