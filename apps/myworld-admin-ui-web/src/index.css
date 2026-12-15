@@ -215,7 +215,11 @@ body {
   transition: var(--transition);
 }
 
-.btn-retry:hover { opacity: 0.85; }
+/* hover는 opacity로 글자를 흐리게 하지 않고, 카드 바탕 위에 배너 노랑을 옅게 겹친다(글자·테두리 색은 그대로):
+   라이트 #8a5c00 on 겹친 바탕 5.51:1, 다크 #d29922 on 겹친 바탕 5.96:1(contrast.test.js가 확인) */
+.btn-retry:hover {
+  background-image: linear-gradient(rgba(242, 171, 40, 0.08), rgba(242, 171, 40, 0.08));
+}
 
 /* ── 패널 그리드 ── */
 .panel-grid {
