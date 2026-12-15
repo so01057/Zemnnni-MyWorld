@@ -40,6 +40,9 @@
 
 [data-theme="dark"] {
   --color-border-hover: #444c56;
+  /* 작은 글자 AA: 카드 #161b22 위 #ff6b6b 6.23:1, #58a6ff 6.85:1. 매수·매도 버튼 바탕은 #E03131을 직접 써서 그대로다 */
+  --color-up:   #ff6b6b;
+  --color-down: #58a6ff;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3);
 }
 
@@ -264,6 +267,8 @@ body {
 }
 .stream-error-banner p { display: flex; align-items: center; gap: 8px; }
 .stream-error-overlay p { color: var(--color-warning); font-weight: 600; text-align: center; }
+.stream-error-overlay p,
+.dashboard-failed-overlay p { display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; }
 
 .failed-brokers {
   background: var(--color-bg-surface); border: 1px solid var(--color-warning);
@@ -273,7 +278,7 @@ body {
   display: flex; align-items: center; gap: 8px;
   font-size: 0.86rem; font-weight: 700; color: var(--color-warning); margin-bottom: 8px;
 }
-.failed-brokers-count { font-weight: 600; color: var(--color-text-1); }
+.failed-brokers-count { font-weight: 600; color: var(--color-text-1); white-space: nowrap; }
 .error-notice-icon {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; border-radius: 50%;
