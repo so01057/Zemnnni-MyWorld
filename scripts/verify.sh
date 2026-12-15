@@ -114,6 +114,8 @@ run_e2e() {
   (cd myworld-invest && INVEST_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable"     go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
+  step "e2e: 운영 도메인 차단 자체 검사 (scripts/e2e-prod-guard.mjs)"
+  node scripts/e2e-prod-guard.mjs --self-test || return 1
   step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --all)"
   node scripts/e2e-screens.mjs --all || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"

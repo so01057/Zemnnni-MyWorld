@@ -5,7 +5,25 @@ description: Prove a myworld change works the way a user would see it. Starts th
 
 # verify myworld
 
-Everything here runs on this machine against a local database. It never touches the remote database or production domains, so it is safe in cloud sessions and unattended runs.
+Everything here runs on this machine against a local database. It never touches the remote database or production domains, so it is safe in cloud sessions and unattended runs. [Production stays out](#production-stays-out) says how that is kept true and checked.
+
+## Production stays out
+
+A local check never sends a request to a production domain (`zemnnni.com` or any `*.zemnnni.com`). On 2026-12-15 it happened twice. A service worker went around Playwright's `route` and retried about 98 invest dashboard requests with a local token against `api.zemnnni.com`, and a portfolio image built from its Dockerfile read `.env.production` and sent local tokens to production. The gateway rejected all of them with 401, but none of them should have left the machine.
+
+- Never verify with a production token or against the production API. Checking production is the `myworld-deploy` procedure, and only `myworld-ops` runs it.
+- Build an app image for a local check against the local gateway:
+
+  ```bash
+  docker build -f apps/<app-dir>/Dockerfile --build-arg VITE_MODE=development --label myworld.checkout=$PWD -t <app-dir>:verify .
+  docker run --rm <app-dir>:verify sh -c "grep -rl 'api\.zemnnni\.com' /usr/share/nginx/html/assets || echo clean"
+  ```
+
+  `VITE_MODE=development` makes Vite read `.env` and `.env.development` instead of `.env.production`, so every API address is `http://localhost:8080` (the apps' fallback when a variable is unset). The default stays `production`, so CI and k3s images do not change. The second command must print `clean`. Header links to `*.zemnnni.com` and blog's `llms.txt` `<link rel="alternate">` are links a user clicks, not requests, and may stay.
+- Open screens with Playwright through `newGuardedContext(browser, options, sink)` from `scripts/e2e-prod-guard.mjs`, never a bare `browser.newContext`. It blocks service workers (`serviceWorkers: 'block'`), aborts every request to a production domain and pushes it to `sink`. That covers `fetch`, XHR, `EventSource`, page resources, and WebSocket (`routeWebSocket`), and a `request` listener also counts anything that still went around the route. `e2e-screens.mjs` uses it, prints `운영 도메인 요청: N건`, and fails when N is above 0. An ad hoc Playwright script does the same: one or more is a failure.
+- The guard cannot see requests made outside the page: `page.request`, `context.request`, Node's `fetch`, and `curl`. Pass their URL through `assertLocalUrl(url)` first, or use the `gateway` constant (`http://localhost:8080`). `e2e-smoke.mjs` already refuses any gateway that is not localhost.
+- `node scripts/e2e-prod-guard.mjs --self-test` checks the guard without touching production: it stands a `.invalid` domain in for the production one. `verify:e2e` runs it before the screens.
+- Write `운영 도메인 요청: 0건` in the result, with where the number came from. If it is above 0, the check failed. Fix the address the app was built with; do not run it again as is.
 
 ## Launch
 
@@ -31,7 +49,7 @@ Every line should read `up` or `healthy`. If a service is down, read its log in 
 | What | Command | Proves |
 |---|---|---|
 | API flows | `node scripts/e2e-smoke.mjs` | Sign-up, login, 401 without a token, own profile through `X-User-Id`, service membership (403 before joining), portfolio create, list, delete with links, invest dashboard, plan calendar and event range query, logout revoking the token everywhere |
-| Screens | `node scripts/e2e-screens.mjs --all`, `<app>`, or `<app> <path>` | Every web app's main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, and every scripted click found |
+| Screens | `node scripts/e2e-screens.mjs --all`, `<app>`, or `<app> <path>` | Every web app's main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, every scripted click found, and no request to a production domain |
 | Everything | `npm run verify:e2e` | Launch, the Go integration tests, the smoke flows, and screens for every web app |
 
 Screens use `playwright` from the root `devDependencies`, so `npm ci` is all a new worktree needs. Browsers are not part of `npm ci`: on a machine without them, run `npx playwright install chromium` once.
@@ -54,7 +72,21 @@ Always go through the gateway (8080). It verifies the token and injects `X-User-
 - Screenshots go to `.dev/evidence/screens/<time>/<app>-<screen>-<desktop|mobile>-<light|dark>.png`. `summary.json` in the same folder lists horizontal overflow and touch targets under 24px (WCAG 2.2 2.5.8) for each screenshot.
 - The screen list is `APPS` in `scripts/e2e-screens.mjs`. Add a screen there when you add one to an app. Loading and error states are made by holding or failing the app's data requests in the browser, so the services stay untouched. The admin screens give their user `ROLE_ADMIN` in the local auth database only.
 - Proof standard: exercise the real path a user takes through the gateway, never a test-only endpoint. Show the response body or the screenshot, not "it compiles". For writes, read the data back through the API.
-- `⚠ 외부 리소스` warnings list CDN files (web fonts, the Kakao SDK) that a restricted network blocks. They are not failures.
+- `⚠ 외부 리소스` warnings list CDN files (web fonts, the Kakao SDK) that a restricted network blocks. They are not failures. Production domains are not in this list; they are counted on their own line, `운영 도메인 요청: N건`, and any of them fails the run.
+
+## Report
+
+A verification worker posts its result in this form (Korean, like every user-facing text):
+
+```
+검증: PASS | FAIL
+명령: npm run verify:e2e (실제로 돌린 명령)
+증거: .dev/evidence/... (스모크 JSON, 스크린샷 폴더)
+운영 도메인 요청: 0건 (e2e-screens 출력 또는 newGuardedContext 집계, 이미지면 번들 grep 결과)
+정리: stack:down, 지운 컨테이너·이미지·builder, 끈 프로세스
+```
+
+The `운영 도메인 요청` line is required even for an API-only check. There it reads `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`.
 
 ## Cleanup
 

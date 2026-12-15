@@ -18,16 +18,19 @@
  * 같은 폴더의 summary.json 에 화면마다 가로 넘침과 24px 미만 터치 영역(WCAG 2.5.8)을 적는다.
  * 페이지 오류(콘솔 error, 처리 안 된 예외, 로컬 요청 실패, 5xx)나 찾지 못한 조작이 있으면 종료 코드 1.
  * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
+ * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isProdUrl, newGuardedContext } from './e2e-prod-guard.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const gateway = 'http://localhost:8080';
+const prodRequests = [];
 
 /* 앱의 데이터 API. 오류·로딩 화면은 이 요청만 바꾼다(로그인, 정회원 확인은 그대로 둔다) */
 const DATA = {
@@ -291,10 +294,10 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       for (const v of VARIANTS) {
         const tag = `${scene.name}/${v.name}`;
         const sceneErrors = [];
-        const context = await browser.newContext({
+        const context = await newGuardedContext(browser, {
           viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
           isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR',
-        });
+        }, prodRequests);
         if (conf.darkPref && token) await api('PUT', '/api/v1/users/me/preferences', { darkModeYn: v.dark ? 'Y' : 'N' }, token);
         const key = v.dark ? conf.darkKey : conf.lightKey;
         if (key) await context.addInitScript(([k, val]) => { try { localStorage.setItem(k, val); } catch { /* 저장소 없음 */ } }, key);
@@ -314,7 +317,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
           const where = new URL(r.url()).hostname;
           if (where === 'localhost' || where === '127.0.0.1') {
             if (r.failure()?.errorText !== 'net::ERR_ABORTED') sceneErrors.push(`[${tag}] ${r.failure()?.errorText} ${r.url()}`);
-          } else external.add(r.url());
+          } else if (!isProdUrl(r.url())) external.add(r.url());
         });
         page.on('response', (r) => {
           const u = new URL(r.url());
@@ -409,6 +412,12 @@ if (overflow.length) {
 if (external.size) {
   console.log(`  ⚠ 외부 리소스 ${external.size}개를 받지 못했다 (네트워크 제한 환경이면 정상):`);
   for (const u of [...external].slice(0, 5)) console.log(`    ${u}`);
+}
+console.log(`  운영 도메인 요청: ${prodRequests.length}건`);
+if (prodRequests.length) {
+  for (const u of [...new Set(prodRequests.map((p) => `${p.how} ${p.url}`))].slice(0, 10)) console.log(`    ${u}`);
+  console.log('✗ 운영 도메인으로 요청이 나가려 했다. 앱 주소 설정을 로컬로 바꾼다');
+  process.exitCode = 1;
 }
 if (errors.length) {
   console.log(`✗ 페이지 오류 ${errors.length}건`);

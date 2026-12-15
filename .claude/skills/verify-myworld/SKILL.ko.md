@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:dc677ef30025 -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:346c8b74e82d -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -6,7 +6,25 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
 
 # verify myworld
 
-여기 있는 것은 모두 이 컴퓨터에서 로컬 DB를 상대로 돈다. 원격 DB나 운영 도메인에 닿지 않으므로 클라우드 세션과 무인 실행에서도 안전하다.
+여기 있는 것은 모두 이 컴퓨터에서 로컬 DB를 상대로 돈다. 원격 DB나 운영 도메인에 닿지 않으므로 클라우드 세션과 무인 실행에서도 안전하다. 그것을 어떻게 지키고 확인하는지는 [운영은 건드리지 않는다](#운영은-건드리지-않는다)에 있다.
+
+## 운영은 건드리지 않는다
+
+로컬 확인은 운영 도메인(`zemnnni.com`과 모든 `*.zemnnni.com`)으로 요청을 보내지 않는다. 2026-12-15에 두 번 그런 일이 있었다. 서비스 워커가 Playwright의 `route`를 비켜 가 로컬 토큰을 단 invest 대시보드 요청 약 98건을 `api.zemnnni.com`으로 재시도했고, Dockerfile로 구운 portfolio 이미지가 `.env.production`을 읽어 로컬 토큰을 운영으로 보냈다. 게이트웨이가 모두 401로 거부했지만, 애초에 이 컴퓨터를 떠나지 말았어야 했다.
+
+- 운영 토큰이나 운영 API로 검증하지 않는다. 운영 확인은 `myworld-deploy` 절차이고 `myworld-ops`만 한다.
+- 로컬 확인용 앱 이미지는 로컬 게이트웨이를 보게 굽는다.
+
+  ```bash
+  docker build -f apps/<앱 폴더>/Dockerfile --build-arg VITE_MODE=development --label myworld.checkout=$PWD -t <앱 폴더>:verify .
+  docker run --rm <앱 폴더>:verify sh -c "grep -rl 'api\.zemnnni\.com' /usr/share/nginx/html/assets || echo clean"
+  ```
+
+  `VITE_MODE=development`면 Vite가 `.env.production` 대신 `.env`와 `.env.development`를 읽어 모든 API 주소가 `http://localhost:8080`(변수가 없을 때 앱이 쓰는 기본값)이 된다. 기본값은 `production` 그대로라 CI와 k3s 이미지는 바뀌지 않는다. 두 번째 명령은 `clean`을 출력해야 한다. 헤더의 `*.zemnnni.com` 링크와 blog의 `llms.txt` `<link rel="alternate">`는 사용자가 누르는 링크지 요청이 아니므로 남아도 된다.
+- Playwright로 화면을 열 때는 맨 `browser.newContext` 대신 `scripts/e2e-prod-guard.mjs`의 `newGuardedContext(browser, options, sink)`를 쓴다. 서비스 워커를 막고(`serviceWorkers: 'block'`), 운영 도메인으로 가는 요청을 모두 끊어 `sink`에 넣는다. `fetch`, XHR, `EventSource`, 페이지 리소스, WebSocket(`routeWebSocket`)이 여기에 걸리고, 그래도 route를 비켜 간 요청은 `request` 리스너가 함께 센다. `e2e-screens.mjs`가 이것을 쓰고, `운영 도메인 요청: N건`을 출력하며, N이 0보다 크면 실패한다. 따로 짠 Playwright 스크립트도 똑같이 한다: 1건이라도 있으면 실패다.
+- 페이지 밖에서 나가는 요청은 가드가 보지 못한다: `page.request`, `context.request`, Node의 `fetch`, `curl`. 이런 요청은 보내기 전에 `assertLocalUrl(url)`로 주소를 확인하거나 `gateway` 상수(`http://localhost:8080`)를 쓴다. `e2e-smoke.mjs`는 이미 localhost가 아닌 게이트웨이를 거부한다.
+- `node scripts/e2e-prod-guard.mjs --self-test`는 운영 도메인 자리에 `.invalid` 도메인을 세워, 운영을 건드리지 않고 가드를 확인한다. `verify:e2e`가 화면 확인 전에 돌린다.
+- 결과에 `운영 도메인 요청: 0건`과 그 숫자의 출처를 적는다. 0보다 크면 확인은 실패다. 앱을 구운 주소를 고치고, 그대로 다시 돌리지 않는다.
 
 ## 기동
 
@@ -32,7 +50,7 @@ npm run stack:status
 | 무엇 | 명령 | 증명하는 것 |
 |---|---|---|
 | API 흐름 | `node scripts/e2e-smoke.mjs` | 가입, 로그인, 토큰 없이 401, `X-User-Id`로 본인 조회, 서비스 회원(가입 전 403), 링크가 있는 포트폴리오 생성·목록·삭제, invest 대시보드, plan 캘린더와 일정 기간 조회, 로그아웃이 모든 곳에서 토큰을 무효화 |
-| 화면 | `node scripts/e2e-screens.mjs --all`, `<앱>`, `<앱> <경로>` | 모든 웹앱의 주요 화면과 상태(빈 상태, 데이터 있음, 로딩, 오류, 대화상자)가 데스크톱·휴대폰 폭과 라이트·다크 테마로 뜨고, 페이지 예외, 로컬 요청 실패, 찾지 못한 조작이 없음 |
+| 화면 | `node scripts/e2e-screens.mjs --all`, `<앱>`, `<앱> <경로>` | 모든 웹앱의 주요 화면과 상태(빈 상태, 데이터 있음, 로딩, 오류, 대화상자)가 데스크톱·휴대폰 폭과 라이트·다크 테마로 뜨고, 페이지 예외, 로컬 요청 실패, 찾지 못한 조작, 운영 도메인 요청이 없음 |
 | 전부 | `npm run verify:e2e` | 기동, Go 통합 테스트, 스모크 흐름, 모든 웹앱 화면 |
 
 화면 확인은 루트 `devDependencies`의 `playwright`를 쓰므로 새 워크트리는 `npm ci`만 하면 된다. 브라우저는 `npm ci`에 들어 있지 않다. 브라우저가 없는 기기에서는 `npx playwright install chromium`을 한 번 돌린다.
@@ -55,7 +73,21 @@ curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 - 스크린샷은 `.dev/evidence/screens/<시각>/<앱>-<화면>-<desktop|mobile>-<light|dark>.png`에 남는다. 같은 폴더의 `summary.json`에 스크린샷마다 가로 넘침과 24px 미만 터치 대상(WCAG 2.2 2.5.8)을 적는다.
 - 화면 목록은 `scripts/e2e-screens.mjs`의 `APPS`다. 앱에 화면을 더하면 여기에도 더한다. 로딩·오류 상태는 브라우저에서 앱의 데이터 요청을 보류하거나 실패시켜 만들므로 서비스는 건드리지 않는다. 관리자 화면은 로컬 auth DB에서만 그 사용자에게 `ROLE_ADMIN`을 준다.
 - 증명 기준: 사용자가 게이트웨이를 거쳐 가는 실제 경로를 쓰고, 테스트 전용 엔드포인트는 쓰지 않는다. "컴파일된다"가 아니라 응답 본문이나 스크린샷을 보인다. 쓰기는 API로 다시 읽어 확인한다.
-- `⚠ 외부 리소스` 경고는 제한된 네트워크가 막은 CDN 파일(웹 폰트, 카카오 SDK) 목록이다. 실패가 아니다.
+- `⚠ 외부 리소스` 경고는 제한된 네트워크가 막은 CDN 파일(웹 폰트, 카카오 SDK) 목록이다. 실패가 아니다. 운영 도메인은 이 목록에 들어가지 않고 `운영 도메인 요청: N건` 줄에 따로 세며, 1건이라도 있으면 실패다.
+
+## 보고
+
+검증 워커는 결과를 이 형식으로 올린다(사용자에게 보이는 글이므로 한글).
+
+```
+검증: PASS | FAIL
+명령: npm run verify:e2e (실제로 돌린 명령)
+증거: .dev/evidence/... (스모크 JSON, 스크린샷 폴더)
+운영 도메인 요청: 0건 (e2e-screens 출력 또는 newGuardedContext 집계, 이미지면 번들 grep 결과)
+정리: stack:down, 지운 컨테이너·이미지·builder, 끈 프로세스
+```
+
+`운영 도메인 요청` 줄은 API만 확인할 때도 빼지 않는다. 그때는 `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`으로 적는다.
 
 ## 정리
 
