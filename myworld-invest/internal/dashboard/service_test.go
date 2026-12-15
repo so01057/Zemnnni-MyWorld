@@ -275,3 +275,25 @@ func TestStreamRoundSendsErrorEvents(t *testing.T) {
 		t.Fatalf("gone round = %q", out)
 	}
 }
+
+func TestBrokerAuthFailureShowsItsOwnMessage(t *testing.T) {
+	authErr := &broker.APIError{Broker: "TOSS", Step: "토큰 발급", Kind: broker.FailAuth, Detail: "HTTP 401"}
+	toss := &fakeClient{code: "TOSS", err: authErr}
+	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("0"), Positions: []broker.Position{}}}
+	keys := fakeKeys{key("k1", "TOSS", "토스", true), key("k2", "KIS", "", false)}
+	res, err := NewService(keys, broker.NewClients(toss, kis)).Build(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.FailedBrokers) != 1 || res.FailedBrokers[0] != (FailedBroker{KeyID: "k1", AccountNickname: "토스",
+		BrokerCode: "TOSS", Reason: ReasonAPIFailed, Message: authErr.UserMessage()}) {
+		t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
+	}
+	if !strings.Contains(res.FailedBrokers[0].Message, "증권사 키") {
+		t.Fatalf("message = %q", res.FailedBrokers[0].Message)
+	}
+	/* the real zero account still counts as an account */
+	if len(res.BrokerAssets) != 1 || res.BrokerAssets[0].KeyID != "k2" || res.AllFailed() {
+		t.Fatalf("assets = %+v", res.BrokerAssets)
+	}
+}

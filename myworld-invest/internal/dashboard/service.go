@@ -68,6 +68,16 @@ func failed(key broker.Key, reason string) FailedBroker {
 		Reason: reason, Message: reasonMessages[reason]}
 }
 
+// apiFailed is an API_FAILED entry whose message says what went wrong when the broker client
+// told (a rejected key, a missing account, the broker being down), or the general text.
+func apiFailed(key broker.Key, err error) FailedBroker {
+	f := failed(key, ReasonAPIFailed)
+	if msg := broker.UserMessage(err); msg != "" {
+		f.Message = msg
+	}
+	return f
+}
+
 // accountName is the nickname, or the broker code when the nickname is blank.
 func accountName(key broker.Key) string {
 	if jv.BlankOrNil(key.Nickname) {
@@ -164,19 +174,19 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		client, err := s.clients.Get(&code)
 		if err != nil {
 			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
-			fails = append(fails, failed(key, ReasonAPIFailed))
+			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
 			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
-			fails = append(fails, failed(key, ReasonAPIFailed))
+			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
 			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
-			fails = append(fails, failed(key, ReasonAPIFailed))
+			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		totalEval = totalEval.Add(jv.OrZero(bal.TotalEvaluationAmount))

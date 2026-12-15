@@ -17,6 +17,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/migrations"
@@ -142,8 +143,17 @@ func TestIntegrationAPI(t *testing.T) {
 	if list := call(user, "GET", "/api/v1/invest/broker-keys", nil, 200)["data"].([]any); len(list) != 1 || list[0].(map[string]any)["nickname"] != "서브" {
 		t.Fatalf("keys = %v", list)
 	}
-	/* the broker answers 503, so the dashboard is the empty one, not an error */
-	call(user, "GET", "/api/v1/invest/dashboard", nil, 200)
+	/* the broker answers 503: the call still succeeds, the account is listed as API_FAILED with
+	   the broker-down text, and it does not count as a zero account */
+	down := call(user, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	downFailed, _ := down["failedBrokers"].([]any)
+	if assets, _ := down["brokerAssets"].([]any); len(assets) != 0 || len(downFailed) != 1 {
+		t.Fatalf("dashboard with the broker down = %v", down)
+	}
+	if f := downFailed[0].(map[string]any); f["keyId"] != keyID || f["reason"] != "API_FAILED" ||
+		f["message"] != broker.UserMessage(&broker.APIError{Kind: broker.FailUnavailable}) {
+		t.Fatalf("broker-down entry = %v", f)
+	}
 
 	/* a key written with another INVEST_ENCRYPTION_KEY is left out and listed; the key that
 	   decrypts still counts, and the call does not fail */

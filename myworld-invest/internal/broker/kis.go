@@ -4,75 +4,121 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// KISClient is KisInvestClient (domestic stocks only). It asks for a new token on every call,
-// as the Java client did, and uses fixed paths rather than the config table.
+// KISClient is KisInvestClient (domestic stocks only). It uses fixed paths rather than the
+// config table. KIS issues a token at most once a minute per key, so a token is reused until
+// an hour before it expires instead of asked for on every call.
 type KISClient struct {
-	base string
+	base   string
+	tokens tokenCache
 }
 
 func NewKISClient(baseURL string) *KISClient { return &KISClient{base: baseURL} }
 
 func (c *KISClient) Code() string { return KIS }
 
-// errNullAccount is the NullPointerException Java hit on a key with no account number.
+// errNullAccount is a key with no account number.
 var errNullAccount = errors.New("[KisInvestClient] account number is null")
 
-func (c *KISClient) token(ctx context.Context, appKey, appSecret string) string {
+func (c *KISClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
+	if t, ok := c.tokens.get(appKey); ok {
+		return t, nil
+	}
 	resp, err := callMap(ctx, post, c.base+"/oauth2/tokenP",
 		jsonBody(map[string]string{"grant_type": "client_credentials", "appkey": appKey, "appsecret": appSecret}),
 		tossJSON...)
 	if err != nil {
-		slog.Error("[KisInvestClient] 토큰 발급 실패", "err", err)
-		return ""
+		return "", c.fail(ctx, stepIssue, err)
 	}
-	if resp == nil {
-		return ""
+	if err := kisResult(stepIssue, resp); err != nil {
+		return "", c.fail(ctx, stepIssue, err)
 	}
-	t, ok := resp["access_token"].(string)
-	if !ok && resp["access_token"] != nil {
-		slog.Error("[KisInvestClient] 토큰 발급 실패", "err", errShape)
+	t, _ := resp["access_token"].(string)
+	if t == "" {
+		return "", c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "access_token 없음"))
 	}
-	return t
+	expiresIn := int64(86400)
+	if n, err := strconv.ParseInt(jv.ToString(resp["expires_in"]), 10, 64); err == nil && n > 0 {
+		expiresIn = n
+	}
+	life := expiresIn - 3600
+	if life < 30 {
+		life = 30
+	}
+	c.tokens.put(appKey, t, time.Now().Add(time.Duration(life)*time.Second))
+	slog.InfoContext(ctx, "[KisInvestClient] 토큰 발급 완료", "expiresIn", expiresIn)
+	return t, nil
+}
+
+// kisResult reads KIS's own result code: an answer with rt_cd other than "0" failed even on
+// HTTP 200. EGW gateway codes are key and token problems, except the rate limits.
+func kisResult(step string, resp map[string]any) error {
+	cd := jv.Text(resp["rt_cd"])
+	if cd == "" || cd == "0" {
+		return nil
+	}
+	msg := jv.Text(resp["msg_cd"])
+	kind := FailResponse
+	switch {
+	case msg == "EGW00201" || msg == "EGW00133":
+		kind = FailUnavailable
+	case strings.HasPrefix(msg, "EGW"):
+		kind = FailAuth
+	}
+	return apiError(KIS, step, kind, "rt_cd="+cd+" msg_cd="+msg)
+}
+
+func (c *KISClient) fail(ctx context.Context, step string, err error) *APIError {
+	e := classify(KIS, step, err)
+	slog.ErrorContext(ctx, "[KisInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	return e
 }
 
 func (c *KISClient) kisHeaders(token, appKey, appSecret, trID string) []string {
 	return headers(tossJSON, []string{"authorization", "Bearer " + token, "appkey", appKey, "appsecret", appSecret, "tr_id", trID})
 }
 
+// FetchBalance fails on a token or balance failure; a balance answer with no output1 rows is a
+// real empty account.
 func (c *KISClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
-	token := c.token(ctx, appKey, appSecret)
-	if token == "" {
-		return kisEmptyBalance(), nil
-	}
-	b, err := func() (Balance, error) {
-		if accountNo == nil {
-			return Balance{}, errNullAccount
-		}
-		cano, prdt := splitAccount(*accountNo)
-		url := c.base + "/uapi/domestic-stock/v1/trading/inquire-balance?" + jv.Query(
-			"CANO", cano, "ACNT_PRDT_CD", prdt, "AFHR_FLPR_YN", "N", "OFL_YN", "", "INQR_DVSN", "02", "UNPR_DVSN", "01",
-			"FUND_STTL_ICLD_YN", "N", "FNCG_AMT_AUTO_RDPT_YN", "N", "PRCS_DVSN", "01", "CTX_AREA_FK100", "", "CTX_AREA_NK100", "")
-		resp, err := callMap(ctx, get, url, nil, c.kisHeaders(token, appKey, appSecret, "TTTC8434R")...)
-		if err != nil {
-			return Balance{}, err
-		}
-		return ParseKISBalance(resp)
-	}()
+	token, err := c.token(ctx, appKey, appSecret)
 	if err != nil {
-		slog.Error("[KisInvestClient] 잔고 조회 실패", "err", err)
-		return kisEmptyBalance(), nil
+		return Balance{}, err
+	}
+	if accountNo == nil {
+		return Balance{}, c.fail(ctx, stepBalance, errNullAccount)
+	}
+	cano, prdt := splitAccount(*accountNo)
+	url := c.base + "/uapi/domestic-stock/v1/trading/inquire-balance?" + jv.Query(
+		"CANO", cano, "ACNT_PRDT_CD", prdt, "AFHR_FLPR_YN", "N", "OFL_YN", "", "INQR_DVSN", "02", "UNPR_DVSN", "01",
+		"FUND_STTL_ICLD_YN", "N", "FNCG_AMT_AUTO_RDPT_YN", "N", "PRCS_DVSN", "01", "CTX_AREA_FK100", "", "CTX_AREA_NK100", "")
+	resp, err := callMap(ctx, get, url, nil, c.kisHeaders(token, appKey, appSecret, "TTTC8434R")...)
+	if err != nil {
+		return Balance{}, c.fail(ctx, stepBalance, err)
+	}
+	if resp == nil {
+		return Balance{}, c.fail(ctx, stepBalance, errShape)
+	}
+	if err := kisResult(stepBalance, resp); err != nil {
+		return Balance{}, c.fail(ctx, stepBalance, err)
+	}
+	b, err := ParseKISBalance(resp)
+	if err != nil {
+		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
 	return b, nil
 }
 
+// FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
-	token := c.token(ctx, appKey, appSecret)
-	if token == "" {
+	token, err := c.token(ctx, appKey, appSecret)
+	if err != nil {
 		return []Transaction{}, nil
 	}
 	txs, err := func() ([]Transaction, error) {
@@ -90,10 +136,13 @@ func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret str
 		if err != nil {
 			return nil, err
 		}
+		if err := kisResult("거래내역 조회", resp); err != nil {
+			return nil, err
+		}
 		return ParseKISTransactions(resp)
 	}()
 	if err != nil {
-		slog.Error("[KisInvestClient] 거래내역 조회 실패", "err", err)
+		c.fail(ctx, "거래내역 조회", err)
 		return []Transaction{}, nil
 	}
 	return txs, nil
@@ -103,9 +152,8 @@ func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret str
 // failed outside the client's try block in Java (a 500), and still does.
 func (c *KISClient) PlaceOrder(ctx context.Context, appKey, appSecret string, accountNo, stockCode, orderType, _ *string,
 	quantity int64, price *jv.Decimal) (OrderResult, error) {
-	token := c.token(ctx, appKey, appSecret)
-	if token == "" {
-		return failedOrder("토큰 발급 실패"), nil
+	if _, err := c.token(ctx, appKey, appSecret); err != nil {
+		return failedOrder(UserMessage(err)), nil
 	}
 	if accountNo == nil {
 		return OrderResult{}, errNullAccount
