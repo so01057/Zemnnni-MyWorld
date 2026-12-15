@@ -1,0 +1,255 @@
+{
+  "out": {
+    "pf-390-dark": {
+      "body": "rgb(17, 20, 24)",
+      "appCard": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "12px"
+      },
+      "appHeader": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(230, 237, 243)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "appPrimary": {
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "radius": "10px"
+      },
+      "appCardBtn": {
+        "cls": "btn-icon btn-edit",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(139, 148, 158)",
+        "borderColor": "rgb(48, 54, 61)"
+      },
+      "moreMenu": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "10px"
+      },
+      "modalCard": {
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "16px"
+      },
+      "modalHeaderBorder": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(230, 237, 243)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "modalClose": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "borderColor": "rgb(173, 186, 199)",
+        "borderWidth": "0px",
+        "radius": "8px"
+      },
+      "modalSecondary": {
+        "tag": "BUTTON",
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)"
+      },
+      "modalPreview": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "22px"
+      },
+      "modalPrimary": {
+        "background": "rgb(31, 111, 235)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgba(0, 0, 0, 0)"
+      },
+      "withdrawalCard": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(230, 237, 243)",
+        "borderWidth": "0px",
+        "radius": "12px"
+      },
+      "withdrawalCancel": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "10px"
+      }
+    },
+    "main-390-dark": {
+      "body": "rgb(17, 20, 24)",
+      "appCard": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "12px"
+      },
+      "appHeader": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(230, 237, 243)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "appPrimary": {
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "radius": "10px"
+      },
+      "appCardBtn": {
+        "cls": "btn-icon btn-edit",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(139, 148, 158)",
+        "borderColor": "rgb(48, 54, 61)"
+      },
+      "moreMenu": {
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "10px"
+      },
+      "modalCard": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(230, 237, 243)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "modalHeaderBorder": null,
+      "modalClose": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(139, 148, 158)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "6px"
+      },
+      "modalSecondary": {
+        "tag": "LABEL",
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(173, 186, 199)",
+        "borderColor": "rgb(48, 54, 61)"
+      },
+      "modalPreview": {
+        "background": "rgb(37, 43, 51)",
+        "color": "rgb(230, 237, 243)",
+        "borderColor": "rgb(48, 54, 61)",
+        "borderWidth": "1px",
+        "radius": "22px"
+      },
+      "modalPrimary": {
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(255, 255, 255)"
+      }
+    },
+    "pf-390-light": {
+      "body": "rgb(248, 249, 250)",
+      "appCard": {
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "borderColor": "rgb(222, 226, 230)",
+        "borderWidth": "1px",
+        "radius": "12px"
+      },
+      "appHeader": {
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "borderColor": "rgb(26, 29, 33)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "appPrimary": {
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "radius": "10px"
+      },
+      "appCardBtn": {
+        "cls": "btn-icon btn-edit",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(89, 99, 110)",
+        "borderColor": "rgb(222, 226, 230)"
+      },
+      "moreMenu": {
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "borderColor": "rgb(222, 226, 230)",
+        "borderWidth": "1px",
+        "radius": "10px"
+      },
+      "modalCard": {
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "borderColor": "rgb(208, 215, 222)",
+        "borderWidth": "1px",
+        "radius": "16px"
+      },
+      "modalHeaderBorder": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(31, 35, 40)",
+        "borderColor": "rgb(31, 35, 40)",
+        "borderWidth": "0px",
+        "radius": "0px"
+      },
+      "modalClose": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "borderColor": "rgb(66, 74, 83)",
+        "borderWidth": "0px",
+        "radius": "8px"
+      },
+      "modalSecondary": {
+        "tag": "BUTTON",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "borderColor": "rgb(208, 215, 222)"
+      },
+      "modalPreview": {
+        "background": "rgb(239, 242, 245)",
+        "color": "rgb(31, 35, 40)",
+        "borderColor": "rgb(208, 215, 222)",
+        "borderWidth": "1px",
+        "radius": "22px"
+      },
+      "modalPrimary": {
+        "background": "rgb(9, 105, 218)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgba(0, 0, 0, 0)"
+      },
+      "withdrawalCard": {
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "borderColor": "rgb(26, 29, 33)",
+        "borderWidth": "0px",
+        "radius": "12px"
+      },
+      "withdrawalCancel": {
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "borderColor": "rgb(222, 226, 230)",
+        "borderWidth": "1px",
+        "radius": "10px"
+      }
+    }
+  },
+  "prod": 0
+}

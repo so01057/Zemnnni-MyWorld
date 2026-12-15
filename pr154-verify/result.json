@@ -1,0 +1,2514 @@
+{
+  "results": [
+    {
+      "name": "pf-390-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "pf-390-light 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "pf-390-light 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 1px solid rgb(208, 215, 222) / r=16px / w=358"
+    },
+    {
+      "name": "pf-390-light document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "pf-390-light ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "pf-390-light 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "pf-390-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-390-light getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "pf-390-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": false,
+      "detail": "{\"menuOpen\":false,\"isMore\":false,\"text\":\"PmyworldPortfolio+ 새 포트폴리오⋯전체 프로젝트2개활성 프로젝트2개사용 기술 스택4개전체활성비활성카드간트🔍사내 결재 시스템 개편활성기간 미설정JavaSpring BootReact수정비활성화삭제모바일 앱활성기간 미설정React Native수정비활성화삭제© 2026 myworld · Portfolio\",\"tag\":\"BODY\"}"
+    },
+    {
+      "name": "pf-390-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":false,\"text\":\"앱 아이콘\"}"
+    },
+    {
+      "name": "pf-390-light Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "pf-390-light Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(138, 92, 0) on rgb(255, 255, 255)"
+    },
+    {
+      "name": "pf-390-light 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "5.81"
+    },
+    {
+      "name": "pf-390-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(138, 92, 0)"
+    },
+    {
+      "name": "pf-390-light 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "pf-390-light 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "pf-390-light 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "pf-390-light 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-390-light 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "pf-390-light 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "pf-390-light 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "pf-390-light 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "pf-390-light 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "pf-390-light 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "pf-390-dark 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "pf-390-dark 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(22, 27, 34) / 1px solid rgb(48, 54, 61) / r=16px / w=358"
+    },
+    {
+      "name": "pf-390-dark document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "pf-390-dark ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "pf-390-dark 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "pf-390-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-390-dark getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "pf-390-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": false,
+      "detail": "{\"menuOpen\":false,\"isMore\":false,\"text\":\"PmyworldPortfolio+ 새 포트폴리오⋯전체 프로젝트2개활성 프로젝트2개사용 기술 스택4개전체활성비활성카드간트🔍사내 결재 시스템 개편활성기간 미설정JavaSpring BootReact수정비활성화삭제모바일 앱활성기간 미설정React Native수정비활성화삭제© 2026 myworld · Portfolio\",\"tag\":\"BODY\"}"
+    },
+    {
+      "name": "pf-390-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":false,\"text\":\"앱 아이콘\"}"
+    },
+    {
+      "name": "pf-390-dark Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "pf-390-dark Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(210, 153, 34) on rgb(22, 27, 34)"
+    },
+    {
+      "name": "pf-390-dark 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "6.85"
+    },
+    {
+      "name": "pf-390-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(210, 153, 34)"
+    },
+    {
+      "name": "pf-390-dark 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "pf-390-dark 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "pf-390-dark 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "pf-390-dark 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-390-dark 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "pf-390-dark 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "pf-390-dark 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "pf-390-dark 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "pf-390-dark 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "pf-390-dark 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-390-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "pf-1280-light 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "pf-1280-light 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 1px solid rgb(208, 215, 222) / r=16px / w=480"
+    },
+    {
+      "name": "pf-1280-light document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "pf-1280-light ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "pf-1280-light 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "pf-1280-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-1280-light getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "pf-1280-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": false,
+      "detail": "{\"menuOpen\":false,\"isMore\":false,\"text\":\"PmyworldPortfolio+ 새 포트폴리오⋯전체 프로젝트2개활성 프로젝트2개사용 기술 스택4개전체활성비활성카드간트🔍사내 결재 시스템 개편활성기간 미설정JavaSpring BootReact수정비활성화삭제모바일 앱활성기간 미설정React Native수정비활성화삭제© 2026 myworld · Portfolio\",\"tag\":\"BODY\"}"
+    },
+    {
+      "name": "pf-1280-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":false,\"text\":\"앱 아이콘\"}"
+    },
+    {
+      "name": "pf-1280-light Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "pf-1280-light Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light 로컬 업로드 성공(읽어 오기 uploaded=true)",
+      "pass": true,
+      "detail": "POST 200 → GET uploaded=true url=/icons/01m9xw4h1y9yrkxt65wr62jd8a/portfolio/01m9xw4q934xsx75"
+    },
+    {
+      "name": "pf-1280-light 업로드 URL 로컬",
+      "pass": true,
+      "detail": "/icons/01m9xw4h1y9yrkxt65wr62jd8a/portfolio/01m9xw4q934xsx75cx5yp4txfx/icon-192.png"
+    },
+    {
+      "name": "pf-1280-light 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(138, 92, 0) on rgb(255, 255, 255)"
+    },
+    {
+      "name": "pf-1280-light 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "5.81"
+    },
+    {
+      "name": "pf-1280-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(138, 92, 0)"
+    },
+    {
+      "name": "pf-1280-light 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "pf-1280-light 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "pf-1280-light 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST local,POST routed500"
+    },
+    {
+      "name": "pf-1280-light 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-1280-light 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "pf-1280-light 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "pf-1280-light 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "pf-1280-light 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "pf-1280-light 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "pf-1280-light 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "pf-1280-dark 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "pf-1280-dark 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(22, 27, 34) / 1px solid rgb(48, 54, 61) / r=16px / w=480"
+    },
+    {
+      "name": "pf-1280-dark document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "pf-1280-dark ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "pf-1280-dark 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "pf-1280-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-1280-dark getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "pf-1280-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": false,
+      "detail": "{\"menuOpen\":false,\"isMore\":false,\"text\":\"PmyworldPortfolio+ 새 포트폴리오⋯전체 프로젝트2개활성 프로젝트2개사용 기술 스택4개전체활성비활성카드간트🔍사내 결재 시스템 개편활성기간 미설정JavaSpring BootReact수정비활성화삭제모바일 앱활성기간 미설정React Native수정비활성화삭제© 2026 myworld · Portfolio\",\"tag\":\"BODY\"}"
+    },
+    {
+      "name": "pf-1280-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":false,\"text\":\"앱 아이콘\"}"
+    },
+    {
+      "name": "pf-1280-dark Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "pf-1280-dark Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(210, 153, 34) on rgb(22, 27, 34)"
+    },
+    {
+      "name": "pf-1280-dark 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "6.85"
+    },
+    {
+      "name": "pf-1280-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(210, 153, 34)"
+    },
+    {
+      "name": "pf-1280-dark 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "pf-1280-dark 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "pf-1280-dark 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "pf-1280-dark 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "pf-1280-dark 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "pf-1280-dark 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "pf-1280-dark 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "pf-1280-dark 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "pf-1280-dark 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "pf-1280-dark 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "pf-1280-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "inv-390-light 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "inv-390-light 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 1px solid rgb(208, 215, 222) / r=16px / w=358"
+    },
+    {
+      "name": "inv-390-light document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "inv-390-light ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "inv-390-light 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "inv-390-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1} → {\"더보기\":0}"
+    },
+    {
+      "name": "inv-390-light getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "inv-390-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": true,
+      "detail": "{\"menuOpen\":false,\"isMore\":true,\"text\":\"⋯\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "inv-390-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":true,\"text\":\"⋯\"}"
+    },
+    {
+      "name": "inv-390-light Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light Enter로 파일 선택 열림",
+      "pass": false,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "inv-390-light Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(138, 92, 0) on rgb(255, 255, 255)"
+    },
+    {
+      "name": "inv-390-light 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "5.81"
+    },
+    {
+      "name": "inv-390-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(138, 92, 0)"
+    },
+    {
+      "name": "inv-390-light 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "inv-390-light 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "inv-390-light 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "inv-390-light 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0}"
+    },
+    {
+      "name": "inv-390-light 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "inv-390-light 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "inv-390-light 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "inv-390-light 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "inv-390-light 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "inv-390-light 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "inv-390-dark 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "inv-390-dark 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(22, 27, 34) / 1px solid rgb(48, 54, 61) / r=16px / w=358"
+    },
+    {
+      "name": "inv-390-dark document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "inv-390-dark ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "inv-390-dark 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "inv-390-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1} → {\"더보기\":0}"
+    },
+    {
+      "name": "inv-390-dark getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "inv-390-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": true,
+      "detail": "{\"menuOpen\":false,\"isMore\":true,\"text\":\"⋯\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "inv-390-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":true,\"text\":\"⋯\"}"
+    },
+    {
+      "name": "inv-390-dark Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "inv-390-dark Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(210, 153, 34) on rgb(22, 27, 34)"
+    },
+    {
+      "name": "inv-390-dark 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "6.85"
+    },
+    {
+      "name": "inv-390-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(210, 153, 34)"
+    },
+    {
+      "name": "inv-390-dark 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "inv-390-dark 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "inv-390-dark 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "inv-390-dark 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0}"
+    },
+    {
+      "name": "inv-390-dark 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "inv-390-dark 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "inv-390-dark 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "inv-390-dark 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "inv-390-dark 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "inv-390-dark 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-390-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "inv-1280-light 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "inv-1280-light 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(255, 255, 255) / 1px solid rgb(208, 215, 222) / r=16px / w=480"
+    },
+    {
+      "name": "inv-1280-light document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "inv-1280-light ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "inv-1280-light 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "inv-1280-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1} → {\"더보기\":0}"
+    },
+    {
+      "name": "inv-1280-light getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "inv-1280-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": true,
+      "detail": "{\"menuOpen\":false,\"isMore\":true,\"text\":\"⋯\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "inv-1280-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":true,\"text\":\"⋯\"}"
+    },
+    {
+      "name": "inv-1280-light Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "inv-1280-light Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light 로컬 업로드 성공(읽어 오기 uploaded=true)",
+      "pass": true,
+      "detail": "POST 200 → GET uploaded=true url=/icons/01m9xw5p7841yq3qyppj884w5h/invest/01m9xw5vn123s682hpy"
+    },
+    {
+      "name": "inv-1280-light 업로드 URL 로컬",
+      "pass": true,
+      "detail": "/icons/01m9xw5p7841yq3qyppj884w5h/invest/01m9xw5vn123s682hpy23kzyrx/icon-192.png"
+    },
+    {
+      "name": "inv-1280-light 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(138, 92, 0) on rgb(255, 255, 255)"
+    },
+    {
+      "name": "inv-1280-light 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "5.81"
+    },
+    {
+      "name": "inv-1280-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(138, 92, 0)"
+    },
+    {
+      "name": "inv-1280-light 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "inv-1280-light 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "inv-1280-light 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST local,POST routed500"
+    },
+    {
+      "name": "inv-1280-light 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0}"
+    },
+    {
+      "name": "inv-1280-light 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "inv-1280-light 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "inv-1280-light 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "inv-1280-light 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "inv-1280-light 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "inv-1280-light 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "inv-1280-dark 바탕 position=fixed·반투명",
+      "pass": true,
+      "detail": "fixed rgba(0, 0, 0, 0.55)"
+    },
+    {
+      "name": "inv-1280-dark 카드 배경 불투명·테두리·둥근 모서리",
+      "pass": true,
+      "detail": "rgb(22, 27, 34) / 1px solid rgb(48, 54, 61) / r=16px / w=480"
+    },
+    {
+      "name": "inv-1280-dark document.body 바로 아래 포털",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark role=dialog aria-modal=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark aria-labelledby → 제목",
+      "pass": true,
+      "detail": ":r2: → <H2>앱 아이콘 설정"
+    },
+    {
+      "name": "inv-1280-dark ✕ aria-label",
+      "pass": true,
+      "detail": "닫기"
+    },
+    {
+      "name": "inv-1280-dark 열면 포커스 모달 안",
+      "pass": true,
+      "detail": "DIV.myworld-icon-uploader-dialog"
+    },
+    {
+      "name": "inv-1280-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1} → {\"더보기\":0}"
+    },
+    {
+      "name": "inv-1280-dark getByRole dialog name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark Tab×8·Shift+Tab×8 밖으로 0번",
+      "pass": true,
+      "detail": "escaped=0 순회=[✕, 이미지 선택]"
+    },
+    {
+      "name": "inv-1280-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark Escape 뒤 포커스 = 연 자리(더보기 버튼 또는 메뉴 항목)",
+      "pass": true,
+      "detail": "{\"menuOpen\":false,\"isMore\":true,\"text\":\"⋯\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "inv-1280-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark ✕(Enter)로 닫힘, 포커스 복귀",
+      "pass": true,
+      "detail": "{\"isMore\":true,\"text\":\"⋯\"}"
+    },
+    {
+      "name": "inv-1280-dark Tab으로 '이미지 선택' 버튼에 닿음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark Enter로 파일 선택 열림",
+      "pass": true,
+      "detail": "BUTTON[type=button]"
+    },
+    {
+      "name": "inv-1280-dark Space로 파일 선택 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark 업로드 오류 앰버",
+      "pass": true,
+      "detail": "rgb(210, 153, 34) on rgb(22, 27, 34)"
+    },
+    {
+      "name": "inv-1280-dark 오류 대비 ≥ 4.5",
+      "pass": true,
+      "detail": "6.85"
+    },
+    {
+      "name": "inv-1280-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": "13x13 border=rgb(210, 153, 34)"
+    },
+    {
+      "name": "inv-1280-dark 오류 role=alert",
+      "pass": true,
+      "detail": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)"
+    },
+    {
+      "name": "inv-1280-dark 오류 뒤 포커스 모달 안",
+      "pass": true,
+      "detail": "이미지 선택"
+    },
+    {
+      "name": "inv-1280-dark 아이콘 쓰기 요청",
+      "pass": true,
+      "detail": "POST routed500"
+    },
+    {
+      "name": "inv-1280-dark 바탕 누르면 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark 탈퇴 창: 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":0}"
+    },
+    {
+      "name": "inv-1280-dark 탈퇴 창: 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark 탈퇴 창 aria-labelledby(useId) → 제목",
+      "pass": true,
+      "detail": "{\"id\":\":r5:\",\"text\":\"회원 탈퇴\"}"
+    },
+    {
+      "name": "inv-1280-dark 실패 뒤 포커스=비밀번호 (회귀 #146·#151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark 실패 뒤 aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark aria-describedby → useId 오류 id",
+      "pass": true,
+      "detail": ":r6: = :r6:"
+    },
+    {
+      "name": "inv-1280-dark 입력 고치면 aria-invalid 풀림",
+      "pass": true,
+      "detail": "null"
+    },
+    {
+      "name": "inv-1280-dark 오류 문구는 남음, describedby 유지",
+      "pass": true,
+      "detail": "!비밀번호가 일치하지 않습니다. / :r6:"
+    },
+    {
+      "name": "inv-1280-dark 탈퇴 창 Tab·Shift+Tab 밖으로 0번 (회귀 #146)",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "inv-1280-dark 탈퇴 창 Escape 닫힘, 포커스=더보기 (회귀 #151)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "inv-1280-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "main-390-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "main-390-light (main 비교용) 모달 열림",
+      "pass": true,
+      "detail": "backdrop={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"0px none rgb(26, 29, 33)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":390} card={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"0px none rgb(26, 29, 33)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":390}"
+    },
+    {
+      "name": "main-390-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "main-390-dark (main 비교용) 모달 열림",
+      "pass": true,
+      "detail": "backdrop={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"0px none rgb(230, 237, 243)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":390} card={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"0px none rgb(230, 237, 243)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":390}"
+    },
+    {
+      "name": "main-1280-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "main-1280-light (main 비교용) 모달 열림",
+      "pass": true,
+      "detail": "backdrop={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"0px none rgb(26, 29, 33)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":1280} card={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"0px none rgb(26, 29, 33)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":1280}"
+    },
+    {
+      "name": "main-1280-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "main-1280-dark (main 비교용) 모달 열림",
+      "pass": true,
+      "detail": "backdrop={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"0px none rgb(230, 237, 243)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":1280} card={\"position\":\"static\",\"background\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"0px none rgb(230, 237, 243)\",\"radius\":\"0px\",\"shadow\":\"none\",\"zIndex\":\"auto\",\"width\":1280}"
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "pass": true,
+      "detail": "0건"
+    }
+  ],
+  "prod": [],
+  "routedWrites": [
+    "pf-390-light POST icon(500)",
+    "pf-390-light POST /api/v1/users/me/withdrawal",
+    "pf-390-dark POST icon(500)",
+    "pf-390-dark POST /api/v1/users/me/withdrawal",
+    "pf-1280-light POST icon(500)",
+    "pf-1280-light POST /api/v1/users/me/withdrawal",
+    "pf-1280-dark POST icon(500)",
+    "pf-1280-dark POST /api/v1/users/me/withdrawal",
+    "inv-390-light POST icon(500)",
+    "inv-390-light POST /api/v1/users/me/withdrawal",
+    "inv-390-dark POST icon(500)",
+    "inv-390-dark POST /api/v1/users/me/withdrawal",
+    "inv-1280-light POST icon(500)",
+    "inv-1280-light POST /api/v1/users/me/withdrawal",
+    "inv-1280-dark POST icon(500)",
+    "inv-1280-dark POST /api/v1/users/me/withdrawal"
+  ],
+  "styles": {
+    "pf-390-light": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "1px solid rgb(208, 215, 222)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 358
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "0px none rgb(66, 74, 83)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "1px solid rgb(208, 215, 222)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.06) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 342
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(248, 249, 250)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(138, 92, 0)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 5.81
+      }
+    },
+    "pf-390-dark": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 358
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "0px none rgb(173, 186, 199)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 342
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(17, 20, 24)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(210, 153, 34)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 6.85
+      }
+    },
+    "pf-1280-light": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "1px solid rgb(208, 215, 222)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 480
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "0px none rgb(66, 74, 83)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "1px solid rgb(208, 215, 222)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.06) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 400
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(248, 249, 250)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(138, 92, 0)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 5.81
+      }
+    },
+    "pf-1280-dark": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 480
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "0px none rgb(173, 186, 199)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 400
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(17, 20, 24)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(210, 153, 34)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 6.85
+      }
+    },
+    "inv-390-light": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(31, 35, 40)",
+        "border": "0px none rgb(31, 35, 40)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "1px solid rgb(208, 215, 222)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 358
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "0px none rgb(66, 74, 83)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "1px solid rgb(208, 215, 222)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": null,
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 79.015625
+      },
+      "bodyBg": "rgb(246, 248, 250)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(138, 92, 0)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 5.81
+      }
+    },
+    "inv-390-dark": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 358
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "0px none rgb(173, 186, 199)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": null,
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 79.015625
+      },
+      "bodyBg": "rgb(13, 17, 23)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(210, 153, 34)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 6.85
+      }
+    },
+    "inv-1280-light": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(31, 35, 40)",
+        "border": "0px none rgb(31, 35, 40)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "1px solid rgb(208, 215, 222)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 480
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "0px none rgb(66, 74, 83)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "1px solid rgb(208, 215, 222)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": null,
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 79.015625
+      },
+      "bodyBg": "rgb(246, 248, 250)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(138, 92, 0)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 5.81
+      }
+    },
+    "inv-1280-dark": {
+      "hasDialogRole": true,
+      "ariaModal": "true",
+      "labelledby": ":r2:",
+      "titleText": "앱 아이콘 설정",
+      "titleTag": "H2",
+      "portal": true,
+      "closeLabel": "닫기",
+      "closeType": "button",
+      "backdrop": {
+        "position": "fixed",
+        "background": "rgba(0, 0, 0, 0.55)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "600",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "16px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 20px 60px 0px",
+        "zIndex": "auto",
+        "width": 480
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "0px none rgb(173, 186, 199)",
+        "radius": "8px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 32
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "BUTTON",
+          "position": "static",
+          "background": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 94.1875
+        }
+      ],
+      "appCard": null,
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 79.015625
+      },
+      "bodyBg": "rgb(13, 17, 23)",
+      "activeInside": true,
+      "activeDesc": "DIV.myworld-icon-uploader-dialog",
+      "error": {
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgb(22, 27, 34)",
+        "role": "alert",
+        "text": "!아이콘을 저장하지 못했습니다. (검증용 가짜 실패)",
+        "iconText": "!",
+        "iconHidden": "true",
+        "iconSize": "13x13",
+        "iconBorder": "rgb(210, 153, 34)",
+        "activeInside": true,
+        "active": "이미지 선택",
+        "contrast": 6.85
+      }
+    },
+    "main-390-light": {
+      "hasDialogRole": false,
+      "portal": false,
+      "closeLabel": null,
+      "closeType": "button",
+      "backdrop": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 390
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(89, 99, 110)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 31.8125
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "LABEL",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(66, 74, 83)",
+          "border": "1px solid rgb(222, 226, 230)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 104.96875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.06) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 342
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(248, 249, 250)",
+      "activeInside": false,
+      "activeDesc": "BUTTON.pf-more-item"
+    },
+    "main-390-dark": {
+      "hasDialogRole": false,
+      "portal": false,
+      "closeLabel": null,
+      "closeType": "button",
+      "backdrop": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 390
+      },
+      "card": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 390
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(139, 148, 158)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 31.8125
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "LABEL",
+          "position": "static",
+          "background": "rgb(28, 33, 40)",
+          "color": "rgb(173, 186, 199)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 104.96875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 342
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(17, 20, 24)",
+      "activeInside": false,
+      "activeDesc": "BUTTON.pf-more-item"
+    },
+    "main-1280-light": {
+      "hasDialogRole": false,
+      "portal": false,
+      "closeLabel": null,
+      "closeType": "button",
+      "backdrop": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "0px none rgb(26, 29, 33)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 1280
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(89, 99, 110)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 31.8125
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "LABEL",
+          "position": "static",
+          "background": "rgb(255, 255, 255)",
+          "color": "rgb(66, 74, 83)",
+          "border": "1px solid rgb(222, 226, 230)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 104.96875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "1px solid rgb(222, 226, 230)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.06) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 400
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(248, 249, 250)",
+      "activeInside": false,
+      "activeDesc": "BUTTON.pf-more-item"
+    },
+    "main-1280-dark": {
+      "hasDialogRole": false,
+      "portal": false,
+      "closeLabel": null,
+      "closeType": "button",
+      "backdrop": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 1280
+      },
+      "card": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "0px none rgb(230, 237, 243)",
+        "radius": "0px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 1280
+      },
+      "close": {
+        "position": "static",
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(139, 148, 158)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "6px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 31.8125
+      },
+      "buttons": [
+        {
+          "text": "이미지 선택",
+          "tag": "LABEL",
+          "position": "static",
+          "background": "rgb(28, 33, 40)",
+          "color": "rgb(173, 186, 199)",
+          "border": "1px solid rgb(48, 54, 61)",
+          "radius": "10px",
+          "shadow": "none",
+          "zIndex": "auto",
+          "width": 104.96875
+        }
+      ],
+      "appCard": {
+        "position": "static",
+        "background": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "1px solid rgb(48, 54, 61)",
+        "radius": "12px",
+        "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px",
+        "zIndex": "auto",
+        "width": 400
+      },
+      "appCardClass": "portfolio-card",
+      "appPrimary": {
+        "position": "static",
+        "background": "rgb(49, 114, 224)",
+        "color": "rgb(255, 255, 255)",
+        "border": "0px none rgb(255, 255, 255)",
+        "radius": "10px",
+        "shadow": "none",
+        "zIndex": "auto",
+        "width": 120.53125
+      },
+      "bodyBg": "rgb(17, 20, 24)",
+      "activeInside": false,
+      "activeDesc": "BUTTON.pf-more-item"
+    }
+  }
+}
