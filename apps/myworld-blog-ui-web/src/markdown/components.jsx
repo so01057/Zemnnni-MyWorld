@@ -1,7 +1,7 @@
 /**
  * @파일명 : components
  * @설명 : 글 본문에 쓰는 자체 컴포넌트 7개(콜아웃, 탭, 비교, 단계, 배지, 코드 블록, 이미지)와 링크.
- *        지시문 문법은 blog/blog.config.json과 .claude/skills/myworld-blog-post 에 정리돼 있다.
+ *        지시문 문법은 myworld-blog-post 스킬(.claude/skills/myworld-blog-post)에 정리돼 있다.
  */
 import { Children, isValidElement, useState } from 'react';
 import { navigate } from '../router.jsx';

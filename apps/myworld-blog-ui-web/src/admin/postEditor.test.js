@@ -62,13 +62,35 @@ test('상태마다 누를 수 있는 단추가 다르다', () => {
   assert.deepEqual(statusActions('HIDDEN'), { publish: true, draft: true, hide: false });
 });
 
-test('주소 중복(409 BLOG006)은 주소 칸에, 나머지 오류는 안내 상자에 간다', () => {
+test('주소 중복(409 BLOG006)은 주소 칸에, 칸이 없는 실패는 안내 상자에 간다', () => {
   assert.deepEqual(apiFailure({ status: 409, code: 'BLOG006', detail: '이미 쓰고 있는 주소입니다.' }, describe),
-    { field: 'slug', message: '이미 쓰고 있는 주소입니다.' });
-  assert.equal(apiFailure({ status: 400, detail: '없는 카테고리입니다.' }, describe).body, '없는 카테고리입니다.');
+    { fields: { slug: '이미 쓰고 있는 주소입니다.' } });
   assert.equal(apiFailure({ status: 404 }, describe).title, '글을 찾을 수 없어요');
   assert.equal(apiFailure({ status: 403 }, describe).title, '권한을 확인해 주세요');
   assert.equal(apiFailure({ status: 500 }, describe).body, '서버 오류');
+});
+
+test('400의 필드 오류는 입력칸마다 돌려주고 첫 칸은 화면 순서로 고른다', () => {
+  const err = { status: 400, detail: '태그는 10개까지 붙일 수 있습니다.', fields: { tags: '태그는 10개까지 붙일 수 있습니다.', seriesCode: '없는 시리즈입니다.' } };
+  const failure = apiFailure(err, describe);
+  assert.deepEqual(failure, { fields: { tags: '태그는 10개까지 붙일 수 있습니다.', seriesCode: '없는 시리즈입니다.' } });
+  assert.equal(firstInvalidField(failure.fields), 'seriesCode');
+});
+
+test('400에 입력칸이 없는 필드만 있거나 fields가 없으면 안내 상자로 간다', () => {
+  assert.deepEqual(apiFailure({ status: 400, detail: '없는 상태입니다.', fields: { status: '없는 상태입니다.' } }, describe),
+    { title: '입력을 확인해 주세요', body: '없는 상태입니다.' });
+  assert.deepEqual(apiFailure({ status: 400, detail: '없는 카테고리입니다.' }, describe),
+    { title: '입력을 확인해 주세요', body: '없는 카테고리입니다.' });
+  assert.deepEqual(apiFailure({ status: 400, detail: '잘못된 요청', fields: {} }, describe),
+    { title: '입력을 확인해 주세요', body: '잘못된 요청' });
+});
+
+test('400에 칸 있는 필드와 없는 필드가 섞이면 칸 오류와 안내 상자를 함께 돌려준다', () => {
+  const err = { status: 400, detail: '제목은 1~200자로 써 주세요.', fields: { title: '제목은 1~200자로 써 주세요.', publishDate: '날짜는 YYYY-MM-DD 로 써 주세요.' } };
+  assert.deepEqual(apiFailure(err, describe), {
+    fields: { title: '제목은 1~200자로 써 주세요.' }, title: '입력을 확인해 주세요', body: '날짜는 YYYY-MM-DD 로 써 주세요.',
+  });
 });
 
 test('불러온 글은 저장된 기준이 되어 바뀐 것이 없다', () => {
@@ -103,9 +125,17 @@ test('저장이 끝나면 대기를 풀고 안내를 보이며, 실패하면 칸
   assert.equal(done.publishDate, '');
   assert.equal(done.message, '발행했어요.');
 
-  const slugTaken = editorReducer(pending, { type: 'failed', failure: { field: 'slug', message: '이미 쓰고 있는 주소입니다.' } });
+  const slugTaken = editorReducer(pending, { type: 'failed', failure: { fields: { slug: '이미 쓰고 있는 주소입니다.' } } });
   assert.equal(slugTaken.errors.slug, '이미 쓰고 있는 주소입니다.');
   assert.equal(slugTaken.notice, null);
+  const several = editorReducer({ ...pending, errors: { summary: '요약 오류' } },
+    { type: 'failed', failure: { fields: { tags: '태그 오류', seriesCode: '시리즈 오류' } } });
+  assert.deepEqual(several.errors, { summary: '요약 오류', tags: '태그 오류', seriesCode: '시리즈 오류' });
+  assert.equal(several.notice, null);
+  assert.equal(several.pending, '');
+  const mixed = editorReducer(pending, { type: 'failed', failure: { fields: { title: '제목 오류' }, title: '입력을 확인해 주세요', body: '날짜 오류' } });
+  assert.equal(mixed.errors.title, '제목 오류');
+  assert.deepEqual(mixed.notice, { title: '입력을 확인해 주세요', body: '날짜 오류' });
   const server = editorReducer(pending, { type: 'failed', failure: { title: '저장하지 못했어요', body: '서버 오류' } });
   assert.deepEqual(server.notice, { title: '저장하지 못했어요', body: '서버 오류' });
 });

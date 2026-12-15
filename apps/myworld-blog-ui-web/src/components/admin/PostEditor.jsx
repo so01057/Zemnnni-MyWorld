@@ -128,7 +128,7 @@ export function PostEditor({ posts, postId, dark }) {
     } catch (err) {
       const failure = apiFailure(err, describe);
       dispatch({ type: 'failed', failure });
-      focusField(failure.field);
+      if (failure.fields) focusField(firstInvalidField(failure.fields));
     }
   };
 
