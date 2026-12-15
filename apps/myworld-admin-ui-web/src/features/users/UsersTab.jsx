@@ -210,7 +210,7 @@ export default function UsersTab({ adminApi }) {
             <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (
             <TableWrap label="계정 목록">
-              <table className="user-table">
+              <table className="user-table accounts-table">
                 <thead>
                   <tr>
                     <th>아이디</th>

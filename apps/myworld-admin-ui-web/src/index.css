@@ -442,10 +442,12 @@ body {
 
 .cell-bold { font-weight: 700; }
 
-/* 계정 표: 첫 열(아이디)은 좁은 화면에서 고정되므로 너비를 묶고, ULID는 숨긴다 */
+/* 계정 표: 첫 열(아이디)은 좁은 화면에서 고정되므로 너비를 묶고, ULID는 숨긴다.
+   390px에서 아이디 84 + 닉네임 112 + 상태 약 87(좌우 여백 8px)이 표 보이는 폭 294 안에 들게 여백도 줄인다 */
 @media (max-width: 720px) {
+  .accounts-table th, .accounts-table td { padding-left: 8px; padding-right: 8px; }
   .cell-login-id {
-    max-width: 128px;
+    max-width: 84px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
