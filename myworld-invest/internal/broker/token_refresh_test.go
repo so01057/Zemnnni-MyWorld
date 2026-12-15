@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,10 +14,13 @@ import (
 )
 
 // tokenServer issues T1, T2, ... on its token path and answers every other path with ok,
-// unless reject says the bearer token is refused (401).
+// unless reject says the bearer token is refused: 401 with no body, or rejectStatus and
+// rejectBody when set.
 type tokenServer struct {
-	issued atomic.Int32
-	delay  time.Duration
+	issued       atomic.Int32
+	delay        time.Duration
+	rejectStatus int
+	rejectBody   string
 }
 
 func (s *tokenServer) handler(tokenPath, tokenJSON string, reject func(auth string) bool, ok string) http.HandlerFunc {
@@ -32,7 +36,12 @@ func (s *tokenServer) handler(tokenPath, tokenJSON string, reject func(auth stri
 			auth = r.Header.Get("authorization")
 		}
 		if reject(auth) {
-			w.WriteHeader(http.StatusUnauthorized)
+			if s.rejectStatus == 0 {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.WriteHeader(s.rejectStatus)
+			_, _ = w.Write([]byte(s.rejectBody))
 			return
 		}
 		_, _ = w.Write([]byte(ok))
@@ -165,6 +174,68 @@ func TestKISReissuesAnOldRejectedToken(t *testing.T) {
 	}
 	if b.TotalEvaluationAmount.String() != "700" || s.issued.Load() != 2 {
 		t.Fatalf("balance %s after %d issues", b.TotalEvaluationAmount, s.issued.Load())
+	}
+}
+
+func TestKISExpiredTokenOn500IsReissued(t *testing.T) {
+	for _, code := range []string{"EGW00123", "EGW00121"} {
+		t.Run(code, func(t *testing.T) {
+			s := &tokenServer{rejectStatus: http.StatusInternalServerError,
+				rejectBody: `{"rt_cd":"1","msg_cd":"` + code + `","msg1":"기간이 만료된 token 입니다."}`}
+			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
+			c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+			s.issued.Store(1)
+			acct := "1234567801"
+			b, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b.TotalEvaluationAmount.String() != "700" || s.issued.Load() != 2 {
+				t.Fatalf("balance %s after %d issues", b.TotalEvaluationAmount, s.issued.Load())
+			}
+			if _, err := c.FetchBalance(context.Background(), "ak", "as", &acct); err != nil || s.issued.Load() != 2 {
+				t.Fatalf("the fresh token must stay cached: err %v, issues %d", err, s.issued.Load())
+			}
+		})
+	}
+}
+
+func TestKIS500WithoutTokenCodeIsNotReissued(t *testing.T) {
+	for name, body := range map[string]string{
+		"empty":    ``,
+		"html":     `<html>`,
+		"EGW00201": `{"rt_cd":"1","msg_cd":"EGW00201"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &tokenServer{rejectStatus: http.StatusInternalServerError, rejectBody: body}
+			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
+			c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+			s.issued.Store(1)
+			acct := "1234567801"
+			_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
+			var api *APIError
+			if !errors.As(err, &api) || api.Kind != FailUnavailable {
+				t.Fatalf("want UNAVAILABLE, got %v", err)
+			}
+			if s.issued.Load() != 1 {
+				t.Fatalf("issues = %d, a 500 without a token code must not reissue", s.issued.Load())
+			}
+		})
+	}
+}
+
+func TestKISExpiredTokenOn500WithinAMinute(t *testing.T) {
+	s := &tokenServer{rejectStatus: http.StatusInternalServerError,
+		rejectBody: `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`}
+	c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
+	acct := "1234567801"
+	_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
+	wantAuthError(t, err, stepIssue)
+	if !strings.Contains(err.Error(), "재발급 최소 간격") {
+		t.Fatalf("err = %v, want the reissue gap", err)
+	}
+	if s.issued.Load() != 1 {
+		t.Fatalf("issues = %d, KIS allows one a minute", s.issued.Load())
 	}
 }
 
