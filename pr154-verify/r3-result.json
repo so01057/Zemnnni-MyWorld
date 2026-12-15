@@ -1,0 +1,754 @@
+{
+  "ok": 116,
+  "ng": 8,
+  "prodRequests": 0,
+  "pageErrors": [],
+  "fakeWithdrawal": 4,
+  "fakeIcon": 4,
+  "results": [
+    {
+      "variant": "1280-light",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 마우스로 모달 열림, 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 카드 밖 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":200,\"y\":430}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 바탕 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 바탕 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": false,
+      "detail": "{\"직후\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"},\"뒤\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) Escape 1회: document로 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"m2\":{\"expanded\":\"false\",\"dropdown\":false},\"a2\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 모달 없이 본문 누름: 더보기 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"outPt\":{\"x\":20,\"y\":840,\"tag\":\"FOOTER\",\"cls\":\"app-footer\"},\"m4\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 서비스 전환 메뉴도 바깥 누름에 닫힘",
+      "ok": true,
+      "detail": "열림=true 뒤=false"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 포털·data-modal-layer·aria-modal·aria-labelledby",
+      "ok": true,
+      "detail": "{\"portal\":true,\"layer\":true,\"ariaModal\":\"true\",\"label\":\"H2:앱 아이콘 설정\",\"position\":\"fixed\",\"bg\":\"rgba(0, 0, 0, 0.55)\",\"cardBg\":\"rgb(255, 255, 255)\",\"inertSiblings\":1}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) inert: 뒤 더보기 getByRole 0",
+      "ok": true,
+      "detail": "inert=1"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "out=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 앰버 오류·role=alert·! 아이콘",
+      "ok": true,
+      "detail": "{\"color\":\"rgb(138, 92, 0)\",\"role\":\"alert\",\"icon\":\"!\"}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "NOTE 색: 카드 바탕·적용하기·새 포트폴리오",
+      "ok": true,
+      "detail": "card=rgb(255, 255, 255) apply=rgb(9, 105, 218) newBtn=rgb(49, 114, 224)"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": true,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 탈퇴 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":215,\"y\":430}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": false,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 처리 중 Escape: 창 유지, document로 전파 0",
+      "ok": true,
+      "detail": "busy=\"처리 중…\" open=1 delta=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(5) 실패 뒤 Escape로 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "1280-dark",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 마우스로 모달 열림, 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 카드 밖 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":200,\"y\":430}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 바탕 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 바탕 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": false,
+      "detail": "{\"직후\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"},\"뒤\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) Escape 1회: document로 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"m2\":{\"expanded\":\"false\",\"dropdown\":false},\"a2\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 모달 없이 본문 누름: 더보기 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"outPt\":{\"x\":20,\"y\":840,\"tag\":\"FOOTER\",\"cls\":\"app-footer\"},\"m4\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 서비스 전환 메뉴도 바깥 누름에 닫힘",
+      "ok": true,
+      "detail": "열림=true 뒤=false"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 포털·data-modal-layer·aria-modal·aria-labelledby",
+      "ok": true,
+      "detail": "{\"portal\":true,\"layer\":true,\"ariaModal\":\"true\",\"label\":\"H2:앱 아이콘 설정\",\"position\":\"fixed\",\"bg\":\"rgba(0, 0, 0, 0.55)\",\"cardBg\":\"rgb(22, 27, 34)\",\"inertSiblings\":1}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) inert: 뒤 더보기 getByRole 0",
+      "ok": true,
+      "detail": "inert=1"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "out=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 앰버 오류·role=alert·! 아이콘",
+      "ok": true,
+      "detail": "{\"color\":\"rgb(210, 153, 34)\",\"role\":\"alert\",\"icon\":\"!\"}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "NOTE 색: 카드 바탕·적용하기·새 포트폴리오",
+      "ok": true,
+      "detail": "card=rgb(22, 27, 34) apply=rgb(31, 111, 235) newBtn=rgb(49, 114, 224)"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": true,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 탈퇴 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":215,\"y\":430}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": false,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 처리 중 Escape: 창 유지, document로 전파 0",
+      "ok": true,
+      "detail": "busy=\"처리 중…\" open=1 delta=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(5) 실패 뒤 Escape로 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-light",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 마우스로 모달 열림, 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 카드 밖 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":8,\"y\":422}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 바탕 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 바탕 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": false,
+      "detail": "{\"직후\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"},\"뒤\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) Escape 1회: document로 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"m2\":{\"expanded\":\"false\",\"dropdown\":false},\"a2\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 모달 없이 본문 누름: 더보기 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"outPt\":{\"x\":20,\"y\":824,\"tag\":\"FOOTER\",\"cls\":\"app-footer\"},\"m4\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 서비스 전환 메뉴도 바깥 누름에 닫힘",
+      "ok": true,
+      "detail": "열림=true 뒤=false"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 포털·data-modal-layer·aria-modal·aria-labelledby",
+      "ok": true,
+      "detail": "{\"portal\":true,\"layer\":true,\"ariaModal\":\"true\",\"label\":\"H2:앱 아이콘 설정\",\"position\":\"fixed\",\"bg\":\"rgba(0, 0, 0, 0.55)\",\"cardBg\":\"rgb(255, 255, 255)\",\"inertSiblings\":1}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) inert: 뒤 더보기 getByRole 0",
+      "ok": true,
+      "detail": "inert=1"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "out=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 앰버 오류·role=alert·! 아이콘",
+      "ok": true,
+      "detail": "{\"color\":\"rgb(138, 92, 0)\",\"role\":\"alert\",\"icon\":\"!\"}"
+    },
+    {
+      "variant": "390-light",
+      "item": "NOTE 색: 카드 바탕·적용하기·새 포트폴리오",
+      "ok": true,
+      "detail": "card=rgb(255, 255, 255) apply=rgb(9, 105, 218) newBtn=rgb(49, 114, 224)"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": true,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 탈퇴 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":8,\"y\":421.9921875}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": false,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 처리 중 Escape: 창 유지, document로 전파 0",
+      "ok": true,
+      "detail": "busy=\"처리 중…\" open=1 delta=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(5) 실패 뒤 Escape로 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-dark",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 마우스로 모달 열림, 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 카드 밖 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":8,\"y\":422}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 바탕 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 바탕 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": false,
+      "detail": "{\"직후\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"},\"뒤\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) Escape 1회: document로 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"m2\":{\"expanded\":\"false\",\"dropdown\":false},\"a2\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 모달 없이 본문 누름: 더보기 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"outPt\":{\"x\":20,\"y\":824,\"tag\":\"FOOTER\",\"cls\":\"app-footer\"},\"m4\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 서비스 전환 메뉴도 바깥 누름에 닫힘",
+      "ok": true,
+      "detail": "열림=true 뒤=false"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 포털·data-modal-layer·aria-modal·aria-labelledby",
+      "ok": true,
+      "detail": "{\"portal\":true,\"layer\":true,\"ariaModal\":\"true\",\"label\":\"H2:앱 아이콘 설정\",\"position\":\"fixed\",\"bg\":\"rgba(0, 0, 0, 0.55)\",\"cardBg\":\"rgb(22, 27, 34)\",\"inertSiblings\":1}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) inert: 뒤 더보기 getByRole 0",
+      "ok": true,
+      "detail": "inert=1"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "out=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 앰버 오류·role=alert·! 아이콘",
+      "ok": true,
+      "detail": "{\"color\":\"rgb(210, 153, 34)\",\"role\":\"alert\",\"icon\":\"!\"}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "NOTE 색: 카드 바탕·적용하기·새 포트폴리오",
+      "ok": true,
+      "detail": "card=rgb(22, 27, 34) apply=rgb(31, 111, 235) newBtn=rgb(49, 114, 224)"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘",
+      "ok": true,
+      "detail": "dialogs=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채",
+      "ok": true,
+      "detail": "{\"expanded\":\"true\",\"dropdown\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"직후\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"},\"뒤\":{\"tag\":\"BUTTON\",\"text\":\"앱 아이콘\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": true,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BUTTON\",\"text\":\"더보기\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 탈퇴 바탕 점 찾음",
+      "ok": true,
+      "detail": "{\"x\":8,\"y\":421.9921875}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리)",
+      "ok": false,
+      "detail": "{\"연뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"닫은뒤\":{\"expanded\":\"false\",\"dropdown\":false},\"a\":{\"tag\":\"BODY\",\"text\":\"PmyworldPortfolio+ 새\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 처리 중 Escape: 창 유지, document로 전파 0",
+      "ok": true,
+      "detail": "busy=\"처리 중…\" open=1 delta=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(5) 실패 뒤 Escape로 닫힘",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
