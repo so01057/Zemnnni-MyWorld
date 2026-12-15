@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react';
 import {
-  AppHeader, OnboardingGuide, ThemeColorPicker, ThemeModeControl, useAccentColor, useAuthSession, useThemePreference,
+  AppHeader, OnboardingGuide, ScrollFade, ThemeColorPicker, ThemeModeControl, useAccentColor, useAuthSession, useThemePreference,
   darkenHex, hasRole, redirectToLogin, resolveAccentColor,
 } from '@myworld/ui-common';
 import { ADMIN_TABS, ADMIN_TOUR_STEPS, AUTH_UI_URL, GATEWAY_URL } from './constants.js';
@@ -71,7 +71,7 @@ export default function App() {
         activeService="admin"
         onBrandClick={handleBrandClick}
         center={
-          <div className="header-nav-tabs" data-tour="nav-tabs">
+          <ScrollFade as="nav" className="header-nav-tabs" aria-label="관리 메뉴" data-tour="nav-tabs">
             {ADMIN_TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -81,7 +81,7 @@ export default function App() {
                 {tab.label}
               </button>
             ))}
-          </div>
+          </ScrollFade>
         }
         moreActions={[{ key: 'logout', label: '로그아웃', onClick: handleLogout }]}
         moreChildren={

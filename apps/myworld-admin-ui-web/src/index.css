@@ -30,6 +30,13 @@
   --color-amber:  #F2AB28;
   --color-purple: #7C3AED;
 
+  /* 상태색을 글자로 쓸 때의 값. 위 막대·점용 색은 흰 바탕 글자로 1.8~3.8:1이라 AA 미달이다.
+     바탕·카드·bg-alt·뱃지 옅은 바탕 위 모두 4.5:1 이상(contrast.test.js가 확인) */
+  --color-green-text:  #047857;
+  --color-red-text:    #B42318;
+  --color-amber-text:  #92400E;
+  --color-purple-text: #6D28D9;
+
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -76,10 +83,11 @@ body {
 }
 
 
+/* 강조색(사용자가 고름)은 작은 글자에 쓰지 않는다. 테두리·옅은 바탕에만 남긴다 */
 .header-badge {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-text-1);
   background: rgba(49, 130, 246, 0.08);
   border: 1px solid rgba(49, 130, 246, 0.18);
   padding: 5px 12px;
@@ -150,8 +158,8 @@ body {
 }
 
 .stat-color-blue  { color: var(--color-primary); }
-.stat-color-green { color: var(--color-green); }
-.stat-color-amber { color: var(--color-amber); }
+.stat-color-green { color: var(--color-green-text); }
+.stat-color-amber { color: var(--color-amber-text); }
 
 .stat-unit {
   font-size: 0.875rem;
@@ -169,7 +177,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  color: var(--color-red);
+  color: var(--color-red-text);
   font-size: 0.9rem;
   font-weight: 500;
 }
@@ -405,13 +413,12 @@ body {
 .user-table tbody tr:hover td { background: var(--color-bg-base); }
 .user-table tbody tr:last-child td { border-bottom: none; }
 
+/* ULID 26자가 다 보이게 자르지 않는다. 넓으면 TableWrap이 가로로 넘긴다.
+   text-3은 hover 행 바탕(bg-base) 위 라이트 5.85:1, 다크 6.15:1 */
 .cell-mono {
   font-family: var(--font-mono);
   font-size: 0.7rem !important;
   color: var(--color-text-3) !important;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -428,6 +435,8 @@ body {
   .user-table .col-ulid { display: none; }
 }
 .cell-sub  { color: var(--color-text-2) !important; }
+/* 닉네임은 "탈퇴한 회원"(한글 6자)이 글자 단위로 꺾이지 않게 한 줄로 둔다 */
+.cell-nickname { white-space: nowrap; min-width: 8em; }
 
 /* ── 상태 뱃지 ── */
 .badge-status {
@@ -446,12 +455,12 @@ body {
 
 .badge-status.active {
   background: rgba(35, 201, 110, 0.1);
-  color: var(--color-green);
+  color: var(--color-green-text);
 }
 
 .badge-status.locked {
   background: rgba(240, 68, 56, 0.1);
-  color: var(--color-red);
+  color: var(--color-red-text);
 }
 
 .badge-status:hover { transform: scale(1.04); }
@@ -479,8 +488,8 @@ body {
   color: var(--color-text-1);
 }
 
-.role-select.role-admin   { border-color: var(--color-purple); color: var(--color-purple); }
-.role-select.role-premium { border-color: var(--color-amber);  color: var(--color-amber); }
+.role-select.role-admin   { border-color: var(--color-purple); color: var(--color-purple-text); }
+.role-select.role-premium { border-color: var(--color-amber);  color: var(--color-amber-text); }
 
 .role-select:focus {
   border-color: var(--color-primary);
@@ -492,7 +501,7 @@ body {
   white-space: nowrap;
   background: transparent;
   border: none;
-  color: var(--color-red);
+  color: var(--color-red-text);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -585,8 +594,8 @@ body {
   font-weight: 700;
 }
 
-.health-label.online  { color: var(--color-green); }
-.health-label.offline { color: var(--color-red); }
+.health-label.online  { color: var(--color-green-text); }
+.health-label.offline { color: var(--color-red-text); }
 
 /* ── 메트릭 ── */
 .col-stack {
@@ -618,9 +627,9 @@ body {
 }
 
 .metric-blue   { color: var(--color-primary); }
-.metric-green  { color: var(--color-green); }
-.metric-amber  { color: var(--color-amber); }
-.metric-purple { color: var(--color-purple); }
+.metric-green  { color: var(--color-green-text); }
+.metric-amber  { color: var(--color-amber-text); }
+.metric-purple { color: var(--color-purple-text); }
 
 .latency-bar-wrap { display: flex; flex-direction: column; gap: 8px; }
 
@@ -666,8 +675,8 @@ body {
   font-weight: 700;
 }
 
-.route-id.route-blue  { color: var(--color-primary); }
-.route-id.route-amber { color: var(--color-amber); }
+.route-id.route-blue  { color: var(--color-text-1); }
+.route-id.route-amber { color: var(--color-amber-text); }
 
 .route-badge {
   font-size: 0.7rem;
@@ -676,8 +685,8 @@ body {
   border-radius: 20px;
 }
 
-.route-badge-blue  { background: rgba(49, 130, 246, 0.1); color: var(--color-primary); }
-.route-badge-amber { background: rgba(242, 171, 40, 0.1);  color: var(--color-amber); }
+.route-badge-blue  { background: rgba(49, 130, 246, 0.1); color: var(--color-text-1); }
+.route-badge-amber { background: rgba(242, 171, 40, 0.1);  color: var(--color-amber-text); }
 
 .route-meta, .route-downstream {
   display: flex;
@@ -690,12 +699,17 @@ body {
 
 .code-chip {
   background: var(--color-bg-alt);
-  color: var(--color-purple);
+  color: var(--color-purple-text);
   padding: 2px 8px;
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 0.8rem;
 }
+
+/* 서비스 관리 표의 노출 여부 */
+.visible-flag { font-weight: 600; white-space: nowrap; }
+.visible-flag.on  { color: var(--color-green-text); }
+.visible-flag.off { color: var(--color-red-text); }
 
 /* ── 콘솔 ── */
 .console-panel {
@@ -714,7 +728,7 @@ body {
 
 .live-badge {
   background: rgba(35, 201, 110, 0.1);
-  color: var(--color-green);
+  color: var(--color-green-text);
   border: 1px solid rgba(35, 201, 110, 0.2);
   font-size: 0.7rem;
   font-weight: 700;
@@ -724,7 +738,7 @@ body {
 
 .simulated-badge {
   background: rgba(242, 171, 40, 0.12);
-  color: var(--color-amber);
+  color: var(--color-amber-text);
   border: 1px solid rgba(242, 171, 40, 0.3);
   font-size: 0.7rem;
   font-weight: 700;
@@ -787,24 +801,27 @@ body {
 .btn-icon:hover { background: var(--color-bg-alt); }
 
 /* ── 다크 모드 ── */
+/* 다크 팔레트는 다른 앱과 같은 공통 --mw-color-* 무채색 토큰에 잇는다(앱별 slate 다크 금지).
+   border-hover는 공통 토큰이 없어 같은 팔레트에 맞춘 값을 둔다.
+   text-3(#8b949e)은 표 머리글 bg-raised #1c2128 위 5.26:1 */
 :root[data-theme="dark"] {
-  --color-bg-base:    #0F172A;
-  --color-bg-surface: #1E293B;
-  --color-bg-alt:     #273548;
-  --color-border:       #334155;
-  --color-border-hover: #475569;
-  --color-text-1: #F8FAF0;
-  --color-text-2: #CBD5E1;
-  /* 카드 5.7:1, 바탕 7.0:1, 표 머리글 #273548 4.9:1. 앞 값 #64748B는 2.6~3.8:1, 공통 --mw-color-text-muted
-     #8b949e는 표 머리글 위 4.0:1이라 이 slate 팔레트에 맞춘 값을 쓴다 */
-  --color-text-3: #94A3B8;
+  --color-bg-base:    var(--mw-color-bg-base);
+  --color-bg-surface: var(--mw-color-bg-surface);
+  --color-bg-alt:     var(--mw-color-bg-raised);
+  --color-border:       var(--mw-color-border);
+  --color-border-hover: #3d444d;
+  --color-text-1: var(--mw-color-text-primary);
+  --color-text-2: var(--mw-color-text-secondary);
+  --color-text-3: var(--mw-color-text-muted);
+  --color-green-text:  #3fb950;
+  --color-red-text:    #ff7b72;
+  --color-amber-text:  #d29922;
+  --color-purple-text: #a371f7;
   --shadow-card:  0 4px 20px 0 rgba(0, 0, 0, 0.25);
   --shadow-hover: 0 8px 30px 0 rgba(0, 0, 0, 0.4);
 }
 
-[data-theme="dark"] .code-chip { background: #1E293B; color: #93C5FD; }
-/* 라이트 #B35C1E는 다크 카드 위 3.1:1이라 밝은 주황으로 바꾼다 */
-[data-theme="dark"] .policy-warn { color: #FDBA74; }
+[data-theme="dark"] .code-chip { color: #93C5FD; }
 
 /* 등급·접근 정책 탭 */
 .policies-tab { display: flex; flex-direction: column; gap: 20px; }
@@ -817,8 +834,8 @@ body {
 .policy-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; }
 .policies-tab .user-table th, .policies-tab .user-table td { white-space: nowrap; }
 .policy-form-actions { display: flex; gap: 8px; align-items: center; }
-.policy-error { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-red); }
-.policy-warn { margin: 0; padding: 8px 12px; font-size: 0.85rem; color: #B35C1E; background: rgba(232, 89, 12, 0.08); border-radius: var(--radius-sm, 6px); }
+.policy-error { margin: 0 0 12px; font-size: 0.85rem; color: var(--color-red-text); }
+.policy-warn { margin: 0; padding: 8px 12px; font-size: 0.85rem; color: var(--color-amber-text); background: rgba(232, 89, 12, 0.08); border-radius: var(--radius-sm, 6px); }
 .cell-muted { color: var(--color-text-3); font-size: 0.85rem; }
 .cell-actions { display: flex; gap: 4px; white-space: nowrap; }
 /* 꺼진 행은 글자색으로만 흐리게 한다. opacity는 고정 첫 열 뒤로 다른 칸이 비친다.
