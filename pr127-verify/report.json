@@ -1,0 +1,1219 @@
+{
+  "desktop-light": {
+    "accounts": {
+      "rowFound": true,
+      "rowsOnPage": 15,
+      "nickname": {
+        "title": "아주긴닉네임을가진검증용사용자계정입니다",
+        "titleIsFull": true,
+        "textOverflow": "ellipsis",
+        "overflow": "hidden",
+        "maxWidth": "168px",
+        "width": 168,
+        "scrollWidth": 264,
+        "clientWidth": 168,
+        "truncated": true
+      },
+      "statusCol": {
+        "left": 1000,
+        "right": 1099,
+        "innerWidth": 1280,
+        "inViewport": true,
+        "wrapRight": 1223,
+        "inWrap": true
+      },
+      "tableScroll": {
+        "scrollWidth": 792,
+        "clientWidth": 536
+      },
+      "withdrawn": [
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        }
+      ],
+      "withdrawnCount": 3,
+      "lockedBadge": {
+        "cls": "badge-status locked",
+        "text": "비활성",
+        "color": "#b42318",
+        "bg": "#feeceb",
+        "bgLayers": [
+          "rgba(255,255,255,1)",
+          "rgba(240,68,56,0.1)"
+        ],
+        "contrast": 5.77,
+        "border": "rgb(180, 35, 24)",
+        "borderWidth": "0px",
+        "rect": [
+          1014,
+          506,
+          71,
+          26
+        ],
+        "role": null
+      },
+      "deleteBtn": {
+        "color": "#b42318",
+        "bg": "#ffffff",
+        "bgLayers": [
+          "rgba(255,255,255,1)"
+        ],
+        "contrast": 6.57,
+        "border": "rgb(180, 35, 24)",
+        "borderWidth": "0px",
+        "rect": [
+          1419,
+          506,
+          46,
+          27
+        ],
+        "role": null
+      },
+      "overflowX": 0,
+      "hoverTitle": "아주긴닉네임을가진검증용사용자계정입니다"
+    },
+    "banner": {
+      "role": "alert",
+      "text": {
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          45,
+          -246,
+          274,
+          23
+        ],
+        "role": null
+      },
+      "banner": {
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgba(242, 171, 40, 0.35)",
+        "borderWidth": "1px",
+        "rect": [
+          24,
+          -266,
+          1232,
+          65
+        ],
+        "role": "alert"
+      },
+      "bannerBg": "rgba(242, 171, 40, 0.08)",
+      "bannerBorder": "rgba(242, 171, 40, 0.35)",
+      "icon": {
+        "glyph": "!",
+        "ariaHidden": "true",
+        "borderColor": "rgb(138, 92, 0)",
+        "borderWidth": "1px",
+        "radius": "50%",
+        "size": [
+          14,
+          14
+        ],
+        "contrastBorder": 5.29,
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgb(138, 92, 0)",
+        "rect": [
+          45,
+          -237,
+          14,
+          14
+        ],
+        "role": null
+      },
+      "retry": {
+        "color": "#ffffff",
+        "bg": "#f04438",
+        "bgLayers": [
+          "rgba(240,68,56,1)"
+        ],
+        "contrast": 3.76,
+        "border": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "rect": [
+          1148,
+          -249,
+          87,
+          31
+        ],
+        "role": null
+      },
+      "tableStillShown": 15,
+      "sameScreen": {
+        "deleteBtn": {
+          "color": "#b42318",
+          "bg": "#f9fafb",
+          "bgLayers": [
+            "rgba(249,250,251,1)"
+          ],
+          "contrast": 6.29,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            1419,
+            60,
+            46,
+            27
+          ],
+          "role": null
+        },
+        "lockedBadge": {
+          "color": "#b42318",
+          "bg": "#f8e8e8",
+          "bgLayers": [
+            "rgba(249,250,251,1)",
+            "rgba(240,68,56,0.1)"
+          ],
+          "contrast": 5.53,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            1014,
+            60,
+            71,
+            26
+          ],
+          "role": null
+        }
+      }
+    },
+    "policy": {
+      "error": {
+        "role": "alert",
+        "text": "!정책을 저장하지 못했습니다.",
+        "color": "#8a5c00",
+        "bg": "#ffffff",
+        "bgLayers": [
+          "rgba(255,255,255,1)"
+        ],
+        "contrast": 5.81,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          57,
+          486,
+          1166,
+          22
+        ]
+      },
+      "errorIcon": {
+        "glyph": "!",
+        "borderColor": "rgb(138, 92, 0)",
+        "contrastBorder": 5.81
+      },
+      "warn": {
+        "bgCss": "rgba(232, 89, 12, 0.08)",
+        "color": "#8a5c00",
+        "bg": "#f1e8e3",
+        "bgLayers": [
+          "rgba(242,244,246,1)",
+          "rgba(232,89,12,0.08)"
+        ],
+        "contrast": 4.81,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          73,
+          352,
+          1134,
+          38
+        ],
+        "role": null
+      },
+      "deleteBtns": [
+        {
+          "color": "#b42318",
+          "bg": "#ffffff",
+          "bgLayers": [
+            "rgba(255,255,255,1)"
+          ],
+          "contrast": 6.57,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            997,
+            -321,
+            46,
+            33
+          ],
+          "role": null
+        },
+        {
+          "color": "#b42318",
+          "bg": "#ffffff",
+          "bgLayers": [
+            "rgba(255,255,255,1)"
+          ],
+          "contrast": 6.57,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            1114,
+            578,
+            46,
+            33
+          ],
+          "role": null
+        }
+      ],
+      "tokens": {
+        "amber": "#8a5c00",
+        "red": "#B42318",
+        "warning": "#8a5c00",
+        "bg": "",
+        "bgAlt": "#F2F4F6",
+        "surface": ""
+      }
+    },
+    "pageErrors": []
+  },
+  "desktop-dark": {
+    "accounts": {
+      "rowFound": true,
+      "rowsOnPage": 15,
+      "nickname": {
+        "title": "아주긴닉네임을가진검증용사용자계정입니다",
+        "titleIsFull": true,
+        "textOverflow": "ellipsis",
+        "overflow": "hidden",
+        "maxWidth": "168px",
+        "width": 168,
+        "scrollWidth": 264,
+        "clientWidth": 168,
+        "truncated": true
+      },
+      "statusCol": {
+        "left": 1000,
+        "right": 1099,
+        "innerWidth": 1280,
+        "inViewport": true,
+        "wrapRight": 1223,
+        "inWrap": true
+      },
+      "tableScroll": {
+        "scrollWidth": 792,
+        "clientWidth": 536
+      },
+      "withdrawn": [
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 168,
+          "clientW": 168,
+          "lh": 22.4
+        }
+      ],
+      "withdrawnCount": 3,
+      "lockedBadge": {
+        "cls": "badge-status locked",
+        "text": "비활성",
+        "color": "#ff7b72",
+        "bg": "#2c1f24",
+        "bgLayers": [
+          "rgba(22,27,34,1)",
+          "rgba(240,68,56,0.1)"
+        ],
+        "contrast": 6.27,
+        "border": "rgb(255, 123, 114)",
+        "borderWidth": "0px",
+        "rect": [
+          1014,
+          506,
+          71,
+          26
+        ],
+        "role": null
+      },
+      "deleteBtn": {
+        "color": "#ff7b72",
+        "bg": "#161b22",
+        "bgLayers": [
+          "rgba(22,27,34,1)"
+        ],
+        "contrast": 6.86,
+        "border": "rgb(255, 123, 114)",
+        "borderWidth": "0px",
+        "rect": [
+          1419,
+          506,
+          46,
+          27
+        ],
+        "role": null
+      },
+      "overflowX": 0,
+      "hoverTitle": "아주긴닉네임을가진검증용사용자계정입니다"
+    },
+    "banner": {
+      "role": "alert",
+      "text": {
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          45,
+          -246,
+          274,
+          23
+        ],
+        "role": null
+      },
+      "banner": {
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgba(242, 171, 40, 0.35)",
+        "borderWidth": "1px",
+        "rect": [
+          24,
+          -266,
+          1232,
+          65
+        ],
+        "role": "alert"
+      },
+      "bannerBg": "rgba(242, 171, 40, 0.08)",
+      "bannerBorder": "rgba(242, 171, 40, 0.35)",
+      "icon": {
+        "glyph": "!",
+        "ariaHidden": "true",
+        "borderColor": "rgb(210, 153, 34)",
+        "borderWidth": "1px",
+        "radius": "50%",
+        "size": [
+          14,
+          14
+        ],
+        "contrastBorder": 6.67,
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgb(210, 153, 34)",
+        "rect": [
+          45,
+          -237,
+          14,
+          14
+        ],
+        "role": null
+      },
+      "retry": {
+        "color": "#ffffff",
+        "bg": "#f04438",
+        "bgLayers": [
+          "rgba(240,68,56,1)"
+        ],
+        "contrast": 3.76,
+        "border": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "rect": [
+          1148,
+          -249,
+          87,
+          31
+        ],
+        "role": null
+      },
+      "tableStillShown": 15,
+      "sameScreen": {
+        "deleteBtn": {
+          "color": "#ff7b72",
+          "bg": "#0d1117",
+          "bgLayers": [
+            "rgba(13,17,23,1)"
+          ],
+          "contrast": 7.51,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            1419,
+            60,
+            46,
+            27
+          ],
+          "role": null
+        },
+        "lockedBadge": {
+          "color": "#ff7b72",
+          "bg": "#24161a",
+          "bgLayers": [
+            "rgba(13,17,23,1)",
+            "rgba(240,68,56,0.1)"
+          ],
+          "contrast": 6.91,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            1014,
+            60,
+            71,
+            26
+          ],
+          "role": null
+        }
+      }
+    },
+    "policy": {
+      "error": {
+        "role": "alert",
+        "text": "!정책을 저장하지 못했습니다.",
+        "color": "#d29922",
+        "bg": "#161b22",
+        "bgLayers": [
+          "rgba(22,27,34,1)"
+        ],
+        "contrast": 6.85,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          57,
+          486,
+          1166,
+          22
+        ]
+      },
+      "errorIcon": {
+        "glyph": "!",
+        "borderColor": "rgb(210, 153, 34)",
+        "contrastBorder": 6.85
+      },
+      "warn": {
+        "bgCss": "rgba(232, 89, 12, 0.08)",
+        "color": "#d29922",
+        "bg": "#2c2526",
+        "bgLayers": [
+          "rgba(28,33,40,1)",
+          "rgba(232,89,12,0.08)"
+        ],
+        "contrast": 5.91,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          73,
+          352,
+          1134,
+          38
+        ],
+        "role": null
+      },
+      "deleteBtns": [
+        {
+          "color": "#ff7b72",
+          "bg": "#161b22",
+          "bgLayers": [
+            "rgba(22,27,34,1)"
+          ],
+          "contrast": 6.86,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            997,
+            -321,
+            46,
+            33
+          ],
+          "role": null
+        },
+        {
+          "color": "#ff7b72",
+          "bg": "#161b22",
+          "bgLayers": [
+            "rgba(22,27,34,1)"
+          ],
+          "contrast": 6.86,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            1114,
+            578,
+            46,
+            33
+          ],
+          "role": null
+        }
+      ],
+      "tokens": {
+        "amber": "#d29922",
+        "red": "#ff7b72",
+        "warning": "#d29922",
+        "bg": "",
+        "bgAlt": "#1c2128",
+        "surface": ""
+      }
+    },
+    "pageErrors": []
+  },
+  "mobile-light": {
+    "accounts": {
+      "rowFound": true,
+      "rowsOnPage": 15,
+      "nickname": {
+        "title": "아주긴닉네임을가진검증용사용자계정입니다",
+        "titleIsFull": true,
+        "textOverflow": "ellipsis",
+        "overflow": "hidden",
+        "maxWidth": "112px",
+        "width": 112,
+        "scrollWidth": 264,
+        "clientWidth": 112,
+        "truncated": true
+      },
+      "statusCol": {
+        "left": 297,
+        "right": 396,
+        "innerWidth": 390,
+        "inViewport": false,
+        "wrapRight": 351,
+        "inWrap": false
+      },
+      "tableScroll": {
+        "scrollWidth": 525,
+        "clientWidth": 294
+      },
+      "withdrawn": [
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        }
+      ],
+      "withdrawnCount": 3,
+      "lockedBadge": {
+        "cls": "badge-status locked",
+        "text": "비활성",
+        "color": "#b42318",
+        "bg": "#feeceb",
+        "bgLayers": [
+          "rgba(255,255,255,1)",
+          "rgba(240,68,56,0.1)"
+        ],
+        "contrast": 5.77,
+        "border": "rgb(180, 35, 24)",
+        "borderWidth": "0px",
+        "rect": [
+          311,
+          1458,
+          71,
+          26
+        ],
+        "role": null
+      },
+      "deleteBtn": {
+        "color": "#b42318",
+        "bg": "#ffffff",
+        "bgLayers": [
+          "rgba(255,255,255,1)"
+        ],
+        "contrast": 6.57,
+        "border": "rgb(180, 35, 24)",
+        "borderWidth": "0px",
+        "rect": [
+          522,
+          1457,
+          46,
+          27
+        ],
+        "role": null
+      },
+      "overflowX": 0
+    },
+    "banner": {
+      "role": "alert",
+      "text": {
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          45,
+          -837,
+          197,
+          46
+        ],
+        "role": null
+      },
+      "banner": {
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgba(242, 171, 40, 0.35)",
+        "borderWidth": "1px",
+        "rect": [
+          24,
+          -854,
+          342,
+          80
+        ],
+        "role": "alert"
+      },
+      "bannerBg": "rgba(242, 171, 40, 0.08)",
+      "bannerBorder": "rgba(242, 171, 40, 0.35)",
+      "icon": {
+        "glyph": "!",
+        "ariaHidden": "true",
+        "borderColor": "rgb(138, 92, 0)",
+        "borderWidth": "1px",
+        "radius": "50%",
+        "size": [
+          14,
+          14
+        ],
+        "contrastBorder": 5.29,
+        "color": "#8a5c00",
+        "bg": "#f8f4ea",
+        "bgLayers": [
+          "rgba(249,250,251,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 5.29,
+        "border": "rgb(138, 92, 0)",
+        "rect": [
+          45,
+          -829,
+          14,
+          14
+        ],
+        "role": null
+      },
+      "retry": {
+        "color": "#ffffff",
+        "bg": "#f04438",
+        "bgLayers": [
+          "rgba(240,68,56,1)"
+        ],
+        "contrast": 3.76,
+        "border": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "rect": [
+          258,
+          -830,
+          87,
+          31
+        ],
+        "role": null
+      },
+      "tableStillShown": 15,
+      "sameScreen": {
+        "deleteBtn": {
+          "color": "#b42318",
+          "bg": "#ffffff",
+          "bgLayers": [
+            "rgba(255,255,255,1)"
+          ],
+          "contrast": 6.57,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            522,
+            61,
+            46,
+            27
+          ],
+          "role": null
+        },
+        "lockedBadge": {
+          "color": "#b42318",
+          "bg": "#feeceb",
+          "bgLayers": [
+            "rgba(255,255,255,1)",
+            "rgba(240,68,56,0.1)"
+          ],
+          "contrast": 5.77,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            311,
+            61,
+            71,
+            26
+          ],
+          "role": null
+        }
+      }
+    },
+    "policy": {
+      "error": {
+        "role": "alert",
+        "text": "!정책을 저장하지 못했습니다.",
+        "color": "#8a5c00",
+        "bg": "#ffffff",
+        "bgLayers": [
+          "rgba(255,255,255,1)"
+        ],
+        "contrast": 5.81,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          57,
+          478,
+          276,
+          22
+        ]
+      },
+      "errorIcon": {
+        "glyph": "!",
+        "borderColor": "rgb(138, 92, 0)",
+        "contrastBorder": 5.81
+      },
+      "warn": {
+        "bgCss": "rgba(232, 89, 12, 0.08)",
+        "color": "#8a5c00",
+        "bg": "#f1e8e3",
+        "bgLayers": [
+          "rgba(242,244,246,1)",
+          "rgba(232,89,12,0.08)"
+        ],
+        "contrast": 4.81,
+        "border": "rgb(138, 92, 0)",
+        "borderWidth": "0px",
+        "rect": [
+          73,
+          301,
+          244,
+          81
+        ],
+        "role": null
+      },
+      "deleteBtns": [
+        {
+          "color": "#b42318",
+          "bg": "#ffffff",
+          "bgLayers": [
+            "rgba(255,255,255,1)"
+          ],
+          "contrast": 6.57,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            516,
+            -475,
+            46,
+            33
+          ],
+          "role": null
+        },
+        {
+          "color": "#b42318",
+          "bg": "#ffffff",
+          "bgLayers": [
+            "rgba(255,255,255,1)"
+          ],
+          "contrast": 6.57,
+          "border": "rgb(180, 35, 24)",
+          "borderWidth": "0px",
+          "rect": [
+            851,
+            570,
+            46,
+            33
+          ],
+          "role": null
+        }
+      ],
+      "tokens": {
+        "amber": "#8a5c00",
+        "red": "#B42318",
+        "warning": "#8a5c00",
+        "bg": "",
+        "bgAlt": "#F2F4F6",
+        "surface": ""
+      }
+    },
+    "pageErrors": []
+  },
+  "mobile-dark": {
+    "accounts": {
+      "rowFound": true,
+      "rowsOnPage": 15,
+      "nickname": {
+        "title": "아주긴닉네임을가진검증용사용자계정입니다",
+        "titleIsFull": true,
+        "textOverflow": "ellipsis",
+        "overflow": "hidden",
+        "maxWidth": "112px",
+        "width": 112,
+        "scrollWidth": 264,
+        "clientWidth": 112,
+        "truncated": true
+      },
+      "statusCol": {
+        "left": 297,
+        "right": 396,
+        "innerWidth": 390,
+        "inViewport": false,
+        "wrapRight": 351,
+        "inWrap": false
+      },
+      "tableScroll": {
+        "scrollWidth": 525,
+        "clientWidth": 294
+      },
+      "withdrawn": [
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        },
+        {
+          "byRects": 1,
+          "scrollW": 112,
+          "clientW": 112,
+          "lh": 22.4
+        }
+      ],
+      "withdrawnCount": 3,
+      "lockedBadge": {
+        "cls": "badge-status locked",
+        "text": "비활성",
+        "color": "#ff7b72",
+        "bg": "#2c1f24",
+        "bgLayers": [
+          "rgba(22,27,34,1)",
+          "rgba(240,68,56,0.1)"
+        ],
+        "contrast": 6.27,
+        "border": "rgb(255, 123, 114)",
+        "borderWidth": "0px",
+        "rect": [
+          311,
+          1458,
+          71,
+          26
+        ],
+        "role": null
+      },
+      "deleteBtn": {
+        "color": "#ff7b72",
+        "bg": "#161b22",
+        "bgLayers": [
+          "rgba(22,27,34,1)"
+        ],
+        "contrast": 6.86,
+        "border": "rgb(255, 123, 114)",
+        "borderWidth": "0px",
+        "rect": [
+          522,
+          1457,
+          46,
+          27
+        ],
+        "role": null
+      },
+      "overflowX": 0
+    },
+    "banner": {
+      "role": "alert",
+      "text": {
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          45,
+          -837,
+          197,
+          46
+        ],
+        "role": null
+      },
+      "banner": {
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgba(242, 171, 40, 0.35)",
+        "borderWidth": "1px",
+        "rect": [
+          24,
+          -854,
+          342,
+          80
+        ],
+        "role": "alert"
+      },
+      "bannerBg": "rgba(242, 171, 40, 0.08)",
+      "bannerBorder": "rgba(242, 171, 40, 0.35)",
+      "icon": {
+        "glyph": "!",
+        "ariaHidden": "true",
+        "borderColor": "rgb(210, 153, 34)",
+        "borderWidth": "1px",
+        "radius": "50%",
+        "size": [
+          14,
+          14
+        ],
+        "contrastBorder": 6.67,
+        "color": "#d29922",
+        "bg": "#1f1d18",
+        "bgLayers": [
+          "rgba(13,17,23,1)",
+          "rgba(242,171,40,0.08)"
+        ],
+        "contrast": 6.65,
+        "border": "rgb(210, 153, 34)",
+        "rect": [
+          45,
+          -829,
+          14,
+          14
+        ],
+        "role": null
+      },
+      "retry": {
+        "color": "#ffffff",
+        "bg": "#f04438",
+        "bgLayers": [
+          "rgba(240,68,56,1)"
+        ],
+        "contrast": 3.76,
+        "border": "rgb(255, 255, 255)",
+        "borderWidth": "0px",
+        "rect": [
+          258,
+          -830,
+          87,
+          31
+        ],
+        "role": null
+      },
+      "tableStillShown": 15,
+      "sameScreen": {
+        "deleteBtn": {
+          "color": "#ff7b72",
+          "bg": "#161b22",
+          "bgLayers": [
+            "rgba(22,27,34,1)"
+          ],
+          "contrast": 6.86,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            522,
+            61,
+            46,
+            27
+          ],
+          "role": null
+        },
+        "lockedBadge": {
+          "color": "#ff7b72",
+          "bg": "#2c1f24",
+          "bgLayers": [
+            "rgba(22,27,34,1)",
+            "rgba(240,68,56,0.1)"
+          ],
+          "contrast": 6.27,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            311,
+            61,
+            71,
+            26
+          ],
+          "role": null
+        }
+      }
+    },
+    "policy": {
+      "error": {
+        "role": "alert",
+        "text": "!정책을 저장하지 못했습니다.",
+        "color": "#d29922",
+        "bg": "#161b22",
+        "bgLayers": [
+          "rgba(22,27,34,1)"
+        ],
+        "contrast": 6.85,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          57,
+          478,
+          276,
+          22
+        ]
+      },
+      "errorIcon": {
+        "glyph": "!",
+        "borderColor": "rgb(210, 153, 34)",
+        "contrastBorder": 6.85
+      },
+      "warn": {
+        "bgCss": "rgba(232, 89, 12, 0.08)",
+        "color": "#d29922",
+        "bg": "#2c2526",
+        "bgLayers": [
+          "rgba(28,33,40,1)",
+          "rgba(232,89,12,0.08)"
+        ],
+        "contrast": 5.91,
+        "border": "rgb(210, 153, 34)",
+        "borderWidth": "0px",
+        "rect": [
+          73,
+          301,
+          244,
+          81
+        ],
+        "role": null
+      },
+      "deleteBtns": [
+        {
+          "color": "#ff7b72",
+          "bg": "#161b22",
+          "bgLayers": [
+            "rgba(22,27,34,1)"
+          ],
+          "contrast": 6.86,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            516,
+            -475,
+            46,
+            33
+          ],
+          "role": null
+        },
+        {
+          "color": "#ff7b72",
+          "bg": "#161b22",
+          "bgLayers": [
+            "rgba(22,27,34,1)"
+          ],
+          "contrast": 6.86,
+          "border": "rgb(255, 123, 114)",
+          "borderWidth": "0px",
+          "rect": [
+            851,
+            570,
+            46,
+            33
+          ],
+          "role": null
+        }
+      ],
+      "tokens": {
+        "amber": "#d29922",
+        "red": "#ff7b72",
+        "warning": "#d29922",
+        "bg": "",
+        "bgAlt": "#1c2128",
+        "surface": ""
+      }
+    },
+    "pageErrors": []
+  },
+  "theory": {
+    "policyWarnOverBgAlt": 4.81,
+    "bannerOverBgAlt": 5.03,
+    "bannerOverBase": 5.29,
+    "bannerOverSurface": 5.51
+  },
+  "prodRequests": 0,
+  "prodList": [],
+  "users": {
+    "adminId": "v127amxoow0mb",
+    "longId": "v127nmxoow0mb",
+    "goneId": "v127gmxoow0mb",
+    "NICK": "아주긴닉네임을가진검증용사용자계정입니다",
+    "nickLen": 20
+  }
+}
