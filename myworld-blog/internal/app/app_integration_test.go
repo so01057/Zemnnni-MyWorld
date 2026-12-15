@@ -151,7 +151,7 @@ func migratedPosts(t *testing.T, get func(string, int) string) {
 }
 
 // migratedCount is how many posts the post migrations (00005 and later) move into the database.
-const migratedCount = 15
+const migratedCount = 16
 
 func freshDatabase(t *testing.T, ctx context.Context, adminURL, name string) *pgxpool.Pool {
 	t.Helper()
