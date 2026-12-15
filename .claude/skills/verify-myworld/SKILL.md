@@ -24,6 +24,7 @@ A local check never sends a request to a production domain (`zemnnni.com` or any
 - The guard cannot see requests made outside the page: `page.request`, `context.request`, Node's `fetch`, and `curl`. Pass their URL through `assertLocalUrl(url)` first, or use the `gateway` constant (`http://localhost:8080`). `e2e-smoke.mjs` already refuses any gateway that is not localhost.
 - `node scripts/e2e-prod-guard.mjs --self-test` checks the guard without touching production: it stands a `.invalid` domain in for the production one. `verify:e2e` runs it before the screens.
 - Write `운영 도메인 요청: 0건` in the result, with where the number came from. If it is above 0, the check failed. Fix the address the app was built with; do not run it again as is.
+- The one exception is `e2e/blog-draft.mjs --prod`: in the owner's session, the owner logs in and it uploads one blog draft. Checks and unattended runs never use it; they use only `--local`. Its allowlist is in [`e2e/README.md`](../../../e2e/README.md).
 
 ## Launch
 

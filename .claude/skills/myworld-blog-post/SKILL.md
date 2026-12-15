@@ -15,23 +15,26 @@ The owner is new to Go and studies from these posts. Posts are public, written b
 
 ## Where
 
-`blog/posts/<YYYY>/<MM>/<slug>/index.md`, images next to it (`./flow.png`). Put the post in the same PR as the work. `blog-post-frontmatter` lint checks the path, frontmatter, and directives.
+Posts are not committed to the repository. The worker that did the work leaves the post (frontmatter + body) as a comment on its PR: the first line is `<!-- myworld-blog-draft -->`, and below it one ```` ```markdown ```` block. Use a four-backtick fence (```` ````markdown ````) when the body has code blocks of its own. That comment is the draft that always stays, and the fallback when registering fails.
+
+- Registering on production happens only in the owner's session: `node e2e/blog-draft.mjs --prod --pr <number>`. The owner logs in in the window it opens. It saves the post as a draft in `/manage`. Workers and the verifier never use `--prod`; to try a post, run `--local` against the local stack.
+- If registering fails, the owner pastes the comment into `/manage/posts/new`. Publishing is the owner's, in `/manage`.
+- Pick the category and series from the `/manage` editor lists (`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`). If the post needs a new category or series, ask the owner. The script does not create them.
 
 ```markdown
 ---
 title: "제목: 무엇을 했고 무엇을 배웠나"
 slug: kebab-case-slug
-date: 2026-12-08
-category: go-study            # blog/blog.config.json categories
+category: go-study            # a category code from the /manage editor list
 tags: [go, http]
-series: go-intro              # optional, blog/blog.config.json series
+series: go-intro              # optional, a series code from the /manage editor list
 seriesOrder: 1                # required with series
 summary: "목록 카드와 상단 요약 박스에 나올 한두 문장"
 pr: 31                        # optional, related PR number
 ---
 ```
 
-Categories: `go-study` (Go syntax and tools), `work-log` (what a task did and why), `troubleshooting` (a problem and its fix), `architecture` (structure and decisions). Add a category or series to `blog/blog.config.json` first.
+No `date`: the publish date is set when the owner publishes. Categories today: `go-study` (Go syntax and tools), `work-log` (what a task did and why), `troubleshooting` (a problem and its fix), `architecture` (structure and decisions).
 
 ## Shape
 
@@ -52,13 +55,13 @@ Only these. Each has a plain-markdown fallback, so the LLM copy stays readable.
 | `:::compare` + a table + `:::` | Comparison cards | Options side by side |
 | `:badge[Go 1.25]{tone=info}` | Small badge | Versions, status |
 | `:::steps` + a numbered list + `:::` | Vertical steps | A procedure |
-| `![caption](./image.png)` | Image with caption and zoom | Screenshots, diagrams you drew |
+| `![caption](https://…/image.png)` | Image with caption and zoom | Screenshots, diagrams you drew. There is no upload: only absolute https addresses show |
 
-Do not invent other directives. Lint rejects them.
+Do not invent other directives. Neither the server nor the screen knows them, so they show up as plain text.
 
 ## Checklist
 
 - [ ] Facts match the code and PR. File paths and names are real.
 - [ ] No secrets, hostnames, IP addresses, personal data, or internal URLs that are not already public.
 - [ ] One topic, readable on a phone: short paragraphs, headings, at least one diagram.
-- [ ] `npm run verify:lint` passes.
+- [ ] Registered once with `--local`, or the server's 400 `errors` are fixed.
