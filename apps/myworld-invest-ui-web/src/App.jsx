@@ -5,7 +5,7 @@
  * @설명 : myworld 투자 관리 대시보드 — SSE 실시간 스트림 + 애니메이션
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -763,7 +763,7 @@ const INTERVAL_OPTIONS = [
     { label: '직접입력', value: 0 },
 ];
 
-function SettingsModal({ interval, darkMode, onIntervalChange, onDarkToggle, onClose }) {
+function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChange, onClose }) {
     useEffect(() => {
         const handler = (e) => { if (e.key === 'Escape') onClose(); };
         document.addEventListener('keydown', handler);
@@ -831,16 +831,8 @@ function SettingsModal({ interval, darkMode, onIntervalChange, onDarkToggle, onC
 
                     <div className="settings-section">
                         <div className="settings-label">화면 테마</div>
-                        <div className="theme-toggle-row">
-                            <span>{darkMode ? '다크 모드' : '라이트 모드'}</span>
-                            <button
-                                className={`toggle-switch ${darkMode ? 'on' : ''}`}
-                                onClick={onDarkToggle}
-                                aria-label="테마 전환"
-                            >
-                                <span className="toggle-knob" />
-                            </button>
-                        </div>
+                        <div className="settings-desc">계정에 저장되어 모든 서비스에 함께 적용됩니다. 시스템은 기기 설정을 따릅니다.</div>
+                        <ThemeModeControl mode={themeMode} onChange={onThemeModeChange} />
                     </div>
                 </div>
             </div>
@@ -2231,7 +2223,8 @@ export default function App() {
     const { accessToken, checking: ssoChecking, isLoggedIn, api, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
     const [showWithdrawal, setShowWithdrawal] = useState(false);
     const investApi = useMemo(() => createInvestApi(api), [api]);
-    const [darkMode, setDarkMode]         = useState(() => localStorage.getItem('investDark') === 'Y');
+    /* 화면 테마는 계정 설정(themeModeCd)이다. <html>의 data-theme도 이 훅이 붙인다 */
+    const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api });
     const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'investAccentColor');
     const [refreshInterval, setRefreshInterval] = useState(() => parseInt(localStorage.getItem('investInterval') || '5', 10));
     const [dashboard, setDashboard]       = useState(null);
@@ -2431,17 +2424,6 @@ export default function App() {
         fetchKeys();
     };
 
-    /* html 요소에도 data-theme 동기화 → body/header 등 .app-layout 외부도 다크모드 적용 */
-    useEffect(() => {
-        document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
-    }, [darkMode]);
-
-    const toggleDark = () => {
-        const next = !darkMode;
-        setDarkMode(next);
-        localStorage.setItem('investDark', next ? 'Y' : 'N');
-    };
-
     const handleIntervalChange = (val) => {
         setRefreshInterval(val);
         localStorage.setItem('investInterval', String(val));
@@ -2500,17 +2482,16 @@ export default function App() {
         );
     }
 
-    const primaryColor = resolveAccentColor(accentColor, darkMode);
+    const primaryColor = resolveAccentColor(accentColor, resolvedTheme === 'dark');
 
     return (
         <div
-            data-theme={darkMode ? 'dark' : 'light'}
+            data-theme={resolvedTheme}
             className="app-layout"
             style={{ '--color-primary': primaryColor, '--color-primary-hover': darkenHex(primaryColor) }}
         >
             <AppHeader
                 logo="I" logoIconUrl={logoIconUrl} serviceName="Invest" activeService="invest"
-                darkMode={darkMode} onToggleDarkMode={toggleDark}
                 moreActions={[
                     { key: 'refresh', label: '새로고침', onClick: fetchDashboard, disabled: loading },
                     { key: 'broker-keys', label: 'API 키 관리', onClick: () => setShowModal(true), dataTour: 'broker-keys' },
@@ -2521,7 +2502,12 @@ export default function App() {
                     { key: 'logout', label: '로그아웃', onClick: handleLogout },
                     { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
                 ]}
-                moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
+                moreChildren={(
+                    <>
+                        <ThemeModeControl mode={themeMode} onChange={setThemeMode} />
+                        <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
+                    </>
+                )}
             >
                 {sseStatus === 'connected' && (
                     <span className="sse-live"><span className="sse-dot" />LIVE</span>
@@ -2739,9 +2725,9 @@ export default function App() {
             {showSettings && (
                 <SettingsModal
                     interval={refreshInterval}
-                    darkMode={darkMode}
+                    themeMode={themeMode}
                     onIntervalChange={handleIntervalChange}
-                    onDarkToggle={toggleDark}
+                    onThemeModeChange={setThemeMode}
                     onClose={() => setShowSettings(false)}
                 />
             )}
