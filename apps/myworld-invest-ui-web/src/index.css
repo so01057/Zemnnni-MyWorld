@@ -694,9 +694,10 @@ body {
 .order-result.error   { background: #fff8e6; border: 1px solid var(--color-warning); color: var(--color-warning); }
 .order-result-msg { display: flex; align-items: center; gap: 8px; }
 .order-result-id { font-size: 0.74rem; color: var(--color-text-2); margin-top: 4px; }
+/* 모의 배지: 흰 글자 on #a85400 5.34:1. 글자·바탕 모두 고정이라 라이트·다크 같은 값 */
 .order-mock-badge {
   display: inline-block; font-size: 0.7rem; font-weight: 700;
-  background: #E67700; color: #fff; border-radius: 4px;
+  background: #a85400; color: #fff; border-radius: 4px;
   padding: 1px 6px; margin-right: 6px; vertical-align: middle;
 }
 
