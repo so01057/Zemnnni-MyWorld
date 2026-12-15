@@ -104,6 +104,23 @@ import { SegmentedControl } from '@myworld/ui-common';
 - 색은 `--mw-color-*` 토큰을 따라 라이트와 다크에서 함께 바뀐다. 고른 칸 글자색은 `--mw-segmented-accent`(기본: 앱 `--color-primary`, 없으면 본문색)로 바꾼다.
 - 키 처리는 `rovingIndex(key, index, length, orientation)`(`src/rovingIndex.js`)에 있다. 직접 만드는 칸 묶음도 이 함수를 쓴다.
 
+## `useMediaQuery` (`src/useMediaQuery.js`)
+
+CSS 미디어 쿼리가 지금 맞는지를 boolean으로 돌려주는 훅이다. 화면 폭에 따라 prop을 바꿔야 할 때 앱마다 `matchMedia` 훅을 새로 만들지 않고 이것을 쓴다. CSS만으로 되는 일은 CSS 미디어 쿼리로 한다.
+
+```jsx
+import { SegmentedControl, useMediaQuery } from '@myworld/ui-common';
+
+/* 480px 이하에서는 상태 필터를 폭에 채워 같은 폭 칸으로 놓는다 */
+const narrow = useMediaQuery('(max-width: 480px)');
+
+<SegmentedControl label="상태" options={STATUS_OPTIONS} value={filter} onChange={setFilter} stretch={narrow} />
+```
+
+- 첫 값은 `window.matchMedia(query).matches`이고, `matchMedia`가 없으면 `false`다.
+- `change` 이벤트로 값을 바꾸고, 컴포넌트가 사라지면 구독을 뗀다. `query`가 바뀌면 다시 읽고 다시 구독한다.
+- 구독 부분은 순수 함수 `matchesMediaQuery(query)`, `subscribeMediaQuery(query, onChange)`(해제 함수를 돌려준다, `src/mediaQuery.js`)에 있다. `prefersReducedMotion`, `watchReducedMotion`도 이 함수를 쓴다.
+
 ## `DatePicker` (`src/DatePicker.jsx`)
 
 날짜와 시간 입력은 모두 이것을 쓴다. 네이티브 `<input type="date|datetime-local">`은 lint(`web-use-common-datepicker`)가 막는다.

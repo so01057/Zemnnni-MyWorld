@@ -23,3 +23,4 @@ export { default as ProgressBar } from './src/ProgressBar.jsx';
 export { default as SegmentedControl } from './src/SegmentedControl.jsx';
 export { rovingIndex } from './src/rovingIndex.js';
 export { prefersReducedMotion } from './src/reducedMotion.js';
+export { useMediaQuery } from './src/useMediaQuery.js';
