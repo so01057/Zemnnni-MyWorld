@@ -38,7 +38,8 @@
     "verify:full": "bash scripts/verify.sh full",
     "stack:up": "bash scripts/dev-stack.sh up",
     "stack:down": "bash scripts/dev-stack.sh down",
-    "stack:status": "bash scripts/dev-stack.sh status"
+    "stack:status": "bash scripts/dev-stack.sh status",
+    "stack:clean": "bash scripts/stack-clean.sh"
   },
   "devDependencies": {
     "playwright": "1.63.0"

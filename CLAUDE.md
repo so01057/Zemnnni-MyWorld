@@ -31,6 +31,18 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. Add a unit test next to any logic you change.
 - Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
+## Clean up after checking
+
+When a local check or a production image build ends, clean up right away, whether it passed or failed. Docker Desktop on this machine is shared by several agents.
+
+1. `npm run stack:down`, then `docker ps` to confirm no myworld container is left.
+2. Export the containers, images, and buildx builders you made for checks or builds, then delete them. Give such containers `--label myworld.checkout=$PWD` so `stack:clean` finds them.
+3. Stop every process you started: dev servers, `go run`, java and gradle, node, Playwright browsers, `kubectl port-forward`.
+4. Tell the coordinator (`myworld-lead`) "스택 반납" when done. Stop Docker Desktop only when the lead says to (`docker desktop stop`, or end the Docker Desktop process if that fails).
+5. A worker lists what it cleaned up in its final report.
+
+`npm run stack:clean` does steps 1 to 3 for this checkout in one go: it runs `stack:down`, removes this stack's containers and containers labeled with this checkout, and stops processes on the stack and app ports that belong to this checkout. It prints what it stops first, and `--dry-run` only prints. It never touches another checkout's stack, containers unrelated to myworld, Docker's own processes, or Docker Desktop. Processes it cannot find by port, images, and builders are still yours to stop.
+
 ## Parallel worktrees (Orca)
 
 `orca.yaml` prepares each new worktree (`scripts/orca/setup.sh`: `npm ci`, Java compile, Go modules) and stops its local stack before removal (`scripts/orca/archive.sh`). The local stack uses fixed ports, so only one checkout runs it at a time. `dev-stack.sh` records the owner and refuses `up` while another checkout's stack is running. Run `npm run stack:down` in the owner first. Gradle's build cache (`gradle.properties`) is shared between worktrees.
