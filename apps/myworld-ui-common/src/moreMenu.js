@@ -18,3 +18,14 @@ export function moreMenuSections({ hasDarkToggle = false, hasChildren = false, a
 export function isDangerAction(action) {
   return action.danger ?? action.key === 'withdraw';
 }
+
+/*
+ * 더보기 메뉴가 열린 동안 누른 키를 처리한다. Escape(한글 조합 중이 아닐 때)면 메뉴를 닫고 포커스를 더보기 버튼으로 돌린다.
+ * 처리했으면 true.
+ */
+export function handleMoreMenuKey(e, { close, focusButton }) {
+  if (e.key !== 'Escape' || e.isComposing) return false;
+  close();
+  focusButton();
+  return true;
+}

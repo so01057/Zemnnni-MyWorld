@@ -18,7 +18,7 @@ export default function ThemeColorPicker({ accentColor, onChange }) {
 
   return (
     <div className="theme-color-wrap" ref={rootRef}>
-      <button className="app-header-icon-btn" onClick={() => setOpen((v) => !v)} aria-label="테마 색상" title="테마 색상">
+      <button type="button" className="app-header-icon-btn" onClick={() => setOpen((v) => !v)} aria-label="테마 색상" title="테마 색상">
         <span className="theme-color-btn-dot" style={{ background: accentColor }} />
       </button>
       {open && (
@@ -28,6 +28,7 @@ export default function ThemeColorPicker({ accentColor, onChange }) {
             {ACCENT_COLOR_PRESETS.map((c) => (
               <button
                 key={c}
+                type="button"
                 className={`theme-color-swatch${c.toUpperCase() === accentColor.toUpperCase() ? ' active' : ''}`}
                 style={{ background: c }}
                 onClick={() => onChange(c)}

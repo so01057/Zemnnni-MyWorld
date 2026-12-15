@@ -15,9 +15,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
-import { FOCUSABLE, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, focusAfterFailure, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
+
+const ERROR_ID = 'myworld-withdrawal-submit-error';
 
 export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [info, setInfo] = useState(null);
@@ -28,6 +30,10 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [error, setError] = useState('');
   const backdropRef = useRef(null);
   const dialogRef = useRef(null);
+  const passwordRef = useRef(null);
+  const confirmRef = useRef(null);
+  const errorRef = useRef(null);
+  const [failures, setFailures] = useState(0);
   /* 첫 렌더 때 포커스를 가진 요소가 이 창을 연 자리다. 메뉴와 함께 사라질 수 있어 조상까지 잡아 둔다 */
   const [openerChain] = useState(() => {
     const chain = [];
@@ -66,6 +72,12 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     if (at >= 0) items[at].focus();
   }, [info]);
 
+  /* 제출이 실패하면 처리 중 disabled로 body에 빠진 포커스를 고칠 입력칸(없으면 오류 문구)으로 되돌린다 */
+  useEffect(() => {
+    if (failures === 0) return;
+    focusAfterFailure([passwordRef.current, confirmRef.current, errorRef.current]);
+  }, [failures]);
+
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !e.isComposing && !submitting) onClose(); };
     window.addEventListener('keydown', onKey);
@@ -96,6 +108,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     } catch (err) {
       setError(errorMessage(err, '탈퇴하지 못했습니다.'));
       setSubmitting(false);
+      setFailures((n) => n + 1);
     }
   };
 
@@ -114,18 +127,22 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
             {info.passwordRequired && (
               <label className="myworld-withdrawal-field">
                 <span>비밀번호</span>
-                <input type="password" autoComplete="current-password" value={password}
+                <input type="password" autoComplete="current-password" value={password} ref={passwordRef}
+                       aria-invalid={error ? true : undefined} aria-describedby={error ? ERROR_ID : undefined}
                        onChange={(e) => setPassword(e.target.value)} disabled={submitting} />
               </label>
             )}
             <label className="myworld-withdrawal-field">
               <span>확인을 위해 <strong>{info.confirmText}</strong>를 입력하세요</span>
-              <input type="text" value={confirmText} onChange={(e) => setConfirmText(e.target.value)}
+              <input type="text" value={confirmText} ref={confirmRef}
+                     aria-invalid={error && !info.passwordRequired ? true : undefined}
+                     aria-describedby={error && !info.passwordRequired ? ERROR_ID : undefined}
+                     onChange={(e) => setConfirmText(e.target.value)}
                      placeholder={info.confirmText} disabled={submitting} />
             </label>
           </>
         )}
-        {error && <p className="myworld-withdrawal-error"><ErrorIcon />{error}</p>}
+        {error && <p className="myworld-withdrawal-error" id={ERROR_ID} ref={errorRef} role="alert" tabIndex={-1}><ErrorIcon />{error}</p>}
         <div className="myworld-withdrawal-actions">
           <button type="button" className="myworld-withdrawal-cancel" onClick={onClose} disabled={submitting}>취소</button>
           <button type="submit" className="myworld-withdrawal-submit" disabled={!ready || submitting}>

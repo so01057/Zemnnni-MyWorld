@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { focusLeft, rovingIndex } from './rovingIndex.js';
-import { isDangerAction, moreMenuSections } from './moreMenu.js';
+import { handleMoreMenuKey, isDangerAction, moreMenuSections } from './moreMenu.js';
 import './header.css';
 
 const SERVICES = [
@@ -73,6 +73,8 @@ export default function AppHeader({
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreClosing, setMoreClosing] = useState(false);
   const moreRef = useRef(null);
+  const moreBtnRef = useRef(null);
+  const moreMenuId = useId();
 
   useEffect(() => {
     const handler = (e) => {
@@ -121,6 +123,16 @@ export default function AppHeader({
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
+  }, [moreOpen]);
+
+  /* 더보기 메뉴도 Escape로 닫고 포커스를 더보기 버튼으로 돌린다 */
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e) => {
+      handleMoreMenuKey(e, { close: closeMore, focusButton: () => moreBtnRef.current?.focus() });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [moreOpen]);
 
   return (
@@ -193,14 +205,17 @@ export default function AppHeader({
           {(onToggleDarkMode || moreActions.length > 0 || moreChildren) && (
             <div className="header-more-wrap" ref={moreRef}>
               <button
+                ref={moreBtnRef}
                 type="button"
                 className="app-header-icon-btn header-more-btn"
                 onClick={() => (moreOpen ? closeMore() : setMoreOpen(true))}
                 aria-label="더보기"
+                aria-expanded={moreOpen}
+                aria-controls={moreOpen ? moreMenuId : undefined}
                 title="더보기"
               >⋯</button>
               {moreOpen && (
-                <div className={`header-more-dropdown${moreClosing ? ' closing' : ''}`}>
+                <div id={moreMenuId} className={`header-more-dropdown${moreClosing ? ' closing' : ''}`}>
                   {moreMenuSections({
                     hasDarkToggle: Boolean(onToggleDarkMode),
                     hasChildren: Boolean(moreChildren),

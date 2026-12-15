@@ -120,7 +120,7 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
       <div className="modal icon-uploader" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{title}</h3>
-          <button className="btn-icon" onClick={onClose}>✕</button>
+          <button type="button" className="btn-icon" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
           {loading ? (
@@ -143,12 +143,12 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
                     <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} hidden />
                   </label>
                   {file && (
-                    <button className="btn-primary" onClick={handleUpload} disabled={uploading}>
+                    <button type="button" className="btn-primary" onClick={handleUpload} disabled={uploading}>
                       {uploading ? '업로드 중...' : '적용하기'}
                     </button>
                   )}
                   {current?.uploaded && !file && (
-                    <button className="btn-secondary" onClick={handleDelete} disabled={uploading}>
+                    <button type="button" className="btn-secondary" onClick={handleDelete} disabled={uploading}>
                       기본 아이콘으로 되돌리기
                     </button>
                   )}
