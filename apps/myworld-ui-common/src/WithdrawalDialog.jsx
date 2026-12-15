@@ -6,20 +6,19 @@
  *        이 창은 그대로 보여 준 뒤 POST로 탈퇴한다. 성공하면 onWithdrawn을 부른다(앱은 토큰을 비우고 로그인 화면으로 보낸다).
  *        document.body에 포털로 그리고, 열린 동안 body의 다른 자식(앱 루트 등)을 inert·aria-hidden으로 막는다.
  *        포커스는 열 때 대화상자 안으로(안내를 받으면 첫 입력칸), Tab은 안에서 돌고, 닫으면 연 자리로 돌아간다.
+ *        제출 오류 문구는 다음 제출까지 남기고, 입력을 고치면 aria-invalid만 푼다(고친 값은 아직 틀렸다고 알 수 없다).
  *
  * Props:
  *   api          — createApiClient로 만든 클라이언트 (useAuthSession의 api)
  *   onClose      — 닫기
  *   onWithdrawn  — 탈퇴 성공 후 호출
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
 import { FOCUSABLE, focusAfterFailure, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
-
-const ERROR_ID = 'myworld-withdrawal-submit-error';
 
 export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [info, setInfo] = useState(null);
@@ -28,6 +27,10 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [confirmText, setConfirmText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  /* 제출 실패 뒤 입력을 아직 고치지 않았는지. 고치면 false가 되어 aria-invalid가 풀린다 */
+  const [invalid, setInvalid] = useState(false);
+  const titleId = useId();
+  const errorId = useId();
   const backdropRef = useRef(null);
   const dialogRef = useRef(null);
   const passwordRef = useRef(null);
@@ -102,11 +105,13 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     if (!ready || submitting) return;
     setSubmitting(true);
     setError('');
+    setInvalid(false);
     try {
       await api.post('/api/v1/users/me/withdrawal', { password: info.passwordRequired ? password : null, confirmText }, { credentials: 'include' });
       onWithdrawn();
     } catch (err) {
       setError(errorMessage(err, '탈퇴하지 못했습니다.'));
+      setInvalid(true);
       setSubmitting(false);
       setFailures((n) => n + 1);
     }
@@ -114,9 +119,9 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
 
   return createPortal(
     <div className="myworld-withdrawal-backdrop" ref={backdropRef} onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
-      <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby="myworld-withdrawal-title"
+      <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
             tabIndex={-1} ref={dialogRef} onKeyDown={trapTab} onSubmit={submit}>
-        <h2 id="myworld-withdrawal-title" className="myworld-withdrawal-title">회원 탈퇴</h2>
+        <h2 id={titleId} className="myworld-withdrawal-title">회원 탈퇴</h2>
         {loadError && <p className="myworld-withdrawal-error"><ErrorIcon />{loadError}</p>}
         {!info && !loadError && <p className="myworld-withdrawal-desc">불러오는 중…</p>}
         {info && (
@@ -128,21 +133,21 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
               <label className="myworld-withdrawal-field">
                 <span>비밀번호</span>
                 <input type="password" autoComplete="current-password" value={password} ref={passwordRef}
-                       aria-invalid={error ? true : undefined} aria-describedby={error ? ERROR_ID : undefined}
-                       onChange={(e) => setPassword(e.target.value)} disabled={submitting} />
+                       aria-invalid={invalid ? true : undefined} aria-describedby={error ? errorId : undefined}
+                       onChange={(e) => { setPassword(e.target.value); setInvalid(false); }} disabled={submitting} />
               </label>
             )}
             <label className="myworld-withdrawal-field">
               <span>확인을 위해 <strong>{info.confirmText}</strong>를 입력하세요</span>
               <input type="text" value={confirmText} ref={confirmRef}
-                     aria-invalid={error && !info.passwordRequired ? true : undefined}
-                     aria-describedby={error && !info.passwordRequired ? ERROR_ID : undefined}
-                     onChange={(e) => setConfirmText(e.target.value)}
+                     aria-invalid={invalid && !info.passwordRequired ? true : undefined}
+                     aria-describedby={error && !info.passwordRequired ? errorId : undefined}
+                     onChange={(e) => { setConfirmText(e.target.value); setInvalid(false); }}
                      placeholder={info.confirmText} disabled={submitting} />
             </label>
           </>
         )}
-        {error && <p className="myworld-withdrawal-error" id={ERROR_ID} ref={errorRef} role="alert" tabIndex={-1}><ErrorIcon />{error}</p>}
+        {error && <p className="myworld-withdrawal-error" id={errorId} ref={errorRef} role="alert" tabIndex={-1}><ErrorIcon />{error}</p>}
         <div className="myworld-withdrawal-actions">
           <button type="button" className="myworld-withdrawal-cancel" onClick={onClose} disabled={submitting}>취소</button>
           <button type="submit" className="myworld-withdrawal-submit" disabled={!ready || submitting}>
