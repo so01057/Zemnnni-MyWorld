@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assetPath, postAdminApi } from './postApi.js';
+import { postAdminApi } from './postApi.js';
 
 /* 부른 메서드, 경로, 본문과 옵션을 적어 두는 가짜 클라이언트 */
 function fakeClient() {
@@ -59,8 +59,4 @@ test('상태, 카테고리, 시리즈 코드표를 부른다', async () => {
     '/api/v1/blog/admin/categories',
     '/api/v1/blog/admin/series',
   ]);
-});
-
-test('미리보기 이미지 경로는 공개 글의 assetBase 규칙과 같다', () => {
-  assert.equal(assetPath('go-first'), '/api/v1/blog/assets/go-first/');
 });

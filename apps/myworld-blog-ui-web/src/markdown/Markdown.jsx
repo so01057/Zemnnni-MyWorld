@@ -14,7 +14,7 @@ import { Badge, Callout, CodeBlock, Compare, Figure, MdLink, Steps, Tab, Tabs } 
 const REMARK = [remarkGfm, remarkDirective, remarkMyworldDirectives];
 const REHYPE = [rehypeSlug, [rehypeHighlight, { plainText: ['mermaid', 'text', 'txt'] }]];
 
-export function Markdown({ source, assetBase, dark }) {
+export function Markdown({ source, dark }) {
   const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
@@ -32,10 +32,10 @@ export function Markdown({ source, assetBase, dark }) {
     'md-steps': ({ children }) => <Steps>{children}</Steps>,
     'md-badge': ({ tone, children }) => <Badge tone={tone}>{children}</Badge>,
     pre: ({ children }) => <CodeBlock dark={dark}>{children}</CodeBlock>,
-    img: ({ src, alt }) => <Figure src={src} alt={alt} assetBase={assetBase} onOpen={setZoom} />,
+    img: ({ src, alt }) => <Figure src={src} alt={alt} onOpen={setZoom} />,
     a: ({ href, children }) => <MdLink href={href}>{children}</MdLink>,
     table: ({ children }) => <div className="table-wrap"><table>{children}</table></div>,
-  }), [assetBase, dark]);
+  }), [dark]);
 
   return (
     <>

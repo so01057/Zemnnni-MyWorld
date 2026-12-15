@@ -6,8 +6,6 @@
  */
 import { cloneElement, lazy, Suspense, useDeferredValue, useEffect, useReducer, useRef, useState } from 'react';
 import { DatePicker, errorMessage } from '@myworld/ui-common';
-import { absolute } from '../../api.js';
-import { assetPath } from '../../admin/postApi.js';
 import {
   ACTION_STATUS, DONE_MESSAGE, LEAVE_MESSAGE, STATUS, adminListPath, apiFailure, dateToIso, editorPath, editorReducer,
   NOTICE_ID, failureFocusTarget, fieldAria, firstInvalidField, hasErrors, initialEditorState, isDirty, isoToDate, publishDateLabel, statusActions, toInput,
@@ -92,7 +90,6 @@ export function PostEditor({ posts, postId, dark }) {
   };
 
   const deferredBody = useDeferredValue(form.body);
-  const deferredSlug = useDeferredValue(form.slug.trim());
 
   if (loading) return <p className="state-loading">불러오는 중…</p>;
   if (postId && !post && notice) {
@@ -248,7 +245,7 @@ export function PostEditor({ posts, postId, dark }) {
             {form.summary.trim() && <p className="summary-box">{form.summary}</p>}
             {deferredBody.trim() ? (
               <Suspense fallback={<p className="state-loading">본문을 그리는 중…</p>}>
-                <Markdown source={deferredBody} assetBase={absolute(assetPath(deferredSlug))} dark={dark} />
+                <Markdown source={deferredBody} dark={dark} />
               </Suspense>
             ) : <p className="state-empty">본문을 쓰면 여기에 독자 화면처럼 보입니다.</p>}
           </article>
