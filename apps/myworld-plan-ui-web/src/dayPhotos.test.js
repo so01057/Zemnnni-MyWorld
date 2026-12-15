@@ -116,7 +116,7 @@ test('이력 시각은 UTC로 읽어 화면 시간대로 보인다', () => {
 test('여러 캘린더 이력을 최신순으로 합쳐 limit건만, 닉네임·행동 이름을 붙인다', () => {
   const entries = [
     {
-      calendar: { id: 'A', color: '#f00' },
+      calendar: { id: 'A', calendarName: '우리 가족', color: '#f00' },
       members: [{ userId: 'U1', displayName: '지민' }],
       logs: [
         { id: 'L3', actorId: 'U1', action: 'DELETE', actionName: '삭제', createDt: '2026-12-15T03:00:00' },
@@ -124,7 +124,7 @@ test('여러 캘린더 이력을 최신순으로 합쳐 limit건만, 닉네임·
       ],
     },
     {
-      calendar: { id: 'B', color: '#0f0' },
+      calendar: { id: 'B', calendarName: '회사', color: '#0f0' },
       members: [],
       logs: [{ id: 'L2', actorId: '01HXzzzz', action: 'COVER', actionName: '', createDt: '2026-12-15T02:00:00' }],
     },
@@ -134,6 +134,7 @@ test('여러 캘린더 이력을 최신순으로 합쳐 limit건만, 닉네임·
     ['L3', 'A', '지민', '삭제'], ['L2', 'B', '멤버 ZZZZ', 'COVER'], ['L1', 'A', '지민', '등록'],
   ]);
   assert.equal(merged[0].color, '#f00');
+  assert.deepEqual(merged.map((l) => l.calendarName), ['우리 가족', '회사', '우리 가족']);
   assert.equal(merged[0].time, formatLogTime('2026-12-15T03:00:00'));
   assert.deepEqual(mergePhotoLogs(entries, 2).map((l) => l.id), ['L3', 'L2']);
   assert.deepEqual(mergePhotoLogs([]), []);

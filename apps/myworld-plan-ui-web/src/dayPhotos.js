@@ -114,6 +114,7 @@ export function mergePhotoLogs(entries, limit = 100) {
       all.push({
         id: l.id,
         calendarId: calendar.id,
+        calendarName: calendar.calendarName,
         color: calendar.color,
         actor: uploaderName(members, l.actorId),
         actionName: l.actionName || l.action,

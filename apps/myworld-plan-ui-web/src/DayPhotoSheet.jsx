@@ -158,6 +158,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     try {
       const photos = await api(`${dayPath(calendarId)}/cover`, { method: 'PUT', body: { photoId } });
       setPhotosOf(calendarId, () => photos ?? []);
+      /* 누른 "대표로" 버튼이 사라지므로 포커스를 같은 사진의 썸네일(원본 보기에서는 뒤로)로 옮긴다 */
+      (viewing ? backRef.current : thumbRefs.current.get(photoId))?.focus();
       afterChange(calendarId);
     } catch (e) {
       setActionError(e.message);
@@ -202,12 +204,12 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const viewPhoto = viewGroup?.photos.find((p) => p.id === viewing.photoId);
   const viewUploader = viewPhoto ? uploaderName(viewGroup.members, viewPhoto.uploaderId) : '';
 
-  const photoActions = (calendarId, p) => (
+  const photoActions = (calendarId, p, uploader) => (
     <span className="day-photo-actions">
       {p.coverYn !== 'Y' && (
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => makeCover(calendarId, p.id)}>대표로</button>
+        <button type="button" className="btn-secondary" disabled={busy} aria-label={`${uploader}님 사진을 대표로`} onClick={() => makeCover(calendarId, p.id)}>대표로</button>
       )}
-      <button type="button" className="btn-danger" disabled={busy} onClick={() => deletePhoto(calendarId, p.id)}>삭제</button>
+      <button type="button" className="btn-danger" disabled={busy} aria-label={`${uploader}님 사진 삭제`} onClick={() => deletePhoto(calendarId, p.id)}>삭제</button>
     </span>
   );
 
@@ -228,9 +230,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
             />
             <div className="day-photo-viewer-footer">
               <p className="day-photo-caption">{viewUploader}{viewPhoto.coverYn === 'Y' ? ' · 대표' : ''}</p>
-              {photoActions(viewing.calendarId, viewPhoto)}
+              {photoActions(viewing.calendarId, viewPhoto, viewUploader)}
             </div>
-            {actionError && <p className="day-photo-error" role="alert">{actionError}</p>}
+            {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
           </div>
         ) : (
           <>
@@ -269,12 +271,12 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                 </p>
                 {upload.failures.length > 0 && (
                   <ul className="day-photo-upload-failures">
-                    {upload.failures.map((f, i) => <li key={i} className="day-photo-error">{f.name}: {f.message}</li>)}
+                    {upload.failures.map((f, i) => <li key={i} className="day-photo-error"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{f.name}: {f.message}</span></li>)}
                   </ul>
                 )}
               </div>
             )}
-            {actionError && <p className="day-photo-error" role="alert">{actionError}</p>}
+            {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
             {groups === null ? (
               <p className="day-photo-empty">사진 불러오는 중...</p>
             ) : shown.length === 0 ? (
@@ -308,7 +310,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             {p.coverYn === 'Y' && <span className="day-photo-cover-badge">대표</span>}
                           </button>
                           <span className="day-photo-uploader">{uploader}</span>
-                          {photoActions(calendar.id, p)}
+                          {photoActions(calendar.id, p, uploader)}
                         </li>
                       );
                     })}
@@ -328,7 +330,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                     {history.logs.map((l) => (
                       <li key={l.id}>
                         <span className="day-photo-group-dot" style={{ background: l.color }} aria-hidden="true" />
-                        {l.actor} · {l.actionName} · {l.time}
+                        {calendars.length > 1 ? `${l.calendarName} · ` : ''}{l.actor} · {l.actionName} · {l.time}
                       </li>
                     ))}
                   </ol>
