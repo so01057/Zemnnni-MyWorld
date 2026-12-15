@@ -202,17 +202,19 @@ function NotificationBell({ api }) {
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    /* Escape로 닫으면 포커스를 벨 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다 */
+    /* Escape로 닫으면 포커스를 벨 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다.
+       capture 단계에서 받고 전파를 멈춰, 패널을 감싼 더보기 메뉴가 같은 Escape로 함께 닫히지 않게 한다 */
     const handleKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.stopPropagation();
       setOpen(false);
       bellBtnRef.current?.focus();
     };
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
+    document.addEventListener('keydown', handleKey, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('keydown', handleKey, true);
     };
   }, [open]);
 
