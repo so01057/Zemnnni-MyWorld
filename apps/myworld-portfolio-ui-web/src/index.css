@@ -238,38 +238,6 @@ body {
   flex-wrap: wrap;
 }
 
-.filter-tabs {
-  display: flex;
-  gap: 2px;
-  background: var(--color-bg-alt);
-  padding: 3px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-}
-
-.filter-btn {
-  background: transparent;
-  border: none;
-  color: var(--color-text-3);
-  font-family: var(--font-sans);
-  font-size: 0.84rem;
-  font-weight: 500;
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: var(--transition);
-  white-space: nowrap;
-}
-
-.filter-btn.active {
-  background: var(--color-bg-surface);
-  color: var(--color-text-1);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-}
-
-.filter-btn:not(.active):hover { color: var(--color-text-1); }
-
 .search-wrap {
   position: relative;
   flex: 0 1 260px;
@@ -540,17 +508,6 @@ body {
   font-weight: 500;
   color: var(--color-text-3);
 }
-
-.empty-spinner {
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--color-border);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── 모달 ── */
 .modal-overlay {
@@ -1150,9 +1107,12 @@ body {
 }
 
 /* ── 다크 모드 ── */
-/* text-3은 라벨과 보조 버튼 글자에도 쓰여 배경 대비 4.5:1 이상이어야 한다(WCAG 1.4.3). 예전 #484F58은 약 1.9:1이었다 */
+/* 테마는 @myworld/ui-common useThemePreference가 <html data-theme="light|dark">로 정한다(index.html 첫 칠하기 스크립트 포함).
+   data-theme가 아직 없을 때만 시스템 설정을 따른다.
+   text-3은 라벨과 보조 버튼 글자에도 쓰여 배경 대비 4.5:1 이상이어야 한다(WCAG 1.4.3). 예전 #484F58은 약 1.9:1이었다.
+   값이 공통 토큰(themeTokens.css)과 같은 것은 공통 토큰을 따른다 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --color-bg-base:    #111418;
     --color-bg-surface: #1C2128;
     --color-bg-alt:     #252B33;
@@ -1167,13 +1127,13 @@ body {
   }
 }
 
-body.dark-mode {
+[data-theme="dark"] {
   --color-bg-base:    #111418;
   --color-bg-surface: #1C2128;
   --color-bg-alt:     #252B33;
-  --color-border:       #30363D;
+  --color-border:       var(--mw-color-border, #30363D);
   --color-border-hover: #484F58;
-  --color-text-1: #E6EDF3;
+  --color-text-1: var(--mw-color-text-primary, #E6EDF3);
   --color-text-2: #8B949E;
   --color-text-3: #848D97;
   --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.3);
@@ -1181,16 +1141,17 @@ body.dark-mode {
   --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
-body.light-mode {
-  --color-bg-base:    #F8F9FA;
-  --color-bg-surface: #FFFFFF;
-  --color-bg-alt:     #F1F3F5;
-  --color-border:       #DEE2E6;
-  --color-border-hover: #C8CDD3;
-  --color-text-1: #1A1D21;
-  --color-text-2: #495057;
-  --color-text-3: #868E96;
-  --shadow-card:  0 1px 4px rgba(0, 0, 0, 0.06);
-  --shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.1);
-  --shadow-modal: 0 8px 32px rgba(0, 0, 0, 0.1);
+/* ── 목록 영역: 다시 불러오는 동안 맨 위에 공통 ProgressBar를 겹쳐 붙인다 ── */
+.pf-content { position: relative; }
+
+/* ── 더보기 메뉴: 테마 세 칸은 한 줄을 다 쓰고, 포인트 색은 그 아래에 둔다 ── */
+.pf-more-settings { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+.pf-theme-mode { display: flex; }
+.pf-theme-mode .mw-theme-mode-option { flex: 1; }
+.pf-more-icons { display: flex; align-items: center; gap: 8px; }
+.pf-more-item {
+  flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: none; font: inherit; font-size: 0.88rem; color: var(--color-text-1); text-align: left; cursor: pointer;
 }
+.pf-more-item:hover { background: var(--color-bg-alt); }
+.pf-more-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
