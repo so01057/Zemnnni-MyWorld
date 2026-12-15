@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:e0f7da74da34 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:5713cdcc935b -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -15,7 +15,7 @@ disable-model-invocation: true
 - 외부 요청 경로: 공인 IP의 80/443 → 공유기 포트포워딩 → `myworld-srv` → Traefik → 서비스. 서버의 크론(`~/myworld/myworld-ddns.sh`)이 공인 IP가 바뀌면 Cloudflare A 레코드를 고친다.
 - 빌드는 PC에서, 실행은 서버에서 한다. 서버에는 Docker가 없다. 서버에서 비밀번호 없는 `sudo`는 `/usr/local/bin/k3s`만 허용되므로, 아래 명령은 모두 `ssh myworld-srv 'sudo k3s kubectl ...'` 형태로 쓴다.
 - 매니페스트: `k8s/NN-*.yaml`. `k8s/deploy.sh`가 안전한 순서로 적용한다.
-- 모든 앱 Deployment가 `imagePullPolicy: Never`다. 외부 레지스트리에서 받지 않고 `k3s ctr images import`로 넣은 이미지만 쓴다. 서드파티 이미지는 `imagePullPolicy: IfNotPresent`로 고정한다. `redis`는 태그로, MinIO(`cgr.dev/chainguard/minio`, 공식 MinIO 서버 이미지를 더는 받을 수 없어서)는 digest로 고정한다. 처음 적용하기 전에 같은 방식으로 넣어 두고, 넣은 이미지의 digest가 매니페스트와 같은지 확인한 뒤 적용한다.
+- 모든 앱 Deployment가 `imagePullPolicy: Never`다. 외부 레지스트리에서 받지 않고 `k3s ctr images import`로 넣은 이미지만 쓴다. 서드파티 이미지는 `imagePullPolicy: IfNotPresent`로 고정한다. `redis`는 태그로, MinIO(`cgr.dev/chainguard/minio`, 공식 MinIO 서버 이미지를 더는 받을 수 없어서)는 digest로 고정한다. MinIO는 처음 적용하기 전에 서버에서 digest로 직접 받고(`ssh myworld-srv "sudo k3s crictl pull <image@digest>"`), `sudo k3s crictl images --digests`에 매니페스트와 같은 digest가 보이는지 확인한다. digest 참조를 `docker save`해 `ctr import`하지 않는다. tar에 RepoTags가 없고 매니페스트 digest도 달라져 매니페스트의 참조로 이미지를 찾지 못한다. 미리 받지 않아도 `IfNotPresent`라 apply 때 kubelet이 받는다.
 
 ## 배포 절차
 
