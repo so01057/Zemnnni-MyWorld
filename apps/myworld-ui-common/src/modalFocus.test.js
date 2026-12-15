@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { handleBackdropMouseDown, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 
 const button = { tagName: 'BUTTON' };
 const text = { tagName: 'INPUT', type: 'text' };
@@ -117,4 +117,33 @@ test('처리 중(close 없음)이면 닫지 않지만 뒤 화면으로 Escape를
   const e = fakeKey('Escape');
   assert.equal(handleModalEscape(e, null), true);
   assert.equal(e.stopped, true);
+});
+
+function fakeMouseDown(onBackdrop) {
+  const backdrop = {};
+  const e = { currentTarget: backdrop, target: onBackdrop ? backdrop : {}, prevented: false };
+  e.preventDefault = () => { e.prevented = true; };
+  return e;
+}
+
+test('바탕을 누르면 기본 동작(포커스가 body로 빠짐)을 막고 닫는다', () => {
+  let closed = 0;
+  const e = fakeMouseDown(true);
+  assert.equal(handleBackdropMouseDown(e, () => { closed += 1; }), true);
+  assert.equal(e.prevented, true);
+  assert.equal(closed, 1);
+});
+
+test('카드 안의 누름은 막지 않고 닫지도 않는다', () => {
+  let closed = 0;
+  const e = fakeMouseDown(false);
+  assert.equal(handleBackdropMouseDown(e, () => { closed += 1; }), false);
+  assert.equal(e.prevented, false);
+  assert.equal(closed, 0);
+});
+
+test('처리 중(close 없음)이면 바탕을 눌러도 닫지 않고 포커스만 지킨다', () => {
+  const e = fakeMouseDown(true);
+  assert.equal(handleBackdropMouseDown(e, null), true);
+  assert.equal(e.prevented, true);
 });

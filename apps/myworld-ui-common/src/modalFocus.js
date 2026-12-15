@@ -96,3 +96,15 @@ export function handleModalEscape(e, close) {
   close?.();
   return true;
 }
+
+/*
+ * 모달 바탕(data-modal-layer)의 mousedown. 바탕 자체를 누른 경우만 처리한다. 기본 동작을 막아 포커스가
+ * body로 빠지지 않게 하고(그래야 닫을 때 연 요소로 포커스를 돌릴 수 있다) close를 부른다. 카드(대화상자)
+ * 안의 누름은 입력·선택이 그대로 되도록 건드리지 않는다. close가 없으면(처리 중) 막기만 한다. 처리했으면 true.
+ */
+export function handleBackdropMouseDown(e, close) {
+  if (e.target !== e.currentTarget) return false;
+  e.preventDefault();
+  close?.();
+  return true;
+}
