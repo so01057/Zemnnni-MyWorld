@@ -35,6 +35,20 @@ const VIEW_OPTIONS = [
   { value: 'gantt', label: '간트' },
 ];
 
+/* 480px 이하에서는 상태 필터와 보기 전환을 한 줄에 폭을 채워 놓는다(.pf-view-controls) */
+const NARROW_QUERY = '(max-width: 480px)';
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW_QUERY).matches ?? false);
+  useEffect(() => {
+    const mql = window.matchMedia?.(NARROW_QUERY);
+    if (!mql) return undefined;
+    const onChange = () => setNarrow(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
 const PORTFOLIO_TOUR_STEPS = [
   {
     selector: '[data-tour="new-portfolio"]',
@@ -681,6 +695,7 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
   const [detailPortfolio, setDetailPortfolio] = useState(null);
   const [search, setSearch] = useState('');
+  const narrow = useNarrowScreen();
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
@@ -880,12 +895,12 @@ export default function App() {
 
         {/* 필터 + 뷰 전환 + 검색 */}
         <div className="toolbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="pf-view-controls">
             <div data-tour="filter-tabs">
-              <SegmentedControl label="프로젝트 상태" options={STATUS_FILTER_OPTIONS} value={filter} onChange={setFilter} />
+              <SegmentedControl label="프로젝트 상태" options={STATUS_FILTER_OPTIONS} value={filter} onChange={setFilter} stretch={narrow} />
             </div>
             <div data-tour="view-toggle">
-              <SegmentedControl label="보기" options={VIEW_OPTIONS} value={view} onChange={setView} />
+              <SegmentedControl label="보기" options={VIEW_OPTIONS} value={view} onChange={setView} stretch={narrow} />
             </div>
           </div>
           <div className="search-wrap">

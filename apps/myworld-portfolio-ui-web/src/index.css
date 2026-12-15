@@ -20,7 +20,7 @@
 
   --color-text-1: #1A1D21;
   --color-text-2: #495057;
-  --color-text-3: #868E96;
+  --color-text-3: var(--mw-color-text-muted, #59636e); /* 흰 카드 위 6.1:1. 예전 #868E96은 약 3.3:1 */
 
   --color-green:  #2F9E44;
   --color-red:    #E03131;
@@ -236,6 +236,14 @@ body {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+}
+
+/* 상태 필터와 보기 전환. 480px 이하에서는 한 줄에 3:2로 폭을 채운다(두 컨트롤에 stretch) */
+.pf-view-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .pf-view-controls { display: grid; grid-template-columns: 3fr 2fr; flex: 1 1 100%; }
+  .pf-view-controls > div { min-width: 0; }
+  .pf-view-controls .mw-segmented-option { min-width: 0; padding: 0 6px; }
 }
 
 .search-wrap {
