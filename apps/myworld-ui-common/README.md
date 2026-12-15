@@ -139,7 +139,8 @@ import { DatePicker } from '@myworld/ui-common';
 ```
 
 - 색, 글꼴, 다크 모드는 각 앱 `index.css`의 `--color-*`, `--radius-*`, `--shadow-*` 토큰을 따른다(`src/datepicker.css`). 앱마다 토큰을 다르게 정의하면 DatePicker도 그 톤을 따른다.
-- 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `HEADER_PATTERN_BY_LOCALE`, `TIME_CAPTION_BY_LOCALE` 세 맵에 항목을 넣는다.
+- 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `HEADER_PATTERN_BY_LOCALE`, `TIME_CAPTION_BY_LOCALE` 세 맵과 `src/datePickerLabels.js`의 `NAV_LABELS_BY_LOCALE`에 항목을 넣는다.
+- 달력 머리의 이전·다음 달 버튼 이름(`aria-label`)은 `locale`을 따른다. ko면 `이전 달`·`다음 달`, 없는 로케일은 en(`Previous month`·`Next month`)이다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
 - 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 조각마다 `aria-label`로 `연도`·`월`·`일`·`시`·`분` 이름이 붙는다(placeholder는 이름이 되지 않는다).
 - 칸 이름과 오류는 아래 속성으로 붙인다. 넘기지 않은 속성은 붙지 않는다.
