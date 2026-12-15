@@ -1,0 +1,381 @@
+{
+  "results": [
+    {
+      "name": "system-light-desktop: 서버 SYSTEM → light",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "system-light-desktop: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "SYSTEM",
+        "pre": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "system-light-mobile: 서버 SYSTEM → light",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "system-light-mobile: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "SYSTEM",
+        "pre": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "system-dark-desktop: 서버 SYSTEM → dark",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "system-dark-desktop: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "SYSTEM",
+        "pre": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "system-dark-mobile: 서버 SYSTEM → dark",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "system-dark-mobile: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "SYSTEM",
+        "pre": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "forced-dark-on-light-system-desktop: 서버 DARK → dark",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "forced-dark-on-light-system-desktop: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "DARK",
+        "pre": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "forced-dark-on-light-system-mobile: 서버 DARK → dark",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "forced-dark-on-light-system-mobile: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "DARK",
+        "pre": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "dark",
+          "colorScheme": "dark",
+          "bg": "rgb(15, 23, 42)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "forced-light-on-dark-system-desktop: 서버 LIGHT → light",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "forced-light-on-dark-system-desktop: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "LIGHT",
+        "pre": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "forced-light-on-dark-system-mobile: 서버 LIGHT → light",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "prefs": [
+          "GET 200",
+          "GET 200"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "forced-light-on-dark-system-mobile: 새로고침 깜빡임 없음(번들 전 = 번들 뒤)",
+      "ok": true,
+      "detail": {
+        "cached": "LIGHT",
+        "pre": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": false
+        },
+        "post": {
+          "theme": "light",
+          "colorScheme": "light",
+          "bg": "rgb(249, 250, 251)",
+          "mounted": true
+        }
+      }
+    },
+    {
+      "name": "desktop: ThemeModeControl 다크 → dark, 서버 DARK",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "saved": "DARK",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "desktop: ThemeModeControl 라이트 → light, 서버 LIGHT",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "saved": "LIGHT",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "desktop: ThemeModeControl 시스템 → light, 서버 SYSTEM",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "saved": "SYSTEM",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "desktop: 화살표 두 번 → 다크",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true
+      }
+    },
+    {
+      "name": "mobile: ThemeModeControl 다크 → dark, 서버 DARK",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true,
+        "saved": "DARK",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "mobile: ThemeModeControl 라이트 → light, 서버 LIGHT",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "saved": "LIGHT",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "mobile: ThemeModeControl 시스템 → light, 서버 SYSTEM",
+      "ok": true,
+      "detail": {
+        "theme": "light",
+        "colorScheme": "light",
+        "bg": "rgb(249, 250, 251)",
+        "mounted": true,
+        "saved": "SYSTEM",
+        "checked": "true"
+      }
+    },
+    {
+      "name": "mobile: 화살표 두 번 → 다크",
+      "ok": true,
+      "detail": {
+        "theme": "dark",
+        "colorScheme": "dark",
+        "bg": "rgb(15, 23, 42)",
+        "mounted": true
+      }
+    },
+    {
+      "name": "토큰 없이: preferences 요청 0건",
+      "ok": true,
+      "detail": {
+        "prefs": [],
+        "errors": [
+          "401 http://localhost:8080/api/v1/auth/silent",
+          "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+        ],
+        "url": "chrome-error://chromewebdata/"
+      }
+    }
+  ],
+  "fails": []
+}
