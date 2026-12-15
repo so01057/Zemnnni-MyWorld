@@ -10,7 +10,8 @@
 
   /* 바탕, 카드, 테두리, 본문 글자는 모든 앱이 함께 쓰는 --mw-color-* 토큰(@myworld/ui-common)을 따른다.
      토큰은 data-theme에 따라 라이트·다크 값이 바뀌므로 아래 다크 블록에서 다시 쓰지 않는다.
-     보조 글자(--color-text-2, -3)와 hover 테두리는 투자 화면 톤을 유지하려고 앱 값으로 둔다 */
+     흐린 보조 글자(--color-text-3)도 공통 muted 토큰을 따라 라이트·다크 모든 바탕에서 대비 4.5:1 이상이다(WCAG 1.4.3).
+     --color-text-2와 hover 테두리는 투자 화면 톤을 유지하려고 앱 값으로 둔다 */
   --color-bg-base:    var(--mw-color-bg-base, #F0F2F5);
   --color-bg-surface: var(--mw-color-bg-surface, #FFFFFF);
   --color-bg-alt:     var(--mw-color-bg-raised, #E9ECF0);
@@ -20,7 +21,7 @@
 
   --color-text-1: var(--mw-color-text-primary, #1A1D21);
   --color-text-2: #495057;
-  --color-text-3: #868E96;
+  --color-text-3: var(--mw-color-text-muted, #59636e); /* 흰 카드 위 6.1:1. 예전 #868E96은 약 3.3:1 */
 
   --color-up:   #E03131;
   --color-down: #3172E0;
@@ -39,7 +40,6 @@
 [data-theme="dark"] {
   --color-border-hover: #444c56;
   --color-text-2: #8b949e;
-  --color-text-3: #6e7681;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3);
 }
 
@@ -112,15 +112,17 @@ body {
 }
 
 /* ── KPI 카드 ── */
-.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.kpi-row.kpi-row-3 { grid-template-columns: repeat(3, 1fr); }
+/* 칸과 카드에 min-width: 0을 줘야 긴 금액(nowrap)이 칸을 넓혀 화면 폭을 넘기지 않는다 */
+.kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.kpi-row.kpi-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpi-card {
+  min-width: 0;
   background: var(--color-bg-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-card);
 }
 .kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--color-text-3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
 .kpi-value { font-size: 1.5rem; font-weight: 700; color: var(--color-text-1); line-height: 1.2; }
-.kpi-sub { font-size: 0.78rem; color: var(--color-text-3); margin-top: 4px; }
+.kpi-sub { font-size: 0.78rem; color: var(--color-text-3); margin-top: 4px; overflow-wrap: anywhere; }
 
 /* ── 카드 ── */
 .card {
@@ -966,7 +968,7 @@ body {
   .stock-page-info-col > .card { flex: 1; min-width: 280px; }
 }
 @media (max-width: 900px) {
-  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-row { grid-template-columns: 1fr; }
   .stock-detail-stats { grid-template-columns: repeat(2, 1fr); }
   .stock-page-hero { flex-direction: column; gap: 8px; }
@@ -985,8 +987,9 @@ body {
   .dash-main { padding: 12px; }
 }
 @media (max-width: 560px) {
-  .kpi-row { grid-template-columns: 1fr; }
-  .kpi-value { font-size: 1.2rem; }
+  .kpi-row { grid-template-columns: minmax(0, 1fr); }
+  /* 폰 폭에서는 긴 금액을 자르지 않고 줄바꿈한다 */
+  .kpi-value { font-size: 1.2rem; white-space: normal; overflow-wrap: anywhere; }
 .stock-detail-stats { grid-template-columns: 1fr 1fr; }
   /* 종목 상세 하단 매수/매도 버튼 고정 */
   .order-btns { position: sticky; bottom: 0; background: var(--color-bg-base); padding: 12px 0 0; }
