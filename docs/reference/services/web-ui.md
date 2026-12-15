@@ -14,6 +14,7 @@
 - 공통 UI는 `@myworld/ui-common`에서 가져온다. 앱마다 같은 컴포넌트를 새로 만들지 않는다. 필요하면 ui-common을 고치는 spec을 먼저 만든다.
 - 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
+- 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
 
 ## 디자인 기준

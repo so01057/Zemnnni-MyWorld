@@ -62,6 +62,17 @@ for (const [name, vars] of Object.entries(themes)) {
       assert.ok(ratio >= 4.5, `${fg} 대 ${back} = ${ratio.toFixed(2)}:1`);
     });
   }
+  for (const token of ['warning', 'danger']) {
+    for (const bg of ['bg-base', 'bg-surface', 'bg-raised']) {
+      test(`${name}: ${token} 대 ${bg} 대비가 4.5:1 이상이다`, () => {
+        const fg = vars[`--mw-color-${token}`];
+        const back = vars[`--mw-color-${bg}`];
+        assert.ok(fg && back, `${name} 블록에 ${token}나 ${bg}가 없다`);
+        const ratio = contrast(fg, back);
+        assert.ok(ratio >= 4.5, `${fg} 대 ${back} = ${ratio.toFixed(2)}:1`);
+      });
+    }
+  }
   for (const bg of ['bg-base', 'bg-surface', 'bg-raised']) {
     test(`${name}: primary-text 대 ${bg} 대비가 4.5:1 이상이다`, () => {
       const fg = vars['--mw-color-primary-text'];
