@@ -5,7 +5,7 @@
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 
 
@@ -34,20 +34,6 @@ const VIEW_OPTIONS = [
   { value: 'card', label: '카드' },
   { value: 'gantt', label: '간트' },
 ];
-
-/* 480px 이하에서는 상태 필터와 보기 전환을 한 줄에 폭을 채워 놓는다(.pf-view-controls) */
-const NARROW_QUERY = '(max-width: 480px)';
-function useNarrowScreen() {
-  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW_QUERY).matches ?? false);
-  useEffect(() => {
-    const mql = window.matchMedia?.(NARROW_QUERY);
-    if (!mql) return undefined;
-    const onChange = () => setNarrow(mql.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-  return narrow;
-}
 
 const PORTFOLIO_TOUR_STEPS = [
   {
@@ -695,7 +681,8 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
   const [detailPortfolio, setDetailPortfolio] = useState(null);
   const [search, setSearch] = useState('');
-  const narrow = useNarrowScreen();
+  /* 480px 이하에서는 상태 필터와 보기 전환을 한 줄에 폭을 채워 놓는다(.pf-view-controls) */
+  const narrow = useMediaQuery('(max-width: 480px)');
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
