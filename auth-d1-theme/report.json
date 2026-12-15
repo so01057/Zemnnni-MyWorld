@@ -1,0 +1,178 @@
+[
+  {
+    "case": "system-light",
+    "size": "desktop",
+    "expect": "light",
+    "beforeBundle": {
+      "theme": "light",
+      "scheme": "light",
+      "bg": "rgb(249, 250, 251)"
+    },
+    "afterBundle": {
+      "theme": "light",
+      "bg": "rgb(249, 250, 251)",
+      "card": "rgb(255, 255, 255)"
+    },
+    "reloadTheme": "light",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "system-light",
+    "size": "mobile",
+    "expect": "light",
+    "beforeBundle": {
+      "theme": "light",
+      "scheme": "light",
+      "bg": "rgb(249, 250, 251)"
+    },
+    "afterBundle": {
+      "theme": "light",
+      "bg": "rgb(249, 250, 251)",
+      "card": "rgb(255, 255, 255)"
+    },
+    "reloadTheme": "light",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "system-dark",
+    "size": "desktop",
+    "expect": "dark",
+    "beforeBundle": {
+      "theme": "dark",
+      "scheme": "dark",
+      "bg": "rgb(13, 17, 23)"
+    },
+    "afterBundle": {
+      "theme": "dark",
+      "bg": "rgb(13, 17, 23)",
+      "card": "rgb(22, 27, 34)"
+    },
+    "reloadTheme": "dark",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "system-dark",
+    "size": "mobile",
+    "expect": "dark",
+    "beforeBundle": {
+      "theme": "dark",
+      "scheme": "dark",
+      "bg": "rgb(13, 17, 23)"
+    },
+    "afterBundle": {
+      "theme": "dark",
+      "bg": "rgb(13, 17, 23)",
+      "card": "rgb(22, 27, 34)"
+    },
+    "reloadTheme": "dark",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "forced-dark-on-light-system",
+    "size": "desktop",
+    "expect": "dark",
+    "beforeBundle": {
+      "theme": "dark",
+      "scheme": "dark",
+      "bg": "rgb(13, 17, 23)"
+    },
+    "afterBundle": {
+      "theme": "dark",
+      "bg": "rgb(13, 17, 23)",
+      "card": "rgb(22, 27, 34)"
+    },
+    "reloadTheme": "dark",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "forced-dark-on-light-system",
+    "size": "mobile",
+    "expect": "dark",
+    "beforeBundle": {
+      "theme": "dark",
+      "scheme": "dark",
+      "bg": "rgb(13, 17, 23)"
+    },
+    "afterBundle": {
+      "theme": "dark",
+      "bg": "rgb(13, 17, 23)",
+      "card": "rgb(22, 27, 34)"
+    },
+    "reloadTheme": "dark",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "forced-light-on-dark-system",
+    "size": "desktop",
+    "expect": "light",
+    "beforeBundle": {
+      "theme": "light",
+      "scheme": "light",
+      "bg": "rgb(249, 250, 251)"
+    },
+    "afterBundle": {
+      "theme": "light",
+      "bg": "rgb(249, 250, 251)",
+      "card": "rgb(255, 255, 255)"
+    },
+    "reloadTheme": "light",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  },
+  {
+    "case": "forced-light-on-dark-system",
+    "size": "mobile",
+    "expect": "light",
+    "beforeBundle": {
+      "theme": "light",
+      "scheme": "light",
+      "bg": "rgb(249, 250, 251)"
+    },
+    "afterBundle": {
+      "theme": "light",
+      "bg": "rgb(249, 250, 251)",
+      "card": "rgb(255, 255, 255)"
+    },
+    "reloadTheme": "light",
+    "preferencesRequests": [],
+    "consoleErrors": [
+      "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "Failed to load resource: net::ERR_FAILED"
+    ],
+    "ok": false
+  }
+]
