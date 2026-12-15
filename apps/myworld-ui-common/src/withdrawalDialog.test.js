@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { focusAfterFailure } from './modalFocus.js';
 
 const css = readFileSync(new URL('./withdrawalDialog.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -21,7 +22,7 @@ test('탈퇴 창은 앱별 빨강(--color-red)이나 색 리터럴 대신 --mw-c
 test('오류 문구는 앰버 warning 색이고 aria-hidden ! 아이콘을 앞에 둔다', () => {
   assert.match(rule('.myworld-withdrawal-error'), /color:\s*var\(--mw-color-warning\)/);
   assert.match(jsx, /className="myworld-withdrawal-error-icon" aria-hidden="true">!</);
-  const errors = jsx.match(/<p className="myworld-withdrawal-error">[^\n]*<\/p>/g) ?? [];
+  const errors = jsx.match(/<p className="myworld-withdrawal-error"[^>]*>[^\n]*<\/p>/g) ?? [];
   assert.equal(errors.length, 2);
   for (const line of errors) assert.match(line, /<ErrorIcon \/>/);
 });
@@ -42,4 +43,56 @@ test('입력칸 포커스는 윤곽선을 없애지 않고 2px 링으로 보인�
   assert.doesNotMatch(focus, /outline:\s*none/);
   assert.match(focus, /outline:\s*2px solid var\(--mw-color-primary-text\)/);
   assert.match(focus, /outline-offset:\s*2px/);
+});
+
+/* 제출 중 disabled로 포커스가 body에 빠진 상태를 흉내 내는 최소 DOM */
+function fakeDom() {
+  const doc = { body: { tagName: 'BODY' } };
+  doc.activeElement = doc.body;
+  const dialog = { tagName: 'FORM', children: [] };
+  const el = (tagName, extra = {}) => {
+    const node = { tagName, isConnected: true, disabled: false, parent: dialog, focus() { doc.activeElement = node; }, ...extra };
+    dialog.children.push(node);
+    return node;
+  };
+  const inDialog = (node) => node?.parent === dialog;
+  return { doc, el, inDialog };
+}
+
+test('제출이 실패하면 body에 빠진 포커스를 대화상자 안 비밀번호 입력으로 옮긴다', () => {
+  const { doc, el, inDialog } = fakeDom();
+  const password = el('INPUT');
+  const confirm = el('INPUT');
+  const error = el('P');
+  assert.equal(doc.activeElement, doc.body);
+  focusAfterFailure([password, confirm, error]);
+  assert.equal(doc.activeElement, password);
+  assert.ok(inDialog(doc.activeElement));
+});
+
+test('비밀번호 칸이 없으면 확인 문구 입력, 입력이 없으면 오류 문구로 옮긴다', () => {
+  const a = fakeDom();
+  const confirm = a.el('INPUT');
+  focusAfterFailure([null, confirm, a.el('P')]);
+  assert.equal(a.doc.activeElement, confirm);
+
+  const b = fakeDom();
+  const error = b.el('P');
+  focusAfterFailure([null, b.el('INPUT', { isConnected: false }), error]);
+  assert.equal(b.doc.activeElement, error);
+  assert.ok(b.inDialog(b.doc.activeElement));
+});
+
+test('실패 뒤 포커스 이동이 연결되어 있고, 입력은 오류 문구를 aria-describedby로 가리킨다', () => {
+  assert.match(jsx, /setFailures\(\(n\) => n \+ 1\)/);
+  assert.match(jsx, /focusAfterFailure\(\[passwordRef\.current, confirmRef\.current, errorRef\.current\]\)/);
+  const submitError = jsx.match(/<p className="myworld-withdrawal-error" id=\{ERROR_ID\}[^>]*>/)?.[0];
+  assert.ok(submitError, '제출 오류 문구에 id가 없다');
+  assert.match(submitError, /role="alert"/);
+  assert.match(submitError, /tabIndex=\{-1\}/);
+  assert.match(submitError, /ref=\{errorRef\}/);
+  const password = jsx.match(/<input type="password"[\s\S]*?\/>/)?.[0];
+  assert.match(password, /ref=\{passwordRef\}/);
+  assert.match(password, /aria-invalid=\{error \? true : undefined\}/);
+  assert.match(password, /aria-describedby=\{error \? ERROR_ID : undefined\}/);
 });

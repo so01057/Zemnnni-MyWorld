@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { handleMoreMenuKey } from './moreMenu.js';
 
 const css = readFileSync(new URL('./header.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -39,4 +40,35 @@ test('Header의 모든 <button>은 type="button"이라 폼 안에서도 제출�
   const buttons = [...jsx.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]);
   assert.ok(buttons.length >= 4, `button이 ${buttons.length}개뿐이다`);
   for (const tag of buttons) assert.match(tag, /type="button"/, tag);
+});
+
+test('더보기 메뉴가 열린 동안 Escape면 닫고 포커스를 더보기 버튼으로 돌린다', () => {
+  const calls = [];
+  const deps = { close: () => calls.push('close'), focusButton: () => calls.push('focus') };
+  assert.equal(handleMoreMenuKey({ key: 'Escape' }, deps), true);
+  assert.deepEqual(calls, ['close', 'focus']);
+  assert.equal(handleMoreMenuKey({ key: 'Escape', isComposing: true }, deps), false);
+  assert.equal(handleMoreMenuKey({ key: 'Enter' }, deps), false);
+  assert.deepEqual(calls, ['close', 'focus']);
+});
+
+test('Header는 열린 더보기 메뉴에서 Escape를 handleMoreMenuKey로 처리하고, 더보기 버튼에 aria-expanded·aria-controls를 준다', () => {
+  const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
+  assert.match(jsx, /handleMoreMenuKey\(e, \{ close: closeMore, focusButton: \(\) => moreBtnRef\.current\?\.focus\(\) \}\)/);
+  const moreBtn = jsx.match(/<button\b(?:=>|[^>])*header-more-btn(?:=>|[^>])*>/)?.[0];
+  assert.ok(moreBtn, '더보기 버튼이 없다');
+  assert.match(moreBtn, /ref=\{moreBtnRef\}/);
+  assert.match(moreBtn, /aria-expanded=\{moreOpen\}/);
+  assert.match(moreBtn, /aria-controls=\{moreOpen \? moreMenuId : undefined\}/);
+  assert.match(jsx, /<div id=\{moreMenuId\} className=\{`header-more-dropdown/);
+});
+
+test('ui-common의 모든 <button>은 type 속성을 가진다', () => {
+  const dir = new URL('./', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.jsx'))) {
+    const jsx = readFileSync(new URL(file, dir), 'utf8');
+    for (const [tag] of jsx.matchAll(/<button\b(?:=>|[^>])*>/g)) {
+      assert.match(tag, /\btype="(button|submit)"/, `${file}: ${tag}`);
+    }
+  }
 });

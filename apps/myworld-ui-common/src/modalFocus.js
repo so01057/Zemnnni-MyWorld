@@ -72,3 +72,15 @@ export function returnFocusTarget(chain, focusableSelector = FOCUSABLE) {
   const alive = ancestors.find((el) => el?.isConnected);
   return alive?.querySelector(focusableSelector) ?? null;
 }
+
+/*
+ * 제출이 실패한 뒤 포커스를 둘 자리. 처리 중에는 제출 버튼과 입력칸이 disabled라 포커스가 body로 빠진다.
+ * 다시 고칠 입력칸(targets 앞쪽부터 화면에 남은 첫 요소)으로 옮기고, 없으면 마지막 후보(오류 문구)로 옮긴다.
+ * 옮긴 요소를 돌려준다. 후보가 모두 없으면 null.
+ */
+export function focusAfterFailure(targets) {
+  const alive = targets.filter((el) => el?.isConnected && !el.disabled);
+  const target = alive[0] ?? null;
+  target?.focus();
+  return target;
+}
