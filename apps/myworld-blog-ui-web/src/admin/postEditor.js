@@ -133,13 +133,27 @@ export const ACTION_STATUS = { publish: STATUS.PUBLISHED, draft: STATUS.DRAFT, h
 
 /*
  * API 실패를 안내로 바꾼다. 서버 ProblemDetail의 detail이 사람이 읽을 문구다.
- * 주소 중복(BLOG006)은 주소 칸 옆에, 나머지는 폼 아래 안내 상자에 보인다. describe는 부르는 쪽의 errorMessage다.
+ * 입력칸이 있는 필드 오류(ApiError.fields, 주소 중복 BLOG006 포함)는 { fields: { 필드: 문구 } }로 칸 옆에 보이고,
+ * 칸이 없는 필드(status, publishDate 등)나 그 밖의 실패는 { title, body } 안내 상자로 보인다. 둘 다 올 수 있다.
+ * describe는 부르는 쪽의 errorMessage다.
  */
 export function apiFailure(err, describe) {
-  if (err?.status === 409 && err.code === 'BLOG006') return { field: 'slug', message: err.detail || '이미 쓰고 있는 주소입니다.' };
+  if (err?.status === 409 && err.code === 'BLOG006') {
+    return { fields: { slug: err.fields?.slug || err.detail || '이미 쓰고 있는 주소입니다.' } };
+  }
   if (err?.status === 404) return { title: '글을 찾을 수 없어요', body: '삭제됐거나 주소가 잘못됐어요. 목록에서 다시 골라 주세요.' };
   if (err?.status === 401 || err?.status === 403) return { title: '권한을 확인해 주세요', body: '관리자로 다시 로그인한 뒤 시도해 주세요.' };
-  if (err?.status === 400) return { title: '입력을 확인해 주세요', body: describe(err) };
+  if (err?.status === 400) {
+    const entries = Object.entries(err.fields ?? {});
+    const known = entries.filter(([f]) => FIELD_ORDER.includes(f));
+    const unknown = entries.filter(([f]) => !FIELD_ORDER.includes(f));
+    if (known.length === 0) return { title: '입력을 확인해 주세요', body: describe(err) };
+    const failure = { fields: Object.fromEntries(known) };
+    if (unknown.length > 0) {
+      return { ...failure, title: '입력을 확인해 주세요', body: unknown.map(([, m]) => m).filter(Boolean).join(' ') || describe(err) };
+    }
+    return failure;
+  }
   return { title: '저장하지 못했어요', body: describe(err) };
 }
 
@@ -179,12 +193,12 @@ export function editorReducer(state, action) {
     case 'done':
       return { ...state, pending: '', message: action.message, publishDate: '' };
     case 'failed': {
-      const { field, message, ...notice } = action.failure;
+      const { fields, ...notice } = action.failure;
       return {
         ...state,
         pending: '',
-        errors: field ? { ...state.errors, [field]: message } : state.errors,
-        notice: field ? null : notice,
+        errors: fields ? { ...state.errors, ...fields } : state.errors,
+        notice: notice.title ? notice : null,
       };
     }
     default:

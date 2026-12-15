@@ -1,7 +1,7 @@
 /**
  * @파일명 : directives
  * @설명 : remark-directive가 읽은 지시문(:::callout 등)을 React 컴포넌트 이름으로 바꾸는 remark 플러그인.
- *        blog/blog.config.json의 directives 목록과 같다. 모르는 지시문은 원문 글자로 되돌려 내용이 사라지지 않게 한다.
+ *        myworld-blog-post 스킬의 지시문 목록과 같다. 모르는 지시문은 원문 글자로 되돌려 내용이 사라지지 않게 한다.
  */
 import { visit } from 'unist-util-visit';
 

@@ -441,7 +441,7 @@ a.button-primary:hover { text-decoration: none; }
 .status-badge.status-hidden { color: var(--color-text-3); border-style: dashed; background: transparent; }
 
 .admin-list-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.admin-list .category-tabs { margin-bottom: 4px; }
+.admin-status-filter { margin: 16px 0; }
 .admin-post-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .admin-post {
   display: flex; gap: 16px; align-items: center; justify-content: space-between;

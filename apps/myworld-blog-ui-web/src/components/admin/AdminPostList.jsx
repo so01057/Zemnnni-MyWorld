@@ -4,13 +4,28 @@
  *        상태 이름, 날짜 문구, 공개 주소(publicUrl)는 서버가 준 값을 그대로 쓴다.
  */
 import { useEffect, useReducer, useState } from 'react';
-import { ScrollFade } from '@myworld/ui-common';
+import { SegmentedControl } from '@myworld/ui-common';
 import { adminListPath, editorPath, publishDateLabel } from '../../admin/postEditor.js';
-import { Link } from '../../router.jsx';
+import { Link, navigate } from '../../router.jsx';
 import { initialListState, listReducer } from '../../state/loadState.js';
 import { StateNotice } from '../StateNotice.jsx';
 
+/* 480px 이하에서는 상태 필터를 폭에 채워 같은 폭 칸으로 놓는다(portfolio 상태 필터와 같다) */
+const NARROW_QUERY = '(max-width: 480px)';
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW_QUERY).matches ?? false);
+  useEffect(() => {
+    const mql = window.matchMedia?.(NARROW_QUERY);
+    if (!mql) return undefined;
+    const onChange = () => setNarrow(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
 export function AdminPostList({ posts, status }) {
+  const narrow = useNarrowScreen();
   const [statuses, setStatuses] = useState([]);
   const [list, dispatch] = useReducer(listReducer, initialListState);
   const { items, page, loading, failed } = list;
@@ -44,12 +59,14 @@ export function AdminPostList({ posts, status }) {
         <Link to="/manage/posts/new" className="button-primary admin-new">새 글 쓰기</Link>
       </div>
 
-      <ScrollFade as="nav" className="category-tabs" aria-label="상태">
-        <Link to={adminListPath('')} className={!status ? 'active' : ''}>전체</Link>
-        {statuses.map((s) => (
-          <Link key={s.code} to={adminListPath(s.code)} className={status === s.code ? 'active' : ''}>{s.name}</Link>
-        ))}
-      </ScrollFade>
+      <SegmentedControl
+        label="상태"
+        className="admin-status-filter"
+        options={[{ value: '', label: '전체' }, ...statuses.map((s) => ({ value: s.code, label: s.name }))]}
+        value={status ?? ''}
+        onChange={(code) => navigate(adminListPath(code))}
+        stretch={narrow}
+      />
 
       {failed && items.length === 0 ? (
         <StateNotice body="글 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." alert>
