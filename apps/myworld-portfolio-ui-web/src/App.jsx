@@ -5,7 +5,7 @@
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ThemeColorPicker, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 
 
@@ -25,6 +25,30 @@ const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL    ?? 'http://localhost:
 const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL    ?? 'http://localhost:5173';
 
 /* 온보딩 가이드 — 실제 화면 흐름 순서대로. 대상이 없는 단계(빈 상태 등)는 자동으로 건너뜀 */
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: '전체' },
+  { value: 'active', label: '활성' },
+  { value: 'inactive', label: '비활성' },
+];
+const VIEW_OPTIONS = [
+  { value: 'card', label: '카드' },
+  { value: 'gantt', label: '간트' },
+];
+
+/* 480px 이하에서는 상태 필터와 보기 전환을 한 줄에 폭을 채워 놓는다(.pf-view-controls) */
+const NARROW_QUERY = '(max-width: 480px)';
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW_QUERY).matches ?? false);
+  useEffect(() => {
+    const mql = window.matchMedia?.(NARROW_QUERY);
+    if (!mql) return undefined;
+    const onChange = () => setNarrow(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
 const PORTFOLIO_TOUR_STEPS = [
   {
     selector: '[data-tour="new-portfolio"]',
@@ -671,24 +695,17 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
   const [detailPortfolio, setDetailPortfolio] = useState(null);
   const [search, setSearch] = useState('');
+  const narrow = useNarrowScreen();
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, api, logout, expire: expireSession } = useAuthSession(GATEWAY_URL);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
   const portfolioApi = useMemo(() => createPortfolioApi(api), [api]);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('localDarkMode') === 'Y');
+  /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
+     설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
+  const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api });
   const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'portfolioAccentColor');
-
-  useEffect(() => {
-    if (darkMode) {
-      document.body.classList.add('dark-mode');
-      document.body.classList.remove('light-mode');
-    } else {
-      document.body.classList.add('light-mode');
-      document.body.classList.remove('dark-mode');
-    }
-  }, [darkMode]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -699,18 +716,6 @@ export default function App() {
       .then(data => { if (Array.isArray(data)) setLinkTypeCodes(data); })
       .catch(() => {});
   }, [isAuthenticated, portfolioApi]);
-
-  const fetchUserPreference = useCallback(async () => {
-    try {
-      const pref = await portfolioApi.getPreferences();
-      if (pref) {
-        setDarkMode(pref.darkModeYn === 'Y');
-        localStorage.setItem('localDarkMode', pref.darkModeYn);
-      }
-    } catch {
-      /* 통신 오류 시 로컬 캐시 유지 */
-    }
-  }, [portfolioApi]);
 
   /* 커스텀 아이콘이 반영되도록 manifest link를 사용자별 동적 엔드포인트로 교체.
      blob: URL은 Android WebAPK 백그라운드 갱신이 원래 manifest URL을 재조회하는 방식이라 반드시 실 네트워크 URL이어야 함 */
@@ -735,10 +740,6 @@ export default function App() {
       })
       .catch(() => {});
   }, [accessToken, portfolioApi]);
-
-  useEffect(() => {
-    if (isAuthenticated) fetchUserPreference();
-  }, [isAuthenticated, fetchUserPreference]);
 
   const fetchPortfolios = useCallback(async () => {
     setLoading(true);
@@ -802,18 +803,6 @@ export default function App() {
     }
   };
 
-  const handleToggleDarkMode = async () => {
-    const nextDark = !darkMode;
-    setDarkMode(nextDark);
-    const ynValue = nextDark ? 'Y' : 'N';
-    localStorage.setItem('localDarkMode', ynValue);
-    try {
-      await portfolioApi.updatePreferences({ darkModeYn: ynValue });
-    } catch {
-      /* 통신 실패 시 로컬 설정만 유지 */
-    }
-  };
-
   /* 로그아웃 후 토큰이 비면 아래 !isAuthenticated 분기가 로그인 화면으로 보낸다 */
   const handleLogout = async () => {
     await logout();
@@ -831,6 +820,7 @@ export default function App() {
     .filter(p => filter === 'all' || (filter === 'active' ? p.useYn === 'Y' : p.useYn === 'N'))
     .filter(p => search === '' || p.portfolioName.toLowerCase().includes(search.toLowerCase()));
 
+  const initialLoading = loading && portfolios.length === 0;
   const totalCount = portfolios.length;
   const activeCount = portfolios.filter(p => p.useYn === 'Y').length;
   const uniqueStacksCount = portfolios
@@ -839,7 +829,7 @@ export default function App() {
     .filter((v, i, a) => v && a.indexOf(v) === i)
     .length;
 
-  const primaryColor = resolveAccentColor(accentColor, darkMode);
+  const primaryColor = resolveAccentColor(accentColor, resolvedTheme === 'dark');
 
   return (
     <div
@@ -852,14 +842,20 @@ export default function App() {
         logoIconUrl={logoIconUrl}
         serviceName="Portfolio"
         activeService="portfolio"
-        darkMode={darkMode}
-        onToggleDarkMode={handleToggleDarkMode}
         moreActions={[
-          { key: 'icon', label: '아이콘', onClick: () => setShowIconUploader(true) },
           { key: 'logout', label: '로그아웃', onClick: handleLogout },
           { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
         ]}
-        moreChildren={<ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />}
+        moreChildren={
+          /* 설정(테마, 포인트 색, 앱 아이콘)은 위, 계정 동작(moreActions)은 구분선 아래에 그려진다 */
+          <div className="pf-more-settings">
+            <ThemeModeControl mode={themeMode} onChange={setThemeMode} className="pf-theme-mode" />
+            <div className="pf-more-icons">
+              <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
+              <button type="button" className="pf-more-item" onClick={() => setShowIconUploader(true)}>앱 아이콘</button>
+            </div>
+          </div>
+        }
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
         <button className="btn-primary btn-create" data-tour="new-portfolio" onClick={() => setModal({ mode: 'create' })}>
@@ -877,21 +873,21 @@ export default function App() {
           <div className="stat-card stat-blue">
             <p className="stat-label">전체 프로젝트</p>
             <div className="stat-row">
-              <span className="stat-value stat-color-blue">{loading ? '—' : totalCount}</span>
+              <span className="stat-value stat-color-blue">{initialLoading ? '—' : totalCount}</span>
               <span className="stat-unit">개</span>
             </div>
           </div>
           <div className="stat-card stat-green">
             <p className="stat-label">활성 프로젝트</p>
             <div className="stat-row">
-              <span className="stat-value stat-color-green">{loading ? '—' : activeCount}</span>
+              <span className="stat-value stat-color-green">{initialLoading ? '—' : activeCount}</span>
               <span className="stat-unit">개</span>
             </div>
           </div>
           <div className="stat-card stat-purple">
             <p className="stat-label">사용 기술 스택</p>
             <div className="stat-row">
-              <span className="stat-value stat-color-purple">{loading ? '—' : uniqueStacksCount}</span>
+              <span className="stat-value stat-color-purple">{initialLoading ? '—' : uniqueStacksCount}</span>
               <span className="stat-unit">개</span>
             </div>
           </div>
@@ -899,17 +895,12 @@ export default function App() {
 
         {/* 필터 + 뷰 전환 + 검색 */}
         <div className="toolbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <div className="filter-tabs" data-tour="filter-tabs">
-              {[{ key: 'all', label: '전체' }, { key: 'active', label: '활성' }, { key: 'inactive', label: '비활성' }].map(f => (
-                <button key={f.key} className={`filter-btn${filter === f.key ? ' active' : ''}`} onClick={() => setFilter(f.key)}>
-                  {f.label}
-                </button>
-              ))}
+          <div className="pf-view-controls">
+            <div data-tour="filter-tabs">
+              <SegmentedControl label="프로젝트 상태" options={STATUS_FILTER_OPTIONS} value={filter} onChange={setFilter} stretch={narrow} />
             </div>
-            <div className="filter-tabs" data-tour="view-toggle">
-              <button className={`filter-btn${view === 'card' ? ' active' : ''}`} onClick={() => setView('card')}>카드</button>
-              <button className={`filter-btn${view === 'gantt' ? ' active' : ''}`} onClick={() => setView('gantt')}>간트</button>
+            <div data-tour="view-toggle">
+              <SegmentedControl label="보기" options={VIEW_OPTIONS} value={view} onChange={setView} stretch={narrow} />
             </div>
           </div>
           <div className="search-wrap">
@@ -932,11 +923,12 @@ export default function App() {
           </div>
         )}
 
-        {/* 콘텐츠 */}
-        {loading ? (
+        {/* 콘텐츠. 다시 불러오는 동안에는 지금 목록을 그대로 두고 위에 진행 막대만 보인다 */}
+        <section className="pf-content" aria-busy={loading}>
+        {loading && <ProgressBar label="포트폴리오 불러오는 중" />}
+        {initialLoading ? (
           <div className="empty-state">
-            <div className="empty-spinner" />
-            <p>불러오는 중...</p>
+            <p className="empty-title">불러오는 중...</p>
           </div>
         ) : view === 'gantt' ? (
           <GanttChart portfolios={filtered} onDetail={setDetailPortfolio} />
@@ -965,6 +957,7 @@ export default function App() {
             ))}
           </div>
         )}
+        </section>
       </main>
 
       <footer className="app-footer">© 2026 <strong>myworld</strong> · Portfolio</footer>

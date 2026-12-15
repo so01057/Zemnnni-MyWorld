@@ -7,7 +7,6 @@
  */
 
 const PORTFOLIOS = '/api/v1/portfolios';
-const PREFERENCES = '/api/v1/users/me/preferences';
 
 export function createPortfolioApi(api) {
   return {
@@ -22,8 +21,6 @@ export function createPortfolioApi(api) {
     listTechStacks: () => api.get('/api/v1/tech-stacks'),
     listCodes: (groupCode) => api.get(`/api/v1/codes/${groupCode}`),
 
-    getPreferences: () => api.get(PREFERENCES),
-    updatePreferences: (body) => api.put(PREFERENCES, body),
     getMyIcon: (appKey) => api.get('/api/v1/users/me/icon', { query: { app: appKey } }),
   };
 }
