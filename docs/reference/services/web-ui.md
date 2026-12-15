@@ -16,6 +16,7 @@
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
+- 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). 이미지·파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다(예: plan `useAuthorizedImage.js`).
 
 ## 앱 색 규칙
 

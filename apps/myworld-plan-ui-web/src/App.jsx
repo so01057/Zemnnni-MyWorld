@@ -8,6 +8,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
+import { displayName, mergeDayCovers, monthGridRange } from './dayPhotos.js';
+import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -72,14 +74,22 @@ function BellIcon() {
   );
 }
 
+/* ── 사진 아이콘 (월 칸의 사진 보기 버튼) ── */
+function PhotoIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="M21 16l-5-5-9 8" />
+    </svg>
+  );
+}
+
 /* ── 날짜 유틸 ── */
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const isSameDay = (a, b) => dateKey(a) === dateKey(b);
 /* "YYYY-MM-DD" → "M/D" - 공유 생리 칩에 기간을 한 줄로 압축해서 보여주기 위함 */
 const shortDate = (dateStr) => { const [, m, d] = dateStr.split('-'); return `${parseInt(m, 10)}/${parseInt(d, 10)}`; };
-
-/* 캘린더 멤버 별명이 없을 때 원본 ULID를 그대로 노출하지 않기 위한 대체 표시명 */
-const displayName = (userId, nickname) => (nickname && nickname.trim() ? nickname : `멤버 ${userId.slice(-4).toUpperCase()}`);
 
 /* datetime-local(<input>) 값 ↔ 서버 LocalDateTime 문자열 상호 변환 (초 단위 보정).
    서버에서 그대로 내려온 값(수정 모달 초기값 등)은 이미 초까지 포함돼 있을 수 있어 중복 부착을 막는다 */
@@ -575,7 +585,7 @@ function OwnPeriodBars({ bars }) {
    툴바 전체가 여러 줄로 쌓여 모바일에서 캘린더 도달까지 스크롤이 길어진다 -
    CalendarDropdown과 동일한 트리거+패널 패턴으로 접어서 화면 폭과 무관하게 한 줄을 유지 */
 /* ── 월간 캘린더 그리드 ── */
-function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, onDayClick, onOutsideDayClick, onEventClick, compact, selectedKey, loading }) {
+function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, photosByDay, accessToken, onDayClick, onOutsideDayClick, onEventClick, onPhotoClick, compact, selectedKey, loading }) {
   const today = new Date();
   const days = useMemo(() => buildMonthGrid(year, month), [year, month]);
   const sharedEntries = useMemo(() => Object.values(sharedPeriodByDay).flat(), [sharedPeriodByDay]);
@@ -596,6 +606,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
           const dayEvents = eventsByDay[key] ?? [];
           const dayHolidays = holidaysByDay[key] ?? [];
           const dayPeriod = periodByDay[key] ?? [];
+          const dayPhoto = photosByDay[key];
           const trackLanes = rowLanes[Math.floor(i / 7)] ?? 0;
           const isRedDay = dayHolidays.some((h) => h.isHoliday === 'Y');
           const periodEntry = dayPeriod.find((p) => p.type === 'PERIOD');
@@ -627,7 +638,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
           return (
             <div
               key={key}
-              className={`calendar-cell${outside ? ' outside' : ''}${compact && key === selectedKey ? ' selected' : ''}${periodCellClass}`}
+              className={`calendar-cell${outside ? ' outside' : ''}${compact && key === selectedKey ? ' selected' : ''}${periodCellClass}${dayPhoto?.coverUrl ? ' has-photo' : ''}`}
               style={{ gridRow: Math.floor(i / 7) + 1, gridColumn: (i % 7) + 1 }}
               onClick={() => (outside ? onOutsideDayClick(d) : onDayClick(d))}
               {...(compact ? {
@@ -635,7 +646,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
                 role: 'button',
                 tabIndex: 0,
                 'aria-pressed': key === selectedKey,
-                'aria-label': `${d.getMonth() + 1}월 ${d.getDate()}일${dayEvents.length ? `, 일정 ${dayEvents.length}개` : ''}`,
+                'aria-label': `${d.getMonth() + 1}월 ${d.getDate()}일${dayEvents.length ? `, 일정 ${dayEvents.length}개` : ''}${dayPhoto ? `, 사진 ${dayPhoto.photoCount}장` : ''}`,
                 onKeyDown: (e) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return;
                   e.preventDefault();
@@ -645,6 +656,13 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
             >
               {/* 기념일은 참고용 데이터라 일정 표시 영역 크기에 전혀 영향을 주면 안 됨 - 날짜 숫자 옆에
                   작은 점 표시(+title 툴팁)로만 얹어서, 있든 없든 이 줄의 높이가 늘 동일하게 유지되도록 함 */}
+              {/* 대표사진은 칸 배경으로 깔고 날짜 쪽에 스크림을 얹는다. 칸 클릭(새 일정·날 고르기)은 그대로 둔다 */}
+              {dayPhoto?.coverUrl && (
+                <>
+                  <AuthorizedImage className="calendar-cell-photo" url={dayPhoto.coverUrl} accessToken={accessToken} alt="" />
+                  <span className="calendar-cell-scrim" aria-hidden="true" />
+                </>
+              )}
               <div className="calendar-cell-top-row">
                 <span className={`calendar-cell-date${isToday ? ' today' : ''}${isRedDay ? ' holiday' : ''}${weekendClass}`}>{d.getDate()}</span>
                 {dayHolidays.length > 0 && (
@@ -653,7 +671,21 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
                     title={dayHolidays.map((h) => h.dateName).join(', ')}
                   />
                 )}
+                {!compact && !outside && (
+                  /* 데스크톱에서 시트를 여는 길. 사진 없는 칸은 hover·focus 때만 보인다 */
+                  <button
+                    type="button"
+                    className={`calendar-cell-photo-btn${dayPhoto ? ' has-photos' : ''}`}
+                    aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 사진${dayPhoto ? ` ${dayPhoto.photoCount}장` : ''} 보기`}
+                    title="사진 보기"
+                    onClick={(e) => { e.stopPropagation(); onPhotoClick(d); }}
+                  >
+                    <PhotoIcon />
+                    {dayPhoto?.photoCount >= 2 && <span className="calendar-cell-photo-count">{dayPhoto.photoCount}</span>}
+                  </button>
+                )}
               </div>
+              {compact && dayPhoto?.photoCount >= 2 && <span className="calendar-cell-photo-count corner" aria-hidden="true">{dayPhoto.photoCount}</span>}
               {periodLabel && (
                 <span className={`period-label period-label-${periodLabel.kind}${periodLabel.predicted ? ' predicted' : ''}`}>
                   {periodLabel.text}
@@ -713,14 +745,23 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
 }
 
 /* ── 좁은 화면에서 달력 아래에 보이는 고른 날의 일정 목록. 시각은 오른쪽 정렬 ── */
-function DayEventList({ date, events, holidays, loading, onEventClick, onCreate }) {
+function DayEventList({ date, events, holidays, loading, photo, accessToken, onEventClick, onCreate, onOpenPhotos }) {
   const dayKey = dateKey(date);
   return (
     <section className="day-events" aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일 일정`}>
       <div className="day-events-header">
         <span className="day-events-date">{date.getMonth() + 1}월 {date.getDate()}일 ({WEEKDAY_LABELS[date.getDay()]})</span>
-        <button className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
+        <span className="day-events-actions">
+          <button className="btn-ghost" onClick={() => onOpenPhotos(date)}>사진</button>
+          <button className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
+        </span>
       </div>
+      {photo?.coverUrl && (
+        <button type="button" className="day-events-photo" onClick={() => onOpenPhotos(date)}>
+          <AuthorizedImage className="day-events-photo-img" url={photo.coverUrl} accessToken={accessToken} alt="" />
+          <span>사진 {photo.photoCount}장 보기</span>
+        </button>
+      )}
       {holidays.length > 0 && <p className="day-events-holiday">{holidays.map((h) => h.dateName).join(', ')}</p>}
       {events.length === 0 && !loading && <p className="day-events-empty">일정이 없어요.</p>}
       <ul className="day-events-list">
@@ -1996,6 +2037,9 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   /* 캘린더 목록을 못 받았을 때 "참여 중인 캘린더가 없어요"를 보이면 사용자가 캘린더를 또 만들게 된다 */
   const [calendarsFailed, setCalendarsFailed] = useState(false);
+  /* 날짜 사진: 보이는 캘린더별 photo-covers 응답({ [calendarId]: CoverResponse[] | null })과 연 시트의 날 */
+  const [photoCovers, setPhotoCovers] = useState({});
+  const [photoSheetDay, setPhotoSheetDay] = useState(null);
 
   /* 테마 포인트 컬러 - 다크모드와 무관한 별도 축. myworld-auth의 전역 개인화 설정(UserPreference)에
      저장되어 기기가 바뀌어도 유지된다 (4개 앱 공용 훅) */
@@ -2178,6 +2222,25 @@ export default function App() {
     if (!accessToken) return;
     loadSharedPeriods().catch(() => {});
   }, [accessToken, loadSharedPeriods]);
+
+  /* 보고 있는 달의 격자 범위로 보이는 캘린더마다 대표사진을 받는다. 실패한 캘린더는 null로 두고 건너뛴다 -
+     사진은 곁들이는 정보라 실패해도 화면 오류를 만들지 않는다 */
+  useEffect(() => {
+    if (!accessToken || visibleIds.length === 0) { setPhotoCovers({}); return undefined; }
+    let active = true;
+    const { from, to } = monthGridRange(year, month);
+    Promise.all(visibleIds.map((id) => api(`/calendars/${id}/photo-covers?from=${from}&to=${to}`)
+      .then((covers) => [id, covers], () => [id, null])))
+      .then((entries) => { if (active) setPhotoCovers(Object.fromEntries(entries)); });
+    return () => { active = false; };
+  }, [accessToken, api, visibleIds, year, month]);
+
+  /* 같은 날 대표가 여럿이면 /calendars 응답 순서에서 앞선 캘린더 것 */
+  const visibleCalendars = useMemo(() => calendars.filter((c) => visibleIds.includes(c.id)), [calendars, visibleIds]);
+  const photosByDay = useMemo(
+    () => mergeDayCovers(visibleCalendars.map((c) => c.id), photoCovers, GATEWAY_URL),
+    [visibleCalendars, photoCovers],
+  );
 
   const eventsByDay = useMemo(() => {
     const map = {};
@@ -2420,6 +2483,7 @@ export default function App() {
                   onDayClick={compact ? setSelectedDay : openCreateEvent}
                   onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); }}
                   onEventClick={openEditEvent}
+                  photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
                   compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
                 />
                 {compact && (
@@ -2428,8 +2492,11 @@ export default function App() {
                     events={eventsByDay[shownDayKey] ?? []}
                     holidays={holidaysByDay[shownDayKey] ?? []}
                     loading={loading || eventsLoading}
+                    photo={photosByDay[shownDayKey]}
+                    accessToken={accessToken}
                     onEventClick={openEditEvent}
                     onCreate={openCreateEvent}
+                    onOpenPhotos={setPhotoSheetDay}
                   />
                 )}
                 <button className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
@@ -2592,6 +2659,16 @@ export default function App() {
         />
       )}
 
+      {photoSheetDay && (
+        <DayPhotoSheet
+          date={photoSheetDay}
+          calendars={visibleCalendars}
+          api={api}
+          accessToken={accessToken}
+          gatewayUrl={GATEWAY_URL}
+          onClose={() => setPhotoSheetDay(null)}
+        />
+      )}
       {eventModal && (
         <EventModal
           mode={eventModal.mode}
