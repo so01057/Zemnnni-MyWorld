@@ -1,5 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
 import { DEFAULT_ACCENT_COLOR } from './theme.js';
+import { getSafeLocalStorage } from './themeMode.js';
+
+function readAccentCache(storageKey) {
+  try {
+    return getSafeLocalStorage()?.getItem(storageKey) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAccentCache(storageKey, color) {
+  try {
+    getSafeLocalStorage()?.setItem(storageKey, color);
+  } catch { /* 저장소가 막혔으면 캐시 없이 동작한다 */ }
+}
 
 /**
  * 테마 포인트 컬러 상태 - myworld-auth의 UserPreference.accentColor(전역, 4개 앱 공용 API)와
@@ -10,7 +25,7 @@ import { DEFAULT_ACCENT_COLOR } from './theme.js';
  * 첫 렌더에 쓸 로컬 캐시가 앱끼리 서로 덮어쓰지 않도록.
  */
 export function useAccentColor(gatewayUrl, accessToken, storageKey) {
-  const [accentColor, setAccentColor] = useState(() => localStorage.getItem(storageKey) || DEFAULT_ACCENT_COLOR);
+  const [accentColor, setAccentColor] = useState(() => readAccentCache(storageKey) || DEFAULT_ACCENT_COLOR);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -21,7 +36,7 @@ export function useAccentColor(gatewayUrl, accessToken, storageKey) {
       .then((json) => {
         if (json?.data?.accentColor) {
           setAccentColor(json.data.accentColor);
-          localStorage.setItem(storageKey, json.data.accentColor);
+          writeAccentCache(storageKey, json.data.accentColor);
         }
       })
       .catch(() => { /* 통신 실패 시 로컬 캐시 유지 */ });
@@ -29,7 +44,7 @@ export function useAccentColor(gatewayUrl, accessToken, storageKey) {
 
   const changeAccentColor = useCallback((color) => {
     setAccentColor(color);
-    localStorage.setItem(storageKey, color);
+    writeAccentCache(storageKey, color);
     if (!accessToken) return;
     fetch(`${gatewayUrl}/api/v1/users/me/preferences`, {
       method: 'PUT',

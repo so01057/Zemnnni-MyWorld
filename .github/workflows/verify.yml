@@ -43,7 +43,6 @@ jobs:
       - name: Install
         run: |
           npm ci --no-audit --no-fund
-          npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
       - name: verify:full
         run: npm run verify:full

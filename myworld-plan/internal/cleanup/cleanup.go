@@ -3,7 +3,8 @@
 // (ownership moves on, lone calendars are deleted, memberships end); personal data
 // (notifications, settings, push subscriptions, period records and links, assignments,
 // membership) is deleted. Events and comments in shared calendars stay; auth shows their author
-// as a withdrawn member.
+// as a withdrawn member, and so do day photos in shared calendars (uploader stays in the rows and
+// history). A calendar deleted here loses its photo files once the transaction commits.
 //
 // Java counterpart: com.zemnnni.plan.domain.membership.service.UserWithdrawalCleanupService.
 package cleanup
@@ -19,9 +20,14 @@ import (
 )
 
 // Service runs the cleanup in one transaction.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool  *pgxpool.Pool
+	files calendar.Files
+}
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func NewService(pool *pgxpool.Pool, files calendar.Files) *Service {
+	return &Service{pool: pool, files: files}
+}
 
 // personal lists the per-user deletes in order, with a name for the log. Assignments are
 // deleted again here to catch ones left in calendars the user no longer belongs to.
@@ -40,8 +46,10 @@ var personal = []struct{ name, sql string }{
 
 // RemoveUser is the withdrawal.Handler for the "plan" consumer group.
 func (s *Service) RemoveUser(ctx context.Context, userID string) error {
-	return platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	var purged []string
+	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		release, err := calendar.ReleaseCalendarsOf(ctx, tx, userID)
+		purged = release.PurgedIDs
 		if err != nil {
 			return err
 		}
@@ -56,4 +64,11 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 		slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", attrs...)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, id := range purged {
+		s.files.RemoveCalendar(ctx, id)
+	}
+	return nil
 }

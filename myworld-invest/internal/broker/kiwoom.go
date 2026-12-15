@@ -1,0 +1,193 @@
+package broker
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+)
+
+// KiwoomClient is KiwoomInvestClient. Every TR is POST /api/dostk/acnt with an api-id header;
+// numbers come as zero-padded signed strings and stock codes carry a one-letter prefix.
+type KiwoomClient struct {
+	base   string
+	tokens tokenCache
+}
+
+func NewKiwoomClient(baseURL string) *KiwoomClient { return &KiwoomClient{base: baseURL} }
+
+func (c *KiwoomClient) Code() string { return Kiwoom }
+
+var kiwoomJSON = []string{"Content-Type", "application/json;charset=UTF-8"}
+
+// token answers {token, expires_dt "yyyyMMddHHmmss" in KST}. It is reused until 60 seconds
+// before it expires; an unreadable expiry counts as 30 minutes from now.
+func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) string {
+	if t, ok := c.tokens.get(appKey); ok {
+		return t
+	}
+	resp, err := callMap(ctx, post, c.base+"/oauth2/token",
+		jsonBody(map[string]string{"grant_type": "client_credentials", "appkey": appKey, "secretkey": appSecret}), kiwoomJSON...)
+	if err != nil {
+		slog.Error("[KiwoomInvestClient] 토큰 발급 실패", "err", err)
+		return ""
+	}
+	if resp == nil {
+		return ""
+	}
+	token := jv.Text(resp["token"])
+	if jv.IsBlank(token) {
+		return ""
+	}
+	expiresDt := jv.Text(resp["expires_dt"])
+	expiresAt, err := time.ParseInLocation("20060102150405", expiresDt, seoul)
+	if err != nil {
+		expiresAt = time.Now().Add(30 * time.Minute)
+	}
+	c.tokens.put(appKey, token, expiresAt.Add(-60*time.Second))
+	slog.Info("[KiwoomInvestClient] 토큰 발급 완료", "expires", expiresDt)
+	return token
+}
+
+func (c *KiwoomClient) acnt(ctx context.Context, token, apiID string, body map[string]string) (map[string]any, error) {
+	return callMap(ctx, post, c.base+"/api/dostk/acnt", jsonBody(body),
+		headers(kiwoomJSON, []string{"api-id", apiID, "authorization", "Bearer " + token})...)
+}
+
+func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret string, _ *string) (Balance, error) {
+	token := c.token(ctx, appKey, appSecret)
+	if token == "" {
+		return emptyBalance(), nil
+	}
+	resp, err := c.acnt(ctx, token, "kt00018", map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
+	var b Balance
+	if err == nil {
+		b, err = ParseKiwoomBalance(resp)
+	}
+	if err != nil {
+		slog.Error("[KiwoomInvestClient] 잔고 조회 실패", "err", err)
+		return emptyBalance(), nil
+	}
+	return b, nil
+}
+
+func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret string, _ *string) ([]Transaction, error) {
+	token := c.token(ctx, appKey, appSecret)
+	if token == "" {
+		return []Transaction{}, nil
+	}
+	resp, err := c.acnt(ctx, token, "kt00007", map[string]string{
+		"ord_dt": today().Format("20060102"), "qry_tp": "4", "stk_bond_tp": "1", "sell_tp": "0",
+		"stk_cd": "", "fr_ord_no": "", "dmst_stex_tp": "KRX",
+	})
+	var txs []Transaction
+	if err == nil {
+		txs, err = ParseKiwoomTransactions(resp)
+	}
+	if err != nil {
+		slog.Error("[KiwoomInvestClient] 체결내역 조회 실패", "err", err)
+		return []Transaction{}, nil
+	}
+	return txs, nil
+}
+
+func (c *KiwoomClient) PlaceOrder(ctx context.Context, appKey, appSecret string, _, stockCode, orderType, _ *string,
+	quantity int64, price *jv.Decimal) (OrderResult, error) {
+	if c.token(ctx, appKey, appSecret) == "" {
+		return failedOrder("토큰 발급 실패"), nil
+	}
+	slog.Info("[KiwoomInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
+		"quantity", quantity, "price", decText(price))
+	return mockOrder(Kiwoom), nil
+}
+
+// kiwoomCode drops the one-letter prefix (A stock, J ELW, Q ETN).
+func kiwoomCode(v any) string {
+	raw := jv.Text(v)
+	if jv.UTF16Len(raw) > 1 {
+		return sub16(raw, 1, jv.UTF16Len(raw))
+	}
+	return raw
+}
+
+// ParseKiwoomBalance reads kt00018. Kiwoom is domestic only, so the totals are the KRW sums.
+func ParseKiwoomBalance(raw map[string]any) (Balance, error) {
+	if raw == nil {
+		return emptyBalance(), nil
+	}
+	totalPurchase := jv.ToDecimal(raw["tot_pur_amt"])
+	totalEval := jv.ToDecimal(raw["tot_evlt_amt"])
+	totalProfit := jv.ToDecimal(raw["tot_evlt_pl"])
+	profitRate := jv.ToDecimal(raw["tot_prft_rt"])
+	items, err := array(raw["acnt_evlt_remn_indv_tot"])
+	if err != nil {
+		return Balance{}, err
+	}
+	positions := []Position{}
+	for _, x := range items {
+		item, err := entry(x)
+		if err != nil {
+			return Balance{}, err
+		}
+		positions = append(positions, Position{
+			StockCode:           kiwoomCode(item["stk_cd"]),
+			StockName:           str(jv.Text(item["stk_nm"])),
+			Market:              str("KRX"),
+			Currency:            str(KRW),
+			Quantity:            jv.ToDecimal(item["rmnd_qty"]).Int64(),
+			AvgPrice:            dec(jv.ToDecimal(item["pur_pric"])),
+			CurrentPrice:        dec(jv.ToDecimal(item["cur_prc"])),
+			EvaluationAmount:    dec(jv.ToDecimal(item["evlt_amt"])),
+			EvaluationAmountKrw: dec(jv.ToDecimal(item["evlt_amt"])),
+			ProfitAmount:        dec(jv.ToDecimal(item["evltv_prft"])),
+			ProfitRate:          dec(jv.ToDecimal(item["prft_rt"])),
+		})
+	}
+	slog.Info("[KiwoomInvestClient] 잔고 파싱 완료", "totalEval", totalEval.String(), "profitRate", profitRate.String(),
+		"positions", len(positions))
+	return Balance{
+		TotalEvaluationAmount: dec(totalEval), TotalPurchaseAmount: dec(totalPurchase), TotalProfitAmount: dec(totalProfit),
+		TotalProfitRate: dec(profitRate), DomesticEvaluationKrw: dec(totalEval), DomesticPurchaseKrw: dec(totalPurchase),
+		ForeignEvaluationUsd: jv.Zero().Ptr(), ForeignEvaluationKrw: jv.Zero().Ptr(), ForeignPurchaseKrw: jv.Zero().Ptr(),
+		UsdKrwRate: jv.Zero().Ptr(), Positions: positions,
+	}, nil
+}
+
+// ParseKiwoomTransactions reads kt00007. Trades are dated today (the query is for today) and
+// the amount is price × quantity.
+func ParseKiwoomTransactions(raw map[string]any) ([]Transaction, error) {
+	if raw == nil {
+		return []Transaction{}, nil
+	}
+	items, err := array(raw["acnt_ord_cntr_prps_dtl"])
+	if err != nil || items == nil {
+		return []Transaction{}, err
+	}
+	out := []Transaction{}
+	for _, x := range items {
+		item, err := entry(x)
+		if err != nil {
+			return nil, err
+		}
+		tradeType := "SELL"
+		if strings.Contains(jv.Text(item["trde_tp"]), "매수") {
+			tradeType = "BUY"
+		}
+		qty := jv.ToDecimal(item["cntr_qty"]).Int64()
+		price := jv.ToDecimal(item["cntr_uv"])
+		out = append(out, Transaction{
+			TradeDate: today().Format(time.DateOnly),
+			StockCode: kiwoomCode(item["stk_cd"]),
+			StockName: str(jv.Text(item["stk_nm"])),
+			TradeType: tradeType,
+			Currency:  str(KRW),
+			Quantity:  qty,
+			Price:     dec(price),
+			Amount:    dec(price.Mul(jv.FromInt(qty))),
+			Fee:       jv.Zero().Ptr(),
+		})
+	}
+	return out, nil
+}

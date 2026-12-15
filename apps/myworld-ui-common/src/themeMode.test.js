@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {
   createPreferencesFetcher,
   createThemeModeController,
+  getSafeLocalStorage,
   normalizeThemeMode,
   resolveThemeMode,
   themeBootScript,
@@ -188,4 +190,67 @@ test('인라인 첫 칠하기 스크립트가 캐시와 시스템 설정으로 d
   assert.deepEqual(run('LIGHT', true), ['light', 'light']);
   assert.deepEqual(run(null, true), ['dark', 'dark']);
   assert.deepEqual(run('SYSTEM', false), ['light', 'light']);
+});
+
+/* 브라우저가 사이트 저장소를 막으면(Chrome 쿠키 전체 차단) window.localStorage 게터가 SecurityError를 던진다 */
+function blockedWindow(dark) {
+  const win = { matchMedia: () => ({ matches: dark }) };
+  Object.defineProperty(win, 'localStorage', {
+    get() {
+      const error = new Error("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.");
+      error.name = 'SecurityError';
+      throw error;
+    },
+  });
+  return win;
+}
+
+test('저장소가 막히면 getSafeLocalStorage는 던지지 않고 null을 준다', () => {
+  assert.equal(getSafeLocalStorage(blockedWindow(false)), null);
+  assert.equal(getSafeLocalStorage(undefined), null);
+  const storage = fakeStorage();
+  assert.equal(getSafeLocalStorage({ localStorage: storage }), storage);
+});
+
+test('저장소가 막혀도 훅 초기화와 setMode가 SYSTEM으로 동작하고 PUT은 보낸다', async () => {
+  const win = blockedWindow(true);
+  const root = fakeRoot();
+  const sent = [];
+  const controller = createThemeModeController({
+    root,
+    storage: getSafeLocalStorage(win),
+    matchMedia: win.matchMedia,
+  });
+  assert.deepEqual(controller.getState(), { mode: 'SYSTEM', resolved: 'dark' });
+  assert.equal(root.attrs['data-theme'], 'dark');
+
+  const saved = await controller.setMode('LIGHT', { load: async () => ({}), save: async (mode) => sent.push(mode) });
+  assert.equal(saved, true);
+  assert.deepEqual(sent, ['LIGHT']);
+  assert.equal(root.attrs['data-theme'], 'light');
+
+  assert.equal(await controller.syncFromServer({ load: async () => ({ themeModeCd: 'DARK' }) }), 'DARK');
+  assert.equal(root.attrs['data-theme'], 'dark');
+});
+
+test('저장소 메서드가 던져도 읽기는 SYSTEM, 쓰기는 조용히 무시한다', async () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  const root = fakeRoot();
+  const controller = createThemeModeController({ root, storage: throwing, matchMedia: fakeMatchMedia(false).matchMedia });
+  assert.deepEqual(controller.getState(), { mode: 'SYSTEM', resolved: 'light' });
+  assert.equal(await controller.setMode('DARK'), false);
+  assert.equal(root.attrs['data-theme'], 'dark');
+});
+
+test('저장소가 막혀도 첫 칠하기 스크립트가 prefers-color-scheme으로 data-theme를 붙인다', () => {
+  const run = (systemDark) => {
+    const root = fakeRoot();
+    const win = blockedWindow(systemDark);
+    const context = vm.createContext({ window: win, document: { documentElement: root } });
+    Object.defineProperty(context, 'localStorage', { get: () => win.localStorage });
+    vm.runInContext(themeBootScript(), context);
+    return [root.attrs['data-theme'], root.style.colorScheme];
+  };
+  assert.deepEqual(run(true), ['dark', 'dark']);
+  assert.deepEqual(run(false), ['light', 'light']);
 });

@@ -28,6 +28,7 @@ The sources of truth are `server.port` in each module's `application.yml` and ea
 ## Prerequisites
 
 - Java 17 or newer, Node 20.
+- `npm ci` installs `playwright` from the root `devDependencies`, with no separate install. It does not download browsers. On a machine without them, run `npx playwright install chromium` once.
 - Default to the local stack: `npm run stack:up` starts Postgres, Redis, and every backend service against a local database (see the `verify-myworld` skill). It works offline and in cloud sessions.
 - The remote development database is for the user's own sessions only. Each service's `spring.datasource` reads it from environment variables. Never put a password in a command, doc, or commit.
 
@@ -41,8 +42,8 @@ bash scripts/dev-stack.sh env plan     # environment for running one service by 
 
 - To run one service from an IDE or with `./gradlew :<module>:bootRun`, start the infrastructure with the stack and export `bash scripts/dev-stack.sh env <service>` first. `Started ...Application` in the log means ready.
 - The gateway starts without a database. `GatewayApplication` excludes `DataSourceAutoConfiguration`.
-- Auth and invest build their schema with Flyway (`myworld-<service>/src/main/resources/db/migration`) and Hibernate only validates it. Change their tables by adding a new `V<n>__<description>.sql`, never by editing an applied file.
-- The Go services (portfolio, plan, blog) migrate themselves at startup with goose (`myworld-<service>/migrations/<5-digit number>_<description>.sql`, starting with `-- +goose Up`). Add the next number, never edit an applied file. `[main] listening` in the log means ready.
+- Auth builds its schema with Flyway (`myworld-auth/src/main/resources/db/migration`) and Hibernate only validates it. Change its tables by adding a new `V<n>__<description>.sql`, never by editing an applied file.
+- The Go services (portfolio, invest, plan, blog) migrate themselves at startup with goose (`myworld-<service>/migrations/<5-digit number>_<description>.sql`, starting with `-- +goose Up`). Add the next number, never edit an applied file. `[main] listening` in the log means ready.
 - Call through the gateway (8080). It verifies the JWT and injects `X-User-Id`, so calling an internal port directly behaves differently.
 
 ## Frontend

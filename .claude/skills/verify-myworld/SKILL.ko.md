@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:d784a1d506d7 -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:45db6f30d1b4 -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -34,6 +34,8 @@ npm run stack:status
 | API 흐름 | `node scripts/e2e-smoke.mjs` | 가입, 로그인, 토큰 없이 401, `X-User-Id`로 본인 조회, 서비스 회원(가입 전 403), 링크가 있는 포트폴리오 생성·목록·삭제, invest 대시보드, plan 캘린더와 일정 기간 조회, 로그아웃이 모든 곳에서 토큰을 무효화 |
 | 화면 | `node scripts/e2e-screens.mjs --all`, `<앱>`, `<앱> <경로>` | 모든 웹앱의 주요 화면과 상태(빈 상태, 데이터 있음, 로딩, 오류, 대화상자)가 데스크톱·휴대폰 폭과 라이트·다크 테마로 뜨고, 페이지 예외, 로컬 요청 실패, 찾지 못한 조작이 없음 |
 | 전부 | `npm run verify:e2e` | 기동, Go 통합 테스트, 스모크 흐름, 모든 웹앱 화면 |
+
+화면 확인은 루트 `devDependencies`의 `playwright`를 쓰므로 새 워크트리는 `npm ci`만 하면 된다. 브라우저는 `npm ci`에 들어 있지 않다. 브라우저가 없는 기기에서는 `npx playwright install chromium`을 한 번 돌린다.
 
 새 엔드포인트를 확인하려면 `scripts/e2e-smoke.mjs`에서 가장 가까운 단계 옆에 단계를 더한다. 실행마다 새 사용자를 만들므로 단계가 남은 데이터에 기대지 않는다.
 

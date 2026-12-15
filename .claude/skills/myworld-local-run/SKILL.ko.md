@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:2d79367192c7 -->
+<!-- source: .claude/skills/myworld-local-run/SKILL.md sha256:f287637d2ba2 -->
 ---
 name: myworld-local-run
 description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 띄운다. 기능을 실제로 호출하거나 화면을 열어 확인해야 할 때 쓴다.
@@ -29,6 +29,7 @@ description: myworld 백엔드 서비스와 프론트엔드 앱을 로컬에서 
 ## 준비
 
 - Java 17 이상, Node 20.
+- `playwright`는 루트 `devDependencies`에 있어 `npm ci`만으로 설치된다. 따로 설치하지 않는다. 브라우저는 내려받지 않으므로 브라우저가 없는 기기에서는 `npx playwright install chromium`을 한 번 돌린다.
 - 기본은 로컬 스택이다. `npm run stack:up`이 Postgres, Redis, 모든 백엔드 서비스를 로컬 DB로 띄운다(`verify-myworld` 스킬 참고). 오프라인과 클라우드 세션에서도 된다.
 - 원격 개발 DB는 사용자 본인의 세션에서만 쓴다. 각 서비스의 `spring.datasource`가 환경 변수로 읽는다. 비밀번호를 명령, 문서, 커밋에 쓰지 않는다.
 
@@ -42,8 +43,8 @@ bash scripts/dev-stack.sh env plan     # 서비스 하나를 손으로 띄울 �
 
 - 서비스 하나를 IDE나 `./gradlew :<모듈>:bootRun`으로 띄우려면 스택으로 인프라를 먼저 띄우고 `bash scripts/dev-stack.sh env <서비스>`의 환경 변수를 export한다. 로그에 `Started ...Application`이 나오면 준비된 것이다.
 - 게이트웨이는 DB 없이 뜬다. `GatewayApplication`이 `DataSourceAutoConfiguration`을 제외한다.
-- auth, invest는 Flyway(`myworld-<서비스>/src/main/resources/db/migration`)로 스키마를 만들고, Hibernate는 맞는지만 확인한다. 테이블을 바꿀 때는 새 `V<번호>__<설명>.sql`을 추가하고, 이미 적용된 파일은 고치지 않는다.
-- Go 서비스(portfolio, plan, blog)는 기동할 때 goose로 스스로 마이그레이션한다(`myworld-<서비스>/migrations/<다섯 자리 번호>_<설명>.sql`, 첫 줄 `-- +goose Up`). 다음 번호로 추가하고, 이미 적용된 파일은 고치지 않는다. 로그에 `[main] listening`이 나오면 준비된 것이다.
+- auth는 Flyway(`myworld-auth/src/main/resources/db/migration`)로 스키마를 만들고, Hibernate는 맞는지만 확인한다. 테이블을 바꿀 때는 새 `V<번호>__<설명>.sql`을 추가하고, 이미 적용된 파일은 고치지 않는다.
+- Go 서비스(portfolio, invest, plan, blog)는 기동할 때 goose로 스스로 마이그레이션한다(`myworld-<서비스>/migrations/<다섯 자리 번호>_<설명>.sql`, 첫 줄 `-- +goose Up`). 다음 번호로 추가하고, 이미 적용된 파일은 고치지 않는다. 로그에 `[main] listening`이 나오면 준비된 것이다.
 - 확인은 게이트웨이(8080)를 거쳐 호출한다. 게이트웨이가 JWT를 검증하고 `X-User-Id`를 넣어 주므로, 내부 서비스 포트를 직접 부르면 인증 동작이 다르다.
 
 ## 프론트엔드

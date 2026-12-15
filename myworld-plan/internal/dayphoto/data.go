@@ -1,0 +1,123 @@
+package dayphoto
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/planerr"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
+)
+
+/* The data layer: SQL only, no rules. */
+
+const photoColumns = `id, calendar_id, photo_date, uploader_id, content_type, byte_size, width, height, image_version, cover_yn, create_dt`
+
+func scanPhoto(r pgx.CollectableRow) (Photo, error) {
+	var p Photo
+	err := r.Scan(&p.ID, &p.CalendarID, &p.Date, &p.UploaderID, &p.ContentType, &p.ByteSize, &p.Width, &p.Height, &p.ImageVersion, &p.CoverYn, &p.CreateDt)
+	return p, err
+}
+
+/* lockDay serializes changes to one calendar date until the transaction ends, so two first uploads cannot both become the cover. */
+func lockDay(ctx context.Context, db platform.DB, calendarID string, date time.Time) error {
+	_, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "pl_day_photos:"+calendarID+":"+jtime.FormatDate(date))
+	return err
+}
+
+func loadDay(ctx context.Context, db platform.DB, calendarID string, date time.Time) (Day, error) {
+	rows, err := db.Query(ctx, `SELECT `+photoColumns+` FROM pl_day_photos WHERE calendar_id = $1 AND photo_date = $2
+		ORDER BY create_dt ASC, id ASC`, calendarID, date)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanPhoto)
+}
+
+/* findPhoto returns the photo of that calendar, PLAN045 when there is none. */
+func findPhoto(ctx context.Context, db platform.DB, calendarID, photoID string) (Photo, error) {
+	rows, err := db.Query(ctx, `SELECT `+photoColumns+` FROM pl_day_photos WHERE id = $1 AND calendar_id = $2`, photoID, calendarID)
+	if err != nil {
+		return Photo{}, err
+	}
+	p, err := pgx.CollectExactlyOneRow(rows, scanPhoto)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Photo{}, planerr.New(planerr.DayPhotoNotFound)
+	}
+	return p, err
+}
+
+func insertPhoto(ctx context.Context, db platform.DB, p Photo, actor string) error {
+	_, err := db.Exec(ctx, `INSERT INTO pl_day_photos (`+photoColumns+`, creator, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $11)`,
+		p.ID, p.CalendarID, p.Date, p.UploaderID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.CoverYn, p.CreateDt, actor)
+	return err
+}
+
+func updateImage(ctx context.Context, db platform.DB, p Photo, actor string, now time.Time) error {
+	_, err := db.Exec(ctx, `UPDATE pl_day_photos SET content_type = $2, byte_size = $3, width = $4, height = $5, image_version = $6,
+		modifier = $7, modify_dt = $8 WHERE id = $1`, p.ID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, actor, now)
+	return err
+}
+
+/* moveCover clears the date's cover first, so the one-cover unique index never sees two. */
+func moveCover(ctx context.Context, db platform.DB, calendarID string, date time.Time, photoID, actor string, now time.Time) error {
+	if _, err := db.Exec(ctx, `UPDATE pl_day_photos SET cover_yn = 'N', modifier = $3, modify_dt = $4
+		WHERE calendar_id = $1 AND photo_date = $2 AND cover_yn = 'Y'`, calendarID, date, actor, now); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `UPDATE pl_day_photos SET cover_yn = 'Y', modifier = $2, modify_dt = $3 WHERE id = $1`, photoID, actor, now)
+	return err
+}
+
+func deletePhoto(ctx context.Context, db platform.DB, photoID string) error {
+	_, err := db.Exec(ctx, `DELETE FROM pl_day_photos WHERE id = $1`, photoID)
+	return err
+}
+
+func insertLog(ctx context.Context, db platform.DB, p Photo, action, actor string, now time.Time) error {
+	_, err := db.Exec(ctx, `INSERT INTO pl_day_photo_logs (id, calendar_id, photo_date, photo_id, action_code, actor_id, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $6, $7)`, newID(), p.CalendarID, p.Date, p.ID, action, actor, now)
+	return err
+}
+
+/* covers is one row per date in the range that has photos: the count and the cover. */
+func covers(ctx context.Context, db platform.DB, calendarID string, from, to time.Time) ([]CoverResponse, error) {
+	rows, err := db.Query(ctx, `SELECT p.photo_date, count(*), max(CASE WHEN p.cover_yn = 'Y' THEN p.id END),
+			max(CASE WHEN p.cover_yn = 'Y' THEN p.image_version END)
+		FROM pl_day_photos p WHERE p.calendar_id = $1 AND p.photo_date BETWEEN $2 AND $3
+		GROUP BY p.photo_date ORDER BY p.photo_date`, calendarID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (CoverResponse, error) {
+		var date time.Time
+		var count int
+		var coverID *string
+		var version *int
+		if err := r.Scan(&date, &count, &coverID, &version); err != nil {
+			return CoverResponse{}, err
+		}
+		return coverOf(calendarID, date, count, coverID, version), nil
+	})
+}
+
+/* logs is the date's history, newest first, with each action's name from the code table. */
+func logs(ctx context.Context, db platform.DB, calendarID string, date time.Time, limit int) ([]LogResponse, error) {
+	rows, err := db.Query(ctx, `SELECT l.id, l.photo_id, l.action_code, a.action_name, l.actor_id, l.create_dt
+		FROM pl_day_photo_logs l JOIN pl_day_photo_actions a ON a.action_code = l.action_code
+		WHERE l.calendar_id = $1 AND l.photo_date = $2 ORDER BY l.create_dt DESC, l.id DESC LIMIT $3`, calendarID, date, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (LogResponse, error) {
+		var x LogResponse
+		var created time.Time
+		err := r.Scan(&x.ID, &x.PhotoID, &x.Action, &x.ActionName, &x.ActorID, &created)
+		x.CreateDt = jtime.DateTimePtr(&created)
+		return x, err
+	})
+}
