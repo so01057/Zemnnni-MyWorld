@@ -6,6 +6,7 @@
  *   node scripts/e2e-screens.mjs --all          모든 앱의 모든 화면 (verify:e2e)
  *   node scripts/e2e-screens.mjs <앱>           그 앱의 모든 화면
  *   node scripts/e2e-screens.mjs <앱> <경로>    그 앱의 한 경로만
+ *   node scripts/e2e-screens.mjs --self-test    스택 없이 KST 시드 날짜 계산을 확인한다
  *   예) node scripts/e2e-screens.mjs plan
  *       node scripts/e2e-screens.mjs blog /posts/go-first-service
  *
@@ -20,6 +21,7 @@
  * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  */
+import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -73,8 +75,6 @@ const APPS = {
   portfolio: {
     port: 5174,
     join: '/api/v1/membership/join',
-    /* 다크 모드를 계정 설정(서버)에서 읽어 로컬 값을 덮어쓴다. 다크 화면은 그 설정을 켜고 찍는다 */
-    darkPref: true,
     scenes: [
       { name: 'empty' },
       { name: 'list', seed: true },
@@ -87,7 +87,6 @@ const APPS = {
   invest: {
     port: 5175,
     join: '/api/v1/invest/membership/join',
-    darkKey: ['investDark', 'Y'],
     scenes: [
       { name: 'dashboard' },
       { name: 'loading', mock: 'loading' },
@@ -97,7 +96,6 @@ const APPS = {
   plan: {
     port: 5176,
     join: '/api/v1/plan/membership/join',
-    darkKey: ['planDark', 'Y'],
     scenes: [
       { name: 'calendar-empty' },
       { name: 'calendar', seed: true },
@@ -112,8 +110,6 @@ const APPS = {
   },
   blog: {
     port: 5177,
-    darkKey: ['blogDark', 'Y'],
-    lightKey: ['blogDark', 'N'],
     scenes: [
       { name: 'list', anonymous: true },
       { name: 'post', path: '/posts/go-first-service', anonymous: true },
@@ -151,26 +147,35 @@ const SEED = {
   async plan(token) {
     let calendarId = (await api('GET', '/api/v1/plan/calendars', undefined, token))?.[0]?.id;
     if (!calendarId) calendarId = (await api('POST', '/api/v1/plan/calendars', { calendarName: '개인', color: '#4f46e5' }, token)).id;
-    const iso = (d) => d.toISOString().slice(0, 19);
-    const day = (offset, hour, title, allDay = false) => {
-      const s = new Date(Date.now() + offset * 86400000);
-      s.setUTCHours(hour, 0, 0, 0);
-      return { calendarId, title, startDt: iso(s), endDt: iso(new Date(s.getTime() + 3600000)), allDayYn: allDay ? 'Y' : 'N' };
-    };
+    const day = (offset, hour, title, allDay = false) => ({
+      calendarId, title, startDt: kstDateTime(offset, hour), endDt: kstDateTime(offset, hour + 1), allDayYn: allDay ? 'Y' : 'N',
+    });
     const events = [
-      day(0, 1, '주간 회의'), day(0, 3, '점심 약속'), day(0, 5, '코드 리뷰'), day(0, 7, '운동'),
-      day(1, 2, '아주 긴 제목의 일정으로 칸 안에서 어떻게 잘리는지 확인하기 위한 일정'),
-      day(3, 0, '휴가', true), day(-2, 4, '병원'),
+      day(0, 9, '주간 회의'), day(0, 11, '점심 약속'), day(0, 13, '코드 리뷰'), day(0, 15, '운동'),
+      day(1, 10, '아주 긴 제목의 일정으로 칸 안에서 어떻게 잘리는지 확인하기 위한 일정'),
+      day(3, 0, '휴가', true), day(-2, 13, '병원'),
     ];
     for (const e of events) await api('POST', '/api/v1/plan/events', e, token);
   },
 };
+
+/*
+ * 오늘에서 offsetDays 만큼 떨어진 KST 날짜의 hour 시를 'YYYY-MM-DDTHH:mm:ss'(KST 벽시계)로 만든다.
+ * 앱과 브라우저(timezoneId Asia/Seoul)가 보는 '오늘'은 KST라, 러너 시간대(CI는 UTC)와 상관없이 같은 날에 놓인다.
+ * hour 가 24를 넘으면 다음 날로 넘어간다.
+ */
+export function kstDateTime(offsetDays, hour, now = Date.now()) {
+  const kst = new Date(now + 9 * 3600000);
+  const t = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() + offsetDays, hour));
+  return t.toISOString().slice(0, 19);
+}
 
 async function api(method, p, body, token) {
   const res = await fetch(gateway + p, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
   });
   const json = await res.json().catch(() => null);
   if (!res.ok || json?.success === false) throw new Error(`${method} ${p} → ${res.status}`);
@@ -178,9 +183,10 @@ async function api(method, p, body, token) {
 }
 
 async function waitFor(url, seconds) {
-  for (let i = 0; i < seconds; i++) {
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
     try {
-      if ((await fetch(url)).ok) return;
+      if ((await fetch(url, { signal: AbortSignal.timeout(3000) })).ok) return;
     } catch { /* 아직 안 떴다 */ }
     await new Promise((r) => setTimeout(r, 1000));
   }
@@ -286,7 +292,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       }
       return users[key];
     };
-    for (const scene of scenes) {
+    scenesLoop: for (const scene of scenes) {
       const token = await tokenFor(scene);
       const path = scene.path ?? '/';
       const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
@@ -294,13 +300,20 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       for (const v of VARIANTS) {
         const tag = `${scene.name}/${v.name}`;
         const sceneErrors = [];
+        if (overBudget()) {
+          errors.push(`[${app}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`);
+          break scenesLoop;
+        }
         const context = await newGuardedContext(browser, {
           viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
-          isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR',
+          isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
         }, prodRequests);
-        if (conf.darkPref && token) await api('PUT', '/api/v1/users/me/preferences', { darkModeYn: v.dark ? 'Y' : 'N' }, token);
-        const key = v.dark ? conf.darkKey : conf.lightKey;
-        if (key) await context.addInitScript(([k, val]) => { try { localStorage.setItem(k, val); } catch { /* 저장소 없음 */ } }, key);
+        /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */
+        await context.route((u) => u.hostname === 'developers.kakao.com', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        /* 테마는 모든 앱이 @myworld/ui-common THEME_STORAGE_KEY('mwThemeMode') 하나로 캐시하고, 로그인하면 서버 값(themeModeCd)으로 덮어쓴다. 둘 다 맞춘다 */
+        const themeMode = v.dark ? 'DARK' : 'LIGHT';
+        if (token) await api('PUT', '/api/v1/users/me/preferences', { themeModeCd: themeMode }, token);
+        await context.addInitScript((mode) => { try { localStorage.setItem('mwThemeMode', mode); } catch { /* 저장소 없음 */ } }, themeMode);
         const page = await context.newPage();
         if (scene.mock) {
           await context.route(DATA[app], (route) => (scene.mock === 'error'
@@ -330,8 +343,12 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
             await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
             loaded = true;
           } catch (e) {
-            if (attempt === 2) errors.push(`[${app} ${tag}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name})`);
+            if (attempt === 2) errors.push(`[${app} ${tag}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name}). 이 앱의 남은 화면은 건너뛴다`);
           }
+        }
+        if (!loaded) {
+          await context.close();
+          break scenesLoop;
         }
         if (scene.mock === 'loading') {
           await page.waitForTimeout(1500);
@@ -348,9 +365,12 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
             break;
           }
         }
-        const metrics = await page.evaluate(measurePage).catch(() => ({ overflowX: 0, smallTargets: [] }));
+        const metrics = await Promise.race([
+          page.evaluate(measurePage),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('measurePage 10초 초과')), 10000).unref()),
+        ]).catch(() => ({ overflowX: 0, smallTargets: [] }));
         const file = join(outDir, `${app}-${scene.name}-${v.name}.png`);
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file, fullPage: true, timeout: 20000 });
         shots.push(file);
         summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
         if (!mocked) errors.push(...sceneErrors.map((e) => `[${app} ${e.slice(1)}`));
@@ -363,66 +383,102 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
   return { app, shots, errors, external };
 }
 
-const args = process.argv.slice(2);
-const all = args[0] === '--all';
-const [appArg, pathArg] = all ? [] : args;
-if (!all && !appArg) {
-  console.error('사용법: node scripts/e2e-screens.mjs --all | <앱> [경로]');
-  process.exit(2);
-}
-if (!all && !APPS[appArg]) {
-  console.error(`앱을 찾을 수 없다: ${appArg} (있는 앱: ${Object.keys(APPS).join(', ')})`);
-  process.exit(2);
+/* 전체 예산. 넘기면 남은 앱·화면을 건너뛰고 그때까지 찍은 것과 오류를 남긴 채 종료 코드 1 */
+const budgetMin = Number(process.env.E2E_SCREENS_BUDGET_MIN) || 12;
+const startedAt = Date.now();
+const overBudget = () => Date.now() - startedAt > budgetMin * 60000;
+
+function selfTest() {
+  const late = Date.parse('2026-12-14T16:30:00Z');
+  const day = Date.parse('2026-12-15T03:00:00Z');
+  for (const now of [late, day]) {
+    assert.equal(kstDateTime(0, 9, now), '2026-12-15T09:00:00', `${new Date(now).toISOString()} 의 KST 오늘`);
+    assert.equal(kstDateTime(1, 10, now), '2026-12-16T10:00:00');
+    assert.equal(kstDateTime(-2, 13, now), '2026-12-13T13:00:00');
+    assert.equal(kstDateTime(0, 24, now), '2026-12-16T00:00:00');
+  }
+  assert.equal(kstDateTime(0, 9, Date.parse('2026-12-31T15:00:00Z')), '2027-01-01T09:00:00');
+  console.log('  UTC 2026-12-14T16:30Z →', kstDateTime(0, 9, late));
+  console.log('  UTC 2026-12-15T03:00Z →', kstDateTime(0, 9, day));
+  console.log('✓ e2e-screens 자체 검사 통과');
 }
 
-const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-const outDir = join(root, '.dev', 'evidence', 'screens', stamp);
-mkdirSync(outDir, { recursive: true });
-const { chromium } = require('playwright');
-const browser = await chromium.launch();
-const summary = [];
-const results = [];
-/* 앱마다 포트가 달라 동시에 돌려도 된다. 한 번에 세 앱까지 */
-const queue = all ? Object.keys(APPS) : [appArg];
-async function worker() {
-  while (queue.length) {
-    const app = queue.shift();
-    try {
-      results.push(await runApp(browser, app, outDir, all ? undefined : pathArg, summary));
-    } catch (e) {
-      results.push({ app, shots: [], errors: [`[${app}] ${e.message}`], external: new Set() });
+async function main(args) {
+  const all = args[0] === '--all';
+  const [appArg, pathArg] = all ? [] : args;
+  if (!all && !appArg) {
+    console.error('사용법: node scripts/e2e-screens.mjs --all | <앱> [경로] | --self-test');
+    process.exit(2);
+  }
+  if (!all && !APPS[appArg]) {
+    console.error(`앱을 찾을 수 없다: ${appArg} (있는 앱: ${Object.keys(APPS).join(', ')})`);
+    process.exit(2);
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outDir = join(root, '.dev', 'evidence', 'screens', stamp);
+  mkdirSync(outDir, { recursive: true });
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  const summary = [];
+  const results = [];
+  /* 앱마다 포트가 달라 동시에 돌려도 된다. 한 번에 세 앱까지 */
+  const queue = all ? Object.keys(APPS) : [appArg];
+  async function worker() {
+    while (queue.length) {
+      const app = queue.shift();
+      if (overBudget()) {
+        results.push({ app, shots: [], errors: [`[${app}] 전체 예산 ${budgetMin}분을 넘겨 건너뛰었다`], external: new Set() });
+        continue;
+      }
+      const t0 = Date.now();
+      console.log(`  ▶ ${app} 시작`);
+      let r;
+      try {
+        r = await runApp(browser, app, outDir, all ? undefined : pathArg, summary);
+      } catch (e) {
+        r = { app, shots: [], errors: [`[${app}] ${e.message}`], external: new Set() };
+      }
+      results.push(r);
+      console.log(`  ■ ${app} 끝: ${r.shots.length}장, ${Math.round((Date.now() - t0) / 1000)}초${r.errors.length ? `, 오류 ${r.errors.length}건` : ''}`);
     }
   }
-}
-await Promise.all([worker(), worker(), worker()]);
-await browser.close();
+  await Promise.all([worker(), worker(), worker()]);
+  await browser.close();
 
-summary.sort((a, b) => a.file.localeCompare(b.file));
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
+  summary.sort((a, b) => a.file.localeCompare(b.file));
+  writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 
-const errors = results.flatMap((r) => r.errors);
-const external = new Set(results.flatMap((r) => [...r.external]));
-for (const r of results.sort((a, b) => a.app.localeCompare(b.app))) console.log(`  📸 ${r.app}: ${r.shots.length}장`);
-console.log(`  폴더: ${outDir}`);
-const overflow = summary.filter((s) => s.overflowX);
-if (overflow.length) {
-  console.log(`  ⚠ 가로 넘침 ${overflow.length}장 (summary.json):`);
-  for (const s of overflow.slice(0, 8)) console.log(`    ${s.app} ${s.scene} ${s.variant} +${s.overflowX}px`);
+  const errors = results.flatMap((r) => r.errors);
+  const external = new Set(results.flatMap((r) => [...r.external]));
+  for (const r of results.sort((a, b) => a.app.localeCompare(b.app))) console.log(`  📸 ${r.app}: ${r.shots.length}장`);
+  console.log(`  폴더: ${outDir}`);
+  console.log(`  걸린 시간: ${Math.round((Date.now() - startedAt) / 1000)}초 (예산 ${budgetMin}분)`);
+  const overflow = summary.filter((s) => s.overflowX);
+  if (overflow.length) {
+    console.log(`  ⚠ 가로 넘침 ${overflow.length}장 (summary.json):`);
+    for (const s of overflow.slice(0, 8)) console.log(`    ${s.app} ${s.scene} ${s.variant} +${s.overflowX}px`);
+  }
+  if (external.size) {
+    console.log(`  ⚠ 외부 리소스 ${external.size}개를 받지 못했다 (네트워크 제한 환경이면 정상):`);
+    for (const u of [...external].slice(0, 5)) console.log(`    ${u}`);
+  }
+  console.log(`  운영 도메인 요청: ${prodRequests.length}건`);
+  if (prodRequests.length) {
+    for (const u of [...new Set(prodRequests.map((p) => `${p.how} ${p.url}`))].slice(0, 10)) console.log(`    ${u}`);
+    console.log('✗ 운영 도메인으로 요청이 나가려 했다. 앱 주소 설정을 로컬로 바꾼다');
+    process.exitCode = 1;
+  }
+  if (errors.length) {
+    console.log(`✗ 페이지 오류 ${errors.length}건`);
+    for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`✓ 화면 ${summary.length}장, 페이지 오류 없음`);
+  }
 }
-if (external.size) {
-  console.log(`  ⚠ 외부 리소스 ${external.size}개를 받지 못했다 (네트워크 제한 환경이면 정상):`);
-  for (const u of [...external].slice(0, 5)) console.log(`    ${u}`);
-}
-console.log(`  운영 도메인 요청: ${prodRequests.length}건`);
-if (prodRequests.length) {
-  for (const u of [...new Set(prodRequests.map((p) => `${p.how} ${p.url}`))].slice(0, 10)) console.log(`    ${u}`);
-  console.log('✗ 운영 도메인으로 요청이 나가려 했다. 앱 주소 설정을 로컬로 바꾼다');
-  process.exitCode = 1;
-}
-if (errors.length) {
-  console.log(`✗ 페이지 오류 ${errors.length}건`);
-  for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
-  process.exitCode = 1;
-} else {
-  console.log(`✓ 화면 ${summary.length}장, 페이지 오류 없음`);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === '--self-test') selfTest();
+  else await main(process.argv.slice(2));
 }
