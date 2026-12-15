@@ -8,7 +8,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
-import { displayName, mergeDayCovers, monthGridRange } from './dayPhotos.js';
+import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -2249,6 +2249,14 @@ export default function App() {
     return () => { active = false; };
   }, [accessToken, api, visibleIds, year, month]);
 
+  /* 시트에서 사진을 올리거나 대표를 바꾸거나 지운 뒤: 그 캘린더의 그날 대표만 다시 받아 월 칸을 바꾼다 */
+  const refreshDayCover = useCallback((calendarId, date) => {
+    const day = dateKey(date);
+    api(`/calendars/${calendarId}/photo-covers?from=${day}&to=${day}`)
+      .then((fresh) => setPhotoCovers((prev) => ({ ...prev, [calendarId]: replaceDayCover(prev[calendarId], day, fresh) })))
+      .catch(() => {});
+  }, [api]);
+
   /* 같은 날 대표가 여럿이면 /calendars 응답 순서에서 앞선 캘린더 것 */
   const visibleCalendars = useMemo(() => calendars.filter((c) => visibleIds.includes(c.id)), [calendars, visibleIds]);
   const photosByDay = useMemo(
@@ -2681,6 +2689,7 @@ export default function App() {
           accessToken={accessToken}
           gatewayUrl={GATEWAY_URL}
           onClose={() => setPhotoSheetDay(null)}
+          onChanged={(calendarId) => refreshDayCover(calendarId, photoSheetDay)}
         />
       )}
       {eventModal && (

@@ -528,6 +528,42 @@ span.calendar-cell-photo { background: var(--photo-placeholder); }
 .day-photo-original { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: var(--radius-md); background: var(--color-bg-alt); }
 span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-caption { margin: 8px 0 0; font-size: 0.85rem; color: var(--color-text-2); }
+.day-photo-viewer-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.day-photo-viewer-footer .day-photo-caption { margin-top: 8px; }
+.day-photo-viewer-footer .day-photo-actions { margin-top: 8px; }
+
+/* 사진 올리기 줄, 진행·실패 안내, 사진별 대표로·삭제 */
+.day-photo-upload { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.day-photo-upload .day-photo-upload-target { flex: 1; min-width: 0; width: auto; }
+.day-photo-upload .btn-primary { flex-shrink: 0; }
+.day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select:disabled { opacity: 0.55; cursor: not-allowed; }
+.day-photo-upload-status { margin: -4px 0 12px; }
+.day-photo-upload-progress { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
+.day-photo-upload-failures { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
+.day-photo-error {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin: 4px 0 8px; font-size: 0.82rem;
+  color: var(--mw-color-warning, #8a5c00);
+  overflow-wrap: anywhere;
+}
+.day-photo-error-icon {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.1em; height: 1.1em; margin-top: 0.15em;
+  border: 1.5px solid currentColor; border-radius: 50%;
+  font-size: 0.75rem; font-weight: 700; line-height: 1;
+}
+.day-photo-upload-failures .day-photo-error { margin: 0; }
+.day-photo-actions { display: flex; gap: 4px; }
+.day-photo-actions .btn-secondary, .day-photo-actions .btn-danger { flex: 1; min-width: 0; padding: 6px 4px; font-size: 0.76rem; white-space: nowrap; }
+
+/* 접힌 변경 이력(최신 100건) */
+.day-photo-history { margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+.day-photo-history summary { cursor: pointer; font-size: 0.88rem; font-weight: 700; color: var(--color-text-1); padding: 4px 0; }
+.day-photo-history summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+.day-photo-history-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+.day-photo-history-list li { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--color-text-2); }
 
 /* ── 좁은 화면에서 달력 아래 고른 날의 일정 목록 ── */
 .day-events {
@@ -952,6 +988,8 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   /* 터치 탭 타겟 44px 이상 확보 (Apple HIG / Material 가이드 기준) */
   .icon-btn { width: 44px; height: 44px; }
   .btn-primary, .btn-secondary, .btn-danger { padding: 11px 16px; }
+  .day-photo-actions .btn-secondary, .day-photo-actions .btn-danger { min-height: 44px; padding: 6px 4px; }
+  .day-photo-history summary { padding: 12px 0; }
   .modal-box { padding: 18px; }
 
   /* 시작/종료를 나란히 두면 세그먼트 날짜 입력(시:분 포함)이 좁아져 화면 밖으로 잘림 —
