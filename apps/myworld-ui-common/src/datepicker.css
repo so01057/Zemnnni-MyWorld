@@ -146,9 +146,11 @@
   margin-bottom: 8px;
 }
 
-/* react-datepicker가 그리는 달 넘김 알림은 "11월 2026"처럼 월·연 순서가 고정이라 숨긴다.
-   대신 머리의 .myworld-datepicker-live가 로케일 어순으로 읽는다(DatePicker.jsx MonthLiveRegion) */
-.myworld-datepicker > .react-datepicker__aria-live {
+/* react-datepicker가 그리는 달 넘김 알림은 "11월 2026"처럼 월·연 순서가 고정이고, 선택 알림은
+   "Selected date:" 앞말이 영어로 고정이라 둘 다 숨긴다. 대신 .myworld-datepicker-live가 로케일 문구로 읽는다
+   (DatePicker.jsx MonthLiveRegion, SelectedLiveRegion) */
+.myworld-datepicker > .react-datepicker__aria-live,
+.react-datepicker__input-container > .react-datepicker__aria-live {
   display: none;
 }
 
