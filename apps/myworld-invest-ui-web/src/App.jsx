@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
+import { REASON_DECRYPT_FAILED, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
 const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL  ?? 'http://localhost:5173';
@@ -245,6 +246,35 @@ function KpiCard({ label, amount, suffix = '원', prefix = '', decimals = 0, sig
             <div className="kpi-value">{prefix}{signStr}{formatted}{suffix}</div>
             {sub && <div className="kpi-sub" style={{ color: subColor }}>{sub}</div>}
         </div>
+    );
+}
+
+/* ── 대시보드에서 빠진 계좌 ──
+   문구는 서버가 만든 message를 그대로 쓴다. 키를 읽지 못한 계좌는 다시 등록해야 하므로 키 관리로 가는 버튼을 둔다 */
+function FailedBrokersNotice({ failedBrokers, onManageKeys }) {
+    if (failedBrokers.length === 0) return null;
+    return (
+        <section className="failed-brokers" role="alert" aria-label="불러오지 못한 계좌">
+            <div className="failed-brokers-title">불러오지 못한 계좌 {failedBrokers.length}개</div>
+            <ul className="failed-brokers-list">
+                {failedBrokers.map((f) => (
+                    <li key={f.keyId} className="failed-brokers-item">
+                        <div className="failed-brokers-text">
+                            <div className="failed-brokers-name">
+                                <span className="broker-badge-sm" style={{ background: BROKER_COLORS[f.brokerCode] ?? '#868E96' }}>
+                                    {BROKER_LABELS[f.brokerCode] ?? f.brokerCode}
+                                </span>
+                                <strong>{f.accountNickname}</strong>
+                            </div>
+                            <p className="failed-brokers-message">{f.message}</p>
+                        </div>
+                        {f.reason === REASON_DECRYPT_FAILED && (
+                            <button className="btn-secondary failed-brokers-action" onClick={onManageKeys}>API 키 관리</button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 
@@ -2230,6 +2260,8 @@ export default function App() {
     const [dashboard, setDashboard]       = useState(null);
     /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
     const [dashboardFailed, setDashboardFailed] = useState(false);
+    /* 스트림이 보낸 event:error {code, message}. 다음 event:dashboard가 오면 지운다 */
+    const [streamError, setStreamError]         = useState(null);
     const [streamAttempt, setStreamAttempt]     = useState(0);
     const [keys, setKeys]                 = useState([]);
     const [loading, setLoading]           = useState(false);
@@ -2346,6 +2378,7 @@ export default function App() {
         setLoading(true);
         try {
             setDashboard(await investApi.getDashboard());
+            setStreamError(null);
             setLastUpdated(new Date());
             setChartKey(k => k + 1);
         } catch { /* ignore */ } finally { setLoading(false); }
@@ -2361,6 +2394,7 @@ export default function App() {
         setSseStatus('disconnected');
         setLoading(true);
         setDashboardFailed(false);
+        setStreamError(null);
         let received = false;
         let fallingBack = false;
 
@@ -2386,12 +2420,21 @@ export default function App() {
                 if (chartChanged) setChartKey(k => k + 1);
                 setSseStatus('connected');
                 setDashboardFailed(false);
+                setStreamError(null);
                 setLoading(false);
             } catch { /* JSON 파싱 오류 무시 */ }
         });
 
         es.onopen  = () => setSseStatus('connected');
-        es.onerror = () => {
+        /* 서버가 보낸 event:error와 연결 오류가 모두 'error'로 온다. 서버 오류는 스트림이 살아 있으니
+           스피너를 멈추고 서버 문구를 보이며, 다음 회차의 event:dashboard를 기다린다 */
+        es.onerror = (e) => {
+            const serverError = parseStreamError(e);
+            if (serverError) {
+                setStreamError(serverError);
+                setLoading(false);
+                return;
+            }
             setSseStatus('error');
             /* 연결이 끊긴 것이면 EventSource가 다시 붙는다. 하지만 첫 데이터를 받기 전에 실패했으면(서버 오류 응답은
                재연결도 하지 않는다) 스피너가 끝없이 돌았다. 한 번 REST로 받아 보고, 그것도 실패하면 오류를 보인다 */
@@ -2546,6 +2589,12 @@ export default function App() {
                     </div>
                 )}
 
+                {!stockDetailCtx && streamError && (d || !dashboardFailed) && (
+                    <div className={d ? 'stream-error-banner' : 'loading-overlay stream-error-overlay'} role="alert">
+                        <p>{streamError.message}</p>
+                    </div>
+                )}
+
                 {!stockDetailCtx && !loading && !d && dashboardFailed && (
                     <div className="loading-overlay" role="alert">
                         <p>자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
@@ -2559,6 +2608,7 @@ export default function App() {
 
                 {!stockDetailCtx && d && hasKeys && (
                     <>
+                        <FailedBrokersNotice failedBrokers={failedBrokersOf(d)} onManageKeys={() => setShowModal(true)} />
                         {!hasTossKey && (
                             <div className="toss-key-banner">
                                 <span>📈 <strong>토스증권 API 키</strong>를 등록하면 실시간 시세·차트를 토스 데이터로 볼 수 있어요.</span>
