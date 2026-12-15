@@ -4,7 +4,7 @@
  * @작성일 : 2026-12-14
  * @설명 : 월간 캘린더·칸반의 일정 표시 규칙(시간 일정과 막대 일정 구분, 시각 표시, 좁은 화면 판정)
  */
-import { useEffect, useState } from 'react';
+import { useMediaQuery } from '@myworld/ui-common';
 
 /* 이 폭 이하에서는 월 칸에 점만 그리고 칸반을 한 열씩 보인다 - index.css의 모바일 미디어 쿼리와 같은 값 */
 const COMPACT_QUERY = '(max-width: 720px)';
@@ -41,13 +41,7 @@ export function compareDayEvents(a, b) {
   return String(a.startDt).localeCompare(String(b.startDt));
 }
 
+/* 좁은 화면이면 true. App.jsx가 이 이름으로 부르므로 얇은 래퍼로 남긴다 */
 export function useCompactLayout() {
-  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
-  useEffect(() => {
-    const mql = window.matchMedia(COMPACT_QUERY);
-    const onChange = (e) => setCompact(e.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-  return compact;
+  return useMediaQuery(COMPACT_QUERY);
 }
