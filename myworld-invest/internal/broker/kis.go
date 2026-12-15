@@ -19,29 +19,41 @@ type KISClient struct {
 	tokens tokenCache
 }
 
-func NewKISClient(baseURL string) *KISClient { return &KISClient{base: baseURL} }
+// kisReissueGap is KIS's limit of one token a minute per key.
+const kisReissueGap = time.Minute
+
+func NewKISClient(baseURL string) *KISClient {
+	return &KISClient{base: baseURL, tokens: tokenCache{minReissue: kisReissueGap}}
+}
 
 func (c *KISClient) Code() string { return KIS }
 
 // errNullAccount is a key with no account number.
 var errNullAccount = errors.New("[KisInvestClient] account number is null")
 
+// token reuses the cached token. A token KIS rejected right after issuing it is not asked for
+// again within a minute; that answer is an auth failure.
 func (c *KISClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	if t, ok := c.tokens.get(appKey); ok {
-		return t, nil
+	t, err := c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	if errors.Is(err, errReissueTooSoon) {
+		return "", c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "재발급 최소 간격(1분) 전"))
 	}
+	return t, err
+}
+
+func (c *KISClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
 	resp, err := callMap(ctx, post, c.base+"/oauth2/tokenP",
 		jsonBody(map[string]string{"grant_type": "client_credentials", "appkey": appKey, "appsecret": appSecret}),
 		tossJSON...)
 	if err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	if err := kisResult(stepIssue, resp); err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	t, _ := resp["access_token"].(string)
 	if t == "" {
-		return "", c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "access_token 없음"))
+		return "", time.Time{}, c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "access_token 없음"))
 	}
 	expiresIn := int64(86400)
 	if n, err := strconv.ParseInt(jv.ToString(resp["expires_in"]), 10, 64); err == nil && n > 0 {
@@ -51,9 +63,8 @@ func (c *KISClient) token(ctx context.Context, appKey, appSecret string) (string
 	if life < 30 {
 		life = 30
 	}
-	c.tokens.put(appKey, t, time.Now().Add(time.Duration(life)*time.Second))
 	slog.InfoContext(ctx, "[KisInvestClient] 토큰 발급 완료", "expiresIn", expiresIn)
-	return t, nil
+	return t, time.Now().Add(time.Duration(life) * time.Second), nil
 }
 
 // kisResult reads KIS's own result code: an answer with rt_cd other than "0" failed even on
@@ -87,14 +98,19 @@ func (c *KISClient) kisHeaders(token, appKey, appSecret, trID string) []string {
 // FetchBalance fails on a token or balance failure; a balance answer with no output1 rows is a
 // real empty account.
 func (c *KISClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
-	token, err := c.token(ctx, appKey, appSecret)
-	if err != nil {
-		return Balance{}, err
-	}
 	if accountNo == nil {
+		if _, err := c.token(ctx, appKey, appSecret); err != nil {
+			return Balance{}, err
+		}
 		return Balance{}, c.fail(ctx, stepBalance, errNullAccount)
 	}
-	cano, prdt := splitAccount(*accountNo)
+	return withToken(ctx, &c.tokens, appKey, "[KisInvestClient]",
+		func() (string, error) { return c.token(ctx, appKey, appSecret) },
+		func(token string) (Balance, error) { return c.balance(ctx, token, appKey, appSecret, *accountNo) })
+}
+
+func (c *KISClient) balance(ctx context.Context, token, appKey, appSecret, accountNo string) (Balance, error) {
+	cano, prdt := splitAccount(accountNo)
 	url := c.base + "/uapi/domestic-stock/v1/trading/inquire-balance?" + jv.Query(
 		"CANO", cano, "ACNT_PRDT_CD", prdt, "AFHR_FLPR_YN", "N", "OFL_YN", "", "INQR_DVSN", "02", "UNPR_DVSN", "01",
 		"FUND_STTL_ICLD_YN", "N", "FNCG_AMT_AUTO_RDPT_YN", "N", "PRCS_DVSN", "01", "CTX_AREA_FK100", "", "CTX_AREA_NK100", "")
@@ -117,10 +133,18 @@ func (c *KISClient) FetchBalance(ctx context.Context, appKey, appSecret string, 
 
 // FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
-	token, err := c.token(ctx, appKey, appSecret)
+	txs, err := withToken(ctx, &c.tokens, appKey, "[KisInvestClient]",
+		func() (string, error) { return c.token(ctx, appKey, appSecret) },
+		func(token string) ([]Transaction, error) {
+			return c.transactions(ctx, token, appKey, appSecret, accountNo)
+		})
 	if err != nil {
 		return []Transaction{}, nil
 	}
+	return txs, nil
+}
+
+func (c *KISClient) transactions(ctx context.Context, token, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
 	txs, err := func() ([]Transaction, error) {
 		if accountNo == nil {
 			return nil, errNullAccount
@@ -142,8 +166,7 @@ func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret str
 		return ParseKISTransactions(resp)
 	}()
 	if err != nil {
-		c.fail(ctx, "거래내역 조회", err)
-		return []Transaction{}, nil
+		return nil, c.fail(ctx, "거래내역 조회", err)
 	}
 	return txs, nil
 }
