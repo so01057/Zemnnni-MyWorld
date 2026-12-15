@@ -1,0 +1,2937 @@
+{
+  "label": "main",
+  "prodRequests": 0,
+  "prod": [],
+  "results": [
+    {
+      "name": "dashboard-light-1100",
+      "probes": [
+        {
+          "text": "+5.26%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매입금액 9,500,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "손익 -200,000원 (-3.20%)",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "+21.20%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+$200.00",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ],
+      "header": [
+        {
+          "text": "LIVE",
+          "color": "rgb(47, 158, 68)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(47, 158, 68)",
+          "borderW": "0px",
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#2f9e44",
+          "bgHex": "#ffffff",
+          "contrast": 3.45,
+          "borderHex": "#2f9e44",
+          "borderContrast": 3.45
+        }
+      ],
+      "errs": []
+    },
+    {
+      "name": "table-hover-light-1100",
+      "probes": [
+        {
+          "text": "+$200.00",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#eff2f5",
+          "contrast": 4.02,
+          "borderHex": "#e03131",
+          "borderContrast": 4.02
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#eff2f5",
+          "contrast": 4.02,
+          "borderHex": "#e03131",
+          "borderContrast": 4.02
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#eff2f5",
+          "contrast": 4.02,
+          "borderHex": "#e03131",
+          "borderContrast": 4.02
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#eff2f5",
+          "contrast": 4.02,
+          "borderHex": "#e03131",
+          "borderContrast": 4.02
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#eff2f5",
+          "contrast": 4.05,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.05
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            239,
+            242,
+            245
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#eff2f5",
+          "contrast": 4.05,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.05
+        }
+      ]
+    },
+    {
+      "name": "stock-up-light-1100",
+      "probes": [
+        {
+          "text": "55,700원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "32px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "▲ 1,200원 (+2.20%)",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "▲ 1,200 (+2.20%)LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            240,
+            240
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#fff0f0",
+          "contrast": 4.08,
+          "borderHex": "#e03131",
+          "borderContrast": 4.08
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "+50,000원+10.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "stock-down-light-1100",
+      "probes": [
+        {
+          "text": "54,300원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "32px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "▼ 1,500원 (-2.70%)",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "▼ 1,500 (-2.70%)LIVE",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            240,
+            240
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#fff0f0",
+          "contrast": 4.08,
+          "borderHex": "#e03131",
+          "borderContrast": 4.08
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "60,000원-10.00%",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "overlay-streamError-light-1100",
+      "probes": [
+        {
+          "text": "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+          "color": "rgb(138, 92, 0)",
+          "bg": [
+            246,
+            248,
+            250
+          ],
+          "border": "rgb(138, 92, 0)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#8a5c00",
+          "bgHex": "#f6f8fa",
+          "contrast": 5.46,
+          "borderHex": "#8a5c00",
+          "borderContrast": 5.46
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+          ],
+          "midBreaks": [],
+          "color": "rgb(138, 92, 0)",
+          "wordBreak": "normal",
+          "colorHex": "#8a5c00"
+        }
+      ]
+    },
+    {
+      "name": "overlay-fail-light-1100",
+      "probes": [
+        {
+          "text": "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          "color": "rgb(31, 35, 40)",
+          "bg": [
+            246,
+            248,
+            250
+          ],
+          "border": "rgb(31, 35, 40)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328",
+          "bgHex": "#f6f8fa",
+          "contrast": 14.84,
+          "borderHex": "#1f2328",
+          "borderContrast": 14.84
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+          ],
+          "midBreaks": [],
+          "color": "rgb(31, 35, 40)",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328"
+        }
+      ]
+    },
+    {
+      "name": "overlay-loading-light-1100",
+      "lines": [
+        {
+          "lines": [
+            "실시간 데이터를 불러오는 중..."
+          ],
+          "midBreaks": [],
+          "color": "rgb(31, 35, 40)",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328"
+        }
+      ]
+    },
+    {
+      "name": "kakao-hover-light-1100",
+      "probes": [
+        {
+          "text": "연결 해제",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "1px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ]
+    },
+    {
+      "name": "dashboard-light-390",
+      "probes": [
+        {
+          "text": "+5.26%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매입금액 9,500,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "손익 -200,000원 (-3.20%)",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "+21.20%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+$200.00",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ],
+      "header": [],
+      "errs": []
+    },
+    {
+      "name": "stock-up-light-390",
+      "probes": [
+        {
+          "text": "55,700원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "25.6px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "▲ 1,200원 (+2.20%)",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "▲ 1,200 (+2.20%)LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            240,
+            240
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#fff0f0",
+          "contrast": 4.08,
+          "borderHex": "#e03131",
+          "borderContrast": 4.08
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "+50,000원+10.00%",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "stock-down-light-390",
+      "probes": [
+        {
+          "text": "54,300원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "25.6px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "▼ 1,500원 (-2.70%)",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "▼ 1,500 (-2.70%)LIVE",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            240,
+            240
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#fff0f0",
+          "contrast": 4.08,
+          "borderHex": "#e03131",
+          "borderContrast": 4.08
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#ffffff",
+          "contrast": 4.51,
+          "borderHex": "#e03131",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        },
+        {
+          "text": "60,000원-10.00%",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "overlay-streamError-light-390",
+      "probes": [
+        {
+          "text": "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+          "color": "rgb(138, 92, 0)",
+          "bg": [
+            246,
+            248,
+            250
+          ],
+          "border": "rgb(138, 92, 0)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#8a5c00",
+          "bgHex": "#f6f8fa",
+          "contrast": 5.46,
+          "borderHex": "#8a5c00",
+          "borderContrast": 5.46
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!대시보드를 불러오지 못했습니다.",
+            "잠시 후 다시 시도됩니다."
+          ],
+          "midBreaks": [],
+          "color": "rgb(138, 92, 0)",
+          "wordBreak": "normal",
+          "colorHex": "#8a5c00"
+        }
+      ]
+    },
+    {
+      "name": "overlay-fail-light-390",
+      "probes": [
+        {
+          "text": "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          "color": "rgb(31, 35, 40)",
+          "bg": [
+            246,
+            248,
+            250
+          ],
+          "border": "rgb(31, 35, 40)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328",
+          "bgHex": "#f6f8fa",
+          "contrast": 14.84,
+          "borderHex": "#1f2328",
+          "borderContrast": 14.84
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!자산 정보를 불러오지 못했습니",
+            "다. 잠시 후 다시 시도해 주세요."
+          ],
+          "midBreaks": [
+            "니|다"
+          ],
+          "color": "rgb(31, 35, 40)",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328"
+        }
+      ]
+    },
+    {
+      "name": "overlay-loading-light-390",
+      "lines": [
+        {
+          "lines": [
+            "실시간 데이터를 불러오는 중..."
+          ],
+          "midBreaks": [],
+          "color": "rgb(31, 35, 40)",
+          "wordBreak": "normal",
+          "colorHex": "#1f2328"
+        }
+      ]
+    },
+    {
+      "name": "kakao-hover-light-390",
+      "probes": [
+        {
+          "text": "연결 해제",
+          "color": "rgb(49, 114, 224)",
+          "bg": [
+            255,
+            255,
+            255
+          ],
+          "border": "rgb(49, 114, 224)",
+          "borderW": "1px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#3172e0",
+          "bgHex": "#ffffff",
+          "contrast": 4.55,
+          "borderHex": "#3172e0",
+          "borderContrast": 4.55
+        }
+      ]
+    },
+    {
+      "name": "dashboard-dark-1100",
+      "probes": [
+        {
+          "text": "+5.26%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "매입금액 9,500,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "손익 -200,000원 (-3.20%)",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "+21.20%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+$200.00",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ],
+      "header": [
+        {
+          "text": "LIVE",
+          "color": "rgb(47, 158, 68)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(47, 158, 68)",
+          "borderW": "0px",
+          "fontSize": "11.52px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#2f9e44",
+          "bgHex": "#161b22",
+          "contrast": 5.02,
+          "borderHex": "#2f9e44",
+          "borderContrast": 5.02
+        }
+      ],
+      "errs": []
+    },
+    {
+      "name": "table-hover-dark-1100",
+      "probes": [
+        {
+          "text": "+$200.00",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#1c2128",
+          "contrast": 5.83,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 5.83
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#1c2128",
+          "contrast": 5.83,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 5.83
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#1c2128",
+          "contrast": 5.83,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 5.83
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#1c2128",
+          "contrast": 5.83,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 5.83
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#1c2128",
+          "contrast": 6.41,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.41
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            28,
+            33,
+            40
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#1c2128",
+          "contrast": 6.41,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.41
+        }
+      ]
+    },
+    {
+      "name": "stock-up-dark-1100",
+      "probes": [
+        {
+          "text": "55,700원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "32px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "▲ 1,200원 (+2.20%)",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "▲ 1,200 (+2.20%)LIVE",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            58,
+            31,
+            37
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#3a1f25",
+          "contrast": 3.32,
+          "borderHex": "#e03131",
+          "borderContrast": 3.32
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "+50,000원+10.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "stock-down-dark-1100",
+      "probes": [
+        {
+          "text": "54,300원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "32px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "▼ 1,500원 (-2.70%)",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "▼ 1,500 (-2.70%)LIVE",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            58,
+            31,
+            37
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#3a1f25",
+          "contrast": 3.32,
+          "borderHex": "#e03131",
+          "borderContrast": 3.32
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "60,000원-10.00%",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "overlay-streamError-dark-1100",
+      "probes": [
+        {
+          "text": "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+          "color": "rgb(210, 153, 34)",
+          "bg": [
+            13,
+            17,
+            23
+          ],
+          "border": "rgb(210, 153, 34)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#d29922",
+          "bgHex": "#0d1117",
+          "contrast": 7.5,
+          "borderHex": "#d29922",
+          "borderContrast": 7.5
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."
+          ],
+          "midBreaks": [],
+          "color": "rgb(210, 153, 34)",
+          "wordBreak": "normal",
+          "colorHex": "#d29922"
+        }
+      ]
+    },
+    {
+      "name": "overlay-fail-dark-1100",
+      "probes": [
+        {
+          "text": "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          "color": "rgb(230, 237, 243)",
+          "bg": [
+            13,
+            17,
+            23
+          ],
+          "border": "rgb(230, 237, 243)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3",
+          "bgHex": "#0d1117",
+          "contrast": 16.02,
+          "borderHex": "#e6edf3",
+          "borderContrast": 16.02
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+          ],
+          "midBreaks": [],
+          "color": "rgb(230, 237, 243)",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3"
+        }
+      ]
+    },
+    {
+      "name": "overlay-loading-dark-1100",
+      "lines": [
+        {
+          "lines": [
+            "실시간 데이터를 불러오는 중..."
+          ],
+          "midBreaks": [],
+          "color": "rgb(230, 237, 243)",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3"
+        }
+      ]
+    },
+    {
+      "name": "kakao-hover-dark-1100",
+      "probes": [
+        {
+          "text": "연결 해제",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "1px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ]
+    },
+    {
+      "name": "dashboard-dark-390",
+      "probes": [
+        {
+          "text": "+5.26%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "매입금액 9,500,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "손익 -200,000원 (-3.20%)",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "+21.20%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+$200.00",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+20.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+50,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "+10.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "-60,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "-10.00%",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "13.12px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ],
+      "header": [],
+      "errs": []
+    },
+    {
+      "name": "stock-up-dark-390",
+      "probes": [
+        {
+          "text": "55,700원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "25.6px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "▲ 1,200원 (+2.20%)",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "▲ 1,200 (+2.20%)LIVE",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            58,
+            31,
+            37
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#3a1f25",
+          "contrast": 3.32,
+          "borderHex": "#e03131",
+          "borderContrast": 3.32
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "+50,000원+10.00%",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "stock-down-dark-390",
+      "probes": [
+        {
+          "text": "54,300원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "25.6px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "▼ 1,500원 (-2.70%)",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "▼ 1,500 (-2.70%)LIVE",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.08px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "LIVE",
+          "color": "rgb(224, 49, 49)",
+          "bg": [
+            58,
+            31,
+            37
+          ],
+          "border": "rgb(224, 49, 49)",
+          "borderW": "0px",
+          "fontSize": "10.24px",
+          "fontWeight": "800",
+          "wordBreak": "normal",
+          "colorHex": "#e03131",
+          "bgHex": "#3a1f25",
+          "contrast": 3.32,
+          "borderHex": "#e03131",
+          "borderContrast": 3.32
+        },
+        {
+          "text": "56,000원",
+          "color": "rgb(255, 107, 107)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(255, 107, 107)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ff6b6b",
+          "bgHex": "#161b22",
+          "contrast": 6.23,
+          "borderHex": "#ff6b6b",
+          "borderContrast": 6.23
+        },
+        {
+          "text": "53,000원",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.4px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        },
+        {
+          "text": "60,000원-10.00%",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "0px",
+          "fontSize": "14.72px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ],
+      "buttons": [
+        {
+          "text": "매수",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            224,
+            49,
+            49
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#e03131",
+          "contrast": 4.51,
+          "borderHex": "#ffffff",
+          "borderContrast": 4.51
+        },
+        {
+          "text": "매도",
+          "color": "rgb(255, 255, 255)",
+          "bg": [
+            25,
+            113,
+            194
+          ],
+          "border": "rgb(255, 255, 255)",
+          "borderW": "0px",
+          "fontSize": "15.2px",
+          "fontWeight": "700",
+          "wordBreak": "normal",
+          "colorHex": "#ffffff",
+          "bgHex": "#1971c2",
+          "contrast": 5.02,
+          "borderHex": "#ffffff",
+          "borderContrast": 5.02
+        }
+      ]
+    },
+    {
+      "name": "overlay-streamError-dark-390",
+      "probes": [
+        {
+          "text": "!대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다.",
+          "color": "rgb(210, 153, 34)",
+          "bg": [
+            13,
+            17,
+            23
+          ],
+          "border": "rgb(210, 153, 34)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "600",
+          "wordBreak": "normal",
+          "colorHex": "#d29922",
+          "bgHex": "#0d1117",
+          "contrast": 7.5,
+          "borderHex": "#d29922",
+          "borderContrast": 7.5
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!대시보드를 불러오지 못했습니다.",
+            "잠시 후 다시 시도됩니다."
+          ],
+          "midBreaks": [],
+          "color": "rgb(210, 153, 34)",
+          "wordBreak": "normal",
+          "colorHex": "#d29922"
+        }
+      ]
+    },
+    {
+      "name": "overlay-fail-dark-390",
+      "probes": [
+        {
+          "text": "!자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          "color": "rgb(230, 237, 243)",
+          "bg": [
+            13,
+            17,
+            23
+          ],
+          "border": "rgb(230, 237, 243)",
+          "borderW": "0px",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3",
+          "bgHex": "#0d1117",
+          "contrast": 16.02,
+          "borderHex": "#e6edf3",
+          "borderContrast": 16.02
+        }
+      ],
+      "lines": [
+        {
+          "lines": [
+            "!자산 정보를 불러오지 못했습니",
+            "다. 잠시 후 다시 시도해 주세요."
+          ],
+          "midBreaks": [
+            "니|다"
+          ],
+          "color": "rgb(230, 237, 243)",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3"
+        }
+      ]
+    },
+    {
+      "name": "overlay-loading-dark-390",
+      "lines": [
+        {
+          "lines": [
+            "실시간 데이터를 불러오는 중..."
+          ],
+          "midBreaks": [],
+          "color": "rgb(230, 237, 243)",
+          "wordBreak": "normal",
+          "colorHex": "#e6edf3"
+        }
+      ]
+    },
+    {
+      "name": "kakao-hover-dark-390",
+      "probes": [
+        {
+          "text": "연결 해제",
+          "color": "rgb(88, 166, 255)",
+          "bg": [
+            22,
+            27,
+            34
+          ],
+          "border": "rgb(88, 166, 255)",
+          "borderW": "1px",
+          "fontSize": "12.48px",
+          "fontWeight": "400",
+          "wordBreak": "normal",
+          "colorHex": "#58a6ff",
+          "bgHex": "#161b22",
+          "contrast": 6.85,
+          "borderHex": "#58a6ff",
+          "borderContrast": 6.85
+        }
+      ]
+    }
+  ]
+}
