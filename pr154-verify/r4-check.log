@@ -1,0 +1,166 @@
+OK [1280-light] data-theme — light
+OK [1280-light] (1) 마우스로 모달 열림, 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (1) ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-light] (1) ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-light] (2) 카드 밖 바탕 점 찾음 — {"x":200,"y":430}
+OK [1280-light] (2) 바탕 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-light] (2) 바탕 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-light] (3) 카드 안 '이미지 선택' 마우스: 파일 선택 창 열림, 모달 유지 — filechooser=true
+OK [1280-light] (1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-light] (1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-light] (5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-light] (5) Escape 1회: document로 전파 0 — delta=0
+OK [1280-light] (5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기 — {"m2":{"expanded":"false","dropdown":false},"a2":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-light] (4) 모달 없이 본문 누름: 더보기 메뉴 닫힘 — {"outPt":{"x":20,"y":840,"tag":"FOOTER","cls":"app-footer"},"m4":{"expanded":"false","dropdown":false}}
+OK [1280-light] (4) 서비스 전환 메뉴도 바깥 누름에 닫힘 — 열림=true 뒤=false
+OK [1280-light] (5) 포털·data-modal-layer·aria-modal·aria-labelledby — {"portal":true,"layer":true,"ariaModal":"true","label":"H2:앱 아이콘 설정","position":"fixed","bg":"rgba(0, 0, 0, 0.55)","cardBg":"rgb(255, 255, 255)","inertSiblings":1}
+OK [1280-light] (5) inert: 뒤 더보기 getByRole 0 — inert=1
+OK [1280-light] (5) Tab×8·Shift+Tab×8 밖으로 0 — out=0
+OK [1280-light] (3) 카드 안 '적용하기' 마우스: 업로드 요청 1건(route 가짜 500), 모달 유지 — upload=1
+OK [1280-light] (5) 앰버 오류·role=alert·! 아이콘 — {"color":"rgb(138, 92, 0)","role":"alert","icon":"!"}
+OK [1280-light] NOTE 색: 카드 바탕·적용하기·새 포트폴리오 — card=rgb(255, 255, 255) apply=rgb(9, 105, 218) newBtn=rgb(49, 114, 224)
+OK [1280-light] (5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-light] (5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-light] (5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-light] (2) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-light] (2) 탈퇴 바탕 점 찾음 — {"x":215,"y":430}
+OK [1280-light] (2) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-light] (3) 탈퇴 비밀번호칸 마우스 클릭→포커스, 키보드 입력 — focus=password
+OK [1280-light] (3) 탈퇴 확인 문구칸 마우스 클릭→포커스, 키보드 입력 — focus=text value=abcdefghij
+OK [1280-light] (3) 탈퇴 확인 문구칸 드래그로 텍스트 선택 — {"s":0,"e":10}
+OK [1280-light] (3) 탈퇴 카드 제목 마우스 누름: 창 유지
+OK [1280-light] (3) 카드 안에서 눌러 바탕에서 뗌: 창 유지 — {"x":215,"y":430}
+NG [1280-light] (2) 처리 중 바탕 마우스: 창 유지, 포커스 창 안 — {"busyText":"처리 중…","open":1,"inDialog":false,"a":{"tag":"BODY","text":"PmyworldPortfolio+ 새"},"before":{"tag":"BODY","text":"PmyworldPortfolio+ 새"}}
+OK [1280-light] (4) 처리 중 Escape: 창 유지, document로 전파 0 — open=1 delta=0
+OK [1280-light] (4) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [1280-light] (2) 실패 뒤 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","text":"더보기"}
+OK [1280-light] (4) 탈퇴 창 Escape로 닫힘
+OK [1280-dark] data-theme — dark
+OK [1280-dark] (1) 마우스로 모달 열림, 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (1) ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-dark] (1) ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-dark] (2) 카드 밖 바탕 점 찾음 — {"x":200,"y":430}
+OK [1280-dark] (2) 바탕 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-dark] (2) 바탕 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-dark] (3) 카드 안 '이미지 선택' 마우스: 파일 선택 창 열림, 모달 유지 — filechooser=true
+OK [1280-dark] (1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-dark] (1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-dark] (5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-dark] (5) Escape 1회: document로 전파 0 — delta=0
+OK [1280-dark] (5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기 — {"m2":{"expanded":"false","dropdown":false},"a2":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-dark] (4) 모달 없이 본문 누름: 더보기 메뉴 닫힘 — {"outPt":{"x":20,"y":840,"tag":"FOOTER","cls":"app-footer"},"m4":{"expanded":"false","dropdown":false}}
+OK [1280-dark] (4) 서비스 전환 메뉴도 바깥 누름에 닫힘 — 열림=true 뒤=false
+OK [1280-dark] (5) 포털·data-modal-layer·aria-modal·aria-labelledby — {"portal":true,"layer":true,"ariaModal":"true","label":"H2:앱 아이콘 설정","position":"fixed","bg":"rgba(0, 0, 0, 0.55)","cardBg":"rgb(22, 27, 34)","inertSiblings":1}
+OK [1280-dark] (5) inert: 뒤 더보기 getByRole 0 — inert=1
+OK [1280-dark] (5) Tab×8·Shift+Tab×8 밖으로 0 — out=0
+OK [1280-dark] (3) 카드 안 '적용하기' 마우스: 업로드 요청 1건(route 가짜 500), 모달 유지 — upload=1
+OK [1280-dark] (5) 앰버 오류·role=alert·! 아이콘 — {"color":"rgb(210, 153, 34)","role":"alert","icon":"!"}
+OK [1280-dark] NOTE 색: 카드 바탕·적용하기·새 포트폴리오 — card=rgb(22, 27, 34) apply=rgb(31, 111, 235) newBtn=rgb(49, 114, 224)
+OK [1280-dark] (5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [1280-dark] (5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [1280-dark] (5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [1280-dark] (2) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-dark] (2) 탈퇴 바탕 점 찾음 — {"x":215,"y":430}
+OK [1280-dark] (2) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [1280-dark] (3) 탈퇴 비밀번호칸 마우스 클릭→포커스, 키보드 입력 — focus=password
+OK [1280-dark] (3) 탈퇴 확인 문구칸 마우스 클릭→포커스, 키보드 입력 — focus=text value=abcdefghij
+OK [1280-dark] (3) 탈퇴 확인 문구칸 드래그로 텍스트 선택 — {"s":0,"e":10}
+OK [1280-dark] (3) 탈퇴 카드 제목 마우스 누름: 창 유지
+OK [1280-dark] (3) 카드 안에서 눌러 바탕에서 뗌: 창 유지 — {"x":215,"y":430}
+NG [1280-dark] (2) 처리 중 바탕 마우스: 창 유지, 포커스 창 안 — {"busyText":"처리 중…","open":1,"inDialog":false,"a":{"tag":"BODY","text":"PmyworldPortfolio+ 새"},"before":{"tag":"BODY","text":"PmyworldPortfolio+ 새"}}
+OK [1280-dark] (4) 처리 중 Escape: 창 유지, document로 전파 0 — open=1 delta=0
+OK [1280-dark] (4) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [1280-dark] (2) 실패 뒤 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","text":"더보기"}
+OK [1280-dark] (4) 탈퇴 창 Escape로 닫힘
+OK [390-light] data-theme — light
+OK [390-light] (1) 마우스로 모달 열림, 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (1) ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-light] (1) ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-light] (2) 카드 밖 바탕 점 찾음 — {"x":8,"y":422}
+OK [390-light] (2) 바탕 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-light] (2) 바탕 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-light] (3) 카드 안 '이미지 선택' 마우스: 파일 선택 창 열림, 모달 유지 — filechooser=true
+OK [390-light] (1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-light] (1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-light] (5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-light] (5) Escape 1회: document로 전파 0 — delta=0
+OK [390-light] (5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기 — {"m2":{"expanded":"false","dropdown":false},"a2":{"tag":"BUTTON","text":"더보기"}}
+OK [390-light] (4) 모달 없이 본문 누름: 더보기 메뉴 닫힘 — {"outPt":{"x":20,"y":824,"tag":"FOOTER","cls":"app-footer"},"m4":{"expanded":"false","dropdown":false}}
+OK [390-light] (4) 서비스 전환 메뉴도 바깥 누름에 닫힘 — 열림=true 뒤=false
+OK [390-light] (5) 포털·data-modal-layer·aria-modal·aria-labelledby — {"portal":true,"layer":true,"ariaModal":"true","label":"H2:앱 아이콘 설정","position":"fixed","bg":"rgba(0, 0, 0, 0.55)","cardBg":"rgb(255, 255, 255)","inertSiblings":1}
+OK [390-light] (5) inert: 뒤 더보기 getByRole 0 — inert=1
+OK [390-light] (5) Tab×8·Shift+Tab×8 밖으로 0 — out=0
+OK [390-light] (3) 카드 안 '적용하기' 마우스: 업로드 요청 1건(route 가짜 500), 모달 유지 — upload=1
+OK [390-light] (5) 앰버 오류·role=alert·! 아이콘 — {"color":"rgb(138, 92, 0)","role":"alert","icon":"!"}
+OK [390-light] NOTE 색: 카드 바탕·적용하기·새 포트폴리오 — card=rgb(255, 255, 255) apply=rgb(9, 105, 218) newBtn=rgb(49, 114, 224)
+OK [390-light] (5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-light] (5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-light] (5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-light] (2) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [390-light] (2) 탈퇴 바탕 점 찾음 — {"x":8,"y":421.9921875}
+OK [390-light] (2) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [390-light] (3) 탈퇴 비밀번호칸 마우스 클릭→포커스, 키보드 입력 — focus=password
+OK [390-light] (3) 탈퇴 확인 문구칸 마우스 클릭→포커스, 키보드 입력 — focus=text value=abcdefghij
+OK [390-light] (3) 탈퇴 확인 문구칸 드래그로 텍스트 선택 — {"s":0,"e":10}
+OK [390-light] (3) 탈퇴 카드 제목 마우스 누름: 창 유지
+OK [390-light] (3) 카드 안에서 눌러 바탕에서 뗌: 창 유지 — {"x":8,"y":421.9921875}
+NG [390-light] (2) 처리 중 바탕 마우스: 창 유지, 포커스 창 안 — {"busyText":"처리 중…","open":1,"inDialog":false,"a":{"tag":"BODY","text":"PmyworldPortfolio+ 새"},"before":{"tag":"BODY","text":"PmyworldPortfolio+ 새"}}
+OK [390-light] (4) 처리 중 Escape: 창 유지, document로 전파 0 — open=1 delta=0
+OK [390-light] (4) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [390-light] (2) 실패 뒤 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","text":"더보기"}
+OK [390-light] (4) 탈퇴 창 Escape로 닫힘
+OK [390-dark] data-theme — dark
+OK [390-dark] (1) 마우스로 모달 열림, 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (1) ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-dark] (1) ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (1) ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-dark] (2) 카드 밖 바탕 점 찾음 — {"x":8,"y":422}
+OK [390-dark] (2) 바탕 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-dark] (2) 바탕 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (2) 바탕 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-dark] (3) 카드 안 '이미지 선택' 마우스: 파일 선택 창 열림, 모달 유지 — filechooser=true
+OK [390-dark] (1') 모달 안 '이미지 선택' 클릭 뒤 뒤 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (1') 그 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-dark] (1') 그 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (1') 그 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-dark] (5) Escape 1회: 모달만 닫힘, 메뉴 열린 채, 포커스 = 앱 아이콘 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-dark] (5) Escape 1회: document로 전파 0 — delta=0
+OK [390-dark] (5) Escape 2회: 메뉴 닫힘, 포커스 = 더보기 — {"m2":{"expanded":"false","dropdown":false},"a2":{"tag":"BUTTON","text":"더보기"}}
+OK [390-dark] (4) 모달 없이 본문 누름: 더보기 메뉴 닫힘 — {"outPt":{"x":20,"y":824,"tag":"FOOTER","cls":"app-footer"},"m4":{"expanded":"false","dropdown":false}}
+OK [390-dark] (4) 서비스 전환 메뉴도 바깥 누름에 닫힘 — 열림=true 뒤=false
+OK [390-dark] (5) 포털·data-modal-layer·aria-modal·aria-labelledby — {"portal":true,"layer":true,"ariaModal":"true","label":"H2:앱 아이콘 설정","position":"fixed","bg":"rgba(0, 0, 0, 0.55)","cardBg":"rgb(22, 27, 34)","inertSiblings":1}
+OK [390-dark] (5) inert: 뒤 더보기 getByRole 0 — inert=1
+OK [390-dark] (5) Tab×8·Shift+Tab×8 밖으로 0 — out=0
+OK [390-dark] (3) 카드 안 '적용하기' 마우스: 업로드 요청 1건(route 가짜 500), 모달 유지 — upload=1
+OK [390-dark] (5) 앰버 오류·role=alert·! 아이콘 — {"color":"rgb(210, 153, 34)","role":"alert","icon":"!"}
+OK [390-dark] NOTE 색: 카드 바탕·적용하기·새 포트폴리오 — card=rgb(22, 27, 34) apply=rgb(31, 111, 235) newBtn=rgb(49, 114, 224)
+OK [390-dark] (5) 오류 뒤 ✕ 마우스 클릭: 모달 닫힘 — dialogs=0
+OK [390-dark] (5) 오류 뒤 ✕ 마우스 클릭: 더보기 메뉴 열린 채 — {"expanded":"true","dropdown":true}
+OK [390-dark] (5) 오류 뒤 ✕ 마우스 클릭: 500ms 뒤 포커스 = 앱 아이콘 — {"직후":{"tag":"BUTTON","text":"앱 아이콘"},"뒤":{"tag":"BUTTON","text":"앱 아이콘"}}
+OK [390-dark] (2) 탈퇴 창 취소 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [390-dark] (2) 탈퇴 바탕 점 찾음 — {"x":8,"y":421.9921875}
+OK [390-dark] (2) 탈퇴 창 바탕 마우스: 닫힘, 메뉴 상태 그대로, 포커스 = 더보기(연 자리) — {"연뒤":{"expanded":"false","dropdown":false},"닫은뒤":{"expanded":"false","dropdown":false},"a":{"tag":"BUTTON","text":"더보기"}}
+OK [390-dark] (3) 탈퇴 비밀번호칸 마우스 클릭→포커스, 키보드 입력 — focus=password
+OK [390-dark] (3) 탈퇴 확인 문구칸 마우스 클릭→포커스, 키보드 입력 — focus=text value=abcdefghij
+OK [390-dark] (3) 탈퇴 확인 문구칸 드래그로 텍스트 선택 — {"s":0,"e":10}
+OK [390-dark] (3) 탈퇴 카드 제목 마우스 누름: 창 유지
+OK [390-dark] (3) 카드 안에서 눌러 바탕에서 뗌: 창 유지 — {"x":8,"y":421.9921875}
+NG [390-dark] (2) 처리 중 바탕 마우스: 창 유지, 포커스 창 안 — {"busyText":"처리 중…","open":1,"inDialog":false,"a":{"tag":"BODY","text":"PmyworldPortfolio+ 새"},"before":{"tag":"BODY","text":"PmyworldPortfolio+ 새"}}
+OK [390-dark] (4) 처리 중 Escape: 창 유지, document로 전파 0 — open=1 delta=0
+OK [390-dark] (4) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [390-dark] (2) 실패 뒤 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","text":"더보기"}
+OK [390-dark] (4) 탈퇴 창 Escape로 닫힘
+
+결과 OK 160 / NG 4, 운영 도메인 요청: 0건, 페이지 오류 0, 가짜 탈퇴 4, 가짜 아이콘 4

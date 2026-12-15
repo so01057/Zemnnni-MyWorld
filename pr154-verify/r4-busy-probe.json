@@ -1,0 +1,56 @@
+{
+  "prodRequests": 0,
+  "fake": 2,
+  "out": [
+    {
+      "name": "1280-light",
+      "disabledAll": true,
+      "제출직후": {
+        "tag": "BODY",
+        "inDialog": false,
+        "isDialog": false
+      },
+      "Tab뒤": {
+        "tag": "BODY",
+        "inDialog": false,
+        "isDialog": false
+      },
+      "대화상자포커스": {
+        "tag": "FORM",
+        "inDialog": true,
+        "isDialog": true
+      },
+      "바탕클릭뒤": {
+        "tag": "FORM",
+        "inDialog": true,
+        "isDialog": true
+      },
+      "open": 1
+    },
+    {
+      "name": "390-dark",
+      "disabledAll": true,
+      "제출직후": {
+        "tag": "BODY",
+        "inDialog": false,
+        "isDialog": false
+      },
+      "Tab뒤": {
+        "tag": "BODY",
+        "inDialog": false,
+        "isDialog": false
+      },
+      "대화상자포커스": {
+        "tag": "FORM",
+        "inDialog": true,
+        "isDialog": true
+      },
+      "바탕클릭뒤": {
+        "tag": "FORM",
+        "inDialog": true,
+        "isDialog": true
+      },
+      "open": 1
+    }
+  ]
+}
