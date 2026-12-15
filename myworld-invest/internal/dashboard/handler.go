@@ -44,7 +44,8 @@ func Interval(n int) time.Duration {
 }
 
 // stream pushes "event:dashboard" with the dashboard JSON right away and then after each
-// interval, until the client goes away. A dashboard that fails to build skips that round.
+// interval, until the client goes away. A round that fails sends "event:error" (see StreamError)
+// and the stream stays open, so the next round can recover.
 // EventSource cannot send headers, so the gateway authenticates ?access_token= for this path.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	n, err := httpx.IntParam(r, "interval", 5)
@@ -80,17 +81,54 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// push sends one event. It reports false when the connection is gone.
+// StreamError is the data of an "event:error". Code is DASHBOARD_FAILED (the dashboard could not
+// be built) or ALL_BROKERS_FAILED (the user has keys but no account made it in); Message is the
+// text the screen shows as is.
+type StreamError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// Stream error codes.
+const (
+	ErrDashboardFailed  = "DASHBOARD_FAILED"
+	ErrAllBrokersFailed = "ALL_BROKERS_FAILED"
+)
+
+var (
+	dashboardFailed  = StreamError{Code: ErrDashboardFailed, Message: "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."}
+	allBrokersFailed = StreamError{Code: ErrAllBrokersFailed, Message: "등록된 증권사 계좌를 하나도 불러오지 못했습니다."}
+)
+
+// push sends one round. It reports false when the connection is gone.
 func (h *Handler) push(ctx context.Context, w http.ResponseWriter, flusher http.Flusher, userID string) bool {
+	return write(w, flusher, h.round(ctx, userID))
+}
+
+// round builds the events of one round: the dashboard, then an error when no account made it
+// in, or only an error when the dashboard could not be built. Nil means the client is gone.
+func (h *Handler) round(ctx context.Context, userID string) []byte {
 	data, err := h.svc.Build(ctx, userID)
 	if err != nil {
 		if ctx.Err() != nil {
-			return false
+			return nil
 		}
 		slog.WarnContext(ctx, "[DashboardController] SSE 데이터 생성 실패", "userId", userID, "err", err)
-		return true
+		return Event("error", dashboardFailed)
 	}
-	if _, err := w.Write(Event("dashboard", data)); err != nil {
+	out := Event("dashboard", data)
+	if data.AllFailed() {
+		slog.WarnContext(ctx, "[DashboardController] SSE 모든 계좌 실패", "userId", userID, "failed", len(data.FailedBrokers))
+		out = append(out, Event("error", allBrokersFailed)...)
+	}
+	return out
+}
+
+func write(w http.ResponseWriter, flusher http.Flusher, events []byte) bool {
+	if events == nil {
+		return false
+	}
+	if _, err := w.Write(events); err != nil {
 		return false
 	}
 	if flusher != nil {

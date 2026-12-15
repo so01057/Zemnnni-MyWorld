@@ -194,24 +194,37 @@ func (s *KeyService) Delete(ctx context.Context, userID, id string) error {
 }
 
 // Decrypted returns the user's active keys with plain app keys and secrets, for the dashboard
-// and orders only. A key that no longer decrypts fails the whole call, as in Java.
-func (s *KeyService) Decrypted(ctx context.Context, userID string) ([]Key, error) {
-	keys, err := s.store.ActiveKeys(ctx, userID)
+// and charts only. A key that no longer decrypts (written with another INVEST_ENCRYPTION_KEY,
+// or damaged) is logged and returned in skipped instead of failing the others.
+func (s *KeyService) Decrypted(ctx context.Context, userID string) (keys []Key, skipped []Key, err error) {
+	stored, err := s.store.ActiveKeys(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]Key, 0, len(keys))
-	for _, k := range keys {
-		if k.AppKey, err = s.cipher.Decrypt(k.AppKey); err != nil {
-			return nil, err
+	keys = make([]Key, 0, len(stored))
+	for _, k := range stored {
+		plain, ok := s.decrypt(k)
+		if !ok {
+			slog.WarnContext(ctx, "[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀", "keyId", k.ID, "broker", k.BrokerCode, "nickname", strOr(k.Nickname))
+			skipped = append(skipped, Key{ID: k.ID, UserID: k.UserID, BrokerCode: k.BrokerCode, AccountNo: k.AccountNo, Nickname: k.Nickname, UseYn: k.UseYn, CreateDt: k.CreateDt})
+			continue
 		}
-		if k.AppSecret, err = s.cipher.Decrypt(k.AppSecret); err != nil {
-			return nil, err
-		}
-		k.ModifyDt = nil
-		out = append(out, k)
+		keys = append(keys, plain)
 	}
-	return out, nil
+	return keys, skipped, nil
+}
+
+// decrypt gives the key with a plain app key and secret, or false when either does not decrypt.
+func (s *KeyService) decrypt(k Key) (Key, bool) {
+	var err error
+	if k.AppKey, err = s.cipher.Decrypt(k.AppKey); err != nil {
+		return Key{}, false
+	}
+	if k.AppSecret, err = s.cipher.Decrypt(k.AppSecret); err != nil {
+		return Key{}, false
+	}
+	k.ModifyDt = nil
+	return k, true
 }
 
 func (s *KeyService) Supported() []string { return s.clients.Supported() }

@@ -188,6 +188,13 @@ Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`�
 | `--mw-color-text-primary` | 본문, 제목 | `#1f2328` | `#e6edf3` |
 | `--mw-color-text-secondary` | 본문 보조 | `#424a53` | `#adbac7` |
 | `--mw-color-text-muted` | 보조 글자, 캡션 | `#59636e` (흰 카드 위 6.1:1) | `#8b949e` (카드 `#161b22` 위 5.6:1, `#1c2128` 위 5.3:1) |
+| `--mw-color-primary` | 주 버튼 바탕(글자는 `on-primary`) | `#0969da` (흰 글자 5.2:1) | `#1f6feb` (흰 글자 4.6:1) |
+| `--mw-color-primary-hover` | 주 버튼 바탕, 마우스 올림 | `#0860ca` (흰 글자 5.9:1) | `#1158c7` (흰 글자 6.5:1) |
+| `--mw-color-primary-active` | 주 버튼 바탕, 누름 | `#0550ae` (흰 글자 7.6:1) | `#0550ae` (흰 글자 7.6:1) |
+| `--mw-color-on-primary` | primary 바탕 위 글자, 아이콘 | `#ffffff` | `#ffffff` |
+| `--mw-color-primary-text` | 바탕 위 링크, 강조 글자 | `#0969da` (`bg-raised` 위 4.6:1, `bg-base` 위 4.9:1) | `#4493f8` (`bg-raised` 위 5.2:1, `bg-base` 위 6.1:1) |
+
+primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글자는 `on-primary`로 칠한다. 링크나 강조 글자처럼 바탕 위에 primary 색 글자를 쓸 때는 `primary-text`를 쓴다. 다크 `#1f6feb`를 어두운 바탕 위 글자로 쓰면 4.08:1이라 4.5:1에 모자란다. 대비는 `src/themeTokens.test.js`가 확인한다.
 
 ## `createApiClient`와 `ApiError` (`src/api/client.js`)
 

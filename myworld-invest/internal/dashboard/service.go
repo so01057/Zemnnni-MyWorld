@@ -33,6 +33,47 @@ type Response struct {
 	Transactions          []Transaction `json:"transactions"`
 	BrokerAssets          []BrokerAsset `json:"brokerAssets"`
 	HasKeys               bool          `json:"hasKeys"`
+	// FailedBrokers lists the accounts left out of this dashboard and why.
+	FailedBrokers []FailedBroker `json:"failedBrokers"`
+}
+
+// AllFailed reports that the user has keys but not one account made it into the dashboard.
+func (r Response) AllFailed() bool {
+	return r.HasKeys && len(r.BrokerAssets) == 0 && len(r.FailedBrokers) > 0
+}
+
+// Reasons an account is left out of the dashboard.
+const (
+	ReasonDecryptFailed = "DECRYPT_FAILED"
+	ReasonAPIFailed     = "API_FAILED"
+)
+
+var reasonMessages = map[string]string{
+	ReasonDecryptFailed: "저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.",
+	ReasonAPIFailed:     "증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+}
+
+// FailedBroker is one account left out of the dashboard. Reason is a code (DECRYPT_FAILED,
+// API_FAILED) and Message is the text the screen shows as is.
+type FailedBroker struct {
+	KeyID           string `json:"keyId"`
+	AccountNickname string `json:"accountNickname"`
+	BrokerCode      string `json:"brokerCode"`
+	Reason          string `json:"reason"`
+	Message         string `json:"message"`
+}
+
+func failed(key broker.Key, reason string) FailedBroker {
+	return FailedBroker{KeyID: key.ID, AccountNickname: accountName(key), BrokerCode: key.BrokerCode,
+		Reason: reason, Message: reasonMessages[reason]}
+}
+
+// accountName is the nickname, or the broker code when the nickname is blank.
+func accountName(key broker.Key) string {
+	if jv.BlankOrNil(key.Nickname) {
+		return key.BrokerCode
+	}
+	return *key.Nickname
 }
 
 // Position is PositionItem: amounts in the stock's currency, EvaluationAmountKrw and Weight in KRW.
@@ -78,9 +119,10 @@ type BrokerAsset struct {
 	Weight           jv.Decimal `json:"weight"`
 }
 
-// Keys gives the user's active keys with plain secrets (BrokerKeyService.getDecryptedKeys).
+// Keys gives the user's active keys with plain secrets (BrokerKeyService.getDecryptedKeys),
+// and apart from them the keys that did not decrypt.
 type Keys interface {
-	Decrypted(ctx context.Context, userID string) ([]broker.Key, error)
+	Decrypted(ctx context.Context, userID string) (keys []broker.Key, skipped []broker.Key, err error)
 }
 
 // ClientFor finds the client of a broker code (BrokerClientFactory.get).
@@ -95,14 +137,21 @@ type Service struct {
 
 func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: keys, clients: clients} }
 
-// Build is buildDashboard. A broker that fails is logged and left out; the others still count.
+// Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
+// logged, left out, and listed in FailedBrokers; the others still count.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
-	keys, err := s.keys.Decrypted(ctx, userID)
+	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
 		return Response{}, err
 	}
+	fails := make([]FailedBroker, 0, len(skipped))
+	for _, k := range skipped {
+		fails = append(fails, failed(k, ReasonDecryptFailed))
+	}
 	if len(keys) == 0 {
-		return empty(false), nil
+		out := empty(len(skipped) > 0)
+		out.FailedBrokers = fails
+		return out, nil
 	}
 	var positions []Position
 	var txs []Transaction
@@ -114,17 +163,20 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		code := key.BrokerCode
 		client, err := s.clients.Get(&code)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "broker", code, "err", err)
+			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			fails = append(fails, failed(key, ReasonAPIFailed))
 			continue
 		}
 		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "broker", code, "err", err)
+			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			fails = append(fails, failed(key, ReasonAPIFailed))
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "broker", code, "err", err)
+			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			fails = append(fails, failed(key, ReasonAPIFailed))
 			continue
 		}
 		totalEval = totalEval.Add(jv.OrZero(bal.TotalEvaluationAmount))
@@ -138,10 +190,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		if bal.UsdKrwRate != nil && bal.UsdKrwRate.Sign() > 0 {
 			rate = *bal.UsdKrwRate
 		}
-		name := code
-		if !jv.BlankOrNil(key.Nickname) {
-			name = *key.Nickname
-		}
+		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
 		for _, p := range bal.Positions {
@@ -204,7 +253,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
 		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
-		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets),
+		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: fails,
 	}, nil
 }
 
@@ -220,5 +269,6 @@ func empty(hasKeys bool) Response {
 	return Response{HasKeys: hasKeys, TotalEvaluation: z, TotalPurchase: z, TotalProfit: z, TotalProfitRate: z,
 		DomesticEvaluationKrw: z, DomesticPurchaseKrw: z, DomesticProfitKrw: z, DomesticProfitRate: z,
 		ForeignEvaluationUsd: z, ForeignEvaluationKrw: z, ForeignPurchaseKrw: z, ForeignProfitKrw: z, ForeignProfitRate: z,
-		UsdKrwRate: z, Positions: []Position{}, Transactions: []Transaction{}, BrokerAssets: []BrokerAsset{}}
+		UsdKrwRate: z, Positions: []Position{}, Transactions: []Transaction{}, BrokerAssets: []BrokerAsset{},
+		FailedBrokers: []FailedBroker{}}
 }
