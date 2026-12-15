@@ -106,12 +106,19 @@ else
 fi
 
 echo "▶ 포트를 점유한 프로세스"
-# 포트를 듣는 pid 를 출력한다
+# Windows netstat -ano 줄(stdin)에서 포트를 LISTENING 하는 pid 를 뽑는다.
+# 로컬 주소는 127.0.0.1:5173, 0.0.0.0:5173, [::1]:5173, [::]:5173 모양이고 모두 끝이 :<port> 다.
+netstat_listen_pids() {
+  tr -d '\r' | awk -v p=":$1" '$1 == "TCP" && $4 == "LISTENING" && substr($2, length($2) - length(p) + 1) == p { print $5 }' | sort -u
+}
+# 포트를 듣는 pid 를 출력한다. IPv4 와 IPv6 리스너를 모두 본다.
 port_pids() {
   local port=$1
   if [ $IS_WIN = 1 ]; then
-    netstat -ano -p tcp 2>/dev/null | tr -d '\r' | awk -v p=":$port" '$4 == "LISTENING" && substr($2, length($2) - length(p) + 1) == p { print $5 }' | sort -u
+    # -p tcp 는 IPv4 만 보여 준다. vite 처럼 [::1] 에서 듣는 것은 -p tcpv6 에만 나온다.
+    { netstat -ano -p tcp; netstat -ano -p tcpv6; } 2>/dev/null | netstat_listen_pids "$port"
   elif command -v ss >/dev/null 2>&1; then
+    # ss 는 -4/-6 을 주지 않으면 두 주소 체계를 다 보여 주고, sport 필터는 주소와 상관없이 포트만 본다.
     ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u
   elif command -v lsof >/dev/null 2>&1; then
     lsof -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u
