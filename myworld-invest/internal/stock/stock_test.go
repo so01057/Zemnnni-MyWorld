@@ -116,7 +116,9 @@ func (m masters) SetStockType(_ context.Context, code, t string) error {
 
 type noKeys struct{}
 
-func (noKeys) Decrypted(context.Context, string) ([]broker.Key, error) { return nil, nil }
+func (noKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, error) {
+	return nil, nil, nil
+}
 
 type noCandles struct{}
 
@@ -233,5 +235,23 @@ func TestResolveZone(t *testing.T) {
 	}
 	if ResolveZone(nil).String() != "Asia/Seoul" {
 		t.Error("nil")
+	}
+}
+
+type someKeys struct{ ok, skipped []broker.Key }
+
+func (k someKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, error) {
+	return k.ok, k.skipped, nil
+}
+
+func TestTossKeyIgnoresKeysThatDidNotDecrypt(t *testing.T) {
+	keys := someKeys{ok: []broker.Key{{ID: "k1", BrokerCode: broker.KIS}, {ID: "k2", BrokerCode: broker.Toss, AppKey: "a"}},
+		skipped: []broker.Key{{ID: "k0", BrokerCode: broker.Toss}}}
+	got := NewChartService(masters{}, keys, noCandles{}, "").tossKey(context.Background(), "u1")
+	if got == nil || got.ID != "k2" {
+		t.Fatalf("toss key = %+v", got)
+	}
+	if NewChartService(masters{}, someKeys{skipped: keys.skipped}, noCandles{}, "").tossKey(context.Background(), "u1") != nil {
+		t.Fatal("a key that did not decrypt must not be used")
 	}
 }
