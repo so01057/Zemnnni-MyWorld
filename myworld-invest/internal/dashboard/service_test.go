@@ -14,7 +14,19 @@ import (
 
 type fakeKeys []broker.Key
 
-func (f fakeKeys) Decrypted(context.Context, string) ([]broker.Key, error) { return f, nil }
+func (f fakeKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, error) {
+	return f, nil, nil
+}
+
+// splitKeys gives usable keys, keys that did not decrypt, or an error.
+type splitKeys struct {
+	ok, skipped []broker.Key
+	err         error
+}
+
+func (f splitKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, error) {
+	return f.ok, f.skipped, f.err
+}
 
 type fakeClient struct {
 	code string
@@ -85,7 +97,7 @@ func TestNoKeysGivesEmptyDashboardWithoutCallingBrokers(t *testing.T) {
 		t.Fatalf("hasKeys=%v calls=%d", res.HasKeys, clients.calls)
 	}
 	raw, _ := json.Marshal(res)
-	for _, want := range []string{`"totalEvaluation":0`, `"positions":[]`, `"hasKeys":false`, `"usdKrwRate":0`} {
+	for _, want := range []string{`"totalEvaluation":0`, `"positions":[]`, `"hasKeys":false`, `"usdKrwRate":0`, `"failedBrokers":[]`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s missing in %s", want, raw)
 		}
@@ -112,8 +124,12 @@ func TestAggregatesBrokersAndSkipsFailingOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.HasKeys {
+	if !res.HasKeys || res.AllFailed() {
 		t.Fatal("hasKeys")
+	}
+	if len(res.FailedBrokers) != 1 || res.FailedBrokers[0] != (FailedBroker{KeyID: "k3", AccountNickname: "KIWOOM",
+		BrokerCode: "KIWOOM", Reason: ReasonAPIFailed, Message: reasonMessages[ReasonAPIFailed]}) {
+		t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
 	}
 	amount(t, "totalEvaluation", "1000000", res.TotalEvaluation)
 	amount(t, "totalPurchase", "1000000", res.TotalPurchase)
@@ -181,5 +197,81 @@ func TestEventFormatAndInterval(t *testing.T) {
 		if Interval(in) != want {
 			t.Errorf("Interval(%d) = %s", in, Interval(in))
 		}
+	}
+}
+
+func TestKeyThatDoesNotDecryptIsListedAndOthersStillCount(t *testing.T) {
+	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("1000"), TotalPurchaseAmount: n("800"),
+		TotalProfitAmount: n("200")}}
+	keys := splitKeys{ok: []broker.Key{key("k1", "KIS", "메인", true)}, skipped: []broker.Key{key("k2", "TOSS", "토스", true)}}
+
+	res, err := NewService(keys, broker.NewClients(kis)).Build(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	amount(t, "totalEvaluation", "1000", res.TotalEvaluation)
+	if len(res.BrokerAssets) != 1 || res.AllFailed() {
+		t.Fatalf("assets = %+v", res.BrokerAssets)
+	}
+	want := FailedBroker{KeyID: "k2", AccountNickname: "토스", BrokerCode: "TOSS", Reason: ReasonDecryptFailed,
+		Message: reasonMessages[ReasonDecryptFailed]}
+	if len(res.FailedBrokers) != 1 || res.FailedBrokers[0] != want {
+		t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
+	}
+	raw, _ := json.Marshal(res)
+	if !strings.Contains(string(raw), `"failedBrokers":[{"keyId":"k2","accountNickname":"토스","brokerCode":"TOSS","reason":"DECRYPT_FAILED","message":`) {
+		t.Errorf("json = %s", raw)
+	}
+}
+
+func TestEveryKeyFailingGivesEmptyDashboardWithFailures(t *testing.T) {
+	clients := &countingClients{Clients: broker.NewClients()}
+	keys := splitKeys{skipped: []broker.Key{key("k1", "KIS", "", false), key("k2", "TOSS", "토스", true)}}
+
+	res, err := NewService(keys, clients).Build(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.HasKeys || !res.AllFailed() || clients.calls != 0 {
+		t.Fatalf("hasKeys=%v allFailed=%v calls=%d", res.HasKeys, res.AllFailed(), clients.calls)
+	}
+	if len(res.FailedBrokers) != 2 || res.FailedBrokers[0].AccountNickname != "KIS" || res.FailedBrokers[1].Reason != ReasonDecryptFailed {
+		t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
+	}
+	amount(t, "totalEvaluation", "0", res.TotalEvaluation)
+
+	apiOnly := &fakeClient{code: "KIS", err: errors.New("timeout")}
+	res, err = NewService(fakeKeys{key("k1", "KIS", "", false)}, broker.NewClients(apiOnly)).Build(context.Background(), "u1")
+	if err != nil || !res.AllFailed() || res.FailedBrokers[0].Reason != ReasonAPIFailed {
+		t.Fatalf("api-only: err=%v %+v", err, res.FailedBrokers)
+	}
+}
+
+func TestStreamRoundSendsErrorEvents(t *testing.T) {
+	ctx := context.Background()
+	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
+	ok := NewHandler(NewService(fakeKeys{key("k1", "KIS", "메인", true)}, broker.NewClients(kis)), nil).round(ctx, "u1")
+	if got := string(ok); !strings.HasPrefix(got, "event:dashboard\ndata:{") || strings.Contains(got, "event:error") {
+		t.Fatalf("ok round = %q", got)
+	}
+
+	allFailed := splitKeys{skipped: []broker.Key{key("k1", "KIS", "", false)}}
+	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil).round(ctx, "u1"))
+	parts := strings.SplitAfter(got, "\n\n")
+	if len(parts) != 3 || !strings.HasPrefix(parts[0], "event:dashboard\n") || !strings.Contains(parts[0], `"reason":"DECRYPT_FAILED"`) ||
+		parts[1] != "event:error\ndata:{\"code\":\"ALL_BROKERS_FAILED\",\"message\":\""+allBrokersFailed.Message+"\"}\n\n" {
+		t.Fatalf("all failed round = %q", got)
+	}
+
+	broken := splitKeys{err: errors.New("db down")}
+	got = string(NewHandler(NewService(broken, broker.NewClients()), nil).round(ctx, "u1"))
+	if got != "event:error\ndata:{\"code\":\"DASHBOARD_FAILED\",\"message\":\""+dashboardFailed.Message+"\"}\n\n" {
+		t.Fatalf("failed round = %q", got)
+	}
+
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if out := NewHandler(NewService(broken, broker.NewClients()), nil).round(gone, "u1"); out != nil {
+		t.Fatalf("gone round = %q", out)
 	}
 }

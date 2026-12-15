@@ -35,9 +35,10 @@ type MasterFinder interface {
 	Find(ctx context.Context, code string) (*Master, error)
 }
 
-// TossKeys gives the user's decrypted keys (to find a Toss key for official candles).
+// TossKeys gives the user's decrypted keys (to find a Toss key for official candles). Keys that
+// do not decrypt come back as skipped and are not used.
 type TossKeys interface {
-	Decrypted(ctx context.Context, userID string) ([]broker.Key, error)
+	Decrypted(ctx context.Context, userID string) (keys []broker.Key, skipped []broker.Key, err error)
 }
 
 // Candles is the Toss candle API.
@@ -96,7 +97,7 @@ func (s *ChartService) Get(ctx context.Context, userID, code, period string) (Ch
 }
 
 func (s *ChartService) tossKey(ctx context.Context, userID string) *broker.Key {
-	keys, err := s.keys.Decrypted(ctx, userID)
+	keys, _, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
 		slog.WarnContext(ctx, "[StockChartService] 토스 키 조회 실패", "userId", userID, "err", err)
 		return nil

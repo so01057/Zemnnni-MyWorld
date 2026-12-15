@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -144,6 +145,54 @@ func TestIntegrationAPI(t *testing.T) {
 	/* the broker answers 503, so the dashboard is the empty one, not an error */
 	call(user, "GET", "/api/v1/invest/dashboard", nil, 200)
 
+	/* a key written with another INVEST_ENCRYPTION_KEY is left out and listed; the key that
+	   decrypts still counts, and the call does not fail */
+	oldCipher, err := crypto.New("another-encryption-key-for-it-32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleApp, _ := oldCipher.Encrypt("STALEAPP")
+	staleSecret, _ := oldCipher.Encrypt("STALESECRET")
+	staleID := "01STALEUSER000000000000000"
+	for id, owner := range map[string]string{staleID: user.ID, "01STALEOTHER00000000000000": other.ID} {
+		if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, nickname, use_yn, create_dt)
+			VALUES ($1, $2, 'KIS', $3, $4, '옛 키', 'Y', now())`, id, owner, staleApp, staleSecret); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dash := call(user, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	failedBrokers, _ := dash["failedBrokers"].([]any)
+	var stale map[string]any
+	for _, f := range failedBrokers {
+		m := f.(map[string]any)
+		if m["keyId"] == keyID && m["reason"] == "DECRYPT_FAILED" {
+			t.Fatalf("the key that decrypts is listed as failed: %v", failedBrokers)
+		}
+		if m["keyId"] == staleID {
+			stale = m
+		}
+	}
+	if dash["hasKeys"] != true || stale == nil || stale["reason"] != "DECRYPT_FAILED" || stale["brokerCode"] != "KIS" ||
+		stale["accountNickname"] != "옛 키" || stale["message"] == "" {
+		t.Fatalf("dashboard with a stale key = %v", dash)
+	}
+	if events := streamRound(t, srv.URL, user, 1); !strings.HasPrefix(events, "event:dashboard\n") || !strings.Contains(events, staleID) {
+		t.Fatalf("stream with a stale key = %q", events)
+	}
+	/* every key failing: an empty dashboard with the failure over REST, and over SSE the
+	   dashboard followed by an error event */
+	dash = call(other, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	if fb, _ := dash["failedBrokers"].([]any); dash["hasKeys"] != true || len(fb) != 1 || dash["totalEvaluation"] != float64(0) {
+		t.Fatalf("dashboard with only a stale key = %v", dash)
+	}
+	events := streamRound(t, srv.URL, other, 2)
+	if !strings.HasPrefix(events, "event:dashboard\n") || !strings.Contains(events, "event:error\ndata:{\"code\":\"ALL_BROKERS_FAILED\"") {
+		t.Fatalf("stream with only a stale key = %q", events)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM inv_user_broker_key WHERE id LIKE '01STALE%'`); err != nil {
+		t.Fatal(err)
+	}
+
 	/* notification settings and their watch list */
 	setting := call(user, "POST", "/api/v1/invest/notification/settings", map[string]any{
 		"notifyTime": "8:30", "active": true, "emailEnabled": true, "emailAddress": "it@example.com"}, 200)["data"].(map[string]any)
@@ -237,6 +286,34 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("%d rows left after withdrawal", left)
 	}
 	call(other, "GET", "/api/v1/invest/broker-keys", nil, 200)
+}
+
+/* streamRound opens the dashboard stream as u and returns its first n events. */
+func streamRound(t *testing.T, base string, u authheader.User, n int) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", base+"/api/v1/invest/dashboard/stream?interval=300", nil)
+	req.Header.Set(authheader.HeaderUserID, u.ID)
+	req.Header.Set(authheader.HeaderUserRole, u.Role)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("stream status %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	var got bytes.Buffer
+	buf := make([]byte, 4096)
+	for strings.Count(got.String(), "\n\n") < n {
+		k, err := resp.Body.Read(buf)
+		got.Write(buf[:k])
+		if err != nil {
+			t.Fatalf("stream ended after %q: %v", got.String(), err)
+		}
+	}
+	return got.String()
 }
 
 /*
