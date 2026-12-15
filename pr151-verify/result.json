@@ -1,0 +1,890 @@
+{
+  "results": [
+    {
+      "name": "plan-1280-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "plan-1280-light 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "plan-1280-light Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 메뉴 항목(회원 탈퇴)에서 Escape → 닫힘, 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 대조: type 없는 버튼은 probe 폼을 제출한다",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 테마 색상 버튼 type",
+      "pass": true,
+      "detail": "button"
+    },
+    {
+      "name": "plan-1280-light 색 견본 버튼 8개 모두 type=button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 테마 색상·견본 클릭 → 폼 제출 0, 페이지 이동 0",
+      "pass": true,
+      "detail": "submits=0 navs=0"
+    },
+    {
+      "name": "plan-1280-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1} → {\"더보기\":0,\"이전 달\":0,\"오늘\":0}"
+    },
+    {
+      "name": "plan-1280-light 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "plan-1280-light 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "plan-1280-light aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "plan-1280-light 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-1280-light ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-1280-light 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(138, 92, 0)"
+    },
+    {
+      "name": "plan-1280-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "plan-1280-light 두 번째 실패(Enter 제출) 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1}"
+    },
+    {
+      "name": "plan-1280-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "plan-390-light 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "plan-390-light Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1} → {\"더보기\":0,\"이전 달\":0,\"오늘\":0}"
+    },
+    {
+      "name": "plan-390-light 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "plan-390-light 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "plan-390-light aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "plan-390-light 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-390-light ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-390-light 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(138, 92, 0)"
+    },
+    {
+      "name": "plan-390-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "plan-390-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-390-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1}"
+    },
+    {
+      "name": "plan-390-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "plan-1280-dark 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "plan-1280-dark Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1} → {\"더보기\":0,\"이전 달\":0,\"오늘\":0}"
+    },
+    {
+      "name": "plan-1280-dark 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "plan-1280-dark 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "plan-1280-dark aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "plan-1280-dark 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-1280-dark ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "plan-1280-dark 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(210, 153, 34)"
+    },
+    {
+      "name": "plan-1280-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "plan-1280-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "plan-1280-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"이전 달\":1,\"오늘\":1}"
+    },
+    {
+      "name": "plan-1280-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "portfolio-1280-light 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "portfolio-1280-light Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 메뉴 항목(회원 탈퇴)에서 Escape → 닫힘, 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 대조: type 없는 버튼은 probe 폼을 제출한다",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 테마 색상 버튼 type",
+      "pass": true,
+      "detail": "button"
+    },
+    {
+      "name": "portfolio-1280-light 색 견본 버튼 8개 모두 type=button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 테마 색상·견본 클릭 → 폼 제출 0, 페이지 이동 0",
+      "pass": true,
+      "detail": "submits=0 navs=0"
+    },
+    {
+      "name": "portfolio-1280-light IconUploader ✕ type",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light IconUploader 되돌리기 type",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light IconUploader 적용하기 type",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light IconUploader 3버튼 클릭 → 폼 제출 0, 페이지 이동 0, 모달 닫힘",
+      "pass": true,
+      "detail": "submits=0 navs=0 writes=DELETE,POST"
+    },
+    {
+      "name": "portfolio-1280-light IconUploader 클릭이 의도한 요청만 냄(DELETE, POST 각 1)",
+      "pass": true,
+      "detail": "DELETE,POST"
+    },
+    {
+      "name": "portfolio-1280-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "portfolio-1280-light 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "portfolio-1280-light 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "portfolio-1280-light aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "portfolio-1280-light 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-1280-light ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-1280-light 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(138, 92, 0)"
+    },
+    {
+      "name": "portfolio-1280-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "portfolio-1280-light 두 번째 실패(Enter 제출) 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1}"
+    },
+    {
+      "name": "portfolio-1280-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light theme",
+      "pass": true,
+      "detail": "light"
+    },
+    {
+      "name": "portfolio-390-light 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "portfolio-390-light Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "portfolio-390-light 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "portfolio-390-light 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "portfolio-390-light aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "portfolio-390-light 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-390-light ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-390-light 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(138, 92, 0)"
+    },
+    {
+      "name": "portfolio-390-light ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "portfolio-390-light Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-390-light 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1}"
+    },
+    {
+      "name": "portfolio-390-light 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark theme",
+      "pass": true,
+      "detail": "dark"
+    },
+    {
+      "name": "portfolio-1280-dark 더보기 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 더보기 닫힘 aria-controls 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 더보기 열림 aria-expanded=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 더보기 aria-controls → 메뉴",
+      "pass": true,
+      "detail": ":r1:"
+    },
+    {
+      "name": "portfolio-1280-dark Escape 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark Escape 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 닫힘 aria-expanded=false",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 열린 동안 뒤 화면 getByRole 0개",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1} → {\"더보기\":0,\"+ 새 포트폴리오\":0}"
+    },
+    {
+      "name": "portfolio-1280-dark 열면 포커스=비밀번호",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 처음 aria-invalid 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 제출 중 포커스(참고)",
+      "pass": true,
+      "detail": "BODY"
+    },
+    {
+      "name": "portfolio-1280-dark 실패 뒤 포커스=비밀번호",
+      "pass": true,
+      "detail": "INPUT"
+    },
+    {
+      "name": "portfolio-1280-dark aria-invalid=true",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark aria-describedby → 오류 문구",
+      "pass": true,
+      "detail": "myworld-withdrawal-submit-error / myworld-withdrawal-submit-error"
+    },
+    {
+      "name": "portfolio-1280-dark 오류 role=alert, tabindex=-1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 확인 입력은 aria-invalid 없음(비밀번호 칸이 있으므로)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 접근성 트리 alert 문구",
+      "pass": true,
+      "detail": "! 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-1280-dark ariaSnapshot에 alert와 invalid 입력",
+      "pass": true,
+      "detail": "  - text: 비밀번호 ;   - textbox \"비밀번호\" [invalid]: Wrong-pass-1! ;   - alert: 비밀번호가 일치하지 않습니다."
+    },
+    {
+      "name": "portfolio-1280-dark 오류 앰버색",
+      "pass": true,
+      "detail": "rgb(210, 153, 34)"
+    },
+    {
+      "name": "portfolio-1280-dark ! 아이콘 보임·aria-hidden",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 실패 뒤 Tab×12·Shift+Tab×12 대화상자 밖 0번",
+      "pass": true,
+      "detail": "escaped=0"
+    },
+    {
+      "name": "portfolio-1280-dark Escape로 닫힘",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 닫은 뒤 포커스=더보기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portfolio-1280-dark 닫은 뒤 뒤 화면 버튼 복귀",
+      "pass": true,
+      "detail": "{\"더보기\":1,\"+ 새 포트폴리오\":1}"
+    },
+    {
+      "name": "portfolio-1280-dark 페이지 오류 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "pass": true,
+      "detail": "0건"
+    },
+    {
+      "name": "탈퇴 쓰기 요청은 모두 route가 가짜 400으로 받음",
+      "pass": true,
+      "detail": "8건: plan-1280-light POST, plan-1280-light POST, plan-390-light POST, plan-1280-dark POST, portfolio-1280-light POST, portfolio-1280-light POST, portfolio-390-light POST, portfolio-1280-dark POST"
+    }
+  ],
+  "prod": [],
+  "withdrawalRouted": [
+    "plan-1280-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "plan-1280-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "plan-390-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "plan-1280-dark POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "portfolio-1280-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "portfolio-1280-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "portfolio-390-light POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "portfolio-1280-dark POST http://localhost:8080/api/v1/users/me/withdrawal"
+  ]
+}
