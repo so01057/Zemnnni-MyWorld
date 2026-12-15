@@ -5,13 +5,16 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
 
-/* ── 디자인 토큰 ── */
+/* ── 디자인 토큰 ──
+   테마는 ui-common useThemePreference가 정한다. 훅과 index.html 첫 칠하기 스크립트가 <html>에 늘
+   data-theme="light|dark"를 붙이므로 다크 값은 아래 [data-theme="dark"] 블록 하나에만 둔다.
+   ui-common --mw-color-*와 값이 같거나 대비 때문에 맞춘 것만 잇고, 나머지는 앱 팔레트 그대로다. */
 :root {
   --color-primary:       #3182F6;
   --color-primary-hover: #1b64da;
 
   --color-bg-base:    #F9FAFB;
-  --color-bg-surface: #FFFFFF;
+  --color-bg-surface: var(--mw-color-bg-surface);
   --color-bg-alt:     #F2F4F6;
 
   --color-border:       #E5E8EB;
@@ -19,7 +22,8 @@
 
   --color-text-1: #191F28;
   --color-text-2: #4E5968;
-  --color-text-3: #8B95A1;
+  /* 흰 카드 6.1:1, 바탕 5.9:1, 표 머리글 #F2F4F6 5.6:1 (앞 값 #8B95A1은 2.8~3.0:1로 AA 미달) */
+  --color-text-3: var(--mw-color-text-muted);
 
   --color-green:  #23C96E;
   --color-red:    #F04438;
@@ -783,22 +787,24 @@ body {
 .btn-icon:hover { background: var(--color-bg-alt); }
 
 /* ── 다크 모드 ── */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg-base:    #0F172A;
-    --color-bg-surface: #1E293B;
-    --color-bg-alt:     #273548;
-    --color-border:       #334155;
-    --color-border-hover: #475569;
-    --color-text-1: #F8FAF0;
-    --color-text-2: #CBD5E1;
-    --color-text-3: #64748B;
-    --shadow-card:  0 4px 20px 0 rgba(0, 0, 0, 0.25);
-    --shadow-hover: 0 8px 30px 0 rgba(0, 0, 0, 0.4);
-  }
-
-  .code-chip { background: #1E293B; color: #93C5FD; }
+:root[data-theme="dark"] {
+  --color-bg-base:    #0F172A;
+  --color-bg-surface: #1E293B;
+  --color-bg-alt:     #273548;
+  --color-border:       #334155;
+  --color-border-hover: #475569;
+  --color-text-1: #F8FAF0;
+  --color-text-2: #CBD5E1;
+  /* 카드 5.7:1, 바탕 7.0:1, 표 머리글 #273548 4.9:1. 앞 값 #64748B는 2.6~3.8:1, 공통 --mw-color-text-muted
+     #8b949e는 표 머리글 위 4.0:1이라 이 slate 팔레트에 맞춘 값을 쓴다 */
+  --color-text-3: #94A3B8;
+  --shadow-card:  0 4px 20px 0 rgba(0, 0, 0, 0.25);
+  --shadow-hover: 0 8px 30px 0 rgba(0, 0, 0, 0.4);
 }
+
+[data-theme="dark"] .code-chip { background: #1E293B; color: #93C5FD; }
+/* 라이트 #B35C1E는 다크 카드 위 3.1:1이라 밝은 주황으로 바꾼다 */
+[data-theme="dark"] .policy-warn { color: #FDBA74; }
 
 /* 등급·접근 정책 탭 */
 .policies-tab { display: flex; flex-direction: column; gap: 20px; }
@@ -826,3 +832,8 @@ body {
   gap: 4px;
   align-items: center;
 }
+
+/* 더보기 메뉴 설정 묶음: 테마 세 칸을 한 줄 전체 폭으로, 강조색은 그 아래 */
+.admin-more-settings { display: flex; flex-direction: column; gap: 10px; }
+.admin-theme-mode { display: flex; }
+.admin-theme-mode .mw-theme-mode-option { flex: 1; }
