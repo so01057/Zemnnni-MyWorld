@@ -15,6 +15,7 @@
 - 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
+- 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). 이미지·파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다(예: plan `useAuthorizedImage.js`).
 
 ## 디자인 기준
 
