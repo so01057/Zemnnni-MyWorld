@@ -285,7 +285,7 @@ function NotificationBell({ api }) {
 
   return (
     <div className="notif-bell-wrap" ref={rootRef}>
-      <button className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
+      <button type="button" className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
         <BellIcon />
         {unreadCount > 0 && <span className="notif-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>
@@ -294,13 +294,13 @@ function NotificationBell({ api }) {
           <div className="notif-bell-header">
             <span>알림</span>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button className="btn-ghost" onClick={sendTest}>테스트 알림</button>
-              {notifications.length > 0 && <button className="btn-ghost" onClick={markAllRead}>모두 읽음</button>}
+              <button type="button" className="btn-ghost" onClick={sendTest}>테스트 알림</button>
+              {notifications.length > 0 && <button type="button" className="btn-ghost" onClick={markAllRead}>모두 읽음</button>}
             </div>
           </div>
           {permission !== 'unsupported' && hasSubscription === false && (
             <div className="notif-bell-permission">
-              <button className="btn-secondary" onClick={enablePush} disabled={subscribing}>
+              <button type="button" className="btn-secondary" onClick={enablePush} disabled={subscribing}>
                 {subscribing ? '설정 중...' : '🔔 브라우저 알림 켜기'}
               </button>
             </div>
@@ -387,7 +387,7 @@ function PlanOptionsMenu({
 
   return (
     <div className="calendar-dropdown" ref={rootRef} data-menu-root>
-      <button ref={triggerRef} className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
+      <button type="button" ref={triggerRef} className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
         <span aria-hidden="true">⚙</span>
       </button>
 
@@ -398,7 +398,7 @@ function PlanOptionsMenu({
             <p style={{ fontSize: '0.82rem', color: 'var(--color-text-3)', margin: '4px 8px' }}>아직 캘린더가 없어요.</p>
           )}
           {calendars.length > 1 && visibleCount < calendars.length && (
-            <button className="btn-ghost calendar-dropdown-showall" onClick={() => onShowAll()}>전체 캘린더 다시 보기</button>
+            <button type="button" className="btn-ghost calendar-dropdown-showall" onClick={() => onShowAll()}>전체 캘린더 다시 보기</button>
           )}
           {calendars.map((cal) => (
             <div
@@ -414,12 +414,14 @@ function PlanOptionsMenu({
               <span className="calendar-item-role">{cal.myRole === 'OWNER' ? '오너' : '멤버'}</span>
               {calendars.length > 1 && (
                 <button
+                  type="button"
                   className="btn-ghost calendar-item-solo"
                   title="이 캘린더만 보기"
                   onClick={(e) => { e.stopPropagation(); onSolo(cal.id); }}
                 >이것만</button>
               )}
               <button
+                type="button"
                 className="btn-ghost"
                 style={{ padding: '2px 6px' }}
                 title="캘린더 설정"
@@ -427,7 +429,7 @@ function PlanOptionsMenu({
               >⚙</button>
             </div>
           ))}
-          <button className="btn-secondary" data-tour="add-calendar" onClick={() => { closeToTrigger(); onAdd(); }}>+ 캘린더 추가</button>
+          <button type="button" className="btn-secondary" data-tour="add-calendar" onClick={() => { closeToTrigger(); onAdd(); }}>+ 캘린더 추가</button>
 
           <div className="calendar-dropdown-divider" />
           <p className="plan-options-section-label">표시 설정</p>
@@ -443,7 +445,7 @@ function PlanOptionsMenu({
           )}
 
           <div className="calendar-dropdown-divider" />
-          <button className="btn-secondary" onClick={() => { closeToTrigger(); onShowRecurrenceManager(); }}>🔁 반복 일정 관리</button>
+          <button type="button" className="btn-secondary" onClick={() => { closeToTrigger(); onShowRecurrenceManager(); }}>🔁 반복 일정 관리</button>
         </div>
       )}
     </div>
@@ -758,8 +760,8 @@ function DayEventList({ date, events, holidays, loading, photo, accessToken, onE
       <div className="day-events-header">
         <span className="day-events-date">{date.getMonth() + 1}월 {date.getDate()}일 ({WEEKDAY_LABELS[date.getDay()]})</span>
         <span className="day-events-actions">
-          <button className="btn-ghost" onClick={() => onOpenPhotos(date)}>사진</button>
-          <button className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
+          <button type="button" className="btn-ghost" onClick={() => onOpenPhotos(date)}>사진</button>
+          <button type="button" className="btn-ghost" onClick={() => onCreate(date)}>+ 일정 추가</button>
         </span>
       </div>
       {photo?.coverUrl && (
@@ -1010,15 +1012,15 @@ function RecurrenceRuleManagerModal({ api, onClose, onGoToRule, onDeleted }) {
                   {rule.untilDate ? ` · ~${rule.untilDate}까지` : ' · 끝없이 반복'}
                 </div>
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                  <button className="btn-ghost" onClick={() => onGoToRule(rule)}>캘린더에서 보기</button>
-                  <button className="btn-danger" onClick={() => remove(rule)}>삭제</button>
+                  <button type="button" className="btn-ghost" onClick={() => onGoToRule(rule)}>캘린더에서 보기</button>
+                  <button type="button" className="btn-danger" onClick={() => remove(rule)}>삭제</button>
                 </div>
               </div>
             ))}
           </div>
         )}
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>닫기</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
     </PlanModal>
   );
@@ -1066,8 +1068,8 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
   return (
     <PlanModal title="캘린더 추가" onClose={onClose}>
         <div className="modal-tabs">
-          <button className={`modal-tab${tab === 'create' ? ' active' : ''}`} onClick={() => switchTab('create')}>새로 만들기</button>
-          <button className={`modal-tab${tab === 'join' ? ' active' : ''}`} onClick={() => switchTab('join')}>초대 코드로 참여</button>
+          <button type="button" className={`modal-tab${tab === 'create' ? ' active' : ''}`} onClick={() => switchTab('create')}>새로 만들기</button>
+          <button type="button" className={`modal-tab${tab === 'join' ? ' active' : ''}`} onClick={() => switchTab('join')}>초대 코드로 참여</button>
         </div>
 
         {tab === 'create' ? (
@@ -1095,11 +1097,11 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
 
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>취소</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
           {tab === 'create' ? (
-            <button className="btn-primary" onClick={submitCreate} disabled={saving || !name.trim()}>{saving ? '생성 중...' : '생성'}</button>
+            <button type="button" className="btn-primary" onClick={submitCreate} disabled={saving || !name.trim()}>{saving ? '생성 중...' : '생성'}</button>
           ) : (
-            <button className="btn-primary" onClick={submitJoin} disabled={saving || !code.trim()}>{saving ? '참여 중...' : '참여하기'}</button>
+            <button type="button" className="btn-primary" onClick={submitJoin} disabled={saving || !code.trim()}>{saving ? '참여 중...' : '참여하기'}</button>
           )}
         </div>
     </PlanModal>
@@ -1236,7 +1238,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
           )}
 
           {cycleError && <p style={{ color: '#E03131', fontSize: '0.82rem', marginTop: 8 }}>{cycleError}</p>}
-          <button className="btn-secondary" onClick={saveCycleSettings} disabled={cycleSaving} style={{ marginTop: 10 }}>
+          <button type="button" className="btn-secondary" onClick={saveCycleSettings} disabled={cycleSaving} style={{ marginTop: 10 }}>
             {cycleSaving ? '저장 중...' : '저장'}
           </button>
         </div>
@@ -1260,8 +1262,8 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
 
         <div className="modal-actions">
-          {editingId ? <button className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button className="btn-secondary" onClick={onClose}>닫기</button>}
-          <button className="btn-primary" onClick={submit} disabled={saving || !date}>
+          {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>}
+          <button type="button" className="btn-primary" onClick={submit} disabled={saving || !date}>
             {saving ? '저장 중...' : editingId ? '수정 완료' : '기록 추가'}
           </button>
         </div>
@@ -1274,8 +1276,8 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
                 <div key={m.id} className={`comment-item${editingId === m.id ? ' active' : ''}`}>
                   <div>{m.type === 'START' ? 'Pink 시작' : 'Pink 종료'} · {m.date}</div>
                   <div className="comment-meta">
-                    <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => startEdit(m)}>수정</button>
-                    <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => onDelete(m.id)}>삭제</button>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => startEdit(m)}>수정</button>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => onDelete(m.id)}>삭제</button>
                   </div>
                 </div>
               ))}
@@ -1356,7 +1358,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
               onChange={(e) => setRedeemCode(e.target.value)}
               style={{ flex: 1 }}
             />
-            <button className="btn-secondary" onClick={submitRedeem} disabled={redeeming || !redeemCode.trim()}>연결</button>
+            <button type="button" className="btn-secondary" onClick={submitRedeem} disabled={redeeming || !redeemCode.trim()}>연결</button>
           </div>
           <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
             상대가 나에게 보내준 코드를 입력하면, 그 사람의 Pink 기록이 내 일정 캘린더에 보여요.
@@ -1369,7 +1371,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
         <div className="form-row">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <label className="form-label" style={{ margin: 0 }}>내가 공유 중인 상대 ({connectedCount})</label>
-            <button className="btn-secondary" onClick={submitCreate} disabled={creating}>+ 새 코드 발급</button>
+            <button type="button" className="btn-secondary" onClick={submitCreate} disabled={creating}>+ 새 코드 발급</button>
           </div>
           <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
             코드는 한 명만 입력할 수 있어요. 여러 명과 공유하려면 코드를 여러 번 발급해서 각자에게 보내세요.
@@ -1398,14 +1400,14 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
                 </div>
                 <div className="comment-meta">
                   {s.status === 'PENDING' && (
-                    <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => copyCode(s)}>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => copyCode(s)}>
                       {copiedId === s.id ? '복사됨' : '복사'}
                     </button>
                   )}
                   {s.status === 'ACTIVE' && editingLabelId !== s.id && (
-                    <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => startEditLabel(s)}>표시명 수정</button>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => startEditLabel(s)}>표시명 수정</button>
                   )}
-                  <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => onRevoke(s.id)}>
+                  <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => onRevoke(s.id)}>
                     {s.status === 'PENDING' ? '코드 취소' : '연결 끊기'}
                   </button>
                 </div>
@@ -1419,7 +1421,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
 
         <div className="modal-actions">
           <span />
-          <button className="btn-secondary" onClick={onClose}>닫기</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
     </PlanModal>
   );
@@ -1476,9 +1478,9 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
           <div className="invite-code-box invite-code-row">
             <span className="invite-code-value">{calendar.inviteCode}</span>
             <div className="invite-code-actions">
-              <button className="btn-ghost" onClick={copyInvite}>복사</button>
-              <button className="btn-ghost" onClick={shareViaKakao} disabled={kakaoBusy} aria-busy={kakaoBusy}>카카오톡 공유</button>
-              {isOwner && <button className="btn-ghost" onClick={onRegenerateInvite}>재발급</button>}
+              <button type="button" className="btn-ghost" onClick={copyInvite}>복사</button>
+              <button type="button" className="btn-ghost" onClick={shareViaKakao} disabled={kakaoBusy} aria-busy={kakaoBusy}>카카오톡 공유</button>
+              {isOwner && <button type="button" className="btn-ghost" onClick={onRegenerateInvite}>재발급</button>}
             </div>
           </div>
           {kakaoError && (
@@ -1511,7 +1513,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="calendar-item-role">{m.memberRole === 'OWNER' ? '오너' : '멤버'}</span>
                 {m.memberRole !== 'OWNER' && (isOwner || isMe(m.userId)) && (
-                  <button className="btn-ghost" style={{ padding: '2px 6px' }} onClick={() => onRemoveMember(m.userId)}>
+                  <button type="button" className="btn-ghost" style={{ padding: '2px 6px' }} onClick={() => onRemoveMember(m.userId)}>
                     {isMe(m.userId) ? '나가기' : '제외'}
                   </button>
                 )}
@@ -1522,11 +1524,11 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
 
         <div className="modal-actions-split">
           {isOwner ? (
-            <button className="btn-danger" onClick={onDelete}>캘린더 삭제</button>
+            <button type="button" className="btn-danger" onClick={onDelete}>캘린더 삭제</button>
           ) : (
-            <button className="btn-danger" onClick={() => onRemoveMember(myUserId)}>캘린더 나가기</button>
+            <button type="button" className="btn-danger" onClick={() => onRemoveMember(myUserId)}>캘린더 나가기</button>
           )}
-          <button className="btn-secondary" onClick={onClose}>닫기</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>
         </div>
     </PlanModal>
   );
@@ -1946,7 +1948,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
                         <span className={`todo-item-due${overdue ? ' overdue' : ''}`}>~{shortDate(t.dueDate)}까지</span>
                       )}
                     </label>
-                    <button className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => deleteTodo(t.id)}>삭제</button>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => deleteTodo(t.id)}>삭제</button>
                   </div>
                 );
               })}
@@ -1955,7 +1957,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             <div className="comment-input-row">
               <input className="form-input" value={todoText} onChange={(e) => setTodoText(e.target.value)} placeholder="할 일 추가" onKeyDown={(e) => e.key === 'Enter' && addTodo()} />
               <DatePicker mode="date" aria-label="할 일 마감일" selected={todoDueDate} onChange={setTodoDueDate} />
-              <button className="btn-secondary" onClick={addTodo}>추가</button>
+              <button type="button" className="btn-secondary" onClick={addTodo}>추가</button>
             </div>
           </div>
         )}
@@ -1970,7 +1972,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
                   <div className="comment-meta">
                     {c.creator}
                     {c.creator === myUserId && (
-                      <button className="btn-ghost" style={{ padding: '0 4px', marginLeft: 6 }} onClick={() => deleteComment(c.id)}>삭제</button>
+                      <button type="button" className="btn-ghost" style={{ padding: '0 4px', marginLeft: 6 }} onClick={() => deleteComment(c.id)}>삭제</button>
                     )}
                   </div>
                 </div>
@@ -1979,7 +1981,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             </div>
             <div className="comment-input-row">
               <input className="form-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} placeholder="댓글 남기기" onKeyDown={(e) => e.key === 'Enter' && addComment()} />
-              <button className="btn-secondary" onClick={addComment}>등록</button>
+              <button type="button" className="btn-secondary" onClick={addComment}>등록</button>
             </div>
           </div>
         )}
@@ -1988,16 +1990,16 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           {mode === 'edit' ? (
             (form.recurrenceGroupId || form.recurrenceRuleId) ? (
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn-danger" onClick={remove}>이 일정만 삭제</button>
-                <button className="btn-danger" onClick={removeSeries}>반복 전체 삭제</button>
+                <button type="button" className="btn-danger" onClick={remove}>이 일정만 삭제</button>
+                <button type="button" className="btn-danger" onClick={removeSeries}>반복 전체 삭제</button>
               </div>
             ) : (
-              <button className="btn-danger" onClick={remove}>삭제</button>
+              <button type="button" className="btn-danger" onClick={remove}>삭제</button>
             )
           ) : <span />}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={onClose}>취소</button>
-            <button className="btn-primary" onClick={submit} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
+            <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
+            <button type="button" className="btn-primary" onClick={submit} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
           </div>
         </div>
     </PlanModal>
@@ -2447,19 +2449,19 @@ export default function App() {
 
       <main className="plan-main">
         <div className="plan-view-tabs">
-          <button className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} onClick={() => setActiveView('events')}>일정 캘린더</button>
-          <button className={`plan-view-tab${activeView === 'kanban' ? ' active' : ''}`} onClick={() => setActiveView('kanban')}>칸반 보드</button>
-          <button className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} onClick={() => setActiveView('period')}>Pink 캘린더</button>
+          <button type="button" className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} onClick={() => setActiveView('events')}>일정 캘린더</button>
+          <button type="button" className={`plan-view-tab${activeView === 'kanban' ? ' active' : ''}`} onClick={() => setActiveView('kanban')}>칸반 보드</button>
+          <button type="button" className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} onClick={() => setActiveView('period')}>Pink 캘린더</button>
         </div>
 
         {activeView === 'events' && (
           <>
             <div className="plan-toolbar">
               <div className="plan-toolbar-left" data-tour="calendar-nav">
-                <button className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
+                <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
                 <span className="plan-month-label">{year}년 {month + 1}월</span>
-                <button className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
-                <button className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
+                <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
+                <button type="button" className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
               </div>
               <PlanOptionsMenu
                 calendars={calendars}
@@ -2487,15 +2489,15 @@ export default function App() {
             {calendarsFailed && calendars.length === 0 && !loading ? (
               <div className="empty-state" role="alert">
                 <p>캘린더를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
-                <button className="btn-primary" onClick={retryCalendars}>다시 시도</button>
+                <button type="button" className="btn-primary" onClick={retryCalendars}>다시 시도</button>
               </div>
             ) : calendars.length === 0 && sharedPeriodDays.length === 0 && !loading ? (
               <div className="empty-state">
                 <p style={{ fontSize: '2rem', margin: 0 }}>📅</p>
                 <p>아직 참여 중인 캘린더가 없어요.</p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn-primary" onClick={() => setAddCalModal('create')}>캘린더 만들기</button>
-                  <button className="btn-secondary" onClick={() => setAddCalModal('join')}>초대 코드로 참여</button>
+                  <button type="button" className="btn-primary" onClick={() => setAddCalModal('create')}>캘린더 만들기</button>
+                  <button type="button" className="btn-secondary" onClick={() => setAddCalModal('join')}>초대 코드로 참여</button>
                 </div>
               </div>
             ) : (
@@ -2522,7 +2524,7 @@ export default function App() {
                     onOpenPhotos={setPhotoSheetDay}
                   />
                 )}
-                <button className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
+                <button type="button" className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
               </div>
             )}
           </>
@@ -2536,9 +2538,9 @@ export default function App() {
                 <DatePicker mode="date" aria-label="기간 시작" selected={kanbanFrom} onChange={setKanbanFrom} />
                 <span style={{ color: 'var(--color-text-3)' }}>~</span>
                 <DatePicker mode="date" aria-label="기간 끝" selected={kanbanTo} onChange={setKanbanTo} />
-                <button className="btn-ghost" onClick={resetKanbanRange}>기본값</button>
+                <button type="button" className="btn-ghost" onClick={resetKanbanRange}>기본값</button>
               </div>
-              <button className="btn-primary" onClick={() => openCreateEvent(new Date())}>+ 새 일정</button>
+              <button type="button" className="btn-primary" onClick={() => openCreateEvent(new Date())}>+ 새 일정</button>
             </div>
             <KanbanBoard
               events={kanbanEvents}
@@ -2554,17 +2556,17 @@ export default function App() {
         {activeView === 'period' && (
           <>
             <div className="plan-toolbar-top">
-              <button className="btn-secondary" onClick={() => { setPeriodEditId(null); setPeriodCreateDate(null); setShowPeriodModal(true); }}>+ 기록 추가</button>
-              <button className="btn-secondary" onClick={() => setShowShareModal(true)}>공유 관리</button>
+              <button type="button" className="btn-secondary" onClick={() => { setPeriodEditId(null); setPeriodCreateDate(null); setShowPeriodModal(true); }}>+ 기록 추가</button>
+              <button type="button" className="btn-secondary" onClick={() => setShowShareModal(true)}>공유 관리</button>
               <InfoTooltip text={PERIOD_ALGORITHM_TEXT} />
             </div>
 
             <div className="plan-toolbar">
               <div className="plan-toolbar-left">
-                <button className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
+                <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
                 <span className="plan-month-label">{year}년 {month + 1}월</span>
-                <button className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
-                <button className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
+                <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
+                <button type="button" className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
               </div>
             </div>
 
