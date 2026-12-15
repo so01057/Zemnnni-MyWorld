@@ -1,0 +1,742 @@
+{
+  "results": [
+    {
+      "target": "pr",
+      "theme": "light",
+      "dataTheme": "light",
+      "holders": [
+        "HTML.=light",
+        "DIV.app-layout=light"
+      ],
+      "warning": "#8a5c00",
+      "danger": "#cf222e",
+      "ddBg": "rgb(255, 255, 255)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(207, 34, 46)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(207, 34, 46)"
+        }
+      ],
+      "btnHex": "#cf222e",
+      "bgHex": "#ffffff",
+      "contrast": 5.36,
+      "hover": {
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgb(239, 242, 245)",
+        "contrast": 4.77
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 5.36,
+        "outlineVsBg": 4.55
+      },
+      "errors": []
+    },
+    {
+      "target": "pr",
+      "theme": "dark",
+      "dataTheme": "dark",
+      "holders": [
+        "HTML.=dark",
+        "DIV.app-layout=dark"
+      ],
+      "warning": "#d29922",
+      "danger": "#ff7b72",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(255, 123, 114)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(255, 123, 114)"
+        }
+      ],
+      "btnHex": "#ff7b72",
+      "bgHex": "#161b22",
+      "contrast": 6.86,
+      "hover": {
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 6.42
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 6.86,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    },
+    {
+      "target": "pr",
+      "theme": "sysdark",
+      "dataTheme": null,
+      "holders": [
+        "DIV.app-layout=dark"
+      ],
+      "warning": "#d29922",
+      "danger": "#ff7b72",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(255, 123, 114)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(255, 123, 114)"
+        }
+      ],
+      "btnHex": "#ff7b72",
+      "bgHex": "#161b22",
+      "contrast": 6.86,
+      "hover": {
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 6.42
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 6.86,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    },
+    {
+      "target": "pr",
+      "theme": "sysdark-all",
+      "dataTheme": null,
+      "holders": [],
+      "warning": "#d29922",
+      "danger": "#ff7b72",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(255, 123, 114)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(255, 123, 114)"
+        }
+      ],
+      "btnHex": "#ff7b72",
+      "bgHex": "#161b22",
+      "contrast": 6.86,
+      "hover": {
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 6.42
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 6.86,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    },
+    {
+      "target": "main",
+      "theme": "light",
+      "dataTheme": "light",
+      "holders": [
+        "HTML.=light",
+        "DIV.app-layout=light"
+      ],
+      "warning": "",
+      "danger": "",
+      "ddBg": "rgb(255, 255, 255)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(207, 34, 46)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(31, 35, 40)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(207, 34, 46)"
+        }
+      ],
+      "btnHex": "#cf222e",
+      "bgHex": "#ffffff",
+      "contrast": 5.36,
+      "hover": {
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgb(239, 242, 245)",
+        "contrast": 4.77
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 5.36,
+        "outlineVsBg": 4.55
+      },
+      "errors": []
+    },
+    {
+      "target": "main",
+      "theme": "dark",
+      "dataTheme": "dark",
+      "holders": [
+        "HTML.=dark",
+        "DIV.app-layout=dark"
+      ],
+      "warning": "",
+      "danger": "",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(255, 123, 114)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(255, 123, 114)"
+        }
+      ],
+      "btnHex": "#ff7b72",
+      "bgHex": "#161b22",
+      "contrast": 6.86,
+      "hover": {
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 6.42
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 6.86,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    },
+    {
+      "target": "main",
+      "theme": "sysdark",
+      "dataTheme": null,
+      "holders": [
+        "DIV.app-layout=dark"
+      ],
+      "warning": "",
+      "danger": "",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(255, 123, 114)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(255, 123, 114)"
+        }
+      ],
+      "btnHex": "#ff7b72",
+      "bgHex": "#161b22",
+      "contrast": 6.86,
+      "hover": {
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 6.42
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(255, 123, 114)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 6.86,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    },
+    {
+      "target": "main",
+      "theme": "sysdark-all",
+      "dataTheme": null,
+      "holders": [],
+      "warning": "",
+      "danger": "",
+      "ddBg": "rgb(22, 27, 34)",
+      "btnText": "회원 탈퇴",
+      "btnColor": "rgb(207, 34, 46)",
+      "items": [
+        {
+          "tag": "DIV",
+          "cls": "header-more-children",
+          "text": "시스템라이트다크",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "DIV",
+          "cls": "header-more-divider",
+          "text": "",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "새로고침",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "API 키 관리",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "알림 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "아이콘 설정",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "워크 모드",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "",
+          "text": "로그아웃",
+          "color": "rgb(230, 237, 243)"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "header-more-danger",
+          "text": "회원 탈퇴",
+          "color": "rgb(207, 34, 46)"
+        }
+      ],
+      "btnHex": "#cf222e",
+      "bgHex": "#161b22",
+      "contrast": 3.23,
+      "hover": {
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgb(28, 33, 40)",
+        "contrast": 3.02
+      },
+      "focus": {
+        "fv": true,
+        "color": "rgb(207, 34, 46)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "outline": "rgb(49, 114, 224) solid 2px",
+        "contrast": 3.23,
+        "outlineVsBg": 3.8
+      },
+      "errors": []
+    }
+  ],
+  "prodRequests": 0,
+  "sink": []
+}
