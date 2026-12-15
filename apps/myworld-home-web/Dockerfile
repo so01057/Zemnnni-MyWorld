@@ -8,10 +8,12 @@ WORKDIR /workspace
 
 COPY package.json package-lock.json .npmrc ./
 COPY apps/myworld-home-web/package.json ./apps/myworld-home-web/
+COPY apps/myworld-ui-common/package.json ./apps/myworld-ui-common/
 
 RUN npm ci
 
 COPY apps/myworld-home-web/ ./apps/myworld-home-web/
+COPY apps/myworld-ui-common/ ./apps/myworld-ui-common/
 
 # lockfile로 설치한 Vite를 그대로 쓴다. npx는 설치본을 못 찾으면 최신판을 내려받아 빌드가 매번 달라질 수 있다.
 # build 스크립트(npm run build)는 앱에 따라 eslint를 먼저 돌리므로 쓰지 않는다.
