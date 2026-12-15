@@ -42,6 +42,19 @@ export function createScriptLoader({ src, globalName, doc = globalThis.document,
 
 export const loadKakaoSdk = createScriptLoader({ src: KAKAO_SDK_URL, globalName: 'Kakao' });
 
+/* 앞선 호출이 끝나기 전에 다시 부르면 새로 시작하지 않고 그 결과를 같이 받는다.
+   SDK를 불러오는 동안 공유 버튼을 여러 번 눌러도 카카오톡 공유 창은 한 번만 뜬다 */
+export function createSingleFlight(task) {
+  let running = null;
+  return function run(...args) {
+    if (running) return running;
+    running = Promise.resolve()
+      .then(() => task(...args))
+      .finally(() => { running = null; });
+    return running;
+  };
+}
+
 /* 키가 없거나 SDK를 못 불러오면 false - 부르는 쪽이 다른 공유 방법으로 넘어간다 */
 export async function shareInviteViaKakao(calendarName, inviteCode, { jsKey, loadSdk = loadKakaoSdk, origin = globalThis.location?.origin }) {
   if (!jsKey) return false;

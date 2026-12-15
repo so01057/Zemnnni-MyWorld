@@ -6,7 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
-import { loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
+import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
@@ -1446,11 +1446,20 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   const [kakaoError, setKakaoError] = useState('');
   /* 카카오톡 공유 - SDK는 이 설정 창이 열릴 때 미리 불러 두고(첫 화면은 기다리지 않음), 버튼을 누르면 한 번만 불러온 것을 쓴다.
      본인 카카오톡이 떠서 원하는 상대에게 직접 보내는 방식이라 별도 로그인/동의가 없다 */
-  useEffect(() => { if (KAKAO_JS_KEY) loadKakaoSdk(); }, []);
+  const [kakaoBusy, setKakaoBusy] = useState(Boolean(KAKAO_JS_KEY));
+  useEffect(() => {
+    if (!KAKAO_JS_KEY) return undefined;
+    let alive = true;
+    loadKakaoSdk().finally(() => { if (alive) setKakaoBusy(false); });
+    return () => { alive = false; };
+  }, []);
+  const [shareOnce] = useState(() => createSingleFlight(shareInviteViaKakao));
   const shareViaKakao = async () => {
     setKakaoError('');
-    const ok = await shareInviteViaKakao(calendar.calendarName, calendar.inviteCode, { jsKey: KAKAO_JS_KEY });
-    if (!ok) setKakaoError('카카오톡 공유 기능을 사용할 수 없어요.');
+    setKakaoBusy(true);
+    const ok = await shareOnce(calendar.calendarName, calendar.inviteCode, { jsKey: KAKAO_JS_KEY });
+    setKakaoBusy(false);
+    if (!ok) setKakaoError('카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.');
   };
 
   return (
@@ -1471,15 +1480,20 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
 
         <div className="form-row">
           <label className="form-label">초대 코드 (공유해서 함께 사용하세요)</label>
-          <div className="invite-code-box">
-            <span>{calendar.inviteCode}</span>
-            <div style={{ display: 'flex', gap: 6 }}>
+          <div className="invite-code-box invite-code-row">
+            <span className="invite-code-value">{calendar.inviteCode}</span>
+            <div className="invite-code-actions">
               <button className="btn-ghost" onClick={copyInvite}>복사</button>
-              <button className="btn-ghost" onClick={shareViaKakao}>카카오톡 공유</button>
+              <button className="btn-ghost" onClick={shareViaKakao} disabled={kakaoBusy} aria-busy={kakaoBusy}>카카오톡 공유</button>
               {isOwner && <button className="btn-ghost" onClick={onRegenerateInvite}>재발급</button>}
             </div>
           </div>
-          {kakaoError && <p style={{ color: '#E03131', fontSize: '0.82rem', marginTop: 6 }}>{kakaoError}</p>}
+          {kakaoError && (
+            <p className="invite-share-warning" role="alert">
+              <span className="invite-share-warning-icon" aria-hidden="true">!</span>
+              {kakaoError}
+            </p>
+          )}
         </div>
 
         <div className="form-row">

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createScriptLoader, shareInviteViaKakao } from './kakaoSdk.js';
+import { createScriptLoader, createSingleFlight, shareInviteViaKakao } from './kakaoSdk.js';
 
 /* <script>를 붙이면 기록만 해 두는 가짜 document. 테스트가 onload/onerror를 직접 부른다 */
 function fakeDom() {
@@ -80,4 +80,22 @@ test('공유 호출이 던지면 false', async () => {
 test('index.html은 카카오 SDK를 동기로 불러오지 않는다', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /developers\.kakao\.com/);
+});
+
+test('불러오는 중 두 번 눌러도 공유 한 번', async () => {
+  const { doc, scripts, win } = fakeDom();
+  const loadSdk = createScriptLoader({ src: 'x', globalName: 'Kakao', doc, win });
+  const sent = [];
+  const share = createSingleFlight(() => shareInviteViaKakao('가족', 'ABC', { jsKey: 'k', loadSdk, origin: 'o' }));
+  const first = share();
+  const second = share();
+  await Promise.resolve();
+  assert.equal(scripts.length, 1);
+  win.Kakao = { isInitialized: () => true, Share: { sendDefault: (o) => sent.push(o) } };
+  scripts[0].onload();
+  assert.equal(await first, true);
+  assert.equal(await second, true);
+  assert.equal(sent.length, 1);
+  assert.equal(await share(), true);
+  assert.equal(sent.length, 2);
 });

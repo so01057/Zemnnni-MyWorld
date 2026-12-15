@@ -860,6 +860,26 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   letter-spacing: 0.08em;
   justify-content: space-between;
 }
+/* 캘린더 설정의 초대 코드 줄: 좁은 폭에서는 버튼 묶음이 코드 아래 줄로 내려가고, 버튼 글자는 끊기지 않는다 */
+.invite-code-row { flex-wrap: wrap; row-gap: 8px; }
+.invite-code-value { min-width: 0; overflow-wrap: anywhere; }
+.invite-code-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.invite-code-actions button { white-space: nowrap; letter-spacing: normal; }
+.invite-code-actions button:disabled { opacity: 0.6; cursor: progress; }
+/* 공유 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
+.invite-share-warning {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--mw-color-warning, #8a5c00);
+}
+.invite-share-warning-icon {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.1em; height: 1.1em; margin-top: 0.15em;
+  border: 1.5px solid currentColor; border-radius: 50%;
+  font-size: 0.75rem; font-weight: 700; line-height: 1;
+}
 
 /* ── 댓글 ── */
 .comment-list { display: flex; flex-direction: column; gap: 10px; max-height: 180px; overflow-y: auto; margin: 10px 0; }
