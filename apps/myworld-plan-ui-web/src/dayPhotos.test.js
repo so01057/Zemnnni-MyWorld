@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyUploadedPhoto, checkPhotoFile, formatLogTime, gatewayImageUrl, mergeDayCovers, mergePhotoLogs, monthGridRange, PHOTO_MAX_BYTES,
-  replaceDayCover, uploaderName,
+  photoLabel, replaceDayCover, uploaderName,
 } from './dayPhotos.js';
 
 test('월 격자 범위는 1일이 든 주의 일요일부터 42일째까지다', () => {
@@ -138,4 +138,11 @@ test('여러 캘린더 이력을 최신순으로 합쳐 limit건만, 닉네임·
   assert.equal(merged[0].time, formatLogTime('2026-12-15T03:00:00'));
   assert.deepEqual(mergePhotoLogs(entries, 2).map((l) => l.id), ['L3', 'L2']);
   assert.deepEqual(mergePhotoLogs([]), []);
+});
+
+test('사진 이름은 같은 사람이 올린 사진끼리도 순번으로 구분되고, 캘린더가 여럿이면 캘린더 이름을 붙인다', () => {
+  const labels = [0, 1, 2].map((index) => photoLabel({ uploader: '지민', index, total: 3 }));
+  assert.deepEqual(labels, ['지민님 사진 1/3', '지민님 사진 2/3', '지민님 사진 3/3']);
+  assert.equal(new Set(labels).size, 3);
+  assert.equal(photoLabel({ uploader: '지민', index: 1, total: 2, calendarName: '우리 가족' }), '우리 가족 지민님 사진 2/2');
 });

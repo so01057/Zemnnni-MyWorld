@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, uploaderName,
+  applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoLabel, uploaderName,
 } from './dayPhotos.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
 
@@ -31,13 +31,20 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const [viewing, setViewing] = useState(null); /* { calendarId, photoId } */
   const [targetId, setTargetId] = useState(calendars[0]?.id ?? '');
   const [upload, setUpload] = useState(null); /* { total, done, running, failures: [{ name, message }] } */
-  const [busy, setBusy] = useState(false);
+  /*
+   * 처리 중에는 버튼을 disabled 대신 aria-disabled로 막는다. disabled는 포커스를 BODY로 떨어뜨려
+   * 화면 읽기 도구 사용자가 위치를 잃는다. 클릭은 busyRef로 무시한다
+   */
+  const [busy, setBusyState] = useState(false);
+  const busyRef = useRef(false);
+  const setBusy = (value) => { busyRef.current = value; setBusyState(value); };
   const [actionError, setActionError] = useState('');
   const [history, setHistory] = useState({ logs: null, failed: false });
   const boxRef = useRef(null);
   const closeRef = useRef(null);
   const backRef = useRef(null);
   const fileRef = useRef(null);
+  const uploadButtonRef = useRef(null);
   const thumbRefs = useRef(new Map());
   const lastViewedId = useRef(null);
   const historyOpen = useRef(false);
@@ -125,7 +132,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const uploadFiles = async (fileList) => {
     const files = [...(fileList ?? [])];
     const calendarId = targetId;
-    if (files.length === 0 || !calendarId) return;
+    if (files.length === 0 || !calendarId || busyRef.current) return;
     setActionError('');
     setBusy(true);
     const failures = [];
@@ -149,10 +156,13 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       setUpload({ total: files.length, done: i + 1, running: i + 1 < files.length, failures: [...failures] });
     }
     setBusy(false);
+    /* 파일 선택 창이 닫히며 포커스가 빠졌으면 올리기 버튼으로 되돌린다 */
+    if (!boxRef.current?.contains(document.activeElement)) uploadButtonRef.current?.focus();
     if (uploaded > 0) afterChange(calendarId);
   };
 
   const makeCover = async (calendarId, photoId) => {
+    if (busyRef.current) return;
     setActionError('');
     setBusy(true);
     try {
@@ -169,6 +179,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   };
 
   const deletePhoto = async (calendarId, photoId) => {
+    if (busyRef.current) return;
     if (!window.confirm('이 사진을 지울까요? 캘린더 멤버 모두에게서 사라져요.')) return;
     setActionError('');
     setBusy(true);
@@ -203,13 +214,19 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const viewGroup = viewing && groups?.find((g) => g.calendar.id === viewing.calendarId);
   const viewPhoto = viewGroup?.photos.find((p) => p.id === viewing.photoId);
   const viewUploader = viewPhoto ? uploaderName(viewGroup.members, viewPhoto.uploaderId) : '';
+  const labelOf = (group, p, uploader) => photoLabel({
+    uploader,
+    index: group.photos.indexOf(p),
+    total: group.photos.length,
+    calendarName: calendars.length > 1 ? group.calendar.calendarName : '',
+  });
 
-  const photoActions = (calendarId, p, uploader) => (
+  const photoActions = (calendarId, p, label) => (
     <span className="day-photo-actions">
       {p.coverYn !== 'Y' && (
-        <button type="button" className="btn-secondary" disabled={busy} aria-label={`${uploader}님 사진을 대표로`} onClick={() => makeCover(calendarId, p.id)}>대표로</button>
+        <button type="button" className="btn-secondary" aria-disabled={busy} aria-label={`${label}을 대표로`} onClick={() => makeCover(calendarId, p.id)}>대표로</button>
       )}
-      <button type="button" className="btn-danger" disabled={busy} aria-label={`${uploader}님 사진 삭제`} onClick={() => deletePhoto(calendarId, p.id)}>삭제</button>
+      <button type="button" className="btn-danger" aria-disabled={busy} aria-label={`${label} 삭제`} onClick={() => deletePhoto(calendarId, p.id)}>삭제</button>
     </span>
   );
 
@@ -230,7 +247,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
             />
             <div className="day-photo-viewer-footer">
               <p className="day-photo-caption">{viewUploader}{viewPhoto.coverYn === 'Y' ? ' · 대표' : ''}</p>
-              {photoActions(viewing.calendarId, viewPhoto, viewUploader)}
+              {photoActions(viewing.calendarId, viewPhoto, labelOf(viewGroup, viewPhoto, viewUploader))}
             </div>
             {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
           </div>
@@ -253,7 +270,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                     {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
                   </select>
                 )}
-                <button type="button" className="btn-primary" disabled={busy || !targetId} onClick={() => fileRef.current?.click()}>사진 올리기</button>
+                <button type="button" className="btn-primary" ref={uploadButtonRef} aria-disabled={busy || !targetId} onClick={() => { if (!busyRef.current && targetId) fileRef.current?.click(); }}>사진 올리기</button>
                 <input
                   ref={fileRef}
                   type="file"
@@ -282,7 +299,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
             ) : shown.length === 0 ? (
               <p className="day-photo-empty">이 날 사진이 없어요.</p>
             ) : (
-              shown.map(({ calendar, photos, members }) => (
+              shown.map((group) => {
+                const { calendar, photos, members } = group;
+                return (
                 <section key={calendar.id} className="day-photo-group" aria-label={`${calendar.calendarName} 사진 ${photos.length}장`}>
                   <h3 className="day-photo-group-title">
                     <span className="day-photo-group-dot" style={{ background: calendar.color }} />
@@ -292,6 +311,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                   <ul className="day-photo-grid">
                     {photos.map((p) => {
                       const uploader = uploaderName(members, p.uploaderId);
+                      const label = labelOf(group, p, uploader);
                       return (
                         <li key={p.id}>
                           <button
@@ -299,7 +319,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             className="day-photo-thumb"
                             ref={(el) => { if (el) thumbRefs.current.set(p.id, el); else thumbRefs.current.delete(p.id); }}
                             onClick={() => openPhoto(calendar.id, p.id)}
-                            aria-label={`${uploader}님 사진${p.coverYn === 'Y' ? ', 대표' : ''} 크게 보기`}
+                            aria-label={`${label}${p.coverYn === 'Y' ? ', 대표' : ''} 크게 보기`}
                           >
                             <AuthorizedImage
                               className="day-photo-thumb-img"
@@ -310,13 +330,14 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             {p.coverYn === 'Y' && <span className="day-photo-cover-badge">대표</span>}
                           </button>
                           <span className="day-photo-uploader">{uploader}</span>
-                          {photoActions(calendar.id, p, uploader)}
+                          {photoActions(calendar.id, p, label)}
                         </li>
                       );
                     })}
                   </ul>
                 </section>
-              ))
+                );
+              })
             )}
             {groups !== null && groups.length > 0 && (
               <details className="day-photo-history" onToggle={toggleHistory}>

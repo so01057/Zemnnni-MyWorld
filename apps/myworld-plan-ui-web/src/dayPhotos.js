@@ -57,6 +57,15 @@ export function uploaderName(members, userId) {
   return displayName(userId, null);
 }
 
+/*
+ * 화면 읽기 도구용 사진 이름. 같은 사람이 여러 장 올려도 구분되게 캘린더 안 순번(n/전체)을 넣고,
+ * 캘린더가 둘 이상 보이면 캘린더 이름을 앞에 붙인다. 예: "우리 가족 지민님 사진 2/3"
+ */
+export function photoLabel({ uploader, index, total, calendarName }) {
+  const prefix = calendarName ? `${calendarName} ` : '';
+  return `${prefix}${uploader}님 사진 ${index + 1}/${total}`;
+}
+
 /* 서버 한도(dayphoto/image.go)와 같은 값. 형식은 서버가 파일 앞 바이트로 다시 판별한다 */
 export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
