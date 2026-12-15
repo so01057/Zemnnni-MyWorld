@@ -69,7 +69,8 @@ test('선택 알림은 로케일 문구로 날짜를 읽는다', () => {
 
 test('datetime 선택 알림은 시각까지 읽는다', () => {
   const nov = new Date(2026, 10, 15, 15, 0);
-  assert.equal(formatSelectedAnnouncement(nov, 'ko', true), '선택한 날짜: 2026년 11월 15일 오후 3:00');
+  /* 오전·오후 글자는 Node·브라우저의 ICU(CLDR) 판에 따라 '오후' 또는 'PM'이다 */
+  assert.match(formatSelectedAnnouncement(nov, 'ko', true), /^선택한 날짜: 2026년 11월 15일 (오후|PM) 3:00$/);
   assert.match(formatSelectedAnnouncement(nov, 'en', true), /^Selected date: November 15, 2026(,| at) 3:00\sPM$/);
 });
 
