@@ -19,3 +19,16 @@ export function failedBrokersOf(dashboard) {
 }
 
 export const REASON_DECRYPT_FAILED = 'DECRYPT_FAILED';
+
+export const CODE_ALL_BROKERS_FAILED = 'ALL_BROKERS_FAILED';
+
+/* 오류 배너와 실패 목록을 어떻게 보일지 정한다.
+   모든 계좌가 실패했고 실패 목록을 그릴 수 있으면 같은 말을 하는 상자 두 개 대신
+   스트림 오류 문구를 실패 목록의 제목으로 올려 상자 하나로 보인다 */
+export function errorNoticeLayout(streamError, failedBrokers, hasData) {
+    if (!streamError) return { showBanner: false, noticeTitle: null };
+    const merge = hasData && streamError.code === CODE_ALL_BROKERS_FAILED && failedBrokers.length > 0;
+    return merge
+        ? { showBanner: false, noticeTitle: streamError.message }
+        : { showBanner: true, noticeTitle: null };
+}

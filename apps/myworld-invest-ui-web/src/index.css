@@ -253,22 +253,33 @@ body {
 .toss-key-banner-actions a:hover { color: var(--color-primary); text-decoration: underline; }
 
 /* ── 스트림 오류, 불러오지 못한 계좌 ──
-   --color-danger는 바탕(라이트 #fff, 다크 #161b22) 대비 4.5:1 이상인 값을 쓴다 */
-:root { --color-danger: #cf222e; }
-[data-theme="dark"] { --color-danger: #ff7b72; }
+   상승 빨강과 헷갈리지 않게 공통 앰버 경고색을 쓴다. 다크는 공통 토큰이 따른다
+   (바탕 라이트 #fff 5.81:1, 다크 #161b22 6.85:1) */
+:root { --color-warning: var(--mw-color-warning, #8a5c00); }
 
 .stream-error-banner {
-  background: var(--color-bg-surface); border: 1px solid var(--color-danger);
+  background: var(--color-bg-surface); border: 1px solid var(--color-warning);
   border-left-width: 4px; border-radius: var(--radius-md); padding: 12px 16px;
-  font-size: 0.86rem; font-weight: 600; color: var(--color-danger);
+  font-size: 0.86rem; font-weight: 600; color: var(--color-warning);
 }
-.stream-error-overlay p { color: var(--color-danger); font-weight: 600; text-align: center; }
+.stream-error-banner p { display: flex; align-items: center; gap: 8px; }
+.stream-error-overlay p { color: var(--color-warning); font-weight: 600; text-align: center; }
 
 .failed-brokers {
-  background: var(--color-bg-surface); border: 1px solid var(--color-danger);
+  background: var(--color-bg-surface); border: 1px solid var(--color-warning);
   border-left-width: 4px; border-radius: var(--radius-md); padding: 12px 16px;
 }
-.failed-brokers-title { font-size: 0.86rem; font-weight: 700; color: var(--color-danger); margin-bottom: 8px; }
+.failed-brokers-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.86rem; font-weight: 700; color: var(--color-warning); margin-bottom: 8px;
+}
+.failed-brokers-count { font-weight: 600; color: var(--color-text-1); }
+.error-notice-icon {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--color-warning); color: var(--color-warning);
+  font-size: 0.72rem; font-weight: 800; line-height: 1;
+}
 .failed-brokers-list { list-style: none; display: flex; flex-direction: column; }
 .failed-brokers-item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
