@@ -742,6 +742,20 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .notif-bell-item.unread { border-left: 3px solid var(--color-primary); }
 .notif-bell-item-title { font-size: 0.85rem; font-weight: 700; margin: 0; }
 .notif-bell-item-body { font-size: 0.8rem; color: var(--color-text-3); margin: 2px 0 0; }
+/* 벨은 "더보기" 드롭다운 안쪽에 있어서 좁은 화면에서 벨 기준 right:0으로 펼치면 패널 왼쪽이 화면 밖으로 나간다.
+   벨 감싸개의 기준점을 풀어 더보기 드롭다운(화면 오른쪽 끝에 붙은 absolute 상자) 위에 겹쳐 펼치고,
+   너비는 화면 양쪽 12px 여백 안으로, 높이는 화면 안으로 제한해 알림이 많으면 패널 안에서 스크롤한다 */
+@media (max-width: 480px) {
+  .notif-bell-wrap { position: static; }
+  .notif-bell-dropdown {
+    top: 0;
+    right: 0;
+    width: min(320px, calc(100vw - 24px));
+    max-height: calc(100vh - 96px);
+    max-height: calc(100dvh - 96px);
+    overscroll-behavior: contain;
+  }
+}
 
 /* 테마 포인트 컬러 선택 CSS는 @myworld/ui-common의 ThemeColorPicker가 자체 import함 */
 
