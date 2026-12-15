@@ -25,3 +25,11 @@ test('더보기 메뉴 글자 버튼은 키보드 포커스를 2px 윤곽선으�
   assert.ok(body, ':focus-visible 규칙이 없다');
   assert.match(body, /outline:\s*2px solid/);
 });
+
+test('더보기 메뉴 위험 동작 버튼은 --mw-color-danger 토큰으로 글자색을 정한다', () => {
+  const body = rule('.header-more-dropdown > button.header-more-danger');
+  assert.ok(body, '.header-more-danger 규칙이 없다');
+  assert.match(body, /color:\s*var\(--mw-color-danger/);
+  assert.doesNotMatch(body.replace(/var\([^)]*\)/g, ''), /color:\s*#/);
+  assert.equal(rule('[data-theme="dark"] .header-more-dropdown > button.header-more-danger'), null);
+});
