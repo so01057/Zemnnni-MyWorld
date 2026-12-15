@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatYearMonth } from './datePickerLabels.js';
 
 test('ko 로케일 이름', () => {
   const labels = datePickerLabels('ko');
@@ -45,4 +45,13 @@ test('모든 로케일이 같은 이름 항목을 가진다', () => {
   const keysOf = (labels) => [...Object.keys(labels).sort(), ...Object.keys(labels.segments).sort()];
   const expected = keysOf(DATE_PICKER_LABELS_BY_LOCALE.ko);
   for (const labels of Object.values(DATE_PICKER_LABELS_BY_LOCALE)) assert.deepEqual(keysOf(labels), expected);
+});
+
+test('연월 글자는 로케일 어순을 따른다', () => {
+  const nov = new Date(2026, 10, 15);
+  assert.equal(formatYearMonth(nov, 'ko'), '2026년 11월');
+  assert.equal(formatYearMonth(nov, 'en'), 'November 2026');
+  assert.equal(formatYearMonth(nov, 'ja'), '2026年11月');
+  assert.equal(formatYearMonth(nov, 'zh'), '2026年11月');
+  assert.equal(formatYearMonth(nov, 'fr'), 'November 2026');
 });

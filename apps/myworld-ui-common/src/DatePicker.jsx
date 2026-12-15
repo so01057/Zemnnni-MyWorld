@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDatePicker, { registerLocale } from 'react-datepicker';
-import { format } from 'date-fns';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
 import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
-import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels } from './datePickerLabels.js';
+import { DATE_PICKER_LABELS_BY_LOCALE, datePickerLabels, formatYearMonth } from './datePickerLabels.js';
 import 'react-datepicker/dist/react-datepicker.css';
 import './datepicker.css';
 
@@ -27,15 +26,20 @@ const FORMAT_BY_MODE = {
   datetime: 'yyyy-MM-dd HH:mm',
 };
 
-/* 달력 헤더 "몇년 몇월" 표기 순서는 로케일마다 다름 — 헤더 라벨을 자연스러운 관용구로 직접 조립 */
-const HEADER_PATTERN_BY_LOCALE = {
-  ko: 'yyyy년 M월',
-  ja: 'yyyy年 M月',
-  zh: 'yyyy年M月',
-  en: 'MMMM yyyy',
-};
-function formatHeaderMonth(date, localeCode) {
-  return format(date, HEADER_PATTERN_BY_LOCALE[localeCode] ?? 'MMMM yyyy', { locale: LOCALE_OBJECTS[localeCode] });
+/* 달 넘김 알림. react-datepicker 달력도 같은 알림(.react-datepicker__aria-live)을 그리지만
+   "11월 2026"처럼 월·연 순서가 고정이고 바꿀 prop이 없다. 그 알림은 datepicker.css에서 숨기고,
+   달을 넘긴 뒤에만 로케일 어순의 연월(formatYearMonth)을 읽힌다. 처음 열 때는 비워 두는 것도 원래 동작과 같다 */
+function MonthLiveRegion({ text }) {
+  const openedWith = useRef(text);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (text !== openedWith.current) setMoved(true);
+  }, [text]);
+  return (
+    <span role="alert" aria-live="polite" className="myworld-datepicker-live">
+      {moved ? text : ''}
+    </span>
+  );
 }
 
 const TIME_CAPTION_BY_LOCALE = { ko: '시간', ja: '時間', zh: '时间', en: 'Time' };
@@ -187,6 +191,7 @@ export default function DatePicker({
       shouldCloseOnSelect={!isDatetime}
       renderCustomHeader={({ date, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled }) => (
         <div className="myworld-datepicker-header">
+          <MonthLiveRegion text={formatYearMonth(date, resolvedLocale)} />
           <button
             type="button"
             aria-label={labels.prev}
@@ -196,7 +201,7 @@ export default function DatePicker({
           >
             <ChevronIcon direction="left" />
           </button>
-          <span className="react-datepicker__current-month">{formatHeaderMonth(date, resolvedLocale)}</span>
+          <span className="react-datepicker__current-month">{formatYearMonth(date, resolvedLocale)}</span>
           <button
             type="button"
             aria-label={labels.next}
