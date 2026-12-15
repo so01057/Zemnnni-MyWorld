@@ -1,0 +1,1611 @@
+{
+  "label": "main",
+  "adminId": "v117admmxokbn5e",
+  "variants": {
+    "desktop-light": {
+      "table": {
+        "wrap": {
+          "scrollWidth": 653,
+          "clientWidth": 536,
+          "moreEnd": ""
+        },
+        "withdrawn": [
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          },
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          }
+        ],
+        "longNick": [
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          }
+        ],
+        "ulidCount": 18,
+        "ulidLens": [
+          26
+        ],
+        "ulidVisible": 18,
+        "ulidTruncated": 18,
+        "textOverflow": "ellipsis",
+        "nav": {
+          "tag": "DIV",
+          "cls": "header-nav-tabs",
+          "aria": null,
+          "scrollWidth": 632,
+          "clientWidth": 632,
+          "moreEnd": null,
+          "moreStart": null,
+          "mask": "none"
+        },
+        "afterScroll": {
+          "scrollLeft": 117,
+          "ulidFullyInView": true,
+          "sample": "01m9wm5m105ctmjgrkgbhrszjc"
+        }
+      },
+      "colors": {
+        "accounts": [
+          {
+            "s": ".badge-status.active",
+            "text": "활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e9faf1",
+            "ratio": 2.01
+          },
+          {
+            "s": ".badge-status.locked",
+            "text": "비활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#feeceb",
+            "ratio": 3.29
+          },
+          {
+            "s": ".role-select.role-admin",
+            "text": "USERADMIN",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#7c3aed",
+            "bgHex": "#ffffff",
+            "ratio": 5.7
+          },
+          {
+            "s": ".role-select.role-premium",
+            "missing": true
+          },
+          {
+            "s": ".btn-delete",
+            "text": "삭제",
+            "fontSize": "12.8px",
+            "fontWeight": "600",
+            "hex": "#f04438",
+            "bgHex": "#ffffff",
+            "ratio": 3.76
+          },
+          {
+            "s": ".cell-mono",
+            "text": "01m9wm5m105ctmjgrkgb",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#59636e",
+            "bgHex": "#ffffff",
+            "ratio": 6.11
+          },
+          {
+            "s": ".cell-sub",
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "hex": "#4e5968",
+            "bgHex": "#ffffff",
+            "ratio": 7.11
+          },
+          {
+            "s": ".stat-color-green",
+            "text": "16",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".stat-color-amber",
+            "text": "5",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          },
+          {
+            "s": ".header-badge",
+            "text": "Console ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#3172e0",
+            "bgHex": "#eff5fe",
+            "ratio": 4.15
+          },
+          {
+            "s": ".user-table th",
+            "text": "아이디",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#59636e",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.55
+          }
+        ],
+        "services": [
+          {
+            "s": ".visible-flag.on",
+            "missing": true
+          },
+          {
+            "s": ".visible-flag.off",
+            "missing": true
+          },
+          {
+            "s": ".badge-status.active",
+            "text": "ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e9faf1",
+            "ratio": 2.01
+          },
+          {
+            "s": ".badge-status.locked",
+            "missing": true
+          },
+          {
+            "s": ".cell-mono",
+            "text": "invest",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#59636e",
+            "bgHex": "#ffffff",
+            "ratio": 6.11
+          }
+        ],
+        "services-injected": [
+          {
+            "s": "[data-inj=\"1\"].visible-flag.off",
+            "text": "숨김",
+            "fontSize": "20.8px",
+            "fontWeight": "400",
+            "hex": "#191f28",
+            "bgHex": "#ffffff",
+            "ratio": 16.56
+          },
+          {
+            "s": "[data-inj=\"1\"].badge-status.locked",
+            "text": "INACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#feeceb",
+            "ratio": 3.29
+          }
+        ],
+        "gateway": [
+          {
+            "s": ".health-label.online",
+            "text": "ONLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".health-label.offline",
+            "missing": true
+          },
+          {
+            "s": ".metric-green",
+            "text": "99.98%",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".metric-amber",
+            "text": "4.2 ms",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          },
+          {
+            "s": ".metric-purple",
+            "text": "2 EA",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#7c3aed",
+            "bgHex": "#ffffff",
+            "ratio": 5.7
+          },
+          {
+            "s": ".metric-blue",
+            "text": "12,480",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#3172e0",
+            "bgHex": "#ffffff",
+            "ratio": 4.55
+          },
+          {
+            "s": ".route-id.route-blue",
+            "text": "myworld-auth-route",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#f9fafb",
+            "ratio": 4.36
+          },
+          {
+            "s": ".route-id.route-amber",
+            "text": "myworld-portfolio-ro",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#f9fafb",
+            "ratio": 1.89
+          },
+          {
+            "s": ".route-badge-blue",
+            "text": "ACTIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#e5eefb",
+            "ratio": 3.89
+          },
+          {
+            "s": ".route-badge-amber",
+            "text": "STANDBY",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#f8f2e6",
+            "ratio": 1.77
+          },
+          {
+            "s": ".live-badge",
+            "missing": true
+          },
+          {
+            "s": ".simulated-badge",
+            "text": "시뮬레이션",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#fdf5e5",
+            "ratio": 1.82
+          },
+          {
+            "s": ".code-chip",
+            "text": "/api/v1/auth/**",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#7c3aed",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.17
+          }
+        ],
+        "gateway-injected": [
+          {
+            "s": "[data-inj=\"1\"].health-label.offline",
+            "text": "OFFLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#f9fafb",
+            "ratio": 3.6
+          },
+          {
+            "s": "[data-inj=\"1\"].live-badge",
+            "text": "LIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e4f5ed",
+            "ratio": 1.93
+          }
+        ],
+        "policies": [
+          {
+            "s": ".policy-warn",
+            "missing": true
+          },
+          {
+            "s": ".policy-error",
+            "missing": true
+          },
+          {
+            "s": ".code-chip",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "코드",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#59636e",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.55
+          }
+        ],
+        "policies-injected": [
+          {
+            "s": "[data-inj=\"1\"].policy-warn",
+            "text": "경고 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#b35c1e",
+            "bgHex": "#f8ede8",
+            "ratio": 4.09
+          },
+          {
+            "s": "[data-inj=\"1\"].policy-error",
+            "text": "오류 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#f04438",
+            "bgHex": "#f9fafb",
+            "ratio": 3.6
+          },
+          {
+            "s": "[data-inj=\"1\"].code-chip",
+            "text": "/api/x",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#7c3aed",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.17
+          },
+          {
+            "s": "[data-inj=\"1\"].role-select.role-premium",
+            "text": "PREMIUM",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          }
+        ]
+      },
+      "tour": {
+        "title": "관리 영역",
+        "spot": [
+          318,
+          4,
+          650,
+          52
+        ],
+        "nav": [
+          326,
+          12,
+          634,
+          36
+        ]
+      },
+      "pageErrors": []
+    },
+    "desktop-dark": {
+      "table": {
+        "wrap": {
+          "scrollWidth": 653,
+          "clientWidth": 536,
+          "moreEnd": ""
+        },
+        "withdrawn": [
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          },
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          }
+        ],
+        "longNick": [
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          }
+        ],
+        "ulidCount": 18,
+        "ulidLens": [
+          26
+        ],
+        "ulidVisible": 18,
+        "ulidTruncated": 18,
+        "textOverflow": "ellipsis",
+        "nav": {
+          "tag": "DIV",
+          "cls": "header-nav-tabs",
+          "aria": null,
+          "scrollWidth": 632,
+          "clientWidth": 632,
+          "moreEnd": null,
+          "moreStart": null,
+          "mask": "none"
+        },
+        "afterScroll": {
+          "scrollLeft": 117,
+          "ulidFullyInView": true,
+          "sample": "01m9wm5m105ctmjgrkgbhrszjc"
+        }
+      },
+      "colors": {
+        "accounts": [
+          {
+            "s": ".badge-status.active",
+            "text": "활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1f3940",
+            "ratio": 5.62
+          },
+          {
+            "s": ".badge-status.locked",
+            "text": "비활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#332c3b",
+            "ratio": 3.57
+          },
+          {
+            "s": ".role-select.role-admin",
+            "text": "USERADMIN",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#7c3aed",
+            "bgHex": "#1e293b",
+            "ratio": 2.57
+          },
+          {
+            "s": ".role-select.role-premium",
+            "missing": true
+          },
+          {
+            "s": ".btn-delete",
+            "text": "삭제",
+            "fontSize": "12.8px",
+            "fontWeight": "600",
+            "hex": "#f04438",
+            "bgHex": "#1e293b",
+            "ratio": 3.89
+          },
+          {
+            "s": ".cell-mono",
+            "text": "01m9wm5m105ctmjgrkgb",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#94a3b8",
+            "bgHex": "#1e293b",
+            "ratio": 5.71
+          },
+          {
+            "s": ".cell-sub",
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "hex": "#cbd5e1",
+            "bgHex": "#1e293b",
+            "ratio": 9.85
+          },
+          {
+            "s": ".stat-color-green",
+            "text": "16",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".stat-color-amber",
+            "text": "5",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          },
+          {
+            "s": ".header-badge",
+            "text": "Console ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#3172e0",
+            "bgHex": "#20304a",
+            "ratio": 2.91
+          },
+          {
+            "s": ".user-table th",
+            "text": "아이디",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#94a3b8",
+            "bgHex": "#273548",
+            "ratio": 4.85
+          }
+        ],
+        "services": [
+          {
+            "s": ".visible-flag.on",
+            "missing": true
+          },
+          {
+            "s": ".visible-flag.off",
+            "missing": true
+          },
+          {
+            "s": ".badge-status.active",
+            "text": "ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1f3940",
+            "ratio": 5.62
+          },
+          {
+            "s": ".badge-status.locked",
+            "missing": true
+          },
+          {
+            "s": ".cell-mono",
+            "text": "invest",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#94a3b8",
+            "bgHex": "#1e293b",
+            "ratio": 5.71
+          }
+        ],
+        "services-injected": [
+          {
+            "s": "[data-inj=\"1\"].visible-flag.off",
+            "text": "숨김",
+            "fontSize": "20.8px",
+            "fontWeight": "400",
+            "hex": "#f8faf0",
+            "bgHex": "#1e293b",
+            "ratio": 13.88
+          },
+          {
+            "s": "[data-inj=\"1\"].badge-status.locked",
+            "text": "INACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#332c3b",
+            "ratio": 3.57
+          }
+        ],
+        "gateway": [
+          {
+            "s": ".health-label.online",
+            "text": "ONLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".health-label.offline",
+            "missing": true
+          },
+          {
+            "s": ".metric-green",
+            "text": "99.98%",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".metric-amber",
+            "text": "4.2 ms",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          },
+          {
+            "s": ".metric-purple",
+            "text": "2 EA",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#7c3aed",
+            "bgHex": "#1e293b",
+            "ratio": 2.57
+          },
+          {
+            "s": ".metric-blue",
+            "text": "12,480",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#3172e0",
+            "bgHex": "#1e293b",
+            "ratio": 3.21
+          },
+          {
+            "s": ".route-id.route-blue",
+            "text": "myworld-auth-route",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#0f172a",
+            "ratio": 3.92
+          },
+          {
+            "s": ".route-id.route-amber",
+            "text": "myworld-portfolio-ro",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#0f172a",
+            "ratio": 9.04
+          },
+          {
+            "s": ".route-badge-blue",
+            "text": "ACTIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#12223e",
+            "ratio": 3.48
+          },
+          {
+            "s": ".route-badge-amber",
+            "text": "STANDBY",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#26262a",
+            "ratio": 7.63
+          },
+          {
+            "s": ".live-badge",
+            "missing": true
+          },
+          {
+            "s": ".simulated-badge",
+            "text": "시뮬레이션",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#373939",
+            "ratio": 5.88
+          },
+          {
+            "s": ".code-chip",
+            "text": "/api/v1/auth/**",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#93c5fd",
+            "bgHex": "#1e293b",
+            "ratio": 8.11
+          }
+        ],
+        "gateway-injected": [
+          {
+            "s": "[data-inj=\"1\"].health-label.offline",
+            "text": "OFFLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#0f172a",
+            "ratio": 4.75
+          },
+          {
+            "s": "[data-inj=\"1\"].live-badge",
+            "text": "LIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#112931",
+            "ratio": 6.97
+          }
+        ],
+        "policies": [
+          {
+            "s": ".policy-warn",
+            "missing": true
+          },
+          {
+            "s": ".policy-error",
+            "missing": true
+          },
+          {
+            "s": ".code-chip",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "코드",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#94a3b8",
+            "bgHex": "#273548",
+            "ratio": 4.85
+          }
+        ],
+        "policies-injected": [
+          {
+            "s": "[data-inj=\"1\"].policy-warn",
+            "text": "경고 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#fdba74",
+            "bgHex": "#201c28",
+            "ratio": 9.9
+          },
+          {
+            "s": "[data-inj=\"1\"].policy-error",
+            "text": "오류 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#f04438",
+            "bgHex": "#0f172a",
+            "ratio": 4.75
+          },
+          {
+            "s": "[data-inj=\"1\"].code-chip",
+            "text": "/api/x",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#93c5fd",
+            "bgHex": "#1e293b",
+            "ratio": 8.11
+          },
+          {
+            "s": "[data-inj=\"1\"].role-select.role-premium",
+            "text": "PREMIUM",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          }
+        ]
+      },
+      "pageErrors": []
+    },
+    "mobile-light": {
+      "table": {
+        "wrap": {
+          "scrollWidth": 471,
+          "clientWidth": 294,
+          "moreEnd": ""
+        },
+        "withdrawn": [
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          },
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          }
+        ],
+        "longNick": [
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          }
+        ],
+        "ulidCount": 18,
+        "ulidLens": [
+          26
+        ],
+        "ulidVisible": 0,
+        "ulidTruncated": 0,
+        "textOverflow": "ellipsis",
+        "nav": {
+          "tag": "DIV",
+          "cls": "header-nav-tabs",
+          "aria": null,
+          "scrollWidth": 574,
+          "clientWidth": 364,
+          "moreEnd": null,
+          "moreStart": null,
+          "mask": "none"
+        }
+      },
+      "colors": {
+        "accounts": [
+          {
+            "s": ".badge-status.active",
+            "text": "활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e9faf1",
+            "ratio": 2.01
+          },
+          {
+            "s": ".badge-status.locked",
+            "text": "비활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#feeceb",
+            "ratio": 3.29
+          },
+          {
+            "s": ".role-select.role-admin",
+            "text": "USERADMIN",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#7c3aed",
+            "bgHex": "#ffffff",
+            "ratio": 5.7
+          },
+          {
+            "s": ".role-select.role-premium",
+            "missing": true
+          },
+          {
+            "s": ".btn-delete",
+            "text": "삭제",
+            "fontSize": "12.8px",
+            "fontWeight": "600",
+            "hex": "#f04438",
+            "bgHex": "#ffffff",
+            "ratio": 3.76
+          },
+          {
+            "s": ".cell-mono",
+            "missing": true
+          },
+          {
+            "s": ".cell-sub",
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "hex": "#4e5968",
+            "bgHex": "#ffffff",
+            "ratio": 7.11
+          },
+          {
+            "s": ".stat-color-green",
+            "text": "16",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".stat-color-amber",
+            "text": "5",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          },
+          {
+            "s": ".header-badge",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "아이디",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#59636e",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.55
+          }
+        ],
+        "services": [
+          {
+            "s": ".visible-flag.on",
+            "missing": true
+          },
+          {
+            "s": ".visible-flag.off",
+            "missing": true
+          },
+          {
+            "s": ".badge-status.active",
+            "text": "ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e9faf1",
+            "ratio": 2.01
+          },
+          {
+            "s": ".badge-status.locked",
+            "missing": true
+          },
+          {
+            "s": ".cell-mono",
+            "text": "invest",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#59636e",
+            "bgHex": "#ffffff",
+            "ratio": 6.11
+          }
+        ],
+        "services-injected": [
+          {
+            "s": "[data-inj=\"1\"].visible-flag.off",
+            "text": "숨김",
+            "fontSize": "20.8px",
+            "fontWeight": "400",
+            "hex": "#191f28",
+            "bgHex": "#ffffff",
+            "ratio": 16.56
+          },
+          {
+            "s": "[data-inj=\"1\"].badge-status.locked",
+            "text": "INACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#feeceb",
+            "ratio": 3.29
+          }
+        ],
+        "gateway": [
+          {
+            "s": ".health-label.online",
+            "text": "ONLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".health-label.offline",
+            "missing": true
+          },
+          {
+            "s": ".metric-green",
+            "text": "99.98%",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#ffffff",
+            "ratio": 2.18
+          },
+          {
+            "s": ".metric-amber",
+            "text": "4.2 ms",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          },
+          {
+            "s": ".metric-purple",
+            "text": "2 EA",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#7c3aed",
+            "bgHex": "#ffffff",
+            "ratio": 5.7
+          },
+          {
+            "s": ".metric-blue",
+            "text": "12,480",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#3172e0",
+            "bgHex": "#ffffff",
+            "ratio": 4.55
+          },
+          {
+            "s": ".route-id.route-blue",
+            "text": "myworld-auth-route",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#f9fafb",
+            "ratio": 4.36
+          },
+          {
+            "s": ".route-id.route-amber",
+            "text": "myworld-portfolio-ro",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#f9fafb",
+            "ratio": 1.89
+          },
+          {
+            "s": ".route-badge-blue",
+            "text": "ACTIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#e5eefb",
+            "ratio": 3.89
+          },
+          {
+            "s": ".route-badge-amber",
+            "text": "STANDBY",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#f8f2e6",
+            "ratio": 1.77
+          },
+          {
+            "s": ".live-badge",
+            "missing": true
+          },
+          {
+            "s": ".simulated-badge",
+            "text": "시뮬레이션",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#fdf5e5",
+            "ratio": 1.82
+          },
+          {
+            "s": ".code-chip",
+            "text": "/api/v1/auth/**",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#7c3aed",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.17
+          }
+        ],
+        "gateway-injected": [
+          {
+            "s": "[data-inj=\"1\"].health-label.offline",
+            "text": "OFFLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#f9fafb",
+            "ratio": 3.6
+          },
+          {
+            "s": "[data-inj=\"1\"].live-badge",
+            "text": "LIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#e4f5ed",
+            "ratio": 1.93
+          }
+        ],
+        "policies": [
+          {
+            "s": ".policy-warn",
+            "missing": true
+          },
+          {
+            "s": ".policy-error",
+            "missing": true
+          },
+          {
+            "s": ".code-chip",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "코드",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#59636e",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.55
+          }
+        ],
+        "policies-injected": [
+          {
+            "s": "[data-inj=\"1\"].policy-warn",
+            "text": "경고 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#b35c1e",
+            "bgHex": "#f8ede8",
+            "ratio": 4.09
+          },
+          {
+            "s": "[data-inj=\"1\"].policy-error",
+            "text": "오류 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#f04438",
+            "bgHex": "#f9fafb",
+            "ratio": 3.6
+          },
+          {
+            "s": "[data-inj=\"1\"].code-chip",
+            "text": "/api/x",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#7c3aed",
+            "bgHex": "#f2f4f6",
+            "ratio": 5.17
+          },
+          {
+            "s": "[data-inj=\"1\"].role-select.role-premium",
+            "text": "PREMIUM",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#ffffff",
+            "ratio": 1.98
+          }
+        ]
+      },
+      "pageErrors": []
+    },
+    "mobile-dark": {
+      "table": {
+        "wrap": {
+          "scrollWidth": 471,
+          "clientWidth": 294,
+          "moreEnd": ""
+        },
+        "withdrawn": [
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          },
+          {
+            "lines": 3,
+            "height": 96,
+            "whiteSpace": "normal"
+          }
+        ],
+        "longNick": [
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          },
+          {
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "lines": 10,
+            "width": 58
+          }
+        ],
+        "ulidCount": 18,
+        "ulidLens": [
+          26
+        ],
+        "ulidVisible": 0,
+        "ulidTruncated": 0,
+        "textOverflow": "ellipsis",
+        "nav": {
+          "tag": "DIV",
+          "cls": "header-nav-tabs",
+          "aria": null,
+          "scrollWidth": 574,
+          "clientWidth": 364,
+          "moreEnd": null,
+          "moreStart": null,
+          "mask": "none"
+        }
+      },
+      "colors": {
+        "accounts": [
+          {
+            "s": ".badge-status.active",
+            "text": "활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1f3940",
+            "ratio": 5.62
+          },
+          {
+            "s": ".badge-status.locked",
+            "text": "비활성",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#332c3b",
+            "ratio": 3.57
+          },
+          {
+            "s": ".role-select.role-admin",
+            "text": "USERADMIN",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#7c3aed",
+            "bgHex": "#1e293b",
+            "ratio": 2.57
+          },
+          {
+            "s": ".role-select.role-premium",
+            "missing": true
+          },
+          {
+            "s": ".btn-delete",
+            "text": "삭제",
+            "fontSize": "12.8px",
+            "fontWeight": "600",
+            "hex": "#f04438",
+            "bgHex": "#1e293b",
+            "ratio": 3.89
+          },
+          {
+            "s": ".cell-mono",
+            "missing": true
+          },
+          {
+            "s": ".cell-sub",
+            "text": "아주긴닉네임을가진검증용사용자계정입니다",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "hex": "#cbd5e1",
+            "bgHex": "#1e293b",
+            "ratio": 9.85
+          },
+          {
+            "s": ".stat-color-green",
+            "text": "16",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".stat-color-amber",
+            "text": "5",
+            "fontSize": "35.2px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          },
+          {
+            "s": ".header-badge",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "아이디",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#94a3b8",
+            "bgHex": "#273548",
+            "ratio": 4.85
+          }
+        ],
+        "services": [
+          {
+            "s": ".visible-flag.on",
+            "missing": true
+          },
+          {
+            "s": ".visible-flag.off",
+            "missing": true
+          },
+          {
+            "s": ".badge-status.active",
+            "text": "ACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1f3940",
+            "ratio": 5.62
+          },
+          {
+            "s": ".badge-status.locked",
+            "missing": true
+          },
+          {
+            "s": ".cell-mono",
+            "text": "invest",
+            "fontSize": "11.2px",
+            "fontWeight": "400",
+            "hex": "#94a3b8",
+            "bgHex": "#1e293b",
+            "ratio": 5.71
+          }
+        ],
+        "services-injected": [
+          {
+            "s": "[data-inj=\"1\"].visible-flag.off",
+            "text": "숨김",
+            "fontSize": "20.8px",
+            "fontWeight": "400",
+            "hex": "#f8faf0",
+            "bgHex": "#1e293b",
+            "ratio": 13.88
+          },
+          {
+            "s": "[data-inj=\"1\"].badge-status.locked",
+            "text": "INACTIVE",
+            "fontSize": "12px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#332c3b",
+            "ratio": 3.57
+          }
+        ],
+        "gateway": [
+          {
+            "s": ".health-label.online",
+            "text": "ONLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".health-label.offline",
+            "missing": true
+          },
+          {
+            "s": ".metric-green",
+            "text": "99.98%",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#23c96e",
+            "bgHex": "#1e293b",
+            "ratio": 6.72
+          },
+          {
+            "s": ".metric-amber",
+            "text": "4.2 ms",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          },
+          {
+            "s": ".metric-purple",
+            "text": "2 EA",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#7c3aed",
+            "bgHex": "#1e293b",
+            "ratio": 2.57
+          },
+          {
+            "s": ".metric-blue",
+            "text": "12,480",
+            "fontSize": "24px",
+            "fontWeight": "800",
+            "hex": "#3172e0",
+            "bgHex": "#1e293b",
+            "ratio": 3.21
+          },
+          {
+            "s": ".route-id.route-blue",
+            "text": "myworld-auth-route",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#0f172a",
+            "ratio": 3.92
+          },
+          {
+            "s": ".route-id.route-amber",
+            "text": "myworld-portfolio-ro",
+            "fontSize": "13.6px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#0f172a",
+            "ratio": 9.04
+          },
+          {
+            "s": ".route-badge-blue",
+            "text": "ACTIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#3172e0",
+            "bgHex": "#12223e",
+            "ratio": 3.48
+          },
+          {
+            "s": ".route-badge-amber",
+            "text": "STANDBY",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#26262a",
+            "ratio": 7.63
+          },
+          {
+            "s": ".live-badge",
+            "missing": true
+          },
+          {
+            "s": ".simulated-badge",
+            "text": "시뮬레이션",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#373939",
+            "ratio": 5.88
+          },
+          {
+            "s": ".code-chip",
+            "text": "/api/v1/auth/**",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#93c5fd",
+            "bgHex": "#1e293b",
+            "ratio": 8.11
+          }
+        ],
+        "gateway-injected": [
+          {
+            "s": "[data-inj=\"1\"].health-label.offline",
+            "text": "OFFLINE",
+            "fontSize": "14px",
+            "fontWeight": "700",
+            "hex": "#f04438",
+            "bgHex": "#0f172a",
+            "ratio": 4.75
+          },
+          {
+            "s": "[data-inj=\"1\"].live-badge",
+            "text": "LIVE",
+            "fontSize": "11.2px",
+            "fontWeight": "700",
+            "hex": "#23c96e",
+            "bgHex": "#112931",
+            "ratio": 6.97
+          }
+        ],
+        "policies": [
+          {
+            "s": ".policy-warn",
+            "missing": true
+          },
+          {
+            "s": ".policy-error",
+            "missing": true
+          },
+          {
+            "s": ".code-chip",
+            "missing": true
+          },
+          {
+            "s": ".user-table th",
+            "text": "코드",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "hex": "#94a3b8",
+            "bgHex": "#273548",
+            "ratio": 4.85
+          }
+        ],
+        "policies-injected": [
+          {
+            "s": "[data-inj=\"1\"].policy-warn",
+            "text": "경고 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#fdba74",
+            "bgHex": "#201c28",
+            "ratio": 9.9
+          },
+          {
+            "s": "[data-inj=\"1\"].policy-error",
+            "text": "오류 예시",
+            "fontSize": "13.6px",
+            "fontWeight": "400",
+            "hex": "#f04438",
+            "bgHex": "#0f172a",
+            "ratio": 4.75
+          },
+          {
+            "s": "[data-inj=\"1\"].code-chip",
+            "text": "/api/x",
+            "fontSize": "12.8px",
+            "fontWeight": "400",
+            "hex": "#93c5fd",
+            "bgHex": "#1e293b",
+            "ratio": 8.11
+          },
+          {
+            "s": "[data-inj=\"1\"].role-select.role-premium",
+            "text": "PREMIUM",
+            "fontSize": "12.8px",
+            "fontWeight": "700",
+            "hex": "#f2ab28",
+            "bgHex": "#1e293b",
+            "ratio": 7.41
+          }
+        ]
+      },
+      "tour": {
+        "title": "관리 영역",
+        "spot": [
+          4,
+          52,
+          382,
+          57
+        ],
+        "nav": [
+          12,
+          60,
+          366,
+          41
+        ]
+      },
+      "pageErrors": []
+    }
+  },
+  "prodRequests": 0
+}
