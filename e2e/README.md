@@ -45,9 +45,9 @@ node e2e/blog-draft.mjs --self-test             # 네트워크·브라우저 없
   |---|---|
   | blog 웹 | GET `/manage/posts/new`, `/manage/posts/<id>`, `/assets/*`, `/manifest.json`, `/icon-*.svg`, `/index.html` |
   | auth 웹(로그인 화면) | GET `/`와 같은 정적 파일 |
-  | gateway | GET `/api/v1/blog/admin/categories`, `/series`, `/post-statuses`, `/posts/<id>` · POST `/api/v1/blog/admin/posts` · POST `/api/v1/auth/login`, `/silent`, `/logout` · 이 경로들의 OPTIONS |
+  | gateway | GET `/api/v1/blog/admin/categories`, `/series`, `/post-statuses`, `/posts/<id>` · POST `/api/v1/blog/admin/posts` · POST `/api/v1/auth/login`, `/silent`, `/logout` · GET `/api/v1/users/me/preferences`(편집기가 읽는 주인 설정, GET만) · 이 경로들의 OPTIONS |
 
-  글 수정(PUT), 상태 바꾸기(PUT `.../status`), 카테고리·시리즈 만들기·고치기는 허용하지 않는다. OAuth 제공자 도메인도 허용하지 않는다(관리자는 아이디·비밀번호로 로그인한다). `--local`은 같은 경로를 localhost origin으로 허용하고(Vite 개발 서버 모듈 경로 포함), `*.zemnnni.com` 요청이 1건이라도 나가려 하면 실패한다.
+  글 수정(PUT), 상태 바꾸기(PUT `.../status`), 카테고리·시리즈 만들기·고치기, 설정 바꾸기(`/users/me/preferences`의 PUT·PATCH 등)는 허용하지 않는다. OAuth 제공자 도메인도 허용하지 않는다(관리자는 아이디·비밀번호로 로그인한다). `--local`은 같은 경로를 localhost origin으로 허용하고(Vite 개발 서버 모듈 경로 포함), `*.zemnnni.com` 요청이 1건이라도 나가려 하면 실패한다.
 - **자격 저장 없음**: `chromium.launch` + `newContext({ serviceWorkers: 'block' })`만 쓴다. 영속 프로필, storageState, trace, 영상, HAR, `--prod` 스크린샷을 만들지 않고 쿠키·토큰을 읽지 않는다. 로그에는 주소의 origin+pathname과 POST 응답의 `postId`·`slug`·`status`만 찍는다. 브라우저 프로필은 전용 임시 폴더에 두고 끝에 지운다. `--self-test`가 금지된 API가 코드에 없는지 확인한다.
 - **아이디·비밀번호**: `--prod`는 읽지 않는다(환경 변수가 있어도 무시하고 경고). `--local`만 검증용 로컬 계정을 `BLOG_DRAFT_LOGIN_ID`, `BLOG_DRAFT_LOGIN_PASSWORD`로 받는다.
 - **실패하면 멈춘다**: 로그인 3분 초과, 칸을 못 찾음, 400 `errors`, 409 `BLOG006`(slug 중복), 막은 요청 때문에 저장 안 됨. 재시도나 수정(PUT)을 하지 않고 종료 코드 1로 끝난다. 그때는 주인이 PR 코멘트의 초안을 `/manage/posts/new`에 붙여 넣는다.
