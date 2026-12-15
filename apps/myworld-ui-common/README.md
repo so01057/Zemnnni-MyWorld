@@ -160,6 +160,7 @@ const { mode, resolved, setMode } = useThemePreference({ accessToken, api });
 - `SYSTEM`이면 `prefers-color-scheme`을 따르고, 시스템 설정이 바뀌면 바로 따라간다.
 - 로그인 전(`accessToken`이 비어 있음)에는 서버를 부르지 않고 마지막 캐시 값(없으면 `SYSTEM`)으로 동작한다. 서버 호출이 실패하거나 `themeModeCd`가 없으면 `SYSTEM`으로 동작하고, 오류를 화면에 띄우지 않는다. 실패한 응답은 캐시를 바꾸지 않는다.
 - 마지막 모드는 `localStorage`의 `mwThemeMode`에 캐시해, 다음 방문 때 서버 응답 전에 먼저 칠한다.
+- 브라우저가 사이트 저장소를 막아 `window.localStorage` 접근이 `SecurityError`를 던지면(쿠키 전체 차단 등) 캐시 없이 `SYSTEM`으로 동작한다. 앱 코드에서 저장소를 읽을 때도 `window.localStorage`를 바로 쓰지 말고 `getSafeLocalStorage()`처럼 게터까지 `try`로 감싼다.
 - `ThemeModeControl`은 시스템/라이트/다크 세 칸 `radiogroup`이다. 고른 칸만 Tab으로 들어오고 좌우 화살표, Home, End로 옮기면 바로 고른다. 칸 높이는 44px이다. `label`로 묶음 이름을 바꾼다.
 
 ### 첫 화면 깜빡임 줄이기
@@ -167,7 +168,7 @@ const { mode, resolved, setMode } = useThemePreference({ accessToken, api });
 번들이 뜨기 전에 캐시 값으로 칠하려면 앱 `index.html`의 `<head>`, 스타일시트 앞에 인라인 스크립트를 넣는다. 내용은 `THEME_BOOT_SCRIPT`(키를 바꿨으면 `themeBootScript(storageKey)`)와 같다.
 
 ```html
-<script>(function(){try{var m=localStorage.getItem("mwThemeMode");var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();</script>
+<script>(function(){var m=null;try{m=localStorage.getItem("mwThemeMode");}catch(e){}try{var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();</script>
 ```
 
 Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`를 `<head>`에 끼운다. CSP를 쓰는 앱은 이 스크립트의 해시를 허용 목록에 넣는다.

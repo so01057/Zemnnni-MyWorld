@@ -30,6 +30,18 @@ export function applyResolvedTheme(resolved, root) {
   root.style.colorScheme = resolved;
 }
 
+/**
+ * window.localStorage를 안전하게 꺼낸다. 브라우저가 사이트 저장소를 막으면(쿠키 전체 차단 등)
+ * 게터 자체가 SecurityError를 던지므로, 그때는 null을 돌려 저장소 없이 동작하게 한다.
+ */
+export function getSafeLocalStorage(win = globalThis.window) {
+  try {
+    return win?.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function readCachedThemeMode(storage, key = THEME_STORAGE_KEY) {
   try {
     return normalizeThemeMode(storage?.getItem(key));
@@ -147,11 +159,12 @@ export function createThemeModeController({ root, storage, matchMedia, storageKe
 
 /**
  * 앱 index.html <head>에 인라인으로 넣는 첫 칠하기 스크립트. 번들이 뜨기 전에 캐시 값으로
- * data-theme와 color-scheme을 붙여 첫 화면 깜빡임을 줄인다.
+ * data-theme와 color-scheme을 붙여 첫 화면 깜빡임을 줄인다. 저장소가 막혀 캐시를 못 읽어도
+ * prefers-color-scheme으로 칠한다.
  */
 export function themeBootScript(storageKey = THEME_STORAGE_KEY) {
   const key = JSON.stringify(String(storageKey));
-  return `(function(){try{var m=localStorage.getItem(${key});var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('${DARK_QUERY}').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();`;
+  return `(function(){var m=null;try{m=localStorage.getItem(${key});}catch(e){}try{var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('${DARK_QUERY}').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();`;
 }
 
 export const THEME_BOOT_SCRIPT = themeBootScript();
