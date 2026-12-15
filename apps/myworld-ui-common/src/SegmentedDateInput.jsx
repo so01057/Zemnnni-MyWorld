@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { pad2 } from './format/date.js';
-import { segmentAria } from './segmentAria.js';
+import { groupAria, segmentAria } from './segmentAria.js';
 
 function CalendarIcon() {
   return (
@@ -32,10 +32,15 @@ function segmentsFromDate(date) {
  * 칸별로 숫자만 받아 자동으로 다음 칸으로 넘어가는 방식으로 대체.
  * 옆의 달력 아이콘을 누르면 기존 팝업 캘린더가 그대로 열림(react-datepicker가 onClick을 주입).
  * id, aria-invalid, aria-describedby는 react-datepicker가 자기 id·ariaInvalid·ariaDescribedBy prop으로 주입한다.
- * id는 연도 조각에, aria 두 속성은 모든 조각에 붙인다(segmentAria).
+ * id는 연도 조각에, aria 두 속성은 모든 조각에 붙인다(segmentAria). 조각마다 연도·월·일·시·분 이름이 붙는다.
+ * aria-labelledby(react-datepicker의 ariaLabelledBy가 주입)나 aria-label(DatePicker가 직접 넘김)을 받으면
+ * 감싸는 div가 칸 제목으로 이름 붙은 group이 된다(groupAria). containerRef는 DatePicker가 Escape 뒤 포커스를 돌릴 때 쓴다.
  */
 const SegmentedDateInput = forwardRef(function SegmentedDateInput(
-  { mode = 'date', selected, onCommit, onClick, disabled, className = '', id, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy },
+  {
+    mode = 'date', selected, onCommit, onClick, disabled, className = '', id, containerRef,
+    'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy, 'aria-labelledby': ariaLabelledBy, 'aria-label': ariaLabel,
+  },
   ref
 ) {
   const isDatetime = mode === 'datetime';
@@ -83,6 +88,12 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
     }
   };
 
+  const setContainer = (el) => {
+    if (typeof ref === 'function') ref(el);
+    else if (ref) ref.current = el;
+    if (containerRef) containerRef.current = el;
+  };
+
   const segProps = (key, maxLen, nextKey, prevKey) => ({
     ...segmentAria(key, { id, ariaInvalid, ariaDescribedBy }),
     ref: refs[key],
@@ -96,7 +107,7 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
   });
 
   return (
-    <div ref={ref} className={`myworld-segmented-date ${className}`.trim()}>
+    <div ref={setContainer} {...groupAria({ ariaLabelledBy, ariaLabel })} className={`myworld-segmented-date ${className}`.trim()}>
       <input {...segProps('y', 4, 'mo', null)} className="myworld-seg myworld-seg--year" placeholder="YYYY" maxLength={4} />
       <span className="myworld-seg-sep">-</span>
       <input {...segProps('mo', 2, 'd', 'y')} className="myworld-seg" placeholder="MM" maxLength={2} />

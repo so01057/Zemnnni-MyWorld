@@ -141,11 +141,30 @@ import { DatePicker } from '@myworld/ui-common';
 - 색, 글꼴, 다크 모드는 각 앱 `index.css`의 `--color-*`, `--radius-*`, `--shadow-*` 토큰을 따른다(`src/datepicker.css`). 앱마다 토큰을 다르게 정의하면 DatePicker도 그 톤을 따른다.
 - 언어를 추가하려면 `DatePicker.jsx`의 `LOCALE_OBJECTS`, `HEADER_PATTERN_BY_LOCALE`, `TIME_CAPTION_BY_LOCALE` 세 맵에 항목을 넣는다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
-- 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 접근성 속성 세 가지를 받아 조각에 붙인다. 넘기지 않으면 조각에 아무 속성도 붙지 않아 DOM이 예전과 같다.
+- 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 조각마다 `aria-label`로 `연도`·`월`·`일`·`시`·`분` 이름이 붙는다(placeholder는 이름이 되지 않는다).
+- 칸 이름과 오류는 아래 속성으로 붙인다. 넘기지 않은 속성은 붙지 않는다.
+  - `aria-labelledby`: 칸 제목 `<label>`의 id. 조각을 감싼 div가 그 이름의 `role="group"`이 된다.
+  - `aria-label`: 보이는 제목이 없을 때 쓰는 칸 이름. 역시 group 이름이 된다. 둘 다 없으면 group 역할도 붙지 않는다.
   - `id`: 첫 조각(연도) input에만 붙는다. `<label htmlFor={id}>`를 누르거나 `getElementById(id).focus()`를 부르면 연도 조각으로 간다.
-  - `aria-invalid`: 모든 조각 input에 붙는다. 오류가 있으면 `'true'`(또는 `true`)를 넘긴다. 어느 조각에 포커스가 있어도 오류 상태가 읽힌다.
+  - `aria-invalid`: 모든 조각 input에 붙는다. 오류가 있으면 `'true'`(또는 `true`)를 넘긴다. 어느 조각에 포커스가 있어도 오류 상태가 읽힌다. 화면에는 조각마다가 아니라 칸 전체에 앰버(`--mw-color-warning`) 테두리 하나가 그려진다.
   - `aria-describedby`: 모든 조각 input에 붙는다. 오류 문구나 도움 문구의 id를 넘긴다.
-  - 칸을 `role="group"`으로 감싸 그 묶음에 `aria-invalid`를 다는 우회는 쓰지 않는다. ARIA 1.2에서 group 역할의 `aria-invalid` 지원이 약하다. 사용 예: `apps/myworld-blog-ui-web/src/components/admin/PostEditor.jsx`의 발행일 칸.
+  - `aria-invalid`·`aria-describedby`는 group에 달지 않는다. ARIA 1.2에서 group 역할의 `aria-invalid` 지원이 약하다. 앱에서 칸을 `role="group"`으로 따로 감싸지 않는다.
+- 제목 연결 예. `htmlFor`는 라벨을 누르면 연도 조각으로 가게, `aria-labelledby`는 칸 묶음의 이름이 되게 한다.
+
+  ```jsx
+  <label id="due-label" htmlFor="due">마감일</label>
+  <DatePicker
+    id="due"
+    aria-labelledby="due-label"
+    aria-invalid={error ? 'true' : undefined}
+    aria-describedby={error ? 'due-error' : undefined}
+    selected={due}
+    onChange={setDue}
+  />
+  ```
+
+  사용 예: `apps/myworld-blog-ui-web/src/components/admin/PostEditor.jsx`의 발행일 칸.
+- 달력이 열려 있으면 Escape로 닫히고 포커스가 달력을 연 자리(달력 버튼, 없으면 연도 조각)로 돌아온다. 감싼 모달은 같은 Escape로 닫히지 않는다. 판단은 `src/calendarEscape.js`에 있다.
 - 실제 사용 예: `apps/myworld-plan-ui-web/src/App.jsx`의 `EventModal`.
 
 ## `SettingsPanel` (`src/SettingsPanel.jsx`)
