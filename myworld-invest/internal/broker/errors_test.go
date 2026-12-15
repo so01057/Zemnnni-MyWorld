@@ -1,8 +1,10 @@
 package broker
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -107,6 +109,8 @@ func TestBalanceFailuresAreErrorsNotZero(t *testing.T) {
 		{"kis token rate limit", KIS, map[string]reply{"/oauth2/tokenP": {200, `{"rt_cd":"1","msg_cd":"EGW00133"}`}}, FailUnavailable},
 		{"kis balance expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
 			"/uapi/domestic-stock/v1/trading/inquire-balance": {200, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`}}, FailAuth},
+		{"kis balance 500 expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
+			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"BODY-SECRET-4"}`}}, FailAuth},
 		{"kis balance 500", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
 			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, ``}}, FailUnavailable},
 		{"kis balance business error", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
@@ -208,4 +212,51 @@ func TestKISReusesItsToken(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("token calls = %d, want 1", calls)
 	}
+}
+
+/* captureLog sends the default logger to a buffer until the test ends */
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func wantLog(t *testing.T, log string, has, hasNot []string) {
+	t.Helper()
+	for _, s := range has {
+		if !strings.Contains(log, s) {
+			t.Fatalf("log lacks %q:\n%s", s, log)
+		}
+	}
+	for _, s := range hasNot {
+		if strings.Contains(log, s) {
+			t.Fatalf("log leaks %q:\n%s", s, log)
+		}
+	}
+}
+
+func TestTossExchangeRateFailureLogsNoBody(t *testing.T) {
+	buf := captureLog(t)
+	acct := fullAcct
+	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken,
+		"/api/v1/exchange-rate": {401, `{"error":"BODY-SECRET-4"}`}, "/api/v1/accounts": tossAccount,
+		"/api/v1/holdings": {200, `{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`}}), tossPaths())
+	if _, err := c.FetchBalance(context.Background(), probeOne, probeTwo, &acct); err != nil {
+		t.Fatalf("a rate failure must not fail the balance: %v", err)
+	}
+	wantLog(t, buf.String(), []string{"환율 조회 실패", "HTTP 401"},
+		[]string{"BODY-SECRET-4", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
+}
+
+func TestTossCandlesFailureLogsNoBody(t *testing.T) {
+	buf := captureLog(t)
+	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken,
+		"/api/v1/candles": {500, `BODY-SECRET-4`}}), tossPaths())
+	if got := c.FetchCandles(context.Background(), probeOne, probeTwo, "005930", "1d", 10, false, "KR"); len(got) != 0 {
+		t.Fatalf("candles = %v", got)
+	}
+	wantLog(t, buf.String(), []string{"캔들 조회 실패"}, []string{"BODY-SECRET-4"})
 }

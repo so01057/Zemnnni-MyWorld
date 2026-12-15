@@ -2,12 +2,15 @@ package broker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
@@ -85,8 +88,31 @@ func kisResult(step string, resp map[string]any) error {
 	return apiError(KIS, step, kind, "rt_cd="+cd+" msg_cd="+msg)
 }
 
+// kisTokenRefused reads an HTTP 5xx answer: KIS also refuses an expired (EGW00123) or invalid
+// (EGW00121) token that way, which is a token rejection rather than KIS being down. The detail
+// keeps only the status and msg_cd.
+func kisTokenRefused(step string, err error) *APIError {
+	var st *httpx.StatusError
+	if !errors.As(err, &st) || st.Status < 500 {
+		return nil
+	}
+	var body struct {
+		MsgCd string `json:"msg_cd"`
+	}
+	if json.Unmarshal([]byte(st.Body), &body) != nil {
+		return nil
+	}
+	if body.MsgCd != "EGW00123" && body.MsgCd != "EGW00121" {
+		return nil
+	}
+	return apiError(KIS, step, FailAuth, fmt.Sprintf("HTTP %d msg_cd=%s", st.Status, body.MsgCd))
+}
+
 func (c *KISClient) fail(ctx context.Context, step string, err error) *APIError {
-	e := classify(KIS, step, err)
+	e := kisTokenRefused(step, err)
+	if e == nil {
+		e = classify(KIS, step, err)
+	}
 	slog.ErrorContext(ctx, "[KisInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
 	return e
 }

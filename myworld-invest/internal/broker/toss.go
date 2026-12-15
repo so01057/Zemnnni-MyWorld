@@ -116,7 +116,8 @@ func (c *TossClient) exchangeRate(ctx context.Context, token string) jv.Decimal 
 		return jv.ToDecimal(result["rate"]), nil
 	}()
 	if err != nil {
-		slog.Error("[TossInvestClient] 환율 조회 실패", "err", err)
+		e := classify(Toss, stepExchangeRate, err)
+		slog.ErrorContext(ctx, "[TossInvestClient] 환율 조회 실패", "kind", e.Kind, "detail", e.Detail)
 		return jv.Zero()
 	}
 	slog.Info("[TossInvestClient] 환율 조회 성공", "usdKrw", rate.String())
@@ -515,10 +516,12 @@ func (c *TossClient) candles(ctx context.Context, token, symbol, interval string
 		}
 		resp, err := callMap(ctx, get, c.base+"/api/v1/candles?"+jv.Query(q...), nil, headers(tossJSON, bearer(token))...)
 		if err != nil {
-			if e := classify(Toss, stepCandles, err); len(acc) == 0 && rejected(e) {
+			e := classify(Toss, stepCandles, err)
+			if len(acc) == 0 && rejected(e) {
 				return nil, e
 			}
-			slog.Warn("[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval, "err", err)
+			slog.WarnContext(ctx, "[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval,
+				"kind", e.Kind, "detail", e.Detail)
 			break
 		}
 		page, next, ok := tossCandles(resp, zone, layout)

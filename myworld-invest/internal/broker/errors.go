@@ -96,9 +96,10 @@ func classify(broker, step string, err error) *APIError {
 }
 
 const (
-	stepIssue    = "토큰 발급"
-	stepAccounts = "계좌 조회"
-	stepBalance  = "잔고 조회"
+	stepIssue        = "토큰 발급"
+	stepAccounts     = "계좌 조회"
+	stepBalance      = "잔고 조회"
+	stepExchangeRate = "환율 조회"
 )
 
 // errNoPath is an API path missing from the config table.
