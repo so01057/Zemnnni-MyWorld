@@ -1,0 +1,160 @@
+{
+  "results": [],
+  "shots": [
+    {
+      "key": "event",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\event-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\event-1280-light-main.png",
+      "diff": {
+        "sizeA": "540x694",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "add-calendar",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\add-calendar-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\add-calendar-1280-light-main.png",
+      "diff": {
+        "sizeA": "440x304",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "calendar-settings",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\calendar-settings-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\calendar-settings-1280-light-main.png",
+      "diff": {
+        "sizeA": "440x412",
+        "diff": 1292,
+        "ratio": 0.007127096204766108
+      }
+    },
+    {
+      "key": "recurrence",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\recurrence-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\recurrence-1280-light-main.png",
+      "diff": {
+        "sizeA": "440x150",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "period-marker",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-marker-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-marker-1280-light-main.png",
+      "diff": {
+        "sizeA": "440x430",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "period-share",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-share-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-share-1280-light-main.png",
+      "diff": {
+        "sizeA": "440x380",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "photo-sheet",
+      "width": 1280,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\photo-sheet-1280-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\photo-sheet-1280-light-main.png",
+      "diff": {
+        "sizeA": "540x370",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "event",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\event-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\event-390-light-main.png",
+      "diff": {
+        "sizeA": "358x744",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "add-calendar",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\add-calendar-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\add-calendar-390-light-main.png",
+      "diff": {
+        "sizeA": "358x304",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "calendar-settings",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\calendar-settings-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\calendar-settings-390-light-main.png",
+      "diff": {
+        "sizeA": "358x414",
+        "diff": 1607,
+        "ratio": 0.010842576849377918
+      }
+    },
+    {
+      "key": "recurrence",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\recurrence-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\recurrence-390-light-main.png",
+      "diff": {
+        "sizeA": "358x148",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "period-marker",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-marker-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-marker-390-light-main.png",
+      "diff": {
+        "sizeA": "358x532",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "period-share",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-share-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\period-share-390-light-main.png",
+      "diff": {
+        "sizeA": "358x388",
+        "diff": 0,
+        "ratio": 0
+      }
+    },
+    {
+      "key": "photo-sheet",
+      "width": 390,
+      "pr": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\photo-sheet-390-light-pr.png",
+      "main": "C:\\Users\\zemnnni\\orca\\workspaces\\Zemnnni-MyWorld\\tuna\\.dev\\pr141\\shots\\photo-sheet-390-light-main.png",
+      "diff": {
+        "sizeA": "358x384",
+        "diff": 0,
+        "ratio": 0
+      }
+    }
+  ],
+  "prodRequests": []
+}
