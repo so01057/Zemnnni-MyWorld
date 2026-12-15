@@ -6,31 +6,13 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
 const PLAN_PATH   = '/api/v1/plan';
 const KAKAO_JS_KEY = import.meta.env.VITE_KAKAO_JS_KEY ?? '';
-
-/* 카카오톡 공유하기 - JS SDK는 index.html에서 전역으로 로드해뒀고, 여기서는 앱당 한 번만 초기화한다.
-   사용자 본인의 카카오톡이 뜨고 원하는 상대에게 직접 전달하는 방식이라 별도 로그인/동의 절차가 필요 없다 */
-function shareInviteViaKakao(calendarName, inviteCode) {
-  if (!window.Kakao || !KAKAO_JS_KEY) return false;
-  if (!window.Kakao.isInitialized()) window.Kakao.init(KAKAO_JS_KEY);
-  const joinUrl = `${window.location.origin}/?joinCode=${encodeURIComponent(inviteCode)}`;
-  /* feed 템플릿은 imageUrl이 PNG/JPG여야 하는데 아직 그런 아이콘 파일이 없어서(svg뿐)
-     검증 실패 시 카드 전체가 텍스트로 깨진다 - 이미지가 필요 없는 text 템플릿으로 발송 */
-  window.Kakao.Share.sendDefault({
-    objectType: 'text',
-    text: `"${calendarName}" 캘린더 초대\n초대 코드: ${inviteCode}\n아래 버튼을 눌러 바로 참여하세요.`,
-    link: { mobileWebUrl: joinUrl, webUrl: joinUrl },
-    buttons: [
-      { title: '캘린더 참여하기', link: { mobileWebUrl: joinUrl, webUrl: joinUrl } },
-    ],
-  });
-  return true;
-}
 
 const CALENDAR_COLORS = ['#3172E0', '#2F9E44', '#E03131', '#6741D9', '#E67700', '#0CA678', '#F06595', '#495057'];
 
@@ -1421,8 +1403,12 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   };
 
   const [kakaoError, setKakaoError] = useState('');
-  const shareViaKakao = () => {
-    const ok = shareInviteViaKakao(calendar.calendarName, calendar.inviteCode);
+  /* 카카오톡 공유 - SDK는 이 설정 창이 열릴 때 미리 불러 두고(첫 화면은 기다리지 않음), 버튼을 누르면 한 번만 불러온 것을 쓴다.
+     본인 카카오톡이 떠서 원하는 상대에게 직접 보내는 방식이라 별도 로그인/동의가 없다 */
+  useEffect(() => { if (KAKAO_JS_KEY) loadKakaoSdk(); }, []);
+  const shareViaKakao = async () => {
+    setKakaoError('');
+    const ok = await shareInviteViaKakao(calendar.calendarName, calendar.inviteCode, { jsKey: KAKAO_JS_KEY });
     if (!ok) setKakaoError('카카오톡 공유 기능을 사용할 수 없어요.');
   };
 
