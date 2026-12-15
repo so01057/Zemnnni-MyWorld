@@ -2,6 +2,8 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
+    <!-- 첫 화면 깜빡임 방지: 번들 전에 data-theme을 붙인다. @myworld/ui-common THEME_BOOT_SCRIPT와 같은 내용 -->
+    <script>(function(){var m=null;try{m=localStorage.getItem("mwThemeMode");}catch(e){}try{var d=m==='DARK'||(m!=='LIGHT'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';var r=document.documentElement;r.setAttribute('data-theme',t);r.style.colorScheme=t;}catch(e){}})();</script>
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>myworld ID - 로그인</title>
