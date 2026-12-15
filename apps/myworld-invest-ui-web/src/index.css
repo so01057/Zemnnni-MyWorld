@@ -518,12 +518,21 @@ body {
   display: inline-block; font-size: 0.62rem; font-weight: 700; padding: 1px 5px;
   border-radius: 8px; margin-top: 3px; letter-spacing: 0.02em;
 }
-.mkt-nasdaq  { background: #e7effd; color: #3172E0; }
-.mkt-nyse    { background: #e6f9ee; color: var(--color-live); }
-.mkt-amex    { background: #fff3e0; color: #E67700; }
-.mkt-nysearca { background: #e8f4fd; color: #1971C2; }
-.mkt-kospi   { background: #fff5f5; color: #E03131; }
-.mkt-kosdaq  { background: #fff0fb; color: #C03794; }
+/* 시장 배지: 0.62rem 작은 글자라 라이트·다크 모두 4.5:1 이상(WCAG 1.4.3). 색조는 시장마다 구분한다.
+   라이트(글자/바탕): nasdaq 5.49, nyse 4.63, amex 5.71, nysearca 5.94, kospi 5.52, kosdaq 6.21
+   다크: nasdaq 6.07, nyse 7.38, amex 6.89, nysearca 6.83, kospi 6.86, kosdaq 6.96 */
+.mkt-nasdaq  { background: #e7effd; color: #1f5bbf; }
+.mkt-nyse    { background: #e6f9ee; color: #1a7f37; }
+.mkt-amex    { background: #fff3e0; color: #9a4a00; }
+.mkt-nysearca { background: #e8f4fd; color: #165ea3; }
+.mkt-kospi   { background: #fff5f5; color: #c0262d; }
+.mkt-kosdaq  { background: #fff0fb; color: #a3237a; }
+[data-theme="dark"] .mkt-nasdaq   { background: #1a2a44; color: #79a8ff; }
+[data-theme="dark"] .mkt-nyse     { background: #16301f; color: #56d364; }
+[data-theme="dark"] .mkt-amex     { background: #3a2610; color: #f0a35a; }
+[data-theme="dark"] .mkt-nysearca { background: #152a3d; color: #6cb6ff; }
+[data-theme="dark"] .mkt-kospi    { background: #3b1a1a; color: #ff8a8a; }
+[data-theme="dark"] .mkt-kosdaq   { background: #3a1630; color: #f08bd0; }
 .mkt-default { background: var(--color-bg-alt); color: var(--color-text-2); }
 .stock-dropdown-empty {
   padding: 18px; text-align: center; font-size: 0.83rem; color: var(--color-text-3);
@@ -678,8 +687,13 @@ body {
   padding: 10px 14px; border-radius: var(--radius-sm); margin-top: 12px;
   font-size: 0.84rem; line-height: 1.5;
 }
+/* 성공: 라이트 #1a7f37 on #EBFBEE 4.73, 다크 #8CE99A on #1B3A22 8.50.
+   오류: 상승 빨강과 헷갈리지 않게 앰버 + ! 아이콘. 라이트 #8a5c00 on #fff8e6 5.49, 다크 #d29922 on #2e2410 6.05.
+   주문번호는 --color-text-2: 네 바탕 모두 6.3:1 이상 */
 .order-result.success { background: #EBFBEE; border: 1px solid #69DB7C; color: var(--color-live); }
-.order-result.error   { background: #FFF5F5; border: 1px solid #FFC9C9; color: #E03131; }
+.order-result.error   { background: #fff8e6; border: 1px solid var(--color-warning); color: var(--color-warning); }
+.order-result-msg { display: flex; align-items: center; gap: 8px; }
+.order-result-id { font-size: 0.74rem; color: var(--color-text-2); margin-top: 4px; }
 .order-mock-badge {
   display: inline-block; font-size: 0.7rem; font-weight: 700;
   background: #E67700; color: #fff; border-radius: 4px;
@@ -700,9 +714,8 @@ body {
 .order-submit-btn:hover:not(:disabled).sell { background: #1864AB; }
 .order-submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* dark mode */
-.dark .order-result.success { background: #1B3A22; border-color: #2F9E44; color: #8CE99A; }
-.dark .order-result.error   { background: #3B1A1A; border-color: #E03131; color: #FFA8A8; }
+[data-theme="dark"] .order-result.success { background: #1B3A22; border-color: #2F9E44; color: #8CE99A; }
+[data-theme="dark"] .order-result.error   { background: #2e2410; }
 
 /* ── 종목 상세 — 기본 지표 ── */
 .stock-fundamental {
