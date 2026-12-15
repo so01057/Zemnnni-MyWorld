@@ -1639,13 +1639,15 @@ function OrderModal({ position, initialOrderType = 'BUY', investApi, onClose }) 
 
                     {/* 결과 */}
                     {result && (
-                        <div className={`order-result ${result.status === 'FAILED' ? 'error' : 'success'}`}>
-                            {result.status === 'MOCK' && <span className="order-mock-badge">모의</span>}
-                            <span>{result.message}</span>
+                        <div className={`order-result ${result.status === 'FAILED' ? 'error' : 'success'}`}
+                             role={result.status === 'FAILED' ? 'alert' : 'status'}>
+                            <p className="order-result-msg">
+                                {result.status === 'FAILED' && <ErrorNoticeIcon />}
+                                {result.status === 'MOCK' && <span className="order-mock-badge">모의</span>}
+                                <span>{result.message}</span>
+                            </p>
                             {result.orderId && (
-                                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-3)', marginTop: 4 }}>
-                                    주문번호: {result.orderId}
-                                </div>
+                                <div className="order-result-id">주문번호: {result.orderId}</div>
                             )}
                         </div>
                     )}
