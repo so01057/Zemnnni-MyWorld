@@ -72,6 +72,7 @@ const GATEWAY_ROUTES = [
   { method: 'POST', path: /^\/api\/v1\/auth\/login$/ },
   { method: 'POST', path: /^\/api\/v1\/auth\/silent$/ },
   { method: 'POST', path: /^\/api\/v1\/auth\/logout$/ },
+  { method: 'GET', path: /^\/api\/v1\/users\/me\/preferences$/ },
 ];
 
 const isStatic = (target, path) =>
@@ -538,7 +539,14 @@ async function selfTest() {
     [prod, 'OPTIONS', 'https://api.zemnnni.com/api/v1/auth/login', true],
     [prod, 'GET', 'https://api.zemnnni.com/api/v1/auth/silent', false],
     [prod, 'POST', 'https://api.zemnnni.com/api/v1/users', false],
-    [prod, 'GET', 'https://api.zemnnni.com/api/v1/users/me/preferences', false],
+    [prod, 'GET', 'https://api.zemnnni.com/api/v1/users/me/preferences', true],
+    [prod, 'OPTIONS', 'https://api.zemnnni.com/api/v1/users/me/preferences', true],
+    [prod, 'PUT', 'https://api.zemnnni.com/api/v1/users/me/preferences', false],
+    [prod, 'PATCH', 'https://api.zemnnni.com/api/v1/users/me/preferences', false],
+    [prod, 'POST', 'https://api.zemnnni.com/api/v1/users/me/preferences', false],
+    [prod, 'DELETE', 'https://api.zemnnni.com/api/v1/users/me/preferences', false],
+    [prod, 'GET', 'https://api.zemnnni.com/api/v1/users/me', false],
+    [prod, 'GET', 'https://api.zemnnni.com/api/v1/users/me/preferences/theme', false],
     [prod, 'GET', 'https://api.zemnnni.com/oauth2/authorization/google', false],
     [prod, 'GET', 'https://admin.zemnnni.com/', false],
     [prod, 'GET', 'https://plan.zemnnni.com/assets/index.js', false],
@@ -552,6 +560,8 @@ async function selfTest() {
     [local, 'GET', 'http://localhost:5173/?redirect_uri=x', true],
     [local, 'POST', 'http://localhost:8080/api/v1/blog/admin/posts', true],
     [local, 'POST', 'http://localhost:8080/api/v1/auth/login', true],
+    [local, 'GET', 'http://localhost:8080/api/v1/users/me/preferences', true],
+    [local, 'PUT', 'http://localhost:8080/api/v1/users/me/preferences', false],
     [local, 'PUT', `http://localhost:8080/api/v1/blog/admin/posts/${ulid}/status`, false],
     [local, 'GET', 'http://localhost:5175/', false],
     [local, 'POST', 'https://api.zemnnni.com/api/v1/blog/admin/posts', false],
