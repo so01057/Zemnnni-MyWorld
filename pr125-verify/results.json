@@ -1,0 +1,344 @@
+{
+  "layout": [
+    {
+      "width": 390,
+      "theme": "light",
+      "rowWidth": 322,
+      "actionsWrappedBelowCode": true,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "light",
+      "pageErrors": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "rowWidth": 322,
+      "actionsWrappedBelowCode": true,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "dark",
+      "pageErrors": []
+    },
+    {
+      "width": 390,
+      "theme": "sysdark",
+      "rowWidth": 322,
+      "actionsWrappedBelowCode": true,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "dark",
+      "pageErrors": []
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "rowWidth": 396,
+      "actionsWrappedBelowCode": false,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "light",
+      "pageErrors": []
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "rowWidth": 396,
+      "actionsWrappedBelowCode": false,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "dark",
+      "pageErrors": []
+    },
+    {
+      "width": 1280,
+      "theme": "sysdark",
+      "rowWidth": 396,
+      "actionsWrappedBelowCode": false,
+      "actionsRight": 12,
+      "rowOverflow": false,
+      "docOverflow": false,
+      "btns": [
+        {
+          "text": "복사",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 50,
+          "overflow": false
+        },
+        {
+          "text": "카카오톡 공유",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 118,
+          "overflow": false
+        },
+        {
+          "text": "재발급",
+          "lines": 1,
+          "whiteSpace": "nowrap",
+          "width": 65,
+          "overflow": false
+        }
+      ],
+      "dataTheme": "dark",
+      "pageErrors": []
+    }
+  ],
+  "warning": [
+    {
+      "width": 390,
+      "theme": "light",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "bgFrom": "modal-box",
+      "warningToken": "#8a5c00",
+      "dataTheme": "light",
+      "ratio": 5.81
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "bgFrom": "modal-box",
+      "warningToken": "#d29922",
+      "dataTheme": "dark",
+      "ratio": 6.85
+    },
+    {
+      "width": 390,
+      "theme": "sysdark",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "bgFrom": "modal-box",
+      "warningToken": "#d29922",
+      "dataTheme": "dark",
+      "ratio": 6.85
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(138, 92, 0)",
+      "bg": "rgb(255, 255, 255)",
+      "bgFrom": "modal-box",
+      "warningToken": "#8a5c00",
+      "dataTheme": "light",
+      "ratio": 5.81
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "bgFrom": "modal-box",
+      "warningToken": "#d29922",
+      "dataTheme": "dark",
+      "ratio": 6.85
+    },
+    {
+      "width": 1280,
+      "theme": "sysdark",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(22, 27, 34)",
+      "bgFrom": "modal-box",
+      "warningToken": "#d29922",
+      "dataTheme": "dark",
+      "ratio": 6.85
+    },
+    {
+      "width": 390,
+      "theme": "sysdark-no-data-theme(강제)",
+      "text": "!카카오톡 공유를 열지 못했어요. 초대 코드를 복사해 보내 주세요.",
+      "role": "alert",
+      "iconAriaHidden": "true",
+      "iconText": "!",
+      "color": "rgb(210, 153, 34)",
+      "bg": "rgb(255, 255, 255)",
+      "bgFrom": "modal-box",
+      "warningToken": "#d29922",
+      "dataTheme": null,
+      "ratio": 2.52
+    }
+  ],
+  "busy": {
+    "preloadWhileLoading": {
+      "disabled": true,
+      "ariaBusy": "true"
+    },
+    "sdkRequestsDuringPreload": 1,
+    "afterPreloadFailed": {
+      "disabled": false,
+      "ariaBusy": "false"
+    },
+    "whileSharing": {
+      "disabled": true,
+      "ariaBusy": "true"
+    },
+    "sdkRequestsWhileSharing": 2,
+    "afterShare": {
+      "disabled": false,
+      "ariaBusy": "false"
+    },
+    "shares": 1,
+    "warningShown": 0
+  },
+  "repeat": {
+    "mutations": [
+      "removed",
+      "childList:form-row",
+      "added",
+      "childList:form-row"
+    ],
+    "sameNode": false
+  },
+  "prodRequests": [],
+  "kakaoIntercepted": 2,
+  "unmocked": [
+    "/api/v1/users/verify-user-01/icon/manifest"
+  ]
+}
