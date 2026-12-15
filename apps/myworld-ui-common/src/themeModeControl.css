@@ -18,6 +18,7 @@
   color: var(--mw-color-text-secondary);
   font: inherit;
   font-size: 0.9rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
