@@ -170,6 +170,7 @@ function NotificationBell({ api }) {
   const [hasSubscription, setHasSubscription] = useState(null); /* null=확인 전, true/false - 브라우저 알림 "권한"과는 별개로 실제 구독 존재 여부를 따로 추적 */
   const [subscribing, setSubscribing] = useState(false);
   const rootRef = useRef(null);
+  const bellBtnRef = useRef(null);
 
   /* 권한(Notification.permission)은 한 번 허용하면 영구히 'granted'로 남아서, 그것만 보고 버튼을 숨기면
      "권한은 있는데 구독은 없는"(예: 재구독 필요) 상태에서 다시 구독할 방법이 없어진다 - 그래서 실제
@@ -201,8 +202,20 @@ function NotificationBell({ api }) {
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    /* Escape로 닫으면 포커스를 벨 버튼으로 돌려 키보드 사용자가 위치를 잃지 않게 한다.
+       capture 단계에서 받고 전파를 멈춰, 패널을 감싼 더보기 메뉴가 같은 Escape로 함께 닫히지 않게 한다 */
+    const handleKey = (e) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.stopPropagation();
+      setOpen(false);
+      bellBtnRef.current?.focus();
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey, true);
+    };
   }, [open]);
 
   const toggleOpen = async () => {
@@ -285,7 +298,7 @@ function NotificationBell({ api }) {
 
   return (
     <div className="notif-bell-wrap" ref={rootRef}>
-      <button type="button" className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
+      <button type="button" ref={bellBtnRef} className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-expanded={open} aria-haspopup="true" aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
         <BellIcon />
         {unreadCount > 0 && <span className="notif-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>
