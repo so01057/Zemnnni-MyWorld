@@ -6,12 +6,13 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoLabel, uploaderName,
+  applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
+const ACTION_DONE_MS = 3000; /* 대표로·삭제 완료 문구를 보여 주는 시간 */
 const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])';
 
 /* 헤더가 필요한 사진. 받는 중이거나 실패하면 같은 크기의 회색 자리만 보인다 */
@@ -32,13 +33,15 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const [targetId, setTargetId] = useState(calendars[0]?.id ?? '');
   const [upload, setUpload] = useState(null); /* { total, done, running, failures: [{ name, message }] } */
   /*
-   * 처리 중에는 버튼을 disabled 대신 aria-disabled로 막는다. disabled는 포커스를 BODY로 떨어뜨려
-   * 화면 읽기 도구 사용자가 위치를 잃는다. 클릭은 busyRef로 무시한다
+   * 처리 중에는 버튼과 select를 disabled 대신 aria-disabled로 막는다. disabled는 포커스를 BODY로 떨어뜨려
+   * 화면 읽기 도구 사용자가 위치를 잃는다. 클릭과 select 변경은 busyRef로 무시한다
    */
   const [busy, setBusyState] = useState(false);
   const busyRef = useRef(false);
   const setBusy = (value) => { busyRef.current = value; setBusyState(value); };
   const [actionError, setActionError] = useState('');
+  const [action, setAction] = useState(null); /* 대표로·삭제 진행 안내: { kind: 'cover' | 'delete', phase } */
+  const actionTimer = useRef(null);
   const [history, setHistory] = useState({ logs: null, failed: false });
   const boxRef = useRef(null);
   const closeRef = useRef(null);
@@ -78,6 +81,15 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [viewing, onClose]);
+
+  useEffect(() => () => clearTimeout(actionTimer.current), []);
+
+  /* 대표로·삭제 진행 안내를 바꾼다. 완료 문구는 잠시 보인 뒤 지운다 */
+  const showAction = (kind, phase) => {
+    clearTimeout(actionTimer.current);
+    setAction({ kind, phase });
+    if (phase === 'done') actionTimer.current = setTimeout(() => setAction(null), ACTION_DONE_MS);
+  };
 
   /* 열 때 시트 안(닫기)으로 포커스를 옮기고, 닫히면 시트를 연 버튼으로 돌려준다 */
   useEffect(() => {
@@ -134,6 +146,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     const calendarId = targetId;
     if (files.length === 0 || !calendarId || busyRef.current) return;
     setActionError('');
+    clearTimeout(actionTimer.current);
+    setAction(null);
     setBusy(true);
     const failures = [];
     let uploaded = 0;
@@ -164,14 +178,18 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const makeCover = async (calendarId, photoId) => {
     if (busyRef.current) return;
     setActionError('');
+    setUpload(null);
+    showAction('cover', 'running');
     setBusy(true);
     try {
       const photos = await api(`${dayPath(calendarId)}/cover`, { method: 'PUT', body: { photoId } });
       setPhotosOf(calendarId, () => photos ?? []);
       /* 누른 "대표로" 버튼이 사라지므로 포커스를 같은 사진의 썸네일(원본 보기에서는 뒤로)로 옮긴다 */
       (viewing ? backRef.current : thumbRefs.current.get(photoId))?.focus();
+      showAction('cover', 'done');
       afterChange(calendarId);
     } catch (e) {
+      showAction('cover', 'failed');
       setActionError(e.message);
     } finally {
       setBusy(false);
@@ -182,6 +200,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     if (busyRef.current) return;
     if (!window.confirm('이 사진을 지울까요? 캘린더 멤버 모두에게서 사라져요.')) return;
     setActionError('');
+    setUpload(null);
+    showAction('delete', 'running');
     setBusy(true);
     try {
       await api(`/calendars/${calendarId}/photos/${photoId}`, { method: 'DELETE' });
@@ -190,8 +210,10 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       setPhotosOf(calendarId, (prev) => photos ?? prev.filter((p) => p.id !== photoId));
       /* 원본 보기에서 지웠으면 목록으로 돌아가며 썸네일 대신 닫기로 포커스가 간다(useLayoutEffect) */
       if (viewing) setViewing(null); else closeRef.current?.focus();
+      showAction('delete', 'done');
       afterChange(calendarId);
     } catch (e) {
+      showAction('delete', 'failed');
       setActionError(e.message);
     } finally {
       setBusy(false);
@@ -213,6 +235,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const shown = (groups ?? []).filter((g) => g.photos.length > 0);
   const viewGroup = viewing && groups?.find((g) => g.calendar.id === viewing.calendarId);
   const viewPhoto = viewGroup?.photos.find((p) => p.id === viewing.photoId);
+  const actionText = photoActionStatus(action);
   const viewUploader = viewPhoto ? uploaderName(viewGroup.members, viewPhoto.uploaderId) : '';
   const labelOf = (group, p, uploader) => photoLabel({
     uploader,
@@ -249,7 +272,6 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
               <p className="day-photo-caption">{viewUploader}{viewPhoto.coverYn === 'Y' ? ' · 대표' : ''}</p>
               {photoActions(viewing.calendarId, viewPhoto, labelOf(viewGroup, viewPhoto, viewUploader))}
             </div>
-            {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
           </div>
         ) : (
           <>
@@ -264,8 +286,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                     className="form-select day-photo-upload-target"
                     aria-label="사진을 올릴 캘린더"
                     value={targetId}
-                    disabled={busy}
-                    onChange={(e) => setTargetId(e.target.value)}
+                    aria-disabled={busy}
+                    onChange={(e) => { if (!busyRef.current) setTargetId(e.target.value); }}
                   >
                     {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
                   </select>
@@ -281,19 +303,30 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                 />
               </div>
             )}
-            {upload && (
-              <div className="day-photo-upload-status" role="status" aria-live="polite">
-                <p className="day-photo-upload-progress">
-                  {upload.running ? `올리는 중 ${upload.done + 1}/${upload.total}` : `${upload.total - upload.failures.length}/${upload.total}장 올렸어요`}
-                </p>
-                {upload.failures.length > 0 && (
-                  <ul className="day-photo-upload-failures">
-                    {upload.failures.map((f, i) => <li key={i} className="day-photo-error"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{f.name}: {f.message}</span></li>)}
-                  </ul>
-                )}
-              </div>
-            )}
-            {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
+          </>
+        )}
+        {/*
+          * 진행 안내 자리. 원본 보기와 목록을 오가도 같은 요소로 남아 있어야
+          * 원본 보기에서 지운 뒤 목록으로 돌아와도 완료 문구가 aria-live로 읽힌다
+          */}
+        <div className="day-photo-upload-status" role="status" aria-live="polite">
+          {!viewPhoto && upload && (
+            <>
+              <p className="day-photo-upload-progress">
+                {upload.running ? `올리는 중 ${upload.done + 1}/${upload.total}` : `${upload.total - upload.failures.length}/${upload.total}장 올렸어요`}
+              </p>
+              {upload.failures.length > 0 && (
+                <ul className="day-photo-upload-failures">
+                  {upload.failures.map((f, i) => <li key={i} className="day-photo-error"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{f.name}: {f.message}</span></li>)}
+                </ul>
+              )}
+            </>
+          )}
+          {actionText && <p className="day-photo-upload-progress">{actionText}</p>}
+        </div>
+        {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
+        {!viewPhoto && (
+          <>
             {groups === null ? (
               <p className="day-photo-empty">사진 불러오는 중...</p>
             ) : shown.length === 0 ? (

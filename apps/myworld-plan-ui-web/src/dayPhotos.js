@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : dayPhotos
  * @작성일 : 2026-12-15
- * @설명 : 날짜 사진 화면 규칙(월 격자 조회 범위, 대표사진 합치기·갱신, 이미지 URL, 올린 사람 이름, 올리기 전 검사, 변경 이력)
+ * @설명 : 날짜 사진 화면 규칙(월 격자 조회 범위, 대표사진 합치기·갱신, 이미지 URL, 올린 사람 이름, 올리기 전 검사, 대표로·삭제 진행 안내, 변경 이력)
  */
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -91,6 +91,21 @@ export function applyUploadedPhoto(photos, uploaded) {
   const rest = (photos ?? []).filter((p) => p.id !== uploaded.id);
   const list = uploaded.coverYn === 'Y' ? rest.map((p) => (p.coverYn === 'Y' ? { ...p, coverYn: 'N' } : p)) : rest;
   return [...list, uploaded];
+}
+
+const PHOTO_ACTION_TEXT = {
+  cover: { running: '대표 사진을 바꾸는 중이에요…', done: '대표 사진을 바꿨어요' },
+  delete: { running: '사진을 지우는 중이에요…', done: '사진을 지웠어요' },
+};
+
+/*
+ * 대표로·삭제 처리 상태({ kind: 'cover' | 'delete', phase: 'running' | 'done' | 'failed' })에 맞는 진행 안내.
+ * 실패는 경고색 오류 문구가 따로 알리므로 빈 값이다. 상태가 없거나 모르는 값도 빈 값.
+ */
+export function photoActionStatus(action) {
+  const text = action ? PHOTO_ACTION_TEXT[action.kind] : null;
+  if (!text) return '';
+  return text[action.phase] ?? '';
 }
 
 /*

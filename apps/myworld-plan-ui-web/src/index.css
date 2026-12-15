@@ -536,8 +536,10 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-upload { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .day-photo-upload .day-photo-upload-target { flex: 1; min-width: 0; width: auto; }
 .day-photo-upload .btn-primary { flex-shrink: 0; }
-.day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select:disabled { opacity: 0.55; cursor: not-allowed; }
+.day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .day-photo-upload-status { margin: -4px 0 12px; }
+/* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
+.day-photo-upload-status:empty { margin: 0; }
 .day-photo-upload-progress { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
 .day-photo-upload-failures { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 /* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */

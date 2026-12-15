@@ -2,8 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyUploadedPhoto, checkPhotoFile, formatLogTime, gatewayImageUrl, mergeDayCovers, mergePhotoLogs, monthGridRange, PHOTO_MAX_BYTES,
-  photoLabel, replaceDayCover, uploaderName,
+  photoActionStatus, photoLabel, replaceDayCover, uploaderName,
 } from './dayPhotos.js';
+
+test('대표로·삭제 처리 중과 완료에는 안내 문구, 실패와 상태 없음은 빈 값이다', () => {
+  assert.equal(photoActionStatus({ kind: 'cover', phase: 'running' }), '대표 사진을 바꾸는 중이에요…');
+  assert.equal(photoActionStatus({ kind: 'delete', phase: 'running' }), '사진을 지우는 중이에요…');
+  assert.equal(photoActionStatus({ kind: 'cover', phase: 'done' }), '대표 사진을 바꿨어요');
+  assert.equal(photoActionStatus({ kind: 'delete', phase: 'done' }), '사진을 지웠어요');
+  /* 실패는 경고색 오류 문구(role="alert")가 알린다 */
+  assert.equal(photoActionStatus({ kind: 'cover', phase: 'failed' }), '');
+  assert.equal(photoActionStatus({ kind: 'delete', phase: 'failed' }), '');
+  assert.equal(photoActionStatus(null), '');
+  assert.equal(photoActionStatus({ kind: 'upload', phase: 'running' }), '');
+});
 
 test('월 격자 범위는 1일이 든 주의 일요일부터 42일째까지다', () => {
   /* 2026-12-01은 화요일 → 11/29(일)부터 42칸 */
