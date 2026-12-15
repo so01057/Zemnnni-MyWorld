@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -41,8 +40,7 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("second migrate must be a no-op: %v", err)
 	}
 
-	cfg := platform.Config{PostsDir: t.TempDir(), BlogWebURL: "https://blog.example.test"}
-	write(t, filepath.Join(cfg.PostsDir, "2026/12/go-first-service/flow.png"), "png")
+	cfg := platform.Config{BlogWebURL: "https://blog.example.test"}
 
 	srv := httptest.NewServer(Router(pool, cfg))
 	defer srv.Close()
@@ -97,9 +95,6 @@ func TestIntegration(t *testing.T) {
 	if md := get("/api/v1/blog/posts/first.md", 200); !strings.Contains(md, "> **팁:** 팁") || strings.Contains(md, ":::") {
 		t.Fatalf("plain md = %q", md)
 	}
-	get("/api/v1/blog/assets/go-first-service/flow.png", 200)
-	get("/api/v1/blog/assets/go-first-service/..%2f..%2f..%2fsecret.png", 404)
-	get("/api/v1/blog/assets/first/flow.png", 404)
 	if !strings.Contains(get("/api/v1/blog/posts/missing", 404), "COMMON404") {
 		t.Fatal("missing post must answer the ProblemDetail code")
 	}
@@ -176,16 +171,6 @@ func freshDatabase(t *testing.T, ctx context.Context, adminURL, name string) *pg
 	}
 	t.Cleanup(pool.Close)
 	return pool
-}
-
-func write(t *testing.T, file, text string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func decode(t *testing.T, body string, v any) {

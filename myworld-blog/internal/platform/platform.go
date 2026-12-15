@@ -23,8 +23,6 @@ type Config struct {
 	DBURL      string
 	DBUser     string
 	DBPassword string
-	// PostsDir still serves the images of posts that came from blog/posts.
-	PostsDir string
 	// Redis carries the user-withdrawn events. When it is down the consumer retries.
 	RedisHost     string
 	RedisPort     string
@@ -43,7 +41,6 @@ func LoadConfig() Config {
 		DBURL:         env("DB_URL", "postgres://localhost:55432/myworld_blog?sslmode=disable"),
 		DBUser:        env("DB_USERNAME", "myworld_blog"),
 		DBPassword:    os.Getenv("DB_PASSWORD"),
-		PostsDir:      env("POSTS_DIR", "../blog/posts"),
 		RedisHost:     env("REDIS_HOST", "localhost"),
 		RedisPort:     env("REDIS_PORT", "56379"),
 		RedisPassword: os.Getenv("REDIS_PASSWORD"),

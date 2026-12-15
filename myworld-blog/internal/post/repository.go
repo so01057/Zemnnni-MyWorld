@@ -93,20 +93,19 @@ func collect(rows pgx.Rows) ([]row, error) {
 
 // Body is what only the detail page needs.
 type Body struct {
-	Source    string
-	Plain     string
-	SourceDir *string
+	Source string
+	Plain  string
 }
 
 // FindBySlug returns the post and its body, or ok=false.
 func (r *Repository) FindBySlug(ctx context.Context, slug string) (row, Body, bool, error) {
 	var b Body
 	var x row
-	err := r.pool.QueryRow(ctx, `SELECT `+rowColumns+`, p.body_source, p.body_plain, p.source_dir`+
+	err := r.pool.QueryRow(ctx, `SELECT `+rowColumns+`, p.body_source, p.body_plain`+
 		rowFrom+` WHERE p.status_code = 'PUBLISHED' AND p.slug = $1`, slug).Scan(
 		&x.PostID, &x.Slug, &x.Title, &x.Summary, &x.CategoryCode, &x.CategoryName,
 		&x.SeriesCode, &x.SeriesTitle, &x.SeriesOrder, &x.PRNumber, &x.ReadingMinutes, &x.PublishDate,
-		&b.Source, &b.Plain, &b.SourceDir)
+		&b.Source, &b.Plain)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, b, false, nil
 	}

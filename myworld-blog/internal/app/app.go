@@ -30,8 +30,9 @@ import (
 // BasePath is where the gateway routes blog traffic.
 const BasePath = "/api/v1/blog"
 
-// Prepare migrates the database. Posts, categories and series live there: the admin API writes
-// them, and blog/posts files reached the database once through a migration (cmd/postsql).
+// Prepare migrates the database. Posts, categories and series live there (bl_post, bl_category,
+// bl_series) and the admin API writes them; the old file posts came in through migrations 00005
+// and 00006.
 func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
 	return platform.Migrate(ctx, pool, migrations.FS)
 }
@@ -46,7 +47,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
 	r.Get("/health", health.Handler)
 	r.Route(BasePath, func(r chi.Router) {
-		post.NewHandler(svc, cfg.PostsDir).Routes(r)
+		post.NewHandler(svc).Routes(r)
 		comment.NewHandler(comments).Routes(r)
 		setting.NewHandler(settings).Routes(r)
 		postadmin.NewHandler(admin).Routes(r)

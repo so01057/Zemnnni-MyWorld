@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# myworld-blog: Go 서비스. 빌드 컨텍스트는 저장소 루트다 (go-common, blog/posts 를 함께 쓴다).
+# myworld-blog: Go 서비스. 빌드 컨텍스트는 저장소 루트다 (go-common 을 함께 쓴다).
 #   docker build -f myworld-blog/Dockerfile -t myworld-blog .
 #   docker buildx build --platform linux/arm64 ...   다른 아키텍처용. Go 가 교차 컴파일하므로 에뮬레이션이 필요 없다.
 
@@ -22,9 +22,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 COPY --from=builder /out/server ./server
-COPY blog/posts ./posts/
-COPY blog/blog.config.json ./blog.config.json
-ENV PORT=8085 POSTS_DIR=/app/posts BLOG_CONFIG=/app/blog.config.json
+ENV PORT=8085
 EXPOSE 8085
 # 숫자 UID여야 k8s runAsNonRoot 가 사용자를 확인할 수 있다 (distroless nonroot = 65532)
 USER 65532:65532
