@@ -42,21 +42,22 @@ func headers(parts ...[]string) []string {
 // token is POST TOKEN with the client credentials as a form. A cached token is reused until 60
 // seconds before it expires (at least 30 seconds after it was issued). A failure is an APIError.
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	if t, ok := c.tokens.get(appKey); ok {
-		return t, nil
-	}
+	return c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+}
+
+func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
 	path, err := c.path("TOKEN")
 	if err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	form := "grant_type=client_credentials&client_id=" + formEncode(appKey) + "&client_secret=" + formEncode(appSecret)
 	resp, err := callMap(ctx, post, c.base+path, []byte(form), "Content-Type", "application/x-www-form-urlencoded")
 	if err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	token, _ := resp["access_token"].(string)
 	if token == "" {
-		return "", c.fail(ctx, stepIssue, apiError(Toss, stepIssue, FailAuth, "access_token 없음"))
+		return "", time.Time{}, c.fail(ctx, stepIssue, apiError(Toss, stepIssue, FailAuth, "access_token 없음"))
 	}
 	expiresIn := int64(1800)
 	if exp := resp["expires_in"]; exp != nil {
@@ -68,9 +69,14 @@ func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (strin
 	if life < 30 {
 		life = 30
 	}
-	c.tokens.put(appKey, token, time.Now().Add(time.Duration(life)*time.Second))
 	slog.InfoContext(ctx, "[TossInvestClient] 토큰 발급 완료", "expiresIn", expiresIn)
-	return token, nil
+	return token, time.Now().Add(time.Duration(life) * time.Second), nil
+}
+
+// tossWithToken runs a call that uses this key's token, once more with a fresh token if Toss rejects it.
+func tossWithToken[T any](ctx context.Context, c *TossClient, appKey, appSecret string, call func(token string) (T, error)) (T, error) {
+	return withToken(ctx, &c.tokens, appKey, "[TossInvestClient]",
+		func() (string, error) { return c.token(ctx, appKey, appSecret) }, call)
 }
 
 func (c *TossClient) path(apiType string) (string, error) {
@@ -151,10 +157,12 @@ func (c *TossClient) accountSeq(ctx context.Context, token string, stored *strin
 // FetchBalance fails on a token, account, or holdings failure. Only an answer that reads as a
 // holdings overview gives a balance, so an account with no stocks is a real zero.
 func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
-	token, err := c.token(ctx, appKey, appSecret)
-	if err != nil {
-		return Balance{}, err
-	}
+	return tossWithToken(ctx, c, appKey, appSecret, func(token string) (Balance, error) {
+		return c.balance(ctx, token, accountNo)
+	})
+}
+
+func (c *TossClient) balance(ctx context.Context, token string, accountNo *string) (Balance, error) {
 	rate := c.exchangeRate(ctx, token)
 	seq, err := c.accountSeq(ctx, token, accountNo)
 	if err != nil {
@@ -182,13 +190,19 @@ func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string,
 // FetchTransactions stays lenient: a failure logs and gives no trades, so the balance that
 // came back still shows on the dashboard.
 func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
-	token, err := c.token(ctx, appKey, appSecret)
+	txs, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Transaction, error) {
+		return c.transactions(ctx, token, accountNo)
+	})
 	if err != nil {
 		return []Transaction{}, nil
 	}
+	return txs, nil
+}
+
+func (c *TossClient) transactions(ctx context.Context, token string, accountNo *string) ([]Transaction, error) {
 	seq, err := c.accountSeq(ctx, token, accountNo)
 	if err != nil {
-		return []Transaction{}, nil
+		return nil, err
 	}
 	txs, err := func() ([]Transaction, error) {
 		now := today()
@@ -205,8 +219,7 @@ func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret st
 		return ParseTossTransactions(resp)
 	}()
 	if err != nil {
-		c.fail(ctx, "거래내역 조회", err)
-		return []Transaction{}, nil
+		return nil, c.fail(ctx, "거래내역 조회", err)
 	}
 	return txs, nil
 }
@@ -459,15 +472,28 @@ func mustZone(name string) *time.Location {
 	return loc
 }
 
+const stepCandles = "캔들 조회"
+
 // FetchCandles is GET /api/v1/candles, newest first and at most 200 per page, followed through
 // nextBefore up to targetCount (8 pages at most), then returned oldest first. A failed page keeps
 // what was collected; the chart service falls back to Yahoo when nothing came.
 func (c *TossClient) FetchCandles(ctx context.Context, appKey, appSecret, symbol, interval string, targetCount int,
 	intraday bool, country string) []Candle {
-	token, err := c.token(ctx, appKey, appSecret)
+	acc, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Candle, error) {
+		return c.candles(ctx, token, symbol, interval, targetCount, intraday, country)
+	})
 	if err != nil {
+		slog.Warn("[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval, "err", err)
 		return []Candle{}
 	}
+	slog.Info("[TossInvestClient] 캔들 조회 완료", "symbol", symbol, "interval", interval, "count", len(acc))
+	return acc
+}
+
+// candles pages through the candles. A rejected token on the first page is an error, so the
+// page loop can run again with a fresh token; any other failure keeps what was collected.
+func (c *TossClient) candles(ctx context.Context, token, symbol, interval string, targetCount int, intraday bool,
+	country string) ([]Candle, error) {
 	zone := newYork
 	if country == "KR" {
 		zone = seoul
@@ -489,6 +515,9 @@ func (c *TossClient) FetchCandles(ctx context.Context, appKey, appSecret, symbol
 		}
 		resp, err := callMap(ctx, get, c.base+"/api/v1/candles?"+jv.Query(q...), nil, headers(tossJSON, bearer(token))...)
 		if err != nil {
+			if e := classify(Toss, stepCandles, err); len(acc) == 0 && rejected(e) {
+				return nil, e
+			}
 			slog.Warn("[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval, "err", err)
 			break
 		}
@@ -502,8 +531,7 @@ func (c *TossClient) FetchCandles(ctx context.Context, appKey, appSecret, symbol
 	for i, j := 0, len(acc)-1; i < j; i, j = i+1, j-1 {
 		acc[i], acc[j] = acc[j], acc[i]
 	}
-	slog.Info("[TossInvestClient] 캔들 조회 완료", "symbol", symbol, "interval", interval, "count", len(acc))
-	return acc
+	return acc, nil
 }
 
 // tossCandles reads one page. ok is false when the page ended the loop (no result or candles).

@@ -25,29 +25,29 @@ var kiwoomJSON = []string{"Content-Type", "application/json;charset=UTF-8"}
 // token answers {token, expires_dt "yyyyMMddHHmmss" in KST}. It is reused until 60 seconds
 // before it expires; an unreadable expiry counts as 30 minutes from now.
 func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	if t, ok := c.tokens.get(appKey); ok {
-		return t, nil
-	}
+	return c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+}
+
+func (c *KiwoomClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
 	resp, err := callMap(ctx, post, c.base+"/oauth2/token",
 		jsonBody(map[string]string{"grant_type": "client_credentials", "appkey": appKey, "secretkey": appSecret}), kiwoomJSON...)
 	if err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	if err := kiwoomResult(stepIssue, resp); err != nil {
-		return "", c.fail(ctx, stepIssue, err)
+		return "", time.Time{}, c.fail(ctx, stepIssue, err)
 	}
 	token := jv.Text(resp["token"])
 	if jv.IsBlank(token) {
-		return "", c.fail(ctx, stepIssue, apiError(Kiwoom, stepIssue, FailAuth, "token 없음"))
+		return "", time.Time{}, c.fail(ctx, stepIssue, apiError(Kiwoom, stepIssue, FailAuth, "token 없음"))
 	}
 	expiresDt := jv.Text(resp["expires_dt"])
 	expiresAt, err := time.ParseInLocation("20060102150405", expiresDt, seoul)
 	if err != nil {
 		expiresAt = time.Now().Add(30 * time.Minute)
 	}
-	c.tokens.put(appKey, token, expiresAt.Add(-60*time.Second))
 	slog.InfoContext(ctx, "[KiwoomInvestClient] 토큰 발급 완료", "expires", expiresDt)
-	return token, nil
+	return token, expiresAt.Add(-60 * time.Second), nil
 }
 
 // kiwoomResult reads Kiwoom's return_code: anything but 0 failed even on HTTP 200. On the token
@@ -89,37 +89,40 @@ func (c *KiwoomClient) acnt(ctx context.Context, token, apiID, step string, body
 
 // FetchBalance fails on a token or kt00018 failure; an answer with no rows is a real empty account.
 func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret string, _ *string) (Balance, error) {
-	token, err := c.token(ctx, appKey, appSecret)
-	if err != nil {
-		return Balance{}, err
-	}
-	resp, err := c.acnt(ctx, token, "kt00018", stepBalance, map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
-	var b Balance
-	if err == nil {
-		b, err = ParseKiwoomBalance(resp)
-	}
-	if err != nil {
-		return Balance{}, c.fail(ctx, stepBalance, err)
-	}
-	return b, nil
+	return withToken(ctx, &c.tokens, appKey, "[KiwoomInvestClient]",
+		func() (string, error) { return c.token(ctx, appKey, appSecret) },
+		func(token string) (Balance, error) {
+			resp, err := c.acnt(ctx, token, "kt00018", stepBalance, map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
+			var b Balance
+			if err == nil {
+				b, err = ParseKiwoomBalance(resp)
+			}
+			if err != nil {
+				return Balance{}, c.fail(ctx, stepBalance, err)
+			}
+			return b, nil
+		})
 }
 
 // FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret string, _ *string) ([]Transaction, error) {
-	token, err := c.token(ctx, appKey, appSecret)
+	txs, err := withToken(ctx, &c.tokens, appKey, "[KiwoomInvestClient]",
+		func() (string, error) { return c.token(ctx, appKey, appSecret) },
+		func(token string) ([]Transaction, error) {
+			resp, err := c.acnt(ctx, token, "kt00007", "체결내역 조회", map[string]string{
+				"ord_dt": today().Format("20060102"), "qry_tp": "4", "stk_bond_tp": "1", "sell_tp": "0",
+				"stk_cd": "", "fr_ord_no": "", "dmst_stex_tp": "KRX",
+			})
+			var txs []Transaction
+			if err == nil {
+				txs, err = ParseKiwoomTransactions(resp)
+			}
+			if err != nil {
+				return nil, c.fail(ctx, "체결내역 조회", err)
+			}
+			return txs, nil
+		})
 	if err != nil {
-		return []Transaction{}, nil
-	}
-	resp, err := c.acnt(ctx, token, "kt00007", "체결내역 조회", map[string]string{
-		"ord_dt": today().Format("20060102"), "qry_tp": "4", "stk_bond_tp": "1", "sell_tp": "0",
-		"stk_cd": "", "fr_ord_no": "", "dmst_stex_tp": "KRX",
-	})
-	var txs []Transaction
-	if err == nil {
-		txs, err = ParseKiwoomTransactions(resp)
-	}
-	if err != nil {
-		c.fail(ctx, "체결내역 조회", err)
 		return []Transaction{}, nil
 	}
 	return txs, nil
