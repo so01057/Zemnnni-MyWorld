@@ -86,13 +86,38 @@ test('비밀번호 칸이 없으면 확인 문구 입력, 입력이 없으면 �
 test('실패 뒤 포커스 이동이 연결되어 있고, 입력은 오류 문구를 aria-describedby로 가리킨다', () => {
   assert.match(jsx, /setFailures\(\(n\) => n \+ 1\)/);
   assert.match(jsx, /focusAfterFailure\(\[passwordRef\.current, confirmRef\.current, errorRef\.current\]\)/);
-  const submitError = jsx.match(/<p className="myworld-withdrawal-error" id=\{ERROR_ID\}[^>]*>/)?.[0];
+  const submitError = jsx.match(/<p className="myworld-withdrawal-error" id=\{errorId\}[^>]*>/)?.[0];
   assert.ok(submitError, '제출 오류 문구에 id가 없다');
   assert.match(submitError, /role="alert"/);
   assert.match(submitError, /tabIndex=\{-1\}/);
   assert.match(submitError, /ref=\{errorRef\}/);
   const password = jsx.match(/<input type="password"[\s\S]*?\/>/)?.[0];
   assert.match(password, /ref=\{passwordRef\}/);
-  assert.match(password, /aria-invalid=\{error \? true : undefined\}/);
-  assert.match(password, /aria-describedby=\{error \? ERROR_ID : undefined\}/);
+  assert.match(password, /aria-invalid=\{invalid \? true : undefined\}/);
+  assert.match(password, /aria-describedby=\{error \? errorId : undefined\}/);
+});
+
+test('제목·오류 id는 useId로 만들어 창이 둘 그려져도 겹치지 않는다', () => {
+  assert.doesNotMatch(jsx, /ERROR_ID|id="myworld-withdrawal-/);
+  assert.match(jsx, /const titleId = useId\(\);/);
+  assert.match(jsx, /const errorId = useId\(\);/);
+  assert.match(jsx, /aria-labelledby=\{titleId\}/);
+  assert.match(jsx, /<h2 id=\{titleId\}/);
+});
+
+test('제출이 실패하면 aria-invalid가 붙고, 입력을 고치면 오류 문구는 남긴 채 aria-invalid만 풀린다', () => {
+  assert.match(jsx, /setError\(errorMessage\(err, '탈퇴하지 못했습니다\.'\)\);\s*setInvalid\(true\);/);
+  const inputs = jsx.match(/<input type="(?:password|text)"[\s\S]*?\/>/g) ?? [];
+  assert.equal(inputs.length, 2);
+  for (const input of inputs) {
+    assert.match(input, /aria-invalid=\{invalid[^}]*\}/);
+    assert.match(input, /onChange=\{\(e\) => \{ set(?:Password|ConfirmText)\(e\.target\.value\); setInvalid\(false\); \}\}/);
+  }
+  assert.doesNotMatch(jsx, /onChange=[^\n]*setError\(/);
+});
+
+test('Escape는 window capture 단계에서 받아 전파를 멈추고, 제거도 capture로 맞춘다', () => {
+  assert.match(jsx, /handleModalEscape\(e, /);
+  assert.match(jsx, /window\.addEventListener\('keydown', onKey, true\)/);
+  assert.match(jsx, /window\.removeEventListener\('keydown', onKey, true\)/);
 });

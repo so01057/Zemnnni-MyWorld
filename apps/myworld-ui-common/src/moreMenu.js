@@ -29,3 +29,14 @@ export function handleMoreMenuKey(e, { close, focusButton }) {
   focusButton();
   return true;
 }
+
+/*
+ * 메뉴 바깥을 눌렀는지 본다. 열린 aria-modal 대화상자(body로 포털된 아이콘 업로더, 탈퇴 창 등)와
+ * 그 바탕(data-modal-layer) 안의 누름은 바깥으로 보지 않는다. 그렇지 않으면 모달 ✕나 바탕을 눌러 닫을 때 뒤 메뉴까지 닫혀 포커스를 돌려줄 자리가 사라진다.
+ */
+export function isOutsidePress(container, target) {
+  if (!container || !target) return false;
+  if (container.contains(target)) return false;
+  if (target.closest?.('[aria-modal="true"], [data-modal-layer]')) return false;
+  return true;
+}

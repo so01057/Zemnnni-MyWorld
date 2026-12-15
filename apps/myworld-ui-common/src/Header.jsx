@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { focusLeft, rovingIndex } from './rovingIndex.js';
-import { handleMoreMenuKey, isDangerAction, moreMenuSections } from './moreMenu.js';
+import { handleMoreMenuKey, isDangerAction, isOutsidePress, moreMenuSections } from './moreMenu.js';
 import './header.css';
 
 const SERVICES = [
@@ -78,7 +78,7 @@ export default function AppHeader({
 
   useEffect(() => {
     const handler = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+      if (isOutsidePress(menuRef.current, e.target)) setMenuOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -119,7 +119,7 @@ export default function AppHeader({
   useEffect(() => {
     if (!moreOpen) return;
     const handler = (e) => {
-      if (moreRef.current && !moreRef.current.contains(e.target)) closeMore();
+      if (isOutsidePress(moreRef.current, e.target)) closeMore();
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);

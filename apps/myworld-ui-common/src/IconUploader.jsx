@@ -1,8 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { FOCUSABLE, handleBackdropMouseDown, handleModalEscape, inertSiblings, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import './themeTokens.css';
 import './iconUploader.css';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; /* 5MB - 백엔드 UserAppIconService 검증값과 동일 */
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const BTN = 'myworld-icon-uploader-btn';
 
 /**
  * @파일명 : IconUploader
@@ -18,6 +22,10 @@ const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
  *   onClose      — 닫기 핸들러
  *   onUploaded   — (선택) 업로드/삭제 성공 시 최신 아이콘 정보로 호출 - 헤더 로고처럼
  *                  이 모달 바깥의 다른 곳에도 즉시 반영하고 싶을 때 사용
+ *
+ * 바탕·카드·버튼 스타일은 iconUploader.css가 갖는다(앱 CSS 불필요). 대화상자 동작은 WithdrawalDialog와 같다:
+ * document.body에 포털로 그리고 열린 동안 뒤 화면을 inert·aria-hidden으로 막는다. Tab은 안에서 돌고,
+ * Escape·바탕 누름·✕로 닫으며, 닫으면 연 자리로 포커스가 돌아간다.
  */
 export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, title = '앱 아이콘 설정', onClose, onUploaded }) {
   const [current, setCurrent] = useState(null);
@@ -26,6 +34,17 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   const [preview, setPreview] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const titleId = useId();
+  const backdropRef = useRef(null);
+  const dialogRef = useRef(null);
+  const pickRef = useRef(null);
+  const fileRef = useRef(null);
+  /* 첫 렌더 때 포커스를 가진 요소가 이 창을 연 자리다. 더보기 메뉴와 함께 사라질 수 있어 조상까지 잡아 둔다 */
+  const [openerChain] = useState(() => {
+    const chain = [];
+    for (let el = document.activeElement; el && el !== document.body; el = el.parentElement) chain.push(el);
+    return chain;
+  });
 
   const authHeader = { Authorization: `Bearer ${accessToken}` };
   const iconApi = apiUrl ?? `${gatewayUrl}/api/v1/users/me/icon?app=${encodeURIComponent(appKey)}`;
@@ -50,6 +69,45 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   useEffect(() => {
     return () => { if (preview) URL.revokeObjectURL(preview); };
   }, [preview]);
+
+  useLayoutEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) return undefined;
+    return inertSiblings([...document.body.children], backdrop);
+  }, []);
+
+  useEffect(() => {
+    dialogRef.current?.focus();
+    return () => {
+      const target = returnFocusTarget(openerChain);
+      if (target instanceof HTMLElement) target.focus();
+    };
+  }, [openerChain]);
+
+  useEffect(() => {
+    /* capture 단계에서 먼저 받아 전파를 멈춘다: 뒤 더보기 메뉴의 Escape가 같이 돌면 연 자리가 사라져 포커스가 body로 빠진다 */
+    const onKey = (e) => { handleModalEscape(e, onClose); };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  /* 처리 중 disabled가 되거나 누른 버튼이 사라지면 포커스가 body로 빠진다. 끝나면 이미지 선택 버튼으로 되돌린다 */
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (uploading || !dialog || dialog.contains(document.activeElement)) return;
+    (pickRef.current ?? dialog).focus();
+  }, [uploading, loading]);
+
+  const trapTab = (e) => {
+    const dialog = dialogRef.current;
+    if (e.key !== 'Tab' || !dialog) return;
+    const items = focusableIn(dialog);
+    if (items.length === 0) { e.preventDefault(); dialog.focus(); return; }
+    const next = trapTabIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+  };
 
   const handleFileChange = (e) => {
     const picked = e.target.files?.[0];
@@ -115,14 +173,15 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
     }
   };
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal icon-uploader" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button type="button" className="btn-icon" onClick={onClose}>✕</button>
+  return createPortal(
+    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => handleBackdropMouseDown(e, onClose)}>
+      <div className="myworld-icon-uploader-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
+           tabIndex={-1} ref={dialogRef} onKeyDown={trapTab}>
+        <div className="myworld-icon-uploader-header">
+          <h2 id={titleId} className="myworld-icon-uploader-title">{title}</h2>
+          <button type="button" className="myworld-icon-uploader-close" aria-label="닫기" onClick={onClose}>✕</button>
         </div>
-        <div className="modal-body">
+        <div className="myworld-icon-uploader-body">
           {loading ? (
             <p className="icon-uploader-hint">불러오는 중...</p>
           ) : (
@@ -138,24 +197,25 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
                   )}
                 </div>
                 <div className="icon-uploader-actions">
-                  <label className="btn-secondary icon-uploader-file-label">
+                  <button type="button" className={`${BTN} ${BTN}-secondary`} ref={pickRef}
+                          onClick={() => fileRef.current?.click()} disabled={uploading}>
                     이미지 선택
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} hidden />
-                  </label>
+                  </button>
+                  <input type="file" ref={fileRef} accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} hidden />
                   {file && (
-                    <button type="button" className="btn-primary" onClick={handleUpload} disabled={uploading}>
+                    <button type="button" className={`${BTN} ${BTN}-primary`} onClick={handleUpload} disabled={uploading}>
                       {uploading ? '업로드 중...' : '적용하기'}
                     </button>
                   )}
                   {current?.uploaded && !file && (
-                    <button type="button" className="btn-secondary" onClick={handleDelete} disabled={uploading}>
+                    <button type="button" className={`${BTN} ${BTN}-secondary`} onClick={handleDelete} disabled={uploading}>
                       기본 아이콘으로 되돌리기
                     </button>
                   )}
                 </div>
               </div>
 
-              {error && <p className="icon-uploader-error">{error}</p>}
+              {error && <p className="icon-uploader-error" role="alert"><span className="icon-uploader-error-icon" aria-hidden="true">!</span>{error}</p>}
 
               <p className="icon-uploader-hint">
                 정사각형에 가까운 이미지를 권장합니다(자동으로 가운데 기준 정사각형 크롭). 홈 화면에 새로 설치하면 바로 반영되고,
@@ -165,6 +225,11 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
+}
+
+function focusableIn(box) {
+  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
 }
