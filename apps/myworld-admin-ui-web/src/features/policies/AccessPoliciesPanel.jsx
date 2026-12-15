@@ -142,7 +142,7 @@ export default function AccessPoliciesPanel({ adminApi, svc, grades, policies, o
           </div>
         </form>
       )}
-      {message && <p className="policy-error" role="alert">{message}</p>}
+      {message && <p className="policy-error" role="alert"><span className="notice-icon" aria-hidden="true">!</span>{message}</p>}
 
       <TableWrap label="접근 정책 목록" stickyFirst={false}>
         <table className="user-table">

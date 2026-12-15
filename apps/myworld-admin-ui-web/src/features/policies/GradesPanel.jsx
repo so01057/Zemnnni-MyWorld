@@ -91,7 +91,7 @@ export default function GradesPanel({ adminApi, svc, grades, onChanged }) {
           </div>
         </form>
       )}
-      {message && <p className="policy-error" role="alert">{message}</p>}
+      {message && <p className="policy-error" role="alert"><span className="notice-icon" aria-hidden="true">!</span>{message}</p>}
 
       <TableWrap label="회원 등급 목록">
         <table className="user-table">

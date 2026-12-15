@@ -130,8 +130,8 @@ export default function UsersTab({ adminApi }) {
       </section>
 
       {error && (
-        <div className="error-banner">
-          <span>서버 연결 오류: {error}</span>
+        <div className="error-banner" role="alert">
+          <span><span className="notice-icon" aria-hidden="true">!</span>서버 연결 오류: {error}</span>
           <button className="btn-retry" onClick={fetchUsers}>다시 시도</button>
         </div>
       )}
@@ -210,7 +210,7 @@ export default function UsersTab({ adminApi }) {
             <div className="state-box">{keyword ? '검색 결과가 없습니다.' : '등록된 계정이 없습니다.'}</div>
           ) : (
             <TableWrap label="계정 목록">
-              <table className="user-table">
+              <table className="user-table accounts-table">
                 <thead>
                   <tr>
                     <th>아이디</th>
@@ -225,7 +225,7 @@ export default function UsersTab({ adminApi }) {
                   {users.map((user) => (
                     <tr key={user.id}>
                       <td className="cell-bold cell-login-id">{displayName(user)}</td>
-                      <td className="cell-sub cell-nickname">{user.nickname}</td>
+                      <td className="cell-sub cell-nickname" title={user.nickname}>{user.nickname}</td>
                       <td>
                         <button
                           onClick={() => handleToggleUseYn(user.id)}

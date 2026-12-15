@@ -19,9 +19,9 @@ function palette(theme) {
   const common = { ...block(commonCss, ':root'), ...(theme === 'dark' ? block(commonCss, sel) : {}) };
   const app = { ...block(appCss, ':root'), ...(theme === 'dark' ? block(appCss, sel) : {}) };
   const resolve = (value) => {
-    const ref = /^var\((--[\w-]+)\)$/.exec(value);
+    const ref = /^var\((--[\w-]+)(?:,\s*([^)]+))?\)$/.exec(value);
     if (!ref) return value;
-    return resolve(app[ref[1]] ?? common[ref[1]]);
+    return resolve(app[ref[1]] ?? common[ref[1]] ?? ref[2]?.trim());
   };
   return (name) => {
     const value = resolve(app[name]);
@@ -52,8 +52,8 @@ const TEXTS = ['--color-text-1', '--color-text-2', '--color-text-3',
 const TINTS = [
   ['--color-green-text', [35, 201, 110], 0.1],
   ['--color-red-text', [240, 68, 56], 0.1],
-  ['--color-red-text', [240, 68, 56], 0.06],
   ['--color-amber-text', [242, 171, 40], 0.12],
+  ['--color-amber-text', [242, 171, 40], 0.08],
   ['--color-amber-text', [232, 89, 12], 0.08],
 ];
 
