@@ -1,0 +1,2157 @@
+{
+  "figures": {
+    "editor-desktop-light": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "editor-desktop-dark": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "editor-mobile-light": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 6.11
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "editor-mobile-dark": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(22, 27, 34)",
+        "bgFrom": "editor-preview",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 5.62
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "public-relative-pr-desktop-light": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "public-relative-main-desktop-light": [
+      {
+        "kind": "img",
+        "text": "a",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 70,
+        "loaded": false,
+        "w": 27,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "j",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 22,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "abs",
+        "src": "/abs.png",
+        "srcLen": 8,
+        "loaded": false,
+        "w": 46,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "proto",
+        "src": "//host/x.png",
+        "srcLen": 12,
+        "loaded": false,
+        "w": 58,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "h",
+        "src": "http://example.invalid/h.png",
+        "srcLen": 28,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 74,
+        "loaded": false,
+        "w": 2,
+        "h": 2
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 30,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "t",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 24,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 26,
+        "h": 32
+      }
+    ],
+    "public-relative-pr-desktop-dark": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "public-relative-main-desktop-dark": [
+      {
+        "kind": "img",
+        "text": "a",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 70,
+        "loaded": false,
+        "w": 27,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "j",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 22,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "abs",
+        "src": "/abs.png",
+        "srcLen": 8,
+        "loaded": false,
+        "w": 46,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "proto",
+        "src": "//host/x.png",
+        "srcLen": 12,
+        "loaded": false,
+        "w": 58,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "h",
+        "src": "http://example.invalid/h.png",
+        "srcLen": 28,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 74,
+        "loaded": false,
+        "w": 2,
+        "h": 2
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 30,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "t",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 24,
+        "h": 32
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 26,
+        "h": 32
+      }
+    ],
+    "public-relative-pr-mobile-light": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(89, 99, 110)",
+        "bg": "rgb(246, 248, 250)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(208, 215, 222)",
+        "fontSize": "14px",
+        "contrast": 5.74
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "public-relative-main-mobile-light": [
+      {
+        "kind": "img",
+        "text": "a",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 70,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "j",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 21,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "abs",
+        "src": "/abs.png",
+        "srcLen": 8,
+        "loaded": false,
+        "w": 44,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "proto",
+        "src": "//host/x.png",
+        "srcLen": 12,
+        "loaded": false,
+        "w": 56,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "h",
+        "src": "http://example.invalid/h.png",
+        "srcLen": 28,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 74,
+        "loaded": false,
+        "w": 2,
+        "h": 2
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 29,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "t",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 23,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 26,
+        "h": 30
+      }
+    ],
+    "public-relative-pr-mobile-dark": [
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: a",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: j",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: abs",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: proto",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: h",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSU",
+        "srcLen": 198,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      },
+      {
+        "kind": "missing",
+        "text": "이미지를 불러올 수 없어요: t",
+        "color": "rgb(139, 148, 158)",
+        "bg": "rgb(13, 17, 23)",
+        "bgFrom": "BODY",
+        "border": "dashed 1px rgb(48, 54, 61)",
+        "fontSize": "14px",
+        "contrast": 6.15
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz",
+        "srcLen": 266,
+        "loaded": true,
+        "w": 82,
+        "h": 42
+      }
+    ],
+    "public-relative-main-mobile-dark": [
+      {
+        "kind": "img",
+        "text": "a",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 70,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "d",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "j",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 21,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "abs",
+        "src": "/abs.png",
+        "srcLen": 8,
+        "loaded": false,
+        "w": 44,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "proto",
+        "src": "//host/x.png",
+        "srcLen": 12,
+        "loaded": false,
+        "w": 56,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "h",
+        "src": "http://example.invalid/h.png",
+        "srcLen": 28,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 74,
+        "loaded": false,
+        "w": 2,
+        "h": 2
+      },
+      {
+        "kind": "img",
+        "text": "D",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 29,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "t",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 23,
+        "h": 30
+      },
+      {
+        "kind": "img",
+        "text": "s",
+        "src": "http://localhost:8080/api/v1/blog/assets",
+        "srcLen": 65,
+        "loaded": false,
+        "w": 26,
+        "h": 30
+      }
+    ],
+    "public-https-pr-desktop-light": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      }
+    ],
+    "public-https-main-desktop-light": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      }
+    ],
+    "public-https-pr-desktop-dark": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      }
+    ],
+    "public-https-main-desktop-dark": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 28,
+        "h": 32
+      }
+    ],
+    "public-https-pr-mobile-light": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      }
+    ],
+    "public-https-main-mobile-light": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      }
+    ],
+    "public-https-pr-mobile-dark": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      }
+    ],
+    "public-https-main-mobile-dark": [
+      {
+        "kind": "img",
+        "text": "ok",
+        "src": "https://example.invalid/ok.png",
+        "srcLen": 30,
+        "loaded": true,
+        "w": 242,
+        "h": 82
+      },
+      {
+        "kind": "img",
+        "text": "b",
+        "src": "https://example.invalid/x.png",
+        "srcLen": 29,
+        "loaded": false,
+        "w": 27,
+        "h": 30
+      }
+    ],
+    "public-existing-pr-desktop-light": [],
+    "public-existing-main-desktop-light": [],
+    "public-existing-pr-desktop-dark": [],
+    "public-existing-main-desktop-dark": [],
+    "public-existing-pr-mobile-light": [],
+    "public-existing-main-mobile-light": [],
+    "public-existing-pr-mobile-dark": [],
+    "public-existing-main-mobile-dark": []
+  },
+  "links": {
+    "editor-desktop-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "editor-desktop-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "editor-mobile-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "editor-mobile-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-pr-desktop-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-main-desktop-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-pr-desktop-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-main-desktop-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-pr-mobile-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-main-mobile-light": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-pr-mobile-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ],
+    "public-main-mobile-dark": [
+      {
+        "text": "L-data-png",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-data-html",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-js",
+        "href": "",
+        "target": "_blank"
+      },
+      {
+        "text": "L-https",
+        "href": "https://example.invalid/page",
+        "target": "_blank"
+      },
+      {
+        "text": "L-post",
+        "href": "/posts/go-first-service",
+        "target": null
+      }
+    ]
+  },
+  "lightbox": {
+    "editor-desktop-light": {
+      "open": true,
+      "srcPrefix": "data:image/png;base64,",
+      "srcLen": 198,
+      "svgOpened": 1
+    },
+    "public-pr-desktop-dark": {
+      "open": true,
+      "srcPrefix": "data:image/png;base64,",
+      "srcLen": 198,
+      "svgOpened": 1
+    }
+  },
+  "save": {
+    "postId": "01M9WQCTDRPNPFK71C7FHBJC97",
+    "slug": "pr120r2-verify-mxomc4jy",
+    "reopenedSame": true,
+    "apiSame": true,
+    "imageLines": [
+      "![a](./x.png)",
+      "![b](https://example.invalid/x.png)",
+      "![ok](https://example.invalid/ok.png)",
+      "![d](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgA",
+      "![j](javascript:alert(1))",
+      "![abs](/abs.png)",
+      "![proto](//host/x.png)",
+      "![h](http://example.invalid/h.png)",
+      "![](./noalt.png)",
+      "![D](DATA:IMAGE/PNG;base64,iVBORw0KGgoAAAANSUhEUgA",
+      "![t](data:text/html;base64,PHNjcmlwdD5hbGVydCgiaHR",
+      "![s](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR"
+    ],
+    "afterPublishSame": true,
+    "httpsSlug": "pr120r2-verify-mxomc4jy-https"
+  },
+  "compare": {
+    "relative-desktop-light": "differs (pr 159377B, main 144656B)",
+    "relative-desktop-dark": "differs (pr 156359B, main 144716B)",
+    "relative-mobile-light": "differs (pr 299166B, main 283970B)",
+    "relative-mobile-dark": "differs (pr 296108B, main 281528B)",
+    "https-desktop-light": "identical",
+    "https-desktop-dark": "identical",
+    "https-mobile-light": "identical",
+    "https-mobile-dark": "identical",
+    "existing-desktop-light": "identical",
+    "existing-desktop-dark": "identical",
+    "existing-mobile-light": "identical",
+    "existing-mobile-dark": "identical"
+  },
+  "unexpected": [
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external http://host/x.png",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external http://host/x.png",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external http://host/x.png",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external http://host/x.png",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "external https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2"
+  ],
+  "dialogs": [],
+  "rawHtmlAsText": {
+    "editor-desktop-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "editor-desktop-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "editor-mobile-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "editor-mobile-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-pr-desktop-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-main-desktop-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-pr-desktop-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-main-desktop-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-pr-mobile-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-main-mobile-light": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-pr-mobile-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    },
+    "public-main-mobile-dark": {
+      "escapedAnchor": true,
+      "escapedImg": true,
+      "rawAnchors": 0
+    }
+  },
+  "prodRequests": 0,
+  "prodList": [],
+  "invalid": {
+    "aborted https://example.invalid/x.png": 22,
+    "fulfilled-locally https://example.invalid/ok.png": 22,
+    "aborted http://host/x.png": 4,
+    "aborted http://example.invalid/h.png": 4
+  }
+}
