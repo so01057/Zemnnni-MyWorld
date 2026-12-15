@@ -1,0 +1,1253 @@
+{
+  "contrast": [
+    {
+      "tag": "portfolio-list-1280-light",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#eff2f5",
+          "ratio": 8,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#f1f3f5",
+          "ratio": 8.08,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-1280-light-main",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#495057",
+          "bg": "#f1f3f5",
+          "ratio": 7.35,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-light",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#eff2f5",
+          "ratio": 8,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#f1f3f5",
+          "ratio": 8.08,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-light-main",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#495057",
+          "bg": "#f1f3f5",
+          "ratio": 7.35,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-1280-dark",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-1280-dark-main",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 7,
+          "els": [
+            "span.stack-badge",
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-dark",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-dark-main",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 29,
+          "els": [
+            "div.gantt-label-col",
+            "div.gantt-year-cell",
+            "span.gantt-month-text",
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-390-light",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#eff2f5",
+          "ratio": 8,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#f1f3f5",
+          "ratio": 8.08,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-390-light-main",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#495057",
+          "bg": "#f1f3f5",
+          "ratio": 7.35,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-390-light",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#eff2f5",
+          "ratio": 8,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#424a53",
+          "bg": "#f1f3f5",
+          "ratio": 8.08,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-390-light-main",
+      "theme": "light",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#ffffff",
+          "ratio": 6.11,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#59636e",
+          "bg": "#f1f3f5",
+          "ratio": 5.5,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#495057",
+          "bg": "#f1f3f5",
+          "ratio": 7.35,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-390-dark",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-390-dark-main",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 7,
+          "els": [
+            "span.stack-badge",
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-390-dark",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-390-dark-main",
+      "theme": "dark",
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 29,
+          "els": [
+            "div.gantt-label-col",
+            "div.gantt-year-cell",
+            "span.gantt-month-text",
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-1280-os-dark",
+      "theme": null,
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 6,
+          "els": [
+            "span.stack-badge"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 1,
+          "els": [
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-list-1280-os-dark-main",
+      "theme": null,
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 20,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "p.card-period",
+            "button.btn-icon"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 7,
+          "els": [
+            "span.stack-badge",
+            "span.badge-status"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-os-dark",
+      "theme": null,
+      "summary": [
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#1c2128",
+          "ratio": 8.19,
+          "n": 3,
+          "els": [
+            "span.mw-segmented-label"
+          ]
+        },
+        {
+          "token": "text-3",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 27,
+          "els": [
+            "div.gantt-label-col",
+            "span.gantt-month-text",
+            "span.badge-status",
+            "span.gantt-bar-text"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#adbac7",
+          "bg": "#252b33",
+          "ratio": 7.22,
+          "n": 2,
+          "els": [
+            "div.gantt-year-cell"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "portfolio-gantt-1280-os-dark-main",
+      "theme": null,
+      "summary": [
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#1c2128",
+          "ratio": 5.26,
+          "n": 8,
+          "els": [
+            "p.stat-label",
+            "span.stat-unit",
+            "footer.app-footer",
+            "strong"
+          ]
+        },
+        {
+          "token": "text-2",
+          "fg": "#8b949e",
+          "bg": "#252b33",
+          "ratio": 4.64,
+          "n": 29,
+          "els": [
+            "div.gantt-label-col",
+            "div.gantt-year-cell",
+            "span.gantt-month-text",
+            "span.badge-status"
+          ]
+        }
+      ]
+    }
+  ],
+  "tokens": [
+    {
+      "tag": "portfolio-list-1280-light",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#424a53",
+      "--color-text-3": "#59636e",
+      "t2": "#424a53",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-list-1280-light-main",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#495057",
+      "--color-text-3": "#59636e",
+      "t2": "#495057",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa"
+    },
+    {
+      "tag": "portfolio-gantt-1280-light",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#424a53",
+      "--color-text-3": "#59636e",
+      "t2": "#424a53",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-light-main",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#495057",
+      "--color-text-3": "#59636e",
+      "t2": "#495057",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa"
+    },
+    {
+      "tag": "portfolio-list-1280-dark",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-list-1280-dark-main",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    },
+    {
+      "tag": "portfolio-gantt-1280-dark",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-dark-main",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    },
+    {
+      "tag": "portfolio-list-390-light",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#424a53",
+      "--color-text-3": "#59636e",
+      "t2": "#424a53",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-list-390-light-main",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#495057",
+      "--color-text-3": "#59636e",
+      "t2": "#495057",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa"
+    },
+    {
+      "tag": "portfolio-gantt-390-light",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#424a53",
+      "--color-text-3": "#59636e",
+      "t2": "#424a53",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-gantt-390-light-main",
+      "theme": "light",
+      "--mw-color-text-secondary": "#424a53",
+      "--mw-color-text-muted": "#59636e",
+      "--color-text-2": "#495057",
+      "--color-text-3": "#59636e",
+      "t2": "#495057",
+      "t3": "#59636e",
+      "bgBase": "#f8f9fa"
+    },
+    {
+      "tag": "portfolio-list-390-dark",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-list-390-dark-main",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    },
+    {
+      "tag": "portfolio-gantt-390-dark",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-gantt-390-dark-main",
+      "theme": "dark",
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    },
+    {
+      "tag": "portfolio-list-1280-os-dark",
+      "theme": null,
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-list-1280-os-dark-main",
+      "theme": null,
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    },
+    {
+      "tag": "portfolio-gantt-1280-os-dark",
+      "theme": null,
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#adbac7",
+      "--color-text-3": "#8b949e",
+      "t2": "#adbac7",
+      "t3": "#8b949e",
+      "bgBase": "#111418",
+      "fallback": {
+        "removed": 3,
+        "text2WithoutToken": "rgb(66, 74, 83)",
+        "sheets": [
+          "http://localhost:15174/assets/index-BSWCLq4q.css"
+        ]
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-os-dark-main",
+      "theme": null,
+      "--mw-color-text-secondary": "#adbac7",
+      "--mw-color-text-muted": "#8b949e",
+      "--color-text-2": "#8B949E",
+      "--color-text-3": "#8b949e",
+      "t2": "#8b949e",
+      "t3": "#8b949e",
+      "bgBase": "#111418"
+    }
+  ],
+  "styleDiff": [
+    {
+      "tag": "portfolio-list-1280-light",
+      "elements": 121,
+      "structural": null,
+      "diffs": {
+        "color: rgb(73, 80, 87) → rgb(66, 74, 83)": 13,
+        "border-top-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 6,
+        "border-bottom-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 6
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-light",
+      "elements": 227,
+      "structural": null,
+      "diffs": {
+        "color: rgb(73, 80, 87) → rgb(66, 74, 83)": 9,
+        "border-top-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 8,
+        "border-bottom-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 8
+      }
+    },
+    {
+      "tag": "portfolio-list-1280-dark",
+      "elements": 121,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 13,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-dark",
+      "elements": 227,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 9,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8
+      }
+    },
+    {
+      "tag": "portfolio-list-390-light",
+      "elements": 121,
+      "structural": null,
+      "diffs": {
+        "color: rgb(73, 80, 87) → rgb(66, 74, 83)": 13,
+        "border-top-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 6,
+        "border-bottom-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 6
+      }
+    },
+    {
+      "tag": "portfolio-gantt-390-light",
+      "elements": 227,
+      "structural": null,
+      "diffs": {
+        "color: rgb(73, 80, 87) → rgb(66, 74, 83)": 9,
+        "border-top-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 8,
+        "border-bottom-color: rgb(73, 80, 87) → rgb(66, 74, 83)": 8
+      }
+    },
+    {
+      "tag": "portfolio-list-390-dark",
+      "elements": 121,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 13,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6
+      }
+    },
+    {
+      "tag": "portfolio-gantt-390-dark",
+      "elements": 227,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 9,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8
+      }
+    },
+    {
+      "tag": "portfolio-list-1280-os-dark",
+      "elements": 121,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 13,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 6
+      }
+    },
+    {
+      "tag": "portfolio-gantt-1280-os-dark",
+      "elements": 227,
+      "structural": null,
+      "diffs": {
+        "color: rgb(139, 148, 158) → rgb(173, 186, 199)": 9,
+        "border-top-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8,
+        "border-bottom-color: rgb(139, 148, 158) → rgb(173, 186, 199)": 8
+      }
+    }
+  ],
+  "errors": [],
+  "prodRequests": 0
+}
