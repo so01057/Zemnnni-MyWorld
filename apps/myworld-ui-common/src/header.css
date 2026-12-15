@@ -252,16 +252,22 @@
 }
 .header-more-dropdown > button:hover { background: var(--color-bg-alt); }
 
-/* moreChildren(알림 벨/테마 컬러피커 등 자체 팝오버를 가진 컨트롤)은 텍스트 목록과 구분되게
-   위쪽에 구분선을 두고 아이콘 버튼들을 가로로 나열한다 */
+/* moreChildren(알림 벨/테마 컬러피커 등 자체 팝오버를 가진 컨트롤)은 아이콘 버튼들을 가로로 나열한다 */
 .header-more-children {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 18px 4px;
-  margin-top: 4px;
-  border-top: 1px solid var(--color-border);
+  padding: 6px 18px;
 }
+/* 설정 묶음과 계정 동작(moreActions) 사이 구분선 */
+.header-more-divider {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--color-border);
+}
+/* 회원 탈퇴처럼 되돌리기 어려운 동작. 라이트 흰 바탕 5.4:1, 다크 #161b22 바탕 7.5:1 */
+.header-more-dropdown > button.header-more-danger { color: #cf222e; }
+[data-theme="dark"] .header-more-dropdown > button.header-more-danger { color: #ff7b72; }
 @keyframes header-dropdown-open {
   from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0)    scale(1); }

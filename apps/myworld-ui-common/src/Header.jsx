@@ -1,5 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { focusLeft, rovingIndex } from './rovingIndex.js';
+import { isDangerAction, moreMenuSections } from './moreMenu.js';
 import './header.css';
 
 const SERVICES = [
@@ -46,10 +47,12 @@ function CheckIcon() {
  *   children         — 헤더 오른쪽에 항상 노출되는 컨트롤. 온보딩 가이드처럼 화면 크기와
  *                      무관하게 항상 보여야 하는 것, 또는 서비스 핵심 CTA/실시간 상태 배지처럼
  *                      "더보기"에 숨기면 안 되는 것만 여기 둔다.
- *   moreActions      — [{ key?, label, onClick, disabled?, dataTour? }] 형태의 텍스트 버튼 목록.
+ *   moreActions      — [{ key?, label, onClick, disabled?, dataTour?, danger? }] 형태의 텍스트 버튼 목록.
+ *                      더보기 메뉴 맨 아래, 구분선 밑에 그린다(로그아웃, 회원 탈퇴 같은 계정 동작).
  *                      dataTour를 주면 버튼에 data-tour 속성으로 그대로 붙어서 OnboardingGuide
  *                      selector('[data-tour="..."]')로 이 안의 항목도 가리킬 수 있음.
- *   moreChildren     — 다크모드 토글/moreActions 외에 추가로 "⋯ 더보기" 드롭다운 안에
+ *                      danger(선택)를 주면 오류색 글자로 그린다. 주지 않으면 key 'withdraw'만 오류색이다.
+ *   moreChildren     — 다크모드 토글과 함께 moreActions 위(설정 묶음)에 그린다. "⋯ 더보기" 드롭다운 안에
  *                      넣고 싶은 커스텀 컨트롤(알림 벨, 테마 컬러피커 등). 화면 폭과 무관하게
  *                      항상 더보기 안에만 존재 - 헤더를 유틸리티성 버튼들로 어지럽히지 않기 위함.
  */
@@ -197,22 +200,34 @@ export default function AppHeader({
               >⋯</button>
               {moreOpen && (
                 <div className={`header-more-dropdown${moreClosing ? ' closing' : ''}`}>
-                  {onToggleDarkMode && (
-                    <button onClick={() => { onToggleDarkMode(); closeMore(); }}>
-                      {darkMode ? '☀ 라이트 모드' : '☾ 다크 모드'}
-                    </button>
-                  )}
-                  {moreActions.map((action) => (
-                    <button
-                      key={action.key ?? action.label}
-                      data-tour={action.dataTour}
-                      onClick={() => { action.onClick?.(); closeMore(); }}
-                      disabled={action.disabled}
-                    >
-                      {action.label}
-                    </button>
-                  ))}
-                  {moreChildren && <div className="header-more-children">{moreChildren}</div>}
+                  {moreMenuSections({
+                    hasDarkToggle: Boolean(onToggleDarkMode),
+                    hasChildren: Boolean(moreChildren),
+                    actionCount: moreActions.length,
+                  }).map((section) => {
+                    if (section === 'darkToggle') return (
+                      <button key="darkToggle" onClick={() => { onToggleDarkMode(); closeMore(); }}>
+                        {darkMode ? '☀ 라이트 모드' : '☾ 다크 모드'}
+                      </button>
+                    );
+                    if (section === 'children') return (
+                      <div key="children" className="header-more-children">{moreChildren}</div>
+                    );
+                    if (section === 'divider') return (
+                      <div key="divider" className="header-more-divider" role="separator" />
+                    );
+                    return moreActions.map((action) => (
+                      <button
+                        key={action.key ?? action.label}
+                        className={isDangerAction(action) ? 'header-more-danger' : undefined}
+                        data-tour={action.dataTour}
+                        onClick={() => { action.onClick?.(); closeMore(); }}
+                        disabled={action.disabled}
+                      >
+                        {action.label}
+                      </button>
+                    ));
+                  })}
                 </div>
               )}
             </div>
