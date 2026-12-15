@@ -17,10 +17,16 @@
 :root {
   color-scheme: light;
 
-  --color-primary:       #3182F6;
-  --color-brand-gradient: linear-gradient(135deg, #3182F6, #7C3AED);
-  --color-on-brand: #FFFFFF;
-  --color-link: #3182F6;
+  /* 주 버튼·로고 타일은 진한 파랑 단색이다(2026-12-15 주인 결정, 그라디언트 폐지).
+     값은 ui-common primary 토큰을 따르고, 그 토큰이 들어오기 전에는 같은 값의 폴백을 쓴다.
+     바탕은 primary, 바탕 위 글자·포커스 선은 primary-text를 쓴다.
+     흰 글자 대비: 기본 #0969da 5.2:1, hover #0860ca 5.9:1, active #0550ae 7.6:1. */
+  --color-primary:        var(--mw-color-primary, #0969da);
+  --color-primary-hover:  var(--mw-color-primary-hover, #0860ca);
+  --color-primary-active: var(--mw-color-primary-active, #0550ae);
+  --color-primary-text:   var(--mw-color-primary-text, #0969da);
+  --color-on-brand:       var(--mw-color-on-primary, #ffffff);
+  --color-link: var(--color-primary-text);
 
   --color-bg-base:    #F9FAFB;
   --color-bg-surface: var(--mw-color-bg-surface);
@@ -48,14 +54,20 @@
 }
 
 /* ── 디자인 토큰: 다크 ──
-   다크 팔레트는 공통 토큰과 값이 같아 모두 그쪽에 잇는다. 링크·오류는 공통 토큰에 없어
+   다크 팔레트는 공통 토큰과 값이 같아 모두 그쪽에 잇는다. 오류는 공통 토큰에 없어
    카드(#161b22) 위에서 WCAG AA(4.5:1)를 넘는 값을 이 앱에 둔다.
    두 번째 블록은 data-theme이 아직 없을 때(첫 칠하기 스크립트가 돌지 못한 경우)의
    대비책이다. 훅이 늘 data-theme을 붙이므로 평소에는 첫 블록만 쓴다. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-link: #58a6ff;
+  /* 흰 글자 대비: 기본 #1f6feb 4.6:1, hover #1158c7 6.5:1, active #0550ae 7.6:1.
+     글자색 #4493f8은 카드 #161b22 위 5.6:1(#1f6feb는 4.1:1로 글자에 못 쓴다). */
+  --color-primary:        var(--mw-color-primary, #1f6feb);
+  --color-primary-hover:  var(--mw-color-primary-hover, #1158c7);
+  --color-primary-active: var(--mw-color-primary-active, #0550ae);
+  --color-primary-text:   var(--mw-color-primary-text, #4493f8);
+  --color-link: var(--color-primary-text);
 
   --color-bg-base:    var(--mw-color-bg-base);
   --color-bg-surface: var(--mw-color-bg-surface);
@@ -78,7 +90,11 @@
   :root:not([data-theme]) {
     color-scheme: dark;
 
-    --color-link: #58a6ff;
+    --color-primary:        var(--mw-color-primary, #1f6feb);
+    --color-primary-hover:  var(--mw-color-primary-hover, #1158c7);
+    --color-primary-active: var(--mw-color-primary-active, #0550ae);
+    --color-primary-text:   var(--mw-color-primary-text, #4493f8);
+    --color-link: var(--color-primary-text);
 
     --color-bg-base:    var(--mw-color-bg-base);
     --color-bg-surface: var(--mw-color-bg-surface);
@@ -137,7 +153,7 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--color-brand-gradient);
+  background: var(--color-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -171,7 +187,7 @@ body {
   outline: none;
 }
 .auth-input::placeholder { color: var(--color-text-3); }
-.auth-input:focus { border-color: var(--color-primary); }
+.auth-input:focus { border-color: var(--color-primary-text); }
 
 /* ── 버튼 ── */
 .auth-btn {
@@ -183,11 +199,14 @@ body {
   font-weight: 600;
   cursor: pointer;
   border: none;
-  background: var(--color-brand-gradient);
+  background: var(--color-primary);
   color: var(--color-on-brand);
 }
+.auth-btn:hover:not(:disabled) { background: var(--color-primary-hover); }
+.auth-btn:active:not(:disabled) { background: var(--color-primary-active); }
+.auth-btn:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
 .auth-btn--spaced { margin-top: 18px; }
-.auth-btn:disabled { opacity: 0.7; }
+.auth-btn:disabled { opacity: 0.7; cursor: not-allowed; }
 
 .auth-ghost {
   background: none;
@@ -238,7 +257,7 @@ body {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--color-brand-gradient);
+  background: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
