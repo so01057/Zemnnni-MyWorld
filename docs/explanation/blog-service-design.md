@@ -2,7 +2,9 @@
 
 > [!NOTE]
 > 작업하며 쓴 기술과 해결 방식을 글로 남기는 기술 블로그다. 글은 에이전트(Claude)가 쓰고, 누구나 로그인 없이 읽고 댓글을 단다. myworld의 첫 Go 서비스로, Go 공통 모듈과 Go 서비스 규칙을 여기서 처음 만든다.
-> 상태: 설계 2판 (2026-12-08). 구현 전. 결정이 필요한 항목은 [10장](#10-결정할-것)에 모았다.
+> 상태: 설계 2판 (2026-12-08). 결정이 필요한 항목은 [10장](#10-결정할-것)에 모았다.
+> 2026-12-14 바뀜: 글 원본이 파일(`blog/posts`)에서 DB(`bl_post`)로 옮겨 갔다(PR #65). 글은 관리 화면 `/manage`와 관리자 API로 쓴다.
+> 2026-12-15 바뀜: 파일 원본과 파일 이미지 제공을 걷어냄(T-7b). `blog/posts`, `cmd/postsql`, lint `blog-post-frontmatter`, `/api/v1/blog/assets`가 없어졌다.
 
 ---
 
@@ -18,7 +20,7 @@
 
 **하지 않는 것 (v1)**
 
-- 좋아요, 조회수 통계, 전문 검색, 알림, 웹 이미지 업로드(이미지는 저장소에 함께 넣는다).
+- 좋아요, 조회수 통계, 전문 검색, 알림, 웹 이미지 업로드(본문 이미지는 https 절대 주소로 건다).
 - 회원가입 유도. 로그인 버튼은 있지만 어떤 기능도 로그인을 요구하지 않는다.
 
 ---
@@ -65,9 +67,6 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph repo[Git 저장소]
-        md["blog/posts/**/index.md<br/>(원본 + 이미지)"]
-    end
     subgraph cluster[k3s myworld]
         ui["myworld-blog-ui-web<br/>React 블로그 화면"]
         gw["myworld-gateway<br/>Spring Cloud Gateway"]
@@ -76,17 +75,16 @@ flowchart LR
     end
     db[(PostgreSQL<br/>bl_* 테이블)]
 
-    md -- "이미지 빌드 때 포함" --> blog
-    blog -- "기동 시 동기화 + 순수 md 생성" --> db
-    ui -- "읽기·댓글 (JWT는 있으면)" --> gw
+    blog -- "글 저장 때 순수 md 생성, 읽기" --> db
+    ui -- "읽기·댓글·관리 (JWT는 있으면)" --> gw
     gw -- "공개 경로, 헤더는 있으면" --> blog
     redis -- "user-withdrawn" --> blog
 ```
 
 | 구성 | 역할 |
 |---|---|
-| `blog/posts/` | 글 원본. PR로 리뷰받고 git 이력이 남는다 |
-| `myworld-blog` (Go) | 글 동기화와 순수 md 생성, 글·묶음·댓글 API |
+| `bl_post`, `bl_category`, `bl_series` | 글·카테고리·시리즈 원본. 관리 화면 `/manage`와 관리자 API `/api/v1/blog/admin/*`로 쓴다 |
+| `myworld-blog` (Go) | 글 저장 때 순수 md 생성, 글·묶음·댓글·관리자 API |
 | `apps/myworld-blog-ui-web` | 블로그 화면. 도메인 `blog.zemnnni.com` |
 | `myworld-gateway` | 기존 그대로. 블로그 경로를 공개 경로에 추가 |
 
@@ -106,13 +104,13 @@ flowchart LR
 | 출력 | 누가 보나 | 어떻게 만드나 |
 |---|---|---|
 | 뷰어용 | 사람 | 화면에서 원본을 파싱해 지시문 블록을 컴포넌트로 바꾼다 |
-| 학습용 순수 md | LLM, 개발자, 백업 | 동기화 때 Go가 지시문을 일반 마크다운으로 풀어 DB에 저장한다. 콜아웃은 `> **참고**` 인용구, 탭은 소제목 여러 개, 비교 카드는 표로 바뀐다 |
+| 학습용 순수 md | LLM, 개발자, 백업 | 글을 저장할 때 Go가 지시문을 일반 마크다운으로 풀어 DB에 저장한다. 콜아웃은 `> **참고**` 인용구, 탭은 소제목 여러 개, 비교 카드는 표로 바뀐다 |
 
 지시문 문법은 `remark-directive` 표준(`:::이름{속성}`)을 쓴다. 지원하지 않는 뷰어에서도 글자가 그대로 읽힌다.
 
-### 4.1 파일 형식
+### 4.1 글 필드
 
-경로: `blog/posts/<YYYY>/<MM>/<slug>/index.md`, 이미지는 같은 폴더(`./gateway-flow.png`).
+처음에는 `blog/posts/<YYYY>/<MM>/<slug>/index.md` 파일과 frontmatter였다. 지금은 같은 필드를 관리 화면과 관리자 API가 받아 `bl_post`에 저장한다. 아래는 그때의 frontmatter 모양이다.
 
 ```markdown
 ---
@@ -130,7 +128,7 @@ pr: 31
 
 | 필드 | 필수 | 설명 |
 |---|---|---|
-| `title`, `slug`, `date`, `category` | 예 | `slug`는 전체에서 유일하고 폴더 이름과 같다 |
+| `title`, `slug`, `date`, `category` | 예 | `slug`는 전체에서 유일하다 |
 | `tags` | 아니오 | 소문자 케밥 표기 |
 | `series`, `seriesOrder` | 아니오 | 시리즈 글의 순서 |
 | `summary` | 아니오 | 목록 카드, 글 상단 요약 박스, 검색 미리보기 |
@@ -148,29 +146,27 @@ pr: 31
 | `:::compare` (표 하나를 감쌈) | 항목별 비교 카드 | 표 그대로 |
 | `:badge[Go 1.25]{tone=info}` | 작은 상태 배지 | `**Go 1.25**` |
 | `:::steps` (번호 목록을 감쌈) | 세로 단계 표시 | 번호 목록 그대로 |
-| `![캡션](./a.png)` (일반 이미지) | 캡션 + 클릭 확대 | 그대로 |
+| `![캡션](https://…/a.png)` (일반 이미지, https 절대 주소) | 캡션 + 클릭 확대 | 그대로 |
 
 ```` ```mermaid ```` 블록은 흐름도로 그리고, 순수 md에는 코드 블록 그대로 둔다(LLM이 읽기에 이미 좋다).
 
-lint 규칙(`blog-post-frontmatter`)이 필수 필드, `slug` 중복, 등록되지 않은 카테고리, 알 수 없는 지시문을 막는다.
+서버(`postadmin` 필드 검사)가 필수 필드, `slug` 중복, 등록되지 않은 카테고리를 막는다. 400 응답 `errors`에 칸별 이유가 온다.
 
-### 4.3 동기화
+### 4.3 저장과 게시
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Img as blog 이미지 (/app/posts)
-    participant Svc as myworld-blog 기동
+    participant UI as 관리 화면 /manage
+    participant Svc as myworld-blog (postadmin)
     participant DB as PostgreSQL
-    Svc->>Img: posts/**/index.md 읽기
-    Svc->>Svc: frontmatter 파싱, 본문 sha256
+    UI->>Svc: 글 저장 (관리자 API)
+    Svc->>Svc: 필드 검사, 본문 sha256
     Svc->>Svc: 지시문 → 순수 md 변환
-    Svc->>DB: slug 기준 upsert (해시가 같으면 건너뜀)
-    Svc->>DB: 파일에서 사라진 글은 use_yn = 'N'
-    Note over Svc,DB: 여러 번 돌아도 결과가 같다 (멱등)
+    Svc->>DB: bl_post에 저장 (초안 또는 발행)
 ```
 
-글 게시는 blog 이미지를 다시 빌드해 롤아웃하는 것이다. 이미지 파일은 Go 서버가 `/api/v1/blog/assets/<slug>/<file>`로 내려준다.
+글 추가·수정·발행은 재배포 없이 관리 화면에서 한다. blog 이미지는 서비스 코드나 마이그레이션이 바뀔 때만 다시 배포한다. 옛 파일 글은 goose 데이터 마이그레이션 00005·00006으로 DB에 들어왔다. 글 이미지 업로드는 없고, 본문 이미지는 https 절대 주소로 건다.
 
 ---
 
@@ -284,7 +280,6 @@ erDiagram
 | GET | `/api/v1/blog/posts?category=&tag=&series=&page=` | 누구나 | 목록 |
 | GET | `/api/v1/blog/posts/{slug}` | 누구나 | 원본 본문, 목차, 이전·다음 글, 같은 태그 글 |
 | GET | `/api/v1/blog/posts/{slug}.md` | 누구나 | 학습용 순수 md (`text/markdown`) |
-| GET | `/api/v1/blog/assets/{slug}/{file}` | 누구나 | 글 이미지 |
 | GET | `/api/v1/blog/categories`, `/tags`, `/series` | 누구나 | 묶음 목록과 글 수 |
 | GET | `/api/v1/blog/llms.txt` | 누구나 | 전체 글 목록과 순수 md 링크 |
 | GET | `/api/v1/blog/posts/{slug}/comments` | 누구나 | 댓글 트리 (`SHOWN`만, 관리자는 전부) |
@@ -305,9 +300,8 @@ flowchart TD
     a[작업 중 조사, 사용자에게 설명] --> b{작업 마무리 또는 PR?}
     b -- 아니오 --> a
     b -- 예 --> c[배운 점과 결정을 추린다]
-    c --> d["blog/posts/YYYY/MM/slug/index.md<br/>(콜아웃, 탭, 흐름도 포함)"]
-    d --> e[같은 PR에 포함, lint가 frontmatter·지시문 검사]
-    e --> f[머지 후 blog 이미지 배포 때 게시]
+    c --> d["글 본문<br/>(콜아웃, 탭, 흐름도 포함)"]
+    d --> e[myworld-blog-post 스킬을 따라 등록]
 ```
 
 - **언제**: PR을 열 때, 또는 긴 작업을 마칠 때. 짧은 수정에는 쓰지 않는다.
@@ -341,10 +335,9 @@ myworld-blog/
   internal/post/            handler.go, service.go, repository.go
   internal/comment/
   internal/catalog/         카테고리, 태그, 시리즈
-  internal/content/         동기화, 지시문 → 순수 md 변환
+  internal/content/         지시문 → 순수 md 변환
   migrations/
   Dockerfile
-blog/posts/                 글 원본과 이미지
 apps/myworld-blog-ui-web/
 ```
 

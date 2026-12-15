@@ -1,10 +1,8 @@
 package content
 
 import (
-	"os"
 	"strings"
 	"testing"
-	"testing/fstest"
 )
 
 const sample = "---\r\n" +
@@ -114,55 +112,4 @@ func TestPlainUnknownCalloutTypeFallsBackToNote(t *testing.T) {
 	if got != "> **참고:** 내용\n" {
 		t.Fatalf("got %q", got)
 	}
-}
-
-func TestLoadPostsChecksPathAndSlug(t *testing.T) {
-	good := fstest.MapFS{"2026/12/first-post/index.md": {Data: []byte(sample)}}
-	posts, err := LoadPosts(good)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(posts) != 1 || posts[0].Dir != "2026/12/first-post" {
-		t.Fatalf("posts = %+v", posts)
-	}
-
-	wrongSlug := fstest.MapFS{"2026/12/other/index.md": {Data: []byte(sample)}}
-	if _, err := LoadPosts(wrongSlug); err == nil {
-		t.Fatal("expected slug/folder mismatch error")
-	}
-	wrongPath := fstest.MapFS{"drafts/first-post/index.md": {Data: []byte(sample)}}
-	if _, err := LoadPosts(wrongPath); err == nil {
-		t.Fatal("expected path error")
-	}
-}
-
-func TestRepositoryPostsLoad(t *testing.T) {
-	posts, err := LoadPosts(os.DirFS("../../../blog/posts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(posts) == 0 {
-		t.Fatal("expected the posts in blog/posts")
-	}
-	for _, p := range posts {
-		if strings.Contains(outsideFences(p.BodyPlain), "\n:::") {
-			t.Errorf("%s: plain markdown still has a directive", p.Slug)
-		}
-	}
-}
-
-// outsideFences drops fenced code blocks: a post may show directive syntax as an example.
-func outsideFences(md string) string {
-	var b strings.Builder
-	inFence := false
-	for _, line := range strings.Split(md, "\n") {
-		if fence.MatchString(line) {
-			inFence = !inFence
-			continue
-		}
-		if !inFence {
-			b.WriteString(line + "\n")
-		}
-	}
-	return b.String()
 }

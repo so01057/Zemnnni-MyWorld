@@ -1,7 +1,6 @@
 // Package content turns a post body into the two outputs the design asks for: the source
 // markdown (with directives, for the viewer) and plain markdown (directives unwrapped, for LLMs
-// and the .md download). It also parses the old blog/posts files, which cmd/postsql turns into
-// a migration until those files are removed.
+// and the .md download). The posts live in bl_post; the admin API (postadmin) writes them.
 package content
 
 import (
@@ -10,8 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Post is one parsed blog/posts/<YYYY>/<MM>/<slug>/index.md.
+// Post is one markdown file with frontmatter, parsed by Parse.
 type Post struct {
 	Title          string
 	Slug           string
@@ -32,7 +29,6 @@ type Post struct {
 	SeriesOrder    int
 	Summary        string
 	PRNumber       int
-	Dir            string // folder relative to the posts root, e.g. 2026/12/my-slug
 	BodySource     string // markdown with directives, frontmatter removed
 	BodyPlain      string // plain markdown for LLMs
 	BodyHash       string // sha256 of the whole file, to skip unchanged posts
@@ -49,37 +45,6 @@ type frontmatter struct {
 	SeriesOrder int      `yaml:"seriesOrder"`
 	Summary     string   `yaml:"summary"`
 	PR          int      `yaml:"pr"`
-}
-
-var postPath = regexp.MustCompile(`^(\d{4})/(\d{2})/([a-z0-9]+(?:-[a-z0-9]+)*)/index\.md$`)
-
-// LoadPosts walks root and parses every index.md. A malformed post fails the whole load:
-// lint catches these before merge, so a bad post at startup means something is really off.
-func LoadPosts(root fs.FS) ([]Post, error) {
-	var posts []Post
-	err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || path.Base(p) != "index.md" {
-			return err
-		}
-		if !postPath.MatchString(p) {
-			return fmt.Errorf("%s: path must be <YYYY>/<MM>/<slug>/index.md", p)
-		}
-		raw, err := fs.ReadFile(root, p)
-		if err != nil {
-			return err
-		}
-		post, err := Parse(raw)
-		if err != nil {
-			return fmt.Errorf("%s: %w", p, err)
-		}
-		post.Dir = path.Dir(p)
-		if post.Slug != path.Base(post.Dir) {
-			return fmt.Errorf("%s: slug %q must equal the folder name", p, post.Slug)
-		}
-		posts = append(posts, post)
-		return nil
-	})
-	return posts, err
 }
 
 // Parse splits frontmatter from the body and builds both outputs.

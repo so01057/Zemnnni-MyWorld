@@ -2,10 +2,7 @@ package post
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
-	"os"
-	"path"
 	"strconv"
 	"strings"
 
@@ -15,19 +12,17 @@ import (
 
 // Handler is the HTTP layer: it reads the request, calls the service, writes the response.
 type Handler struct {
-	svc      *Service
-	postsDir string
+	svc *Service
 }
 
-func NewHandler(svc *Service, postsDir string) *Handler {
-	return &Handler{svc: svc, postsDir: postsDir}
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 // Routes mounts every public read endpoint. All of them work without login.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/posts", h.list)
 	r.Get("/posts/{slug}", h.get)
-	r.Get("/assets/{slug}/*", h.asset)
 	r.Get("/categories", h.categories)
 	r.Get("/tags", h.tags)
 	r.Get("/series", h.series)
@@ -67,34 +62,6 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.OK(w, d)
-}
-
-var assetTypes = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".svg": true}
-
-// asset serves an image from the post's own folder. fs.ValidPath rejects "..", so a
-// request can never leave that folder.
-func (h *Handler) asset(w http.ResponseWriter, r *http.Request) {
-	file := chi.URLParam(r, "*")
-	if !fs.ValidPath(file) || !assetTypes[strings.ToLower(path.Ext(file))] {
-		response.Fail(w, r, response.ErrNotFound)
-		return
-	}
-	dir, err := h.svc.SourceDir(r.Context(), chi.URLParam(r, "slug"))
-	if err != nil {
-		response.Fail(w, r, err)
-		return
-	}
-	root := os.DirFS(h.postsDir)
-	full := path.Join(dir, file)
-	if _, err := fs.Stat(root, full); err != nil {
-		response.Fail(w, r, response.ErrNotFound)
-		return
-	}
-	if path.Ext(file) == ".svg" {
-		w.Header().Set("Content-Security-Policy", "script-src 'none'")
-	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	http.ServeFileFS(w, r, root, full)
 }
 
 func (h *Handler) categories(w http.ResponseWriter, r *http.Request) {

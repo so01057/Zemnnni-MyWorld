@@ -31,7 +31,6 @@ type Summary struct {
 type Detail struct {
 	Summary
 	Body         string    `json:"body"`
-	AssetBase    string    `json:"assetBase"`
 	TOC          []Heading `json:"toc"`
 	PrevInSeries *Summary  `json:"prevInSeries,omitempty"`
 	NextInSeries *Summary  `json:"nextInSeries,omitempty"`
@@ -82,11 +81,10 @@ func (s *Service) Get(ctx context.Context, slug string) (Detail, error) {
 		return Detail{}, err
 	}
 	d := Detail{
-		Summary:   sums[0],
-		Body:      body.Source,
-		AssetBase: s.basePath + "/assets/" + x.Slug + "/",
-		TOC:       TOC(body.Source),
-		Related:   []Summary{},
+		Summary: sums[0],
+		Body:    body.Source,
+		TOC:     TOC(body.Source),
+		Related: []Summary{},
 	}
 	if x.SeriesCode != nil && x.SeriesOrder != nil {
 		prev, next, err := s.repo.SeriesNeighbors(ctx, *x.SeriesCode, *x.SeriesOrder)
@@ -125,22 +123,6 @@ func (s *Service) Markdown(ctx context.Context, slug string) (string, error) {
 	b.WriteString("\n")
 	b.WriteString(body.Plain)
 	return b.String(), nil
-}
-
-// SourceDir returns the post's folder under the posts root, for serving its images. Posts
-// written in the database have no folder and so no images.
-func (s *Service) SourceDir(ctx context.Context, slug string) (string, error) {
-	_, body, ok, err := s.repo.FindBySlug(ctx, slug)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", response.ErrNotFound
-	}
-	if body.SourceDir == nil {
-		return "", response.ErrNotFound
-	}
-	return *body.SourceDir, nil
 }
 
 func (s *Service) Categories(ctx context.Context) ([]Group, error) { return s.repo.Categories(ctx) }
