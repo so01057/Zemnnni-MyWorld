@@ -84,3 +84,15 @@ export function focusAfterFailure(targets) {
   target?.focus();
   return target;
 }
+
+/*
+ * 모달이 열린 동안 window capture 단계에서 받은 keydown을 처리한다. Escape(한글 조합 중이 아닐 때)면
+ * 전파를 멈춰 뒤 화면(더보기 메뉴 등 document에서 Escape를 받는 것)이 같이 닫히지 않게 하고 close를 부른다.
+ * Escape 한 번은 맨 위 한 겹만 닫는다. close가 없으면(처리 중) 전파만 멈추고 닫지 않는다. 처리했으면 true.
+ */
+export function handleModalEscape(e, close) {
+  if (e.key !== 'Escape' || e.isComposing) return false;
+  e.stopPropagation();
+  close?.();
+  return true;
+}

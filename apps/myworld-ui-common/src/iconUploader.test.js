@@ -43,11 +43,17 @@ test('대화상자 의미와 포커스 동작을 탈퇴 창과 같이 갖춘다'
   assert.match(jsx, /createPortal\(/);
   assert.match(jsx, /inertSiblings\(\[\.\.\.document\.body\.children\], backdrop\)/);
   assert.match(jsx, /returnFocusTarget\(openerChain\)/);
-  assert.match(jsx, /e\.key === 'Escape' && !e\.isComposing/);
+  assert.match(jsx, /handleModalEscape\(e, onClose\)/);
   assert.match(jsx, /onKeyDown=\{trapTab\}/);
 });
 
 test('이미지 선택은 키보드로 닿는 버튼이고 숨은 파일 입력을 연다', () => {
   assert.match(jsx, /<button type="button"[^>]*ref=\{pickRef\}[\s\S]*?onClick=\{\(\) => fileRef\.current\?\.click\(\)\}/);
   assert.doesNotMatch(jsx, /<label[^>]*icon-uploader-file-label/);
+});
+
+test('Escape는 window capture 단계에서 받아 전파를 멈추고, 제거도 capture로 맞춘다', () => {
+  assert.match(jsx, /handleModalEscape\(e, /);
+  assert.match(jsx, /window\.addEventListener\('keydown', onKey, true\)/);
+  assert.match(jsx, /window\.removeEventListener\('keydown', onKey, true\)/);
 });

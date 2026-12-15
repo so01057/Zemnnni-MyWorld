@@ -115,3 +115,9 @@ test('제출이 실패하면 aria-invalid가 붙고, 입력을 고치면 오류 
   }
   assert.doesNotMatch(jsx, /onChange=[^\n]*setError\(/);
 });
+
+test('Escape는 window capture 단계에서 받아 전파를 멈추고, 제거도 capture로 맞춘다', () => {
+  assert.match(jsx, /handleModalEscape\(e, /);
+  assert.match(jsx, /window\.addEventListener\('keydown', onKey, true\)/);
+  assert.match(jsx, /window\.removeEventListener\('keydown', onKey, true\)/);
+});

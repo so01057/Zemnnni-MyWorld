@@ -16,7 +16,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
-import { FOCUSABLE, focusAfterFailure, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, focusAfterFailure, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
 
@@ -82,9 +82,10 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   }, [failures]);
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !e.isComposing && !submitting) onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    /* capture 단계에서 먼저 받아 전파를 멈춘다. 처리 중에는 닫지 않지만 뒤 화면으로도 넘기지 않는다 */
+    const onKey = (e) => { handleModalEscape(e, submitting ? null : onClose); };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, submitting]);
 
   const ready = info && confirmText.trim() === info.confirmText && (!info.passwordRequired || password);

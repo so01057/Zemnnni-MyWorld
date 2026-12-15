@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FOCUSABLE, inertSiblings, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, handleModalEscape, inertSiblings, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './iconUploader.css';
 
@@ -85,9 +85,10 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   }, [openerChain]);
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !e.isComposing) onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    /* capture 단계에서 먼저 받아 전파를 멈춘다: 뒤 더보기 메뉴의 Escape가 같이 돌면 연 자리가 사라져 포커스가 body로 빠진다 */
+    const onKey = (e) => { handleModalEscape(e, onClose); };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
   /* 처리 중 disabled가 되거나 누른 버튼이 사라지면 포커스가 body로 빠진다. 끝나면 이미지 선택 버튼으로 되돌린다 */
