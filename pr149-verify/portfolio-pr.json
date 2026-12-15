@@ -1,0 +1,604 @@
+{
+  "label": "pr",
+  "app": "portfolio",
+  "confirmText": "탈퇴",
+  "passwordRequired": true,
+  "variants": {
+    "1280-light": {
+      "theme": "light",
+      "headerButtons": [
+        {
+          "text": "더보기",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "시스템",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "라이트",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "다크",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "테마 색상",
+          "typeAttr": null,
+          "type": "submit"
+        },
+        {
+          "text": "앱 아이콘",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "로그아웃",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "회원 탈퇴",
+          "typeAttr": "button",
+          "type": "button"
+        }
+      ],
+      "backBefore": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      },
+      "backOpen": {
+        "더보기": 0,
+        "+ 새 포트폴리오": 0
+      },
+      "dialogByRole": 1,
+      "focusOnOpen": {
+        "tag": "INPUT",
+        "type": "password",
+        "label": "",
+        "inDialog": true
+      },
+      "dialogBg": "#ffffff",
+      "focusRing": {
+        "tag": "INPUT",
+        "type": "text",
+        "focusVisible": true,
+        "outlineColor": "rgb(9, 105, 218)",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "borderColor": "rgb(9, 105, 218)",
+        "borderWidth": "1px",
+        "inputBg": "rgb(248, 249, 250)",
+        "outlineHex": "#0969da",
+        "inputBgHex": "#f8f9fa",
+        "vsDialogBg": 5.19,
+        "vsInputBg": 4.93,
+        "borderVsDialogBg": 5.19
+      },
+      "focusRingFirst": {
+        "tag": "INPUT",
+        "type": "password",
+        "outlineHex": "#0969da",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "outlineStyle": "solid"
+      },
+      "submitDisabled": {
+        "disabled": true,
+        "color": "#59636e",
+        "bg": "#eff2f5",
+        "opacity": 1,
+        "ratio": 5.44
+      },
+      "submitDefault": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#cf222e",
+        "opacity": 1,
+        "ratio": 5.36
+      },
+      "submitHover": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#a40e26",
+        "opacity": 1,
+        "ratio": 7.87
+      },
+      "error": {
+        "text": "!비밀번호가 일치하지 않습니다.",
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "fontSize": "13.44px",
+        "icon": {
+          "text": "!",
+          "ariaHidden": "true",
+          "w": 13.2,
+          "h": 13.2,
+          "visible": true,
+          "color": "rgb(138, 92, 0)",
+          "borderColor": "rgb(138, 92, 0)",
+          "ratio": 5.81
+        },
+        "colorHex": "#8a5c00",
+        "ratio": 5.81
+      },
+      "errorAccessibleText": "비밀번호가 일치하지 않습니다.",
+      "submitAfterError": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#cf222e",
+        "opacity": 1,
+        "ratio": 5.36
+      },
+      "tabOutside": [
+        "Tab#1:BODY:PmyworldPortfolio+ 새"
+      ],
+      "escClosed": true,
+      "focusAfterEsc": {
+        "tag": "BUTTON",
+        "type": "button",
+        "label": "더보기",
+        "inDialog": false
+      },
+      "backAfterEsc": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      }
+    },
+    "1280-dark": {
+      "theme": "dark",
+      "headerButtons": [
+        {
+          "text": "더보기",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "시스템",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "라이트",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "다크",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "테마 색상",
+          "typeAttr": null,
+          "type": "submit"
+        },
+        {
+          "text": "앱 아이콘",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "로그아웃",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "회원 탈퇴",
+          "typeAttr": "button",
+          "type": "button"
+        }
+      ],
+      "backBefore": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      },
+      "backOpen": {
+        "더보기": 0,
+        "+ 새 포트폴리오": 0
+      },
+      "dialogByRole": 1,
+      "focusOnOpen": {
+        "tag": "INPUT",
+        "type": "password",
+        "label": "",
+        "inDialog": true
+      },
+      "dialogBg": "#1c2128",
+      "focusRing": {
+        "tag": "INPUT",
+        "type": "text",
+        "focusVisible": true,
+        "outlineColor": "rgb(68, 147, 248)",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "borderColor": "rgb(68, 147, 248)",
+        "borderWidth": "1px",
+        "inputBg": "rgb(17, 20, 24)",
+        "outlineHex": "#4493f8",
+        "inputBgHex": "#111418",
+        "vsDialogBg": 5.22,
+        "vsInputBg": 5.96,
+        "borderVsDialogBg": 5.22
+      },
+      "focusRingFirst": {
+        "tag": "INPUT",
+        "type": "password",
+        "outlineHex": "#4493f8",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "outlineStyle": "solid"
+      },
+      "submitDisabled": {
+        "disabled": true,
+        "color": "#8b949e",
+        "bg": "#1c2128",
+        "opacity": 1,
+        "ratio": 5.26
+      },
+      "submitDefault": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ff7b72",
+        "opacity": 1,
+        "ratio": 7.51
+      },
+      "submitHover": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ffa198",
+        "opacity": 1,
+        "ratio": 9.74
+      },
+      "error": {
+        "text": "!비밀번호가 일치하지 않습니다.",
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "fontSize": "13.44px",
+        "icon": {
+          "text": "!",
+          "ariaHidden": "true",
+          "w": 13.2,
+          "h": 13.2,
+          "visible": true,
+          "color": "rgb(210, 153, 34)",
+          "borderColor": "rgb(210, 153, 34)",
+          "ratio": 6.41
+        },
+        "colorHex": "#d29922",
+        "ratio": 6.41
+      },
+      "errorAccessibleText": "비밀번호가 일치하지 않습니다.",
+      "submitAfterError": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ff7b72",
+        "opacity": 1,
+        "ratio": 7.51
+      },
+      "tabOutside": [
+        "Tab#1:BODY:PmyworldPortfolio+ 새"
+      ],
+      "escClosed": true,
+      "focusAfterEsc": {
+        "tag": "BUTTON",
+        "type": "button",
+        "label": "더보기",
+        "inDialog": false
+      },
+      "backAfterEsc": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      }
+    },
+    "390-light": {
+      "theme": "light",
+      "headerButtons": [
+        {
+          "text": "더보기",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "시스템",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "라이트",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "다크",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "테마 색상",
+          "typeAttr": null,
+          "type": "submit"
+        },
+        {
+          "text": "앱 아이콘",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "로그아웃",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "회원 탈퇴",
+          "typeAttr": "button",
+          "type": "button"
+        }
+      ],
+      "backBefore": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      },
+      "backOpen": {
+        "더보기": 0,
+        "+ 새 포트폴리오": 0
+      },
+      "dialogByRole": 1,
+      "focusOnOpen": {
+        "tag": "INPUT",
+        "type": "password",
+        "label": "",
+        "inDialog": true
+      },
+      "dialogBg": "#ffffff",
+      "focusRing": {
+        "tag": "INPUT",
+        "type": "text",
+        "focusVisible": true,
+        "outlineColor": "rgb(9, 105, 218)",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "borderColor": "rgb(9, 105, 218)",
+        "borderWidth": "1px",
+        "inputBg": "rgb(248, 249, 250)",
+        "outlineHex": "#0969da",
+        "inputBgHex": "#f8f9fa",
+        "vsDialogBg": 5.19,
+        "vsInputBg": 4.93,
+        "borderVsDialogBg": 5.19
+      },
+      "focusRingFirst": {
+        "tag": "INPUT",
+        "type": "password",
+        "outlineHex": "#0969da",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "outlineStyle": "solid"
+      },
+      "submitDisabled": {
+        "disabled": true,
+        "color": "#59636e",
+        "bg": "#eff2f5",
+        "opacity": 1,
+        "ratio": 5.44
+      },
+      "submitDefault": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#cf222e",
+        "opacity": 1,
+        "ratio": 5.36
+      },
+      "submitHover": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#a40e26",
+        "opacity": 1,
+        "ratio": 7.87
+      },
+      "error": {
+        "text": "!비밀번호가 일치하지 않습니다.",
+        "color": "rgb(138, 92, 0)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "fontSize": "13.44px",
+        "icon": {
+          "text": "!",
+          "ariaHidden": "true",
+          "w": 13.2,
+          "h": 13.2,
+          "visible": true,
+          "color": "rgb(138, 92, 0)",
+          "borderColor": "rgb(138, 92, 0)",
+          "ratio": 5.81
+        },
+        "colorHex": "#8a5c00",
+        "ratio": 5.81
+      },
+      "errorAccessibleText": "비밀번호가 일치하지 않습니다.",
+      "submitAfterError": {
+        "disabled": false,
+        "color": "#ffffff",
+        "bg": "#cf222e",
+        "opacity": 1,
+        "ratio": 5.36
+      },
+      "tabOutside": [
+        "Tab#1:BODY:PmyworldPortfolio+ 새"
+      ],
+      "escClosed": true,
+      "focusAfterEsc": {
+        "tag": "BUTTON",
+        "type": "button",
+        "label": "더보기",
+        "inDialog": false
+      },
+      "backAfterEsc": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      }
+    },
+    "390-dark": {
+      "theme": "dark",
+      "headerButtons": [
+        {
+          "text": "더보기",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "시스템",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "라이트",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "다크",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "테마 색상",
+          "typeAttr": null,
+          "type": "submit"
+        },
+        {
+          "text": "앱 아이콘",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "로그아웃",
+          "typeAttr": "button",
+          "type": "button"
+        },
+        {
+          "text": "회원 탈퇴",
+          "typeAttr": "button",
+          "type": "button"
+        }
+      ],
+      "backBefore": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      },
+      "backOpen": {
+        "더보기": 0,
+        "+ 새 포트폴리오": 0
+      },
+      "dialogByRole": 1,
+      "focusOnOpen": {
+        "tag": "INPUT",
+        "type": "password",
+        "label": "",
+        "inDialog": true
+      },
+      "dialogBg": "#1c2128",
+      "focusRing": {
+        "tag": "INPUT",
+        "type": "text",
+        "focusVisible": true,
+        "outlineColor": "rgb(68, 147, 248)",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "borderColor": "rgb(68, 147, 248)",
+        "borderWidth": "1px",
+        "inputBg": "rgb(17, 20, 24)",
+        "outlineHex": "#4493f8",
+        "inputBgHex": "#111418",
+        "vsDialogBg": 5.22,
+        "vsInputBg": 5.96,
+        "borderVsDialogBg": 5.22
+      },
+      "focusRingFirst": {
+        "tag": "INPUT",
+        "type": "password",
+        "outlineHex": "#4493f8",
+        "outlineWidth": "2px",
+        "outlineOffset": "2px",
+        "outlineStyle": "solid"
+      },
+      "submitDisabled": {
+        "disabled": true,
+        "color": "#8b949e",
+        "bg": "#1c2128",
+        "opacity": 1,
+        "ratio": 5.26
+      },
+      "submitDefault": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ff7b72",
+        "opacity": 1,
+        "ratio": 7.51
+      },
+      "submitHover": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ffa198",
+        "opacity": 1,
+        "ratio": 9.74
+      },
+      "error": {
+        "text": "!비밀번호가 일치하지 않습니다.",
+        "color": "rgb(210, 153, 34)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "fontSize": "13.44px",
+        "icon": {
+          "text": "!",
+          "ariaHidden": "true",
+          "w": 13.2,
+          "h": 13.2,
+          "visible": true,
+          "color": "rgb(210, 153, 34)",
+          "borderColor": "rgb(210, 153, 34)",
+          "ratio": 6.41
+        },
+        "colorHex": "#d29922",
+        "ratio": 6.41
+      },
+      "errorAccessibleText": "비밀번호가 일치하지 않습니다.",
+      "submitAfterError": {
+        "disabled": false,
+        "color": "#0d1117",
+        "bg": "#ff7b72",
+        "opacity": 1,
+        "ratio": 7.51
+      },
+      "tabOutside": [
+        "Tab#1:BODY:PmyworldPortfolio+ 새"
+      ],
+      "escClosed": true,
+      "focusAfterEsc": {
+        "tag": "BUTTON",
+        "type": "button",
+        "label": "더보기",
+        "inDialog": false
+      },
+      "backAfterEsc": {
+        "더보기": 1,
+        "+ 새 포트폴리오": 1
+      }
+    }
+  },
+  "prodRequests": 0,
+  "withdrawBlocked": [
+    "POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "POST http://localhost:8080/api/v1/users/me/withdrawal",
+    "POST http://localhost:8080/api/v1/users/me/withdrawal"
+  ],
+  "pageErrors": []
+}
