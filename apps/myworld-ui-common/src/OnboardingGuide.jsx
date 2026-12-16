@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { readViewport, TOOLTIP_HEIGHT_ESTIMATE, tooltipPosition } from './onboardingPosition.js';
 import './onboarding.css';
 
 function HelpIcon() {
@@ -43,6 +44,8 @@ function getTargetRect(selector) {
 export default function OnboardingGuide({ steps, className = '' }) {
   const [stepIndex, setStepIndex] = useState(-1);
   const [rect, setRect] = useState(null);
+  const [tooltipHeight, setTooltipHeight] = useState(TOOLTIP_HEIGHT_ESTIMATE);
+  const tooltipRef = useRef(null);
   const isOpen = stepIndex >= 0 && stepIndex < steps.length;
 
   const measure = useCallback(() => {
@@ -92,11 +95,16 @@ export default function OnboardingGuide({ steps, className = '' }) {
 
   useEffect(() => {
     if (!isOpen) return;
+    const vv = window.visualViewport;
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
+    vv?.addEventListener('resize', measure);
+    vv?.addEventListener('scroll', measure);
     return () => {
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
+      vv?.removeEventListener('resize', measure);
+      vv?.removeEventListener('scroll', measure);
     };
   }, [isOpen, measure]);
 
@@ -119,24 +127,17 @@ export default function OnboardingGuide({ steps, className = '' }) {
 
   const step = isOpen ? steps[stepIndex] : null;
 
-  /* 말풍선 위치: 대상 아래쪽 우선, 공간이 부족하면 위쪽으로. 대상 크기와 무관하게
-     항상 뷰포트 안(margin 이내)에 오도록 top/left를 직접 clamp — 대상이 화면 대부분을
-     차지하는 큰 요소(달력 그리드 등)일 때 버튼이 화면 밖으로 밀려나는 것을 방지 */
-  const tooltipStyle = (() => {
-    if (!rect) return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
-    const TOOLTIP_W = 300;
-    const TOOLTIP_H_ESTIMATE = 190;
-    const MARGIN = 12;
-    const spaceBelow = window.innerHeight - (rect.top + rect.height);
-    const spaceAbove = rect.top;
-    const placeAbove = spaceBelow < TOOLTIP_H_ESTIMATE && spaceAbove > spaceBelow;
+  /* 그린 말풍선의 실제 높이로 위치를 다시 잡는다(좁은 화면에서는 글이 줄바꿈되어 추정치보다 커진다) */
+  useLayoutEffect(() => {
+    const h = tooltipRef.current?.offsetHeight;
+    if (h && h !== tooltipHeight) setTooltipHeight(h);
+  });
 
-    let top = placeAbove ? rect.top - MARGIN - TOOLTIP_H_ESTIMATE : rect.top + rect.height + MARGIN;
-    top = Math.min(Math.max(top, MARGIN), window.innerHeight - TOOLTIP_H_ESTIMATE - MARGIN);
-    const left = Math.min(Math.max(rect.left, MARGIN), window.innerWidth - TOOLTIP_W - MARGIN);
-
-    return { top, left };
-  })();
+  /* 말풍선 위치: 대상 아래쪽 우선, 공간이 부족하면 위쪽으로. 폭과 자리를 화면(visualViewport) 좌우·위아래 여백 12px 안으로
+     자른다(onboardingPosition.js). 대상이 화면 대부분을 차지하거나 화면 오른쪽 끝에 있어도 말풍선이 화면 밖으로 나가지 않는다 */
+  const tooltipStyle = rect
+    ? tooltipPosition(rect, readViewport(window), tooltipHeight)
+    : { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
 
   return (
     <>
@@ -147,7 +148,7 @@ export default function OnboardingGuide({ steps, className = '' }) {
       {isOpen && rect && createPortal(
         <div className="myworld-onboarding-overlay" onClick={close}>
           <div className="myworld-onboarding-spotlight" style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }} />
-          <div className="myworld-onboarding-tooltip" style={tooltipStyle} onClick={(e) => e.stopPropagation()}>
+          <div className="myworld-onboarding-tooltip" ref={tooltipRef} style={tooltipStyle} onClick={(e) => e.stopPropagation()}>
             <p className="myworld-onboarding-progress">{stepIndex + 1} / {steps.length}</p>
             <p className="myworld-onboarding-title">{step.title}</p>
             <p className="myworld-onboarding-desc">{step.description}</p>

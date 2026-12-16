@@ -587,15 +587,17 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-sheet-date { margin: 0; font-size: 1rem; font-weight: 700; }
 .day-sheet-actions { display: flex; align-items: center; gap: 2px; }
 .day-sheet-btn { min-height: 44px; }
-.day-sheet-close {
+/* 창 머리 줄 오른쪽 ✕ 닫기. 그날 창, 일정 등 PlanModal, 사진 창이 같은 모양이다(누름 영역 44px) */
+.day-sheet-close, .modal-close {
+  flex-shrink: 0;
   width: 44px; height: 44px;
   display: inline-flex; align-items: center; justify-content: center;
   border: none; border-radius: var(--radius-md);
   background: transparent; color: var(--color-text-2);
   font: inherit; font-size: 1.1rem; cursor: pointer;
 }
-.day-sheet-close:hover { background: var(--color-bg-alt); }
-.day-sheet-close:focus-visible, .day-sheet-photo:focus-visible, .day-event:focus-visible {
+.day-sheet-close:hover, .modal-close:hover { background: var(--color-bg-alt); }
+.day-sheet-close:focus-visible, .modal-close:focus-visible, .day-sheet-photo:focus-visible, .day-event:focus-visible {
   outline: 2px solid var(--color-primary); outline-offset: -2px;
 }
 .day-sheet-photo {
@@ -827,6 +829,9 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .modal-box:focus { outline: none; }
 
 .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 16px; }
+/* 제목과 ✕. ✕의 44px 누름 영역이 머리 줄 높이를 키우지 않게 위·오른쪽으로 당긴다 */
+.modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -10px -10px 12px 0; }
+.modal-header .modal-title { margin: 0; min-width: 0; }
 
 .modal-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); }
 .modal-tab {

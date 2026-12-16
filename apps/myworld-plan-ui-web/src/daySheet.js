@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : daySheet
  * @작성일 : 2026-12-16
- * @설명 : 휴대폰 그날 창(DayDetailSheet)의 판단. 제목 글자, 닫을지 여부를 DOM 없이 값만 보고 정하므로 node:test로 확인한다.
+ * @설명 : 휴대폰 그날 창(DayDetailSheet)과 plan 모달의 판단. 제목 글자, 바탕 누름으로 닫을지 여부를 DOM 없이 값만 보고 정하므로 node:test로 확인한다.
  */
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -20,10 +20,3 @@ export function isBackdropPress(target, overlay) {
   return target != null && target === overlay;
 }
 
-/*
- * Escape로 그날 창을 닫을지. 한글 조합 중이거나 다른 팝업이 먼저 막았으면(defaultPrevented) 두고,
- * 사진 시트처럼 다른 창이 위에 떠 있으면 위 창에 맡긴다
- */
-export function shouldCloseOnEscape({ key, isComposing, defaultPrevented }, isTop) {
-  return key === 'Escape' && !isComposing && !defaultPrevented && isTop;
-}

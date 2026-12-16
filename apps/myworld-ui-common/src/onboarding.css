@@ -38,8 +38,10 @@
 
 .myworld-onboarding-tooltip {
   position: fixed;
+  /* 폭은 OnboardingGuide가 화면 폭에 맞춰 style로 준다(onboardingPosition.js) */
   width: 300px;
   max-width: calc(100vw - 24px);
+  box-sizing: border-box;
   background: var(--color-bg-surface);
   color: var(--color-text-1);
   border-radius: var(--radius-lg);
@@ -114,10 +116,4 @@
 
 .myworld-onboarding-next:hover {
   background: var(--color-primary-hover);
-}
-
-@media (max-width: 480px) {
-  .myworld-onboarding-tooltip {
-    width: calc(100vw - 24px);
-  }
 }
