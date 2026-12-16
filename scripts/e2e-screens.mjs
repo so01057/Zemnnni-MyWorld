@@ -19,6 +19,7 @@
  * 같은 폴더의 summary.json 에 화면마다 가로 넘침과 24px 미만 터치 영역(WCAG 2.5.8)을 적는다.
  * 페이지 오류(콘솔 error, 처리 안 된 예외, 로컬 요청 실패, 5xx)나 찾지 못한 조작이 있으면 종료 코드 1.
  * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
+ * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  */
 import assert from 'node:assert/strict';
@@ -102,7 +103,9 @@ const APPS = {
       { name: 'kanban', seed: true, actions: [{ click: '칸반 보드' }] },
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
-      { name: 'event-detail', seed: true, actions: [{ click: '주간 회의' }, { wait: 400 }] },
+      /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
+      { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
+      { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
       { name: 'new-calendar', actions: [{ click: '캘린더 만들기' }, { wait: 400 }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
@@ -252,10 +255,23 @@ function measurePage() {
   return { overflowX: overflowX > 1 ? overflowX : 0, smallTargets: [...new Set(small)] };
 }
 
-async function act(page, a) {
+/* 아래에서 올라오는 시트가 화면 바닥과 좌우 끝에 붙어 있는지 본다 */
+async function expectAtBottom(page, css) {
+  const box = await page.locator(css).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, bottom: r.bottom, vw: window.innerWidth, vh: window.innerHeight };
+  });
+  if (Math.abs(box.bottom - box.vh) > 1 || box.left > 1 || Math.abs(box.right - box.vw) > 1) {
+    throw new Error(`${css}가 바닥에 붙지 않았다: left ${Math.round(box.left)} right ${Math.round(box.right)} bottom ${Math.round(box.bottom)} (화면 ${box.vw}x${box.vh})`);
+  }
+}
+
+async function act(page, a, variant) {
+  if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  if (a.atBottom) return expectAtBottom(page, a.atBottom);
   const target = a.click ? page.getByText(a.click, { exact: true }).first() : page.locator(a.css).first();
   await target.click({ timeout: 5000 });
   await page.waitForTimeout(500);
@@ -298,6 +314,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
       const mocked = !!(scene.mock || scene.mockAll);
       for (const v of VARIANTS) {
+        if (scene.only === 'mobile' && !v.mobile) continue;
         const tag = `${scene.name}/${v.name}`;
         const sceneErrors = [];
         if (overBudget()) {
@@ -359,7 +376,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
         }
         for (const a of scene.actions ?? []) {
           try {
-            await act(page, a);
+            await act(page, a, v);
           } catch (e) {
             errors.push(`[${app} ${tag}] 조작 실패 ${JSON.stringify(a)}: ${e.message.split('\n')[0]}`);
             break;
