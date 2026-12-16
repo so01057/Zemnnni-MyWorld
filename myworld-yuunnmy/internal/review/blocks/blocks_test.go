@@ -65,7 +65,14 @@ func TestNormalizePutsTheSponsorBlockFirst(t *testing.T) {
 	}
 
 	own := Context{Sponsored: true, SponsorText: "직접 쓴 <협찬> 문구", Files: []string{"01_a.jpg"}}
-	got, _ = Normalize(Document{Title: "t", Blocks: []Block{{Type: TypeImage, File: "01_a.jpg"}}}, own)
+	got, _ = Normalize(Document{Title: "t", Blocks: []Block{
+		{Type: TypeImage, File: "01_a.jpg"},
+		{Type: TypeText, HTML: "<p><b>" + DefaultSponsorText + "</b></p>"},
+		{Type: TypeText, HTML: "<p>직접 쓴 &lt;협찬&gt; 문구</p>"},
+	}}, own)
+	if len(got.Blocks) != 2 || got.Blocks[1].Type != TypeImage {
+		t.Fatalf("own sponsor text must show once, without the default notice: %+v", got.Blocks)
+	}
 	if got.Blocks[0].HTML != `<p style="text-align:center"><b>직접 쓴 &lt;협찬&gt; 문구</b></p>` || PlainText(got.Blocks[0].HTML) != "직접 쓴 <협찬> 문구" {
 		t.Fatalf("own sponsor text = %+v", got.Blocks[0])
 	}

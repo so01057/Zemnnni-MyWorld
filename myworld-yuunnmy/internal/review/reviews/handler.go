@@ -35,8 +35,8 @@ const (
 )
 
 // Routes mounts the API under the feature path (…/review). Every route needs a signed-in yuunnmy
-// member (an admin passes); the access policy row says the same, this check holds even if the
-// row is changed.
+// member, an admin too, like the guard; the access policy row says the same, and this check holds
+// even if the row is changed.
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/reviews", func(r chi.Router) {
 		r.Use(h.requireMember)
@@ -64,16 +64,14 @@ func (h *Handler) requireMember(next http.Handler) http.Handler {
 			response.Fail(w, r, response.ErrUnauthorized)
 			return
 		}
-		if !u.Admin() {
-			ok, err := h.members.IsMember(r.Context(), u.ID)
-			if err != nil {
-				response.Fail(w, r, err)
-				return
-			}
-			if !ok {
-				response.Fail(w, r, membership.ErrMemberRequired)
-				return
-			}
+		ok, err := h.members.IsMember(r.Context(), u.ID)
+		if err != nil {
+			response.Fail(w, r, err)
+			return
+		}
+		if !ok {
+			response.Fail(w, r, membership.ErrMemberRequired)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

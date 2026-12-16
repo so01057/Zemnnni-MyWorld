@@ -98,7 +98,8 @@ type Finding struct {
 Normalize makes a draft safe to store, whoever wrote it:
   - text HTML keeps only the Allowed tags and styles; a text block left empty is dropped
   - block types outside Types are dropped, short texts are trimmed to one line
-  - a sponsored review gets the sponsor block first, and loses any copy of it further down
+  - a sponsored review gets the sponsor block first, and loses any copy of it further down,
+    and any copy of the default notice too when the owner set their own, so one notice shows
 
 It returns what it changed, for the editor report. It never adds facts and never touches image
 blocks: whether they point at real photos is for Check.
@@ -119,7 +120,7 @@ func Normalize(d Document, c Context) (Document, []string) {
 				notes = append(notes, fmt.Sprintf("%d번 블록은 글이 없어 뺐습니다.", n))
 				continue
 			}
-			if c.Sponsored && PlainText(clean) == sponsor {
+			if t := PlainText(clean); c.Sponsored && (t == sponsor || t == DefaultSponsorText) {
 				continue
 			}
 			out = append(out, Block{Type: TypeText, HTML: clean})
