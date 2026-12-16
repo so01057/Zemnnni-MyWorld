@@ -17,7 +17,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
-import { FOCUSABLE, focusAfterFailure, handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
 
@@ -27,6 +27,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const [password, setPassword] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [backdropPress] = useState(createBackdropPress);
   const [error, setError] = useState('');
   /* 제출 실패 뒤 입력을 아직 고치지 않았는지. 고치면 false가 되어 aria-invalid가 풀린다 */
   const [invalid, setInvalid] = useState(false);
@@ -122,7 +123,7 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   };
 
   return createPortal(
-    <div className="myworld-withdrawal-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => handleBackdropMouseDown(e, submitting ? null : onClose)}>
+    <div className="myworld-withdrawal-backdrop" data-modal-layer ref={backdropRef} onMouseDown={backdropPress.onMouseDown} onMouseUp={backdropPress.onMouseUp} onClick={(e) => backdropPress.onClick(e, submitting ? null : onClose)}>
       <form className="myworld-withdrawal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
             tabIndex={-1} ref={dialogRef} onKeyDown={trapTab} onSubmit={submit}>
         <h2 id={titleId} className="myworld-withdrawal-title">회원 탈퇴</h2>

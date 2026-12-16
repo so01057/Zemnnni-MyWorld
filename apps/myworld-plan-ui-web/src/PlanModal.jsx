@@ -10,12 +10,13 @@
  *   title    — 제목(문자열 또는 노드). 대화상자의 이름이 된다
  *   onClose  — 닫기(✕, 바탕 누름, Escape). 취소 버튼과 같은 동작
  *   wide     — 넓은 상자(modal-box-wide)
+ *   busy     — 처리 중(저장·업로드). 참이면 ✕·바탕 누름·Escape로 닫지 않는다(modalBusy.closeUnlessBusy)
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
-  FOCUSABLE, handleBackdropMouseDown, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex,
+  FOCUSABLE, createBackdropPress, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex,
 } from '@myworld/ui-common';
-import { isBackdropPress } from './daySheet.js';
+import { closeUnlessBusy } from './modalBusy.js';
 
 /*
  * 열린 모달 겉 틀(overlay) 목록. 맨 위 하나만 Escape·바탕 누름을 받고, 그 형제들(뒤 화면)을 inert·aria-hidden으로 막는다.
@@ -68,21 +69,17 @@ export function trapTabIn(box, e) {
 }
 
 /*
- * 바탕 누름. mousedown은 바탕 자체를 누른 경우 기본 동작을 막아 포커스가 BODY로 빠지지 않게 하고(handleBackdropMouseDown),
- * 닫기는 같은 누름의 click에서 한다. mousedown에서 바로 닫으면 휴대폰 탭의 뒤이은 click이 아래 요소(날짜 칸 등)에 떨어진다.
- * 창 안을 누르고 바탕에서 떼는 끌기는 닫지 않는다. 맨 위 창이 아니면 무시한다.
+ * 바탕 누름(@myworld/ui-common createBackdropPress). 누름과 뗌이 둘 다 바탕 자체에서 일어난 뒤의 click에서만 닫는다.
+ * 바탕→카드, 카드→바탕 끌기는 닫지 않는다. 바탕 mousedown은 기본 동작을 막아 포커스가 BODY로 빠지지 않는다.
+ * 맨 위 창이 아니거나 onClose가 없으면(처리 중) 닫지 않는다. overlay에 {...useBackdropPress(...)}로 펼친다.
  */
 export function useBackdropPress(overlayRef, onClose) {
-  const pressed = useRef(false);
-  const onMouseDown = (e) => {
-    pressed.current = isTopOverlay(overlayRef.current) && handleBackdropMouseDown(e);
+  const [press] = useState(createBackdropPress);
+  return {
+    onMouseDown: press.onMouseDown,
+    onMouseUp: press.onMouseUp,
+    onClick: (e) => press.onClick(e, isTopOverlay(overlayRef.current) ? onClose : null),
   };
-  const onClick = (e) => {
-    const wasPressed = pressed.current;
-    pressed.current = false;
-    if (wasPressed && isBackdropPress(e.target, e.currentTarget)) onClose();
-  };
-  return { onMouseDown, onClick };
 }
 
 /*
@@ -105,7 +102,7 @@ export function useModalEscape(overlayRef, getClose, { capture = true, skipIf } 
   }, [overlayRef, capture]);
 }
 
-export default function PlanModal({ title, onClose, wide = false, children }) {
+export default function PlanModal({ title, onClose, wide = false, busy = false, children }) {
   const titleId = useId();
   const overlayRef = useRef(null);
   const boxRef = useRef(null);
@@ -118,8 +115,9 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
     const active = document.activeElement;
     return [active, active?.closest?.('[data-menu-root]') ?? null];
   });
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const close = closeUnlessBusy(onClose, busy);
+  const onCloseRef = useRef(close);
+  onCloseRef.current = close;
 
   useInertBackground(overlayRef);
 
@@ -141,10 +139,10 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
    * 버블 단계(팝업이 처리한 뒤)에서 받는다
    */
   useModalEscape(overlayRef, () => onCloseRef.current, { capture: false, skipIf: (e) => e.defaultPrevented });
-  const backdrop = useBackdropPress(overlayRef, onClose);
+  const backdrop = useBackdropPress(overlayRef, close);
 
   return (
-    <div className="modal-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+    <div className="modal-overlay" ref={overlayRef} {...backdrop}>
       <div
         className={wide ? 'modal-box modal-box-wide' : 'modal-box'}
         role="dialog"
@@ -156,7 +154,7 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
       >
         <div className="modal-header">
           <p className="modal-title" id={titleId}>{title}</p>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
+          <button type="button" className="modal-close" aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
         </div>
         {children}
       </div>

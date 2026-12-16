@@ -11,6 +11,7 @@ import {
 import { useAuthorizedImage } from './useAuthorizedImage.js';
 import { returnFocusTarget } from '@myworld/ui-common';
 import { trapTabIn, useBackdropPress, useInertBackground, useModalEscape } from './PlanModal.jsx';
+import { closeUnlessBusy } from './modalBusy.js';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -78,8 +79,10 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   }, [calendarIdsKey]);
 
   /* Escape: 원본 보기면 목록으로, 목록이면 시트를 닫는다. 맨 위 창일 때만(capture 단계, 한글 조합 중이면 무시) */
-  useModalEscape(overlayRef, () => (viewing ? () => setViewing(null) : onClose));
-  const backdrop = useBackdropPress(overlayRef, onClose);
+  /* 올리기·대표 바꾸기·지우기 중(busy)에는 Escape·바탕 누름·✕로 닫지 않는다 */
+  const close = closeUnlessBusy(onClose, busy);
+  useModalEscape(overlayRef, () => (viewing ? () => setViewing(null) : close));
+  const backdrop = useBackdropPress(overlayRef, close);
 
   useEffect(() => () => clearTimeout(actionTimer.current), []);
 
@@ -243,14 +246,14 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   );
 
   return (
-    <div className="modal-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+    <div className="modal-overlay" ref={overlayRef} {...backdrop}>
       {/* 시트가 떠 있는 동안 Tab이 배경 달력으로 빠지지 않게 시트 안에서 돈다 */}
       <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={(e) => trapTabIn(boxRef.current, e)}>
         {viewPhoto ? (
           <div className="day-photo-viewer">
             <div className="day-photo-sheet-header">
               <button type="button" className="btn-ghost" ref={backRef} onClick={() => setViewing(null)}>← 목록</button>
-              <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
+              <button type="button" className="modal-close" aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
             </div>
             <AuthorizedImage
               className="day-photo-original"
@@ -267,7 +270,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           <>
             <div className="day-photo-sheet-header">
               <p className="modal-title">{title}</p>
-              <button type="button" className="modal-close" ref={closeRef} onClick={onClose} aria-label="닫기">✕</button>
+              <button type="button" className="modal-close" ref={closeRef} aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
             </div>
             {groups !== null && calendars.length > 0 && (
               <div className="day-photo-upload">

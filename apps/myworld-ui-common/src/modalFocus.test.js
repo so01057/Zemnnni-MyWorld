@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { createBackdropPress, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 
 const button = { tagName: 'BUTTON' };
 const text = { tagName: 'INPUT', type: 'text' };
@@ -88,7 +88,7 @@ test('돌아갈 곳이 없으면 null', () => {
 
 function fakeKey(key, isComposing = false) {
   const e = { key, isComposing, stopped: false };
-  e.stopPropagation = () => { e.stopped = true; };
+  e.stopImmediatePropagation = () => { e.stopped = true; };
   return e;
 }
 
@@ -119,33 +119,87 @@ test('처리 중(close 없음)이면 닫지 않지만 뒤 화면으로 Escape를
   assert.equal(e.stopped, true);
 });
 
-function fakeMouseDown(onBackdrop) {
-  const backdrop = {};
-  const e = { currentTarget: backdrop, target: onBackdrop ? backdrop : {}, prevented: false };
-  e.preventDefault = () => { e.prevented = true; };
-  return e;
+test('겹친 창: 맨 위 창이 Escape를 먼저 받아 닫아도 아래 창 리스너는 부르지 않는다(등록 순서에 기대지 않음)', () => {
+  const listeners = [];
+  const layers = ['day', 'photo'];
+  const closed = [];
+  const isTop = (name) => layers[layers.length - 1] === name;
+  for (const name of ['photo', 'day']) {
+    listeners.push((e) => {
+      if (!isTop(name)) return;
+      handleModalEscape(e, () => { closed.push(name); layers.pop(); });
+    });
+  }
+  const e = fakeKey('Escape');
+  for (const listener of listeners) {
+    if (e.stopped) break;
+    listener(e);
+  }
+  assert.deepEqual(closed, ['photo']);
+  assert.deepEqual(layers, ['day']);
+});
+
+/* 바탕(backdrop)과 카드(card) 중 어디서 누르고 뗐는지로 mousedown·mouseup·click을 흉내 낸다. click은 공통 조상에서 일어난다 */
+function press(handlers, downOn, upOn, close) {
+  const backdrop = { name: 'backdrop' };
+  const card = { name: 'card' };
+  const at = { backdrop, card };
+  const down = { target: at[downOn], currentTarget: backdrop, prevented: false };
+  down.preventDefault = () => { down.prevented = true; };
+  handlers.onMouseDown(down);
+  handlers.onMouseUp({ target: at[upOn], currentTarget: backdrop });
+  const clickTarget = downOn === upOn ? at[downOn] : backdrop;
+  return { closed: handlers.onClick({ target: clickTarget, currentTarget: backdrop }, close), prevented: down.prevented };
 }
 
-test('바탕을 누르면 기본 동작(포커스가 body로 빠짐)을 막고 닫는다', () => {
+test('바탕에서 누르고 바탕에서 떼면 닫고, 누름의 기본 동작(포커스가 body로 빠짐)을 막는다', () => {
   let closed = 0;
-  const e = fakeMouseDown(true);
-  assert.equal(handleBackdropMouseDown(e, () => { closed += 1; }), true);
-  assert.equal(e.prevented, true);
+  const result = press(createBackdropPress(), 'backdrop', 'backdrop', () => { closed += 1; });
+  assert.deepEqual(result, { closed: true, prevented: true });
   assert.equal(closed, 1);
 });
 
-test('카드 안의 누름은 막지 않고 닫지도 않는다', () => {
+test('바탕에서 누르고 카드에서 떼면(click은 바탕에서 일어남) 닫지 않는다', () => {
   let closed = 0;
-  const e = fakeMouseDown(false);
-  assert.equal(handleBackdropMouseDown(e, () => { closed += 1; }), false);
-  assert.equal(e.prevented, false);
+  const result = press(createBackdropPress(), 'backdrop', 'card', () => { closed += 1; });
+  assert.equal(result.closed, false);
   assert.equal(closed, 0);
 });
 
-test('처리 중(close 없음)이면 바탕을 눌러도 닫지 않고 포커스만 지킨다', () => {
-  const e = fakeMouseDown(true);
-  assert.equal(handleBackdropMouseDown(e, null), true);
-  assert.equal(e.prevented, true);
+test('카드에서 누르고 바탕에서 떼면 닫지 않고, 카드 안 누름은 막지 않는다', () => {
+  let closed = 0;
+  const result = press(createBackdropPress(), 'card', 'backdrop', () => { closed += 1; });
+  assert.deepEqual(result, { closed: false, prevented: false });
+  assert.equal(closed, 0);
+});
+
+test('카드 안에서 누르고 떼면 닫지 않는다', () => {
+  let closed = 0;
+  const result = press(createBackdropPress(), 'card', 'card', () => { closed += 1; });
+  assert.deepEqual(result, { closed: false, prevented: false });
+  assert.equal(closed, 0);
+});
+
+test('끌기로 닫히지 않은 뒤의 상태가 다음 누름에 남지 않는다', () => {
+  const handlers = createBackdropPress();
+  let closed = 0;
+  press(handlers, 'backdrop', 'card', () => { closed += 1; });
+  press(handlers, 'card', 'backdrop', () => { closed += 1; });
+  assert.equal(closed, 0);
+  press(handlers, 'backdrop', 'backdrop', () => { closed += 1; });
+  assert.equal(closed, 1);
+});
+
+test('누름 없이 온 click(바탕에서 떼기만 함)은 닫지 않는다', () => {
+  const handlers = createBackdropPress();
+  const backdrop = {};
+  handlers.onMouseUp({ target: backdrop, currentTarget: backdrop });
+  assert.equal(handlers.onClick({ target: backdrop, currentTarget: backdrop }, () => {}), false);
+});
+
+test('처리 중(close 없음)이면 바탕에서 누르고 떼도 닫지 않고 포커스만 지킨다', () => {
+  const result = press(createBackdropPress(), 'backdrop', 'backdrop', null);
+  assert.deepEqual(result, { closed: false, prevented: true });
 });
 
 /* 대화상자와 그 안의 요소만 흉내 낸다. contains는 자기 자신도 true(DOM과 같다) */

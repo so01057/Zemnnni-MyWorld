@@ -74,6 +74,11 @@
   border-color: var(--mw-color-primary-text);
 }
 
+/* 제출 실패한 입력칸(aria-invalid)은 오류 색 규칙대로 앰버 테두리. 입력 바탕(bg-base)·카드 바탕(bg-surface) 위 3:1 이상 */
+.myworld-withdrawal-field input[aria-invalid="true"] {
+  border-color: var(--mw-color-warning);
+}
+
 /* 오류는 앰버 글자 + ! 아이콘(web-ui 규칙). 빨강은 위험 동작 버튼에만 쓴다 */
 .myworld-withdrawal-error {
   display: flex;

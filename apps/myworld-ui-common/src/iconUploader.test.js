@@ -62,7 +62,7 @@ test('Escape는 window capture 단계에서 받아 전파를 멈추고, 제거�
 test('업로드·삭제 중에는 Escape·바탕 누름·✕로 닫히지 않는다(탈퇴 창의 submitting과 같다)', () => {
   assert.match(jsx, /handleModalEscape\(e, uploading \? null : onClose\)/);
   assert.match(jsx, /\}, \[onClose, uploading\]\);/);
-  assert.match(jsx, /handleBackdropMouseDown\(e, uploading \? null : onClose\)/);
+  assert.match(jsx, /backdropPress\.onClick\(e, uploading \? null : onClose\)/);
   assert.match(jsx, /className="myworld-icon-uploader-close"[^>]*disabled=\{uploading\}/);
 });
 

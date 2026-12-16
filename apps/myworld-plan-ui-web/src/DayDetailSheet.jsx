@@ -52,7 +52,7 @@ export default function DayDetailSheet({
   const backdrop = useBackdropPress(overlayRef, onClose);
 
   return (
-    <div className="modal-overlay day-sheet-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+    <div className="modal-overlay day-sheet-overlay" ref={overlayRef} {...backdrop}>
       <div className="day-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={boxRef} onKeyDown={(e) => trapTabIn(boxRef.current, e)}>
         <div className="day-sheet-header">
           <h2 className="day-sheet-date" id={titleId}>{dayHeading(date)}</h2>

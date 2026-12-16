@@ -155,3 +155,13 @@ test('submit은 setSubmitting(true) 전에 대화상자로 포커스를 옮기�
   assert.match(jsx, /<p className="myworld-withdrawal-status" role="status">\{submitting \? '처리 중…' : ''\}<\/p>/);
   assert.match(rule('.myworld-withdrawal-status'), /clip:\s*rect\(0 0 0 0\)/);
 });
+
+test('제출 실패한 입력칸(aria-invalid=true)은 앰버 warning 테두리다', () => {
+  assert.match(rule('.myworld-withdrawal-field input[aria-invalid="true"]'), /border-color:\s*var\(--mw-color-warning\)/);
+});
+
+test('바탕은 누름과 뗌이 모두 바탕일 때만 닫고, 처리 중에는 닫지 않는다(createBackdropPress)', () => {
+  assert.match(jsx, /useState\(createBackdropPress\)/);
+  assert.match(jsx, /onMouseDown=\{backdropPress\.onMouseDown\} onMouseUp=\{backdropPress\.onMouseUp\}/);
+  assert.match(jsx, /backdropPress\.onClick\(e, submitting \? null : onClose\)/);
+});

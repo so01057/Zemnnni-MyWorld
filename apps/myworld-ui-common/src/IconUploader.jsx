@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FOCUSABLE, handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, createBackdropPress, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './iconUploader.css';
 
@@ -34,6 +34,7 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [backdropPress] = useState(createBackdropPress);
   const [error, setError] = useState('');
   const titleId = useId();
   const backdropRef = useRef(null);
@@ -188,7 +189,7 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   };
 
   return createPortal(
-    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => handleBackdropMouseDown(e, uploading ? null : onClose)}>
+    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={backdropPress.onMouseDown} onMouseUp={backdropPress.onMouseUp} onClick={(e) => backdropPress.onClick(e, uploading ? null : onClose)}>
       <div className="myworld-icon-uploader-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
            tabIndex={-1} ref={dialogRef} onKeyDown={trapTab}>
         <div className="myworld-icon-uploader-header">
