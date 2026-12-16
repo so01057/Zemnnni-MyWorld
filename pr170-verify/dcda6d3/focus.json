@@ -1,0 +1,50 @@
+{
+  "R": [
+    {
+      "name": "라이트 Tab으로 시간 일정 줄 도달·포커스 링",
+      "ok": true,
+      "detail": "Tab 26번, \"병원\", outline=solid 2px rgb(26, 29, 33) off=-2px, box-shadow=rgb(255, 255, 255) 0px 0px 0px 4px inset, 막대 rect=376,439,175,18"
+    },
+    {
+      "name": "라이트 Tab으로 일정 막대(하루 종일) 도달·포커스 링",
+      "ok": true,
+      "detail": "\"휴가\", outline=solid 2px rgb(26, 29, 33) off=-2px, box-shadow=rgb(255, 255, 255) 0px 0px 0px 4px inset"
+    },
+    {
+      "name": "1280 Enter로 연 수정 창을 Escape로 닫으면 포커스가 막대로",
+      "ok": true,
+      "detail": "열림=true, 연 막대 id=01m9yzdnwbhp99ta51h8062xvt → 닫은 뒤 DIV.event-timed id=01m9yzdnwbhp99ta51h8062xvt day=2026-12-16"
+    },
+    {
+      "name": "1280 Enter로 연 수정 창을 ✕로 닫으면 포커스가 막대로",
+      "ok": true,
+      "detail": "열림=true, 연 막대 id=01m9yzdnwbhp99ta51h8062xvt → 닫은 뒤 DIV.event-timed id=01m9yzdnwbhp99ta51h8062xvt day=2026-12-16"
+    },
+    {
+      "name": "1280 Enter로 연 수정 창을 저장로 닫으면 포커스가 막대로",
+      "ok": true,
+      "detail": "열림=true, 연 막대 id=01m9yzdnwbhp99ta51h8062xvt → 닫은 뒤 DIV.event-timed id=01m9yzdnwbhp99ta51h8062xvt day=2026-12-16"
+    },
+    {
+      "name": "1280 마우스로 연 수정 창 Escape → 포커스가 누른 막대로",
+      "ok": true,
+      "detail": "닫은 뒤 DIV \"점심 약속\""
+    },
+    {
+      "name": "1280 삭제로 막대가 사라지면 포커스가 그 날짜 칸으로",
+      "ok": true,
+      "detail": "연 막대 day=2026-12-15 → 닫은 뒤 BUTTON.calendar-cell-photo-btn \"12월 15일 사진 보기\" day=2026-12-15"
+    },
+    {
+      "name": "다크 Tab으로 시간 일정 줄 도달·포커스 링",
+      "ok": true,
+      "detail": "Tab 27번, \"주간 회의\", outline=solid 2px rgb(230, 237, 243) off=-2px, box-shadow=rgb(22, 27, 34) 0px 0px 0px 4px inset, 막대 rect=552,439,175,18"
+    },
+    {
+      "name": "다크 Tab으로 일정 막대(하루 종일) 도달·포커스 링",
+      "ok": true,
+      "detail": "\"휴가\", outline=solid 2px rgb(230, 237, 243) off=-2px, box-shadow=rgb(22, 27, 34) 0px 0px 0px 4px inset"
+    }
+  ],
+  "prod": []
+}

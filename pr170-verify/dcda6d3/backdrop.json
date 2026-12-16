@@ -1,0 +1,125 @@
+{
+  "R": [
+    {
+      "name": "plan 새 일정(1280) 마우스 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 새 일정(1280) 마우스 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 새 일정(1280) 마우스 바탕 누르고 떼면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 사진 창(1280) 마우스 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 사진 창(1280) 마우스 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 사진 창(1280) 마우스 바탕 누르고 떼면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(1280) 마우스 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(1280) 마우스 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(1280) 마우스 바탕 누르고 떼면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 새 일정(390 터치) 터치 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 새 일정(390 터치) 터치 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 새 일정(390 터치) 터치 바탕 탭하면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 그날 창(390 터치) 터치 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 그날 창(390 터치) 터치 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 그날 창(390 터치) 터치 바탕 탭하면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(390 터치) 터치 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(390 터치) 터치 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "plan 탈퇴 창(390 터치) 터치 바탕 탭하면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(1280) 마우스 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(1280) 마우스 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(1280) 마우스 바탕 누르고 떼면 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(390 터치) 터치 바탕→카드 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(390 터치) 터치 카드→바탕 끌기는 안 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invest 탈퇴 창(390 터치) 터치 바탕 탭하면 닫힘",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "prod": []
+}
