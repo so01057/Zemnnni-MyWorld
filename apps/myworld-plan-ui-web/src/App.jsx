@@ -67,6 +67,16 @@ function ChevronIcon({ direction = 'left' }) {
   );
 }
 
+/* ── 더하기 아이콘 (휴대폰 월 이동 줄의 새 일정 버튼) ── */
+function PlusIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
 /* ── 알림 벨 아이콘 (이모지 대신 다른 아이콘들과 통일된 stroke 스타일로) ── */
 function BellIcon() {
   return (
@@ -2459,34 +2469,41 @@ export default function App() {
 
         {activeView === 'events' && (
           <>
-            <div className="plan-toolbar">
+            <div className="plan-toolbar calendar-toolbar">
               <div className="plan-toolbar-left" data-tour="calendar-nav">
                 <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
                 <span className="plan-month-label">{year}년 {month + 1}월</span>
                 <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
               </div>
-              <PlanOptionsMenu
-                calendars={calendars}
-                visibleIds={visibleIds}
-                onToggleVisible={toggleVisible}
-                onSolo={soloCalendar}
-                onShowAll={showAllCalendars}
-                activeCalendarId={settingsCalId}
-                onSelectSettings={setSettingsCalId}
-                onAdd={() => setAddCalModal('create')}
-                showHolidays={showHolidays}
-                onToggleShowHolidays={(e) => { const v = e.target.checked; setShowHolidays(v); saveSettings({ showHolidaysYn: v ? 'Y' : 'N' }).catch(() => {}); }}
-                showAnniversaries={showAnniversaries}
-                onToggleShowAnniversaries={(e) => { const v = e.target.checked; setShowAnniversaries(v); saveSettings({ showAnniversariesYn: v ? 'Y' : 'N' }).catch(() => {}); }}
-                showPeriod={showPeriod}
-                onToggleShowPeriod={(e) => { const v = e.target.checked; setShowPeriod(v); saveSettings({ showPeriodYn: v ? 'Y' : 'N' }).catch(() => {}); }}
-                dueDateNotification={dueDateNotification}
-                onToggleDueDateNotification={(e) => { const v = e.target.checked; setDueDateNotification(v); saveSettings({ dueDateNotificationYn: v ? 'Y' : 'N' }).catch(() => {}); }}
-                notificationTime={notificationTime}
-                onChangeNotificationTime={(e) => { const v = e.target.value; setNotificationTime(v); saveSettings({ notificationTime: v }).catch(() => {}); }}
-                onShowRecurrenceManager={() => setShowRecurrenceManager(true)}
-              />
+              <div className="plan-toolbar-right">
+                <PlanOptionsMenu
+                  calendars={calendars}
+                  visibleIds={visibleIds}
+                  onToggleVisible={toggleVisible}
+                  onSolo={soloCalendar}
+                  onShowAll={showAllCalendars}
+                  activeCalendarId={settingsCalId}
+                  onSelectSettings={setSettingsCalId}
+                  onAdd={() => setAddCalModal('create')}
+                  showHolidays={showHolidays}
+                  onToggleShowHolidays={(e) => { const v = e.target.checked; setShowHolidays(v); saveSettings({ showHolidaysYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  showAnniversaries={showAnniversaries}
+                  onToggleShowAnniversaries={(e) => { const v = e.target.checked; setShowAnniversaries(v); saveSettings({ showAnniversariesYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  showPeriod={showPeriod}
+                  onToggleShowPeriod={(e) => { const v = e.target.checked; setShowPeriod(v); saveSettings({ showPeriodYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  dueDateNotification={dueDateNotification}
+                  onToggleDueDateNotification={(e) => { const v = e.target.checked; setDueDateNotification(v); saveSettings({ dueDateNotificationYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  notificationTime={notificationTime}
+                  onChangeNotificationTime={(e) => { const v = e.target.value; setNotificationTime(v); saveSettings({ notificationTime: v }).catch(() => {}); }}
+                  onShowRecurrenceManager={() => setShowRecurrenceManager(true)}
+                />
+                {compact && (
+                  <button type="button" className="icon-btn toolbar-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>
+                    <PlusIcon />
+                  </button>
+                )}
+              </div>
             </div>
 
             {calendarsFailed && calendars.length === 0 && !loading ? (
@@ -2514,7 +2531,9 @@ export default function App() {
                   photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
                   compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
                 />
-                <button type="button" className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
+                {!compact && (
+                  <button type="button" className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
+                )}
               </div>
             )}
           </>

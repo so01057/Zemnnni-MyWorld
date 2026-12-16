@@ -236,6 +236,7 @@ body {
 }
 
 .plan-toolbar-left { display: flex; align-items: center; gap: 10px; }
+.plan-toolbar-right { display: flex; align-items: center; gap: 8px; }
 .plan-month-label { font-size: 1.3rem; font-weight: 700; min-width: 130px; }
 
 /* 캘린더 탭에서 화면에 남는 세로 공간을 달력이 전부 채우도록 - 새 일정 FAB의 기준점도 됨 */
@@ -722,6 +723,11 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .fab-new-event:hover { background: var(--color-primary); transform: scale(1.05); }
 .fab-new-event:active { transform: scale(0.97); }
 
+/* ── 휴대폰 새 일정 버튼 - 떠 있는 FAB가 달력 마지막 줄을 가려서 월 이동 줄 오른쪽에 둔다 ── */
+.icon-btn.toolbar-new-event { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.icon-btn.toolbar-new-event:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.icon-btn.toolbar-new-event:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
 /* ── 헤더 알림 벨 ── */
 .notif-bell-wrap { position: relative; }
 .notif-bell-btn { position: relative; }
@@ -1032,8 +1038,17 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   .plan-main { padding: 14px; }
   /* 그날 일정은 날짜를 누르면 뜨는 창(.day-sheet)에 보이므로, 달력이 남는 높이를 다 채운다.
      .app-layout(min-height 100vh) → .plan-main → .calendar-wrap이 flex:1로 이어지고 주(행)는 1fr로 나눈다 */
-  .calendar-grid.compact .calendar-cell { min-height: 52px; padding: 4px; align-items: center; }
-  .fab-new-event { position: fixed; right: 16px; bottom: 16px; width: 52px; height: 52px; font-size: 1.4rem; }
+  .plan-main { padding: 12px; gap: 10px; }
+  .calendar-grid.compact .calendar-cell { min-height: 46px; padding: 3px; align-items: center; }
+  .calendar-grid.compact .calendar-weekday { padding: 6px 0; }
+
+  /* 캘린더 탭 월 이동 줄: 새 일정 버튼까지 한 줄에 두어 달력 높이를 지킨다. 좁으면 버튼은 그대로 두고 간격만 줄인다 */
+  .calendar-toolbar { flex-wrap: nowrap; gap: 6px; }
+  .calendar-toolbar .plan-toolbar-left { gap: 4px; }
+  .calendar-toolbar .plan-toolbar-right { gap: 6px; flex-shrink: 0; }
+  .calendar-toolbar .plan-toolbar-left > * { flex-shrink: 0; }
+  .calendar-toolbar .plan-month-label { min-width: 0; font-size: 1.1rem; white-space: nowrap; }
+  .calendar-toolbar .btn-ghost { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
   .form-input, .form-textarea, .form-select { font-size: 16px; }
@@ -1049,6 +1064,17 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
      좁은 화면에서는 세로로 쌓아 각 필드가 전체 너비를 쓰도록 함.
      세로 간격은 .form-row의 margin-bottom(14px)이 맡으므로 gap은 0 (다른 필드 간격과 같게) */
   .form-row-inline { flex-direction: column; gap: 0; }
+}
+
+/* 320px 폭 휴대폰: 월 이동 줄이 한 줄에 들어가도록 여백·간격·글자만 한 번 더 줄인다 */
+@media (max-width: 360px) {
+  .plan-main { padding: 12px 8px; }
+  .calendar-toolbar { gap: 4px; }
+  .calendar-toolbar .plan-toolbar-left { gap: 2px; }
+  .calendar-toolbar .plan-toolbar-right { gap: 4px; }
+  .calendar-toolbar .plan-toolbar-left .icon-btn { width: 36px; }
+  .calendar-toolbar .plan-month-label { font-size: 0.95rem; letter-spacing: -0.01em; }
+  .calendar-toolbar .btn-ghost { padding: 6px 6px; }
 }
 
 /* ── 더보기 메뉴: 테마 세 칸은 한 줄을 다 쓰고, 포인트 색·알림은 그 아래 줄에 둔다 ── */
