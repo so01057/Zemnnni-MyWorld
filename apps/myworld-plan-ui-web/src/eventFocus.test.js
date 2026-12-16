@@ -54,3 +54,13 @@ test('포커스가 body에 있거나 가진 요소가 사라졌으면 잃은 것
   assert.equal(focusLost({ isConnected: false }, body), true);
   assert.equal(focusLost({ isConnected: true }, body), false);
 });
+
+test('일정 막대·시간 줄은 칸 안쪽에 두 겹 포커스 링을 그린다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+  const rule = /\.event-pill:focus-visible,\s*\.event-timed:focus-visible\s*\{([^}]*)\}/.exec(css);
+  assert.ok(rule, '.event-pill·.event-timed의 :focus-visible 규칙이 있어야 한다');
+  assert.match(rule[1], /outline:\s*2px solid var\(--color-text-1\)/);
+  assert.match(rule[1], /outline-offset:\s*-2px/);
+  assert.match(rule[1], /box-shadow:\s*inset[^;]*var\(--color-bg-surface\)/);
+});

@@ -433,6 +433,14 @@ body {
 .event-timed-time { color: var(--color-text-3); flex-shrink: 0; }
 .event-timed-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
+/* 막대·시간 줄은 칸이 overflow: hidden이고 바탕이 일정 색이라, 링을 안쪽에 글자 색·바탕 색 두 겹으로 그려 어떤 색 위에서도 보이게 한다 */
+.event-pill:focus-visible,
+.event-timed:focus-visible {
+  outline: 2px solid var(--color-text-1);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--color-bg-surface);
+}
+
 /* ── 좁은 화면의 월 칸: 일정 점(최대 3개)만 ── */
 .calendar-cell-dots { display: flex; justify-content: center; gap: 3px; flex-shrink: 0; }
 .calendar-cell-dot { width: 6px; height: 6px; border-radius: 50%; }
