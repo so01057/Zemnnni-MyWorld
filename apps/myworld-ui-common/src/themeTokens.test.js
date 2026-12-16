@@ -112,3 +112,14 @@ for (const [name, vars] of Object.entries(themes)) {
     });
   }
 }
+
+for (const [name, vars] of Object.entries(themes)) {
+  test(`${name}: text-muted 대 bg-base 대비가 4.5:1 이상이다(입력칸 placeholder)`, () => {
+    const ratio = contrast(vars['--mw-color-text-muted'], vars['--mw-color-bg-base']);
+    assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1`);
+  });
+  test(`${name}: text-secondary 대 bg-surface 대비가 4.5:1 이상이다(입력칸 라벨·안내)`, () => {
+    const ratio = contrast(vars['--mw-color-text-secondary'], vars['--mw-color-bg-surface']);
+    assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1`);
+  });
+}

@@ -19,6 +19,19 @@ test('탈퇴 창은 앱별 빨강(--color-red)이나 색 리터럴 대신 --mw-c
   assert.doesNotMatch(css.replace(/rgba\([^)]*\)/g, ''), /#[0-9a-fA-F]{3,6}\b/);
 });
 
+test('입력칸은 공통 입력칸 규칙대로 --mw-color 토큰만 쓰고 앱 토큰(--color-*)은 없다', () => {
+  assert.doesNotMatch(css, /var\(--color-/);
+  const input = rule('.myworld-withdrawal-field input');
+  assert.match(input, /border:\s*1px solid var\(--mw-color-border-strong\)/);
+  assert.match(input, /background:\s*var\(--mw-color-bg-base\)/);
+  assert.match(input, /color:\s*var\(--mw-color-text-primary\)/);
+  assert.match(rule('.myworld-withdrawal-field'), /color:\s*var\(--mw-color-text-secondary\)/);
+  const placeholder = rule('.myworld-withdrawal-field input::placeholder');
+  assert.match(placeholder, /color:\s*var\(--mw-color-text-muted\)/);
+  assert.match(placeholder, /opacity:\s*1/);
+  assert.match(rule('.myworld-withdrawal-field input:focus'), /outline:\s*2px solid var\(--mw-color-primary-text\)/);
+});
+
 test('오류 문구는 앰버 warning 색이고 aria-hidden ! 아이콘을 앞에 둔다', () => {
   assert.match(rule('.myworld-withdrawal-error'), /color:\s*var\(--mw-color-warning\)/);
   assert.match(jsx, /className="myworld-withdrawal-error-icon" aria-hidden="true">!</);
