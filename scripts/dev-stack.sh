@@ -132,6 +132,14 @@ service_env() {
     # yuunnmy 는 로컬에서 실제 네이버를 부르지 않는다. 셸에 블로그 아이디가 있어도 비워서 넘긴다(수집 API는 400 REVIEW001)
     if [ "$svc" = yuunnmy ]; then
       echo "YUUNNMY_NAVER_BLOG_ID="
+      # 로컬에서 실제 Claude도 부르지 않는다(과금·구독 한도). 키·토큰을 비우고 api 모드로 두면 생성 요청은 503 LLM002로 거절된다.
+      # 가짜 서버는 셸의 YUUNNMY_ANTHROPIC_BASE_URL로 가리킨다. 실제 Claude가 꼭 필요하면 MYWORLD_ALLOW_REAL_LLM=1로 셸 값을 그대로 넘긴다
+      if [ "${MYWORLD_ALLOW_REAL_LLM:-}" != 1 ]; then
+        echo "YUUNNMY_LLM_MODE=api"
+        echo "YUUNNMY_ANTHROPIC_API_KEY="
+        echo "CLAUDE_CODE_OAUTH_TOKEN="
+        echo "ANTHROPIC_API_KEY="
+      fi
     fi
     return
   fi

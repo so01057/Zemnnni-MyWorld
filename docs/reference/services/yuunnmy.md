@@ -10,6 +10,7 @@
 - 테이블 접두: `yu_` + 기능 (`yu_review_*`)
 - 화면은 아직 없다. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b에서 했다. 게이트웨이 라우트·k8s는 아직 없다(뒤 Sensitive PR).
 - 로컬 스택은 `YUUNNMY_NAVER_BLOG_ID`를 비워서 띄운다. 로컬에서 실제 네이버를 부르지 않는다.
+- 로컬 스택은 실제 Claude도 부르지 않는다. `YUUNNMY_ANTHROPIC_API_KEY`·`CLAUDE_CODE_OAUTH_TOKEN`·`ANTHROPIC_API_KEY`를 비우고 `YUUNNMY_LLM_MODE=api`로 띄워 생성 요청은 503 `LLM002`가 된다. 가짜 서버는 셸의 `YUUNNMY_ANTHROPIC_BASE_URL`로 가리키고, 실제 Claude가 꼭 필요할 때만 `MYWORLD_ALLOW_REAL_LLM=1`로 셸 값을 그대로 넘긴다.
 
 ```bash
 npm run verify                     # go 단계에서 gofmt·vet·test
