@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FOCUSABLE, handleBackdropMouseDown, handleModalEscape, inertSiblings, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './iconUploader.css';
 
@@ -25,7 +25,8 @@ const BTN = 'myworld-icon-uploader-btn';
  *
  * 바탕·카드·버튼 스타일은 iconUploader.css가 갖는다(앱 CSS 불필요). 대화상자 동작은 WithdrawalDialog와 같다:
  * document.body에 포털로 그리고 열린 동안 뒤 화면을 inert·aria-hidden으로 막는다. Tab은 안에서 돌고,
- * Escape·바탕 누름·✕로 닫으며, 닫으면 연 자리로 포커스가 돌아간다.
+ * Escape·바탕 누름·✕로 닫으며, 닫으면 연 자리로 포커스가 돌아간다. 업로드·삭제 중에는 닫히지 않고(✕도 disabled),
+ * 시작 직전 포커스를 대화상자 자체로 옮겨 두었다가 끝나면 이미지 선택 버튼으로 보낸다.
  */
 export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, title = '앱 아이콘 설정', onClose, onUploaded }) {
   const [current, setCurrent] = useState(null);
@@ -39,6 +40,8 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   const dialogRef = useRef(null);
   const pickRef = useRef(null);
   const fileRef = useRef(null);
+  /* 처리 중 포커스를 대화상자 자체에 맡겨 두었는지. 끝나면 이미지 선택 버튼으로 보낸다 */
+  const heldRef = useRef(false);
   /* 첫 렌더 때 포커스를 가진 요소가 이 창을 연 자리다. 더보기 메뉴와 함께 사라질 수 있어 조상까지 잡아 둔다 */
   const [openerChain] = useState(() => {
     const chain = [];
@@ -85,18 +88,28 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   }, [openerChain]);
 
   useEffect(() => {
-    /* capture 단계에서 먼저 받아 전파를 멈춘다: 뒤 더보기 메뉴의 Escape가 같이 돌면 연 자리가 사라져 포커스가 body로 빠진다 */
-    const onKey = (e) => { handleModalEscape(e, onClose); };
+    /* capture 단계에서 먼저 받아 전파를 멈춘다: 뒤 더보기 메뉴의 Escape가 같이 돌면 연 자리가 사라져 포커스가 body로 빠진다.
+       처리 중에는 닫지 않지만 뒤 화면으로도 넘기지 않는다 */
+    const onKey = (e) => { handleModalEscape(e, uploading ? null : onClose); };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, [onClose, uploading]);
 
-  /* 처리 중 disabled가 되거나 누른 버튼이 사라지면 포커스가 body로 빠진다. 끝나면 이미지 선택 버튼으로 되돌린다 */
+  /* 처리 중 대화상자 자체에 맡겨 둔 포커스나, 누른 버튼이 사라져 body로 빠진 포커스를 끝난 뒤 이미지 선택 버튼으로 되돌린다 */
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (uploading || !dialog || dialog.contains(document.activeElement)) return;
+    if (uploading || !dialog) return;
+    const held = heldRef.current;
+    heldRef.current = false;
+    if (!needsFocusAfterBusy(dialog, document.activeElement, held)) return;
     (pickRef.current ?? dialog).focus();
   }, [uploading, loading]);
+
+  /* 처리 시작 직전: 곧 disabled가 될 버튼(이미지 선택·적용하기·되돌리기·✕)에서 포커스가 body로 빠지지 않게 대화상자로 옮긴다 */
+  const startBusy = () => {
+    if (holdFocusOnDialog(dialogRef.current, document.activeElement)) heldRef.current = true;
+    setUploading(true);
+  };
 
   const trapTab = (e) => {
     const dialog = dialogRef.current;
@@ -129,8 +142,8 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   };
 
   const handleUpload = async () => {
-    if (!file) return;
-    setUploading(true);
+    if (!file || uploading) return;
+    startBusy();
     setError('');
     try {
       const formData = new FormData();
@@ -155,7 +168,8 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   };
 
   const handleDelete = async () => {
-    setUploading(true);
+    if (uploading) return;
+    startBusy();
     setError('');
     try {
       const res = await fetch(iconApi, { method: 'DELETE', headers: authHeader });
@@ -174,12 +188,12 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   };
 
   return createPortal(
-    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => handleBackdropMouseDown(e, onClose)}>
+    <div className="myworld-icon-uploader-backdrop" data-modal-layer ref={backdropRef} onMouseDown={(e) => handleBackdropMouseDown(e, uploading ? null : onClose)}>
       <div className="myworld-icon-uploader-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
            tabIndex={-1} ref={dialogRef} onKeyDown={trapTab}>
         <div className="myworld-icon-uploader-header">
           <h2 id={titleId} className="myworld-icon-uploader-title">{title}</h2>
-          <button type="button" className="myworld-icon-uploader-close" aria-label="닫기" onClick={onClose}>✕</button>
+          <button type="button" className="myworld-icon-uploader-close" aria-label="닫기" onClick={onClose} disabled={uploading}>✕</button>
         </div>
         <div className="myworld-icon-uploader-body">
           {loading ? (

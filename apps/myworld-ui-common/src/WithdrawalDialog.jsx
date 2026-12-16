@@ -6,6 +6,7 @@
  *        이 창은 그대로 보여 준 뒤 POST로 탈퇴한다. 성공하면 onWithdrawn을 부른다(앱은 토큰을 비우고 로그인 화면으로 보낸다).
  *        document.body에 포털로 그리고, 열린 동안 body의 다른 자식(앱 루트 등)을 inert·aria-hidden으로 막는다.
  *        포커스는 열 때 대화상자 안으로(안내를 받으면 첫 입력칸), Tab은 안에서 돌고, 닫으면 연 자리로 돌아간다.
+ *        처리 중에는 입력·버튼이 disabled가 되므로 제출 직전 포커스를 대화상자 자체로 옮겨 둔다(실패하면 입력칸으로 돌아온다).
  *        제출 오류 문구는 다음 제출까지 남기고, 입력을 고치면 aria-invalid만 푼다(고친 값은 아직 틀렸다고 알 수 없다).
  *
  * Props:
@@ -16,7 +17,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
-import { FOCUSABLE, focusAfterFailure, handleBackdropMouseDown, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { FOCUSABLE, focusAfterFailure, handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
 
@@ -104,6 +105,8 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready || submitting) return;
+    /* 곧 disabled가 될 입력·버튼에서 포커스가 body로 빠지지 않게 대화상자 자체로 옮긴다 */
+    holdFocusOnDialog(dialogRef.current, document.activeElement);
     setSubmitting(true);
     setError('');
     setInvalid(false);
@@ -149,6 +152,8 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
           </>
         )}
         {error && <p className="myworld-withdrawal-error" id={errorId} ref={errorRef} role="alert" tabIndex={-1}><ErrorIcon />{error}</p>}
+        {/* 포커스가 대화상자 자체로 가면 제출 버튼의 "처리 중…"이 읽히지 않으니 숨은 status로 알린다 */}
+        <p className="myworld-withdrawal-status" role="status">{submitting ? '처리 중…' : ''}</p>
         <div className="myworld-withdrawal-actions">
           <button type="button" className="myworld-withdrawal-cancel" onClick={onClose} disabled={submitting}>취소</button>
           <button type="submit" className="myworld-withdrawal-submit" disabled={!ready || submitting}>

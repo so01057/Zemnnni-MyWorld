@@ -45,8 +45,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  margin: -6px -12px -6px 0;
   padding: 0;
   border: none;
   border-radius: 8px;
@@ -56,7 +57,13 @@
   cursor: pointer;
 }
 
-.myworld-icon-uploader-close:hover { background: var(--mw-color-bg-raised); }
+/* 누름 영역은 44x44px. 글자 크기는 그대로 두고 음수 여백으로 헤더 높이를 늘리지 않는다 */
+.myworld-icon-uploader-close:hover:not(:disabled) { background: var(--mw-color-bg-raised); }
+
+.myworld-icon-uploader-close:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
 .myworld-icon-uploader-body {
   padding: 18px 20px 20px;
@@ -72,7 +79,7 @@
 }
 
 .myworld-icon-uploader-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -83,6 +90,14 @@
 }
 
 .myworld-icon-uploader-btn-primary:hover:not(:disabled) { background: var(--mw-color-primary-hover); }
+
+/* 비활성 모양은 탈퇴 창과 같다: 보조 버튼은 0.5로 흐리게, 색 바탕 버튼은 흐리지 않고 중립 바탕·muted 글자 */
+.myworld-icon-uploader-btn.myworld-icon-uploader-btn-primary:disabled {
+  opacity: 1;
+  border-color: var(--mw-color-border);
+  background: var(--mw-color-bg-raised);
+  color: var(--mw-color-text-muted);
+}
 
 .myworld-icon-uploader-btn-secondary {
   border: 1px solid var(--mw-color-border);

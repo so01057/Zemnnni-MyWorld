@@ -253,11 +253,13 @@ primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글
 
 회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있고, 아직 `index.js`로 내보내지 않는다. 다른 공통 모달이 생기면 그때 내보낸다.
 
-오류 문구는 앰버(`--mw-color-warning`) 글자 앞에 `aria-hidden` ! 아이콘을 붙이고, 탈퇴 버튼은 `--mw-color-danger` 바탕에 `--mw-color-on-danger` 글자다(비활성은 흐리게 하지 않고 `bg-raised` 바탕·`text-muted` 글자). 입력칸 포커스는 `primary-text` 2px 윤곽선을 2px 띄워 보인다. 제출이 실패하면 처리 중 비활성으로 body에 빠졌던 포커스를 비밀번호 입력(없으면 확인 문구 입력, 그것도 없으면 `tabIndex=-1` 오류 문구)으로 되돌린다(`modalFocus.js`의 `focusAfterFailure`). 제출 오류 문구는 `role="alert"`로 읽히고, 그 입력은 `aria-invalid`와 오류 문구를 가리키는 `aria-describedby`를 갖는다. 입력을 고치면 `aria-invalid`는 바로 풀리고 오류 문구는 다음 제출까지 남는다. 제목·오류 문구 `id`는 `useId`로 만든다. 확인은 `src/withdrawalDialog.test.js`.
+오류 문구는 앰버(`--mw-color-warning`) 글자 앞에 `aria-hidden` ! 아이콘을 붙이고, 탈퇴 버튼은 `--mw-color-danger` 바탕에 `--mw-color-on-danger` 글자다(비활성은 흐리게 하지 않고 `bg-raised` 바탕·`text-muted` 글자). 입력칸 포커스는 `primary-text` 2px 윤곽선을 2px 띄워 보인다. 제출이 실패하면 처리 중 비활성으로 body에 빠졌던 포커스를 비밀번호 입력(없으면 확인 문구 입력, 그것도 없으면 `tabIndex=-1` 오류 문구)으로 되돌린다(`modalFocus.js`의 `focusAfterFailure`). 제출 오류 문구는 `role="alert"`로 읽히고, 그 입력은 `aria-invalid`와 오류 문구를 가리키는 `aria-describedby`를 갖는다. 입력을 고치면 `aria-invalid`는 바로 풀리고 오류 문구는 다음 제출까지 남는다. 제목·오류 문구 `id`는 `useId`로 만든다. 처리 중에는 대화상자에 포커스를 둔다: 제출 직전 입력·버튼이 disabled가 되기 전에 포커스를 `tabIndex=-1`인 대화상자 자체로 옮기고(`holdFocusOnDialog`), 화면에 안 보이는 `role="status"`가 "처리 중…"을 읽는다. 확인은 `src/withdrawalDialog.test.js`.
+
+Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 멈춘다. 그래서 모달 안에 Escape를 스스로 받는 요소(드롭다운 등)를 넣으면 그 요소는 Escape를 받지 못한다. 넣을 때는 그 요소가 열려 있는지 먼저 보고 부른다.
 
 ## `IconUploader` (`src/IconUploader.jsx`)
 
-앱 아이콘 업로드 창. 바탕·카드·헤더·버튼 스타일을 `src/iconUploader.css`의 `myworld-icon-uploader-*` 클래스와 `--mw-color-*` 토큰으로 스스로 가지므로 앱 CSS(`.modal`, `.btn-*`)가 필요 없고, 대화상자 동작(포털, 뒤 화면 `inert`, 포커스 가두기·복귀, Escape, `aria-labelledby`, ✕의 `aria-label`)과 앰버 오류 문구는 `WithdrawalDialog`와 같다. 확인은 `src/iconUploader.test.js`.
+앱 아이콘 업로드 창. 바탕·카드·헤더·버튼 스타일을 `src/iconUploader.css`의 `myworld-icon-uploader-*` 클래스와 `--mw-color-*` 토큰으로 스스로 가지므로 앱 CSS(`.modal`, `.btn-*`)가 필요 없고, 대화상자 동작(포털, 뒤 화면 `inert`, 포커스 가두기·복귀, Escape, `aria-labelledby`, ✕의 `aria-label`)과 앰버 오류 문구는 `WithdrawalDialog`와 같다. 처리(업로드·삭제) 중에는 대화상자에 포커스를 둔다: 시작 직전 포커스를 대화상자 자체로 옮기고, 끝나면 이미지 선택 버튼으로 보낸다(`needsFocusAfterBusy`). 처리 중에는 Escape·바탕 누름·✕로 닫히지 않고 ✕도 disabled다. ✕ 누름 영역은 44x44px이고, 비활성 버튼은 탈퇴 창과 같이 보조 버튼은 `opacity: 0.5`, 적용하기는 흐리지 않고 `bg-raised` 바탕·`text-muted` 글자다. 확인은 `src/iconUploader.test.js`.
 
 ## `createApiClient`와 `ApiError` (`src/api/client.js`)
 
