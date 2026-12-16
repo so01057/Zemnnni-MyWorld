@@ -1,0 +1,3383 @@
+{
+  "data": {
+    "pr-1280-light": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(66, 74, 83) off 0px",
+          "outlineColor": "rgb(66, 74, 83)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "light",
+      "tokens": {
+        "border": "#d0d7de",
+        "borderStrong": "#818b98"
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 420,
+        "h": 493.3,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(31, 35, 40)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(9, 105, 218)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 44,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(129, 139, 152)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wCancelHover": "rgb(239, 242, 245)",
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 480,
+        "h": 270.6,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 44,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(129, 139, 152)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iSecondaryHover": "rgb(239, 242, 245)",
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 44,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "main-1280-light": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(26, 29, 33) off 0px",
+          "outlineColor": "rgb(26, 29, 33)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(66, 74, 83) off 0px",
+          "outlineColor": "rgb(66, 74, 83)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(16, 16, 16) off 0px",
+          "outlineColor": "rgb(16, 16, 16)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(16, 16, 16) off 0px",
+          "outlineColor": "rgb(16, 16, 16)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "light",
+      "tokens": {
+        "border": "#d0d7de",
+        "borderStrong": ""
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 420,
+        "h": 487.3,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(26, 29, 33)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(26, 29, 33) off 0px",
+        "outlineColor": "rgb(26, 29, 33)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(9, 105, 218)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 38,
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(222, 226, 230)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(26, 29, 33) off 0px",
+        "outlineColor": "rgb(26, 29, 33)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wCancelHover": "rgba(0, 0, 0, 0)",
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(26, 29, 33) off 0px",
+          "outlineColor": "rgb(26, 29, 33)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 38,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 480,
+        "h": 270.6,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 40.5,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iSecondaryHover": "rgb(239, 242, 245)",
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 40.5,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "pr-1280-dark": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(13, 17, 23) off 0px",
+          "outlineColor": "rgb(13, 17, 23)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(173, 186, 199) off 0px",
+          "outlineColor": "rgb(173, 186, 199)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "dark",
+      "tokens": {
+        "border": "#30363d",
+        "borderStrong": "#6e7681"
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 420,
+        "h": 493.3,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(68, 147, 248)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 44,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(110, 118, 129)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wCancelHover": "rgb(28, 33, 40)",
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 480,
+        "h": 270.6,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 44,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(110, 118, 129)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iSecondaryHover": "rgb(28, 33, 40)",
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 44,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "main-1280-dark": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(13, 17, 23) off 0px",
+          "outlineColor": "rgb(13, 17, 23)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(173, 186, 199) off 0px",
+          "outlineColor": "rgb(173, 186, 199)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(238, 238, 238) off 0px",
+          "outlineColor": "rgb(238, 238, 238)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(238, 238, 238) off 0px",
+          "outlineColor": "rgb(238, 238, 238)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "dark",
+      "tokens": {
+        "border": "#30363d",
+        "borderStrong": ""
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 420,
+        "h": 487.3,
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(68, 147, 248)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 38,
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wCancelHover": "rgba(0, 0, 0, 0)",
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 38,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 480,
+        "h": 270.6,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 40.5,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iSecondaryHover": "rgb(28, 33, 40)",
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 40.5,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "pr-375-light": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(66, 74, 83) off 0px",
+          "outlineColor": "rgb(66, 74, 83)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "light",
+      "tokens": {
+        "border": "#d0d7de",
+        "borderStrong": "#818b98"
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 343,
+        "h": 515.3,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(31, 35, 40)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(9, 105, 218)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 44,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(129, 139, 152)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 343,
+        "h": 289.8,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 44,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(129, 139, 152)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(129, 139, 152)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 44,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "main-375-light": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(26, 29, 33) off 0px",
+          "outlineColor": "rgb(26, 29, 33)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(66, 74, 83) off 0px",
+          "outlineColor": "rgb(66, 74, 83)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(16, 16, 16) off 0px",
+          "outlineColor": "rgb(16, 16, 16)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(207, 34, 46)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(16, 16, 16) off 0px",
+          "outlineColor": "rgb(16, 16, 16)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(66, 74, 83)",
+          "border": "rgb(66, 74, 83)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(9, 105, 218)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(9, 105, 218) off 2px",
+          "outlineColor": "rgb(9, 105, 218)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "light",
+      "tokens": {
+        "border": "#d0d7de",
+        "borderStrong": ""
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 343,
+        "h": 509.3,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(26, 29, 33)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(26, 29, 33) off 0px",
+        "outlineColor": "rgb(26, 29, 33)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(9, 105, 218)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(26, 29, 33)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(248, 249, 250)",
+          "border": "rgb(222, 226, 230)",
+          "color": "rgb(26, 29, 33)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 38,
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(222, 226, 230)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(26, 29, 33) off 0px",
+        "outlineColor": "rgb(26, 29, 33)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 33)",
+          "border": "rgb(222, 226, 230)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(26, 29, 33) off 0px",
+          "outlineColor": "rgb(26, 29, 33)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 38,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 343,
+        "h": 289.8,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 40.5,
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(31, 35, 40) off 0px",
+        "outlineColor": "rgb(31, 35, 40)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(31, 35, 40)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(31, 35, 40) off 0px",
+          "outlineColor": "rgb(31, 35, 40)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 40.5,
+          "bg": "rgb(239, 242, 245)",
+          "color": "rgb(89, 99, 110)",
+          "border": "rgb(208, 215, 222)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(89, 99, 110) off 0px",
+          "outlineColor": "rgb(89, 99, 110)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "pr-375-dark": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(13, 17, 23) off 0px",
+          "outlineColor": "rgb(13, 17, 23)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(173, 186, 199) off 0px",
+          "outlineColor": "rgb(173, 186, 199)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 44,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 44,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "dark",
+      "tokens": {
+        "border": "#30363d",
+        "borderStrong": "#6e7681"
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 343,
+        "h": 515.3,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(68, 147, 248)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 44,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(110, 118, 129)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 343,
+        "h": 289.8,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 44,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(110, 118, 129)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 44,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(110, 118, 129)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 44,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    },
+    "main-375-dark": {
+      "buttons": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(13, 17, 23) off 0px",
+          "outlineColor": "rgb(13, 17, 23)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(173, 186, 199) off 0px",
+          "outlineColor": "rgb(173, 186, 199)",
+          "outlineStyle": "none",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "none 3px rgb(255, 255, 255) off 0px",
+          "outlineColor": "rgb(255, 255, 255)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "focus": {
+        "탈퇴:취소": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(238, 238, 238) off 0px",
+          "outlineColor": "rgb(238, 238, 238)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "탈퇴:탈퇴하기": {
+          "text": "탈퇴하기",
+          "w": 90.3,
+          "h": 38,
+          "bg": "rgb(255, 123, 114)",
+          "color": "rgb(13, 17, 23)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "auto 1px rgb(238, 238, 238) off 0px",
+          "outlineColor": "rgb(238, 238, 238)",
+          "outlineStyle": "auto",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:닫기": {
+          "text": "닫기",
+          "w": 44,
+          "h": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(173, 186, 199)",
+          "border": "rgb(173, 186, 199)",
+          "borderW": "0px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "16px",
+          "radius": "8px"
+        },
+        "아이콘:이미지 선택": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "아이콘:적용하기": {
+          "text": "적용하기",
+          "w": 78.7,
+          "h": 40.5,
+          "bg": "rgb(31, 111, 235)",
+          "color": "rgb(255, 255, 255)",
+          "border": "rgba(0, 0, 0, 0)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "pointer",
+          "outline": "solid 2px rgb(68, 147, 248) off 2px",
+          "outlineColor": "rgb(68, 147, 248)",
+          "outlineStyle": "solid",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "reg": {
+        "busyFocus": {
+          "tag": "FORM",
+          "role": "dialog",
+          "text": "회원 탈퇴로그인이 바로 막히고, 같은",
+          "inDialog": true
+        },
+        "afterFail": {
+          "tag": "INPUT",
+          "role": null,
+          "text": "password",
+          "inDialog": true
+        },
+        "wEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "wClose": 0,
+        "wCancelClick": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "더보기",
+            "inDialog": false
+          }
+        },
+        "iBusyFocus": {
+          "tag": "DIV",
+          "role": "dialog",
+          "text": "앱 아이콘 설정✕이미지 선택업로드 중",
+          "inDialog": true
+        },
+        "iBusyEsc": 1,
+        "iAfterFail": {
+          "tag": "BUTTON",
+          "role": null,
+          "text": "이미지 선택",
+          "inDialog": true
+        },
+        "iEsc": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          },
+          "menu": {
+            "expanded": "true"
+          }
+        },
+        "iClose": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        },
+        "iBackdrop": {
+          "open": 0,
+          "focus": {
+            "tag": "BUTTON",
+            "role": null,
+            "text": "앱 아이콘",
+            "inDialog": false
+          }
+        }
+      },
+      "theme": "dark",
+      "tokens": {
+        "border": "#30363d",
+        "borderStrong": ""
+      },
+      "wCard": {
+        "text": "회원 탈퇴로그인이 바로 막히고",
+        "w": 343,
+        "h": 509.3,
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(230, 237, 243)",
+        "borderW": "0px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "12px"
+      },
+      "inputsFocused": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(68, 147, 248)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        }
+      },
+      "inputs": {
+        "password": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(230, 237, 243)",
+          "h": 38,
+          "ph": ""
+        },
+        "confirm": {
+          "bg": "rgb(17, 20, 24)",
+          "border": "rgb(48, 54, 61)",
+          "color": "rgb(230, 237, 243)",
+          "placeholder": "rgb(117, 117, 117)",
+          "h": 38,
+          "ph": "탈퇴"
+        }
+      },
+      "wCancel": {
+        "text": "취소",
+        "w": 62.2,
+        "h": 38,
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "wBusy": {
+        "cancel": {
+          "text": "취소",
+          "w": 62.2,
+          "h": 38,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "submit": {
+          "text": "처리 중…",
+          "w": 94.2,
+          "h": 38,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      },
+      "iCard": {
+        "text": "앱 아이콘 설정✕?이미지 선택",
+        "w": 343,
+        "h": 289.8,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "auto",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "16px",
+        "radius": "16px"
+      },
+      "iSecondary": {
+        "text": "이미지 선택",
+        "w": 94.2,
+        "h": 40.5,
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "borderW": "1px",
+        "opacity": "1",
+        "cursor": "pointer",
+        "outline": "none 3px rgb(230, 237, 243) off 0px",
+        "outlineColor": "rgb(230, 237, 243)",
+        "outlineStyle": "none",
+        "fontSize": "14.08px",
+        "radius": "10px"
+      },
+      "iBusy": {
+        "pick": {
+          "text": "이미지 선택",
+          "w": 94.2,
+          "h": 40.5,
+          "bg": "rgb(22, 27, 34)",
+          "color": "rgb(230, 237, 243)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "0.5",
+          "cursor": "default",
+          "outline": "none 3px rgb(230, 237, 243) off 0px",
+          "outlineColor": "rgb(230, 237, 243)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        },
+        "apply": {
+          "text": "업로드 중...",
+          "w": 93.5,
+          "h": 40.5,
+          "bg": "rgb(28, 33, 40)",
+          "color": "rgb(139, 148, 158)",
+          "border": "rgb(48, 54, 61)",
+          "borderW": "1px",
+          "opacity": "1",
+          "cursor": "default",
+          "outline": "none 3px rgb(139, 148, 158) off 0px",
+          "outlineColor": "rgb(139, 148, 158)",
+          "outlineStyle": "none",
+          "fontSize": "14.08px",
+          "radius": "10px"
+        }
+      }
+    }
+  },
+  "pixDiff": {
+    "1280-light-main": {
+      "diffPixels": 0,
+      "total": 1100800
+    },
+    "1280-light-menu": {
+      "diffPixels": 0,
+      "total": 1100800
+    },
+    "1280-dark-main": {
+      "diffPixels": 0,
+      "total": 1100800
+    },
+    "1280-dark-menu": {
+      "diffPixels": 0,
+      "total": 1100800
+    },
+    "375-light-main": {
+      "diffPixels": 0,
+      "total": 1218000
+    },
+    "375-light-menu": {
+      "diffPixels": 0,
+      "total": 1218000
+    },
+    "375-dark-main": {
+      "diffPixels": 0,
+      "total": 1218000
+    },
+    "375-dark-menu": {
+      "diffPixels": 0,
+      "total": 1218000
+    }
+  },
+  "ng": [],
+  "prodRequests": 0,
+  "nonLocal": [
+    "cdn.jsdelivr.net",
+    "fonts.googleapis.com"
+  ],
+  "pageErrors": [],
+  "fakeWithdrawal": 8,
+  "fakeIcon": 8
+}

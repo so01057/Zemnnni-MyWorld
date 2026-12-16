@@ -1,0 +1,93 @@
+
+## pr 1280-light (data-theme=light, border=#d0d7de, border-strong=#818b98)
+버튼 높이: 탈퇴:취소 62.2x44, 탈퇴:탈퇴하기 90.3x44, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x44, 아이콘:적용하기 78.7x44
+카드 바탕: 탈퇴 #ffffff / 아이콘 #ffffff 같음
+보조 버튼 취소: bg #ffffff border #818b98 1px color #1f2328 hover #eff2f5
+보조 버튼 이미지 선택: bg #ffffff border #818b98 1px color #1f2328 hover #eff2f5
+대비: 테두리/카드 탈퇴 3.45 아이콘 3.45, 글자/버튼 탈퇴 15.8 아이콘 15.8, 두 창 같음 true
+포커스 링: 탈퇴:취소 solid 2px #0969da off 2px 대비 5.19 | 탈퇴:탈퇴하기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:닫기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:이미지 선택 solid 2px #0969da off 2px 대비 5.19 | 아이콘:적용하기 solid 2px #0969da off 2px 대비 5.19
+입력칸: bg #f8f9fa border #dee2e6 color #1a1d21 placeholder #757575 | 테두리/카드 1.3, 입력칸바탕/카드 1.05, 글자/입력칸 16.05, placeholder/입력칸 4.37 | 포커스 때 테두리 #0969da 대비 5.19
+처리 중: 취소 opacity 0.5 cursor default bg #ffffff | 탈퇴 bg #eff2f5 color #59636e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #eff2f5 color #59636e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## main 1280-light (data-theme=light, border=#d0d7de, border-strong=없음)
+버튼 높이: 탈퇴:취소 62.2x38, 탈퇴:탈퇴하기 90.3x38, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x40.5, 아이콘:적용하기 78.7x40.5
+카드 바탕: 탈퇴 #ffffff / 아이콘 #ffffff 같음
+보조 버튼 취소: bg #000000/0 border #dee2e6 1px color #1a1d21 hover #000000/0
+보조 버튼 이미지 선택: bg #ffffff border #d0d7de 1px color #1f2328 hover #eff2f5
+대비: 테두리/카드 탈퇴 1.3 아이콘 1.45, 글자/버튼 탈퇴 16.91 아이콘 15.8, 두 창 같음 false
+포커스 링: 탈퇴:취소 auto 1px #101010 off 0px 대비 19.03 | 탈퇴:탈퇴하기 auto 1px #101010 off 0px 대비 19.03 | 아이콘:닫기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:이미지 선택 solid 2px #0969da off 2px 대비 5.19 | 아이콘:적용하기 solid 2px #0969da off 2px 대비 5.19
+입력칸: bg #f8f9fa border #dee2e6 color #1a1d21 placeholder #757575 | 테두리/카드 1.3, 입력칸바탕/카드 1.05, 글자/입력칸 16.05, placeholder/입력칸 4.37 | 포커스 때 테두리 #0969da 대비 5.19
+처리 중: 취소 opacity 0.5 cursor default bg #000000/0 | 탈퇴 bg #eff2f5 color #59636e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #eff2f5 color #59636e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## pr 1280-dark (data-theme=dark, border=#30363d, border-strong=#6e7681)
+버튼 높이: 탈퇴:취소 62.2x44, 탈퇴:탈퇴하기 90.3x44, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x44, 아이콘:적용하기 78.7x44
+카드 바탕: 탈퇴 #161b22 / 아이콘 #161b22 같음
+보조 버튼 취소: bg #161b22 border #6e7681 1px color #e6edf3 hover #1c2128
+보조 버튼 이미지 선택: bg #161b22 border #6e7681 1px color #e6edf3 hover #1c2128
+대비: 테두리/카드 탈퇴 3.77 아이콘 3.77, 글자/버튼 탈퇴 14.64 아이콘 14.64, 두 창 같음 true
+포커스 링: 탈퇴:취소 solid 2px #4493f8 off 2px 대비 5.58 | 탈퇴:탈퇴하기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:닫기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:이미지 선택 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:적용하기 solid 2px #4493f8 off 2px 대비 5.58
+입력칸: bg #111418 border #30363d color #e6edf3 placeholder #757575 | 테두리/카드 1.42, 입력칸바탕/카드 1.07, 글자/입력칸 15.63, placeholder/입력칸 4.01 | 포커스 때 테두리 #4493f8 대비 5.58
+처리 중: 취소 opacity 0.5 cursor default bg #161b22 | 탈퇴 bg #1c2128 color #8b949e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #1c2128 color #8b949e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## main 1280-dark (data-theme=dark, border=#30363d, border-strong=없음)
+버튼 높이: 탈퇴:취소 62.2x38, 탈퇴:탈퇴하기 90.3x38, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x40.5, 아이콘:적용하기 78.7x40.5
+카드 바탕: 탈퇴 #1c2128 / 아이콘 #161b22 다름
+보조 버튼 취소: bg #000000/0 border #30363d 1px color #e6edf3 hover #000000/0
+보조 버튼 이미지 선택: bg #161b22 border #30363d 1px color #e6edf3 hover #1c2128
+대비: 테두리/카드 탈퇴 1.33 아이콘 1.42, 글자/버튼 탈퇴 13.7 아이콘 14.64, 두 창 같음 false
+포커스 링: 탈퇴:취소 auto 1px #eeeeee off 0px 대비 13.95 | 탈퇴:탈퇴하기 auto 1px #eeeeee off 0px 대비 13.95 | 아이콘:닫기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:이미지 선택 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:적용하기 solid 2px #4493f8 off 2px 대비 5.58
+입력칸: bg #111418 border #30363d color #e6edf3 placeholder #757575 | 테두리/카드 1.33, 입력칸바탕/카드 1.14, 글자/입력칸 15.63, placeholder/입력칸 4.01 | 포커스 때 테두리 #4493f8 대비 5.22
+처리 중: 취소 opacity 0.5 cursor default bg #000000/0 | 탈퇴 bg #1c2128 color #8b949e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #1c2128 color #8b949e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## pr 375-light (data-theme=light, border=#d0d7de, border-strong=#818b98)
+버튼 높이: 탈퇴:취소 62.2x44, 탈퇴:탈퇴하기 90.3x44, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x44, 아이콘:적용하기 78.7x44
+카드 바탕: 탈퇴 #ffffff / 아이콘 #ffffff 같음
+보조 버튼 취소: bg #ffffff border #818b98 1px color #1f2328 hover -
+보조 버튼 이미지 선택: bg #ffffff border #818b98 1px color #1f2328 hover -
+대비: 테두리/카드 탈퇴 3.45 아이콘 3.45, 글자/버튼 탈퇴 15.8 아이콘 15.8, 두 창 같음 true
+포커스 링: 탈퇴:취소 solid 2px #0969da off 2px 대비 5.19 | 탈퇴:탈퇴하기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:닫기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:이미지 선택 solid 2px #0969da off 2px 대비 5.19 | 아이콘:적용하기 solid 2px #0969da off 2px 대비 5.19
+입력칸: bg #f8f9fa border #dee2e6 color #1a1d21 placeholder #757575 | 테두리/카드 1.3, 입력칸바탕/카드 1.05, 글자/입력칸 16.05, placeholder/입력칸 4.37 | 포커스 때 테두리 #0969da 대비 5.19
+처리 중: 취소 opacity 0.5 cursor default bg #ffffff | 탈퇴 bg #eff2f5 color #59636e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #eff2f5 color #59636e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## main 375-light (data-theme=light, border=#d0d7de, border-strong=없음)
+버튼 높이: 탈퇴:취소 62.2x38, 탈퇴:탈퇴하기 90.3x38, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x40.5, 아이콘:적용하기 78.7x40.5
+카드 바탕: 탈퇴 #ffffff / 아이콘 #ffffff 같음
+보조 버튼 취소: bg #000000/0 border #dee2e6 1px color #1a1d21 hover -
+보조 버튼 이미지 선택: bg #ffffff border #d0d7de 1px color #1f2328 hover -
+대비: 테두리/카드 탈퇴 1.3 아이콘 1.45, 글자/버튼 탈퇴 16.91 아이콘 15.8, 두 창 같음 false
+포커스 링: 탈퇴:취소 auto 1px #101010 off 0px 대비 19.03 | 탈퇴:탈퇴하기 auto 1px #101010 off 0px 대비 19.03 | 아이콘:닫기 solid 2px #0969da off 2px 대비 5.19 | 아이콘:이미지 선택 solid 2px #0969da off 2px 대비 5.19 | 아이콘:적용하기 solid 2px #0969da off 2px 대비 5.19
+입력칸: bg #f8f9fa border #dee2e6 color #1a1d21 placeholder #757575 | 테두리/카드 1.3, 입력칸바탕/카드 1.05, 글자/입력칸 16.05, placeholder/입력칸 4.37 | 포커스 때 테두리 #0969da 대비 5.19
+처리 중: 취소 opacity 0.5 cursor default bg #000000/0 | 탈퇴 bg #eff2f5 color #59636e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #eff2f5 color #59636e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## pr 375-dark (data-theme=dark, border=#30363d, border-strong=#6e7681)
+버튼 높이: 탈퇴:취소 62.2x44, 탈퇴:탈퇴하기 90.3x44, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x44, 아이콘:적용하기 78.7x44
+카드 바탕: 탈퇴 #161b22 / 아이콘 #161b22 같음
+보조 버튼 취소: bg #161b22 border #6e7681 1px color #e6edf3 hover -
+보조 버튼 이미지 선택: bg #161b22 border #6e7681 1px color #e6edf3 hover -
+대비: 테두리/카드 탈퇴 3.77 아이콘 3.77, 글자/버튼 탈퇴 14.64 아이콘 14.64, 두 창 같음 true
+포커스 링: 탈퇴:취소 solid 2px #4493f8 off 2px 대비 5.58 | 탈퇴:탈퇴하기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:닫기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:이미지 선택 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:적용하기 solid 2px #4493f8 off 2px 대비 5.58
+입력칸: bg #111418 border #30363d color #e6edf3 placeholder #757575 | 테두리/카드 1.42, 입력칸바탕/카드 1.07, 글자/입력칸 15.63, placeholder/입력칸 4.01 | 포커스 때 테두리 #4493f8 대비 5.58
+처리 중: 취소 opacity 0.5 cursor default bg #161b22 | 탈퇴 bg #1c2128 color #8b949e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #1c2128 color #8b949e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+## main 375-dark (data-theme=dark, border=#30363d, border-strong=없음)
+버튼 높이: 탈퇴:취소 62.2x38, 탈퇴:탈퇴하기 90.3x38, 아이콘:닫기 44x44, 아이콘:이미지 선택 94.2x40.5, 아이콘:적용하기 78.7x40.5
+카드 바탕: 탈퇴 #1c2128 / 아이콘 #161b22 다름
+보조 버튼 취소: bg #000000/0 border #30363d 1px color #e6edf3 hover -
+보조 버튼 이미지 선택: bg #161b22 border #30363d 1px color #e6edf3 hover -
+대비: 테두리/카드 탈퇴 1.33 아이콘 1.42, 글자/버튼 탈퇴 13.7 아이콘 14.64, 두 창 같음 false
+포커스 링: 탈퇴:취소 auto 1px #eeeeee off 0px 대비 13.95 | 탈퇴:탈퇴하기 auto 1px #eeeeee off 0px 대비 13.95 | 아이콘:닫기 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:이미지 선택 solid 2px #4493f8 off 2px 대비 5.58 | 아이콘:적용하기 solid 2px #4493f8 off 2px 대비 5.58
+입력칸: bg #111418 border #30363d color #e6edf3 placeholder #757575 | 테두리/카드 1.33, 입력칸바탕/카드 1.14, 글자/입력칸 15.63, placeholder/입력칸 4.01 | 포커스 때 테두리 #4493f8 대비 5.22
+처리 중: 취소 opacity 0.5 cursor default bg #000000/0 | 탈퇴 bg #1c2128 color #8b949e opacity 1 | 이미지 선택 opacity 0.5 | 업로드 중 bg #1c2128 color #8b949e
+회귀: 탈퇴 처리 중 포커스 {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}, 실패 뒤 password, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 취소 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}}, 탈퇴 ✕ 0개 | 아이콘 업로드 중 포커스 {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true} Escape 뒤 열림 1, 실패 뒤 이미지 선택, Escape {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"menu":{"expanded":"true"}}, ✕ {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}, 바탕 {"open":0,"focus":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+
+픽셀 비교(PR vs main): {"1280-light-main":{"diffPixels":0,"total":1100800},"1280-light-menu":{"diffPixels":0,"total":1100800},"1280-dark-main":{"diffPixels":0,"total":1100800},"1280-dark-menu":{"diffPixels":0,"total":1100800},"375-light-main":{"diffPixels":0,"total":1218000},"375-light-menu":{"diffPixels":0,"total":1218000},"375-dark-main":{"diffPixels":0,"total":1218000},"375-dark-menu":{"diffPixels":0,"total":1218000}}
+
+PR NG: 없음
+운영 도메인 요청: 0건, 비로컬 호스트: cdn.jsdelivr.net, fonts.googleapis.com, 페이지 오류 0 , 가짜 탈퇴 8, 가짜 아이콘 8
