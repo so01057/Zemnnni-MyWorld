@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:a7cc2daaa213 -->
+<!-- source: CLAUDE.md sha256:8f48a7827b0a -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -100,6 +100,7 @@ lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위�
 | `myworld-invest` | `inv_` |
 | `myworld-plan` | `pl_` |
 | `myworld-blog` | `bl_` |
+| `myworld-yuunnmy` | `yu_` |
 
 새 서비스는 테이블을 만들기 전에 여기에 접두사를 추가한다.
 
