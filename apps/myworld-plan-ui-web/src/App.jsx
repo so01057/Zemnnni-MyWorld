@@ -12,6 +12,7 @@ import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompa
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
 import PlanModal from './PlanModal.jsx';
+import { closeUnlessBusy } from './modalBusy.js';
 import DayDetailSheet from './DayDetailSheet.jsx';
 import { dropdownPlacement } from './dropdownPlacement.js';
 import { eventReturnTarget, focusLost } from './eventFocus.js';
@@ -1107,7 +1108,7 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
   };
 
   return (
-    <PlanModal title="캘린더 추가" onClose={onClose}>
+    <PlanModal title="캘린더 추가" onClose={onClose} busy={saving}>
         <div className="modal-tabs">
           <button type="button" className={`modal-tab${tab === 'create' ? ' active' : ''}`} onClick={() => switchTab('create')}>새로 만들기</button>
           <button type="button" className={`modal-tab${tab === 'join' ? ' active' : ''}`} onClick={() => switchTab('join')}>초대 코드로 참여</button>
@@ -1138,7 +1139,7 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
 
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
+          <button type="button" className="btn-secondary" aria-disabled={saving} onClick={() => closeUnlessBusy(onClose, saving)?.()}>취소</button>
           {tab === 'create' ? (
             <button type="button" className="btn-primary" onClick={submitCreate} disabled={saving || !name.trim()}>{saving ? '생성 중...' : '생성'}</button>
           ) : (
@@ -1237,7 +1238,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
   };
 
   return (
-    <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose}>
+    <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose} busy={saving || cycleSaving}>
 
         <div className="form-row">
           <label className="form-label">다음 예정일 계산 방식</label>
@@ -1303,7 +1304,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
 
         <div className="modal-actions">
-          {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>}
+          {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" aria-disabled={saving || cycleSaving} onClick={() => closeUnlessBusy(onClose, saving || cycleSaving)?.()}>닫기</button>}
           <button type="button" className="btn-primary" onClick={submit} disabled={saving || !date}>
             {saving ? '저장 중...' : editingId ? '수정 완료' : '기록 추가'}
           </button>
@@ -1387,7 +1388,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
   const connectedCount = shares.filter((s) => s.status === 'ACTIVE').length;
 
   return (
-    <PlanModal title="Pink 주기 공유 관리" onClose={onClose}>
+    <PlanModal title="Pink 주기 공유 관리" onClose={onClose} busy={redeeming || creating}>
 
         <div className="form-row">
           <label className="form-label">받은 코드로 연결하기</label>
@@ -1462,7 +1463,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
 
         <div className="modal-actions">
           <span />
-          <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>
+          <button type="button" className="btn-secondary" aria-disabled={redeeming || creating} onClick={() => closeUnlessBusy(onClose, redeeming || creating)?.()}>닫기</button>
         </div>
     </PlanModal>
   );
@@ -1741,6 +1742,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   return (
     <PlanModal
       onClose={onClose}
+      busy={saving}
       wide
       title={(
         <>
@@ -2039,7 +2041,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             )
           ) : <span />}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
+            <button type="button" className="btn-secondary" aria-disabled={saving} onClick={() => closeUnlessBusy(onClose, saving)?.()}>취소</button>
             <button type="button" className="btn-primary" onClick={submit} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
           </div>
         </div>

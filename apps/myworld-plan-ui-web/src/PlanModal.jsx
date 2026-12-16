@@ -10,11 +10,13 @@
  *   title    — 제목(문자열 또는 노드). 대화상자의 이름이 된다
  *   onClose  — 닫기(✕, 바탕 누름, Escape). 취소 버튼과 같은 동작
  *   wide     — 넓은 상자(modal-box-wide)
+ *   busy     — 처리 중(저장·업로드). 참이면 ✕·바탕 누름·Escape로 닫지 않는다(modalBusy.closeUnlessBusy)
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   FOCUSABLE, createBackdropPress, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex,
 } from '@myworld/ui-common';
+import { closeUnlessBusy } from './modalBusy.js';
 
 /*
  * 열린 모달 겉 틀(overlay) 목록. 맨 위 하나만 Escape·바탕 누름을 받고, 그 형제들(뒤 화면)을 inert·aria-hidden으로 막는다.
@@ -100,7 +102,7 @@ export function useModalEscape(overlayRef, getClose, { capture = true, skipIf } 
   }, [overlayRef, capture]);
 }
 
-export default function PlanModal({ title, onClose, wide = false, children }) {
+export default function PlanModal({ title, onClose, wide = false, busy = false, children }) {
   const titleId = useId();
   const overlayRef = useRef(null);
   const boxRef = useRef(null);
@@ -113,8 +115,9 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
     const active = document.activeElement;
     return [active, active?.closest?.('[data-menu-root]') ?? null];
   });
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const close = closeUnlessBusy(onClose, busy);
+  const onCloseRef = useRef(close);
+  onCloseRef.current = close;
 
   useInertBackground(overlayRef);
 
@@ -136,7 +139,7 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
    * 버블 단계(팝업이 처리한 뒤)에서 받는다
    */
   useModalEscape(overlayRef, () => onCloseRef.current, { capture: false, skipIf: (e) => e.defaultPrevented });
-  const backdrop = useBackdropPress(overlayRef, onClose);
+  const backdrop = useBackdropPress(overlayRef, close);
 
   return (
     <div className="modal-overlay" ref={overlayRef} {...backdrop}>
@@ -151,7 +154,7 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
       >
         <div className="modal-header">
           <p className="modal-title" id={titleId}>{title}</p>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
+          <button type="button" className="modal-close" aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
         </div>
         {children}
       </div>
