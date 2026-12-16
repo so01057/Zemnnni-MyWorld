@@ -8,15 +8,14 @@
 - 서비스: `myworld-yuunnmy/` (Go, 마이그레이션은 `myworld-yuunnmy/migrations/`, embed + goose, 버전 테이블 `yu_goose_db_version`)
 - 포트 `8086`, DB `myworld_yuunnmy`(사용자 `myworld_yuunnmy`). blog(8085, `myworld_blog`) 다음 빈 값이다.
 - 테이블 접두: `yu_` + 기능 (`yu_review_*`)
-- 화면은 아직 없다. 게이트웨이 라우트·k8s·`go.work`·`scripts/verify.sh`·`scripts/dev-stack.sh` 등록은 아직 없다(T-40b, 뒤 PR). 그래서 지금은 모듈 안에서 직접 검사한다.
+- 화면은 아직 없다. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b에서 했다. 게이트웨이 라우트·k8s는 아직 없다(뒤 Sensitive PR).
+- 로컬 스택은 `YUUNNMY_NAVER_BLOG_ID`를 비워서 띄운다. 로컬에서 실제 네이버를 부르지 않는다.
 
 ```bash
+npm run verify                     # go 단계에서 gofmt·vet·test
 cd myworld-yuunnmy
-test -z "$(gofmt -l .)" && GOWORK=off go vet ./... && GOWORK=off go test ./...
-YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" GOWORK=off go test -count=1 -run TestIntegration ./internal/app/
+YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run TestIntegration ./internal/app/
 ```
-
-`go.work`에 아직 없어서 `GOWORK=off`가 필요하다. T-40b에서 등록하면 빼도 된다.
 
 ## 기능 목록
 
@@ -148,4 +147,4 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 초안: Claude API로 협찬 리뷰 초안을 쓴다(주인 결정 2026-12-16). 수정 비율(`edit_ratio`)을 채운다.
 - 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱, 웹 관리 화면.
-- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록(T-40b), 게이트웨이 라우트·k8s(뒤 Sensitive PR).
+- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 남은 것: 게이트웨이 라우트·k8s·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR).
