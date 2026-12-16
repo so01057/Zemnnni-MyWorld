@@ -1,0 +1,154 @@
+OK [pr 1280-light] data-theme — light
+OK [pr 1280-light] (1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님) — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-light] (1) 탈퇴 처리 중 숨은 role=status "처리 중…" — {"wStatus":{"text":"처리 중…","w":1,"h":1},"axStatus":[{"name":"","text":"처리 중…처리 중…","live":"polite"}],"axFocused":{"role":"dialog","name":"회원 탈퇴"},"submitTxt":"처리 중…"}
+OK [pr 1280-light] (1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-light] (1) 처리 중 Escape: 창 유지, 전파 0 — delta=0
+OK [pr 1280-light] (1) 처리 중 바탕 누름: 창 유지, 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-light] (1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [pr 1280-light] (1) 실패 뒤 포커스 = 입력칸 — {"tag":"INPUT","role":null,"text":"password","inDialog":true}
+OK [pr 1280-light] (1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby — {"errTxt":"!비밀번호가 일치하지 않습니다.","errRole":"alert","inv":[{"type":"password","invalid":"true","describedby":":r3:"},{"type":"text","invalid":null,"describedby":null}],"statusAfter":""}
+OK [pr 1280-light] (4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 1280-light] (2) 업로드(fail, Enter) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 1280-light] (2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 1280-light] (2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 1280-light] (2) 업로드(fail) 중 ✕ 누름: 닫히지 않음
+OK [pr 1280-light] (2) 업로드 실패 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 1280-light] (2) 업로드(fail) 요청 1건(route 가짜) — n=1
+OK [pr 1280-light] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 1280-light] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 1280-light] (2) 업로드(ok, Space) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 1280-light] (2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 1280-light] (2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 1280-light] (2) 업로드(ok) 중 ✕ 누름: 닫히지 않음
+OK [pr 1280-light] (2) 업로드 성공 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 1280-light] (2) 업로드(ok) 요청 1건(route 가짜) — n=1
+OK [pr 1280-light] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 1280-light] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 1280-light] (4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕?이미지 선택정사각형","inDialog":true}
+OK [pr 1280-light] (4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0 — {"inert":1,"portal":true,"out":0}
+OK [pr 1280-light] (4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 1280-light] (4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 1280-light] (4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기 — {"a":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false},"m":{"expanded":"false","dropdown":false}}
+OK [pr 1280-light] (4) 모달 없이 바깥 누름: 메뉴 닫힘 — {"expanded":"false","dropdown":false}
+OK [pr 1280-light] (3) 탈퇴 창 ✕ 버튼 유무(참고) — ✕=0
+OK [pr 1280-light] (4) 탈퇴 카드 안 입력·드래그 선택, 창 유지 — {"s":0,"e":10,"v":"abcdefghij"}
+OK [pr 1280-light] (4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 1280-dark] data-theme — dark
+OK [pr 1280-dark] (1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님) — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-dark] (1) 탈퇴 처리 중 숨은 role=status "처리 중…" — {"wStatus":{"text":"처리 중…","w":1,"h":1},"axStatus":[{"name":"","text":"처리 중…처리 중…","live":"polite"}],"axFocused":{"role":"dialog","name":"회원 탈퇴"},"submitTxt":"처리 중…"}
+OK [pr 1280-dark] (1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-dark] (1) 처리 중 Escape: 창 유지, 전파 0 — delta=0
+OK [pr 1280-dark] (1) 처리 중 바탕 누름: 창 유지, 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 1280-dark] (1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [pr 1280-dark] (1) 실패 뒤 포커스 = 입력칸 — {"tag":"INPUT","role":null,"text":"password","inDialog":true}
+OK [pr 1280-dark] (1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby — {"errTxt":"!비밀번호가 일치하지 않습니다.","errRole":"alert","inv":[{"type":"password","invalid":"true","describedby":":r3:"},{"type":"text","invalid":null,"describedby":null}],"statusAfter":""}
+OK [pr 1280-dark] (4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 1280-dark] (2) 업로드(fail, Enter) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 1280-dark] (2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 1280-dark] (2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 1280-dark] (2) 업로드(fail) 중 ✕ 누름: 닫히지 않음
+OK [pr 1280-dark] (2) 업로드 실패 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 1280-dark] (2) 업로드(fail) 요청 1건(route 가짜) — n=1
+OK [pr 1280-dark] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 1280-dark] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 1280-dark] (2) 업로드(ok, Space) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 1280-dark] (2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 1280-dark] (2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 1280-dark] (2) 업로드(ok) 중 ✕ 누름: 닫히지 않음
+OK [pr 1280-dark] (2) 업로드 성공 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 1280-dark] (2) 업로드(ok) 요청 1건(route 가짜) — n=1
+OK [pr 1280-dark] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 1280-dark] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 1280-dark] (4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕?이미지 선택정사각형","inDialog":true}
+OK [pr 1280-dark] (4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0 — {"inert":1,"portal":true,"out":0}
+OK [pr 1280-dark] (4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 1280-dark] (4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 1280-dark] (4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기 — {"a":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false},"m":{"expanded":"false","dropdown":false}}
+OK [pr 1280-dark] (4) 모달 없이 바깥 누름: 메뉴 닫힘 — {"expanded":"false","dropdown":false}
+OK [pr 1280-dark] (3) 탈퇴 창 ✕ 버튼 유무(참고) — ✕=0
+OK [pr 1280-dark] (4) 탈퇴 카드 안 입력·드래그 선택, 창 유지 — {"s":0,"e":10,"v":"abcdefghij"}
+OK [pr 1280-dark] (4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 390-light] data-theme — light
+OK [pr 390-light] (1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님) — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-light] (1) 탈퇴 처리 중 숨은 role=status "처리 중…" — {"wStatus":{"text":"처리 중…","w":1,"h":1},"axStatus":[{"name":"","text":"처리 중…처리 중…","live":"polite"}],"axFocused":{"role":"dialog","name":"회원 탈퇴"},"submitTxt":"처리 중…"}
+OK [pr 390-light] (1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-light] (1) 처리 중 Escape: 창 유지, 전파 0 — delta=0
+OK [pr 390-light] (1) 처리 중 바탕 누름: 창 유지, 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-light] (1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [pr 390-light] (1) 실패 뒤 포커스 = 입력칸 — {"tag":"INPUT","role":null,"text":"password","inDialog":true}
+OK [pr 390-light] (1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby — {"errTxt":"!비밀번호가 일치하지 않습니다.","errRole":"alert","inv":[{"type":"password","invalid":"true","describedby":":r3:"},{"type":"text","invalid":null,"describedby":null}],"statusAfter":""}
+OK [pr 390-light] (4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 390-light] (2) 업로드(fail, Enter) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 390-light] (2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 390-light] (2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 390-light] (2) 업로드(fail) 중 ✕ 누름: 닫히지 않음
+OK [pr 390-light] (2) 업로드 실패 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 390-light] (2) 업로드(fail) 요청 1건(route 가짜) — n=1
+OK [pr 390-light] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 390-light] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 390-light] (2) 업로드(ok, Space) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 390-light] (2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 390-light] (2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 390-light] (2) 업로드(ok) 중 ✕ 누름: 닫히지 않음
+OK [pr 390-light] (2) 업로드 성공 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 390-light] (2) 업로드(ok) 요청 1건(route 가짜) — n=1
+OK [pr 390-light] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 390-light] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 390-light] (4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕?이미지 선택정사각형","inDialog":true}
+OK [pr 390-light] (4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0 — {"inert":1,"portal":true,"out":0}
+OK [pr 390-light] (4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 390-light] (4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 390-light] (4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기 — {"a":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false},"m":{"expanded":"false","dropdown":false}}
+OK [pr 390-light] (4) 모달 없이 바깥 누름: 메뉴 닫힘 — {"expanded":"false","dropdown":false}
+OK [pr 390-light] (3) 탈퇴 창 ✕ 버튼 유무(참고) — ✕=0
+OK [pr 390-light] (4) 탈퇴 카드 안 입력·드래그 선택, 창 유지 — {"s":0,"e":10,"v":"abcdefghij"}
+OK [pr 390-light] (4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 390-dark] data-theme — dark
+OK [pr 390-dark] (1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님) — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-dark] (1) 탈퇴 처리 중 숨은 role=status "처리 중…" — {"wStatus":{"text":"처리 중…","w":1,"h":1},"axStatus":[{"name":"","text":"처리 중…처리 중…","live":"polite"}],"axFocused":{"role":"dialog","name":"회원 탈퇴"},"submitTxt":"처리 중…"}
+OK [pr 390-dark] (1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-dark] (1) 처리 중 Escape: 창 유지, 전파 0 — delta=0
+OK [pr 390-dark] (1) 처리 중 바탕 누름: 창 유지, 포커스 창 안 — {"tag":"FORM","role":"dialog","text":"회원 탈퇴로그인이 바로 막히고, 같은","inDialog":true}
+OK [pr 390-dark] (1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음) — fake=1
+OK [pr 390-dark] (1) 실패 뒤 포커스 = 입력칸 — {"tag":"INPUT","role":null,"text":"password","inDialog":true}
+OK [pr 390-dark] (1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby — {"errTxt":"!비밀번호가 일치하지 않습니다.","errRole":"alert","inv":[{"type":"password","invalid":"true","describedby":":r3:"},{"type":"text","invalid":null,"describedby":null}],"statusAfter":""}
+OK [pr 390-dark] (4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 390-dark] (2) 업로드(fail, Enter) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 390-dark] (2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 390-dark] (2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 390-dark] (2) 업로드(fail) 중 ✕ 누름: 닫히지 않음
+OK [pr 390-dark] (2) 업로드 실패 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 390-dark] (2) 업로드(fail) 요청 1건(route 가짜) — n=1
+OK [pr 390-dark] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 390-dark] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 390-dark] (2) 업로드(ok, Space) 중 포커스 대화상자 안 — {"busy":{"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true},"busyTxt":"업로드 중...","axFocused":{"role":"dialog","name":"앱 아이콘 설정"}}
+OK [pr 390-dark] (2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0 — delta=0
+OK [pr 390-dark] (2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕이미지 선택업로드 중","inDialog":true}
+OK [pr 390-dark] (2) 업로드(ok) 중 ✕ 누름: 닫히지 않음
+OK [pr 390-dark] (2) 업로드 성공 뒤 포커스 = 이미지 선택 — {"tag":"BUTTON","role":null,"text":"이미지 선택","inDialog":true}
+OK [pr 390-dark] (2) 업로드(ok) 요청 1건(route 가짜) — n=1
+OK [pr 390-dark] (3) 아이콘 ✕ 누름 영역 44×44 이상 — 44x44
+OK [pr 390-dark] (4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0 — {"m1":{"expanded":"true","dropdown":true},"a1":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false}}
+OK [pr 390-dark] (4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체 — {"tag":"DIV","role":"dialog","text":"앱 아이콘 설정✕?이미지 선택정사각형","inDialog":true}
+OK [pr 390-dark] (4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0 — {"inert":1,"portal":true,"out":0}
+OK [pr 390-dark] (4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 390-dark] (4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘 — {"a":{"tag":"BUTTON","role":null,"text":"앱 아이콘","inDialog":false},"m":{"expanded":"true","dropdown":true}}
+OK [pr 390-dark] (4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기 — {"a":{"tag":"BUTTON","role":null,"text":"더보기","inDialog":false},"m":{"expanded":"false","dropdown":false}}
+OK [pr 390-dark] (4) 모달 없이 바깥 누름: 메뉴 닫힘 — {"expanded":"false","dropdown":false}
+OK [pr 390-dark] (3) 탈퇴 창 ✕ 버튼 유무(참고) — ✕=0
+OK [pr 390-dark] (4) 탈퇴 카드 안 입력·드래그 선택, 창 유지 — {"s":0,"e":10,"v":"abcdefghij"}
+OK [pr 390-dark] (4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기 — {"tag":"BUTTON","role":null,"text":"더보기","inDialog":false}
+OK [pr 1280-light] (3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음 — {"취소":{"bg":"rgba(0, 0, 0, 0)","color":"rgb(26, 29, 33)","border":"rgb(222, 226, 230)","opacity":"0.5","cursor":"default"},"이미지선택":{"bg":"rgb(255, 255, 255)","color":"rgb(31, 35, 40)","border":"rgb(208, 215, 222)","opacity":"0.5","cursor":"default"}}
+OK [pr 1280-light] (3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음 — {"탈퇴":{"bg":"rgb(239, 242, 245)","color":"rgb(89, 99, 110)","border":"rgb(208, 215, 222)","opacity":"1","cursor":"default"},"업로드":{"bg":"rgb(239, 242, 245)","color":"rgb(89, 99, 110)","border":"rgb(208, 215, 222)","opacity":"1","cursor":"default"}}
+OK [pr 1280-light] (3) 처리 중 ✕ disabled·opacity 0.5·cursor default — {"bg":"rgba(0, 0, 0, 0)","color":"rgb(66, 74, 83)","border":"rgb(66, 74, 83)","opacity":"0.5","cursor":"default"}
+OK [pr 1280-dark] (3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음 — {"취소":{"bg":"rgba(0, 0, 0, 0)","color":"rgb(230, 237, 243)","border":"rgb(48, 54, 61)","opacity":"0.5","cursor":"default"},"이미지선택":{"bg":"rgb(22, 27, 34)","color":"rgb(230, 237, 243)","border":"rgb(48, 54, 61)","opacity":"0.5","cursor":"default"}}
+OK [pr 1280-dark] (3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음 — {"탈퇴":{"bg":"rgb(28, 33, 40)","color":"rgb(139, 148, 158)","border":"rgb(48, 54, 61)","opacity":"1","cursor":"default"},"업로드":{"bg":"rgb(28, 33, 40)","color":"rgb(139, 148, 158)","border":"rgb(48, 54, 61)","opacity":"1","cursor":"default"}}
+OK [pr 1280-dark] (3) 처리 중 ✕ disabled·opacity 0.5·cursor default — {"bg":"rgba(0, 0, 0, 0)","color":"rgb(173, 186, 199)","border":"rgb(173, 186, 199)","opacity":"0.5","cursor":"default"}
+OK [pr 390-light] (3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음 — {"취소":{"bg":"rgba(0, 0, 0, 0)","color":"rgb(26, 29, 33)","border":"rgb(222, 226, 230)","opacity":"0.5","cursor":"default"},"이미지선택":{"bg":"rgb(255, 255, 255)","color":"rgb(31, 35, 40)","border":"rgb(208, 215, 222)","opacity":"0.5","cursor":"default"}}
+OK [pr 390-light] (3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음 — {"탈퇴":{"bg":"rgb(239, 242, 245)","color":"rgb(89, 99, 110)","border":"rgb(208, 215, 222)","opacity":"1","cursor":"default"},"업로드":{"bg":"rgb(239, 242, 245)","color":"rgb(89, 99, 110)","border":"rgb(208, 215, 222)","opacity":"1","cursor":"default"}}
+OK [pr 390-light] (3) 처리 중 ✕ disabled·opacity 0.5·cursor default — {"bg":"rgba(0, 0, 0, 0)","color":"rgb(66, 74, 83)","border":"rgb(66, 74, 83)","opacity":"0.5","cursor":"default"}
+OK [pr 390-dark] (3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음 — {"취소":{"bg":"rgba(0, 0, 0, 0)","color":"rgb(230, 237, 243)","border":"rgb(48, 54, 61)","opacity":"0.5","cursor":"default"},"이미지선택":{"bg":"rgb(22, 27, 34)","color":"rgb(230, 237, 243)","border":"rgb(48, 54, 61)","opacity":"0.5","cursor":"default"}}
+OK [pr 390-dark] (3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음 — {"탈퇴":{"bg":"rgb(28, 33, 40)","color":"rgb(139, 148, 158)","border":"rgb(48, 54, 61)","opacity":"1","cursor":"default"},"업로드":{"bg":"rgb(28, 33, 40)","color":"rgb(139, 148, 158)","border":"rgb(48, 54, 61)","opacity":"1","cursor":"default"}}
+OK [pr 390-dark] (3) 처리 중 ✕ disabled·opacity 0.5·cursor default — {"bg":"rgba(0, 0, 0, 0)","color":"rgb(173, 186, 199)","border":"rgb(173, 186, 199)","opacity":"0.5","cursor":"default"}
+
+[pr] 결과 OK 152 / NG 0, 운영 도메인 요청: 0건, 비로컬 요청 28, 페이지 오류 0, 가짜 탈퇴 4, 가짜 아이콘 8

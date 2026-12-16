@@ -1,0 +1,1116 @@
+{
+  "label": "pr",
+  "app": "http://localhost:5184",
+  "ok": 152,
+  "ng": 0,
+  "prodRequests": 0,
+  "nonLocalRequests": [
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-ExtraBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-SemiBold.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2",
+    "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Bold.woff2"
+  ],
+  "pageErrors": [],
+  "fakeWithdrawal": 4,
+  "fakeIcon": 8,
+  "disabledStyles": {
+    "1280-light-withdrawal": {
+      "cancel": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(222, 226, 230)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "submit": {
+        "bg": "rgb(239, 242, 245)",
+        "color": "rgb(89, 99, 110)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "1",
+        "cursor": "default"
+      }
+    },
+    "1280-light-icon": {
+      "close": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "rgb(66, 74, 83)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "pick": {
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "apply": {
+        "bg": "rgb(239, 242, 245)",
+        "color": "rgb(89, 99, 110)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "1",
+        "cursor": "default"
+      },
+      "closeDisabled": true
+    },
+    "1280-dark-withdrawal": {
+      "cancel": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "submit": {
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(139, 148, 158)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "1",
+        "cursor": "default"
+      }
+    },
+    "1280-dark-icon": {
+      "close": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "rgb(173, 186, 199)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "pick": {
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "apply": {
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(139, 148, 158)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "1",
+        "cursor": "default"
+      },
+      "closeDisabled": true
+    },
+    "390-light-withdrawal": {
+      "cancel": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(26, 29, 33)",
+        "border": "rgb(222, 226, 230)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "submit": {
+        "bg": "rgb(239, 242, 245)",
+        "color": "rgb(89, 99, 110)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "1",
+        "cursor": "default"
+      }
+    },
+    "390-light-icon": {
+      "close": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(66, 74, 83)",
+        "border": "rgb(66, 74, 83)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "pick": {
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(31, 35, 40)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "apply": {
+        "bg": "rgb(239, 242, 245)",
+        "color": "rgb(89, 99, 110)",
+        "border": "rgb(208, 215, 222)",
+        "opacity": "1",
+        "cursor": "default"
+      },
+      "closeDisabled": true
+    },
+    "390-dark-withdrawal": {
+      "cancel": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "submit": {
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(139, 148, 158)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "1",
+        "cursor": "default"
+      }
+    },
+    "390-dark-icon": {
+      "close": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(173, 186, 199)",
+        "border": "rgb(173, 186, 199)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "pick": {
+        "bg": "rgb(22, 27, 34)",
+        "color": "rgb(230, 237, 243)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "0.5",
+        "cursor": "default"
+      },
+      "apply": {
+        "bg": "rgb(28, 33, 40)",
+        "color": "rgb(139, 148, 158)",
+        "border": "rgb(48, 54, 61)",
+        "opacity": "1",
+        "cursor": "default"
+      },
+      "closeDisabled": true
+    }
+  },
+  "results": [
+    {
+      "variant": "1280-light",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님)",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 탈퇴 처리 중 숨은 role=status \"처리 중…\"",
+      "ok": true,
+      "detail": "{\"wStatus\":{\"text\":\"처리 중…\",\"w\":1,\"h\":1},\"axStatus\":[{\"name\":\"\",\"text\":\"처리 중…처리 중…\",\"live\":\"polite\"}],\"axFocused\":{\"role\":\"dialog\",\"name\":\"회원 탈퇴\"},\"submitTxt\":\"처리 중…\"}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 처리 중 Escape: 창 유지, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 처리 중 바탕 누름: 창 유지, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음)",
+      "ok": true,
+      "detail": "fake=1"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 실패 뒤 포커스 = 입력칸",
+      "ok": true,
+      "detail": "{\"tag\":\"INPUT\",\"role\":null,\"text\":\"password\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby",
+      "ok": true,
+      "detail": "{\"errTxt\":\"!비밀번호가 일치하지 않습니다.\",\"errRole\":\"alert\",\"inv\":[{\"type\":\"password\",\"invalid\":\"true\",\"describedby\":\":r3:\"},{\"type\":\"text\",\"invalid\":null,\"describedby\":null}],\"statusAfter\":\"\"}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(fail, Enter) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(fail) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드 실패 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(fail) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(ok, Space) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(ok) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드 성공 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(2) 업로드(ok) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕?이미지 선택정사각형\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "{\"inert\":1,\"portal\":true,\"out\":0}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false},\"m\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 모달 없이 바깥 누름: 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"expanded\":\"false\",\"dropdown\":false}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 탈퇴 창 ✕ 버튼 유무(참고)",
+      "ok": true,
+      "detail": "✕=0"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 탈퇴 카드 안 입력·드래그 선택, 창 유지",
+      "ok": true,
+      "detail": "{\"s\":0,\"e\":10,\"v\":\"abcdefghij\"}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님)",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 탈퇴 처리 중 숨은 role=status \"처리 중…\"",
+      "ok": true,
+      "detail": "{\"wStatus\":{\"text\":\"처리 중…\",\"w\":1,\"h\":1},\"axStatus\":[{\"name\":\"\",\"text\":\"처리 중…처리 중…\",\"live\":\"polite\"}],\"axFocused\":{\"role\":\"dialog\",\"name\":\"회원 탈퇴\"},\"submitTxt\":\"처리 중…\"}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 처리 중 Escape: 창 유지, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 처리 중 바탕 누름: 창 유지, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음)",
+      "ok": true,
+      "detail": "fake=1"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 실패 뒤 포커스 = 입력칸",
+      "ok": true,
+      "detail": "{\"tag\":\"INPUT\",\"role\":null,\"text\":\"password\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby",
+      "ok": true,
+      "detail": "{\"errTxt\":\"!비밀번호가 일치하지 않습니다.\",\"errRole\":\"alert\",\"inv\":[{\"type\":\"password\",\"invalid\":\"true\",\"describedby\":\":r3:\"},{\"type\":\"text\",\"invalid\":null,\"describedby\":null}],\"statusAfter\":\"\"}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(fail, Enter) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(fail) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드 실패 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(fail) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(ok, Space) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(ok) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드 성공 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(2) 업로드(ok) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕?이미지 선택정사각형\",\"inDialog\":true}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "{\"inert\":1,\"portal\":true,\"out\":0}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false},\"m\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 모달 없이 바깥 누름: 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"expanded\":\"false\",\"dropdown\":false}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 탈퇴 창 ✕ 버튼 유무(참고)",
+      "ok": true,
+      "detail": "✕=0"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 탈퇴 카드 안 입력·드래그 선택, 창 유지",
+      "ok": true,
+      "detail": "{\"s\":0,\"e\":10,\"v\":\"abcdefghij\"}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "390-light",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "light"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님)",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 탈퇴 처리 중 숨은 role=status \"처리 중…\"",
+      "ok": true,
+      "detail": "{\"wStatus\":{\"text\":\"처리 중…\",\"w\":1,\"h\":1},\"axStatus\":[{\"name\":\"\",\"text\":\"처리 중…처리 중…\",\"live\":\"polite\"}],\"axFocused\":{\"role\":\"dialog\",\"name\":\"회원 탈퇴\"},\"submitTxt\":\"처리 중…\"}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 처리 중 Escape: 창 유지, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 처리 중 바탕 누름: 창 유지, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음)",
+      "ok": true,
+      "detail": "fake=1"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 실패 뒤 포커스 = 입력칸",
+      "ok": true,
+      "detail": "{\"tag\":\"INPUT\",\"role\":null,\"text\":\"password\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby",
+      "ok": true,
+      "detail": "{\"errTxt\":\"!비밀번호가 일치하지 않습니다.\",\"errRole\":\"alert\",\"inv\":[{\"type\":\"password\",\"invalid\":\"true\",\"describedby\":\":r3:\"},{\"type\":\"text\",\"invalid\":null,\"describedby\":null}],\"statusAfter\":\"\"}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(fail, Enter) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(fail) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드 실패 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(fail) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(ok, Space) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(ok) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드 성공 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(2) 업로드(ok) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕?이미지 선택정사각형\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "{\"inert\":1,\"portal\":true,\"out\":0}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false},\"m\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 모달 없이 바깥 누름: 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"expanded\":\"false\",\"dropdown\":false}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 탈퇴 창 ✕ 버튼 유무(참고)",
+      "ok": true,
+      "detail": "✕=0"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 탈퇴 카드 안 입력·드래그 선택, 창 유지",
+      "ok": true,
+      "detail": "{\"s\":0,\"e\":10,\"v\":\"abcdefghij\"}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "data-theme",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 탈퇴 처리 중 포커스 대화상자 안(BODY 아님)",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 탈퇴 처리 중 숨은 role=status \"처리 중…\"",
+      "ok": true,
+      "detail": "{\"wStatus\":{\"text\":\"처리 중…\",\"w\":1,\"h\":1},\"axStatus\":[{\"name\":\"\",\"text\":\"처리 중…처리 중…\",\"live\":\"polite\"}],\"axFocused\":{\"role\":\"dialog\",\"name\":\"회원 탈퇴\"},\"submitTxt\":\"처리 중…\"}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 탈퇴 처리 중 Tab 뒤에도 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 처리 중 Escape: 창 유지, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 처리 중 바탕 누름: 창 유지, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"FORM\",\"role\":\"dialog\",\"text\":\"회원 탈퇴로그인이 바로 막히고, 같은\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 가짜 탈퇴 응답 1건(실제 탈퇴 없음)",
+      "ok": true,
+      "detail": "fake=1"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 실패 뒤 포커스 = 입력칸",
+      "ok": true,
+      "detail": "{\"tag\":\"INPUT\",\"role\":null,\"text\":\"password\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(1) 실패 뒤 오류 문구·role=alert·aria-invalid·describedby",
+      "ok": true,
+      "detail": "{\"errTxt\":\"!비밀번호가 일치하지 않습니다.\",\"errRole\":\"alert\",\"inv\":[{\"type\":\"password\",\"invalid\":\"true\",\"describedby\":\":r3:\"},{\"type\":\"text\",\"invalid\":null,\"describedby\":null}],\"statusAfter\":\"\"}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 실패 뒤 Escape: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(fail, Enter) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(fail) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(fail) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(fail) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드 실패 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(fail) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(ok, Space) 중 포커스 대화상자 안",
+      "ok": true,
+      "detail": "{\"busy\":{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true},\"busyTxt\":\"업로드 중...\",\"axFocused\":{\"role\":\"dialog\",\"name\":\"앱 아이콘 설정\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(ok) 중 Escape: 닫히지 않음, 전파 0",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(ok) 중 바탕 누름: 닫히지 않음, 포커스 창 안",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕이미지 선택업로드 중\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(ok) 중 ✕ 누름: 닫히지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드 성공 뒤 포커스 = 이미지 선택",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"이미지 선택\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(2) 업로드(ok) 요청 1건(route 가짜)",
+      "ok": true,
+      "detail": "n=1"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 아이콘 ✕ 누름 영역 44×44 이상",
+      "ok": true,
+      "detail": "44x44"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 끝난 뒤 Escape 1회: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘, 전파 0",
+      "ok": true,
+      "detail": "{\"m1\":{\"expanded\":\"true\",\"dropdown\":true},\"a1\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 아이콘 창 처음 열림: 포커스 = 대화상자 자체",
+      "ok": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"dialog\",\"text\":\"앱 아이콘 설정✕?이미지 선택정사각형\",\"inDialog\":true}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) inert·포털·Tab×8·Shift+Tab×8 밖으로 0",
+      "ok": true,
+      "detail": "{\"inert\":1,\"portal\":true,\"out\":0}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) ✕ 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 바탕 마우스: 모달만 닫힘, 메뉴 남음, 포커스 = 앱 아이콘",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"앱 아이콘\",\"inDialog\":false},\"m\":{\"expanded\":\"true\",\"dropdown\":true}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) Escape 2회째: 메뉴 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"a\":{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false},\"m\":{\"expanded\":\"false\",\"dropdown\":false}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 모달 없이 바깥 누름: 메뉴 닫힘",
+      "ok": true,
+      "detail": "{\"expanded\":\"false\",\"dropdown\":false}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 탈퇴 창 ✕ 버튼 유무(참고)",
+      "ok": true,
+      "detail": "✕=0"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 탈퇴 카드 안 입력·드래그 선택, 창 유지",
+      "ok": true,
+      "detail": "{\"s\":0,\"e\":10,\"v\":\"abcdefghij\"}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(4) 탈퇴 바탕 마우스: 닫힘, 포커스 = 더보기",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"role\":null,\"text\":\"더보기\",\"inDialog\":false}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음",
+      "ok": true,
+      "detail": "{\"취소\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"rgb(222, 226, 230)\",\"opacity\":\"0.5\",\"cursor\":\"default\"},\"이미지선택\":{\"bg\":\"rgb(255, 255, 255)\",\"color\":\"rgb(31, 35, 40)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음",
+      "ok": true,
+      "detail": "{\"탈퇴\":{\"bg\":\"rgb(239, 242, 245)\",\"color\":\"rgb(89, 99, 110)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"1\",\"cursor\":\"default\"},\"업로드\":{\"bg\":\"rgb(239, 242, 245)\",\"color\":\"rgb(89, 99, 110)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"1\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "1280-light",
+      "item": "(3) 처리 중 ✕ disabled·opacity 0.5·cursor default",
+      "ok": true,
+      "detail": "{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(66, 74, 83)\",\"border\":\"rgb(66, 74, 83)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음",
+      "ok": true,
+      "detail": "{\"취소\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"0.5\",\"cursor\":\"default\"},\"이미지선택\":{\"bg\":\"rgb(22, 27, 34)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음",
+      "ok": true,
+      "detail": "{\"탈퇴\":{\"bg\":\"rgb(28, 33, 40)\",\"color\":\"rgb(139, 148, 158)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"1\",\"cursor\":\"default\"},\"업로드\":{\"bg\":\"rgb(28, 33, 40)\",\"color\":\"rgb(139, 148, 158)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"1\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "1280-dark",
+      "item": "(3) 처리 중 ✕ disabled·opacity 0.5·cursor default",
+      "ok": true,
+      "detail": "{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(173, 186, 199)\",\"border\":\"rgb(173, 186, 199)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음",
+      "ok": true,
+      "detail": "{\"취소\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(26, 29, 33)\",\"border\":\"rgb(222, 226, 230)\",\"opacity\":\"0.5\",\"cursor\":\"default\"},\"이미지선택\":{\"bg\":\"rgb(255, 255, 255)\",\"color\":\"rgb(31, 35, 40)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음",
+      "ok": true,
+      "detail": "{\"탈퇴\":{\"bg\":\"rgb(239, 242, 245)\",\"color\":\"rgb(89, 99, 110)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"1\",\"cursor\":\"default\"},\"업로드\":{\"bg\":\"rgb(239, 242, 245)\",\"color\":\"rgb(89, 99, 110)\",\"border\":\"rgb(208, 215, 222)\",\"opacity\":\"1\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "390-light",
+      "item": "(3) 처리 중 ✕ disabled·opacity 0.5·cursor default",
+      "ok": true,
+      "detail": "{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(66, 74, 83)\",\"border\":\"rgb(66, 74, 83)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 처리 중 보조 버튼(취소↔이미지 선택) opacity·cursor 같음",
+      "ok": true,
+      "detail": "{\"취소\":{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"0.5\",\"cursor\":\"default\"},\"이미지선택\":{\"bg\":\"rgb(22, 27, 34)\",\"color\":\"rgb(230, 237, 243)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 처리 중 주 버튼(처리 중…↔업로드 중...) 색·opacity·cursor·테두리 같음",
+      "ok": true,
+      "detail": "{\"탈퇴\":{\"bg\":\"rgb(28, 33, 40)\",\"color\":\"rgb(139, 148, 158)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"1\",\"cursor\":\"default\"},\"업로드\":{\"bg\":\"rgb(28, 33, 40)\",\"color\":\"rgb(139, 148, 158)\",\"border\":\"rgb(48, 54, 61)\",\"opacity\":\"1\",\"cursor\":\"default\"}}"
+    },
+    {
+      "variant": "390-dark",
+      "item": "(3) 처리 중 ✕ disabled·opacity 0.5·cursor default",
+      "ok": true,
+      "detail": "{\"bg\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(173, 186, 199)\",\"border\":\"rgb(173, 186, 199)\",\"opacity\":\"0.5\",\"cursor\":\"default\"}"
+    }
+  ]
+}
