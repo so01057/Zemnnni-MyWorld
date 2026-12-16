@@ -1,0 +1,2 @@
+# Keep SQL files LF on Windows too (core.autocrlf), so a local database gets the same text.
+*.sql text eol=lf
