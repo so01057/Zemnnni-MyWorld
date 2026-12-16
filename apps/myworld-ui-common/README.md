@@ -252,7 +252,7 @@ primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글
 
 ## `WithdrawalDialog` (`src/WithdrawalDialog.jsx`)
 
-회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있고, 아직 `index.js`로 내보내지 않는다. 다른 공통 모달이 생기면 그때 내보낸다.
+회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있다. `FOCUSABLE`, `initialFocusIndex`, `trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `handleBackdropMouseDown`은 `index.js`로 내보내 앱 모달(plan의 `PlanModal`, 그날 창, 사진 창)도 같은 규칙을 쓴다.
 
 오류 문구는 앰버(`--mw-color-warning`) 글자 앞에 `aria-hidden` ! 아이콘을 붙이고, 탈퇴 버튼은 `--mw-color-danger` 바탕에 `--mw-color-on-danger` 글자다(비활성은 흐리게 하지 않고 `bg-raised` 바탕·`text-muted` 글자). 입력칸 포커스는 `primary-text` 2px 윤곽선을 2px 띄워 보인다. 버튼은 `IconUploader`와 같은 규칙이다: 누름 영역 높이 44px 이상(`min-height`, 글자 크기는 그대로), 보조 버튼(취소)은 `bg-surface` 바탕·`border-strong` 테두리(3:1 이상)·`text-primary` 글자에 마우스 올림 `bg-raised`, 키보드 포커스는 `primary-text` 2px 윤곽선. 카드 바탕도 `--mw-color-bg-surface`라 두 창의 보조 버튼이 같아 보인다(`src/dialogButtons.test.js`). 제출이 실패하면 처리 중 비활성으로 body에 빠졌던 포커스를 비밀번호 입력(없으면 확인 문구 입력, 그것도 없으면 `tabIndex=-1` 오류 문구)으로 되돌린다(`modalFocus.js`의 `focusAfterFailure`). 제출 오류 문구는 `role="alert"`로 읽히고, 그 입력은 `aria-invalid`와 오류 문구를 가리키는 `aria-describedby`를 갖는다. 입력을 고치면 `aria-invalid`는 바로 풀리고 오류 문구는 다음 제출까지 남는다. 제목·오류 문구 `id`는 `useId`로 만든다. 처리 중에는 대화상자에 포커스를 둔다: 제출 직전 입력·버튼이 disabled가 되기 전에 포커스를 `tabIndex=-1`인 대화상자 자체로 옮기고(`holdFocusOnDialog`), 화면에 안 보이는 `role="status"`가 "처리 중…"을 읽는다. 확인은 `src/withdrawalDialog.test.js`.
 
@@ -268,7 +268,7 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 ## 그 밖의 컴포넌트
 
-`OnboardingGuide`, `SegmentedDateInput`, `ThemeColorPicker`, `useAccentColor`, `silentAuth`, `theme`가 있다. 쓰기 전에 `index.js`의 export와 소스를 읽는다.
+`OnboardingGuide`(말풍선 폭과 자리는 `src/onboardingPosition.js`가 화면(visualViewport) 좌우·위아래 여백 12px 안으로 자른다. 480px 이하는 화면 폭 - 24px, 넘으면 300px. 확인은 `onboardingPosition.test.js`), `SegmentedDateInput`, `ThemeColorPicker`, `useAccentColor`, `silentAuth`, `theme`가 있다. 쓰기 전에 `index.js`의 export와 소스를 읽는다.
 
 ## 의존성을 추가할 때
 

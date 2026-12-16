@@ -9,12 +9,12 @@ import {
   applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
-import { useInertBackground } from './PlanModal.jsx';
+import { returnFocusTarget } from '@myworld/ui-common';
+import { trapTabIn, useBackdropPress, useInertBackground, useModalEscape } from './PlanModal.jsx';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
 const ACTION_DONE_MS = 3000; /* 대표로·삭제 완료 문구를 보여 주는 시간 */
-const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])';
 
 /* 헤더가 필요한 사진. 받는 중이거나 실패하면 같은 크기의 회색 자리만 보인다 */
 export function AuthorizedImage({ url, accessToken, alt, className }) {
@@ -77,14 +77,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     if (!calendars.some((c) => c.id === targetId)) setTargetId(calendars[0]?.id ?? '');
   }, [calendarIdsKey]);
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (viewing) setViewing(null); else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [viewing, onClose]);
+  /* Escape: 원본 보기면 목록으로, 목록이면 시트를 닫는다. 맨 위 창일 때만(capture 단계, 한글 조합 중이면 무시) */
+  useModalEscape(overlayRef, () => (viewing ? () => setViewing(null) : onClose));
+  const backdrop = useBackdropPress(overlayRef, onClose);
 
   useEffect(() => () => clearTimeout(actionTimer.current), []);
 
@@ -100,7 +95,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     const opener = document.activeElement;
     closeRef.current?.focus();
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const target = returnFocusTarget([opener]);
+      if (target instanceof HTMLElement) target.focus();
     };
   }, []);
 
@@ -113,17 +109,6 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       lastViewedId.current = null;
     }
   }, [viewing]);
-
-  /* 시트가 떠 있는 동안 Tab이 배경 달력으로 빠지지 않게 시트 안에서 돈다 */
-  const trapTab = (e) => {
-    if (e.key !== 'Tab' || !boxRef.current) return;
-    const items = [...boxRef.current.querySelectorAll(FOCUSABLE)];
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  };
 
   const setPhotosOf = (calendarId, update) => setGroups((prev) => (prev ?? []).map((g) => (
     g.calendar.id === calendarId ? { ...g, photos: update(g.photos) } : g)));
@@ -258,13 +243,14 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   );
 
   return (
-    <div className="modal-overlay" ref={overlayRef} onClick={onClose}>
-      <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={trapTab} onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+      {/* 시트가 떠 있는 동안 Tab이 배경 달력으로 빠지지 않게 시트 안에서 돈다 */}
+      <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={(e) => trapTabIn(boxRef.current, e)}>
         {viewPhoto ? (
           <div className="day-photo-viewer">
             <div className="day-photo-sheet-header">
               <button type="button" className="btn-ghost" ref={backRef} onClick={() => setViewing(null)}>← 목록</button>
-              <button type="button" className="btn-ghost" onClick={onClose} aria-label="닫기">닫기</button>
+              <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
             </div>
             <AuthorizedImage
               className="day-photo-original"
@@ -281,7 +267,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           <>
             <div className="day-photo-sheet-header">
               <p className="modal-title">{title}</p>
-              <button type="button" className="btn-ghost" ref={closeRef} onClick={onClose} aria-label="닫기">닫기</button>
+              <button type="button" className="modal-close" ref={closeRef} onClick={onClose} aria-label="닫기">✕</button>
             </div>
             {groups !== null && calendars.length > 0 && (
               <div className="day-photo-upload">

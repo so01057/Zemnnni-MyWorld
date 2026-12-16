@@ -13,6 +13,8 @@
 - 반복 일정 계산을 고치면 단위 테스트를 함께 둔다.
 - `go-common`을 바꿔야 하면 별도 spec으로 myworld-ops에게 넘긴다.
 - 모달은 role=dialog·aria-modal·제목 이름(`PlanModal`), 열려 있는 동안 뒤 화면 inert·aria-hidden. 메뉴에서 연 모달은 닫으면 메뉴 버튼으로 포커스가 돌아간다.
+- 모달(`PlanModal`, 그날 창, 사진 창)의 Tab 가두기·Escape·바탕 누름·inert·연 자리로 돌아가기는 `@myworld/ui-common`의 modalFocus 도우미(`trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `handleBackdropMouseDown`)를 쓴다. Escape·바탕 누름은 맨 위 창만 닫는다.
+- 모든 plan 모달은 머리 줄 오른쪽에 ✕ 닫기(`aria-label="닫기"`, 누름 영역 44px)를 둔다. 동작은 취소와 같다.
 
 ## 주인 결정
 
