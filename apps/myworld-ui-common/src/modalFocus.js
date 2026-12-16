@@ -86,9 +86,33 @@ export function focusAfterFailure(targets) {
 }
 
 /*
+ * 처리(제출·업로드·삭제)를 시작하기 직전에 부른다. 처리 중에는 누른 버튼과 입력이 disabled가 되어 그 위의
+ * 포커스가 body로 빠지므로, 미리 tabIndex=-1인 대화상자 자체(dialog)로 옮겨 처리 중에도 대화상자 안에 둔다.
+ * active는 지금 포커스를 가진 요소(document.activeElement). 옮겼으면 true, 이미 대화상자 자체에 있으면 false.
+ */
+export function holdFocusOnDialog(dialog, active) {
+  if (!dialog || active === dialog) return false;
+  dialog.focus();
+  return true;
+}
+
+/*
+ * 처리가 끝난 뒤 포커스를 다음 자리(예: 이미지 선택 버튼)로 보내야 하는지. 대화상자 밖(body로 빠짐)이면 보내고,
+ * 처리 중 holdFocusOnDialog로 대화상자 자체에 맡겨 둔 경우(held)도 보낸다. 사용자가 대화상자 안 다른 요소로
+ * 옮겼거나, 처음 열려 대화상자 자체에 있는 것(held 아님)은 그대로 둔다.
+ */
+export function needsFocusAfterBusy(dialog, active, held) {
+  if (!dialog) return false;
+  if (!dialog.contains(active)) return true;
+  return Boolean(held) && active === dialog;
+}
+
+/*
  * 모달이 열린 동안 window capture 단계에서 받은 keydown을 처리한다. Escape(한글 조합 중이 아닐 때)면
  * 전파를 멈춰 뒤 화면(더보기 메뉴 등 document에서 Escape를 받는 것)이 같이 닫히지 않게 하고 close를 부른다.
  * Escape 한 번은 맨 위 한 겹만 닫는다. close가 없으면(처리 중) 전파만 멈추고 닫지 않는다. 처리했으면 true.
+ * 전파를 window capture에서 멈추므로 모달 안에 Escape를 스스로 받는 요소(드롭다운 등)를 넣으면 그 요소는
+ * Escape를 받지 못한다. 그런 요소를 넣을 때는 이 함수를 부르기 전에 그 요소가 열려 있는지 먼저 본다.
  */
 export function handleModalEscape(e, close) {
   if (e.key !== 'Escape' || e.isComposing) return false;

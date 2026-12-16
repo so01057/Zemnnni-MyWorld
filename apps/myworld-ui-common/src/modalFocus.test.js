@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleBackdropMouseDown, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { handleBackdropMouseDown, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 
 const button = { tagName: 'BUTTON' };
 const text = { tagName: 'INPUT', type: 'text' };
@@ -146,4 +146,41 @@ test('처리 중(close 없음)이면 바탕을 눌러도 닫지 않고 포커스
   const e = fakeMouseDown(true);
   assert.equal(handleBackdropMouseDown(e, null), true);
   assert.equal(e.prevented, true);
+});
+
+/* 대화상자와 그 안의 요소만 흉내 낸다. contains는 자기 자신도 true(DOM과 같다) */
+function busyDom() {
+  const doc = { body: { tagName: 'BODY' } };
+  const dialog = { tagName: 'DIV', focus() { doc.activeElement = dialog; } };
+  const button = { tagName: 'BUTTON', focus() { doc.activeElement = button; } };
+  dialog.contains = (el) => el === dialog || el === button;
+  doc.activeElement = button;
+  return { doc, dialog, button };
+}
+
+test('처리 시작 직전 버튼에 있던 포커스를 대화상자 자체로 옮긴다', () => {
+  const { doc, dialog } = busyDom();
+  assert.equal(holdFocusOnDialog(dialog, doc.activeElement), true);
+  assert.equal(doc.activeElement, dialog);
+  assert.ok(dialog.contains(doc.activeElement));
+});
+
+test('이미 대화상자 자체에 있거나 대화상자가 없으면 옮기지 않는다', () => {
+  const { doc, dialog } = busyDom();
+  doc.activeElement = dialog;
+  assert.equal(holdFocusOnDialog(dialog, dialog), false);
+  assert.equal(holdFocusOnDialog(null, doc.activeElement), false);
+});
+
+test('처리가 끝나면 맡겨 둔 대화상자 자체나 body에 빠진 포커스는 다음 자리로 보낸다', () => {
+  const { doc, dialog } = busyDom();
+  assert.equal(needsFocusAfterBusy(dialog, dialog, true), true);
+  assert.equal(needsFocusAfterBusy(dialog, doc.body, false), true);
+});
+
+test('처음 열려 대화상자 자체에 있거나 사용자가 안의 다른 요소로 옮겼으면 그대로 둔다', () => {
+  const { dialog, button } = busyDom();
+  assert.equal(needsFocusAfterBusy(dialog, dialog, false), false);
+  assert.equal(needsFocusAfterBusy(dialog, button, true), false);
+  assert.equal(needsFocusAfterBusy(null, button, true), false);
 });

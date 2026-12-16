@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { focusAfterFailure } from './modalFocus.js';
+import { focusAfterFailure, holdFocusOnDialog } from './modalFocus.js';
 
 const css = readFileSync(new URL('./withdrawalDialog.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -120,4 +120,25 @@ test('Escape는 window capture 단계에서 받아 전파를 멈추고, 제거�
   assert.match(jsx, /handleModalEscape\(e, /);
   assert.match(jsx, /window\.addEventListener\('keydown', onKey, true\)/);
   assert.match(jsx, /window\.removeEventListener\('keydown', onKey, true\)/);
+});
+
+test('제출을 시작하면 곧 disabled가 될 제출 버튼의 포커스가 body가 아니라 대화상자 안에 남는다', () => {
+  const { doc, el } = fakeDom();
+  const submit = el('BUTTON');
+  const dialog = { tagName: 'FORM', focus() { doc.activeElement = dialog; } };
+  submit.focus();
+  holdFocusOnDialog(dialog, doc.activeElement);
+  submit.disabled = true;
+  assert.equal(doc.activeElement, dialog);
+  assert.notEqual(doc.activeElement, doc.body);
+});
+
+test('submit은 setSubmitting(true) 전에 대화상자로 포커스를 옮기고, 처리 중 문구는 숨은 status로 알린다', () => {
+  const submit = jsx.match(/const submit = async[\s\S]*?\n  \};/)?.[0] ?? '';
+  const hold = submit.indexOf('holdFocusOnDialog(dialogRef.current, document.activeElement)');
+  assert.ok(hold >= 0, 'submit에서 holdFocusOnDialog를 부르지 않는다');
+  assert.ok(hold < submit.indexOf('setSubmitting(true)'));
+  assert.match(jsx, /<form className="myworld-withdrawal-dialog"[^>]*\n\s*tabIndex=\{-1\} ref=\{dialogRef\}/);
+  assert.match(jsx, /<p className="myworld-withdrawal-status" role="status">\{submitting \? '처리 중…' : ''\}<\/p>/);
+  assert.match(rule('.myworld-withdrawal-status'), /clip:\s*rect\(0 0 0 0\)/);
 });
