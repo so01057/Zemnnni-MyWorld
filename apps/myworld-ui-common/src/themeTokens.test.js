@@ -99,3 +99,16 @@ for (const [name, vars] of Object.entries(themes)) {
     assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1`);
   });
 }
+
+for (const [name, vars] of Object.entries(themes)) {
+  for (const bg of ['bg-base', 'bg-surface', 'bg-raised']) {
+    test(`${name}: border-strong 대 ${bg} 대비가 3:1 이상이다(보조 버튼 테두리)`, () => {
+      const ratio = contrast(vars['--mw-color-border-strong'], vars[`--mw-color-${bg}`]);
+      assert.ok(ratio >= 3, `${ratio.toFixed(2)}:1`);
+    });
+    test(`${name}: text-primary 대 ${bg} 대비가 4.5:1 이상이다(보조 버튼 글자)`, () => {
+      const ratio = contrast(vars['--mw-color-text-primary'], vars[`--mw-color-${bg}`]);
+      assert.ok(ratio >= 4.5, `${ratio.toFixed(2)}:1`);
+    });
+  }
+}
