@@ -243,7 +243,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   );
 
   return (
-    <div className="modal-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+    <div className="modal-overlay" ref={overlayRef} {...backdrop}>
       {/* 시트가 떠 있는 동안 Tab이 배경 달력으로 빠지지 않게 시트 안에서 돈다 */}
       <div className="modal-box modal-box-wide day-photo-sheet" role="dialog" aria-modal="true" aria-label={title} ref={boxRef} onKeyDown={(e) => trapTabIn(boxRef.current, e)}>
         {viewPhoto ? (

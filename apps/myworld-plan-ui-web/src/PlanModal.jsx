@@ -13,9 +13,8 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
-  FOCUSABLE, handleBackdropMouseDown, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex,
+  FOCUSABLE, createBackdropPress, handleModalEscape, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex,
 } from '@myworld/ui-common';
-import { isBackdropPress } from './daySheet.js';
 
 /*
  * 열린 모달 겉 틀(overlay) 목록. 맨 위 하나만 Escape·바탕 누름을 받고, 그 형제들(뒤 화면)을 inert·aria-hidden으로 막는다.
@@ -68,21 +67,17 @@ export function trapTabIn(box, e) {
 }
 
 /*
- * 바탕 누름. mousedown은 바탕 자체를 누른 경우 기본 동작을 막아 포커스가 BODY로 빠지지 않게 하고(handleBackdropMouseDown),
- * 닫기는 같은 누름의 click에서 한다. mousedown에서 바로 닫으면 휴대폰 탭의 뒤이은 click이 아래 요소(날짜 칸 등)에 떨어진다.
- * 창 안을 누르고 바탕에서 떼는 끌기는 닫지 않는다. 맨 위 창이 아니면 무시한다.
+ * 바탕 누름(@myworld/ui-common createBackdropPress). 누름과 뗌이 둘 다 바탕 자체에서 일어난 뒤의 click에서만 닫는다.
+ * 바탕→카드, 카드→바탕 끌기는 닫지 않는다. 바탕 mousedown은 기본 동작을 막아 포커스가 BODY로 빠지지 않는다.
+ * 맨 위 창이 아니거나 onClose가 없으면(처리 중) 닫지 않는다. overlay에 {...useBackdropPress(...)}로 펼친다.
  */
 export function useBackdropPress(overlayRef, onClose) {
-  const pressed = useRef(false);
-  const onMouseDown = (e) => {
-    pressed.current = isTopOverlay(overlayRef.current) && handleBackdropMouseDown(e);
+  const [press] = useState(createBackdropPress);
+  return {
+    onMouseDown: press.onMouseDown,
+    onMouseUp: press.onMouseUp,
+    onClick: (e) => press.onClick(e, isTopOverlay(overlayRef.current) ? onClose : null),
   };
-  const onClick = (e) => {
-    const wasPressed = pressed.current;
-    pressed.current = false;
-    if (wasPressed && isBackdropPress(e.target, e.currentTarget)) onClose();
-  };
-  return { onMouseDown, onClick };
 }
 
 /*
@@ -144,7 +139,7 @@ export default function PlanModal({ title, onClose, wide = false, children }) {
   const backdrop = useBackdropPress(overlayRef, onClose);
 
   return (
-    <div className="modal-overlay" ref={overlayRef} onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+    <div className="modal-overlay" ref={overlayRef} {...backdrop}>
       <div
         className={wide ? 'modal-box modal-box-wide' : 'modal-box'}
         role="dialog"

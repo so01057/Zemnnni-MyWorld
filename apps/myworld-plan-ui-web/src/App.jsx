@@ -4,15 +4,17 @@
  * @작성일 : 2026-07-03
  * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
-import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, DatePicker, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, FOCUSABLE, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
 import PlanModal from './PlanModal.jsx';
 import DayDetailSheet from './DayDetailSheet.jsx';
+import { dropdownPlacement } from './dropdownPlacement.js';
+import { eventReturnTarget, focusLost } from './eventFocus.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -387,6 +389,8 @@ function InfoTooltip({ text }) {
    패널로 묶었다. 예전엔 이 셋이 툴바에 각각 트리거 버튼으로 늘어서 있어서 달력이 차지할 수
    있는 세로/가로 공간을 잠식했는데, 실사용 빈도가 월 이동/새 일정보다 낮은 "옵션"성 조작이라
    아이콘 버튼 하나로 접어도 무방하다고 판단 ── */
+const PLAN_OPTIONS_PANEL_WIDTH = 320;
+
 function PlanOptionsMenu({
   calendars, visibleIds, onToggleVisible, onSolo, onShowAll, activeCalendarId, onSelectSettings, onAdd,
   showHolidays, onToggleShowHolidays, showAnniversaries, onToggleShowAnniversaries,
@@ -399,6 +403,34 @@ function PlanOptionsMenu({
   const triggerRef = useRef(null);
   /* 항목이 메뉴를 닫기 전에 포커스를 메뉴 버튼으로 옮긴다. 모달이 API 응답 뒤에 늦게 떠도 연 요소(메뉴 버튼)를 잃지 않는다 */
   const closeToTrigger = () => { triggerRef.current?.focus(); setOpen(false); };
+  /* 패널 가로 위치. 버튼 오른쪽 끝에 맞추되 좁은 화면(320px)에서도 보이는 화면 좌우 12px 안에 들어오게 민다 */
+  const [panelStyle, setPanelStyle] = useState(null);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const vv = window.visualViewport;
+      const { right, width } = dropdownPlacement({
+        anchorRight: root.getBoundingClientRect().right,
+        viewportLeft: vv?.offsetLeft ?? 0,
+        viewportWidth: vv?.width ?? document.documentElement.clientWidth,
+        preferredWidth: PLAN_OPTIONS_PANEL_WIDTH,
+      });
+      setPanelStyle({ right, width });
+    };
+    place();
+    const vv = window.visualViewport;
+    window.addEventListener('resize', place);
+    vv?.addEventListener('resize', place);
+    vv?.addEventListener('scroll', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      vv?.removeEventListener('resize', place);
+      vv?.removeEventListener('scroll', place);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -422,7 +454,7 @@ function PlanOptionsMenu({
       </button>
 
       {open && (
-        <div className="calendar-dropdown-panel plan-options-panel">
+        <div className="calendar-dropdown-panel plan-options-panel" style={panelStyle ?? undefined}>
           <p className="plan-options-section-label">내 캘린더 {calendars.length > 0 ? `(${visibleCount}/${calendars.length})` : ''}</p>
           {calendars.length === 0 && (
             <p style={{ fontSize: '0.82rem', color: 'var(--color-text-3)', margin: '4px 8px' }}>아직 캘린더가 없어요.</p>
@@ -744,7 +776,20 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
                   {dayEvents.slice(0, 3).map((ev) => {
                     const assigneeNames = ev.assignees?.length ? ev.assignees.map((a) => a.nickname).join(', ') : '';
                     const tooltip = assigneeNames ? `${ev.title} · ${assigneeNames}` : ev.title;
-                    const openEvent = (e) => { e.stopPropagation(); onEventClick(ev); };
+                    const openEvent = (e) => { e.stopPropagation(); onEventClick(ev, key); };
+                    /* 막대는 키보드로도 열고, 누르면 포커스를 받아 수정 창을 닫을 때 이 막대로 돌아온다(data-event-id는 다시 그려진 뒤 찾을 때) */
+                    const barProps = {
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': tooltip,
+                      'data-event-id': ev.id,
+                      onClick: openEvent,
+                      onKeyDown: (e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        openEvent(e);
+                      },
+                    };
                     if (isBarEvent(ev)) {
                       /* 여러 날 일정은 날마다 막대를 이어 그리고, 제목은 시작일과 각 주의 첫 칸에만 단다 */
                       const isStart = String(ev.startDt).slice(0, 10) === key;
@@ -756,14 +801,14 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
                           className={`event-pill${isStart ? '' : ' cont-left'}${isEnd ? '' : ' cont-right'}`}
                           style={{ background: ev.color }}
                           title={tooltip}
-                          onClick={openEvent}
+                          {...barProps}
                         >
                           {showTitle ? ev.title : ' '}
                         </div>
                       );
                     }
                     return (
-                      <div key={ev.id} className="event-timed" title={tooltip} onClick={openEvent}>
+                      <div key={ev.id} className="event-timed" title={tooltip} {...barProps}>
                         <span className="event-timed-dot" style={{ background: ev.color }} />
                         <span className="event-timed-time">{formatEventTime(ev.startDt)}</span>
                         <span className="event-timed-title">{ev.title}</span>
@@ -2377,7 +2422,33 @@ export default function App() {
     open();
   };
 
+  /*
+   * 달력 막대로 연 수정 창이면 닫은 뒤 포커스를 둘 일정 id·날짜 칸을 기억한다. 닫을 때는 PlanModal이 연 막대로 돌려주고,
+   * 저장·삭제로 막대가 다시 그려져 포커스가 BODY로 빠지면 같은 일정의 새 막대(없으면 그 날짜 칸)로 옮긴다.
+   * 그날 창·칸반·딥링크로 열면 기억하지 않는다(그날 창은 날짜 칸으로 돌아가는 기존 규칙 그대로)
+   */
+  const eventReturnRef = useRef(null);
+  const [eventRefocusTick, setEventRefocusTick] = useState(0);
+  const openEditEventFromGrid = (ev, key) => {
+    openEditEvent(ev);
+    eventReturnRef.current = { eventId: ev.id, dayKey: key };
+  };
+  const refreshAfterEventChange = async () => {
+    try {
+      await refreshEvents();
+    } finally {
+      setEventRefocusTick((n) => n + 1);
+    }
+  };
+
+  useEffect(() => {
+    const target = eventReturnRef.current;
+    if (eventModal || !target || !focusLost(document.activeElement, document.body)) return;
+    eventReturnTarget(document, target.eventId, target.dayKey, FOCUSABLE)?.focus();
+  }, [eventModal, eventRefocusTick]);
+
   const openEditEvent = (ev) => {
+    eventReturnRef.current = null;
     setEventModal({ mode: 'edit', initial: { ...ev, assigneeUserIds: (ev.assignees ?? []).map((a) => a.userId) } });
   };
 
@@ -2527,7 +2598,7 @@ export default function App() {
                   eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
                   onDayClick={compact ? openDaySheet : openCreateEvent}
                   onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); if (compact) setDaySheetDay(d); }}
-                  onEventClick={openEditEvent}
+                  onEventClick={openEditEventFromGrid}
                   photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
                   compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
                 />
@@ -2728,8 +2799,8 @@ export default function App() {
           myUserId={myUserId}
           api={api}
           onClose={() => setEventModal(null)}
-          onSaved={refreshEvents}
-          onDeleted={refreshEvents}
+          onSaved={refreshAfterEventChange}
+          onDeleted={refreshAfterEventChange}
         />
       )}
     </div>
