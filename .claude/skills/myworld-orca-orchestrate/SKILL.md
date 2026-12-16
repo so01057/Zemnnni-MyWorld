@@ -59,4 +59,4 @@ orca orchestration worker-start --task <taskId> --worktree new-child --name <keb
 
 ## Finish
 
-CI merges, not you. Report to the user: each task, its PR, CI status (`verify`, `owner-gate`), and which PRs wait for the owner (`needs-owner`). If a task taught something, the worker that did it writes the post (`myworld-blog-post`), not you.
+CI merges, not you. Report to the user: each task, its PR, CI status (`verify`, `owner-gate`), and which PRs wait for the owner (`needs-owner`). If a task taught something, the worker that did it leaves a blog draft as a PR comment (`myworld-blog-post`), not you; the owner's session registers it with `node e2e/blog-draft.mjs --prod`.

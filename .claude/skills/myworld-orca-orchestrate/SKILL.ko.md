@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:f68e62fb1583 -->
+<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:f0e2751a1960 -->
 ---
 name: myworld-orca-orchestrate
 description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전트에 나눠 맡기고(작업마다 워크트리 하나, 에이전트 하나, PR 하나) 감독한다. 사용자가 작업을 병렬로 돌리거나, 여러 에이전트에 나누거나, 한 세션의 서브에이전트 대신 Orca로 조율하자고 할 때 쓴다.
@@ -59,4 +59,4 @@ orca orchestration worker-start --task <taskId> --worktree new-child --name <keb
 
 ## 마무리
 
-머지는 네가 아니라 CI가 한다. 사용자에게 작업마다 PR, CI 상태(`verify`, `owner-gate`), 소유자를 기다리는 PR(`needs-owner`)을 알린다. 배운 것이 있는 작업은 그 작업을 한 워커가 글을 쓴다(`myworld-blog-post`). 네가 쓰지 않는다.
+머지는 네가 아니라 CI가 한다. 사용자에게 작업마다 PR, CI 상태(`verify`, `owner-gate`), 소유자를 기다리는 PR(`needs-owner`)을 알린다. 배운 것이 있는 작업은 그 작업을 한 워커가 블로그 초안을 PR 코멘트로 남긴다(`myworld-blog-post`). 네가 쓰지 않는다. 운영 등록은 주인 세션이 `node e2e/blog-draft.mjs --prod`로 한다.
