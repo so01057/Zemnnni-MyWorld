@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
@@ -83,7 +84,15 @@ func New(baseURL, blogID string, store Store, pacing Pacing) *Collector {
 // Run lists the blog, then fetches and stores every post not stored yet, at most limit of them
 // when limit > 0. progress, when set, sees the counts after each post. A list request that fails
 // ends the run with an error; a single post that fails only counts as Failed.
+//
+// No error or log line it makes holds the blog id: a failed request names its URL, so the id is
+// replaced with *** first.
 func (c *Collector) Run(ctx context.Context, limit int, progress func(Result)) (Result, error) {
+	res, err := c.run(ctx, limit, progress)
+	return res, c.redact(err)
+}
+
+func (c *Collector) run(ctx context.Context, limit int, progress func(Result)) (Result, error) {
 	var res Result
 	known, err := c.store.KnownLogNos(ctx)
 	if err != nil {
@@ -111,7 +120,7 @@ func (c *Collector) Run(ctx context.Context, limit int, progress func(Result)) (
 			return res, ctx.Err()
 		default:
 			res.Failed++
-			slog.WarnContext(ctx, "[Collector] 글 수집 실패", "logNo", it.LogNo, "err", err)
+			slog.WarnContext(ctx, "[Collector] 글 수집 실패", "logNo", it.LogNo, "err", c.redact(err))
 		}
 		if progress != nil {
 			progress(res)
@@ -230,13 +239,49 @@ func (c *Collector) get(ctx context.Context, u string) ([]byte, error) {
 	req.Header.Set("Accept-Language", "ko-KR,ko;q=0.9")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, c.redact(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return body, c.redact(err)
+}
+
+// Redacted stands in for the blog id in errors and logs.
+const Redacted = "***"
+
+// Redact replaces the blog id, as written and as URL-encoded, with ***. An id shorter than three
+// characters is left alone, so it cannot shred a message.
+func Redact(s, blogID string) string {
+	if len(blogID) < 3 {
+		return s
+	}
+	for _, v := range []string{blogID, url.QueryEscape(blogID), url.PathEscape(blogID)} {
+		s = strings.ReplaceAll(s, v, Redacted)
+	}
+	return s
+}
+
+/* redactedError says its cause's message without the blog id and still unwraps to the cause. */
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }
+
+func (c *Collector) redact(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := Redact(err.Error(), c.blogID)
+	if msg == err.Error() {
+		return err
+	}
+	return &redactedError{msg: msg, err: err}
 }
 
 func (c *Collector) requestDelay() time.Duration {

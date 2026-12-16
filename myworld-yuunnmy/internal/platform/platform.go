@@ -33,6 +33,24 @@ type Config struct {
 	RequestDelay  time.Duration
 	RequestJitter time.Duration
 	PageDelay     time.Duration
+	// LLM is how the service calls Claude. See internal/llm.
+	LLM LLMConfig
+}
+
+// LLMConfig is the Claude call layer's settings. The API key and the CLI's OAuth token are
+// secrets: no defaults, read only from the environment, never logged.
+type LLMConfig struct {
+	// Mode is api, cli or api-then-cli (the default).
+	Mode       string
+	APIKey     string
+	APIBaseURL string
+	// Model is the default model (batch summaries); ModelStrong is for the final merge.
+	Model       string
+	ModelStrong string
+	CLIPath     string
+	// CLIToken is CLAUDE_CODE_OAUTH_TOKEN, handed to the CLI process and nothing else.
+	CLIToken   string
+	DailyLimit int
 }
 
 // MinRequestDelay is the floor for the pause between post requests.
@@ -50,6 +68,16 @@ func LoadConfig() Config {
 		RequestDelay:  millis("YUUNNMY_NAVER_REQUEST_DELAY_MS", 1500),
 		RequestJitter: millis("YUUNNMY_NAVER_REQUEST_JITTER_MS", 1000),
 		PageDelay:     millis("YUUNNMY_NAVER_PAGE_DELAY_MS", 800),
+		LLM: LLMConfig{
+			Mode:        env("YUUNNMY_LLM_MODE", "api-then-cli"),
+			APIKey:      os.Getenv("YUUNNMY_ANTHROPIC_API_KEY"),
+			APIBaseURL:  env("YUUNNMY_ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+			Model:       env("YUUNNMY_CLAUDE_MODEL", "claude-sonnet-5-5"),
+			ModelStrong: env("YUUNNMY_CLAUDE_MODEL_STRONG", "claude-opus-5-5"),
+			CLIPath:     env("YUUNNMY_CLAUDE_CLI_PATH", "claude"),
+			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
+			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
+		},
 	}
 	if c.RequestDelay < MinRequestDelay {
 		slog.Warn("[platform] 요청 간격은 1초 아래로 내릴 수 없어 1초로 둔다", "requested", c.RequestDelay)
@@ -71,6 +99,14 @@ func millis(key string, fallback int) time.Duration {
 		n = fallback
 	}
 	return time.Duration(n) * time.Millisecond
+}
+
+func count(key string, fallback int) int {
+	n, err := strconv.Atoi(os.Getenv(key))
+	if err != nil || n < 0 {
+		return fallback
+	}
+	return n
 }
 
 // OpenPool connects to Postgres. DB_URL carries host, port, database and options; the user and
