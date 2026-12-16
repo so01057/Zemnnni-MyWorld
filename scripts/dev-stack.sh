@@ -2,7 +2,7 @@
 # myworld 로컬 스택: Postgres, Redis, 백엔드 서비스를 이 컴퓨터 안에서만 띄운다.
 # 원격 DB나 운영 Redis에 닿지 않으므로 클라우드 세션과 무인 실행에서도 그대로 돈다.
 #
-#   bash scripts/dev-stack.sh up [서비스...]   기본: gateway auth portfolio invest plan blog
+#   bash scripts/dev-stack.sh up [서비스...]   기본: gateway auth portfolio invest plan blog yuunnmy
 #   bash scripts/dev-stack.sh status
 #   bash scripts/dev-stack.sh down
 #   bash scripts/dev-stack.sh env <서비스>     그 서비스를 직접 띄울 때 쓸 환경 변수 출력
@@ -20,20 +20,20 @@ REDIS_PORT=${MYWORLD_REDIS_PORT:-56379}
 LOCAL_DB_PASSWORD=local-dev-only
 JWT_SECRET_LOCAL=myworld-local-dev-stack-jwt-secret-not-for-production-0123456789
 ENCRYPTION_KEY_LOCAL=local-dev-only-encryption-key-0123456789
-ALL_SERVICES=(gateway auth portfolio invest plan blog)
+ALL_SERVICES=(gateway auth portfolio invest plan blog yuunnmy)
 # 포트가 고정이라 한 컴퓨터에서 스택은 하나만 뜬다. 어느 체크아웃(워크트리)이 띄웠는지 여기 적는다.
 # 다른 체크아웃이 띄운 스택을 "이미 실행 중"으로 재사용하면 엉뚱한 코드로 검증이 통과하므로 막는다.
 OWNER_FILE=${MYWORLD_STACK_OWNER_FILE:-${TMPDIR:-/tmp}/myworld-dev-stack.owner}
 
 port_of() {
   case $1 in
-    gateway) echo 8080 ;; auth) echo 8081 ;; portfolio) echo 8082 ;; invest) echo 8083 ;; plan) echo 8084 ;; blog) echo 8085 ;;
+    gateway) echo 8080 ;; auth) echo 8081 ;; portfolio) echo 8082 ;; invest) echo 8083 ;; plan) echo 8084 ;; blog) echo 8085 ;; yuunnmy) echo 8086 ;;
     *) echo "알 수 없는 서비스: $1" >&2; return 1 ;;
   esac
 }
 needs_db() { [ "$1" != gateway ]; }
 # Go 서비스: Gradle 대신 go build 로 만들고, 바이너리를 바로 띄운다
-is_go() { [ "$1" = blog ] || [ "$1" = portfolio ] || [ "$1" = plan ] || [ "$1" = invest ]; }
+is_go() { [ "$1" = blog ] || [ "$1" = yuunnmy ] || [ "$1" = portfolio ] || [ "$1" = plan ] || [ "$1" = invest ]; }
 
 log() { printf '  %s\n' "$*"; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -129,6 +129,10 @@ service_env() {
     if [ "$svc" = invest ]; then
       echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
     fi
+    # yuunnmy 는 로컬에서 실제 네이버를 부르지 않는다. 셸에 블로그 아이디가 있어도 비워서 넘긴다(수집 API는 400 REVIEW001)
+    if [ "$svc" = yuunnmy ]; then
+      echo "YUUNNMY_NAVER_BLOG_ID="
+    fi
     return
   fi
   echo "JWT_SECRET=$JWT_SECRET_LOCAL"
@@ -151,7 +155,7 @@ service_env() {
 }
 
 # 서비스가 기동 때 스스로 넣지 않는 시드. 모두 몇 번을 돌려도 같은 결과다.
-# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. portfolio·invest·plan·blog는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
+# 테이블을 JPA가 만드는 경우가 있어 서비스가 한 번 뜬 뒤 실행한다. portfolio·invest·plan·blog·yuunnmy는 goose가 스키마와 시드를 직접 넣어 여기 없다(지금은 비어 있다).
 seed_files() {
   case $1 in
   esac

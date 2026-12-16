@@ -110,25 +110,48 @@ export function needsFocusAfterBusy(dialog, active, held) {
 /*
  * 모달이 열린 동안 window capture 단계에서 받은 keydown을 처리한다. Escape(한글 조합 중이 아닐 때)면
  * 전파를 멈춰 뒤 화면(더보기 메뉴 등 document에서 Escape를 받는 것)이 같이 닫히지 않게 하고 close를 부른다.
- * Escape 한 번은 맨 위 한 겹만 닫는다. close가 없으면(처리 중) 전파만 멈추고 닫지 않는다. 처리했으면 true.
+ * 같은 window에 걸린 다른 모달의 리스너도 stopImmediatePropagation으로 막아, 겹친 창에서 등록 순서와 상관없이
+ * Escape 한 번은 맨 위 한 겹만 닫는다(맨 위가 아닌 창은 이 함수를 부르지 않고 넘겨야 한다).
+ * close가 없으면(처리 중) 전파만 멈추고 닫지 않는다. 처리했으면 true.
  * 전파를 window capture에서 멈추므로 모달 안에 Escape를 스스로 받는 요소(드롭다운 등)를 넣으면 그 요소는
  * Escape를 받지 못한다. 그런 요소를 넣을 때는 이 함수를 부르기 전에 그 요소가 열려 있는지 먼저 본다.
  */
 export function handleModalEscape(e, close) {
   if (e.key !== 'Escape' || e.isComposing) return false;
-  e.stopPropagation();
+  e.stopImmediatePropagation();
   close?.();
   return true;
 }
 
 /*
- * 모달 바탕(data-modal-layer)의 mousedown. 바탕 자체를 누른 경우만 처리한다. 기본 동작을 막아 포커스가
- * body로 빠지지 않게 하고(그래야 닫을 때 연 요소로 포커스를 돌릴 수 있다) close를 부른다. 카드(대화상자)
- * 안의 누름은 입력·선택이 그대로 되도록 건드리지 않는다. close가 없으면(처리 중) 막기만 한다. 처리했으면 true.
+ * 모달 바탕(data-modal-layer) 누르기. 누름(mousedown)과 뗌(mouseup)이 둘 다 바탕 자체에서 일어난 뒤의 click에서만
+ * 닫는다. 카드 안에서 시작해 바탕에서 떼거나, 바탕에서 시작해 카드에서 떼는 끌기는 닫지 않는다(그때 click은
+ * 공통 조상인 바탕에서 일어나므로 click의 target만으로는 가를 수 없다). 휴대폰 탭도 mousedown·mouseup·click이
+ * 차례로 오고, 손가락을 끌면 click이 오지 않아 닫히지 않는다.
+ * 바탕 자체의 mousedown은 기본 동작을 막아 포커스가 body로 빠지지 않게 한다(그래야 닫을 때 연 요소로 돌아간다).
+ * mousedown에서 바로 닫지 않는 것은 휴대폰 탭의 뒤이은 click이 아래 요소(날짜 칸 등)에 떨어지지 않게 하려는 것이다.
+ * 누름 상태를 기억하므로 모달마다 한 번 만들어 둔다(React: useState(createBackdropPress)).
+ * onClick(e, close)의 close가 없으면(처리 중) 닫지 않는다. 닫았으면 true.
  */
-export function handleBackdropMouseDown(e, close) {
-  if (e.target !== e.currentTarget) return false;
-  e.preventDefault();
-  close?.();
-  return true;
+export function createBackdropPress() {
+  let downOnBackdrop = false;
+  let upOnBackdrop = false;
+  return {
+    onMouseDown(e) {
+      downOnBackdrop = e.target === e.currentTarget;
+      upOnBackdrop = false;
+      if (downOnBackdrop) e.preventDefault();
+    },
+    onMouseUp(e) {
+      upOnBackdrop = downOnBackdrop && e.target === e.currentTarget;
+    },
+    onClick(e, close) {
+      const both = downOnBackdrop && upOnBackdrop && e.target === e.currentTarget;
+      downOnBackdrop = false;
+      upOnBackdrop = false;
+      if (!both || !close) return false;
+      close();
+      return true;
+    },
+  };
 }

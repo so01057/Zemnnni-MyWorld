@@ -6,4 +6,5 @@ use (
 	./myworld-invest
 	./myworld-plan
 	./myworld-portfolio
+	./myworld-yuunnmy
 )

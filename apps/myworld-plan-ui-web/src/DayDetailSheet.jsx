@@ -13,12 +13,11 @@
  *   returnFocus    — 창이 사라질 때 부른다. 부모가 날짜 칸에 포커스를 둔다
  *   onEventClick(ev), onCreate(date), onOpenPhotos(date)
  */
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { AuthorizedImage } from './DayPhotoSheet.jsx';
-import { isTopOverlay, useInertBackground } from './PlanModal.jsx';
+import { trapTabIn, useBackdropPress, useInertBackground, useModalEscape } from './PlanModal.jsx';
 import { eventTimeLabel } from './eventDisplay.js';
-import { FOCUSABLE, trapTabIndex } from './modalFocus.js';
-import { dayHeading, isBackdropPress, shouldCloseOnEscape } from './daySheet.js';
+import { dayHeading } from './daySheet.js';
 
 export default function DayDetailSheet({
   date, dayKey, events, holidays, loading, photo, accessToken, onClose, returnFocus, onEventClick, onCreate, onOpenPhotos,
@@ -27,7 +26,6 @@ export default function DayDetailSheet({
   const overlayRef = useRef(null);
   const boxRef = useRef(null);
   const closeRef = useRef(null);
-  const backdropPressed = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const returnFocusRef = useRef(returnFocus);
@@ -45,42 +43,17 @@ export default function DayDetailSheet({
   }, []);
 
   /* capture 단계에서 받아 바깥 메뉴의 Escape가 같이 닫히지 않게 한다. 사진 시트가 위에 있으면 그쪽에 맡긴다 */
-  useEffect(() => {
-    const onKey = (e) => {
-      if (!shouldCloseOnEscape(e, isTopOverlay(overlayRef.current))) return;
-      e.stopPropagation();
-      onCloseRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
-
-  const trapTab = (e) => {
-    if (e.key !== 'Tab' || !boxRef.current) return;
-    const items = [...boxRef.current.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
-    const next = trapTabIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
-    if (next < 0) return;
-    e.preventDefault();
-    items[next].focus();
-  };
+  useModalEscape(overlayRef, () => onCloseRef.current);
 
   /*
    * 바탕 mousedown은 포커스가 BODY로 빠지지 않게 막고, 닫기는 같은 누름의 click에서 한다.
    * mousedown에서 바로 닫으면 휴대폰 탭의 뒤이은 click이 아래 날짜 칸에 떨어져 다른 날 창이 다시 뜬다
    */
-  const onBackdropMouseDown = (e) => {
-    backdropPressed.current = isBackdropPress(e.target, e.currentTarget);
-    if (backdropPressed.current) e.preventDefault();
-  };
-  const onBackdropClick = (e) => {
-    const pressed = backdropPressed.current;
-    backdropPressed.current = false;
-    if (pressed && isBackdropPress(e.target, e.currentTarget)) onClose();
-  };
+  const backdrop = useBackdropPress(overlayRef, onClose);
 
   return (
-    <div className="modal-overlay day-sheet-overlay" ref={overlayRef} onMouseDown={onBackdropMouseDown} onClick={onBackdropClick}>
-      <div className="day-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={boxRef} onKeyDown={trapTab}>
+    <div className="modal-overlay day-sheet-overlay" ref={overlayRef} {...backdrop}>
+      <div className="day-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={boxRef} onKeyDown={(e) => trapTabIn(boxRef.current, e)}>
         <div className="day-sheet-header">
           <h2 className="day-sheet-date" id={titleId}>{dayHeading(date)}</h2>
           <span className="day-sheet-actions">

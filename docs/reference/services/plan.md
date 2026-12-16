@@ -13,6 +13,10 @@
 - 반복 일정 계산을 고치면 단위 테스트를 함께 둔다.
 - `go-common`을 바꿔야 하면 별도 spec으로 myworld-ops에게 넘긴다.
 - 모달은 role=dialog·aria-modal·제목 이름(`PlanModal`), 열려 있는 동안 뒤 화면 inert·aria-hidden. 메뉴에서 연 모달은 닫으면 메뉴 버튼으로 포커스가 돌아간다.
+- 모달(`PlanModal`, 그날 창, 사진 창)의 Tab 가두기·Escape·바탕 누름·inert·연 자리로 돌아가기는 `@myworld/ui-common`의 modalFocus 도우미(`trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `createBackdropPress`)를 쓴다. Escape·바탕 누름은 맨 위 창만 닫는다. 바탕 누르기는 누름과 뗌이 둘 다 바탕에서 일어났을 때만 닫고, 바탕→카드·카드→바탕 끌기와 처리 중 누름은 닫지 않는다. 처리 중(새 일정·수정 저장, 캘린더 추가, Pink 기록·공유, 사진 올리기·대표·삭제)에는 `PlanModal`의 `busy`와 `closeUnlessBusy`(`src/modalBusy.js`)로 바탕 누름·Escape·✕·취소 버튼 모두 닫지 않는다.
+- 데스크톱 달력의 일정 막대·시간 일정 줄은 키보드로 열 수 있는 버튼(`role=button`, Enter·Space)이다. 막대로 연 수정 창을 Escape·✕·저장·삭제로 닫으면 포커스가 연 막대로 돌아오고, 저장·삭제로 막대가 다시 그려졌으면 같은 일정의 새 막대, 없으면 그 날짜 칸으로 간다(`eventFocus.js`).
+- 캘린더 옵션(⚙) 패널은 톱니 버튼 오른쪽 끝에 맞추되, 열 때 보이는 화면(visualViewport) 좌우 12px 안에 들어오게 위치·폭을 잡는다(`dropdownPlacement.js`). 320px에서도 화면 밖으로 넘치지 않는다.
+- 모든 plan 모달은 머리 줄 오른쪽에 ✕ 닫기(`aria-label="닫기"`, 누름 영역 44px)를 둔다. 동작은 취소와 같다.
 
 ## 주인 결정
 

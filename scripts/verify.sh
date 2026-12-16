@@ -96,13 +96,16 @@ run_web() {
   echo "✓ web 통과"
 }
 
-# 로컬 스택(Postgres, Redis, 서비스 5개)을 띄우고 게이트웨이를 거친 실제 흐름과 화면을 확인한다.
+# 로컬 스택(Postgres, Redis, 백엔드 서비스)을 띄우고 게이트웨이를 거친 실제 흐름과 화면을 확인한다.
 # 몇 분 걸리므로 all 에는 넣지 않는다. 무인 실행의 완료 조건은 all 과 e2e 둘 다 통과다.
 run_e2e() {
   step "e2e: 로컬 스택 기동 (scripts/dev-stack.sh)"
   bash scripts/dev-stack.sh up || return 1
   step "e2e: myworld-blog 통합 테스트 (로컬 Postgres)"
   (cd myworld-blog && BLOG_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+    go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  step "e2e: myworld-yuunnmy 통합 테스트 (로컬 Postgres)"
+  (cd myworld-yuunnmy && YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
     go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: myworld-portfolio 통합 테스트 (로컬 Postgres)"
   (cd myworld-portfolio && PORTFOLIO_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
