@@ -1,0 +1,99 @@
+
+## portfolio-pr-1280-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#DEE2E6","appBgBase":"#F8F9FA"})
+입력칸: bg #f6f8fa border #818b98 1px color #1f2328 placeholder #59636e op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 3.45, 테두리/입력바탕 3.24, 입력바탕/카드 1.06, 글자/입력 14.84, placeholder/입력 5.74, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #0969da 대비/카드 5.19, 테두리 #0969da 대비/카드 5.19
+오류: 문구 #8a5c00 대비/카드 5.81 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #818b98(3.45) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #0969da 윤곽선 #0969da | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #ffffff border #818b98(3.45) color #1f2328 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-main-1280-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#DEE2E6","appBgBase":"#F8F9FA"})
+입력칸: bg #f8f9fa border #dee2e6 1px color #1a1d21 placeholder #757575 op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 1.3, 테두리/입력바탕 1.24, 입력바탕/카드 1.05, 글자/입력 16.05, placeholder/입력 4.37, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #0969da 대비/카드 5.19, 테두리 #0969da 대비/카드 5.19
+오류: 문구 #8a5c00 대비/카드 5.81 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #dee2e6(1.3) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #0969da 윤곽선 #0969da | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #ffffff border #818b98(3.45) color #1f2328 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-pr-1280-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#111418"})
+입력칸: bg #0d1117 border #6e7681 1px color #e6edf3 placeholder #8b949e op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 3.77, 테두리/입력바탕 4.12, 입력바탕/카드 1.09, 글자/입력 16.02, placeholder/입력 6.15, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #4493f8 대비/카드 5.58, 테두리 #4493f8 대비/카드 5.58
+오류: 문구 #d29922 대비/카드 6.85 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #6e7681(3.77) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #4493f8 윤곽선 #4493f8 | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #161b22 border #6e7681(3.77) color #e6edf3 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-main-1280-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#111418"})
+입력칸: bg #111418 border #30363d 1px color #e6edf3 placeholder #757575 op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 1.42, 테두리/입력바탕 1.51, 입력바탕/카드 1.07, 글자/입력 15.63, placeholder/입력 4.01, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #4493f8 대비/카드 5.58, 테두리 #4493f8 대비/카드 5.58
+오류: 문구 #d29922 대비/카드 6.85 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #30363d(1.42) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #4493f8 윤곽선 #4493f8 | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #161b22 border #6e7681(3.77) color #e6edf3 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-pr-375-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#DEE2E6","appBgBase":"#F8F9FA"})
+입력칸: bg #f6f8fa border #818b98 1px color #1f2328 placeholder #59636e op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 3.45, 테두리/입력바탕 3.24, 입력바탕/카드 1.06, 글자/입력 14.84, placeholder/입력 5.74, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #0969da 대비/카드 5.19, 테두리 #0969da 대비/카드 5.19
+오류: 문구 #8a5c00 대비/카드 5.81 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #818b98(3.45) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #0969da 윤곽선 #0969da | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #ffffff border #818b98(3.45) color #1f2328 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-main-375-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#DEE2E6","appBgBase":"#F8F9FA"})
+입력칸: bg #f8f9fa border #dee2e6 1px color #1a1d21 placeholder #757575 op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 1.3, 테두리/입력바탕 1.24, 입력바탕/카드 1.05, 글자/입력 16.05, placeholder/입력 4.37, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #0969da 대비/카드 5.19, 테두리 #0969da 대비/카드 5.19
+오류: 문구 #8a5c00 대비/카드 5.81 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #dee2e6(1.3) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #0969da 윤곽선 #0969da | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #ffffff border #818b98(3.45) color #1f2328 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-pr-375-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#111418"})
+입력칸: bg #0d1117 border #6e7681 1px color #e6edf3 placeholder #8b949e op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 3.77, 테두리/입력바탕 4.12, 입력바탕/카드 1.09, 글자/입력 16.02, placeholder/입력 6.15, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #4493f8 대비/카드 5.58, 테두리 #4493f8 대비/카드 5.58
+오류: 문구 #d29922 대비/카드 6.85 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #6e7681(3.77) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #4493f8 윤곽선 #4493f8 | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #161b22 border #6e7681(3.77) color #e6edf3 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## portfolio-main-375-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#111418"})
+입력칸: bg #111418 border #30363d 1px color #e6edf3 placeholder #757575 op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 1.42, 테두리/입력바탕 1.51, 입력바탕/카드 1.07, 글자/입력 15.63, placeholder/입력 4.01, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+Tab 포커스: {"tag":"INPUT","text":"password","inDialog":true} 윤곽선 solid 2px off 2px #4493f8 대비/카드 5.58, 테두리 #4493f8 대비/카드 5.58
+오류: 문구 #d29922 대비/카드 6.85 role=alert "!비밀번호가 일치하지 않습니다." | 입력 aria-invalid=true describedby=true 테두리 #30363d(1.42) | 실패 뒤 포커스 {"tag":"INPUT","text":"password","inDialog":true} 테두리 #4493f8 윤곽선 #4493f8 | 고친 뒤 aria-invalid=null
+버튼: 취소 62.2x44 bg #161b22 border #6e7681(3.77) color #e6edf3 | 탈퇴하기 90.3x44
+회귀: 처리 중 포커스 {"tag":"FORM","text":"dialog","inDialog":true}, Escape {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, 바탕 {"point":true,"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}, ✕ 0개, 취소 {"open":0,"focus":{"tag":"BUTTON","text":"더보기","inDialog":false}}
+
+## invest-pr-1280-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#d0d7de","appBgBase":"#f6f8fa"})
+입력칸: bg #f6f8fa border #818b98 1px color #1f2328 placeholder #59636e op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 3.45, 테두리/입력바탕 3.24, 입력바탕/카드 1.06, 글자/입력 14.84, placeholder/입력 5.74, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+
+## plan-pr-1280-light (data-theme=light, card #ffffff, tokens {"border":"#d0d7de","borderStrong":"#818b98","bgBase":"#f6f8fa","bgSurface":"#ffffff","muted":"#59636e","appBorder":"#DEE2E6","appBgBase":"#F0F2F5"})
+입력칸: bg #f6f8fa border #818b98 1px color #1f2328 placeholder #59636e op 1 높이 38 | 라벨 #424a53 strong #424a53 목록 #424a53
+대비: 테두리/카드 3.45, 테두리/입력바탕 3.24, 입력바탕/카드 1.06, 글자/입력 14.84, placeholder/입력 5.74, 라벨/카드 8.99, strong/카드 8.99, 목록/카드 8.99
+확인 문구 칸도 같음: true
+
+## invest-pr-1280-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#0d1117"})
+입력칸: bg #0d1117 border #6e7681 1px color #e6edf3 placeholder #8b949e op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 3.77, 테두리/입력바탕 4.12, 입력바탕/카드 1.09, 글자/입력 16.02, placeholder/입력 6.15, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+
+## plan-pr-1280-dark (data-theme=dark, card #161b22, tokens {"border":"#30363d","borderStrong":"#6e7681","bgBase":"#0d1117","bgSurface":"#161b22","muted":"#8b949e","appBorder":"#30363d","appBgBase":"#0d1117"})
+입력칸: bg #0d1117 border #6e7681 1px color #e6edf3 placeholder #8b949e op 1 높이 38 | 라벨 #adbac7 strong #adbac7 목록 #adbac7
+대비: 테두리/카드 3.77, 테두리/입력바탕 4.12, 입력바탕/카드 1.09, 글자/입력 16.02, placeholder/입력 6.15, 라벨/카드 8.75, strong/카드 8.75, 목록/카드 8.75
+확인 문구 칸도 같음: true
+
+앱 비교 1280-light (card input-bg border color placeholder label): portfolio: #ffffff #f6f8fa #818b98 #1f2328 #59636e #424a53 | invest: #ffffff #f6f8fa #818b98 #1f2328 #59636e #424a53 | plan: #ffffff #f6f8fa #818b98 #1f2328 #59636e #424a53 → 세 앱 같음
+
+앱 비교 1280-dark (card input-bg border color placeholder label): portfolio: #161b22 #0d1117 #6e7681 #e6edf3 #8b949e #adbac7 | invest: #161b22 #0d1117 #6e7681 #e6edf3 #8b949e #adbac7 | plan: #161b22 #0d1117 #6e7681 #e6edf3 #8b949e #adbac7 → 세 앱 같음
+
+PR NG: 없음
+운영 도메인 요청: 0건, 비로컬 호스트: cdn.jsdelivr.net, fonts.googleapis.com, 페이지 오류 0 , 가짜 탈퇴 POST 8
