@@ -1,0 +1,366 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/platform"
+)
+
+/*
+draftAnswer is the made-up writer and editor behind both fakes. The first draft leaves out the
+sponsor notice (the server adds it) and invents a waiting time the memo never had; the editor
+flags any draft with that invention; a revision drops it. Nothing here is a real review.
+*/
+func draftAnswer(prompt string) (string, bool) {
+	switch {
+	case strings.Contains(prompt, "검수하는 편집장"):
+		item2 := `{"item":2,"pass":true,"issues":[]}`
+		_, draft, _ := strings.Cut(prompt, "# 검수할 초안")
+		if strings.Contains(draft, "웨이팅 30분") {
+			item2 = `{"item":2,"pass":false,"issues":["3번 블록: 메모에 없는 '웨이팅 30분'"]}`
+		}
+		return `{"items":[{"item":1,"pass":true,"issues":[]},` + item2 + `,{"item":3,"pass":true,"issues":[]},` +
+			`{"item":4,"pass":true,"issues":[]},{"item":5,"pass":true,"issues":[]}]}`, true
+	case strings.Contains(prompt, "리뷰 초안을 쓰는 작가"):
+		text := "<p><i>웨이팅 30분이었어요</i></p>"
+		if strings.Contains(prompt, "# 편집장 지적") {
+			text = "<p>담백했어요</p>"
+		}
+		return `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_c.webp"},` +
+			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"image","file":"03_b.png"}]}`, true
+	}
+	return "", false
+}
+
+/* Made-up image headers: enough for the type check, nothing real. */
+var (
+	itJPEG = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{1}, 64)...)
+	itPNG  = append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, bytes.Repeat([]byte{2}, 64)...)
+	itWEBP = append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), bytes.Repeat([]byte{3}, 64)...)
+)
+
+type itFile struct {
+	name string
+	data []byte
+}
+
+/* userCaller calls the review API as a given user id and role. */
+func userCaller(t *testing.T, base string) func(user, role, method, path string, body any, want int) string {
+	return func(user, role, method, path string, body any, want int) string {
+		t.Helper()
+		var rd io.Reader
+		ct := "application/json"
+		switch b := body.(type) {
+		case nil:
+		case []itFile:
+			var buf bytes.Buffer
+			mw := multipart.NewWriter(&buf)
+			_ = mw.WriteField("note", "ignored")
+			for _, f := range b {
+				fw, _ := mw.CreateFormFile("files", f.name)
+				_, _ = fw.Write(f.data)
+			}
+			_ = mw.Close()
+			rd, ct = &buf, mw.FormDataContentType()
+		default:
+			j, _ := json.Marshal(b)
+			rd = bytes.NewReader(j)
+		}
+		req, _ := http.NewRequest(method, base+BasePath+path, rd)
+		req.Header.Set("Content-Type", ct)
+		if user != "" {
+			req.Header.Set(authheader.HeaderUserID, user)
+			req.Header.Set(authheader.HeaderUserRole, role)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("%s %s as %s = %d, want %d: %s", method, path, user, resp.StatusCode, want, out)
+		}
+		return string(out)
+	}
+}
+
+type itPhoto struct {
+	PhotoID  string `json:"photoId"`
+	FileName string `json:"fileName"`
+	URL      string `json:"url"`
+	Caption  string `json:"caption"`
+}
+
+type itReview struct {
+	ReviewID    string    `json:"reviewId"`
+	Status      string    `json:"status"`
+	DraftingYn  string    `json:"draftingYn"`
+	DraftError  *string   `json:"draftError"`
+	PhotoCount  int       `json:"photoCount"`
+	LatestDraft *int      `json:"latestDraftVersion"`
+	Photos      []itPhoto `json:"photos"`
+}
+
+type itBlock struct {
+	Type string `json:"type"`
+	HTML string `json:"html"`
+	File string `json:"file"`
+}
+
+type itDraft struct {
+	ReviewID string    `json:"reviewId"`
+	Version  int       `json:"version"`
+	Status   string    `json:"status"`
+	Title    string    `json:"title"`
+	Blocks   []itBlock `json:"blocks"`
+	Rounds   int       `json:"rounds"`
+	Report   struct {
+		Rounds        int      `json:"rounds"`
+		Passed        bool     `json:"passed"`
+		Remaining     []string `json:"remaining"`
+		EditedByOwner bool     `json:"editedByOwner"`
+		History       []struct {
+			Issues []string `json:"issues"`
+		} `json:"history"`
+		Backends []string `json:"backends"`
+	} `json:"editorReport"`
+}
+
+/*
+reviewFlow runs the owner's side against Postgres and the fakes: membership, a sponsored review,
+three made-up photos (type check, order, view), two draft generations through the rate-limit and
+spend-cap rules, an owner edit, a photo delete, confirm, and the leak checks. The approved style
+guide is version 2 from styleGuideFlow.
+*/
+func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fakeClaudeAPI, naverURL string) {
+	logs := captureLogs(t)
+	api.status.Store(http.StatusOK)
+	cfg := platform.Config{NaverBaseURL: naverURL, Storage: platform.StorageConfig{LocalDir: t.TempDir()},
+		LLM: platform.LLMConfig{Mode: "api-then-cli", APIKey: itKey, APIBaseURL: api.URL, Model: "model-small",
+			ModelStrong: "model-strong", CLIPath: os.Args[0], CLIToken: itToken, DailyLimit: 100}}
+	svc := New(ctx, pool, cfg)
+	srv := httptest.NewServer(svc.Handler)
+	defer srv.Close()
+	call := userCaller(t, srv.URL)
+	const owner, stranger = "01JITOWNER0000000000000000", "01JITSTRANGER0000000000000"
+
+	/* Only signed-in members: not signed in 401, signed in but not a member 403, then join. */
+	call("", "", http.MethodGet, "/review/reviews", nil, http.StatusUnauthorized)
+	if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", map[string]string{"storeName": "x"}, http.StatusForbidden), "COMMON109") {
+		t.Fatal("a non-member must get COMMON109")
+	}
+	call(owner, "USER", http.MethodPost, "/membership/join", nil, http.StatusOK)
+	call(stranger, "USER", http.MethodPost, "/membership/join", nil, http.StatusOK)
+
+	var one struct {
+		Data itReview `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
+		"memo": map[string]string{"menu": "가상 국수", "taste": "담백함"}, "sponsoredYn": "Y", "category": "3"}, http.StatusCreated), &one)
+	id := one.Data.ReviewID
+	if one.Data.Status != "UPLOADED" || id == "" {
+		t.Fatalf("create = %+v", one.Data)
+	}
+	r := "/review/reviews/" + id
+	call(stranger, "USER", http.MethodGet, r, nil, http.StatusNotFound)
+	if list := call(stranger, "USER", http.MethodGet, "/review/reviews", nil, http.StatusOK); strings.Contains(list, id) {
+		t.Fatalf("a stranger lists someone else's review: %s", list)
+	}
+	/* An admin passes the member check like everyone else (the guard's rule), then sees every review. */
+	const adminID = "01JITADMIN0000000000000000"
+	call(adminID, "ADMIN", http.MethodGet, "/review/reviews", nil, http.StatusForbidden)
+	call(adminID, "ADMIN", http.MethodPost, "/membership/join", nil, http.StatusOK)
+	if list := call(adminID, "ADMIN", http.MethodGet, "/review/reviews", nil, http.StatusOK); !strings.Contains(list, id) {
+		t.Fatalf("an admin sees every review: %s", list)
+	}
+
+	/* Photos: a wrong file rejects the whole request; three good ones, then the order and a caption. */
+	if !strings.Contains(call(owner, "USER", http.MethodPost, r+"/photos", []itFile{{"a.jpg", itJPEG}, {"note.gif", []byte("GIF89a not allowed")}},
+		http.StatusBadRequest), "REVIEW013") {
+		t.Fatal("a GIF must answer REVIEW013")
+	}
+	var photos struct {
+		Data []itPhoto `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodPost, r+"/photos", []itFile{{"a.jpg", itJPEG}, {"b.png", itPNG}, {"c.webp", itWEBP}}, http.StatusCreated), &photos)
+	if len(photos.Data) != 3 || photos.Data[0].FileName != "01_a.jpg" || photos.Data[2].FileName != "03_c.webp" {
+		t.Fatalf("upload = %+v", photos.Data)
+	}
+	a, b, c := photos.Data[0], photos.Data[1], photos.Data[2]
+	call(stranger, "USER", http.MethodPost, r+"/photos", []itFile{{"x.jpg", itJPEG}}, http.StatusNotFound)
+	if !strings.Contains(call(owner, "USER", http.MethodPatch, r+"/photos/order", map[string][]string{"photoIds": {a.PhotoID, b.PhotoID}},
+		http.StatusBadRequest), "REVIEW020") {
+		t.Fatal("an order missing a photo must answer REVIEW020")
+	}
+	decode(t, call(owner, "USER", http.MethodPatch, r+"/photos/order", map[string][]string{"photoIds": {c.PhotoID, a.PhotoID, b.PhotoID}},
+		http.StatusOK), &photos)
+	if photos.Data[0].FileName != "01_c.webp" || photos.Data[1].FileName != "02_a.jpg" || photos.Data[2].FileName != "03_b.png" {
+		t.Fatalf("reorder = %+v", photos.Data)
+	}
+	call(owner, "USER", http.MethodPatch, r+"/photos/"+a.PhotoID, map[string]string{"caption": "가게 앞"}, http.StatusOK)
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+c.URL, nil)
+	req.Header.Set(authheader.HeaderUserID, owner)
+	req.Header.Set(authheader.HeaderUserRole, "USER")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(got, itWEBP) || resp.Header.Get("Content-Type") != "image/webp" ||
+		resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("view = %d %s %d bytes", resp.StatusCode, resp.Header, len(got))
+	}
+	call(stranger, "USER", http.MethodGet, strings.TrimPrefix(c.URL, BasePath), nil, http.StatusNotFound)
+
+	/* Refusals at request time: no approved guide, a mode that cannot call Claude. Neither starts a run. */
+	if _, err := pool.Exec(ctx, `UPDATE yu_review_style_guide SET status = 'SUPERSEDED' WHERE status = 'APPROVED'`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(call(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusConflict), "REVIEW016") {
+		t.Fatal("no approved guide must answer REVIEW016")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE yu_review_style_guide SET status = 'APPROVED' WHERE version = 2`); err != nil {
+		t.Fatal(err)
+	}
+	noKey := cfg
+	noKey.LLM.Mode, noKey.LLM.APIKey = "api", ""
+	off := httptest.NewServer(New(ctx, pool, noKey).Handler)
+	defer off.Close()
+	if !strings.Contains(userCaller(t, off.URL)(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusServiceUnavailable), "LLM002") {
+		t.Fatal("api mode without a key must answer 503 LLM002")
+	}
+	decode(t, call(owner, "USER", http.MethodGet, r, nil, http.StatusOK), &one)
+	if one.Data.DraftingYn != "N" || one.Data.LatestDraft != nil {
+		t.Fatalf("a refused start must leave nothing: %+v", one.Data)
+	}
+
+	/* Draft 1: a per-minute 429 waits once and the API answers the retry. */
+	api.queue(rateLimited)
+	decode(t, call(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusCreated), &one)
+	if one.Data.DraftingYn != "Y" {
+		t.Fatalf("start = %+v", one.Data)
+	}
+	svc.Wait()
+	decode(t, call(owner, "USER", http.MethodGet, r, nil, http.StatusOK), &one)
+	if one.Data.Status != "DRAFTED" || one.Data.DraftingYn != "N" || one.Data.DraftError != nil || one.Data.LatestDraft == nil || *one.Data.LatestDraft != 1 {
+		t.Fatalf("after draft 1 = %+v", one.Data)
+	}
+	if got := callTrail(t, ctx, pool); got != "review.draft.write:API:FAILED,review.draft.write:API:DONE,review.draft.edit:API:DONE,"+
+		"review.draft.revise:API:DONE,review.draft.edit:API:DONE" {
+		t.Fatalf("draft 1 calls = %s", got)
+	}
+	var d struct {
+		Data itDraft `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
+	if d.Data.Blocks[0].HTML != `<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>` ||
+		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
+		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" {
+		t.Fatalf("draft 1 = %+v", d.Data)
+	}
+	call(stranger, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusNotFound)
+
+	/* Draft 2: two per-minute 429s go to the CLI; the spend cap goes to the CLI at once. */
+	if _, err := pool.Exec(ctx, `DELETE FROM yu_llm_call`); err != nil {
+		t.Fatal(err)
+	}
+	api.queue(rateLimited, rateLimited, spendCapped)
+	call(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusCreated)
+	svc.Wait()
+	if got := callTrail(t, ctx, pool); got != "review.draft.write:API:FAILED,review.draft.write:API:FAILED,review.draft.write:CLI:DONE,"+
+		"review.draft.edit:API:FAILED,review.draft.edit:CLI:DONE,review.draft.revise:API:DONE,review.draft.edit:API:DONE" {
+		t.Fatalf("draft 2 calls = %s", got)
+	}
+	var list struct {
+		Data []itDraft `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts", nil, http.StatusOK), &list)
+	if len(list.Data) != 2 || list.Data[0].Version != 2 || list.Data[0].Blocks != nil {
+		t.Fatalf("drafts = %+v", list.Data)
+	}
+
+	/* The owner's edit goes through the same checks. */
+	if !strings.Contains(call(owner, "USER", http.MethodPut, r+"/drafts/1", map[string]any{"title": "t",
+		"blocks": []itBlock{{Type: "image", File: "07_none.jpg"}}}, http.StatusBadRequest), "REVIEW019") {
+		t.Fatal("an image that is not the review's must answer REVIEW019")
+	}
+	decode(t, call(owner, "USER", http.MethodPut, r+"/drafts/1", map[string]any{"title": "고친 제목", "blocks": []itBlock{
+		{Type: "image", File: "01_c.webp"}, {Type: "text", HTML: `<p onclick="x" style="text-align:center">직접 고침<img src=x></p>`},
+		{Type: "image", File: "02_a.jpg"}, {Type: "image", File: "03_b.png"}}}, http.StatusOK), &d)
+	if d.Data.Title != "고친 제목" || len(d.Data.Blocks) != 5 || d.Data.Blocks[2].HTML != `<p style="text-align:center">직접 고침</p>` ||
+		!d.Data.Report.EditedByOwner {
+		t.Fatalf("edit = %+v", d.Data)
+	}
+
+	/* Deleting a photo renumbers the rest and renames them in the DRAFT drafts; the deleted one is a broken reference. */
+	call(owner, "USER", http.MethodDelete, r+"/photos/"+c.PhotoID, nil, http.StatusOK)
+	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
+	if d.Data.Blocks[1].File != "01_c.webp" || d.Data.Blocks[3].File != "01_a.jpg" || d.Data.Blocks[4].File != "02_b.png" {
+		t.Fatalf("renamed = %+v", d.Data.Blocks)
+	}
+	if !strings.Contains(call(owner, "USER", http.MethodPost, r+"/drafts/1/confirm", nil, http.StatusBadRequest), "REVIEW019") {
+		t.Fatal("a draft showing a deleted photo must not be confirmed")
+	}
+	call(owner, "USER", http.MethodPut, r+"/drafts/1", map[string]any{"title": "고친 제목", "blocks": []itBlock{
+		{Type: "text", HTML: "<p>직접 고침</p>"}, {Type: "image", File: "01_a.jpg"}, {Type: "image", File: "02_b.png"}}}, http.StatusOK)
+	call(stranger, "USER", http.MethodPost, r+"/drafts/1/confirm", nil, http.StatusNotFound)
+	decode(t, call(owner, "USER", http.MethodPost, r+"/drafts/1/confirm", nil, http.StatusOK), &d)
+	if d.Data.Status != "CONFIRMED" {
+		t.Fatalf("confirm = %+v", d.Data)
+	}
+	decode(t, call(owner, "USER", http.MethodGet, r, nil, http.StatusOK), &one)
+	if one.Data.Status != "CONFIRMED" || len(one.Data.Photos) != 2 {
+		t.Fatalf("confirmed review = %+v", one.Data)
+	}
+	for _, x := range []struct{ method, path string }{{http.MethodPatch, r}, {http.MethodPost, r + "/drafts"},
+		{http.MethodPost, r + "/drafts/2/confirm"}, {http.MethodDelete, r + "/photos/" + a.PhotoID}} {
+		if !strings.Contains(call(owner, "USER", x.method, x.path, map[string]any{}, http.StatusConflict), "REVIEW012") {
+			t.Fatalf("%s %s after confirm must answer REVIEW012", x.method, x.path)
+		}
+	}
+
+	/* No secret anywhere, and a generation a stopped process left running is closed at the next start. */
+	all := call(owner, "USER", http.MethodGet, r+"/drafts/2", nil, http.StatusOK) + call(owner, "USER", http.MethodGet, r, nil, http.StatusOK)
+	mustNotLeak(t, "responses", all, itKey, itToken)
+	mustNotLeak(t, "logs", logs(), itKey, itToken)
+	for _, table := range []string{"yu_review", "yu_review_photo", "yu_review_draft", "yu_llm_call"} {
+		mustNotLeak(t, table, tableText(t, ctx, pool, table), itKey, itToken)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'Y' WHERE review_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var drafting, reason string
+	if err := pool.QueryRow(ctx, `SELECT drafting_yn, draft_error FROM yu_review WHERE review_id = $1`, id).Scan(&drafting, &reason); err != nil ||
+		drafting != "N" || reason == "" {
+		t.Fatalf("interrupted generation = %q %q %v", drafting, reason, err)
+	}
+}
+
+/* callTrail is the review.draft calls in order as feature:backend:status. */
+func callTrail(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
+	t.Helper()
+	var s string
+	if err := pool.QueryRow(ctx, `SELECT coalesce(string_agg(feature || ':' || backend || ':' || status, ',' ORDER BY created_at, call_id), '')
+		FROM yu_llm_call WHERE feature LIKE 'review.draft.%'`).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}

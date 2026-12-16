@@ -151,6 +151,10 @@ type fakeAnthropic struct {
 	body   atomic.Value
 	hits   atomic.Int64
 	last   atomic.Value
+	/* retryAfter is the retry-after header of non-200 answers; empty sends none. */
+	retryAfter atomic.Value
+	/* then, when set, answers every call after the first with 200: a rate limit that passes. */
+	recoverAfterFirst atomic.Bool
 }
 
 func newFakeAnthropic(t *testing.T) *fakeAnthropic {
@@ -165,17 +169,26 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 		b, _ := io.ReadAll(r.Body)
 		f.last.Store(string(b))
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(int(f.status.Load()))
-		_, _ = w.Write([]byte(f.body.Load().(string)))
+		status, body := int(f.status.Load()), f.body.Load().(string)
+		if f.recoverAfterFirst.Load() && f.hits.Load() > 1 {
+			status, body = http.StatusOK, okBody
+		}
+		if ra, _ := f.retryAfter.Load().(string); ra != "" && status != http.StatusOK {
+			w.Header().Set("retry-after", ra)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(f.Close)
 	return f
 }
 
-func (f *fakeAnthropic) ok() {
-	f.set(http.StatusOK, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5",
+const okBody = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5",
 		"content":[{"type":"thinking","thinking":""},{"type":"text","text":"API 답"}],"stop_reason":"end_turn",
-		"usage":{"input_tokens":11,"output_tokens":5}}`)
+		"usage":{"input_tokens":11,"output_tokens":5}}`
+
+func (f *fakeAnthropic) ok() {
+	f.set(http.StatusOK, okBody)
 }
 
 func (f *fakeAnthropic) set(status int, body string) {
@@ -192,6 +205,8 @@ type setup struct {
 	store  *memStore
 	api    *fakeAnthropic
 	record string
+	/* waits are the pauses the client asked for before a rate-limit retry. None really sleeps. */
+	waits *[]time.Duration
 }
 
 func newSetup(t *testing.T, mode, key, cliMode string, limit int) setup {
@@ -202,7 +217,12 @@ func newSetup(t *testing.T, mode, key, cliMode string, limit int) setup {
 		DailyLimit: limit}, store)
 	record := filepath.Join(t.TempDir(), "record.json")
 	c.cli.(*cliBackend).extraEnv = []string{"YUUNNMY_FAKE_CLAUDE=" + cliMode, "YUUNNMY_FAKE_CLAUDE_RECORD=" + record}
-	return setup{client: c, store: store, api: api, record: record}
+	waits := &[]time.Duration{}
+	c.sleep = func(ctx context.Context, d time.Duration) error {
+		*waits = append(*waits, d)
+		return ctx.Err()
+	}
+	return setup{client: c, store: store, api: api, record: record, waits: waits}
 }
 
 func req() Request {
@@ -229,15 +249,15 @@ func TestAPIBackendAnswers(t *testing.T) {
 	}
 }
 
-func TestFallbackToCLIOnlyForLimitAndCredit(t *testing.T) {
+func TestFallbackToCLIAtOnceOnlyForMoney(t *testing.T) {
 	cases := []struct {
 		name     string
 		status   int
 		body     string
 		fallback bool
 	}{
-		{"rate limit", http.StatusTooManyRequests, errBody("rate_limit_error", "Number of request tokens has exceeded your rate limit"), true},
 		{"spend cap", http.StatusTooManyRequests, `{"type":"error","error":{"type":"rate_limit_error","message":"cap","details":{"error_code":"enforced_spend_limit_reached"}}}`, true},
+		{"spend limit message", http.StatusTooManyRequests, errBody("rate_limit_error", "You have reached your specified API usage limits (spend limit)."), true},
 		{"billing", http.StatusPaymentRequired, errBody("billing_error", "payment problem"), true},
 		{"credit balance", http.StatusBadRequest, errBody("invalid_request_error", "Your credit balance is too low to access the Anthropic API."), true},
 		{"bad request", http.StatusBadRequest, errBody("invalid_request_error", "messages: roles must alternate"), false},
@@ -250,6 +270,9 @@ func TestFallbackToCLIOnlyForLimitAndCredit(t *testing.T) {
 			s.api.set(tc.status, tc.body)
 			res, err := s.client.Generate(context.Background(), req())
 			calls := s.store.list()
+			if len(*s.waits) != 0 {
+				t.Fatalf("only a rate limit waits: %v", *s.waits)
+			}
 			if !tc.fallback {
 				var ce *CallError
 				if !errors.As(err, &ce) || ce.Status != tc.status || len(calls) != 1 || calls[0].status != CallFailed {
@@ -263,6 +286,102 @@ func TestFallbackToCLIOnlyForLimitAndCredit(t *testing.T) {
 			if len(calls) != 2 || calls[0].Backend != BackendAPI || calls[0].status != CallFailed ||
 				calls[1].Backend != BackendCLI || calls[1].status != CallDone {
 				t.Fatalf("calls = %+v", calls)
+			}
+		})
+	}
+}
+
+func TestRateLimitWaitsOnceThenFallsBack(t *testing.T) {
+	rate := errBody("rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit")
+	cases := []struct {
+		name       string
+		retryAfter string
+		recovers   bool
+		wait       time.Duration
+	}{
+		{"retry-after seconds, still limited", "7", false, 7 * time.Second},
+		{"no header waits the default", "", false, DefaultRetryAfter},
+		{"a long retry-after is capped", "3600", false, MaxRetryAfter},
+		{"the second API try answers", "1", true, time.Second},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSetup(t, ModeAPIThenCLI, testKey, "ok", 50)
+			s.api.set(http.StatusTooManyRequests, rate)
+			s.api.retryAfter.Store(tc.retryAfter)
+			s.api.recoverAfterFirst.Store(tc.recovers)
+			res, err := s.client.Generate(context.Background(), req())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(*s.waits) != 1 || (*s.waits)[0] != tc.wait {
+				t.Fatalf("waits = %v, want one of %v", *s.waits, tc.wait)
+			}
+			calls := s.store.list()
+			if tc.recovers {
+				if res.Backend != BackendAPI || len(calls) != 2 || calls[0].status != CallFailed || calls[1].Backend != BackendAPI ||
+					calls[1].status != CallDone || s.api.hits.Load() != 2 {
+					t.Fatalf("res = %+v, calls = %+v", res, calls)
+				}
+				return
+			}
+			if res.Backend != BackendCLI || len(calls) != 3 || calls[0].Backend != BackendAPI || calls[1].Backend != BackendAPI ||
+				calls[2].Backend != BackendCLI || calls[2].status != CallDone {
+				t.Fatalf("res = %+v, calls = %+v", res, calls)
+			}
+		})
+	}
+}
+
+func TestRateLimitWaitStopsWithTheContext(t *testing.T) {
+	s := newSetup(t, ModeAPIThenCLI, testKey, "ok", 50)
+	s.client.sleep = sleepCtx
+	s.api.set(http.StatusTooManyRequests, errBody("rate_limit_error", "slow down"))
+	s.api.retryAfter.Store("30")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := s.client.Generate(ctx, req()); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
+		t.Fatalf("err = %v after %v", err, time.Since(start))
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	if d := retryAfter("0"); d != 0 {
+		t.Fatalf("0 = %v", d)
+	}
+	if d := retryAfter("soon"); d != DefaultRetryAfter {
+		t.Fatalf("unreadable = %v", d)
+	}
+	if d := retryAfter(time.Now().Add(20 * time.Second).UTC().Format(http.TimeFormat)); d < 15*time.Second || d > 21*time.Second {
+		t.Fatalf("date = %v", d)
+	}
+}
+
+func TestReadyRefusesAModeThatCannotCall(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "no-claude-here")
+	cases := []struct {
+		name, mode, key, cli string
+		want                 error
+	}{
+		{"api without a key", ModeAPI, "", os.Args[0], ErrNoAPIKey},
+		{"api with a key", ModeAPI, testKey, missing, nil},
+		{"cli without the executable", ModeCLI, testKey, missing, ErrNoCLI},
+		{"cli with the executable", ModeCLI, "", os.Args[0], nil},
+		{"api-then-cli with neither", ModeAPIThenCLI, "", missing, ErrNotConfigured},
+		{"api-then-cli with a key only", ModeAPIThenCLI, testKey, missing, nil},
+		{"api-then-cli with the CLI only", ModeAPIThenCLI, "", os.Args[0], nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := New(platform.LLMConfig{Mode: tc.mode, APIKey: tc.key, CLIPath: tc.cli, DailyLimit: 5}, newMemStore())
+			err := c.Ready()
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Ready = %v, want %v", err, tc.want)
+			}
+			var re *response.Error
+			if tc.want != nil && (!errors.As(err, &re) || re.Status != http.StatusServiceUnavailable || re.Code != "LLM002") {
+				t.Fatalf("Ready = %v", err)
 			}
 		})
 	}
@@ -283,7 +402,7 @@ func TestModesUseOnlyTheirBackend(t *testing.T) {
 		t.Fatalf("api mode must not fall back: %v", err)
 	}
 	s = newSetup(t, ModeAPI, "", "ok", 50)
-	if _, err := s.client.Generate(context.Background(), req()); !errors.Is(err, ErrNotConfigured) {
+	if _, err := s.client.Generate(context.Background(), req()); !errors.Is(err, ErrNoAPIKey) {
 		t.Fatalf("api mode without a key = %v", err)
 	}
 	s = newSetup(t, ModeCLI, testKey, "ok", 50)
@@ -317,7 +436,7 @@ func TestDailyLimitRefusesWithLLM001(t *testing.T) {
 
 func TestFallbackCountsAgainstTheLimit(t *testing.T) {
 	s := newSetup(t, ModeAPIThenCLI, testKey, "ok", 1)
-	s.api.set(http.StatusTooManyRequests, errBody("rate_limit_error", "slow down"))
+	s.api.set(http.StatusPaymentRequired, errBody("billing_error", "payment problem"))
 	_, err := s.client.Generate(context.Background(), req())
 	if !errors.Is(err, ErrDailyLimit) {
 		t.Fatalf("the CLI retry must need a call of its own: %v", err)
@@ -335,7 +454,7 @@ func TestDayStartIsKoreanMidnight(t *testing.T) {
 func TestUsageSumsBackends(t *testing.T) {
 	s := newSetup(t, ModeAPIThenCLI, testKey, "ok", 10)
 	_, _ = s.client.Generate(context.Background(), req())
-	s.api.set(http.StatusTooManyRequests, errBody("rate_limit_error", "slow down"))
+	s.api.set(http.StatusPaymentRequired, errBody("billing_error", "payment problem"))
 	_, _ = s.client.Generate(context.Background(), req())
 	u, err := s.client.Usage(context.Background())
 	if err != nil {

@@ -40,7 +40,7 @@ func TestMain(m *testing.M) {
 }
 
 func fakeClaudeCLI() int {
-	_, _ = io.ReadAll(os.Stdin)
+	in, _ := io.ReadAll(os.Stdin)
 	system := ""
 	for i, a := range os.Args {
 		if a == "--system-prompt" && i+1 < len(os.Args) {
@@ -51,6 +51,9 @@ func fakeClaudeCLI() int {
 	if strings.Contains(system, "JSON 객체") {
 		text = `{"endings":["해요체"],"emoji":["문단 끝에 하나"]}`
 	}
+	if d, ok := draftAnswer(system + string(in)); ok {
+		text = d
+	}
 	fmt.Printf(`{"type":"result","subtype":"success","is_error":false,"result":%q,"usage":{"input_tokens":100,"output_tokens":20}}`, text)
 	return 0
 }
@@ -58,11 +61,47 @@ func fakeClaudeCLI() int {
 const itGuide = "## 글 구성 순서\n- 인사\n## 자주 쓰는 표현과 종결어미\n- 해요체\n## 이모지와 줄바꿈 습관\n- 과하지 않은 수준까지만\n" +
 	"## 사진 배치 패턴\n- 두 장씩\n## 정렬·강조 습관\n- 가운데\n## 쓰지 않는 표현\n- 반말\n"
 
-/* fakeClaudeAPI is a made-up Messages API: it answers with the status the test sets. */
+/*
+fakeClaudeAPI is a made-up Messages API. It answers with the status the test sets; a non-200
+status answers the monthly spend cap, which goes to the CLI at once. failNext queues answers
+(status, retry-after, body) the next calls get before the normal one, for the rate-limit rules.
+*/
 type fakeClaudeAPI struct {
 	*httptest.Server
-	status atomic.Int64
-	hits   atomic.Int64
+	status   atomic.Int64
+	hits     atomic.Int64
+	mu       sync.Mutex
+	failNext []fakeFailure
+}
+
+type fakeFailure struct {
+	status     int
+	retryAfter string
+	body       string
+}
+
+var (
+	rateLimited = fakeFailure{http.StatusTooManyRequests, "0",
+		`{"type":"error","error":{"type":"rate_limit_error","message":"made-up per-minute rate limit"}}`}
+	spendCapped = fakeFailure{http.StatusTooManyRequests, "",
+		`{"type":"error","error":{"type":"rate_limit_error","message":"made-up spend cap","details":{"error_code":"enforced_spend_limit_reached"}}}`}
+)
+
+func (f *fakeClaudeAPI) queue(fs ...fakeFailure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failNext = append(f.failNext, fs...)
+}
+
+func (f *fakeClaudeAPI) next() *fakeFailure {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.failNext) == 0 {
+		return nil
+	}
+	x := f.failNext[0]
+	f.failNext = f.failNext[1:]
+	return &x
 }
 
 func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
@@ -76,17 +115,28 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if x := f.next(); x != nil {
+			if x.retryAfter != "" {
+				w.Header().Set("retry-after", x.retryAfter)
+			}
+			w.WriteHeader(x.status)
+			_, _ = w.Write([]byte(x.body))
+			return
+		}
 		switch st := int(f.status.Load()); st {
 		case http.StatusOK:
 			text := itGuide
 			if strings.Contains(string(body), "JSON 객체") {
 				text = `{"endings":["해요체"]}`
 			}
+			if d, ok := draftAnswer(string(body)); ok {
+				text = d
+			}
 			_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
 				`"usage":{"input_tokens":50,"output_tokens":10}}`, text)
 		default:
 			w.WriteHeader(st)
-			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"rate_limit_error","message":"made-up rate limit"}}`))
+			_, _ = w.Write([]byte(spendCapped.body))
 		}
 	}))
 	t.Cleanup(f.Close)
@@ -148,7 +198,7 @@ func styleGuideFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc S
 	call(http.MethodPost, "/admin/style-guides", map[string]any{"batchSize": 0, "maxPosts": 9999}, "ADMIN", http.StatusBadRequest)
 	call(http.MethodPost, "/admin/style-guides", map[string]string{"from": "2030-01-01"}, "ADMIN", http.StatusBadRequest)
 
-	/* The API is rate limited: every call goes to the API, fails, and is sent again to the CLI. */
+	/* The API hit the spend cap: every call goes to the API, fails, and is sent again to the CLI at once. */
 	api.status.Store(http.StatusTooManyRequests)
 	var started struct {
 		Data struct {
@@ -272,7 +322,7 @@ func styleGuideFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc S
 	mustNotLeak(t, "logs", logs(), itKey, itToken)
 	calls := tableText(t, ctx, pool, "yu_llm_call")
 	mustNotLeak(t, "yu_llm_call", calls, itKey, itToken, "JSON 객체", "가상")
-	if !strings.Contains(calls, "rate_limit_error") {
+	if !strings.Contains(calls, "rate_limit_error/enforced_spend_limit_reached") {
 		t.Fatalf("a failed API call keeps its reason:\n%s", calls)
 	}
 	mustNotLeak(t, "yu_review_style_guide", tableText(t, ctx, pool, "yu_review_style_guide"), itKey, itToken)

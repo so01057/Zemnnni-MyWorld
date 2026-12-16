@@ -1,0 +1,139 @@
+// Package compose runs one draft generation: the writer writes, the server normalizes and checks
+// what it can without a model, the editor reviews against the checklist, and the writer fixes
+// only what was pointed out. At most MaxRounds fixes; whatever the last review still finds stays
+// in the report and the draft is saved as a DRAFT for the owner.
+package compose
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
+)
+
+// MaxRounds is how many times the writer fixes the editor's issues.
+const MaxRounds = 2
+
+// MaxCalls is the most Claude calls one generation makes: one draft, MaxRounds fixes and a
+// review after each of the MaxRounds+1 drafts. API retries and CLI fallbacks come on top.
+const MaxCalls = 1 + MaxRounds + (MaxRounds + 1)
+
+// Round is one review in the report's history.
+type Round struct {
+	Round        int      `json:"round"`
+	FailedChecks []string `json:"failedChecks"`
+	Issues       []string `json:"issues"`
+}
+
+// Report is the draft's editor_report: the server checks and the editor's checklist of the last
+// review, what is left, and how the rounds went.
+type Report struct {
+	Rounds      int              `json:"rounds"`
+	Passed      bool             `json:"passed"`
+	Checks      []blocks.Finding `json:"checks"`
+	Checklist   []editor.Item    `json:"checklist"`
+	Remaining   []string         `json:"remaining"`
+	History     []Round          `json:"history"`
+	WriterModel string           `json:"writerModel,omitempty"`
+	EditorModel string           `json:"editorModel,omitempty"`
+	Backends    []string         `json:"backends,omitempty"`
+	// EditedByOwner is set once the owner saves the draft by hand. Checks are then the server's
+	// checks of that edit; the checklist stays the editor's last word on the generated text.
+	EditedByOwner bool `json:"editedByOwner"`
+}
+
+// Result is a finished generation.
+type Result struct {
+	Doc    blocks.Document
+	Report Report
+}
+
+// Run writes, reviews and fixes one draft.
+func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief) (Result, error) {
+	c := b.Context()
+	out, err := w.Write(ctx, b)
+	if err != nil {
+		return Result{}, fmt.Errorf("작가: %w", err)
+	}
+	rep := Report{WriterModel: out.Model, History: []Round{}}
+	addBackend(&rep, out.Backend)
+	doc, notes := blocks.Normalize(out.Doc, c)
+	for round := 0; ; round++ {
+		checks := blocks.Check(doc, c, notes)
+		review, err := e.Check(ctx, b, doc, checks)
+		if err != nil {
+			return Result{}, fmt.Errorf("편집장 %d번째 검수: %w", round+1, err)
+		}
+		rep.EditorModel = review.Model
+		addBackend(&rep, review.Backend)
+		issues := append(failedIssues(checks), review.Issues()...)
+		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues})
+		rep.Rounds, rep.Checks, rep.Checklist = round, checks, review.Items
+		rep.Remaining = issues
+		rep.Passed = len(issues) == 0
+		if rep.Passed || round == MaxRounds {
+			break
+		}
+		fixed, err := w.Revise(ctx, b, doc, issues)
+		if err != nil {
+			return Result{}, fmt.Errorf("작가 %d번째 고침: %w", round+1, err)
+		}
+		addBackend(&rep, fixed.Backend)
+		doc, notes = blocks.Normalize(fixed.Doc, c)
+	}
+	if rep.Remaining == nil {
+		rep.Remaining = []string{}
+	}
+	return Result{Doc: doc, Report: rep}, nil
+}
+
+// Recheck is the report after the owner edits a draft by hand: the server checks run again on
+// the edit and say what is left. The editor's checklist and the history stay as they were, as a
+// record of the generated text; the owner's edit is not sent to a model.
+func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string) Report {
+	r := prev
+	r.Checks = blocks.Check(doc, c, notes)
+	r.EditedByOwner = true
+	r.Remaining = failedIssues(r.Checks)
+	r.Passed = len(r.Remaining) == 0
+	if r.History == nil {
+		r.History = []Round{}
+	}
+	return r
+}
+
+func failedIssues(fs []blocks.Finding) []string {
+	out := []string{}
+	for _, f := range fs {
+		for _, x := range f.Issues {
+			if !f.Pass {
+				out = append(out, fmt.Sprintf("[서버 검사: %s] %s", f.Name, x))
+			}
+		}
+	}
+	return out
+}
+
+func failedCodes(fs []blocks.Finding) []string {
+	out := []string{}
+	for _, f := range fs {
+		if !f.Pass {
+			out = append(out, f.Code)
+		}
+	}
+	return out
+}
+
+func addBackend(r *Report, b string) {
+	if b == "" {
+		return
+	}
+	for _, x := range r.Backends {
+		if x == b {
+			return
+		}
+	}
+	r.Backends = append(r.Backends, b)
+}

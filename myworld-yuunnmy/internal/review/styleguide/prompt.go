@@ -65,6 +65,10 @@ const NumbersHeading = "## 수치 요약"
 // missingSection fills a section the model left out, for the owner to write.
 const missingSection = "(모델이 이 절을 쓰지 않았습니다. 직접 채워 주세요.)"
 
+// RenderPost is renderPost for other features: the draft writer shows similar past posts the
+// same way the style guide batches saw them.
+func RenderPost(n int, p post.Post) string { return renderPost(n, p) }
+
 /*
 renderPost writes one post as the batch prompt sees it: text, block order, and where photos are.
 Photo addresses and link addresses are left out on purpose; they say nothing about the writing.

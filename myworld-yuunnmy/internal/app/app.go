@@ -9,18 +9,23 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/health"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/membership"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/admin"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/collect"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/styleguide"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/migrations"
 )
@@ -28,8 +33,11 @@ import (
 // BasePath is where the gateway will route yuunnmy traffic.
 const BasePath = "/api/v1/yuunnmy"
 
-// Prepare migrates the database and closes the collection runs, style guide runs and Claude calls
-// a stopped process left RUNNING.
+// Tables are the yuunnmy membership tables (go-common membership, like every member service).
+var Tables = membership.Tables{Member: "yu_service_member", Policy: "yu_access_policy", Grade: "yu_grade_master"}
+
+// Prepare migrates the database and closes the collection runs, style guide runs, draft
+// generations and Claude calls a stopped process left running.
 func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
 		return err
@@ -40,6 +48,7 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
 	}{
 		{"수집 실행", admin.NewRepository(pool).FailInterrupted},
 		{"스타일 가이드 생성", styleguide.NewRepository(pool).FailInterrupted},
+		{"리뷰 초안 생성", reviews.NewRepository(pool).FailInterrupted},
 		{"Claude 호출", llm.NewRepository(pool).FailInterrupted},
 	} {
 		n, err := c.close(ctx)
@@ -58,7 +67,15 @@ type Service struct {
 	Handler    http.Handler
 	Review     *admin.Service
 	StyleGuide *styleguide.Service
+	Reviews    *reviews.Service
 	LLM        *llm.Client
+}
+
+// Wait blocks until every background job (collection, style guide, draft) has ended.
+func (s Service) Wait() {
+	s.Review.Wait()
+	s.StyleGuide.Wait()
+	s.Reviews.Wait()
 }
 
 // New builds the router. ctx is the server's lifetime: background collection stops with it.
@@ -69,16 +86,29 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	review := admin.NewService(ctx, repo, collector, cfg.NaverBlogID)
 	claude := llm.New(cfg.LLM, llm.NewRepository(pool))
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
+	owner := reviews.NewService(ctx, reviews.NewRepository(pool), objectstore.New(cfg.Storage), claude, BasePath+"/review",
+		styleguide.RenderPost)
+	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
+	if err != nil {
+		/* Only a typo in Tables gets here, never a runtime condition. */
+		panic(err)
+	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
+	r.Use(middleware.Recoverer, trace.Middleware)
 	r.Get("/health", health.Handler)
-	r.Route(BasePath, func(r chi.Router) {
-		r.Route("/review", func(r chi.Router) {
-			admin.NewHandler(review).Routes(r)
-			styleguide.NewHandler(guides).Routes(r)
+	r.Group(func(r chi.Router) {
+		r.Use(authheader.Optional, guard.Middleware)
+		r.Route(BasePath, func(r chi.Router) {
+			r.Route("/review", func(r chi.Router) {
+				admin.NewHandler(review).Routes(r)
+				styleguide.NewHandler(guides).Routes(r)
+				reviews.NewHandler(owner, guard).Routes(r)
+			})
+			r.Route("/llm", llm.NewHandler(claude).Routes)
 		})
-		r.Route("/llm", llm.NewHandler(claude).Routes)
+		guard.Routes(r, BasePath+"/membership", BasePath+"/admin")
 	})
-	return Service{Handler: r, Review: review, StyleGuide: guides, LLM: claude}
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, response.ErrNotFound) })
+	return Service{Handler: r, Review: review, StyleGuide: guides, Reviews: owner, LLM: claude}
 }

@@ -1,0 +1,275 @@
+package reviews
+
+import (
+	"context"
+	"encoding/json"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/membership"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+)
+
+// Members tells whether a user is an active yuunnmy member. *membership.Guard is the real one.
+type Members interface {
+	IsMember(ctx context.Context, userID string) (bool, error)
+}
+
+// Handler is the HTTP layer of the owner's review API.
+type Handler struct {
+	svc     *Service
+	members Members
+}
+
+func NewHandler(svc *Service, members Members) *Handler { return &Handler{svc: svc, members: members} }
+
+/* Body limits: JSON edits, and an upload of the most photos one review may hold. */
+const (
+	maxJSON   = 2 << 20
+	maxUpload = MaxPhotos*MaxPhotoBytes + 1<<20
+)
+
+// Routes mounts the API under the feature path (…/review). Every route needs a signed-in yuunnmy
+// member (an admin passes); the access policy row says the same, this check holds even if the
+// row is changed.
+func (h *Handler) Routes(r chi.Router) {
+	r.Route("/reviews", func(r chi.Router) {
+		r.Use(h.requireMember)
+		r.Post("/", h.create)
+		r.Get("/", h.list)
+		r.Get("/{id}", h.get)
+		r.Patch("/{id}", h.update)
+		r.Post("/{id}/photos", h.upload)
+		r.Patch("/{id}/photos/order", h.reorder)
+		r.Get("/{id}/photos/{photoId}", h.photo)
+		r.Patch("/{id}/photos/{photoId}", h.caption)
+		r.Delete("/{id}/photos/{photoId}", h.deletePhoto)
+		r.Post("/{id}/drafts", h.startDraft)
+		r.Get("/{id}/drafts", h.drafts)
+		r.Get("/{id}/drafts/{version}", h.draft)
+		r.Put("/{id}/drafts/{version}", h.updateDraft)
+		r.Post("/{id}/drafts/{version}/confirm", h.confirm)
+	})
+}
+
+func (h *Handler) requireMember(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := authheader.From(r.Context())
+		if !u.SignedIn() {
+			response.Fail(w, r, response.ErrUnauthorized)
+			return
+		}
+		if !u.Admin() {
+			ok, err := h.members.IsMember(r.Context(), u.ID)
+			if err != nil {
+				response.Fail(w, r, err)
+				return
+			}
+			if !ok {
+				response.Fail(w, r, membership.ErrMemberRequired)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func actor(r *http.Request) Actor {
+	u := authheader.From(r.Context())
+	return Actor{ID: u.ID, Admin: u.Admin()}
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSON)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		response.Fail(w, r, response.ErrInvalidRequest)
+		return false
+	}
+	return true
+}
+
+func reply(w http.ResponseWriter, r *http.Request) func(any, error) {
+	return func(out any, err error) {
+		if err != nil {
+			response.Fail(w, r, err)
+			return
+		}
+		response.OK(w, out)
+	}
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	var in Input
+	if !readJSON(w, r, &in) {
+		return
+	}
+	out, err := h.svc.Create(r.Context(), actor(r), in)
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.Created(w, out)
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.List(r.Context(), actor(r)))
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.Get(r.Context(), actor(r), chi.URLParam(r, "id")))
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	var in Input
+	if !readJSON(w, r, &in) {
+		return
+	}
+	reply(w, r)(h.svc.Update(r.Context(), actor(r), chi.URLParam(r, "id"), in))
+}
+
+/* multipartParts reads the file parts of a multipart body one at a time; other fields are skipped. */
+type multipartParts struct {
+	mr  *multipart.Reader
+	cur *multipart.Part
+}
+
+func (m *multipartParts) Next() (*Part, error) {
+	if m.cur != nil {
+		_ = m.cur.Close()
+	}
+	for {
+		p, err := m.mr.NextPart()
+		if err != nil {
+			return nil, err
+		}
+		if p.FileName() == "" {
+			_ = p.Close()
+			continue
+		}
+		m.cur = p
+		return &Part{Name: p.FileName(), Body: p}, nil
+	}
+}
+
+func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {
+		response.Fail(w, r, response.ErrInvalidRequest)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		response.Fail(w, r, response.ErrInvalidRequest)
+		return
+	}
+	out, err := h.svc.AddPhotos(r.Context(), actor(r), chi.URLParam(r, "id"), &multipartParts{mr: mr})
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.Created(w, out)
+}
+
+// OrderInput is the photo order body.
+type OrderInput struct {
+	PhotoIDs []string `json:"photoIds"`
+}
+
+func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
+	var in OrderInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	reply(w, r)(h.svc.Reorder(r.Context(), actor(r), chi.URLParam(r, "id"), in.PhotoIDs))
+}
+
+func (h *Handler) caption(w http.ResponseWriter, r *http.Request) {
+	var in CaptionInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	reply(w, r)(h.svc.UpdateCaption(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), in))
+}
+
+func (h *Handler) deletePhoto(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.DeletePhoto(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId")); err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.OK(w, nil)
+}
+
+/*
+photo serves the image through the service: the bucket is private and never handed out, so a
+photo is only ever seen by its owner or an admin. nosniff keeps a browser from reading it as
+anything but the image type its bytes were checked to be.
+*/
+func (h *Handler) photo(w http.ResponseWriter, r *http.Request) {
+	p, data, err := h.svc.PhotoData(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"))
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", p.ContentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(p.FileName))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (h *Handler) startDraft(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.StartDraft(r.Context(), actor(r), chi.URLParam(r, "id"))
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.Created(w, out)
+}
+
+func (h *Handler) drafts(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.Drafts(r.Context(), actor(r), chi.URLParam(r, "id")))
+}
+
+func version(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v, err := strconv.Atoi(chi.URLParam(r, "version"))
+	if err != nil || v < 1 {
+		response.Fail(w, r, ErrDraftNotFound)
+		return 0, false
+	}
+	return v, true
+}
+
+func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
+	v, ok := version(w, r)
+	if !ok {
+		return
+	}
+	reply(w, r)(h.svc.Draft(r.Context(), actor(r), chi.URLParam(r, "id"), v))
+}
+
+func (h *Handler) updateDraft(w http.ResponseWriter, r *http.Request) {
+	v, ok := version(w, r)
+	if !ok {
+		return
+	}
+	var in DraftInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	reply(w, r)(h.svc.UpdateDraft(r.Context(), actor(r), chi.URLParam(r, "id"), v, in))
+}
+
+func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
+	v, ok := version(w, r)
+	if !ok {
+		return
+	}
+	reply(w, r)(h.svc.Confirm(r.Context(), actor(r), chi.URLParam(r, "id"), v))
+}

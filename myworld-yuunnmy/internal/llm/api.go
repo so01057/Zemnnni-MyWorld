@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -100,7 +101,7 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 		return Result{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: err.Error()}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return Result{}, apiError(resp.StatusCode, raw)
+		return Result{}, apiError(resp.StatusCode, resp.Header, raw)
 	}
 	var out apiResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -125,33 +126,72 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 
 /*
 apiError reads the API's error body ({"type":"error","error":{"type","message"}}) and decides
-whether the CLI may take over. Only these do:
-  - 429 rate_limit_error, which also covers the monthly spend cap (enforced_spend_limit_reached)
+whether the CLI may take over. These go to the CLI at once:
+  - 429 whose error_code or message is about money: the monthly spend cap
+    (enforced_spend_limit_reached), a spend limit, billing or the credit balance
   - 402 billing_error
   - 400 invalid_request_error whose message is about the credit balance: the API reports an
     empty prepaid balance this way and gives it no error code of its own, so the message is the
     only sign
 
+Any other 429 is a rate limit that passes in seconds. It is marked RateLimited with the wait
+retry-after asks for, so Generate waits once and asks the API again before it uses the CLI.
 Everything else (bad request, auth, overload, server error) fails without a second try.
 */
-func apiError(status int, raw []byte) error {
+func apiError(status int, header http.Header, raw []byte) error {
 	var b apiErrorBody
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return &CallError{Backend: BackendAPI, Status: status, Message: "알 수 없는 오류 응답"}
 	}
 	e := &CallError{Backend: BackendAPI, Status: status, Type: b.Error.Type, Message: b.Error.Message}
-	if c := b.Error.Details.ErrorCode; c != "" {
-		e.Type += "/" + c
+	code := b.Error.Details.ErrorCode
+	if code != "" {
+		e.Type += "/" + code
 	}
 	switch {
-	case status == http.StatusTooManyRequests:
+	case status == http.StatusTooManyRequests && isMoneyLimit(code, b.Error.Message):
 		e.Fallback = true
+	case status == http.StatusTooManyRequests:
+		e.RateLimited = true
+		e.RetryAfter = retryAfter(header.Get("retry-after"))
 	case status == http.StatusPaymentRequired || b.Error.Type == "billing_error":
 		e.Fallback = true
 	case status == http.StatusBadRequest && isCreditMessage(b.Error.Message):
 		e.Fallback = true
 	}
 	return e
+}
+
+/* isMoneyLimit tells a 429 about the spend cap or billing from one about request rates. */
+func isMoneyLimit(code, message string) bool {
+	if code == "enforced_spend_limit_reached" {
+		return true
+	}
+	m := strings.ToLower(message)
+	for _, w := range []string{"spend limit", "spending limit", "billing", "credit balance"} {
+		if strings.Contains(m, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// Waits before the one retry of a rate-limited API call.
+const (
+	DefaultRetryAfter = 5 * time.Second
+	MaxRetryAfter     = 60 * time.Second
+)
+
+/* retryAfter reads the header (seconds or an HTTP date): missing or unreadable is the default, and no wait is longer than MaxRetryAfter. */
+func retryAfter(v string) time.Duration {
+	v = strings.TrimSpace(v)
+	d := DefaultRetryAfter
+	if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+		d = time.Duration(n) * time.Second
+	} else if t, err := http.ParseTime(v); err == nil {
+		d = max(time.Until(t), 0)
+	}
+	return min(d, MaxRetryAfter)
 }
 
 func isCreditMessage(m string) bool {
