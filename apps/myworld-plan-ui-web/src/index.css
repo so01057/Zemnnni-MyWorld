@@ -568,7 +568,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-history-list li { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--color-text-2); }
 
 /* ── 좁은 화면에서 날짜를 누르면 아래에서 올라오는 그날 창 ── */
-.day-sheet-overlay { align-items: flex-end; padding: 0; }
+.modal-overlay.day-sheet-overlay { align-items: flex-end; padding: 0; }
 .day-sheet {
   width: 100%;
   max-height: 75vh;

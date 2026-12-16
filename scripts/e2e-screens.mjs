@@ -104,7 +104,7 @@ const APPS = {
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
-      { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }] },
+      { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
       { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
       { name: 'new-calendar', actions: [{ click: '캘린더 만들기' }, { wait: 400 }] },
       { name: 'loading', mock: 'loading' },
@@ -255,11 +255,23 @@ function measurePage() {
   return { overflowX: overflowX > 1 ? overflowX : 0, smallTargets: [...new Set(small)] };
 }
 
+/* 아래에서 올라오는 시트가 화면 바닥과 좌우 끝에 붙어 있는지 본다 */
+async function expectAtBottom(page, css) {
+  const box = await page.locator(css).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, bottom: r.bottom, vw: window.innerWidth, vh: window.innerHeight };
+  });
+  if (Math.abs(box.bottom - box.vh) > 1 || box.left > 1 || Math.abs(box.right - box.vw) > 1) {
+    throw new Error(`${css}가 바닥에 붙지 않았다: left ${Math.round(box.left)} right ${Math.round(box.right)} bottom ${Math.round(box.bottom)} (화면 ${box.vw}x${box.vh})`);
+  }
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  if (a.atBottom) return expectAtBottom(page, a.atBottom);
   const target = a.click ? page.getByText(a.click, { exact: true }).first() : page.locator(a.css).first();
   await target.click({ timeout: 5000 });
   await page.waitForTimeout(500);
