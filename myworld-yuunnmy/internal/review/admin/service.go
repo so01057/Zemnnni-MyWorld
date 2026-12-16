@@ -125,9 +125,10 @@ func (s *Service) collect(runID string, limit int) {
 	var message *string
 	if err != nil {
 		status = RunFailed
-		m := truncate(err.Error(), 1000)
+		/* The collector already hides the blog id; this keeps it out even of an error it did not make. */
+		m := truncate(collect.Redact(err.Error(), s.blogID), 1000)
 		message = &m
-		slog.WarnContext(ctx, "[Service] 수집 실패", "runId", runID, "err", err)
+		slog.WarnContext(ctx, "[Service] 수집 실패", "runId", runID, "err", m)
 	}
 	/* The run is closed even when the server is stopping, so it never stays RUNNING. */
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

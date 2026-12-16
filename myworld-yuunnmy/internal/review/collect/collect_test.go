@@ -2,9 +2,12 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -259,3 +262,69 @@ func TestRequestDelayHasAFloor(t *testing.T) {
 		}
 	}
 }
+
+/*
+A request that fails below HTTP names its URL, and the URL holds the blog id. Neither the run's
+error nor the log lines may carry it.
+*/
+func TestErrorsAndLogsHideTheBlogID(t *testing.T) {
+	const blogID = "secret-blog-77"
+	var logs strings.Builder
+	var mu sync.Mutex
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return logs.Write(p)
+	}), nil)))
+	defer slog.SetDefault(prev)
+
+	/* The list answers, every post request has its connection dropped. */
+	list := listPage(1, item("1001", "a", "2024. 3. 15."))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/PostTitleListAsync.naver" {
+			_, _ = w.Write([]byte(list))
+			return
+		}
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	defer srv.Close()
+	c, _ := testCollector(srv.URL, newMemStore(), DefaultPacing)
+	c.blogID = blogID
+	res, err := c.Run(context.Background(), 0, nil)
+	if err != nil || res.Failed != 1 {
+		t.Fatalf("run = %+v, %v", res, err)
+	}
+
+	/* The list itself unreachable: the run fails with a *url.Error. */
+	srv.Close()
+	_, err = c.Run(context.Background(), 0, nil)
+	if err == nil || strings.Contains(err.Error(), blogID) || !strings.Contains(err.Error(), "blogId="+Redacted) {
+		t.Fatalf("run error = %v", err)
+	}
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		t.Fatalf("the cause must still unwrap: %T", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Contains(logs.String(), blogID) || !strings.Contains(logs.String(), Redacted) {
+		t.Fatalf("logs:\n%s", logs.String())
+	}
+}
+
+func TestRedact(t *testing.T) {
+	if got := Redact("blogId=a+b&p=a%20b&x=a b", "a b"); got != "blogId=***&p=***&x=***" {
+		t.Fatalf("Redact = %q", got)
+	}
+	if got := Redact("ab ab", "ab"); got != "ab ab" {
+		t.Fatalf("a short id must be left alone: %q", got)
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

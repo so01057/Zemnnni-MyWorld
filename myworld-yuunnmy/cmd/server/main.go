@@ -60,6 +60,7 @@ func run() error {
 		defer cancel()
 		err := srv.Shutdown(shutdownCtx)
 		svc.Review.Wait()
+		svc.StyleGuide.Wait()
 		return err
 	}
 	return nil

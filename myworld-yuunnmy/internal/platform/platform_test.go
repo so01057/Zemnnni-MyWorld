@@ -25,3 +25,19 @@ func TestLoadConfigKeepsTheRequestDelayFloor(t *testing.T) {
 		t.Fatalf("delay = %v", c.RequestDelay)
 	}
 }
+
+func TestLoadConfigLLMDefaults(t *testing.T) {
+	for _, k := range []string{"YUUNNMY_LLM_MODE", "YUUNNMY_ANTHROPIC_API_KEY", "YUUNNMY_CLAUDE_MODEL", "YUUNNMY_CLAUDE_MODEL_STRONG",
+		"YUUNNMY_CLAUDE_CLI_PATH", "CLAUDE_CODE_OAUTH_TOKEN", "YUUNNMY_LLM_DAILY_LIMIT", "YUUNNMY_ANTHROPIC_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	l := LoadConfig().LLM
+	if l.Mode != "api-then-cli" || l.APIKey != "" || l.CLIToken != "" || l.Model != "claude-sonnet-5-5" ||
+		l.ModelStrong != "claude-opus-5-5" || l.CLIPath != "claude" || l.DailyLimit != 50 || l.APIBaseURL != "https://api.anthropic.com" {
+		t.Fatalf("llm defaults = %+v", l)
+	}
+	t.Setenv("YUUNNMY_LLM_DAILY_LIMIT", "0")
+	if l := LoadConfig().LLM; l.DailyLimit != 0 {
+		t.Fatalf("limit 0 must stay 0: %+v", l)
+	}
+}

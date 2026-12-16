@@ -40,7 +40,10 @@ func TestIntegration(t *testing.T) {
 
 	naver := newFakeNaver(t)
 	defer naver.Close()
-	cfg := platform.Config{NaverBlogID: "fake-blog", NaverBaseURL: naver.URL, RequestDelay: time.Second}
+	claude := newFakeClaudeAPI(t)
+	cfg := platform.Config{NaverBlogID: "fake-blog", NaverBaseURL: naver.URL, RequestDelay: time.Second,
+		LLM: platform.LLMConfig{Mode: "api-then-cli", APIKey: itKey, APIBaseURL: claude.URL, Model: "model-small",
+			ModelStrong: "model-strong", CLIPath: os.Args[0], CLIToken: itToken, DailyLimit: 6}}
 	svc := New(ctx, pool, cfg)
 	srv := httptest.NewServer(svc.Handler)
 	defer srv.Close()
@@ -177,6 +180,9 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("interrupted run = %q, %v", status, err)
 	}
 
+	styleGuideFlow(t, ctx, pool, svc, srv.URL, claude)
+	blogIDStaysHidden(t, ctx, pool)
+
 	resp, err := http.Get(srv.URL + "/health")
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("health = %v, %v", resp, err)
@@ -228,6 +234,10 @@ func newFakeNaver(t *testing.T) *fakeNaver {
 }
 
 func caller(t *testing.T, base string) func(method, path string, body any, role string, want int) string {
+	return featureCaller(t, base, "/review")
+}
+
+func featureCaller(t *testing.T, base, feature string) func(method, path string, body any, role string, want int) string {
 	return func(method, path string, body any, role string, want int) string {
 		t.Helper()
 		var rd io.Reader
@@ -235,7 +245,7 @@ func caller(t *testing.T, base string) func(method, path string, body any, role 
 			b, _ := json.Marshal(body)
 			rd = bytes.NewReader(b)
 		}
-		req, _ := http.NewRequest(method, base+BasePath+"/review"+path, rd)
+		req, _ := http.NewRequest(method, base+BasePath+feature+path, rd)
 		req.Header.Set("Content-Type", "application/json")
 		if role != "" {
 			req.Header.Set(authheader.HeaderUserID, "it-"+strings.ToLower(role))

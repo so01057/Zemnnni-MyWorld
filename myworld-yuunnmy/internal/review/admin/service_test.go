@@ -223,3 +223,18 @@ func TestRoutesNeedAdmin(t *testing.T) {
 		t.Fatalf("collect without blog id = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestFailedRunHidesTheBlogID(t *testing.T) {
+	store := &fakeStore{}
+	runner := &gateRunner{release: make(chan struct{}), err: errors.New(`Get "https://x.test/P?blogId=secret-blog-77": EOF`)}
+	close(runner.release)
+	svc := NewService(context.Background(), store, runner, "secret-blog-77")
+	if _, err := svc.StartCollect(context.Background(), 0, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	svc.Wait()
+	runs, _ := svc.Runs(context.Background())
+	if e := runs[0].Error; e == nil || strings.Contains(*e, "secret-blog-77") || !strings.Contains(*e, "blogId=***") {
+		t.Fatalf("run error = %v", e)
+	}
+}
