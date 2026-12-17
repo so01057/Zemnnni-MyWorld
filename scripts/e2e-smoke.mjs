@@ -57,8 +57,8 @@ let userId = null;
 
 console.log(`▶ 스모크 테스트 (${gateway}, 사용자 ${loginId})`);
 
-await step('헬스 체크: gateway, auth, portfolio, invest, plan, blog', async () => {
-  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health', '/blog/health']) {
+await step('헬스 체크: gateway, auth, portfolio, invest, plan, blog, yuunnmy', async () => {
+  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health', '/blog/health', '/yuunnmy/health']) {
     const r = await call('GET', p, undefined, { auth: false });
     expect(r.status === 200, `${p} → ${r.status}`);
   }
@@ -284,6 +284,15 @@ await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네�
   expect(ok(logs) && actions === 'COVER,DELETE,COVER,UPLOAD,UPLOAD', `이력 ${actions}`);
   expect(ok(await call('DELETE', base)), '캘린더 삭제 실패');
   return `이력 ${actions}`;
+});
+
+/* Claude·네이버를 부르지 않는 읽기 하나로, 승인받지 않은(정회원이 아닌) 새 사용자가 막히는지만 본다.
+ * 운영·로컬 모두 게이트웨이 허용 사용자 검사를 꺼서 yuunnmy 정회원 검사가 403 COMMON109로 막는다.
+ * 게이트웨이 검사를 다시 켜면 그 앞에서 403 COMMON403이 나오므로 그때 이 기대값도 함께 바꾼다 */
+await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록은 403', async () => {
+  const r = await call('GET', '/api/v1/yuunnmy/review/reviews');
+  expect(r.status === 403 && r.json?.code === 'COMMON109', `status ${r.status} ${r.json?.code ?? ''}`);
+  return r.json?.code ?? '';
 });
 
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */

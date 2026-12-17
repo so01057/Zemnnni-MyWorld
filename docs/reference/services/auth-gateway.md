@@ -17,7 +17,9 @@
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
-- yuunnmy API(`/api/v1/yuunnmy/**`)는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정, Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 아래 "yuunnmy 허용 사용자 검사"를 본다.
+- yuunnmy API(`/api/v1/yuunnmy/**`)는 yuunnmy 정회원만 쓴다(Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 정회원은 사용 신청과 관리자 승인으로만 된다([yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). gateway에도 허용 사용자 검사가 있지만 운영은 끈다. 아래 "yuunnmy 허용 사용자 검사"를 본다.
+- 운영 gateway의 yuunnmy 값: `YUUNNMY_SERVICE_URL`(`http://myworld-yuunnmy-service:8086`)과 `YUUNNMY_ALLOWED_CHECK_ENABLED`(`false`)는 ConfigMap `myworld-gateway-config`, `YUUNNMY_ALLOWED_USER_IDS`는 시크릿 `myworld-yuunnmy-allowed-secret`(optional)에서 읽는다(`k8s/03-gateway.yaml`). 검사를 꺼 두므로 이 시크릿은 비워 두고, 나중에 다시 켤 때를 위해 optional ref만 둔다. 검사를 켠 채 시크릿이 없거나 비면 yuunnmy API는 모든 사용자에게 403이다. 사용자 ID라 값은 서버에만 두고 저장소에 올리지 않는다.
+- CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`이 있다(`CorsConfigurationTest`).
 
 ## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
 
@@ -28,7 +30,7 @@
 | `/api/v1/invest/**` | invest (`localhost:8083`) | `INVEST_SERVICE_URL` | JWT + invest 주인 검사 |
 | `/api/v1/plan/**` | plan (`localhost:8084`) | `PLAN_SERVICE_URL` | JWT |
 | `/api/v1/blog/**` | blog (`localhost:8085`) | `BLOG_SERVICE_URL` | 공개(토큰이 있으면 헤더를 붙인다) |
-| `/api/v1/yuunnmy/**` | yuunnmy (`localhost:8086`) | `YUUNNMY_SERVICE_URL` | JWT + yuunnmy 허용 사용자 검사 |
+| `/api/v1/yuunnmy/**` | yuunnmy (`localhost:8086`) | `YUUNNMY_SERVICE_URL` | JWT (+ yuunnmy 허용 사용자 검사, 운영·로컬은 끔). 정회원 검사는 yuunnmy가 한다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
 
 ## invest 주인 검사와 yuunnmy 허용 사용자 검사
@@ -45,12 +47,12 @@
 | `INVEST_OWNER_CHECK_ENABLED` | `true` | `false` | invest 주인 검사 |
 | `INVEST_OWNER_USER_ID` | 비어 있음(모두 403) | | invest 주인 한 명의 ULID |
 | `YUUNNMY_SERVICE_URL` | `http://localhost:8086` | | yuunnmy 서비스 주소 |
-| `YUUNNMY_ALLOWED_CHECK_ENABLED` | `true` | `false` | yuunnmy 허용 사용자 검사 |
+| `YUUNNMY_ALLOWED_CHECK_ENABLED` | `true` (운영 ConfigMap은 `false`) | `false` | yuunnmy 허용 사용자 검사 |
 | `YUUNNMY_ALLOWED_USER_IDS` | 비어 있음(모두 403, 시작할 때 경고 로그) | | 쉼표로 구분한 ULID 목록. 앞뒤 공백과 빈 칸은 버린다. yuunnmy 관리자 API를 쓰려면 주인 ID도 넣는다 |
 
 - 시작할 때 검사가 꺼져 있거나 목록이 비면 경고 로그를 남기고, 켜져 있으면 허용 사용자 수만 남긴다(ID는 남기지 않는다).
-- yuunnmy가 사용 신청과 관리자 승인으로 정회원을 막으면(T-40j, [yuunnmy.md](yuunnmy.md) "사용 신청과 승인"), 운영에서 `YUUNNMY_ALLOWED_CHECK_ENABLED=false`로 이 허용 검사를 끈다(ops 설정, 코드 PR이 아니다).
-- 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. ingress·nginx 본문 한도는 배포 쪽 일이다.
+- yuunnmy 접근은 사용 신청과 관리자 승인으로 정회원을 막는다(T-40j, [yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). 그래서 운영은 처음부터 `YUUNNMY_ALLOWED_CHECK_ENABLED=false`(`k8s/02-configmaps.yaml`)로 이 허용 검사를 끄고, `YUUNNMY_ALLOWED_USER_IDS` secret은 비워 둔다. secretKeyRef는 optional로 남겨 두어 나중에 다시 켤 때 쓴다. 기본값(`application.yml`의 `true`)은 그대로다.
+- 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 본문 크기를 제한하는 미들웨어(Buffering)가 없어 따로 한도가 없다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
 
 ## 이력
 

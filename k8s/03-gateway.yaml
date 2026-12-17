@@ -57,6 +57,11 @@ spec:
                 configMapKeyRef:
                   name: myworld-gateway-config
                   key: BLOG_SERVICE_URL
+            - name: YUUNNMY_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: YUUNNMY_SERVICE_URL
             - name: REDIS_HOST
               valueFrom:
                 configMapKeyRef:
@@ -81,6 +86,20 @@ spec:
                 secretKeyRef:
                   name: myworld-invest-owner-secret
                   key: INVEST_OWNER_USER_ID
+                  optional: true
+            # yuunnmy API를 쓸 수 있는 사용자 ULID 목록(쉼표 구분). 값은 서버에만 있는 시크릿 myworld-yuunnmy-allowed-secret에 있다.
+            # 운영은 ConfigMap에서 검사를 꺼 두고(정회원 신청·승인으로 막음) 이 시크릿은 비워 둔다. 다시 켤 때를 위해 연결만 둔다.
+            # 검사를 켜면 시크릿이 없거나 값이 빌 때 yuunnmy API는 모든 로그인 사용자에게 403이다(fail-closed).
+            - name: YUUNNMY_ALLOWED_CHECK_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: YUUNNMY_ALLOWED_CHECK_ENABLED
+            - name: YUUNNMY_ALLOWED_USER_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-allowed-secret
+                  key: YUUNNMY_ALLOWED_USER_IDS
                   optional: true
           resources:
             requests:
