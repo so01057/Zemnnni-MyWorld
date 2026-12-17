@@ -362,3 +362,37 @@ func TestAccessRoutesRoles(t *testing.T) {
 		t.Errorf("admin list = %d %s", rec.Code, rec.Body)
 	}
 }
+
+/* revokeBeforeJoin lets another admin's revoke land between Approve's Decide and its Join. */
+type revokeBeforeJoin struct {
+	memMembers
+	svc *Service
+}
+
+func (m *revokeBeforeJoin) Join(ctx context.Context, userID string) error {
+	if _, err := m.svc.Revoke(ctx, userID, "admin-2"); err != nil {
+		return err
+	}
+	return m.memMembers.Join(ctx, userID)
+}
+
+func TestApproveRacingRevokeLeavesNoMember(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	members := &revokeBeforeJoin{memMembers: memMembers{}}
+	svc := NewService(store, members)
+	members.svc = svc
+	x, err := svc.Apply(ctx, "u1", "블로그 주인")
+	if err != nil {
+		t.Fatalf("apply = %v", err)
+	}
+	if _, err := svc.Approve(ctx, x.RequestID, "admin-1"); !errors.Is(err, ErrStatusChanged) {
+		t.Fatalf("approve racing revoke = %v, want ACCESS005", err)
+	}
+	if members.memMembers["u1"] {
+		t.Fatal("a revoked user must not stay a member")
+	}
+	if got := store.byUser["u1"].Status; got != Revoked {
+		t.Fatalf("status = %s, want REVOKED", got)
+	}
+}

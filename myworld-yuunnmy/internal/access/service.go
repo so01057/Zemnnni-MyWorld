@@ -203,6 +203,9 @@ func (s *Service) Approve(ctx context.Context, requestID, admin string) (*Reques
 	if err := s.members.Join(ctx, x.UserID); err != nil && !errors.Is(err, membership.ErrAlreadyMember) {
 		return nil, err
 	}
+	if !s.Settle(ctx, x.UserID) {
+		return nil, ErrStatusChanged
+	}
 	slog.InfoContext(ctx, "[access] 사용 신청 승인", "requestId", requestID, "userId", x.UserID, "admin", admin)
 	return x, nil
 }
@@ -262,19 +265,21 @@ func (s *Service) Revoke(ctx context.Context, userID, admin string) (*Request, e
 /*
 Settle runs after a join went through: if the request stopped being APPROVED meanwhile (a revoke
 landed between the check and the join), the membership the join just made is withdrawn again.
+It reports whether the request is still APPROVED; a failed read counts as not approved.
 */
-func (s *Service) Settle(ctx context.Context, userID string) {
+func (s *Service) Settle(ctx context.Context, userID string) bool {
 	ok, err := s.Approved(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "[access] 가입 뒤 승인 상태를 읽지 못함", "userId", userID, "error", err.Error())
-		return
+		return false
 	}
 	if ok {
-		return
+		return true
 	}
 	if err := s.members.Withdraw(ctx, userID); err != nil && !errors.Is(err, membership.ErrMemberNotFound) {
 		slog.ErrorContext(ctx, "[access] 승인 없는 가입을 되돌리지 못함", "userId", userID, "error", err.Error())
-		return
+		return false
 	}
 	slog.WarnContext(ctx, "[access] 가입 도중 승인이 풀려 정회원을 되돌림", "userId", userID)
+	return false
 }
