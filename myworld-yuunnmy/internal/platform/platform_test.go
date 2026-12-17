@@ -41,3 +41,18 @@ func TestLoadConfigLLMDefaults(t *testing.T) {
 		t.Fatalf("limit 0 must stay 0: %+v", l)
 	}
 }
+
+func TestLoadConfigStorageDefaults(t *testing.T) {
+	for _, k := range []string{"STORAGE_ENDPOINT", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY", "STORAGE_BUCKET", "STORAGE_REGION", "STORAGE_LOCAL_DIR"} {
+		t.Setenv(k, "")
+	}
+	s := LoadConfig().Storage
+	if s.Endpoint != "" || s.Bucket != "yuunnmy-review" || s.Region != "us-east-1" || s.AccessKey != "" {
+		t.Fatalf("storage defaults = %+v", s)
+	}
+	t.Setenv("STORAGE_ENDPOINT", "http://minio.test:9000/")
+	t.Setenv("STORAGE_BUCKET", "other")
+	if s := LoadConfig().Storage; s.Endpoint != "http://minio.test:9000" || s.Bucket != "other" {
+		t.Fatalf("storage = %+v", s)
+	}
+}

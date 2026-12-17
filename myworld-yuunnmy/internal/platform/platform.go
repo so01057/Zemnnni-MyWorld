@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +36,24 @@ type Config struct {
 	PageDelay     time.Duration
 	// LLM is how the service calls Claude. See internal/llm.
 	LLM LLMConfig
+	// Storage holds the review photos. See internal/objectstore.
+	Storage StorageConfig
 }
+
+// StorageConfig is where the review photos live. With Endpoint set it is S3-compatible object
+// storage (MinIO in production) and the bucket is private; empty, the files go under LocalDir on
+// local disk (empty: myworld-yuunnmy-storage in the system temp folder). The keys are secrets.
+type StorageConfig struct {
+	Endpoint  string
+	AccessKey string
+	SecretKey string
+	Bucket    string
+	Region    string
+	LocalDir  string
+}
+
+// DefaultBucket is the review photo bucket when STORAGE_BUCKET is not set.
+const DefaultBucket = "yuunnmy-review"
 
 // LLMConfig is the Claude call layer's settings. The API key and the CLI's OAuth token are
 // secrets: no defaults, read only from the environment, never logged.
@@ -77,6 +95,14 @@ func LoadConfig() Config {
 			CLIPath:     env("YUUNNMY_CLAUDE_CLI_PATH", "claude"),
 			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
 			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
+		},
+		Storage: StorageConfig{
+			Endpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("STORAGE_ENDPOINT")), "/"),
+			AccessKey: strings.TrimSpace(os.Getenv("STORAGE_ACCESS_KEY")),
+			SecretKey: strings.TrimSpace(os.Getenv("STORAGE_SECRET_KEY")),
+			Bucket:    env("STORAGE_BUCKET", DefaultBucket),
+			Region:    env("STORAGE_REGION", "us-east-1"),
+			LocalDir:  strings.TrimSpace(os.Getenv("STORAGE_LOCAL_DIR")),
 		},
 	}
 	if c.RequestDelay < MinRequestDelay {

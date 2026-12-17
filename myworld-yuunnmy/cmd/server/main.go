@@ -59,8 +59,7 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		err := srv.Shutdown(shutdownCtx)
-		svc.Review.Wait()
-		svc.StyleGuide.Wait()
+		svc.Wait()
 		return err
 	}
 	return nil

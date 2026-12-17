@@ -1,0 +1,475 @@
+// Package reviews is the blog owner's side of the review: a review is a memo and photos the
+// owner uploads, the drafts the writer and the editor make from them, and the one draft the owner
+// confirms. Only yuunnmy members use it, each sees only their own reviews, and an admin sees all.
+package reviews
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+)
+
+// Review statuses. This feature writes the first three; SAVED (the desktop app saved it in the
+// editor) and PUBLISHED (the published post was collected) come with the next steps.
+const (
+	StatusUploaded  = "UPLOADED"
+	StatusDrafted   = "DRAFTED"
+	StatusConfirmed = "CONFIRMED"
+	StatusSaved     = "SAVED"
+	StatusPublished = "PUBLISHED"
+)
+
+// Draft statuses.
+const (
+	DraftDraft     = "DRAFT"
+	DraftConfirmed = "CONFIRMED"
+)
+
+// Bounds of a review.
+const (
+	MaxStoreName   = 100
+	MaxMemoField   = 2000
+	MaxSponsorText = 300
+	MaxCategory    = 50
+	MaxCaption     = 500
+	MaxExample     = 4000
+	examples       = 3
+)
+
+// Errors with the REVIEW codes, after the style guide's REVIEW001..008.
+var (
+	ErrReviewNotFound = &response.Error{Status: http.StatusNotFound, Code: "REVIEW009", Detail: "없는 리뷰입니다."}
+	ErrPhotoNotFound  = &response.Error{Status: http.StatusNotFound, Code: "REVIEW010", Detail: "없는 사진입니다."}
+	ErrDraftNotFound  = &response.Error{Status: http.StatusNotFound, Code: "REVIEW011", Detail: "없는 초안 버전입니다."}
+	ErrConfirmed      = &response.Error{Status: http.StatusConflict, Code: "REVIEW012", Detail: "확정한 리뷰는 고칠 수 없습니다."}
+	ErrPhotoType      = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW013", Detail: "사진은 JPEG, PNG, WebP, HEIC만 올릴 수 있습니다."}
+	ErrPhotoSize      = &response.Error{Status: http.StatusRequestEntityTooLarge, Code: "REVIEW014", Detail: "사진 한 장은 20MB까지 올릴 수 있습니다."}
+	ErrPhotoCount     = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW015", Detail: "리뷰 하나에 사진은 40장까지 올릴 수 있습니다."}
+	ErrNoGuide        = &response.Error{Status: http.StatusConflict, Code: "REVIEW016",
+		Detail: "승인된 스타일 가이드가 없습니다. 관리자 화면에서 스타일 가이드를 만들고 승인한 뒤 다시 시도해 주세요."}
+	ErrDrafting  = &response.Error{Status: http.StatusConflict, Code: "REVIEW017", Detail: "이 리뷰의 초안을 만들고 있습니다. 끝난 뒤 다시 시도해 주세요."}
+	ErrNoCalls   = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW018", Detail: "오늘 남은 Claude 호출 수가 초안 한 번에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
+	ErrBadOrder  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW020", Detail: "사진 순서에는 이 리뷰의 사진을 모두 한 번씩 넣어 주세요."}
+	ErrNoPhotos  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
+	errNotDrafty = errors.New("draft is not a DRAFT")
+)
+
+// ErrDraftCheck is REVIEW019: the draft points at photos the review does not have, or its title
+// or blocks are out of bounds.
+func ErrDraftCheck(fs []blocks.Finding) error {
+	fields := map[string]string{}
+	for _, f := range fs {
+		fields[f.Code] = strings.Join(f.Issues, " ")
+	}
+	return &response.Error{Status: http.StatusBadRequest, Code: "REVIEW019", Detail: "초안 검사를 통과하지 못했습니다.", Fields: fields}
+}
+
+// Actor is who asks: their user id and whether they are an admin.
+type Actor struct {
+	ID    string
+	Admin bool
+}
+
+// Memo is the owner's notes. Every field is free text; the writer may only use what is here.
+type Memo struct {
+	Menu    string `json:"menu"`
+	Price   string `json:"price"`
+	Taste   string `json:"taste"`
+	Good    string `json:"good"`
+	Bad     string `json:"bad"`
+	Waiting string `json:"waiting"`
+	Etc     string `json:"etc"`
+}
+
+// Lines labels the memo for the prompts, in the owner's order.
+func (m Memo) Lines() []blocks.MemoLine {
+	return []blocks.MemoLine{{Label: "메뉴", Value: m.Menu}, {Label: "가격", Value: m.Price}, {Label: "맛", Value: m.Taste},
+		{Label: "좋았던 점", Value: m.Good}, {Label: "아쉬운 점", Value: m.Bad}, {Label: "웨이팅", Value: m.Waiting}, {Label: "기타", Value: m.Etc}}
+}
+
+func (m Memo) trimmed() Memo {
+	t := strings.TrimSpace
+	return Memo{Menu: t(m.Menu), Price: t(m.Price), Taste: t(m.Taste), Good: t(m.Good), Bad: t(m.Bad), Waiting: t(m.Waiting), Etc: t(m.Etc)}
+}
+
+func (m Memo) check(fields map[string]string) {
+	for _, l := range []struct{ name, v string }{{"menu", m.Menu}, {"price", m.Price}, {"taste", m.Taste}, {"good", m.Good},
+		{"bad", m.Bad}, {"waiting", m.Waiting}, {"etc", m.Etc}} {
+		if utf8.RuneCountInString(l.v) > MaxMemoField {
+			fields["memo."+l.name] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxMemoField)
+		}
+	}
+}
+
+// Review is one upload: the memo, the sponsor notice, and where its drafts are.
+type Review struct {
+	ReviewID       string     `json:"reviewId"`
+	OwnerUserID    string     `json:"ownerUserId"`
+	Status         string     `json:"status"`
+	StoreName      string     `json:"storeName"`
+	Memo           Memo       `json:"memo"`
+	SponsoredYn    string     `json:"sponsoredYn"`
+	SponsorText    *string    `json:"sponsorText"`
+	Category       *string    `json:"category"`
+	DraftingYn     string     `json:"draftingYn"`
+	DraftStartedAt *time.Time `json:"draftStartedAt"`
+	DraftError     *string    `json:"draftError"`
+	PhotoCount     int        `json:"photoCount"`
+	LatestDraft    *int       `json:"latestDraftVersion"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	ModifiedAt     time.Time  `json:"modifiedAt"`
+	Photos         []Photo    `json:"photos,omitempty"`
+}
+
+// Photo is one uploaded photo. FileName is the export name with the order in front (01_x.jpg):
+// draft image blocks point at it, and the desktop app will save the file under it.
+type Photo struct {
+	PhotoID      string  `json:"photoId"`
+	SortOrder    int     `json:"sortOrder"`
+	FileName     string  `json:"fileName"`
+	OriginalName string  `json:"originalName"`
+	ContentType  string  `json:"contentType"`
+	Size         int64   `json:"size"`
+	Caption      *string `json:"caption"`
+	URL          string  `json:"url"`
+	ObjectKey    string  `json:"-"`
+}
+
+// Draft is one version of a review's draft, in the block format.
+type Draft struct {
+	ReviewID          string          `json:"reviewId"`
+	Version           int             `json:"version"`
+	Status            string          `json:"status"`
+	Title             string          `json:"title"`
+	Blocks            []blocks.Block  `json:"blocks,omitempty"`
+	Report            *compose.Report `json:"editorReport,omitempty"`
+	Rounds            int             `json:"rounds"`
+	StyleGuideVersion int             `json:"styleGuideVersion"`
+	CreatedAt         time.Time       `json:"createdAt"`
+	ModifiedAt        time.Time       `json:"modifiedAt"`
+}
+
+// Guide is the approved style guide the writer follows.
+type Guide struct {
+	Version int
+	Content string
+}
+
+// Store is the database side. Repository implements it.
+type Store interface {
+	CreateReview(ctx context.Context, r Review, actor string) error
+	Reviews(ctx context.Context, owner string) ([]Review, error)
+	Review(ctx context.Context, id string) (*Review, error)
+	UpdateReview(ctx context.Context, r Review, actor string) error
+	Photos(ctx context.Context, reviewID string) ([]Photo, error)
+	AddPhotos(ctx context.Context, reviewID string, photos []Photo, max int, actor string) error
+	ReorderPhotos(ctx context.Context, reviewID string, order []string, actor string) error
+	UpdateCaption(ctx context.Context, reviewID, photoID string, caption *string, actor string) error
+	DeletePhoto(ctx context.Context, reviewID, photoID, actor string) (*Photo, error)
+	StartDrafting(ctx context.Context, reviewID, actor string) error
+	FinishDrafting(ctx context.Context, reviewID string, message *string) error
+	SaveDraft(ctx context.Context, d Draft, actor string) (int, error)
+	Drafts(ctx context.Context, reviewID string) ([]Draft, error)
+	Draft(ctx context.Context, reviewID string, version int) (*Draft, error)
+	UpdateDraft(ctx context.Context, d Draft, actor string) error
+	ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error
+	ApprovedGuide(ctx context.Context) (*Guide, error)
+	SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error)
+}
+
+// Generator is the Claude call layer. *llm.Client is the real one.
+type Generator interface {
+	Ready() error
+	Generate(ctx context.Context, req llm.Request) (llm.Result, error)
+	Usage(ctx context.Context) (llm.Usage, error)
+	Model() string
+	StrongModel() string
+}
+
+// Service holds the rules of the owner's review API.
+type Service struct {
+	store    Store
+	files    objectstore.Store
+	llm      Generator
+	basePath string
+	base     context.Context
+	wg       sync.WaitGroup
+	/* render writes a past post for the writer; styleguide.RenderPost in production. */
+	render func(n int, p post.Post) string
+}
+
+// NewService builds the service. base is the server's lifetime: a draft generation in the
+// background stops with it. basePath is the API path photos are served under.
+func NewService(base context.Context, store Store, files objectstore.Store, gen Generator, basePath string,
+	render func(int, post.Post) string) *Service {
+	return &Service{store: store, files: files, llm: gen, basePath: strings.TrimRight(basePath, "/"), base: base, render: render}
+}
+
+// Wait blocks until background generations end. Tests and shutdown use it.
+func (s *Service) Wait() { s.wg.Wait() }
+
+// Input is the POST and PATCH body. On PATCH every field is optional.
+type Input struct {
+	StoreName   *string `json:"storeName"`
+	Memo        *Memo   `json:"memo"`
+	SponsoredYn *string `json:"sponsoredYn"`
+	SponsorText *string `json:"sponsorText"`
+	Category    *string `json:"category"`
+}
+
+/* apply checks in and writes it over r. create requires the store name. */
+func (in Input) apply(r *Review, create bool) error {
+	fields := map[string]string{}
+	if in.StoreName != nil || create {
+		name := ""
+		if in.StoreName != nil {
+			name = strings.TrimSpace(*in.StoreName)
+		}
+		if name == "" || utf8.RuneCountInString(name) > MaxStoreName {
+			fields["storeName"] = fmt.Sprintf("1자부터 %d자 사이로 넣어 주세요.", MaxStoreName)
+		}
+		r.StoreName = name
+	}
+	if in.Memo != nil {
+		m := in.Memo.trimmed()
+		m.check(fields)
+		r.Memo = m
+	}
+	if in.SponsoredYn != nil {
+		switch v := strings.ToUpper(strings.TrimSpace(*in.SponsoredYn)); v {
+		case "Y", "N":
+			r.SponsoredYn = v
+		default:
+			fields["sponsoredYn"] = "Y 또는 N을 넣어 주세요."
+		}
+	}
+	if r.SponsoredYn == "" {
+		r.SponsoredYn = "N"
+	}
+	if in.SponsorText != nil {
+		r.SponsorText = optional(*in.SponsorText)
+		if r.SponsorText != nil && utf8.RuneCountInString(*r.SponsorText) > MaxSponsorText {
+			fields["sponsorText"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSponsorText)
+		}
+	}
+	if in.Category != nil {
+		r.Category = optional(*in.Category)
+		if r.Category != nil && utf8.RuneCountInString(*r.Category) > MaxCategory {
+			fields["category"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxCategory)
+		}
+	}
+	if len(fields) > 0 {
+		return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
+	}
+	return nil
+}
+
+func optional(s string) *string {
+	if s = strings.TrimSpace(s); s == "" {
+		return nil
+	}
+	return &s
+}
+
+// Create starts a review in UPLOADED.
+func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error) {
+	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, DraftingYn: "N"}
+	if err := in.apply(&r, true); err != nil {
+		return Review{}, err
+	}
+	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
+		return Review{}, err
+	}
+	slog.InfoContext(ctx, "[Service] 리뷰 만듦", "reviewId", r.ReviewID)
+	return s.Get(ctx, a, r.ReviewID)
+}
+
+// List is the actor's reviews, newest first. An admin sees everyone's.
+func (s *Service) List(ctx context.Context, a Actor) ([]Review, error) {
+	owner := a.ID
+	if a.Admin {
+		owner = ""
+	}
+	return s.store.Reviews(ctx, owner)
+}
+
+/* own loads a review the actor may see. Someone else's review is not found, not forbidden, so its existence does not leak. */
+func (s *Service) own(ctx context.Context, a Actor, id string) (*Review, error) {
+	r, err := s.store.Review(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil || (!a.Admin && r.OwnerUserID != a.ID) {
+		return nil, ErrReviewNotFound
+	}
+	return r, nil
+}
+
+/* editable is own plus the rule that a CONFIRMED (or later) review no longer changes. */
+func (s *Service) editable(ctx context.Context, a Actor, id string) (*Review, error) {
+	r, err := s.own(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	if r.Status != StatusUploaded && r.Status != StatusDrafted {
+		return nil, ErrConfirmed
+	}
+	return r, nil
+}
+
+// Get is one review with its photos.
+func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
+	r, err := s.own(ctx, a, id)
+	if err != nil {
+		return Review{}, err
+	}
+	photos, err := s.photos(ctx, id)
+	if err != nil {
+		return Review{}, err
+	}
+	r.Photos = photos
+	return *r, nil
+}
+
+// Update changes the memo, the sponsor notice or the category before the review is confirmed.
+func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
+	r, err := s.editable(ctx, a, id)
+	if err != nil {
+		return Review{}, err
+	}
+	if err := in.apply(r, false); err != nil {
+		return Review{}, err
+	}
+	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {
+		return Review{}, err
+	}
+	return s.Get(ctx, a, id)
+}
+
+/* photos lists a review's photos with their export names and view URLs. */
+func (s *Service) photos(ctx context.Context, reviewID string) ([]Photo, error) {
+	ps, err := s.store.Photos(ctx, reviewID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ps {
+		ps[i].FileName = FileName(ps[i].SortOrder, ps[i].OriginalName, ps[i].ContentType)
+		ps[i].URL = fmt.Sprintf("%s/reviews/%s/photos/%s", s.basePath, reviewID, ps[i].PhotoID)
+	}
+	return ps, nil
+}
+
+// Photos lists a review's photos in order.
+func (s *Service) Photos(ctx context.Context, a Actor, id string) ([]Photo, error) {
+	if _, err := s.own(ctx, a, id); err != nil {
+		return nil, err
+	}
+	return s.photos(ctx, id)
+}
+
+// Reorder sets the photo order: order holds every photo id of the review once.
+func (s *Service) Reorder(ctx context.Context, a Actor, id string, order []string) ([]Photo, error) {
+	if _, err := s.editable(ctx, a, id); err != nil {
+		return nil, err
+	}
+	if err := s.store.ReorderPhotos(ctx, id, order, a.ID); err != nil {
+		return nil, err
+	}
+	return s.photos(ctx, id)
+}
+
+// CaptionInput is the photo PATCH body.
+type CaptionInput struct {
+	Caption *string `json:"caption"`
+}
+
+// UpdateCaption sets or clears one photo's caption.
+func (s *Service) UpdateCaption(ctx context.Context, a Actor, id, photoID string, in CaptionInput) (Photo, error) {
+	if _, err := s.editable(ctx, a, id); err != nil {
+		return Photo{}, err
+	}
+	var c *string
+	if in.Caption != nil {
+		c = optional(*in.Caption)
+	}
+	if c != nil && utf8.RuneCountInString(*c) > MaxCaption {
+		return Photo{}, &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.",
+			Fields: map[string]string{"caption": fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxCaption)}}
+	}
+	if err := s.store.UpdateCaption(ctx, id, photoID, c, a.ID); err != nil {
+		return Photo{}, err
+	}
+	return s.photo(ctx, id, photoID)
+}
+
+func (s *Service) photo(ctx context.Context, reviewID, photoID string) (Photo, error) {
+	ps, err := s.photos(ctx, reviewID)
+	if err != nil {
+		return Photo{}, err
+	}
+	for _, p := range ps {
+		if p.PhotoID == photoID {
+			return p, nil
+		}
+	}
+	return Photo{}, ErrPhotoNotFound
+}
+
+// DeletePhoto removes a photo; the ones after it move up one place.
+func (s *Service) DeletePhoto(ctx context.Context, a Actor, id, photoID string) error {
+	if _, err := s.editable(ctx, a, id); err != nil {
+		return err
+	}
+	p, err := s.store.DeletePhoto(ctx, id, photoID, a.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.files.Delete(ctx, p.ObjectKey); err != nil {
+		slog.WarnContext(ctx, "[Service] 사진 파일을 지우지 못함, 행은 지움", "reviewId", id, "photoId", photoID, "err", err)
+	}
+	slog.InfoContext(ctx, "[Service] 사진 지움", "reviewId", id, "photoId", photoID)
+	return nil
+}
+
+// PhotoData is one photo's bytes for the view endpoint.
+func (s *Service) PhotoData(ctx context.Context, a Actor, id, photoID string) (Photo, []byte, error) {
+	if _, err := s.own(ctx, a, id); err != nil {
+		return Photo{}, nil, err
+	}
+	p, err := s.photo(ctx, id, photoID)
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	data, err := s.files.Get(ctx, p.ObjectKey)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		return Photo{}, nil, ErrPhotoNotFound
+	}
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	return p, data, nil
+}
+
+func now() time.Time { return time.Now().In(post.KST) }
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}

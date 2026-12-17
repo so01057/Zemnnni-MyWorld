@@ -42,6 +42,7 @@ func TestIntegration(t *testing.T) {
 	defer naver.Close()
 	claude := newFakeClaudeAPI(t)
 	cfg := platform.Config{NaverBlogID: "fake-blog", NaverBaseURL: naver.URL, RequestDelay: time.Second,
+		Storage: platform.StorageConfig{LocalDir: t.TempDir()},
 		LLM: platform.LLMConfig{Mode: "api-then-cli", APIKey: itKey, APIBaseURL: claude.URL, Model: "model-small",
 			ModelStrong: "model-strong", CLIPath: os.Args[0], CLIToken: itToken, DailyLimit: 6}}
 	svc := New(ctx, pool, cfg)
@@ -181,6 +182,7 @@ func TestIntegration(t *testing.T) {
 	}
 
 	styleGuideFlow(t, ctx, pool, svc, srv.URL, claude)
+	reviewFlow(t, ctx, pool, claude, naver.URL)
 	blogIDStaysHidden(t, ctx, pool)
 
 	resp, err := http.Get(srv.URL + "/health")

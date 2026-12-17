@@ -4,9 +4,10 @@
 //
 // Two backends: the Claude API over plain net/http, and the claude CLI run headless (claude -p)
 // with the owner's subscription token. api-then-cli, the default mode, tries the API first and
-// sends the same request to the CLI only when the API refuses for rate limit, credit or billing,
-// or when no API key is set. Any other API error fails the call: retrying a bad request on the
-// CLI would only spend twice.
+// sends the same request to the CLI when the API refuses for the spend cap, credit or billing, or
+// when no API key is set. A plain rate limit (429) waits retry-after once and asks the API again;
+// only a second refusal goes to the CLI. Any other API error fails the call: retrying a bad
+// request on the CLI would only spend twice.
 package llm
 
 import (
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,6 +63,10 @@ var (
 		Detail: "오늘(한국 시간) Claude 호출 한도를 다 썼습니다. 내일 다시 시도하거나 YUUNNMY_LLM_DAILY_LIMIT를 올려 주세요."}
 	ErrNotConfigured = &response.Error{Status: http.StatusServiceUnavailable, Code: "LLM002",
 		Detail: "Claude 호출 설정이 없습니다. YUUNNMY_LLM_MODE와 키·CLI 설정을 확인해 주세요."}
+	ErrNoAPIKey = &response.Error{Status: http.StatusServiceUnavailable, Code: "LLM002",
+		Detail: "YUUNNMY_LLM_MODE가 api인데 YUUNNMY_ANTHROPIC_API_KEY가 없습니다."}
+	ErrNoCLI = &response.Error{Status: http.StatusServiceUnavailable, Code: "LLM002",
+		Detail: "YUUNNMY_LLM_MODE가 cli인데 claude 실행 파일(YUUNNMY_CLAUDE_CLI_PATH)을 찾지 못했습니다."}
 )
 
 // Request is one call. Feature names the caller in the log (review.styleguide.batch, ...).
@@ -88,9 +94,13 @@ type CallError struct {
 	Status  int
 	Type    string
 	Message string
-	// Fallback is true when the API refused for rate limit, credit or billing, the only cases
-	// api-then-cli sends to the CLI.
+	// Fallback is true when the API refused for the spend cap, credit or billing: api-then-cli
+	// sends the request to the CLI at once.
 	Fallback bool
+	// RateLimited is a 429 about request rates. api-then-cli waits RetryAfter, asks the API once
+	// more, and sends the request to the CLI only if that is refused too.
+	RateLimited bool
+	RetryAfter  time.Duration
 }
 
 func (e *CallError) Error() string {
@@ -141,7 +151,10 @@ type Client struct {
 	model       string
 	modelStrong string
 	secrets     []string
+	cliPath     string
 	now         func() time.Time
+	/* sleep waits before the rate-limit retry. Tests replace it to skip the wait. */
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 // New builds the client from settings. An unknown mode is treated as the default.
@@ -157,7 +170,12 @@ func New(cfg platform.LLMConfig, store Store) *Client {
 		model:       cfg.Model,
 		modelStrong: cfg.ModelStrong,
 		secrets:     []string{cfg.APIKey, cfg.CLIToken},
+		cliPath:     cfg.CLIPath,
 		now:         time.Now,
+		sleep:       sleepCtx,
+	}
+	if c.cliPath == "" {
+		c.cliPath = "claude"
 	}
 	if c.model == "" {
 		c.model = "claude-sonnet-5-5"
@@ -177,6 +195,50 @@ func normalizeMode(m string) string {
 		slog.Warn("[Client] 모르는 YUUNNMY_LLM_MODE라 api-then-cli로 둔다", "mode", m)
 	}
 	return ModeAPIThenCLI
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+/*
+Ready tells, before any work starts, whether the mode can call Claude at all: api needs a key,
+cli needs the claude executable, api-then-cli needs one of the two. Features call it when a
+request comes in, so a missing setting answers 503 LLM002 at once instead of a run that fails in
+the background. It never calls Claude and reads no secret value.
+*/
+func (c *Client) Ready() error {
+	switch c.mode {
+	case ModeAPI:
+		if !c.hasKey {
+			return ErrNoAPIKey
+		}
+	case ModeCLI:
+		if !c.hasCLI() {
+			return ErrNoCLI
+		}
+	default:
+		if !c.hasKey && !c.hasCLI() {
+			return ErrNotConfigured
+		}
+	}
+	return nil
+}
+
+/* hasCLI reports whether the claude executable is there: a path is checked as is, a bare name on PATH. */
+func (c *Client) hasCLI() bool {
+	_, err := exec.LookPath(c.cliPath)
+	return err == nil
 }
 
 // Model is the default model, for many small calls.
@@ -199,7 +261,7 @@ func (c *Client) Generate(ctx context.Context, req Request) (Result, error) {
 	switch c.mode {
 	case ModeAPI:
 		if !c.hasKey {
-			return Result{}, ErrNotConfigured
+			return Result{}, ErrNoAPIKey
 		}
 		return c.run(ctx, BackendAPI, c.api, req)
 	case ModeCLI:
@@ -211,10 +273,23 @@ func (c *Client) Generate(ctx context.Context, req Request) (Result, error) {
 	}
 	res, err := c.run(ctx, BackendAPI, c.api, req)
 	var ce *CallError
-	if err == nil || !errors.As(err, &ce) || !ce.Fallback {
+	if err == nil || !errors.As(err, &ce) {
 		return res, err
 	}
-	slog.WarnContext(ctx, "[Client] API가 한도·잔액 부족으로 거절해 CLI로 다시 보냄", "feature", req.Feature,
+	if ce.RateLimited {
+		slog.WarnContext(ctx, "[Client] API 요청 속도 제한이라 기다린 뒤 API로 한 번 더 보냄", "feature", req.Feature,
+			"wait", ce.RetryAfter.String())
+		if werr := c.sleep(ctx, ce.RetryAfter); werr != nil {
+			return Result{}, werr
+		}
+		res, err = c.run(ctx, BackendAPI, c.api, req)
+		if err == nil || !errors.As(err, &ce) || !(ce.Fallback || ce.RateLimited) {
+			return res, err
+		}
+	} else if !ce.Fallback {
+		return res, err
+	}
+	slog.WarnContext(ctx, "[Client] API가 한도·잔액 부족이나 속도 제한으로 거절해 CLI로 다시 보냄", "feature", req.Feature,
 		"status", ce.Status, "type", ce.Type)
 	return c.run(ctx, BackendCLI, c.cli, req)
 }

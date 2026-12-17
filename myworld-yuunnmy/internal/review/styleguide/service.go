@@ -69,6 +69,7 @@ var (
 
 // Generator is the Claude call layer. *llm.Client is the real one.
 type Generator interface {
+	Ready() error
 	Generate(ctx context.Context, req llm.Request) (llm.Result, error)
 	Usage(ctx context.Context) (llm.Usage, error)
 	Model() string
@@ -191,11 +192,15 @@ func (in StartInput) filter() (Filter, error) {
 	return f, nil
 }
 
-// Start picks the posts, checks today's calls are enough, and starts a generation in the
-// background. It returns the RUNNING run.
+// Start picks the posts, checks Claude can be called and today's calls are enough, and starts a
+// generation in the background. It returns the RUNNING run. A mode that cannot call Claude
+// answers 503 LLM002 here and creates no run.
 func (s *Service) Start(ctx context.Context, in StartInput, actor string) (Run, error) {
 	f, err := in.filter()
 	if err != nil {
+		return Run{}, err
+	}
+	if err := s.llm.Ready(); err != nil {
 		return Run{}, err
 	}
 	posts, err := s.store.Posts(ctx, f)

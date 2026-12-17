@@ -25,7 +25,10 @@ type fakeLLM struct {
 	failAt    int
 	final     string
 	gate      chan struct{}
+	notReady  error
 }
+
+func (f *fakeLLM) Ready() error { return f.notReady }
 
 func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Result, error) {
 	if f.gate != nil {
@@ -289,7 +292,17 @@ func TestStartRefusals(t *testing.T) {
 		t.Fatalf("bad input = %+v", err)
 	}
 
+	/* A mode that cannot call Claude is refused before any run exists. */
 	gen.remaining = 50
+	gen.notReady = llm.ErrNoAPIKey
+	if _, err := svc.Start(context.Background(), StartInput{}, "admin"); !errors.As(err, &re) || re.Code != "LLM002" || re.Status != 503 {
+		t.Fatalf("not ready = %v", err)
+	}
+	if runs, _ := store.Runs(context.Background(), 10); len(runs) != 0 {
+		t.Fatalf("a refused start must create no run: %+v", runs)
+	}
+	gen.notReady = nil
+
 	gen.gate = make(chan struct{})
 	if _, err := svc.Start(context.Background(), StartInput{}, "admin"); err != nil {
 		t.Fatal(err)

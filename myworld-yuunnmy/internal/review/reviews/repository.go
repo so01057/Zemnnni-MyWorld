@@ -1,0 +1,535 @@
+package reviews
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+)
+
+// highEditRatio is where a PIPELINE post counts as rewritten by the owner, good as an example.
+const highEditRatio = 0.3
+
+// Repository is the data layer: SQL in, plain rows out. Times are Korea's wall clock.
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
+
+func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
+	memo, err := json.Marshal(x.Memo)
+	if err != nil {
+		return err
+	}
+	at := now()
+	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, memo, sponsored_yn,
+			sponsor_text, category, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
+		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, memo, x.SponsoredYn, x.SponsorText, x.Category, actor, at)
+	return err
+}
+
+const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.memo, r.sponsored_yn, r.sponsor_text, r.category,
+	r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
+	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
+	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
+
+func scanReview(row pgx.Row) (Review, error) {
+	var x Review
+	var memo []byte
+	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &memo, &x.SponsoredYn, &x.SponsorText, &x.Category,
+		&x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft); err != nil {
+		return x, err
+	}
+	x.DraftStartedAt = post.InKST(x.DraftStartedAt)
+	x.CreatedAt = *post.InKST(&x.CreatedAt)
+	x.ModifiedAt = *post.InKST(&x.ModifiedAt)
+	return x, json.Unmarshal(memo, &x.Memo)
+}
+
+// Reviews lists one owner's reviews, or everyone's when owner is empty, newest first.
+func (r *Repository) Reviews(ctx context.Context, owner string) ([]Review, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+reviewColumns+` FROM yu_review r
+		WHERE ($1 = '' OR r.owner_user_id = $1) ORDER BY r.create_dt DESC, r.review_id DESC`, owner)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Review, error) { return scanReview(row) })
+}
+
+// Review returns one review, or nil.
+func (r *Repository) Review(ctx context.Context, id string) (*Review, error) {
+	x, err := scanReview(r.pool.QueryRow(ctx, `SELECT `+reviewColumns+` FROM yu_review r WHERE r.review_id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &x, nil
+}
+
+/*
+lock takes the review row for the rest of tx and checks it may still change: not confirmed and,
+when photos move, no generation running (the writer is reading the photo names).
+*/
+func lock(ctx context.Context, tx pgx.Tx, id string, needIdle bool) error {
+	var status, drafting string
+	err := tx.QueryRow(ctx, `SELECT status, drafting_yn FROM yu_review WHERE review_id = $1 FOR UPDATE`, id).Scan(&status, &drafting)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrReviewNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status != StatusUploaded && status != StatusDrafted {
+		return ErrConfirmed
+	}
+	if needIdle && drafting == "Y" {
+		return ErrDrafting
+	}
+	return nil
+}
+
+func (r *Repository) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// UpdateReview saves the memo, sponsor notice and category of a review that is not confirmed.
+func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) error {
+	memo, err := json.Marshal(x.Memo)
+	if err != nil {
+		return err
+	}
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, x.ReviewID, false); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, memo = $3, sponsored_yn = $4, sponsor_text = $5, category = $6,
+			modifier = $7, modify_dt = $8 WHERE review_id = $1`,
+			x.ReviewID, x.StoreName, memo, x.SponsoredYn, x.SponsorText, x.Category, actor, now())
+		return err
+	})
+}
+
+// Photos lists a review's photos in order.
+func (r *Repository) Photos(ctx context.Context, reviewID string) ([]Photo, error) {
+	return photosOf(ctx, r.pool, reviewID)
+}
+
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) {
+	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption
+		FROM yu_review_photo WHERE review_id = $1 ORDER BY sort_order`, reviewID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Photo, error) {
+		var p Photo
+		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption)
+		return p, err
+	})
+}
+
+// AddPhotos appends photos after the last one, unless that would pass max.
+func (r *Repository) AddPhotos(ctx context.Context, reviewID string, photos []Photo, max int, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		var count, last int
+		if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(max(sort_order), 0) FROM yu_review_photo WHERE review_id = $1`,
+			reviewID).Scan(&count, &last); err != nil {
+			return err
+		}
+		if count+len(photos) > max {
+			return ErrPhotoCount
+		}
+		at := now()
+		for i, p := range photos {
+			if _, err := tx.Exec(ctx, `INSERT INTO yu_review_photo (photo_id, review_id, sort_order, object_key, original_name,
+					content_type, file_size, caption, creator, create_dt, modifier, modify_dt)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
+				p.PhotoID, reviewID, last+i+1, p.ObjectKey, p.OriginalName, p.ContentType, p.Size, p.Caption, actor, at); err != nil {
+				return err
+			}
+		}
+		return touch(ctx, tx, reviewID, actor)
+	})
+}
+
+func touch(ctx context.Context, tx pgx.Tx, reviewID, actor string) error {
+	_, err := tx.Exec(ctx, `UPDATE yu_review SET modifier = $2, modify_dt = $3 WHERE review_id = $1`, reviewID, actor, now())
+	return err
+}
+
+/*
+renumber gives the photos the orders 1..n in the order of ids, and rewrites the image blocks of
+the review's DRAFT drafts so they keep pointing at the same photos under their new names. The
+unique (review_id, sort_order) constraint is deferred, so the swaps never collide mid-way.
+*/
+func renumber(ctx context.Context, tx pgx.Tx, reviewID string, before []Photo, ids []string, actor string) error {
+	byID := map[string]Photo{}
+	for _, p := range before {
+		byID[p.PhotoID] = p
+	}
+	rename := map[string]string{}
+	at := now()
+	for i, id := range ids {
+		p := byID[id]
+		if p.SortOrder != i+1 {
+			if _, err := tx.Exec(ctx, `UPDATE yu_review_photo SET sort_order = $3, modifier = $4, modify_dt = $5
+				WHERE review_id = $1 AND photo_id = $2`, reviewID, id, i+1, actor, at); err != nil {
+				return err
+			}
+		}
+		old, cur := FileName(p.SortOrder, p.OriginalName, p.ContentType), FileName(i+1, p.OriginalName, p.ContentType)
+		if old != cur {
+			rename[old] = cur
+		}
+	}
+	if len(rename) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT version, blocks FROM yu_review_draft WHERE review_id = $1 AND status = 'DRAFT'`, reviewID)
+	if err != nil {
+		return err
+	}
+	type draftBlocks struct {
+		version int
+		blocks  []blocks.Block
+	}
+	drafts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (draftBlocks, error) {
+		var d draftBlocks
+		var raw []byte
+		if err := row.Scan(&d.version, &raw); err != nil {
+			return d, err
+		}
+		return d, json.Unmarshal(raw, &d.blocks)
+	})
+	if err != nil {
+		return err
+	}
+	for _, d := range drafts {
+		changed := false
+		for i, b := range d.blocks {
+			if n, ok := rename[b.File]; ok && b.Type == blocks.TypeImage {
+				d.blocks[i].File = n
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		raw, err := json.Marshal(d.blocks)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET blocks = $3, modifier = $4, modify_dt = $5
+			WHERE review_id = $1 AND version = $2`, reviewID, d.version, raw, actor, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReorderPhotos sets the order; order must hold every photo id of the review exactly once.
+func (r *Repository) ReorderPhotos(ctx context.Context, reviewID string, order []string, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		before, err := photosOf(ctx, tx, reviewID)
+		if err != nil {
+			return err
+		}
+		if len(order) != len(before) {
+			return ErrBadOrder
+		}
+		have := map[string]bool{}
+		for _, p := range before {
+			have[p.PhotoID] = true
+		}
+		for _, id := range order {
+			if !have[id] {
+				return ErrBadOrder
+			}
+			delete(have, id)
+		}
+		if err := renumber(ctx, tx, reviewID, before, order, actor); err != nil {
+			return err
+		}
+		return touch(ctx, tx, reviewID, actor)
+	})
+}
+
+// UpdateCaption sets one photo's caption.
+func (r *Repository) UpdateCaption(ctx context.Context, reviewID, photoID string, caption *string, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, false); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE yu_review_photo SET caption = $3, modifier = $4, modify_dt = $5
+			WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID, caption, actor, now())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrPhotoNotFound
+		}
+		return nil
+	})
+}
+
+// DeletePhoto removes one photo row and closes the gap in the order. It returns the row so the
+// caller can remove the file.
+func (r *Repository) DeletePhoto(ctx context.Context, reviewID, photoID, actor string) (*Photo, error) {
+	var gone *Photo
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		before, err := photosOf(ctx, tx, reviewID)
+		if err != nil {
+			return err
+		}
+		var rest []Photo
+		var keep []string
+		for _, p := range before {
+			if p.PhotoID == photoID {
+				gone = &p
+				continue
+			}
+			rest = append(rest, p)
+			keep = append(keep, p.PhotoID)
+		}
+		if gone == nil {
+			return ErrPhotoNotFound
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM yu_review_photo WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID); err != nil {
+			return err
+		}
+		if err := renumber(ctx, tx, reviewID, rest, keep, actor); err != nil {
+			return err
+		}
+		return touch(ctx, tx, reviewID, actor)
+	})
+	return gone, err
+}
+
+// StartDrafting marks a generation running. One per review: a second answers ErrDrafting.
+func (r *Repository) StartDrafting(ctx context.Context, reviewID, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		at := now()
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'Y', draft_started_at = $2, draft_error = NULL,
+			modifier = $3, modify_dt = $2 WHERE review_id = $1`, reviewID, at, actor)
+		return err
+	})
+}
+
+// FinishDrafting ends a generation, with the reason when it failed.
+func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, message *string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'N', draft_error = $2, modifier = $3, modify_dt = $4
+		WHERE review_id = $1`, reviewID, message, generatorActor, now())
+	return err
+}
+
+// FailInterrupted ends generations a stopped process left running.
+func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
+		modifier = $1, modify_dt = $2 WHERE drafting_yn = 'Y'`, generatorActor, now())
+	return tag.RowsAffected(), err
+}
+
+// SaveDraft stores a new version and moves an UPLOADED review to DRAFTED.
+func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int, error) {
+	raw, err := json.Marshal(d.Blocks)
+	if err != nil {
+		return 0, err
+	}
+	report, err := json.Marshal(d.Report)
+	if err != nil {
+		return 0, err
+	}
+	var version int
+	err = r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, d.ReviewID, false); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) + 1 FROM yu_review_draft WHERE review_id = $1`,
+			d.ReviewID).Scan(&version); err != nil {
+			return err
+		}
+		at := now()
+		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_draft (draft_id, review_id, version, title, blocks, editor_report, rounds,
+				style_guide_version, status, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'DRAFT', $9, $10, $9, $10)`,
+			ids.NewULID(), d.ReviewID, version, truncate(d.Title, blocks.MaxTitle), raw, report, d.Rounds, d.StyleGuideVersion,
+			actor, at); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'DRAFTED', modifier = $2, modify_dt = $3
+			WHERE review_id = $1 AND status = 'UPLOADED'`, d.ReviewID, actor, at)
+		return err
+	})
+	return version, err
+}
+
+const draftColumns = `review_id, version, status, title, rounds, style_guide_version, create_dt, modify_dt`
+
+func scanDraft(row pgx.Row, full bool) (Draft, error) {
+	var d Draft
+	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.CreatedAt, &d.ModifiedAt}
+	var raw, report []byte
+	if full {
+		dest = append(dest, &raw, &report)
+	}
+	if err := row.Scan(dest...); err != nil {
+		return d, err
+	}
+	d.CreatedAt = *post.InKST(&d.CreatedAt)
+	d.ModifiedAt = *post.InKST(&d.ModifiedAt)
+	if !full {
+		return d, nil
+	}
+	d.Report = &compose.Report{}
+	if err := json.Unmarshal(report, d.Report); err != nil {
+		return d, err
+	}
+	return d, json.Unmarshal(raw, &d.Blocks)
+}
+
+// Drafts lists a review's drafts without blocks, newest first.
+func (r *Repository) Drafts(ctx context.Context, reviewID string) ([]Draft, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+draftColumns+` FROM yu_review_draft WHERE review_id = $1 ORDER BY version DESC`, reviewID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Draft, error) { return scanDraft(row, false) })
+}
+
+// Draft returns one version with blocks and report, or nil.
+func (r *Repository) Draft(ctx context.Context, reviewID string, version int) (*Draft, error) {
+	d, err := scanDraft(r.pool.QueryRow(ctx, `SELECT `+draftColumns+`, blocks, editor_report FROM yu_review_draft
+		WHERE review_id = $1 AND version = $2`, reviewID, version), true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// UpdateDraft saves the owner's edit of a DRAFT.
+func (r *Repository) UpdateDraft(ctx context.Context, d Draft, actor string) error {
+	raw, err := json.Marshal(d.Blocks)
+	if err != nil {
+		return err
+	}
+	report, err := json.Marshal(d.Report)
+	if err != nil {
+		return err
+	}
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, d.ReviewID, false); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, modifier = $6, modify_dt = $7
+			WHERE review_id = $1 AND version = $2 AND status = 'DRAFT'`, d.ReviewID, d.Version, d.Title, raw, report, actor, now())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConfirmed
+		}
+		return nil
+	})
+}
+
+// ConfirmDraft makes the draft and its review CONFIRMED in one step.
+func (r *Repository) ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		at := now()
+		tag, err := tx.Exec(ctx, `UPDATE yu_review_draft SET status = 'CONFIRMED', modifier = $3, modify_dt = $4
+			WHERE review_id = $1 AND version = $2 AND status = 'DRAFT'`, reviewID, version, actor, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNotDrafty
+		}
+		_, err = tx.Exec(ctx, `UPDATE yu_review SET status = 'CONFIRMED', modifier = $2, modify_dt = $3 WHERE review_id = $1`,
+			reviewID, actor, at)
+		return err
+	})
+}
+
+// ApprovedGuide is the APPROVED style guide, or nil.
+func (r *Repository) ApprovedGuide(ctx context.Context) (*Guide, error) {
+	var g Guide
+	err := r.pool.QueryRow(ctx, `SELECT version, content FROM yu_review_style_guide WHERE status = 'APPROVED'`).Scan(&g.Version, &g.Content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
+}
+
+/*
+SimilarPosts picks up to n collected posts as tone examples, in category when it is set (the
+Naver category number). ORIGINAL first, then PIPELINE posts the owner rewrote a lot, then
+UNKNOWN, then lightly edited PIPELINE, then GEMINI; newest first within each.
+*/
+func (r *Repository) SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error) {
+	rows, err := r.pool.Query(ctx, `SELECT log_no, title, published_at, coalesce(category_no, ''), editor, blocks, source
+		FROM yu_review_post WHERE ($1 = '' OR category_no = $1)
+		ORDER BY CASE
+				WHEN source = 'ORIGINAL' THEN 0
+				WHEN source = 'PIPELINE' AND edit_ratio >= $3 THEN 1
+				WHEN source = 'UNKNOWN' THEN 2
+				WHEN source = 'PIPELINE' THEN 3
+				ELSE 4 END,
+			edit_ratio DESC NULLS LAST, published_at DESC NULLS LAST, post_id DESC
+		LIMIT $2`, strings.TrimSpace(category), n, highEditRatio)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (post.Post, error) {
+		var p post.Post
+		var raw []byte
+		if err := row.Scan(&p.LogNo, &p.Title, &p.PublishedAt, &p.CategoryNo, &p.Editor, &raw, &p.Source); err != nil {
+			return p, err
+		}
+		p.PublishedAt = post.InKST(p.PublishedAt)
+		return p, json.Unmarshal(raw, &p.Blocks)
+	})
+}

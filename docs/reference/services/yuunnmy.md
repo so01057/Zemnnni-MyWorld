@@ -22,8 +22,18 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
+| 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
+| 사진 저장 (공통) | `internal/objectstore/` | 없음 | 없음(MinIO 버킷) |
+
+## 권한
+
+- 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`.
+- 블로그 주인용 리뷰 API는 핸들러도 정회원인지 한 번 더 본다(정책 행을 고쳐도 열리지 않게). 로그인 안 했으면 401 `COMMON401`, 정회원이 아니면 403 `COMMON109`.
+- 관리자도 SERVICE_MEMBER 경로는 정회원이어야 지나간다(guard 규칙, 다른 서비스와 같다). 정회원인 관리자는 모든 리뷰를 본다. 정회원은 자기 리뷰만 보고, 남의 리뷰는 있는지도 알 수 없게 404 `REVIEW009`로 답한다(작성자 `owner_user_id`로 거름).
+- 탈퇴 사용자 정리(Redis `user-withdrawn` 소비)는 아직 없다. 열린 과제에 있다.
 
 ## Claude 호출 층 (`internal/llm`)
 
@@ -31,18 +41,19 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 - API 백엔드: Messages API(`POST {YUUNNMY_ANTHROPIC_BASE_URL}/v1/messages`)를 `net/http`로 직접 부른다. 요청 모양이 하나(system + user 한 개, 글 답)라 SDK 의존성을 더하지 않았다. 헤더 `x-api-key`, `anthropic-version: 2026-10-21`, `anthropic-beta: server-side-fallback-2026-07-01` + 본문 `"fallbacks": "default"`(안전 분류기가 거절하면 API가 같은 호출 안에서 대체 모델로 다시 돌린다). 답의 `text` 블록만 모으고, `stop_reason`이 `refusal`이나 `max_tokens`면 실패로 본다. 한 요청 시간 제한 10분.
 - CLI 백엔드: `claude -p --output-format json --tools "" --strict-mcp-config --disable-slash-commands --permission-mode dontAsk --permission-prompts none --no-session-persistence --model <모델> [--system-prompt <system>]`를 exec로 돌린다. 프롬프트는 stdin으로만 넘긴다. 호출마다 빈 임시 폴더를 만들어 작업 폴더이자 `HOME`으로 주고 끝나면 지운다(CLAUDE.md·설정·플러그인·메모리를 읽지 않게). 프로세스 환경은 `PATH`·`HOME`·`DISABLE_AUTOUPDATER=1`·`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`·`CLAUDE_CODE_OAUTH_TOKEN`만 넘기고 서비스의 다른 환경변수(API 키 포함)는 물려주지 않는다. 시간 제한 5분, 한 번에 하나만 돈다(다음 호출은 기다린다). 플래그는 claude 2.1.347의 `claude --help`로 확인했다. CLI 버전을 올리면 다시 확인한다.
-- 모드 `YUUNNMY_LLM_MODE`: `api`(API만, 키가 없으면 503 `LLM002`), `cli`(CLI만), `api-then-cli`(기본). `api-then-cli`는 API 키가 없으면 바로 CLI로 보내고, API가 아래로 거절했을 때만 같은 요청을 CLI로 다시 보낸다.
-  - 429 `rate_limit_error`(월 지출 한도 `enforced_spend_limit_reached` 포함)
-  - 402 `billing_error`
-  - 400 `invalid_request_error` 중 메시지에 `credit balance`가 든 것(선불 잔액 부족은 따로 오류 코드가 없어 메시지로만 알 수 있다)
+- 모드 `YUUNNMY_LLM_MODE`: `api`(API만), `cli`(CLI만), `api-then-cli`(기본). `api-then-cli`는 API 키가 없으면 바로 CLI로 보낸다. API가 거절했을 때 규칙(주인 결정, [#163 리뷰](https://github.com/so01057/Zemnnni-MyWorld/pull/163#issuecomment-7757842151)):
+  - 바로 CLI로 대체: 돈 문제인 거절. 429 중 `error_code`가 `enforced_spend_limit_reached`이거나 메시지가 지출 한도(`spend limit`)·`billing`·`credit balance`인 것, 402 `billing_error`, 400 `invalid_request_error` 중 메시지에 `credit balance`가 든 것(선불 잔액 부족은 따로 오류 코드가 없어 메시지로만 알 수 있다).
+  - 그 밖의 429(분당 요청·토큰 같은 속도 제한): `retry-after`만큼 한 번 기다린 뒤 같은 요청을 API로 다시 보낸다. 헤더가 없거나 못 읽으면 5초, 60초보다 길면 60초만 기다린다. 다시 보낸 것도 속도 제한이나 돈 문제로 거절되면 그때 CLI로 대체한다. 잠깐 기다리면 될 호출이 주인 구독 한도를 쓰지 않게 하려는 것이다.
   - 그 밖(잘못된 요청, 인증, 529 과부하, 5xx)은 대체하지 않고 실패한다. 같은 요청을 두 번 쓰는 일을 막기 위해서다.
-- 하루 호출 제한 `YUUNNMY_LLM_DAILY_LIMIT`(기본 50, 0이면 호출하지 않음): 한국 시간 날짜 기준, API·CLI 합산, 실패한 호출도 센다. API가 거절해 CLI로 다시 보내면 두 번으로 센다. 넘으면 429 `LLM001`. 세기와 기록 추가는 advisory lock을 건 한 트랜잭션이라 동시에 마지막 한 번을 둘이 가져가지 못한다.
+  - `api` 모드는 대체도 다시 보내기도 하지 않는다.
+- 요청 시점 거절: 기능은 일을 시작하기 전에 `Client.Ready()`를 부른다. 이 모드로는 Claude를 부를 수 없는 설정이면(`api`에 키 없음, `cli`에 실행 파일 없음, `api-then-cli`에 둘 다 없음) 바로 503 `LLM002`로 답하고 실행을 만들지 않는다. 실행 파일은 `YUUNNMY_CLAUDE_CLI_PATH`를 `exec.LookPath`로 찾는다(경로면 그 파일, 이름이면 `PATH`). 스타일 가이드 생성과 리뷰 초안 생성이 쓴다.
+- 하루 호출 제한 `YUUNNMY_LLM_DAILY_LIMIT`(기본 50, 0이면 호출하지 않음): 한국 시간 날짜 기준, API·CLI 합산, 실패한 호출도 센다. 백엔드 시도 하나가 하나다. 그래서 돈 문제로 CLI로 대체하면 두 번, 속도 제한으로 기다렸다 API로 다시 보내면 두 번, 그것도 거절돼 CLI로 가면 세 번으로 센다. 넘으면 429 `LLM001`. 세기와 기록 추가는 advisory lock을 건 한 트랜잭션이라 동시에 마지막 한 번을 둘이 가져가지 못한다.
 - 기록 `yu_llm_call`: 호출 하나(백엔드 시도 하나)에 한 줄. 프롬프트·답 본문은 저장하지 않는다. API 키와 CLI 토큰 값은 오류 메시지에서 `***`로 바꾼 뒤 저장·로그·반환한다. 서버가 멈춰 `RUNNING`으로 남은 호출은 다음 시작 때 `FAILED`로 닫는다.
 - `GET /api/v1/yuunnmy/llm/admin/usage`(ADMIN): 오늘 날짜, 모드, 한도·사용·남은 수, 백엔드별(`API`·`CLI`) 호출·실패·토큰 합, 전체 토큰 합, 모델 두 개, 키·토큰이 설정됐는지(값은 내보내지 않는다).
 
 ## 블로그 리뷰
 
-협찬 음식점 리뷰 초안을 블로그 주인의 말투로 쓰기 위한 기능이다. T-40a는 기존 글 수집과 말투 수치 집계, T-40c는 그 둘로 말투 가이드 초안을 만드는 데까지다.
+협찬 음식점 리뷰 초안을 블로그 주인의 말투로 쓰기 위한 기능이다. T-40a는 기존 글 수집과 말투 수치 집계, T-40c는 그 둘로 말투 가이드 초안을 만드는 데까지, T-40d는 블로그 주인이 사진·메모를 올리고 작가→편집장이 초안을 써서 사람이 확정하는 데까지다. 데스크톱 앱용 API(확정 초안 목록, 사진 받기, 결과 보고)는 T-40e다.
 
 - `internal/review/collect`: 네이버 블로그 공개 글을 브라우저 없이 HTTP로 읽는다. 목록은 `PostTitleListAsync.naver`(JSON인데 `\'` 이스케이프가 섞여 있어 `'`로 바꾼 뒤 파싱, 제목은 URL 인코딩), 본문은 `PostView.naver`를 goquery로 파싱한다. 스마트에디터 ONE은 `.se-main-container`의 자식 `.se-component`를 순서대로 블록으로 만들고, 구에디터는 `#postViewArea` 텍스트를 `legacy` 블록 하나로 만든다. 둘 다 없으면(비공개·이웃공개) 건너뛴다. 사진 파일은 받지 않고 주소(`data-lazy-src` 우선)만 저장한다.
 - 블록 종류: `text`(문단별 글·정렬·글자크기·굵게·글자색·형광), `image`, `imageGroup`, `imageStrip`, `quotation`, `heading`, `divider`, `place`, `sticker`, `link`, `video`, `legacy`, `other`(class와 글 300자).
@@ -51,6 +62,9 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/admin`: 관리자 API(handler·service·repository).
 - 수집 오류의 blogId 가리기: 네트워크 오류는 요청 URL 전체를 담으므로, collect는 오류 메시지에서 블로그 아이디(그대로·URL 인코딩 둘 다)를 `***`로 바꾼 뒤 돌려주고 로그에 남긴다(`collect.Redact`). admin도 저장 전에 한 번 더 바꾼다. 그래서 `yu_review_collect_run.error_message`, 관리자 API 응답, 로그 어디에도 아이디가 남지 않는다.
 - `internal/review/styleguide`: 말투 가이드 생성(아래).
+- `internal/review/reviews`: 블로그 주인용 리뷰 API(리뷰·사진·초안, handler·service·repository).
+- `internal/review/blocks`: 블록 포맷, 허용 서식 목록, HTML 거르기, 서버 검사(순수 함수).
+- `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 
 ### 스타일 가이드 (`internal/review/styleguide`)
 
@@ -70,6 +84,61 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `SUPERSEDED`: 다른 버전을 승인하면 전에 `APPROVED`였던 것이 이 상태가 된다. `DRAFT`로 되돌리지 않고 `approved_at`은 그대로 둔다(언제 쓰였는지 남기려고). 고칠 수는 없지만 다시 승인할 수 있다(되돌리기).
 - 생성 실행(`yu_review_style_guide_run`)은 `RUNNING` 하나만 허용한다(부분 고유 인덱스, 수집 실행과 같은 규칙). 서버가 멈춰 남은 `RUNNING`은 다음 시작 때 `FAILED`로 닫는다.
 
+### 리뷰 업로드와 초안 (`internal/review/reviews`)
+
+리뷰 하나 = 블로그 주인의 메모 + 사진 + 초안 버전들 + 확정한 초안 하나다.
+
+상태(`yu_review.status`): `UPLOADED`(만든 직후) → `DRAFTED`(첫 초안 저장) → `CONFIRMED`(초안 하나를 확정) → `SAVED`(데스크톱 앱이 임시저장, T-40e) → `PUBLISHED`(발행본 수집, 뒤 단계). 이번에는 `CONFIRMED`까지만 쓴다. `CONFIRMED`부터는 메모·사진·초안 어느 것도 바뀌지 않고 409 `REVIEW012`.
+
+메모(`memo` JSONB): `menu`(메뉴), `price`(가격), `taste`(맛), `good`(좋았던 점), `bad`(아쉬운 점), `waiting`(웨이팅), `etc`(기타 자유 글). 모두 자유 글, 칸마다 2000자까지. 가게 이름은 `store_name` 컬럼(1~100자). 협찬은 `sponsoredYn`(`Y`/`N`)과 `sponsorText`(300자, 비우면 기본 문구), `category`는 50자까지이고 수집한 글의 네이버 카테고리 번호(`yu_review_post.category_no`)와 같은 값이다(비슷한 과거 글 고르기에 쓴다).
+
+#### 사진 저장
+
+- MinIO(S3 호환) 버킷에 비공개로 둔다. 코드는 plan의 `objectstore`와 같다(SDK 없이 SigV4 직접 서명, `STORAGE_ENDPOINT`가 비면 로컬 디스크). 버킷 이름은 `STORAGE_BUCKET`, 기본 `yuunnmy-review`. 키는 `reviews/{reviewId}/{photoId}`.
+- 올리기: `multipart/form-data`의 파일 칸을 한 장씩 흘려 읽는다(요청 전체를 메모리에 올리지 않는다). 형식은 파일 앞 바이트로 판별해 JPEG·PNG·WebP·HEIC(ftyp 상표 `heic`·`heix`·`mif1` 등)만, 장당 20MB, 리뷰당 40장. 한 장이라도 어긋나면 그 요청에서 올린 파일을 버킷에서 지우고 아무것도 더하지 않는다. 개수는 리뷰 행을 잠근 트랜잭션에서 다시 센다.
+- 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
+- 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
+- 보기: `GET .../photos/{photoId}`가 서버를 거쳐 바이트를 준다(plan과 같은 프록시 방식, 서명 URL은 내주지 않는다). `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`. 응답의 `url`은 게이트웨이 기준 상대경로다.
+- 썸네일은 아직 없다.
+- 초안을 만드는 중(`draftingYn = Y`)에는 사진 올리기·순서 바꾸기·지우기를 409 `REVIEW017`로 막는다(작가가 읽는 이름이 바뀌지 않게). 캡션은 바꿀 수 있다.
+
+#### 블록 포맷
+
+설계 문서의 스펙 그대로다. 초안은 스마트에디터 내부 형식이 아니라 에디터 동작 하나에 대응하는 블록 배열이다.
+
+```json
+{"reviewId": "...", "title": "...", "blocks": [
+  {"type": "text", "html": "<p style=\"text-align:center\"><b>...</b></p>"},
+  {"type": "image", "file": "01_외관.jpg"},
+  {"type": "quote", "text": "..."},
+  {"type": "heading", "text": "..."},
+  {"type": "divider"}
+]}
+```
+
+- 블록 종류는 이 다섯 개만. `place`(지도)·`sticker`는 만들지 않는다(사람이 마무리).
+- 허용 서식(`blocks.Allowed`, 한 곳의 목록): `p`(style은 `text-align`만, 값 `left`·`center`·`right`·`justify`), `b`, `strong`, `br`, `span`(style은 `color`만, 값 `#rgb`·`#rrggbb`·`rgb(r,g,b)`). 붙여넣기 테스트 뒤 바뀔 수 있어 이 목록 하나만 고치면 거르기·작가 프롬프트·편집장 체크리스트가 같이 바뀐다.
+- 거르기(`blocks.Sanitize`, `golang.org/x/net/html`로 파싱): 허용하지 않은 태그는 벗기고 글은 남긴다. `script`·`style`·`iframe`·`svg` 등은 내용째 지운다. 허용하지 않은 속성·스타일·값, 주석은 지운다. 글은 다시 이스케이프한다. 지운 것은 편집장 보고서에 남는다.
+- 정리(`blocks.Normalize`): 위 거르기, 빈 글 블록 빼기, 모르는 블록 종류 빼기, 인용·소제목은 한 줄로. 협찬 리뷰면 첫 블록에 협찬 문구 text 블록(`<p style="text-align:center"><b>문구</b></p>`)을 서버가 넣고, 아래쪽에 같은 문구가 또 있으면 뺀다. 주인이 문구를 따로 정했으면 아래쪽의 기본 문구도 빼서 협찬 문구는 한 번만 나온다. 기본 문구는 설계 문서 예시 "업체로부터 무료 식사를 제공받아 작성한 후기입니다."이다.
+- 서버 검사(`blocks.Check`, LLM 전에 코드로): `SPONSOR_TOP`(협찬 문구가 맨 위), `ALLOWED_FORMAT`(정리에서 지운 것이 없었는지), `IMAGE_FILES`(사진 블록이 이 리뷰의 사진이고 두 번 쓰지 않았는지), `ALL_PHOTOS_USED`(사진을 모두 썼는지), `BLOCK_CONTENT`(제목 1~200자, 블록 1~300개, 글 블록 20000자, 인용·소제목 500자). 사람이 고칠 때와 확정할 때는 `IMAGE_FILES`·`BLOCK_CONTENT`·`SPONSOR_TOP`가 걸리면 400 `REVIEW019`로 막고, 나머지는 보고서에만 남긴다.
+
+#### 작가 → 편집장
+
+`POST .../drafts`가 요청 시점에 순서대로 확인한다: 내 리뷰이고 확정 전 → Claude를 부를 수 있는 모드(503 `LLM002`) → 사진 한 장 이상(400 `REVIEW021`) → `APPROVED` 스타일 가이드(없으면 409 `REVIEW016`, 관리자에게 가이드 승인을 안내) → 오늘 남은 호출 6번 이상(429 `REVIEW018`) → 이 리뷰의 초안 생성이 돌고 있지 않음(409 `REVIEW017`). 다 통과하면 `draftingYn = Y`로 201을 주고 백그라운드로 돈다. 끝나면 `N`으로 돌리고, 실패하면 이유를 `draftError`에 남긴다(키·토큰은 llm 층에서 이미 `***`). 서버가 멈춰 `Y`로 남은 것은 다음 시작 때 `N` + "서버가 다시 시작되어 중단됨"으로 닫는다.
+
+1. 작가(`internal/review/writer`, 기본 모델 `YUUNNMY_CLAUDE_MODEL`, feature `review.draft.write`): 입력은 승인된 가이드 전문, 메모, 사진 순서·내보내기 이름·캡션(이미지 자체는 보내지 않는다), 협찬 여부·문구, 비슷한 과거 글 2~3개. 출력은 블록 포맷 JSON. 프롬프트에 "사실은 메모에 있는 것만, 메모에 없는 맛·식감·양·가격·웨이팅·위치·영업시간·주차·응대·분위기는 짐작하거나 지어내지 않는다", "협찬 문구는 서버가 넣으니 쓰지 않는다", "과거 글의 사실은 가져오지 않는다", 허용 서식 목록, AI식 상투 표현 금지가 들어 있다.
+2. 비슷한 과거 글: 같은 `category`의 수집 글을 `ORIGINAL` → `edit_ratio` 0.3 이상인 `PIPELINE` → `UNKNOWN` → 덜 고친 `PIPELINE` → `GEMINI` 순, 그 안에서 `edit_ratio` 높은 것·최신 순으로 3개. 같은 카테고리가 2개보다 적으면 전체에서 같은 순서로 채운다. 글 하나는 스타일 가이드 묶음과 같은 모양(`styleguide.RenderPost`)으로 4000자까지 넣는다.
+3. 서버 정리·검사(위 블록 포맷).
+4. 편집장(`internal/review/editor`, 강한 모델 `YUUNNMY_CLAUDE_MODEL_STRONG`, feature `review.draft.edit`): 체크리스트 고정 5항목(1. 협찬 문구가 본문 맨 위 / 2. 메모에 없는 사실 / 3. 가이드와 어긋남 / 4. AI식 상투 표현 / 5. 허용하지 않은 서식). 서버 검사 결과도 같이 받는다. 항목별 `pass`와 지적 목록 JSON으로만 답하고 다시 쓰지 않는다. 다섯 항목이 다 없거나 JSON이 아니면 생성이 실패한다. 지적이 있는 항목은 `pass: true`라고 해도 통과로 보지 않는다.
+5. 지적(편집장 지적 + 실패한 서버 검사)이 있으면 작가가 지적 부분만 고친다(feature `review.draft.revise`, 지금 초안 전체와 지적 목록을 주고 "지적된 부분만 고치고 나머지는 그대로, 없는 사실을 지우라는 지적이면 새 사실로 채우지 않는다"). 고친 초안을 다시 3·4로.
+6. 고치기는 최대 2회다. 그래서 한 번에 Claude 호출은 최대 6번(작가 1 + 고치기 2 + 편집장 3). 2회 뒤에도 지적이 남으면 `editor_report.remaining`에 남긴 채 `DRAFT`로 저장한다.
+
+`editor_report`(JSONB): `rounds`(고친 횟수), `passed`, `checks`(마지막 서버 검사), `checklist`(마지막 편집장 답, 항목 이름 포함), `remaining`(남은 지적), `history`(검수마다 실패한 서버 검사 코드와 지적), `writerModel`, `editorModel`, `backends`, `editedByOwner`.
+
+사람이 고치기(`PUT .../drafts/{version}`): `DRAFT` 초안만. 같은 정리·검사를 거친다. 저장하면 `editedByOwner = true`, `checks`·`remaining`은 고친 내용의 서버 검사로 바뀌고 `checklist`·`history`는 생성 때 기록으로 남는다(사람이 고친 글은 모델에 다시 보내지 않는다).
+
+확정(`POST .../drafts/{version}/confirm`): 생성 중이 아니고 초안이 `DRAFT`일 때, 지금 사진 기준으로 다시 검사한 뒤(사진이 그사이 바뀌었을 수 있다) 초안과 리뷰를 함께 `CONFIRMED`로 바꾼다. 리뷰당 확정 초안은 하나(부분 고유 인덱스).
+
 ### 테이블
 
 | 테이블 | 내용 |
@@ -80,10 +149,14 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `yu_review_style_guide` | 말투 가이드 버전. `guide_id` ULID, `version`(1부터 증가, 고유), `status`(`DRAFT`/`APPROVED`/`SUPERSEDED`, `APPROVED`는 부분 고유 인덱스로 하나), `content` TEXT(마크다운), `batch_summaries` JSONB, `stats` JSONB(analyze), `based_on_post_count`, `post_filter` JSONB, `approved_at`, 기본 컬럼 |
 | `yu_review_style_guide_run` | 가이드 생성 실행. `run_id` ULID, `started_at`, `finished_at`, `status`(`RUNNING`/`DONE`/`FAILED`, `RUNNING` 하나만), `post_filter` JSONB, `post_count`, `batch_count`, `done_batches`, `guide_version`, `error_message`, 기본 컬럼 |
 | `yu_llm_call` | Claude 호출 기록. `call_id` ULID, `feature`, `backend`(`API`/`CLI`), `model`(답한 모델), `status`(`RUNNING`/`DONE`/`FAILED`), `input_tokens`, `output_tokens`, `error_message`, `created_at`(KST 벽시계, 하루 제한 기준), `finished_at`, 기본 컬럼. 프롬프트·답·키·토큰은 없다 |
+| `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `memo` JSONB, `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
+| `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, 기본 컬럼. 파일 자체는 버킷에 있다 |
+| `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
+| `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
 
-`editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
+Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행). 다음 마이그레이션 번호는 `00003`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안). 다음 마이그레이션 번호는 `00004`이다.
 
 ### 환경변수
 
@@ -106,6 +179,12 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `YUUNNMY_CLAUDE_CLI_PATH` | `claude` (이미지에서는 `/usr/local/bin/claude`) | 테스트·로컬 확인에서는 가짜 실행 파일을 가리킨다 |
 | `CLAUDE_CODE_OAUTH_TOKEN` | (없음) | 비밀. 주인이 `claude setup-token`으로 만든 토큰(운영은 k8s Secret). CLI 프로세스에만 넘긴다 |
 | `YUUNNMY_LLM_DAILY_LIMIT` | `50` | 하루(KST) 호출 수 한도, 백엔드 합산 |
+| `STORAGE_ENDPOINT` | (없음) | 사진을 둘 S3 호환 스토리지(MinIO) 주소. 비면 로컬 디스크(`STORAGE_LOCAL_DIR`) |
+| `STORAGE_ACCESS_KEY` | (없음) | 비밀. MinIO 접근 키 |
+| `STORAGE_SECRET_KEY` | (없음) | 비밀. MinIO 비밀 키 |
+| `STORAGE_BUCKET` | `yuunnmy-review` | 리뷰 사진 버킷. 비공개로 둔다 |
+| `STORAGE_REGION` | `us-east-1` | SigV4 서명 지역 |
+| `STORAGE_LOCAL_DIR` | 시스템 임시 폴더의 `myworld-yuunnmy-storage` | `STORAGE_ENDPOINT`가 없을 때 사진을 둘 폴더 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 `TestIntegration`은 건너뛴다 |
 
 ### 관리자 API
@@ -128,6 +207,31 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `POST /api/v1/yuunnmy/review/admin/style-guides/{version}/approve` | 그 버전을 `APPROVED`로. 전에 승인된 것은 `SUPERSEDED`(`approved_at` 유지) |
 | `GET /api/v1/yuunnmy/llm/admin/usage` | 오늘 Claude 호출 수·남은 수·백엔드별·토큰 합 |
 
+스타일 가이드 생성(`POST .../style-guides`)도 시작 전에 `Ready()`를 본다. 부를 수 없는 설정이면 503 `LLM002`이고 실행을 만들지 않는다.
+
+### 블로그 주인용 API
+
+모두 로그인 + yuunnmy 정회원(위 "권한"). 경로 앞은 `/api/v1/yuunnmy/review`. 남의 리뷰는 404 `REVIEW009`. 응답은 go-common `response` 모양이다.
+
+| 메서드·경로 | 하는 일 |
+|---|---|
+| `POST /reviews` | 리뷰 만들기. `{"storeName", "memo": {menu, price, taste, good, bad, waiting, etc}, "sponsoredYn": "Y"/"N", "sponsorText", "category"}`. 201과 `UPLOADED` 리뷰 |
+| `GET /reviews` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함 |
+| `GET /reviews/{id}` | 리뷰 하나와 사진 목록 |
+| `PATCH /reviews/{id}` | 메모·가게 이름·협찬·카테고리 수정(보낸 칸만). 확정 뒤 409 `REVIEW012` |
+| `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
+| `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
+| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010` |
+| `PATCH /reviews/{id}/photos/{photoId}` | `{"caption": "..."}`(500자, 비우면 지움) |
+| `DELETE /reviews/{id}/photos/{photoId}` | 사진 지우기, 뒤 순서 당김 |
+| `POST /reviews/{id}/drafts` | 초안 생성 백그라운드 시작. 201과 `draftingYn: Y` 리뷰. 거절 규칙은 "작가 → 편집장" |
+| `GET /reviews/{id}/drafts` | 초안 버전 목록(블록 없이), 최신 먼저 |
+| `GET /reviews/{id}/drafts/{version}` | 초안 하나: `reviewId`, `title`, `blocks`, `editorReport`, `rounds`, `styleGuideVersion`, `status`. 없으면 404 `REVIEW011` |
+| `PUT /reviews/{id}/drafts/{version}` | `{"title", "blocks"}`로 사람이 고침. 같은 정리·검사, 막히면 400 `REVIEW019`(어느 검사인지 `errors`에) |
+| `POST /reviews/{id}/drafts/{version}/confirm` | 확정. 초안과 리뷰가 `CONFIRMED` |
+
+정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`, `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
+
 ## 공개 저장소 규칙
 
 이 저장소는 공개다. 블로그 아이디, 블로그 주인이 누구인지, 실제 글 제목·본문·사진, 수집 결과를 코드·테스트 fixture·문서·PR 본문·커밋·로그 예시·블로그 초안 어디에도 넣지 않는다.
@@ -137,6 +241,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 수집 결과를 확인할 때는 운영 DB에서 보고, 저장소나 PR에 옮기지 않는다.
 - 스타일 가이드 프롬프트는 작업 설명만 상수로 둔다. 만들어진 가이드(`content`, `batch_summaries`)에는 실제 말투 예시가 들어 있으니 저장소·PR로 옮기지 않는다.
 - Claude 테스트는 `httptest` 가짜 Messages API와 가짜 claude(테스트 바이너리가 `-p` 인자를 받으면 CLI 흉내를 낸다)만 쓴다. 실제 Claude를 부르지 않는다. 테스트의 키·토큰 값은 지어낸 것이고 `test`가 들어 있다.
+- 작가·편집장 프롬프트도 작업 설명만 상수로 둔다. 블로그 주인의 메모·사진·초안(`yu_review*`)은 실제 리뷰이니 저장소·PR·블로그 초안으로 옮기지 않는다. 테스트의 메모·사진은 지어낸 것이다(사진은 형식 판별용 앞 바이트 몇 개뿐).
 
 ## 이미지
 
@@ -144,8 +249,10 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 ## 열린 과제
 
-- 승인된 스타일 가이드를 읽는 초안 작가 프롬프트.
-- 초안: Claude API로 협찬 리뷰 초안을 쓴다(주인 결정 2026-12-16). 수정 비율(`edit_ratio`)을 채운다.
-- 사진 파일 받기(지금은 주소만 저장).
-- 데스크톱 앱, 웹 관리 화면.
-- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 남은 것: 게이트웨이 라우트·k8s·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR).
+- 데스크톱 앱용 API: 확정 초안 목록, 사진 받기(내보내기 이름), 임시저장 결과 보고(T-40e). 그때 `SAVED` 상태를 쓴다.
+- 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
+- 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
+- 사진 썸네일. 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
+- 기존 글의 사진 파일 받기(지금은 주소만 저장).
+- 데스크톱 앱, 웹 화면(사진·메모 업로드, 초안 확인·수정·확정).
+- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 남은 것: 게이트웨이 라우트(`/api/v1/yuunnmy/**`, 정회원 경로 포함)·k8s·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR). MinIO 버킷 `yuunnmy-review`(비공개) 만들기, `STORAGE_*` 설정과 Secret, 업로드 크기에 맞춘 게이트웨이·ingress 본문 한도(요청 하나 최대 약 800MB, 장당 20MB).
