@@ -25,8 +25,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
-| 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
-| `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
+| 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
 | 사진 저장 (공통) | `internal/objectstore/` | 없음 | 없음(MinIO 버킷) |
 
 ## 권한
@@ -49,7 +48,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `REJECTED` | 다시 `PENDING`(결정 칸 비움) | `APPROVED` + 가입 | 409 `ACCESS005` | 404 `ACCESS007` |
 | `REVOKED` | 다시 `PENDING` | 409 `ACCESS005`(다시 신청해야 한다) | 409 `ACCESS005` | 404 `ACCESS007` |
 
-- 손으로 가입 막기: go-common `Guard.Routes`는 그대로 쓰고, 그 앞에 `access.Handler.JoinGate`를 둔다. `POST /api/v1/yuunnmy/membership/join`은 신청이 `APPROVED`인 사용자만 통과하고, 나머지는 관리자도 403 `ACCESS003`이다. 탈퇴(`DELETE .../withdraw`)와 상태(`GET .../status`)는 그대로다. 경로는 디코드·정리(`path.Clean`)·대소문자 무시로 비교한다. 라우터가 다른 철자(`/join/`, `//join`, `%6Aoin`, `/JOIN`)는 join으로 보내지 않는다(404).
+- 손으로 가입 막기: go-common `Guard.Routes`는 그대로 쓰고, 그 앞에 `access.Handler.JoinGate`를 둔다. `POST /api/v1/yuunnmy/membership/join`은 신청이 `APPROVED`인 사용자만 통과하고, 나머지는 관리자도 403 `ACCESS003`이다. 탈퇴(`DELETE .../withdraw`)와 상태(`GET .../status`)는 그대로다. 경로는 디코드·정리(`path.Clean`)·대소문자 무시로 비교한다. 그래서 승인되지 않은 사용자는 어떤 철자(`//join`, `/./join`, `%6Aoin`, `/JOIN`, `join?x=1` 등)든 라우터보다 먼저 403 `ACCESS003`이다. 승인된 사용자는 검사를 지난 뒤 라우터가 철자대로 나눈다: `//join`은 join까지 가서 200, `/join/`·`%6Aoin`·`/JOIN`은 404. 어느 쪽도 우회가 아니다.
 - 경합: 신청은 `INSERT ... ON CONFLICT (user_id) DO UPDATE ... WHERE status <> 'APPROVED'` 한 문장이라 동시에 두 번 불러도 승인된 행을 되돌리지 못한다. 승인·거절은 `UPDATE ... WHERE status = ANY(허용 상태)`라 그사이 바뀐 행에는 409다. 취소는 `REVOKED`를 먼저 쓰고 탈퇴시키며, join이 검사를 지난 뒤 취소가 끼어들면 join 직후 상태를 다시 읽어 정회원을 되돌린다(`Service.Settle`).
 - 정책 행을 고쳐도 열리지 않게 핸들러도 검사한다: 신청 API는 `authheader.RequireUser`, 관리자 API는 `RequireAdmin`, join은 위 검사. 경로에 `/admin` 마디가 있어 guard도 정책과 상관없이 ADMIN을 요구한다.
 - 서비스는 사용자 이름·이메일을 모른다(헤더는 `X-User-Id`·`X-User-Role`뿐). 관리자는 note와 사용자 ID로 구분한다. note는 앞뒤 공백을 떼고 1~100자, 한 줄이어야 한다(줄바꿈·탭·제어 문자는 400 `ACCESS001`). HTML은 지우지 않고 그대로 저장하며, JSON 응답에서 `<`·`>`·`&`가 `\u003c` 등으로 이스케이프된다. 화면은 텍스트로만 넣는다(T-40k).
