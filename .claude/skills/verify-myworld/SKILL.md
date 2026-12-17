@@ -28,7 +28,7 @@ A local check never sends a request to a production domain (`zemnnni.com` or any
 
 ### The production database stays out too
 
-A local check never connects to the production database (`182.224.140.98:15432`, the `DB_URL` and `SPRING_DATASOURCE_URL` values in `k8s/02-configmaps.yaml`). `npm run stack:up` already uses only the local Postgres: `dev-stack.sh` gives every service `127.0.0.1:55432` and a local login. A local cluster (kind and the like) does not, because the `k8s/` manifests carry production values.
+A local check never connects to the production database (the `DB_URL` and `SPRING_DATASOURCE_URL` values in `k8s/02-configmaps.yaml`). `npm run stack:up` already uses only the local Postgres: `dev-stack.sh` gives every service `127.0.0.1:55432` and a local login. A local cluster (kind and the like) does not, because the `k8s/` manifests carry production values.
 
 - Apply to a local cluster only manifests that passed `scripts/k8s-local-guard.mjs`. Never apply `k8s/02-configmaps.yaml` or any `k8s/` file as is.
 
@@ -38,7 +38,9 @@ A local check never connects to the production database (`182.224.140.98:15432`,
   kubectl --context kind-<name> apply -f "$OUT"
   ```
 
-  `--rewrite` puts the local database (`--local-db`, default `host.docker.internal:55432`) in place of the production one and `*.localhost` (`--local-domain`) in place of production domains, writes the result to a temporary folder outside the repository, checks it again, and prints the folder. It reads every value outside comments, base64 `Secret` data included, in the forms `jdbc:postgresql://`, `postgres://`, `host= port=`, and a host on its own (`PGHOST`, `DB_HOST`). A production `Ingress` or `ClusterIssuer` is caught as well, since applying it would send ACME validation to production domains. When piping rendered manifests, pass `-` for standard input.
+  `--rewrite` puts the local database (`--local-db`, default `host.docker.internal:55432`) in place of the production one and `*.localhost` (`--local-domain`) in place of production domains, writes the result to a temporary folder outside the repository, checks it again, and prints the folder. It reads every value outside comments, base64 `Secret` data included, also when wrapped over several lines the way `base64` prints it, in the forms `jdbc:postgresql://`, `postgres://`, `host= port=`, and a host on its own (`PGHOST`, `DB_HOST`). A production `Ingress` or `ClusterIssuer` is caught as well, since applying it would send ACME validation to production domains. When piping rendered manifests, pass `-` for standard input.
+
+  Limits: the guard matches names from a list, so it misses values hidden on purpose: `\` line continuation inside double quotes, escapes like `\x2e`, octets with leading zeros, an IP written as one integer or in hex, and DNS names that embed an IP (`*.nip.io`) or otherwise point at the production database. Add any such name with `--prod-db <host[:port]>` (and `--prod-domain`), and do not hand-write manifests that way.
 - Never apply `k8s/01-secrets.local.yaml` to a local cluster. It holds the production keys for storage, mail, and payments. Give the local cluster local values of your own.
 - `k8s/deploy.sh --local` is not for verification: it applies the `k8s/` manifests as they are, with that secrets file when present. Verify with manifests that passed the guard.
 - `node scripts/k8s-local-guard.mjs --self-test` checks the guard with made-up addresses (a `.invalid` domain and documentation IP `192.0.2.x`). It never connects to production.

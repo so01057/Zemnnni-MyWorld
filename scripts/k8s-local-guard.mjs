@@ -18,10 +18,12 @@
  *   --prod-domain <domain>    운영 도메인 목록에 더한다 (여러 번)
  *
  * 보는 범위: 주석을 뺀 모든 값. env 값, ConfigMap data, Secret stringData, 컨테이너 args·command, Ingress host 까지 본다.
- *   Secret data 처럼 base64 로 적힌 값은 풀어서 본다. 바꿔 쓸 때도 풀어서 바꾸고 다시 base64 로 적는다.
+ *   Secret data 처럼 base64 로 적힌 값은 풀어서 본다. base64 명령처럼 여러 줄로 감싼 값은 이어 붙여 푼다.
+ *   바꿔 쓸 때도 풀어서 바꾸고 다시 base64 로 적는다(감싼 값은 같은 폭으로 다시 감싼다).
  *   주소 철자: jdbc:postgresql://H:P, postgres(ql)://user@H:P, host=H port=P, 그리고 PGHOST·DB_HOST 처럼 호스트만 따로 둔 값.
  *   호스트를 따로 둔 매니페스트에서는 PGPORT·DB_PORT 같은 포트 값도 로컬 포트로 바꾼다.
- * 보지 않는 범위: 이미지 안에 구워진 설정, 클러스터에 이미 있는 Secret, IP 를 정수·16진수로 적은 값.
+ * 보지 않는 범위: 이미지 안에 구워진 설정, 클러스터에 이미 있는 Secret, 일부러 숨긴 값(큰따옴표 안 \ 줄 이음, \x2e 이스케이프,
+ *   앞자리 0 옥텟, 정수·16진수 IP, *.nip.io 처럼 IP 를 품거나 운영 DB 를 가리키는 다른 DNS 이름). 그런 이름은 --prod-db 로 더한다.
  *   디렉터리를 넘기면 *.local.* 파일(실제 비밀값을 담는 파일, git 이 무시한다)은 건너뛴다. 파일로 직접 넘기면 본다.
  */
 import { createRequire } from 'node:module';
@@ -79,6 +81,39 @@ function decodeB64(token) {
   return s;
 }
 
+/*
+ * 여러 줄로 감싼 base64 값(base64 명령의 76자 줄바꿈 모양)을 찾는다. k8s 는 줄바꿈을 무시하고 풀기 때문에 줄을 이어 붙여 본다.
+ *   KEY: |            KEY: >-           KEY: QUJD...
+ *     QUJD...           QUJD...           QUJD...
+ * 키 줄보다 깊게 들여 쓴 줄이 모두 base64 글자일 때만 하나의 값으로 본다. 돌려주는 값: [{ start, end, head, inline, rows, token }]
+ *   start 는 키 줄, end 는 마지막 이어진 줄(포함), rows 는 이어진 줄 [{ i, indent, text }]
+ */
+const B64_ROW = /^(\s*)([A-Za-z0-9+/]+={0,2})\s*$/;
+function wrappedB64Blocks(lines) {
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = stripComment(lines[i]).match(/^(\s*(?:-\s+)?)([A-Za-z0-9_.\-/]+:[ \t]*(?:[|>][-+]?[ \t]*)?)([A-Za-z0-9+/]*={0,2})\s*$/);
+    if (!m) continue;
+    const keyIndent = lines[i].match(/^\s*/)[0].length;
+    const rows = [];
+    let j = i + 1;
+    let ok = true;
+    for (; j < lines.length; j++) {
+      const body = stripComment(lines[j]);
+      if (!body.trim()) { if (lines[j].trim()) break; continue; }
+      const indent = body.match(/^\s*/)[0].length;
+      if (indent <= keyIndent) break;
+      const r = body.match(B64_ROW);
+      if (!r) { ok = false; break; }
+      rows.push({ i: j, indent: r[1], text: r[2] });
+    }
+    if (!ok || !rows.length) continue;
+    blocks.push({ start: i, end: rows[rows.length - 1].i, head: m[1] + m[2], inline: m[3], rows, token: m[3] + rows.map((r) => r.text).join('') });
+    i = rows[rows.length - 1].i;
+  }
+  return blocks;
+}
+
 /* 따옴표 안의 # 는 두고 주석만 떼어 낸다 */
 function stripComment(line) {
   let q = null;
@@ -100,6 +135,7 @@ export function scanManifest(text, cfg = config()) {
   let doc = { kind: '?', name: '?' };
   let envName = null;
   const lines = text.split(/\r?\n/);
+  const blockAt = new Map(wrappedB64Blocks(lines).map((b) => [b.start, b]));
   lines.forEach((raw, i) => {
     if (/^---/.test(raw)) { doc = { kind: '?', name: '?' }; envName = null; return; }
     const line = stripComment(raw);
@@ -119,6 +155,9 @@ export function scanManifest(text, cfg = config()) {
       if (plain === null) continue;
       for (const h of findProd(plain, cfg)) findings.push({ ...where, ...h, encoded: true });
     }
+    const block = blockAt.get(i);
+    const plain = block && decodeB64(block.token);
+    if (plain) for (const h of findProd(plain, cfg)) findings.push({ ...where, ...h, encoded: true });
   });
   return findings;
 }
@@ -128,14 +167,19 @@ export function rewriteManifest(text, cfg = config()) {
   const docs = text.split(/(^---.*$)/m);
   return docs.map((part) => {
     if (/^---/.test(part)) return part;
+    const lines = part.split('\n');
+    const blocks = wrappedB64Blocks(lines).map((b) => ({ ...b, plain: decodeB64(b.token) })).filter((b) => b.plain !== null);
     const hadDb = cfg.prodDbs.some((db) => {
       if (hostRe(db.host).test(part)) return true;
+      if (blocks.some((b) => hostRe(db.host).test(b.plain))) return true;
       return [...part.matchAll(B64_TOKEN)].some((m) => { const s = decodeB64(m[0]); return s !== null && hostRe(db.host).test(s); });
     });
     const prodPorts = new Set(cfg.prodDbs.flatMap((db) => db.ports.map(String)));
-    const lines = part.split('\n');
+    const wrapped = new Map(blocks.filter((b) => findProd(b.plain, cfg).length).map((b) => [b.start, rewrapB64(b, Buffer.from(rewriteText(b.plain, cfg), 'utf8').toString('base64'))]));
     let envName = null;
-    return lines.map((raw) => {
+    return lines.flatMap((raw, i) => {
+      if (wrapped.has(i)) return wrapped.get(i);
+      if ([...wrapped.keys()].some((s) => s < i && i <= blocks.find((b) => b.start === s).end)) return [];
       const body = stripComment(raw);
       const listName = body.match(/^\s*-\s+name:\s*["']?([^"'\s]+)/);
       if (listName) envName = listName[1];
@@ -150,9 +194,21 @@ export function rewriteManifest(text, cfg = config()) {
         const key = kv && (kv[2] === 'value' ? envName : kv[2]);
         if (kv && key && PORT_KEY.test(key) && prodPorts.has(kv[4])) line = `${kv[1]}${kv[2]}${kv[3]}${cfg.localDb.port}${kv[5]}`;
       }
-      return line + raw.slice(body.length);
+      return [line + raw.slice(body.length)];
     }).join('\n');
   }).join('');
+}
+
+/* 바꿔 쓴 base64 를 원래 값과 같은 모양(키 줄의 글자 수, 이어진 줄의 들여쓰기와 폭)으로 다시 감싼다 */
+function rewrapB64(block, token) {
+  const out = [];
+  let rest = token;
+  if (block.inline) { out.push(block.head + rest.slice(0, block.inline.length)); rest = rest.slice(block.inline.length); }
+  else out.push(block.head.replace(/\s+$/, ''));
+  const width = Math.max(4, block.rows[0].text.length);
+  const indent = block.rows[0].indent;
+  while (rest) { out.push(indent + rest.slice(0, width)); rest = rest.slice(width); }
+  return out;
 }
 
 function parseHostPort(v, defPort) {
@@ -358,6 +414,35 @@ function selfTest() {
   assert.equal(rewriteManifest(out, cfg), out, '두 번 바꿔 쓰면 달라진다');
   assert.equal(rewriteManifest('kind: ConfigMap\ndata:\n  REDIS_PORT: "25432"\n', cfg), 'kind: ConfigMap\ndata:\n  REDIS_PORT: "25432"\n', 'DB 와 관계없는 포트를 바꿨다');
   console.log('  ✓ 바꿔 쓰기 (DB 주소·따로 둔 호스트와 포트·base64 Secret·도메인, 다시 검사하면 0곳)');
+
+  /* 여러 줄로 감싼 base64: base64 명령 기본 출력(76자)과, 호스트가 줄 경계에 걸리도록 자른 폭 */
+  const longUrl = 'postgresql://192.0.2.10:25432/myworld_yuunnmy?sslmode=disable&applicationName=guard-self-test';
+  const wrap = (str, w) => str.match(new RegExp(`.{1,${w}}`, 'g'));
+  for (const width of [76, 10, 18, 22, 26, 30]) {
+    const chunks = wrap(b64(longUrl), width);
+    for (const [label, head, body] of [
+      ['|', '  DB_URL: |', chunks],
+      ['>-', '  DB_URL: >-', chunks],
+      ['키 줄에서 시작', `  DB_URL: ${chunks[0]}`, chunks.slice(1)],
+    ]) {
+      const secret = ['apiVersion: v1', 'kind: Secret', 'metadata:', '  name: wrapped-secret', 'data:', head, ...body.map((c) => `    ${c}`), `  DB_PASSWORD: ${b64('not-a-real-password')}`, ''].join('\n');
+      const hits = scanManifest(secret, cfg);
+      assert.ok(hits.some((h) => h.key === 'DB_URL' && h.encoded && h.line === 6), `감싼 base64 를 놓쳤다 (폭 ${width}, ${label})`);
+      const fixed = rewriteManifest(secret, cfg);
+      assert.deepEqual(scanManifest(fixed, cfg), [], `감싼 base64 를 바꿔 쓴 뒤에도 남았다 (폭 ${width}, ${label})`);
+      const lines = fixed.split('\n');
+      const start = lines.findIndex((l) => l.startsWith('  DB_URL:'));
+      const end = lines.findIndex((l) => l.startsWith('  DB_PASSWORD:'));
+      const token = (lines[start].replace(/^ {2}DB_URL:\s*(?:[|>]-?)?\s*/, '') + lines.slice(start + 1, end).map((l) => l.trim()).join(''));
+      assert.equal(Buffer.from(token, 'base64').toString('utf8'), longUrl.replace('192.0.2.10:25432', 'host.docker.internal:55432'), `감싼 base64 를 잘못 바꿔 썼다 (폭 ${width}, ${label})`);
+      assert.ok(lines.slice(start + 1, end).every((l) => /^ {4}[A-Za-z0-9+/=]+$/.test(l) && l.length - 4 <= Math.max(width, 4)), `감싼 모양을 지키지 않았다 (폭 ${width}, ${label})`);
+      assert.equal(rewriteManifest(fixed, cfg), fixed, '감싼 base64 를 두 번 바꿔 쓰면 달라진다');
+    }
+  }
+  const plainBlock = 'kind: ConfigMap\ndata:\n  note: |\n    hello\n    world\n';
+  assert.deepEqual(scanManifest(plainBlock, cfg), [], '평범한 글 블록을 잘못 걸었다');
+  assert.equal(rewriteManifest(plainBlock, cfg), plainBlock, '평범한 글 블록을 바꿨다');
+  console.log('  ✓ 여러 줄로 감싼 base64 Secret (폭 76·10·18·22·26·30, |·>-·키 줄에서 시작, 이어 붙여 풀고 같은 모양으로 다시 감쌈)');
 
   assert.ok(insideRepo(path.join(repoRoot(), '.dev', 'k8s')), '저장소 안 폴더를 막지 않는다');
   assert.ok(!insideRepo(os.tmpdir()), '임시 폴더를 저장소 안으로 봤다');

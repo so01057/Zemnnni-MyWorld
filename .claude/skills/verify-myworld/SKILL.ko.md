@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:9d94f60820da -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:d3eff8e0eaab -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -29,7 +29,7 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
 
 ### 운영 DB도 건드리지 않는다
 
-로컬 확인은 운영 DB(`182.224.140.98:15432`, `k8s/02-configmaps.yaml`의 `DB_URL`·`SPRING_DATASOURCE_URL` 값)에 연결하지 않는다. `npm run stack:up`은 이미 로컬 Postgres만 쓴다: `dev-stack.sh`가 모든 서비스에 `127.0.0.1:55432`와 로컬 계정을 준다. 로컬 클러스터(kind 등)는 그렇지 않다. `k8s/` 매니페스트에 운영 값이 들어 있기 때문이다.
+로컬 확인은 운영 DB(`k8s/02-configmaps.yaml`의 `DB_URL`·`SPRING_DATASOURCE_URL` 값)에 연결하지 않는다. `npm run stack:up`은 이미 로컬 Postgres만 쓴다: `dev-stack.sh`가 모든 서비스에 `127.0.0.1:55432`와 로컬 계정을 준다. 로컬 클러스터(kind 등)는 그렇지 않다. `k8s/` 매니페스트에 운영 값이 들어 있기 때문이다.
 
 - 로컬 클러스터에는 `scripts/k8s-local-guard.mjs`를 통과한 매니페스트만 올린다. `k8s/02-configmaps.yaml`이나 `k8s/`의 어떤 파일도 그대로 apply하지 않는다.
 
@@ -39,7 +39,9 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
   kubectl --context kind-<이름> apply -f "$OUT"
   ```
 
-  `--rewrite`는 운영 DB 자리에 로컬 DB(`--local-db`, 기본 `host.docker.internal:55432`)를, 운영 도메인 자리에 `*.localhost`(`--local-domain`)를 넣어 저장소 밖 임시 폴더에 쓰고, 다시 검사한 뒤 그 폴더를 출력한다. 주석을 뺀 모든 값을 보며, base64로 적힌 `Secret` data도 풀어서 본다. 철자는 `jdbc:postgresql://`, `postgres://`, `host= port=`, 그리고 호스트만 따로 둔 값(`PGHOST`, `DB_HOST`)이다. 운영 `Ingress`나 `ClusterIssuer`도 걸린다. 올리면 운영 도메인으로 ACME 확인이 나가기 때문이다. 렌더한 매니페스트를 파이프로 넘길 때는 표준 입력으로 `-`를 준다.
+  `--rewrite`는 운영 DB 자리에 로컬 DB(`--local-db`, 기본 `host.docker.internal:55432`)를, 운영 도메인 자리에 `*.localhost`(`--local-domain`)를 넣어 저장소 밖 임시 폴더에 쓰고, 다시 검사한 뒤 그 폴더를 출력한다. 주석을 뺀 모든 값을 보며, base64로 적힌 `Secret` data도 풀어서 본다. `base64` 명령처럼 여러 줄로 감싼 값도 이어 붙여 푼다. 철자는 `jdbc:postgresql://`, `postgres://`, `host= port=`, 그리고 호스트만 따로 둔 값(`PGHOST`, `DB_HOST`)이다. 운영 `Ingress`나 `ClusterIssuer`도 걸린다. 올리면 운영 도메인으로 ACME 확인이 나가기 때문이다. 렌더한 매니페스트를 파이프로 넘길 때는 표준 입력으로 `-`를 준다.
+
+  한계: 가드는 목록에 적힌 이름을 맞춰 보므로 일부러 숨긴 값은 놓친다. 큰따옴표 안의 `\` 줄 이음, `\x2e` 같은 이스케이프, 앞자리 0을 붙인 옥텟, 정수나 16진수로 적은 IP, IP를 품은 DNS 이름(`*.nip.io`)이나 운영 DB를 가리키는 다른 DNS 이름이 그렇다. 그런 이름은 `--prod-db <host[:port]>`(도메인은 `--prod-domain`)로 더하고, 매니페스트를 그런 모양으로 직접 쓰지 않는다.
 - 로컬 클러스터에 `k8s/01-secrets.local.yaml`을 올리지 않는다. 운영 저장소·메일·결제 키가 들어 있다. 로컬 클러스터에는 따로 만든 로컬 값을 준다.
 - `k8s/deploy.sh --local`은 검증용이 아니다: `k8s/` 매니페스트를 그대로, 그 시크릿 파일이 있으면 함께 적용한다. 검증은 가드를 통과한 매니페스트로 한다.
 - `node scripts/k8s-local-guard.mjs --self-test`는 지어낸 주소(`.invalid` 도메인, 문서용 IP `192.0.2.x`)로 가드를 확인한다. 운영에 연결하지 않는다.
