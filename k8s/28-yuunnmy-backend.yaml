@@ -127,9 +127,14 @@ spec:
               memory: "64Mi"
               cpu: "20m"
             # Go 서버는 수십 MB다. 사진은 한 장씩 흘려 저장소로 보내 메모리에 모으지 않는다.
-            # claude CLI(네이티브 실행 파일)는 한 번에 하나만 돌고 그동안 수백 MB를 쓸 수 있어 여유를 둔다
+            # claude CLI(네이티브 실행 파일)는 한 번에 하나만 돌고 그동안 수백 MB를 쓸 수 있다.
+            # HEIC 썸네일(#178)은 heif-convert 를 prlimit --as=1GiB 로 감싼 자식 프로세스로 돌린다. 컨테이너 한도가
+            # 그보다 작으면 도구만 실패하지 않고 파드가 OOM 으로 같이 죽으므로, 1GiB 변환 + Go 서버 + CLI 동시 실행이
+            # 들어가게 2Gi 로 둔다(--as 는 주소 공간 한도라 실제 사용량은 대개 그보다 훨씬 작다).
+            # 운영 노드는 사용 가능 메모리 약 12GB, 파드 limits 합계가 그 25% 정도라 여유가 있다.
+            # requests 는 평소 사용량(수십 MB)에 맞춰 그대로 둔다.
             limits:
-              memory: "512Mi"
+              memory: "2Gi"
               cpu: "500m"
           startupProbe:
             httpGet:
@@ -150,7 +155,8 @@ spec:
             periodSeconds: 10
             failureThreshold: 3
       volumes:
-        # claude CLI 작업 폴더·임시 HOME(호출이 끝나면 서버가 지운다)
+        # claude CLI 작업 폴더·임시 HOME, heif-convert 호출마다의 임시 폴더(in.heic 장당 20MB 이하 + out.jpg 64MB 이하,
+        # 동시 2개). 호출이 끝나면 서버가 지운다. 합쳐도 수백 MB라 1Gi 로 충분하다. 디스크 emptyDir 라 메모리 한도에 들지 않는다
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi

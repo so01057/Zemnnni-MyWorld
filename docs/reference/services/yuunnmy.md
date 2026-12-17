@@ -331,7 +331,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 | 무엇 | 어디 |
 |---|---|
-| 백엔드 Deployment·Service | `k8s/28-yuunnmy-backend.yaml`. ClusterIP 8086만 연다(NodePort·Ingress 없음). 밖에서는 게이트웨이 `/api/v1/yuunnmy/**`로만 닿는다. 루트 파일시스템 읽기 전용, `/tmp`만 emptyDir(1Gi, claude CLI 작업 폴더·임시 HOME). requests 64Mi/20m, limits 512Mi/500m |
+| 백엔드 Deployment·Service | `k8s/28-yuunnmy-backend.yaml`. ClusterIP 8086만 연다(NodePort·Ingress 없음). 밖에서는 게이트웨이 `/api/v1/yuunnmy/**`로만 닿는다. 루트 파일시스템 읽기 전용, `/tmp`만 emptyDir(1Gi, claude CLI 작업 폴더·임시 HOME과 heif-convert 임시 폴더). requests 64Mi/20m, limits 2Gi/500m(HEIC 썸네일의 heif-convert가 `prlimit --as=1GiB`로 묶이므로 컨테이너 한도는 그보다 커야 OOM으로 파드가 죽지 않는다) |
 | 화면 Deployment·Service | `k8s/29-yuunnmy-ui.yaml` (`myworld-yuunnmy-ui-service:80`) |
 | 도메인 | `k8s/10-ingress-prod.yaml`: `yuunnmy.zemnnni.com` → 화면, TLS 시크릿 `tls-yuunnmy-zemnnni`(cert-manager) |
 | 설정 | ConfigMap `myworld-yuunnmy-config`: `DB_URL`, `YUUNNMY_LLM_MODE`(`api-then-cli`), `YUUNNMY_LLM_DAILY_LIMIT`(`50`), `YUUNNMY_CLAUDE_CLI_PATH`(`/usr/local/bin/claude`), `STORAGE_BUCKET`(`yuunnmy-review`) |
