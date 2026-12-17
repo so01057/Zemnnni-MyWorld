@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkLabel, draftCheckErrors, errorText, statusLabel } from './messages.js';
+
+const apiError = (code, detail, fields = {}) => Object.assign(new Error(detail), { name: 'ApiError', code, detail, fields });
+
+test('리뷰 상태를 한글로, 모르는 상태는 그대로', () => {
+  assert.equal(statusLabel('UPLOADED'), '작성 중');
+  assert.equal(statusLabel('DRAFTED'), '초안 있음');
+  assert.equal(statusLabel('CONFIRMED'), '확정');
+  assert.equal(statusLabel('NEW_ONE'), 'NEW_ONE');
+});
+
+test('같은 코드도 하던 일에 맞는 안내를 보인다', () => {
+  assert.match(errorText(apiError('REVIEW017', 'x'), 'photo'), /사진/);
+  assert.match(errorText(apiError('REVIEW017', 'x'), 'draft'), /이미 만들고/);
+  assert.match(errorText(apiError('REVIEW014', 'x'), 'photo'), /20MB/);
+  assert.match(errorText(apiError('LLM002', 'x'), 'draft'), /Claude를 부를 수 없어/);
+  assert.match(errorText(apiError('REVIEW016', 'x'), 'draft'), /말투 가이드를 승인/);
+  assert.match(errorText(apiError('REVIEW012', 'x')), /확정한 리뷰/);
+});
+
+test('표에 없는 코드는 서버 문구, 네트워크 오류는 연결 문구', () => {
+  assert.equal(errorText(apiError('E2E500', '서버가 준 문구')), '서버가 준 문구');
+  assert.equal(errorText(apiError(null, undefined)), '요청 처리 중 오류가 발생했습니다.');
+  assert.equal(errorText(new TypeError('Failed to fetch')), '서버에 연결할 수 없습니다.');
+});
+
+test('REVIEW019의 검사 코드를 한글 이름으로 바꾼다', () => {
+  const err = apiError('REVIEW019', '초안 검사를 통과하지 못했습니다.', { IMAGE_FILES: '없는 사진 03_x.jpg', BLOCK_CONTENT: '제목이 비었다', NEW_CHECK: '?' });
+  assert.deepEqual(draftCheckErrors(err), [
+    { code: 'IMAGE_FILES', label: '사진 블록 문제', detail: '없는 사진 03_x.jpg' },
+    { code: 'BLOCK_CONTENT', label: '제목·블록 길이', detail: '제목이 비었다' },
+    { code: 'NEW_CHECK', label: 'NEW_CHECK', detail: '?' },
+  ]);
+  assert.deepEqual(draftCheckErrors(apiError('REVIEW012', 'x')), []);
+  assert.equal(checkLabel('SPONSOR_TOP'), '협찬 문구 위치');
+});

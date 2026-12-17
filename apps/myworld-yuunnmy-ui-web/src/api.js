@@ -1,0 +1,40 @@
+/**
+ * @파일명 : api
+ * @설명 : yuunnmy 블로그 주인용 리뷰 API. api는 useAuthSession이 만든 토큰 붙은 클라이언트다.
+ *        사진 바이트는 createApiClient가 받지 못하므로 useAuthorizedImage가 직접 fetch한다.
+ */
+export const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
+export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
+
+const MEMBERSHIP = '/api/v1/yuunnmy/membership';
+const BASE = '/api/v1/yuunnmy/review/reviews';
+const id = (value) => encodeURIComponent(value);
+
+export const membershipApi = (api) => ({
+  status: () => api.get(`${MEMBERSHIP}/status`),
+  join: () => api.post(`${MEMBERSHIP}/join`),
+});
+
+export const reviewApi = (api) => ({
+  list: () => api.get(BASE),
+  /* 사진이 없으면 서버가 photos를 빼고 주므로 빈 배열로 채운다(PATCH 응답처럼 사진이 없는 응답과 가르기 위해) */
+  get: (reviewId) => api.get(`${BASE}/${id(reviewId)}`).then((r) => r && { ...r, photos: r.photos ?? [] }),
+  create: (body) => api.post(BASE, body),
+  update: (reviewId, body) => api.patch(`${BASE}/${id(reviewId)}`, body),
+  uploadPhoto: (reviewId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`${BASE}/${id(reviewId)}/photos`, form);
+  },
+  reorderPhotos: (reviewId, photoIds) => api.patch(`${BASE}/${id(reviewId)}/photos/order`, { photoIds }),
+  updateCaption: (reviewId, photoId, caption) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, { caption }),
+  deletePhoto: (reviewId, photoId) => api.delete(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`),
+  startDraft: (reviewId) => api.post(`${BASE}/${id(reviewId)}/drafts`),
+  drafts: (reviewId) => api.get(`${BASE}/${id(reviewId)}/drafts`),
+  draft: (reviewId, version) => api.get(`${BASE}/${id(reviewId)}/drafts/${version}`),
+  saveDraft: (reviewId, version, body) => api.put(`${BASE}/${id(reviewId)}/drafts/${version}`, body),
+  confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
+});
+
+/* 서버가 준 상대경로(/api/v1/yuunnmy/...)를 게이트웨이 절대 주소로 */
+export const absolute = (path) => (!path || /^https?:\/\//.test(path) ? path : `${GATEWAY_URL}${path}`);
