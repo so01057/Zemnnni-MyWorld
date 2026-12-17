@@ -8,21 +8,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
-import { useAuthorizedImage } from './useAuthorizedImage.js';
-import { returnFocusTarget } from '@myworld/ui-common';
-import { trapTabIn, useBackdropPress, useInertBackground, useModalEscape } from './PlanModal.jsx';
-import { closeUnlessBusy } from './modalBusy.js';
+import {
+  AuthorizedImage, closeUnlessBusy, returnFocusTarget, trapTabIn, useBackdropPress, useModalEscape, useModalLayer,
+} from '@myworld/ui-common';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = (n) => String(n).padStart(2, '0');
 const ACTION_DONE_MS = 3000; /* 대표로·삭제 완료 문구를 보여 주는 시간 */
-
-/* 헤더가 필요한 사진. 받는 중이거나 실패하면 같은 크기의 회색 자리만 보인다 */
-export function AuthorizedImage({ url, accessToken, alt, className }) {
-  const { src } = useAuthorizedImage(url, accessToken);
-  if (!src) return <span className={`photo-placeholder ${className ?? ''}`} aria-hidden="true" />;
-  return <img className={className} src={src} alt={alt} draggable={false} />;
-}
 
 /*
  * calendars: 보이는 캘린더를 /calendars 순서대로({ id, calendarName, color }).
@@ -48,7 +40,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const boxRef = useRef(null);
   const overlayRef = useRef(null);
   /* 시트가 떠 있는 동안 뒤 달력은 inert로 막아 스크린 리더·Tab이 닿지 않게 한다 */
-  useInertBackground(overlayRef);
+  useModalLayer(overlayRef);
   const closeRef = useRef(null);
   const backRef = useRef(null);
   const fileRef = useRef(null);
@@ -256,6 +248,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
               <button type="button" className="modal-close" aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
             </div>
             <AuthorizedImage
+              placeholder="blank"
               className="day-photo-original"
               url={gatewayImageUrl(gatewayUrl, viewPhoto.imageUrl)}
               accessToken={accessToken}
@@ -348,6 +341,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                             aria-label={`${label}${p.coverYn === 'Y' ? ', 대표' : ''} 크게 보기`}
                           >
                             <AuthorizedImage
+                              placeholder="blank"
                               className="day-photo-thumb-img"
                               url={gatewayImageUrl(gatewayUrl, p.thumbnailUrl)}
                               accessToken={accessToken}

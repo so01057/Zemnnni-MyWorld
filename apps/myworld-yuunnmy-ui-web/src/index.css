@@ -279,30 +279,15 @@ a { color: var(--mw-color-primary-text); }
   padding: var(--space-sm) 0;
   border-top: 1px solid var(--mw-color-border);
 }
-.photo-thumb, .photo-item .photo-placeholder {
+.photo-thumb, .photo-item .myworld-photo-placeholder {
   width: 72px; height: 72px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--mw-color-bg-raised);
 }
-.photo-placeholder {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  font-size: 0.75rem;
-  color: var(--mw-color-text-muted);
-  overflow: hidden;
-  padding: var(--space-xs);
-  box-sizing: border-box;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-/* HEIC·실패 자리: 작은 칸(사진 목록)은 짧은 글, 넓은 칸(초안 미리보기)은 긴 글 */
-.photo-placeholder-heic, .photo-placeholder-failed { border: 1px dashed var(--mw-color-border-strong); }
-.photo-placeholder-long { display: none; }
-.blog-image .photo-placeholder-short { display: none; }
-.blog-image .photo-placeholder-long { display: inline; font-size: 0.9rem; line-height: 1.5; }
+/* 사진 자리 표시(@myworld/ui-common AuthorizedImage, 공통 authorizedImage.css): 작은 칸(사진 목록)은 짧은 글, 넓은 칸(초안 미리보기)은 긴 글 */
+.blog-image .myworld-photo-placeholder-short { display: none; }
+.blog-image .myworld-photo-placeholder-long { display: inline; font-size: 0.9rem; line-height: 1.5; }
 .photo-info { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .photo-name { font-size: 0.85rem; color: var(--mw-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo-actions { display: flex; gap: var(--space-xs); }
@@ -311,7 +296,7 @@ a { color: var(--mw-color-primary-text); }
 @media (max-width: 520px) {
   .app-main { padding: var(--space-sm); }
   .photo-item { grid-template-columns: 64px 1fr; }
-  .photo-thumb, .photo-item .photo-placeholder { width: 64px; height: 64px; }
+  .photo-thumb, .photo-item .myworld-photo-placeholder { width: 64px; height: 64px; }
   .photo-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 
@@ -331,8 +316,8 @@ a { color: var(--mw-color-primary-text); }
 .blog-text { line-height: 1.9; word-break: break-word; }
 .blog-text p { margin: 0 0 1em; min-height: 1em; }
 .blog-image { margin: var(--space-md) auto; text-align: center; }
-.blog-image-img, .blog-image .photo-placeholder { display: block; width: 100%; max-height: 520px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
-.blog-image .photo-placeholder { display: flex; height: 240px; padding: var(--space-md); }
+.blog-image-img, .blog-image .myworld-photo-placeholder { display: block; width: 100%; max-height: 520px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
+.blog-image .myworld-photo-placeholder { display: flex; height: 240px; padding: var(--space-md); }
 .blog-image figcaption { margin-top: var(--space-xs); font-size: 0.85rem; color: var(--mw-color-text-muted); }
 .blog-image-missing {
   margin: var(--space-md) auto;
@@ -366,29 +351,15 @@ a { color: var(--mw-color-primary-text); }
 .add-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-sm); }
 
 /* ── 모달 ── */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-md);
-  background: rgba(0, 0, 0, 0.45);
+/* 확인 창은 @myworld/ui-common Dialog(dialog.css)가 그린다. 여기서는 yuunnmy 모양(폭·여백·테두리·제목 간격)만 변수로 준다 */
+:root {
+  --mw-dialog-width: 420px;
+  --mw-dialog-padding: var(--space-lg);
+  --mw-dialog-padding-compact: var(--space-lg);
+  --mw-dialog-border: 1px solid var(--mw-color-border);
+  --mw-dialog-title-gap: var(--space-sm);
 }
-.modal-box {
-  width: 100%;
-  max-width: 420px;
-  background: var(--mw-color-bg-surface);
-  color: var(--mw-color-text-primary);
-  border: 1px solid var(--mw-color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
-}
-.modal-box:focus { outline: none; }
-.modal-title { font-size: 1.1rem; margin: 0 0 var(--space-sm); }
 .modal-body p { margin: 0 0 var(--space-sm); }
-.modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-md); }
 
 /* ── 사용 신청 ── */
 .access-card { display: flex; flex-direction: column; gap: var(--space-sm); }

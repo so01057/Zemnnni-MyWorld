@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FOCUSABLE, createBackdropPress, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { focusableIn, createBackdropPress, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './iconUploader.css';
 
@@ -243,8 +243,4 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
     </div>,
     document.body,
   );
-}
-
-function focusableIn(box) {
-  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
 }

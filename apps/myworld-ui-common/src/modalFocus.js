@@ -155,3 +155,19 @@ export function createBackdropPress() {
     },
   };
 }
+
+/* 대화상자 안에서 지금 보이는 포커스 대상(숨긴 파일 입력 등은 뺀다) */
+export function focusableIn(box) {
+  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+}
+
+/* 대화상자 onKeyDown에서 부른다. Tab·Shift+Tab을 box 안에서 돌리고, 포커스 대상이 없으면 box 자체에 둔다 */
+export function trapTabIn(box, e) {
+  if (e.key !== 'Tab' || !box) return;
+  const items = focusableIn(box);
+  if (items.length === 0) { e.preventDefault(); box.focus(); return; }
+  const next = trapTabIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
+  if (next < 0) return;
+  e.preventDefault();
+  items[next].focus();
+}

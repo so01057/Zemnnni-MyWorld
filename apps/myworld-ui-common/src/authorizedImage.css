@@ -1,0 +1,21 @@
+/* AuthorizedImage 자리 표시. 크기·모서리는 className으로 앱이 정한다 */
+.myworld-photo-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px;
+  background: var(--mw-color-bg-raised);
+  color: var(--mw-color-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* HEIC·실패 자리는 점선 테두리로 빈 사진과 가른다(border-strong: 바탕 위 3:1 이상) */
+.myworld-photo-placeholder-heic, .myworld-photo-placeholder-failed { border: 1px dashed var(--mw-color-border-strong); }
+
+/* 기본은 짧은 글. 넓은 칸은 앱 CSS에서 -short를 숨기고 -long을 보인다 */
+.myworld-photo-placeholder-long { display: none; }

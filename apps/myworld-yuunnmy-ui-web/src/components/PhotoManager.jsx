@@ -5,10 +5,10 @@
  *        캡션(blur에 저장), 확인 후 지우기. 초안을 만드는 중에는 올리기·순서·지우기를 막고 이유를 보인다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ProgressBar } from '@myworld/ui-common';
+import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
+import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, precheckPhoto } from '../lib/review.js';
-import { AuthorizedImage } from './AuthorizedImage.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
@@ -181,7 +181,7 @@ export function PhotoManager({ reviews, accessToken, review, setReview, reload, 
         <ol className="photo-list">
           {photos.map((p, i) => (
             <li key={p.photoId} className="photo-item">
-              <AuthorizedImage path={p.url} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
+              <AuthorizedImage url={absolute(p.url)} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
               <div className="photo-info">
                 <span className="photo-name">{p.fileName}</span>
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
