@@ -208,7 +208,7 @@ const APPS = {
       { name: 'admin-members', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL, actions: [{ click: '정회원' }, { wait: 300 }] },
       /* 관리자가 아닌 정회원: 안내만 보이고 관리자 API는 나가지 않는다 */
       { name: 'admin-forbidden', path: '/admin/access', noRequest: /\/access\/admin\// },
-      /* 지어낸 HEIC(ftyp 헤더뿐). Chromium은 그리지 못하므로 자리 표시가 보여야 한다 */
+      /* 지어낸 HEIC(ftyp 헤더뿐). 서버가 썸네일을 못 만들어(422 REVIEW022) 자리 표시가 보여야 한다 */
       { name: 'photo-heic-placeholder', seed: 'yuunnmy-heic', actions: [{ click: '가상 HEIC 국수집' }, { wait: 800 }] },
     ],
   },

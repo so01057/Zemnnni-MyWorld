@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PREVIEW_TEXT, fetchAuthorizedBlob, isHeifType, previewState } from './authorizedImage.js';
+import { PREVIEW_TEXT, fetchAuthorizedBlob, isHeifType, loadingLabel, placeholderLabel, previewState } from './authorizedImage.js';
 
 test('HEIC·HEIF type을 대소문자·매개변수와 상관없이 알아본다', () => {
   assert.equal(isHeifType('image/heic'), true);
@@ -48,4 +48,12 @@ test('훅은 url·토큰이 바뀌거나 사라질 때 요청을 중단하고 bl
   assert.match(hook, /controller\.abort\(\);/);
   assert.match(hook, /if \(objectUrl\) URL\.revokeObjectURL\(objectUrl\);/);
   assert.match(hook, /\}, \[url, accessToken\]\);/);
+});
+
+test('자리 표시 접근성 이름은 alt가 비거나 없으면 안내 글만', () => {
+  assert.equal(placeholderLabel('1번째 사진', '사진을 불러오지 못했어요'), '1번째 사진: 사진을 불러오지 못했어요');
+  assert.equal(placeholderLabel('', '사진을 불러오지 못했어요'), '사진을 불러오지 못했어요');
+  assert.equal(placeholderLabel(undefined, '사진을 불러오지 못했어요'), '사진을 불러오지 못했어요');
+  assert.equal(loadingLabel('국수'), '국수 (불러오는 중)');
+  assert.equal(loadingLabel(''), '불러오는 중');
 });

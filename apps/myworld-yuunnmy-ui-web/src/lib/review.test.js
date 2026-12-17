@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, thumbUrl, validateForm,
 } from './review.js';
 
 const review = {
@@ -109,4 +109,15 @@ test('사진을 바꾼 뒤 다시 읽기는 저장하지 않은 폼을 덮지 �
   await loader.load();
   assert.equal(form.storeName, '가상 식당');
   assert.deepEqual(drafts, []);
+});
+
+test('사진 주소에 썸네일을 붙인다(쿼리가 있으면 &로)', () => {
+  assert.equal(thumbUrl('/api/v1/yuunnmy/review/reviews/R1/photos/P1'), '/api/v1/yuunnmy/review/reviews/R1/photos/P1?size=thumb');
+  assert.equal(thumbUrl('http://gw/api/x/photos/P1?v=2'), 'http://gw/api/x/photos/P1?v=2&size=thumb');
+  assert.equal(thumbUrl('/x?'), '/x?size=thumb');
+  assert.equal(thumbUrl('/x?size=thumb'), '/x?size=thumb');
+  assert.equal(thumbUrl('/x?v=1&size=thumb'), '/x?v=1&size=thumb');
+  assert.equal(thumbUrl('/x#a'), '/x?size=thumb#a');
+  assert.equal(thumbUrl(''), '');
+  assert.equal(thumbUrl(null), null);
 });

@@ -310,13 +310,13 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
   - 승인·거절·취소는 확인 창(`components/Modal.jsx`)을 거치고, 처리 중에는 버튼을 막고 바탕·Escape로도 닫히지 않는다. 끝나면 목록을 다시 읽는다. `ACCESS004`·`ACCESS005`·`ACCESS007`(그사이 상태가 바뀜)이면 안내하고 다시 읽는다. 결정한 줄이 사라지면 포커스를 구역 제목으로 옮긴다.
   - 서비스는 이름·이메일을 모르므로 사용자 ID와 note만 보인다. note는 React 텍스트로만 넣는다(HTML로 넣지 않는다).
 - 사진은 한 요청에 한 장씩 올린다. 서버는 한 요청에서 한 장이라도 어긋나면 그 요청 전체를 버리므로, 한 장씩 보내야 장마다 성공·실패(형식 `REVIEW013`, 크기 `REVIEW014`)를 따로 알릴 수 있다. 20MB 초과와 브라우저가 아는 다른 형식은 보내기 전에 거른다(형식이 빈 HEIC는 서버 판별에 맡긴다). 40장 초과·생성 중이면 남은 장을 보내지 않는다.
-- 미리보기 사진은 `Authorization`을 붙여 fetch → blob URL(`useAuthorizedImage`, plan과 같다). 초안의 사진 블록은 `fileName`으로 이 리뷰의 사진을 찾고, 없으면 "사진을 찾을 수 없음" 자리를 보인다.
-- HEIC 자리 표시: 받은 blob의 type이 `image/heic`·`image/heif`면(Chromium은 그리지 못해 깨진 아이콘을 보였다) "이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요", img가 그리기에 실패하면 "사진을 불러오지 못했어요" 자리를 같은 크기로 보인다(`src/lib/photo.js`). 사진 목록의 작은 칸은 "HEIC"만 보이고 긴 글은 `aria-label`·`title`로 준다. 파일 이름·순서·캡션 편집은 그대로 된다. 서버 썸네일(T-40l)이 들어오면 썸네일로 바꾼다.
+- 미리보기 사진(사진 관리 목록, 초안 미리보기)은 ui-common `AuthorizedImage`로 서버 썸네일(`?size=thumb`, JPEG 긴 변 640px)을 받는다. `Authorization`을 붙여 fetch → blob URL(plan과 같다). 주소는 `src/lib/review.js` `thumbUrl`이 붙인다(이미 쿼리가 있으면 `&`). 원본은 화면에서 쓰지 않는다(내보내기는 데스크톱 앱 T-40e). 초안의 사진 블록은 `fileName`으로 이 리뷰의 사진을 찾고, 없으면 "사진을 찾을 수 없음" 자리를 보인다.
+- 자리 표시: 썸네일은 JPEG라 아이폰 HEIC도 어느 브라우저에서나 그림으로 보인다. 썸네일을 받지 못하거나(422 `REVIEW022` 못 만듦, 네트워크 오류) img가 그리기에 실패하면 "사진을 불러오지 못했어요" 자리를 같은 크기로 보인다. 받은 blob의 type이 `image/heic`·`image/heif`면 "이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요" 자리를 보이는 판단(ui-common `authorizedImage.js`)도 남아 있지만 썸네일에서는 보통 타지 않는다. 사진 목록의 작은 칸은 짧은 글만 보이고 긴 글은 `aria-label`·`title`로 준다. 파일 이름·순서·캡션 편집은 그대로 된다.
 - 초안 생성: `POST drafts`가 201이면 3초마다 `GET reviews/{id}`를 읽고, `draftingYn`이 `N`이 되면 새 초안을 연다. 5분이 넘으면 멈추고 "나중에 다시 보기"를 보인다. 화면을 떠나면 멈춘다. 거절 코드(`LLM002`, `REVIEW021`, `REVIEW016`, `REVIEW018`, `REVIEW017`)는 한글 안내로 바꾼다(`src/lib/messages.js`).
 - text 블록 html은 화면에서도 허용 목록(`p`·`b`·`strong`·`br`·`span`, style은 `p`의 `text-align`, `span`의 `color`)만 남기고 다시 거른 뒤 넣는다(`src/lib/sanitize.js`, 서버 `blocks.Allowed`와 같은 목록. 목록을 바꾸면 둘 다 바꾼다).
 - 글 블록 고치기는 html 원문 입력칸 + 굵게(고른 글을 `<b>`로)·가운데(블록의 모든 문단) 버튼이다. 나머지 서식은 서버 거르기에 맡긴다. 사진 블록은 옮기기만 한다. 저장이 `REVIEW019`면 `errors`의 검사 코드를 한글 이름으로 보인다.
-- 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼·PATCH 본문·사진 순서·기다리기 판단·주소), `messages.js`(코드 → 한글, `ACCESS001`~`007` 포함), `access.js`(신청 화면 고르기·note 검사·시각), `photo.js`(미리보기 자리).
-- e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): 화면 사용자는 신청 → 관리자 승인으로 정회원이 된다(join만으로는 403 `ACCESS003`). `list-empty`, `new-review`, `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함), `loading`, `error`, `access-request`(신청 전), `access-pending`, `access-rejected`, `admin-access`·`admin-approve-confirm`·`admin-members`(관리자 목록은 지어낸 응답: 대기 2건·정회원 1명, 태그가 든 note 포함), `admin-forbidden`(관리자 아님, 관리자 API 요청이 나가면 오류), `photo-heic-placeholder`(지어낸 HEIC: ftyp 상자뿐인 바이트). 신청 화면들도 관리자 API 요청이 나가면 오류로 센다.
+- 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼·PATCH 본문·사진 순서·썸네일 주소·기다리기 판단·주소), `messages.js`(코드 → 한글, `ACCESS001`~`007` 포함), `access.js`(신청 화면 고르기·note 검사·시각). 미리보기 자리 판단은 ui-common `authorizedImage.js`.
+- e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): 화면 사용자는 신청 → 관리자 승인으로 정회원이 된다(join만으로는 403 `ACCESS003`). `list-empty`, `new-review`, `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함), `loading`, `error`, `access-request`(신청 전), `access-pending`, `access-rejected`, `admin-access`·`admin-approve-confirm`·`admin-members`(관리자 목록은 지어낸 응답: 대기 2건·정회원 1명, 태그가 든 note 포함), `admin-forbidden`(관리자 아님, 관리자 API 요청이 나가면 오류), `photo-heic-placeholder`(지어낸 HEIC: ftyp 상자뿐인 바이트. 서버가 썸네일을 못 만들어 422 `REVIEW022`이므로 "사진을 불러오지 못했어요" 자리가 보인다). 신청 화면들도 관리자 API 요청이 나가면 오류로 센다.
 
 ## 공개 저장소 규칙
 
@@ -368,7 +368,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 데스크톱 앱용 API: 확정 초안 목록, 사진 받기(내보내기 이름), 임시저장 결과 보고(T-40e). 그때 `SAVED` 상태를 쓴다.
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
-- 화면을 썸네일로 바꾸기(다음 화면 PR). 목록·편집 화면은 `?size=thumb`를 쓰고 422면 자리 표시를 보인다.
 - 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱.

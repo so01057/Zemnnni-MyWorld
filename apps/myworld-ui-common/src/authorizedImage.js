@@ -41,3 +41,14 @@ export const PREVIEW_TEXT = {
   heic: { long: '이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요', short: 'HEIC' },
   failed: { long: '사진을 불러오지 못했어요', short: '불러오지 못함' },
 };
+
+/* 자리 표시의 접근성 이름. alt가 비거나 없으면 앞을 비우지 않고 안내 글만 */
+export function placeholderLabel(alt, text) {
+  const name = String(alt ?? '').trim();
+  return name ? `${name}: ${text}` : text;
+}
+
+export function loadingLabel(alt) {
+  const name = String(alt ?? '').trim();
+  return name ? `${name} (불러오는 중)` : '불러오는 중';
+}
