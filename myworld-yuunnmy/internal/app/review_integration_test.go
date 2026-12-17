@@ -57,7 +57,7 @@ type itFile struct {
 }
 
 /* userCaller calls the review API as a given user id and role. */
-func userCaller(t *testing.T, base string) func(user, role, method, path string, body any, want int) string {
+func userCaller(t *testing.T, base string) userCall {
 	return func(user, role, method, path string, body any, want int) string {
 		t.Helper()
 		var rd io.Reader
@@ -162,8 +162,13 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", map[string]string{"storeName": "x"}, http.StatusForbidden), "COMMON109") {
 		t.Fatal("a non-member must get COMMON109")
 	}
-	call(owner, "USER", http.MethodPost, "/membership/join", nil, http.StatusOK)
-	call(stranger, "USER", http.MethodPost, "/membership/join", nil, http.StatusOK)
+	/* Joining by hand is closed until an admin approves; approval makes the member. */
+	if !strings.Contains(call(owner, "USER", http.MethodPost, "/membership/join", nil, http.StatusForbidden), "ACCESS003") {
+		t.Fatal("join before approval must answer ACCESS003")
+	}
+	const adminID = "01JITADMIN0000000000000000"
+	admit(t, call, adminID, owner, "USER")
+	admit(t, call, adminID, stranger, "USER")
 
 	var one struct {
 		Data itReview `json:"data"`
@@ -180,9 +185,9 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		t.Fatalf("a stranger lists someone else's review: %s", list)
 	}
 	/* An admin passes the member check like everyone else (the guard's rule), then sees every review. */
-	const adminID = "01JITADMIN0000000000000000"
 	call(adminID, "ADMIN", http.MethodGet, "/review/reviews", nil, http.StatusForbidden)
-	call(adminID, "ADMIN", http.MethodPost, "/membership/join", nil, http.StatusOK)
+	call(adminID, "ADMIN", http.MethodPost, "/membership/join", nil, http.StatusForbidden)
+	admit(t, call, adminID, adminID, "ADMIN")
 	if list := call(adminID, "ADMIN", http.MethodGet, "/review/reviews", nil, http.StatusOK); !strings.Contains(list, id) {
 		t.Fatalf("an admin sees every review: %s", list)
 	}

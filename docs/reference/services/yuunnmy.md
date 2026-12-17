@@ -24,13 +24,37 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 |---|---|---|---|
 | 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
-| 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
+| 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
+| 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
+| `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
 | 사진 저장 (공통) | `internal/objectstore/` | 없음 | 없음(MinIO 버킷) |
 
 ## 권한
 
 - 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
-- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`.
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5).
+- 정회원이 되는 길은 관리자 승인 하나다(T-40j). 아래 "사용 신청과 승인".
+
+### 사용 신청과 승인 (`internal/access`)
+
+1. 로그인한 사람은 `POST /api/v1/yuunnmy/access/requests` `{"note": "누구인지 한 줄"}`로 신청만 한다. `PENDING`이 된다.
+2. 관리자가 `POST .../access/admin/requests/{id}/approve`로 승인하면 `APPROVED`가 되고, 바로 뒤에 go-common `Guard.Join`으로 정회원에 등록한다. 신청자는 join을 부르지 않아도 된다. 관리자는 자기 신청도 승인할 수 있다(주인이 자기 자신을 등록).
+3. 관리자가 `POST .../access/admin/members/{userId}/revoke`로 취소하면 `REVOKED`가 되고 `Guard.Withdraw`로 정회원에서 뺀다. 리뷰 API는 다시 403 `COMMON109`.
+
+| 지금 상태 | 신청(`POST /requests`) | 승인 | 거절 | 취소 |
+|---|---|---|---|---|
+| 없음 | `PENDING` 새로 | — | — | 정회원이면 `REVOKED` 행을 note 없이 만든다(이 PR 전에 가입한 사람) |
+| `PENDING` | note만 바꿈 | `APPROVED` + 가입 | `REJECTED` | 정회원이면 `REVOKED` + 탈퇴, 아니면 404 `ACCESS007` |
+| `APPROVED` | 409 `ACCESS002` | 가입만 다시 확인(가입이 실패했을 때 재시도) | 409 `ACCESS005` | `REVOKED` + 탈퇴 |
+| `REJECTED` | 다시 `PENDING`(결정 칸 비움) | `APPROVED` + 가입 | 409 `ACCESS005` | 404 `ACCESS007` |
+| `REVOKED` | 다시 `PENDING` | 409 `ACCESS005`(다시 신청해야 한다) | 409 `ACCESS005` | 404 `ACCESS007` |
+
+- 손으로 가입 막기: go-common `Guard.Routes`는 그대로 쓰고, 그 앞에 `access.Handler.JoinGate`를 둔다. `POST /api/v1/yuunnmy/membership/join`은 신청이 `APPROVED`인 사용자만 통과하고, 나머지는 관리자도 403 `ACCESS003`이다. 탈퇴(`DELETE .../withdraw`)와 상태(`GET .../status`)는 그대로다. 경로는 디코드·정리(`path.Clean`)·대소문자 무시로 비교한다. 라우터가 다른 철자(`/join/`, `//join`, `%6Aoin`, `/JOIN`)는 join으로 보내지 않는다(404).
+- 경합: 신청은 `INSERT ... ON CONFLICT (user_id) DO UPDATE ... WHERE status <> 'APPROVED'` 한 문장이라 동시에 두 번 불러도 승인된 행을 되돌리지 못한다. 승인·거절은 `UPDATE ... WHERE status = ANY(허용 상태)`라 그사이 바뀐 행에는 409다. 취소는 `REVOKED`를 먼저 쓰고 탈퇴시키며, join이 검사를 지난 뒤 취소가 끼어들면 join 직후 상태를 다시 읽어 정회원을 되돌린다(`Service.Settle`).
+- 정책 행을 고쳐도 열리지 않게 핸들러도 검사한다: 신청 API는 `authheader.RequireUser`, 관리자 API는 `RequireAdmin`, join은 위 검사. 경로에 `/admin` 마디가 있어 guard도 정책과 상관없이 ADMIN을 요구한다.
+- 서비스는 사용자 이름·이메일을 모른다(헤더는 `X-User-Id`·`X-User-Role`뿐). 관리자는 note와 사용자 ID로 구분한다. note는 앞뒤 공백을 떼고 1~100자, 한 줄이어야 한다(줄바꿈·탭·제어 문자는 400 `ACCESS001`). HTML은 지우지 않고 그대로 저장하며, JSON 응답에서 `<`·`>`·`&`가 `\u003c` 등으로 이스케이프된다. 화면은 텍스트로만 넣는다(T-40k).
+- 기존 정회원: 이 PR 전에 join한 사람은 그대로 정회원이다(신청 행 없음). 정회원 목록에는 note·승인 시각 없이 나오고, 취소하면 note 없는 `REVOKED` 행이 생긴다. 2026-12-17 확인: yuunnmy는 아직 운영에 배포되지 않았다(k8s 매니페스트와 `k8s/deploy.sh` 등록 전, 아래 "열린 과제"). 그래서 배포 전 운영 정회원은 없다.
+- 게이트웨이 허용 목록 검사(`YUUNNMY_ALLOWED_CHECK_ENABLED`)는 이 승인으로 대신할 수 있다. 끄는 것은 배포 뒤 ops 설정이다([auth-gateway.md](auth-gateway.md)).
 - 블로그 주인용 리뷰 API는 핸들러도 정회원인지 한 번 더 본다(정책 행을 고쳐도 열리지 않게). 로그인 안 했으면 401 `COMMON401`, 정회원이 아니면 403 `COMMON109`.
 - 관리자도 SERVICE_MEMBER 경로는 정회원이어야 지나간다(guard 규칙, 다른 서비스와 같다). 정회원인 관리자는 모든 리뷰를 본다. 정회원은 자기 리뷰만 보고, 남의 리뷰는 있는지도 알 수 없게 404 `REVIEW009`로 답한다(작성자 `owner_user_id`로 거름).
 - 게이트웨이가 그 앞에서 `/api/v1/yuunnmy/**`를 허용 목록(`YUUNNMY_ALLOWED_USER_IDS`, 쉼표 구분 ULID)의 사용자에게만 열고, 나머지는 ADMIN이라도 403 `COMMON403`이다(2026-12-17 주인 결정). 목록이 비면 모두 막는다. 로컬 프로필은 검사를 끈다. 자세한 것은 [auth-gateway.md](auth-gateway.md).
@@ -153,11 +177,12 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `memo` JSONB, `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
 | `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, 기본 컬럼. 파일 자체는 버킷에 있다 |
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
+| `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
 | `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안). 다음 마이그레이션 번호는 `00004`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄). 다음 마이그레이션 번호는 `00005`이다.
 
 ### 환경변수
 
@@ -231,7 +256,33 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `PUT /reviews/{id}/drafts/{version}` | `{"title", "blocks"}`로 사람이 고침. 같은 정리·검사, 막히면 400 `REVIEW019`(어느 검사인지 `errors`에) |
 | `POST /reviews/{id}/drafts/{version}/confirm` | 확정. 초안과 리뷰가 `CONFIRMED` |
 
-정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`, `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
+정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`(신청이 `APPROVED`인 사람만, 아니면 403 `ACCESS003`), `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
+
+### 사용 신청 API
+
+경로 앞은 `/api/v1/yuunnmy/access`. 응답은 go-common `response` 모양이다. 신청 하나의 모양: `requestId`, `userId`, `note`, `status`, `decidedBy`, `decidedAt`, `createdAt`, `modifiedAt`.
+
+| 메서드·경로 | 권한 | 하는 일 |
+|---|---|---|
+| `POST /requests` | 로그인 | `{"note": "..."}`(1~100자 한 줄)로 신청. 규칙은 위 표. 200과 신청 |
+| `GET /requests/me` | 로그인 | `{"status": "NONE"/"PENDING"/"APPROVED"/"REJECTED"/"REVOKED", "member": true/false, "request": 신청 또는 null}` |
+| `GET /admin/requests?status=` | ADMIN | 그 상태의 신청 목록(기본 `PENDING`), 최근 바뀐 순. 다른 값은 400 `ACCESS006` |
+| `POST /admin/requests/{id}/approve` | ADMIN | 승인하고 정회원 등록. 없으면 404 `ACCESS004`, `REVOKED`면 409 `ACCESS005` |
+| `POST /admin/requests/{id}/reject` | ADMIN | `PENDING`만 거절. 없으면 404 `ACCESS004`, 다른 상태면 409 `ACCESS005` |
+| `GET /admin/members` | ADMIN | 정회원 목록 `[{userId, note, approvedAt}]`, 가입 최신 순. 이 PR 전 정회원은 note·approvedAt이 null |
+| `POST /admin/members/{userId}/revoke` | ADMIN | `REVOKED` + 탈퇴. 정회원도 승인 상태도 아니면 404 `ACCESS007` |
+
+오류 코드:
+
+| 코드 | 상태 | 뜻 |
+|---|---|---|
+| `ACCESS001` | 400 | note가 비었거나 100자를 넘거나 여러 줄·제어 문자 |
+| `ACCESS002` | 409 | 이미 승인된 사람이 다시 신청 |
+| `ACCESS003` | 403 | 승인 없이 `membership/join` |
+| `ACCESS004` | 404 | 그런 신청이 없다 |
+| `ACCESS005` | 409 | 지금 상태에서 할 수 없는 승인·거절 |
+| `ACCESS006` | 400 | 관리자 목록의 `status` 값이 틀림 |
+| `ACCESS007` | 404 | 취소할 정회원이 아니다 |
 
 ## 공개 저장소 규칙
 
