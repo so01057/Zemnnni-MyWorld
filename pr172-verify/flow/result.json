@@ -1,0 +1,259 @@
+{
+  "reviewId": "01MA1B4STZADZ54GMVWHXY107V",
+  "version": 1,
+  "results": [
+    {
+      "name": "관리자 API로 지어낸 스타일 가이드 승인",
+      "ok": true,
+      "detail": "HTTP 200 status=APPROVED"
+    },
+    {
+      "name": "첫 방문에 앱이 정회원 가입을 부름",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "새 리뷰 만들기(POST) 후 리뷰 화면으로 이동",
+      "ok": true,
+      "detail": "01MA1B4STZADZ54GMVWHXY107V"
+    },
+    {
+      "name": "사진 3장(HEIC 1장) 올리기",
+      "ok": true,
+      "detail": "01_front.jpg, 02_noodle.png, 03_IMG_0001.heic"
+    },
+    {
+      "name": "순서 바꾸기·캡션 저장(API로 다시 읽음)",
+      "ok": true,
+      "detail": "01_noodle.png:지어낸 캡션: 국수 한 그릇 | 02_front.jpg: | 03_IMG_0001.heic:, 옮긴 뒤 포커스=2번째 사진 아래로"
+    },
+    {
+      "name": "생성 중 초안 만들기·사진 고르기·순서 버튼 막힘",
+      "ok": true,
+      "detail": "start=true pick=true move=true"
+    },
+    {
+      "name": "버튼 여러 번 눌러도 POST drafts 1건",
+      "ok": true,
+      "detail": "브라우저 POST drafts 1건, 직접 중복 POST → 409 REVIEW017, 생성 중 사진 순서 PATCH → 409 REVIEW017"
+    },
+    {
+      "name": "초안 생성이 끝나 새 초안 화면으로 이동(가짜 Anthropic 호출)",
+      "ok": true,
+      "detail": "가짜 서버 호출 6건, url=/reviews/01MA1B4STZADZ54GMVWHXY107V/drafts/1"
+    },
+    {
+      "name": "서버가 작가 답의 script·onclick·iframe·javascript: 를 걸러 저장",
+      "ok": true,
+      "detail": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>\n<p>메모에 적은 대로 <b>국수</b>를 먹었다.</p><p>클릭</p><p>링크</p>\n<p style=\"text-align:center\">끝</p>"
+    },
+    {
+      "name": "미리보기 DOM에 위험 요소 없음(서버 경로)",
+      "ok": true,
+      "detail": "window.__xss_srv=undefined"
+    },
+    {
+      "name": "한 블록 고치기·저장(API로 다시 읽음)",
+      "ok": true,
+      "detail": "editedByOwner=true"
+    },
+    {
+      "name": "확정 후 초안 CONFIRMED, 고치기 버튼 없음",
+      "ok": true,
+      "detail": "status=CONFIRMED 고치기버튼=0"
+    },
+    {
+      "name": "확정 후 리뷰 화면 읽기 전용(메모·사진·초안 만들기 막힘)",
+      "ok": false,
+      "detail": "사진고르기=0 메모fieldset disabled=false 사진버튼 0개 중 켜짐 0 캡션잠김=true 초안만들기=0, 서버 PATCH → 409 REVIEW012"
+    },
+    {
+      "name": "잘못된 파일·21MB 안내 문구, 하나도 저장되지 않음",
+      "ok": true,
+      "detail": "브라우저 업로드 요청 1건; JPEG·PNG·WebP·HEIC, 한 장 20MB, 리뷰 하나에 40장까지. 여러 장을 한 번에 고를 수 있어요. / notimage.png: 사진은 JPEG, PNG, WebP, HEIC 형식만 올릴 수 있어요. / anim.gif: 사진은 JPEG, PNG, WebP, HEIC 형식만 올릴 수 있어요. / doc.txt: 사진은 JPEG, PNG, WebP, HEIC 형식만 올릴 수 있어요. / big.jpg: 사진 한 장은 20MB까지 올릴 수 있어요."
+    },
+    {
+      "name": "화면 거르기: script·iframe·img·svg·on* 속성·javascript: 없음, 실행 안 됨",
+      "ok": true,
+      "detail": "script=0 iframe=0 img=0 svg=0 a=0 on*=0 javascript:=0 styles=[\"text-align:center\",\"color:#f00\"] window.__xss=undefined"
+    },
+    {
+      "name": "정회원 아님(status-403) 화면 안내, 다른 API 안 부름",
+      "ok": true,
+      "detail": "안내=1, 부른 API=/api/v1/yuunnmy/membership/status"
+    },
+    {
+      "name": "정회원 아님(join-403) 화면 안내, 다른 API 안 부름",
+      "ok": true,
+      "detail": "안내=1, 부른 API=/api/v1/yuunnmy/membership/status, /api/v1/yuunnmy/membership/join"
+    },
+    {
+      "name": "360·1280 × 라이트·다크 가로 넘침 없음",
+      "ok": true,
+      "detail": "20화면, 다크 배경 예: rgb(13, 17, 23), 라이트 배경 예: rgb(246, 248, 250)"
+    },
+    {
+      "name": "키보드로 주요 버튼에 닿음(Tab), Enter로 순서 바꾸기·지우기 창, Escape 뒤 포커스 복귀",
+      "ok": true,
+      "detail": "못 닿음=[], Enter 순서 바꾼 뒤 포커스=null, 지우기 창=true, Escape 뒤 포커스=1번째 사진 지우기"
+    },
+    {
+      "name": "운영 도메인 요청 0건(newGuardedContext 집계)",
+      "ok": true,
+      "detail": "0건"
+    },
+    {
+      "name": "페이지 예외 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [
+    "http://localhost:5199/reviews/01MA1B5SESWV7F08FD6W9YTD3T :: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "http://localhost:5199/ :: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "http://localhost:5199/ :: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ],
+  "pageErrors": [],
+  "layout": [
+    {
+      "w": 360,
+      "dark": false,
+      "name": "list",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 360,
+      "dark": false,
+      "name": "review-confirmed",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 360,
+      "dark": false,
+      "name": "draft-confirmed",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 360,
+      "dark": false,
+      "name": "review-empty",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 360,
+      "dark": false,
+      "name": "new",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "name": "list",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "name": "review-confirmed",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "name": "draft-confirmed",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "name": "review-empty",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "name": "new",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "name": "list",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "name": "review-confirmed",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "name": "draft-confirmed",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "name": "review-empty",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "name": "new",
+      "overflow": 0,
+      "bg": "rgb(246, 248, 250)"
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "name": "list",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "name": "review-confirmed",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "name": "draft-confirmed",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "name": "review-empty",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "name": "new",
+      "overflow": 0,
+      "bg": "rgb(13, 17, 23)"
+    }
+  ]
+}
