@@ -39,6 +39,8 @@ A local check never connects to the production database (`182.224.140.98:15432`,
   ```
 
   `--rewrite` puts the local database (`--local-db`, default `host.docker.internal:55432`) in place of the production one and `*.localhost` (`--local-domain`) in place of production domains, writes the result to a temporary folder outside the repository, checks it again, and prints the folder. It reads every value outside comments, base64 `Secret` data included, in the forms `jdbc:postgresql://`, `postgres://`, `host= port=`, and a host on its own (`PGHOST`, `DB_HOST`). A production `Ingress` or `ClusterIssuer` is caught as well, since applying it would send ACME validation to production domains. When piping rendered manifests, pass `-` for standard input.
+- Never apply `k8s/01-secrets.local.yaml` to a local cluster. It holds the production keys for storage, mail, and payments. Give the local cluster local values of your own.
+- `k8s/deploy.sh --local` is not for verification: it applies the `k8s/` manifests as they are, with that secrets file when present. Verify with manifests that passed the guard.
 - `node scripts/k8s-local-guard.mjs --self-test` checks the guard with made-up addresses (a `.invalid` domain and documentation IP `192.0.2.x`). It never connects to production.
 - Write `운영 DB 연결 시도: 0건` in the result, with where the number came from: the guard passed on what was applied, and the pod logs (`kubectl logs`) do not contain the production DB host. If it is above 0, the check failed.
 

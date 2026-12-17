@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:0b7f77927eca -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:9d94f60820da -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -40,6 +40,8 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
   ```
 
   `--rewrite`는 운영 DB 자리에 로컬 DB(`--local-db`, 기본 `host.docker.internal:55432`)를, 운영 도메인 자리에 `*.localhost`(`--local-domain`)를 넣어 저장소 밖 임시 폴더에 쓰고, 다시 검사한 뒤 그 폴더를 출력한다. 주석을 뺀 모든 값을 보며, base64로 적힌 `Secret` data도 풀어서 본다. 철자는 `jdbc:postgresql://`, `postgres://`, `host= port=`, 그리고 호스트만 따로 둔 값(`PGHOST`, `DB_HOST`)이다. 운영 `Ingress`나 `ClusterIssuer`도 걸린다. 올리면 운영 도메인으로 ACME 확인이 나가기 때문이다. 렌더한 매니페스트를 파이프로 넘길 때는 표준 입력으로 `-`를 준다.
+- 로컬 클러스터에 `k8s/01-secrets.local.yaml`을 올리지 않는다. 운영 저장소·메일·결제 키가 들어 있다. 로컬 클러스터에는 따로 만든 로컬 값을 준다.
+- `k8s/deploy.sh --local`은 검증용이 아니다: `k8s/` 매니페스트를 그대로, 그 시크릿 파일이 있으면 함께 적용한다. 검증은 가드를 통과한 매니페스트로 한다.
 - `node scripts/k8s-local-guard.mjs --self-test`는 지어낸 주소(`.invalid` 도메인, 문서용 IP `192.0.2.x`)로 가드를 확인한다. 운영에 연결하지 않는다.
 - 결과에 `운영 DB 연결 시도: 0건`과 그 숫자의 출처를 적는다: 올린 매니페스트가 가드를 통과했고, 파드 로그(`kubectl logs`)에 운영 DB 호스트가 없다. 0보다 크면 확인은 실패다.
 
