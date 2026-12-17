@@ -8,7 +8,7 @@
 - 서비스: `myworld-yuunnmy/` (Go, 마이그레이션은 `myworld-yuunnmy/migrations/`, embed + goose, 버전 테이블 `yu_goose_db_version`)
 - 포트 `8086`, DB `myworld_yuunnmy`(사용자 `myworld_yuunnmy`). blog(8085, `myworld_blog`) 다음 빈 값이다.
 - 테이블 접두: `yu_` + 기능 (`yu_review_*`)
-- 화면: `apps/myworld-yuunnmy-ui-web/`(Vite + React, dev 포트 `5179`, `npm run yuunnmy:dev`). 아래 "웹 화면" 절. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b에서 했다. 게이트웨이 라우트·k8s는 아직 없다(뒤 Sensitive PR).
+- 화면: `apps/myworld-yuunnmy-ui-web/`(Vite + React, dev 포트 `5179`, `npm run yuunnmy:dev`). 아래 "웹 화면" 절. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b, 게이트웨이 라우트는 T-40f, 운영 k8s 매니페스트는 T-40i에서 했다(아래 "운영 배포").
 - 로컬 스택은 `YUUNNMY_NAVER_BLOG_ID`를 비워서 띄운다. 로컬에서 실제 네이버를 부르지 않는다.
 - 로컬 스택은 실제 Claude도 부르지 않는다. `YUUNNMY_ANTHROPIC_API_KEY`·`CLAUDE_CODE_OAUTH_TOKEN`·`ANTHROPIC_API_KEY`를 비우고 `YUUNNMY_LLM_MODE=api`로 띄워 생성 요청은 503 `LLM002`가 된다. 가짜 서버는 셸의 `YUUNNMY_ANTHROPIC_BASE_URL`로 가리키고, 실제 Claude가 꼭 필요할 때만 `MYWORLD_ALLOW_REAL_LLM=1`로 셸 값을 그대로 넘긴다.
 
@@ -325,7 +325,35 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 ## 이미지
 
-`myworld-yuunnmy/Dockerfile`의 런타임은 `debian:bookworm-slim` + `ca-certificates` + claude CLI다. CLI는 npm의 `@anthropic-ai/claude-code-linux-<arch>@2.1.347`(버전 고정, `CLAUDE_CODE_VERSION` 빌드 인자)를 `npm pack`으로 받아 네이티브 실행 파일만 꺼내 `/usr/local/bin/claude`에 둔다. 설치 스크립트는 돌리지 않고, 런타임에 Node는 없다. CLI가 glibc 실행 파일이라 예전 distroless static 이미지(약 15MB)보다 커진다(CLI만 약 313MB). 배포 연결(k8s Secret으로 `YUUNNMY_ANTHROPIC_API_KEY`·`CLAUDE_CODE_OAUTH_TOKEN` 넣기)은 아직 없다.
+`myworld-yuunnmy/Dockerfile`의 런타임은 `debian:bookworm-slim` + `ca-certificates` + claude CLI다. CLI는 npm의 `@anthropic-ai/claude-code-linux-<arch>@2.1.347`(버전 고정, `CLAUDE_CODE_VERSION` 빌드 인자)를 `npm pack`으로 받아 네이티브 실행 파일만 꺼내 `/usr/local/bin/claude`에 둔다. 설치 스크립트는 돌리지 않고, 런타임에 Node는 없다. CLI가 glibc 실행 파일이라 예전 distroless static 이미지(약 15MB)보다 커진다(CLI만 약 313MB). 화면 이미지는 `apps/myworld-yuunnmy-ui-web/Dockerfile`(Nginx)이다. `k8s/deploy.sh`의 `IMAGES`에 `myworld-yuunnmy`·`myworld-yuunnmy-ui-web`이 있다.
+
+## 운영 배포
+
+| 무엇 | 어디 |
+|---|---|
+| 백엔드 Deployment·Service | `k8s/28-yuunnmy-backend.yaml`. ClusterIP 8086만 연다(NodePort·Ingress 없음). 밖에서는 게이트웨이 `/api/v1/yuunnmy/**`로만 닿는다. 루트 파일시스템 읽기 전용, `/tmp`만 emptyDir(1Gi, claude CLI 작업 폴더·임시 HOME). requests 64Mi/20m, limits 512Mi/500m |
+| 화면 Deployment·Service | `k8s/29-yuunnmy-ui.yaml` (`myworld-yuunnmy-ui-service:80`) |
+| 도메인 | `k8s/10-ingress-prod.yaml`: `yuunnmy.zemnnni.com` → 화면, TLS 시크릿 `tls-yuunnmy-zemnnni`(cert-manager) |
+| 설정 | ConfigMap `myworld-yuunnmy-config`: `DB_URL`, `YUUNNMY_LLM_MODE`(`api-then-cli`), `YUUNNMY_LLM_DAILY_LIMIT`(`50`), `YUUNNMY_CLAUDE_CLI_PATH`(`/usr/local/bin/claude`), `STORAGE_BUCKET`(`yuunnmy-review`) |
+| DB 계정 | 시크릿 `myworld-yuunnmy-db-secret`: `DB_USERNAME`, `DB_PASSWORD` |
+| 외부 연동 비밀값 | 시크릿 `myworld-yuunnmy-secret`: `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`. 셋 다 optional이라 없으면 그 기능만 거절한다 |
+| 사진 저장소 | 주소·지역은 공용 시크릿 `myworld-storage-secret`의 `STORAGE_ENDPOINT`·`STORAGE_REGION`, 키는 버킷 `yuunnmy-review`에만 권한이 있는 전용 앱 키 시크릿 `myworld-yuunnmy-storage-secret`(`STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`) |
+| 허용 사용자 | gateway가 시크릿 `myworld-yuunnmy-allowed-secret`의 `YUUNNMY_ALLOWED_USER_IDS`를 읽는다(optional, 없으면 모두 403). 사용자 ID라 ConfigMap·저장소에 두지 않는다 |
+
+- 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
+- 사진 버킷은 공개 ingress(`k8s/27-minio-public-ingress.yaml`, `/myworld-files/icons/`만)에 걸리지 않는다. `api.zemnnni.com/yuunnmy-review/...`는 게이트웨이로 가서 맞는 라우트가 없다. 버킷에 익명 정책도 두지 않는다.
+- 본문 크기: 운영 Traefik에는 본문 크기를 제한하는 미들웨어가 없고, 게이트웨이도 흘려 보낸다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
+
+### 운영에서 처음 쓰기
+
+1. 운영 Postgres에 DB `myworld_yuunnmy`와 사용자 `myworld_yuunnmy`를 만든다(다른 서비스와 같은 방식).
+2. MinIO에 비공개 버킷 `yuunnmy-review`와 그 버킷에만 권한이 있는 앱 키를 만든다(myworld-deploy 스킬 절차). 공개 정책이 없는지 확인한다.
+3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다), `YUUNNMY_ALLOWED_USER_IDS`(시크릿 `myworld-yuunnmy-allowed-secret`). 허용 목록은 주인 결정으로 운영에서 비워 둔다(그동안 yuunnmy API는 모두 403). 사용 신청·승인 기능(T-40j)이 나오면 게이트웨이 검사를 끈다.
+4. DNS `yuunnmy.zemnnni.com` A 레코드를 만들고 cert-manager 인증서 발급을 확인한다.
+5. `k8s/deploy.sh --remote <호스트> --apply`로 배포하고 `/yuunnmy/health`와 화면 접속을 확인한다.
+6. 관리자가 수집을 한 번 돌리고(`POST /api/v1/yuunnmy/review/admin/collect`) 글의 source 표시를 확인한다.
+7. 스타일 가이드를 만들고 주인이 내용을 확인·승인한다. 가이드 내용은 저장소·PR·채팅 로그에 옮기지 않는다.
+8. 블로그 주인 계정으로 리뷰 하나를 끝까지(사진 → 초안 → 확정) 해 보고 `/api/v1/yuunnmy/llm/admin/usage`로 호출 수를 확인한다.
 
 ## 열린 과제
 
@@ -335,5 +363,5 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 - 사진 썸네일. 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱.
-- 웹 화면 배포: 이미지·k8s·도메인, 공통 헤더 제품 목록(ui-common `SERVICES`)에 yuunnmy 넣기. 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기.
-- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 게이트웨이 라우트와 허용 사용자 검사는 T-40f에서 했다. 남은 것: k8s(`k8s/02-configmaps.yaml`에 `YUUNNMY_SERVICE_URL`·`YUUNNMY_ALLOWED_USER_IDS`, `k8s/03-gateway.yaml`에서 그 값을 env로 넘기기)·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR). MinIO 버킷 `yuunnmy-review`(비공개) 만들기, `STORAGE_*` 설정과 Secret, 업로드 크기에 맞춘 ingress 본문 한도(요청 하나 최대 약 800MB, 장당 20MB. 게이트웨이는 본문을 흘려 보내 따로 한도가 없다).
+- 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
+- 운영 반영: 매니페스트·설정은 T-40i에서 저장소에 넣었다. 운영 DB·MinIO 버킷과 앱 키·시크릿·DNS 준비와 첫 배포는 위 "운영에서 처음 쓰기" 순서로 서버에서 한다.

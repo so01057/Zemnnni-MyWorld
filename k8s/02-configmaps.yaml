@@ -14,6 +14,10 @@ data:
   INVEST_SERVICE_URL: "http://myworld-invest-service:8083"
   PLAN_SERVICE_URL: "http://myworld-plan-service:8084"
   BLOG_SERVICE_URL: "http://myworld-blog-service:8085"
+  YUUNNMY_SERVICE_URL: "http://myworld-yuunnmy-service:8086"
+  # yuunnmy API 허용 사용자 검사. 허용 목록(YUUNNMY_ALLOWED_USER_IDS)은 사용자 ID라 여기 두지 않고
+  # 서버에만 있는 시크릿 myworld-yuunnmy-allowed-secret 에서 읽는다(k8s/03-gateway.yaml)
+  YUUNNMY_ALLOWED_CHECK_ENABLED: "true"
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"
 
@@ -90,3 +94,21 @@ data:
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"
 
+---
+
+# 블로그 주인 기능(yuunnmy, Go) 서비스 ConfigMap. 계정과 비밀번호는 myworld-yuunnmy-db-secret,
+# 블로그 아이디·Claude 키·토큰은 myworld-yuunnmy-secret, 사진 저장소 키는 myworld-yuunnmy-storage-secret
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-yuunnmy-config
+  namespace: myworld
+data:
+  DB_URL: "postgres://182.224.140.98:15432/myworld_yuunnmy"
+  # Claude API 를 먼저 쓰고, 한도·잔액 부족이면 claude CLI(구독 토큰)로 다시 보낸다
+  YUUNNMY_LLM_MODE: "api-then-cli"
+  # 하루(KST) Claude 호출 수 한도, API·CLI 합산
+  YUUNNMY_LLM_DAILY_LIMIT: "50"
+  YUUNNMY_CLAUDE_CLI_PATH: "/usr/local/bin/claude"
+  # 리뷰 사진 비공개 버킷. 공개 ingress(27-minio-public-ingress.yaml)는 이 버킷을 열지 않는다
+  STORAGE_BUCKET: "yuunnmy-review"

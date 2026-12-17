@@ -1,0 +1,172 @@
+# ==========================================================================
+# [myworld-yuunnmy] 블로그 주인 기능 Go 서비스 배포 명세 (포트 8086)
+# 기동 때 goose 마이그레이션(yu_ 테이블)을 한다. 클러스터 안(ClusterIP)에서만 열리고
+# 밖에서는 게이트웨이(/api/v1/yuunnmy/**, 허용 사용자 검사)를 거쳐서만 닿는다. Ingress 에 넣지 않는다.
+# 이미지에 claude CLI 가 들어 있다(Claude API 가 한도·잔액 부족일 때 claude -p 로 다시 보낸다).
+# CLI 는 호출마다 /tmp 아래 빈 임시 폴더를 작업 폴더·HOME 으로 받는다. 루트 파일시스템이 읽기 전용이라 /tmp 만 emptyDir 로 연다.
+# 비밀값은 모두 optional 이라 없어도 파드는 뜨고 그 기능만 거절한다
+#   (블로그 아이디 없음 → 수집 400 REVIEW001, Claude 키·토큰 없음 → 생성 503 LLM002, 스토리지 키 없음 → 사진 등록 실패).
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-yuunnmy
+  namespace: myworld
+  labels:
+    app: myworld-yuunnmy
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-yuunnmy
+  template:
+    metadata:
+      labels:
+        app: myworld-yuunnmy
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: yuunnmy
+          image: REGISTRY/myworld-yuunnmy:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8086
+          env:
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-config
+                  key: DB_URL
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-db-secret
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-db-secret
+                  key: DB_PASSWORD
+            - name: YUUNNMY_LLM_MODE
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-config
+                  key: YUUNNMY_LLM_MODE
+            - name: YUUNNMY_LLM_DAILY_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-config
+                  key: YUUNNMY_LLM_DAILY_LIMIT
+            - name: YUUNNMY_CLAUDE_CLI_PATH
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-config
+                  key: YUUNNMY_CLAUDE_CLI_PATH
+            # 수집할 네이버 블로그 아이디. 공개 저장소라 서버의 시크릿에만 둔다
+            - name: YUUNNMY_NAVER_BLOG_ID
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-secret
+                  key: YUUNNMY_NAVER_BLOG_ID
+                  optional: true
+            - name: YUUNNMY_ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-secret
+                  key: YUUNNMY_ANTHROPIC_API_KEY
+                  optional: true
+            # 주인이 claude setup-token 으로 만든 토큰. 서버가 CLI 프로세스에만 넘긴다
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-secret
+                  key: CLAUDE_CODE_OAUTH_TOKEN
+                  optional: true
+            # 리뷰 사진 저장소(MinIO). 주소·지역은 plan·auth 와 같은 myworld-storage-secret 에서 읽고,
+            # 접근 키는 버킷 yuunnmy-review 에만 권한이 있는 yuunnmy 전용 앱 키를 쓴다.
+            - name: STORAGE_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_ENDPOINT
+                  optional: true
+            - name: STORAGE_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-storage-secret
+                  key: STORAGE_REGION
+                  optional: true
+            - name: STORAGE_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-config
+                  key: STORAGE_BUCKET
+            - name: STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-storage-secret
+                  key: STORAGE_ACCESS_KEY
+                  optional: true
+            - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-yuunnmy-storage-secret
+                  key: STORAGE_SECRET_KEY
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "20m"
+            # Go 서버는 수십 MB다. 사진은 한 장씩 흘려 저장소로 보내 메모리에 모으지 않는다.
+            # claude CLI(네이티브 실행 파일)는 한 번에 하나만 돌고 그동안 수백 MB를 쓸 수 있어 여유를 둔다
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8086
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8086
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8086
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        # claude CLI 작업 폴더·임시 HOME(호출이 끝나면 서버가 지운다)
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-yuunnmy-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-yuunnmy
+  ports:
+    - protocol: TCP
+      port: 8086
+      targetPort: 8086
+  type: ClusterIP
