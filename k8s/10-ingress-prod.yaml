@@ -9,7 +9,7 @@
 #   invest.zemnnni.com    → 투자 관리 UI
 #   plan.zemnnni.com      → 공유 캘린더/TODO UI
 #   blog.zemnnni.com      → 개발 블로그 UI (공개)
-#   yuunnmy.zemnnni.com   → 블로그 리뷰 UI (화면은 공개, API는 게이트웨이 허용 사용자만)
+#   yuunnmy.zemnnni.com   → 블로그 리뷰 UI (화면은 공개, API는 로그인한 yuunnmy 정회원만)
 # ==========================================================================
 
 apiVersion: networking.k8s.io/v1

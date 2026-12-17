@@ -53,10 +53,10 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 정책 행을 고쳐도 열리지 않게 핸들러도 검사한다: 신청 API는 `authheader.RequireUser`, 관리자 API는 `RequireAdmin`, join은 위 검사. 경로에 `/admin` 마디가 있어 guard도 정책과 상관없이 ADMIN을 요구한다.
 - 서비스는 사용자 이름·이메일을 모른다(헤더는 `X-User-Id`·`X-User-Role`뿐). 관리자는 note와 사용자 ID로 구분한다. note는 앞뒤 공백을 떼고 1~100자, 한 줄이어야 한다(줄바꿈·탭·제어 문자는 400 `ACCESS001`). HTML은 지우지 않고 그대로 저장하며, JSON 응답에서 `<`·`>`·`&`가 `\u003c` 등으로 이스케이프된다. 화면은 텍스트로만 넣는다(T-40k).
 - 기존 정회원: 이 PR 전에 join한 사람은 그대로 정회원이다(신청 행 없음). 정회원 목록에는 note·승인 시각 없이 나오고, 취소하면 note 없는 `REVOKED` 행이 생긴다. 2026-12-17 확인: yuunnmy는 아직 운영에 배포되지 않았다(k8s 매니페스트와 `k8s/deploy.sh` 등록 전, 아래 "열린 과제"). 그래서 배포 전 운영 정회원은 없다.
-- 게이트웨이 허용 목록 검사(`YUUNNMY_ALLOWED_CHECK_ENABLED`)는 이 승인으로 대신할 수 있다. 끄는 것은 배포 뒤 ops 설정이다([auth-gateway.md](auth-gateway.md)).
+- 게이트웨이 허용 목록 검사(`YUUNNMY_ALLOWED_CHECK_ENABLED`)는 이 승인으로 대신한다. 사용 신청·승인이 첫 운영 배포에 함께 들어가므로 운영은 처음부터 검사를 끈다(`k8s/02-configmaps.yaml`, [auth-gateway.md](auth-gateway.md)).
 - 블로그 주인용 리뷰 API는 핸들러도 정회원인지 한 번 더 본다(정책 행을 고쳐도 열리지 않게). 로그인 안 했으면 401 `COMMON401`, 정회원이 아니면 403 `COMMON109`.
 - 관리자도 SERVICE_MEMBER 경로는 정회원이어야 지나간다(guard 규칙, 다른 서비스와 같다). 정회원인 관리자는 모든 리뷰를 본다. 정회원은 자기 리뷰만 보고, 남의 리뷰는 있는지도 알 수 없게 404 `REVIEW009`로 답한다(작성자 `owner_user_id`로 거름).
-- 게이트웨이가 그 앞에서 `/api/v1/yuunnmy/**`를 허용 목록(`YUUNNMY_ALLOWED_USER_IDS`, 쉼표 구분 ULID)의 사용자에게만 열고, 나머지는 ADMIN이라도 403 `COMMON403`이다(2026-12-17 주인 결정). 목록이 비면 모두 막는다. 로컬 프로필은 검사를 끈다. 자세한 것은 [auth-gateway.md](auth-gateway.md).
+- 게이트웨이 허용 목록 검사(`YUUNNMY_ALLOWED_USER_IDS`, 쉼표 구분 ULID)를 켜면 목록 밖 사용자는 ADMIN이라도 403 `COMMON403`이다. 기본값(`application.yml`)은 켜짐이지만 운영 ConfigMap과 로컬 프로필은 끈다. 그래서 운영에서 정회원이 아닌 사용자는 yuunnmy가 403 `COMMON109`로 막는다. 자세한 것은 [auth-gateway.md](auth-gateway.md).
 - 탈퇴 사용자 정리(Redis `user-withdrawn` 소비)는 아직 없다. 열린 과제에 있다.
 
 ## Claude 호출 층 (`internal/llm`)
@@ -338,7 +338,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | DB 계정 | 시크릿 `myworld-yuunnmy-db-secret`: `DB_USERNAME`, `DB_PASSWORD` |
 | 외부 연동 비밀값 | 시크릿 `myworld-yuunnmy-secret`: `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`. 셋 다 optional이라 없으면 그 기능만 거절한다 |
 | 사진 저장소 | 주소·지역은 공용 시크릿 `myworld-storage-secret`의 `STORAGE_ENDPOINT`·`STORAGE_REGION`, 키는 버킷 `yuunnmy-review`에만 권한이 있는 전용 앱 키 시크릿 `myworld-yuunnmy-storage-secret`(`STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`) |
-| 허용 사용자 | gateway가 시크릿 `myworld-yuunnmy-allowed-secret`의 `YUUNNMY_ALLOWED_USER_IDS`를 읽는다(optional, 없으면 모두 403). 사용자 ID라 ConfigMap·저장소에 두지 않는다 |
+| 접근 | 운영 gateway는 허용 사용자 검사를 끈다(ConfigMap `YUUNNMY_ALLOWED_CHECK_ENABLED: "false"`). 접근은 yuunnmy 정회원 신청·승인(위 "사용 신청과 승인")으로 막는다. 다시 켤 때 쓰는 시크릿 `myworld-yuunnmy-allowed-secret`의 `YUUNNMY_ALLOWED_USER_IDS`는 optional로 연결만 해 두고 비워 둔다. 사용자 ID라 ConfigMap·저장소에 두지 않는다 |
 
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
 - 사진 버킷은 공개 ingress(`k8s/27-minio-public-ingress.yaml`, `/myworld-files/icons/`만)에 걸리지 않는다. `api.zemnnni.com/yuunnmy-review/...`는 게이트웨이로 가서 맞는 라우트가 없다. 버킷에 익명 정책도 두지 않는다.
@@ -348,7 +348,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 1. 운영 Postgres에 DB `myworld_yuunnmy`와 사용자 `myworld_yuunnmy`를 만든다(다른 서비스와 같은 방식).
 2. MinIO에 비공개 버킷 `yuunnmy-review`와 그 버킷에만 권한이 있는 앱 키를 만든다(myworld-deploy 스킬 절차). 공개 정책이 없는지 확인한다.
-3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다), `YUUNNMY_ALLOWED_USER_IDS`(시크릿 `myworld-yuunnmy-allowed-secret`). 허용 목록은 주인 결정으로 운영에서 비워 둔다(그동안 yuunnmy API는 모두 403). 사용 신청·승인 기능(T-40j)이 나오면 게이트웨이 검사를 끈다.
+3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다). 허용 목록 시크릿(`myworld-yuunnmy-allowed-secret`)은 만들지 않거나 비워 둔다. 게이트웨이 허용 검사는 처음부터 꺼져 있다.
 4. DNS `yuunnmy.zemnnni.com` A 레코드를 만들고 cert-manager 인증서 발급을 확인한다.
 5. `k8s/deploy.sh --remote <호스트> --apply`로 배포하고 `/yuunnmy/health`와 화면 접속을 확인한다.
 6. 관리자가 수집을 한 번 돌리고(`POST /api/v1/yuunnmy/review/admin/collect`) 글의 source 표시를 확인한다.

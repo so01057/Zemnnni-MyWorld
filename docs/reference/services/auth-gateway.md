@@ -47,7 +47,7 @@
 | `INVEST_OWNER_CHECK_ENABLED` | `true` | `false` | invest 주인 검사 |
 | `INVEST_OWNER_USER_ID` | 비어 있음(모두 403) | | invest 주인 한 명의 ULID |
 | `YUUNNMY_SERVICE_URL` | `http://localhost:8086` | | yuunnmy 서비스 주소 |
-| `YUUNNMY_ALLOWED_CHECK_ENABLED` | `true` | `false` | yuunnmy 허용 사용자 검사 |
+| `YUUNNMY_ALLOWED_CHECK_ENABLED` | `true` (운영 ConfigMap은 `false`) | `false` | yuunnmy 허용 사용자 검사 |
 | `YUUNNMY_ALLOWED_USER_IDS` | 비어 있음(모두 403, 시작할 때 경고 로그) | | 쉼표로 구분한 ULID 목록. 앞뒤 공백과 빈 칸은 버린다. yuunnmy 관리자 API를 쓰려면 주인 ID도 넣는다 |
 
 - 시작할 때 검사가 꺼져 있거나 목록이 비면 경고 로그를 남기고, 켜져 있으면 허용 사용자 수만 남긴다(ID는 남기지 않는다).

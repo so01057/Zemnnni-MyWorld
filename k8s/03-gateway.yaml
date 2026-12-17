@@ -88,7 +88,8 @@ spec:
                   key: INVEST_OWNER_USER_ID
                   optional: true
             # yuunnmy API를 쓸 수 있는 사용자 ULID 목록(쉼표 구분). 값은 서버에만 있는 시크릿 myworld-yuunnmy-allowed-secret에 있다.
-            # 시크릿이 없거나 값이 비면 yuunnmy API는 모든 로그인 사용자에게 403이다(fail-closed).
+            # 운영은 ConfigMap에서 검사를 꺼 두고(정회원 신청·승인으로 막음) 이 시크릿은 비워 둔다. 다시 켤 때를 위해 연결만 둔다.
+            # 검사를 켜면 시크릿이 없거나 값이 빌 때 yuunnmy API는 모든 로그인 사용자에게 403이다(fail-closed).
             - name: YUUNNMY_ALLOWED_CHECK_ENABLED
               valueFrom:
                 configMapKeyRef:
