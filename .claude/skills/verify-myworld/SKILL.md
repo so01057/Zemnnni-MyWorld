@@ -26,6 +26,22 @@ A local check never sends a request to a production domain (`zemnnni.com` or any
 - Write `운영 도메인 요청: 0건` in the result, with where the number came from. If it is above 0, the check failed. Fix the address the app was built with; do not run it again as is.
 - The one exception is `e2e/blog-draft.mjs --prod`: in the owner's session, the owner logs in and it uploads one blog draft. Checks and unattended runs never use it; they use only `--local`. Its allowlist is in [`e2e/README.md`](../../../e2e/README.md).
 
+### The production database stays out too
+
+A local check never connects to the production database (`182.224.140.98:15432`, the `DB_URL` and `SPRING_DATASOURCE_URL` values in `k8s/02-configmaps.yaml`). `npm run stack:up` already uses only the local Postgres: `dev-stack.sh` gives every service `127.0.0.1:55432` and a local login. A local cluster (kind and the like) does not, because the `k8s/` manifests carry production values.
+
+- Apply to a local cluster only manifests that passed `scripts/k8s-local-guard.mjs`. Never apply `k8s/02-configmaps.yaml` or any `k8s/` file as is.
+
+  ```bash
+  node scripts/k8s-local-guard.mjs k8s/                 # fails and prints file:line, kind/name, key for every production value
+  OUT=$(node scripts/k8s-local-guard.mjs --rewrite k8s/02-configmaps.yaml k8s/03-gateway.yaml | tail -1)
+  kubectl --context kind-<name> apply -f "$OUT"
+  ```
+
+  `--rewrite` puts the local database (`--local-db`, default `host.docker.internal:55432`) in place of the production one and `*.localhost` (`--local-domain`) in place of production domains, writes the result to a temporary folder outside the repository, checks it again, and prints the folder. It reads every value outside comments, base64 `Secret` data included, in the forms `jdbc:postgresql://`, `postgres://`, `host= port=`, and a host on its own (`PGHOST`, `DB_HOST`). A production `Ingress` or `ClusterIssuer` is caught as well, since applying it would send ACME validation to production domains. When piping rendered manifests, pass `-` for standard input.
+- `node scripts/k8s-local-guard.mjs --self-test` checks the guard with made-up addresses (a `.invalid` domain and documentation IP `192.0.2.x`). It never connects to production.
+- Write `운영 DB 연결 시도: 0건` in the result, with where the number came from: the guard passed on what was applied, and the pod logs (`kubectl logs`) do not contain the production DB host. If it is above 0, the check failed.
+
 ## Launch
 
 ```bash
@@ -84,10 +100,11 @@ A verification worker posts its result in this form (Korean, like every user-fac
 명령: npm run verify:e2e (실제로 돌린 명령)
 증거: .dev/evidence/... (스모크 JSON, 스크린샷 폴더)
 운영 도메인 요청: 0건 (e2e-screens 출력 또는 newGuardedContext 집계, 이미지면 번들 grep 결과)
+운영 DB 연결 시도: 0건 (dev-stack 은 127.0.0.1:55432 만 쓴다, 로컬 클러스터면 k8s-local-guard 통과 + 파드 로그에 운영 DB 호스트 없음)
 정리: stack:down, 지운 컨테이너·이미지·builder, 끈 프로세스
 ```
 
-The `운영 도메인 요청` line is required even for an API-only check. There it reads `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`.
+The `운영 도메인 요청` line is required even for an API-only check. There it reads `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`. The `운영 DB 연결 시도` line is required too, and one or more is a failure.
 
 ## Cleanup
 

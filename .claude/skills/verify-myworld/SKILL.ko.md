@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:326fb7dd90ed -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:0b7f77927eca -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -26,6 +26,22 @@ description: myworld 변경이 사용자가 보는 그대로 동작하는지 증
 - `node scripts/e2e-prod-guard.mjs --self-test`는 운영 도메인 자리에 `.invalid` 도메인을 세워, 운영을 건드리지 않고 가드를 확인한다. `verify:e2e`가 화면 확인 전에 돌린다.
 - 결과에 `운영 도메인 요청: 0건`과 그 숫자의 출처를 적는다. 0보다 크면 확인은 실패다. 앱을 구운 주소를 고치고, 그대로 다시 돌리지 않는다.
 - 예외는 `e2e/blog-draft.mjs --prod` 하나다: 주인 세션에서 주인이 로그인해 블로그 초안 하나를 올린다. 검증·무인 실행은 이것을 쓰지 않고, `--local`만 쓴다. 허용 목록은 [`e2e/README.md`](../../../e2e/README.md)에 있다.
+
+### 운영 DB도 건드리지 않는다
+
+로컬 확인은 운영 DB(`182.224.140.98:15432`, `k8s/02-configmaps.yaml`의 `DB_URL`·`SPRING_DATASOURCE_URL` 값)에 연결하지 않는다. `npm run stack:up`은 이미 로컬 Postgres만 쓴다: `dev-stack.sh`가 모든 서비스에 `127.0.0.1:55432`와 로컬 계정을 준다. 로컬 클러스터(kind 등)는 그렇지 않다. `k8s/` 매니페스트에 운영 값이 들어 있기 때문이다.
+
+- 로컬 클러스터에는 `scripts/k8s-local-guard.mjs`를 통과한 매니페스트만 올린다. `k8s/02-configmaps.yaml`이나 `k8s/`의 어떤 파일도 그대로 apply하지 않는다.
+
+  ```bash
+  node scripts/k8s-local-guard.mjs k8s/                 # 운영 값마다 파일:줄, 종류/이름, 키를 출력하고 실패한다
+  OUT=$(node scripts/k8s-local-guard.mjs --rewrite k8s/02-configmaps.yaml k8s/03-gateway.yaml | tail -1)
+  kubectl --context kind-<이름> apply -f "$OUT"
+  ```
+
+  `--rewrite`는 운영 DB 자리에 로컬 DB(`--local-db`, 기본 `host.docker.internal:55432`)를, 운영 도메인 자리에 `*.localhost`(`--local-domain`)를 넣어 저장소 밖 임시 폴더에 쓰고, 다시 검사한 뒤 그 폴더를 출력한다. 주석을 뺀 모든 값을 보며, base64로 적힌 `Secret` data도 풀어서 본다. 철자는 `jdbc:postgresql://`, `postgres://`, `host= port=`, 그리고 호스트만 따로 둔 값(`PGHOST`, `DB_HOST`)이다. 운영 `Ingress`나 `ClusterIssuer`도 걸린다. 올리면 운영 도메인으로 ACME 확인이 나가기 때문이다. 렌더한 매니페스트를 파이프로 넘길 때는 표준 입력으로 `-`를 준다.
+- `node scripts/k8s-local-guard.mjs --self-test`는 지어낸 주소(`.invalid` 도메인, 문서용 IP `192.0.2.x`)로 가드를 확인한다. 운영에 연결하지 않는다.
+- 결과에 `운영 DB 연결 시도: 0건`과 그 숫자의 출처를 적는다: 올린 매니페스트가 가드를 통과했고, 파드 로그(`kubectl logs`)에 운영 DB 호스트가 없다. 0보다 크면 확인은 실패다.
 
 ## 기동
 
@@ -85,10 +101,11 @@ curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 명령: npm run verify:e2e (실제로 돌린 명령)
 증거: .dev/evidence/... (스모크 JSON, 스크린샷 폴더)
 운영 도메인 요청: 0건 (e2e-screens 출력 또는 newGuardedContext 집계, 이미지면 번들 grep 결과)
+운영 DB 연결 시도: 0건 (dev-stack 은 127.0.0.1:55432 만 쓴다, 로컬 클러스터면 k8s-local-guard 통과 + 파드 로그에 운영 DB 호스트 없음)
 정리: stack:down, 지운 컨테이너·이미지·builder, 끈 프로세스
 ```
 
-`운영 도메인 요청` 줄은 API만 확인할 때도 빼지 않는다. 그때는 `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`으로 적는다.
+`운영 도메인 요청` 줄은 API만 확인할 때도 빼지 않는다. 그때는 `0건 (e2e-smoke 는 localhost 게이트웨이만 받는다)`으로 적는다. `운영 DB 연결 시도` 줄도 빼지 않고, 1건이라도 있으면 실패다.
 
 ## 정리
 
