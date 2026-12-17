@@ -74,6 +74,12 @@ export function movedPhotoIds(photos, index, delta) {
   return ids;
 }
 
+/* 사진을 옮긴 뒤 포커스를 둘 버튼 방향. 끝에 닿아 같은 방향 버튼이 막히면 반대 방향 */
+export function focusDirAfterMove(length, index, delta) {
+  const to = index + delta;
+  return to + delta < 0 || to + delta >= length ? -delta : delta;
+}
+
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,.heic';
 export const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 export const PHOTO_MAX_COUNT = 40;

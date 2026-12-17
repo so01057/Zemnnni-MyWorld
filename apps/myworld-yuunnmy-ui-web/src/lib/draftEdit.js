@@ -20,18 +20,33 @@ function plain(block) {
   }
 }
 
-export function toEditBlocks(blocks) {
-  return (blocks ?? []).map((b) => ({ ...plain(b), key: nextKey() }));
+/*
+ * 협찬 리뷰는 서버가 첫 글 블록에 협찬 문구를 넣는다. 화면에서 고치면 서버가 다른 글로 보고 맨 위에 다시 넣어
+ * 문구가 두 번 들어가므로, 이 블록은 sponsor 표시를 달아 고치기·옮기기·지우기를 막는다. 문구는 리뷰 메모에서 바꾼다.
+ */
+export function toEditBlocks(blocks, { sponsored = false } = {}) {
+  return (blocks ?? []).map((b, i) => ({
+    ...plain(b), key: nextKey(), ...(sponsored && i === 0 && b.type === 'text' ? { sponsor: true } : {}),
+  }));
 }
+
+export const isSponsorBlock = (block) => block?.sponsor === true;
 
 export function fromEditBlocks(list) {
-  return list.map(({ key, ...b }) => plain(b));
+  return list.map(({ key, sponsor, ...b }) => plain(b));
 }
 
-/* index의 블록을 delta(-1 위, +1 아래)만큼 옮긴다. 끝에서 더 못 가면 그대로 */
-export function moveBlock(list, index, delta) {
+/* index의 블록을 delta(-1 위, +1 아래)만큼 옮길 수 있는지. 끝이거나 협찬 블록과 자리를 바꾸게 되면 못 옮긴다 */
+export function canMove(list, index, delta) {
   const to = index + delta;
-  if (index < 0 || index >= list.length || to < 0 || to >= list.length) return list;
+  if (index < 0 || index >= list.length || to < 0 || to >= list.length) return false;
+  return !isSponsorBlock(list[index]) && !isSponsorBlock(list[to]);
+}
+
+/* index의 블록을 delta만큼 옮긴다. 못 옮기면 그대로 */
+export function moveBlock(list, index, delta) {
+  if (!canMove(list, index, delta)) return list;
+  const to = index + delta;
   const next = [...list];
   const [item] = next.splice(index, 1);
   next.splice(to, 0, item);
@@ -39,7 +54,7 @@ export function moveBlock(list, index, delta) {
 }
 
 /* 사진 블록은 옮기기만 한다(지우면 사진이 빠진 초안이 되므로) */
-export const canRemove = (block) => block?.type !== 'image';
+export const canRemove = (block) => block?.type !== 'image' && !isSponsorBlock(block);
 
 export function removeBlock(list, index) {
   if (!canRemove(list[index])) return list;
@@ -58,13 +73,14 @@ export const ADDABLE_TYPES = Object.keys(EMPTY);
 /* 새 블록을 at 자리(없으면 끝)에 넣는다. 돌려주는 index는 새 블록 자리 */
 export function addBlock(list, type, at = list.length) {
   if (!EMPTY[type]) return { list, index: -1 };
-  const index = Math.max(0, Math.min(at, list.length));
+  const index = Math.max(isSponsorBlock(list[0]) ? 1 : 0, Math.min(at, list.length));
   const next = [...list];
   next.splice(index, 0, { ...EMPTY[type](), key: nextKey() });
   return { list: next, index };
 }
 
 export function updateBlock(list, index, patch) {
+  if (isSponsorBlock(list[index])) return list;
   return list.map((b, i) => (i === index ? { ...b, ...patch } : b));
 }
 

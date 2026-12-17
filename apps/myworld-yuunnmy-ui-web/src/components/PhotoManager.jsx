@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
 import { errorText } from '../lib/messages.js';
-import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, movedPhotoIds, precheckPhoto } from '../lib/review.js';
+import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, precheckPhoto } from '../lib/review.js';
 import { AuthorizedImage } from './AuthorizedImage.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
@@ -44,14 +44,17 @@ export function PhotoManager({ reviews, accessToken, review, setReview, reload, 
   const buttonRefs = useRef(new Map());
   const focusAfter = useRef(null);
 
-  /* 순서를 바꾼 뒤 같은 사진의 같은 버튼(끝에 닿아 없으면 반대 버튼)에 포커스를 둔다 */
+  /* 순서를 바꾼 뒤 같은 사진의 같은 버튼(끝에 닿아 막히면 반대 버튼)에 포커스를 둔다. 올리는 중에는 버튼이 막혀 있으니 끝난 뒤에 */
   useEffect(() => {
     const want = focusAfter.current;
-    if (!want) return;
+    if (!want || busy) return;
     focusAfter.current = null;
-    const el = buttonRefs.current.get(`${want.photoId}:${want.dir}`) ?? buttonRefs.current.get(`${want.photoId}:${-want.dir}`);
-    el?.focus();
-  }, [photos]);
+    const usable = (dir) => {
+      const el = buttonRefs.current.get(`${want.photoId}:${dir}`);
+      return el && !el.disabled ? el : null;
+    };
+    (usable(want.dir) ?? usable(-want.dir))?.focus();
+  }, [photos, busy]);
 
   const setButtonRef = (key) => (el) => { if (el) buttonRefs.current.set(key, el); else buttonRefs.current.delete(key); };
 
@@ -97,7 +100,7 @@ export function PhotoManager({ reviews, accessToken, review, setReview, reload, 
     setBusy(true);
     try {
       const next = await reviews.reorderPhotos(review.reviewId, ids);
-      focusAfter.current = { photoId: photos[index].photoId, dir };
+      focusAfter.current = { photoId: photos[index].photoId, dir: focusDirAfterMove(photos.length, index, dir) };
       if (Array.isArray(next)) setReview({ photos: next });
       else await reload();
       setStatus(`${index + 1}번째 사진을 ${index + dir + 1}번째로 옮겼어요.`);

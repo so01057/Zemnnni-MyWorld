@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addBlock, canRemove, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
+  addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from './draftEdit.js';
 
 const sample = () => toEditBlocks([
@@ -64,4 +64,32 @@ test('가운데 정렬을 블록 전체에 켜고 끈다', () => {
   assert.equal(isCentered('<p style="text-align: center">a</p>'), true);
   assert.equal(isCentered('<pre>a</pre>'), false);
   assert.equal(isCentered(''), false);
+});
+
+test('협찬 리뷰의 첫 협찬 블록은 고치기·옮기기·지우기를 막고, 저장할 때는 그대로 보낸다', () => {
+  const blocks = [
+    { type: 'text', html: '<p style="text-align:center"><b>협찬 문구</b></p>' },
+    { type: 'text', html: '<p>본문</p>' },
+    { type: 'image', file: '01_a.jpg' },
+  ];
+  const list = toEditBlocks(blocks, { sponsored: true });
+  assert.equal(isSponsorBlock(list[0]), true);
+  assert.equal(isSponsorBlock(list[1]), false);
+  assert.equal(updateBlock(list, 0, { html: '<p>바뀐 문구</p>' }), list);
+  assert.equal(canRemove(list[0]), false);
+  assert.equal(removeBlock(list, 0), list);
+  assert.equal(canMove(list, 0, 1), false);
+  assert.equal(moveBlock(list, 0, 1), list);
+  assert.equal(canMove(list, 1, -1), false);
+  assert.equal(moveBlock(list, 1, -1), list);
+  assert.equal(canMove(list, 1, 1), true);
+  assert.equal(addBlock(list, 'heading', 0).index, 1);
+  assert.deepEqual(fromEditBlocks(list), blocks);
+});
+
+test('협찬이 아니면 첫 블록도 보통 블록이다', () => {
+  const list = toEditBlocks([{ type: 'text', html: '<p>a</p>' }, { type: 'text', html: '<p>b</p>' }]);
+  assert.equal(isSponsorBlock(list[0]), false);
+  assert.equal(canMove(list, 1, -1), true);
+  assert.equal(canRemove(list[0]), true);
 });

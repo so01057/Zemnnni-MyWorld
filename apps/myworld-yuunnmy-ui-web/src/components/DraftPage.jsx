@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
 import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '../lib/messages.js';
 import {
-  ADDABLE_TYPES, addBlock, canRemove, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
+  ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
@@ -77,9 +77,9 @@ function TextBlockEditor({ block, index, onChange, label }) {
   );
 }
 
-function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, saveError }) {
+function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, saving, saveError }) {
   const [title, setTitle] = useState(draft.title ?? '');
-  const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
+  const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks, { sponsored }));
   const [status, setStatus] = useState('');
   const focusKey = useRef(null);
   const titleId = useId();
@@ -92,7 +92,8 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, sav
     /* 원하는 자리가 없거나 막혀 있으면(끝에 닿은 화살표) 그 블록의 첫 조작으로 */
     const item = document.querySelector(`[data-block-key="${focusKey.current.key}"]`);
     const want = item?.querySelector(`[data-focus="${focusKey.current.what}"]:not([disabled])`);
-    (want ?? item?.querySelector('button:not([disabled]), textarea, input'))?.focus();
+    /* 협찬 블록처럼 조작이 없는 블록이면 블록 더하기 줄로 */
+    (want ?? item?.querySelector('button:not([disabled]), textarea, input') ?? document.querySelector('.add-row button'))?.focus();
     focusKey.current = null;
   }, [blocks]);
 
@@ -101,7 +102,8 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, sav
   const move = (index, dir) => {
     const next = moveBlock(blocks, index, dir);
     if (next === blocks) return;
-    focusKey.current = { key: blocks[index].key, what: index + dir === 0 || index + dir === blocks.length - 1 ? (dir < 0 ? 'down' : 'up') : dir < 0 ? 'up' : 'down' };
+    const same = dir < 0 ? 'up' : 'down';
+    focusKey.current = { key: blocks[index].key, what: canMove(next, index + dir, dir) ? same : (dir < 0 ? 'down' : 'up') };
     change(next, `${BLOCK_NAMES[blocks[index].type]} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
   };
   const remove = (index) => {
@@ -130,13 +132,24 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, sav
       <ol className="block-edit-list">
         {blocks.map((b, i) => {
           const label = `${i + 1}번째 ${BLOCK_NAMES[b.type] ?? b.type} 블록`;
+          if (isSponsorBlock(b)) {
+            return (
+              <li key={b.key} className="block-edit" data-block-key={b.key}>
+                <div className="block-edit-head">
+                  <span className="block-kind">{i + 1}. 협찬 문구</span>
+                </div>
+                <BlockView block={b} photos={photos} accessToken={accessToken} />
+                <p className="muted small">협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 메모의 "협찬 문구"에서 바꿔 주세요.</p>
+              </li>
+            );
+          }
           return (
             <li key={b.key} className="block-edit" data-block-key={b.key}>
               <div className="block-edit-head">
                 <span className="block-kind">{i + 1}. {BLOCK_NAMES[b.type] ?? b.type}</span>
                 <div className="block-edit-actions">
-                  <button type="button" className="btn btn-icon" data-focus="up" disabled={i === 0} aria-label={`${label} 위로`} onClick={() => move(i, -1)}>↑</button>
-                  <button type="button" className="btn btn-icon" data-focus="down" disabled={i === blocks.length - 1} aria-label={`${label} 아래로`} onClick={() => move(i, 1)}>↓</button>
+                  <button type="button" className="btn btn-icon" data-focus="up" disabled={!canMove(blocks, i, -1)} aria-label={`${label} 위로`} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" className="btn btn-icon" data-focus="down" disabled={!canMove(blocks, i, 1)} aria-label={`${label} 아래로`} onClick={() => move(i, 1)}>↓</button>
                   {canRemove(b) && <button type="button" className="btn btn-icon btn-danger-text" aria-label={`${label} 지우기`} onClick={() => remove(i)}>✕</button>}
                 </div>
               </div>
@@ -291,7 +304,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       </section>
       <Report report={draft.editorReport} />
       {editing ? (
-        <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
+        <DraftEditor draft={draft} sponsored={review.sponsoredYn === 'Y'} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
         <article className="card blog-preview" aria-labelledby="preview-title">

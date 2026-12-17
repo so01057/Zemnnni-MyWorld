@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
@@ -49,6 +49,14 @@ test('사진 순서 바꾸기는 전체 id 순서를 돌려주고 끝에서는 n
   assert.deepEqual(movedPhotoIds(photos, 2, -1), ['a', 'c', 'b']);
   assert.equal(movedPhotoIds(photos, 0, -1), null);
   assert.equal(movedPhotoIds(photos, 2, 1), null);
+});
+
+test('사진을 맨 끝·맨 위로 옮기면 포커스는 반대 방향 버튼으로 간다', () => {
+  assert.equal(focusDirAfterMove(3, 0, 1), 1);
+  assert.equal(focusDirAfterMove(3, 1, 1), -1);
+  assert.equal(focusDirAfterMove(3, 1, -1), 1);
+  assert.equal(focusDirAfterMove(3, 2, -1), -1);
+  assert.equal(focusDirAfterMove(2, 0, 1), -1);
 });
 
 test('올리기 전 검사: 20MB 넘으면 REVIEW014, 모르는 형식은 REVIEW013, type이 비면 서버에 맡긴다', () => {
