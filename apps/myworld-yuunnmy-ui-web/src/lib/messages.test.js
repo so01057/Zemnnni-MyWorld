@@ -36,3 +36,14 @@ test('REVIEW019의 검사 코드를 한글 이름으로 바꾼다', () => {
   assert.deepEqual(draftCheckErrors(apiError('REVIEW012', 'x')), []);
   assert.equal(checkLabel('SPONSOR_TOP'), '협찬 문구 위치');
 });
+
+test('사용 신청 오류 ACCESS001~007을 한글로', () => {
+  for (let n = 1; n <= 7; n++) {
+    const code = `ACCESS00${n}`;
+    const text = errorText(apiError(code, 'server detail'));
+    assert.notEqual(text, 'server detail', code);
+    assert.match(text, /[가-힣]/, code);
+  }
+  assert.match(errorText(apiError('ACCESS005', 'x')), /상태가 바뀌었어요/);
+  assert.match(errorText(apiError('ACCESS001', 'x')), /1~100자/);
+});

@@ -83,6 +83,10 @@ test('주소 읽기', () => {
   assert.deepEqual(parseRoute('/reviews/01ABC/drafts/3'), { name: 'draft', id: '01ABC', version: 3 });
   assert.deepEqual(parseRoute('/reviews/01ABC/drafts/x'), { name: 'list' });
   assert.deepEqual(parseRoute('/nope'), { name: 'list' });
+  assert.deepEqual(parseRoute('/admin/access'), { name: 'adminAccess' });
+  assert.deepEqual(parseRoute('/admin/access/'), { name: 'adminAccess' });
+  assert.deepEqual(parseRoute('/admin'), { name: 'list' });
+  assert.deepEqual(parseRoute('/admin/access/x'), { name: 'list' });
   assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
 });
 

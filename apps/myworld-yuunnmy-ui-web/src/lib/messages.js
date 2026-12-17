@@ -1,6 +1,6 @@
 /**
  * @파일명 : messages
- * @설명 : 서버 코드를 화면 한글로 바꾸는 표. 리뷰 상태, 오류 코드별 안내, 초안 검사 이름.
+ * @설명 : 서버 코드를 화면 한글로 바꾸는 표. 리뷰 상태, 오류 코드별 안내(사용 신청 ACCESS 포함), 초안 검사 이름.
  *        이 서비스만 읽는 짧은 고정 목록이고(yuunnmy.md "테이블"의 CHECK 제약과 같은 목록) 코드 테이블 API가 없어 여기 둔다.
  *        표에 없는 코드는 서버가 준 detail을 그대로 보인다.
  */
@@ -50,6 +50,17 @@ const COMMON_MESSAGES = {
   COMMON109: '이 서비스 정회원만 쓸 수 있어요.',
 };
 
+/* 사용 신청과 관리자 승인(yuunnmy.md "사용 신청 API") */
+const ACCESS_MESSAGES = {
+  ACCESS001: '누구인지 1~100자 한 줄로 적어 주세요.',
+  ACCESS002: '이미 승인된 신청이에요. 화면을 다시 확인해 주세요.',
+  ACCESS003: '관리자 승인이 아직 없어 정회원으로 등록할 수 없어요.',
+  ACCESS004: '그 신청을 찾을 수 없어요. 목록을 다시 불러왔어요.',
+  ACCESS005: '그사이 신청 상태가 바뀌었어요. 목록을 다시 불러왔어요.',
+  ACCESS006: '고를 수 없는 신청 상태예요.',
+  ACCESS007: '이미 정회원이 아니에요. 목록을 다시 불러왔어요.',
+};
+
 const TABLES = { photo: PHOTO_MESSAGES, draft: DRAFT_MESSAGES };
 
 /* 오류를 화면 문구로. context는 'photo' | 'draft' | undefined */
@@ -58,6 +69,7 @@ export function errorText(err, context) {
   const table = TABLES[context];
   if (code && table?.[code]) return table[code];
   if (code && COMMON_MESSAGES[code]) return COMMON_MESSAGES[code];
+  if (code && ACCESS_MESSAGES[code]) return ACCESS_MESSAGES[code];
   return fallbackMessage(err);
 }
 

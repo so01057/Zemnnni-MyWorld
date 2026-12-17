@@ -113,9 +113,10 @@ export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MA
   return 'idle';
 }
 
-/* 주소를 화면으로. 모르는 주소는 목록 */
+/* 주소를 화면으로. 모르는 주소는 목록. /admin/access는 관리자 사용 신청 관리 */
 export function parseRoute(path) {
   const parts = String(path ?? '/').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  if (parts.length === 2 && parts[0] === 'admin' && parts[1] === 'access') return { name: 'adminAccess' };
   if (parts[0] !== 'reviews') return { name: 'list' };
   if (parts.length === 2 && parts[1] === 'new') return { name: 'new' };
   if (parts.length === 2) return { name: 'review', id: parts[1] };
@@ -125,6 +126,7 @@ export function parseRoute(path) {
   return { name: 'list' };
 }
 
+export const ADMIN_ACCESS_PATH = '/admin/access';
 export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 
