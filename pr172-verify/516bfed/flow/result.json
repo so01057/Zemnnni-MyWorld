@@ -1,0 +1,125 @@
+{
+  "head": "516bfed",
+  "results": [
+    {
+      "name": "관리자 API로 지어낸 스타일 가이드 승인",
+      "ok": true,
+      "detail": "HTTP 200 APPROVED"
+    },
+    {
+      "name": "사진 맨 위로(Enter) 뒤 포커스",
+      "ok": true,
+      "detail": "2번째 사진 위로 → activeElement=\"1번째 사진 아래로\" (기대 \"1번째 사진 아래로\"), 순서 front,noodl,side.,IMG_0 → noodl,front,side.,IMG_0"
+    },
+    {
+      "name": "사진 맨 끝으로(Enter) 뒤 포커스",
+      "ok": true,
+      "detail": "3번째 사진 아래로 → activeElement=\"4번째 사진 위로\" (기대 \"4번째 사진 위로\"), 순서 noodl,front,side.,IMG_0 → noodl,front,IMG_0,side."
+    },
+    {
+      "name": "사진 맨 위로(Space) 뒤 포커스",
+      "ok": true,
+      "detail": "2번째 사진 위로 → activeElement=\"1번째 사진 아래로\" (기대 \"1번째 사진 아래로\"), 순서 noodl,front,IMG_0,side. → front,noodl,IMG_0,side."
+    },
+    {
+      "name": "사진 맨 끝으로(Space) 뒤 포커스",
+      "ok": true,
+      "detail": "3번째 사진 아래로 → activeElement=\"4번째 사진 위로\" (기대 \"4번째 사진 위로\"), 순서 front,noodl,IMG_0,side. → front,noodl,side.,IMG_0"
+    },
+    {
+      "name": "사진 가운데 이동은 같은 방향 유지(Enter) 뒤 포커스",
+      "ok": true,
+      "detail": "3번째 사진 위로 → activeElement=\"2번째 사진 위로\" (기대 \"2번째 사진 위로\"), 순서 front,noodl,side.,IMG_0 → front,side.,noodl,IMG_0"
+    },
+    {
+      "name": "마우스 클릭으로 맨 위로 옮긴 뒤 포커스",
+      "ok": true,
+      "detail": "activeElement=\"1번째 사진 아래로\""
+    },
+    {
+      "name": "새 리뷰·사진 3장(HEIC 1장)·순서·캡션",
+      "ok": true,
+      "detail": "01_noodle.png, 02_front.jpg, 03_IMG_0001.heic"
+    },
+    {
+      "name": "초안 만들기·기다리기 뒤 초안 화면",
+      "ok": true,
+      "detail": "POST drafts 1건, /drafts/1"
+    },
+    {
+      "name": "협찬 블록: 입력칸·옮기기·지우기 없음, 안내 문구",
+      "ok": true,
+      "detail": "첫 블록 입력칸=0 버튼=[] 둘째 블록 위로 disabled=true, 안내=\"협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 메모의 \"협찬 문구\"에서 바꿔 주세요.\""
+    },
+    {
+      "name": "둘째 블록은 협찬 블록 위로 못 올라감",
+      "ok": true,
+      "detail": "disabled=true, 지우기 버튼(1번)=0"
+    },
+    {
+      "name": "블록을 더해도 협찬 블록은 맨 위 유지",
+      "ok": true,
+      "detail": "1. 협찬 문구"
+    },
+    {
+      "name": "초안 블록을 맨 끝으로 옮긴 뒤 포커스가 반대 버튼",
+      "ok": true,
+      "detail": "activeElement=\"9번째 글 블록 위로\", 앞쪽 Tab 순서=[\"2번째 소제목 블록 아래로\",\"2번째 소제목 블록 지우기\",\"2번째 소제목 블록\",\"3번째 글 블록 위로\"]"
+    },
+    {
+      "name": "저장 뒤 협찬 문구 한 번(API·미리보기)",
+      "ok": true,
+      "detail": "API 1번, 미리보기 1번, 첫 블록 협찬=true, editedByOwner=true"
+    },
+    {
+      "name": "확정 뒤 CONFIRMED, 협찬 문구 한 번, 고치기 없음",
+      "ok": true,
+      "detail": "status=CONFIRMED API 1번 미리보기 1번"
+    },
+    {
+      "name": "확정 뒤 리뷰 읽기 전용",
+      "ok": true,
+      "detail": "fieldset disabled=true 켜진 사진 버튼=0 사진고르기·초안만들기·메모저장=0, 서버 PATCH → 409 REVIEW012"
+    },
+    {
+      "name": "고치기 화면 360·1280 × 라이트·다크 가로 넘침 없음",
+      "ok": true,
+      "detail": "[{\"w\":360,\"dark\":false,\"ov\":0},{\"w\":360,\"dark\":true,\"ov\":0},{\"w\":1280,\"dark\":false,\"ov\":0},{\"w\":1280,\"dark\":true,\"ov\":0}]"
+    },
+    {
+      "name": "운영 도메인 요청 0건(newGuardedContext 집계)",
+      "ok": true,
+      "detail": "0건"
+    },
+    {
+      "name": "페이지 예외 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "prodHits": 0,
+  "layout": [
+    {
+      "w": 360,
+      "dark": false,
+      "ov": 0
+    },
+    {
+      "w": 360,
+      "dark": true,
+      "ov": 0
+    },
+    {
+      "w": 1280,
+      "dark": false,
+      "ov": 0
+    },
+    {
+      "w": 1280,
+      "dark": true,
+      "ov": 0
+    }
+  ]
+}
