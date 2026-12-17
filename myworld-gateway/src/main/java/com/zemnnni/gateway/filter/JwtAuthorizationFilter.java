@@ -23,8 +23,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.util.Arrays;
 import java.util.Date;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Custom Global Filter responsible for verifying JWT signatures using JwtUtils,
@@ -43,24 +46,40 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     /* invest API 경로. 라우트 Path=/api/v1/invest/** 는 /api/v1/invest 자체도 맞으므로 둘 다 본다 */
     private static final String INVEST_API_PATH = "/api/v1/invest";
 
+    /* yuunnmy API 경로. 주인이 정한 허용 사용자만 쓴다(2026-12-17 주인 결정, Claude 하루 호출 한도 보호) */
+    private static final String YUUNNMY_API_PATH = "/api/v1/yuunnmy";
+
     private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
     private final GatewayProblemWriter problemWriter;
     private final boolean investOwnerCheckEnabled;
     private final String investOwnerUserId;
+    private final boolean yuunnmyAllowedCheckEnabled;
+    private final Set<String> yuunnmyAllowedUserIds;
 
     /* 수동 생성자 주입 표준 */
     public JwtAuthorizationFilter(ReactiveStringRedisTemplate reactiveStringRedisTemplate, GatewayProblemWriter problemWriter,
                                   @Value("${myworld.gateway.invest-owner-check-enabled:true}") boolean investOwnerCheckEnabled,
-                                  @Value("${myworld.gateway.invest-owner-user-id:}") String investOwnerUserId) {
+                                  @Value("${myworld.gateway.invest-owner-user-id:}") String investOwnerUserId,
+                                  @Value("${myworld.gateway.yuunnmy-allowed-check-enabled:true}") boolean yuunnmyAllowedCheckEnabled,
+                                  @Value("${myworld.gateway.yuunnmy-allowed-user-ids:}") String yuunnmyAllowedUserIds) {
         this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
         this.problemWriter = problemWriter;
         this.investOwnerCheckEnabled = investOwnerCheckEnabled;
         this.investOwnerUserId = investOwnerUserId == null ? "" : investOwnerUserId.trim();
+        this.yuunnmyAllowedCheckEnabled = yuunnmyAllowedCheckEnabled;
+        this.yuunnmyAllowedUserIds = parseUserIds(yuunnmyAllowedUserIds);
         JwtUtils.requireSecret();
         if (!investOwnerCheckEnabled) {
             log.warn("[JwtAuthorizationFilter] invest 주인 검사가 꺼져 있어 모든 로그인 사용자가 invest API를 쓴다(로컬 전용 설정)");
         } else if (this.investOwnerUserId.isEmpty()) {
             log.warn("[JwtAuthorizationFilter] invest 주인 ID(INVEST_OWNER_USER_ID)가 비어 있어 invest API를 모든 로그인 사용자에게 403으로 막는다");
+        }
+        if (!yuunnmyAllowedCheckEnabled) {
+            log.warn("[JwtAuthorizationFilter] yuunnmy 허용 사용자 검사가 꺼져 있어 모든 로그인 사용자가 yuunnmy API를 쓴다(로컬 전용 설정)");
+        } else if (this.yuunnmyAllowedUserIds.isEmpty()) {
+            log.warn("[JwtAuthorizationFilter] yuunnmy 허용 사용자 목록(YUUNNMY_ALLOWED_USER_IDS)이 비어 있어 yuunnmy API를 모든 로그인 사용자에게 403으로 막는다");
+        } else {
+            log.info("[JwtAuthorizationFilter] yuunnmy 허용 사용자 {}명", this.yuunnmyAllowedUserIds.size());
         }
     }
 
@@ -146,6 +165,12 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                                 return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
                             }
 
+                            /* 3-3. yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다 */
+                            if (isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted) && !yuunnmyAllowedUserIds.contains(userId)) {
+                                log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, path);
+                                return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
+                            }
+
                             /* 4. 게이트웨이가 신뢰하여 해독해낸 식별 정보를 전방 헤더에 인젝션 주입 */
                             ServerHttpRequest mutatedRequest = request.mutate()
                                     .header(AuthConstants.HEADER_USER_ID, userId)
@@ -166,8 +191,8 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
 
-        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수 없다 */
-        if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted)) {
+        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수도, 허용 사용자일 수도 없다 */
+        if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted) || isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted)) {
             return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
         }
         return chain.filter(exchange);
@@ -176,11 +201,28 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     /* invest 주인 검사는 디코드 경로와 라우트 기준 경로 중 하나라도 invest면 대상으로 본다(fail-closed) */
     private boolean isInvestOwnerOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
         return investOwnerCheckEnabled && !isWhitelisted
-                && (isInvestApiPath(path) || isInvestApiPath(routeMatchPath));
+                && (isUnder(INVEST_API_PATH, path) || isUnder(INVEST_API_PATH, routeMatchPath));
     }
 
-    private static boolean isInvestApiPath(final String candidate) {
-        return INVEST_API_PATH.equals(candidate) || candidate.startsWith(INVEST_API_PATH + "/");
+    /* yuunnmy 허용 사용자 검사도 같은 방식으로 두 경로 중 하나라도 yuunnmy면 대상으로 본다(fail-closed) */
+    private boolean isYuunnmyAllowedOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
+        return yuunnmyAllowedCheckEnabled && !isWhitelisted
+                && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
+    }
+
+    private static boolean isUnder(final String apiPath, final String candidate) {
+        return apiPath.equals(candidate) || candidate.startsWith(apiPath + "/");
+    }
+
+    /* 쉼표로 구분한 사용자 ID 목록. 앞뒤 공백과 빈 칸은 버린다 */
+    private static Set<String> parseUserIds(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /* 라우트 술어(PathPattern)가 맞추는 것과 같은 경로를 만든다. 각 조각은 valueToMatch(;매개변수를 떼고 디코드한 값)를 쓰고,
