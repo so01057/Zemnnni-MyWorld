@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"image"
+	"image/jpeg"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -231,6 +236,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		t.Fatalf("view = %d %s %d bytes", resp.StatusCode, resp.Header, len(got))
 	}
 	call(stranger, "USER", http.MethodGet, strings.TrimPrefix(c.URL, BasePath), nil, http.StatusNotFound)
+	thumbFlow(t, call, cfg.Storage.LocalDir, owner, stranger, c)
 
 	/* Refusals at request time: no approved guide, a mode that cannot call Claude. Neither starts a run. */
 	if _, err := pool.Exec(ctx, `UPDATE yu_review_style_guide SET status = 'SUPERSEDED' WHERE status = 'APPROVED'`); err != nil {
@@ -368,4 +374,64 @@ func callTrail(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 		t.Fatal(err)
 	}
 	return s
+}
+
+/*
+thumbFlow checks ?size=thumb on its own review, so the draft flow keeps its three photos: a
+made-up JPEG gives a 640px JPEG kept next to the original, the second view serves the kept one,
+and deleting the photo removes both files. A photo whose bytes do not decode answers 422.
+*/
+func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken itPhoto) {
+	t.Helper()
+	view := strings.TrimPrefix(broken.URL, BasePath)
+	if !strings.Contains(call(owner, "USER", http.MethodGet, view+"?size=thumb", nil, http.StatusUnprocessableEntity), "REVIEW022") {
+		t.Fatal("a photo that does not decode must answer REVIEW022")
+	}
+	call(owner, "USER", http.MethodGet, view+"?size=big", nil, http.StatusBadRequest)
+	call(stranger, "USER", http.MethodGet, view+"?size=thumb", nil, http.StatusNotFound)
+
+	var one struct {
+		Data itReview `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게"}, http.StatusCreated), &one)
+	r := "/review/reviews/" + one.Data.ReviewID
+	var photos struct {
+		Data []itPhoto `json:"data"`
+	}
+	decode(t, call(owner, "USER", http.MethodPost, r+"/photos", []itFile{{"big.jpg", itRealJPEG(1280, 800)}}, http.StatusCreated), &photos)
+	p := photos.Data[0]
+	original := filepath.Join(dir, "reviews", one.Data.ReviewID, p.PhotoID)
+	thumb := original + ".thumb.jpg"
+	body := call(owner, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=thumb", nil, http.StatusOK)
+	cfg, format, err := image.DecodeConfig(strings.NewReader(body))
+	if err != nil || format != "jpeg" || cfg.Width != 640 || cfg.Height != 400 {
+		t.Fatalf("thumb = %s %dx%d %v", format, cfg.Width, cfg.Height, err)
+	}
+	kept, err := os.ReadFile(thumb)
+	if err != nil || string(kept) != body {
+		t.Fatalf("the thumbnail must be kept in storage: %v", err)
+	}
+	/* The second view serves the kept file: replace it and see the replacement come back. */
+	if err := os.WriteFile(thumb, itRealJPEG(10, 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if again := call(owner, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=thumb", nil, http.StatusOK); again == body {
+		t.Fatal("the second view must not make the thumbnail again")
+	}
+	call(stranger, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=thumb", nil, http.StatusNotFound)
+	call(owner, "USER", http.MethodDelete, r+"/photos/"+p.PhotoID, nil, http.StatusOK)
+	for _, f := range []string{original, thumb} {
+		if _, err := os.Stat(f); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s must be gone with the photo: %v", filepath.Base(f), err)
+		}
+	}
+}
+
+/* itRealJPEG is a flat made-up picture that decodes, unlike the header-only itJPEG. */
+func itRealJPEG(w, h int) []byte {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, w, h)), nil); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
 }

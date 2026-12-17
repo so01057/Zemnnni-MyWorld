@@ -66,6 +66,7 @@ var (
 	ErrNoCalls   = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW018", Detail: "오늘 남은 Claude 호출 수가 초안 한 번에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
 	ErrBadOrder  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW020", Detail: "사진 순서에는 이 리뷰의 사진을 모두 한 번씩 넣어 주세요."}
 	ErrNoPhotos  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
+	ErrThumbnail = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
 	errNotDrafty = errors.New("draft is not a DRAFT")
 )
 
@@ -201,10 +202,17 @@ type Generator interface {
 	StrongModel() string
 }
 
+// Thumbnailer makes a photo's small JPEG. *thumb.Maker is the real one; it wraps every reason a
+// photo gives none in thumb.ErrCannotMake.
+type Thumbnailer interface {
+	Make(ctx context.Context, contentType string, data []byte) ([]byte, error)
+}
+
 // Service holds the rules of the owner's review API.
 type Service struct {
 	store    Store
 	files    objectstore.Store
+	thumbs   Thumbnailer
 	llm      Generator
 	basePath string
 	base     context.Context
@@ -215,9 +223,9 @@ type Service struct {
 
 // NewService builds the service. base is the server's lifetime: a draft generation in the
 // background stops with it. basePath is the API path photos are served under.
-func NewService(base context.Context, store Store, files objectstore.Store, gen Generator, basePath string,
+func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
 	render func(int, post.Post) string) *Service {
-	return &Service{store: store, files: files, llm: gen, basePath: strings.TrimRight(basePath, "/"), base: base, render: render}
+	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), base: base, render: render}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.
@@ -439,8 +447,10 @@ func (s *Service) DeletePhoto(ctx context.Context, a Actor, id, photoID string) 
 	if err != nil {
 		return err
 	}
-	if err := s.files.Delete(ctx, p.ObjectKey); err != nil {
-		slog.WarnContext(ctx, "[Service] 사진 파일을 지우지 못함, 행은 지움", "reviewId", id, "photoId", photoID, "err", err)
+	for _, key := range []string{p.ObjectKey, ThumbKey(p.ObjectKey)} {
+		if err := s.files.Delete(ctx, key); err != nil {
+			slog.WarnContext(ctx, "[Service] 사진 파일을 지우지 못함, 행은 지움", "reviewId", id, "photoId", photoID, "err", err)
+		}
 	}
 	slog.InfoContext(ctx, "[Service] 사진 지움", "reviewId", id, "photoId", photoID)
 	return nil

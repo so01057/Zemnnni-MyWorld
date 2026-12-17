@@ -35,8 +35,10 @@ RUN case "$TARGETARCH" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) echo "unsup
 
 FROM debian:bookworm-slim
 # ca-certificates: Claude API·네이버 HTTPS. CLI 는 glibc 실행 파일이라 distroless static 대신 slim 을 쓴다.
+# libheif-examples: HEIC 사진의 썸네일을 만들 때 heif-convert 를 별도 프로세스로 부른다(internal/review/thumb/heif.go).
+#   서버는 cgo 없이 빌드하고, 변환이 터져도 그 프로세스만 죽는다. 같은 패키지의 heif-enc 가 있으면 TestRealHeifConvert 가 실제 변환을 돈다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates libheif-examples \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /out/server ./server

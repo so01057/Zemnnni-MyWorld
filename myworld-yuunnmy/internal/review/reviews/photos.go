@@ -13,6 +13,9 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 )
 
 // Upload limits.
@@ -166,4 +169,59 @@ func originalName(n string) string {
 		n = "photo"
 	}
 	return truncate(n, 255)
+}
+
+// ThumbKey is where a photo's thumbnail is kept: next to the original, under the same review
+// prefix, so removing the review's prefix removes it too.
+func ThumbKey(objectKey string) string { return objectKey + ".thumb.jpg" }
+
+/*
+PhotoThumb is one photo's thumbnail for the view endpoint, under the same rules as the original.
+It is made the first time it is asked for and kept under ThumbKey, so photos uploaded before
+thumbnails existed get one on their first view with nothing to backfill. Two first requests at
+once make the same bytes, so both may write. A photo that gives no thumbnail answers REVIEW022;
+the log names only the review and the photo, never the file.
+*/
+func (s *Service) PhotoThumb(ctx context.Context, a Actor, id, photoID string) (Photo, []byte, error) {
+	if _, err := s.own(ctx, a, id); err != nil {
+		return Photo{}, nil, err
+	}
+	p, err := s.photo(ctx, id, photoID)
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	key := ThumbKey(p.ObjectKey)
+	data, err := s.files.Get(ctx, key)
+	if err == nil {
+		return p, data, nil
+	}
+	if !errors.Is(err, objectstore.ErrNotFound) {
+		return Photo{}, nil, err
+	}
+	orig, err := s.files.Get(ctx, p.ObjectKey)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		return Photo{}, nil, ErrPhotoNotFound
+	}
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	data, err = s.thumbs.Make(ctx, p.ContentType, orig)
+	if errors.Is(err, thumb.ErrCannotMake) {
+		slog.WarnContext(ctx, "[Service] 썸네일을 만들지 못함", "reviewId", id, "photoId", photoID, "err", err)
+		return Photo{}, nil, ErrThumbnail
+	}
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	if err := s.files.Put(ctx, key, "image/jpeg", data); err != nil {
+		slog.WarnContext(ctx, "[Service] 썸네일을 저장하지 못함, 다음에 다시 만듦", "reviewId", id, "photoId", photoID, "err", err)
+		return p, data, nil
+	}
+	/* The photo may have been deleted while this one was made; then its thumbnail goes too. */
+	if _, err := s.photo(ctx, id, photoID); errors.Is(err, ErrPhotoNotFound) {
+		if derr := s.files.Delete(context.WithoutCancel(ctx), key); derr != nil {
+			slog.WarnContext(ctx, "[Service] 지운 사진의 썸네일을 지우지 못함", "reviewId", id, "photoId", photoID, "err", derr)
+		}
+	}
+	return p, data, nil
 }
