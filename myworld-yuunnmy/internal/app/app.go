@@ -2,7 +2,8 @@
 // around it, so tests can build the exact same handler.
 //
 // yuunnmy gathers features for one person, the blog owner. Each feature lives in
-// internal/<feature>/ and mounts under BasePath/<feature>; the blog review is the first.
+// internal/<feature>/ and mounts under BasePath/<feature>; the blog review is the first. Who may
+// use them is internal/access: users ask, an admin approves, and only then are they members.
 package app
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/access"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/platform"
@@ -93,6 +95,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 		/* Only a typo in Tables gets here, never a runtime condition. */
 		panic(err)
 	}
+	gate := access.NewHandler(access.NewService(access.NewRepository(pool), guard))
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware)
@@ -106,8 +109,13 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 				reviews.NewHandler(owner, guard).Routes(r)
 			})
 			r.Route("/llm", llm.NewHandler(claude).Routes)
+			r.Route("/access", gate.Routes)
 		})
-		guard.Routes(r, BasePath+"/membership", BasePath+"/admin")
+		/* Joining by hand needs an approved request; approval joins the user itself. */
+		r.Group(func(r chi.Router) {
+			r.Use(gate.JoinGate(BasePath + "/membership/join"))
+			guard.Routes(r, BasePath+"/membership", BasePath+"/admin")
+		})
 	})
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, response.ErrNotFound) })
 	return Service{Handler: r, Review: review, StyleGuide: guides, Reviews: owner, LLM: claude}

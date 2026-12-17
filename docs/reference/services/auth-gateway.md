@@ -49,6 +49,7 @@
 | `YUUNNMY_ALLOWED_USER_IDS` | 비어 있음(모두 403, 시작할 때 경고 로그) | | 쉼표로 구분한 ULID 목록. 앞뒤 공백과 빈 칸은 버린다. yuunnmy 관리자 API를 쓰려면 주인 ID도 넣는다 |
 
 - 시작할 때 검사가 꺼져 있거나 목록이 비면 경고 로그를 남기고, 켜져 있으면 허용 사용자 수만 남긴다(ID는 남기지 않는다).
+- yuunnmy가 사용 신청과 관리자 승인으로 정회원을 막으면(T-40j, [yuunnmy.md](yuunnmy.md) "사용 신청과 승인"), 운영에서 `YUUNNMY_ALLOWED_CHECK_ENABLED=false`로 이 허용 검사를 끈다(ops 설정, 코드 PR이 아니다).
 - 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. ingress·nginx 본문 한도는 배포 쪽 일이다.
 
 ## 이력

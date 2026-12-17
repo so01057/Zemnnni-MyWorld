@@ -182,6 +182,7 @@ func TestIntegration(t *testing.T) {
 	}
 
 	styleGuideFlow(t, ctx, pool, svc, srv.URL, claude)
+	accessFlow(t, ctx, pool)
 	reviewFlow(t, ctx, pool, claude, naver.URL)
 	blogIDStaysHidden(t, ctx, pool)
 
