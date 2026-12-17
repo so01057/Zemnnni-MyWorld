@@ -6,6 +6,10 @@ myworld:
     # invest API(/api/v1/invest/**)는 주인 한 명만 쓴다(2026-12-15 주인 결정). 비어 있으면 모든 로그인 사용자를 403으로 막는다
     invest-owner-check-enabled: ${INVEST_OWNER_CHECK_ENABLED:true}
     invest-owner-user-id: ${INVEST_OWNER_USER_ID:}
+    # yuunnmy API(/api/v1/yuunnmy/**)는 허용 목록(쉼표 구분 ULID)의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 한다.
+    # 목록이 비어 있으면 모든 로그인 사용자를 403으로 막는다
+    yuunnmy-allowed-check-enabled: ${YUUNNMY_ALLOWED_CHECK_ENABLED:true}
+    yuunnmy-allowed-user-ids: ${YUUNNMY_ALLOWED_USER_IDS:}
 
 spring:
   application:
@@ -136,3 +140,17 @@ spring:
             - Path=/blog/health
           filters:
             - RewritePath=/blog/health, /health
+
+        # 블로그 주인 기능 모음 (Go 서비스). 모든 경로가 JWT 필요, 허용 사용자 검사는 JwtAuthorizationFilter가 한다.
+        # 사진 업로드(여러 장, 장당 20MB) 본문은 게이트웨이가 모으지 않고 그대로 흘려 보낸다(본문을 읽는 필터를 붙이지 않는다)
+        - id: myworld-yuunnmy-route
+          uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/v1/yuunnmy/**
+
+        - id: myworld-yuunnmy-health
+          uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/yuunnmy/health
+          filters:
+            - RewritePath=/yuunnmy/health, /health

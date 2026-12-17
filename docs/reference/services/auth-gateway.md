@@ -17,6 +17,39 @@
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
+- yuunnmy API(`/api/v1/yuunnmy/**`)는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정, Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 아래 "yuunnmy 허용 사용자 검사"를 본다.
+
+## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
+
+| 경로 | 서비스(기본 주소) | 환경변수 | 인증 |
+|---|---|---|---|
+| `/api/v1/auth/**`, `/api/v1/users/**`, `/api/v1/portal/**`, `/oauth2/**`, `/login/oauth2/**` | auth (`localhost:8081`) | `AUTH_SERVICE_URL` | 로그인·가입 등 일부 공개 |
+| `/api/v1/portfolios/**`, `/api/v1/portfolio/**`, `/api/v1/membership/**`, `/api/v1/tech-stacks/**`, `/api/v1/codes/**` | portfolio (`localhost:8082`) | `PORTFOLIO_SERVICE_URL` | tech-stacks·codes 조회만 공개 |
+| `/api/v1/invest/**` | invest (`localhost:8083`) | `INVEST_SERVICE_URL` | JWT + invest 주인 검사 |
+| `/api/v1/plan/**` | plan (`localhost:8084`) | `PLAN_SERVICE_URL` | JWT |
+| `/api/v1/blog/**` | blog (`localhost:8085`) | `BLOG_SERVICE_URL` | 공개(토큰이 있으면 헤더를 붙인다) |
+| `/api/v1/yuunnmy/**` | yuunnmy (`localhost:8086`) | `YUUNNMY_SERVICE_URL` | JWT + yuunnmy 허용 사용자 검사 |
+| `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
+
+## invest 주인 검사와 yuunnmy 허용 사용자 검사
+
+둘 다 `JwtAuthorizationFilter`가 JWT 검증과 로그아웃 확인 뒤에 한다. 모양이 같다.
+
+- 대상 경로: 디코드한 경로(`getURI().getPath()`)와 라우트 술어가 맞추는 경로(`;` 매개변수를 떼고 조각마다 디코드한 값) 중 하나라도 `/api/v1/invest`(또는 `/api/v1/yuunnmy`) 자신이거나 그 아래면 검사한다(fail-closed). `;x=1`, `%2F`, 퍼센트 인코딩된 글자, `//`, 끝 슬래시로 우회되지 않는다. 대소문자가 다른 경로(`/API/...`)는 라우트에 맞지 않아 서비스로 가지 않는다.
+- 막을 때: 403 `COMMON403` ProblemDetail, 로그 `[JwtAuthorizationFilter] ... 차단 userId={} path={}`(사용자 ID와 경로만 남긴다). 토큰이 없으면 지금처럼 401이다. `sub`가 없는 토큰도 403이다.
+- ADMIN 역할도 예외가 아니다. 공개 경로(`/<서비스>/health`, invest의 카카오 콜백)와 CORS preflight는 검사하지 않는다.
+- 로컬 프로필(`application-local.yml`)은 e2e가 실행마다 새 사용자를 만들므로 두 검사를 모두 끈다. 켜서 확인하려면 아래 환경변수로 gateway를 띄운다.
+
+| 환경변수 | 기본값(운영) | 로컬 프로필 | 뜻 |
+|---|---|---|---|
+| `INVEST_OWNER_CHECK_ENABLED` | `true` | `false` | invest 주인 검사 |
+| `INVEST_OWNER_USER_ID` | 비어 있음(모두 403) | | invest 주인 한 명의 ULID |
+| `YUUNNMY_SERVICE_URL` | `http://localhost:8086` | | yuunnmy 서비스 주소 |
+| `YUUNNMY_ALLOWED_CHECK_ENABLED` | `true` | `false` | yuunnmy 허용 사용자 검사 |
+| `YUUNNMY_ALLOWED_USER_IDS` | 비어 있음(모두 403, 시작할 때 경고 로그) | | 쉼표로 구분한 ULID 목록. 앞뒤 공백과 빈 칸은 버린다. yuunnmy 관리자 API를 쓰려면 주인 ID도 넣는다 |
+
+- 시작할 때 검사가 꺼져 있거나 목록이 비면 경고 로그를 남기고, 켜져 있으면 허용 사용자 수만 남긴다(ID는 남기지 않는다).
+- 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. ingress·nginx 본문 한도는 배포 쪽 일이다.
 
 ## 이력
 

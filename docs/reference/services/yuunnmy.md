@@ -33,6 +33,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`.
 - 블로그 주인용 리뷰 API는 핸들러도 정회원인지 한 번 더 본다(정책 행을 고쳐도 열리지 않게). 로그인 안 했으면 401 `COMMON401`, 정회원이 아니면 403 `COMMON109`.
 - 관리자도 SERVICE_MEMBER 경로는 정회원이어야 지나간다(guard 규칙, 다른 서비스와 같다). 정회원인 관리자는 모든 리뷰를 본다. 정회원은 자기 리뷰만 보고, 남의 리뷰는 있는지도 알 수 없게 404 `REVIEW009`로 답한다(작성자 `owner_user_id`로 거름).
+- 게이트웨이가 그 앞에서 `/api/v1/yuunnmy/**`를 허용 목록(`YUUNNMY_ALLOWED_USER_IDS`, 쉼표 구분 ULID)의 사용자에게만 열고, 나머지는 ADMIN이라도 403 `COMMON403`이다(2026-12-17 주인 결정). 목록이 비면 모두 막는다. 로컬 프로필은 검사를 끈다. 자세한 것은 [auth-gateway.md](auth-gateway.md).
 - 탈퇴 사용자 정리(Redis `user-withdrawn` 소비)는 아직 없다. 열린 과제에 있다.
 
 ## Claude 호출 층 (`internal/llm`)
@@ -255,4 +256,4 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 - 사진 썸네일. 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱, 웹 화면(사진·메모 업로드, 초안 확인·수정·확정).
-- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 남은 것: 게이트웨이 라우트(`/api/v1/yuunnmy/**`, 정회원 경로 포함)·k8s·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR). MinIO 버킷 `yuunnmy-review`(비공개) 만들기, `STORAGE_*` 설정과 Secret, 업로드 크기에 맞춘 게이트웨이·ingress 본문 한도(요청 하나 최대 약 800MB, 장당 20MB).
+- 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 게이트웨이 라우트와 허용 사용자 검사는 T-40f에서 했다. 남은 것: k8s(`k8s/02-configmaps.yaml`에 `YUUNNMY_SERVICE_URL`·`YUUNNMY_ALLOWED_USER_IDS`, `k8s/03-gateway.yaml`에서 그 값을 env로 넘기기)·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR). MinIO 버킷 `yuunnmy-review`(비공개) 만들기, `STORAGE_*` 설정과 Secret, 업로드 크기에 맞춘 ingress 본문 한도(요청 하나 최대 약 800MB, 장당 20MB. 게이트웨이는 본문을 흘려 보내 따로 한도가 없다).

@@ -14,3 +14,6 @@ myworld:
     # e2e는 실행마다 새 사용자를 만들어 invest를 부르므로 로컬에서만 주인 검사를 끈다.
     # 켜서 확인하려면 INVEST_OWNER_CHECK_ENABLED=true, INVEST_OWNER_USER_ID=<ULID>로 gateway를 띄운다.
     invest-owner-check-enabled: ${INVEST_OWNER_CHECK_ENABLED:false}
+    # yuunnmy 허용 사용자 검사도 같은 이유로 로컬에서만 끈다.
+    # 켜서 확인하려면 YUUNNMY_ALLOWED_CHECK_ENABLED=true, YUUNNMY_ALLOWED_USER_IDS=<ULID>[,<ULID>...]로 gateway를 띄운다.
+    yuunnmy-allowed-check-enabled: ${YUUNNMY_ALLOWED_CHECK_ENABLED:false}

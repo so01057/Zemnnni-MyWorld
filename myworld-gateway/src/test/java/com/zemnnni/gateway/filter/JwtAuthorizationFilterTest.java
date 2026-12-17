@@ -38,9 +38,14 @@ class JwtAuthorizationFilterTest {
 
     private static final String USER_ID = "01hqp15abcde1234567890efgh";
     private static final String OWNER_ID = "01hqp15owner1234567890efgh";
+    private static final String YUUNNMY_ID = "01KQZ4V8T9W2X3Y4Z5A6B7C8D9";
+    private static final String YUUNNMY_OTHER_ID = "01KQZ4V8T9W2X3Y4Z5A6B7C8DA";
 
     /* gateway 라우트 술어 Path=/api/v1/invest/** 와 같은 패턴 */
     private static final PathPattern INVEST_ROUTE = PathPatternParser.defaultInstance.parse("/api/v1/invest/**");
+
+    /* gateway 라우트 술어 Path=/api/v1/yuunnmy/** 와 같은 패턴 */
+    private static final PathPattern YUUNNMY_ROUTE = PathPatternParser.defaultInstance.parse("/api/v1/yuunnmy/**");
 
     @Mock
     private ReactiveStringRedisTemplate reactiveStringRedisTemplate;
@@ -56,11 +61,16 @@ class JwtAuthorizationFilterTest {
     }
 
     private JwtAuthorizationFilter newFilter(final boolean investOwnerCheckEnabled, final String investOwnerUserId) {
+        return newFilter(investOwnerCheckEnabled, investOwnerUserId, true, YUUNNMY_OTHER_ID + " , " + YUUNNMY_ID);
+    }
+
+    private JwtAuthorizationFilter newFilter(final boolean investOwnerCheckEnabled, final String investOwnerUserId,
+                                             final boolean yuunnmyAllowedCheckEnabled, final String yuunnmyAllowedUserIds) {
         ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
         messageSource.setBasenames("common-messages");
         messageSource.setDefaultEncoding("UTF-8");
         return new JwtAuthorizationFilter(reactiveStringRedisTemplate, new GatewayProblemWriter(messageSource),
-                investOwnerCheckEnabled, investOwnerUserId);
+                investOwnerCheckEnabled, investOwnerUserId, yuunnmyAllowedCheckEnabled, yuunnmyAllowedUserIds);
     }
 
     @Test
@@ -152,7 +162,7 @@ class JwtAuthorizationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/health", "/auth/health", "/portfolio/health", "/invest/health", "/plan/health", "/blog/health"})
+    @ValueSource(strings = {"/health", "/auth/health", "/portfolio/health", "/invest/health", "/plan/health", "/blog/health", "/yuunnmy/health"})
     @DisplayName("서비스 헬스 체크 경로는 토큰 없이 통과한다 (k8s probe, 외부 모니터링)")
     void allowsHealthCheckWithoutToken(final String path) {
         /* given */
@@ -187,7 +197,8 @@ class JwtAuthorizationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/plan/events", "/api/v1/plan/health", "/plan/health/extra", "/api/v1/blogger"})
+    @ValueSource(strings = {"/api/v1/plan/events", "/api/v1/plan/health", "/plan/health/extra", "/api/v1/blogger",
+            "/api/v1/yuunnmy/health", "/api/v1/yuunnmy/membership/status", "/yuunnmy/health/extra"})
     @DisplayName("헬스 체크 모양이 아닌 경로는 토큰 없이 401로 막힌다")
     void blocksOtherPathsWithoutToken(final String path) {
         /* given */
@@ -514,6 +525,206 @@ class JwtAuthorizationFilterTest {
             assertThat(exchange.getResponse().getStatusCode()).isNull();
             verify(chain).filter(any());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"USER", "ADMIN"})
+    @DisplayName("yuunnmy API는 허용 목록의 사용자면 USER든 ADMIN이든 통과하고 X-User-Id를 붙인다")
+    void allowsYuunnmy_forAllowedUser(final String role) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/review/reviews", YUUNNMY_ID, role);
+        GatewayFilterChain chain = passingChain(YUUNNMY_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(argThat(forwarded -> YUUNNMY_ID.equals(forwarded.getRequest().getHeaders().getFirst("X-User-Id"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"USER", "ADMIN"})
+    @DisplayName("yuunnmy API는 허용 목록에 없으면 USER든 ADMIN이든 403(COMMON403)이다")
+    void blocksYuunnmy_forNotAllowedUser(final String role) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/membership/join", USER_ID, role);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("invest 주인이라도 yuunnmy 허용 목록에 없으면 yuunnmy에서 403이다")
+    void blocksYuunnmy_forInvestOwnerNotInList() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/review/reviews", OWNER_ID, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(OWNER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", " , ,"})
+    @DisplayName("yuunnmy 허용 목록이 비면 ADMIN을 포함해 모든 로그인 사용자에게 403이다(fail-closed)")
+    void blocksYuunnmy_whenAllowedListBlank(final String allowed) {
+        /* given */
+        JwtAuthorizationFilter blankListFilter = newFilter(true, OWNER_ID, true, allowed);
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/membership/status", USER_ID, "ADMIN");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        blankListFilter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("yuunnmy 허용 사용자 검사가 꺼져 있으면(로컬 전용) 목록에 없어도 통과한다")
+    void allowsYuunnmy_whenCheckDisabled() {
+        /* given */
+        JwtAuthorizationFilter disabledFilter = newFilter(true, OWNER_ID, false, "");
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/membership/status", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        disabledFilter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("yuunnmy API를 토큰 없이 부르면 401이다")
+    void blocksYuunnmyWithoutToken() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/yuunnmy/review/reviews").build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+    }
+
+    @Test
+    @DisplayName("/yuunnmy/health는 허용 목록에 없는 토큰이 붙어 와도 통과한다")
+    void allowsYuunnmyHealthWithNotAllowedToken() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/yuunnmy/health", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("SSE의 ?access_token= 토큰도 허용 목록에 없으면 yuunnmy에서 403이다")
+    void blocksYuunnmy_forNotAllowedQueryToken() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/yuunnmy/review/reviews?access_token=" + token).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/v1/yuunnmy",
+            "/api/v1/yuunnmy/",
+            "/api/v1/yuunnmy;x=1/review/reviews",
+            "/api/v1/yuunnmy;/admin/policies",
+            "/api/v1/yuunnmy;x=1",
+            "/api/v1;x=1/yuunnmy/membership/join",
+            "/api;x=1/v1/yuunnmy/membership/join",
+            "/api/v1/yuunnmy;x=%2F/review/reviews",
+            "/api/v1/yuunnmy%2Freview/reviews",
+            "/api/v1/yuunnm%79;x=1/review/reviews",
+            "/api/v1/yuunnmy/review/reviews;x=1",
+            "/api/v1/yuunnmy//review/reviews",
+            "/api/v1/yuunnmy/health"})
+    @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 403이다")
+    void blocksYuunnmyPathVariants_forNotAllowedUser(final String path) {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "ADMIN");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("허용 사용자는 경로 매개변수를 붙인 yuunnmy API도 통과한다")
+    void allowsYuunnmyMatrixParam_forAllowedUser() {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/yuunnmy;x=1/review/reviews", YUUNNMY_OTHER_ID, "USER");
+        GatewayFilterChain chain = passingChain(YUUNNMY_OTHER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(YUUNNMY_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication())).isTrue();
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/API/v1/yuunnmy/review/reviews", "/api/v1/YUUNNMY/review/reviews", "/api/v1/yuunnmy%3Bx=1/review/reviews"})
+    @DisplayName("대소문자·인코딩된 ; 변형은 yuunnmy 라우트에 맞지 않아 yuunnmy로 가지 않는다")
+    void nonMatchingVariants_doNotRouteToYuunnmy(final String path) {
+        /* given */
+        MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "USER");
+
+        /* then */
+        assertThat(YUUNNMY_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication())).as(path).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/yuunnmyx/reviews", "/api/v1/blog/posts", "/api/v1/plan/calendars"})
+    @DisplayName("yuunnmy가 아닌 경로는 허용 사용자 검사의 영향을 받지 않는다")
+    void allowsNonYuunnmyPaths_forNotAllowedUser(final String path) {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken(path, USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(chain).filter(any());
     }
 
     private MockServerWebExchange rawExchangeWithToken(final String path, final String userId, final String role) {
