@@ -288,10 +288,10 @@ await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네�
 
 /* Claude·네이버를 부르지 않는 읽기 하나로, 승인받지 않은(정회원이 아닌) 새 사용자가 막히는지만 본다.
  * 운영·로컬 모두 게이트웨이 허용 사용자 검사를 꺼서 yuunnmy 정회원 검사가 403 COMMON109로 막는다.
- * 게이트웨이 검사를 다시 켜면 그 앞에서 403 COMMON403이다 */
+ * 게이트웨이 검사를 다시 켜면 그 앞에서 403 COMMON403이 나오므로 그때 이 기대값도 함께 바꾼다 */
 await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록은 403', async () => {
   const r = await call('GET', '/api/v1/yuunnmy/review/reviews');
-  expect(r.status === 403 && ['COMMON109', 'COMMON403'].includes(r.json?.code), `status ${r.status} ${r.json?.code ?? ''}`);
+  expect(r.status === 403 && r.json?.code === 'COMMON109', `status ${r.status} ${r.json?.code ?? ''}`);
   return r.json?.code ?? '';
 });
 
