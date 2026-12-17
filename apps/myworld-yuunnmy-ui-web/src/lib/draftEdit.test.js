@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addBlock, canRemove, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
+} from './draftEdit.js';
+
+const sample = () => toEditBlocks([
+  { type: 'text', html: '<p>첫 문단</p>' },
+  { type: 'image', file: '01_a.jpg' },
+  { type: 'heading', text: '소제목' },
+]);
+
+test('key를 붙였다 떼면 서버 블록 포맷만 남는다', () => {
+  const list = toEditBlocks([{ type: 'text', html: '<p>a</p>', extra: 1 }, { type: 'divider', text: 'x' }]);
+  assert.ok(list.every((b) => typeof b.key === 'string'));
+  assert.notEqual(list[0].key, list[1].key);
+  assert.deepEqual(fromEditBlocks(list), [{ type: 'text', html: '<p>a</p>' }, { type: 'divider' }]);
+});
+
+test('블록을 위아래로 옮기고 끝에서는 그대로 둔다', () => {
+  const list = sample();
+  assert.deepEqual(moveBlock(list, 0, 1).map((b) => b.type), ['image', 'text', 'heading']);
+  assert.deepEqual(moveBlock(list, 2, -1).map((b) => b.type), ['text', 'heading', 'image']);
+  assert.equal(moveBlock(list, 0, -1), list);
+  assert.equal(moveBlock(list, 2, 1), list);
+});
+
+test('사진 블록은 지우지 않는다', () => {
+  const list = sample();
+  assert.equal(canRemove(list[1]), false);
+  assert.equal(removeBlock(list, 1), list);
+  assert.deepEqual(removeBlock(list, 0).map((b) => b.type), ['image', 'heading']);
+});
+
+test('소제목·인용·구분선·글 블록을 원하는 자리에 더한다', () => {
+  const list = sample();
+  const added = addBlock(list, 'quote', 1);
+  assert.equal(added.index, 1);
+  assert.deepEqual(added.list.map((b) => b.type), ['text', 'quote', 'image', 'heading']);
+  assert.deepEqual(fromEditBlocks([added.list[1]]), [{ type: 'quote', text: '' }]);
+  assert.equal(addBlock(list, 'divider').index, 3);
+  assert.deepEqual(addBlock(list, 'image'), { list, index: -1 });
+});
+
+test('블록 하나만 고친다', () => {
+  const list = sample();
+  const next = updateBlock(list, 2, { text: '바뀐 소제목' });
+  assert.equal(next[2].text, '바뀐 소제목');
+  assert.equal(next[2].key, list[2].key);
+  assert.equal(next[0], list[0]);
+});
+
+test('굵게: 고른 글을 <b>로 감싸고 고른 것이 없으면 빈 태그 안에 커서를 둔다', () => {
+  assert.deepEqual(wrapBold('<p>맛있다</p>', 3, 6), { value: '<p><b>맛있다</b></p>', start: 6, end: 9 });
+  assert.deepEqual(wrapBold('ab', 1, 1), { value: 'a<b></b>b', start: 4, end: 4 });
+  assert.deepEqual(wrapBold('abc', 3, 1), { value: 'a<b>bc</b>', start: 4, end: 6 });
+});
+
+test('가운데 정렬을 블록 전체에 켜고 끈다', () => {
+  assert.equal(toggleCenter('<p>a</p><p>b</p>'), '<p style="text-align:center">a</p><p style="text-align:center">b</p>');
+  assert.equal(toggleCenter('<p style="text-align:center">a</p>'), '<p>a</p>');
+  assert.equal(toggleCenter('<p style="text-align:center">a</p><p>b</p>'), '<p style="text-align:center">a</p><p style="text-align:center">b</p>');
+  assert.equal(toggleCenter('그냥 글'), '<p style="text-align:center">그냥 글</p>');
+  assert.equal(isCentered('<p style="text-align: center">a</p>'), true);
+  assert.equal(isCentered('<pre>a</pre>'), false);
+  assert.equal(isCentered(''), false);
+});

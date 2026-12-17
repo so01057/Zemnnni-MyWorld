@@ -8,7 +8,7 @@
 - 서비스: `myworld-yuunnmy/` (Go, 마이그레이션은 `myworld-yuunnmy/migrations/`, embed + goose, 버전 테이블 `yu_goose_db_version`)
 - 포트 `8086`, DB `myworld_yuunnmy`(사용자 `myworld_yuunnmy`). blog(8085, `myworld_blog`) 다음 빈 값이다.
 - 테이블 접두: `yu_` + 기능 (`yu_review_*`)
-- 화면은 아직 없다. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b에서 했다. 게이트웨이 라우트·k8s는 아직 없다(뒤 Sensitive PR).
+- 화면: `apps/myworld-yuunnmy-ui-web/`(Vite + React, dev 포트 `5179`, `npm run yuunnmy:dev`). 아래 "웹 화면" 절. `go.work`·`scripts/verify.sh`(go 단계, e2e 통합 테스트)·`scripts/dev-stack.sh`(`up` 기본 대상, 포트 8086) 등록은 T-40b에서 했다. 게이트웨이 라우트·k8s는 아직 없다(뒤 Sensitive PR).
 - 로컬 스택은 `YUUNNMY_NAVER_BLOG_ID`를 비워서 띄운다. 로컬에서 실제 네이버를 부르지 않는다.
 - 로컬 스택은 실제 Claude도 부르지 않는다. `YUUNNMY_ANTHROPIC_API_KEY`·`CLAUDE_CODE_OAUTH_TOKEN`·`ANTHROPIC_API_KEY`를 비우고 `YUUNNMY_LLM_MODE=api`로 띄워 생성 요청은 503 `LLM002`가 된다. 가짜 서버는 셸의 `YUUNNMY_ANTHROPIC_BASE_URL`로 가리키고, 실제 Claude가 꼭 필요할 때만 `MYWORLD_ALLOW_REAL_LLM=1`로 셸 값을 그대로 넘긴다.
 
@@ -233,6 +233,25 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`, `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
 
+## 웹 화면 (`apps/myworld-yuunnmy-ui-web`)
+
+블로그 주인이 휴대폰·PC 브라우저에서 리뷰 하나를 끝까지 처리하는 화면이다. 위 "블로그 주인용 API"만 부른다.
+
+| 주소 | 화면 |
+|---|---|
+| `/` | 내 리뷰 목록(서버 순서 그대로). 가게 이름, 상태(`UPLOADED` 작성 중·`DRAFTED` 초안 있음·`CONFIRMED` 확정), 사진 수, 마지막 초안 버전, 생성 중 표시, `draftError` 앰버 안내 |
+| `/reviews/new`, `/reviews/:id` | 메모 폼(만들기는 POST, 고치기는 바뀐 칸만 PATCH), 사진(여러 장 고르기, 한 장씩 차례로 올리며 진행 표시, 위·아래 버튼 순서 바꾸기, 캡션 blur 저장, 확인 후 지우기), 초안 만들기와 기다리기, 초안 버전 목록 |
+| `/reviews/:id/drafts/:version` | 버전 고르기, 편집장 보고서 요약, 블로그 모양 미리보기, `DRAFT` 고치기(제목·블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창) |
+
+- 정회원: 처음 열 때 `GET membership/status`, 아니면 `POST membership/join` 한 번. 403이면(게이트웨이 접근 제한) "이 서비스는 초대된 사람만 쓸 수 있어요"만 보이고 다른 API를 부르지 않는다.
+- 사진은 한 요청에 한 장씩 올린다. 서버는 한 요청에서 한 장이라도 어긋나면 그 요청 전체를 버리므로, 한 장씩 보내야 장마다 성공·실패(형식 `REVIEW013`, 크기 `REVIEW014`)를 따로 알릴 수 있다. 20MB 초과와 브라우저가 아는 다른 형식은 보내기 전에 거른다(형식이 빈 HEIC는 서버 판별에 맡긴다). 40장 초과·생성 중이면 남은 장을 보내지 않는다.
+- 미리보기 사진은 `Authorization`을 붙여 fetch → blob URL(`useAuthorizedImage`, plan과 같다). 초안의 사진 블록은 `fileName`으로 이 리뷰의 사진을 찾고, 없으면 "사진을 찾을 수 없음" 자리를 보인다.
+- 초안 생성: `POST drafts`가 201이면 3초마다 `GET reviews/{id}`를 읽고, `draftingYn`이 `N`이 되면 새 초안을 연다. 5분이 넘으면 멈추고 "나중에 다시 보기"를 보인다. 화면을 떠나면 멈춘다. 거절 코드(`LLM002`, `REVIEW021`, `REVIEW016`, `REVIEW018`, `REVIEW017`)는 한글 안내로 바꾼다(`src/lib/messages.js`).
+- text 블록 html은 화면에서도 허용 목록(`p`·`b`·`strong`·`br`·`span`, style은 `p`의 `text-align`, `span`의 `color`)만 남기고 다시 거른 뒤 넣는다(`src/lib/sanitize.js`, 서버 `blocks.Allowed`와 같은 목록. 목록을 바꾸면 둘 다 바꾼다).
+- 글 블록 고치기는 html 원문 입력칸 + 굵게(고른 글을 `<b>`로)·가운데(블록의 모든 문단) 버튼이다. 나머지 서식은 서버 거르기에 맡긴다. 사진 블록은 옮기기만 한다. 저장이 `REVIEW019`면 `errors`의 검사 코드를 한글 이름으로 보인다.
+- 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼·PATCH 본문·사진 순서·기다리기 판단·주소), `messages.js`(코드 → 한글).
+- e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): `list-empty`, `new-review`, `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함), `loading`, `error`.
+
 ## 공개 저장소 규칙
 
 이 저장소는 공개다. 블로그 아이디, 블로그 주인이 누구인지, 실제 글 제목·본문·사진, 수집 결과를 코드·테스트 fixture·문서·PR 본문·커밋·로그 예시·블로그 초안 어디에도 넣지 않는다.
@@ -255,5 +274,6 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
 - 사진 썸네일. 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
-- 데스크톱 앱, 웹 화면(사진·메모 업로드, 초안 확인·수정·확정).
+- 데스크톱 앱.
+- 웹 화면 배포: 이미지·k8s·도메인, 공통 헤더 제품 목록(ui-common `SERVICES`)에 yuunnmy 넣기. 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기.
 - 배포: `go.work`·`CLAUDE.md` 접두 표·`scripts/verify.sh` e2e 통합 테스트·`scripts/dev-stack.sh` 등록은 T-40b에서 했다. 게이트웨이 라우트와 허용 사용자 검사는 T-40f에서 했다. 남은 것: k8s(`k8s/02-configmaps.yaml`에 `YUUNNMY_SERVICE_URL`·`YUUNNMY_ALLOWED_USER_IDS`, `k8s/03-gateway.yaml`에서 그 값을 env로 넘기기)·`k8s/deploy.sh` 이미지 목록(뒤 Sensitive PR). MinIO 버킷 `yuunnmy-review`(비공개) 만들기, `STORAGE_*` 설정과 Secret, 업로드 크기에 맞춘 ingress 본문 한도(요청 하나 최대 약 800MB, 장당 20MB. 게이트웨이는 본문을 흘려 보내 따로 한도가 없다).

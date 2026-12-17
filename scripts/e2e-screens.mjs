@@ -25,6 +25,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,12 +44,15 @@ const DATA = {
   blog: /\/api\/v1\/blog\/posts/,
   home: /\/api\/v1\/portal\/services/,
   admin: /\/api\/v1\/users(\?|$)/,
+  yuunnmy: /\/api\/v1\/yuunnmy\/review\/reviews/,
 };
 
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
+ *   fulfill: [{ match, method?, status?, data?, problem? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
+ *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
  *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED).
  *   anonymous: true 면 로그인하지 않고 연다.
  */
@@ -135,6 +139,52 @@ const APPS = {
       { name: 'error', mock: 'error' },
     ],
   },
+  yuunnmy: {
+    port: 5179,
+    join: '/api/v1/yuunnmy/membership/join',
+    scenes: [
+      { name: 'list-empty' },
+      { name: 'new-review', actions: [{ click: '새 리뷰' }] },
+      { name: 'review-with-photos', seed: true, actions: [{ click: '가상 국수집' }, { wait: 800 }] },
+      /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
+      {
+        name: 'draft-refused', seed: true,
+        fulfill: [{ match: /\/reviews\/[^/]+\/drafts$/, method: 'POST', status: 503, problem: { code: 'LLM002', detail: 'Claude를 부를 수 없습니다.' } }],
+        actions: [{ click: '가상 국수집' }, { click: '초안 만들기' }, { wait: 600 }],
+      },
+      /* 로컬 스택은 실제 초안을 만들 수 없어 지어낸 초안을 보인다. script·onclick이 든 html이 화면에서 걸러지는지도 본다 */
+      {
+        name: 'draft', seed: true,
+        fulfill: [
+          { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
+          { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => FAKE_DRAFT },
+        ],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      { name: 'loading', mock: 'loading' },
+      { name: 'error', mock: 'error' },
+    ],
+  },
+};
+
+/* yuunnmy draft 화면의 지어낸 초안. 사진 이름은 SEED.yuunnmy 가 올리는 두 장(01_·02_)과 없는 한 장 */
+const FAKE_DRAFT = {
+  version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1, styleGuideVersion: 1,
+  blocks: [
+    { type: 'text', html: '<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>' },
+    { type: 'image', file: '01_sample-a.png' },
+    { type: 'text', html: '<p>지어낸 문단입니다.<script>window.__xss = 1</script><br><span style="color:#e8590c" onclick="window.__xss = 2">색 글자</span></p>' },
+    { type: 'heading', text: '지어낸 소제목' },
+    { type: 'image', file: '02_sample-b.png' },
+    { type: 'quote', text: '지어낸 인용' },
+    { type: 'divider' },
+    { type: 'image', file: '03_missing.png' },
+  ],
+  editorReport: {
+    rounds: 1, passed: false, editedByOwner: false,
+    checks: [{ code: 'IMAGE_FILES', name: '사진 파일', pass: false, issues: ['03_missing.png 는 이 리뷰의 사진이 아니다'] }],
+    checklist: [], remaining: ['지어낸 남은 지적'], history: [],
+  },
 };
 
 /* 데이터가 있는 화면을 만들기 위해 API로 넣는 값 */
@@ -160,7 +210,53 @@ const SEED = {
     ];
     for (const e of events) await api('POST', '/api/v1/plan/events', e, token);
   },
+  /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
+  async yuunnmy(token) {
+    const memo = { menu: '지어낸 국수 한 그릇', price: '9,000원', taste: '국물이 맑다(지어낸 메모)', good: '', bad: '', waiting: '없음', etc: '' };
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', memo }, token);
+    for (const [name, rgb] of [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]]) {
+      const form = new FormData();
+      form.append('file', new Blob([solidPng(rgb)], { type: 'image/png' }), name);
+      const res = await fetch(`${gateway}/api/v1/yuunnmy/review/reviews/${review.reviewId}/photos`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error(`POST photos → ${res.status}`);
+    }
+  },
 };
+
+/* 한 가지 색으로 칠한 작은 PNG(기본 48x32). 시드 사진용 */
+export function solidPng([r, g, b], width = 48, height = 32) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [r, g, b]).flat())]);
+  const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 /*
  * 오늘에서 offsetDays 만큼 떨어진 KST 날짜의 hour 시를 'YYYY-MM-DDTHH:mm:ss'(KST 벽시계)로 만든다.
@@ -312,7 +408,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       const token = await tokenFor(scene);
       const path = scene.path ?? '/';
       const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
-      const mocked = !!(scene.mock || scene.mockAll);
+      const mocked = !!(scene.mock || scene.mockAll || scene.fulfill);
       for (const v of VARIANTS) {
         if (scene.only === 'mobile' && !v.mobile) continue;
         const tag = `${scene.name}/${v.name}`;
@@ -336,6 +432,15 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
           await context.route(DATA[app], (route) => (scene.mock === 'error'
             ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: '일시적인 서버 오류', code: 'E2E500' }) })
             : new Promise(() => {})));
+        }
+        for (const f of scene.fulfill ?? []) {
+          await context.route((u) => f.match.test(u.pathname), (route) => {
+            if (f.method && route.request().method() !== f.method) return route.fallback();
+            const data = typeof f.data === 'function' ? f.data() : f.data;
+            return f.problem
+              ? route.fulfill({ status: f.status ?? 400, contentType: 'application/problem+json', body: JSON.stringify({ status: f.status ?? 400, ...f.problem }) })
+              : route.fulfill({ status: f.status ?? 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+          });
         }
         if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
         page.on('pageerror', (e) => sceneErrors.push(`[${tag}] ${e.message}`));
@@ -417,6 +522,10 @@ function selfTest() {
   assert.equal(kstDateTime(0, 9, Date.parse('2026-12-31T15:00:00Z')), '2027-01-01T09:00:00');
   console.log('  UTC 2026-12-14T16:30Z →', kstDateTime(0, 9, late));
   console.log('  UTC 2026-12-15T03:00Z →', kstDateTime(0, 9, day));
+  const png = solidPng([1, 2, 3], 4, 2);
+  assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'PNG 서명');
+  assert.equal(png.readUInt32BE(16), 4);
+  assert.equal(png.readUInt32BE(20), 2);
   console.log('✓ e2e-screens 자체 검사 통과');
 }
 

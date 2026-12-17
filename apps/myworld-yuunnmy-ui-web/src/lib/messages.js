@@ -1,0 +1,79 @@
+/**
+ * @파일명 : messages
+ * @설명 : 서버 코드를 화면 한글로 바꾸는 표. 리뷰 상태, 오류 코드별 안내, 초안 검사 이름.
+ *        이 서비스만 읽는 짧은 고정 목록이고(yuunnmy.md "테이블"의 CHECK 제약과 같은 목록) 코드 테이블 API가 없어 여기 둔다.
+ *        표에 없는 코드는 서버가 준 detail을 그대로 보인다.
+ */
+
+/* ui-common errorMessage와 같은 규칙. node:test에서 읽을 수 있게 JSX가 든 ui-common index를 import하지 않는다 */
+function fallbackMessage(err) {
+  if (err?.name === 'ApiError') return err.detail || '요청 처리 중 오류가 발생했습니다.';
+  if (err instanceof TypeError) return '서버에 연결할 수 없습니다.';
+  return err?.message || '요청 처리 중 오류가 발생했습니다.';
+}
+
+export const STATUS_LABELS = {
+  UPLOADED: '작성 중',
+  DRAFTED: '초안 있음',
+  CONFIRMED: '확정',
+  SAVED: '임시저장됨',
+  PUBLISHED: '발행됨',
+};
+
+export const statusLabel = (status) => STATUS_LABELS[status] ?? status ?? '';
+
+export const DRAFT_STATUS_LABELS = { DRAFT: '초안', CONFIRMED: '확정' };
+
+/* 사진 올리기·순서·지우기 */
+const PHOTO_MESSAGES = {
+  REVIEW013: '사진은 JPEG, PNG, WebP, HEIC 형식만 올릴 수 있어요.',
+  REVIEW014: '사진 한 장은 20MB까지 올릴 수 있어요.',
+  REVIEW015: '리뷰 하나에 사진은 40장까지 올릴 수 있어요.',
+  REVIEW017: '초안을 만드는 중이라 지금은 사진을 올리거나 바꿀 수 없어요. 끝난 뒤 다시 해 주세요.',
+  REVIEW020: '사진 순서가 서버와 달라졌어요. 화면을 새로 고친 뒤 다시 해 주세요.',
+};
+
+/* 초안 만들기 거절 */
+const DRAFT_MESSAGES = {
+  LLM002: '지금은 Claude를 부를 수 없어 초안을 만들 수 없어요. 서버 설정을 관리자에게 알려 주세요.',
+  LLM001: '오늘 쓸 수 있는 Claude 호출을 다 썼어요. 내일 다시 해 주세요.',
+  REVIEW021: '사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.',
+  REVIEW016: '관리자가 말투 가이드를 승인해야 초안을 만들 수 있어요.',
+  REVIEW018: '오늘 남은 Claude 호출이 초안 한 번에 필요한 수보다 적어요. 내일 다시 해 주세요.',
+  REVIEW017: '이 리뷰의 초안을 이미 만들고 있어요. 끝날 때까지 기다려 주세요.',
+};
+
+const COMMON_MESSAGES = {
+  REVIEW009: '리뷰를 찾을 수 없어요.',
+  REVIEW011: '초안 버전을 찾을 수 없어요.',
+  REVIEW012: '확정한 리뷰는 고칠 수 없어요.',
+  COMMON109: '이 서비스 정회원만 쓸 수 있어요.',
+};
+
+const TABLES = { photo: PHOTO_MESSAGES, draft: DRAFT_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'draft' | undefined */
+export function errorText(err, context) {
+  const code = err?.code;
+  const table = TABLES[context];
+  if (code && table?.[code]) return table[code];
+  if (code && COMMON_MESSAGES[code]) return COMMON_MESSAGES[code];
+  return fallbackMessage(err);
+}
+
+/* 서버 검사 이름(blocks.Check 코드) */
+export const CHECK_LABELS = {
+  SPONSOR_TOP: '협찬 문구 위치',
+  ALLOWED_FORMAT: '허용하지 않은 서식',
+  IMAGE_FILES: '사진 블록 문제',
+  ALL_PHOTOS_USED: '쓰지 않은 사진',
+  BLOCK_CONTENT: '제목·블록 길이',
+};
+
+export const checkLabel = (code) => CHECK_LABELS[code] ?? code;
+
+/* REVIEW019의 errors({검사코드: 내용})를 [{ code, label, detail }]로. 다른 오류면 빈 배열 */
+export function draftCheckErrors(err) {
+  if (!err || err.code !== 'REVIEW019') return [];
+  return Object.entries(err.fields ?? {}).map(([code, detail]) => ({ code, label: checkLabel(code), detail }));
+}

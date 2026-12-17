@@ -1,0 +1,316 @@
+/**
+ * @파일명 : DraftPage
+ * @설명 : 화면 3 초안 보기(/reviews/:id/drafts/:version). 버전 고르기, 편집장 보고서 요약, 블로그 모양 미리보기,
+ *        DRAFT 초안 고치기(제목·블록, 블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창).
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ProgressBar } from '@myworld/ui-common';
+import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '../lib/messages.js';
+import {
+  ADDABLE_TYPES, addBlock, canRemove, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
+} from '../lib/draftEdit.js';
+import { draftPath, reviewPath } from '../lib/review.js';
+import { Link, navigate, setLeaveGuard } from '../router.jsx';
+import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
+import { Modal } from './Modal.jsx';
+import { Notice } from './Notice.jsx';
+
+function Report({ report }) {
+  if (!report) return null;
+  const failedChecks = (report.checks ?? []).filter((c) => !c.pass);
+  const remaining = report.remaining ?? [];
+  return (
+    <section className="card report" aria-labelledby="report-title">
+      <h2 className="section-title" id="report-title">편집장 보고서</h2>
+      <dl className="report-grid">
+        <div><dt>검수</dt><dd className={report.passed ? 'ok' : 'warn'}>{report.passed ? '통과' : '지적이 남음'}</dd></div>
+        <div><dt>고친 횟수</dt><dd>{report.rounds ?? 0}번</dd></div>
+        <div><dt>사람이 고침</dt><dd>{report.editedByOwner ? '예' : '아니요'}</dd></div>
+      </dl>
+      {remaining.length > 0 && (
+        <>
+          <h3 className="sub-title">남은 지적</h3>
+          <ul className="issue-list">{remaining.map((r, i) => <li key={i}>{r}</li>)}</ul>
+        </>
+      )}
+      {failedChecks.length > 0 && (
+        <>
+          <h3 className="sub-title">서버 검사에서 걸린 것</h3>
+          <ul className="issue-list">
+            {failedChecks.map((c) => (
+              <li key={c.code}><b>{CHECK_LABELS[c.code] ?? c.name ?? c.code}</b>{c.issues?.length ? `: ${c.issues.join(' ')}` : ''}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function TextBlockEditor({ block, index, onChange, label }) {
+  const ref = useRef(null);
+  const pending = useRef(null);
+  useEffect(() => {
+    if (pending.current && ref.current) {
+      ref.current.focus();
+      ref.current.setSelectionRange(pending.current.start, pending.current.end);
+      pending.current = null;
+    }
+  });
+  const bold = () => {
+    const el = ref.current;
+    const next = wrapBold(block.html, el?.selectionStart ?? block.html.length, el?.selectionEnd ?? block.html.length);
+    pending.current = next;
+    onChange(index, { html: next.value });
+  };
+  const centered = isCentered(block.html);
+  return (
+    <div className="text-editor">
+      <div className="toolbar" role="toolbar" aria-label={`${label} 서식`}>
+        <button type="button" className="btn btn-small" onClick={bold}><b>굵게</b></button>
+        <button type="button" className="btn btn-small" aria-pressed={centered} onClick={() => onChange(index, { html: toggleCenter(block.html) })}>가운데</button>
+      </div>
+      <textarea ref={ref} data-focus="content" className="input textarea mono" rows={5} value={block.html} aria-label={label}
+                onChange={(e) => onChange(index, { html: e.target.value })} />
+      <p className="muted small">문단은 &lt;p&gt;, 줄바꿈은 &lt;br&gt;. 허용하지 않은 서식은 저장할 때 서버가 지워요.</p>
+    </div>
+  );
+}
+
+function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, saveError }) {
+  const [title, setTitle] = useState(draft.title ?? '');
+  const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
+  const [status, setStatus] = useState('');
+  const focusKey = useRef(null);
+  const titleId = useId();
+  const dirty = useRef(false);
+
+  useEffect(() => setLeaveGuard(() => !dirty.current || window.confirm('고친 내용을 저장하지 않고 나갈까요?')), []);
+
+  useEffect(() => {
+    if (!focusKey.current) return;
+    /* 원하는 자리가 없거나 막혀 있으면(끝에 닿은 화살표) 그 블록의 첫 조작으로 */
+    const item = document.querySelector(`[data-block-key="${focusKey.current.key}"]`);
+    const want = item?.querySelector(`[data-focus="${focusKey.current.what}"]:not([disabled])`);
+    (want ?? item?.querySelector('button:not([disabled]), textarea, input'))?.focus();
+    focusKey.current = null;
+  }, [blocks]);
+
+  const change = (next, message) => { dirty.current = true; setBlocks(next); if (message) setStatus(message); };
+  const onBlockChange = (index, patch) => change(updateBlock(blocks, index, patch));
+  const move = (index, dir) => {
+    const next = moveBlock(blocks, index, dir);
+    if (next === blocks) return;
+    focusKey.current = { key: blocks[index].key, what: index + dir === 0 || index + dir === blocks.length - 1 ? (dir < 0 ? 'down' : 'up') : dir < 0 ? 'up' : 'down' };
+    change(next, `${BLOCK_NAMES[blocks[index].type]} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
+  };
+  const remove = (index) => {
+    const neighbour = blocks[index + 1] ?? blocks[index - 1];
+    if (neighbour) focusKey.current = { key: neighbour.key, what: 'up' };
+    change(removeBlock(blocks, index), `${BLOCK_NAMES[blocks[index].type]} 블록을 지웠어요.`);
+  };
+  const add = (type) => {
+    const { list, index } = addBlock(blocks, type);
+    focusKey.current = { key: list[index].key, what: 'content' };
+    change(list, `${BLOCK_NAMES[type]} 블록을 끝에 더했어요.`);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    onSave({ title, blocks: fromEditBlocks(blocks) }, () => { dirty.current = false; });
+  };
+  const checkErrors = draftCheckErrors(saveError);
+
+  return (
+    <form className="card editor" onSubmit={submit} aria-labelledby={`${titleId}-h`}>
+      <h2 className="section-title" id={`${titleId}-h`}>초안 고치기</h2>
+      <div className="field">
+        <label className="field-label" htmlFor={titleId}>제목</label>
+        <input id={titleId} className="input" value={title} maxLength={200} onChange={(e) => { dirty.current = true; setTitle(e.target.value); }} />
+      </div>
+      <ol className="block-edit-list">
+        {blocks.map((b, i) => {
+          const label = `${i + 1}번째 ${BLOCK_NAMES[b.type] ?? b.type} 블록`;
+          return (
+            <li key={b.key} className="block-edit" data-block-key={b.key}>
+              <div className="block-edit-head">
+                <span className="block-kind">{i + 1}. {BLOCK_NAMES[b.type] ?? b.type}</span>
+                <div className="block-edit-actions">
+                  <button type="button" className="btn btn-icon" data-focus="up" disabled={i === 0} aria-label={`${label} 위로`} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" className="btn btn-icon" data-focus="down" disabled={i === blocks.length - 1} aria-label={`${label} 아래로`} onClick={() => move(i, 1)}>↓</button>
+                  {canRemove(b) && <button type="button" className="btn btn-icon btn-danger-text" aria-label={`${label} 지우기`} onClick={() => remove(i)}>✕</button>}
+                </div>
+              </div>
+              {b.type === 'text' && <TextBlockEditor block={b} index={i} label={label} onChange={onBlockChange} />}
+              {(b.type === 'heading' || b.type === 'quote') && (
+                <input className="input" data-focus="content" value={b.text} maxLength={500} aria-label={label}
+                       onChange={(e) => onBlockChange(i, { text: e.target.value })} />
+              )}
+              {b.type === 'image' && <BlockView block={b} photos={photos} accessToken={accessToken} />}
+              {b.type === 'divider' && <hr className="blog-divider" />}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="add-row" role="group" aria-label="블록 더하기">
+        {ADDABLE_TYPES.map((t) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>+ {BLOCK_NAMES[t]}</button>)}
+      </div>
+      <p className="visually-hidden" role="status">{status}</p>
+      {saveError && (
+        <Notice>
+          {checkErrors.length > 0 ? (
+            <>
+              <p>초안 검사를 통과하지 못해 저장하지 않았어요.</p>
+              <ul className="failure-list">{checkErrors.map((c) => <li key={c.code}><b>{c.label}</b>{c.detail ? `: ${c.detail}` : ''}</li>)}</ul>
+            </>
+          ) : errorText(saveError)}
+        </Notice>
+      )}
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+        <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => { if (!dirty.current || window.confirm('고친 내용을 버릴까요?')) { dirty.current = false; onCancel(); } }}>취소</button>
+      </div>
+    </form>
+  );
+}
+
+export function DraftPage({ reviews, accessToken, reviewId, version }) {
+  const [data, setData] = useState(null); /* { review, drafts, draft } */
+  const [error, setError] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState(null);
+  const [notice, setNotice] = useState('');
+  const selectId = useId();
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [review, drafts, draft] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId), reviews.draft(reviewId, version)]);
+      setData({ review, drafts: drafts ?? [], draft });
+    } catch (e) {
+      setError(e);
+    }
+  }, [reviews, reviewId, version]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (body, markClean) => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const draft = await reviews.saveDraft(reviewId, version, body);
+      markClean();
+      setData((d) => ({ ...d, draft }));
+      setEditing(false);
+      setNotice('초안을 저장했어요.');
+    } catch (e) {
+      setSaveError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirm = async () => {
+    setConfirmBusy(true);
+    setConfirmError(null);
+    try {
+      await reviews.confirmDraft(reviewId, version);
+      setConfirming(false);
+      await load();
+      setNotice('이 초안으로 확정했어요. 이제 리뷰 전체(메모·사진·초안)가 읽기 전용이에요.');
+    } catch (e) {
+      setConfirmError(e);
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  if (error) {
+    return (
+      <section className="card">
+        <Link to={reviewPath(reviewId)} className="back-link">← 리뷰로</Link>
+        <Notice action={<button type="button" className="btn btn-secondary" onClick={load}>다시 시도</button>}>
+          초안을 불러오지 못했어요. {errorText(error)}
+        </Notice>
+      </section>
+    );
+  }
+  if (!data) return <section className="card card-loading"><ProgressBar label="초안 불러오는 중" /><p className="muted">불러오는 중…</p></section>;
+
+  const { review, drafts, draft } = data;
+  const photos = review.photos ?? [];
+  const reviewConfirmed = review.status === 'CONFIRMED';
+  const drafting = review.draftingYn === 'Y';
+  const editable = draft.status === 'DRAFT' && !reviewConfirmed;
+  const checkErrors = draftCheckErrors(confirmError);
+
+  return (
+    <div className="stack">
+      <section className="card">
+        <Link to={reviewPath(reviewId)} className="back-link">← {review.storeName}</Link>
+        <div className="page-head">
+          <h1 className="page-title">{version}번째 초안</h1>
+          <span className={`chip chip-${String(draft.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[draft.status] ?? draft.status}</span>
+        </div>
+        <div className="draft-toolbar">
+          <label className="field-label" htmlFor={selectId}>버전</label>
+          <select id={selectId} className="input select" value={version} disabled={editing}
+                  onChange={(e) => navigate(draftPath(reviewId, e.target.value))}>
+            {drafts.map((d) => <option key={d.version} value={d.version}>{d.version}번째{d.status === 'CONFIRMED' ? ' (확정)' : ''}</option>)}
+          </select>
+          {editable && !editing && (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => { setNotice(''); setSaveError(null); setEditing(true); }}>고치기</button>
+              <button type="button" className="btn btn-primary" disabled={drafting} aria-describedby={drafting ? 'confirm-lock' : undefined}
+                      onClick={() => { setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
+            </>
+          )}
+        </div>
+        {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
+        {draft.status === 'CONFIRMED' && <Notice tone="info">확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.</Notice>}
+        {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.</Notice>}
+        {notice && <Notice tone="info">{notice}</Notice>}
+        {confirmError && !confirming && (
+          <Notice>
+            {checkErrors.length > 0 ? (
+              <>
+                <p>확정 전 검사를 통과하지 못했어요. 초안을 고친 뒤 다시 확정해 주세요.</p>
+                <ul className="failure-list">{checkErrors.map((c) => <li key={c.code}><b>{c.label}</b>{c.detail ? `: ${c.detail}` : ''}</li>)}</ul>
+              </>
+            ) : errorText(confirmError)}
+          </Notice>
+        )}
+      </section>
+      <Report report={draft.editorReport} />
+      {editing ? (
+        <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
+                     onSave={save} onCancel={() => { setEditing(false); setSaveError(null); }} />
+      ) : (
+        <article className="card blog-preview" aria-labelledby="preview-title">
+          <p className="muted small">블로그에 보일 모양 미리보기</p>
+          <h2 className="blog-title" id="preview-title">{draft.title}</h2>
+          {(draft.blocks ?? []).map((b, i) => <BlockView key={i} block={b} photos={photos} accessToken={accessToken} />)}
+        </article>
+      )}
+      {confirming && (
+        <Modal
+          title="이 초안으로 확정할까요?"
+          busy={confirmBusy}
+          onClose={() => setConfirming(false)}
+          actions={(
+            <>
+              <button type="button" className="btn btn-secondary" disabled={confirmBusy} onClick={() => setConfirming(false)}>취소</button>
+              <button type="button" className="btn btn-primary" disabled={confirmBusy} onClick={confirm}>{confirmBusy ? '확정하는 중…' : '확정'}</button>
+            </>
+          )}
+        >
+          <p>{version}번째 초안으로 확정하면 이 리뷰의 메모·사진·초안을 더 고칠 수 없어요.</p>
+          {confirmError && <Notice>{checkErrors.length > 0 ? `검사를 통과하지 못했어요: ${checkErrors.map((c) => c.label).join(', ')}` : errorText(confirmError)}</Notice>}
+        </Modal>
+      )}
+    </div>
+  );
+}

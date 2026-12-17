@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createBody, draftPath, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
+} from './review.js';
+
+const review = {
+  storeName: '가상 식당', category: '맛집', sponsoredYn: 'Y', sponsorText: null,
+  memo: { menu: '국수', price: '9000원', taste: '', good: '', bad: '', waiting: '', etc: '' },
+};
+
+test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글', () => {
+  const form = formFromReview(review);
+  assert.equal(form.sponsorText, '');
+  assert.equal(form.memo.taste, '');
+  assert.deepEqual(formFromReview(null).memo.etc, '');
+  assert.equal(formFromReview({}).sponsoredYn, 'N');
+});
+
+test('만들기 본문은 폼 전체, 가게 이름 앞뒤 공백은 뗀다', () => {
+  const body = createBody({ ...formFromReview(review), storeName: '  가상 식당 ' });
+  assert.equal(body.storeName, '가상 식당');
+  assert.equal(body.memo.menu, '국수');
+});
+
+test('PATCH 본문은 바뀐 칸만, 메모는 한 칸이라도 바뀌면 통째로', () => {
+  const form = formFromReview(review);
+  assert.equal(patchBody(review, form), null);
+  assert.deepEqual(patchBody(review, { ...form, sponsoredYn: 'N' }), { sponsoredYn: 'N' });
+  const memoChanged = patchBody(review, { ...form, memo: { ...form.memo, taste: '담백함' } });
+  assert.deepEqual(Object.keys(memoChanged), ['memo']);
+  assert.equal(memoChanged.memo.menu, '국수');
+  assert.equal(memoChanged.memo.taste, '담백함');
+});
+
+test('입력 길이 검사', () => {
+  const form = formFromReview(review);
+  assert.deepEqual(validateForm(form), {});
+  assert.ok(validateForm({ ...form, storeName: '   ' }).storeName);
+  assert.ok(validateForm({ ...form, storeName: 'a'.repeat(101) }).storeName);
+  assert.ok(validateForm({ ...form, category: 'a'.repeat(51) }).category);
+  assert.ok(validateForm({ ...form, sponsorText: 'a'.repeat(301) }).sponsorText);
+  assert.ok(validateForm({ ...form, memo: { ...form.memo, etc: 'a'.repeat(2001) } })['memo.etc']);
+});
+
+test('사진 순서 바꾸기는 전체 id 순서를 돌려주고 끝에서는 null', () => {
+  const photos = [{ photoId: 'a' }, { photoId: 'b' }, { photoId: 'c' }];
+  assert.deepEqual(movedPhotoIds(photos, 0, 1), ['b', 'a', 'c']);
+  assert.deepEqual(movedPhotoIds(photos, 2, -1), ['a', 'c', 'b']);
+  assert.equal(movedPhotoIds(photos, 0, -1), null);
+  assert.equal(movedPhotoIds(photos, 2, 1), null);
+});
+
+test('올리기 전 검사: 20MB 넘으면 REVIEW014, 모르는 형식은 REVIEW013, type이 비면 서버에 맡긴다', () => {
+  assert.equal(precheckPhoto({ size: 21 * 1024 * 1024, type: 'image/jpeg' }), 'REVIEW014');
+  assert.equal(precheckPhoto({ size: 10, type: 'image/gif' }), 'REVIEW013');
+  assert.equal(precheckPhoto({ size: 10, type: 'image/HEIC' }), null);
+  assert.equal(precheckPhoto({ size: 10, type: '' }), null);
+});
+
+test('초안 기다리기 판단', () => {
+  const base = { startedAt: 0, startVersion: 1, maxMs: 1000 };
+  assert.equal(pollStep({ ...base, now: 500, review: { draftingYn: 'Y' } }), 'wait');
+  assert.equal(pollStep({ ...base, now: 1000, review: { draftingYn: 'Y' } }), 'timeout');
+  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', draftError: '실패' } }), 'failed');
+  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', latestDraftVersion: 2 } }), 'done');
+  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'idle');
+  assert.equal(pollStep({ ...base, startVersion: null, now: 10, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'done');
+});
+
+test('주소 읽기', () => {
+  assert.deepEqual(parseRoute('/'), { name: 'list' });
+  assert.deepEqual(parseRoute('/reviews/new'), { name: 'new' });
+  assert.deepEqual(parseRoute('/reviews/01ABC'), { name: 'review', id: '01ABC' });
+  assert.deepEqual(parseRoute('/reviews/01ABC/drafts/3'), { name: 'draft', id: '01ABC', version: 3 });
+  assert.deepEqual(parseRoute('/reviews/01ABC/drafts/x'), { name: 'list' });
+  assert.deepEqual(parseRoute('/nope'), { name: 'list' });
+  assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
+});
