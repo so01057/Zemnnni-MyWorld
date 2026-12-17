@@ -1,0 +1,261 @@
+{
+  "results": [
+    {
+      "name": "A 신청 화면",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 일반 사용자 헤더 더보기에 관리 메뉴 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 대기 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 대기 뒤 포커스가 제목",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 대기 목록에 A",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 승인 확인 창",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 승인 완료 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 다시 확인 → 리뷰 목록",
+      "pass": true,
+      "detail": "내 리뷰 / 새 리뷰 /  / 아직 리뷰가 없어요. /  / \"새 리뷰\"를 눌러 가게 이름과 메모를 적고 사진을 올려 보세요."
+    },
+    {
+      "name": "B 취소 완료 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 새로 고침 → 다시 신청 화면(취소 안내)",
+      "pass": true,
+      "detail": "리뷰 노트 사용 신청 /  / 리뷰 노트는 관리자가 승인한 사람만 쓸 수 있어요. 누구인지 한 줄로 적어 신청해 주세요. /  / 사용 권한이 취소됐어요(2026-12-17 18:11). 다시 신청할 수 있어요. / 누구인지 한 줄 / 관리자가 알아볼 수 있게 이름이나 관계를 적어 주세요. / 0/100 / 신청하기"
+    },
+    {
+      "name": "B 거절 완료 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "C 거절 안내 + 신청 폼",
+      "pass": true,
+      "detail": "리뷰 노트 사용 신청 /  / 리뷰 노트는 관리자가 승인한 사람만 쓸 수 있어요. 누구인지 한 줄로 적어 신청해 주세요. /  / 지난 신청이 거절됐어요(2026-12-17 18:11). 다시 신청할 수 있어요. / 누구인지 한 줄 / 관리자가 알아볼 수 있게 이름이나 관계를 적어 주세요. / 0/100 / 신청하기"
+    },
+    {
+      "name": "A /admin/access 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A /admin/access 관리자 API 요청 0건",
+      "pass": true,
+      "detail": "요청 3건 중 관리자 0건"
+    },
+    {
+      "name": "ACCESS005 안내 + 다시 읽기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "ACCESS004 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "ACCESS007 안내 + 다시 읽기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 관리자 화면 페이지 오류 0건",
+      "pass": false,
+      "detail": "Failed to load resource: the server responded with a status of 409 (Conflict) | Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "name": "ACCESS002 → 다시 확인으로 리뷰 목록",
+      "pass": true,
+      "detail": "내 리뷰 / 새 리뷰 /  / 아직 리뷰가 없어요. /  / \"새 리뷰\"를 눌러 가게 이름과 메모를 적고 사진을 올려 보세요."
+    },
+    {
+      "name": "101자 입력 오류 안내",
+      "pass": true,
+      "detail": "! 100자까지 적을 수 있어요."
+    },
+    {
+      "name": "101자일 때 신청 요청 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "지어낸 HEIC 올리기",
+      "pass": true,
+      "detail": "201"
+    },
+    {
+      "name": "HEIC 자리 표시 desktop-light",
+      "pass": true,
+      "detail": "{\"broken\":0,\"labels\":[\"1번째 사진: 이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요\"],\"text\":true}"
+    },
+    {
+      "name": "HEIC 자리 표시 mobile-dark",
+      "pass": true,
+      "detail": "{\"broken\":0,\"labels\":[\"1번째 사진: 이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요\"],\"text\":true}"
+    },
+    {
+      "name": "request 360-light 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme light"
+    },
+    {
+      "name": "request 360-light 키보드로 신청하기",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUT"
+    },
+    {
+      "name": "request 360-light 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "admin 360-light 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme light"
+    },
+    {
+      "name": "admin 360-light 키보드로 승인·거절",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BODY:Y\n⋯\n사용 신청 관리\n리뷰 목록\n대 → BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BU"
+    },
+    {
+      "name": "admin 360-light 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "request 360-dark 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme dark"
+    },
+    {
+      "name": "request 360-dark 키보드로 신청하기",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\n⋯\n리뷰 노트 사용 신청\n\n리뷰  → BUT"
+    },
+    {
+      "name": "request 360-dark 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "admin 360-dark 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme dark"
+    },
+    {
+      "name": "admin 360-dark 키보드로 승인·거절",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BODY:Y\n⋯\n사용 신청 관리\n리뷰 목록\n대 → BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BU"
+    },
+    {
+      "name": "admin 360-dark 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "request 1280-light 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme light"
+    },
+    {
+      "name": "request 1280-light 키보드로 신청하기",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUT"
+    },
+    {
+      "name": "request 1280-light 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "admin 1280-light 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme light"
+    },
+    {
+      "name": "admin 1280-light 키보드로 승인·거절",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BODY:Y\nmyworld리뷰 노트\n⋯\n사용  → BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BU"
+    },
+    {
+      "name": "확인 창 키보드 열기·포커스·Escape 닫기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "태그 든 note가 글자로",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "admin 1280-light 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "request 1280-dark 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme dark"
+    },
+    {
+      "name": "request 1280-dark 키보드로 신청하기",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUTTON:서비스 전환 → BUTTON:더보기 → INPUT:예) 리뷰 노트를 소개받은 친구예요 → BUTTON:신청하기 → BODY:Y\nmyworld리뷰 노트\n⋯\n리뷰  → BUT"
+    },
+    {
+      "name": "request 1280-dark 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "admin 1280-dark 가로 넘침 없음",
+      "pass": true,
+      "detail": "overflow 0 theme dark"
+    },
+    {
+      "name": "admin 1280-dark 키보드로 승인·거절",
+      "pass": true,
+      "detail": "BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BODY:Y\nmyworld리뷰 노트\n⋯\n사용  → BUTTON:서비스 전환 → BUTTON:더보기 → A:리뷰 목록 → BUTTON:대기 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BUTTON:승인 → BUTTON:거절 → BU"
+    },
+    {
+      "name": "admin 1280-dark 페이지 오류 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "pass": true,
+      "detail": "guard sink 0건"
+    }
+  ],
+  "prod": [],
+  "nonLocal": []
+}
