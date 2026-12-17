@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { accessApi } from '../api.js';
-import { ADMIN_TABS, DECISIONS, HISTORY_STATUSES, formatTime, historyLabel, isStale, requestedAt } from '../lib/access.js';
+import { ADMIN_TABS, DECISIONS, HISTORY_STATUSES, formatTime, historyLabel, isStale, listKey, requestedAt, startListLoad, visibleItems } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import { Link } from '../router.jsx';
 import { Modal } from './Modal.jsx';
@@ -31,7 +31,8 @@ function AdminAccessPanel({ api }) {
   const access = useMemo(() => accessApi(api), [api]);
   const [tab, setTab] = useState('pending');
   const [historyStatus, setHistoryStatus] = useState('APPROVED');
-  const [state, setState] = useState({ items: null, error: null, loading: true });
+  const key = listKey(tab, historyStatus);
+  const [state, setState] = useState(() => startListLoad(null, key));
   const [notice, setNotice] = useState('');
   const [deciding, setDeciding] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -41,14 +42,14 @@ function AdminAccessPanel({ api }) {
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    setState((s) => startListLoad(s, key));
     try {
       const items = tab === 'members' ? await access.members() : await access.requests(tab === 'pending' ? 'PENDING' : historyStatus);
-      if (seq === loadSeq.current) setState({ items: items ?? [], error: null, loading: false });
+      if (seq === loadSeq.current) setState({ key, items: items ?? [], error: null, loading: false });
     } catch (e) {
-      if (seq === loadSeq.current) setState({ items: null, error: e, loading: false });
+      if (seq === loadSeq.current) setState({ key, items: null, error: e, loading: false });
     }
-  }, [access, tab, historyStatus]);
+  }, [access, tab, historyStatus, key]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -88,7 +89,9 @@ function AdminAccessPanel({ api }) {
     }
   };
 
-  const { items, error, loading } = state;
+  const items = visibleItems(state, key);
+  const error = state.key === key ? state.error : null;
+  const loading = state.loading || state.key !== key;
   const tabLabel = ADMIN_TABS.find((t) => t.value === tab)?.label;
   const decision = deciding && DECISIONS[deciding.kind];
 

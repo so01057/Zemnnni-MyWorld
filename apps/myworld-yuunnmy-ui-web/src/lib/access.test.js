@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessView, formatTime, historyLabel, isStale, noteError, noteLength, pastResultText, requestedAt } from './access.js';
+import { accessView, formatTime, historyLabel, isStale, listKey, noteError, noteLength, pastResultText, requestedAt, startListLoad, visibleItems } from './access.js';
 
 test('신청 상태로 보일 화면을 고른다', () => {
   assert.equal(accessView({ status: 'NONE', member: false, request: null }), 'apply');
@@ -57,4 +57,21 @@ test('그사이 상태가 바뀐 오류만 다시 읽기로 다룬다', () => {
   assert.equal(isStale({ code: 'COMMON403' }), false);
   assert.equal(isStale(undefined), false);
   assert.equal(historyLabel('REJECTED'), '거절');
+});
+
+test('관리자 목록은 구역이 바뀌면 비우고 같은 구역을 다시 읽을 때만 남긴다', () => {
+  assert.equal(listKey('pending', 'APPROVED'), 'pending');
+  assert.equal(listKey('members', 'REJECTED'), 'members');
+  assert.equal(listKey('history', 'REJECTED'), 'history:REJECTED');
+
+  const pending = { key: 'pending', items: [{ requestId: 'r1' }, { requestId: 'r2' }], error: null, loading: false };
+  assert.deepEqual(startListLoad(pending, 'pending'), { key: 'pending', items: pending.items, error: null, loading: true });
+  assert.deepEqual(startListLoad(pending, 'members'), { key: 'members', items: null, error: null, loading: true });
+  const approved = { key: 'history:APPROVED', items: [{ requestId: 'r3' }], error: null, loading: false };
+  assert.equal(startListLoad(approved, 'history:REJECTED').items, null);
+  assert.equal(startListLoad(undefined, 'pending').items, null);
+
+  assert.equal(visibleItems(pending, 'pending'), pending.items);
+  assert.equal(visibleItems(pending, 'members'), null);
+  assert.equal(visibleItems(approved, 'history:REVOKED'), null);
 });

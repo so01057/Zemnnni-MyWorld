@@ -79,3 +79,17 @@ export const DECISIONS = {
 /* 그사이 다른 관리자·탭이 먼저 처리해 지금 할 수 없는 결정. 안내하고 목록을 다시 읽는다 */
 export const STALE_CODES = ['ACCESS004', 'ACCESS005', 'ACCESS007'];
 export const isStale = (err) => STALE_CODES.includes(err?.code);
+
+/* 관리자 목록이 어느 구역(지난 신청이면 상태까지)의 것인지 나타내는 열쇠 */
+export const listKey = (tab, historyStatus) => (tab === 'history' ? `history:${historyStatus}` : tab);
+
+/* 읽기를 시작할 때의 상태. 같은 구역을 다시 읽으면(결정 뒤) 목록을 남기고, 구역이 바뀌면 비운다 */
+export const startListLoad = (prev, key) => ({
+  key,
+  items: prev?.key === key ? prev.items : null,
+  error: null,
+  loading: true,
+});
+
+/* 지금 구역의 목록만 그린다. 앞 구역 목록이 새 구역 모양으로 그려지지 않게 한다 */
+export const visibleItems = (state, key) => (state?.key === key ? state.items : null);
