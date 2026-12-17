@@ -47,14 +47,32 @@ const DATA = {
   yuunnmy: /\/api\/v1\/yuunnmy\/review\/reviews/,
 };
 
+/* yuunnmy 관리자 화면의 지어낸 목록. 사용자 ID는 ULID 모양의 가짜 값, note에는 화면이 텍스트로만 넣는지 볼 태그를 하나 넣는다 */
+const ADMIN_ACCESS_FULFILL = [
+  {
+    match: /\/api\/v1\/yuunnmy\/access\/admin\/requests$/, method: 'GET',
+    data: [
+      { requestId: '01JFAKEREQ0000000000000001', userId: '01JFAKEUSER000000000000001', note: '같이 맛집 다니는 지어낸 친구예요', status: 'PENDING', decidedBy: null, decidedAt: null, createdAt: '2026-12-16T09:10:00+09:00', modifiedAt: '2026-12-16T09:10:00+09:00' },
+      { requestId: '01JFAKEREQ0000000000000002', userId: '01JFAKEUSER000000000000002', note: '<b>태그</b>가 든 지어낸 한 줄', status: 'PENDING', decidedBy: null, decidedAt: null, createdAt: '2026-12-17T14:32:00+09:00', modifiedAt: '2026-12-17T14:32:00+09:00' },
+    ],
+  },
+  {
+    match: /\/api\/v1\/yuunnmy\/access\/admin\/members$/, method: 'GET',
+    data: [{ userId: '01JFAKEUSER000000000000003', note: '먼저 승인된 지어낸 정회원', approvedAt: '2026-12-15T20:00:00+09:00' }],
+  },
+];
+
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
  *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
- *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED).
+ *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED[앱]). 글자면 SEED[그 이름].
  *   anonymous: true 면 로그인하지 않고 연다.
+ *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
+ *   noRequest: 정규식이면 그 경로로 나간 요청을 페이지 오류로 센다(관리자 아닌 사용자의 관리자 API 같은 것).
+ * 앱의 join 은 사용자를 만들 때 부르는 가입 API, enroll(token) 은 가입이 승인을 거쳐야 하는 앱의 가입 절차다.
  */
 const APPS = {
   auth: {
@@ -141,7 +159,24 @@ const APPS = {
   },
   yuunnmy: {
     port: 5179,
-    join: '/api/v1/yuunnmy/membership/join',
+    /* 정회원은 관리자 승인으로만 된다(join은 승인 없이 403 ACCESS003). 신청 → 관리자 승인 */
+    enroll: (token) => yuunnmyEnroll(token),
+    users: {
+      none: () => newUser('yuunnmy', { enroll: false }),
+      pending: async () => {
+        const token = await newUser('yuunnmy', { enroll: false });
+        await api('POST', '/api/v1/yuunnmy/access/requests', { note: '화면 확인용 지어낸 신청이에요' }, token);
+        return token;
+      },
+      rejected: async () => {
+        const token = await newUser('yuunnmy', { enroll: false });
+        const request = await api('POST', '/api/v1/yuunnmy/access/requests', { note: '거절될 지어낸 신청' }, token);
+        await api('POST', `/api/v1/yuunnmy/access/admin/requests/${request.requestId}/reject`, undefined, await yuunnmyAdmin());
+        return token;
+      },
+      /* 관리자이지만 정회원은 아니다. 관리자 화면은 정회원 확인과 상관없이 열려야 한다 */
+      admin: () => yuunnmyAdmin(),
+    },
     scenes: [
       { name: 'list-empty' },
       { name: 'new-review', actions: [{ click: '새 리뷰' }] },
@@ -163,9 +198,33 @@ const APPS = {
       },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
+      /* 사용 신청: 신청 전, 대기, 거절 뒤 */
+      { name: 'access-request', user: 'none', noRequest: /\/access\/admin\// },
+      { name: 'access-pending', user: 'pending', noRequest: /\/access\/admin\// },
+      { name: 'access-rejected', user: 'rejected', noRequest: /\/access\/admin\// },
+      /* 관리자 목록은 로컬 DB에 쌓인 다른 실행의 신청과 섞이므로 지어낸 목록(대기 2건·정회원 1명)으로 바꾼다 */
+      { name: 'admin-access', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL },
+      { name: 'admin-approve-confirm', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL, actions: [{ click: '승인' }, { wait: 300 }] },
+      { name: 'admin-members', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL, actions: [{ click: '정회원' }, { wait: 300 }] },
+      /* 관리자가 아닌 정회원: 안내만 보이고 관리자 API는 나가지 않는다 */
+      { name: 'admin-forbidden', path: '/admin/access', noRequest: /\/access\/admin\// },
+      /* 지어낸 HEIC(ftyp 헤더뿐). Chromium은 그리지 못하므로 자리 표시가 보여야 한다 */
+      { name: 'photo-heic-placeholder', seed: 'yuunnmy-heic', actions: [{ click: '가상 HEIC 국수집' }, { wait: 800 }] },
     ],
   },
 };
+
+/* yuunnmy 신청을 승인해 줄 관리자. 실행마다 한 명 */
+let yuunnmyAdminToken = null;
+async function yuunnmyAdmin() {
+  yuunnmyAdminToken ??= newUser('yuunnmy', { admin: true, enroll: false });
+  return yuunnmyAdminToken;
+}
+
+async function yuunnmyEnroll(token) {
+  const request = await api('POST', '/api/v1/yuunnmy/access/requests', { note: '화면 확인용 지어낸 신청이에요' }, token);
+  await api('POST', `/api/v1/yuunnmy/access/admin/requests/${request.requestId}/approve`, undefined, await yuunnmyAdmin());
+}
 
 /* yuunnmy draft 화면의 지어낸 초안. 사진 이름은 SEED.yuunnmy 가 올리는 두 장(01_·02_)과 없는 한 장 */
 const FAKE_DRAFT = {
@@ -214,16 +273,35 @@ const SEED = {
   async yuunnmy(token) {
     const memo = { menu: '지어낸 국수 한 그릇', price: '9,000원', taste: '국물이 맑다(지어낸 메모)', good: '', bad: '', waiting: '없음', etc: '' };
     const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', memo }, token);
-    for (const [name, rgb] of [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]]) {
+    await uploadPhotos(review.reviewId, token, [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]].map(([name, rgb]) => [name, solidPng(rgb), 'image/png']));
+  },
+  /* 지어낸 리뷰 하나 + 지어낸 HEIC 한 장(ftyp 상자만, 실제 사진 아님) + PNG 한 장 */
+  async 'yuunnmy-heic'(token) {
+    const memo = { menu: '지어낸 국수', price: '', taste: '', good: '', bad: '', waiting: '', etc: '' };
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 HEIC 국수집', category: '맛집', sponsoredYn: 'N', sponsorText: '', memo }, token);
+    await uploadPhotos(review.reviewId, token, [['sample-c.heic', fakeHeic(), 'image/heic'], ['sample-d.png', solidPng([47, 158, 68]), 'image/png']]);
+  },
+};
+
+/* 서버가 HEIC로 알아보는 가장 작은 바이트(ftyp 상자, 브랜드 heic). 그림 데이터는 없다 */
+export function fakeHeic() {
+  const box = Buffer.alloc(24);
+  box.writeUInt32BE(24, 0);
+  box.write('ftypheic', 4, 'ascii');
+  box.write('mif1heic', 16, 'ascii');
+  return box;
+}
+
+async function uploadPhotos(reviewId, token, files) {
+  for (const [name, bytes, type] of files) {
       const form = new FormData();
-      form.append('file', new Blob([solidPng(rgb)], { type: 'image/png' }), name);
-      const res = await fetch(`${gateway}/api/v1/yuunnmy/review/reviews/${review.reviewId}/photos`, {
+      form.append('file', new Blob([bytes], { type }), name);
+      const res = await fetch(`${gateway}/api/v1/yuunnmy/review/reviews/${reviewId}/photos`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error(`POST photos → ${res.status}`);
-    }
-  },
-};
+  }
+}
 
 /* 한 가지 색으로 칠한 작은 PNG(기본 48x32). 시드 사진용 */
 export function solidPng([r, g, b], width = 48, height = 32) {
@@ -311,7 +389,7 @@ function ulid() {
 }
 
 let userSeq = 0;
-async function newUser(app, { admin = false } = {}) {
+async function newUser(app, { admin = false, enroll = true } = {}) {
   const loginId = `scr${Date.now().toString(36)}${(userSeq++).toString(36)}`;
   const password = 'Screen-test-1!';
   await api('POST', '/api/v1/users', { loginId, password, nickname: '화면확인' });
@@ -321,7 +399,8 @@ async function newUser(app, { admin = false } = {}) {
     localAuthSql(`INSERT INTO auth_user_roles (id, user_id, role_id, creator, create_dt) SELECT '${ulid()}', '${userId}', id, 'e2e-screens', now() FROM auth_roles WHERE role_name = 'ROLE_ADMIN' ON CONFLICT DO NOTHING`);
     ({ accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password }));
   }
-  if (APPS[app].join) await api('POST', APPS[app].join, undefined, accessToken);
+  if (enroll && APPS[app].join) await api('POST', APPS[app].join, undefined, accessToken);
+  if (enroll && APPS[app].enroll) await APPS[app].enroll(accessToken);
   return accessToken;
 }
 
@@ -397,10 +476,11 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
     const users = {};
     const tokenFor = async (scene) => {
       if (conf.anonymousOnly || scene.anonymous) return null;
-      const key = `${scene.admin || conf.admin ? 'admin' : 'user'}${scene.seed ? '-seed' : ''}`;
+      const seedName = typeof scene.seed === 'string' ? scene.seed : app;
+      const key = scene.user ? `user:${scene.user}` : `${scene.admin || conf.admin ? 'admin' : 'user'}${scene.seed ? `-seed-${seedName}` : ''}`;
       if (!users[key]) {
-        users[key] = await newUser(app, { admin: !!(scene.admin || conf.admin) });
-        if (scene.seed) await SEED[app](users[key]);
+        users[key] = scene.user ? await conf.users[scene.user]() : await newUser(app, { admin: !!(scene.admin || conf.admin) });
+        if (scene.seed) await SEED[seedName](users[key]);
       }
       return users[key];
     };
@@ -444,6 +524,11 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
         }
         if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
         page.on('pageerror', (e) => sceneErrors.push(`[${tag}] ${e.message}`));
+        if (scene.noRequest) {
+          page.on('request', (r) => {
+            if (scene.noRequest.test(new URL(r.url()).pathname)) errors.push(`[${app} ${tag}] 나가면 안 되는 요청: ${r.method()} ${r.url().split('?')[0]}`);
+          });
+        }
         /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
         page.on('console', (m) => {
           if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) sceneErrors.push(`[${tag}] console: ${m.text()}`);
@@ -531,6 +616,8 @@ function selfTest() {
   assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'PNG 서명');
   assert.equal(png.readUInt32BE(16), 4);
   assert.equal(png.readUInt32BE(20), 2);
+  const heic = fakeHeic();
+  assert.equal(heic.subarray(4, 12).toString('ascii'), 'ftypheic', 'HEIC ftyp 상자');
   console.log('✓ e2e-screens 자체 검사 통과');
 }
 

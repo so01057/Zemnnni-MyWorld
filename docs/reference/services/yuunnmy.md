@@ -285,22 +285,32 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 ## 웹 화면 (`apps/myworld-yuunnmy-ui-web`)
 
-블로그 주인이 휴대폰·PC 브라우저에서 리뷰 하나를 끝까지 처리하는 화면이다. 위 "블로그 주인용 API"만 부른다.
+블로그 주인이 휴대폰·PC 브라우저에서 리뷰 하나를 끝까지 처리하는 화면이다. 위 "블로그 주인용 API"와 "사용 신청 API"를 부른다.
 
 | 주소 | 화면 |
 |---|---|
 | `/` | 내 리뷰 목록(서버 순서 그대로). 가게 이름, 상태(`UPLOADED` 작성 중·`DRAFTED` 초안 있음·`CONFIRMED` 확정), 사진 수, 마지막 초안 버전, 생성 중 표시, `draftError` 앰버 안내 |
 | `/reviews/new`, `/reviews/:id` | 메모 폼(만들기는 POST, 고치기는 바뀐 칸만 PATCH), 사진(여러 장 고르기, 한 장씩 차례로 올리며 진행 표시, 위·아래 버튼 순서 바꾸기, 캡션 blur 저장, 확인 후 지우기), 초안 만들기와 기다리기, 초안 버전 목록 |
 | `/reviews/:id/drafts/:version` | 버전 고르기, 편집장 보고서 요약, 블로그 모양 미리보기, `DRAFT` 고치기(제목·블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창) |
+| `/admin/access` | 관리자 사용 신청 관리(T-40k). 대기(사용자 ID·note·신청 시각, 승인·거절), 정회원(사용자 ID·note·승인 시각, 취소), 지난 신청(`APPROVED`·`REJECTED`·`REVOKED`를 골라 보기) |
 
-- 정회원: 처음 열 때 `GET membership/status`, 아니면 `POST membership/join` 한 번. 403이면(게이트웨이 접근 제한) "이 서비스는 초대된 사람만 쓸 수 있어요"만 보이고 다른 API를 부르지 않는다.
+- 정회원 확인과 사용 신청: 처음 열 때 `GET membership/status`. 정회원이 아니면 `GET access/requests/me`를 읽어 화면을 고른다(`src/lib/access.js` `accessView`). 처음 열 때 join을 먼저 부르지 않는다(승인 없이는 403 `ACCESS003`).
+  - `NONE`: 신청 폼(note 한 줄 1~100자, 줄바꿈 막음, 글자 수 표시. 서버처럼 코드 포인트로 센다). 보내면 대기 화면.
+  - `PENDING`: "관리자 승인을 기다리고 있어요", 보낸 note, 신청 시각, "다시 확인"(status·requests/me 다시 읽기), "한 줄 고치기"(다시 보내면 서버가 note만 바꾼다).
+  - `REJECTED`·`REVOKED`: 지난 결과 한 줄과 신청 폼. 보내면 서버가 다시 `PENDING`으로 받는다.
+  - `APPROVED`인데 `member`가 false: join을 한 번 부른다(`COMMON105`는 이미 정회원). 실패하면 오류와 다시 시도.
+  - `status`나 `requests/me`가 403이면(운영 게이트웨이 허용 목록 검사가 켜져 있을 때) 지금처럼 "이 서비스는 초대된 사람만 쓸 수 있어요"만 보이고 다른 API를 부르지 않는다. 운영 gateway의 `YUUNNMY_ALLOWED_CHECK_ENABLED=false` 전에는 허용 목록 밖의 사람에게 신청 화면 대신 이 안내가 보인다.
+- 관리자 화면: 헤더 더보기의 "사용 신청 관리"는 토큰 역할이 `ADMIN`(`hasRole`)일 때만 보인다. 관리자가 아니면 `/admin/access`에서 "관리자만 볼 수 있어요"만 보이고 관리자 API를 부르지 않는다. 이 주소는 정회원 확인과 상관없이 열린다(관리자가 자기 신청을 승인해 자기 자신을 등록할 수 있게). 관리자 화면을 떠나면 정회원 확인을 다시 한다.
+  - 승인·거절·취소는 확인 창(`components/Modal.jsx`)을 거치고, 처리 중에는 버튼을 막고 바탕·Escape로도 닫히지 않는다. 끝나면 목록을 다시 읽는다. `ACCESS004`·`ACCESS005`·`ACCESS007`(그사이 상태가 바뀜)이면 안내하고 다시 읽는다. 결정한 줄이 사라지면 포커스를 구역 제목으로 옮긴다.
+  - 서비스는 이름·이메일을 모르므로 사용자 ID와 note만 보인다. note는 React 텍스트로만 넣는다(HTML로 넣지 않는다).
 - 사진은 한 요청에 한 장씩 올린다. 서버는 한 요청에서 한 장이라도 어긋나면 그 요청 전체를 버리므로, 한 장씩 보내야 장마다 성공·실패(형식 `REVIEW013`, 크기 `REVIEW014`)를 따로 알릴 수 있다. 20MB 초과와 브라우저가 아는 다른 형식은 보내기 전에 거른다(형식이 빈 HEIC는 서버 판별에 맡긴다). 40장 초과·생성 중이면 남은 장을 보내지 않는다.
 - 미리보기 사진은 `Authorization`을 붙여 fetch → blob URL(`useAuthorizedImage`, plan과 같다). 초안의 사진 블록은 `fileName`으로 이 리뷰의 사진을 찾고, 없으면 "사진을 찾을 수 없음" 자리를 보인다.
+- HEIC 자리 표시: 받은 blob의 type이 `image/heic`·`image/heif`면(Chromium은 그리지 못해 깨진 아이콘을 보였다) "이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요", img가 그리기에 실패하면 "사진을 불러오지 못했어요" 자리를 같은 크기로 보인다(`src/lib/photo.js`). 사진 목록의 작은 칸은 "HEIC"만 보이고 긴 글은 `aria-label`·`title`로 준다. 파일 이름·순서·캡션 편집은 그대로 된다. 서버 썸네일(T-40l)이 들어오면 썸네일로 바꾼다.
 - 초안 생성: `POST drafts`가 201이면 3초마다 `GET reviews/{id}`를 읽고, `draftingYn`이 `N`이 되면 새 초안을 연다. 5분이 넘으면 멈추고 "나중에 다시 보기"를 보인다. 화면을 떠나면 멈춘다. 거절 코드(`LLM002`, `REVIEW021`, `REVIEW016`, `REVIEW018`, `REVIEW017`)는 한글 안내로 바꾼다(`src/lib/messages.js`).
 - text 블록 html은 화면에서도 허용 목록(`p`·`b`·`strong`·`br`·`span`, style은 `p`의 `text-align`, `span`의 `color`)만 남기고 다시 거른 뒤 넣는다(`src/lib/sanitize.js`, 서버 `blocks.Allowed`와 같은 목록. 목록을 바꾸면 둘 다 바꾼다).
 - 글 블록 고치기는 html 원문 입력칸 + 굵게(고른 글을 `<b>`로)·가운데(블록의 모든 문단) 버튼이다. 나머지 서식은 서버 거르기에 맡긴다. 사진 블록은 옮기기만 한다. 저장이 `REVIEW019`면 `errors`의 검사 코드를 한글 이름으로 보인다.
-- 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼·PATCH 본문·사진 순서·기다리기 판단·주소), `messages.js`(코드 → 한글).
-- e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): `list-empty`, `new-review`, `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함), `loading`, `error`.
+- 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼·PATCH 본문·사진 순서·기다리기 판단·주소), `messages.js`(코드 → 한글, `ACCESS001`~`007` 포함), `access.js`(신청 화면 고르기·note 검사·시각), `photo.js`(미리보기 자리).
+- e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): 화면 사용자는 신청 → 관리자 승인으로 정회원이 된다(join만으로는 403 `ACCESS003`). `list-empty`, `new-review`, `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함), `loading`, `error`, `access-request`(신청 전), `access-pending`, `access-rejected`, `admin-access`·`admin-approve-confirm`·`admin-members`(관리자 목록은 지어낸 응답: 대기 2건·정회원 1명, 태그가 든 note 포함), `admin-forbidden`(관리자 아님, 관리자 API 요청이 나가면 오류), `photo-heic-placeholder`(지어낸 HEIC: ftyp 상자뿐인 바이트). 신청 화면들도 관리자 API 요청이 나가면 오류로 센다.
 
 ## 공개 저장소 규칙
 

@@ -1,18 +1,30 @@
 /**
  * @파일명 : api
- * @설명 : yuunnmy 블로그 주인용 리뷰 API. api는 useAuthSession이 만든 토큰 붙은 클라이언트다.
+ * @설명 : yuunnmy 정회원·사용 신청·블로그 주인용 리뷰 API. api는 useAuthSession이 만든 토큰 붙은 클라이언트다.
  *        사진 바이트는 createApiClient가 받지 못하므로 useAuthorizedImage가 직접 fetch한다.
  */
 export const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
 
 const MEMBERSHIP = '/api/v1/yuunnmy/membership';
+const ACCESS = '/api/v1/yuunnmy/access';
 const BASE = '/api/v1/yuunnmy/review/reviews';
 const id = (value) => encodeURIComponent(value);
 
 export const membershipApi = (api) => ({
   status: () => api.get(`${MEMBERSHIP}/status`),
   join: () => api.post(`${MEMBERSHIP}/join`),
+});
+
+/* 사용 신청(누구나)과 관리자 승인(ADMIN만). 관리자 화면 밖에서는 admin 쪽을 부르지 않는다 */
+export const accessApi = (api) => ({
+  mine: () => api.get(`${ACCESS}/requests/me`),
+  apply: (note) => api.post(`${ACCESS}/requests`, { note }),
+  requests: (status) => api.get(`${ACCESS}/admin/requests?status=${id(status)}`),
+  approve: (requestId) => api.post(`${ACCESS}/admin/requests/${id(requestId)}/approve`),
+  reject: (requestId) => api.post(`${ACCESS}/admin/requests/${id(requestId)}/reject`),
+  members: () => api.get(`${ACCESS}/admin/members`),
+  revoke: (userId) => api.post(`${ACCESS}/admin/members/${id(userId)}/revoke`),
 });
 
 export const reviewApi = (api) => ({
