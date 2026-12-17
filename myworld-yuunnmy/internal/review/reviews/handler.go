@@ -7,7 +7,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
@@ -205,19 +207,36 @@ func (h *Handler) deletePhoto(w http.ResponseWriter, r *http.Request) {
 /*
 photo serves the image through the service: the bucket is private and never handed out, so a
 photo is only ever seen by its owner or an admin. nosniff keeps a browser from reading it as
-anything but the image type its bytes were checked to be.
+anything but the image type its bytes were checked to be. ?size=thumb serves the thumbnail, a
+JPEG that never changes for its photo id, so the browser may keep it for a year.
 */
 func (h *Handler) photo(w http.ResponseWriter, r *http.Request) {
-	p, data, err := h.svc.PhotoData(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"))
+	load, contentType, cache := h.svc.PhotoData, "", "private, max-age=300"
+	switch r.URL.Query().Get("size") {
+	case "":
+	case "thumb":
+		load, contentType, cache = h.svc.PhotoThumb, "image/jpeg", "private, max-age=31536000, immutable"
+	default:
+		response.Fail(w, r, &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.",
+			Fields: map[string]string{"size": "thumb만 넣을 수 있습니다."}})
+		return
+	}
+	p, data, err := load(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"))
 	if err != nil {
 		response.Fail(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", p.ContentType)
+	name := p.FileName
+	if contentType == "" {
+		contentType = p.ContentType
+	} else {
+		name = strings.TrimSuffix(name, path.Ext(name)) + "_thumb.jpg"
+	}
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Header().Set("Cache-Control", cache)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(p.FileName))
+	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(name))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

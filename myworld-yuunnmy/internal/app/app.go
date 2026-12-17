@@ -29,6 +29,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/collect"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/styleguide"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/migrations"
 )
 
@@ -88,7 +89,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	review := admin.NewService(ctx, repo, collector, cfg.NaverBlogID)
 	claude := llm.New(cfg.LLM, llm.NewRepository(pool))
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
-	owner := reviews.NewService(ctx, reviews.NewRepository(pool), objectstore.New(cfg.Storage), claude, BasePath+"/review",
+	owner := reviews.NewService(ctx, reviews.NewRepository(pool), objectstore.New(cfg.Storage), thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
 		styleguide.RenderPost)
 	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
 	if err != nil {

@@ -49,7 +49,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `REVOKED` | 다시 `PENDING` | 409 `ACCESS005`(다시 신청해야 한다) | 409 `ACCESS005` | 404 `ACCESS007` |
 
 - 손으로 가입 막기: go-common `Guard.Routes`는 그대로 쓰고, 그 앞에 `access.Handler.JoinGate`를 둔다. `POST /api/v1/yuunnmy/membership/join`은 신청이 `APPROVED`인 사용자만 통과하고, 나머지는 관리자도 403 `ACCESS003`이다. 탈퇴(`DELETE .../withdraw`)와 상태(`GET .../status`)는 그대로다. 경로는 디코드·정리(`path.Clean`)·대소문자 무시로 비교한다. 그래서 승인되지 않은 사용자는 어떤 철자(`//join`, `/./join`, `%6Aoin`, `/JOIN`, `join?x=1` 등)든 라우터보다 먼저 403 `ACCESS003`이다. 승인된 사용자는 검사를 지난 뒤 라우터가 철자대로 나눈다: `//join`은 join까지 가서 200, `/join/`·`%6Aoin`·`/JOIN`은 404. 어느 쪽도 우회가 아니다.
-- 경합: 신청은 `INSERT ... ON CONFLICT (user_id) DO UPDATE ... WHERE status <> 'APPROVED'` 한 문장이라 동시에 두 번 불러도 승인된 행을 되돌리지 못한다. 승인·거절은 `UPDATE ... WHERE status = ANY(허용 상태)`라 그사이 바뀐 행에는 409다. 취소는 `REVOKED`를 먼저 쓰고 탈퇴시키며, join이 검사를 지난 뒤 취소가 끼어들면 join 직후 상태를 다시 읽어 정회원을 되돌린다(`Service.Settle`).
+- 경합: 신청은 `INSERT ... ON CONFLICT (user_id) DO UPDATE ... WHERE status <> 'APPROVED'` 한 문장이라 동시에 두 번 불러도 승인된 행을 되돌리지 못한다. 승인·거절은 `UPDATE ... WHERE status = ANY(허용 상태)`라 그사이 바뀐 행에는 409다. 취소는 `REVOKED`를 먼저 쓰고 탈퇴시키며, join이 검사를 지난 뒤 취소가 끼어들면 join 직후 상태를 다시 읽어 정회원을 되돌린다(`Service.Settle`). 승인 도중 취소되면 409로 되돌린다.
 - 정책 행을 고쳐도 열리지 않게 핸들러도 검사한다: 신청 API는 `authheader.RequireUser`, 관리자 API는 `RequireAdmin`, join은 위 검사. 경로에 `/admin` 마디가 있어 guard도 정책과 상관없이 ADMIN을 요구한다.
 - 서비스는 사용자 이름·이메일을 모른다(헤더는 `X-User-Id`·`X-User-Role`뿐). 관리자는 note와 사용자 ID로 구분한다. note는 앞뒤 공백을 떼고 1~100자, 한 줄이어야 한다(줄바꿈·탭·제어 문자는 400 `ACCESS001`). HTML은 지우지 않고 그대로 저장하며, JSON 응답에서 `<`·`>`·`&`가 `\u003c` 등으로 이스케이프된다. 화면은 텍스트로만 넣는다(T-40k).
 - 기존 정회원: 이 PR 전에 join한 사람은 그대로 정회원이다(신청 행 없음). 정회원 목록에는 note·승인 시각 없이 나오고, 취소하면 note 없는 `REVOKED` 행이 생긴다. 2026-12-17 확인: yuunnmy는 아직 운영에 배포되지 않았다(k8s 매니페스트와 `k8s/deploy.sh` 등록 전, 아래 "열린 과제"). 그래서 배포 전 운영 정회원은 없다.
@@ -123,7 +123,13 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
 - 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
 - 보기: `GET .../photos/{photoId}`가 서버를 거쳐 바이트를 준다(plan과 같은 프록시 방식, 서명 URL은 내주지 않는다). `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`. 응답의 `url`은 게이트웨이 기준 상대경로다.
-- 썸네일은 아직 없다.
+- 썸네일(`internal/review/thumb`): `GET .../photos/{photoId}?size=thumb`가 긴 변 최대 640px(작으면 키우지 않음), 품질 80의 JPEG를 준다. 처음 요청될 때 만들어 원본 옆 `reviews/{reviewId}/{photoId}.thumb.jpg`에 두고, 다음부터는 그것을 준다. 그래서 썸네일 전에 올린 사진도 따로 채우는 작업 없이 처음 볼 때 만들어진다. 같은 사진을 동시에 처음 요청하면 둘 다 같은 바이트를 쓴다. 테이블·컬럼은 쓰지 않는다(키가 원본 키에서 정해진다). 원본은 내보내기용으로 그대로 둔다.
+  - JPEG·PNG·WebP는 Go로 디코드(`golang.org/x/image/webp`), Catmull-Rom으로 줄인다(`golang.org/x/image/draw`). 투명한 곳은 흰색. JPEG의 EXIF 방향(1~8)을 반영한다. HEIC는 `heif-convert`(아래 "이미지")로 JPEG로 바꾼 뒤 같은 길을 간다. 도구가 HEIF의 회전을 이미 적용하므로 그 결과의 EXIF 방향은 다시 적용하지 않는다.
+  - 픽셀 폭탄: 디코드 전에 헤더(`image.DecodeConfig`)로 크기를 보고 50MP 초과(16비트 PNG는 디코드 크기 200MB 초과)를 거절한다. HEIC는 `ispe` 속성의 크기로 도구를 부르기 전에 같은 한도를 보고, `ispe`가 없으면(HEIF 규격상 반드시 있으므로 깨졌거나 꾸민 파일) 도구를 부르지 않고 422로 거절한다. `ispe`는 작게 적고 grid나 HEVC 스트림으로 더 크게 그리는 파일은 아래 메모리 한도가 막는다. 동시에 만드는 썸네일은 2개까지다(48MP 사진 하나가 만드는 동안 약 200MB를 쓴다).
+  - `heif-convert`는 호출마다 새 임시 폴더(`os.TempDir()`, k8s에서는 `/tmp` emptyDir) 아래 `in.heic`을 쓰고 `out.jpg`를 받는다. 인자는 `-q 90`과 그 두 경로뿐이라 파일 이름·내용이 플래그가 될 수 없다. 도구는 `prlimit --as=1073741824 --`(util-linux)로 감싸 주소 공간을 1GiB로 묶는다. 넘으면 도구만 실패해 422가 되고, 컨테이너 메모리 한도를 넘겨 파드 전체가 OOM으로 죽는 일은 없다. 환경변수는 `MALLOC_ARENA_MAX=2` 하나뿐이다(glibc가 스레드마다 잡는 64MB 주소 공간이 한도를 먹지 않게). stdin 없음, 20초 뒤 강제 종료, 끝나면 폴더를 지운다. 출력 JPEG는 64MB까지만 읽는다. 도구는 로컬 디코더라 네트워크를 쓰지 않는다.
+  - 못 만들면(깨진 파일, 한도 초과, `ispe` 없는 HEIC, 변환 실패·시간 초과·메모리 한도) 422 `REVIEW022`이고 저장하지 않는다. 화면은 자리 표시를 보인다. 로그에는 리뷰 ID·사진 ID만 남긴다.
+  - 응답: `Content-Type: image/jpeg`, `Cache-Control: private, max-age=31536000, immutable`(사진 ID마다 바뀌지 않는다), `nosniff`. 나중에 썸네일 크기나 품질을 바꾸면 브라우저가 1년 동안 옛 것을 보이므로, 그때는 `?size=thumb&v=2`처럼 주소를 바꾼다.
+  - 지우기: 사진을 지우면 원본과 썸네일 객체를 함께 지운다. 썸네일을 만드는 사이에 사진이 지워졌으면 저장 직후 다시 확인해 지운다. 썸네일은 `reviews/{reviewId}/` 아래에 있으므로 리뷰 단위 정리(접두 삭제, 아직 없음, "열린 과제")에도 함께 지워진다.
 - 초안을 만드는 중(`draftingYn = Y`)에는 사진 올리기·순서 바꾸기·지우기를 409 `REVIEW017`로 막는다(작가가 읽는 이름이 바뀌지 않게). 캡션은 바꿀 수 있다.
 
 #### 블록 포맷
@@ -246,7 +252,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `PATCH /reviews/{id}` | 메모·가게 이름·협찬·카테고리 수정(보낸 칸만). 확정 뒤 409 `REVIEW012` |
 | `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
 | `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
-| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010` |
+| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `?size=thumb`면 썸네일 JPEG(긴 변 640px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
 | `PATCH /reviews/{id}/photos/{photoId}` | `{"caption": "..."}`(500자, 비우면 지움) |
 | `DELETE /reviews/{id}/photos/{photoId}` | 사진 지우기, 뒤 순서 당김 |
 | `POST /reviews/{id}/drafts` | 초안 생성 백그라운드 시작. 201과 `draftingYn: Y` 리뷰. 거절 규칙은 "작가 → 편집장" |
@@ -327,12 +333,15 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 `myworld-yuunnmy/Dockerfile`의 런타임은 `debian:bookworm-slim` + `ca-certificates` + claude CLI다. CLI는 npm의 `@anthropic-ai/claude-code-linux-<arch>@2.1.347`(버전 고정, `CLAUDE_CODE_VERSION` 빌드 인자)를 `npm pack`으로 받아 네이티브 실행 파일만 꺼내 `/usr/local/bin/claude`에 둔다. 설치 스크립트는 돌리지 않고, 런타임에 Node는 없다. CLI가 glibc 실행 파일이라 예전 distroless static 이미지(약 15MB)보다 커진다(CLI만 약 313MB). 배포 연결(k8s Secret으로 `YUUNNMY_ANTHROPIC_API_KEY`·`CLAUDE_CODE_OAUTH_TOKEN` 넣기)은 아직 없다.
 
+HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `heif-convert`·`heif-enc`)를 넣고, 그 메모리를 묶는 `prlimit`을 위해 `util-linux`(bookworm-slim에 이미 있는 필수 패키지)를 적어 둔다. 서버는 그대로 `CGO_ENABLED=0`이고 `heif-convert`를 별도 프로세스로 부른다(위 "사진 저장"). libheif가 끌어오는 코덱 라이브러리(libde265, libx265, libaom, libdav1d) 때문에 이미지가 수십 MB 커진다. cgo libheif나 올릴 때 바로 변환하는 방법 대신 이 방법을 고른 이유: 서버 바이너리와 빌드를 그대로 두고, 디코더가 터져도 서버가 아니라 그 프로세스만 죽으며, 원본은 손대지 않고 처음 볼 때만 CPU를 쓴다.
+
 ## 열린 과제
 
 - 데스크톱 앱용 API: 확정 초안 목록, 사진 받기(내보내기 이름), 임시저장 결과 보고(T-40e). 그때 `SAVED` 상태를 쓴다.
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
-- 사진 썸네일. 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
+- 화면을 썸네일로 바꾸기(다음 화면 PR). 목록·편집 화면은 `?size=thumb`를 쓰고 422면 자리 표시를 보인다.
+- 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱.
 - 웹 화면 배포: 이미지·k8s·도메인, 공통 헤더 제품 목록(ui-common `SERVICES`)에 yuunnmy 넣기. 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기.

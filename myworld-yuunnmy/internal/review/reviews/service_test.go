@@ -19,6 +19,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
@@ -130,8 +131,23 @@ func (m *memStore) UpdateCaption(_ context.Context, id, photoID string, c *strin
 	return ErrPhotoNotFound
 }
 
-func (m *memStore) DeletePhoto(context.Context, string, string, string) (*Photo, error) {
-	return nil, errors.New("delete is tested against Postgres")
+func (m *memStore) DeletePhoto(_ context.Context, id, photoID, _ string) (*Photo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.lock(id, true); err != nil {
+		return nil, err
+	}
+	for i, p := range m.photos[id] {
+		if p.PhotoID == photoID {
+			rest := append(append([]Photo(nil), m.photos[id][:i]...), m.photos[id][i+1:]...)
+			for k := range rest {
+				rest[k].SortOrder = k + 1
+			}
+			m.photos[id] = rest
+			return &p, nil
+		}
+	}
+	return nil, ErrPhotoNotFound
 }
 
 func (m *memStore) StartDrafting(_ context.Context, id, _ string) error {
@@ -239,12 +255,12 @@ func (f *fakeLLM) Usage(context.Context) (llm.Usage, error) {
 func (f *fakeLLM) Model() string       { return "model-small" }
 func (f *fakeLLM) StrongModel() string { return "model-strong" }
 
-/* Made-up image headers: enough bytes for DetectType, nothing real. */
+/* Made-up image headers: enough bytes for DetectType, nothing real. The HEIC declares a 1600x1200 ispe, which a thumbnail needs. */
 var (
 	jpegBytes = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{1}, 32)...)
 	pngBytes  = append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, bytes.Repeat([]byte{2}, 32)...)
 	webpBytes = append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), bytes.Repeat([]byte{3}, 32)...)
-	heicBytes = append([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"), bytes.Repeat([]byte{4}, 32)...)
+	heicBytes = append([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00\x00\x00\x00\x14ispe\x00\x00\x00\x00\x00\x00\x06\x40\x00\x00\x04\xb0"), bytes.Repeat([]byte{4}, 32)...)
 )
 
 type fileList []Part
@@ -263,10 +279,11 @@ func files(parts ...Part) *fileList { l := fileList(parts); return &l }
 func part(name string, b []byte) Part { return Part{Name: name, Body: bytes.NewReader(b)} }
 
 type env struct {
-	svc   *Service
-	store *memStore
-	files objectstore.Store
-	gen   *fakeLLM
+	svc    *Service
+	store  *memStore
+	files  objectstore.Store
+	gen    *fakeLLM
+	thumbs *countingThumbs
 }
 
 const pass = `{"items":[{"item":1,"pass":true},{"item":2,"pass":true},{"item":3,"pass":true},{"item":4,"pass":true},{"item":5,"pass":true}]}`
@@ -277,10 +294,11 @@ func newEnv(t *testing.T) env {
 	gen := &fakeLLM{remaining: 50, review: pass,
 		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>담백</p>"}]}`}
 	fs := objectstore.NewLocal(t.TempDir())
-	svc := NewService(context.Background(), store, fs, gen, "/api/v1/yuunnmy/review", func(n int, p post.Post) string {
+	thumbs := &countingThumbs{maker: thumb.New(fakeHEIF{})}
+	svc := NewService(context.Background(), store, fs, thumbs, gen, "/api/v1/yuunnmy/review", func(n int, p post.Post) string {
 		return "=== 글 " + p.LogNo + " ==="
 	})
-	return env{svc: svc, store: store, files: fs, gen: gen}
+	return env{svc: svc, store: store, files: fs, gen: gen, thumbs: thumbs}
 }
 
 var (
