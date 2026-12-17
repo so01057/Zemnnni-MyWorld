@@ -252,9 +252,57 @@ primary, primary-hover, primary-active는 버튼 바탕에만 쓰고 그 위 글
 
 공통 입력칸 규칙: 공통 대화상자의 입력칸은 `border-strong` 테두리(입력 바탕 `bg-base` 위 라이트 3.24:1, 다크 4.12:1. 카드 `bg-surface` 위 라이트 3.45:1, 다크 3.77:1), `bg-base` 바탕, `text-primary` 글자, 라벨·안내는 `text-secondary`, `::placeholder`는 `text-muted`에 `opacity: 1`(`bg-base` 위 라이트 5.74:1, 다크 6.15:1)이고 포커스는 `primary-text` 2px 윤곽선을 2px 띄운다. 제출이 실패해 `aria-invalid="true"`인 입력칸은 테두리를 앰버 `warning`으로 바꾼다(`bg-base` 위 라이트 5.46:1, 다크 7.50:1. `bg-surface` 위 라이트 5.81:1, 다크 6.85:1). 앱 토큰(`--color-*`)은 쓰지 않는다. 아이콘 업로더 같은 다른 대화상자에 입력칸이 생기면 같은 규칙을 따른다.
 
+## `Dialog` (`src/Dialog.jsx`)
+
+앱 모달의 공통 틀. 앱마다 모달 틀을 새로 만들지 말고 이것을 쓴다(plan `PlanModal`, yuunnmy `Modal`은 이것을 감싼 얇은 래퍼다).
+
+```jsx
+import { Dialog } from '@myworld/ui-common';
+
+<Dialog
+  title="사진 지우기"
+  onClose={close}
+  busy={deleting}
+  actions={(
+    <>
+      <button type="button" className="btn btn-secondary" disabled={deleting} onClick={close}>취소</button>
+      <button type="button" className="btn btn-danger" disabled={deleting} onClick={remove}>지우기</button>
+    </>
+  )}
+>
+  <p>이 사진을 지울까요?</p>
+</Dialog>
+```
+
+- Props: `title`, `onClose`, `busy`, `actions`(오른쪽 정렬 버튼 줄. 폼 안에 버튼을 둘 때는 주지 않고 `children`에 그린다), `wide`, `closeButton`(머리 줄 ✕), `portal`(기본 `true`), `escapeCapture`(기본 `true`).
+- 동작: `document.body`에 포털로 그리고 뒤 화면을 `inert`·`aria-hidden`으로 막는다. 열면 첫 입력칸(없으면 첫 포커스 대상)으로 포커스를 옮기고(자식이 `autoFocus`로 옮겼으면 그대로), Tab은 안에서 돌고, Escape·바탕 누름(누름과 뗌이 둘 다 바탕일 때만)·✕로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 메뉴 묶음(`data-menu-root`)의 첫 버튼으로 간다.
+- `busy`면 Escape·바탕 누름·✕로 닫지 않고(`closeUnlessBusy`), 빠진 포커스를 대화상자 자체에 두며, 숨은 `role="status"`가 "처리 중…"을 읽는다. 취소 버튼은 앱이 같이 막는다(`disabled` 또는 `aria-disabled`와 `closeUnlessBusy(onClose, busy)?.()`).
+- 겹친 창: 열린 모달 겉 틀은 한 목록(`src/modalLayer.js`)에 쌓이고 맨 위만 Escape·바탕 누름에 반응하며, 맨 위의 형제를 막는다. `Dialog`로 그리지 않는 시트(plan 그날 창·사진 창)는 같은 훅 `useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`을 써서 같은 목록에 오른다. 공통 DatePicker의 팝업 칸(`#myworld-datepicker-portal`)은 형제여도 막지 않는다.
+- `portal={false}`: 그 자리에 그리고 같은 부모의 형제만 막는다. 앱 루트 요소에 둔 CSS 변수(plan의 포인트 색 `--color-primary`)를 물려받아야 할 때 쓴다.
+- `escapeCapture={false}`: Escape를 capture가 아니라 버블 단계에서 받고, 창 안 팝업(달력 등)이 먼저 쓴 Escape(`defaultPrevented`)로는 닫지 않는다. 창 안에 DatePicker가 있으면 준다.
+- 모양: `src/dialog.css`의 `myworld-dialog-*` 클래스와 `--mw-color-*` 토큰. 바탕 `z-index`는 200(공통 헤더 100 위, DatePicker 팝업 300 아래). 앱마다 다른 크기는 변수로 바꾼다: `--mw-dialog-width`(440px), `--mw-dialog-wide-width`(540px), `--mw-dialog-padding`(22px), `--mw-dialog-padding-compact`(720px 이하, 18px), `--mw-dialog-border`(없음), `--mw-dialog-title-gap`(16px). 그림자는 앱의 `--shadow-modal`을 따르고 없으면 그리지 않는다. 글자색은 물려받는다.
+- 확인: `src/modalLayer.test.js`(층 쌓기, busy, z-index), `src/modalFocus.test.js`(포커스·Escape·바탕 누름 판단).
+
+`WithdrawalDialog`와 `IconUploader`는 아직 `Dialog`를 쓰지 않는다. 폼 자체가 대화상자이고(`<form role="dialog">`), 제출 실패 뒤 포커스(`focusAfterFailure`)·처리 뒤 포커스(`needsFocusAfterBusy`)와 버튼 모양이 `Dialog`와 달라 옮기면 7개 앱의 탈퇴·아이콘 창 동작이 바뀔 수 있다. 같은 modalFocus 도우미를 쓴다.
+
+## `AuthorizedImage`와 `useAuthorizedImage` (`src/AuthorizedImage.jsx`, `src/useAuthorizedImage.js`)
+
+`Authorization` 헤더가 필요한 이미지. `<img src>`는 헤더를 못 붙이고 `createApiClient`는 JSON이 아닌 응답을 `null`로 돌려주므로 이것을 쓴다.
+
+```jsx
+import { AuthorizedImage } from '@myworld/ui-common';
+
+<AuthorizedImage url={`${GATEWAY_URL}${photo.url}`} accessToken={accessToken} alt={photo.caption} className="photo-thumb" />
+```
+
+- `useAuthorizedImage(url, accessToken)`은 fetch → blob URL로 받아 `{ src, type, failed }`를 준다. url·토큰이 바뀌거나 화면에서 사라지면 요청을 중단(`AbortController`)하고 blob URL을 revoke한다. 401이어도 재발급하지 않는다(같은 화면의 JSON 호출이 토큰을 갱신하면 `accessToken`이 바뀌어 다시 받는다). 실패해도 예외를 던지지 않는다.
+- `AuthorizedImage`는 받는 중이면 빈 자리, HEIC·HEIF면 "이 브라우저에서는 미리보기를 볼 수 없는 형식(HEIC)이에요", 받지 못했거나 그리지 못하면(img `onError`) "사진을 불러오지 못했어요" 자리를 보인다. 자리에는 짧은 글(`myworld-photo-placeholder-short`)과 긴 글(`-long`)이 함께 있고 기본은 짧은 글만 보인다. 넓은 칸은 앱 CSS가 긴 글로 바꾼다. 긴 글은 `aria-label`·`title`로도 준다. 크기는 `className`으로 앱이 정한다(자리에도 같은 클래스가 붙는다).
+- `placeholder="blank"`: 글 없이 빈 자리(`aria-hidden`)만 보인다. 달력 칸처럼 작은 장식 사진에 쓴다.
+- 판단(`fetchAuthorizedBlob`, `previewState`, `isHeifType`)은 `src/authorizedImage.js`, 확인은 `authorizedImage.test.js`.
+
 ## `WithdrawalDialog` (`src/WithdrawalDialog.jsx`)
 
-회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있다. `FOCUSABLE`, `initialFocusIndex`, `trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `createBackdropPress`는 `index.js`로 내보내 앱 모달(plan의 `PlanModal`, 그날 창, 사진 창)도 같은 규칙을 쓴다. 바탕 누르기 규칙: 누름(mousedown)과 뗌(mouseup)이 둘 다 바탕 자체에서 일어난 뒤의 click에서만 닫는다. 카드 안에서 시작해 바탕에서 떼거나 바탕에서 시작해 카드에서 떼는 끌기, 처리 중(제출·업로드)의 누름은 닫지 않는다(`createBackdropPress`, 모달마다 `useState(createBackdropPress)`로 하나). Escape는 window capture에서 받아 `stopImmediatePropagation`으로 멈추므로, 겹친 창은 맨 위 창만 `handleModalEscape`를 부르면 리스너 등록 순서와 상관없이 맨 위 한 겹만 닫힌다.
+회원 탈퇴 확인 창. `document.body`에 포털로 그리고, 열린 동안 뒤 화면(body의 다른 자식)에 `inert`와 `aria-hidden="true"`를 붙였다가 닫으면 원래대로 되돌린다. 포커스는 열 때 안으로(안내를 받으면 첫 입력칸) 들어가고, Tab·Shift+Tab은 안에서 돌고, Escape(처리 중이 아닐 때)·취소로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 남은 가장 가까운 조상의 첫 버튼(더보기 버튼)으로 간다. 포커스·inert 판단은 `src/modalFocus.js`(+ `modalFocus.test.js`)에 있다. `FOCUSABLE`, `initialFocusIndex`, `trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `createBackdropPress`, `focusableIn`, `trapTabIn`은 `index.js`로 내보내 `Dialog`와 앱 시트(plan 그날 창, 사진 창)도 같은 규칙을 쓴다. 바탕 누르기 규칙: 누름(mousedown)과 뗌(mouseup)이 둘 다 바탕 자체에서 일어난 뒤의 click에서만 닫는다. 카드 안에서 시작해 바탕에서 떼거나 바탕에서 시작해 카드에서 떼는 끌기, 처리 중(제출·업로드)의 누름은 닫지 않는다(`createBackdropPress`, 모달마다 `useState(createBackdropPress)`로 하나). Escape는 window capture에서 받아 `stopImmediatePropagation`으로 멈추므로, 겹친 창은 맨 위 창만 `handleModalEscape`를 부르면 리스너 등록 순서와 상관없이 맨 위 한 겹만 닫힌다.
 
 오류 문구는 앰버(`--mw-color-warning`) 글자 앞에 `aria-hidden` ! 아이콘을 붙이고, 탈퇴 버튼은 `--mw-color-danger` 바탕에 `--mw-color-on-danger` 글자다(비활성은 흐리게 하지 않고 `bg-raised` 바탕·`text-muted` 글자). 입력칸은 위 공통 입력칸 규칙을 따른다(`border-strong` 테두리, `text-muted` placeholder). 입력칸 포커스는 `primary-text` 2px 윤곽선을 2px 띄워 보인다. 버튼은 `IconUploader`와 같은 규칙이다: 누름 영역 높이 44px 이상(`min-height`, 글자 크기는 그대로), 보조 버튼(취소)은 `bg-surface` 바탕·`border-strong` 테두리(3:1 이상)·`text-primary` 글자에 마우스 올림 `bg-raised`, 키보드 포커스는 `primary-text` 2px 윤곽선. 카드 바탕도 `--mw-color-bg-surface`라 두 창의 보조 버튼이 같아 보인다(`src/dialogButtons.test.js`). 제출이 실패하면 처리 중 비활성으로 body에 빠졌던 포커스를 비밀번호 입력(없으면 확인 문구 입력, 그것도 없으면 `tabIndex=-1` 오류 문구)으로 되돌린다(`modalFocus.js`의 `focusAfterFailure`). 제출 오류 문구는 `role="alert"`로 읽히고, 그 입력은 `aria-invalid`와 오류 문구를 가리키는 `aria-describedby`를 갖는다. 입력을 고치면 `aria-invalid`는 바로 풀리고 오류 문구는 다음 제출까지 남는다. 제목·오류 문구 `id`는 `useId`로 만든다. 처리 중에는 대화상자에 포커스를 둔다: 제출 직전 입력·버튼이 disabled가 되기 전에 포커스를 `tabIndex=-1`인 대화상자 자체로 옮기고(`holdFocusOnDialog`), 화면에 안 보이는 `role="status"`가 "처리 중…"을 읽는다. 확인은 `src/withdrawalDialog.test.js`.
 

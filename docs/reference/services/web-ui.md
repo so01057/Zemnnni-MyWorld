@@ -14,11 +14,11 @@
 - 공통 UI는 `@myworld/ui-common`에서 가져온다. 앱마다 같은 컴포넌트를 새로 만들지 않는다. 필요하면 ui-common을 고치는 spec을 먼저 만든다.
 - 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
 - 날짜 칸은 `<label id>`와 DatePicker `aria-labelledby`(또는 `aria-label`)로 이름을 붙인다. 조각 input은 ui-common이 연도·월·일·시·분으로 이름 붙인다.
-- 모달은 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`)을 갖고, 열린 동안 뒤 화면을 `inert`(+ `aria-hidden`)로 막고, 포커스를 안에 가두고, 닫으면 연 자리로 포커스를 돌린다(예: ui-common `WithdrawalDialog`).
+- 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
-- 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). 이미지·파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다(예: plan `useAuthorizedImage.js`).
+- 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). `Authorization`이 필요한 이미지는 ui-common `AuthorizedImage`(자리 표시 포함)나 `useAuthorizedImage`를 쓴다. 401에서 재발급하지 않고, 바뀌거나 사라지면 요청을 중단하고 blob URL을 revoke한다. 그 밖의 파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다.
 
 ## 앱 색 규칙
 

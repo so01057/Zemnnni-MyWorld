@@ -508,7 +508,8 @@ span.calendar-cell-photo { background: var(--photo-placeholder); }
 }
 
 /* ── 날짜 사진 시트 ── */
-.photo-placeholder { display: block; background: var(--photo-placeholder); }
+/* @myworld/ui-common AuthorizedImage의 빈 자리(placeholder="blank"). 공통 기본(글자 자리)을 plan 회색 칸으로 덮는다 */
+.myworld-photo-placeholder { display: block; padding: 0; background: var(--photo-placeholder); }
 .day-photo-sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .day-photo-sheet-header .modal-title { margin: 0; }
 .day-photo-empty { margin: 12px 0 4px; font-size: 0.88rem; color: var(--color-text-3); }
@@ -546,7 +547,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-upload .day-photo-upload-target { flex: 1; min-width: 0; width: auto; }
 .day-photo-upload .btn-primary { flex-shrink: 0; }
 .day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-/* 처리 중(PlanModal busy)인 창의 ✕·취소·닫기 */
+/* 처리 중인 사진 창의 ✕. PlanModal(ui-common Dialog)은 공통 CSS가 같은 모양으로 칠한다 */
 .modal-overlay button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .day-photo-upload-status { margin: -4px 0 12px; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
@@ -597,8 +598,8 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-sheet-date { margin: 0; font-size: 1rem; font-weight: 700; }
 .day-sheet-actions { display: flex; align-items: center; gap: 2px; }
 .day-sheet-btn { min-height: 44px; }
-/* 창 머리 줄 오른쪽 ✕ 닫기. 그날 창, 일정 등 PlanModal, 사진 창이 같은 모양이다(누름 영역 44px) */
-.day-sheet-close, .modal-close {
+/* 창 머리 줄 오른쪽 ✕ 닫기. 그날 창, 일정 등 PlanModal(ui-common Dialog의 ✕), 사진 창이 같은 모양이다(누름 영역 44px) */
+.day-sheet-close, .modal-close, .myworld-dialog-close {
   flex-shrink: 0;
   width: 44px; height: 44px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -606,8 +607,8 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   background: transparent; color: var(--color-text-2);
   font: inherit; font-size: 1.1rem; cursor: pointer;
 }
-.day-sheet-close:hover, .modal-close:hover { background: var(--color-bg-alt); }
-.day-sheet-close:focus-visible, .modal-close:focus-visible, .day-sheet-photo:focus-visible, .day-event:focus-visible {
+.day-sheet-close:hover, .modal-close:hover, .myworld-dialog-close:hover { background: var(--color-bg-alt); }
+.day-sheet-close:focus-visible, .modal-close:focus-visible, .myworld-dialog-close:focus-visible, .day-sheet-photo:focus-visible, .day-event:focus-visible {
   outline: 2px solid var(--color-primary); outline-offset: -2px;
 }
 .day-sheet-photo {
@@ -813,7 +814,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 
 /* 테마 포인트 컬러 선택 CSS는 @myworld/ui-common의 ThemeColorPicker가 자체 import함 */
 
-/* ── 모달 ── */
+/* ── 모달: 일정 등 PlanModal은 @myworld/ui-common Dialog(dialog.css)가 그린다. 아래 .modal-*는 사진 창과 창 안 버튼 줄이 쓴다 ── */
 .modal-overlay {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.45);
@@ -839,9 +840,6 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .modal-box:focus { outline: none; }
 
 .modal-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 16px; }
-/* 제목과 ✕. ✕의 44px 누름 영역이 머리 줄 높이를 키우지 않게 위·오른쪽으로 당긴다 */
-.modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -10px -10px 12px 0; }
-.modal-header .modal-title { margin: 0; min-width: 0; }
 
 .modal-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); }
 .modal-tab {

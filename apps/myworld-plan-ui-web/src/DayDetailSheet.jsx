@@ -14,8 +14,9 @@
  *   onEventClick(ev), onCreate(date), onOpenPhotos(date)
  */
 import { useId, useLayoutEffect, useRef } from 'react';
-import { AuthorizedImage } from './DayPhotoSheet.jsx';
-import { trapTabIn, useBackdropPress, useInertBackground, useModalEscape } from './PlanModal.jsx';
+import {
+  AuthorizedImage, trapTabIn, useBackdropPress, useModalEscape, useModalLayer,
+} from '@myworld/ui-common';
 import { eventTimeLabel } from './eventDisplay.js';
 import { dayHeading } from './daySheet.js';
 
@@ -31,7 +32,7 @@ export default function DayDetailSheet({
   const returnFocusRef = useRef(returnFocus);
   returnFocusRef.current = returnFocus;
 
-  useInertBackground(overlayRef);
+  useModalLayer(overlayRef);
 
   /*
    * 열면 닫기 버튼으로, 사라지면 누른 날짜 칸으로 포커스를 옮긴다. layout 단계에서 돌려야
@@ -63,7 +64,7 @@ export default function DayDetailSheet({
         </div>
         {photo?.coverUrl && (
           <button type="button" className="day-sheet-photo" onClick={() => onOpenPhotos(date)}>
-            <AuthorizedImage className="day-sheet-photo-img" url={photo.coverUrl} accessToken={accessToken} alt="" />
+            <AuthorizedImage placeholder="blank" className="day-sheet-photo-img" url={photo.coverUrl} accessToken={accessToken} alt="" />
             <span>사진 {photo.photoCount}장 보기</span>
           </button>
         )}

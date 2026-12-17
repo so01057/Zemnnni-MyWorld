@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { closeUnlessBusy } from './modalBusy.js';
 
+/* 처리 중 닫기 규칙(closeUnlessBusy)과 Dialog의 busy 판단 자체는 @myworld/ui-common modalLayer.test.js가 확인한다 */
 const source = (file) => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
 
 /* 컴포넌트 본문(function Name(...) 부터 다음 최상위 function 앞까지) */
@@ -13,19 +13,12 @@ function component(text, name) {
   return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next);
 }
 
-test('처리 중이면 닫는 함수를 주지 않고, 아니면 그대로 준다', () => {
-  const onClose = () => {};
-  assert.equal(closeUnlessBusy(onClose, true), null);
-  assert.equal(closeUnlessBusy(onClose, false), onClose);
-  assert.equal(closeUnlessBusy(onClose, undefined), onClose);
-});
-
-test('PlanModal은 busy일 때 Escape·바탕 누름·✕로 닫지 않는다', () => {
+test('PlanModal은 ui-common Dialog에 busy를 넘기고, ✕를 두고, 앱 안에 그리며, 달력 팝업이 쓴 Escape로 닫지 않는다', () => {
   const body = component(source('PlanModal.jsx'), 'PlanModal');
-  assert.match(body, /closeUnlessBusy\(onClose, busy\)/);
-  assert.match(body, /useBackdropPress\(overlayRef, close\)/);
-  assert.match(body, /onCloseRef\.current = close;/);
-  assert.match(body, /className="modal-close" aria-disabled=\{busy\} onClick=\{\(\) => close\?\.\(\)\}/);
+  assert.match(body, /<Dialog [^>]*busy=\{busy\}/);
+  assert.match(body, /<Dialog [^>]*closeButton/);
+  assert.match(body, /<Dialog [^>]*portal=\{false\}/);
+  assert.match(body, /<Dialog [^>]*escapeCapture=\{false\}/);
 });
 
 for (const [name, busy] of [
@@ -47,4 +40,19 @@ test('DayPhotoSheet는 업로드·삭제 중에 Escape·바탕 누름·✕로 �
   assert.match(text, /useBackdropPress\(overlayRef, close\)/);
   assert.match(text, /useModalEscape\(overlayRef, \(\) => \(viewing \? \(\) => setViewing\(null\) : close\)\)/);
   assert.doesNotMatch(text, /onClick=\{onClose\}/);
+});
+
+test('그날 창·사진 창도 PlanModal과 같은 ui-common 층 목록에 올라 맨 위 창만 닫힌다', () => {
+  for (const file of ['DayPhotoSheet.jsx', 'DayDetailSheet.jsx']) {
+    assert.match(source(file), /useModalLayer\(overlayRef\);/, file);
+  }
+});
+
+test('plan 사진은 글 없는 빈 자리로 둔다(달력 칸·썸네일이 작다)', () => {
+  for (const file of ['App.jsx', 'DayPhotoSheet.jsx', 'DayDetailSheet.jsx']) {
+    const text = source(file);
+    const tags = text.match(/<AuthorizedImage[\s\S]*?\/>/g) ?? [];
+    assert.ok(tags.length > 0, file);
+    for (const tag of tags) assert.match(tag, /placeholder="blank"/, file);
+  }
 });

@@ -17,7 +17,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
-import { FOCUSABLE, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { focusableIn, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
 
@@ -169,8 +169,4 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
 
 function ErrorIcon() {
   return <span className="myworld-withdrawal-error-icon" aria-hidden="true">!</span>;
-}
-
-function focusableIn(box) {
-  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
 }

@@ -1,7 +1,7 @@
 /**
  * @파일명 : api
  * @설명 : yuunnmy 정회원·사용 신청·블로그 주인용 리뷰 API. api는 useAuthSession이 만든 토큰 붙은 클라이언트다.
- *        사진 바이트는 createApiClient가 받지 못하므로 useAuthorizedImage가 직접 fetch한다.
+ *        사진 바이트는 createApiClient가 받지 못하므로 @myworld/ui-common AuthorizedImage(useAuthorizedImage)가 직접 fetch한다.
  */
 export const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';

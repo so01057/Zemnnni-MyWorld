@@ -6,13 +6,12 @@
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, DatePicker, FOCUSABLE, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
-import { AuthorizedImage, DayPhotoSheet } from './DayPhotoSheet.jsx';
+import { DayPhotoSheet } from './DayPhotoSheet.jsx';
 import PlanModal from './PlanModal.jsx';
-import { closeUnlessBusy } from './modalBusy.js';
 import DayDetailSheet from './DayDetailSheet.jsx';
 import { dropdownPlacement } from './dropdownPlacement.js';
 import { eventReturnTarget, focusLost } from './eventFocus.js';
@@ -731,7 +730,7 @@ function CalendarGrid({ year, month, eventsByDay, holidaysByDay, periodByDay, sh
               {/* 대표사진은 칸 배경으로 깔고 날짜 쪽에 스크림을 얹는다. 칸 클릭(새 일정·날 고르기)은 그대로 둔다 */}
               {dayPhoto?.coverUrl && (
                 <>
-                  <AuthorizedImage className="calendar-cell-photo" url={dayPhoto.coverUrl} accessToken={accessToken} alt="" />
+                  <AuthorizedImage placeholder="blank" className="calendar-cell-photo" url={dayPhoto.coverUrl} accessToken={accessToken} alt="" />
                   <span className="calendar-cell-scrim" aria-hidden="true" />
                 </>
               )}
