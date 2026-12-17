@@ -500,6 +500,11 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
       }
     }
   } finally {
+    /* vite가 막 뜬 직후 앱이 바로 실패하면 vite가 띄운 esbuild가 남아 stdout 파이프를 잡고 있어 이 스크립트가 끝나지 않는다(CI 30분 대기).
+       파이프를 닫고 자식을 놓아 준 뒤 끝낸다 */
+    vite.stdout.destroy();
+    vite.stderr.destroy();
+    vite.unref();
     vite.kill();
   }
   return { app, shots, errors, external };
@@ -606,5 +611,9 @@ async function main(args) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === '--self-test') selfTest();
-  else await main(process.argv.slice(2));
+  else {
+    await main(process.argv.slice(2));
+    /* 남은 자식 프로세스(vite의 esbuild 등)가 있어도 결과를 다 적었으면 끝낸다 */
+    process.exit(process.exitCode ?? 0);
+  }
 }
