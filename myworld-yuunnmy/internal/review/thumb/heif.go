@@ -16,9 +16,21 @@ import (
 const (
 	// HeifTimeout bounds one conversion; a 48MP photo takes a few seconds.
 	HeifTimeout = 20 * time.Second
+	/*
+		HeifMemory is the address space the tool may take. A 48MP photo needs a few hundred MB to
+		decode; a file that lies about its size in ispe (a grid or an HEVC stream drawing more) fails
+		here instead of taking the container's memory and getting the whole server OOM-killed.
+	*/
+	HeifMemory = 1 << 30
 	/* maxHeifOutput bounds the JPEG the tool writes before it is read into memory. */
 	maxHeifOutput = 64 << 20
 )
+
+/*
+heifEnv is the tool's whole environment. glibc reserves 64MB of address space for each malloc
+arena, up to eight per core; two arenas keep that reservation from eating HeifMemory.
+*/
+var heifEnv = []string{"MALLOC_ARENA_MAX=2"}
 
 /*
 HeifConvert runs libheif's heif-convert (Debian's libheif-examples) as its own process. Every
@@ -27,7 +39,8 @@ and the folder is removed when the call ends, whatever happened. The arguments a
 paths, made here, never anything from the upload, so nothing in a file name or a photo can become
 a flag. The process gets an empty environment, no stdin, and is killed after Timeout. The tool is
 a local decoder and opens no network connections. If its decoding blows up, only that process
-dies, not the server.
+dies, not the server, and Prlimit (util-linux's prlimit, in the image) caps its address space at
+Memory so it cannot take the container's memory either.
 */
 type HeifConvert struct {
 	// Path is the tool, heif-convert in PATH by default.
@@ -35,7 +48,11 @@ type HeifConvert struct {
 	// Dir is the parent of the per-call folders, os.TempDir() (/tmp, an emptyDir in k8s) by default.
 	Dir     string
 	Timeout time.Duration
-	/* env is the process environment. Empty in production; tests use it to drive a fake tool. */
+	// Prlimit wraps the tool to cap its memory, prlimit in PATH by default. Empty runs the tool bare.
+	Prlimit string
+	// Memory is the address space limit given to Prlimit, HeifMemory by default.
+	Memory int64
+	/* env is added to heifEnv. Tests use it to drive a fake tool. */
 	env []string
 }
 
@@ -43,7 +60,7 @@ func NewHeifConvert(path string) *HeifConvert {
 	if path == "" {
 		path = "heif-convert"
 	}
-	return &HeifConvert{Path: path, Timeout: HeifTimeout}
+	return &HeifConvert{Path: path, Timeout: HeifTimeout, Prlimit: "prlimit", Memory: HeifMemory}
 }
 
 // ErrHeifTimeout is returned when the tool did not finish within its time.
@@ -65,9 +82,17 @@ func (c *HeifConvert) ToJPEG(ctx context.Context, heic []byte) ([]byte, error) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, c.Path, "-q", "90", in, out)
+	name, args := c.Path, []string{"-q", "90", in, out}
+	if c.Prlimit != "" {
+		memory := c.Memory
+		if memory <= 0 {
+			memory = HeifMemory
+		}
+		name, args = c.Prlimit, append([]string{fmt.Sprintf("--as=%d", memory), "--", c.Path}, args...)
+	}
+	cmd := exec.CommandContext(runCtx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append([]string{}, c.env...)
+	cmd.Env = append(append([]string{}, heifEnv...), c.env...)
 	cmd.WaitDelay = 2 * time.Second
 	runErr := cmd.Run()
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
@@ -102,22 +127,23 @@ func readOutput(dir, out string) ([]byte, error) {
 
 /*
 heicSize is the largest image size a HEIC file declares in its ispe properties (a grid's
-covers its tiles). It lets a pixel bomb be refused before the tool decodes anything. A file
-without one gives 0x0 and is left to the tool and to the check on its JPEG.
+covers its tiles). It lets a pixel bomb be refused before the tool decodes anything. HEIF requires
+an ispe on every image item, so ok is false for a file without one: broken or made up, it is
+refused too. A file can still declare a small ispe and draw more; the tool's memory limit covers that.
 */
-func heicSize(b []byte) (int64, int64) {
-	var w, h int64
+func heicSize(b []byte) (w, h int64, ok bool) {
 	for i := 0; ; {
 		k := bytes.Index(b[i:], []byte("ispe"))
 		if k < 0 {
-			return w, h
+			return w, h, ok
 		}
 		p := i + k
 		if p+16 <= len(b) {
 			pw, ph := int64(binary.BigEndian.Uint32(b[p+8:])), int64(binary.BigEndian.Uint32(b[p+12:]))
-			if pw*ph > w*h {
+			if !ok || pw*ph > w*h {
 				w, h = pw, ph
 			}
+			ok = true
 		}
 		i = p + 4
 	}

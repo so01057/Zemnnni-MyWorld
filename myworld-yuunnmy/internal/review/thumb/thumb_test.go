@@ -247,14 +247,25 @@ func TestTooManyPixelsIsRefusedBeforeDecoding(t *testing.T) {
 	if _, err := m.Make(context.Background(), "image/gif", []byte("GIF89a")); !errors.Is(err, ErrCannotMake) {
 		t.Fatalf("an unknown type: %v", err)
 	}
-	/* A HEIC that declares a huge image never reaches the tool. */
-	heic := []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00\x00\x00\x00\x14ispe\x00\x00\x00\x00")
-	heic = binary.BigEndian.AppendUint32(heic, 20000)
-	heic = binary.BigEndian.AppendUint32(heic, 20000)
-	h := &noHEIF{}
-	if _, err := New(h).Make(context.Background(), "image/heic", heic); !errors.Is(err, ErrCannotMake) || h.called {
-		t.Fatalf("a 400MP HEIC must be refused before the tool: %v called=%v", err, h.called)
+	/* A HEIC that declares a huge image, none, or a broken one never reaches the tool. */
+	for name, heic := range map[string][]byte{
+		"400MP":     heicOf(20000, 20000),
+		"no ispe":   []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00\x00\x00\x00\x08meta"),
+		"cut ispe":  heicOf(640, 480)[:30],
+		"zero size": heicOf(0, 480),
+	} {
+		h := &noHEIF{}
+		if _, err := New(h).Make(context.Background(), "image/heic", heic); !errors.Is(err, ErrCannotMake) || h.called {
+			t.Fatalf("%s: must be refused before the tool: %v called=%v", name, err, h.called)
+		}
 	}
+}
+
+/* heicOf is the start of a made-up HEIC: an ftyp box and one ispe property of w x h. */
+func heicOf(w, h uint32) []byte {
+	b := []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00\x00\x00\x00\x14ispe\x00\x00\x00\x00")
+	b = binary.BigEndian.AppendUint32(b, w)
+	return binary.BigEndian.AppendUint32(b, h)
 }
 
 type fakeHEIF struct{ out []byte }
@@ -263,11 +274,11 @@ func (f fakeHEIF) ToJPEG(context.Context, []byte) ([]byte, error) { return f.out
 
 func TestHEICGoesThroughTheTool(t *testing.T) {
 	/* The tool already turned the pixels, so an orientation tag left in its JPEG is not applied again. */
-	out := must(New(fakeHEIF{out: halves(1000, 500, exif(binary.BigEndian, 6))}).Make(context.Background(), "image/heic", []byte("heic")))
+	out := must(New(fakeHEIF{out: halves(1000, 500, exif(binary.BigEndian, 6))}).Make(context.Background(), "image/heic", heicOf(1000, 500)))
 	if w, h := size(decoded(t, out)); w != 640 || h != 320 {
 		t.Fatalf("size = %dx%d", w, h)
 	}
-	if _, err := New(&noHEIF{}).Make(context.Background(), "image/heic", []byte("heic")); !errors.Is(err, ErrCannotMake) {
+	if _, err := New(&noHEIF{}).Make(context.Background(), "image/heic", heicOf(1000, 500)); !errors.Is(err, ErrCannotMake) {
 		t.Fatalf("a failed conversion: %v", err)
 	}
 }
@@ -290,6 +301,7 @@ func fakeTool(t *testing.T, mode string) (*HeifConvert, string, string) {
 	record := filepath.Join(t.TempDir(), "args")
 	c := NewHeifConvert(os.Args[0])
 	c.Dir = dir
+	c.Prlimit = ""
 	c.env = []string{"YUUNNMY_FAKE_HEIF=" + mode, "YUUNNMY_FAKE_HEIF_RECORD=" + record}
 	if v := os.Getenv("SYSTEMROOT"); v != "" {
 		c.env = append(c.env, "SYSTEMROOT="+v)
@@ -322,6 +334,29 @@ func TestHeifConvertRunsTheToolWithOnlyItsOwnPaths(t *testing.T) {
 	leftovers(t, dir)
 }
 
+/*
+TestHeifConvertRunsUnderAMemoryLimit stands the test binary in for prlimit and checks the tool
+is started through it with the address space limit, so a photo lying about its size kills only
+the tool.
+*/
+func TestHeifConvertRunsUnderAMemoryLimit(t *testing.T) {
+	c, dir, record := fakeTool(t, "ok")
+	c.Prlimit, c.Path = os.Args[0], "heif-convert"
+	if _, err := c.ToJPEG(context.Background(), []byte("made-up heic")); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := os.ReadFile(record)
+	a := strings.Split(string(args), "\x00")
+	if len(a) != 7 || a[0] != "--as=1073741824" || a[1] != "--" || a[2] != "heif-convert" || a[3] != "-q" ||
+		filepath.Base(a[5]) != "in.heic" || filepath.Base(a[6]) != "out.jpg" {
+		t.Fatalf("args = %q", a)
+	}
+	if def := NewHeifConvert(""); def.Prlimit != "prlimit" || def.Memory != HeifMemory {
+		t.Fatalf("the default must run under prlimit: %+v", def)
+	}
+	leftovers(t, dir)
+}
+
 func TestHeifConvertFailureAndTimeoutCleanUp(t *testing.T) {
 	c, dir, _ := fakeTool(t, "fail")
 	if _, err := c.ToJPEG(context.Background(), []byte("x")); err == nil {
@@ -339,7 +374,7 @@ func TestHeifConvertFailureAndTimeoutCleanUp(t *testing.T) {
 		t.Fatal("the tool was not stopped at its timeout")
 	}
 	leftovers(t, dir)
-	if _, err := New(c).Make(context.Background(), "image/heic", []byte("x")); !errors.Is(err, ErrCannotMake) {
+	if _, err := New(c).Make(context.Background(), "image/heic", heicOf(640, 480)); !errors.Is(err, ErrCannotMake) {
 		t.Fatalf("a timeout is a 422: %v", err)
 	}
 }

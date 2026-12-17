@@ -255,12 +255,12 @@ func (f *fakeLLM) Usage(context.Context) (llm.Usage, error) {
 func (f *fakeLLM) Model() string       { return "model-small" }
 func (f *fakeLLM) StrongModel() string { return "model-strong" }
 
-/* Made-up image headers: enough bytes for DetectType, nothing real. */
+/* Made-up image headers: enough bytes for DetectType, nothing real. The HEIC declares a 1600x1200 ispe, which a thumbnail needs. */
 var (
 	jpegBytes = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{1}, 32)...)
 	pngBytes  = append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, bytes.Repeat([]byte{2}, 32)...)
 	webpBytes = append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), bytes.Repeat([]byte{3}, 32)...)
-	heicBytes = append([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"), bytes.Repeat([]byte{4}, 32)...)
+	heicBytes = append([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00\x00\x00\x00\x14ispe\x00\x00\x00\x00\x00\x00\x06\x40\x00\x00\x04\xb0"), bytes.Repeat([]byte{4}, 32)...)
 )
 
 type fileList []Part

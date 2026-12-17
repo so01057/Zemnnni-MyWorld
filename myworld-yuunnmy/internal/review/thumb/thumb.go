@@ -73,7 +73,11 @@ func (m *Maker) Make(ctx context.Context, contentType string, data []byte) ([]by
 	case "image/jpeg":
 		orientation = Orientation(data)
 	case "image/heic":
-		if w, h := heicSize(data); w*h > MaxPixels {
+		w, h, ok := heicSize(data)
+		if !ok {
+			return nil, cannot("heic without ispe")
+		}
+		if w <= 0 || h <= 0 || w*h > MaxPixels {
 			return nil, cannot("heic of %dx%d pixels", w, h)
 		}
 		j, err := m.heif.ToJPEG(ctx, data)
