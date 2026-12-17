@@ -1,0 +1,98 @@
+[
+ [
+  "Tab",
+  {
+   "focus": "대기",
+   "checked": "대기",
+   "h": "대기 1건"
+  }
+ ],
+ [
+  "ArrowRight",
+  {
+   "focus": "정회원",
+   "checked": "정회원",
+   "h": "정회원 1건"
+  },
+  [
+   "MEMBER"
+  ]
+ ],
+ [
+  "ArrowRight",
+  {
+   "focus": "지난 신청",
+   "checked": "지난 신청",
+   "h": "지난 신청 1건"
+  },
+  [
+   "MEMBER"
+  ]
+ ],
+ [
+  "ArrowRight",
+  {
+   "focus": "대기",
+   "checked": "대기",
+   "h": "대기 1건"
+  },
+  [
+   "PENDING"
+  ]
+ ],
+ [
+  "ArrowLeft",
+  {
+   "focus": "지난 신청",
+   "checked": "지난 신청",
+   "h": "지난 신청 1건"
+  },
+  [
+   "MEMBER"
+  ]
+ ],
+ [
+  "Home",
+  {
+   "focus": "대기",
+   "checked": "대기",
+   "h": "대기 1건"
+  },
+  [
+   "PENDING"
+  ]
+ ],
+ [
+  "End",
+  {
+   "focus": "지난 신청",
+   "checked": "지난 신청",
+   "h": "지난 신청 1건"
+  },
+  [
+   "MEMBER"
+  ]
+ ],
+ [
+  "ArrowDown",
+  {
+   "focus": "대기",
+   "checked": "대기",
+   "h": "대기 1건"
+  },
+  [
+   "PENDING"
+  ]
+ ],
+ [
+  "ArrowUp",
+  {
+   "focus": "지난 신청",
+   "checked": "지난 신청",
+   "h": "지난 신청 1건"
+  },
+  [
+   "MEMBER"
+  ]
+ ]
+]

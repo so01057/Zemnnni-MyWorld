@@ -1,0 +1,117 @@
+{
+  "head": "2c9e7f2",
+  "results": [
+    {
+      "name": "대기 구역 처음 목록",
+      "pass": true,
+      "detail": "[\"PENDING\",\"PENDING\"]"
+    },
+    {
+      "name": "빠르게 오가는 동안 앞 구역 줄이 새 구역에 0번 보임",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "마지막 구역(지난 신청·승인)만 남음",
+      "pass": true,
+      "detail": "지난 신청 1건 [\"MEMBER\"]"
+    },
+    {
+      "name": "느린 대기 읽는 중 정회원 줄 안 보임",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "늦게 온 대기 응답이 정회원 구역에 안 보임",
+      "pass": true,
+      "detail": "정회원 1건 [\"MEMBER\"]"
+    },
+    {
+      "name": "늦게 온 정회원 응답이 지난 신청 구역에 안 보임",
+      "pass": true,
+      "detail": "지난 신청 1건 [\"MEMBER\"]"
+    },
+    {
+      "name": "상태 바꾸는 중 거절 줄이 승인 자리에 안 보임",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "늦게 온 승인 응답이 취소 목록에 안 보임",
+      "pass": true,
+      "detail": "[\"REVOKED\"]"
+    },
+    {
+      "name": "같은 구역 결정 뒤 목록 다시 읽음",
+      "pass": true,
+      "detail": "[\"PENDING\"]"
+    },
+    {
+      "name": "Tab으로 구역 탭(선택된 것)에 닿음",
+      "pass": true,
+      "detail": "[\"Tab\",{\"focus\":\"대기\",\"checked\":\"대기\",\"h\":\"대기 1건\"}]"
+    },
+    {
+      "name": "화살표·Home·End로 구역 이동",
+      "pass": true,
+      "detail": "대기 → 정회원 → 지난 신청 → 대기 → 지난 신청 → 대기 → 지난 신청 → 대기 → 지난 신청"
+    },
+    {
+      "name": "키보드로 옮긴 구역마다 그 구역 줄만",
+      "pass": true,
+      "detail": "[[\"정회원\",[\"MEMBER\"]],[\"지난 신청\",[\"MEMBER\"]],[\"대기\",[\"PENDING\"]],[\"지난 신청\",[\"MEMBER\"]],[\"대기\",[\"PENDING\"]],[\"지난 신청\",[\"MEMBER\"]],[\"대기\",[\"PENDING\"]],[\"지난 신청\",[\"MEMBER\"]]]"
+    },
+    {
+      "name": "키보드 이동 뒤 포커스가 고른 탭",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 대기 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 승인",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 다시 확인 → 리뷰 목록",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B 취소",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A 다시 열면 신청 화면(취소 안내)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "360 다크 가로 넘침 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "페이지 예외 0건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "운영 도메인 요청 0건",
+      "pass": true,
+      "detail": "sink 0"
+    },
+    {
+      "name": "localhost 밖 요청 0종",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "prod": [],
+  "nonLocal": []
+}
