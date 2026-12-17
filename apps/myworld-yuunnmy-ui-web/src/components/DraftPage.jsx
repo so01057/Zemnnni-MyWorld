@@ -184,6 +184,9 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [confirmError, setConfirmError] = useState(null);
   const [notice, setNotice] = useState('');
   const selectId = useId();
+  /* 고른 버전은 "열기"를 눌러야 연다. select의 change마다 옮기면 키보드 ↑·↓가 누를 때마다 화면을 바꾼다(WCAG 3.2.2) */
+  const [picked, setPicked] = useState(version);
+  useEffect(() => { setPicked(version); }, [version]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -257,10 +260,12 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         </div>
         <div className="draft-toolbar">
           <label className="field-label" htmlFor={selectId}>버전</label>
-          <select id={selectId} className="input select" value={version} disabled={editing}
-                  onChange={(e) => navigate(draftPath(reviewId, e.target.value))}>
+          <select id={selectId} className="input select" value={picked} disabled={editing}
+                  onChange={(e) => setPicked(Number(e.target.value))}>
             {drafts.map((d) => <option key={d.version} value={d.version}>{d.version}번째{d.status === 'CONFIRMED' ? ' (확정)' : ''}</option>)}
           </select>
+          <button type="button" className="btn btn-secondary" disabled={editing || picked === version}
+                  onClick={() => navigate(draftPath(reviewId, picked))}>열기</button>
           {editable && !editing && (
             <>
               <button type="button" className="btn btn-secondary" onClick={() => { setNotice(''); setSaveError(null); setEditing(true); }}>고치기</button>

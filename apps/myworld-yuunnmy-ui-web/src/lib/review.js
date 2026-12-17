@@ -121,3 +121,22 @@ export function parseRoute(path) {
 
 export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
+
+/*
+ * 리뷰 화면의 두 가지 다시 읽기.
+ *   load          처음 열 때·다시 시도: 리뷰·초안 목록을 받고 폼도 서버 값으로 채운다
+ *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)만 다시 받는다. 저장하지 않은 폼은 건드리지 않는다
+ */
+export function createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }) {
+  return {
+    async load() {
+      const [r, d] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId)]);
+      setReview(r);
+      setForm(formFromReview(r));
+      setDrafts(d ?? []);
+    },
+    async reloadReview() {
+      setReview(await reviews.get(reviewId));
+    },
+  };
+}

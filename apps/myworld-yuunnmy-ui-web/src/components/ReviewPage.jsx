@@ -3,11 +3,11 @@
  * @설명 : 화면 2 리뷰 만들기·편집(/reviews/new, /reviews/:id). 메모 폼, 사진, 초안 만들기와 기다리기, 초안 버전 목록.
  *        확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, MEMO_FIELDS, POLL_INTERVAL_MS, createBody, draftPath, formFromReview, patchBody, pollStep, reviewPath, validateForm,
+  LIMITS, MEMO_FIELDS, POLL_INTERVAL_MS, createBody, createReviewLoader, draftPath, formFromReview, patchBody, pollStep, reviewPath, validateForm,
 } from '../lib/review.js';
 import { Link, navigate } from '../router.jsx';
 import { Notice } from './Notice.jsx';
@@ -174,18 +174,23 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [saved, setSaved] = useState(false);
   const formRef = useRef(null);
 
+  const loader = useMemo(
+    () => createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }),
+    [reviews, reviewId, setReview],
+  );
+
   const load = useCallback(async () => {
     if (isNew) return;
     setLoadError(null);
     try {
-      const [r, d] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId)]);
-      setReview(r);
-      setForm(formFromReview(r));
-      setDrafts(d ?? []);
+      await loader.load();
     } catch (e) {
       setLoadError(e);
     }
-  }, [isNew, reviewId, reviews]);
+  }, [isNew, loader]);
+
+  /* 사진을 바꾼 뒤에는 리뷰(사진 목록)만 다시 읽는다. 폼에 저장하지 않은 메모가 있을 수 있다. 실패하면 지금 목록을 둔다 */
+  const reloadReview = useCallback(() => loader.reloadReview().catch(() => undefined), [loader]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -269,7 +274,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         <section className="card"><p className="muted">리뷰를 만든 뒤 사진을 올리고 초안을 만들 수 있어요.</p></section>
       ) : (
         <>
-          <PhotoManager reviews={reviews} accessToken={accessToken} review={review} setReview={setReview} reload={load} readOnly={readOnly} />
+          <PhotoManager reviews={reviews} accessToken={accessToken} review={review} setReview={setReview} reload={reloadReview} readOnly={readOnly} />
           <DraftSection reviews={reviews} review={review} setReview={setReview} drafts={drafts} readOnly={readOnly} />
         </>
       )}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, draftPath, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
@@ -76,4 +76,25 @@ test('주소 읽기', () => {
   assert.deepEqual(parseRoute('/reviews/01ABC/drafts/x'), { name: 'list' });
   assert.deepEqual(parseRoute('/nope'), { name: 'list' });
   assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
+});
+
+test('사진을 바꾼 뒤 다시 읽기는 저장하지 않은 폼을 덮지 않는다', async () => {
+  const server = { ...review, photos: [{ photoId: 'p1' }] };
+  let form = { ...formFromReview(review), storeName: '고치는 중' };
+  let current = null;
+  let drafts = null;
+  const loader = createReviewLoader({
+    reviews: { get: async () => server, drafts: async () => [] },
+    reviewId: 'r1',
+    setReview: (r) => { current = r; },
+    setForm: (f) => { form = f; },
+    setDrafts: (d) => { drafts = d; },
+  });
+  await loader.reloadReview();
+  assert.equal(form.storeName, '고치는 중');
+  assert.deepEqual(current.photos, [{ photoId: 'p1' }]);
+  assert.equal(drafts, null);
+  await loader.load();
+  assert.equal(form.storeName, '가상 식당');
+  assert.deepEqual(drafts, []);
 });
