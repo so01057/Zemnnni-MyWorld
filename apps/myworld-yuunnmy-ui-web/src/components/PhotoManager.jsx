@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
-import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, precheckPhoto, thumbUrl } from '../lib/review.js';
+import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, photoUrl, precheckPhoto } from '../lib/review.js';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
@@ -181,7 +181,7 @@ export function PhotoManager({ reviews, accessToken, review, setReview, reload, 
         <ol className="photo-list">
           {photos.map((p, i) => (
             <li key={p.photoId} className="photo-item">
-              <AuthorizedImage url={thumbUrl(absolute(p.url))} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
+              <AuthorizedImage url={photoUrl(absolute(p.url), 'thumb')} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
               <div className="photo-info">
                 <span className="photo-name">{p.fileName}</span>
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />

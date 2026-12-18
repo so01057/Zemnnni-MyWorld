@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, precheckPhoto, thumbUrl, validateForm,
+  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
@@ -111,13 +111,20 @@ test('사진을 바꾼 뒤 다시 읽기는 저장하지 않은 폼을 덮지 �
   assert.deepEqual(drafts, []);
 });
 
-test('사진 주소에 썸네일을 붙인다(쿼리가 있으면 &로)', () => {
-  assert.equal(thumbUrl('/api/v1/yuunnmy/review/reviews/R1/photos/P1'), '/api/v1/yuunnmy/review/reviews/R1/photos/P1?size=thumb');
-  assert.equal(thumbUrl('http://gw/api/x/photos/P1?v=2'), 'http://gw/api/x/photos/P1?v=2&size=thumb');
-  assert.equal(thumbUrl('/x?'), '/x?size=thumb');
-  assert.equal(thumbUrl('/x?size=thumb'), '/x?size=thumb');
-  assert.equal(thumbUrl('/x?v=1&size=thumb'), '/x?v=1&size=thumb');
-  assert.equal(thumbUrl('/x#a'), '/x?size=thumb#a');
-  assert.equal(thumbUrl(''), '');
-  assert.equal(thumbUrl(null), null);
+test('사진 주소에 크기를 붙인다(쿼리가 있으면 &로)', () => {
+  assert.equal(photoUrl('/api/v1/yuunnmy/review/reviews/R1/photos/P1', 'thumb'), '/api/v1/yuunnmy/review/reviews/R1/photos/P1?size=thumb');
+  assert.equal(photoUrl('/api/v1/yuunnmy/review/reviews/R1/photos/P1', 'preview'), '/api/v1/yuunnmy/review/reviews/R1/photos/P1?size=preview');
+  assert.equal(photoUrl('http://gw/api/x/photos/P1?v=2', 'thumb'), 'http://gw/api/x/photos/P1?v=2&size=thumb');
+  assert.equal(photoUrl('http://gw/api/x/photos/P1?v=2', 'preview'), 'http://gw/api/x/photos/P1?v=2&size=preview');
+  assert.equal(photoUrl('/x?', 'preview'), '/x?size=preview');
+  assert.equal(photoUrl('/x?size=thumb', 'thumb'), '/x?size=thumb');
+  assert.equal(photoUrl('/x?v=1&size=thumb', 'thumb'), '/x?v=1&size=thumb');
+  assert.equal(photoUrl('/x#a', 'preview'), '/x?size=preview#a');
+  assert.equal(photoUrl('', 'thumb'), '');
+  assert.equal(photoUrl(null, 'preview'), null);
+});
+
+test('모르는 사진 크기는 원본으로 빠지지 않게 바로 실패한다', () => {
+  assert.throws(() => photoUrl('/x', 'original'), /알 수 없는 사진 크기/);
+  assert.throws(() => photoUrl('/x'), /알 수 없는 사진 크기/);
 });

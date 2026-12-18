@@ -1,7 +1,7 @@
 /**
  * @파일명 : review
  * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문, 입력 길이 검사,
- *        사진 순서 바꾸기, 사진 썸네일 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
+ *        사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 
 export const MEMO_FIELDS = [
@@ -150,10 +150,15 @@ export function createReviewLoader({ reviews, reviewId, setReview, setForm, setD
 }
 
 /*
- * 사진 주소를 서버 썸네일(?size=thumb, JPEG 긴 변 640px)로. 화면 미리보기는 모두 썸네일을 쓴다(원본은 데스크톱 앱 내보내기용).
+ * 사진 주소에 서버가 줄인 JPEG 크기를 붙인다. 화면은 원본을 쓰지 않는다(원본은 데스크톱 앱 내보내기용).
+ *   'thumb'   긴 변 640px. 사진 관리 목록의 작은 칸
+ *   'preview' 긴 변 1280px. 초안 미리보기(640px는 레티나에서 흐리다)
  * 이미 쿼리가 있으면 &로 붙이고, 이미 size가 있으면 그대로 둔다. #조각이 있으면 그 앞에 붙인다.
  */
-export function thumbUrl(url) {
+export const PHOTO_SIZES = ['thumb', 'preview'];
+
+export function photoUrl(url, size) {
+  if (!PHOTO_SIZES.includes(size)) throw new Error(`알 수 없는 사진 크기: ${size}`);
   if (!url) return url;
   const s = String(url);
   const hashAt = s.indexOf('#');
@@ -162,5 +167,5 @@ export function thumbUrl(url) {
   const queryAt = base.indexOf('?');
   if (queryAt >= 0 && /(^|&)size=/.test(base.slice(queryAt + 1))) return s;
   const sep = queryAt < 0 ? '?' : (base.endsWith('?') || base.endsWith('&') ? '' : '&');
-  return `${base}${sep}size=thumb${hash}`;
+  return `${base}${sep}size=${size}${hash}`;
 }

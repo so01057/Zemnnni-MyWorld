@@ -1,8 +1,18 @@
 /**
  * @파일명 : access
- * @설명 : 사용 신청 화면 규칙(순수 함수). 정회원 확인 뒤 어느 화면을 보일지, 신청 한 줄(note) 검사,
+ * @설명 : 사용 신청 화면 규칙(순수 함수). 게이트웨이가 막은 사용자인지, 정회원 확인 뒤 어느 화면을 보일지, 신청 한 줄(note) 검사,
  *        서버 시각(KST 벽시계 ISO) 표시, 관리자 화면의 구역과 확인 창 문구.
  */
+
+/*
+ * 정회원 확인(membership/status, access/requests/me)의 실패가 게이트웨이 허용 목록 검사로 막힌 것인지.
+ * 게이트웨이는 목록 밖 사용자에게 403 COMMON403(T-40s 뒤로는 404)을 준다. 이때는 서비스가 있다는 티를 내지 않는
+ * "페이지를 찾을 수 없어요" 화면만 보인다. 서비스가 주는 403(ACCESS003, COMMON109 등)은 코드로 가른다.
+ */
+export function isGatewayBlocked(err) {
+  if (err?.status === 404) return true;
+  return err?.status === 403 && err?.code === 'COMMON403';
+}
 
 /*
  * GET access/requests/me 응답({ status, member, request })으로 보일 화면.

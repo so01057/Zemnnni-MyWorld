@@ -72,6 +72,8 @@ const ADMIN_ACCESS_FULFILL = [
  *   anonymous: true 면 로그인하지 않고 연다.
  *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
  *   noRequest: 정규식이면 그 경로로 나간 요청을 페이지 오류로 센다(관리자 아닌 사용자의 관리자 API 같은 것).
+ *   expectRequest: 정규식 목록이면 경로+쿼리가 각각에 맞는 요청이 한 번 이상 나가야 한다(사진 크기 같은 것).
+ *   expectText: 화면 글에 있어야 하는 말. noText: 화면 글과 문서 제목에 없어야 하는 말 목록.
  * 앱의 join 은 사용자를 만들 때 부르는 가입 API, enroll(token) 은 가입이 승인을 거쳐야 하는 앱의 가입 절차다.
  */
 const APPS = {
@@ -180,7 +182,8 @@ const APPS = {
     scenes: [
       { name: 'list-empty' },
       { name: 'new-review', actions: [{ click: '새 리뷰' }] },
-      { name: 'review-with-photos', seed: true, actions: [{ click: '가상 국수집' }, { wait: 800 }] },
+      /* 사진 관리 목록은 썸네일(긴 변 640px) */
+      { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
       {
         name: 'draft-refused', seed: true,
@@ -190,6 +193,8 @@ const APPS = {
       /* 로컬 스택은 실제 초안을 만들 수 없어 지어낸 초안을 보인다. script·onclick이 든 html이 화면에서 걸러지는지도 본다 */
       {
         name: 'draft', seed: true,
+        /* 초안 미리보기 사진은 레티나에서도 선명하게 preview(긴 변 1280px) */
+        expectRequest: [/\/photos\/[^/?]+\?size=preview$/],
         fulfill: [
           { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
           { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => FAKE_DRAFT },
@@ -208,6 +213,23 @@ const APPS = {
       { name: 'admin-members', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL, actions: [{ click: '정회원' }, { wait: 300 }] },
       /* 관리자가 아닌 정회원: 안내만 보이고 관리자 API는 나가지 않는다 */
       { name: 'admin-forbidden', path: '/admin/access', noRequest: /\/access\/admin\// },
+      /*
+       * 게이트웨이 허용 목록 밖 사용자: 정회원 확인이 403 COMMON403(지금 게이트웨이) 또는 404(T-40s)면
+       * 서비스 이름·메뉴·신청 화면 없이 "페이지를 찾을 수 없어요"만. 막힌 요청 뒤로는 yuunnmy API를 더 부르지 않는다
+       */
+      {
+        name: 'not-found', user: 'none', expectText: '페이지를 찾을 수 없어요', noText: ['리뷰 노트', '사용 신청', '초대'],
+        fulfill: [{ match: /\/api\/v1\/yuunnmy\/membership\/status$/, method: 'GET', status: 403, problem: { code: 'COMMON403', detail: '권한이 없습니다.' } }],
+        noRequest: /\/api\/v1\/yuunnmy\/(?!membership\/status$)/,
+      },
+      {
+        name: 'not-found-404', user: 'none', expectText: '페이지를 찾을 수 없어요', noText: ['리뷰 노트', '사용 신청', '초대'],
+        fulfill: [
+          { match: /\/api\/v1\/yuunnmy\/membership\/status$/, method: 'GET', data: false },
+          { match: /\/api\/v1\/yuunnmy\/access\/requests\/me$/, method: 'GET', status: 404, problem: { code: 'COMMON404', detail: '대상을 찾을 수 없습니다.' } },
+        ],
+        noRequest: /\/api\/v1\/yuunnmy\/(?!membership\/status$|access\/requests\/me$)/,
+      },
       /* 지어낸 HEIC(ftyp 헤더뿐). 서버가 썸네일을 못 만들어(422 REVIEW022) 자리 표시가 보여야 한다 */
       { name: 'photo-heic-placeholder', seed: 'yuunnmy-heic', actions: [{ click: '가상 HEIC 국수집' }, { wait: 800 }] },
     ],
@@ -529,6 +551,8 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
             if (scene.noRequest.test(new URL(r.url()).pathname)) errors.push(`[${app} ${tag}] 나가면 안 되는 요청: ${r.method()} ${r.url().split('?')[0]}`);
           });
         }
+        const seenRequests = [];
+        if (scene.expectRequest) page.on('request', (r) => { const u = new URL(r.url()); seenRequests.push(u.pathname + u.search); });
         /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
         page.on('console', (m) => {
           if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) sceneErrors.push(`[${tag}] console: ${m.text()}`);
@@ -570,6 +594,20 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
           } catch (e) {
             errors.push(`[${app} ${tag}] 조작 실패 ${JSON.stringify(a)}: ${e.message.split('\n')[0]}`);
             break;
+          }
+        }
+        if (scene.expectRequest) {
+          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+          for (const want of scene.expectRequest) {
+            if (!seenRequests.some((u) => want.test(u))) errors.push(`[${app} ${tag}] 나가야 할 요청이 없다: ${want}`);
+          }
+        }
+        if (scene.expectText || scene.noText) {
+          const text = await page.locator('body').innerText().catch(() => '');
+          const title = await page.title().catch(() => '');
+          if (scene.expectText && !text.includes(scene.expectText)) errors.push(`[${app} ${tag}] 보여야 할 글이 없다: ${scene.expectText}`);
+          for (const no of scene.noText ?? []) {
+            if (text.includes(no) || title.includes(no)) errors.push(`[${app} ${tag}] 보이면 안 되는 글: ${no}`);
           }
         }
         const metrics = await Promise.race([
