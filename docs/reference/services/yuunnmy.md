@@ -123,13 +123,20 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
 - 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
 - 보기: `GET .../photos/{photoId}`가 서버를 거쳐 바이트를 준다(plan과 같은 프록시 방식, 서명 URL은 내주지 않는다). `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`. 응답의 `url`은 게이트웨이 기준 상대경로다.
-- 썸네일(`internal/review/thumb`): `GET .../photos/{photoId}?size=thumb`가 긴 변 최대 640px(작으면 키우지 않음), 품질 80의 JPEG를 준다. 처음 요청될 때 만들어 원본 옆 `reviews/{reviewId}/{photoId}.thumb.jpg`에 두고, 다음부터는 그것을 준다. 그래서 썸네일 전에 올린 사진도 따로 채우는 작업 없이 처음 볼 때 만들어진다. 같은 사진을 동시에 처음 요청하면 둘 다 같은 바이트를 쓴다. 테이블·컬럼은 쓰지 않는다(키가 원본 키에서 정해진다). 원본은 내보내기용으로 그대로 둔다.
+- 작은 사진(`internal/review/thumb`): `GET .../photos/{photoId}?size=...`가 원본보다 작은 JPEG를 준다. 크기는 `thumb.Sizes` 표 하나에서 정한다.
+
+  | `size` | 긴 변 최대 | 저장 키 | 쓰는 곳 |
+  |---|---|---|---|
+  | `thumb` | 640px | `reviews/{reviewId}/{photoId}.thumb.jpg` | 목록·편집 화면의 작은 칸 |
+  | `preview` | 1280px | `reviews/{reviewId}/{photoId}.preview.jpg` | 초안 미리보기(640px는 레티나 데스크톱에서 흐리다, 주인 결정 2026-12-18) |
+
+  키 규칙은 `{원본 키}.{size}.jpg`(`reviews.SizeKey`)다. 원본이 더 작으면 키우지 않는다. 품질은 둘 다 80. 처음 요청될 때 원본을 한 번 디코드해 표의 모든 크기를 만들고, 요청한 크기와 아직 없는 다른 크기를 원본 옆에 둔다. 다음부터는 저장본을 준다. 그래서 HEIC도 사진마다 `heif-convert`를 한 번만 부르고, 크기가 생기기 전에 올린 사진도 따로 채우는 작업 없이 처음 볼 때 만들어진다. 이미 있는 크기(예: preview 전에 만든 `.thumb.jpg`)는 다시 쓰지 않는다(브라우저가 1년 동안 들고 있다). 같은 사진을 동시에 처음 요청하면 둘 다 같은 바이트를 쓴다. 테이블·컬럼은 쓰지 않는다(키가 원본 키에서 정해진다). 원본은 내보내기용으로 그대로 둔다.
   - JPEG·PNG·WebP는 Go로 디코드(`golang.org/x/image/webp`), Catmull-Rom으로 줄인다(`golang.org/x/image/draw`). 투명한 곳은 흰색. JPEG의 EXIF 방향(1~8)을 반영한다. HEIC는 `heif-convert`(아래 "이미지")로 JPEG로 바꾼 뒤 같은 길을 간다. 도구가 HEIF의 회전을 이미 적용하므로 그 결과의 EXIF 방향은 다시 적용하지 않는다.
-  - 픽셀 폭탄: 디코드 전에 헤더(`image.DecodeConfig`)로 크기를 보고 50MP 초과(16비트 PNG는 디코드 크기 200MB 초과)를 거절한다. HEIC는 `ispe` 속성의 크기로 도구를 부르기 전에 같은 한도를 보고, `ispe`가 없으면(HEIF 규격상 반드시 있으므로 깨졌거나 꾸민 파일) 도구를 부르지 않고 422로 거절한다. `ispe`는 작게 적고 grid나 HEVC 스트림으로 더 크게 그리는 파일은 아래 메모리 한도가 막는다. 동시에 만드는 썸네일은 2개까지다(48MP 사진 하나가 만드는 동안 약 200MB를 쓴다).
+  - 픽셀 폭탄: 디코드 전에 헤더(`image.DecodeConfig`)로 크기를 보고 50MP 초과(16비트 PNG는 디코드 크기 200MB 초과)를 거절한다. HEIC는 `ispe` 속성의 크기로 도구를 부르기 전에 같은 한도를 보고, `ispe`가 없으면(HEIF 규격상 반드시 있으므로 깨졌거나 꾸민 파일) 도구를 부르지 않고 422로 거절한다. `ispe`는 작게 적고 grid나 HEVC 스트림으로 더 크게 그리는 파일은 아래 메모리 한도가 막는다. 동시에 만드는 사진은 2장까지다(48MP 사진 하나가 디코드된 채 약 200MB를 쓴다). 한 장에서 두 크기를 만들므로 줄인 사본(1280×960 RGBA 약 5MB, 640×480 약 1.2MB)이 더해질 뿐이라, 동시 2장 × 1280px를 더해도 늘어나는 메모리는 약 12MB다. `heif-convert`는 크기와 상관없이 사진마다 한 번 돌므로 그 1GiB 한도와 컨테이너 한도(2Gi)는 그대로 둔다.
   - `heif-convert`는 호출마다 새 임시 폴더(`os.TempDir()`, k8s에서는 `/tmp` emptyDir) 아래 `in.heic`을 쓰고 `out.jpg`를 받는다. 인자는 `-q 90`과 그 두 경로뿐이라 파일 이름·내용이 플래그가 될 수 없다. 도구는 `prlimit --as=1073741824 --`(util-linux)로 감싸 주소 공간을 1GiB로 묶는다. 넘으면 도구만 실패해 422가 되고, 컨테이너 메모리 한도를 넘겨 파드 전체가 OOM으로 죽는 일은 없다. 환경변수는 `MALLOC_ARENA_MAX=2` 하나뿐이다(glibc가 스레드마다 잡는 64MB 주소 공간이 한도를 먹지 않게). stdin 없음, 20초 뒤 강제 종료, 끝나면 폴더를 지운다. 출력 JPEG는 64MB까지만 읽는다. 도구는 로컬 디코더라 네트워크를 쓰지 않는다.
   - 못 만들면(깨진 파일, 한도 초과, `ispe` 없는 HEIC, 변환 실패·시간 초과·메모리 한도) 422 `REVIEW022`이고 저장하지 않는다. 화면은 자리 표시를 보인다. 로그에는 리뷰 ID·사진 ID만 남긴다.
-  - 응답: `Content-Type: image/jpeg`, `Cache-Control: private, max-age=31536000, immutable`(사진 ID마다 바뀌지 않는다), `nosniff`. 나중에 썸네일 크기나 품질을 바꾸면 브라우저가 1년 동안 옛 것을 보이므로, 그때는 `?size=thumb&v=2`처럼 주소를 바꾼다.
-  - 지우기: 사진을 지우면 원본과 썸네일 객체를 함께 지운다. 썸네일을 만드는 사이에 사진이 지워졌으면 저장 직후 다시 확인해 지운다. 썸네일은 `reviews/{reviewId}/` 아래에 있으므로 리뷰 단위 정리(접두 삭제, 아직 없음, "열린 과제")에도 함께 지워진다.
+  - 응답: `Content-Type: image/jpeg`, `Cache-Control: private, max-age=31536000, immutable`(사진 ID마다 바뀌지 않는다), `nosniff`, 파일 이름 `{내보내기 이름}_{size}.jpg`. 나중에 어떤 크기의 픽셀 수나 품질을 바꾸면 브라우저가 1년 동안 옛 것을 보이므로, 그때는 `?size=thumb&v=2`처럼 주소를 바꾼다(저장 키도 새로). 새 크기는 표에 새 이름으로 더한다.
+  - 지우기: 사진을 지우면 원본과 표의 모든 크기 객체를 함께 지운다. 작은 사진을 만드는 사이에 사진이 지워졌으면 저장 직후 다시 확인해 이번에 쓴 객체를 지운다. 모두 `reviews/{reviewId}/` 아래에 있으므로 리뷰 단위 정리(접두 삭제, 아직 없음, "열린 과제")에도 함께 지워진다.
 - 초안을 만드는 중(`draftingYn = Y`)에는 사진 올리기·순서 바꾸기·지우기를 409 `REVIEW017`로 막는다(작가가 읽는 이름이 바뀌지 않게). 캡션은 바꿀 수 있다.
 
 #### 블록 포맷
@@ -252,7 +259,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `PATCH /reviews/{id}` | 메모·가게 이름·협찬·카테고리 수정(보낸 칸만). 확정 뒤 409 `REVIEW012` |
 | `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
 | `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
-| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `?size=thumb`면 썸네일 JPEG(긴 변 640px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
+| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `?size=thumb`면 썸네일 JPEG(긴 변 640px), `?size=preview`면 초안 미리보기 JPEG(긴 변 1280px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
 | `PATCH /reviews/{id}/photos/{photoId}` | `{"caption": "..."}`(500자, 비우면 지움) |
 | `DELETE /reviews/{id}/photos/{photoId}` | 사진 지우기, 뒤 순서 당김 |
 | `POST /reviews/{id}/drafts` | 초안 생성 백그라운드 시작. 201과 `draftingYn: Y` 리뷰. 거절 규칙은 "작가 → 편집장" |
@@ -368,6 +375,7 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 데스크톱 앱용 API: 확정 초안 목록, 사진 받기(내보내기 이름), 임시저장 결과 보고(T-40e). 그때 `SAVED` 상태를 쓴다.
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
+- 초안 미리보기를 `?size=preview`(긴 변 1280px)로 바꾸기(다음 화면 PR T-40o). 서버는 준비됐다. 사진 관리 목록은 `?size=thumb` 그대로.
 - 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱.

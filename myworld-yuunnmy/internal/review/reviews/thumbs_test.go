@@ -16,6 +16,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 )
 
 /* countingThumbs counts how many thumbnails were really made. */
@@ -24,7 +25,7 @@ type countingThumbs struct {
 	made  atomic.Int32
 }
 
-func (c *countingThumbs) Make(ctx context.Context, ct string, data []byte) ([]byte, error) {
+func (c *countingThumbs) Make(ctx context.Context, ct string, data []byte) (thumb.Images, error) {
 	c.made.Add(1)
 	return c.maker.Make(ctx, ct, data)
 }
@@ -65,7 +66,7 @@ func TestThumbIsMadeOnceKeptAndDeletedWithThePhoto(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, h := ps[0], ps[1]
-	_, first, err := e.svc.PhotoThumb(ctx, owner, r.ReviewID, a.PhotoID)
+	_, first, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, a.PhotoID, thumb.Thumb)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,10 +74,10 @@ func TestThumbIsMadeOnceKeptAndDeletedWithThePhoto(t *testing.T) {
 		t.Fatalf("thumb = %dx%d", w, hh)
 	}
 	key := "reviews/" + r.ReviewID + "/" + a.PhotoID
-	if stored, err := e.files.Get(ctx, ThumbKey(key)); err != nil || !bytes.Equal(stored, first) {
+	if stored, err := e.files.Get(ctx, SizeKey(key, thumb.Thumb)); err != nil || !bytes.Equal(stored, first) {
 		t.Fatalf("the thumbnail must be kept next to the original: %v", err)
 	}
-	_, second, err := e.svc.PhotoThumb(ctx, admin, r.ReviewID, a.PhotoID)
+	_, second, err := e.svc.PhotoSized(ctx, admin, r.ReviewID, a.PhotoID, thumb.Thumb)
 	if err != nil || !bytes.Equal(second, first) || e.thumbs.made.Load() != 1 {
 		t.Fatalf("the second view must use the kept thumbnail: made %d, %v", e.thumbs.made.Load(), err)
 	}
@@ -85,7 +86,7 @@ func TestThumbIsMadeOnceKeptAndDeletedWithThePhoto(t *testing.T) {
 	}
 
 	/* A HEIC goes through the tool (a fake here) and comes back a JPEG. */
-	if _, b, err := e.svc.PhotoThumb(ctx, owner, r.ReviewID, h.PhotoID); err != nil {
+	if _, b, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, h.PhotoID, thumb.Thumb); err != nil {
 		t.Fatal(err)
 	} else if w, hh := jpegSize(t, b); w != 640 || hh != 512 {
 		t.Fatalf("heic thumb = %dx%d", w, hh)
@@ -94,13 +95,89 @@ func TestThumbIsMadeOnceKeptAndDeletedWithThePhoto(t *testing.T) {
 	if err := e.svc.DeletePhoto(ctx, owner, r.ReviewID, a.PhotoID); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{key, ThumbKey(key)} {
+	for _, k := range []string{key, SizeKey(key, thumb.Thumb), SizeKey(key, thumb.Preview)} {
 		if _, err := e.files.Get(ctx, k); !errors.Is(err, objectstore.ErrNotFound) {
 			t.Fatalf("%s must be gone with the photo: %v", k, err)
 		}
 	}
-	if _, _, err := e.svc.PhotoThumb(ctx, owner, r.ReviewID, a.PhotoID); code(t, err) != "REVIEW010" {
+	if _, _, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, a.PhotoID, thumb.Thumb); code(t, err) != "REVIEW010" {
 		t.Fatal("a deleted photo has no thumbnail")
+	}
+}
+
+func TestPreviewIsKeptBesideTheThumbFromOneMake(t *testing.T) {
+	e := newEnv(t)
+	r := create(t, e, "N")
+	ctx := context.Background()
+	ps, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("a.jpg", madeUpJPEG(3200, 2400)), part("b.jpg", madeUpJPEG(1000, 750))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, small := ps[0], ps[1]
+	key := "reviews/" + r.ReviewID + "/" + a.PhotoID
+	if got := SizeKey(key, thumb.Preview); got != key+".preview.jpg" {
+		t.Fatalf("preview key = %s", got)
+	}
+	_, preview, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, a.PhotoID, thumb.Preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := jpegSize(t, preview); w != 1280 || h != 960 {
+		t.Fatalf("preview = %dx%d", w, h)
+	}
+	/* The same make kept the thumb too, so neither size is made again. */
+	stored, err := e.files.Get(ctx, SizeKey(key, thumb.Thumb))
+	if err != nil {
+		t.Fatalf("the thumb must be kept with the preview: %v", err)
+	}
+	_, th, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, a.PhotoID, thumb.Thumb)
+	if err != nil || !bytes.Equal(th, stored) {
+		t.Fatalf("thumb must come from the store: %v", err)
+	}
+	if w, h := jpegSize(t, th); w != 640 || h != 480 {
+		t.Fatalf("thumb = %dx%d", w, h)
+	}
+	_, again, err := e.svc.PhotoSized(ctx, admin, r.ReviewID, a.PhotoID, thumb.Preview)
+	if err != nil || !bytes.Equal(again, preview) || e.thumbs.made.Load() != 1 {
+		t.Fatalf("the second view must use the kept preview: made %d, %v", e.thumbs.made.Load(), err)
+	}
+
+	/* A photo smaller than 1280 keeps its size. */
+	if _, b, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, small.PhotoID, thumb.Preview); err != nil {
+		t.Fatal(err)
+	} else if w, h := jpegSize(t, b); w != 1000 || h != 750 {
+		t.Fatalf("small preview = %dx%d", w, h)
+	}
+
+	if err := e.svc.DeletePhoto(ctx, owner, r.ReviewID, a.PhotoID); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{key, SizeKey(key, thumb.Thumb), SizeKey(key, thumb.Preview)} {
+		if _, err := e.files.Get(ctx, k); !errors.Is(err, objectstore.ErrNotFound) {
+			t.Fatalf("%s must be gone with the photo: %v", k, err)
+		}
+	}
+}
+
+func TestAKeptThumbIsNotRewrittenByAPreview(t *testing.T) {
+	e := newEnv(t)
+	r := create(t, e, "N")
+	ctx := context.Background()
+	ps, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("a.jpg", madeUpJPEG(1600, 1200))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	/* A thumb kept before previews existed: its bytes stay, as browsers keep it for a year. */
+	key := SizeKey("reviews/"+r.ReviewID+"/"+ps[0].PhotoID, thumb.Thumb)
+	old := madeUpJPEG(640, 480)
+	if err := e.files.Put(ctx, key, "image/jpeg", old); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, ps[0].PhotoID, thumb.Preview); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := e.files.Get(ctx, key); err != nil || !bytes.Equal(b, old) {
+		t.Fatalf("the kept thumb must stay as it was: %v", err)
 	}
 }
 
@@ -112,14 +189,14 @@ func TestThumbRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.svc.PhotoThumb(ctx, stranger, r.ReviewID, ps[0].PhotoID); code(t, err) != "REVIEW009" {
+	if _, _, err := e.svc.PhotoSized(ctx, stranger, r.ReviewID, ps[0].PhotoID, thumb.Thumb); code(t, err) != "REVIEW009" {
 		t.Fatal("a stranger must not see the thumbnail")
 	}
 	/* The upload check reads only the first bytes; a file that does not decode answers 422. */
-	if _, _, err := e.svc.PhotoThumb(ctx, owner, r.ReviewID, ps[0].PhotoID); code(t, err) != "REVIEW022" {
+	if _, _, err := e.svc.PhotoSized(ctx, owner, r.ReviewID, ps[0].PhotoID, thumb.Thumb); code(t, err) != "REVIEW022" {
 		t.Fatal("a broken photo must answer REVIEW022")
 	}
-	if _, err := e.files.Get(ctx, ThumbKey("reviews/"+r.ReviewID+"/"+ps[0].PhotoID)); !errors.Is(err, objectstore.ErrNotFound) {
+	if _, err := e.files.Get(ctx, SizeKey("reviews/"+r.ReviewID+"/"+ps[0].PhotoID, thumb.Thumb)); !errors.Is(err, objectstore.ErrNotFound) {
 		t.Fatal("nothing is kept for a photo that gives no thumbnail")
 	}
 }
@@ -154,7 +231,14 @@ func TestPhotoEndpointSizes(t *testing.T) {
 	} else if w, _ := jpegSize(t, rec.Body.Bytes()); w != 800 {
 		t.Fatal("without size the original is served")
 	}
-	for _, q := range []string{"?size=big", "?size=THUMB", "?size="} {
+	if rec := get(owner.ID, "?size=preview"); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/jpeg" ||
+		rec.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" ||
+		rec.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(rec.Header().Get("Content-Disposition"), "01_a_preview.jpg") {
+		t.Fatalf("preview = %d %v", rec.Code, rec.Header())
+	} else if w, h := jpegSize(t, rec.Body.Bytes()); w != 800 || h != 600 {
+		t.Fatalf("preview of an 800x600 = %dx%d", w, h)
+	}
+	for _, q := range []string{"?size=big", "?size=THUMB", "?size=PREVIEW", "?size=original", "?size="} {
 		rec := get(owner.ID, q)
 		want := http.StatusBadRequest
 		if q == "?size=" {

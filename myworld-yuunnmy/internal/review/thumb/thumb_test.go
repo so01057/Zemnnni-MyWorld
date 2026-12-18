@@ -118,12 +118,61 @@ func TestJPEGShrinksToTheLongEdge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	img := decoded(t, out)
+	img := decoded(t, out[Thumb])
 	if w, h := size(img); w != 640 || h != 480 {
 		t.Fatalf("size = %dx%d", w, h)
 	}
 	if !redAt(img, 100, 240) || !blueAt(img, 540, 240) {
 		t.Fatal("colors moved")
+	}
+}
+
+func TestEverySizeComesFromOneMake(t *testing.T) {
+	out, err := New(&noHEIF{}).Make(context.Background(), "image/jpeg", halves(4000, 3000, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != len(Sizes) {
+		t.Fatalf("sizes = %d, want %d", len(out), len(Sizes))
+	}
+	for name, want := range map[string][2]int{Thumb: {640, 480}, Preview: {1280, 960}} {
+		img := decoded(t, out[name])
+		if w, h := size(img); w != want[0] || h != want[1] {
+			t.Fatalf("%s = %dx%d", name, w, h)
+		}
+		if !redAt(img, want[0]/8, want[1]/2) || !blueAt(img, want[0]*7/8, want[1]/2) {
+			t.Fatalf("%s: colors moved", name)
+		}
+	}
+	/* A photo between the two sizes keeps its size for preview and is never enlarged. */
+	small := made(New(&noHEIF{}).Make(context.Background(), "image/jpeg", halves(1000, 500, exif(binary.BigEndian, 6))))
+	if w, h := size(decoded(t, small[Preview])); w != 500 || h != 1000 {
+		t.Fatalf("preview of a 1000x500 = %dx%d, want 500x1000", w, h)
+	}
+	if w, h := size(decoded(t, small[Thumb])); w != 320 || h != 640 {
+		t.Fatalf("thumb of a 1000x500 = %dx%d", w, h)
+	}
+}
+
+/* countHEIF counts the conversions. */
+type countHEIF struct {
+	out   []byte
+	calls int
+}
+
+func (c *countHEIF) ToJPEG(context.Context, []byte) ([]byte, error) {
+	c.calls++
+	return c.out, nil
+}
+
+func TestHEICIsConvertedOnceForEverySize(t *testing.T) {
+	c := &countHEIF{out: halves(3000, 2000, nil)}
+	out := made(New(c).Make(context.Background(), "image/heic", heicOf(3000, 2000)))
+	if c.calls != 1 {
+		t.Fatalf("conversions = %d, want 1", c.calls)
+	}
+	if w, h := size(decoded(t, out[Preview])); w != 1280 || h != 853 {
+		t.Fatalf("heic preview = %dx%d", w, h)
 	}
 }
 
@@ -138,7 +187,7 @@ func TestEXIFOrientationIsApplied(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		img := decoded(t, out)
+		img := decoded(t, out[Thumb])
 		if w, h := size(img); w != 320 || h != 640 {
 			t.Fatalf("size = %dx%d, want 320x640", w, h)
 		}
@@ -153,11 +202,19 @@ func TestEXIFOrientationIsApplied(t *testing.T) {
 	}
 }
 
-func must(b []byte, err error) []byte {
+func made(out Images, err error) Images {
 	if err != nil {
 		panic(err)
 	}
-	return b
+	return out
+}
+
+/* must gives the thumb size, the one most tests look at. */
+func must(out Images, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return out[Thumb]
 }
 
 func TestOrientationIgnoresBrokenEXIF(t *testing.T) {

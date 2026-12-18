@@ -171,18 +171,22 @@ func originalName(n string) string {
 	return truncate(n, 255)
 }
 
-// ThumbKey is where a photo's thumbnail is kept: next to the original, under the same review
-// prefix, so removing the review's prefix removes it too.
-func ThumbKey(objectKey string) string { return objectKey + ".thumb.jpg" }
+/*
+SizeKey is where a photo's smaller JPEG of the given size (a name in thumb.Sizes) is kept: next
+to the original, under the same review prefix, so removing the review's prefix removes it too.
+The thumb size keeps the .thumb.jpg key it always had.
+*/
+func SizeKey(objectKey, size string) string { return objectKey + "." + size + ".jpg" }
 
 /*
-PhotoThumb is one photo's thumbnail for the view endpoint, under the same rules as the original.
-It is made the first time it is asked for and kept under ThumbKey, so photos uploaded before
-thumbnails existed get one on their first view with nothing to backfill. Two first requests at
-once make the same bytes, so both may write. A photo that gives no thumbnail answers REVIEW022;
-the log names only the review and the photo, never the file.
+PhotoSized is one photo in a smaller size for the view endpoint, under the same rules as the
+original. It is made the first time it is asked for and kept under SizeKey, so photos uploaded
+before a size existed get it on their first view with nothing to backfill. One decode makes every
+size; the others are kept too when they are missing, so a HEIC is converted once per photo. Two
+first requests at once make the same bytes, so both may write. A photo that gives no image
+answers REVIEW022; the log names only the review and the photo, never the file.
 */
-func (s *Service) PhotoThumb(ctx context.Context, a Actor, id, photoID string) (Photo, []byte, error) {
+func (s *Service) PhotoSized(ctx context.Context, a Actor, id, photoID, size string) (Photo, []byte, error) {
 	if _, err := s.own(ctx, a, id); err != nil {
 		return Photo{}, nil, err
 	}
@@ -190,8 +194,7 @@ func (s *Service) PhotoThumb(ctx context.Context, a Actor, id, photoID string) (
 	if err != nil {
 		return Photo{}, nil, err
 	}
-	key := ThumbKey(p.ObjectKey)
-	data, err := s.files.Get(ctx, key)
+	data, err := s.files.Get(ctx, SizeKey(p.ObjectKey, size))
 	if err == nil {
 		return p, data, nil
 	}
@@ -205,23 +208,36 @@ func (s *Service) PhotoThumb(ctx context.Context, a Actor, id, photoID string) (
 	if err != nil {
 		return Photo{}, nil, err
 	}
-	data, err = s.thumbs.Make(ctx, p.ContentType, orig)
+	all, err := s.thumbs.Make(ctx, p.ContentType, orig)
 	if errors.Is(err, thumb.ErrCannotMake) {
-		slog.WarnContext(ctx, "[Service] 썸네일을 만들지 못함", "reviewId", id, "photoId", photoID, "err", err)
+		slog.WarnContext(ctx, "[Service] 작은 사진을 만들지 못함", "reviewId", id, "photoId", photoID, "size", size, "err", err)
 		return Photo{}, nil, ErrThumbnail
 	}
 	if err != nil {
 		return Photo{}, nil, err
 	}
-	if err := s.files.Put(ctx, key, "image/jpeg", data); err != nil {
-		slog.WarnContext(ctx, "[Service] 썸네일을 저장하지 못함, 다음에 다시 만듦", "reviewId", id, "photoId", photoID, "err", err)
-		return p, data, nil
+	var kept []string
+	for name, b := range all {
+		key := SizeKey(p.ObjectKey, name)
+		if name != size {
+			/* An existing size stays as it is: the browser keeps it for a year. */
+			if _, err := s.files.Get(ctx, key); !errors.Is(err, objectstore.ErrNotFound) {
+				continue
+			}
+		}
+		if err := s.files.Put(ctx, key, "image/jpeg", b); err != nil {
+			slog.WarnContext(ctx, "[Service] 작은 사진을 저장하지 못함, 다음에 다시 만듦", "reviewId", id, "photoId", photoID, "size", name, "err", err)
+			continue
+		}
+		kept = append(kept, key)
 	}
-	/* The photo may have been deleted while this one was made; then its thumbnail goes too. */
+	/* The photo may have been deleted while these were made; then they go too. */
 	if _, err := s.photo(ctx, id, photoID); errors.Is(err, ErrPhotoNotFound) {
-		if derr := s.files.Delete(context.WithoutCancel(ctx), key); derr != nil {
-			slog.WarnContext(ctx, "[Service] 지운 사진의 썸네일을 지우지 못함", "reviewId", id, "photoId", photoID, "err", derr)
+		for _, key := range kept {
+			if derr := s.files.Delete(context.WithoutCancel(ctx), key); derr != nil {
+				slog.WarnContext(ctx, "[Service] 지운 사진의 작은 사진을 지우지 못함", "reviewId", id, "photoId", photoID, "err", derr)
+			}
 		}
 	}
-	return p, data, nil
+	return p, all[size], nil
 }

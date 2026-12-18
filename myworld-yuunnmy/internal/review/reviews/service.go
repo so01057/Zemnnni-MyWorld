@@ -22,6 +22,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 )
 
 // Review statuses. This feature writes the first three; SAVED (the desktop app saved it in the
@@ -202,10 +203,10 @@ type Generator interface {
 	StrongModel() string
 }
 
-// Thumbnailer makes a photo's small JPEG. *thumb.Maker is the real one; it wraps every reason a
-// photo gives none in thumb.ErrCannotMake.
+// Thumbnailer makes a photo's smaller JPEGs, one per entry of thumb.Sizes. *thumb.Maker is the
+// real one; it wraps every reason a photo gives none in thumb.ErrCannotMake.
 type Thumbnailer interface {
-	Make(ctx context.Context, contentType string, data []byte) ([]byte, error)
+	Make(ctx context.Context, contentType string, data []byte) (thumb.Images, error)
 }
 
 // Service holds the rules of the owner's review API.
@@ -447,7 +448,11 @@ func (s *Service) DeletePhoto(ctx context.Context, a Actor, id, photoID string) 
 	if err != nil {
 		return err
 	}
-	for _, key := range []string{p.ObjectKey, ThumbKey(p.ObjectKey)} {
+	keys := []string{p.ObjectKey}
+	for size := range thumb.Sizes {
+		keys = append(keys, SizeKey(p.ObjectKey, size))
+	}
+	for _, key := range keys {
 		if err := s.files.Delete(ctx, key); err != nil {
 			slog.WarnContext(ctx, "[Service] 사진 파일을 지우지 못함, 행은 지움", "reviewId", id, "photoId", photoID, "err", err)
 		}

@@ -1,5 +1,6 @@
 /*
-Package thumb makes the small JPEG a screen shows for a review photo. JPEG, PNG and WebP are
+Package thumb makes the smaller JPEGs a screen shows for a review photo, one per entry of Sizes,
+all from one decode. JPEG, PNG and WebP are
 decoded in Go; HEIC is first turned into a JPEG by the libheif tool in its own process
 (heif.go), because Go has no solid HEIC decoder. The original is never changed: the desktop app
 exports it as uploaded.
@@ -20,17 +21,33 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-// Bounds of a thumbnail and of what may be decoded to make one.
+// The sizes a photo is served in besides its original.
 const (
-	// MaxEdge is the longest side of a thumbnail. A smaller photo keeps its size.
-	MaxEdge = 640
-	// Quality is the JPEG quality of a thumbnail.
+	// Thumb is the small square in lists and the editor.
+	Thumb = "thumb"
+	// Preview is the draft preview, sharp on a retina desktop.
+	Preview = "preview"
+)
+
+/*
+Sizes is the one table of sizes: the longest side of each in pixels. A smaller photo keeps its
+size. Every size is made from the same decode, so a HEIC goes through the tool once for all.
+*/
+var Sizes = map[string]int{Thumb: 640, Preview: 1280}
+
+// Images is a photo's JPEG in each size, keyed by the names in Sizes.
+type Images map[string][]byte
+
+// Bounds of what may be decoded to make the sizes.
+const (
+	// Quality is the JPEG quality of every size.
 	Quality = 80
 	// MaxPixels refuses a photo whose header claims more pixels, before any decoding.
 	MaxPixels = 50_000_000
 	/* maxDecoded bounds the decoded image in bytes: a 16-bit PNG takes twice the room of an 8-bit one. */
 	maxDecoded = MaxPixels * 4
-	// Slots is how many thumbnails are made at once. A 48MP photo takes about 200MB while it is made.
+	/* Slots is how many photos are made at once. A 48MP photo takes about 200MB decoded while its sizes
+	are made; the scaled copies add about 6MB. */
 	Slots = 2
 )
 
@@ -48,7 +65,7 @@ type HEIF interface {
 	ToJPEG(ctx context.Context, heic []byte) ([]byte, error)
 }
 
-// Maker makes thumbnails, at most Slots at a time.
+// Maker makes the sizes of photos, at most Slots photos at a time.
 type Maker struct {
 	heif HEIF
 	slot chan struct{}
@@ -57,10 +74,11 @@ type Maker struct {
 func New(heif HEIF) *Maker { return &Maker{heif: heif, slot: make(chan struct{}, Slots)} }
 
 /*
-Make returns the thumbnail of a photo whose type was checked at upload (image/jpeg, image/png,
-image/webp, image/heic). Only a cancelled ctx returns an error that is not ErrCannotMake.
+Make returns every size of a photo whose type was checked at upload (image/jpeg, image/png,
+image/webp, image/heic), each scaled from the decoded original. Only a cancelled ctx returns an
+error that is not ErrCannotMake.
 */
-func (m *Maker) Make(ctx context.Context, contentType string, data []byte) ([]byte, error) {
+func (m *Maker) Make(ctx context.Context, contentType string, data []byte) (Images, error) {
 	select {
 	case m.slot <- struct{}{}:
 	case <-ctx.Done():
@@ -96,12 +114,15 @@ func (m *Maker) Make(ctx context.Context, contentType string, data []byte) ([]by
 	if err != nil {
 		return nil, err
 	}
-	out := Orient(scale(img), orientation)
-	var b bytes.Buffer
-	if err := jpeg.Encode(&b, out, &jpeg.Options{Quality: Quality}); err != nil {
-		return nil, cannot("encode: %v", err)
+	out := make(Images, len(Sizes))
+	for name, edge := range Sizes {
+		var b bytes.Buffer
+		if err := jpeg.Encode(&b, Orient(scale(img, edge), orientation), &jpeg.Options{Quality: Quality}); err != nil {
+			return nil, cannot("encode: %v", err)
+		}
+		out[name] = b.Bytes()
 	}
-	return b.Bytes(), nil
+	return out, nil
 }
 
 /* decode reads the header first and refuses a pixel bomb before it takes any memory. */
@@ -132,15 +153,15 @@ func bytesPerPixel(m color.Model) int64 {
 }
 
 /*
-scale fits the image in MaxEdge on its longest side with Catmull-Rom, never enlarging it.
+scale fits the image in edge pixels on its longest side with Catmull-Rom, never enlarging it.
 Transparent parts turn white, as JPEG has no alpha.
 */
-func scale(src image.Image) *image.RGBA {
+func scale(src image.Image, edge int) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if long := max(w, h); long > MaxEdge {
-		w = max(1, (w*MaxEdge+long/2)/long)
-		h = max(1, (h*MaxEdge+long/2)/long)
+	if long := max(w, h); long > edge {
+		w = max(1, (w*edge+long/2)/long)
+		h = max(1, (h*edge+long/2)/long)
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
