@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessView, formatTime, historyLabel, isStale, listKey, noteError, noteLength, pastResultText, requestedAt, startListLoad, visibleItems } from './access.js';
+import { accessView, formatTime, isGatewayBlocked, historyLabel, isStale, listKey, noteError, noteLength, pastResultText, requestedAt, startListLoad, visibleItems } from './access.js';
 
 test('신청 상태로 보일 화면을 고른다', () => {
   assert.equal(accessView({ status: 'NONE', member: false, request: null }), 'apply');
@@ -74,4 +74,17 @@ test('관리자 목록은 구역이 바뀌면 비우고 같은 구역을 다시 
   assert.equal(visibleItems(pending, 'pending'), pending.items);
   assert.equal(visibleItems(pending, 'members'), null);
   assert.equal(visibleItems(approved, 'history:REVOKED'), null);
+});
+
+test('게이트웨이가 막은 사용자(403 COMMON403, 404)만 없는 페이지로 보낸다', () => {
+  assert.equal(isGatewayBlocked({ status: 403, code: 'COMMON403' }), true);
+  assert.equal(isGatewayBlocked({ status: 404, code: 'COMMON404' }), true);
+  assert.equal(isGatewayBlocked({ status: 404, code: null }), true);
+  /* 서비스 쪽 403은 정회원이 아니라는 뜻이다. 신청 흐름·오류 화면으로 */
+  assert.equal(isGatewayBlocked({ status: 403, code: 'ACCESS003' }), false);
+  assert.equal(isGatewayBlocked({ status: 403, code: 'COMMON109' }), false);
+  assert.equal(isGatewayBlocked({ status: 403, code: null }), false);
+  assert.equal(isGatewayBlocked({ status: 500, code: 'COMMON500' }), false);
+  assert.equal(isGatewayBlocked({ status: 0 }), false);
+  assert.equal(isGatewayBlocked(undefined), false);
 });

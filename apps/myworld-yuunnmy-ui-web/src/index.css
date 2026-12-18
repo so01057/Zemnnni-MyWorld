@@ -363,6 +363,20 @@ a { color: var(--mw-color-primary-text); }
 
 /* ── 사용 신청 ── */
 .access-card { display: flex; flex-direction: column; gap: var(--space-sm); }
+
+/* 허용 목록 밖 사용자: 헤더 없이 화면 가운데 한 줄과 로그아웃 */
+.not-found {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  text-align: center;
+}
+.not-found-text { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--mw-color-text-primary); word-break: keep-all; }
 .access-card > p { margin: 0; }
 .access-form .form-actions { margin-top: var(--space-xs); }
 .access-detail { margin: 0; display: grid; gap: var(--space-xs); }

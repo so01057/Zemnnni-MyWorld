@@ -2,7 +2,8 @@
  * @파일명 : App
  * @설명 : yuunnmy 블로그 리뷰 화면의 뼈대. 로그인 세션(useAuthSession, 없으면 로그인 화면으로), 계정 테마,
  *        공통 헤더, 정회원 확인과 사용 신청(status → 아니면 access/requests/me), 주소별 화면.
- *        requests/me가 403이면(운영 게이트웨이 허용 목록 검사) 초대 안내만 보이고 다른 API는 부르지 않는다.
+ *        status나 requests/me를 게이트웨이가 막으면(허용 목록 밖: 403 COMMON403 또는 404) 서비스 이름·메뉴 없이
+ *        "페이지를 찾을 수 없어요"와 로그아웃만 보이고 다른 API는 부르지 않는다.
  *        /admin/access(관리자 사용 신청 관리)는 정회원 확인과 상관없이 연다. 관리자가 자기 신청을 승인할 수 있게.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,12 +11,13 @@ import {
   AppHeader, ProgressBar, ThemeModeControl, WithdrawalDialog, hasRole, redirectToLogin, useAuthSession, useThemePreference,
 } from '@myworld/ui-common';
 import { AUTH_UI_URL, GATEWAY_URL, accessApi, membershipApi, reviewApi } from './api.js';
-import { accessView } from './lib/access.js';
+import { accessView, isGatewayBlocked } from './lib/access.js';
 import { ADMIN_ACCESS_PATH, parseRoute } from './lib/review.js';
 import { errorText } from './lib/messages.js';
 import { navigate, useLocation } from './router.jsx';
 import { AccessGate } from './components/AccessGate.jsx';
 import { AdminAccess } from './components/AdminAccess.jsx';
+import { NotFoundPage } from './components/NotFoundPage.jsx';
 import { Notice } from './components/Notice.jsx';
 import { ReviewList } from './components/ReviewList.jsx';
 import { ReviewPage } from './components/ReviewPage.jsx';
@@ -26,8 +28,8 @@ import { DraftPage } from './components/DraftPage.jsx';
  *   'member'    정회원
  *   'access'    정회원이 아니다. me(access/requests/me)로 신청 화면을 고른다
  *   'joinError' 승인됐는데 가입(join)이 실패했다
- *   'denied'    403(게이트웨이 접근 제한). 다른 API를 부르지 않는다
- *   'error'     그 밖의 실패
+ *   'notFound'  게이트웨이가 막았다(허용 목록 밖, 403 COMMON403·404). 없는 페이지처럼 보이고 다른 API를 부르지 않는다
+ *   'error'     그 밖의 실패(서비스 쪽 403 ACCESS003·COMMON109 등도 여기)
  * 처음 열 때 join을 먼저 부르지 않는다. 승인 없이는 403 ACCESS003이다.
  */
 async function checkMembership(api) {
@@ -46,7 +48,7 @@ async function checkMembership(api) {
     }
     return { status: 'member' };
   } catch (e) {
-    return { status: e?.status === 403 ? 'denied' : 'error', error: e };
+    return { status: isGatewayBlocked(e) ? 'notFound' : 'error', error: e };
   }
 }
 
@@ -103,20 +105,15 @@ export function App() {
     return null;
   }
 
+  /* 허용 목록 밖 사용자: 서비스 이름·관리 메뉴·다른 API 없이 없는 페이지만. 관리자 주소에서도 같다 */
+  if (membership.status === 'notFound') return <NotFoundPage onLogout={logout} />;
+
   const ctx = { reviews, accessToken };
   let body;
   if (route.name === 'adminAccess') {
     body = <AdminAccess api={api} isAdmin={isAdmin} />;
   } else if (membership.status === 'checking') {
     body = <section className="card card-loading"><ProgressBar label="정회원 확인 중" /><p className="muted">확인하고 있어요…</p></section>;
-  } else if (membership.status === 'denied') {
-    body = (
-      <section className="card">
-        <h1 className="page-title">리뷰 노트</h1>
-        <p>이 서비스는 초대된 사람만 쓸 수 있어요.</p>
-        <p className="muted">초대를 받았는데 이 안내가 보이면 관리자에게 알려 주세요.</p>
-      </section>
-    );
   } else if (membership.status === 'error' || membership.status === 'joinError') {
     const what = membership.status === 'joinError' ? '승인은 됐는데 정회원 등록에 실패했어요.' : '정회원 확인에 실패했어요.';
     body = (
