@@ -25,7 +25,7 @@ import (
 
 /*
 draftAnswer is the made-up writer and editor behind both fakes. The first draft leaves out the
-sponsor notice (the server adds it) and invents a waiting time the memo never had; the editor
+sponsor notice (the server adds it) and invents a waiting time no point had; the editor
 flags any draft with that invention; a revision drops it. Nothing here is a real review.
 */
 func draftAnswer(prompt string) (string, bool) {
@@ -34,7 +34,7 @@ func draftAnswer(prompt string) (string, bool) {
 		item2 := `{"item":2,"pass":true,"issues":[]}`
 		_, draft, _ := strings.Cut(prompt, "# 검수할 초안")
 		if strings.Contains(draft, "웨이팅 30분") {
-			item2 = `{"item":2,"pass":false,"issues":["3번 블록: 메모에 없는 '웨이팅 30분'"]}`
+			item2 = `{"item":2,"pass":false,"issues":["3번 블록: 포인트에 없는 '웨이팅 30분'"]}`
 		}
 		return `{"items":[{"item":1,"pass":true,"issues":[]},` + item2 + `,{"item":3,"pass":true,"issues":[]},` +
 			`{"item":4,"pass":true,"issues":[]},{"item":5,"pass":true,"issues":[]}]}`, true
@@ -43,11 +43,18 @@ func draftAnswer(prompt string) (string, bool) {
 		if strings.Contains(prompt, "# 편집장 지적") {
 			text = "<p>담백했어요</p>"
 		}
+		if strings.Contains(prompt, "위치: 지어낸동") {
+			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>열 시에 열어요</p>"}],` +
+				`"webFacts":[{"fact":"지어낸 영업시간 오전 10시","url":"` + itWebPage + `"},{"fact":"지어낸 주차","url":"https://example.com/never-returned"}]}`, true
+		}
 		return `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_c.webp"},` +
 			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"image","file":"03_b.png"}]}`, true
 	}
 	return "", false
 }
+
+/* itWebPage is the one page the fake web search returns. */
+const itWebPage = "https://example.com/made-up-shop"
 
 /* Made-up image headers: enough for the type check, nothing real. */
 var (
@@ -117,6 +124,8 @@ type itReview struct {
 	PhotoCount  int       `json:"photoCount"`
 	LatestDraft *int      `json:"latestDraftVersion"`
 	Photos      []itPhoto `json:"photos"`
+	Points      []string  `json:"points"`
+	ConceptID   *string   `json:"conceptId"`
 }
 
 type itBlock struct {
@@ -126,13 +135,31 @@ type itBlock struct {
 }
 
 type itDraft struct {
-	ReviewID string    `json:"reviewId"`
-	Version  int       `json:"version"`
-	Status   string    `json:"status"`
-	Title    string    `json:"title"`
-	Blocks   []itBlock `json:"blocks"`
-	Rounds   int       `json:"rounds"`
-	Report   struct {
+	ReviewID  string    `json:"reviewId"`
+	Version   int       `json:"version"`
+	Status    string    `json:"status"`
+	Title     string    `json:"title"`
+	Blocks    []itBlock `json:"blocks"`
+	Rounds    int       `json:"rounds"`
+	ConceptID *string   `json:"conceptId"`
+	Report    struct {
+		Concept string `json:"concept"`
+		Images  struct {
+			Sent  int `json:"sent"`
+			Total int `json:"total"`
+		} `json:"images"`
+		Web struct {
+			Searched bool `json:"searched"`
+			Searches int  `json:"searches"`
+			Facts    []struct {
+				Fact string `json:"fact"`
+				URL  string `json:"url"`
+			} `json:"facts"`
+			Dropped []struct {
+				Fact string `json:"fact"`
+			} `json:"dropped"`
+			Queries []string `json:"queries"`
+		} `json:"web"`
 		Rounds        int      `json:"rounds"`
 		Passed        bool     `json:"passed"`
 		Remaining     []string `json:"remaining"`
@@ -179,12 +206,26 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		Data itReview `json:"data"`
 	}
 	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
-		"memo": map[string]string{"menu": "가상 국수", "taste": "담백함"}, "sponsoredYn": "Y", "category": "3"}, http.StatusCreated), &one)
+		"points": []string{"가상 국수", "담백함"}, "sponsoredYn": "Y", "category": "3"}, http.StatusCreated), &one)
 	id := one.Data.ReviewID
 	if one.Data.Status != "UPLOADED" || id == "" {
 		t.Fatalf("create = %+v", one.Data)
 	}
 	r := "/review/reviews/" + id
+	if one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept {
+		t.Fatalf("a review without a concept must get the first live one: %v", one.Data.ConceptID)
+	}
+	/* The old screen still sends memo: its filled fields become points, and points win when both come. */
+	decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"memo": map[string]string{"taste": "담백함", "menu": "가상 국수", "etc": ""}},
+		http.StatusOK), &one)
+	if strings.Join(one.Data.Points, "|") != "메뉴: 가상 국수|맛: 담백함" {
+		t.Fatalf("memo points = %q", one.Data.Points)
+	}
+	decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"points": []string{"가상 국수", "담백함"}, "memo": map[string]string{"menu": "x"}},
+		http.StatusOK), &one)
+	if strings.Join(one.Data.Points, "|") != "가상 국수|담백함" {
+		t.Fatalf("points must win over memo: %q", one.Data.Points)
+	}
 	call(stranger, "USER", http.MethodGet, r, nil, http.StatusNotFound)
 	if list := call(stranger, "USER", http.MethodGet, "/review/reviews", nil, http.StatusOK); strings.Contains(list, id) {
 		t.Fatalf("a stranger lists someone else's review: %s", list)
@@ -238,7 +279,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	call(stranger, "USER", http.MethodGet, strings.TrimPrefix(c.URL, BasePath), nil, http.StatusNotFound)
 	thumbFlow(t, call, cfg.Storage.LocalDir, owner, stranger, c)
 
-	/* Refusals at request time: no approved guide, a mode that cannot call Claude. Neither starts a run. */
+	/* Refusals at request time: no approved guide, a mode that cannot call Claude. None starts a run. */
 	if _, err := pool.Exec(ctx, `UPDATE yu_review_style_guide SET status = 'SUPERSEDED' WHERE status = 'APPROVED'`); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +322,8 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
 	if d.Data.Blocks[0].HTML != `<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>` ||
 		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
-		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" {
+		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" ||
+		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || d.Data.Report.Web.Searched {
 		t.Fatalf("draft 1 = %+v", d.Data)
 	}
 	call(stranger, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusNotFound)
@@ -345,6 +387,8 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		}
 	}
 
+	conceptFlow(t, ctx, pool, api, svc, call, owner, adminID)
+
 	/* No secret anywhere, and a generation a stopped process left running is closed at the next start. */
 	all := call(owner, "USER", http.MethodGet, r+"/drafts/2", nil, http.StatusOK) + call(owner, "USER", http.MethodGet, r, nil, http.StatusOK)
 	mustNotLeak(t, "responses", all, itKey, itToken)
@@ -393,7 +437,8 @@ func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken 
 	var one struct {
 		Data itReview `json:"data"`
 	}
-	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게"}, http.StatusCreated), &one)
+	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게", "points": []string{"지어낸 포인트"}},
+		http.StatusCreated), &one)
 	r := "/review/reviews/" + one.Data.ReviewID
 	var photos struct {
 		Data []itPhoto `json:"data"`

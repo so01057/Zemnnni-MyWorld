@@ -27,6 +27,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/admin"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/collect"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/concepts"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/styleguide"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
@@ -108,6 +109,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 				admin.NewHandler(review).Routes(r)
 				styleguide.NewHandler(guides).Routes(r)
 				reviews.NewHandler(owner, guard).Routes(r)
+				concepts.NewHandler(concepts.NewService(concepts.NewRepository(pool)), guard).Routes(r)
 			})
 			r.Route("/llm", llm.NewHandler(claude).Routes)
 			r.Route("/access", gate.Routes)

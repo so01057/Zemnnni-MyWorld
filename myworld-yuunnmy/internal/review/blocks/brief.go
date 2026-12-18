@@ -8,31 +8,51 @@ import (
 )
 
 // Brief is everything the writer and the editor know about one review: the approved style
-// guide, the owner's memo, the photos as names and captions (never the images), the sponsor
-// notice, and similar past posts. The memo is the only source of facts.
+// guide, the posting concept, what the owner gave (store name, category, location, point lines,
+// photos with captions, sponsor notice), similar past posts, and after the first draft the web
+// facts the writer found with their source pages. Facts a photo cannot show come only from the
+// points or a web source.
 type Brief struct {
 	GuideVersion int
 	Guide        string
+	Concept      Concept
 	StoreName    string
-	// Memo is the owner's notes as labeled lines, in the order the owner sees them.
-	Memo        []MemoLine
+	Category     string
+	// Location is where the store is, as the owner wrote it. Empty means no web search.
+	Location string
+	// Points are the owner's lines, in the owner's order.
+	Points      []string
 	Sponsored   bool
 	SponsorText string
 	Photos      []Photo
 	// Examples are similar past posts, already written out as text.
 	Examples []string
+	// WebFacts are the facts from the web the first draft used, each with a page the search
+	// really returned. Fixes and reviews take them as given; they never search again.
+	WebFacts []WebFact
 }
 
-// MemoLine is one labeled note (메뉴, 가격, ...).
-type MemoLine struct {
-	Label string
-	Value string
+// Concept is the posting concept a draft is written in: a mood, never the owner's tone, which
+// the style guide sets and which wins when the two disagree.
+type Concept struct {
+	ID           string
+	Name         string
+	WriterPrompt string
+	EditorPrompt string
 }
 
-// Photo is one photo as the models see it.
+// Photo is one photo as the models see it. JPEG is its preview image for the writer to look
+// at; empty when there is none, and the photo is then known by its name and caption only.
 type Photo struct {
 	File    string
 	Caption string
+	JPEG    []byte
+}
+
+// WebFact is one fact found on the web and the page it came from.
+type WebFact struct {
+	Fact string `json:"fact"`
+	URL  string `json:"url"`
 }
 
 // Context is the part of the brief the server's checks use.

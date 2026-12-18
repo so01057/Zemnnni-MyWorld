@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseNeedsEveryItemAndNeverPassesAnIssue(t *testing.T) {
-	r, err := Parse("```json\n" + `{"items":[{"item":1,"pass":true},{"item":2,"pass":true,"issues":["2번 블록: 메모에 없는 가격"]},` +
+	r, err := Parse("```json\n" + `{"items":[{"item":1,"pass":true},{"item":2,"pass":true,"issues":["2번 블록: 포인트에 없는 가격"]},` +
 		`{"item":3,"pass":true,"issues":[" "]},{"item":4,"pass":false},{"item":5,"pass":true},{"item":9,"pass":false}]}` + "\n```")
 	if err != nil {
 		t.Fatal(err)
@@ -14,7 +14,7 @@ func TestParseNeedsEveryItemAndNeverPassesAnIssue(t *testing.T) {
 	if len(r.Items) != 5 || r.Items[1].Pass || !r.Items[2].Pass || r.Items[3].Pass || r.Passed() || r.Items[0].Name != Checklist[0] {
 		t.Fatalf("review = %+v", r)
 	}
-	if is := r.Issues(); len(is) != 1 || !strings.HasPrefix(is[0], "[2. 메모에 없는 사실이 있는가]") {
+	if is := r.Issues(); len(is) != 1 || !strings.HasPrefix(is[0], "[2. 근거 없는 사실이 있는가]") {
 		t.Fatalf("issues = %q", is)
 	}
 	if _, err := Parse(`{"items":[{"item":1,"pass":true}]}`); err == nil {

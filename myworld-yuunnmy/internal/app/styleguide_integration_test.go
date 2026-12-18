@@ -72,6 +72,14 @@ type fakeClaudeAPI struct {
 	hits     atomic.Int64
 	mu       sync.Mutex
 	failNext []fakeFailure
+	/* bodies are every request body the fake got, in order. */
+	bodies []string
+}
+
+func (f *fakeClaudeAPI) sent() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.bodies...)
 }
 
 type fakeFailure struct {
@@ -110,6 +118,9 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.hits.Add(1)
 		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.bodies = append(f.bodies, string(body))
+		f.mu.Unlock()
 		if r.Header.Get("x-api-key") != itKey {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -131,6 +142,15 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 			}
 			if d, ok := draftAnswer(string(body)); ok {
 				text = d
+			}
+			if strings.Contains(string(body), `"web_search_20260318"`) {
+				/* One made-up search that returns itWebPage, then the answer after it. */
+				_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[`+
+					`{"type":"server_tool_use","id":"srvtoolu_it","name":"web_search","input":{"query":"지어낸 위치 가게 지어낸동"}},`+
+					`{"type":"web_search_tool_result","tool_use_id":"srvtoolu_it","content":[{"type":"web_search_result","url":%q,"title":"지어낸 페이지"}]},`+
+					`{"type":"text","text":%q}],"stop_reason":"end_turn",`+
+					`"usage":{"input_tokens":500,"output_tokens":30,"server_tool_use":{"web_search_requests":1}}}`, itWebPage, text)
+				return
 			}
 			_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
 				`"usage":{"input_tokens":50,"output_tokens":10}}`, text)

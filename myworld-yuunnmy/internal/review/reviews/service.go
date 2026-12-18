@@ -1,17 +1,20 @@
-// Package reviews is the blog owner's side of the review: a review is a memo and photos the
-// owner uploads, the drafts the writer and the editor make from them, and the one draft the owner
+// Package reviews is the blog owner's side of the review: a review is a few point lines, a
+// posting concept and photos the owner uploads, the drafts the writer and the editor make from them, and the one draft the owner
 // confirms. Only yuunnmy members use it, each sees only their own reviews, and an admin sees all.
 package reviews
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
@@ -44,7 +47,9 @@ const (
 // Bounds of a review.
 const (
 	MaxStoreName   = 100
-	MaxMemoField   = 2000
+	MaxLocation    = 100
+	MaxPoints      = 15
+	MaxPoint       = 200
 	MaxSponsorText = 300
 	MaxCategory    = 50
 	MaxCaption     = 500
@@ -68,6 +73,7 @@ var (
 	ErrBadOrder  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW020", Detail: "사진 순서에는 이 리뷰의 사진을 모두 한 번씩 넣어 주세요."}
 	ErrNoPhotos  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
 	ErrThumbnail = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
+	ErrNoConcept = &response.Error{Status: http.StatusConflict, Code: "REVIEW023", Detail: "쓸 수 있는 컨셉이 없습니다. 관리자 화면에서 컨셉을 하나 이상 살려 두세요."}
 	errNotDrafty = errors.New("draft is not a DRAFT")
 )
 
@@ -87,47 +93,21 @@ type Actor struct {
 	Admin bool
 }
 
-// Memo is the owner's notes. Every field is free text; the writer may only use what is here.
-type Memo struct {
-	Menu    string `json:"menu"`
-	Price   string `json:"price"`
-	Taste   string `json:"taste"`
-	Good    string `json:"good"`
-	Bad     string `json:"bad"`
-	Waiting string `json:"waiting"`
-	Etc     string `json:"etc"`
-}
-
-// Lines labels the memo for the prompts, in the owner's order.
-func (m Memo) Lines() []blocks.MemoLine {
-	return []blocks.MemoLine{{Label: "메뉴", Value: m.Menu}, {Label: "가격", Value: m.Price}, {Label: "맛", Value: m.Taste},
-		{Label: "좋았던 점", Value: m.Good}, {Label: "아쉬운 점", Value: m.Bad}, {Label: "웨이팅", Value: m.Waiting}, {Label: "기타", Value: m.Etc}}
-}
-
-func (m Memo) trimmed() Memo {
-	t := strings.TrimSpace
-	return Memo{Menu: t(m.Menu), Price: t(m.Price), Taste: t(m.Taste), Good: t(m.Good), Bad: t(m.Bad), Waiting: t(m.Waiting), Etc: t(m.Etc)}
-}
-
-func (m Memo) check(fields map[string]string) {
-	for _, l := range []struct{ name, v string }{{"menu", m.Menu}, {"price", m.Price}, {"taste", m.Taste}, {"good", m.Good},
-		{"bad", m.Bad}, {"waiting", m.Waiting}, {"etc", m.Etc}} {
-		if utf8.RuneCountInString(l.v) > MaxMemoField {
-			fields["memo."+l.name] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxMemoField)
-		}
-	}
-}
-
-// Review is one upload: the memo, the sponsor notice, and where its drafts are.
+// Review is one upload: what the owner gave, the sponsor notice, and where its drafts are.
+// ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
+// live version of that concept.
 type Review struct {
 	ReviewID       string     `json:"reviewId"`
 	OwnerUserID    string     `json:"ownerUserId"`
 	Status         string     `json:"status"`
 	StoreName      string     `json:"storeName"`
-	Memo           Memo       `json:"memo"`
+	Category       *string    `json:"category"`
+	Location       *string    `json:"location"`
+	Points         []string   `json:"points"`
+	ConceptID      *string    `json:"conceptId"`
+	ConceptName    *string    `json:"conceptName"`
 	SponsoredYn    string     `json:"sponsoredYn"`
 	SponsorText    *string    `json:"sponsorText"`
-	Category       *string    `json:"category"`
 	DraftingYn     string     `json:"draftingYn"`
 	DraftStartedAt *time.Time `json:"draftStartedAt"`
 	DraftError     *string    `json:"draftError"`
@@ -162,6 +142,7 @@ type Draft struct {
 	Report            *compose.Report `json:"editorReport,omitempty"`
 	Rounds            int             `json:"rounds"`
 	StyleGuideVersion int             `json:"styleGuideVersion"`
+	ConceptID         *string         `json:"conceptId"`
 	CreatedAt         time.Time       `json:"createdAt"`
 	ModifiedAt        time.Time       `json:"modifiedAt"`
 }
@@ -191,6 +172,9 @@ type Store interface {
 	UpdateDraft(ctx context.Context, d Draft, actor string) error
 	ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error
 	ApprovedGuide(ctx context.Context) (*Guide, error)
+	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
+	ConceptActive(ctx context.Context, conceptID string) (bool, error)
+	DefaultConcept(ctx context.Context) (*blocks.Concept, error)
 	SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error)
 }
 
@@ -232,18 +216,30 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 // Wait blocks until background generations end. Tests and shutdown use it.
 func (s *Service) Wait() { s.wg.Wait() }
 
-// Input is the POST and PATCH body. On PATCH every field is optional.
+// Input is the POST and PATCH body. On PATCH every field is optional. Memo is the old body's
+// fixed-field object: until the screen sends points, its filled fields become point lines the
+// way migration 00005 moved stored memos. Points win when both come.
 type Input struct {
-	StoreName   *string `json:"storeName"`
-	Memo        *Memo   `json:"memo"`
-	SponsoredYn *string `json:"sponsoredYn"`
-	SponsorText *string `json:"sponsorText"`
-	Category    *string `json:"category"`
+	StoreName   *string         `json:"storeName"`
+	Category    *string         `json:"category"`
+	Location    *string         `json:"location"`
+	Points      *[]string       `json:"points"`
+	ConceptID   *string         `json:"conceptId"`
+	SponsoredYn *string         `json:"sponsoredYn"`
+	SponsorText *string         `json:"sponsorText"`
+	Memo        json.RawMessage `json:"memo"`
 }
 
-/* apply checks in and writes it over r. create requires the store name. */
+/* apply checks in and writes it over r. create requires the store name and the points. */
 func (in Input) apply(r *Review, create bool) error {
 	fields := map[string]string{}
+	if in.Points == nil && len(in.Memo) > 0 && string(in.Memo) != "null" {
+		lines, ok := MemoPoints(in.Memo)
+		if !ok {
+			return badRequest(map[string]string{"memo": "memo는 칸 이름과 글자로 된 객체로 보내 주세요."})
+		}
+		in.Points = &lines
+	}
 	if in.StoreName != nil || create {
 		name := ""
 		if in.StoreName != nil {
@@ -254,10 +250,25 @@ func (in Input) apply(r *Review, create bool) error {
 		}
 		r.StoreName = name
 	}
-	if in.Memo != nil {
-		m := in.Memo.trimmed()
-		m.check(fields)
-		r.Memo = m
+	if in.Points != nil || create {
+		var raw []string
+		if in.Points != nil {
+			raw = *in.Points
+		}
+		points, msg := Points(raw)
+		if msg != "" {
+			fields["points"] = msg
+		}
+		r.Points = points
+	}
+	if in.Location != nil {
+		r.Location = optional(*in.Location)
+		if r.Location != nil && (utf8.RuneCountInString(*r.Location) > MaxLocation || !oneLine(*r.Location)) {
+			fields["location"] = fmt.Sprintf("한 줄로 %d자까지 넣을 수 있습니다.", MaxLocation)
+		}
+	}
+	if in.ConceptID != nil {
+		r.ConceptID = optional(*in.ConceptID)
 	}
 	if in.SponsoredYn != nil {
 		switch v := strings.ToUpper(strings.TrimSpace(*in.SponsoredYn)); v {
@@ -283,7 +294,109 @@ func (in Input) apply(r *Review, create bool) error {
 		}
 	}
 	if len(fields) > 0 {
-		return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
+		return badRequest(fields)
+	}
+	return nil
+}
+
+func badRequest(fields map[string]string) error {
+	return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
+}
+
+/*
+Points cleans the owner's point lines: a line break inside an entry splits it, every line is
+trimmed, and empty lines go. What is left must be 1 to MaxPoints lines of at most MaxPoint
+characters; otherwise msg says what is wrong.
+*/
+func Points(in []string) (points []string, msg string) {
+	points = []string{}
+	for _, entry := range in {
+		for _, line := range strings.Split(strings.ReplaceAll(entry, "\r", "\n"), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				points = append(points, line)
+			}
+		}
+	}
+	switch {
+	case len(points) == 0 || len(points) > MaxPoints:
+		return points, fmt.Sprintf("포인트는 1줄부터 %d줄까지 넣어 주세요.", MaxPoints)
+	}
+	for _, p := range points {
+		if utf8.RuneCountInString(p) > MaxPoint {
+			return points, fmt.Sprintf("포인트 한 줄은 %d자까지 넣을 수 있습니다.", MaxPoint)
+		}
+	}
+	return points, ""
+}
+
+/* memoFields are the old memo form's fields in the order it showed them, with their labels. */
+var memoFields = [...]struct{ key, label string }{
+	{"menu", "메뉴"}, {"price", "가격"}, {"taste", "맛"}, {"good", "좋았던 점"}, {"bad", "아쉬운 점"}, {"waiting", "웨이팅"}, {"etc", "기타"},
+}
+
+var memoBreaks = regexp.MustCompile(`\s*[\r\n]+\s*`)
+
+/*
+MemoPoints turns an old memo object into point lines with the rule migration 00005 used: each
+filled field in form order becomes "label: value", line breaks inside a value become " / ", and
+a line keeps at most MaxPoint characters. Unknown fields are ignored; ok is false when memo is
+not an object of strings.
+*/
+func MemoPoints(memo json.RawMessage) (lines []string, ok bool) {
+	var m map[string]*string
+	if err := json.Unmarshal(memo, &m); err != nil || m == nil {
+		return nil, false
+	}
+	lines = []string{}
+	for _, f := range memoFields {
+		v := m[f.key]
+		if v == nil || strings.TrimSpace(*v) == "" {
+			continue
+		}
+		line := []rune(f.label + ": " + memoBreaks.ReplaceAllString(strings.TrimSpace(*v), " / "))
+		if len(line) > MaxPoint {
+			line = line[:MaxPoint]
+		}
+		lines = append(lines, string(line))
+	}
+	return lines, true
+}
+
+/* oneLine reports whether s has no line break, tab or other control character. */
+func oneLine(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+/*
+checkConcept refuses a concept id that is not a live concept, so a review never points at a typo
+or an archived one. A review left without one gets the first live concept, so a screen that does
+not pick concepts yet still makes drafts.
+*/
+func (s *Service) checkConcept(ctx context.Context, in Input, r *Review) error {
+	if r.ConceptID == nil {
+		c, err := s.store.DefaultConcept(ctx)
+		if err != nil {
+			return err
+		}
+		if c != nil {
+			r.ConceptID = &c.ID
+		}
+		return nil
+	}
+	if in.ConceptID == nil {
+		return nil
+	}
+	ok, err := s.store.ConceptActive(ctx, *r.ConceptID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return badRequest(map[string]string{"conceptId": "쓸 수 있는 컨셉을 골라 주세요."})
 	}
 	return nil
 }
@@ -299,6 +412,9 @@ func optional(s string) *string {
 func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error) {
 	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, DraftingYn: "N"}
 	if err := in.apply(&r, true); err != nil {
+		return Review{}, err
+	}
+	if err := s.checkConcept(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
@@ -355,13 +471,17 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 	return *r, nil
 }
 
-// Update changes the memo, the sponsor notice or the category before the review is confirmed.
+// Update changes what the owner gave (store, category, location, points, concept, sponsor
+// notice) before the review is confirmed.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
 	if err != nil {
 		return Review{}, err
 	}
 	if err := in.apply(r, false); err != nil {
+		return Review{}, err
+	}
+	if err := s.checkConcept(ctx, in, r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {

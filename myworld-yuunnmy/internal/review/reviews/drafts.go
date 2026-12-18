@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
@@ -19,8 +21,9 @@ const generatorActor = "review-draft"
 /*
 StartDraft checks everything that would make a generation fail before any call, then starts it in
 the background and returns the review with draftingYn Y. In order: the review is the actor's and
-not confirmed; Claude can be called in this mode (503 LLM002); it has photos; a style guide is
-APPROVED; today's calls cover a whole generation; and no generation of this review is running.
+not confirmed; Claude can be called in this mode (503 LLM002); it has photos; it has a concept
+that is still live (409 REVIEW023); a style guide is APPROVED; today's calls cover a whole
+generation; and no generation of this review is running.
 */
 func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, error) {
 	r, err := s.editable(ctx, a, id)
@@ -32,6 +35,9 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 	}
 	if r.PhotoCount == 0 {
 		return Review{}, ErrNoPhotos
+	}
+	if _, err := s.concept(ctx, r); err != nil {
+		return Review{}, err
 	}
 	guide, err := s.store.ApprovedGuide(ctx)
 	if err != nil {
@@ -88,27 +94,36 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 	if r == nil {
 		return 0, ErrReviewNotFound
 	}
+	concept, err := s.concept(ctx, r)
+	if err != nil {
+		return 0, err
+	}
 	photos, err := s.photos(ctx, id)
 	if err != nil {
 		return 0, err
 	}
-	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, StoreName: r.StoreName, Memo: r.Memo.Lines(),
+	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
 		Sponsored: r.SponsoredYn == "Y"}
 	if r.SponsorText != nil {
 		b.SponsorText = *r.SponsorText
 	}
-	for _, p := range photos {
+	if r.Location != nil {
+		b.Location = *r.Location
+	}
+	if r.Category != nil {
+		b.Category = *r.Category
+	}
+	for i, p := range photos {
 		ph := blocks.Photo{File: p.FileName}
 		if p.Caption != nil {
 			ph.Caption = *p.Caption
 		}
+		if i < llm.MaxImages {
+			ph.JPEG = s.preview(ctx, id, p)
+		}
 		b.Photos = append(b.Photos, ph)
 	}
-	category := ""
-	if r.Category != nil {
-		category = *r.Category
-	}
-	posts, err := s.similar(ctx, category)
+	posts, err := s.similar(ctx, b.Category)
 	if err != nil {
 		return 0, err
 	}
@@ -122,7 +137,42 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
-		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version}, generatorActor)
+		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID}, generatorActor)
+}
+
+/*
+concept is the live version of the review's concept. A review with none, or whose concept was
+archived, uses the first live concept for now; REVIEW023 only when no concept is live at all.
+*/
+func (s *Service) concept(ctx context.Context, r *Review) (*blocks.Concept, error) {
+	if r.ConceptID != nil {
+		c, err := s.store.ActiveConcept(ctx, *r.ConceptID)
+		if err != nil || c != nil {
+			return c, err
+		}
+	}
+	c, err := s.store.DefaultConcept(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, ErrNoConcept
+	}
+	return c, nil
+}
+
+/*
+preview is the photo's preview JPEG (long side 1280px) for the writer to look at, made and kept
+the first time like the view endpoint does. A photo that gives none is left to its name and
+caption; the report says how many were seen.
+*/
+func (s *Service) preview(ctx context.Context, reviewID string, p Photo) []byte {
+	data, err := s.sized(ctx, reviewID, p, thumb.Preview)
+	if err != nil {
+		slog.WarnContext(ctx, "[Service] 작가에게 줄 사진을 만들지 못해 이름·설명만 줌", "reviewId", reviewID, "photoId", p.PhotoID, "err", err)
+		return nil
+	}
+	return data
 }
 
 /*

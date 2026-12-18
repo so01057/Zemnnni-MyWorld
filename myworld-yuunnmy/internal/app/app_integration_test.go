@@ -24,11 +24,18 @@ import (
 // from a fake Naver (made-up list JSON and pages, never the real site), resume, and stats. It needs
 // YUUNNMY_IT_ADMIN_URL, an admin connection to a throwaway server. Without it the test is
 // skipped, so plain `go test` stays fast and offline.
-func TestIntegration(t *testing.T) {
+/* itAdminURL is the Postgres admin connection of the integration tests; without it they skip. */
+func itAdminURL(t *testing.T) string {
+	t.Helper()
 	adminURL := os.Getenv("YUUNNMY_IT_ADMIN_URL")
 	if adminURL == "" {
 		t.Skip("YUUNNMY_IT_ADMIN_URL not set")
 	}
+	return adminURL
+}
+
+func TestIntegration(t *testing.T) {
+	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_it")
 	if err := Prepare(ctx, pool); err != nil {

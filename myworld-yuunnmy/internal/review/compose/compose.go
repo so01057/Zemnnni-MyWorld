@@ -7,7 +7,9 @@ package compose
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
@@ -30,18 +32,44 @@ type Round struct {
 // Report is the draft's editor_report: the server checks and the editor's checklist of the last
 // review, what is left, and how the rounds went.
 type Report struct {
-	Rounds      int              `json:"rounds"`
-	Passed      bool             `json:"passed"`
-	Checks      []blocks.Finding `json:"checks"`
-	Checklist   []editor.Item    `json:"checklist"`
-	Remaining   []string         `json:"remaining"`
-	History     []Round          `json:"history"`
-	WriterModel string           `json:"writerModel,omitempty"`
-	EditorModel string           `json:"editorModel,omitempty"`
-	Backends    []string         `json:"backends,omitempty"`
+	Rounds    int              `json:"rounds"`
+	Passed    bool             `json:"passed"`
+	Checks    []blocks.Finding `json:"checks"`
+	Checklist []editor.Item    `json:"checklist"`
+	Remaining []string         `json:"remaining"`
+	History   []Round          `json:"history"`
+	// Concept is the name of the posting concept the draft was written in.
+	Concept string `json:"concept,omitempty"`
+	// Images is how many photos the writer looked at as images.
+	Images ImageReport `json:"images"`
+	// Web is what the web search did: the facts with their pages, or why there was none.
+	Web         WebReport `json:"web"`
+	WriterModel string    `json:"writerModel,omitempty"`
+	EditorModel string    `json:"editorModel,omitempty"`
+	Backends    []string  `json:"backends,omitempty"`
 	// EditedByOwner is set once the owner saves the draft by hand. Checks are then the server's
 	// checks of that edit; the checklist stays the editor's last word on the generated text.
 	EditedByOwner bool `json:"editedByOwner"`
+}
+
+// ImageReport says how many photos went to the writer as images. Note is set when some or all
+// were known by name and caption only.
+type ImageReport struct {
+	Sent  int    `json:"sent"`
+	Total int    `json:"total"`
+	Note  string `json:"note,omitempty"`
+}
+
+// WebReport is the "웹에서 찾은 정보" of a draft. Facts are the ones whose page the search really
+// returned; Dropped are facts the writer named without such a page, which the draft may not use.
+type WebReport struct {
+	Searched bool             `json:"searched"`
+	Note     string           `json:"note,omitempty"`
+	Searches int              `json:"searches"`
+	Queries  []string         `json:"queries"`
+	Facts    []blocks.WebFact `json:"facts"`
+	Dropped  []blocks.WebFact `json:"dropped"`
+	Sources  []llm.Source     `json:"sources"`
 }
 
 // Result is a finished generation.
@@ -57,8 +85,10 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	if err != nil {
 		return Result{}, fmt.Errorf("작가: %w", err)
 	}
-	rep := Report{WriterModel: out.Model, History: []Round{}}
+	rep := Report{WriterModel: out.Model, History: []Round{}, Concept: b.Concept.Name,
+		Images: imageReport(b, out.Images), Web: webReport(b, out)}
 	addBackend(&rep, out.Backend)
+	b.WebFacts = out.WebFacts
 	doc, notes := blocks.Normalize(out.Doc, c)
 	for round := 0; ; round++ {
 		checks := blocks.Check(doc, c, notes)
@@ -69,6 +99,11 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		rep.EditorModel = review.Model
 		addBackend(&rep, review.Backend)
 		issues := append(failedIssues(checks), review.Issues()...)
+		if round == 0 {
+			for _, f := range out.Dropped {
+				issues = append(issues, fmt.Sprintf("[웹 출처] 검색 결과에서 출처를 찾지 못한 사실이라 쓰면 안 됨: %s", f.Fact))
+			}
+		}
 		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues})
 		rep.Rounds, rep.Checks, rep.Checklist = round, checks, review.Items
 		rep.Remaining = issues
@@ -102,6 +137,41 @@ func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string)
 		r.History = []Round{}
 	}
 	return r
+}
+
+func imageReport(b blocks.Brief, sent int) ImageReport {
+	r := ImageReport{Sent: sent, Total: len(b.Photos)}
+	switch {
+	case sent == 0:
+		r.Note = "사진 없이 씀(사진 이름·설명만 보고 씀)"
+	case sent < r.Total:
+		r.Note = fmt.Sprintf("%d장은 이미지 없이 이름·설명만 보고 씀", r.Total-sent)
+	}
+	return r
+}
+
+func webReport(b blocks.Brief, out writer.Output) WebReport {
+	w := WebReport{Searched: out.Searched, Searches: out.Searches, Queries: out.Queries, Facts: out.WebFacts, Dropped: out.Dropped,
+		Sources: out.Sources}
+	switch {
+	case strings.TrimSpace(b.Location) == "":
+		w.Note = "위치가 없어 웹 검색 안 함"
+	case !out.Searched:
+		w.Note = "웹 검색 없음(CLI로 씀)"
+	}
+	if w.Queries == nil {
+		w.Queries = []string{}
+	}
+	if w.Facts == nil {
+		w.Facts = []blocks.WebFact{}
+	}
+	if w.Dropped == nil {
+		w.Dropped = []blocks.WebFact{}
+	}
+	if w.Sources == nil {
+		w.Sources = []llm.Source{}
+	}
+	return w
 }
 
 func failedIssues(fs []blocks.Finding) []string {
