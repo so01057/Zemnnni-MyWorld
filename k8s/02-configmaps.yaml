@@ -15,10 +15,11 @@ data:
   PLAN_SERVICE_URL: "http://myworld-plan-service:8084"
   BLOG_SERVICE_URL: "http://myworld-blog-service:8085"
   YUUNNMY_SERVICE_URL: "http://myworld-yuunnmy-service:8086"
-  # yuunnmy API 허용 사용자 검사. 운영은 yuunnmy 사용 신청·관리자 승인(정회원)으로 접근을 막으므로 끈다.
-  # 다시 켤 때 쓰는 허용 목록(YUUNNMY_ALLOWED_USER_IDS)은 사용자 ID라 여기 두지 않고
-  # 서버에만 있는 시크릿 myworld-yuunnmy-allowed-secret(optional, 지금은 비워 둠)에서 읽는다(k8s/03-gateway.yaml)
-  YUUNNMY_ALLOWED_CHECK_ENABLED: "false"
+  # yuunnmy API 허용 사용자 검사. 운영은 켠다(사용 신청·관리자 승인 앞에서 한 번 더 막는다).
+  # 허용 목록(YUUNNMY_ALLOWED_USER_IDS)은 사용자 ID라 여기 두지 않고 서버에만 있는
+  # 시크릿 myworld-yuunnmy-allowed-secret(optional, 주인 ID 포함 쓸 계정만 넣음)에서 읽는다(k8s/03-gateway.yaml)
+  # 배포 순서: 그 시크릿을 먼저 넣고 이 ConfigMap과 gateway를 배포한다. 시크릿이 비면 주인도 403이다
+  YUUNNMY_ALLOWED_CHECK_ENABLED: "true"
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"
 
