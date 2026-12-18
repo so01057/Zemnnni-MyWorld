@@ -2,7 +2,7 @@
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
 #   bash scripts/verify.sh          lint + java + go + web 전부
-#   bash scripts/verify.sh lint     컨벤션 검사만 (1초 이내)
+#   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (1초 이내)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
@@ -24,6 +24,8 @@ step() { printf '\n▶ %s\n' "$1"; }
 run_lint() {
   step "lint: 컨벤션 검사 (scripts/lint-conventions.mjs)"
   node scripts/lint-conventions.mjs || return 1
+  step "lint: 로컬 운영 DB 가드 자체 검사 (scripts/k8s-local-guard.mjs --self-test, 네트워크·Docker 안 씀)"
+  node scripts/k8s-local-guard.mjs --self-test || return 1
 }
 
 run_java() {
