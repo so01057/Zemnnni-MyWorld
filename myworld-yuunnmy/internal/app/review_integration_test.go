@@ -377,9 +377,9 @@ func callTrail(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 }
 
 /*
-thumbFlow checks ?size=thumb on its own review, so the draft flow keeps its three photos: a
-made-up JPEG gives a 640px JPEG kept next to the original, the second view serves the kept one,
-and deleting the photo removes both files. A photo whose bytes do not decode answers 422.
+thumbFlow checks ?size=thumb and ?size=preview on its own review, so the draft flow keeps its
+three photos: a made-up JPEG gives a 640px thumb and a 1280px preview kept next to the original,
+the second view serves the kept one, and deleting the photo removes all three files. A photo whose bytes do not decode answers 422.
 */
 func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken itPhoto) {
 	t.Helper()
@@ -398,10 +398,11 @@ func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken 
 	var photos struct {
 		Data []itPhoto `json:"data"`
 	}
-	decode(t, call(owner, "USER", http.MethodPost, r+"/photos", []itFile{{"big.jpg", itRealJPEG(1280, 800)}}, http.StatusCreated), &photos)
+	decode(t, call(owner, "USER", http.MethodPost, r+"/photos", []itFile{{"big.jpg", itRealJPEG(2560, 1600)}}, http.StatusCreated), &photos)
 	p := photos.Data[0]
 	original := filepath.Join(dir, "reviews", one.Data.ReviewID, p.PhotoID)
 	thumb := original + ".thumb.jpg"
+	preview := original + ".preview.jpg"
 	body := call(owner, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=thumb", nil, http.StatusOK)
 	cfg, format, err := image.DecodeConfig(strings.NewReader(body))
 	if err != nil || format != "jpeg" || cfg.Width != 640 || cfg.Height != 400 {
@@ -419,8 +420,15 @@ func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken 
 		t.Fatal("the second view must not make the thumbnail again")
 	}
 	call(stranger, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=thumb", nil, http.StatusNotFound)
+	big := call(owner, "USER", http.MethodGet, strings.TrimPrefix(p.URL, BasePath)+"?size=preview", nil, http.StatusOK)
+	if cfg, format, err := image.DecodeConfig(strings.NewReader(big)); err != nil || format != "jpeg" || cfg.Width != 1280 || cfg.Height != 800 {
+		t.Fatalf("preview = %s %dx%d %v", format, cfg.Width, cfg.Height, err)
+	}
+	if kept, err := os.ReadFile(preview); err != nil || string(kept) != big {
+		t.Fatalf("the preview must be kept in storage: %v", err)
+	}
 	call(owner, "USER", http.MethodDelete, r+"/photos/"+p.PhotoID, nil, http.StatusOK)
-	for _, f := range []string{original, thumb} {
+	for _, f := range []string{original, thumb, preview} {
 		if _, err := os.Stat(f); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("%s must be gone with the photo: %v", filepath.Base(f), err)
 		}
