@@ -9,12 +9,12 @@
  *
  * Props:
  *   url, accessToken — 받을 주소(게이트웨이 절대 주소)와 토큰
- *   alt              — 그림 설명. 자리 표시의 aria-label 앞에도 붙는다
+ *   alt              — 그림 설명. 자리 표시의 aria-label 앞에도 붙는다(비거나 없으면 안내 글만)
  *   className        — img와 자리 표시에 함께 붙는다
  *   placeholder      — 'text'(기본) 위 글을 보인다. 'blank'면 글 없이 빈 자리(aria-hidden)만 보인다(달력 칸처럼 작은 장식 사진)
  */
 import { useEffect, useState } from 'react';
-import { PREVIEW_TEXT, previewState } from './authorizedImage.js';
+import { PREVIEW_TEXT, loadingLabel, placeholderLabel, previewState } from './authorizedImage.js';
 import { useAuthorizedImage } from './useAuthorizedImage.js';
 import './themeTokens.css';
 import './authorizedImage.css';
@@ -32,11 +32,11 @@ export default function AuthorizedImage({ url, accessToken, alt, className = '',
     return <span className={`myworld-photo-placeholder ${className}`} aria-hidden="true" />;
   }
   if (state === 'loading') {
-    return <span className={`myworld-photo-placeholder ${className}`} role="img" aria-label={`${alt} (불러오는 중)`} />;
+    return <span className={`myworld-photo-placeholder ${className}`} role="img" aria-label={loadingLabel(alt)} />;
   }
   const text = PREVIEW_TEXT[state];
   return (
-    <span className={`myworld-photo-placeholder myworld-photo-placeholder-${state} ${className}`} role="img" aria-label={`${alt}: ${text.long}`} title={text.long}>
+    <span className={`myworld-photo-placeholder myworld-photo-placeholder-${state} ${className}`} role="img" aria-label={placeholderLabel(alt, text.long)} title={text.long}>
       <span className="myworld-photo-placeholder-short" aria-hidden="true">{text.short}</span>
       <span className="myworld-photo-placeholder-long" aria-hidden="true">{text.long}</span>
     </span>

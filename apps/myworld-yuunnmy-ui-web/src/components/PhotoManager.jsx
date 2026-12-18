@@ -1,14 +1,14 @@
 /**
  * @파일명 : PhotoManager
  * @설명 : 리뷰 사진. 여러 장 고르기(휴대폰 사진첩), 한 장씩 차례로 올리며 진행 표시, 오류 코드별 안내,
- *        서버 순서(sort_order) 그대로 작은 미리보기, 위·아래 버튼으로 순서 바꾸기(PATCH photos/order에 전체 id),
+ *        서버 순서(sort_order) 그대로 작은 미리보기(서버 썸네일 ?size=thumb, 못 받으면 자리 표시), 위·아래 버튼으로 순서 바꾸기(PATCH photos/order에 전체 id),
  *        캡션(blur에 저장), 확인 후 지우기. 초안을 만드는 중에는 올리기·순서·지우기를 막고 이유를 보인다.
  */
 import { useEffect, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
-import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, precheckPhoto } from '../lib/review.js';
+import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movedPhotoIds, precheckPhoto, thumbUrl } from '../lib/review.js';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
@@ -181,7 +181,7 @@ export function PhotoManager({ reviews, accessToken, review, setReview, reload, 
         <ol className="photo-list">
           {photos.map((p, i) => (
             <li key={p.photoId} className="photo-item">
-              <AuthorizedImage url={absolute(p.url)} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
+              <AuthorizedImage url={thumbUrl(absolute(p.url))} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
               <div className="photo-info">
                 <span className="photo-name">{p.fileName}</span>
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
