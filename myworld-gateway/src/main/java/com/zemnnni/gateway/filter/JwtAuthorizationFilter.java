@@ -77,7 +77,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         if (!yuunnmyAllowedCheckEnabled) {
             log.warn("[JwtAuthorizationFilter] yuunnmy 허용 사용자 검사가 꺼져 있어 모든 로그인 사용자가 yuunnmy API를 쓴다(로컬 전용 설정)");
         } else if (this.yuunnmyAllowedUserIds.isEmpty()) {
-            log.warn("[JwtAuthorizationFilter] yuunnmy 허용 사용자 목록(YUUNNMY_ALLOWED_USER_IDS)이 비어 있어 yuunnmy API를 모든 로그인 사용자에게 403으로 막는다");
+            log.warn("[JwtAuthorizationFilter] yuunnmy 허용 사용자 목록(YUUNNMY_ALLOWED_USER_IDS)이 비어 있어 yuunnmy API를 모든 로그인 사용자에게 404로 막는다");
         } else {
             log.info("[JwtAuthorizationFilter] yuunnmy 허용 사용자 {}명", this.yuunnmyAllowedUserIds.size());
         }
@@ -165,10 +165,11 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                                 return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
                             }
 
-                            /* 3-3. yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다 */
+                            /* 3-3. yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다.
+                               목록 밖이면 서비스가 있는지도 드러나지 않게 404로 답한다(2026-12-19 주인 요청) */
                             if (isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted) && !yuunnmyAllowedUserIds.contains(userId)) {
                                 log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, path);
-                                return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
+                                return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
                             }
 
                             /* 4. 게이트웨이가 신뢰하여 해독해낸 식별 정보를 전방 헤더에 인젝션 주입 */
@@ -191,9 +192,12 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
 
-        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수도, 허용 사용자일 수도 없다 */
-        if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted) || isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted)) {
+        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수도, 허용 사용자일 수도 없다. yuunnmy는 3-3처럼 404 */
+        if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted)) {
             return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
+        }
+        if (isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted)) {
+            return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
         }
         return chain.filter(exchange);
     }

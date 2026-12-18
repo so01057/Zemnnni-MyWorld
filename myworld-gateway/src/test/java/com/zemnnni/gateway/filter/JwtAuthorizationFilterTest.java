@@ -545,7 +545,7 @@ class JwtAuthorizationFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"USER", "ADMIN"})
-    @DisplayName("yuunnmy API는 허용 목록에 없으면 USER든 ADMIN이든 403(COMMON403)이다")
+    @DisplayName("yuunnmy API는 허용 목록에 없으면 USER든 ADMIN이든 404(COMMON404)다")
     void blocksYuunnmy_forNotAllowedUser(final String role) {
         /* given */
         MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/membership/join", USER_ID, role);
@@ -556,11 +556,11 @@ class JwtAuthorizationFilterTest {
         filter.filter(exchange, chain).block();
 
         /* then */
-        assertForbidden(exchange, chain);
+        assertNotFound(exchange, chain);
     }
 
     @Test
-    @DisplayName("invest 주인이라도 yuunnmy 허용 목록에 없으면 yuunnmy에서 403이다")
+    @DisplayName("invest 주인이라도 yuunnmy 허용 목록에 없으면 yuunnmy에서 404다")
     void blocksYuunnmy_forInvestOwnerNotInList() {
         /* given */
         MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/review/reviews", OWNER_ID, "USER");
@@ -571,12 +571,12 @@ class JwtAuthorizationFilterTest {
         filter.filter(exchange, chain).block();
 
         /* then */
-        assertForbidden(exchange, chain);
+        assertNotFound(exchange, chain);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   ", " , ,"})
-    @DisplayName("yuunnmy 허용 목록이 비면 ADMIN을 포함해 모든 로그인 사용자에게 403이다(fail-closed)")
+    @DisplayName("yuunnmy 허용 목록이 비면 ADMIN을 포함해 모든 로그인 사용자에게 404다(fail-closed)")
     void blocksYuunnmy_whenAllowedListBlank(final String allowed) {
         /* given */
         JwtAuthorizationFilter blankListFilter = newFilter(true, OWNER_ID, true, allowed);
@@ -588,7 +588,7 @@ class JwtAuthorizationFilterTest {
         blankListFilter.filter(exchange, chain).block();
 
         /* then */
-        assertForbidden(exchange, chain);
+        assertNotFound(exchange, chain);
     }
 
     @Test
@@ -639,7 +639,7 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("SSE의 ?access_token= 토큰도 허용 목록에 없으면 yuunnmy에서 403이다")
+    @DisplayName("SSE의 ?access_token= 토큰도 허용 목록에 없으면 yuunnmy에서 404다")
     void blocksYuunnmy_forNotAllowedQueryToken() {
         /* given */
         String token = JwtUtils.generateToken(USER_ID, "USER");
@@ -652,7 +652,7 @@ class JwtAuthorizationFilterTest {
         filter.filter(exchange, chain).block();
 
         /* then */
-        assertForbidden(exchange, chain);
+        assertNotFound(exchange, chain);
     }
 
     @ParameterizedTest
@@ -670,12 +670,40 @@ class JwtAuthorizationFilterTest {
             "/api/v1/yuunnmy/review/reviews;x=1",
             "/api/v1/yuunnmy//review/reviews",
             "/api/v1/yuunnmy/health"})
-    @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 403이다")
+    @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 404다")
     void blocksYuunnmyPathVariants_forNotAllowedUser(final String path) {
         /* given */
         MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "ADMIN");
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
         stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertNotFound(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("서명은 맞지만 sub가 없는 토큰으로 yuunnmy API를 부르면 404다")
+    void blocksYuunnmy_forTokenWithoutSubject() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/yuunnmy/review/reviews", null, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertNotFound(exchange, chain);
+    }
+
+    @Test
+    @DisplayName("서명은 맞지만 sub가 없는 토큰으로 invest API를 부르면 지금처럼 403이다")
+    void blocksInvest_forTokenWithoutSubject() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/accounts", null, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
 
         /* when */
         filter.filter(exchange, chain).block();
@@ -760,6 +788,13 @@ class JwtAuthorizationFilterTest {
         verify(chain, never()).filter(any());
         String body = exchange.getResponse().getBodyAsString().block();
         assertThat(body != null && body.contains("\"code\":\"COMMON403\"") && body.contains("\"status\":403")).as(body).isTrue();
+    }
+
+    private void assertNotFound(final MockServerWebExchange exchange, final GatewayFilterChain chain) {
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verify(chain, never()).filter(any());
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertThat(body != null && body.contains("\"code\":\"COMMON404\"") && body.contains("\"status\":404")).as(body).isTrue();
     }
 
     private MockServerWebExchange buildExchange(final String token) {
