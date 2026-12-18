@@ -447,6 +447,13 @@ function selfTest() {
   assert.ok(insideRepo(path.join(repoRoot(), '.dev', 'k8s')), '저장소 안 폴더를 막지 않는다');
   assert.ok(!insideRepo(os.tmpdir()), '임시 폴더를 저장소 안으로 봤다');
   console.log('  ✓ 바꿔 쓴 결과는 저장소 밖에만 쓴다');
+
+  /* 기본 목록이 저장소의 운영 ConfigMap 을 실제로 잡는지 본다. 파일만 읽고 어디에도 연결하지 않는다 */
+  assert.ok(PROD_DBS.length > 0 && PROD_DOMAINS.length > 0, '운영 DB·운영 도메인 기본 목록이 비었다');
+  const prodHits = scanManifest(fs.readFileSync(path.join(repoRoot(), 'k8s', '02-configmaps.yaml'), 'utf8'));
+  assert.ok(prodHits.some((h) => h.what === '운영 DB'), '기본 목록이 k8s/02-configmaps.yaml 의 운영 DB 를 잡지 못한다');
+  assert.ok(prodHits.some((h) => h.what === '운영 도메인'), '기본 목록이 k8s/02-configmaps.yaml 의 운영 도메인을 잡지 못한다');
+  console.log('  ✓ 기본 목록이 k8s/02-configmaps.yaml 의 운영 DB·도메인을 잡는다');
   console.log('✓ k8s-local-guard 자체 검사 통과');
   return 0;
 }
