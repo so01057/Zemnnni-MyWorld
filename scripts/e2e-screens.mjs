@@ -318,6 +318,14 @@ const APPS = {
         name: 'menu-input-empty', only: 'mobile', expectText: '시킨 메뉴를 한 줄 이상 적어 주세요.',
         actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '가상 국수집'] }, { click: '저장' }, { wait: 300 }],
       },
+      /* 안내가 뜬 뒤 메뉴 이름을 한 글자라도 적으면 안내와 aria-invalid가 바로 풀린다(T-40ac) */
+      {
+        name: 'menu-input-recovered', only: 'mobile', expectText: '1/20줄', noText: ['시킨 메뉴를 한 줄 이상 적어 주세요.'],
+        actions: [
+          { click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '가상 국수집'] }, { click: '저장' }, { wait: 300 },
+          { fill: [MENU_NAME(1), '가'] }, { wait: 200 },
+        ],
+      },
       /* 네이버 장소 고르기(지어낸 결과 3곳). 실제 네이버 검색은 부르지 않는다 */
       {
         name: 'place-search', seed: true, expectText: '가상 국수집 <b>2호점</b>', fulfill: PLACES_FULFILL,

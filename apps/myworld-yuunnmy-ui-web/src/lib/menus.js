@@ -72,5 +72,17 @@ export function menuErrors(lines) {
   return errors;
 }
 
+/*
+ * 메뉴를 고칠 때 전체 메뉴 안내(errors.menus)를 풀지 정한다. 이름 있는 줄이 1~20줄이면 지운 새 객체, 아니면 받은 그대로.
+ * 다시 비우면 다음 저장 검사(menuErrors)가 안내를 다시 띄운다. 줄마다의 안내는 건드리지 않는다
+ */
+export function settleMenusError(errors, lines) {
+  if (!errors?.menus) return errors;
+  const named = (lines ?? []).filter((l) => String(l?.name ?? '').trim()).length;
+  if (named === 0 || named > MENU_MAX_LINES) return errors;
+  const { menus: _cleared, ...rest } = errors;
+  return rest;
+}
+
 /* 읽기 화면의 메뉴 한 줄: "이름 · 가격" */
 export const menuText = (menu) => (menu?.price ? `${menu.name} · ${menu.price}` : String(menu?.name ?? ''));
