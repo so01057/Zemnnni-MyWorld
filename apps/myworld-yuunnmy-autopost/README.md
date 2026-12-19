@@ -1,0 +1,105 @@
+# 오토 포스팅 (myworld-yuunnmy-autopost)
+
+블로그 주인 Windows PC에서 도는 Python 앱이다. yuunnmy에서 확정한 리뷰를 고르면 원본 사진을 받아 네이버 블로그 글쓰기 창에 제목·글·사진·소제목·인용구·구분선·장소를 초안 순서대로 넣고 **임시저장**한 뒤, 결과를 MyWorld에 알린다(`save-results`). **발행은 어떤 경우에도 누르지 않는다.**
+
+- 서버 쪽 규칙(데스크톱 앱용 API, 블록 포맷, 협찬 문구)은 [`docs/reference/services/yuunnmy.md`](../../docs/reference/services/yuunnmy.md) "데스크톱 앱 오토 포스팅"과 "데스크톱 앱용 API"에 있다.
+- 기술: Python 3.12, Playwright for Python(설치된 Chrome, `channel="chrome"`, 브라우저를 내려받지 않음), 화면 tkinter, 빌드 PyInstaller `--onedir`.
+- 버전은 `autopost/version.py` 한 곳이다. `save-results`의 `appVersion`과 zip 이름이 이 값을 쓴다.
+
+## 빌드 (Windows)
+
+Python 3.12(`py -3.12`)와 Chrome이 있는 PC에서 한다.
+
+```powershell
+cd apps\myworld-yuunnmy-autopost
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+`build.ps1`은 `.venv`를 만들고 `requirements-dev.txt`(버전 고정)를 설치한 뒤 pytest를 돌리고, 통과하면 PyInstaller로 `dist\AutoPosting\AutoPosting.exe`가 든 폴더를 만들어 `dist\autopost-<버전>-win64.zip`으로 묶고 zip의 크기와 sha256을 출력한다. 테스트가 실패하면 exe를 만들지 않는다.
+
+- 테스트는 127.0.0.1에 띄운 가짜 MyWorld와 가짜 에디터(`tests/fake-editor.html`)만 쓴다. 실제 네이버·운영 MyWorld에 접속하지 않는다.
+- 설치된 Chrome이 없으면 브라우저 테스트(`tests/test_browser.py`)는 건너뛰고 나머지는 돈다.
+- 저장소 루트의 `npm run verify`·CI에는 아직 들어 있지 않다(머지 뒤 ops 작업).
+- 블로그 주인에게 주는 방법은 yuunnmy 화면의 내려받기(T-40ad·T-40ae)다. zip과 sha256을 그쪽에 올리는 일은 ops가 한다.
+
+## 블로그 주인 PC에 설치
+
+1. zip을 아무 폴더에나 푼다. 블로그 주인 PC에는 **Chrome만** 있으면 된다(Python 필요 없음).
+2. `AutoPosting\AutoPosting.exe`를 더블클릭한다.
+3. 서명하지 않은 exe라 처음에 Windows SmartScreen이 "Windows의 PC 보호" 창을 띄우면 **추가 정보 → 실행**을 누른다.
+
+## 처음 실행
+
+앱이 전용 Chrome 프로필(`%LOCALAPPDATA%\myworld-autopost\profile`)로 Chrome을 연다. 평소 쓰는 Chrome 프로필과 따로라서 평소 Chrome의 로그인·쿠키는 건드리지 않는다. 평소 프로필 폴더(나 그 안·위 폴더)를 쓰게 하면 브라우저를 열기 전에 멈춘다.
+
+1. **MyWorld 로그인**: 열린 Chrome의 yuunnmy 탭에서 평소처럼 로그인한다. 앱이 로그인을 알아채면 "MyWorld: 로그인됨"으로 바뀌고 확정한 리뷰 목록이 보인다. 앱은 그 탭의 로그인 상태로 API를 부르고, 토큰은 메모리에만 둔다.
+2. **네이버 로그인**: "임시저장 시작"이나 "시험 글 넣기"를 처음 누르면 같은 창에 네이버 로그인 화면이 뜬다. 직접 로그인한다(앱은 아이디·비밀번호를 받지도 저장하지도 않는다). 다음부터는 전용 프로필에 로그인이 남는다.
+3. 글쓰기 창은 블로그 아이디 없이 여는 주소로 먼저 연다. 그 주소로 열리지 않으면 블로그 아이디를 묻는다. 적은 아이디는 그 실행에서만 쓰고 저장·기록하지 않는다.
+
+처음에는 **시험 글 넣기**로 지어낸 글(단색 사진 3장, 장소 하나, 스티커 하나)을 넣어 본다. MyWorld에는 아무것도 알리지 않는다. 보고서를 보고 넣기가 잘 되는지 확인한 뒤 실제 리뷰로 넘어간다. 네이버 임시저장 목록에서 `[오토 포스팅 시험]`으로 시작하는 글은 지운다.
+
+## 쓰는 법
+
+1. 목록에서 리뷰를 하나 또는 여럿 고른다(Ctrl·Shift 클릭). 다시 저장하려면 "임시저장한 리뷰도 보기"를 켠다.
+2. **임시저장 시작**. 리뷰마다 원본 사진을 받아 크기·sha256을 확인하고, 글쓰기 창을 새로 열어 넣고 임시저장한 뒤 MyWorld에 알리고, 받은 사진(임시 폴더)을 지운다.
+3. 동작하는 동안 마우스·키보드를 건드리지 않는다. 글을 붙여 넣으려고 **Windows 클립보드를 덮어쓴다**.
+4. 끝나면 "결과" 목록에 리뷰마다 결과와 이유가 보인다. 네이버 글쓰기의 임시저장 글을 열어 마무리하고 발행은 사람이 직접 한다.
+
+- 사진을 받지 못했거나(REVIEW010), 확정 전 리뷰이거나(REVIEW028), 확정 버전이 바뀌었거나(REVIEW029), 네트워크 오류면 그 리뷰만 실패로 알리고 다음 리뷰로 간다.
+- 장소는 에디터의 "장소" 버튼으로 가게 이름 + 도로명 주소를 검색해, **첫 결과 이름이 가게 이름과 같을 때만** 넣는다. 다르면 건너뛰고 보고서에 적는다.
+- 스티커·링크·동영상 등 앱이 넣지 않는 블록은 건너뛰고 보고서에 적는다. 협찬 문구는 서버가 초안 첫 블록에 이미 넣었으므로 앱이 더하지 않는다.
+- 시작할 때 새 버전이 있으면 화면 위에 알린다(자동 업데이트는 없다).
+
+## 발행 안전장치
+
+앱의 모든 클릭과 키 입력은 누르기 전에 대상(과 그것을 감싼 버튼·링크)의 글자·속성을 본다. "발행"이나 "publish"가 있으면 그 자리에서 멈추고 그 리뷰를 실패("안전장치로 멈춤")로 알리며 남은 리뷰는 하지 않는다. 선택자를 잘못 고쳐 임시저장 버튼 자리에 발행 버튼을 적어도 누르지 않는다.
+
+## 선택자 고치기
+
+기본 주소·선택자·넣기 방법 순서는 앱에 든 `autopost/naver-editor.json`이다. 네이버 화면이 바뀌어 버튼을 못 찾으면, 다시 빌드하지 않고 `%LOCALAPPDATA%\myworld-autopost\naver-editor.json`에 바꿀 칸만 적는다. 앱이 시작할 때 읽는다.
+
+```json
+{
+  "imageButton": "button[class*=image-toolbar-button]",
+  "placeResult": "li[class*=search_result]",
+  "saveButton": "button[class*=save_btn]",
+  "settleMs": 1500
+}
+```
+
+1. 앱이 연 Chrome 창에서 글쓰기 창을 열고 F12(개발자 도구)로 그 버튼을 찍어 class를 본다. 에디터는 iframe(`mainFrame`) 안에 있다.
+2. 바꿀 칸만 담아 위 파일로 저장하고 앱을 다시 연 뒤 **시험 글 넣기**로 확인한다.
+
+- 덮어쓰기는 맨 위 칸 단위다. `componentTypes`·`insertMethods`처럼 안에 칸이 있는 값은 안의 칸을 모두 적는다. 모르는 칸 이름이나 쓸 수 없는 넣기 방법을 적으면 앱이 시작할 때 알려 주고 멈춘다.
+- 칸: `loginUrl`, `loginCookie`, `writeUrl`, `writeUrlWithBlogId`, `popupCloseButtons`, `title`, `component`, `paragraph`, `componentTypes`, `imageButton`, `fileInput`, `dividerButton`, `quoteButton`, `placeButton`, `placeSearchInput`, `placeResult`, `placeResultName`, `placeAddButton`, `placeConfirmButton`, `placeCancelButton`, `saveButton`, `saveConfirmPattern`, `insertMethods`, 기다리는 시간 `actionTimeoutMs`, `editorTimeoutMs`, `loginTimeoutMs`, `imageTimeoutMs`, `placeTimeoutMs`, `saveTimeoutMs`, `settleMs`.
+- 넣기 방법(`insertMethods`): 블록 종류마다 앞에서부터 쓰고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다. `CLIPBOARD_PASTE`(클립보드 HTML + Ctrl+V), `PASTE_EVENT`(paste 이벤트), `KEYBOARD`(키 입력, 글만), `TOOLBAR`(에디터 인용구·구분선 버튼), `FILE_CHOOSER`(사진 버튼 + 파일 선택), `FILE_INPUT`(파일 입력에 바로), `IMAGE_PASTE_EVENT`(사진 paste 이벤트), `PLACE_SEARCH`(장소 버튼 + 검색).
+- 장소 칸(`place*`)의 기본값은 실제 네이버에서 아직 확인하지 않았다. 첫 시험 글 보고서에서 장소가 "장소를 넣지 못해 건너뜀"이면 이 칸들을 고친다.
+- 이 파일에 블로그 아이디나 글 내용을 넣지 않는다.
+
+## 보고서
+
+`%LOCALAPPDATA%\myworld-autopost\reports\<날짜-시각>.txt`. 화면의 **보고서 열기**가 이번 보고서(없으면 폴더)를 연다.
+
+- 리뷰마다: 리뷰 ID, 초안 버전, 사진 파일 이름, 제목 확인, 블록마다 종류·글자 수·넣기 방법별 결과(넣었는지, 글·줄바꿈·종류·서식·위치 확인)·건너뛴 이유, 순서 확인, 임시저장 확인, 결과와 이유, MyWorld에 알렸는지.
+- 남기지 않는 것: 블로그 아이디, 토큰·쿠키, 가게 이름·제목·글 본문, 주소·이메일(오류 문구는 첫 줄만 남기고 가린다).
+
+## 화면 없이 돌리기 (확인용)
+
+| 인자 | 뜻 |
+|---|---|
+| `--test-draft` | 시험 글을 넣고 임시저장하고 끝난다(MyWorld API를 부르지 않음) |
+| `--review ID` | 그 리뷰를 임시저장하고 MyWorld에 알리고 끝난다(여러 번 줄 수 있음). MyWorld 로그인을 `--login-wait`초까지 기다린다 |
+| `--base-url 주소` | MyWorld 화면 주소(기본 운영 `https://yuunnmy.zemnnni.com`). 테스트는 가짜 서버만 쓴다 |
+| `--api-url 주소` | MyWorld API 주소(기본: 운영이면 운영 게이트웨이, 아니면 `--base-url`) |
+| `--editor-config 파일` | 선택자 덮어쓰기 파일(기본 `%LOCALAPPDATA%\myworld-autopost\naver-editor.json`) |
+| `--profile-dir 폴더` | 전용 Chrome 프로필 폴더. 기본 Chrome 프로필 폴더면 종료 코드 64 |
+| `--reports-dir 폴더` | 보고서 폴더 |
+| `--channel 이름` | 브라우저 채널(기본 `chrome`) |
+| `--headless` | 창 없이(로그인이 남은 프로필에서만) |
+
+종료 코드: 0 모두 임시저장, 1 실패가 있음, 2 발행 안전장치로 멈춤, 64 잘못된 인자·선택자 파일 또는 기본 Chrome 프로필. 창 앱으로 빌드했으므로 PowerShell에서는 `Start-Process -Wait -PassThru`로 종료 코드를 본다.
+
+## 지우는 법
+
+1. 네이버 임시저장 목록에서 필요 없는 글을 지운다.
+2. 앱 폴더와 `%LOCALAPPDATA%\myworld-autopost`(전용 프로필·보고서·선택자 파일)를 지운다. 전용 프로필을 지우면 그 안의 MyWorld·네이버 로그인도 사라진다.

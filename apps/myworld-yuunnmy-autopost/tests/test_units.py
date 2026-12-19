@@ -1,0 +1,165 @@
+"""브라우저 없이 도는 단위 테스트: 프로필 규칙, 발행 안전장치, 블록 글, 설정 덮어쓰기, 보고서 거르기, 버전 비교."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from autopost import blocks as B
+from autopost.config import ConfigError, EditorConfig
+from autopost.guard import PublishRefused, check, contains_forbidden
+from autopost.myworld import api_url_for, is_newer
+from autopost.outline import Outline
+from autopost.paths import AppPaths, DefaultProfileError
+from autopost.photos import PhotoError, safe_file_name
+from autopost.poster import judge
+from autopost.report import Attempt, BlockResult, ReviewReport, RunReport, clean
+
+
+def paths_in(tmp_path: Path) -> AppPaths:
+    return AppPaths.from_environment({"LOCALAPPDATA": str(tmp_path)})
+
+
+@pytest.mark.parametrize("sub", ["Google/Chrome/User Data", "Google/Chrome/User Data/Default",
+                                 "google/chrome/user data/Profile 1", "Google/Chrome", "Microsoft/Edge/User Data", "."])
+def test_default_profile_refused(tmp_path, sub):
+    paths = paths_in(tmp_path)
+    with pytest.raises(DefaultProfileError):
+        paths.require_dedicated_profile(tmp_path / sub)
+
+
+def test_dedicated_profile_allowed(tmp_path):
+    paths = paths_in(tmp_path)
+    assert paths.profile_dir == tmp_path / "myworld-autopost" / "profile"
+    paths.require_dedicated_profile(paths.profile_dir)
+    paths.require_dedicated_profile(tmp_path / "Google" / "Chrome User Data copy")
+
+
+@pytest.mark.parametrize("text", ["발행", "  즉시 발행하기 ", "PUBLISH", "publish_btn"])
+def test_guard_refuses_publish_words(text):
+    assert contains_forbidden(text)
+    with pytest.raises(PublishRefused, match="임시저장 버튼"):
+        check("임시저장 버튼", text, {})
+    with pytest.raises(PublishRefused, match="속성 class"):
+        check("임시저장 버튼", "저장", {"class": text})
+
+
+def test_guard_allows_save():
+    check("임시저장 버튼", "저장", {"class": "save_btn__x", "owner.data-click": "temp"})
+    assert not contains_forbidden(None)
+    assert not contains_forbidden("   ")
+
+
+def test_block_text():
+    block = {"type": "text", "html": "<p style=\"text-align:center\"><b>A &amp; B</b><br>둘째</p><p>셋째 <span style=\"color:#d33\">빨강</span></p>"}
+    assert B.paragraphs(block) == [["A & B", "둘째"], ["셋째 빨강"]]
+    assert B.formats(block) == {"align:center", "bold", "color"}
+    assert B.char_count(block) == len("A & B") + len("둘째") + len("셋째 빨강")
+    assert B.formats({"type": "text", "html": "<p><span style=\"background-color:#ff0\">x</span></p>"}) == set()
+    assert B.to_html({"type": "heading", "text": "<소제목>"}) == "<h3>&lt;소제목&gt;</h3>"
+    assert B.to_html({"type": "quotation", "text": "인용"}) == "<blockquote><p>인용</p></blockquote>"
+    assert B.to_html({"type": "divider"}) == "<hr>"
+
+
+def test_block_kinds_and_files():
+    assert B.kind({"type": "quote"}) == "quote" == B.kind({"type": "quotation"})
+    for skipped in ("sticker", "link", "video", "legacy", "other", "nope", None):
+        assert B.kind({"type": skipped}) is None
+    assert B.image_files({"type": "image", "file": "01_a.jpg"}) == ["01_a.jpg"]
+    assert B.image_files({"type": "imageGroup", "files": ["01_a.jpg", "02_b.jpg"]}) == ["01_a.jpg", "02_b.jpg"]
+    assert B.image_files({"type": "imageStrip", "images": [{"file": "03_c.jpg"}]}) == ["03_c.jpg"]
+
+
+def test_place_query_and_name():
+    assert B.place_query({"type": "place", "name": " 가게 ", "address": "어느로 1"}) == ("가게", "가게 어느로 1")
+    assert B.same_place_name("지어낸 골목 국숫집", "지어낸골목국숫집")
+    assert not B.same_place_name("지어낸 골목 국숫집", "지어낸 국숫집 2호점")
+    assert not B.same_place_name("", "")
+
+
+def test_config_override(tmp_path):
+    override = tmp_path / "naver-editor.json"
+    override.write_text(json.dumps({"saveButton": "button.mine", "settleMs": 5}), encoding="utf-8")
+    config = EditorConfig.load(override)
+    assert config.saveButton == "button.mine"
+    assert config.settleMs == 5
+    assert config.quoteButton == EditorConfig.load(None).quoteButton
+    assert config.methods_for("image")[0] == "FILE_CHOOSER"
+    assert config.methods_for("text") == ["CLIPBOARD_PASTE", "PASTE_EVENT", "KEYBOARD"]
+    assert EditorConfig.load(tmp_path / "missing.json").saveButton != "button.mine"
+
+
+@pytest.mark.parametrize("content", ['{"saveButon": "x"}', '{"insertMethods": {"image": ["KEYBOARD"]}}',
+                                     '{"insertMethods": {"sticker": ["TOOLBAR"]}}', "[1]", "{broken"])
+def test_config_override_rejects(tmp_path, content):
+    override = tmp_path / "naver-editor.json"
+    override.write_text(content, encoding="utf-8")
+    with pytest.raises(ConfigError):
+        EditorConfig.load(override)
+
+
+def test_clean_hides_private_values():
+    text = clean("실패 https://blog.naver.com/myblog/123 by someone@example.com for myblog Bearer abc.def\nhtml <p>본문</p>",
+                 ("myblog",))
+    assert "naver" not in text and "example" not in text and "myblog" not in text and "abc.def" not in text
+    assert "본문" not in text
+    assert clean(None) is None
+    assert len(clean("가" * 1000)) == 300
+
+
+def test_clean_hides_windows_paths():
+    text = clean("[Errno 2] No such file or directory: 'C:\\Users\\Some Person\\AppData\\Local\\Temp\\a.png' 다음")
+    assert "Users" not in text and "Person" not in text and "a.png" not in text
+    assert text.endswith("' 다음") and "[경로]" in text
+    assert "Users" not in clean(r"set_input_files: D:\Users\name\x.webp")
+
+
+def test_report_render_keeps_only_shapes():
+    rr = ReviewReport(review_id="R1", label="리뷰 R1", draft_version=2, title_ok=True, order_kept=True, saved=True,
+                      result="SAVED", reported="보냄(SAVED)", photos=["01_a.png"])
+    b = BlockResult(index=1, type="text", chars=12)
+    b.inserted = True
+    b.attempts.append(Attempt("CLIPBOARD_PASTE", "클립보드", inserted=True, success=True, checks={"글": True}))
+    rr.blocks += [b, BlockResult(index=2, type="sticker", skipped="앱이 넣지 않는 블록(사람이 마무리)")]
+    report = RunReport(app_version="0.1.0", mode="리뷰 임시저장", reviews=[rr])
+    text = report.render()
+    assert "글자 12" in text and "01_a.png" in text and "건너뛴 블록: 2(sticker)" in text
+    assert "임시저장 확인: 됨" in text and "MyWorld 보고: 보냄(SAVED)" in text
+
+
+def test_judge_text_and_image():
+    before = Outline.from_raw([{"type": "text", "paragraphs": ["앞 글"]}])
+    after = Outline.from_raw([{"type": "text", "paragraphs": ["앞 글", "첫 줄\n둘째 줄"], "formats": ["bold"]}])
+    a = Attempt("X", "x")
+    judge(a, {"type": "text", "html": "<p><b>첫 줄</b><br>둘째 줄</p>"}, "text", before, after)
+    assert a.inserted and a.success and a.checks["줄바꿈"] and a.checks["서식"]
+    img_after = Outline.from_raw([{"type": "text", "paragraphs": ["앞 글"]}, {"type": "image", "images": 1},
+                                  {"type": "text", "paragraphs": [""]}])
+    b = Attempt("Y", "y")
+    judge(b, {"type": "image", "file": "x"}, "image", before, img_after)
+    assert b.success
+    c = Attempt("Z", "z")
+    judge(c, {"type": "divider"}, "divider", before, before)
+    assert not c.inserted and not c.success
+
+
+def test_versions_and_urls():
+    assert is_newer("0.2.0", "0.1.9")
+    assert is_newer("v1.0", "0.9.9")
+    assert not is_newer("0.1.0", "0.1.0")
+    assert not is_newer(None, "0.1.0")
+    assert not is_newer("0.1", "0.1.0")
+    assert api_url_for("https://yuunnmy.zemnnni.com/") == "https://api.zemnnni.com"
+    assert api_url_for("http://127.0.0.1:1234") == "http://127.0.0.1:1234"
+
+
+@pytest.mark.parametrize("name", ["", "../x.jpg", "a/b.jpg", "a\\b.jpg", "c:x.jpg", "..", "x?.jpg"])
+def test_safe_file_name_rejects(name):
+    with pytest.raises(PhotoError):
+        safe_file_name(name)
+
+
+def test_safe_file_name_keeps_export_name():
+    assert safe_file_name("01_외관.jpg") == "01_외관.jpg"
