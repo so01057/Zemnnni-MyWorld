@@ -1,0 +1,292 @@
+package reviews
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+)
+
+// Results the desktop app reports after it tried to save a draft in the blog editor.
+const (
+	ResultSaved  = "SAVED"
+	ResultFailed = "FAILED"
+)
+
+// Bounds of a save report.
+const (
+	MaxSaveError  = 500
+	MaxAppVersion = 30
+)
+
+// Errors of the desktop app's API, after REVIEW027. REVIEW024 stays reserved for the memo refusal.
+var (
+	ErrNotExportable = &response.Error{Status: http.StatusConflict, Code: "REVIEW028",
+		Detail: "확정한 리뷰만 내보내거나 임시저장 결과를 알릴 수 있습니다."}
+	ErrDraftVersion = &response.Error{Status: http.StatusConflict, Code: "REVIEW029",
+		Detail: "확정한 초안 버전과 다릅니다. 내보내기를 다시 받아 주세요."}
+)
+
+/* exportable is the statuses whose confirmed draft the desktop app may fetch and report on. */
+func exportable(status string) bool { return status == StatusConfirmed || status == StatusSaved }
+
+/* statuses are every review status, the only values the list filter takes. */
+var statuses = []string{StatusUploaded, StatusDrafted, StatusConfirmed, StatusSaved, StatusPublished}
+
+/*
+ParseStatuses reads the list filter: comma-separated review statuses, spaces around them ignored,
+each kept once. Empty means no filter. A value that is not a review status answers 400.
+*/
+func ParseStatuses(raw string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, s := range strings.Split(raw, ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		known := false
+		for _, k := range statuses {
+			known = known || k == s
+		}
+		if !known {
+			return nil, badRequest(map[string]string{"status": "status는 " + strings.Join(statuses, ", ") + " 중에서 쉼표로 넣어 주세요."})
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// ExportDraft is the confirmed draft as the desktop app pastes it, in the block format.
+type ExportDraft struct {
+	Version int            `json:"version"`
+	Title   string         `json:"title"`
+	Blocks  []blocks.Block `json:"blocks"`
+}
+
+// ExportPhoto is one original photo: the name the draft's image blocks point at, its size and
+// SHA-256 to check the download against, and the path to download it from.
+type ExportPhoto struct {
+	PhotoID     string `json:"photoId"`
+	SortOrder   int    `json:"sortOrder"`
+	FileName    string `json:"fileName"`
+	ContentType string `json:"contentType"`
+	ByteSize    int64  `json:"byteSize"`
+	SHA256      string `json:"sha256"`
+	URL         string `json:"url"`
+}
+
+/*
+Export is what the desktop app needs to save a review in the blog editor. A sponsored review's
+notice is already the draft's first block (the server put it there, see blocks.Normalize), so
+SponsorInDraft tells the app not to add it again; SponsorText is the notice as it reads.
+*/
+type Export struct {
+	ReviewID       string        `json:"reviewId"`
+	Status         string        `json:"status"`
+	StoreName      string        `json:"storeName"`
+	SponsoredYn    string        `json:"sponsoredYn"`
+	SponsorText    *string       `json:"sponsorText"`
+	SponsorInDraft bool          `json:"sponsorInDraft"`
+	Draft          ExportDraft   `json:"draft"`
+	Photos         []ExportPhoto `json:"photos"`
+}
+
+/*
+Export is a CONFIRMED or SAVED review's confirmed draft and its photos. Before that it answers
+REVIEW028. A photo uploaded before SHA-256 was kept gets it now, from the stored bytes, and keeps
+it: a confirmed review's photos never change.
+*/
+func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error) {
+	r, err := s.own(ctx, a, id)
+	if err != nil {
+		return Export{}, err
+	}
+	if !exportable(r.Status) {
+		return Export{}, ErrNotExportable
+	}
+	d, err := s.store.ConfirmedDraft(ctx, id)
+	if err != nil {
+		return Export{}, err
+	}
+	if d == nil {
+		return Export{}, ErrNotExportable
+	}
+	photos, err := s.photos(ctx, id)
+	if err != nil {
+		return Export{}, err
+	}
+	out := Export{ReviewID: id, Status: r.Status, StoreName: r.StoreName, SponsoredYn: r.SponsoredYn,
+		Draft: ExportDraft{Version: d.Version, Title: d.Title, Blocks: d.Blocks}, Photos: []ExportPhoto{}}
+	if out.Draft.Blocks == nil {
+		out.Draft.Blocks = []blocks.Block{}
+	}
+	if r.SponsoredYn == "Y" {
+		notice := blocks.DefaultSponsorText
+		if r.SponsorText != nil && strings.TrimSpace(*r.SponsorText) != "" {
+			notice = strings.TrimSpace(*r.SponsorText)
+		}
+		out.SponsorText = &notice
+		out.SponsorInDraft = len(d.Blocks) > 0 && d.Blocks[0].Type == blocks.TypeText && blocks.PlainText(d.Blocks[0].HTML) == notice
+	}
+	for _, p := range photos {
+		sum, err := s.photoSHA256(ctx, id, p)
+		if err != nil {
+			return Export{}, err
+		}
+		out.Photos = append(out.Photos, ExportPhoto{PhotoID: p.PhotoID, SortOrder: p.SortOrder, FileName: p.FileName,
+			ContentType: p.ContentType, ByteSize: p.Size, SHA256: sum, URL: p.URL})
+	}
+	return out, nil
+}
+
+/* photoSHA256 is the photo's kept SHA-256, or one computed from its stored bytes and kept. */
+func (s *Service) photoSHA256(ctx context.Context, reviewID string, p Photo) (string, error) {
+	if p.SHA256 != nil {
+		return *p.SHA256, nil
+	}
+	data, err := s.files.Get(ctx, p.ObjectKey)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		return "", ErrPhotoNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	sum := sha256Hex(data)
+	if err := s.store.SetPhotoSHA256(ctx, reviewID, p.PhotoID, sum); err != nil {
+		return "", err
+	}
+	return sum, nil
+}
+
+func sha256Hex(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+// SaveResultInput is the desktop app's report. It carries no post address, account or text.
+type SaveResultInput struct {
+	DraftVersion int     `json:"draftVersion"`
+	Result       string  `json:"result"`
+	Error        *string `json:"error"`
+	AppVersion   string  `json:"appVersion"`
+}
+
+// SaveResult is one report as it was kept, with the review's status after it.
+type SaveResult struct {
+	ResultID     string    `json:"resultId"`
+	ReviewID     string    `json:"reviewId"`
+	DraftVersion int       `json:"draftVersion"`
+	Result       string    `json:"result"`
+	Error        *string   `json:"error"`
+	AppVersion   string    `json:"appVersion"`
+	ReviewStatus string    `json:"reviewStatus"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
+
+/*
+urlPattern and emailPattern find what a failure reason must not keep: an editor error can carry
+the blog's address (and with it the account) or an e-mail. Both are replaced before saving.
+Addresses without a scheme count only with a path (host.tld/...), which is where an account
+sits, so version strings such as app.v1.2 stay.
+*/
+var (
+	urlPattern   = regexp.MustCompile(`(?i)(?:\b(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}/\S*)`)
+	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+)
+
+/*
+CleanSaveError keeps a failure reason to one line without addresses: control characters become
+spaces, runs of spaces one, and URLs and e-mail addresses are replaced, so a reason the app
+copied from the editor cannot store the blog's address or the owner's account.
+*/
+func CleanSaveError(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	s = urlPattern.ReplaceAllString(s, "[주소]")
+	s = emailPattern.ReplaceAllString(s, "[이메일]")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+/* check validates a report: a draft version, SAVED or FAILED, a reason only on FAILED and bounded, an app version. */
+func (in SaveResultInput) check() (*string, error) {
+	fields := map[string]string{}
+	if in.DraftVersion < 1 {
+		fields["draftVersion"] = "확정한 초안 버전을 넣어 주세요."
+	}
+	if in.Result != ResultSaved && in.Result != ResultFailed {
+		fields["result"] = "SAVED 또는 FAILED를 넣어 주세요."
+	}
+	var reason *string
+	if in.Error != nil {
+		if c := CleanSaveError(*in.Error); c != "" {
+			reason = &c
+		}
+	}
+	switch {
+	case in.Result == ResultSaved && reason != nil:
+		fields["error"] = "SAVED에는 error를 넣지 않습니다."
+	case reason != nil && utf8.RuneCountInString(*reason) > MaxSaveError:
+		fields["error"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSaveError)
+	}
+	if utf8.RuneCountInString(in.AppVersion) > MaxAppVersion || !appVersionPattern.MatchString(in.AppVersion) {
+		fields["appVersion"] = fmt.Sprintf("영문·숫자·.+_-로 %d자까지 넣어 주세요.", MaxAppVersion)
+	}
+	if len(fields) > 0 {
+		return nil, badRequest(fields)
+	}
+	return reason, nil
+}
+
+/*
+ReportSave keeps the desktop app's report on a CONFIRMED or SAVED review. SAVED moves the review
+to SAVED (again is fine: the owner may save it once more); FAILED leaves the status as it is. The
+version must be the confirmed draft's, or REVIEW029, so a report about a draft the app fetched
+before cannot pass for this one. The store checks status and version again under the row lock.
+*/
+func (s *Service) ReportSave(ctx context.Context, a Actor, id string, in SaveResultInput) (SaveResult, error) {
+	reason, err := in.check()
+	if err != nil {
+		return SaveResult{}, err
+	}
+	r, err := s.own(ctx, a, id)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	if !exportable(r.Status) {
+		return SaveResult{}, ErrNotExportable
+	}
+	res := SaveResult{ResultID: ids.NewULID(), ReviewID: id, DraftVersion: in.DraftVersion, Result: in.Result, Error: reason,
+		AppVersion: in.AppVersion, CreatedAt: now()}
+	status, err := s.store.SaveResult(ctx, res, a.ID)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	res.ReviewStatus = status
+	slog.InfoContext(ctx, "[Service] 임시저장 결과 받음", "reviewId", id, "draftVersion", in.DraftVersion, "result", in.Result,
+		"appVersion", in.AppVersion)
+	return res, nil
+}

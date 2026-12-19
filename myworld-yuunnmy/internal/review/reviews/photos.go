@@ -144,7 +144,8 @@ func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts
 		if !ok {
 			return fail(ErrPhotoType)
 		}
-		p := Photo{PhotoID: ids.NewULID(), OriginalName: originalName(part.Name), ContentType: ct, Size: int64(len(data))}
+		sum := sha256Hex(data)
+		p := Photo{PhotoID: ids.NewULID(), OriginalName: originalName(part.Name), ContentType: ct, Size: int64(len(data)), SHA256: &sum}
 		p.ObjectKey = "reviews/" + id + "/" + p.PhotoID
 		if err := s.files.Put(ctx, p.ObjectKey, ct, data); err != nil {
 			return fail(err)

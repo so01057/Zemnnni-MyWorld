@@ -28,8 +28,8 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 )
 
-// Review statuses. This feature writes the first three; SAVED (the desktop app saved it in the
-// editor) and PUBLISHED (the published post was collected) come with the next steps.
+// Review statuses. The owner's API writes the first three, the desktop app's report SAVED (it saved
+// the confirmed draft in the editor); PUBLISHED (the published post was collected) comes later.
 const (
 	StatusUploaded  = "UPLOADED"
 	StatusDrafted   = "DRAFTED"
@@ -130,6 +130,8 @@ type Photo struct {
 	Caption      *string `json:"caption"`
 	URL          string  `json:"url"`
 	ObjectKey    string  `json:"-"`
+	/* SHA256 is the hex SHA-256 of the original, nil for a photo uploaded before it was kept. */
+	SHA256 *string `json:"-"`
 }
 
 // Draft is one version of a review's draft, in the block format.
@@ -156,7 +158,7 @@ type Guide struct {
 // Store is the database side. Repository implements it.
 type Store interface {
 	CreateReview(ctx context.Context, r Review, actor string) error
-	Reviews(ctx context.Context, owner string) ([]Review, error)
+	Reviews(ctx context.Context, owner string, statuses []string) ([]Review, error)
 	Review(ctx context.Context, id string) (*Review, error)
 	UpdateReview(ctx context.Context, r Review, actor string) error
 	Photos(ctx context.Context, reviewID string) ([]Photo, error)
@@ -171,6 +173,9 @@ type Store interface {
 	Draft(ctx context.Context, reviewID string, version int) (*Draft, error)
 	UpdateDraft(ctx context.Context, d Draft, actor string) error
 	ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error
+	ConfirmedDraft(ctx context.Context, reviewID string) (*Draft, error)
+	SetPhotoSHA256(ctx context.Context, reviewID, photoID, sum string) error
+	SaveResult(ctx context.Context, r SaveResult, actor string) (string, error)
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
 	ConceptActive(ctx context.Context, conceptID string) (bool, error)
@@ -424,13 +429,14 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error)
 	return s.Get(ctx, a, r.ReviewID)
 }
 
-// List is the actor's reviews, newest first. An admin sees everyone's.
-func (s *Service) List(ctx context.Context, a Actor) ([]Review, error) {
+// List is the actor's reviews, newest first, only in the given statuses when there are any. An
+// admin sees everyone's.
+func (s *Service) List(ctx context.Context, a Actor, statuses []string) ([]Review, error) {
 	owner := a.ID
 	if a.Admin {
 		owner = ""
 	}
-	return s.store.Reviews(ctx, owner)
+	return s.store.Reviews(ctx, owner, statuses)
 }
 
 /* own loads a review the actor may see. Someone else's review is not found, not forbidden, so its existence does not leak. */
