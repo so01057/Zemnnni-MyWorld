@@ -231,7 +231,6 @@ const APPS = {
     scenes: [
       { name: 'calendar-empty' },
       { name: 'calendar', seed: true },
-      { name: 'calendar-scrolled', seed: true, only: 'mobile', actions: [{ scroll: 'bottom' }, { headerOpaque: true }] },
       { name: 'kanban', seed: true, actions: [{ click: '칸반 보드' }] },
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
@@ -248,6 +247,7 @@ const APPS = {
     scenes: [
       { name: 'list', anonymous: true },
       { name: 'post', path: '/posts/go-first-service', anonymous: true },
+      { name: 'post-scrolled', path: '/posts/go-first-service', anonymous: true, only: 'mobile', actions: [{ scroll: 1200 }, { headerOpaque: true }] },
       { name: 'not-found', path: '/posts/no-such-post', anonymous: true },
       { name: 'loading', mock: 'loading', anonymous: true },
       { name: 'error', mock: 'error', anonymous: true },
