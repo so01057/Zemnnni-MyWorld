@@ -453,6 +453,7 @@ T-40q에서 더한 오류 코드:
 | DB 계정 | 시크릿 `myworld-yuunnmy-db-secret`: `DB_USERNAME`, `DB_PASSWORD` |
 | 외부 연동 비밀값 | 시크릿 `myworld-yuunnmy-secret`: `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`. 셋 다 optional이라 없으면 그 기능만 거절한다 |
 | 사진 저장소 | 주소·지역은 공용 시크릿 `myworld-storage-secret`의 `STORAGE_ENDPOINT`·`STORAGE_REGION`, 키는 버킷 `yuunnmy-review`에만 권한이 있는 전용 앱 키 시크릿 `myworld-yuunnmy-storage-secret`(`STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`) |
+| 가게 검색 키 | 시크릿 `myworld-yuunnmy-naver-search-secret`(optional ref): `YUUNNMY_NAVER_SEARCH_CLIENT_ID`, `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET`. 없거나 비면 가게 검색만 503 `REVIEW030`이고 나머지는 그대로다. 주소 `YUUNNMY_NAVER_SEARCH_BASE_URL`은 넣지 않고 서비스 기본값을 쓴다 |
 | 접근 | 운영 gateway는 허용 사용자 검사를 켠다(ConfigMap `YUUNNMY_ALLOWED_CHECK_ENABLED: "true"`). 시크릿 `myworld-yuunnmy-allowed-secret`(optional ref)의 `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함). 목록 밖은 404. 그 안에서 다시 yuunnmy 정회원 신청·승인(위 "사용 신청과 승인")으로 막는다. 사용자 ID라 값은 서버에만 두고 ConfigMap·저장소에 두지 않는다 |
 
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
@@ -464,7 +465,7 @@ T-40q에서 더한 오류 코드:
 
 1. 운영 Postgres에 DB `myworld_yuunnmy`와 사용자 `myworld_yuunnmy`를 만든다(다른 서비스와 같은 방식).
 2. MinIO에 비공개 버킷 `yuunnmy-review`와 그 버킷에만 권한이 있는 앱 키를 만든다(myworld-deploy 스킬 절차). 공개 정책이 없는지 확인한다.
-3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다). 게이트웨이 허용 검사가 켜져 있으므로 허용 목록 시크릿(`myworld-yuunnmy-allowed-secret`)의 `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함, 값은 서버에만). 비어 있으면 주인도 404이므로 이 시크릿을 넣은 뒤에 5번(ConfigMap·gateway 배포)으로 간다.
+3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다), 가게 검색 키 시크릿 `myworld-yuunnmy-naver-search-secret`. 게이트웨이 허용 검사가 켜져 있으므로 허용 목록 시크릿(`myworld-yuunnmy-allowed-secret`)의 `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함, 값은 서버에만). 비어 있으면 주인도 404이므로 이 시크릿을 넣은 뒤에 5번(ConfigMap·gateway 배포)으로 간다.
 4. DNS `yuunnmy.zemnnni.com` A 레코드를 만들고 cert-manager 인증서 발급을 확인한다.
 5. `k8s/deploy.sh --remote <호스트> --apply`로 배포하고 `/yuunnmy/health`와 화면 접속을 확인한다.
 6. 관리자가 수집을 한 번 돌리고(`POST /api/v1/yuunnmy/review/admin/collect`) 글의 source 표시를 확인한다.
