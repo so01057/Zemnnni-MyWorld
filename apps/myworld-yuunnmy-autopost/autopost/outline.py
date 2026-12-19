@@ -41,6 +41,10 @@ class Outline:
     def count(self, kind: str) -> int:
         return sum(1 for c in self.components if c.type == kind)
 
+    def loaded(self, kind: str) -> int:
+        """그 종류 중 사진(img)이 실제로 든 컴포넌트 수. 올리는 중인 자리는 세지 않는다."""
+        return sum(1 for c in self.components if c.type == kind and c.images > 0)
+
     def last_non_empty_type(self) -> str | None:
         items = self.non_empty()
         return items[-1].type if items else None

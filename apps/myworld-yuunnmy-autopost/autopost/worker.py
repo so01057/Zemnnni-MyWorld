@@ -26,6 +26,7 @@ class Options:
     editor_config: Path
     channel: str = "chrome"
     headless: bool = False
+    diagnose: bool = False
 
 
 class Worker:
@@ -47,8 +48,9 @@ class Worker:
 
     def myworld_api(self) -> MyWorldApi:
         if self.api is None:
-            page = self.session.myworld_page(self.options.base_url)
-            self.api = MyWorldApi(PageTransport(page), self.options.api_url)
+            self.session.myworld_page(self.options.base_url)
+            self.api = MyWorldApi(PageTransport(lambda: self.session.myworld_page(self.options.base_url)),
+                                  self.options.api_url)
         return self.api
 
     def myworld_logged_in(self) -> bool:
@@ -77,7 +79,8 @@ class Worker:
 
     def _driver(self) -> EditorDriver:
         naver = self.naver
-        return EditorDriver(naver, lambda: Poster(self.config, naver.secrets, self.progress.block))
+        return EditorDriver(naver, lambda: Poster(self.config, naver.secrets, self.progress.block,
+                                                  self.options.diagnose))
 
     def run(self, jobs: list[Job]) -> RunReport:
         return run_reviews(self.myworld_api(), self._driver(), jobs, VERSION, self.writer, self.progress)

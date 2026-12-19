@@ -109,6 +109,16 @@ def formats(block: dict) -> set[str]:
     return found
 
 
+def first_alignment(block: dict) -> str:
+    """글 블록 첫 문단의 정렬(left·center·right·justify). 정렬이 없으면 left. 다른 블록도 left."""
+    if kind(block) != "text":
+        return "left"
+    source = str(block.get("html") or "")
+    first = _PARAGRAPH.search(source)
+    m = _ALIGN.search(first.group(0) if first else source)
+    return m.group(1).lower() if m else "left"
+
+
 def escape(text: str) -> str:
     return html_lib.escape(text, quote=True).replace("&#x27;", "'")
 

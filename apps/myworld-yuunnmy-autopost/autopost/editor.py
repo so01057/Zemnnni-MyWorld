@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -15,6 +16,7 @@ from playwright.sync_api import Error as PlaywrightError
 from autopost import guard
 from autopost.blocks import same_place_name
 from autopost.config import EditorConfig
+from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
 
 
@@ -31,6 +33,12 @@ OUTLINE_JS = """
       if (c.classList.contains(cls)) { type = name; break; }
     }
     const ps = [...c.querySelectorAll(cfg.paragraph)];
+    const textOf = (p) => {
+      if (!cfg.placeholder || !p.querySelector(cfg.placeholder)) return p.innerText;
+      const copy = p.cloneNode(true);
+      copy.querySelectorAll(cfg.placeholder).forEach((e) => e.remove());
+      return copy.textContent;
+    };
     const formats = new Set();
     for (const p of ps) {
       const cs = getComputedStyle(p);
@@ -42,7 +50,7 @@ OUTLINE_JS = """
         if (s.color !== cs.color) formats.add('color');
       }
     }
-    return {type, paragraphs: ps.map((p) => clean(p.innerText)), images: c.querySelectorAll('img').length,
+    return {type, paragraphs: ps.map((p) => clean(textOf(p))), images: c.querySelectorAll('img').length,
             formats: [...formats].sort()};
   });
 }
@@ -80,7 +88,105 @@ PASTE_EVENT_JS = """
 
 BODY_TEXT_JS = "() => document.body ? document.body.innerText : ''"
 
+CARET_JS = """
+(cfg) => {
+  const comps = [...document.querySelectorAll(cfg.component)];
+  const typeOf = (c) => {
+    for (const [name, cls] of Object.entries(cfg.types)) if (c.classList.contains(cls)) return name;
+    return 'other';
+  };
+  const lastOf = (c) => c === comps[comps.length - 1];
+  const drawn = cfg.caret ? [...document.querySelectorAll(cfg.caret)].find((e) => e.getBoundingClientRect().height > 0) : null;
+  if (drawn) {
+    const r = drawn.getBoundingClientRect();
+    const y = r.top + r.height / 2;
+    const inside = (el) => { const b = el.getBoundingClientRect(); return y >= b.top && y <= b.bottom; };
+    const title = document.querySelector(cfg.title);
+    if (title && inside(title)) return {where: 'title'};
+    const c = comps.find(inside);
+    if (c) return {where: 'caret', type: typeOf(c), last: lastOf(c)};
+  }
+  if (cfg.selected) {
+    const picked = comps.find((c) => c.matches(cfg.selected) || c.querySelector(cfg.selected));
+    if (picked) return {where: 'selected', type: typeOf(picked), last: lastOf(picked)};
+  }
+  const sel = getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.anchorNode) return {where: 'none'};
+  const node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+  if (!node) return {where: 'none'};
+  if (node.closest(cfg.title)) return {where: 'title'};
+  const c = node.closest(cfg.component);
+  if (!c) return {where: 'none'};
+  return {where: 'caret', type: typeOf(c), last: lastOf(c)};
+}
+"""
+
+VISIBLE_COUNT_JS = """
+(selector) => [...document.querySelectorAll(selector)].filter((e) => e.getClientRects().length > 0).length
+"""
+
+BELOW_LAST_JS = """
+({component, offset}) => {
+  const comps = [...document.querySelectorAll(component)];
+  const last = comps[comps.length - 1];
+  if (!last) return null;
+  last.scrollIntoView({block: 'center'});
+  const r = last.getBoundingClientRect();
+  const x = r.left + Math.min(40, r.width / 2);
+  const y = r.bottom + offset;
+  const el = document.elementFromPoint(x, y);
+  const host = last.parentElement;
+  if (!el || last.contains(el) || !host || el === host.ownerDocument.body || !host.contains(el)) return null;
+  const e = el.getBoundingClientRect();
+  return {el, x: x - e.left, y: y - e.top};
+}
+"""
+
+BELOW_LAST_OFFSET_PX = 20
+
+# 문단 안에서 다른 요소에 가리지 않은 점. 네이버는 캐럿을 SVG로 문단 위에 그려서, 가운데 정렬 빈 문단의 한가운데를
+# 누르면 캐럿이 클릭을 가로챈다(Playwright가 누를 수 있을 때까지 기다리다 시간이 지남). 오른쪽 끝부터 찾는다.
+FREE_POINT_JS = """
+(el) => {
+  el.scrollIntoView({block: 'center'});
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 2) return null;
+  const y = r.height / 2;
+  for (const x of [r.width - 3, 3, r.width * 0.75, r.width * 0.25, r.width / 2]) {
+    const hit = document.elementFromPoint(r.left + x, r.top + y);
+    if (hit && el.contains(hit)) return {x, y};
+  }
+  return null;
+}
+"""
+
 CONTENT_TYPES = {".png": "image/png", ".webp": "image/webp", ".heic": "image/heic", ".gif": "image/gif"}
+
+
+@dataclass(frozen=True)
+class Caret:
+    """캐럿이 어디 있는지. 보고서에 종류만 남긴다(글은 남기지 않음)."""
+
+    where: str
+    type: str | None = None
+    last: bool = False
+
+    @staticmethod
+    def from_raw(raw) -> "Caret":
+        raw = raw or {}
+        return Caret(str(raw.get("where") or "none"), raw.get("type"), bool(raw.get("last")))
+
+    def at_end_text(self) -> bool:
+        return self.where == "caret" and self.type == "text" and self.last
+
+    def describe(self) -> str:
+        if self.where == "selected":
+            return f"{self.type} 선택됨" + ("" if self.last else "(중간)")
+        if self.where == "caret":
+            return f"{self.type}" + ("·끝" if self.last else "·중간")
+        if self.where == "title":
+            return "제목"
+        return "없음"
 
 
 class EditorPage:
@@ -138,32 +244,123 @@ class EditorPage:
             "component": self.config.component,
             "paragraph": self.config.paragraph,
             "types": self.config.componentTypes,
+            "placeholder": self.config.placeholder,
         }))
 
-    def focus_end(self) -> None:
-        """본문 맨 끝에 캐럿을 둔다. 마지막이 글 컴포넌트가 아니면 그 컴포넌트를 고르고 아래로 내린다."""
+    def caret(self) -> Caret:
+        try:
+            return Caret.from_raw(self.frame.evaluate(CARET_JS, {
+                "component": self.config.component,
+                "title": self.config.title,
+                "types": self.config.componentTypes,
+                "selected": self.config.selectedComponent,
+                "caret": self.config.caret,
+            }))
+        except PlaywrightError:
+            return Caret("none")
+
+    def snapshot(self) -> str:
+        """진단 모드용 한 줄: 에디터 프레임의 컴포넌트·선택·활성 요소, 메인 페이지의 활성 요소·레이어."""
+        cfg = {"component": self.config.component, "title": self.config.title, "types": self.config.componentTypes,
+               "selected": self.config.selectedComponent, "uploading": self.config.uploadingIndicator,
+               "layers": self.config.layerSelector}
+        try:
+            line = describe(self.frame.evaluate(SNAPSHOT_JS, cfg))
+            if self.frame != self.page.main_frame:
+                top = self.page.main_frame.evaluate(SNAPSHOT_JS, {**cfg, "component": "_none_", "uploading": ""})
+                line += f" | 바깥 활성 {describe(top).split('| 활성 ', 1)[1]}"
+            return line
+        except PlaywrightError as e:
+            return "진단 실패: " + str(e).split("\n", 1)[0][:80]
+
+    def uploading(self) -> int:
+        """보이는 업로드 중 표시 개수."""
+        return int(self.frame.evaluate(VISIBLE_COUNT_JS, self.config.uploadingIndicator) or 0)
+
+    def move_to_end_paragraph(self) -> str:
+        """캐럿을 문서 맨 끝 글 문단에 둔다. 쓴 방법을 돌려준다.
+
+        사진을 올린 뒤 네이버 에디터는 사진 컴포넌트를 고른 상태로 두어 다음 붙여넣기·키 입력이 버려진다.
+        마지막이 글 문단이면 그 끝을 누르고, 아니면 본문 끝 영역 → 마지막 컴포넌트 아래 빈 자리 → Enter 순서로 해 본다.
+        """
+        if self._caret_in_empty_last_paragraph():
+            return "이미 끝 빈 문단"
+        steps = (("마지막 문단", self._click_last_paragraph), ("본문 끝 영역", self._click_end_area),
+                 ("마지막 아래 빈 자리", self._click_below_last), ("Enter 새 문단", self._press_enter))
+        for name, step in steps:
+            if step():
+                self.page.wait_for_timeout(100)
+                if self.caret().at_end_text():
+                    return name
+        return "못 옮김"
+
+    def _caret_in_empty_last_paragraph(self) -> bool:
+        """사진을 올린 뒤 네이버는 사진 아래 빈 글 문단을 만들고 캐럿을 거기 둔다. 그러면 누르지 않고 그대로 쓴다."""
+        if not self.caret().at_end_text():
+            return False
+        shape = self.outline().components
+        return bool(shape) and shape[-1].type == "text" and not any(p.strip() for p in shape[-1].paragraphs)
+
+    def _click_last_paragraph(self) -> bool:
         components = self.frame.locator(self.config.component)
         count = components.count()
         if count == 0:
-            return
-        last = components.nth(count - 1)
+            return False
         shape = self.outline().components
-        if shape and shape[-1].type == "text":
-            guard.click(last.locator(self.config.paragraph).last, "본문 마지막 문단")
-            guard.press(self.page, self.focus_frames(), "End")
-            return
-        guard.click(last, "본문 마지막 컴포넌트")
-        guard.press(self.page, self.focus_frames(), "ArrowDown")
+        if not shape or shape[-1].type != "text":
+            return False
+        paragraph = components.nth(count - 1).locator(self.config.paragraph).last
+        if paragraph.count() == 0:
+            return False
+        point = paragraph.evaluate(FREE_POINT_JS)
+        if point is None:
+            return False
+        guard.guard(paragraph, "본문 마지막 문단")
+        paragraph.click(position=point)
+        guard.press(self.page, self.focus_frames(), "End")
+        return True
 
-    def start_new_paragraph(self) -> None:
-        """끝에 캐럿을 두고, 마지막 문단에 글이 있으면 새 문단을 연다."""
-        self.focus_end()
+    def _click_end_area(self) -> bool:
+        selector = self.config.endArea
+        if not selector:
+            return False
+        area = self.frame.locator(selector).first
+        if area.count() == 0 or not area.is_visible():
+            return False
+        guard.click(area, "본문 끝 영역")
+        return True
+
+    def _click_below_last(self) -> bool:
+        handle = self.frame.evaluate_handle(BELOW_LAST_JS, {"component": self.config.component,
+                                                            "offset": BELOW_LAST_OFFSET_PX})
+        try:
+            target = handle.get_property("el").as_element()
+            if target is None:
+                return False
+            x = handle.get_property("x").json_value()
+            y = handle.get_property("y").json_value()
+            guard.guard(target, "마지막 컴포넌트 아래 빈 자리")
+            target.click(position={"x": x, "y": y})
+            return True
+        finally:
+            handle.dispose()
+
+    def _press_enter(self) -> bool:
+        if self.frame.locator(self.config.component).count() == 0:
+            return False
+        guard.press(self.page, self.focus_frames(), "Enter")
+        return True
+
+    def start_new_paragraph(self) -> str:
+        """끝 글 문단에 캐럿을 두고, 그 문단에 글이 있으면 새 문단을 연다. 캐럿을 옮긴 방법을 돌려준다."""
+        how = self.move_to_end_paragraph()
         components = self.outline().components
         if not components:
-            return
+            return how
         last = components[-1]
         if last.type != "text" or (last.paragraphs and last.paragraphs[-1].strip()):
             guard.press(self.page, self.focus_frames(), "Enter")
+        return how
 
     def clipboard_paste(self, html: str, text: str) -> None:
         """Windows 클립보드를 덮어쓴다(화면 안내: 동작 중에는 마우스·키보드를 건드리지 않는다)."""
@@ -194,6 +391,39 @@ class EditorPage:
                 if i > 0:
                     guard.press(self.page, self.focus_frames(), "Shift+Enter")
                 guard.insert_text(self.page, self.focus_frames(), line)
+
+    def _pick_option(self, button_selector: str, option_selector: str, purpose: str) -> bool:
+        """툴바 드롭다운을 열고 그 안의 선택지를 누른다. 버튼이 없는 에디터면 False(아무것도 누르지 않음)."""
+        if not button_selector or not option_selector:
+            return False
+        button = self.frame.locator(button_selector).first
+        if button.count() == 0 or not button.is_visible():
+            return False
+        option = self.frame.locator(option_selector).first
+        if not (option.count() > 0 and option.is_visible()):
+            guard.click(button, purpose + " 메뉴")
+            self.page.wait_for_timeout(200)
+        if option.count() == 0 or not option.is_visible():
+            guard.press(self.page, self.focus_frames(), "Escape")
+            return False
+        guard.click(option, purpose)
+        self.page.wait_for_timeout(200)
+        return True
+
+    def set_alignment(self, align: str) -> bool:
+        """캐럿이 있는 문단의 정렬. 네이버는 붙여 넣은 글에 그 문단의 정렬을 쓰고 새 문단은 앞 문단 정렬을 이어받는다."""
+        option = (self.config.get("alignOption") or "").replace("{align}", align)
+        return self._pick_option(self.config.get("alignButton"), option, "정렬")
+
+    def set_paragraph_format(self, name: str) -> bool:
+        """캐럿이 있는 문단의 문단 서식(text 본문, sectionTitle 소제목)."""
+        option = (self.config.get("textFormatOption") or "").replace("{format}", name)
+        return self._pick_option(self.config.get("textFormatButton"), option, "문단 서식")
+
+    def insert_heading_with_format(self, text: str) -> None:
+        if not self.set_paragraph_format("sectionTitle"):
+            raise EditorError("문단 서식(소제목) 버튼을 찾지 못했습니다.")
+        guard.insert_text(self.page, self.focus_frames(), text)
 
     def click_divider_button(self) -> None:
         guard.click(self.frame.locator(self.config.dividerButton).first, "구분선 버튼")
@@ -291,12 +521,32 @@ class EditorPage:
                 continue
         return total
 
+    def save_count(self) -> int | None:
+        """저장 버튼 옆 임시저장 글 수. 없으면 None."""
+        selector = self.config.get("saveCount")
+        if not selector:
+            return None
+        for f in self._live_frames():
+            try:
+                found = f.locator(selector).first
+                if found.count() > 0:
+                    digits = re.sub(r"\D", "", found.inner_text())
+                    return int(digits) if digits else None
+            except PlaywrightError:
+                continue
+        return None
+
     def save(self) -> bool:
+        """임시저장을 누르고, 저장 확인 문구가 새로 보이거나 임시저장 글 수가 늘면 True."""
         before = self.count_save_confirm()
+        count_before = self.save_count()
         self.click_save()
         deadline = time.monotonic() + self.config.saveTimeoutMs / 1000
         while time.monotonic() < deadline:
             if self.count_save_confirm() > before:
+                return True
+            count = self.save_count()
+            if count is not None and count_before is not None and count > count_before:
                 return True
             self.page.wait_for_timeout(300)
         return False

@@ -73,10 +73,17 @@ async ({url, method, token, body}) => {
 
 
 class PageTransport:
-    """MyWorld 화면을 연 탭 안에서 fetch한다(웹앱과 같은 출처·쿠키·CORS)."""
+    """MyWorld 화면을 연 탭 안에서 fetch한다(웹앱과 같은 출처·쿠키·CORS).
+
+    page는 탭이나 탭을 돌려주는 함수다. 네이버 로그인으로 Chrome을 다시 띄우면 탭이 바뀌므로 부를 때마다 새로 받는다.
+    """
 
     def __init__(self, page):
-        self.page = page
+        self._page = page
+
+    @property
+    def page(self):
+        return self._page() if callable(self._page) else self._page
 
     def request(self, method: str, url: str, token: str | None, body: str | None) -> Response:
         from playwright.sync_api import Error as PlaywrightError

@@ -32,11 +32,11 @@ class Recorder(Progress):
 def make_worker(server, local_app_data, editor_config_file, tmp_path):
     workers = []
 
-    def make(blog_id: str | None = None, **config) -> Worker:
+    def make(blog_id: str | None = None, diagnose: bool = False, **config) -> Worker:
         paths = AppPaths.from_environment()
         options = Options(base_url=server.base, api_url=server.base, profile_dir=paths.profile_dir,
                           reports_dir=paths.reports_dir, editor_config=editor_config_file(**config),
-                          headless=True)
+                          headless=True, diagnose=diagnose)
         worker = Worker(options, paths, Recorder(), lambda: blog_id)
         worker.start()
         workers.append(worker)
@@ -171,3 +171,68 @@ def test_enter_refused_when_focus_is_on_publish_button_in_other_iframe(make_work
         guard.press(page, editor.focus_frames(), "Enter")
     page.wait_for_timeout(300)
     assert server.published == 0
+
+
+def editor_lines(worker: Worker) -> list[str]:
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-component:not(.se-documentTitle)").evaluate_all(
+        "els => els.flatMap(e => [...e.querySelectorAll('.se-text-paragraph')])"
+        ".flatMap(p => p.innerText.split('\\n')).map(s => s.trim()).filter(Boolean)")
+
+
+@pytest.mark.parametrize("end_area", [True, False], ids=["end-area", "click-below"])
+def test_text_after_photo_when_editor_selects_uploaded_photo(make_worker, server, end_area):
+    """네이버처럼 사진을 늦게 올리고 다 올린 뒤 사진을 고른 상태로 두면, 그 뒤 글이 빠지지 않고 순서대로 들어간다."""
+    server.editor_options = {"naverLike": True, "uploadDelayMs": 1200, "endArea": end_area}
+    server.add(sample_review("R1"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks if not b.skipped), report.render()
+    lines = editor_lines(worker)
+    expected = ["업체로부터 무료 식사를 제공받아 작성한 후기입니다.",
+                "지어낸 사진 1 이야기입니다.", "둘째 줄입니다.",
+                "지어낸 사진 2 이야기입니다.", "둘째 줄입니다.",
+                "지어낸 소제목", "지어낸 인용구입니다.", "마무리 글입니다."]
+    assert [line for line in lines if line in expected] == expected, report.render()
+    types = [t.replace("se-is-selected", "").strip() for t in editor_types(worker)]
+    assert types[:5] == ["se-text", "se-image", "se-text", "se-image", "se-text"], types
+    text = report.path.read_text(encoding="utf-8")
+    assert "커서:" in text and "image 선택됨" in text, text
+    assert "지어낸 사진" not in text
+
+
+def test_text_after_photo_when_caret_svg_covers_empty_paragraph(make_worker, server):
+    """실제 네이버처럼 사진 아래 가운데 정렬 빈 문단에 캐럿 SVG가 덮여 있어도, 그 뒤 블록이 순서대로 들어간다.
+
+    0.1.1은 그 문단 한가운데를 누르려다 SVG가 클릭을 가로채 actionTimeoutMs 동안 멈췄다.
+    """
+    server.editor_options = {"caretOverlay": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(actionTimeoutMs=3000)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks if not b.skipped), report.render()
+    assert "이미 끝 빈 문단" in report.path.read_text(encoding="utf-8")
+    types = [t.replace("se-is-selected", "").strip() for t in editor_types(worker)]
+    assert types[:5] == ["se-text", "se-image", "se-text", "se-image", "se-text"], types
+
+
+def test_diagnose_mode_records_editor_state_without_text(make_worker, server):
+    """--diagnose면 넣기 방법마다 컴포넌트 종류·선택 상태·글자 수를 남기고 글 내용은 남기지 않는다."""
+    server.editor_options = {"naverLike": True, "uploadDelayMs": 600, "endArea": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(diagnose=True)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    assert report.reviews[0].result == "SAVED", report.render()
+    text = report.path.read_text(encoding="utf-8")
+    assert "진단 넣기 전: 컴포넌트 [" in text, text
+    assert "진단 기다린 뒤: 컴포넌트 [" in text and "image(img1)*" in text, text
+    assert "| 선택 " in text and "| 활성 " in text and "| 업로드 0" in text, text
+    assert "지어낸 사진" not in text and "지어낸 골목" not in text
+    assert server.base.split("//", 1)[1] not in text

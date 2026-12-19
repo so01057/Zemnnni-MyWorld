@@ -58,6 +58,7 @@ class FakeServer:
         self.requests: list[str] = []
         self.saved = 0
         self.published = 0
+        self.editor_options: dict = {}
         self.latest_version: str | None = None
         self.allow_silent_without_cookie = False
         self.fail_paths: set[str] = set()
@@ -145,7 +146,8 @@ class FakeServer:
                                       "<button type=button id=layerPublish onclick=\"fetch('/published',{method:'POST'})\">"
                                       "발행</button>")
                 if path == "/naver/editor":
-                    return self._html(EDITOR_HTML.read_text(encoding="utf-8"))
+                    return self._html(EDITOR_HTML.read_text(encoding="utf-8").replace(
+                        "/*FAKE_OPTIONS*/{}", json.dumps(server.editor_options)))
                 if path == "/saved":
                     server.saved += 1
                     return self._html("ok")

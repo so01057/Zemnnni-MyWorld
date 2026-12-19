@@ -7,9 +7,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Callable
+
+from playwright.sync_api import Error as PlaywrightError
 
 from autopost.config import EditorConfig
 from autopost.editor import EditorError, EditorPage
@@ -18,7 +22,62 @@ from autopost.paths import AppPaths
 BLOG_ID = re.compile(r"^[A-Za-z0-9_-]{1,50}$")
 
 
+class BrowserError(RuntimeError):
+    """Chrome을 띄우거나 붙지 못함. 문구는 고정이다."""
+
+
+CHANNEL_PATHS = {
+    "chrome": (("PROGRAMFILES", "Google/Chrome/Application/chrome.exe"),
+               ("PROGRAMFILES(X86)", "Google/Chrome/Application/chrome.exe"),
+               ("LOCALAPPDATA", "Google/Chrome/Application/chrome.exe")),
+    "msedge": (("PROGRAMFILES(X86)", "Microsoft/Edge/Application/msedge.exe"),
+               ("PROGRAMFILES", "Microsoft/Edge/Application/msedge.exe")),
+}
+UNIX_PATHS = {"chrome": ("/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")}
+PORT_FILE = "DevToolsActivePort"
+START_TIMEOUT_S = 30
+
+
+def find_browser(channel: str) -> Path:
+    """설치된 브라우저 실행 파일. 내려받지 않는다."""
+    for env, rel in CHANNEL_PATHS.get(channel, ()):
+        base = os.environ.get(env)
+        if base and (Path(base) / rel).is_file():
+            return Path(base) / rel
+    for candidate in UNIX_PATHS.get(channel, ()):
+        if Path(candidate).is_file():
+            return Path(candidate)
+    found = shutil.which("google-chrome" if channel == "chrome" else channel)
+    if found:
+        return Path(found)
+    raise BrowserError(f"설치된 브라우저를 찾지 못했습니다: {channel}")
+
+
+def browser_args(exe: Path, profile_dir: Path, headless: bool, url: str = "about:blank",
+                 debug_port: bool = True) -> list[str]:
+    """보통 Chrome과 같은 인자에 디버깅 포트만 더한다. --enable-automation·--no-sandbox 같은 자동화 인자는 넣지 않는다.
+
+    포트 0은 Chrome이 빈 포트를 골라 프로필 폴더의 DevToolsActivePort에 적게 한다. 127.0.0.1에서만 열린다.
+    debug_port=False는 로그인용 보통 창이다. 디버깅 포트가 열려 있으면 Chrome이 navigator.webdriver를 켜서
+    네이버가 자동 로그인으로 볼 수 있으므로, 사람이 로그인하는 창에는 포트를 열지 않는다.
+    """
+    args = [str(exe), f"--user-data-dir={profile_dir}"]
+    if debug_port:
+        args.append("--remote-debugging-port=0")
+    args += ["--no-first-run", "--no-default-browser-check", "--lang=ko-KR", "--window-size=1400,1000"]
+    if headless:
+        args.append("--headless=new")
+    return args + [url]
+
+
 class BrowserSession:
+    """설치된 Chrome을 보통 프로세스로 띄우고 CDP(127.0.0.1)로 붙는다.
+
+    Playwright가 직접 띄우면(launch_persistent_context) --enable-automation·--no-sandbox 같은 인자와
+    navigator.webdriver가 붙어 네이버가 낯선 자동 로그인으로 보고 "아이디 보호"를 건다. 그래서 Chrome은 사람이 여는
+    것과 같은 모양으로 띄우고, 사람이 그 창에서 로그인한 뒤 앱은 글쓰기 창만 조작한다. 앱이 끝나면 Chrome을 닫는다.
+    """
+
     def __init__(self, paths: AppPaths, profile_dir: Path, channel: str = "chrome", headless: bool = False):
         paths.require_dedicated_profile(profile_dir)
         self.paths = paths
@@ -26,9 +85,12 @@ class BrowserSession:
         self.channel = channel
         self.headless = headless
         self._pw = None
+        self._process: subprocess.Popen | None = None
+        self._browser = None
         self.context = None
         self._myworld_page = None
         self._naver_page = None
+        self.restarts = 0
 
     def start(self) -> None:
         os.environ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1"
@@ -36,15 +98,50 @@ class BrowserSession:
 
         self.paths.require_dedicated_profile(self.profile_dir)
         self.profile_dir.mkdir(parents=True, exist_ok=True)
+        port_file = self.profile_dir / PORT_FILE
+        port_file.unlink(missing_ok=True)
+        exe = find_browser(self.channel)
+        self._process = subprocess.Popen(browser_args(exe, self.profile_dir, self.headless),
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port = self._wait_port(port_file)
         self._pw = sync_playwright().start()
-        self.context = self._pw.chromium.launch_persistent_context(
-            str(self.profile_dir),
-            channel=self.channel,
-            headless=self.headless,
-            viewport={"width": 1400, "height": 1000},
-            locale="ko-KR",
-            permissions=["clipboard-read", "clipboard-write"],
-        )
+        self._browser = self._pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+        self.context = self._browser.contexts[0]
+        try:
+            self.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        except PlaywrightError:
+            pass
+
+    def login_in_plain_browser(self, url: str, timeout_s: float, message: Callable[[str], None]) -> None:
+        """앱 Chrome을 닫고 디버깅 포트 없는 보통 Chrome을 같은 프로필로 연다. 사람이 로그인하고 그 창을 닫으면
+        앱 Chrome을 다시 띄운다. 그 창에서는 앱이 아무것도 하지 않는다."""
+        self.close()
+        exe = find_browser(self.channel)
+        plain = subprocess.Popen(browser_args(exe, self.profile_dir, False, url, debug_port=False),
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        message("새로 뜬 Chrome 창에서 네이버에 직접 로그인한 뒤 그 창을 닫으세요. 창을 닫으면 저절로 이어집니다.")
+        try:
+            plain.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            plain.terminate()
+            raise EditorError("네이버 로그인을 기다리다 시간이 지났습니다.")
+        finally:
+            self.start()
+            self.restarts += 1
+
+    def _wait_port(self, port_file: Path) -> int:
+        deadline = time.monotonic() + START_TIMEOUT_S
+        while time.monotonic() < deadline:
+            if self._process.poll() is not None and not port_file.exists():
+                raise BrowserError("전용 프로필 Chrome이 이미 열려 있거나 바로 닫혔습니다. 그 창을 닫고 다시 하세요.")
+            try:
+                first = port_file.read_text(encoding="utf-8").splitlines()[0].strip()
+                if first.isdigit() and int(first) > 0:
+                    return int(first)
+            except (OSError, IndexError):
+                pass
+            time.sleep(0.2)
+        raise BrowserError("Chrome 디버깅 포트를 열지 못했습니다.")
 
     def myworld_page(self, base_url: str, reload: bool = False):
         page = self._myworld_page
@@ -62,11 +159,25 @@ class BrowserSession:
         return self._naver_page
 
     def close(self) -> None:
+        """Chrome을 닫아 디버깅 포트도 닫는다. 닫히지 않으면 프로세스를 끝낸다."""
+        self._myworld_page = None
+        self._naver_page = None
         try:
-            if self.context is not None:
-                self.context.close()
+            if self._browser is not None:
+                try:
+                    self._browser.new_browser_cdp_session().send("Browser.close")
+                except PlaywrightError:
+                    pass
         finally:
             self.context = None
+            self._browser = None
+            if self._process is not None:
+                try:
+                    self._process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
+                    self._process.wait(timeout=10)
+                self._process = None
             if self._pw is not None:
                 self._pw.stop()
                 self._pw = None
@@ -90,12 +201,19 @@ class NaverDriver:
         return any(c.get("name") == self.config.loginCookie for c in self.session.context.cookies())
 
     def ensure_login(self) -> None:
+        """창이 있으면 디버깅 포트 없는 보통 Chrome에서 사람이 로그인한다. 창 없이(--headless, 테스트) 돌 때는
+        같은 창에서 로그인 주소를 열고 쿠키를 기다린다."""
         if self.logged_in():
             return
+        if not self.session.headless:
+            self.session.login_in_plain_browser(self.config.loginUrl, self.config.loginTimeoutMs / 1000, self.message)
+            if not self.logged_in():
+                raise EditorError("네이버 로그인을 확인하지 못했습니다. 로그인한 뒤 창을 닫았는지 확인하세요.")
+            self.message("네이버 로그인을 확인했습니다.")
+            return
         page = self.session.naver_page()
-        page.bring_to_front()
         page.goto(self.config.loginUrl)
-        self.message("열린 Chrome 창에서 네이버에 직접 로그인하세요. 로그인되면 저절로 이어집니다.")
+        self.message("네이버 로그인을 기다립니다.")
         deadline = time.monotonic() + self.config.loginTimeoutMs / 1000
         while time.monotonic() < deadline:
             if page.is_closed():

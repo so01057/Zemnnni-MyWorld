@@ -26,10 +26,16 @@ SKIP_NOT_SUPPORTED = "앱이 넣지 않는 블록(사람이 마무리)"
 
 class Poster:
     def __init__(self, config: EditorConfig, secrets: Callable[[], tuple[str, ...]] = lambda: (),
-                 on_block: Callable[[int, int], None] = lambda i, n: None):
+                 on_block: Callable[[int, int], None] = lambda i, n: None, diagnose: bool = False):
         self.config = config
         self.secrets = secrets
         self.on_block = on_block
+        self.diagnose = diagnose
+
+    def _note(self, editor: EditorPage, attempt: Attempt, when: str) -> None:
+        """진단 모드면 그때의 에디터 상태(종류·선택·글자 수만)를 남긴다."""
+        if self.diagnose:
+            attempt.diagnosis.append(f"{when}: {editor.snapshot()}")
 
     def _clean(self, error: BaseException) -> str | None:
         return clean(str(error), self.secrets())
@@ -119,59 +125,84 @@ class Poster:
     def _attempt(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path], attempt: Attempt) -> None:
         start = time.monotonic()
         try:
+            attempt.caret_start = editor.caret().describe()
+            self._note(editor, attempt, "넣기 전")
             before = editor.outline()
-            self._perform(editor, block, k, method, files)
-            after = self._wait_for_change(editor, k, before, len(files))
+            attempt.caret_move = self._perform(editor, block, k, method, files)
+            attempt.caret_ready = editor.caret().describe()
+            self._note(editor, attempt, "넣은 직후")
+            after, uploaded = self._wait_for_change(editor, k, before, len(files))
+            self._note(editor, attempt, "기다린 뒤")
             judge(attempt, block, k, before, after, len(files))
+            if k == "image":
+                attempt.checks["업로드"] = uploaded
+                attempt.success = attempt.success and uploaded
+                if not uploaded:
+                    attempt.error = f"사진 올리기가 {self.config.imageTimeoutMs}ms 안에 끝나지 않음"
+            attempt.caret_after = editor.caret().describe()
         except PublishRefused as e:
             attempt.error = str(e)
             raise
         except (PlaywrightError, EditorError, OSError) as e:
             attempt.error = self._clean(e)
+            self._note(editor, attempt, "오류 뒤")
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
 
-    def _perform(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path]) -> None:
+    def _perform(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path]) -> str:
+        """넣기 전에 캐럿을 끝 글 문단으로 옮기고 넣는다. 캐럿을 옮긴 방법을 돌려준다."""
         html, text = B.to_html(block), B.plain_text(block)
-        if method == "CLIPBOARD_PASTE":
-            editor.start_new_paragraph()
-            editor.clipboard_paste(html, text)
-        elif method == "PASTE_EVENT":
-            editor.start_new_paragraph()
-            editor.paste_event(html, text)
-        elif method == "KEYBOARD":
-            editor.start_new_paragraph()
-            editor.type_paragraphs(B.paragraphs(block))
+        if method in ("CLIPBOARD_PASTE", "PASTE_EVENT", "KEYBOARD"):
+            how = self._prepare_text(editor, block)
+            if method == "CLIPBOARD_PASTE":
+                editor.clipboard_paste(html, text)
+            elif method == "PASTE_EVENT":
+                editor.paste_event(html, text)
+            else:
+                editor.type_paragraphs(B.paragraphs(block))
+        elif method == "TOOLBAR" and k == "heading":
+            how = self._prepare_text(editor, block)
+            editor.insert_heading_with_format(text)
         elif method == "TOOLBAR":
-            editor.focus_end()
+            how = editor.move_to_end_paragraph()
             if k == "divider":
                 editor.click_divider_button()
             else:
                 editor.insert_quote_with_button(text)
         elif method == "FILE_CHOOSER":
-            editor.focus_end()
+            how = editor.move_to_end_paragraph()
             editor.choose_files_with_image_button(files)
         elif method == "FILE_INPUT":
-            editor.focus_end()
+            how = editor.move_to_end_paragraph()
             editor.set_file_input(files)
         elif method == "IMAGE_PASTE_EVENT":
-            editor.focus_end()
+            how = editor.move_to_end_paragraph()
             for f in files:
                 editor.paste_image_event(f)
         else:
             raise EditorError(f"모르는 넣기 방법: {method}")
+        return how
 
-    def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> Outline:
+    @staticmethod
+    def _prepare_text(editor: EditorPage, block: dict) -> str:
+        """새 글 문단을 열고, 그 문단을 본문 서식·블록 정렬로 맞춘다(앞 문단의 소제목·가운데 정렬을 이어받지 않게)."""
+        how = editor.start_new_paragraph()
+        editor.set_paragraph_format("text")
+        editor.set_alignment(B.first_alignment(block))
+        return how
+
+    def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> tuple[Outline, bool]:
+        """사진은 사진이 든 컴포넌트가 count만큼 늘고 업로드 중 표시가 사라질 때까지 기다린다. (모양, 다 올렸는지)."""
         if k == "image":
             deadline = time.monotonic() + self.config.imageTimeoutMs / 1000
             while time.monotonic() < deadline:
-                if editor.outline().count("image") >= before.count("image") + count:
+                if editor.outline().loaded("image") >= before.loaded("image") + count and editor.uploading() == 0:
                     editor.settle()
-                    return editor.outline()
+                    return editor.outline(), True
                 editor.page.wait_for_timeout(300)
-            return editor.outline()
+            return editor.outline(), False
         editor.settle()
-        return editor.outline()
+        return editor.outline(), True
 
     def _insert_place(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
         name, query = B.place_query(block)
@@ -182,9 +213,13 @@ class Poster:
         result.attempts.append(attempt)
         start = time.monotonic()
         try:
+            attempt.caret_start = editor.caret().describe()
+            self._note(editor, attempt, "넣기 전")
             before = editor.outline()
-            editor.focus_end()
+            attempt.caret_move = editor.move_to_end_paragraph()
+            attempt.caret_ready = editor.caret().describe()
             reason = editor.insert_place(name, query)
+            self._note(editor, attempt, "넣은 직후")
             if reason:
                 result.skipped = reason
                 return
@@ -195,6 +230,7 @@ class Poster:
                 after = editor.outline()
             editor.settle()
             judge(attempt, block, "place", before, editor.outline(), 1)
+            attempt.caret_after = editor.caret().describe()
             result.inserted = attempt.inserted
             if not attempt.inserted:
                 result.skipped = "장소를 넣지 못해 건너뜀"
@@ -209,9 +245,12 @@ class Poster:
 
 
 def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline, count: int = 1) -> None:
-    """넣기 전후 모양으로 판정한다. 글은 끝에 그 줄들이 그대로 붙었는지, 사진·구분선·장소는 늘고 맨 끝에 있는지 본다."""
-    attempt.inserted = before != after
+    """넣기 전후 모양으로 판정한다. 글은 끝에 그 줄들이 그대로 붙었는지, 사진·구분선·장소는 늘고 맨 끝에 있는지 본다.
+
+    넣었는지(inserted)는 그 종류가 실제로 늘었는지로 본다. 캐럿을 옮기며 생긴 빈 문단은 넣은 것으로 치지 않는다.
+    """
     if k in ("image", "divider", "place"):
+        attempt.inserted = after.count(k) > before.count(k)
         added = after.count(k) >= before.count(k) + max(1, count)
         attempt.checks["종류"] = added
         attempt.checks["위치"] = added and after.last_non_empty_type() == k
@@ -219,6 +258,7 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
         return
     expected = B.lines(block)
     now, old = after.lines(), before.lines()
+    attempt.inserted = now != old
     joined_expected = " ".join(expected).strip()
     joined_new = " ".join(now[min(len(old), len(now)):]).strip()
     attempt.checks["글"] = joined_new.endswith(joined_expected)
