@@ -119,7 +119,7 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 	if runCtx.Err() != nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-		return Result{}, &CallError{Backend: BackendCLI, Type: "timeout", Message: "claude CLI가 " + c.timeout.String() + " 안에 끝나지 않음"}
+		return Result{}, &CallError{Backend: BackendCLI, Type: TypeTimeout, Message: "claude CLI가 " + c.timeout.String() + " 안에 끝나지 않음"}
 	}
 	var out cliOutput
 	if jerr := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &out); jerr != nil {

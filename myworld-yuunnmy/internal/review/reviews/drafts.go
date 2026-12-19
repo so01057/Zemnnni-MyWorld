@@ -65,15 +65,18 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 	return s.Get(ctx, a, id)
 }
 
-/* generate writes one draft and always ends the review's drafting state, with the reason on failure. */
+/*
+generate writes one draft and always ends the review's drafting state. On failure the review keeps
+only the owner's message (compose.Explain); the error itself is logged.
+*/
 func (s *Service) generate(id string, guide Guide) {
 	ctx := s.base
 	version, err := s.build(ctx, id, guide)
 	var message *string
 	if err != nil {
-		m := truncate(err.Error(), 1000)
+		m := compose.Explain(err)
 		message = &m
-		slog.WarnContext(ctx, "[Service] 초안 생성 실패", "reviewId", id, "err", m)
+		slog.WarnContext(ctx, "[Service] 초안 생성 실패", "reviewId", id, "err", truncate(err.Error(), 1000), "draftError", m)
 	}
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

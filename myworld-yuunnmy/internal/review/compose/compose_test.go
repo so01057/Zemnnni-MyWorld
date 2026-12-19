@@ -26,12 +26,17 @@ type script struct {
 	/* web is what the writer's first call found, as the API backend would report it. */
 	web     llm.Result
 	backend string
+	/* fail makes a feature's call fail with this error instead of answering. */
+	fail map[string]error
 }
 
 func (s *script) Generate(_ context.Context, r llm.Request) (llm.Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reqs = append(s.reqs, r)
+	if err := s.fail[r.Feature]; err != nil {
+		return llm.Result{}, err
+	}
 	q := s.answers[r.Feature]
 	if len(q) == 0 {
 		return llm.Result{}, errors.New("no answer for " + r.Feature)
@@ -415,11 +420,55 @@ func TestACutSecondFixKeepsTheFirstFix(t *testing.T) {
 func TestACutFirstDraftFailsInWordsTheOwnerCanActOn(t *testing.T) {
 	s := &script{answers: map[string][]string{writer.FeatureWrite: {cutAnswer}}}
 	_, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false))
-	if err == nil || !strings.HasPrefix(err.Error(), "글이 너무 길어 답이 잘렸어요(작가 출력 한도 16000토큰). 사진 수나 포인트를 줄여 다시 해 보세요.") {
-		t.Fatalf("err = %v", err)
+	var cut *writer.TruncatedError
+	if !errors.As(err, &cut) || Explain(err) != MsgTooLong {
+		t.Fatalf("err = %v, explained = %q", err, Explain(err))
 	}
 	if len(s.reqs) != 1 {
 		t.Fatalf("calls = %v", s.features())
+	}
+}
+
+/*
+A failed generation tells the owner the cause in Korean only. The error itself (backend, status,
+the CLI's English, the broken JSON) stays out of the message; it is the log's and yu_llm_call's.
+*/
+func TestFailedGenerationExplainsTheCauseWithoutTheError(t *testing.T) {
+	cliCut := &llm.CallError{Backend: llm.BackendCLI, Type: llm.StopMaxTokens,
+		Message: "API Error: Claude's response exceeded the 16000 output token maximum."}
+	for _, c := range []struct {
+		name    string
+		answers map[string][]string
+		fail    map[string]error
+		want    string
+	}{
+		{"API cut", map[string][]string{writer.FeatureWrite: {cutAnswer}}, nil, MsgTooLong},
+		{"CLI cut", nil, map[string]error{writer.FeatureWrite: cliCut}, MsgTooLong},
+		{"writer unreadable", map[string][]string{writer.FeatureWrite: {`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`}}, nil, MsgUnreadable},
+		{"editor unreadable", map[string][]string{writer.FeatureWrite: {goodDraft}, editor.FeatureReview: {"no JSON here"}}, nil, MsgUnreadable},
+		{"refusal", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 200, Type: llm.TypeRefusal,
+			Message: "모델이 요청을 거절함"}}, "모델이 요청을 거절함"},
+		{"timeout", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendCLI, Type: llm.TypeTimeout,
+			Message: "claude CLI가 10m0s 안에 끝나지 않음"}}, "claude CLI가 10m0s 안에 끝나지 않음"},
+		{"daily limit", map[string][]string{writer.FeatureWrite: {goodDraft}}, map[string]error{editor.FeatureReview: llm.ErrDailyLimit},
+			llm.ErrDailyLimit.Detail},
+		{"other", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 500, Type: "api_error",
+			Message: "Internal server error"}}, MsgFailed},
+	} {
+		s := &script{answers: c.answers, fail: c.fail}
+		_, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false))
+		if err == nil {
+			t.Fatalf("%s: no error", c.name)
+		}
+		got := Explain(err)
+		if got != c.want {
+			t.Fatalf("%s: explained %q, want %q (err %v)", c.name, got, c.want, err)
+		}
+		for _, raw := range []string{"API", "CLI 500", "max_tokens", "Error", "작가", "편집장", "{", "LLM001"} {
+			if strings.Contains(got, raw) {
+				t.Fatalf("%s: %q leaks %q", c.name, got, raw)
+			}
+		}
 	}
 }
 

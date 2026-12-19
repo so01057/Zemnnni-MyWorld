@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
@@ -71,9 +73,16 @@ type Truncation struct {
 // left shows it too.
 const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한도(%d토큰)에 닿아 잘려서 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
 
-// FirstDraftTooLong is the message of a first draft cut at its output cap: there is no whole draft
-// to keep, so the generation fails with words the owner can act on.
-const FirstDraftTooLong = "글이 너무 길어 답이 잘렸어요(작가 출력 한도 %d토큰). 사진 수나 포인트를 줄여 다시 해 보세요."
+// What the owner reads when a generation fails (draftError), by cause. Refusal, timeout and the
+// daily limit keep the words the llm layer already gives them.
+const (
+	// MsgTooLong is a first draft cut at its output cap: there is no whole draft to keep.
+	MsgTooLong = "글이 너무 길어 답이 잘렸어요. 사진 수나 포인트를 줄여 다시 해 보세요."
+	// MsgUnreadable is an answer of the writer or the editor that could not be read.
+	MsgUnreadable = "답을 읽지 못했어요. 다시 만들어 보세요."
+	// MsgFailed is any other failure.
+	MsgFailed = "초안을 만들지 못했어요. 잠시 뒤 다시 해 보세요."
+)
 
 // ImageReport says how many photos went to the writer as images. Note is set when some or all
 // were known by name and caption only.
@@ -107,7 +116,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	out, err := w.Write(ctx, b)
 	var cut *writer.TruncatedError
 	if errors.As(err, &cut) {
-		return Result{}, fmt.Errorf(FirstDraftTooLong+" (%w)", cut.MaxTokens, err)
+		return Result{}, fmt.Errorf("작가 첫 초안: %w", err)
 	}
 	if err != nil {
 		return Result{}, fmt.Errorf("작가: %w", err)
@@ -158,6 +167,34 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		rep.Remaining = []string{}
 	}
 	return Result{Doc: doc, Report: rep}, nil
+}
+
+/*
+Explain is the draftError of a failed generation: one of the messages above, the Korean detail of
+a service error (the daily limit, a missing concept), or the llm layer's own words for a refusal
+or a timeout. The error itself, with backend, status and the CLI's English, goes only to the log
+and to yu_llm_call.
+*/
+func Explain(err error) string {
+	if cut, ok := errors.AsType[*writer.TruncatedError](err); ok && cut.Reason == writer.ReasonMaxTokens {
+		return MsgTooLong
+	}
+	if ce, ok := errors.AsType[*llm.CallError](err); ok {
+		switch ce.Type {
+		case llm.StopMaxTokens:
+			return MsgTooLong
+		case llm.TypeRefusal, llm.TypeTimeout:
+			return ce.Message
+		}
+		return MsgFailed
+	}
+	if errors.Is(err, llm.ErrUnreadable) {
+		return MsgUnreadable
+	}
+	if re, ok := errors.AsType[*response.Error](err); ok {
+		return re.Detail
+	}
+	return MsgFailed
 }
 
 // Recheck is the report after the owner edits a draft by hand: the server checks run again on

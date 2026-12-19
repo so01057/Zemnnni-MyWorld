@@ -791,7 +791,7 @@ func TestFailedGenerationKeepsTheReason(t *testing.T) {
 	}
 	e.svc.Wait()
 	got, _ := e.svc.Get(ctx, owner, r.ReviewID)
-	if got.DraftingYn != "N" || got.DraftError == nil || !strings.Contains(*got.DraftError, "작가") || got.Status != StatusUploaded {
+	if got.DraftingYn != "N" || got.DraftError == nil || *got.DraftError != compose.MsgUnreadable || got.Status != StatusUploaded {
 		t.Fatalf("review = %+v", got)
 	}
 }

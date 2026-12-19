@@ -77,6 +77,10 @@ var (
 		Detail: "YUUNNMY_LLM_MODE가 cli인데 claude 실행 파일(YUUNNMY_CLAUDE_CLI_PATH)을 찾지 못했습니다."}
 )
 
+// ErrUnreadable marks an answer that came back but is not what the caller asked for (no JSON,
+// missing fields). Callers wrap it with what they failed to read.
+var ErrUnreadable = errors.New("답을 읽지 못함")
+
 // Request is one call. Feature names the caller in the log (review.styleguide.batch, ...).
 // Model empty means the default model. Images go before the prompt, each after its Label; at
 // most MaxImages are sent and the rest are named in a note. WebSearch above 0 lets the API

@@ -119,7 +119,7 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 	}
 	doc, facts, err := parse(res.Text)
 	if err != nil {
-		return Output{}, fmt.Errorf("작가 답을 읽지 못함: %w", err)
+		return Output{}, fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)
 	}
 	out := Output{Doc: doc, Model: res.Model, Backend: res.Backend, Images: min(len(req.Images), llm.MaxImages),
 		Searched: req.WebSearch > 0 && res.Backend == llm.BackendAPI, Searches: res.WebSearches, Queries: res.Queries, Sources: res.Sources}
@@ -144,7 +144,7 @@ func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document
 	}
 	d, _, err := parse(res.Text)
 	if err != nil {
-		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 답을 읽지 못함: %w", err)}
+		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)}
 	}
 	return Output{Doc: d, Model: res.Model, Backend: res.Backend}, nil
 }

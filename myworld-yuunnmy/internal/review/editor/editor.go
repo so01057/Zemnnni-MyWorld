@@ -102,7 +102,7 @@ func (e *Editor) Check(ctx context.Context, b blocks.Brief, doc blocks.Document,
 	}
 	r, err := Parse(res.Text)
 	if err != nil {
-		return Review{}, fmt.Errorf("편집장 답을 읽지 못함: %w", err)
+		return Review{}, fmt.Errorf("편집장 %w: %w", llm.ErrUnreadable, err)
 	}
 	r.Model, r.Backend = res.Model, res.Backend
 	return r, nil
