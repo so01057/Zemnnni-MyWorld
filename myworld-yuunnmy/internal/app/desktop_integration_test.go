@@ -1,9 +1,11 @@
 package app
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -89,6 +91,28 @@ func desktopFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base str
 			resp.Header.Get("Content-Type") != p.ContentType ||
 			resp.Header.Get("Content-Disposition") != "attachment; filename*=UTF-8''"+p.FileName {
 			t.Fatalf("download %s = %d %v", p.FileName, resp.StatusCode, resp.Header)
+		}
+	}
+	call(stranger, "USER", http.MethodGet, r+"/photos.zip", nil, http.StatusNotFound)
+	zipBody := call(owner, "USER", http.MethodGet, r+"/photos.zip", nil, http.StatusOK)
+	zr, err := zip.NewReader(strings.NewReader(zipBody), int64(len(zipBody)))
+	if err != nil || len(zr.File) != len(x.Data.Photos) {
+		t.Fatalf("photos.zip = %v %d entries", err, len(zr.File))
+	}
+	sums := map[string]bool{}
+	for _, p := range x.Data.Photos {
+		sums[p.SHA256] = true
+	}
+	for i, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		sum := sha256.Sum256(body)
+		if !strings.HasPrefix(f.Name, fmt.Sprintf("%02d_", i+1)) || !sums[hex.EncodeToString(sum[:])] {
+			t.Fatalf("photos.zip entry %d %s does not hold an original", i, f.Name)
 		}
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM yu_review_photo WHERE review_id = $1 AND sha256 IS NOT NULL`, id).Scan(&kept); err != nil || kept != 2 {

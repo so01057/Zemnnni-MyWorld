@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -50,6 +51,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Patch("/{id}", h.update)
 		r.Post("/{id}/photos", h.upload)
 		r.Patch("/{id}/photos/order", h.reorder)
+		r.Get("/{id}/photos.zip", h.photosZip)
 		r.Get("/{id}/photos/{photoId}", h.photo)
 		r.Patch("/{id}/photos/{photoId}", h.caption)
 		r.Delete("/{id}/photos/{photoId}", h.deletePhoto)
@@ -259,6 +261,38 @@ func (h *Handler) photo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", ContentDisposition(disposition, name))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+/*
+photosZip streams the review's originals as one zip in the draft's order (see PhotosZip), named
+review-<id>.zip so no store name reaches a file name or a log. ?draftVersion picks the draft;
+anything but a positive number answers 400. Errors before the first byte answer as JSON; one
+after it breaks the response, so a half zip never looks whole.
+*/
+func (h *Handler) photosZip(w http.ResponseWriter, r *http.Request) {
+	id, v := chi.URLParam(r, "id"), 0
+	if raw := r.URL.Query().Get("draftVersion"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			response.Fail(w, r, badRequest(map[string]string{"draftVersion": "1 이상의 초안 버전을 넣어 주세요."}))
+			return
+		}
+		v = n
+	}
+	photos, err := h.svc.PhotosZip(r.Context(), actor(r), id, v)
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", ContentDisposition("attachment", "review-"+id+".zip"))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	if err := h.svc.WriteZip(r.Context(), id, photos, w); err != nil {
+		slog.WarnContext(r.Context(), "[Handler] 사진 zip 내려주다 끊김", "reviewId", id, "err", err)
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func (h *Handler) startDraft(w http.ResponseWriter, r *http.Request) {
