@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { draftReportView, safeHref, sourceLabel } from './draftReport.js';
+
+test('링크는 http·https 주소만', () => {
+  assert.equal(safeHref('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+  assert.equal(safeHref('http://example.com'), 'http://example.com/');
+  assert.equal(safeHref('javascript:alert(1)'), null);
+  assert.equal(safeHref('data:text/html,x'), null);
+  assert.equal(safeHref('/relative'), null);
+  assert.equal(safeHref(undefined), null);
+});
+
+test('출처 이름은 제목, 없으면 호스트', () => {
+  assert.equal(sourceLabel('https://www.example.com/x', ''), 'example.com');
+  assert.equal(sourceLabel('https://example.com/x', '지어낸 지도'), '지어낸 지도');
+  assert.equal(sourceLabel('not a url'), 'not a url');
+});
+
+test('옛 초안(보고서에 concept·web 없음)은 빈 요약', () => {
+  const v = draftReportView({ rounds: 1, passed: true });
+  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [] });
+  assert.deepEqual(draftReportView(null).facts, []);
+});
+
+test('웹에서 찾은 정보: 사실과 안전한 링크, 출처 없는 사실은 따로', () => {
+  const v = draftReportView({
+    concept: '털털한',
+    images: { sent: 2, total: 2 },
+    web: {
+      searched: true, searches: 2,
+      facts: [{ fact: '지어낸 영업시간 11시~21시', url: 'https://example.com/a' }, { fact: '나쁜 링크', url: 'javascript:alert(1)' }, { fact: ' ', url: 'https://x' }],
+      dropped: [{ fact: '지어낸 주차 정보', url: 'https://example.org/none' }],
+      sources: [{ url: 'https://example.com/a', title: '지어낸 가게 정보' }, { url: '' }],
+    },
+  });
+  assert.equal(v.concept, '털털한');
+  assert.equal(v.searched, true);
+  assert.deepEqual(v.facts.map((f) => [f.fact, f.href]), [['지어낸 영업시간 11시~21시', 'https://example.com/a'], ['나쁜 링크', null]]);
+  assert.deepEqual(v.dropped, [{ fact: '지어낸 주차 정보', url: 'https://example.org/none' }]);
+  assert.deepEqual(v.sources.map((s) => s.label), ['지어낸 가게 정보']);
+  assert.deepEqual(v.notes, []);
+});
+
+test('CLI로 쓰면 사진·웹 검색이 빠졌다는 안내, 위치가 없으면 서버 안내 그대로', () => {
+  const cli = draftReportView({ backends: ['CLI'], web: { searched: false, note: '웹 검색 없음(CLI로 씀)' }, images: { sent: 0, total: 3, note: '사진 없이 씀(사진 이름·설명만 보고 씀)' } });
+  assert.equal(cli.notes.length, 2);
+  assert.match(cli.notes[0], /CLI/);
+  assert.match(cli.notes[1], /^사진: /);
+  const noLocation = draftReportView({ backends: ['API'], web: { searched: false, note: '위치가 없어 웹 검색 안 함' } });
+  assert.deepEqual(noLocation.notes, ['위치가 없어 웹 검색 안 함']);
+});

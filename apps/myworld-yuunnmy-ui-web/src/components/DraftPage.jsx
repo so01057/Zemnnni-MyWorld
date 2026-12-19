@@ -1,7 +1,9 @@
 /**
  * @파일명 : DraftPage
- * @설명 : 화면 3 초안 보기(/reviews/:id/drafts/:version). 버전 고르기, 편집장 보고서 요약, 블로그 모양 미리보기,
- *        DRAFT 초안 고치기(제목·블록, 블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창).
+ * @설명 : 화면 3 초안 보기(/reviews/:id/drafts/:version). 버전 고르기, 편집장 보고서 요약(쓴 컨셉, 웹에서 찾은 정보와 출처 링크,
+ *        사진·웹 검색이 빠진 이유), 블로그 모양 미리보기, DRAFT 초안 고치기(제목·블록, 블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창).
+ *        출처를 확인하지 못한 웹 사실(web.dropped)이 있으면 미리보기 위와 확정 창에 앰버 경고를 둔다.
+ *        보고서의 글(사실·출처·지적)은 React 글로만 넣고, 링크는 http·https 주소만 새 탭(rel=noopener noreferrer)으로 연다.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -9,13 +11,45 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
+import { DROPPED_WARNING, draftReportView } from '../lib/draftReport.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
-function Report({ report }) {
+function WebInfo({ view }) {
+  if (!view.searched && view.facts.length === 0) return null;
+  return (
+    <>
+      <h3 className="sub-title">웹에서 찾은 정보</h3>
+      {view.facts.length === 0 ? <p className="muted small">초안에 쓴 웹 정보가 없어요.</p> : (
+        <ul className="web-facts">
+          {view.facts.map((f, i) => (
+            <li key={i}>
+              <span className="web-fact">{f.fact}</span>
+              {f.href
+                ? <a className="web-source" href={f.href} target="_blank" rel="noopener noreferrer">출처 열기<span className="visually-hidden"> (새 탭)</span></a>
+                : <span className="web-source muted">{f.url || '출처 없음'}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.sources.length > 0 && (
+        <details className="web-sources">
+          <summary>검색에서 본 출처 {view.sources.length}곳</summary>
+          <ul>
+            {view.sources.map((src, i) => (
+              <li key={i}>{src.href ? <a href={src.href} target="_blank" rel="noopener noreferrer">{src.label}<span className="visually-hidden"> (새 탭)</span></a> : src.label}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function Report({ report, view }) {
   if (!report) return null;
   const failedChecks = (report.checks ?? []).filter((c) => !c.pass);
   const remaining = report.remaining ?? [];
@@ -26,7 +60,12 @@ function Report({ report }) {
         <div><dt>검수</dt><dd className={report.passed ? 'ok' : 'warn'}>{report.passed ? '통과' : '지적이 남음'}</dd></div>
         <div><dt>고친 횟수</dt><dd>{report.rounds ?? 0}번</dd></div>
         <div><dt>사람이 고침</dt><dd>{report.editedByOwner ? '예' : '아니요'}</dd></div>
+        {view.concept && <div><dt>컨셉</dt><dd>{view.concept}</dd></div>}
       </dl>
+      {view.notes.length > 0 && (
+        <ul className="report-notes">{view.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+      )}
+      <WebInfo view={view} />
       {remaining.length > 0 && (
         <>
           <h3 className="sub-title">남은 지적</h3>
@@ -44,6 +83,17 @@ function Report({ report }) {
         </>
       )}
     </section>
+  );
+}
+
+/* 출처를 확인하지 못한 웹 사실. 작가가 지우게 했지만 남아 있을 수 있어 사람이 보고 확인한다 */
+function DroppedWarning({ dropped }) {
+  if (dropped.length === 0) return null;
+  return (
+    <Notice id="dropped-warning">
+      <p><b>{DROPPED_WARNING}</b></p>
+      <ul className="failure-list">{dropped.map((d, i) => <li key={i}>{d.fact}</li>)}</ul>
+    </Notice>
   );
 }
 
@@ -139,7 +189,7 @@ function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, 
                   <span className="block-kind">{i + 1}. 협찬 문구</span>
                 </div>
                 <BlockView block={b} photos={photos} accessToken={accessToken} />
-                <p className="muted small">협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 메모의 "협찬 문구"에서 바꿔 주세요.</p>
+                <p className="muted small">협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 화면의 "협찬 문구"에서 바꿔 주세요.</p>
               </li>
             );
           }
@@ -236,7 +286,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       await reviews.confirmDraft(reviewId, version);
       setConfirming(false);
       await load();
-      setNotice('이 초안으로 확정했어요. 이제 리뷰 전체(메모·사진·초안)가 읽기 전용이에요.');
+      setNotice('이 초안으로 확정했어요. 이제 리뷰 전체(포인트·사진·초안)가 읽기 전용이에요.');
     } catch (e) {
       setConfirmError(e);
     } finally {
@@ -262,6 +312,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const drafting = review.draftingYn === 'Y';
   const editable = draft.status === 'DRAFT' && !reviewConfirmed;
   const checkErrors = draftCheckErrors(confirmError);
+  const view = draftReportView(draft.editorReport);
 
   return (
     <div className="stack">
@@ -302,7 +353,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </Notice>
         )}
       </section>
-      <Report report={draft.editorReport} />
+      <Report report={draft.editorReport} view={view} />
+      <DroppedWarning dropped={view.dropped} />
       {editing ? (
         <DraftEditor draft={draft} sponsored={review.sponsoredYn === 'Y'} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onCancel={() => { setEditing(false); setSaveError(null); }} />
@@ -325,7 +377,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
         >
-          <p>{version}번째 초안으로 확정하면 이 리뷰의 메모·사진·초안을 더 고칠 수 없어요.</p>
+          <p>{version}번째 초안으로 확정하면 이 리뷰의 포인트·사진·초안을 더 고칠 수 없어요.</p>
+          {view.dropped.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>{DROPPED_WARNING}. 웹 정보 {view.dropped.length}건을 본문에서 확인해 주세요.</p>}
           {confirmError && <Notice>{checkErrors.length > 0 ? `검사를 통과하지 못했어요: ${checkErrors.map((c) => c.label).join(', ')}` : errorText(confirmError)}</Notice>}
         </Modal>
       )}

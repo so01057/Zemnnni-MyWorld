@@ -41,7 +41,7 @@ export function ReviewList({ reviews }) {
       {items && items.length === 0 && !error && (
         <div className="empty">
           <p>아직 리뷰가 없어요.</p>
-          <p className="muted">"새 리뷰"를 눌러 가게 이름과 메모를 적고 사진을 올려 보세요.</p>
+          <p className="muted">"새 리뷰"를 눌러 가게 이름과 포인트를 적고 사진을 올려 보세요.</p>
         </div>
       )}
       {items && items.length > 0 && (

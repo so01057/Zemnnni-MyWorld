@@ -11,6 +11,7 @@ import { accessApi } from '../api.js';
 import { ADMIN_TABS, DECISIONS, HISTORY_STATUSES, formatTime, historyLabel, isStale, listKey, requestedAt, startListLoad, visibleItems } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import { Link } from '../router.jsx';
+import { AdminOnly } from './AdminOnly.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
@@ -176,14 +177,6 @@ function AdminAccessPanel({ api }) {
 }
 
 export function AdminAccess({ api, isAdmin }) {
-  if (!isAdmin) {
-    return (
-      <section className="card">
-        <h1 className="page-title">사용 신청 관리</h1>
-        <p>관리자만 볼 수 있어요.</p>
-        <Link to="/" className="btn btn-secondary">리뷰 목록으로</Link>
-      </section>
-    );
-  }
+  if (!isAdmin) return <AdminOnly title="사용 신청 관리" />;
   return <AdminAccessPanel api={api} />;
 }

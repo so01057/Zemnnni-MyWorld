@@ -1,46 +1,69 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, focusDirAfterMove, formFromReview, movedPhotoIds, parseRoute, patchBody, pollStep, photoUrl, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
-  storeName: '가상 식당', category: '맛집', sponsoredYn: 'Y', sponsorText: null,
-  memo: { menu: '국수', price: '9000원', taste: '', good: '', bad: '', waiting: '', etc: '' },
+  storeName: '가상 식당', category: '맛집', location: '', sponsoredYn: 'Y', sponsorText: null,
+  points: ['메뉴: 지어낸 국수', '가격: 9,000원'], conceptId: 'c1', conceptName: '털털한',
 };
+const concepts = [{ id: 'c1', name: '털털한' }, { id: 'c2', name: '단정한' }];
 
-test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글', () => {
+test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글, 포인트가 없으면 빈 줄 하나', () => {
   const form = formFromReview(review);
   assert.equal(form.sponsorText, '');
-  assert.equal(form.memo.taste, '');
-  assert.deepEqual(formFromReview(null).memo.etc, '');
+  assert.equal(form.location, '');
+  assert.deepEqual(form.points, ['메뉴: 지어낸 국수', '가격: 9,000원']);
+  assert.equal(form.conceptId, 'c1');
+  assert.deepEqual(formFromReview(null).points, ['']);
   assert.equal(formFromReview({}).sponsoredYn, 'N');
+  assert.equal(formFromReview({}).conceptId, '');
 });
 
-test('만들기 본문은 폼 전체, 가게 이름 앞뒤 공백은 뗀다', () => {
-  const body = createBody({ ...formFromReview(review), storeName: '  가상 식당 ' });
+test('만들기 본문은 points·conceptId만 보내고 memo는 없다', () => {
+  const body = createBody({ ...formFromReview(review), storeName: '  가상 식당 ', location: ' 지어낸 동 1번지 ', points: [' 하나 ', '', '둘\n셋'] });
   assert.equal(body.storeName, '가상 식당');
-  assert.equal(body.memo.menu, '국수');
+  assert.equal(body.location, '지어낸 동 1번지');
+  assert.deepEqual(body.points, ['하나', '둘', '셋']);
+  assert.equal(body.conceptId, 'c1');
+  assert.equal('memo' in body, false);
+  assert.equal('conceptId' in createBody({ ...formFromReview(null), storeName: 'a', points: ['b'] }), false);
 });
 
-test('PATCH 본문은 바뀐 칸만, 메모는 한 칸이라도 바뀌면 통째로', () => {
+test('PATCH 본문은 바뀐 칸만, 포인트는 정리한 값이 바뀌면 통째로', () => {
   const form = formFromReview(review);
   assert.equal(patchBody(review, form), null);
+  assert.equal(patchBody(review, { ...form, points: [...form.points, '  '] }), null);
   assert.deepEqual(patchBody(review, { ...form, sponsoredYn: 'N' }), { sponsoredYn: 'N' });
-  const memoChanged = patchBody(review, { ...form, memo: { ...form.memo, taste: '담백함' } });
-  assert.deepEqual(Object.keys(memoChanged), ['memo']);
-  assert.equal(memoChanged.memo.menu, '국수');
-  assert.equal(memoChanged.memo.taste, '담백함');
+  assert.deepEqual(patchBody(review, { ...form, points: ['메뉴: 지어낸 국수'] }), { points: ['메뉴: 지어낸 국수'] });
+  assert.deepEqual(patchBody(review, { ...form, conceptId: 'c2' }), { conceptId: 'c2' });
+  assert.deepEqual(patchBody(review, { ...form, location: '지어낸 역 앞' }), { location: '지어낸 역 앞' });
+  assert.equal('memo' in (patchBody(review, { ...form, storeName: '바뀜' }) ?? {}), false);
 });
 
-test('입력 길이 검사', () => {
+test('입력 검사: 가게 이름, 위치 한 줄, 포인트, 컨셉', () => {
   const form = formFromReview(review);
-  assert.deepEqual(validateForm(form), {});
+  assert.deepEqual(validateForm(form, { concepts }), {});
   assert.ok(validateForm({ ...form, storeName: '   ' }).storeName);
   assert.ok(validateForm({ ...form, storeName: 'a'.repeat(101) }).storeName);
   assert.ok(validateForm({ ...form, category: 'a'.repeat(51) }).category);
+  assert.ok(validateForm({ ...form, location: 'a'.repeat(101) }).location);
+  assert.ok(validateForm({ ...form, location: '지어낸\t동' }).location);
   assert.ok(validateForm({ ...form, sponsorText: 'a'.repeat(301) }).sponsorText);
-  assert.ok(validateForm({ ...form, memo: { ...form.memo, etc: 'a'.repeat(2001) } })['memo.etc']);
+  assert.ok(validateForm({ ...form, points: ['', ' '] }).points);
+  assert.ok(validateForm({ ...form, points: ['a'.repeat(201)] })['points.0']);
+  /* 고를 컨셉이 있으면 그중 하나여야 한다(보관된 예전 컨셉이면 다시 고른다). 목록이 비면 막지 않는다 */
+  assert.ok(validateForm({ ...form, conceptId: '' }, { concepts }).conceptId);
+  assert.ok(validateForm({ ...form, conceptId: 'old' }, { concepts }).conceptId);
+  assert.equal(validateForm({ ...form, conceptId: '' }, { concepts: [] }).conceptId, undefined);
+});
+
+test('첫 오류 칸은 화면 위에서부터', () => {
+  assert.equal(firstErrorField({ conceptId: 'x', storeName: 'y' }), 'storeName');
+  assert.equal(firstErrorField({ conceptId: 'x', 'points.3': 'y', 'points.1': 'z' }), 'points-1');
+  assert.equal(firstErrorField({ points: 'x', 'points.2': 'y' }), 'points');
+  assert.equal(firstErrorField({}), null);
 });
 
 test('사진 순서 바꾸기는 전체 id 순서를 돌려주고 끝에서는 null', () => {
@@ -49,6 +72,23 @@ test('사진 순서 바꾸기는 전체 id 순서를 돌려주고 끝에서는 n
   assert.deepEqual(movedPhotoIds(photos, 2, -1), ['a', 'c', 'b']);
   assert.equal(movedPhotoIds(photos, 0, -1), null);
   assert.equal(movedPhotoIds(photos, 2, 1), null);
+});
+
+test('끌어 놓기: from 자리 사진을 to 자리로', () => {
+  const photos = [{ photoId: 'a' }, { photoId: 'b' }, { photoId: 'c' }, { photoId: 'd' }];
+  assert.deepEqual(movePhotoTo(photos, 0, 2), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(movePhotoTo(photos, 3, 0), ['d', 'a', 'b', 'c']);
+  assert.equal(movePhotoTo(photos, 1, 1), null);
+  assert.equal(movePhotoTo(photos, 1, 4), null);
+});
+
+test('고친·보관된 컨셉 버전은 같은 이름의 지금 컨셉으로, 없으면 다시 고르기', () => {
+  const list = [{ id: 'v2', name: '털털한' }, { id: 'd1', name: '단정한' }];
+  assert.equal(resolveConceptId('v2', '털털한', list), 'v2');
+  assert.equal(resolveConceptId('v1', '털털한', list), 'v2');
+  assert.equal(resolveConceptId('v1', '사라진', list), '');
+  assert.equal(resolveConceptId('', null, list), '');
+  assert.equal(resolveConceptId(null, null, []), '');
 });
 
 test('사진을 맨 끝·맨 위로 옮기면 포커스는 반대 방향 버튼으로 간다', () => {
@@ -64,6 +104,7 @@ test('올리기 전 검사: 20MB 넘으면 REVIEW014, 모르는 형식은 REVIEW
   assert.equal(precheckPhoto({ size: 10, type: 'image/gif' }), 'REVIEW013');
   assert.equal(precheckPhoto({ size: 10, type: 'image/HEIC' }), null);
   assert.equal(precheckPhoto({ size: 10, type: '' }), null);
+  assert.equal(precheckPhoto({ size: 10, type: 'image/heif' }), null);
 });
 
 test('초안 기다리기 판단', () => {
@@ -87,6 +128,11 @@ test('주소 읽기', () => {
   assert.deepEqual(parseRoute('/admin/access/'), { name: 'adminAccess' });
   assert.deepEqual(parseRoute('/admin'), { name: 'list' });
   assert.deepEqual(parseRoute('/admin/access/x'), { name: 'list' });
+  assert.deepEqual(parseRoute('/admin/concepts'), { name: 'adminConcepts' });
+  assert.deepEqual(parseRoute('/admin/style-guide'), { name: 'adminStyleGuide' });
+  assert.deepEqual(parseRoute('/reviews/%E0%A4%A'), { name: 'list' });
+  assert.equal(isAdminRoute('adminConcepts'), true);
+  assert.equal(isAdminRoute('review'), false);
   assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
 });
 

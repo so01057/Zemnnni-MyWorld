@@ -62,12 +62,98 @@ const ADMIN_ACCESS_FULFILL = [
   },
 ];
 
+/* yuunnmy draft 화면의 지어낸 초안. 사진 이름은 SEED.yuunnmy 가 올리는 두 장(01_·02_)과 없는 한 장 */
+const FAKE_DRAFT = {
+  version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1, styleGuideVersion: 1,
+  blocks: [
+    { type: 'text', html: '<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>' },
+    { type: 'image', file: '01_sample-a.png' },
+    { type: 'text', html: '<p>지어낸 문단입니다.<script>window.__xss = 1</script><br><span style="color:#e8590c" onclick="window.__xss = 2">색 글자</span></p>' },
+    { type: 'heading', text: '지어낸 소제목' },
+    { type: 'image', file: '02_sample-b.png' },
+    { type: 'quote', text: '지어낸 인용' },
+    { type: 'divider' },
+    { type: 'image', file: '03_missing.png' },
+  ],
+  editorReport: {
+    rounds: 1, passed: false, editedByOwner: false,
+    checks: [{ code: 'IMAGE_FILES', name: '사진 파일', pass: false, issues: ['03_missing.png 는 이 리뷰의 사진이 아니다'] }],
+    checklist: [], remaining: ['지어낸 남은 지적'], history: [],
+  },
+};
+
+/* 웹에서 찾은 정보가 있는 지어낸 초안. 출처는 example.com(예시 도메인), 한 줄은 javascript: 주소라 링크가 되면 안 된다 */
+const FAKE_WEB = {
+  searched: true, searches: 2, queries: ['지어낸 국수집 영업시간'],
+  facts: [
+    { fact: '지어낸 영업시간: 매일 11:00~21:00', url: 'https://example.com/fake-noodle' },
+    { fact: '<b>태그</b>가 든 지어낸 사실(글로만 보여야 한다)', url: 'javascript:alert(1)' },
+  ],
+  dropped: [],
+  sources: [{ url: 'https://example.com/fake-noodle', title: '지어낸 가게 안내' }, { url: 'https://www.example.org/fake-map' }],
+};
+const FAKE_DRAFT_WEB = {
+  ...FAKE_DRAFT,
+  editorReport: { ...FAKE_DRAFT.editorReport, concept: '털털한', images: { sent: 2, total: 2 }, backends: ['API'], web: FAKE_WEB },
+};
+/* 출처를 확인하지 못한 웹 사실이 남은 지어낸 초안(#184 리뷰 후속) */
+const FAKE_DRAFT_DROPPED = {
+  ...FAKE_DRAFT_WEB,
+  editorReport: { ...FAKE_DRAFT_WEB.editorReport, web: { ...FAKE_WEB, dropped: [{ fact: '지어낸 주차 정보: 건물 뒤 무료 주차', url: 'https://example.net/not-in-results' }] } },
+};
+const draftFulfill = (draft) => [
+  { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
+  { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => draft },
+];
+
+/* 관리자 컨셉 화면의 지어낸 목록. 프롬프트에 태그·script를 넣어 글로만 보이는지 본다 */
+const FAKE_CONCEPT = (n, name, status, version, sortOrder, extra = {}) => ({
+  conceptId: `01JFAKECONCEPT00000000000${n}`, originId: `01JFAKECONCEPT0000000000${status === 'ACTIVE' ? '0' : '9'}${n}`, version, name,
+  description: `지어낸 ${name} 컨셉 설명`, writerPrompt: `지어낸 작가 지시: ${name} 분위기로 쓴다.`, editorPrompt: '',
+  status, sortOrder, createdAt: '2026-12-18T10:00:00+09:00', modifiedAt: '2026-12-19T09:30:00+09:00', ...extra,
+});
+const ADMIN_CONCEPTS_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/admin\/concepts$/, method: 'GET',
+  data: [
+    FAKE_CONCEPT(1, '털털한', 'ACTIVE', 2, 1, { writerPrompt: '지어낸 작가 지시 <script>window.__xss = 3</script>\n<b>태그</b>는 글로 보여야 한다.', editorPrompt: '지어낸 편집장 지시' }),
+    FAKE_CONCEPT(2, '단정한', 'ACTIVE', 1, 2),
+    FAKE_CONCEPT(3, '유쾌한', 'ACTIVE', 1, 3),
+    FAKE_CONCEPT(4, '털털한', 'ARCHIVED', 1, 1),
+  ],
+}];
+
+/* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
+const FAKE_GUIDE = (version, status, extra = {}) => ({
+  version, status, basedOnPostCount: 40, postFilter: { sources: ['ORIGINAL'], batchSize: 10, maxPosts: 100 },
+  approvedAt: status === 'DRAFT' ? null : '2026-12-18T12:00:00+09:00', createdAt: `2026-12-1${version}T11:00:00+09:00`, modifiedAt: '2026-12-18T12:00:00+09:00', ...extra,
+});
+const ADMIN_STYLE_GUIDE_FULFILL = [
+  { match: /\/review\/admin\/style-guides$/, method: 'GET', data: [FAKE_GUIDE(3, 'DRAFT'), FAKE_GUIDE(2, 'APPROVED'), FAKE_GUIDE(1, 'SUPERSEDED')] },
+  {
+    match: /\/review\/admin\/style-guides\/\d+$/, method: 'GET',
+    data: FAKE_GUIDE(3, 'DRAFT', { content: '## 글 구성 순서\n- 지어낸 가이드 내용입니다.\n- <script>window.__xss = 4</script> 는 글로 보여야 한다.\n\n## 자주 쓰는 표현과 종결어미\n- 지어낸 표현' }),
+  },
+  { match: /\/review\/admin\/style-guide-runs$/, method: 'GET', data: [{ runId: '01JFAKERUN0000000000000001', status: 'RUNNING', startedAt: '2026-12-19T10:00:00+09:00', finishedAt: null, postCount: 40, batchCount: 4, doneBatches: 2, guideVersion: null, error: null }] },
+  { match: /\/review\/admin\/collect-runs$/, method: 'GET', data: [{ runId: '01JFAKERUN0000000000000002', status: 'DONE', startedAt: '2026-12-19T08:00:00+09:00', finishedAt: '2026-12-19T08:20:00+09:00', limit: null, newCount: 3, skippedCount: 120, failedCount: 0, error: null }] },
+];
+
+/* 폰에서 한 번에 고르는 지어낸 사진 다섯 장(단색 PNG·지어낸 HEIC). 실제 사진이 아니다 */
+const PICKED_PHOTOS = () => [
+  { name: 'fake-1.png', mimeType: 'image/png', buffer: solidPng([232, 89, 12]) },
+  { name: 'fake-2.jpg', mimeType: 'image/jpeg', buffer: solidPng([25, 113, 194]) },
+  { name: 'fake-3.heic', mimeType: 'image/heic', buffer: fakeHeic() },
+  { name: 'fake-4.png', mimeType: 'image/png', buffer: solidPng([47, 158, 68]) },
+  { name: 'fake-5.png', mimeType: 'image/png', buffer: solidPng([134, 46, 156]) },
+];
+
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
+ *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
- *   fulfill: [{ match, method?, status?, data?, problem? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
+ *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
  *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
+ *            respond(route, n) 이면 n번째(1부터) 요청마다 직접 답한다(route.fallback() 은 실제 서버로, 답하지 않으면 응답 보류).
  *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED[앱]). 글자면 SEED[그 이름].
  *   anonymous: true 면 로그인하지 않고 연다.
  *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
@@ -181,7 +267,24 @@ const APPS = {
     },
     scenes: [
       { name: 'list-empty' },
-      { name: 'new-review', actions: [{ click: '새 리뷰' }] },
+      /* 새 입력 화면: 가게 → 포인트 → 컨셉 → 사진, 하단 고정 "초안 만들기". 컨셉 목록은 로컬 시드(털털한·단정한·유쾌한) */
+      { name: 'new-review', expectText: '포스팅 컨셉', noRequest: /\/review\/admin\//, actions: [{ click: '새 리뷰' }, { wait: 400 }] },
+      /*
+       * 폰에서 사진 다섯 장을 한 번에 고른다. 첫 장은 실제로 올리고, 둘째는 형식 오류(REVIEW013), 셋째는 응답을 보류해 올리는 중,
+       * 넷째·다섯째는 기다림으로 남는다(진행·실패 섞임)
+       */
+      {
+        name: 'review-uploading', seed: true, only: 'mobile', expectText: '다시 시도',
+        fulfill: [{
+          match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
+          respond: (route, n) => {
+            if (n === 1) return route.fallback();
+            if (n === 2) return route.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ status: 400, code: 'REVIEW013', detail: '지원하지 않는 형식입니다.' }) });
+            return new Promise(() => {});
+          },
+        }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { files: ['input[type="file"]', PICKED_PHOTOS()] }, { wait: 1500 }],
+      },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
@@ -191,6 +294,20 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { click: '초안 만들기' }, { wait: 600 }],
       },
       /* 로컬 스택은 실제 초안을 만들 수 없어 지어낸 초안을 보인다. script·onclick이 든 html이 화면에서 걸러지는지도 본다 */
+      /* 편집장 보고서의 쓴 컨셉과 "웹에서 찾은 정보"(출처 링크는 새 탭, javascript: 주소는 링크가 아니다) */
+      {
+        name: 'draft-with-web-sources', seed: true, expectText: '웹에서 찾은 정보', fulfill: draftFulfill(FAKE_DRAFT_WEB),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      /* 출처를 확인하지 못한 웹 사실: 미리보기 위 앰버 경고와 확정 확인 창의 경고 한 줄 */
+      {
+        name: 'draft-web-dropped', seed: true, expectText: '출처를 확인하지 못한 내용이 초안에 남아 있을 수 있어요', fulfill: draftFulfill(FAKE_DRAFT_DROPPED),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      {
+        name: 'draft-web-dropped-confirm', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_DROPPED),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 600 }, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
       {
         name: 'draft', seed: true,
         /* 초안 미리보기 사진은 레티나에서도 선명하게 preview(긴 변 1280px) */
@@ -213,6 +330,12 @@ const APPS = {
       { name: 'admin-members', path: '/admin/access', user: 'admin', fulfill: ADMIN_ACCESS_FULFILL, actions: [{ click: '정회원' }, { wait: 300 }] },
       /* 관리자가 아닌 정회원: 안내만 보이고 관리자 API는 나가지 않는다 */
       { name: 'admin-forbidden', path: '/admin/access', noRequest: /\/access\/admin\// },
+      { name: 'concept-admin-forbidden', path: '/admin/concepts', only: 'mobile', expectText: '관리자만 볼 수 있어요', noRequest: /\/review\/admin\// },
+      /* 컨셉 관리(지어낸 목록: 쓰는 중 3개·보관 1개, 프롬프트에 태그·script). 프롬프트는 글로 보인다 */
+      { name: 'concept-admin', path: '/admin/concepts', user: 'admin', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '<b>태그</b>', actions: [{ click: '프롬프트 보기' }, { wait: 200 }] },
+      { name: 'concept-admin-edit', path: '/admin/concepts', user: 'admin', only: 'mobile', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '3번째 버전이 새로 생기고', actions: [{ click: '고치기' }, { wait: 300 }] },
+      /* 말투 가이드(지어낸 버전 3개, 생성 실행 도는 중 2/4, 마지막 수집 결과). 내용은 마크다운 원문을 글로 */
+      { name: 'style-guide-admin', path: '/admin/style-guide', user: 'admin', fulfill: ADMIN_STYLE_GUIDE_FULFILL, expectText: '묶음 요약 2/4', actions: [{ click: '내용 보기' }, { wait: 500 }] },
       /*
        * 게이트웨이 허용 목록 밖 사용자: 정회원 확인이 403 COMMON403(지금 게이트웨이) 또는 404(T-40s)면
        * 서비스 이름·메뉴·신청 화면 없이 "페이지를 찾을 수 없어요"만. 막힌 요청 뒤로는 yuunnmy API를 더 부르지 않는다
@@ -229,6 +352,14 @@ const APPS = {
           { match: /\/api\/v1\/yuunnmy\/access\/requests\/me$/, method: 'GET', status: 404, problem: { code: 'COMMON404', detail: '대상을 찾을 수 없습니다.' } },
         ],
         noRequest: /\/api\/v1\/yuunnmy\/(?!membership\/status$|access\/requests\/me$)/,
+      },
+      /* 게이트웨이 COMMON404가 아닌 404는 막힘이 아니라 오류 + 다시 시도. 정회원 확인이 끝나지 않았으니 서비스 이름은 없다 */
+      {
+        name: 'membership-error-404', user: 'none', only: 'mobile', expectText: '다시 시도', noText: ['리뷰 노트', '페이지를 찾을 수 없어요'],
+        fulfill: [
+          { match: /\/api\/v1\/yuunnmy\/membership\/status$/, method: 'GET', data: false },
+          { match: /\/api\/v1\/yuunnmy\/access\/requests\/me$/, method: 'GET', status: 404, problem: { code: 'REVIEW009', detail: '대상을 찾을 수 없습니다.' } },
+        ],
       },
       /* 지어낸 HEIC(ftyp 헤더뿐). 서버가 썸네일을 못 만들어(422 REVIEW022) 자리 표시가 보여야 한다 */
       { name: 'photo-heic-placeholder', seed: 'yuunnmy-heic', actions: [{ click: '가상 HEIC 국수집' }, { wait: 800 }] },
@@ -247,26 +378,6 @@ async function yuunnmyEnroll(token) {
   const request = await api('POST', '/api/v1/yuunnmy/access/requests', { note: '화면 확인용 지어낸 신청이에요' }, token);
   await api('POST', `/api/v1/yuunnmy/access/admin/requests/${request.requestId}/approve`, undefined, await yuunnmyAdmin());
 }
-
-/* yuunnmy draft 화면의 지어낸 초안. 사진 이름은 SEED.yuunnmy 가 올리는 두 장(01_·02_)과 없는 한 장 */
-const FAKE_DRAFT = {
-  version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1, styleGuideVersion: 1,
-  blocks: [
-    { type: 'text', html: '<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>' },
-    { type: 'image', file: '01_sample-a.png' },
-    { type: 'text', html: '<p>지어낸 문단입니다.<script>window.__xss = 1</script><br><span style="color:#e8590c" onclick="window.__xss = 2">색 글자</span></p>' },
-    { type: 'heading', text: '지어낸 소제목' },
-    { type: 'image', file: '02_sample-b.png' },
-    { type: 'quote', text: '지어낸 인용' },
-    { type: 'divider' },
-    { type: 'image', file: '03_missing.png' },
-  ],
-  editorReport: {
-    rounds: 1, passed: false, editedByOwner: false,
-    checks: [{ code: 'IMAGE_FILES', name: '사진 파일', pass: false, issues: ['03_missing.png 는 이 리뷰의 사진이 아니다'] }],
-    checklist: [], remaining: ['지어낸 남은 지적'], history: [],
-  },
-};
 
 /* 데이터가 있는 화면을 만들기 위해 API로 넣는 값 */
 const SEED = {
@@ -468,6 +579,10 @@ async function act(page, a, variant) {
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  if (a.files) {
+    await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
+    return page.waitForTimeout(500);
+  }
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   const target = a.click ? page.getByText(a.click, { exact: true }).first() : page.locator(a.css).first();
   await target.click({ timeout: 5000 });
@@ -536,8 +651,10 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
             : new Promise(() => {})));
         }
         for (const f of scene.fulfill ?? []) {
+          let calls = 0;
           await context.route((u) => f.match.test(u.pathname), (route) => {
             if (f.method && route.request().method() !== f.method) return route.fallback();
+            if (f.respond) return f.respond(route, ++calls);
             const data = typeof f.data === 'function' ? f.data() : f.data;
             return f.problem
               ? route.fulfill({ status: f.status ?? 400, contentType: 'application/problem+json', body: JSON.stringify({ status: f.status ?? 400, ...f.problem }) })

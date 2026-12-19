@@ -79,7 +79,9 @@ test('관리자 목록은 구역이 바뀌면 비우고 같은 구역을 다시 
 test('게이트웨이가 막은 사용자(403 COMMON403, 404)만 없는 페이지로 보낸다', () => {
   assert.equal(isGatewayBlocked({ status: 403, code: 'COMMON403' }), true);
   assert.equal(isGatewayBlocked({ status: 404, code: 'COMMON404' }), true);
-  assert.equal(isGatewayBlocked({ status: 404, code: null }), true);
+  /* 게이트웨이 COMMON404 ProblemDetail만 막힘이다. 코드가 없거나 다른 404는 오류 + 다시 시도 */
+  assert.equal(isGatewayBlocked({ status: 404, code: null }), false);
+  assert.equal(isGatewayBlocked({ status: 404, code: 'REVIEW009' }), false);
   /* 서비스 쪽 403은 정회원이 아니라는 뜻이다. 신청 흐름·오류 화면으로 */
   assert.equal(isGatewayBlocked({ status: 403, code: 'ACCESS003' }), false);
   assert.equal(isGatewayBlocked({ status: 403, code: 'COMMON109' }), false);

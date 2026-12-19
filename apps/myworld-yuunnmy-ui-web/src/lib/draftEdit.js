@@ -22,7 +22,7 @@ function plain(block) {
 
 /*
  * 협찬 리뷰는 서버가 첫 글 블록에 협찬 문구를 넣는다. 화면에서 고치면 서버가 다른 글로 보고 맨 위에 다시 넣어
- * 문구가 두 번 들어가므로, 이 블록은 sponsor 표시를 달아 고치기·옮기기·지우기를 막는다. 문구는 리뷰 메모에서 바꾼다.
+ * 문구가 두 번 들어가므로, 이 블록은 sponsor 표시를 달아 고치기·옮기기·지우기를 막는다. 문구는 리뷰 화면의 협찬 문구에서 바꾼다.
  */
 export function toEditBlocks(blocks, { sponsored = false } = {}) {
   return (blocks ?? []).map((b, i) => ({
