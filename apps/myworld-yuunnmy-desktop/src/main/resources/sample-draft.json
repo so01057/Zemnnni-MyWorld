@@ -1,0 +1,15 @@
+{
+  "reviewId": "SAMPLE-0001",
+  "title": "[붙여넣기 시험] 지어낸 골목 국숫집 후기",
+  "blocks": [
+    {"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"},
+    {"type": "image", "file": "01_sample_front.jpg"},
+    {"type": "heading", "text": "첫인상"},
+    {"type": "text", "html": "<p>골목 끝에 있는 지어낸 가게입니다.<br>간판이 작아서 지나칠 뻔했어요.</p><p>안쪽은 <span style=\"color:#d33\">조용하고</span> 밝았습니다.</p>"},
+    {"type": "divider"},
+    {"type": "image", "file": "02_sample_menu.jpg"},
+    {"type": "quote", "text": "국물이 생각보다 깊었다."},
+    {"type": "text", "html": "<p style=\"text-align:right\"><strong>다시 가 볼 생각입니다.</strong></p>"},
+    {"type": "image", "file": "03_sample_table.png"}
+  ]
+}

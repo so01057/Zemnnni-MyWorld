@@ -487,5 +487,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱(T-40p). API는 T-40e에서 만들었다(위 "데스크톱 앱용 API"). 앱을 둘 별도 저장소 경로는 그때 정한다.
+  - 붙여넣기 시험 도구(T-40w): `apps/myworld-yuunnmy-desktop/`(독립 Gradle 프로젝트, 루트 빌드에 넣지 않음, 실행 안내는 그 폴더 README). 지어낸 초안을 블로그 주인 PC의 전용 Chrome 프로필로 네이버 글쓰기 창에 넣어 임시저장만 하고, 블록마다 넣기 방법별 결과를 보고서로 남긴다. 실제 네이버 시험 결과로 T-40p를 정한다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
 - 운영 반영: 매니페스트·설정은 T-40i에서 저장소에 넣었다. 운영 DB·MinIO 버킷과 앱 키·시크릿·DNS 준비와 첫 배포는 위 "운영에서 처음 쓰기" 순서로 서버에서 한다.

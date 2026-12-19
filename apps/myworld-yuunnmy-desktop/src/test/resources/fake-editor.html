@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>가짜 에디터</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  header, .se-toolbar { padding: 6px; border-bottom: 1px solid #ddd; }
+  .se-content { padding: 12px; min-height: 600px; outline: none; }
+  .se-component { border: 1px dashed #ccc; margin: 4px 0; padding: 4px; }
+  .se-text-paragraph { min-height: 1.4em; margin: 2px 0; }
+  .se-documentTitle .se-text-paragraph { font-size: 24px; }
+  .se-horizontalLine hr { border: 0; border-top: 2px solid #999; }
+  .se-image img { width: 160px; height: 120px; display: block; }
+  .se-popup { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; }
+  .se-popup div { background: #fff; padding: 20px; }
+  .se-toast { position: fixed; bottom: 10px; right: 10px; background: #333; color: #fff; padding: 6px; }
+</style>
+</head>
+<body>
+<!-- 테스트 전용 가짜 에디터. 네이버 스마트에디터의 클래스 이름 몇 개만 흉내 낸다. 실제 네이버 코드가 아니다. -->
+<header>
+  <button type="button" class="save_btn__fake" onclick="tempSave()">저장</button>
+  <button type="button" class="publish_btn__fake" onclick="publish()">발행</button>
+</header>
+<div class="se-toolbar">
+  <button type="button" class="se-image-toolbar-button" onclick="document.getElementById('file').click()">사진</button>
+  <button type="button" class="se-insert-horizontal-line-default-toolbar-button" onclick="insertDivider()">구분선</button>
+  <button type="button" class="se-insert-quotation-default-toolbar-button" onclick="insertQuote()">인용구</button>
+</div>
+<input type="file" id="file" accept="image/*" style="display:none">
+<div class="se-content" contenteditable="true">
+  <div class="se-component se-documentTitle"><p class="se-text-paragraph"><br></p></div>
+  <div class="se-component se-text"><p class="se-text-paragraph"><br></p></div>
+</div>
+<div class="se-popup"><div><p>작성 중인 글이 있습니다.</p><button type="button" class="se-popup-button-cancel" onclick="this.closest('.se-popup').remove()">취소</button></div></div>
+<script>
+  const content = document.querySelector('.se-content');
+  const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
+  const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  function comps() { return [...content.querySelectorAll('.se-component:not(.se-documentTitle)')]; }
+  function lastComp() { const c = comps(); return c[c.length - 1]; }
+  function para(html) { const p = document.createElement('p'); p.className = 'se-text-paragraph'; p.innerHTML = html || '<br>'; return p; }
+  function comp(cls) { const d = document.createElement('div'); d.className = 'se-component ' + cls; return d; }
+  function divider() { const c = comp('se-horizontalLine'); c.contentEditable = 'false'; c.appendChild(document.createElement('hr')); return c; }
+
+  function caretAtEnd(el) {
+    content.focus();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+
+  function trimTrailingEmpty() {
+    const last = lastComp();
+    if (!last || !last.classList.contains('se-text')) return;
+    const ps = last.querySelectorAll('.se-text-paragraph');
+    const p = ps[ps.length - 1];
+    if (p && blank(p)) p.remove();
+    if (!last.querySelector('.se-text-paragraph')) last.remove();
+  }
+
+  function appendBlock(node, caretInto) {
+    trimTrailingEmpty();
+    content.appendChild(node);
+    const t = comp('se-text');
+    const p = para('');
+    t.appendChild(p);
+    content.appendChild(t);
+    caretAtEnd(caretInto || p);
+  }
+
+  function appendParagraphs(ps) {
+    if (!ps.length) return;
+    trimTrailingEmpty();
+    let last = lastComp();
+    if (!last || !last.classList.contains('se-text')) { last = comp('se-text'); content.appendChild(last); }
+    ps.forEach((p) => last.appendChild(p));
+    caretAtEnd(ps[ps.length - 1]);
+  }
+
+  function addImage(file) {
+    setTimeout(() => {
+      const c = comp('se-image');
+      c.contentEditable = 'false';
+      const img = new Image();
+      img.alt = '';
+      img.src = URL.createObjectURL(file);
+      c.appendChild(img);
+      appendBlock(c);
+    }, 200);
+  }
+
+  function insertDivider() { appendBlock(divider()); }
+
+  function insertQuote() {
+    const c = comp('se-quotation');
+    const p = para('');
+    c.appendChild(p);
+    appendBlock(c, p);
+  }
+
+  document.getElementById('file').addEventListener('change', (e) => {
+    [...e.target.files].forEach(addImage);
+    e.target.value = '';
+  });
+
+  content.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const dt = e.clipboardData;
+    if (dt.files && dt.files.length) { [...dt.files].forEach(addImage); return; }
+    const html = dt.getData('text/html');
+    const text = dt.getData('text/plain');
+    if (!html) { appendParagraphs(text.split('\n').filter((l) => l.trim()).map((l) => para(escapeHtml(l)))); return; }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let pending = [];
+    const flush = () => { appendParagraphs(pending); pending = []; };
+    for (const node of doc.body.childNodes) {
+      if (node.nodeType === 3) { if (node.textContent.trim()) pending.push(para(escapeHtml(node.textContent.trim()))); continue; }
+      if (node.nodeType !== 1) continue;
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'p') { const p = para(node.innerHTML); p.setAttribute('style', node.getAttribute('style') || ''); pending.push(p); }
+      else if (/^h[1-6]$/.test(tag)) { flush(); const c = comp('se-sectionTitle'); c.appendChild(para(escapeHtml(node.textContent.trim()))); appendBlock(c); }
+      else if (tag === 'blockquote') { flush(); const c = comp('se-quotation'); c.appendChild(para(escapeHtml(node.textContent.trim()))); appendBlock(c); }
+      else if (tag === 'hr') { flush(); insertDivider(); }
+      else if (node.textContent.trim()) pending.push(para(escapeHtml(node.textContent.trim())));
+    }
+    flush();
+  });
+
+  function toast(message) {
+    const t = document.createElement('div');
+    t.className = 'se-toast';
+    t.textContent = message;
+    document.body.appendChild(t);
+  }
+
+  function tempSave() {
+    fetch('/saved', {method: 'POST'}).then(() => toast('임시저장 되었습니다.'));
+  }
+
+  function publish() {
+    fetch('/published', {method: 'POST'});
+  }
+</script>
+</body>
+</html>
