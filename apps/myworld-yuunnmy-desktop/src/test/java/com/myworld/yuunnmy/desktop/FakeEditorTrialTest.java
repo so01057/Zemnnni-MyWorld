@@ -127,6 +127,18 @@ class FakeEditorTrialTest {
         }
         assertEquals(TrialRunner.RESULT_STOPPED, report.result);
         assertEquals(publishedBefore, server.published.get());
+
+        assertEquals(1, report.passes.size(), "멈춘 회차도 보고서에 남는다");
+        TrialReport.Pass stopped = report.passes.get(0);
+        assertTrue(stopped.stoppedByGuard);
+        assertEquals(draft.blocks().size(), stopped.blocks.size(), "멈추기 전까지의 블록 결과");
+        assertTrue(report.error.contains("발행"), report.error);
+        Path reportDir = temp.resolve("stopped-report");
+        ReportWriter.write(report, reportDir);
+        String txt = Files.readString(reportDir.resolve("report.txt"));
+        assertTrue(txt.contains(TrialRunner.RESULT_STOPPED) && txt.contains("멈춘 이유: " + report.error), txt);
+        assertTrue(Files.readString(reportDir.resolve("report.json")).contains("\"stoppedByGuard\": true"));
+        assertNoPrivateText(reportDir, draft);
     }
 
     @Test

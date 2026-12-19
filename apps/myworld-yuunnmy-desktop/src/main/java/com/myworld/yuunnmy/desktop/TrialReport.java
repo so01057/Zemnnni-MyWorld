@@ -30,6 +30,7 @@ public class TrialReport {
         Boolean orderKept;
         boolean saved;
         long saveMillis;
+        boolean stoppedByGuard;
         String error;
         List<String> screenshots = new ArrayList<>();
     }

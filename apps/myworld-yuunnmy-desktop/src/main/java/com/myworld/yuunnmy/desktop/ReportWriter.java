@@ -32,7 +32,7 @@ public final class ReportWriter {
         sb.append("시작: ").append(report.startedAt).append(" / 끝: ").append(report.finishedAt).append('\n');
         sb.append("결과: ").append(report.result).append('\n');
         if (report.error != null) {
-            sb.append("멈춘 이유: ").append(report.error).append('\n');
+            sb.append(TrialRunner.RESULT_STOPPED.equals(report.result) ? "멈춘 이유: " : "오류: ").append(report.error).append('\n');
         }
         sb.append("블록 수: ").append(report.blockCount).append("\n\n");
         for (TrialReport.Pass pass : report.passes) {
@@ -61,6 +61,9 @@ public final class ReportWriter {
             }
             sb.append("전체 순서 유지: ").append(pass.orderKept == null ? "-" : mark(pass.orderKept)).append('\n');
             sb.append("임시저장: ").append(mark(pass.saved)).append(" ").append(pass.saveMillis).append("ms\n");
+            if (pass.stoppedByGuard) {
+                sb.append("이 회차는 발행 안전장치로 멈춤. 위 블록 결과는 멈추기 전까지다.\n");
+            }
             if (pass.error != null) {
                 sb.append("회차 오류: ").append(pass.error).append('\n');
             }
