@@ -5,7 +5,7 @@ name: verify
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지 판정
-#   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, 민감한 경로 없음 → 머지
+#   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀, 민감한 경로 없음 → 머지
 # 민감한 경로가 있으면 'needs-owner' 라벨과 댓글만 남기고 소유자의 머지를 기다린다.
 # main 브랜치 보호가 verify·secret-scan 통과를 요구하고, 어떤 PR을 머지할지는 이 워크플로가 정한다.
 on:
@@ -170,11 +170,20 @@ jobs:
           fi
 
   automerge:
-    needs: [verify, secret-scan, owner-gate]
+    needs: [verify, secret-scan, owner-gate, autopost-changes, autopost]
     # 라벨은 이벤트 내용이 아니라 지금 PR에서 읽는다. PR을 열자마자 라벨을 붙이면 두 실행이 겹치고,
     # 동시 실행 제한이 라벨 이벤트 쪽을 취소해서 라벨이 없던 시점의 실행만 남을 수 있다.
+    # autopost 는 앱 폴더를 안 건드린 PR 에서 건너뛰므로 기본 조건(모두 success)을 쓰지 않고 결과를 하나씩 본다.
+    # autopost 는 success 나 skipped 만 통과, failure·cancelled 는 막는다. autopost-changes 가 실패해
+    # autopost 가 덩달아 건너뛴 경우를 통과로 치지 않도록 autopost-changes 는 success 를 요구한다.
     if: >-
+      !cancelled() &&
       github.event_name == 'pull_request' &&
+      needs.verify.result == 'success' &&
+      needs.secret-scan.result == 'success' &&
+      needs.owner-gate.result == 'success' &&
+      needs.autopost-changes.result == 'success' &&
+      (needs.autopost.result == 'success' || needs.autopost.result == 'skipped') &&
       needs.owner-gate.outputs.sensitive == 'false'
     runs-on: ubuntu-latest
     permissions:
