@@ -37,6 +37,12 @@ test('REVIEW019의 검사 코드를 한글 이름으로 바꾼다', () => {
   assert.equal(checkLabel('SPONSOR_TOP'), '협찬 문구 위치');
 });
 
+test('T-40ai 서버 검사 NO_ADDRESS·PHOTO_TAIL은 한글 이름, 모르는 코드는 코드 그대로', () => {
+  assert.equal(checkLabel('NO_ADDRESS'), '본문에 상세 주소');
+  assert.equal(checkLabel('PHOTO_TAIL'), '맨 끝에 사진 몰림');
+  assert.equal(checkLabel('SOME_NEW_CHECK'), 'SOME_NEW_CHECK');
+});
+
 test('사용 신청 오류 ACCESS001~007을 한글로', () => {
   for (let n = 1; n <= 7; n++) {
     const code = `ACCESS00${n}`;

@@ -19,7 +19,7 @@ test('출처 이름은 제목, 없으면 호스트', () => {
 
 test('옛 초안(보고서에 concept·web 없음)은 빈 요약', () => {
   const v = draftReportView({ rounds: 1, passed: true });
-  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [] });
+  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [], missingMenus: [] });
   assert.deepEqual(draftReportView(null).facts, []);
 });
 
@@ -63,4 +63,12 @@ test('남은 지적은 "서버 검사에서 걸린 것"에 이미 보이는 지�
   assert.deepEqual(remainingIssues(report), ['[2. 근거 없는 사실] 지어낸 지적']);
   assert.deepEqual(remainingIssues({ remaining: ['[서버 검사: 본문 길이] x'] }), ['[서버 검사: 본문 길이] x']);
   assert.deepEqual(remainingIssues(null), []);
+});
+
+test('빠진 메뉴: 빈 이름은 빼고 같은 이름은 한 번, 옛 초안은 빈 목록', () => {
+  assert.deepEqual(draftReportView({ missingMenus: [' 지어낸 짬뽕 ', '', null, '지어낸 짬뽕', '지어낸 탕수육'] }).missingMenus, ['지어낸 짬뽕', '지어낸 탕수육']);
+  assert.deepEqual(draftReportView({ missingMenus: [] }).missingMenus, []);
+  assert.deepEqual(draftReportView({}).missingMenus, []);
+  assert.deepEqual(draftReportView({ missingMenus: '지어낸 짬뽕' }).missingMenus, []);
+  assert.deepEqual(draftReportView(null).missingMenus, []);
 });
