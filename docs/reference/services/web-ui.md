@@ -24,6 +24,7 @@
 
 - admin 다크 팔레트도 공통 `--mw-color-*` 토큰에 잇는다(앱별 slate 다크 금지).
 - 상태색(green·amber·red·purple)을 글자로 쓸 때는 글자 전용 토큰(`--color-*-text`)을 쓴다. 앱 팔레트의 `#23C96E`·`#F2AB28`·`#12B76A`는 흰 바탕 글자로 AA 미달이다. admin은 `src/contrast.test.js`가 확인한다.
+- ui-common CSS가 앱 토큰(`--color-bg-surface` 등)을 읽을 때는 공통 토큰을 대체값으로 둔다(`var(--color-bg-surface, var(--mw-color-bg-surface))`). yuunnmy처럼 `--mw-color-*`만 쓰는 앱에서 앱 토큰이 비면 화면을 내릴 때 공통 머리(`AppHeader`) 바탕이 투명해져 본문 글과 겹쳐 보였다. `header.test.js`와 e2e 화면의 `headerOpaque` 확인이 이를 막는다.
 - 사용자 강조색(accent)은 작은 글자에 쓰지 않는다. 테두리·옅은 바탕·막대·큰 숫자에만 쓴다.
 
 ## 디자인 기준

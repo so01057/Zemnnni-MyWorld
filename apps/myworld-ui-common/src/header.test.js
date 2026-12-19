@@ -72,3 +72,27 @@ test('ui-common의 모든 <button>은 type 속성을 가진다', () => {
     }
   }
 });
+
+test('떠 있는 머리(.app-header)는 sticky이고 바탕을 bg-surface로 칠해 스크롤한 본문 글을 가린다', () => {
+  const body = rule('.app-header');
+  assert.ok(body, '.app-header 규칙이 없다');
+  assert.match(body, /position:\s*sticky/);
+  assert.match(body, /background:\s*var\(--color-bg-surface,\s*var\(--mw-color-bg-surface\)\)/);
+});
+
+test('header.css의 앱 색 토큰(--color-*)은 모두 공통 토큰(--mw-color-*)으로 대체값을 가진다', () => {
+  const uses = [...css.matchAll(/var\(--color-[a-z0-9-]+(\)|,\s*var\(--mw-color-[a-z0-9-]+\)\))/g)];
+  assert.ok(uses.length > 0, 'header.css에 --color-* 쓰임이 없다');
+  for (const [use, tail] of uses) assert.notEqual(tail, ')', `대체값 없는 토큰: ${use}`);
+  const tokens = readFileSync(new URL('./themeTokens.css', import.meta.url), 'utf8');
+  const blocks = tokens.split(/:root\[data-theme="dark"\]/);
+  for (const [, name] of css.matchAll(/var\((--mw-color-[a-z0-9-]+)/g)) {
+    assert.match(blocks[0], new RegExp(`${name}:`), `밝은 테마에 ${name}이 없다`);
+    assert.match(blocks[1], new RegExp(`${name}:`), `어두운 테마에 ${name}이 없다`);
+  }
+});
+
+test('Header는 themeTokens.css를 불러와 --mw-color-* 대체값이 어느 앱에서나 정의되게 한다', () => {
+  const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
+  assert.match(jsx, /import '\.\/themeTokens\.css';/);
+});

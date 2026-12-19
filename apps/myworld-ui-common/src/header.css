@@ -1,7 +1,10 @@
 /* ── AppHeader 공통 스타일 (myworld-ui-common) ── */
+/* 색은 앱 토큰(--color-*)을 먼저 쓰고, 앱이 정의하지 않았으면 공통 토큰(--mw-color-*, themeTokens.css)으로 채운다.
+   yuunnmy처럼 --mw-color-*만 쓰는 앱에서는 --color-bg-surface가 없어 sticky 머리 배경이 투명해졌고,
+   스크롤하면 앱 아이콘·서비스 버튼이 본문 글 위에 겹쳐 보였다 */
 .app-header {
-  background: var(--color-bg-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  border-bottom: 1px solid var(--color-border, var(--mw-color-border));
   position: sticky;
   top: 0;
   z-index: 100;
@@ -32,7 +35,7 @@
 .brand-logo {
   width: 32px;
   height: 32px;
-  background: var(--color-primary);
+  background: var(--color-primary, var(--mw-color-primary));
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -51,13 +54,13 @@
 .brand-name {
   font-size: 1rem;
   font-weight: 700;
-  color: var(--color-text-1);
+  color: var(--color-text-1, var(--mw-color-text-primary));
   letter-spacing: -0.02em;
 }
 .brand-tag {
   font-size: 0.7rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-primary, var(--mw-color-primary));
   background: rgba(49, 130, 246, 0.1);
   padding: 2px 8px;
   border-radius: 10px;
@@ -79,17 +82,17 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: 6px;
-  background: var(--color-bg-surface);
-  color: var(--color-primary);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  color: var(--color-primary, var(--mw-color-primary));
   font-size: 1rem;
   cursor: pointer;
   font-family: inherit;
   flex-shrink: 0;
 }
 .app-header-icon-btn:hover {
-  background: var(--color-bg-alt);
+  background: var(--color-bg-alt, var(--mw-color-bg-raised));
 }
 
 /* ── 서비스 전환 메뉴 ── 꾸밈 없이 중립 테두리 아이콘 버튼과 이름 목록만 둔다.
@@ -105,11 +108,11 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: var(--radius-sm, 6px);
   cursor: pointer;
-  color: var(--color-text-2);
+  color: var(--color-text-2, var(--mw-color-text-secondary));
   font-family: inherit;
 }
 /* 보이는 크기는 32px 그대로 두고, 누를 수 있는 영역만 사방 6px 넓혀 44px로 맞춘다 */
@@ -120,12 +123,12 @@
 }
 .svc-menu-btn:hover,
 .svc-menu-btn[aria-expanded="true"] {
-  background: var(--color-bg-alt);
-  color: var(--color-text-1);
+  background: var(--color-bg-alt, var(--mw-color-bg-raised));
+  color: var(--color-text-1, var(--mw-color-text-primary));
 }
 .svc-menu-btn:focus-visible,
 .svc-menu-item:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-primary, var(--mw-color-primary));
   outline-offset: 2px;
 }
 .svc-menu-dropdown {
@@ -135,8 +138,8 @@
   z-index: 1000;
   min-width: 200px;
   padding: 4px;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-card, none);
 }
@@ -152,13 +155,13 @@
   min-height: 44px;
   padding: 0 10px;
   border-radius: var(--radius-sm, 6px);
-  color: var(--color-text-1);
+  color: var(--color-text-1, var(--mw-color-text-primary));
   font-size: 0.875rem;
   line-height: 1.2;
   text-decoration: none;
 }
 .svc-menu-item:hover {
-  background: var(--color-bg-alt);
+  background: var(--color-bg-alt, var(--mw-color-bg-raised));
 }
 .svc-menu-mark {
   display: inline-flex;
@@ -167,9 +170,9 @@
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: var(--radius-sm, 6px);
-  color: var(--color-text-3);
+  color: var(--color-text-3, var(--mw-color-text-muted));
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -181,17 +184,17 @@
 }
 .svc-menu-check {
   display: inline-flex;
-  color: var(--color-text-2);
+  color: var(--color-text-2, var(--mw-color-text-secondary));
 }
 
 /* ── 헤더 탭 네비게이션 ── */
 .header-nav-tabs {
   display: flex;
   gap: 4px;
-  background: var(--color-bg-alt);
+  background: var(--color-bg-alt, var(--mw-color-bg-raised));
   border-radius: 8px;
   padding: 3px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border, var(--mw-color-border));
 }
 .nav-tab {
   padding: 6px 16px;
@@ -200,18 +203,18 @@
   border-radius: 6px;
   font-size: 0.84rem;
   font-weight: 500;
-  color: var(--color-text-3);
+  color: var(--color-text-3, var(--mw-color-text-muted));
   cursor: pointer;
   transition: all 0.15s;
   font-family: inherit;
   white-space: nowrap;
 }
 .nav-tab:hover {
-  color: var(--color-text-1);
+  color: var(--color-text-1, var(--mw-color-text-primary));
 }
 .nav-tab.active {
-  background: var(--color-bg-surface);
-  color: var(--color-text-1);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  color: var(--color-text-1, var(--mw-color-text-primary));
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -224,8 +227,8 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface, var(--mw-color-bg-surface));
+  border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   min-width: 180px;
@@ -250,14 +253,14 @@
   padding: 10px 18px;
   text-align: left;
   font-size: 0.88rem;
-  color: var(--color-text-1);
+  color: var(--color-text-1, var(--mw-color-text-primary));
   cursor: pointer;
   white-space: nowrap;
   font-family: inherit;
 }
-.header-more-dropdown > button:hover { background: var(--color-bg-alt); }
+.header-more-dropdown > button:hover { background: var(--color-bg-alt, var(--mw-color-bg-raised)); }
 .header-more-dropdown > button:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-primary, var(--mw-color-primary));
   outline-offset: -2px;
 }
 
@@ -272,7 +275,7 @@
 .header-more-divider {
   height: 1px;
   margin: 6px 0;
-  background: var(--color-border);
+  background: var(--color-border, var(--mw-color-border));
 }
 /* 회원 탈퇴처럼 되돌리기 어려운 동작. 라이트 흰 바탕 5.4:1, 다크 #161b22 바탕 7.5:1 */
 .header-more-dropdown > button.header-more-danger { color: var(--mw-color-danger, #cf222e); }
