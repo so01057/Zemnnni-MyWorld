@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -25,6 +27,11 @@ cliArgs run claude headless as a plain text generator:
 
 The run also happens in a new empty folder that is HOME as well, so no CLAUDE.md, settings,
 plugins or memory from anywhere are read.
+
+A call with images gets one change, imageArgs: the images are written to a second new folder,
+which becomes the working folder, and --tools "Read" with --allowedTools "Read(./**)" lets the
+CLI open files in that folder and nothing else. dontAsk denies every read outside it, and no
+other tool, web access or MCP server is there. Both folders are removed when the run ends.
 */
 var cliArgs = []string{
 	"-p",
@@ -81,16 +88,30 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 	}
 	defer os.RemoveAll(dir)
 
+	work, prompt := dir, req.Prompt
+	args := append([]string{}, cliArgs...)
+	if len(req.Images) > 0 {
+		imgDir, err := os.MkdirTemp("", "yuunnmy-claude-img-")
+		if err != nil {
+			return Result{}, err
+		}
+		defer os.RemoveAll(imgDir)
+		if prompt, err = writeImages(imgDir, req); err != nil {
+			return Result{}, err
+		}
+		work, args = imgDir, imageArgs()
+	}
+
 	runCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	args := append(append([]string{}, cliArgs...), "--model", req.Model)
+	args = append(args, "--model", req.Model)
 	if req.System != "" {
 		args = append(args, "--system-prompt", req.System)
 	}
 	cmd := exec.CommandContext(runCtx, c.path, args...)
-	cmd.Dir = dir
+	cmd.Dir = work
 	cmd.Env = c.env(dir)
-	cmd.Stdin = strings.NewReader(req.Prompt)
+	cmd.Stdin = strings.NewReader(prompt)
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -122,6 +143,44 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 	}
 	in := out.Usage.InputTokens + out.Usage.CacheCreationInputTokens + out.Usage.CacheReadInputTokens
 	return Result{Text: out.Result, Model: req.Model, InputTokens: in, OutputTokens: out.Usage.OutputTokens}, nil
+}
+
+/* imageArgs are cliArgs with the one tool a call with images needs: Read, inside the working folder only. */
+func imageArgs() []string {
+	out := []string{}
+	for i := 0; i < len(cliArgs); i++ {
+		if cliArgs[i] == "--tools" {
+			out = append(out, "--tools", "Read", "--allowedTools", "Read(./**)")
+			i++
+			continue
+		}
+		out = append(out, cliArgs[i])
+	}
+	return out
+}
+
+/*
+writeImages puts the images a call sends into dir as image01.jpg, image02.jpg, ... (names the
+server makes, never the owner's file names) and returns the prompt that tells the CLI to open
+them, each with its label, before the request.
+*/
+func writeImages(dir string, req Request) (string, error) {
+	images, note := req.images()
+	var p strings.Builder
+	p.WriteString("# 사진 이미지\n아래 파일은 이 폴더(./)에 있는 사진이다. Read 도구로 하나씩 열어 본 뒤 요청을 처리한다. 이 폴더 밖의 파일은 읽지 않는다.\n")
+	for i, im := range images {
+		name := fmt.Sprintf("image%02d.jpg", i+1)
+		if err := os.WriteFile(filepath.Join(dir, name), im.JPEG, 0o600); err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&p, "- ./%s: %s\n", name, im.Label)
+	}
+	if note != "" {
+		p.WriteString(note + "\n")
+	}
+	p.WriteString("\n")
+	p.WriteString(req.Prompt)
+	return p.String(), nil
 }
 
 /*

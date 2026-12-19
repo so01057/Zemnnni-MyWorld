@@ -252,3 +252,35 @@ func TestPhotoEndpointSizes(t *testing.T) {
 		t.Fatalf("stranger thumb = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestWriterLooksAtThePreviewOfEachPhoto(t *testing.T) {
+	e := newEnv(t)
+	r := create(t, e, "N")
+	ctx := context.Background()
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", madeUpJPEG(2000, 1500)), part("broken.jpg", jpegBytes))); err != nil {
+		t.Fatal(err)
+	}
+	e.gen.draft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"image","file":"02_broken.jpg"}]}`
+	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	w := e.gen.reqs[0]
+	if len(w.Images) != 1 || w.Images[0].Label != "사진 1 (파일 이름 01_front.jpg)" {
+		t.Fatalf("images = %d %+v", len(w.Images), w.Images)
+	}
+	if wd, h := jpegSize(t, w.Images[0].JPEG); wd != 1280 || h != 960 {
+		t.Fatalf("the writer must get the 1280px preview, got %dx%d", wd, h)
+	}
+	if !strings.Contains(w.Prompt, "2 (파일 이름 02_broken.jpg) (이미지 없음, 이름·설명만)") {
+		t.Fatalf("prompt:\n%s", w.Prompt)
+	}
+	key := e.store.photos[r.ReviewID][0].ObjectKey
+	if _, err := e.files.Get(ctx, SizeKey(key, thumb.Preview)); err != nil {
+		t.Fatalf("the preview must be kept for the screen too: %v", err)
+	}
+	d, _ := e.svc.Draft(ctx, owner, r.ReviewID, 1)
+	if d.Report.Images.Sent != 1 || d.Report.Images.Total != 2 || d.Report.Web.Note != "위치가 없어 웹 검색 안 함" {
+		t.Fatalf("report = %+v", d.Report)
+	}
+}

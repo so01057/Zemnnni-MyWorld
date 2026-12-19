@@ -25,35 +25,44 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
+// CreateReview adds a review. The memo column is left empty: the code reads points now.
 func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
-	memo, err := json.Marshal(x.Memo)
+	points, err := json.Marshal(x.Points)
 	if err != nil {
 		return err
 	}
 	at := now()
-	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, memo, sponsored_yn,
-			sponsor_text, category, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
-		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, memo, x.SponsoredYn, x.SponsorText, x.Category, actor, at)
+	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, location, concept_id,
+			sponsored_yn, sponsor_text, category, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)`,
+		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, actor, at)
 	return err
 }
 
-const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.memo, r.sponsored_yn, r.sponsor_text, r.category,
+const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.location, r.concept_id,
+	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.sponsored_yn, r.sponsor_text, r.category,
 	r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
 	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
-	var memo []byte
-	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &memo, &x.SponsoredYn, &x.SponsorText, &x.Category,
+	var points []byte
+	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &x.Location, &x.ConceptID, &x.ConceptName,
+		&x.SponsoredYn, &x.SponsorText, &x.Category,
 		&x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft); err != nil {
 		return x, err
 	}
 	x.DraftStartedAt = post.InKST(x.DraftStartedAt)
 	x.CreatedAt = *post.InKST(&x.CreatedAt)
 	x.ModifiedAt = *post.InKST(&x.ModifiedAt)
-	return x, json.Unmarshal(memo, &x.Memo)
+	if err := json.Unmarshal(points, &x.Points); err != nil {
+		return x, err
+	}
+	if x.Points == nil {
+		x.Points = []string{}
+	}
+	return x, nil
 }
 
 // Reviews lists one owner's reviews, or everyone's when owner is empty, newest first.
@@ -112,9 +121,9 @@ func (r *Repository) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
-// UpdateReview saves the memo, sponsor notice and category of a review that is not confirmed.
+// UpdateReview saves what the owner gave on a review that is not confirmed.
 func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) error {
-	memo, err := json.Marshal(x.Memo)
+	points, err := json.Marshal(x.Points)
 	if err != nil {
 		return err
 	}
@@ -122,9 +131,9 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 		if err := lock(ctx, tx, x.ReviewID, false); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, memo = $3, sponsored_yn = $4, sponsor_text = $5, category = $6,
-			modifier = $7, modify_dt = $8 WHERE review_id = $1`,
-			x.ReviewID, x.StoreName, memo, x.SponsoredYn, x.SponsorText, x.Category, actor, now())
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, location = $4, concept_id = $5, sponsored_yn = $6,
+			sponsor_text = $7, category = $8, modifier = $9, modify_dt = $10 WHERE review_id = $1`,
+			x.ReviewID, x.StoreName, points, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, actor, now())
 		return err
 	})
 }
@@ -385,10 +394,10 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 		}
 		at := now()
 		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_draft (draft_id, review_id, version, title, blocks, editor_report, rounds,
-				style_guide_version, status, creator, create_dt, modifier, modify_dt)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'DRAFT', $9, $10, $9, $10)`,
+				style_guide_version, concept_id, status, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $10, $11, $10, $11)`,
 			ids.NewULID(), d.ReviewID, version, truncate(d.Title, blocks.MaxTitle), raw, report, d.Rounds, d.StyleGuideVersion,
-			actor, at); err != nil {
+			d.ConceptID, actor, at); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'DRAFTED', modifier = $2, modify_dt = $3
@@ -398,11 +407,11 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 	return version, err
 }
 
-const draftColumns = `review_id, version, status, title, rounds, style_guide_version, create_dt, modify_dt`
+const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt`
 
 func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	var d Draft
-	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.CreatedAt, &d.ModifiedAt}
+	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt}
 	var raw, report []byte
 	if full {
 		dest = append(dest, &raw, &report)
@@ -502,6 +511,47 @@ func (r *Repository) ApprovedGuide(ctx context.Context) (*Guide, error) {
 		return nil, err
 	}
 	return &g, nil
+}
+
+/*
+ActiveConcept is the live version of the concept conceptID belongs to: a review keeps the id of
+the version the owner picked, and an edit since then makes a newer one live. Nil when the
+concept was archived as a whole or the id is unknown.
+*/
+func (r *Repository) ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error) {
+	var c blocks.Concept
+	err := r.pool.QueryRow(ctx, `SELECT a.concept_id, a.name, a.writer_prompt, a.editor_prompt
+		FROM yu_review_concept picked JOIN yu_review_concept a ON a.origin_id = picked.origin_id AND a.status = 'ACTIVE'
+		WHERE picked.concept_id = $1`, conceptID).Scan(&c.ID, &c.Name, &c.WriterPrompt, &c.EditorPrompt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// DefaultConcept is the first live concept in the owner's order, nil when none is live.
+func (r *Repository) DefaultConcept(ctx context.Context) (*blocks.Concept, error) {
+	var c blocks.Concept
+	err := r.pool.QueryRow(ctx, `SELECT concept_id, name, writer_prompt, editor_prompt FROM yu_review_concept
+		WHERE status = 'ACTIVE' ORDER BY sort_order, concept_id LIMIT 1`).Scan(&c.ID, &c.Name, &c.WriterPrompt, &c.EditorPrompt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// ConceptActive reports whether conceptID is a live concept version, the only kind a review may pick.
+func (r *Repository) ConceptActive(ctx context.Context, conceptID string) (bool, error) {
+	var ok bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM yu_review_concept WHERE concept_id = $1 AND status = 'ACTIVE')`,
+		conceptID).Scan(&ok)
+	return ok, err
 }
 
 /*

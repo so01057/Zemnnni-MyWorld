@@ -3,6 +3,7 @@ package llm
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,9 +24,18 @@ const fallbackBeta = "server-side-fallback-2026-07-01"
 // apiTimeout bounds one non-streaming Messages request.
 const apiTimeout = 10 * time.Minute
 
+// WebSearchTool is the server web search tool the API backend turns on (dynamic filtering,
+// Claude 4.6 and later). Each search is billed on top of tokens.
+const WebSearchTool = "web_search_20260318"
+
+// maxResumes bounds how often one call continues a turn the server paused (pause_turn) while it
+// was searching. Each resume is another HTTP request inside the same call.
+const maxResumes = 3
+
 /*
 apiBackend calls the Messages API with net/http. The service needs one request shape (system +
-one user message, text back), so a hand-built request keeps the dependency list unchanged.
+one user message of images and text, optionally the server web search tool, text back), so a
+hand-built request keeps the dependency list unchanged.
 */
 type apiBackend struct {
 	baseURL string
@@ -42,7 +52,25 @@ func newAPI(baseURL, key string) *apiBackend {
 
 type apiMessage struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"`
+}
+
+type apiImageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+type apiBlock struct {
+	Type   string          `json:"type"`
+	Text   string          `json:"text,omitempty"`
+	Source *apiImageSource `json:"source,omitempty"`
+}
+
+type apiTool struct {
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	MaxUses int    `json:"max_uses,omitempty"`
 }
 
 type apiRequest struct {
@@ -50,19 +78,34 @@ type apiRequest struct {
 	MaxTokens int          `json:"max_tokens"`
 	System    string       `json:"system,omitempty"`
 	Messages  []apiMessage `json:"messages"`
+	Tools     []apiTool    `json:"tools,omitempty"`
 	Fallbacks string       `json:"fallbacks"`
 }
 
+type apiCitation struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+type apiContent struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Citations []apiCitation   `json:"citations"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	Content   json.RawMessage `json:"content"`
+}
+
 type apiResponse struct {
-	Model   string `json:"model"`
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	StopReason string `json:"stop_reason"`
+	Model      string            `json:"model"`
+	Content    []json.RawMessage `json:"content"`
+	StopReason string            `json:"stop_reason"`
 	Usage      struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
+		InputTokens   int `json:"input_tokens"`
+		OutputTokens  int `json:"output_tokens"`
+		ServerToolUse struct {
+			WebSearchRequests int `json:"web_search_requests"`
+		} `json:"server_tool_use"`
 	} `json:"usage"`
 }
 
@@ -76,15 +119,68 @@ type apiErrorBody struct {
 	} `json:"error"`
 }
 
-func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
-	body, err := json.Marshal(apiRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System,
-		Messages: []apiMessage{{Role: "user", Content: req.Prompt}}, Fallbacks: "default"})
-	if err != nil {
-		return Result{}, err
+/* userContent is the one user message: each image after its label, the note on images left out, then the prompt. */
+func userContent(req Request) []apiBlock {
+	images, note := req.images()
+	var out []apiBlock
+	for _, im := range images {
+		out = append(out, apiBlock{Type: "text", Text: im.Label},
+			apiBlock{Type: "image", Source: &apiImageSource{Type: "base64", MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(im.JPEG)}})
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/messages", bytes.NewReader(body))
+	if note != "" {
+		out = append(out, apiBlock{Type: "text", Text: note})
+	}
+	return append(out, apiBlock{Type: "text", Text: req.Prompt})
+}
+
+func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
+	body := apiRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System,
+		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}, Fallbacks: "default"}
+	if req.WebSearch > 0 {
+		body.Tools = []apiTool{{Type: WebSearchTool, Name: "web_search", MaxUses: req.WebSearch}}
+	}
+	var res Result
+	var content []json.RawMessage
+	for resume := 0; ; resume++ {
+		out, err := a.post(ctx, body)
+		if err != nil {
+			return Result{}, err
+		}
+		res.Model = out.Model
+		res.InputTokens += out.Usage.InputTokens
+		res.OutputTokens += out.Usage.OutputTokens
+		res.WebSearches += out.Usage.ServerToolUse.WebSearchRequests
+		content = append(content, out.Content...)
+		switch out.StopReason {
+		case "refusal":
+			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "refusal", Message: "모델이 요청을 거절함"}
+		case "max_tokens":
+			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "max_tokens",
+				Message: fmt.Sprintf("max_tokens(%d)에 닿아 답이 잘림", req.MaxTokens)}
+		case "pause_turn":
+			if resume >= maxResumes {
+				return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "pause_turn",
+					Message: fmt.Sprintf("웹 검색 중 멈춘 차례를 %d번 이어도 끝나지 않음", maxResumes)}
+			}
+			/* The paused answer goes back unchanged as the assistant turn; the server resumes it. */
+			body.Messages = append(body.Messages, apiMessage{Role: "assistant", Content: out.Content})
+			continue
+		}
+		break
+	}
+	read(content, &res)
+	return res, nil
+}
+
+/* post sends one Messages request and reads a 200 answer. */
+func (a *apiBackend) post(ctx context.Context, body apiRequest) (apiResponse, error) {
+	raw, err := json.Marshal(body)
 	if err != nil {
-		return Result{}, err
+		return apiResponse{}, err
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/messages", bytes.NewReader(raw))
+	if err != nil {
+		return apiResponse{}, err
 	}
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("x-api-key", a.key)
@@ -93,35 +189,74 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	resp, err := a.http.Do(hr)
 	if err != nil {
 		/* A transport error names the URL, never the key, which only travels in a header. */
-		return Result{}, &CallError{Backend: BackendAPI, Message: err.Error()}
+		return apiResponse{}, &CallError{Backend: BackendAPI, Message: err.Error()}
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	got, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return Result{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: err.Error()}
+		return apiResponse{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: err.Error()}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return Result{}, apiError(resp.StatusCode, resp.Header, raw)
+		return apiResponse{}, apiError(resp.StatusCode, resp.Header, got)
 	}
 	var out apiResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return Result{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: "응답을 읽지 못함: " + err.Error()}
+	if err := json.Unmarshal(got, &out); err != nil {
+		return apiResponse{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: "응답을 읽지 못함: " + err.Error()}
 	}
-	switch out.StopReason {
-	case "refusal":
-		return Result{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Type: "refusal", Message: "모델이 요청을 거절함"}
-	case "max_tokens":
-		return Result{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Type: "max_tokens",
-			Message: fmt.Sprintf("max_tokens(%d)에 닿아 답이 잘림", req.MaxTokens)}
-	}
+	return out, nil
+}
+
+/*
+read takes the answer out of the content blocks. The answer is the text after the last tool
+block: words the model wrote before it searched are not part of it. Every page the search
+returned or a citation names becomes a Source, and every query a server_tool_use sent is kept,
+so the caller can show what was searched and check that facts point at pages really returned.
+*/
+func read(content []json.RawMessage, res *Result) {
 	var text strings.Builder
-	for _, b := range out.Content {
-		if b.Type == "text" {
-			text.WriteString(b.Text)
+	seen := map[string]bool{}
+	add := func(url, title string) {
+		if url = strings.TrimSpace(url); url != "" && !seen[url] {
+			seen[url] = true
+			res.Sources = append(res.Sources, Source{URL: url, Title: strings.TrimSpace(title)})
 		}
 	}
-	return Result{Text: text.String(), Model: out.Model, InputTokens: out.Usage.InputTokens,
-		OutputTokens: out.Usage.OutputTokens}, nil
+	for _, raw := range content {
+		var b apiContent
+		if json.Unmarshal(raw, &b) != nil {
+			continue
+		}
+		switch b.Type {
+		case "text":
+			text.WriteString(b.Text)
+			for _, c := range b.Citations {
+				add(c.URL, c.Title)
+			}
+			continue
+		case "thinking", "redacted_thinking":
+			continue
+		case "server_tool_use":
+			var in struct {
+				Query string `json:"query"`
+			}
+			if b.Name == "web_search" && json.Unmarshal(b.Input, &in) == nil && strings.TrimSpace(in.Query) != "" {
+				res.Queries = append(res.Queries, strings.TrimSpace(in.Query))
+			}
+		case "web_search_tool_result":
+			/* A list of results on success, one error object otherwise. */
+			var results []struct {
+				URL   string `json:"url"`
+				Title string `json:"title"`
+			}
+			if json.Unmarshal(b.Content, &results) == nil {
+				for _, r := range results {
+					add(r.URL, r.Title)
+				}
+			}
+		}
+		text.Reset()
+	}
+	res.Text = text.String()
 }
 
 /*

@@ -70,22 +70,63 @@ var (
 )
 
 // Request is one call. Feature names the caller in the log (review.styleguide.batch, ...).
-// Model empty means the default model.
+// Model empty means the default model. Images go before the prompt, each after its Label; at
+// most MaxImages are sent and the rest are named in a note. WebSearch above 0 lets the API
+// backend search the web up to that many times; the CLI backend never searches.
 type Request struct {
 	Feature   string
 	System    string
 	Prompt    string
 	Model     string
 	MaxTokens int
+	Images    []Image
+	WebSearch int
 }
 
-// Result is the reply text and what produced it.
+// Image is one JPEG the model looks at. Label is the text put right before it, so the model can
+// tell which image is which (the order, the export name, the caption).
+type Image struct {
+	Label string
+	JPEG  []byte
+}
+
+// MaxImages is the most images one call carries.
+const MaxImages = 20
+
+// Result is the reply text and what produced it. WebSearches, Sources and Queries are what the
+// API's web search did; they stay empty on the CLI.
 type Result struct {
 	Text         string
 	Backend      string
 	Model        string
 	InputTokens  int
 	OutputTokens int
+	WebSearches  int
+	Sources      []Source
+	Queries      []string
+}
+
+// Source is one page the web search returned.
+type Source struct {
+	URL   string `json:"url"`
+	Title string `json:"title,omitempty"`
+}
+
+/*
+images is what a call sends: the first MaxImages, and a note naming the labels of the rest, so
+the model knows they exist but are seen by name and caption only.
+*/
+func (r Request) images() ([]Image, string) {
+	if len(r.Images) <= MaxImages {
+		return r.Images, ""
+	}
+	rest := r.Images[MaxImages:]
+	labels := make([]string, len(rest))
+	for i, im := range rest {
+		labels[i] = im.Label
+	}
+	return r.Images[:MaxImages], fmt.Sprintf("이미지는 앞의 %d장만 보낸다. 나머지 %d장(%s)은 이미지 없이 이름·캡션만 본다.",
+		MaxImages, len(rest), strings.Join(labels, ", "))
 }
 
 // CallError is a backend that answered with a failure. Message never holds a key or a token.
@@ -131,7 +172,7 @@ type Call struct {
 // callers can never both take the last call of the day.
 type Store interface {
 	Reserve(ctx context.Context, c Call, limit int, dayStart time.Time) (bool, error)
-	Finish(ctx context.Context, id, status, model string, in, out int, message *string) error
+	Finish(ctx context.Context, id, status, model string, in, out, searches int, message *string) error
 	Usage(ctx context.Context, dayStart time.Time) ([]BackendUsage, error)
 }
 
@@ -323,7 +364,7 @@ func (c *Client) run(ctx context.Context, name string, b backend, req Request) (
 	}
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if ferr := c.store.Finish(finishCtx, call.ID, status, model, res.InputTokens, res.OutputTokens, message); ferr != nil {
+	if ferr := c.store.Finish(finishCtx, call.ID, status, model, res.InputTokens, res.OutputTokens, res.WebSearches, message); ferr != nil {
 		slog.ErrorContext(ctx, "[Client] 호출 기록 실패", "callId", call.ID, "err", ferr)
 	}
 	if err != nil {
@@ -332,7 +373,8 @@ func (c *Client) run(ctx context.Context, name string, b backend, req Request) (
 	res.Backend = name
 	res.Model = model
 	slog.InfoContext(ctx, "[Client] Claude 호출 끝", "feature", req.Feature, "backend", name, "model", model,
-		"inputTokens", res.InputTokens, "outputTokens", res.OutputTokens)
+		"inputTokens", res.InputTokens, "outputTokens", res.OutputTokens, "images", min(len(req.Images), MaxImages),
+		"webSearches", res.WebSearches)
 	return res, nil
 }
 
@@ -375,6 +417,7 @@ type BackendUsage struct {
 	Failed       int    `json:"failed"`
 	InputTokens  int64  `json:"inputTokens"`
 	OutputTokens int64  `json:"outputTokens"`
+	WebSearches  int64  `json:"webSearches"`
 }
 
 // Usage is today's calls against the limit. The booleans say whether each secret is set, never
@@ -387,6 +430,7 @@ type Usage struct {
 	Remaining          int            `json:"remaining"`
 	InputTokens        int64          `json:"inputTokens"`
 	OutputTokens       int64          `json:"outputTokens"`
+	WebSearches        int64          `json:"webSearches"`
 	Backends           []BackendUsage `json:"backends"`
 	Model              string         `json:"model"`
 	ModelStrong        string         `json:"modelStrong"`
@@ -414,6 +458,7 @@ func (c *Client) Usage(ctx context.Context) (Usage, error) {
 		u.Used += x.Calls
 		u.InputTokens += x.InputTokens
 		u.OutputTokens += x.OutputTokens
+		u.WebSearches += x.WebSearches
 	}
 	u.Remaining = max(c.limit-u.Used, 0)
 	return u, nil

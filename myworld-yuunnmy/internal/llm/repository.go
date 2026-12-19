@@ -48,26 +48,26 @@ func (r *Repository) Reserve(ctx context.Context, c Call, limit int, dayStart ti
 	return true, tx.Commit(ctx)
 }
 
-// Finish closes a call with its status, the model that answered, and the token counts.
-func (r *Repository) Finish(ctx context.Context, id, status, model string, in, out int, message *string) error {
+// Finish closes a call with its status, the model that answered, the token counts and the web searches.
+func (r *Repository) Finish(ctx context.Context, id, status, model string, in, out, searches int, message *string) error {
 	now := time.Now().In(KST)
 	_, err := r.pool.Exec(ctx, `UPDATE yu_llm_call SET status = $2, model = $3, input_tokens = $4, output_tokens = $5,
-		error_message = $6, finished_at = $7, modifier = $8, modify_dt = $7 WHERE call_id = $1`,
-		id, status, model, in, out, message, now, callActor)
+		web_search_requests = $9, error_message = $6, finished_at = $7, modifier = $8, modify_dt = $7 WHERE call_id = $1`,
+		id, status, model, in, out, message, now, callActor, searches)
 	return err
 }
 
 // Usage sums today's calls per backend.
 func (r *Repository) Usage(ctx context.Context, dayStart time.Time) ([]BackendUsage, error) {
 	rows, err := r.pool.Query(ctx, `SELECT backend, count(*), count(*) FILTER (WHERE status = 'FAILED'),
-			coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0)
+			coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0), coalesce(sum(web_search_requests), 0)
 		FROM yu_llm_call WHERE created_at >= $1 GROUP BY backend ORDER BY backend`, dayStart.In(KST))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BackendUsage, error) {
 		var u BackendUsage
-		err := row.Scan(&u.Backend, &u.Calls, &u.Failed, &u.InputTokens, &u.OutputTokens)
+		err := row.Scan(&u.Backend, &u.Calls, &u.Failed, &u.InputTokens, &u.OutputTokens, &u.WebSearches)
 		return u, err
 	})
 }

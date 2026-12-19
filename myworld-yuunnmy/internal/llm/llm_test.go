@@ -36,8 +36,15 @@ func TestMain(m *testing.M) {
 func fakeClaude(mode string) int {
 	in, _ := io.ReadAll(os.Stdin)
 	wd, _ := os.Getwd()
+	files := map[string]int{}
+	if entries, err := os.ReadDir(wd); err == nil {
+		for _, e := range entries {
+			b, _ := os.ReadFile(filepath.Join(wd, e.Name()))
+			files[e.Name()] = len(b)
+		}
+	}
 	if p := os.Getenv("YUUNNMY_FAKE_CLAUDE_RECORD"); p != "" {
-		rec, _ := json.Marshal(map[string]any{"args": os.Args[1:], "stdin": string(in), "env": os.Environ(), "dir": wd})
+		rec, _ := json.Marshal(map[string]any{"args": os.Args[1:], "stdin": string(in), "env": os.Environ(), "dir": wd, "files": files})
 		_ = os.WriteFile(p, rec, 0o600)
 	}
 	switch mode {
@@ -71,6 +78,7 @@ type memCall struct {
 	Call
 	status   string
 	in, out  int
+	searches int
 	message  *string
 	finished bool
 }
@@ -94,11 +102,11 @@ func (s *memStore) Reserve(_ context.Context, c Call, limit int, dayStart time.T
 	return true, nil
 }
 
-func (s *memStore) Finish(_ context.Context, id, status, model string, in, out int, message *string) error {
+func (s *memStore) Finish(_ context.Context, id, status, model string, in, out, searches int, message *string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	x := s.calls[id]
-	x.status, x.Model, x.in, x.out, x.message, x.finished = status, model, in, out, message, true
+	x.status, x.Model, x.in, x.out, x.searches, x.message, x.finished = status, model, in, out, searches, message, true
 	return nil
 }
 
@@ -121,6 +129,7 @@ func (s *memStore) Usage(_ context.Context, dayStart time.Time) ([]BackendUsage,
 		}
 		u.InputTokens += int64(x.in)
 		u.OutputTokens += int64(x.out)
+		u.WebSearches += int64(x.searches)
 	}
 	var out []BackendUsage
 	for _, u := range by {
@@ -155,6 +164,22 @@ type fakeAnthropic struct {
 	retryAfter atomic.Value
 	/* then, when set, answers every call after the first with 200: a rate limit that passes. */
 	recoverAfterFirst atomic.Bool
+	/* script, when set, answers 200 with these bodies in turn; every request body is kept in sent. */
+	mu     sync.Mutex
+	script []string
+	sent   []string
+}
+
+func (f *fakeAnthropic) answers(bodies ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.script = bodies
+}
+
+func (f *fakeAnthropic) requests() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.sent...)
 }
 
 func newFakeAnthropic(t *testing.T) *fakeAnthropic {
@@ -170,6 +195,13 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 		f.last.Store(string(b))
 		w.Header().Set("Content-Type", "application/json")
 		status, body := int(f.status.Load()), f.body.Load().(string)
+		f.mu.Lock()
+		f.sent = append(f.sent, string(b))
+		if len(f.script) > 0 {
+			status, body = http.StatusOK, f.script[0]
+			f.script = f.script[1:]
+		}
+		f.mu.Unlock()
 		if f.recoverAfterFirst.Load() && f.hits.Load() > 1 {
 			status, body = http.StatusOK, okBody
 		}
@@ -592,5 +624,189 @@ func TestRefusalAndTruncationFail(t *testing.T) {
 func TestRedact(t *testing.T) {
 	if got := Redact("a blog-id b blog-id", "blog-id", "", "x"); got != "a *** b ***" {
 		t.Fatalf("Redact = %q", got)
+	}
+}
+
+func images(n int) []Image {
+	out := make([]Image, n)
+	for i := range out {
+		out[i] = Image{Label: fmt.Sprintf("사진 %d: %02d_지어낸.jpg", i+1, i+1), JPEG: []byte{0xFF, 0xD8, 0xFF, byte(i)}}
+	}
+	return out
+}
+
+func TestAPISendsImagesAndWebSearch(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	r := req()
+	r.Images, r.WebSearch = images(2), 3
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Messages []struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"messages"`
+		Tools []map[string]any `json:"tools"`
+	}
+	if err := json.Unmarshal([]byte(s.api.last.Load().(string)), &sent); err != nil {
+		t.Fatal(err)
+	}
+	c := sent.Messages[0].Content
+	if len(c) != 5 || c[0].Text != "사진 1: 01_지어낸.jpg" || c[1].Type != "image" || c[3].Type != "image" || c[4].Text != "프롬프트 본문" {
+		t.Fatalf("content = %+v", c)
+	}
+	full := s.api.last.Load().(string)
+	if !strings.Contains(full, `"media_type":"image/jpeg"`) || !strings.Contains(full, `"type":"base64"`) || !strings.Contains(full, `"data":"/9j/AA=="`) {
+		t.Fatalf("image block = %s", full)
+	}
+	if len(sent.Tools) != 1 || sent.Tools[0]["type"] != WebSearchTool || sent.Tools[0]["name"] != "web_search" || sent.Tools[0]["max_uses"] != float64(3) {
+		t.Fatalf("tools = %v", sent.Tools)
+	}
+}
+
+func TestAPINoToolsWithoutWebSearch(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	if _, err := s.client.Generate(context.Background(), req()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.api.last.Load().(string), `"tools"`) {
+		t.Fatalf("no tools expected: %s", s.api.last.Load())
+	}
+}
+
+func TestAtMostTwentyImagesPerCall(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	r := req()
+	r.Images = images(23)
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	body := s.api.last.Load().(string)
+	if n := strings.Count(body, `"type":"image"`); n != MaxImages {
+		t.Fatalf("images sent = %d", n)
+	}
+	if !strings.Contains(body, "나머지 3장") || !strings.Contains(body, "사진 23: 23_지어낸.jpg") {
+		t.Fatalf("the note on the rest is missing: %s", body[len(body)-400:])
+	}
+}
+
+const searchPaused = `{"model":"claude-sonnet-5-5","stop_reason":"pause_turn",
+	"content":[{"type":"text","text":"찾아볼게요 {"},{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"지어낸식당 지어낸동"}},
+		{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://example.com/a","title":"가게 A"}]}],
+	"usage":{"input_tokens":100,"output_tokens":10,"server_tool_use":{"web_search_requests":1}}}`
+
+const searchDone = `{"model":"claude-sonnet-5-5","stop_reason":"end_turn",
+	"content":[{"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"지어낸식당 영업시간"}},
+		{"type":"web_search_tool_result","tool_use_id":"srvtoolu_2","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}},
+		{"type":"text","text":"{\"title\":"},{"type":"text","text":"\"t\"}","citations":[{"type":"web_search_result_location","url":"https://example.com/b","title":"가게 B","cited_text":"x"}]}],
+	"usage":{"input_tokens":200,"output_tokens":20,"server_tool_use":{"web_search_requests":1}}}`
+
+func TestPausedSearchResumesAndCountsSearches(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	s.api.answers(searchPaused, searchDone)
+	r := req()
+	r.WebSearch = 3
+	res, err := s.client.Generate(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != `{"title":"t"}` {
+		t.Fatalf("text must be only what follows the last tool block: %q", res.Text)
+	}
+	if res.WebSearches != 2 || res.InputTokens != 300 || res.OutputTokens != 30 {
+		t.Fatalf("result = %+v", res)
+	}
+	if len(res.Sources) != 2 || res.Sources[0].URL != "https://example.com/a" || res.Sources[1].URL != "https://example.com/b" {
+		t.Fatalf("sources = %+v", res.Sources)
+	}
+	if strings.Join(res.Queries, "|") != "지어낸식당 지어낸동|지어낸식당 영업시간" {
+		t.Fatalf("queries = %v", res.Queries)
+	}
+	reqs := s.api.requests()
+	if len(reqs) != 2 || !strings.Contains(reqs[1], `"role":"assistant"`) || !strings.Contains(reqs[1], "srvtoolu_1") {
+		t.Fatalf("the paused turn must go back as the assistant turn: %v", reqs)
+	}
+	calls := s.store.list()
+	if len(calls) != 1 || calls[0].searches != 2 {
+		t.Fatalf("one call with two searches: %+v", calls)
+	}
+	u, _ := s.client.Usage(context.Background())
+	if u.WebSearches != 2 {
+		t.Fatalf("usage = %+v", u)
+	}
+}
+
+func TestEndlessPauseFails(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	s.api.answers(searchPaused, searchPaused, searchPaused, searchPaused, searchPaused)
+	r := req()
+	r.WebSearch = 3
+	if _, err := s.client.Generate(context.Background(), r); err == nil || !strings.Contains(err.Error(), "pause_turn") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := len(s.api.requests()); n != maxResumes+1 {
+		t.Fatalf("requests = %d", n)
+	}
+}
+
+type cliRecord struct {
+	Args  []string       `json:"args"`
+	Stdin string         `json:"stdin"`
+	Env   []string       `json:"env"`
+	Dir   string         `json:"dir"`
+	Files map[string]int `json:"files"`
+}
+
+func readRecord(t *testing.T, path string) cliRecord {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec cliRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+func TestCLIImagesOnlyReadInTheirOwnFolder(t *testing.T) {
+	s := newSetup(t, ModeCLI, "", "ok", 50)
+	r := req()
+	r.Images, r.WebSearch = images(22), 3
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	rec := readRecord(t, s.record)
+	args := strings.Join(rec.Args, "\x00") + "\x00"
+	for _, want := range []string{"--tools\x00Read\x00", "--allowedTools\x00Read(./**)\x00", "--strict-mcp-config", "--disable-slash-commands",
+		"--permission-mode\x00dontAsk", "--permission-prompts\x00none"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("args %q miss %q", rec.Args, want)
+		}
+	}
+	if strings.Count(args, "--tools") != 1 || strings.Contains(args, "WebSearch") || strings.Contains(args, "WebFetch") || strings.Contains(args, "Bash") {
+		t.Fatalf("only Read may be there: %q", rec.Args)
+	}
+	if len(rec.Files) != MaxImages || rec.Files["image01.jpg"] != 4 || rec.Files["image20.jpg"] != 4 {
+		t.Fatalf("the folder must hold just the images sent: %v", rec.Files)
+	}
+	if !strings.Contains(filepath.Base(rec.Dir), "yuunnmy-claude-img-") {
+		t.Fatalf("dir = %q", rec.Dir)
+	}
+	if _, err := os.Stat(rec.Dir); !os.IsNotExist(err) {
+		t.Fatalf("the image folder must be removed: %v", err)
+	}
+	for _, e := range rec.Env {
+		if strings.HasPrefix(e, "HOME=") && strings.TrimPrefix(e, "HOME=") == rec.Dir {
+			t.Fatalf("HOME must not be the image folder")
+		}
+	}
+	if !strings.Contains(rec.Stdin, "./image01.jpg: 사진 1: 01_지어낸.jpg") || !strings.Contains(rec.Stdin, "나머지 2장") ||
+		!strings.HasSuffix(rec.Stdin, "프롬프트 본문") {
+		t.Fatalf("stdin = %q", rec.Stdin)
 	}
 }

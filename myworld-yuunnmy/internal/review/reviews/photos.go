@@ -194,27 +194,37 @@ func (s *Service) PhotoSized(ctx context.Context, a Actor, id, photoID, size str
 	if err != nil {
 		return Photo{}, nil, err
 	}
+	data, err := s.sized(ctx, id, p, size)
+	if err != nil {
+		return Photo{}, nil, err
+	}
+	return p, data, nil
+}
+
+/* sized is PhotoSized after the access check: the kept JPEG, or a new one made and kept. */
+func (s *Service) sized(ctx context.Context, id string, p Photo, size string) ([]byte, error) {
+	photoID := p.PhotoID
 	data, err := s.files.Get(ctx, SizeKey(p.ObjectKey, size))
 	if err == nil {
-		return p, data, nil
+		return data, nil
 	}
 	if !errors.Is(err, objectstore.ErrNotFound) {
-		return Photo{}, nil, err
+		return nil, err
 	}
 	orig, err := s.files.Get(ctx, p.ObjectKey)
 	if errors.Is(err, objectstore.ErrNotFound) {
-		return Photo{}, nil, ErrPhotoNotFound
+		return nil, ErrPhotoNotFound
 	}
 	if err != nil {
-		return Photo{}, nil, err
+		return nil, err
 	}
 	all, err := s.thumbs.Make(ctx, p.ContentType, orig)
 	if errors.Is(err, thumb.ErrCannotMake) {
 		slog.WarnContext(ctx, "[Service] 작은 사진을 만들지 못함", "reviewId", id, "photoId", photoID, "size", size, "err", err)
-		return Photo{}, nil, ErrThumbnail
+		return nil, ErrThumbnail
 	}
 	if err != nil {
-		return Photo{}, nil, err
+		return nil, err
 	}
 	var kept []string
 	for name, b := range all {
@@ -239,5 +249,5 @@ func (s *Service) PhotoSized(ctx context.Context, a Actor, id, photoID, size str
 			}
 		}
 	}
-	return p, all[size], nil
+	return all[size], nil
 }
