@@ -102,8 +102,8 @@ func accessFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 		t.Fatalf("me after approval = %s", me)
 	}
 	call(user, "USER", http.MethodPost, "/access/requests", map[string]string{"note": "또"}, http.StatusConflict)
-	call(user, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 가게", "points": []string{"가상"}},
-		http.StatusCreated)
+	call(user, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 가게", "points": []string{"가상"},
+		"conceptId": itSeedConcept}, http.StatusCreated)
 	if members := call(admin, "ADMIN", http.MethodGet, "/access/admin/members", nil, http.StatusOK); !strings.Contains(members, user) ||
 		!strings.Contains(members, `"approvedAt":"`) {
 		t.Fatalf("members = %s", members)

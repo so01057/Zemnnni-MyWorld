@@ -141,8 +141,9 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 }
 
 /*
-concept is the live version of the review's concept. A review with none, or whose concept was
-archived, uses the first live concept for now; REVIEW023 only when no concept is live at all.
+concept is the live version of the review's concept. A review whose concept was archived, or an
+old one made before the concept was required, uses the first live concept in the owner's order;
+REVIEW023 only when no concept is live at all.
 */
 func (s *Service) concept(ctx context.Context, r *Review) (*blocks.Concept, error) {
 	if r.ConceptID != nil {
