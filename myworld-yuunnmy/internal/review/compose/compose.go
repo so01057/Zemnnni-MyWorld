@@ -95,15 +95,20 @@ type Truncation struct {
 // left shows it too.
 const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한도(%d토큰)에 닿아 잘려서 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
 
-// What the owner reads when a generation fails (draftError), by cause. Refusal, timeout and the
-// daily limit keep the words the llm layer already gives them.
+// What the owner reads when a generation fails (draftError), by cause. The screen puts its own
+// "초안을 만들지 못했어요" before it, so none of them says that again. The daily limit and the other
+// service errors keep their own detail.
 const (
 	// MsgTooLong is a first draft cut at its output cap: there is no whole draft to keep.
 	MsgTooLong = "글이 너무 길어 답이 잘렸어요. 사진 수나 포인트를 줄여 다시 해 보세요."
 	// MsgUnreadable is an answer of the writer or the editor that could not be read.
 	MsgUnreadable = "답을 읽지 못했어요. 다시 만들어 보세요."
+	// MsgRefused is an answer the model refused to give.
+	MsgRefused = "모델이 이 요청에는 답하지 않았어요. 포인트나 사진 설명을 바꿔 다시 해 보세요."
+	// MsgTimeout is a call that did not finish in time, through the API or the CLI.
+	MsgTimeout = "답이 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 보세요."
 	// MsgFailed is any other failure.
-	MsgFailed = "초안을 만들지 못했어요. 잠시 뒤 다시 해 보세요."
+	MsgFailed = "중간에 문제가 생겼어요. 잠시 뒤 다시 해 보세요."
 )
 
 // ImageReport says how many photos went to the writer as images. Note is set when some or all
@@ -200,8 +205,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 
 /*
 Explain is the draftError of a failed generation: one of the messages above, the Korean detail of
-a service error (the daily limit, a missing concept), or the llm layer's own words for a refusal
-or a timeout. The error itself, with backend, status and the CLI's English, goes only to the log
+a service error (the daily limit, a missing concept). The error itself, with backend, status and the CLI's English, goes only to the log
 and to yu_llm_call.
 */
 func Explain(err error) string {
@@ -212,8 +216,10 @@ func Explain(err error) string {
 		switch ce.Type {
 		case llm.StopMaxTokens:
 			return MsgTooLong
-		case llm.TypeRefusal, llm.TypeTimeout:
-			return ce.Message
+		case llm.TypeRefusal:
+			return MsgRefused
+		case llm.TypeTimeout:
+			return MsgTimeout
 		}
 		return MsgFailed
 	}

@@ -447,9 +447,9 @@ func TestFailedGenerationExplainsTheCauseWithoutTheError(t *testing.T) {
 		{"writer unreadable", map[string][]string{writer.FeatureWrite: {`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`}}, nil, MsgUnreadable},
 		{"editor unreadable", map[string][]string{writer.FeatureWrite: {goodDraft}, editor.FeatureReview: {"no JSON here"}}, nil, MsgUnreadable},
 		{"refusal", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 200, Type: llm.TypeRefusal,
-			Message: "모델이 요청을 거절함"}}, "모델이 요청을 거절함"},
+			Message: "모델이 요청을 거절함"}}, MsgRefused},
 		{"timeout", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendCLI, Type: llm.TypeTimeout,
-			Message: "claude CLI가 10m0s 안에 끝나지 않음"}}, "claude CLI가 10m0s 안에 끝나지 않음"},
+			Message: "claude CLI가 10m0s 안에 끝나지 않음"}}, MsgTimeout},
 		{"daily limit", map[string][]string{writer.FeatureWrite: {goodDraft}}, map[string]error{editor.FeatureReview: llm.ErrDailyLimit},
 			llm.ErrDailyLimit.Detail},
 		{"other", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 500, Type: "api_error",
@@ -464,7 +464,7 @@ func TestFailedGenerationExplainsTheCauseWithoutTheError(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("%s: explained %q, want %q (err %v)", c.name, got, c.want, err)
 		}
-		for _, raw := range []string{"API", "CLI 500", "max_tokens", "Error", "작가", "편집장", "{", "LLM001"} {
+		for _, raw := range []string{"API", "CLI 500", "max_tokens", "Error", "작가", "편집장", "{", "LLM001", "claude", "10m0s", "YUUNNMY_", "초안을 만들지 못했어요"} {
 			if strings.Contains(got, raw) {
 				t.Fatalf("%s: %q leaks %q", c.name, got, raw)
 			}
