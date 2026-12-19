@@ -24,6 +24,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
@@ -116,6 +117,23 @@ const FAKE_PLACES = [
   { name: '가상 국수집 <b>2호점</b>', category: '음식점>국수', address: '지어낸시 지어낸동 2-2', roadAddress: '', mapx: '', mapy: '', link: 'javascript:alert(1)' },
   { name: '가상 국수 포장마차', category: '음식점>분식', address: '', roadAddress: '지어낸시 지어낸구 지어낸길 3', mapx: '', mapy: '', link: '' },
 ];
+/*
+ * 오토 포스팅 내려받기(/autopost)의 지어낸 배포본. 바이트는 빈 zip(끝 레코드 22바이트)뿐이고 실제 앱이 아니다.
+ * sha256은 그 바이트의 값이다. 해시 불일치 화면은 sha256만 다른 값으로 바꾼다
+ */
+const FAKE_ZIP = Buffer.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]);
+const FAKE_RELEASE = {
+  version: '0.0.1-e2e', fileName: 'autopost-0.0.1-e2e-win64.zip', byteSize: FAKE_ZIP.length,
+  sha256: createHash('sha256').update(FAKE_ZIP).digest('hex'), note: '지어낸 바뀐 점 한 줄\n<b>태그</b>는 글로 보인다',
+  createdAt: '2026-12-19T10:00:00+09:00', url: '/api/v1/yuunnmy/review/desktop-releases/latest/file',
+};
+const AUTOPOST_LATEST = /\/api\/v1\/yuunnmy\/review\/desktop-releases\/latest$/;
+const AUTOPOST_FILE = /\/api\/v1\/yuunnmy\/review\/desktop-releases\/latest\/file$/;
+const autopostFulfill = (release, file) => [
+  { match: AUTOPOST_LATEST, method: 'GET', data: release },
+  { match: AUTOPOST_FILE, method: 'GET', respond: file },
+];
+
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
@@ -428,6 +446,29 @@ const APPS = {
           { match: /\/api\/v1\/yuunnmy\/membership\/status$/, method: 'GET', data: false },
           { match: /\/api\/v1\/yuunnmy\/access\/requests\/me$/, method: 'GET', status: 404, problem: { code: 'REVIEW009', detail: '대상을 찾을 수 없습니다.' } },
         ],
+      },
+      /* 오토 포스팅 내려받기(T-40ae): 지어낸 버전 정보, 설치 안내. 폰 폭에서는 "PC에서 받아 주세요"가 더 보인다 */
+      {
+        name: 'autopost', path: '/autopost', expectText: '0.0.1-e2e', noRequest: AUTOPOST_FILE,
+        fulfill: autopostFulfill(FAKE_RELEASE, (route) => route.abort()),
+      },
+      /* 올라온 버전이 없으면(404 REVIEW035) 안내만 */
+      {
+        name: 'autopost-none', path: '/autopost', only: 'mobile', expectText: '아직 올라온 버전이 없어요', noText: ['내려받기'],
+        fulfill: [{ match: AUTOPOST_LATEST, method: 'GET', status: 404, problem: { code: 'REVIEW035', detail: '데스크톱 앱 배포본이 없습니다.' } }],
+      },
+      /* 받는 중: 파일 응답을 보류해 진행 막대와 "멈추기"가 보인다 */
+      {
+        name: 'autopost-downloading', path: '/autopost', expectText: '멈추기',
+        fulfill: autopostFulfill(FAKE_RELEASE, () => new Promise(() => {})),
+        actions: [{ click: '내려받기' }, { wait: 300 }],
+      },
+      /* 받은 바이트의 SHA-256이 latest와 다르면 저장하지 않고 오류 */
+      {
+        name: 'autopost-hash-mismatch', path: '/autopost', expectText: '저장하지 않았어요',
+        fulfill: autopostFulfill({ ...FAKE_RELEASE, sha256: '0'.repeat(64) },
+          (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP })),
+        actions: [{ click: '내려받기' }, { wait: 500 }],
       },
       /* 지어낸 HEIC(ftyp 헤더뿐). 서버가 썸네일을 못 만들어(422 REVIEW022) 자리 표시가 보여야 한다 */
       { name: 'photo-heic-placeholder', seed: 'yuunnmy-heic', actions: [{ click: '가상 HEIC 국수집' }, { wait: 800 }] },

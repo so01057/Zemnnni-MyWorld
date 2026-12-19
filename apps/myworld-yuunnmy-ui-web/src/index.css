@@ -608,3 +608,17 @@ a { color: var(--mw-color-primary-text); }
 /* 접는 칸(프롬프트 보기, 보관된 버전, 검색 출처): flex라 기본 삼각형이 사라지므로 직접 그린다 */
 .prompt-view summary::before, .archived-concepts summary::before, .web-sources summary::before { content: '▸'; margin-right: 6px; }
 .prompt-view[open] > summary::before, .archived-concepts[open] > summary::before, .web-sources[open] > summary::before { content: '▾'; }
+
+/* 오토 포스팅 내려받기(/autopost). 버전 정보, 진행 막대(받은 양만큼 채움), 설치 안내 */
+.autopost-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-sm); margin: var(--space-sm) 0 0; }
+.autopost-meta dt { font-size: 0.85rem; color: var(--mw-color-text-muted); }
+.autopost-meta dd { margin: 0; font-weight: 600; }
+.autopost-file { font-family: var(--font-mono); font-size: 0.88rem; word-break: break-all; }
+.autopost-note-text { margin: 0; white-space: pre-line; word-break: break-word; color: var(--mw-color-text-secondary); }
+.autopost-pc-only { display: none; margin: var(--space-sm) 0 0; }
+.autopost-progress { margin-top: var(--space-sm); }
+.autopost-bar { height: 8px; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); border: 1px solid var(--mw-color-border); overflow: hidden; }
+.autopost-bar-fill { display: block; height: 100%; background: var(--mw-color-primary); transition: width 0.2s linear; }
+.autopost-steps { margin: var(--space-sm) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--space-xs); line-height: 1.6; }
+@media (max-width: 720px) { .autopost-pc-only { display: block; } }
+@media (prefers-reduced-motion: reduce) { .autopost-bar-fill { transition: none; } }

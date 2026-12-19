@@ -151,6 +151,8 @@ test('초안 기다리기 판단', () => {
 test('주소 읽기', () => {
   assert.deepEqual(parseRoute('/'), { name: 'list' });
   assert.deepEqual(parseRoute('/reviews/new'), { name: 'new' });
+  assert.deepEqual(parseRoute('/autopost'), { name: 'autopost' });
+  assert.deepEqual(parseRoute('/autopost/x'), { name: 'list' });
   assert.deepEqual(parseRoute('/reviews/01ABC'), { name: 'review', id: '01ABC' });
   assert.deepEqual(parseRoute('/reviews/01ABC/drafts/3'), { name: 'draft', id: '01ABC', version: 3 });
   assert.deepEqual(parseRoute('/reviews/01ABC/drafts/x'), { name: 'list' });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MENU_MAX_LINES, cleanMenus, insertMenuLine, menuErrors, menuText, menusFromReview, removeMenuLine, sameMenus, setMenuLine, settleMenusError,
+  MENU_MAX_LINES, MENU_NAME_REQUIRED, cleanMenus, insertMenuLine, menuErrors, menuText, menusFromReview, removeMenuLine, sameMenus, setMenuLine, settleMenusError,
 } from './menus.js';
 
 test('서버 메뉴를 편집 줄로. 가격 null은 빈 글, 없으면 빈 줄 하나', () => {
@@ -57,4 +57,17 @@ test('메뉴 이름을 적기 시작하면 전체 메뉴 안내만 풀고, 비�
   assert.equal(settleMenusError(none, [{ name: '가', price: '' }]), none);
   const blank = [{ name: '', price: '' }];
   assert.equal(menuErrors(blank).menus, '시킨 메뉴를 한 줄 이상 적어 주세요.');
+});
+
+test('가격만 적어 뜬 줄 안내는 그 줄 이름을 적으면 바로 풀린다(다른 줄·다른 안내는 그대로)', () => {
+  const lines = [{ name: '', price: '9,000원' }, { name: '', price: '7,000원' }];
+  const errors = menuErrors(lines);
+  assert.equal(errors['menus.0'], MENU_NAME_REQUIRED);
+  assert.equal(errors['menus.1'], MENU_NAME_REQUIRED);
+  assert.equal(errors.menus, undefined);
+  const typed = settleMenusError(errors, [{ name: '가', price: '9,000원' }, lines[1]]);
+  assert.deepEqual(typed, { 'menus.1': MENU_NAME_REQUIRED });
+  assert.equal(settleMenusError(errors, lines), errors);
+  const long = { 'menus.0': '메뉴 이름은 50자까지예요.' };
+  assert.equal(settleMenusError(long, [{ name: '가'.repeat(51), price: '' }]), long);
 });
