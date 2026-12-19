@@ -29,6 +29,7 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
 - Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
 - The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. Add a unit test next to any logic you change.
+- `npm run verify` also runs the autopost app's pytest (`apps/myworld-yuunnmy-autopost`) in a temporary venv, and skips it with one line when Python 3 is missing. CI runs it in the `autopost` job only when that app's folder changes.
 - Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
 ## Clean up after checking
