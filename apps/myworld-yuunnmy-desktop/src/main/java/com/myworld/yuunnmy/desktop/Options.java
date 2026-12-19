@@ -78,11 +78,18 @@ public class Options {
     static String usage() {
         return """
                 사용법: myworld-yuunnmy-desktop [--blog-id 아이디] [--passes 1~3] [--config 설정.json] [--draft 초안.json]
+                                               [--profile-dir 폴더] [--reports-dir 폴더] [--channel chrome] [--headless] [--yes]
                   --blog-id      글쓰기 주소에만 쓴다. 없으면 실행 중에 묻는다. 저장·기록하지 않는다.
                   --passes       새 글을 몇 번 써 볼지(기본 3). 회차마다 먼저 쓰는 넣기 방법이 다르다.
                   --config       선택자·주소 일부를 덮어쓸 JSON(기본값은 앱 안 naver-editor.json).
                   --draft        지어낸 초안 JSON(기본값은 앱 안 sample-draft.json).
+                  --profile-dir  전용 Chrome 프로필 폴더(기본 %LOCALAPPDATA%\\myworld-yuunnmy-desktop\\profile). 기본 Chrome 프로필은 거부한다.
+                  --reports-dir  보고서를 쓸 폴더(기본 %LOCALAPPDATA%\\myworld-yuunnmy-desktop\\reports).
+                  --channel      Playwright 브라우저 채널(기본 chrome, 예: msedge).
+                  --headless     창 없이 연다. 사람이 로그인해야 하므로 로그인이 남은 프로필에서만 쓴다.
                   --yes          시작 전 확인을 건너뛴다.
+                  --help, -h     이 안내를 보여 준다.
+                종료 코드: 0 모두 임시저장, 1 실패·일부 저장, 2 발행 안전장치로 멈춤, 64 잘못된 인자·기본 Chrome 프로필.
                 """;
     }
 }

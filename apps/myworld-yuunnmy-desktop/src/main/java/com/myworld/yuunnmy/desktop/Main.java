@@ -65,6 +65,7 @@ public final class Main {
 
         String blogId = options.blogId;
         try {
+            paths.requireDedicatedProfile(profile);
             if (blogId == null) {
                 blogId = ask("블로그 아이디(주소에만 쓰고 저장하지 않음): ");
                 Options.requireBlogId(blogId);

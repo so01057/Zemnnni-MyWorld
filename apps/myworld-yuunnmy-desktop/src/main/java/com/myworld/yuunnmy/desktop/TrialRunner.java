@@ -24,7 +24,7 @@ public class TrialRunner {
     public static final String RESULT_SAVED = "SAVED";
     public static final String RESULT_PARTIAL = "PARTIAL";
     public static final String RESULT_FAILED = "FAILED";
-    public static final String RESULT_STOPPED = "STOPPED_PUBLISH_GUARD";
+    public static final String RESULT_STOPPED = "STOPPED_BY_GUARD";
 
     private final BrowserContext context;
     private final EditorConfig config;
@@ -46,7 +46,8 @@ public class TrialRunner {
     }
 
     /**
-     * 보고서는 발행 안전장치에 걸려도 채워서 돌려준다. 그때는 report.result 가 STOPPED 이고 예외를 다시 던진다.
+     * 보고서는 발행 안전장치에 걸려도 채워서 돌려준다. 그때는 report.result 가 STOPPED_BY_GUARD, report.error 가 멈춘 이유이고,
+     * 멈춘 회차도 그때까지의 블록 결과와 함께 report.passes 에 남긴 뒤 예외를 다시 던진다.
      */
     public TrialReport run(int passes, String appVersion, TrialReport report) {
         report.appVersion = appVersion;
@@ -57,8 +58,10 @@ public class TrialRunner {
             LoginWaiter.waitForLogin(context, page, config, out);
             for (int p = 1; p <= passes; p++) {
                 out.println("회차 " + p + "/" + passes + ": 새 글쓰기 창에 초안을 넣습니다.");
-                TrialReport.Pass pass = runPass(page, p);
+                TrialReport.Pass pass = new TrialReport.Pass();
+                pass.pass = p;
                 report.passes.add(pass);
+                runPass(page, pass);
                 out.println("회차 " + p + " 임시저장: " + (pass.saved ? "됨" : "확인 못 함"));
             }
             long saved = report.passes.stream().filter(x -> x.saved).count();
@@ -66,7 +69,12 @@ public class TrialRunner {
         } catch (PublishClickRefusedException e) {
             report.result = RESULT_STOPPED;
             report.error = ReportText.clean(e.getMessage(), blogId);
-            screenshot(page, "stopped-publish-guard.png", null);
+            TrialReport.Pass stopped = report.passes.isEmpty() ? null : report.passes.get(report.passes.size() - 1);
+            if (stopped != null) {
+                stopped.stoppedByGuard = true;
+                stopped.error = report.error;
+            }
+            screenshot(page, "stopped-publish-guard.png", stopped);
             throw e;
         } catch (PlaywrightException e) {
             report.result = RESULT_FAILED;
@@ -78,9 +86,11 @@ public class TrialRunner {
         return report;
     }
 
-    TrialReport.Pass runPass(Page page, int passNumber) {
-        TrialReport.Pass pass = new TrialReport.Pass();
-        pass.pass = passNumber;
+    /**
+     * 결과는 받은 pass 에 바로 채운다. 발행 안전장치 예외가 나도 그때까지의 블록 결과가 pass 에 남는다.
+     */
+    void runPass(Page page, TrialReport.Pass pass) {
+        int passNumber = pass.pass;
         EditorPage editor;
         try {
             editor = EditorPage.open(page, config, config.writeUrlFor(blogId));
@@ -89,7 +99,7 @@ public class TrialRunner {
         } catch (PlaywrightException e) {
             pass.error = ReportText.clean(e.getMessage(), blogId);
             screenshot(page, "fail-p" + passNumber + "-open.png", pass);
-            return pass;
+            return;
         }
 
         long start = System.nanoTime();
@@ -104,8 +114,9 @@ public class TrialRunner {
 
         List<Draft.Block> blocks = draft.blocks();
         for (int i = 0; i < blocks.size(); i++) {
-            TrialReport.BlockResult result = insertBlock(editor, blocks.get(i), i + 1, passNumber);
+            TrialReport.BlockResult result = new TrialReport.BlockResult();
             pass.blocks.add(result);
+            insertBlock(editor, blocks.get(i), i + 1, passNumber, result);
             if (!result.success) {
                 screenshot(page, String.format("fail-p%d-b%02d.png", passNumber, i + 1), pass);
             }
@@ -127,20 +138,19 @@ public class TrialRunner {
         if (!pass.saved) {
             screenshot(page, "fail-p" + passNumber + "-save.png", pass);
         }
-        return pass;
     }
 
     List<String> expectedTypes() {
         return Outline.collapse(draft.blocks().stream().map(Draft.Block::type).toList());
     }
 
-    TrialReport.BlockResult insertBlock(EditorPage editor, Draft.Block block, int index, int passNumber) {
-        TrialReport.BlockResult result = new TrialReport.BlockResult();
+    void insertBlock(EditorPage editor, Draft.Block block, int index, int passNumber, TrialReport.BlockResult result) {
         result.index = index;
         result.type = block.type();
         for (InsertMethod method : InsertMethod.orderForPass(block.type(), passNumber)) {
-            TrialReport.Attempt attempt = attempt(editor, block, method);
+            TrialReport.Attempt attempt = new TrialReport.Attempt();
             result.attempts.add(attempt);
+            attempt(editor, block, method, attempt);
             if (attempt.success) {
                 result.success = true;
             }
@@ -148,11 +158,9 @@ public class TrialRunner {
                 break;
             }
         }
-        return result;
     }
 
-    TrialReport.Attempt attempt(EditorPage editor, Draft.Block block, InsertMethod method) {
-        TrialReport.Attempt attempt = new TrialReport.Attempt();
+    void attempt(EditorPage editor, Draft.Block block, InsertMethod method, TrialReport.Attempt attempt) {
         attempt.method = method.name();
         attempt.methodLabel = method.label();
         long start = System.nanoTime();
@@ -164,9 +172,12 @@ public class TrialRunner {
             judge(attempt, block, before, after);
         } catch (PlaywrightException | IOException e) {
             attempt.error = ReportText.clean(e.getMessage(), blogId);
+        } catch (PublishClickRefusedException e) {
+            attempt.error = ReportText.clean(e.getMessage(), blogId);
+            throw e;
+        } finally {
+            attempt.millis = millisSince(start);
         }
-        attempt.millis = millisSince(start);
-        return attempt;
     }
 
     private void perform(EditorPage editor, Draft.Block block, InsertMethod method) throws IOException {
