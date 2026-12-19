@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
-  DownloadError, downloadErrorText, downloadRelease, formatMb, formatReleaseDate, joinChunks, latestView, progressPercent, progressText,
-  sameSha256, toHex,
+  DownloadError, downloadErrorText, downloadRelease, formatMb, formatReleaseDate, joinChunks, latestView, progressAnnouncement,
+  progressPercent, progressText, releaseFileUrl, sameSha256, toHex,
 } from './autopost.js';
 
 const BYTES = new TextEncoder().encode('지어낸 zip 바이트 0123456789');
@@ -55,12 +55,14 @@ test('Authorization을 붙여 받고, 진행을 알리고, 해시가 맞으면 z
   const progress = [];
   const blob = await downloadRelease({
     url: URL_, accessToken: 'tok', release: RELEASE, fetchImpl: fakeFetch(BYTES, { seen }), onProgress: (r, t) => progress.push([r, t]),
+    onChecking: () => progress.push('checking'),
   });
   assert.equal(seen[0].init.headers.Authorization, 'Bearer tok');
   assert.equal(blob.size, BYTES.byteLength);
   assert.equal(blob.type, 'application/zip');
-  assert.deepEqual(progress.at(-1), [BYTES.byteLength, BYTES.byteLength]);
-  assert.equal(progress.length, 3);
+  assert.deepEqual(progress.at(-2), [BYTES.byteLength, BYTES.byteLength]);
+  assert.equal(progress.at(-1), 'checking');
+  assert.equal(progress.length, 4);
 });
 
 test('해시가 다르면 Blob을 만들지 않고 hash 오류', async () => {
@@ -89,4 +91,28 @@ test('크기가 다르거나 401·404·500·끊김·취소·Web Crypto 없음', 
   assert.equal(await kind({ signal: controller.signal }), 'canceled');
   assert.equal(await kind({ subtle: null }), 'crypto');
   assert.equal(downloadErrorText(new DownloadError('http', 502)), '내려받지 못했어요. (502)');
+});
+
+test('받을 주소는 게이트웨이 상대경로일 때만 쓰고, 절대 주소면 기본 경로로 (토큰이 다른 출처로 가지 않게)', () => {
+  const GW = 'http://localhost:8080';
+  const FALLBACK = '/api/v1/yuunnmy/review/desktop-releases/latest/file';
+  assert.equal(releaseFileUrl('/api/v1/yuunnmy/review/desktop-releases/x/file', GW, FALLBACK), `${GW}/api/v1/yuunnmy/review/desktop-releases/x/file`);
+  for (const url of ['https://cdn.example.test/a.zip', 'http://evil.example.test/f', '//evil.example.test/f', '/\\evil.example.test/f',
+    'javascript:alert(1)', 'api/v1/relative', '', null, undefined, 42]) {
+    assert.equal(releaseFileUrl(url, GW, FALLBACK), `${GW}${FALLBACK}`, String(url));
+  }
+});
+
+test('읽히는 진행 글은 단계가 바뀔 때만 바뀐다', () => {
+  const MB = 1024 * 1024;
+  assert.equal(progressAnnouncement('idle', 0, 0), '');
+  assert.equal(progressAnnouncement('downloading', 0, 100 * MB), '내려받기를 시작했어요.');
+  assert.equal(progressAnnouncement('downloading', 9 * MB, 100 * MB), '내려받기를 시작했어요.');
+  assert.equal(progressAnnouncement('downloading', 10 * MB, 100 * MB), '10% 받았어요.');
+  assert.equal(progressAnnouncement('downloading', 19.9 * MB, 100 * MB), '10% 받았어요.');
+  assert.equal(progressAnnouncement('downloading', 55 * MB, 0), '내려받기를 시작했어요.');
+  assert.equal(progressAnnouncement('checking', 100 * MB, 100 * MB), '받은 파일을 확인하는 중이에요.');
+  const seen = new Set();
+  for (let r = 0; r <= 100 * MB; r += 64 * 1024) seen.add(progressAnnouncement('downloading', r, 100 * MB));
+  assert.ok(seen.size <= 11, `읽힌 글 ${seen.size}개`);
 });

@@ -35,6 +35,27 @@ export function progressPercent(received, total) {
 }
 
 /*
+ * 스크린 리더에 읽힐 글. 조각마다 바뀌면 계속 읽히므로 단계가 바뀔 때만 다른 글이 된다:
+ * 시작, 10% 단위, 확인하는 중. 전체를 모르면 받는 동안 한 글로 둔다.
+ */
+export function progressAnnouncement(phase, received, total) {
+  if (phase === 'checking') return '받은 파일을 확인하는 중이에요.';
+  if (phase !== 'downloading') return '';
+  const step = Math.floor(progressPercent(received, total) / 10) * 10;
+  return step > 0 ? `${step}% 받았어요.` : '내려받기를 시작했어요.';
+}
+
+/*
+ * 받을 주소. Authorization(access token)을 붙여 보내므로 게이트웨이 밖으로 나가면 안 된다.
+ * 서버가 준 url이 '/'로 시작하는 상대경로('//'·'/\\' 아님)일 때만 게이트웨이에 붙여 쓰고,
+ * 절대 주소나 이상한 값이면 기본 경로(fallbackPath)를 쓴다.
+ */
+export function releaseFileUrl(url, gatewayUrl, fallbackPath) {
+  const path = typeof url === 'string' && /^\/(?![\/\\])/.test(url) ? url : fallbackPath;
+  return `${gatewayUrl}${path}`;
+}
+
+/*
  * latest 읽기 결과를 화면 상태로.
  *   { view: 'release', release } 올라온 버전이 있다
  *   { view: 'none' }            404(활성 배포본 없음 REVIEW035)
@@ -93,12 +114,12 @@ const isAbort = (e) => e?.name === 'AbortError';
 
 /*
  * zip을 받아 SHA-256을 맞춰 본 뒤 Blob으로 돌려준다. 저장(a download)은 부르는 쪽이 한다.
- * release는 latest 응답({ byteSize, sha256, fileName }), url은 게이트웨이 절대 주소.
- * onProgress(received, total)는 조각마다. 실패는 DownloadError(kind)로 던진다. 해시가 다르면 Blob을 만들지 않는다.
+ * release는 latest 응답({ byteSize, sha256, fileName }), url은 releaseFileUrl로 만든 게이트웨이 주소.
+ * onProgress(received, total)는 조각마다, onChecking()은 다 받고 해시를 재기 직전에 한 번. 실패는 DownloadError(kind)로 던진다. 해시가 다르면 Blob을 만들지 않는다.
  * fetchImpl·subtle은 테스트에서 바꾼다.
  */
 export async function downloadRelease({
-  url, accessToken, release, signal, onProgress = () => {}, fetchImpl = fetch, subtle = globalThis.crypto?.subtle,
+  url, accessToken, release, signal, onProgress = () => {}, onChecking = () => {}, fetchImpl = fetch, subtle = globalThis.crypto?.subtle,
 }) {
   if (!subtle?.digest) throw new DownloadError('crypto');
   let res;
@@ -143,6 +164,7 @@ export async function downloadRelease({
   if (signal?.aborted) throw new DownloadError('canceled');
   if (total && received !== total) throw new DownloadError('size');
 
+  onChecking();
   const bytes = joinChunks(chunks, total);
   let actual;
   try {

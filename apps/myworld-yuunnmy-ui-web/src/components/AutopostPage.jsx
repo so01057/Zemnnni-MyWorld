@@ -7,9 +7,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
-import { DESKTOP_FILE_PATH, absolute } from '../api.js';
+import { DESKTOP_FILE_PATH, GATEWAY_URL } from '../api.js';
 import {
-  DownloadError, downloadErrorText, downloadRelease, formatMb, formatReleaseDate, latestView, progressPercent, progressText,
+  DownloadError, downloadErrorText, downloadRelease, formatMb, formatReleaseDate, latestView, progressAnnouncement, progressPercent,
+  progressText, releaseFileUrl,
 } from '../lib/autopost.js';
 import { errorText } from '../lib/messages.js';
 import { Notice } from './Notice.jsx';
@@ -74,10 +75,20 @@ export function AutopostPage({ desktop, accessToken }) {
     setDownload({ phase: 'downloading', received: 0, total: release.byteSize });
     try {
       const blob = await downloadRelease({
-        url: absolute(release.url || DESKTOP_FILE_PATH), accessToken, release, signal: abort.signal,
+        url: releaseFileUrl(release.url, GATEWAY_URL, DESKTOP_FILE_PATH), accessToken, release, signal: abort.signal,
         onProgress: (received, total) => {
           if (abort.signal.aborted) return;
-          setDownload({ phase: received >= total && total ? 'checking' : 'downloading', received, total });
+          /* 조각마다 다시 그리지 않도록 1%가 바뀔 때만(전체를 모르면 0.1MB마다) 상태를 바꾼다 */
+          setDownload((d) => {
+            if (d.phase !== 'downloading') return d;
+            const same = total
+              ? progressPercent(d.received, d.total) === progressPercent(received, total)
+              : Math.floor(d.received / 104_857.6) === Math.floor(received / 104_857.6);
+            return same && d.total === total ? d : { phase: 'downloading', received, total };
+          });
+        },
+        onChecking: () => {
+          if (!abort.signal.aborted) setDownload((d) => ({ ...d, phase: 'checking' }));
         },
       });
       if (abort.signal.aborted) return;
@@ -117,6 +128,9 @@ export function AutopostPage({ desktop, accessToken }) {
   } else {
     const { release } = latest;
     const percent = progressPercent(download.received, download.total);
+    const progressLabel = download.phase === 'checking'
+      ? '받은 파일을 확인하는 중이에요…'
+      : progressText(download.received, download.total);
     body = (
       <section className="card autopost-release" aria-labelledby="autopost-version" aria-busy={busy}>
         <h2 className="section-title" id="autopost-version">최신 버전 {release.version}</h2>
@@ -143,14 +157,16 @@ export function AutopostPage({ desktop, accessToken }) {
         {busy && (
           <div className="autopost-progress">
             <div className="autopost-bar" role="progressbar" aria-label="오토 포스팅 내려받기"
-                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={progressLabel}>
               <span className="autopost-bar-fill" style={{ width: `${percent}%` }} />
             </div>
-            <p className="upload-progress" role="status">
-              {download.phase === 'checking' ? '받은 파일을 확인하는 중이에요…' : progressText(download.received, download.total)}
-            </p>
+            <p className="upload-progress" aria-hidden="true">{progressLabel}</p>
           </div>
         )}
+        {/* 읽히는 칸은 단계가 바뀔 때만 글이 바뀐다(시작, 10% 단위, 확인하는 중). 보이는 진행 글은 위에서 1%마다 */}
+        <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {progressAnnouncement(download.phase, download.received, download.total)}
+        </p>
         {download.phase === 'done' && (
           <Notice tone="info">
             저장했어요({download.fileName}). 브라우저의 내려받기 폴더에서 찾아 압축을 풀어 주세요.
