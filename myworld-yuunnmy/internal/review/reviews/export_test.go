@@ -216,6 +216,24 @@ func TestSaveResultsMoveToSavedAndKeepFailures(t *testing.T) {
 	}
 }
 
+func TestCleanSaveErrorHidesAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"열기 실패 blog.example.test/made-up/123":         "열기 실패 [주소]",
+		"m.blog.example.test/made-up 응답 없음":           "[주소] 응답 없음",
+		"오류(blog.example.test/made-up/9)":             "오류([주소]",
+		"https://blog.example.test/made-up 실패":        "[주소] 실패",
+		"www.example.test 실패":                         "[주소] 실패",
+		"문의 made.up@example.test":                     "문의 [이메일]",
+		"app.v1.2 붙여넣기 실패":                            "app.v1.2 붙여넣기 실패",
+		"Playwright 1.49.0 timeout 30000ms exceeded.": "Playwright 1.49.0 timeout 30000ms exceeded.",
+		"selector div.se-main-container not found":    "selector div.se-main-container not found",
+	} {
+		if got := CleanSaveError(in); got != want {
+			t.Errorf("%q = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestContentDispositionEncodesTheName(t *testing.T) {
 	for name, want := range map[string]string{
 		"01_front.jpg":   "attachment; filename*=UTF-8''01_front.jpg",

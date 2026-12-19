@@ -206,9 +206,11 @@ var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
 /*
 urlPattern and emailPattern find what a failure reason must not keep: an editor error can carry
 the blog's address (and with it the account) or an e-mail. Both are replaced before saving.
+Addresses without a scheme count only with a path (host.tld/...), which is where an account
+sits, so version strings such as app.v1.2 stay.
 */
 var (
-	urlPattern   = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
+	urlPattern   = regexp.MustCompile(`(?i)(?:\b(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}/\S*)`)
 	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
 )
 
