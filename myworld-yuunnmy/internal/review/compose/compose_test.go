@@ -178,7 +178,7 @@ func TestServerChecksAreFixedLikeEditorIssues(t *testing.T) {
 	if !strings.Contains(s.reqs[2].Prompt, "02_noodle.png") || !strings.Contains(s.reqs[2].Prompt, "서버 검사") {
 		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
 	}
-	if !res.Report.Passed || res.Doc.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) || len(res.Doc.Blocks) != 4 {
+	if !res.Report.Passed || res.Doc.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || len(res.Doc.Blocks) != 4 {
 		t.Fatalf("result = %+v", res)
 	}
 }

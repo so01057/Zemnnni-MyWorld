@@ -28,14 +28,19 @@ type ZipPhoto struct {
 PhotosZip is the photos of a review in the order the owner pastes them: the image blocks of the
 draft (the version asked for, else the confirmed one), each photo once where it first appears,
 then the photos the draft does not use in photo order. Without a draft it is the photo order.
-Each is named by its place in that order, so 01_x.jpg is the first photo the draft shows.
+Each is named by its place in that order, so 01_x.jpg is the first photo the draft shows. A
+sponsored review whose sponsor has a banner gets the banner first, as 00_협찬배너.<ext>.
 */
 func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersion int) ([]ZipPhoto, error) {
-	if _, err := s.own(ctx, a, id); err != nil {
+	r, err := s.own(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	sp, err := s.sponsor(ctx, r)
+	if err != nil {
 		return nil, err
 	}
 	var d *Draft
-	var err error
 	if draftVersion > 0 {
 		if d, err = s.store.Draft(ctx, id, draftVersion); err == nil && d == nil {
 			err = ErrDraftNotFound
@@ -69,9 +74,12 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 			order = append(order, p)
 		}
 	}
-	out := make([]ZipPhoto, len(order))
+	out := make([]ZipPhoto, 0, len(order)+1)
+	if sp.hasBanner() {
+		out = append(out, ZipPhoto{Photo: Photo{ObjectKey: *sp.BannerObjectKey, ContentType: *sp.BannerContentType}, Name: sp.bannerFile()})
+	}
 	for i, p := range order {
-		out[i] = ZipPhoto{Photo: p, Name: FileName(i+1, p.OriginalName, p.ContentType)}
+		out = append(out, ZipPhoto{Photo: p, Name: FileName(i+1, p.OriginalName, p.ContentType)})
 	}
 	return out, nil
 }

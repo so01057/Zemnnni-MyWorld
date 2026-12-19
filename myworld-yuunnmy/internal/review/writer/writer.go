@@ -380,6 +380,9 @@ func WriteFacts(s *strings.Builder, b blocks.Brief) {
 	}
 	if b.Sponsored {
 		fmt.Fprintf(s, "\n## 협찬\n협찬 글이다. 서버가 맨 위에 \"%s\"를 넣으니 이 문구는 쓰지 않는다.\n", b.SponsorNotice())
+		if b.Sponsor != nil && b.Sponsor.BannerFile != "" {
+			s.WriteString("협찬처 배너(sponsorBanner 블록)도 서버가 맨 위에 넣으니 만들지 않는다.\n")
+		}
 	} else {
 		s.WriteString("\n## 협찬\n협찬 글이 아니다. 협찬·제공 이야기를 쓰지 않는다.\n")
 	}

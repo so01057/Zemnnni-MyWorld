@@ -109,7 +109,7 @@ func TestExportGivesTheConfirmedDraftAndPhotoSums(t *testing.T) {
 	}
 	if x.Status != StatusConfirmed || x.Draft.Version != 1 || x.Draft.Title != "지어낸 후기" || x.SponsoredYn != "Y" ||
 		x.SponsorText == nil || *x.SponsorText != blocks.DefaultSponsorText || !x.SponsorInDraft ||
-		x.Draft.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) || len(x.Menus) != 1 || x.Menus[0].Name != "가상 국수" ||
+		x.Draft.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || len(x.Menus) != 1 || x.Menus[0].Name != "가상 국수" ||
 		x.Place != nil {
 		t.Fatalf("export = %+v", x)
 	}

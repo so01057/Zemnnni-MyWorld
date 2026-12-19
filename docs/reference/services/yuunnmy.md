@@ -22,7 +22,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*`, `/api/v1/yuunnmy/review/sponsors/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release`, `yu_review_sponsor` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
 | 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
@@ -31,7 +31,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 ## 권한
 
 - 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
-- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성(`/review/admin/desktop-releases`)은 `/admin` 마디 규칙으로 ADMIN이다.
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성(`/review/admin/desktop-releases`)은 `/admin` 마디 규칙으로 ADMIN이다. 00010이 더하는 정책: `/api/v1/yuunnmy/review/sponsors/**` SERVICE_MEMBER(정렬 24, 협찬처 목록·배너). 협찬처 등록·고치기·배너(`/review/admin/sponsors`)는 `/admin` 마디 규칙으로 ADMIN이다.
 - 정회원이 되는 길은 관리자 승인 하나다(T-40j). 아래 "사용 신청과 승인".
 
 ### 사용 신청과 승인 (`internal/access`)
@@ -132,7 +132,8 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `place` | 선택, 가게 검색(아래)에서 고른 가게 `{"name", "category", "address", "roadAddress", "mapx", "mapy", "link"}`(T-40y). `name` 1~100자 필수, `category` 100자, `address`·`roadAddress` 200자, `link` 500자이고 비었거나 http·https 주소, `mapx`·`mapy`는 비었거나 15자까지의 숫자 글자(앞에 `-` 하나, 숫자, 그 뒤 선택으로 `.`과 숫자. 예 `127.1054328`, `-37.5`, `1270000000`). NAVER API HUB는 WGS84 경위도를 주고(T-40ab), 옛 개발자센터의 정수 좌표(경위도 × 10^7)와 그 전에 저장한 리뷰도 그대로 받는다. `+`, `.5`, `127.`, `1e7`, 쉼표는 400. 모든 칸은 앞뒤 공백을 떼고 한 줄(제어 문자는 400 `COMMON400` `errors.place`). 지도에 넣는 글자일 뿐이라 서버는 길이·제어 문자·링크 형식만 막고, 검색 결과와 같은지는 보지 않는다. `null`이면 지운다. PATCH에서 키를 보내지 않으면 그대로다 |
 | `points` | 문자열 배열. 항목 안 줄바꿈은 여러 줄로 나누고, 줄마다 앞뒤 공백을 떼고 빈 줄은 뺀 뒤 1~15줄, 줄마다 200자. 만들 때 필수, PATCH로 보내면 통째로 바뀐다 |
 | `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 문자열을 보낸 경우에만 바꾼다. 빈 문자열(공백만 포함)은 400 `COMMON400`(`errors.conceptId`)이고, `null`은 키를 보내지 않은 것과 같아 무시되어 컨셉이 그대로다 |
-| `sponsoredYn`, `sponsorText` | `Y`/`N`, 문구 300자(비우면 기본 문구) |
+| `sponsoredYn`, `sponsorText` | `Y`/`N`, 문구 300자(비우면 협찬처 문구, 그것도 없으면 기본 문구) |
+| `sponsorId` | 선택, 협찬처(아래 "협찬처") id(T-40ao). `sponsoredYn`이 `Y`인 리뷰만 고를 수 있고, 활성(`activeYn = Y`) 협찬처만 받는다. 아니면 400 `COMMON400`(`errors.sponsorId`). 문자열이 아니면 400. `null`이나 빈 문자열은 지운다. PATCH에서 키를 보내지 않으면 그대로이고, 관리자가 나중에 협찬처를 끄더라도 이미 고른 리뷰는 그대로 둔다(다시 고르는 것만 막는다). `sponsoredYn`을 `N`으로 바꾸면서 `sponsorId`를 보내지 않으면 서버가 지운다 |
 | `memo` | 받지 않는다. POST·PATCH 본문에 `memo` 키가 있으면 값이 무엇이든(`null` 포함) 400 `REVIEW024`(`errors.memo`)이고 아무것도 저장하지 않는다 |
 
 옛 입력은 칸마다 쓰는 `memo` 객체였다. 00005가 기존 memo의 채운 칸을 옛 폼 순서(메뉴, 가격, 맛, 좋았던 점, 아쉬운 점, 웨이팅, 기타)대로 `"칸 이름: 값"` 포인트 줄로 옮겼고(값 안 줄바꿈은 ` / `, 200자에서 자름, 빈 memo는 `[]`), 00007이 `memo` 컬럼을 지웠다.
@@ -145,6 +146,19 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 고치기는 행을 바꾸지 않는다: 지금 버전을 `ARCHIVED`로 두고 같은 `origin_id`의 다음 버전을 같은 순서 자리에 `ACTIVE`로 더한다(한 트랜잭션). `origin_id`마다 `ACTIVE`는 하나(부분 고유 인덱스). 초안은 쓴 버전을 `yu_review_draft.concept_id`에 남긴다.
 - 리뷰는 고를 때의 버전 id를 들고 있고, 초안을 만들 때는 그 컨셉(`origin_id`)의 지금 `ACTIVE` 버전으로 쓴다. 고른 컨셉이 통째로 보관됐거나(그 컨셉에 `ACTIVE`가 없음) 컨셉이 필수가 되기 전에 만든 리뷰라 `concept_id`가 NULL이면 `sort_order`가 가장 앞인 `ACTIVE` 컨셉으로 쓴다(상시 규칙, 화면이 바뀌지 않도록). 쓰는 컨셉이 하나도 없을 때만 초안 요청 409 `REVIEW023`.
 - 만들기·고치기·보관·순서는 advisory lock 하나로 줄 세운다. 순서는 `ACTIVE`인 컨셉을 모두 한 번씩 보내야 한다.
+
+#### 협찬처 (`internal/review/sponsors`, T-40ao)
+
+협찬해 준 사이트(데일리뷰·강남맛집 같은 체험단)마다 글 맨 위에 붙이는 배너(이미지 + 링크)와 협찬 문구다. 블로거마다 배너·링크가 달라 저장소에 두지 않고 관리자가 등록한다(주인 요청 2026-12-20). 네이버 올리기는 블로그 주인이 직접 한다.
+
+- `yu_review_sponsor` 한 행이 협찬처 하나다: `name`(1~50자, 공백은 하나로, 고유), `linkUrl`(선택, http·https 주소 한 줄 500자. 공백·`"`·`<`·`>`가 들면 400), `sponsorText`(선택, 한 줄 300자. 비우면 기본 문구), `sortOrder`(0 이상, 만들 때 없으면 맨 뒤), `activeYn`(Y/N, 기본 Y), 배너(`banner_object_key`·`banner_content_type`·`banner_size`, 셋이 함께 있거나 함께 없다).
+- 시드(00010): "데일리뷰", "강남맛집" 두 줄(링크·배너·문구 없음, 순서 1·2). 관리자가 화면에서 링크·배너를 채운다.
+- 배너 올리기(`PUT /review/admin/sponsors/{id}/banner`): `multipart/form-data`의 첫 파일 한 장(칸 이름 상관없음, 다른 칸은 건너뜀). 형식은 파일 앞 바이트로 판별해 JPEG·PNG·GIF·WebP만(400 `REVIEW037`), 2MB까지(413 `REVIEW038`). 버킷 키는 올릴 때마다 새 `sponsors/{sponsorId}/banner-<ULID>`이고, 행을 새 키로 바꾼 뒤 전 배너 파일을 지운다(행 저장이 실패하면 새 파일을 지운다). 배너 지우기는 행을 비우고 파일을 지운다.
+- 배너 보기(`GET /review/sponsors/{id}/banner`, 정회원): 버킷에서 흘려 준다. `Content-Type`은 판별한 형식, `Content-Disposition: attachment; filename*=UTF-8''00_협찬배너.<ext>`, `Cache-Control: private, max-age=300`(주소가 배너를 바꿔도 같아서 짧게), `nosniff`. 꺼진 협찬처의 배너도 준다(이미 고른 리뷰의 맨 위가 깨지지 않게). 배너가 없으면 404 `REVIEW040`.
+- 협찬 문구 우선순위: 리뷰의 `sponsorText` > 협찬처의 `sponsorText` > 기본 문구.
+- 초안 맨 위(협찬 리뷰가 협찬처를 골랐을 때): 배너가 있으면 `sponsorBanner` 블록, 그다음 협찬 문구 `text` 블록(협찬처에 링크가 있으면 문구 전체가 그 링크). 아래 "블록 포맷".
+- 내보내기·`photos.zip`: 배너를 `00_협찬배너.<ext>`로 맨 앞에 넣는다(아래 API 표).
+- 오류 코드: `REVIEW036` 404 없는 협찬처, `REVIEW037` 400 배너 형식, `REVIEW038` 413 배너 2MB 초과, `REVIEW039` 409 같은 이름의 협찬처가 있음, `REVIEW040` 404 협찬처에 배너가 없음.
 
 #### 사진 저장
 
@@ -176,7 +190,8 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 ```json
 {"reviewId": "...", "title": "...", "blocks": [
-  {"type": "text", "html": "<p style=\"text-align:center\"><b>...</b></p>"},
+  {"type": "sponsorBanner", "sponsorId": "...", "name": "...", "linkUrl": "...", "bannerFile": "00_협찬배너.png"},
+  {"type": "text", "html": "<p style=\"text-align:center\"><a href=\"...\"><b>...</b></a></p>"},
   {"type": "image", "file": "01_외관.jpg"},
   {"type": "quote", "text": "..."},
   {"type": "heading", "text": "..."},
@@ -185,17 +200,18 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 ]}
 ```
 
-- 작가가 쓰는 블록 종류는 앞의 다섯 개다. `sticker`는 만들지 않는다(사람이 마무리).
+- 작가가 쓰는 블록 종류는 `text`·`image`·`quote`·`heading`·`divider` 다섯 개다. `sticker`는 만들지 않는다(사람이 마무리).
 - `place`(지도, T-40y): 리뷰에 `place`가 있을 때만 있다. LLM은 만들지 않는다. 정리(`blocks.Normalize`) 끝에 서버가 리뷰의 place로 맨 끝에 하나 붙이고, 모델이 만든 place 블록은 지운다(지적 없이). `address`는 도로명 주소, 없으면 지번 주소다. 사람이 고칠 때(`PUT .../drafts/{version}`)는 place 블록을 지울 수 있고 위치를 옮길 수 있다: 남긴 첫 place 블록은 그 자리에서 리뷰의 지금 place 값으로 다시 채우고, 나머지 place 블록은 지우며, 지운 것은 다시 붙이지 않는다. 리뷰의 place가 없으면 place 블록은 모두 빠진다. 글자 수와 사진 설명 검사에서 place 블록은 글이 아니다.
+- `sponsorBanner`(협찬 배너, T-40ao): 협찬 리뷰가 배너 있는 협찬처를 골랐을 때만 맨 처음에 하나 있다. `sponsorId`·`name`·`linkUrl`(없으면 빠짐)은 협찬처의 지금 값, `bannerFile`은 `00_협찬배너.<ext>`(형식에 따라 `jpg`·`png`·`gif`·`webp`)로 `photos.zip`·내보내기의 배너 파일 이름과 같다. 붙여 넣는 사람은 이 이미지를 넣고 `linkUrl`을 이미지 링크로 건다. LLM은 만들지 않는다: 정리에서 모델이 만든 것은 지적 없이 지우고 서버가 맨 위에 다시 넣는다. 사람이 고칠 때 지우거나 옮겨도 맨 위로 되돌린다(협찬 규칙이라 place 블록과 다르다). 글자 수·사진 설명·사진 검사에서 배너 블록은 글도 사진도 아니다.
 - 사진마다 바로 앞이나 뒤에 그 사진 이야기를 하는 글 블록(`text`·`quote`·`heading`)이 있어야 한다. 사진 블록을 연달아 두지 않는다. 여러 장을 묶어 보여 줄 때도 묶음 바로 앞과 뒤에 글을 둔다. 사진은 그 사진이 보여 주는 메뉴·장면을 말하는 문단 곁에 두고(메뉴 사진은 그 메뉴 문단에), 남는 사진을 맨 뒤에 몰아 두지 않는다(T-40ai).
 - 본문에 주소를 쓰지 않는다(T-40ai): 도로명·지번·번지·건물·층·호는 맨 끝 `place` 블록(장소 카드)이 맡는다. 위치는 동네나 가까운 역 이름 정도로만 한 번 가볍게 쓸 수 있다. T-40ap부터는 "가까운 역·동네에서 걸어서 몇 분" 정도로만 쓰고(걸어서 몇 분인지가 자료·출처 있는 웹 정보에 없으면 역·동네 이름만), 미터·킬로미터 거리와 출구 번호 뒤 몇 미터도 쓰지 않는다.
 - 마크다운 기호를 쓰지 않는다(T-40ap): `*`·`#`·줄 앞 `-`·백틱은 AI 티가 나서 쓰지 않고, 강조는 굵게 서식(`<b>`)으로만 한다. 남은 기호는 정리(`blocks.Normalize`)가 지운다.
 - 가격은 시킨 메뉴 가격만(T-40ap): 메뉴판 사진은 "메뉴판"이라고 한 줄로 소개하고 메뉴 이름·가격을 읽어 옮기지 않는다. 가게 메뉴판 가격은 틀린 경우가 많아, 본문의 가격은 시킨 메뉴 목록에 주인이 적은 가격만 쓴다. 가격이 없는 메뉴는 가격을 쓰지 않고, 웹에서 찾은 가격도 쓰지 않는다.
-- 본문 글자 수(`blocks.Chars`): `text`·`quote`·`heading` 블록의 글자를 태그를 빼고(`blocks.PlainText`, 연달은 공백은 하나로, `<br>`은 공백 하나) 공백 포함으로 센 합이다. 협찬 리뷰의 첫 블록 협찬 문구는 세지 않는다. 기본 1000자 이상(`YUUNNMY_DRAFT_MIN_CHARS`).
+- 본문 글자 수(`blocks.Chars`): `text`·`quote`·`heading` 블록의 글자를 태그를 빼고(`blocks.PlainText`, 연달은 공백은 하나로, `<br>`은 공백 하나) 공백 포함으로 센 합이다. 협찬 리뷰의 맨 위(배너 블록과 협찬 문구)는 세지 않는다. 기본 1000자 이상(`YUUNNMY_DRAFT_MIN_CHARS`).
 - 허용 서식(`blocks.Allowed`, 한 곳의 목록): `p`(style은 `text-align`만, 값 `left`·`center`·`right`·`justify`), `b`, `strong`, `br`, `span`(style은 `color`만, 값 `#rgb`·`#rrggbb`·`rgb(r,g,b)`). 붙여넣기 테스트 뒤 바뀔 수 있어 이 목록 하나만 고치면 거르기·작가 프롬프트·편집장 체크리스트가 같이 바뀐다.
 - 거르기(`blocks.Sanitize`, `golang.org/x/net/html`로 파싱): 허용하지 않은 태그는 벗기고 글은 남긴다. `script`·`style`·`iframe`·`svg` 등은 내용째 지운다. 허용하지 않은 속성·스타일·값, 주석은 지운다. 글은 다시 이스케이프한다. 지운 것은 편집장 보고서에 남는다.
-- 정리(`blocks.Normalize`): 위 거르기, 마크다운 정리(T-40ap, `blocks.Unmark`: 글 블록의 `**글**`·`__글__`은 `<b>글</b>`로, 줄 앞(글 시작, `<p>`, `<br>`, 글 안 줄바꿈 뒤)의 `* `·`- `·`• `·`# `~`###### ` 목록·제목 표시는 지우고, 남은 `*`·백틱과 낱말 앞이 아닌 `#`은 지운다. `#지어낸맛집` 같은 해시태그와 `-5도`처럼 뒤에 공백이 없는 `-`는 남는다. 인용·소제목 글도 같은 정리를 하고 굵게 표시는 그냥 지운다. 바뀐 것이 있으면 "N번 블록의 마크다운 기호(*, #, 줄 앞 -, 백틱)를 정리했습니다"를 `ALLOWED_FORMAT` 지적에 남겨 고치기 라운드로 간다), 빈 글 블록 빼기, 모르는 블록 종류 빼기, 인용·소제목은 한 줄로. 협찬 리뷰면 첫 블록에 협찬 문구 text 블록(`<p style="text-align:center"><b>문구</b></p>`)을 서버가 넣고, 아래쪽에 같은 문구가 또 있으면 뺀다. 주인이 문구를 따로 정했으면 아래쪽의 기본 문구도 빼서 협찬 문구는 한 번만 나온다. 기본 문구는 설계 문서 예시 "업체로부터 무료 식사를 제공받아 작성한 후기입니다."이다.
-- 서버 검사(`blocks.Check`, LLM 전에 코드로): `SPONSOR_TOP`(협찬 문구가 맨 위), `ALLOWED_FORMAT`(정리에서 지운 것이 없었는지), `IMAGE_FILES`(사진 블록이 이 리뷰의 사진이고 두 번 쓰지 않았는지), `ALL_PHOTOS_USED`(사진을 모두 썼는지), `BLOCK_CONTENT`(제목 1~200자, 블록 1~300개, 글 블록 20000자, 인용·소제목 500자), `PHOTO_TEXT`(사진 블록마다 바로 앞이나 뒤 블록이 글인지. 앞뒤가 모두 사진·구분선·협찬 문구·빈 글이거나 없으면 실패하고 지적에 몇 번째 사진인지(블록 번호와 파일 이름)를 적는다. 두 장이 연달아도 앞뒤에 글이 있으면 통과하고, 세 장 이상 연달으면 가운데 사진이 걸린다), `MIN_LENGTH`(본문 글자 수가 `YUUNNMY_DRAFT_MIN_CHARS` 미만이면 실패, 지적에 지금 글자 수. 0이면 검사하지 않는다), `MENUS_MENTIONED`(시킨 메뉴 이름마다 본문 글에 한 번 이상 있는지, 공백·대소문자 무시. 빠진 메뉴 이름을 지적에 적는다. 메뉴가 없는 옛 리뷰는 통과, T-40y. 다른 메뉴 이름 안에 든 이름은 그 메뉴로 세지 않는다: "짬뽕"과 "해물짬뽕탕"을 시켰는데 본문에 "해물짬뽕탕"만 있으면 "짬뽕"은 빠진 것이다, T-40ai. 비교는 `blocks.Mentions` 하나로 하고, 메뉴 채우기의 사진 짝짓기도 같은 함수를 쓴다, T-40ak), `NO_ADDRESS`(T-40ai, 본문 블록에 장소의 `roadAddress`·`address`가 공백·대소문자 무시로 그대로 있거나, 그 주소의 시·구 다음 "길 이름·동 이름 + 번지" 부분(`지어낸로 12`, `지어낸동 123-4`)이 있으면 실패하고 지적에 블록 번호를 적는다. 번지는 끝까지 같아야 걸린다: 맞은 자리 바로 뒤에 숫자나 "-숫자"가 이어지면 번지 앞부분만 같은 다른 글이라 통과한다(`지어낸로 12`에 대해 `지어낸로 120`·`지어낸로 12-3`, `지어낸동 123-4`에 대해 `지어낸동 123`·`지어낸동 123-45`), T-40ak. 번지 없는 동네·역·길 이름은 통과, 장소가 없는 리뷰는 통과), `PHOTO_TAIL`(T-40ai, 마지막 글 블록 뒤(장소 블록은 세지 않음)에 사진이 2장 이상 있거나, 마지막 사진 바로 앞뒤 글 블록 중 긴 것이 20자(`blocks.TailWords`) 미만이면 실패. "사진 한 장 놓을게요" 같은 한 줄을 끝에 두고 남는 사진을 던지는 것을 잡는다), `NO_DISTANCE`(T-40ap, 본문 블록에 숫자 + `m`·`미터`·`km`·`킬로` 거리 표현(`150m`, `1.2 km`, `300미터`, `2킬로`)이 있으면 실패하고 지적에 블록 번호와 그 표현을 적는다. 음식 양 `ml`·`mm`, `킬로그램`·`킬로칼로리`, `10min`처럼 단위 뒤에 영문자가 이어지는 것은 거리가 아니다), `PRICE_SOURCE`(T-40ap, 본문의 가격 표현(숫자 + `원`·`천원`·`만원`, `1만 2천원`·`1.5만원`처럼 섞은 것도)이 시킨 메뉴 가격 어느 것과도 같지 않으면 실패하고 지적에 블록 번호와 그 가격을 적는다. 같음은 원 단위 값으로 비교해 쉼표·공백·"원"은 무시되고 `12,000원`·`12000 원`·`1만 2천원`이 같은 가격이다. 주인이 "원" 없이 적은 메뉴 가격(`10000`)은 "원"을 붙여 읽고, 금액이 아닌 메뉴 가격(`시가`)은 공백·쉼표·"원"을 뺀 글자로 비교한다. 숫자 없는 "원"(`공원`, `천원짜리`)은 가격이 아니다. 메뉴 가격이 하나도 없으면 본문의 모든 가격이 걸린다). 사람이 고칠 때와 확정할 때는 `IMAGE_FILES`·`BLOCK_CONTENT`·`SPONSOR_TOP`가 걸리면 400 `REVIEW019`로 막고, 나머지는 보고서에만 남긴다.
+- 정리(`blocks.Normalize`): 위 거르기, 마크다운 정리(T-40ap, `blocks.Unmark`: 글 블록의 `**글**`·`__글__`은 `<b>글</b>`로, 줄 앞(글 시작, `<p>`, `<br>`, 글 안 줄바꿈 뒤)의 `* `·`- `·`• `·`# `~`###### ` 목록·제목 표시는 지우고, 남은 `*`·백틱과 낱말 앞이 아닌 `#`은 지운다. `#지어낸맛집` 같은 해시태그와 `-5도`처럼 뒤에 공백이 없는 `-`는 남는다. 인용·소제목 글도 같은 정리를 하고 굵게 표시는 그냥 지운다. 바뀐 것이 있으면 "N번 블록의 마크다운 기호(*, #, 줄 앞 -, 백틱)를 정리했습니다"를 `ALLOWED_FORMAT` 지적에 남겨 고치기 라운드로 간다), 빈 글 블록 빼기, 모르는 블록 종류 빼기, 인용·소제목은 한 줄로. 협찬 리뷰면 맨 위(`blocks.SponsorTop`)를 서버가 넣는다: 협찬처에 배너가 있으면 `sponsorBanner` 블록, 그다음 협찬 문구 text 블록(`<p style="text-align:center"><b>문구</b></p>`, 협찬처에 링크가 있으면 `<p style="text-align:center"><a href="링크"><b>문구</b></a></p>`. `<a>`는 허용 서식이 아니라 서버만 쓴다). 아래쪽에 같은 문구가 또 있으면 지적 없이 뺀다(다시 정리할 때 링크 걸린 문구를 서식 위반으로 세지 않게, 서식 검사보다 먼저 본다). 정한 문구(리뷰나 협찬처)가 기본 문구와 다르면 아래쪽의 기본 문구도 빼서 협찬 문구는 한 번만 나온다. 다른 자리의 `sponsorBanner` 블록은 지운다. 기본 문구는 설계 문서 예시 "업체로부터 무료 식사를 제공받아 작성한 후기입니다."이다.
+- 서버 검사(`blocks.Check`, LLM 전에 코드로): `SPONSOR_TOP`(협찬 문구가 맨 위. 협찬처에 배너가 있으면 첫 블록이 그 협찬처의 `sponsorBanner`(`sponsorId`·`bannerFile`이 같음)이고 다음 블록이 협찬 문구여야 한다. 문구는 글자로 비교해 링크가 바뀌어도 통과한다), `ALLOWED_FORMAT`(정리에서 지운 것이 없었는지), `IMAGE_FILES`(사진 블록이 이 리뷰의 사진이고 두 번 쓰지 않았는지), `ALL_PHOTOS_USED`(사진을 모두 썼는지), `BLOCK_CONTENT`(제목 1~200자, 블록 1~300개, 글 블록 20000자, 인용·소제목 500자), `PHOTO_TEXT`(사진 블록마다 바로 앞이나 뒤 블록이 글인지. 앞뒤가 모두 사진·구분선·협찬 배너·협찬 문구·빈 글이거나 없으면 실패하고 지적에 몇 번째 사진인지(블록 번호와 파일 이름)를 적는다. 두 장이 연달아도 앞뒤에 글이 있으면 통과하고, 세 장 이상 연달으면 가운데 사진이 걸린다), `MIN_LENGTH`(본문 글자 수가 `YUUNNMY_DRAFT_MIN_CHARS` 미만이면 실패, 지적에 지금 글자 수. 0이면 검사하지 않는다), `MENUS_MENTIONED`(시킨 메뉴 이름마다 본문 글에 한 번 이상 있는지, 공백·대소문자 무시. 빠진 메뉴 이름을 지적에 적는다. 메뉴가 없는 옛 리뷰는 통과, T-40y. 다른 메뉴 이름 안에 든 이름은 그 메뉴로 세지 않는다: "짬뽕"과 "해물짬뽕탕"을 시켰는데 본문에 "해물짬뽕탕"만 있으면 "짬뽕"은 빠진 것이다, T-40ai. 비교는 `blocks.Mentions` 하나로 하고, 메뉴 채우기의 사진 짝짓기도 같은 함수를 쓴다, T-40ak), `NO_ADDRESS`(T-40ai, 본문 블록에 장소의 `roadAddress`·`address`가 공백·대소문자 무시로 그대로 있거나, 그 주소의 시·구 다음 "길 이름·동 이름 + 번지" 부분(`지어낸로 12`, `지어낸동 123-4`)이 있으면 실패하고 지적에 블록 번호를 적는다. 번지는 끝까지 같아야 걸린다: 맞은 자리 바로 뒤에 숫자나 "-숫자"가 이어지면 번지 앞부분만 같은 다른 글이라 통과한다(`지어낸로 12`에 대해 `지어낸로 120`·`지어낸로 12-3`, `지어낸동 123-4`에 대해 `지어낸동 123`·`지어낸동 123-45`), T-40ak. 번지 없는 동네·역·길 이름은 통과, 장소가 없는 리뷰는 통과), `PHOTO_TAIL`(T-40ai, 마지막 글 블록 뒤(장소 블록은 세지 않음)에 사진이 2장 이상 있거나, 마지막 사진 바로 앞뒤 글 블록 중 긴 것이 20자(`blocks.TailWords`) 미만이면 실패. "사진 한 장 놓을게요" 같은 한 줄을 끝에 두고 남는 사진을 던지는 것을 잡는다), `NO_DISTANCE`(T-40ap, 본문 블록에 숫자 + `m`·`미터`·`km`·`킬로` 거리 표현(`150m`, `1.2 km`, `300미터`, `2킬로`)이 있으면 실패하고 지적에 블록 번호와 그 표현을 적는다. 음식 양 `ml`·`mm`, `킬로그램`·`킬로칼로리`, `10min`처럼 단위 뒤에 영문자가 이어지는 것은 거리가 아니다), `PRICE_SOURCE`(T-40ap, 본문의 가격 표현(숫자 + `원`·`천원`·`만원`, `1만 2천원`·`1.5만원`처럼 섞은 것도)이 시킨 메뉴 가격 어느 것과도 같지 않으면 실패하고 지적에 블록 번호와 그 가격을 적는다. 같음은 원 단위 값으로 비교해 쉼표·공백·"원"은 무시되고 `12,000원`·`12000 원`·`1만 2천원`이 같은 가격이다. 주인이 "원" 없이 적은 메뉴 가격(`10000`)은 "원"을 붙여 읽고, 금액이 아닌 메뉴 가격(`시가`)은 공백·쉼표·"원"을 뺀 글자로 비교한다. 숫자 없는 "원"(`공원`, `천원짜리`)은 가격이 아니다. 메뉴 가격이 하나도 없으면 본문의 모든 가격이 걸린다). 사람이 고칠 때와 확정할 때는 `IMAGE_FILES`·`BLOCK_CONTENT`·`SPONSOR_TOP`가 걸리면 400 `REVIEW019`로 막고, 나머지는 보고서에만 남긴다.
 
 #### 작가 → 편집장
 
@@ -238,18 +254,19 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `yu_review_style_guide` | 말투 가이드 버전. `guide_id` ULID, `version`(1부터 증가, 고유), `status`(`DRAFT`/`APPROVED`/`SUPERSEDED`, `APPROVED`는 부분 고유 인덱스로 하나), `content` TEXT(마크다운), `batch_summaries` JSONB, `stats` JSONB(analyze), `based_on_post_count`, `post_filter` JSONB, `approved_at`, 기본 컬럼 |
 | `yu_review_style_guide_run` | 가이드 생성 실행. `run_id` ULID, `started_at`, `finished_at`, `status`(`RUNNING`/`DONE`/`FAILED`, `RUNNING` 하나만), `post_filter` JSONB, `post_count`, `batch_count`, `done_batches`, `guide_version`, `error_message`, 기본 컬럼 |
 | `yu_llm_call` | Claude 호출 기록. `call_id` ULID, `feature`, `backend`(`API`/`CLI`), `model`(답한 모델), `status`(`RUNNING`/`DONE`/`FAILED`), `input_tokens`, `output_tokens`, `web_search_requests`(00005, 기본 0), `error_message`, `created_at`(KST 벽시계, 하루 제한 기준), `finished_at`, 기본 컬럼. 프롬프트·답·키·토큰은 없다 |
-| `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `points` JSONB(문자열 배열, 00005), `menus` JSONB NOT NULL 기본 `[]`(`[{name, price}]`, 00008), `place` JSONB NULL(`{name, category, address, roadAddress, mapx, mapy, link}`, 00008), `location`(00005), `concept_id`(FK `yu_review_concept`, 00005, 그 전에 만든 리뷰는 NULL일 수 있음), `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
+| `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `points` JSONB(문자열 배열, 00005), `menus` JSONB NOT NULL 기본 `[]`(`[{name, price}]`, 00008), `place` JSONB NULL(`{name, category, address, roadAddress, mapx, mapy, link}`, 00008), `location`(00005), `concept_id`(FK `yu_review_concept`, 00005, 그 전에 만든 리뷰는 NULL일 수 있음), `sponsored_yn`(Y/N), `sponsor_text`, `sponsor_id`(FK `yu_review_sponsor`, NULL, 00010), `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
 | `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, `sha256`(00006, 소문자 hex 64자 CHECK, 00006 전 사진은 첫 export까지 NULL), 기본 컬럼. 파일 자체는 버킷에 있다 |
 | `yu_review_save_result` | 데스크톱 앱의 임시저장 결과 보고(00006). `result_id` ULID, `review_id` FK, `draft_version`(1 이상), `result`(`SAVED`/`FAILED` CHECK), `error_message` VARCHAR(500)(`FAILED`의 이유, 주소·이메일은 가린 뒤), `app_version` VARCHAR(30), 기본 컬럼. 인덱스 `(review_id, create_dt DESC)`. 네이버 글 주소·아이디·본문은 받지도 두지도 않는다 |
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `concept_id`(FK, 쓴 컨셉 버전, 00005 전 초안은 NULL), `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
 | `yu_review_concept` | 포스팅 컨셉 버전. `concept_id` ULID, `origin_id`, `version`(`(origin_id, version)` 고유), `name`, `description`, `writer_prompt` TEXT, `editor_prompt` TEXT, `status`(`ACTIVE`/`ARCHIVED` CHECK, `origin_id`마다 `ACTIVE` 하나), `sort_order`, 기본 컬럼. 시드 세 줄(`01jyuunnmyconcept00000000{1,2,3}`) |
 | `yu_review_desktop_release` | 데스크톱 앱 배포본(00009). `release_id` ULID, `version` VARCHAR(30) 고유(`appVersion`과 같은 규칙), `file_name`(`autopost-<version>-win64.zip`), `object_key` 고유(`desktop/autopost/<version>/<file_name>`), `byte_size` BIGINT(1 이상 CHECK), `sha256`(소문자 hex 64자 CHECK), `note` VARCHAR(500) NULL, `active_yn`(Y/N, `Y`는 부분 고유 인덱스로 하나), 기본 컬럼. 파일 자체는 버킷에 있다 |
+| `yu_review_sponsor` | 협찬처(00010, T-40ao). `sponsor_id` ULID, `name` VARCHAR(50) 고유(`uq_yu_review_sponsor_name`, 빈 이름 CHECK), `link_url` VARCHAR(500) NULL(`^https?://` CHECK), `banner_object_key` VARCHAR(200) NULL(`sponsors/{sponsorId}/banner-<ULID>`), `banner_content_type`, `banner_size` BIGINT(셋이 함께 있거나 함께 NULL, 크기 1 이상 CHECK), `sponsor_text` VARCHAR(300) NULL, `sort_order`, `active_yn`(Y/N, 기본 Y), 기본 컬럼. 시드 "데일리뷰"·"강남맛집". 배너 파일 자체는 버킷에 있다 |
 | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
 | `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). 다음 마이그레이션 번호는 `00010`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). `00010_review_sponsor.sql`(협찬처 테이블·시드 두 줄, `yu_review.sponsor_id` FK, 협찬처 목록·배너 정책 한 줄. down은 정책 행, 컬럼, 테이블을 지운다). 다음 마이그레이션 번호는 `00011`이다.
 
 ### 환경변수
 
@@ -312,6 +329,11 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases` | 데스크톱 앱 배포본 등록(아래 "데스크톱 앱 배포"). 201과 배포본. 버킷 파일이 없거나 다르면 400 `REVIEW033`, 같은 버전이면 409 `REVIEW034` |
 | `GET /api/v1/yuunnmy/review/admin/desktop-releases` | 배포본 전부, 최신 등록 먼저. 한 줄: `releaseId`, `version`, `fileName`, `objectKey`, `byteSize`, `sha256`, `note`, `activeYn`, `createdAt`, `modifiedAt` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/activate` | 그 배포본을 활성으로(나머지 비활성). 되돌리기용. 없으면 404 `REVIEW035`, 버킷 파일이 없거나 크기가 다르면 400 `REVIEW033` |
+| `GET /api/v1/yuunnmy/review/admin/sponsors` | 협찬처 전부(꺼진 것 포함). 켜진 것이 순서대로 먼저. 한 줄: `sponsorId`, `name`, `linkUrl`, `sponsorText`, `sortOrder`, `activeYn`, `bannerContentType`, `bannerSize`, `bannerUrl`(배너가 없으면 null), `createdAt`, `modifiedAt` (위 "협찬처") |
+| `POST /api/v1/yuunnmy/review/admin/sponsors` | `{"name", "linkUrl", "sponsorText", "sortOrder", "activeYn"}`(이름만 필수)로 만든다. 201. 같은 이름이면 409 `REVIEW039` |
+| `PATCH /api/v1/yuunnmy/review/admin/sponsors/{id}` | 보낸 칸만 바꾼다(`null`은 보내지 않은 것과 같고, `linkUrl`·`sponsorText`의 빈 글자는 지움). 없으면 404 `REVIEW036`, 같은 이름이면 409 `REVIEW039` |
+| `PUT /api/v1/yuunnmy/review/admin/sponsors/{id}/banner` | 배너 한 장 올리기(multipart). 형식 400 `REVIEW037`, 2MB 초과 413 `REVIEW038`, 없는 협찬처 404 `REVIEW036`. 협찬처를 돌려준다 |
+| `DELETE /api/v1/yuunnmy/review/admin/sponsors/{id}/banner` | 배너 지우기. 협찬처를 돌려준다 |
 | `GET /api/v1/yuunnmy/llm/admin/usage` | 오늘 Claude 호출 수·남은 수·백엔드별·토큰·웹 검색 합 |
 
 스타일 가이드 생성(`POST .../style-guides`)도 시작 전에 `Ready()`를 본다. 부를 수 없는 설정이면 503 `LLM002`이고 실행을 만들지 않는다.
@@ -323,14 +345,16 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | 메서드·경로 | 하는 일 |
 |---|---|
 | `GET /concepts` | 고를 수 있는 컨셉(`ACTIVE`) `[{id, name, description, sort}]`, 순서대로. 프롬프트는 내보내지 않는다 |
+| `GET /sponsors` | 고를 수 있는 협찬처(켜진 것) `[{sponsorId, name, linkUrl, sponsorText, bannerUrl}]`, 순서대로. `bannerUrl`은 `/api/v1/yuunnmy/review/sponsors/{id}/banner`(게이트웨이 기준 상대경로), 배너가 없으면 null |
+| `GET /sponsors/{id}/banner` | 협찬처 배너 바이트(위 "협찬처"). 없는 협찬처 404 `REVIEW036`, 배너 없음 404 `REVIEW040` |
 | `GET /places?query=` | 가게 검색(아래 "가게 검색"). `[{name, category, address, roadAddress, mapx, mapy, link}]` 최대 5개 |
-| `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "menus": [{"name", "price"}], "place": {...}, "points": ["..."], "conceptId", "sponsoredYn": "Y"/"N", "sponsorText"}`(규칙은 위 입력 모델). `storeName`·`menus`·`points`·`conceptId` 필수, `memo`를 보내면 400 `REVIEW024`. 201과 `UPLOADED` 리뷰(`points`, `menus`, `place`, `location`, `conceptId`, `conceptName` 포함) |
+| `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "menus": [{"name", "price"}], "place": {...}, "points": ["..."], "conceptId", "sponsoredYn": "Y"/"N", "sponsorText", "sponsorId"}`(규칙은 위 입력 모델). `storeName`·`menus`·`points`·`conceptId` 필수, `memo`를 보내면 400 `REVIEW024`. 201과 `UPLOADED` 리뷰(`points`, `menus`, `place`, `location`, `conceptId`, `conceptName` 포함) |
 | `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`errors.status`) |
 | `GET /reviews/{id}` | 리뷰 하나와 사진 목록 |
-| `PATCH /reviews/{id}` | 가게 이름·카테고리·위치·시킨 메뉴·지도 장소·포인트·컨셉·협찬 수정(보낸 칸만, 컨셉은 지울 수 없음, 메뉴는 비울 수 없음, 장소는 `null`로 지움). `memo`를 보내면 400 `REVIEW024`. 확정 뒤 409 `REVIEW012` |
+| `PATCH /reviews/{id}` | 가게 이름·카테고리·위치·시킨 메뉴·지도 장소·포인트·컨셉·협찬·협찬처 수정(보낸 칸만, 컨셉은 지울 수 없음, 메뉴는 비울 수 없음, 장소는 `null`로 지움). `memo`를 보내면 400 `REVIEW024`. 확정 뒤 409 `REVIEW012` |
 | `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
 | `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
-| `GET /reviews/{id}/photos.zip` | 원본 사진 전부를 zip 하나로 흘려 준다(버킷에서 한 장씩, 압축 없이 Store, Go `archive/zip`). 순서는 `?draftVersion`의 초안(없으면 확정 초안)의 `image`·`imageGroup`·`imageStrip` 블록에 처음 나온 순서, 초안에 안 쓴 사진은 그 뒤에 사진 순서로. 초안이 없으면 사진 순서. zip 안 이름은 그 순서로 다시 매긴 내보내기 이름(`01_…jpg`)이라 초안 블록의 이름과 번호가 다를 수 있다. 버킷에 없는 사진은 빼고 zip 안 `missing.txt`에 그 이름만 한 줄씩 적는다. 응답: `Content-Type: application/zip`, `Content-Disposition: attachment; filename*=UTF-8''review-<reviewId>.zip`(가게 이름을 넣지 않는다, `reviews.ContentDisposition`), `Cache-Control: private, no-store`, `nosniff`. 남의 리뷰 404 `REVIEW009`, 없는 버전 404 `REVIEW011`, 1 이상 정수가 아닌 `draftVersion` 400 `COMMON400`. 보내기 시작한 뒤 버킷 오류는 응답을 끊어(`http.ErrAbortHandler`) 반쪽 zip이 온전해 보이지 않게 한다 |
+| `GET /reviews/{id}/photos.zip` | 원본 사진 전부를 zip 하나로 흘려 준다(버킷에서 한 장씩, 압축 없이 Store, Go `archive/zip`). 순서는 `?draftVersion`의 초안(없으면 확정 초안)의 `image`·`imageGroup`·`imageStrip` 블록에 처음 나온 순서, 초안에 안 쓴 사진은 그 뒤에 사진 순서로. 초안이 없으면 사진 순서. zip 안 이름은 그 순서로 다시 매긴 내보내기 이름(`01_…jpg`)이라 초안 블록의 이름과 번호가 다를 수 있다. 협찬 리뷰가 고른 협찬처에 배너가 있으면 맨 앞에 `00_협찬배너.<ext>`로 배너를 넣는다(T-40ao, 초안 `sponsorBanner` 블록의 `bannerFile`과 같은 이름. 버킷에 없으면 사진처럼 `missing.txt`에 적는다). 버킷에 없는 사진은 빼고 zip 안 `missing.txt`에 그 이름만 한 줄씩 적는다. 응답: `Content-Type: application/zip`, `Content-Disposition: attachment; filename*=UTF-8''review-<reviewId>.zip`(가게 이름을 넣지 않는다, `reviews.ContentDisposition`), `Cache-Control: private, no-store`, `nosniff`. 남의 리뷰 404 `REVIEW009`, 없는 버전 404 `REVIEW011`, 1 이상 정수가 아닌 `draftVersion` 400 `COMMON400`. 보내기 시작한 뒤 버킷 오류는 응답을 끊어(`http.ErrAbortHandler`) 반쪽 zip이 온전해 보이지 않게 한다 |
 | `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `size`가 없으면 원본을 `attachment`(내보내기 이름)로 준다. `?size=thumb`면 썸네일 JPEG(긴 변 640px), `?size=preview`면 초안 미리보기 JPEG(긴 변 1280px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
 | `PATCH /reviews/{id}/photos/{photoId}` | `{"caption": "..."}`(500자, 비우면 지움) |
 | `DELETE /reviews/{id}/photos/{photoId}` | 사진 지우기, 뒤 순서 당김 |
@@ -382,6 +406,7 @@ T-40q에서 더한 오류 코드:
    ```json
    {"reviewId": "...", "status": "CONFIRMED", "storeName": "...", "sponsoredYn": "Y",
     "sponsorText": "업체로부터 무료 식사를 제공받아 작성한 후기입니다.", "sponsorInDraft": true,
+    "sponsor": {"name": "...", "linkUrl": "https://..."},
     "menus": [{"name": "...", "price": "..."}], "place": {"name": "...", "category": "...", "address": "...", "roadAddress": "...", "mapx": "...", "mapy": "...", "link": "..."},
     "draft": {"version": 1, "title": "...", "blocks": [ /* 블록 포맷 */ ]},
     "photos": [{"photoId": "...", "sortOrder": 1, "fileName": "01_외관.jpg", "contentType": "image/jpeg",
@@ -389,6 +414,8 @@ T-40q에서 더한 오류 코드:
    ```
 
    `menus`·`place`(T-40y)는 리뷰의 지금 값이다(장소가 없으면 `place`는 null, 00008 전 리뷰의 `menus`는 빈 배열). 초안 블록 안의 `place` 블록은 확정한 그대로 둔다(사람이 지웠거나 옮겼으면 그대로). 협찬 문구는 "블록 포맷"대로 서버가 이미 첫 블록에 넣었다. `sponsorText`는 실제 문구(주인이 정한 것, 없으면 기본 문구), `sponsorInDraft`는 첫 블록이 그 문구인지다. 앱은 문구를 따로 더하지 않는다. 협찬이 아니면 `sponsorText`는 null, `sponsorInDraft`는 false.
+
+   협찬처(T-40ao): `sponsor`는 협찬 리뷰가 고른 협찬처의 `{name, linkUrl}`이고 협찬이 아니거나 고르지 않았으면 null이다. 협찬처에 배너가 있으면 `photos`의 맨 앞에 배너가 하나 더 온다: `photoId` 없음, `sortOrder` 0, `fileName` `00_협찬배너.<ext>`(초안 `sponsorBanner` 블록의 `bannerFile`과 같다), `byteSize`·`sha256`은 내보낼 때 버킷의 바이트로 계산, `url`은 `/api/v1/yuunnmy/review/sponsors/{sponsorId}/banner`. 버킷에 배너 파일이 없으면 빼고 내보낸다. `sponsorInDraft`는 초안 맨 위가 지금의 협찬처 배너(있으면)와 문구인지다. 오토 포스팅 앱(T-40p)은 `sponsorBanner` 블록을 아직 넣지 않고 건너뛰어 보고서에 적는다(블로그 주인이 직접 올린다).
 3. 사진마다 `url`(원본)을 받아 `byteSize`·`sha256`과 맞는지 보고 `fileName`으로 저장한다. 초안의 `image` 블록 `file`이 그 이름이다. 사진 객체가 버킷에 없으면 `export`(그 전에 `sha256`이 없던 사진)나 사진 받기가 404 `REVIEW010`이다. 앱은 이 리뷰를 건너뛰고 `save-results`에 `FAILED`로 알린 뒤 다음 리뷰로 간다.
 4. 에디터에 붙여 넣고 임시저장한 뒤 `POST /reviews/{id}/save-results`:
 
