@@ -29,6 +29,9 @@ func TestNoAddress(t *testing.T) {
 		"spaces left out":    "지어낸시지어낸구 지어낸로12 3층",
 		"street and number":  "지어낸로 12에 있는 가게예요",
 		"lot address":        "지어낸동 123-4 골목 안쪽이에요",
+		"number then space":  "지어낸로 12 3층이에요",
+		"number at the end":  "지어낸로 12",
+		"after a longer one": "지어낸로 120 말고 지어낸로 12에 있어요",
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(longEnough), {Type: TypeImage, File: "01_a.jpg"}, text(body), madeUpPlace.Block()}}
 		f := find(checked(d, c), CheckNoAddress)
@@ -40,9 +43,14 @@ func TestNoAddress(t *testing.T) {
 		}
 	}
 	for name, body := range map[string]string{
-		"station":         "지어낸역 2번 출구에서 가까워요",
-		"neighbourhood":   "지어낸동 골목 안쪽에 있어요",
-		"road, no number": "지어낸로를 따라 걷다 보면 나와요",
+		"station":           "지어낸역 2번 출구에서 가까워요",
+		"neighbourhood":     "지어낸동 골목 안쪽에 있어요",
+		"road, no number":   "지어낸로를 따라 걷다 보면 나와요",
+		"longer number":     "지어낸로 120 앞을 지나요",
+		"road with a lot":   "지어낸로 12-3 건너편이에요",
+		"lot, first part":   "지어낸동 123 근처예요",
+		"longer lot":        "지어낸동 123-45 골목이에요",
+		"no spaces, longer": "버스는 지어낸로1234 정류장에 서요",
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(body), madeUpPlace.Block()}}
 		if f := find(checked(d, c), CheckNoAddress); !f.Pass {
@@ -81,6 +89,28 @@ func TestPhotoTail(t *testing.T) {
 		if f.Pass != x.pass || (x.issue != "" && !strings.Contains(strings.Join(f.Issues, " "), x.issue)) {
 			t.Fatalf("%s: %+v", x.name, f)
 		}
+	}
+}
+
+func TestMentionsDoesNotCountANameInsideALongerOne(t *testing.T) {
+	menus := []Menu{{Name: "라떼"}, {Name: "바닐라 라떼"}}
+	for _, tc := range []struct {
+		text, menu string
+		want       bool
+	}{
+		{"바닐라라떼 한 잔", "라떼", false},
+		{"바닐라라떼 한 잔", "바닐라 라떼", true},
+		{"라떼와 바닐라라떼", "라떼", true},
+		{"LATTE", "latte", true},
+		{"아무 메뉴 없음", "라떼", false},
+		{"라떼", " ", false},
+	} {
+		if got := Mentions(tc.text, tc.menu, menus); got != tc.want {
+			t.Fatalf("Mentions(%q, %q) = %v", tc.text, tc.menu, got)
+		}
+	}
+	if !Mentions("바닐라라떼", "라떼", nil) {
+		t.Fatal("without the longer name ordered, the part counts")
 	}
 }
 

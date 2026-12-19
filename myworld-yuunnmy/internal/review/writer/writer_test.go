@@ -25,3 +25,15 @@ func TestRevisePromptShowsHTMLAsWritten(t *testing.T) {
 		t.Fatalf("prompt = %s, %v", p, err)
 	}
 }
+
+func TestMenuPhotosDoNotTakeALongerDishsPhoto(t *testing.T) {
+	b := blocks.Brief{Menus: []blocks.Menu{{Name: "라떼"}, {Name: "바닐라 라떼"}},
+		Photos: []blocks.Photo{{File: "01_a.jpg", Caption: "바닐라라떼 한 잔"}, {File: "02_b.jpg", Caption: "바닐라 라떼 거품"}, {File: "03_c.jpg", Caption: "따뜻한 라떼"}}}
+	p, err := MenusPrompt(b, blocks.Document{Title: "t", Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>가</p>"}}}, []string{"라떼", "바닐라 라떼"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p, "- 라떼 (이 메뉴 사진: 03_c.jpg)\n") || !strings.Contains(p, "- 바닐라 라떼 (이 메뉴 사진: 01_a.jpg, 02_b.jpg)\n") {
+		t.Fatalf("prompt = %s", p)
+	}
+}

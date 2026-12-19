@@ -574,17 +574,42 @@ func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
 		writer.FeatureMenus: {noodleOnly}, editor.FeatureReview: {pass()}}}
 	res = run(t, s, brief())
 	r = res.Report
-	if r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason == "" || strings.Join(r.MissingMenus, ",") != "지어낸 만두" || r.Passed ||
-		len(res.Doc.Blocks) != 3 {
+	if r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason != "메뉴를 채우는 마지막 고치기에서도 시킨 메뉴(지어낸 만두)가 빠졌어요. 직전 초안을 두었으니 직접 더해 주세요." ||
+		strings.Join(r.MissingMenus, ",") != "지어낸 만두" || r.Passed || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("a fill that adds nothing keeps the draft: %+v", r)
 	}
 
-	s = &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
-		writer.FeatureMenus: {cutAnswer}, editor.FeatureReview: {pass()}}}
-	res = run(t, s, brief())
-	if r = res.Report; r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason != MsgTooLong ||
-		strings.Join(r.MissingMenus, ",") != "지어낸 만두" || len(res.Doc.Blocks) != 3 {
-		t.Fatalf("a cut fill keeps the draft: %+v", r.MenuFill)
+	const photoDropped = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+		`{"type":"text","html":"<p>가상 국수는 국물이 맑고 면이 가늘었어요</p>"},` +
+		`{"type":"text","html":"<p>지어낸 만두는 접시에 다섯 개가 가지런히 놓여 나왔어요</p>"}]}`
+	for name, tc := range map[string]struct{ answer, reason string }{
+		"cut": {cutAnswer, "메뉴를 채우는 마지막 고치기에서 답이 출력 한도에 닿아 잘렸어요. 직전 초안을 두었으니 빠진 메뉴(지어낸 만두)는 직접 더해 주세요."},
+		"unreadable": {`{"title":"t","blocks":[{"type":"text","html":"<p>잘`,
+			"메뉴를 채우는 마지막 고치기에서 답을 읽지 못했어요. 직전 초안을 두었으니 빠진 메뉴(지어낸 만두)는 직접 더해 주세요."},
+		"new failure": {photoDropped,
+			"메뉴를 채우는 마지막 고치기에서 다른 서버 검사(ALL_PHOTOS_USED)가 새로 걸렸어요. 직전 초안을 두었으니 빠진 메뉴(지어낸 만두)는 직접 더해 주세요."},
+	} {
+		s = &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
+			writer.FeatureMenus: {tc.answer}, editor.FeatureReview: {pass()}}}
+		res = run(t, s, brief())
+		if r = res.Report; r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason != tc.reason ||
+			strings.Join(r.MissingMenus, ",") != "지어낸 만두" || len(res.Doc.Blocks) != 3 {
+			t.Fatalf("%s: a fill kept out keeps the draft and says why: %+v", name, r.MenuFill)
+		}
+	}
+}
+
+func TestMenuFillFailureNeverAsksToMakeTheDraftAgain(t *testing.T) {
+	for _, err := range []error{
+		&llm.CallError{Type: llm.TypeRefusal},
+		&llm.CallError{Type: llm.TypeTimeout},
+		errors.New("지어낸 실패"),
+	} {
+		got := fillFailed(err, []string{"가상 국수", "지어낸 만두"})
+		if !strings.HasPrefix(got, "메뉴를 채우는 마지막 고치기에서 ") || !strings.HasSuffix(got, "빠진 메뉴(가상 국수, 지어낸 만두)는 직접 더해 주세요.") ||
+			strings.Contains(got, "다시 만들어") || strings.Contains(got, "줄여 다시") {
+			t.Fatalf("%v: reason = %s", err, got)
+		}
 	}
 }
 
