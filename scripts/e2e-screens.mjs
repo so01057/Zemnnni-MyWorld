@@ -111,6 +111,27 @@ const FAKE_DRAFT_PLACE = {
   blocks: [...FAKE_DRAFT.blocks, { type: 'place', name: '가상 국수집 본점', address: '지어낸시 지어낸구 지어낸로 1', link: 'https://example.com/fake-place', mapx: '1270000000', mapy: '375000000' }],
   editorReport: { ...FAKE_DRAFT.editorReport, remaining: ['[서버 검사: 사진 파일] 03_missing.png 는 이 리뷰의 사진이 아니다', '지어낸 남은 지적'] },
 };
+/* 메뉴가 빠진 채 저장된 지어낸 초안(T-40aj). 메뉴 이름은 지어낸 것, 서버 검사 MENUS_MENTIONED도 걸린 채 */
+const FAKE_DRAFT_MISSING_MENUS = {
+  ...FAKE_DRAFT,
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    checks: [{ code: 'MENUS_MENTIONED', name: '시킨 메뉴', pass: false, issues: ['빠진 메뉴: 지어낸 해물짬뽕, 지어낸 찹쌀탕수육'] }],
+    missingMenus: ['지어낸 해물짬뽕', '지어낸 찹쌀탕수육'],
+  },
+};
+/* T-40ai의 새 서버 검사(NO_ADDRESS·PHOTO_TAIL)가 걸린 지어낸 초안. 화면에는 코드 대신 한글 이름이 보여야 한다 */
+const FAKE_DRAFT_NEW_CHECKS = {
+  ...FAKE_DRAFT,
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    checks: [
+      { code: 'NO_ADDRESS', name: 'NO_ADDRESS', pass: false, issues: ['3번째 블록에 상세 주소가 있다'] },
+      { code: 'PHOTO_TAIL', name: 'PHOTO_TAIL', pass: false, issues: ['마지막 글 뒤에 사진 2장이 몰려 있다'] },
+    ],
+    missingMenus: [],
+  },
+};
 /* 가게 검색(GET /places)의 지어낸 결과. 이름의 태그는 글로 보여야 한다. 한 곳은 링크가 javascript: 라 지도 링크가 없어야 한다 */
 const FAKE_PLACES = [
   { name: '가상 국수집 본점', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸구 지어낸로 1', mapx: '1270000000', mapy: '375000000', link: 'https://example.com/fake-place' },
@@ -384,6 +405,20 @@ const APPS = {
       {
         name: 'draft-web-dropped-confirm', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_DROPPED),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 600 }, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      /* 메뉴가 빠진 채 저장된 초안: 화면 맨 위 "빠진 메뉴: …" 경고와 확정 창에서 한 번 더 묻는 줄(T-40aj) */
+      {
+        name: 'draft-missing-menus', seed: true, expectText: '빠진 메뉴: 지어낸 해물짬뽕, 지어낸 찹쌀탕수육', fulfill: draftFulfill(FAKE_DRAFT_MISSING_MENUS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      {
+        name: 'draft-missing-menus-confirm', seed: true, only: 'mobile', expectText: '본문에 빠진 메뉴가 있어요', fulfill: draftFulfill(FAKE_DRAFT_MISSING_MENUS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 600 }, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      /* 새 서버 검사 NO_ADDRESS·PHOTO_TAIL은 보고서에 한글 이름으로, 빠진 메뉴가 없으면 맨 위 경고도 없다 */
+      {
+        name: 'draft-report-new-checks', seed: true, expectText: '본문에 상세 주소', noText: ['NO_ADDRESS', 'PHOTO_TAIL', '빠진 메뉴:'], fulfill: draftFulfill(FAKE_DRAFT_NEW_CHECKS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
       },
       /* 초안 끝의 지도 카드와, 서버 검사 지적이 남은 지적에 한 번 더 들어 있어도 한 번만 보이는지 */
       {

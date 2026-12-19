@@ -2,7 +2,8 @@
  * @파일명 : draftReport
  * @설명 : 편집장 보고서(editorReport)에서 초안 화면에 보일 것을 고르는 순수 함수.
  *        쓴 컨셉 이름, "웹에서 찾은 정보"(사실 + 출처 링크), 출처를 확인하지 못한 웹 사실(web.dropped),
- *        사진·웹 검색이 빠진 이유(CLI로 씀, 위치 없음, 사진 없이 씀). 옛 초안(T-40q 전)에는 concept·images·web이 없다.
+ *        사진·웹 검색이 빠진 이유(CLI로 씀, 위치 없음, 사진 없이 씀), 본문에 빠진 시킨 메뉴(missingMenus, T-40ai).
+ *        옛 초안(T-40q 전)에는 concept·images·web이, T-40ai 전 초안에는 missingMenus가 없다.
  */
 
 /* 링크로 걸 수 있는 주소만(http·https). javascript: 같은 주소는 글로만 보인다 */
@@ -37,6 +38,7 @@ const facts = (list) => (Array.isArray(list) ? list : [])
  *   dropped   출처를 확인하지 못한 웹 사실 [{ fact, url }]. 있으면 초안 위와 확정 창에 경고
  *   notes     빠진 것 안내 문구 목록(CLI로 써서 사진·검색이 빠짐, 위치가 없어 검색 안 함, 사진 몇 장 이미지 없이)
  *   searched  웹 검색을 했는지
+ *   missingMenus  본문에 없는 시킨 메뉴 이름(빈 이름·같은 이름은 한 번만). 있으면 초안 맨 위와 확정 창에 경고
  */
 export function draftReportView(report) {
   const web = report?.web ?? null;
@@ -56,7 +58,15 @@ export function draftReportView(report) {
       .filter((s) => s?.url)
       .map((s) => ({ url: String(s.url), href: safeHref(s.url), label: sourceLabel(s.url, s.title) })),
     notes,
+    missingMenus: missingMenus(report?.missingMenus),
   };
+}
+
+function missingMenus(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : [])
+    .map((m) => String(m ?? '').trim())
+    .filter((m) => m && !seen.has(m) && seen.add(m));
 }
 
 /*
@@ -76,3 +86,5 @@ export function remainingIssues(report) {
 }
 
 export const DROPPED_WARNING = '출처를 확인하지 못한 내용이 초안에 남아 있을 수 있어요';
+
+export const MISSING_MENUS_HINT = '고치기에서 메뉴 문단을 더하거나 다시 만들어 보세요.';
