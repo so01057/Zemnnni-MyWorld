@@ -41,12 +41,14 @@ const DRAFT_MESSAGES = {
   REVIEW016: '관리자가 말투 가이드를 승인해야 초안을 만들 수 있어요.',
   REVIEW018: '오늘 남은 Claude 호출이 초안 한 번에 필요한 수보다 적어요. 내일 다시 해 주세요.',
   REVIEW017: '이 리뷰의 초안을 이미 만들고 있어요. 끝날 때까지 기다려 주세요.',
+  REVIEW023: '고를 수 있는 포스팅 컨셉이 없어요. 관리자에게 컨셉을 만들어 달라고 알려 주세요.',
 };
 
 const COMMON_MESSAGES = {
   REVIEW009: '리뷰를 찾을 수 없어요.',
   REVIEW011: '초안 버전을 찾을 수 없어요.',
   REVIEW012: '확정한 리뷰는 고칠 수 없어요.',
+  REVIEW022: '사진을 읽지 못했어요. 깨졌거나 너무 큰 사진일 수 있어요.',
   COMMON109: '이 서비스 정회원만 쓸 수 있어요.',
 };
 
@@ -61,9 +63,24 @@ const ACCESS_MESSAGES = {
   ACCESS007: '이미 정회원이 아니에요. 목록을 다시 불러왔어요.',
 };
 
-const TABLES = { photo: PHOTO_MESSAGES, draft: DRAFT_MESSAGES };
+/* 관리자: 컨셉, 말투 가이드, 수집 */
+const ADMIN_MESSAGES = {
+  REVIEW001: '수집할 블로그 아이디가 서버에 설정되지 않았어요.',
+  REVIEW002: '수집이 이미 돌고 있어요. 끝난 뒤 다시 해 주세요.',
+  REVIEW004: '그 가이드 버전을 찾을 수 없어요.',
+  REVIEW005: '가이드를 만들 글이 없어요. 먼저 수집을 돌려 주세요.',
+  REVIEW006: '가이드를 이미 만들고 있어요. 끝날 때까지 기다려 주세요.',
+  REVIEW007: '검토 전 버전만 고칠 수 있어요.',
+  REVIEW008: '오늘 남은 Claude 호출이 가이드 한 번에 필요한 수보다 적어요. 내일 다시 해 주세요.',
+  REVIEW025: '그 컨셉을 찾을 수 없어요. 목록을 다시 불러왔어요.',
+  REVIEW026: '이미 보관된 버전이에요. 목록을 다시 불러왔어요.',
+  REVIEW027: '컨셉 순서가 서버와 달라졌어요. 목록을 다시 불러왔어요.',
+  LLM002: '지금은 Claude를 부를 수 없어요. 서버 설정을 확인해 주세요.',
+};
 
-/* 오류를 화면 문구로. context는 'photo' | 'draft' | undefined */
+const TABLES = { photo: PHOTO_MESSAGES, draft: DRAFT_MESSAGES, admin: ADMIN_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'draft' | 'admin' | undefined */
 export function errorText(err, context) {
   const code = err?.code;
   const table = TABLES[context];

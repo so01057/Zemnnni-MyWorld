@@ -1,77 +1,105 @@
 /**
  * @파일명 : review
- * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문, 입력 길이 검사,
- *        사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
+ * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·위치·포인트·컨셉·협찬)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
+ *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
+import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 
-export const MEMO_FIELDS = [
-  { key: 'menu', label: '메뉴' },
-  { key: 'price', label: '가격' },
-  { key: 'taste', label: '맛' },
-  { key: 'good', label: '좋았던 점' },
-  { key: 'bad', label: '아쉬운 점' },
-  { key: 'waiting', label: '웨이팅' },
-  { key: 'etc', label: '기타' },
-];
+export const LIMITS = { storeName: 100, category: 50, location: 100, sponsorText: 300, caption: 500 };
 
-export const LIMITS = { storeName: 100, category: 50, memo: 2000, sponsorText: 300, caption: 500 };
-
+/* 서버 리뷰를 폼으로. 포인트는 편집 줄(빈 줄 하나 이상), 컨셉은 리뷰가 든 버전 id */
 export function formFromReview(review) {
-  const memo = {};
-  for (const { key } of MEMO_FIELDS) memo[key] = review?.memo?.[key] ?? '';
   return {
     storeName: review?.storeName ?? '',
     category: review?.category ?? '',
-    memo,
+    location: review?.location ?? '',
+    points: pointsFromReview(review?.points),
+    conceptId: review?.conceptId ?? '',
     sponsoredYn: review?.sponsoredYn === 'Y' ? 'Y' : 'N',
     sponsorText: review?.sponsorText ?? '',
   };
 }
 
-/* POST 본문: 폼 전체 */
+/* POST 본문: 폼 전체. memo는 보내지 않는다(points·conceptId만). 고른 컨셉이 없으면 conceptId를 빼고 보낸다 */
 export function createBody(form) {
-  return {
+  const body = {
     storeName: form.storeName.trim(),
-    memo: { ...form.memo },
+    category: form.category.trim(),
+    location: form.location.trim(),
+    points: cleanPoints(form.points),
     sponsoredYn: form.sponsoredYn,
     sponsorText: form.sponsorText,
-    category: form.category,
   };
+  if (form.conceptId) body.conceptId = form.conceptId;
+  return body;
 }
 
-/* PATCH 본문: 바뀐 칸만. 메모는 한 칸이라도 바뀌면 메모 전체를 보낸다. 바뀐 것이 없으면 null */
+/* PATCH 본문: 바뀐 칸만. 포인트는 정리한 값이 바뀌면 통째로 보낸다. 바뀐 것이 없으면 null */
 export function patchBody(original, form) {
   const before = formFromReview(original);
   const body = {};
   if (form.storeName.trim() !== before.storeName) body.storeName = form.storeName.trim();
-  if (form.category !== before.category) body.category = form.category;
+  if (form.category.trim() !== before.category) body.category = form.category.trim();
+  if (form.location.trim() !== before.location) body.location = form.location.trim();
+  if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
+  if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
   if (form.sponsoredYn !== before.sponsoredYn) body.sponsoredYn = form.sponsoredYn;
   if (form.sponsorText !== before.sponsorText) body.sponsorText = form.sponsorText;
-  if (MEMO_FIELDS.some(({ key }) => form.memo[key] !== before.memo[key])) body.memo = { ...form.memo };
   return Object.keys(body).length ? body : null;
 }
 
-/* 입력 검사. 서버도 같은 한도로 다시 본다. 문제가 없으면 빈 객체 */
-export function validateForm(form) {
+/* 위치는 한 줄(줄바꿈·탭·제어 문자 없음). 서버도 같은 규칙으로 400을 준다 */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/*
+ * 입력 검사. 서버도 같은 한도로 다시 본다. 문제가 없으면 빈 객체.
+ * concepts(고를 수 있는 ACTIVE 목록)가 하나 이상이면 그중 하나를 골라야 한다. 예전 리뷰의 컨셉이 보관됐으면 다시 고른다.
+ */
+export function validateForm(form, { concepts = [] } = {}) {
   const errors = {};
   if (!form.storeName.trim()) errors.storeName = '가게 이름을 적어 주세요.';
   else if (form.storeName.trim().length > LIMITS.storeName) errors.storeName = `가게 이름은 ${LIMITS.storeName}자까지예요.`;
-  if (form.category.length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
+  if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
+  if (form.location.trim().length > LIMITS.location) errors.location = `위치는 ${LIMITS.location}자까지예요.`;
+  else if (CONTROL.test(form.location.trim())) errors.location = '위치는 줄바꿈 없이 한 줄로 적어 주세요.';
+  Object.assign(errors, pointErrors(form.points));
+  if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
   if (form.sponsorText.length > LIMITS.sponsorText) errors.sponsorText = `협찬 문구는 ${LIMITS.sponsorText}자까지예요.`;
-  for (const { key, label } of MEMO_FIELDS) {
-    if (form.memo[key].length > LIMITS.memo) errors[`memo.${key}`] = `${label}은(는) ${LIMITS.memo}자까지예요.`;
-  }
   return errors;
 }
 
-/* 사진 목록에서 index를 delta만큼 옮긴 새 id 순서. 못 옮기면 null */
-export function movedPhotoIds(photos, index, delta) {
-  const to = index + delta;
-  if (index < 0 || index >= photos.length || to < 0 || to >= photos.length) return null;
+/* 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 위치 → 포인트 → 컨셉 → 협찬 */
+const FIELD_ORDER = ['storeName', 'category', 'location', 'points', 'conceptId', 'sponsorText'];
+export function firstErrorField(errors) {
+  const keys = Object.keys(errors ?? {});
+  for (const name of FIELD_ORDER) {
+    const line = keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
+    if (line !== undefined && !(name in errors)) return `${name}-${line}`;
+    if (name in errors) return name;
+  }
+  return keys[0] ?? null;
+}
+
+/* 사진 목록에서 from 자리 사진을 to 자리로 옮긴 새 id 순서(끌어 놓기). 같은 자리거나 범위 밖이면 null */
+export function movePhotoTo(photos, from, to) {
+  if (from === to || from < 0 || from >= photos.length || to < 0 || to >= photos.length) return null;
   const ids = photos.map((p) => p.photoId);
-  const [id] = ids.splice(index, 1);
+  const [id] = ids.splice(from, 1);
   ids.splice(to, 0, id);
   return ids;
+}
+
+/* 사진 목록에서 index를 delta만큼 옮긴 새 id 순서(앞으로·뒤로 버튼). 못 옮기면 null */
+export const movedPhotoIds = (photos, index, delta) => movePhotoTo(photos, index, index + delta);
+
+/*
+ * 리뷰가 든 컨셉 버전이 고를 수 있는 목록(ACTIVE)에 없을 때(관리자가 고쳐 새 버전이 됐거나 보관함) 같은 이름의 지금 컨셉을 고른다.
+ * 목록에 있으면 그대로, 이름도 없으면 빈 값(다시 고르기 안내).
+ */
+export function resolveConceptId(conceptId, conceptName, concepts) {
+  const list = concepts ?? [];
+  if (!conceptId || list.some((c) => c.id === conceptId)) return conceptId ?? '';
+  return list.find((c) => conceptName && c.name === conceptName)?.id ?? '';
 }
 
 /* 사진을 옮긴 뒤 포커스를 둘 버튼 방향. 끝에 닿아 같은 방향 버튼이 막히면 반대 방향 */
@@ -80,7 +108,8 @@ export function focusDirAfterMove(length, index, delta) {
   return to + delta < 0 || to + delta >= length ? -delta : delta;
 }
 
-export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,.heic';
+/* 폰 갤러리에서 고르기: image/* 전부 + 형식이 비어 오는 HEIC. capture는 두지 않는다(카메라가 아니라 사진첩을 연다) */
+export const PHOTO_ACCEPT = 'image/*,.heic,.heif,image/heic,image/heif';
 export const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 export const PHOTO_MAX_COUNT = 40;
 const KNOWN_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -113,10 +142,19 @@ export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MA
   return 'idle';
 }
 
-/* 주소를 화면으로. 모르는 주소는 목록. /admin/access는 관리자 사용 신청 관리 */
+/* 관리자 화면 주소. 정회원 확인과 상관없이 열린다 */
+const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide' };
+export const isAdminRoute = (name) => Object.values(ADMIN_ROUTES).includes(name);
+
+/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide는 관리자 화면 */
 export function parseRoute(path) {
-  const parts = String(path ?? '/').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
-  if (parts.length === 2 && parts[0] === 'admin' && parts[1] === 'access') return { name: 'adminAccess' };
+  let parts;
+  try {
+    parts = String(path ?? '/').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  } catch {
+    return { name: 'list' };
+  }
+  if (parts.length === 2 && parts[0] === 'admin' && ADMIN_ROUTES[parts[1]]) return { name: ADMIN_ROUTES[parts[1]] };
   if (parts[0] !== 'reviews') return { name: 'list' };
   if (parts.length === 2 && parts[1] === 'new') return { name: 'new' };
   if (parts.length === 2) return { name: 'review', id: parts[1] };
@@ -127,6 +165,8 @@ export function parseRoute(path) {
 }
 
 export const ADMIN_ACCESS_PATH = '/admin/access';
+export const ADMIN_CONCEPTS_PATH = '/admin/concepts';
+export const ADMIN_STYLE_GUIDE_PATH = '/admin/style-guide';
 export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 

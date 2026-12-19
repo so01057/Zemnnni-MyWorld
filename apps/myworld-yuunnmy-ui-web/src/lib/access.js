@@ -6,11 +6,12 @@
 
 /*
  * 정회원 확인(membership/status, access/requests/me)의 실패가 게이트웨이 허용 목록 검사로 막힌 것인지.
- * 게이트웨이는 목록 밖 사용자에게 403 COMMON403(T-40s 뒤로는 404)을 준다. 이때는 서비스가 있다는 티를 내지 않는
- * "페이지를 찾을 수 없어요" 화면만 보인다. 서비스가 주는 403(ACCESS003, COMMON109 등)은 코드로 가른다.
+ * 게이트웨이는 목록 밖 사용자에게 404 COMMON404 ProblemDetail(T-40s, #183)을 준다. 그 전 게이트웨이는 403 COMMON403이었다.
+ * 이때는 서비스가 있다는 티를 내지 않는 "페이지를 찾을 수 없어요" 화면만 보인다.
+ * 그 밖의 404(코드가 다르거나 없음)와 서비스가 주는 403(ACCESS003, COMMON109 등)은 오류 + 다시 시도다.
  */
 export function isGatewayBlocked(err) {
-  if (err?.status === 404) return true;
+  if (err?.status === 404) return err?.code === 'COMMON404';
   return err?.status === 403 && err?.code === 'COMMON403';
 }
 

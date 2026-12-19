@@ -8,7 +8,9 @@ export const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost
 
 const MEMBERSHIP = '/api/v1/yuunnmy/membership';
 const ACCESS = '/api/v1/yuunnmy/access';
-const BASE = '/api/v1/yuunnmy/review/reviews';
+const REVIEW = '/api/v1/yuunnmy/review';
+const BASE = `${REVIEW}/reviews`;
+const ADMIN = `${REVIEW}/admin`;
 const id = (value) => encodeURIComponent(value);
 
 export const membershipApi = (api) => ({
@@ -28,6 +30,8 @@ export const accessApi = (api) => ({
 });
 
 export const reviewApi = (api) => ({
+  /* 고를 수 있는 포스팅 컨셉(ACTIVE) [{ id, name, description, sort }]. 프롬프트는 오지 않는다 */
+  concepts: () => api.get(`${REVIEW}/concepts`),
   list: () => api.get(BASE),
   /* 사진이 없으면 서버가 photos를 빼고 주므로 빈 배열로 채운다(PATCH 응답처럼 사진이 없는 응답과 가르기 위해) */
   get: (reviewId) => api.get(`${BASE}/${id(reviewId)}`).then((r) => r && { ...r, photos: r.photos ?? [] }),
@@ -46,6 +50,22 @@ export const reviewApi = (api) => ({
   draft: (reviewId, version) => api.get(`${BASE}/${id(reviewId)}/drafts/${version}`),
   saveDraft: (reviewId, version, body) => api.put(`${BASE}/${id(reviewId)}/drafts/${version}`, body),
   confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
+});
+
+/* 관리자(ADMIN만): 컨셉, 말투 가이드, 수집. 관리자 화면 밖에서는 부르지 않는다 */
+export const adminApi = (api) => ({
+  concepts: () => api.get(`${ADMIN}/concepts`),
+  createConcept: (body) => api.post(`${ADMIN}/concepts`, body),
+  updateConcept: (conceptId, body) => api.put(`${ADMIN}/concepts/${id(conceptId)}`, body),
+  archiveConcept: (conceptId) => api.post(`${ADMIN}/concepts/${id(conceptId)}/archive`),
+  orderConcepts: (conceptIds) => api.put(`${ADMIN}/concepts/order`, { conceptIds }),
+  guides: () => api.get(`${ADMIN}/style-guides`),
+  guide: (version) => api.get(`${ADMIN}/style-guides/${id(version)}`),
+  approveGuide: (version) => api.post(`${ADMIN}/style-guides/${id(version)}/approve`),
+  generateGuide: () => api.post(`${ADMIN}/style-guides`, {}),
+  guideRuns: () => api.get(`${ADMIN}/style-guide-runs`),
+  collect: () => api.post(`${ADMIN}/collect`, {}),
+  collectRuns: () => api.get(`${ADMIN}/collect-runs`),
 });
 
 /* 서버가 준 상대경로(/api/v1/yuunnmy/...)를 게이트웨이 절대 주소로 */
