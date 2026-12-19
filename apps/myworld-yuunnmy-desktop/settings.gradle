@@ -1,0 +1,5 @@
+/*
+ * 저장소 루트 settings.gradle 에 넣지 않는 독립 프로젝트다.
+ * 루트 npm run verify 는 이 폴더를 빌드하지 않는다. 이 폴더에서 ./gradlew test 로 따로 돌린다.
+ */
+rootProject.name = 'myworld-yuunnmy-desktop'

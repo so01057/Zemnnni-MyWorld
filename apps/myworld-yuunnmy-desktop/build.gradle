@@ -1,0 +1,84 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.myworld.yuunnmy'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.microsoft.playwright:playwright:1.66.1'
+    implementation 'com.google.code.gson:gson:2.15.0'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+application {
+    mainClass = 'com.myworld.yuunnmy.desktop.Main'
+    applicationName = 'myworld-yuunnmy-desktop'
+}
+
+jar {
+    manifest {
+        attributes 'Implementation-Version': project.version
+    }
+}
+
+test {
+    useJUnitPlatform()
+    /* 테스트는 가짜 에디터만 연다. 브라우저를 내려받지 않고 설치된 Chrome 을 쓴다. */
+    environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+/*
+ * JDK 없이 도는 Windows 앱 이미지(build/jpackage/myworld-yuunnmy-desktop/).
+ * app-image 는 WiX 가 필요 없다. 콘솔 창으로 떠서 블로그 아이디를 묻고 진행을 보인다.
+ */
+tasks.register('jpackageImage', Exec) {
+    group = 'distribution'
+    description = 'jpackage 로 JDK 없이 도는 앱 이미지를 만든다.'
+    dependsOn 'installDist'
+
+    def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+    def javaHome = System.getProperty('java.home')
+    def jpackage = "${javaHome}/bin/jpackage${isWindows ? '.exe' : ''}"
+    def libDir = layout.buildDirectory.dir('install/myworld-yuunnmy-desktop/lib').get().asFile
+    def destDir = layout.buildDirectory.dir('jpackage').get().asFile
+    def appName = 'myworld-yuunnmy-desktop'
+
+    inputs.dir(libDir)
+    outputs.dir(destDir)
+
+    doFirst {
+        delete destDir
+    }
+
+    def cmd = [jpackage,
+               '--type', 'app-image',
+               '--name', appName,
+               '--app-version', project.version,
+               '--input', libDir.absolutePath,
+               '--main-jar', "${project.name}-${project.version}.jar",
+               '--main-class', application.mainClass.get(),
+               '--dest', destDir.absolutePath,
+               '--java-options', '-Dfile.encoding=UTF-8']
+    if (isWindows) {
+        cmd += ['--win-console']
+    }
+    commandLine cmd
+}
