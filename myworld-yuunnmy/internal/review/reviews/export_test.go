@@ -109,7 +109,8 @@ func TestExportGivesTheConfirmedDraftAndPhotoSums(t *testing.T) {
 	}
 	if x.Status != StatusConfirmed || x.Draft.Version != 1 || x.Draft.Title != "지어낸 후기" || x.SponsoredYn != "Y" ||
 		x.SponsorText == nil || *x.SponsorText != blocks.DefaultSponsorText || !x.SponsorInDraft ||
-		x.Draft.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) {
+		x.Draft.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) || len(x.Menus) != 1 || x.Menus[0].Name != "가상 국수" ||
+		x.Place != nil {
 		t.Fatalf("export = %+v", x)
 	}
 	want := []struct {
@@ -294,5 +295,48 @@ func TestDesktopEndpoints(t *testing.T) {
 	}
 	if rec := do(owner.ID, http.MethodPost, base+"/save-results", `not json`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad body = %d", rec.Code)
+	}
+}
+
+/*
+TestAPlaceGoesLastInTheDraftAndOutInTheExport: a review with a place gets it as the last block of
+its generated draft; the owner may move it; the export carries the review's menus and place and
+leaves the draft's place block as it is.
+*/
+func TestAPlaceGoesLastInTheDraftAndOutInTheExport(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	r := create(t, e, "Y")
+	p := blocks.Place{Name: "지어낸 식당", Category: "한식", RoadAddress: "지어낸시 지어낸로 2", Mapx: "1270000000", Mapy: "375000000"}
+	raw := []byte(`{"name":"지어낸 식당","category":"한식","roadAddress":"지어낸시 지어낸로 2","mapx":"1270000000","mapy":"375000000"}`)
+	if _, err := e.svc.Update(ctx, owner, r.ReviewID, Input{Place: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", jpegBytes))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	d, err := e.svc.Draft(ctx, owner, r.ReviewID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := d.Blocks[len(d.Blocks)-1]; last != p.Block() || !strings.Contains(e.gen.reqs[0].Prompt, "지도에서 고른 장소 지어낸 식당, 지어낸시 지어낸로 2") ||
+		e.gen.reqs[0].WebSearch == 0 {
+		t.Fatalf("draft = %+v", d.Blocks)
+	}
+	moved := []blocks.Block{d.Blocks[1], {Type: blocks.TypePlace, Name: "바꾼 이름"}, d.Blocks[2]}
+	d, err = e.svc.UpdateDraft(ctx, owner, r.ReviewID, 1, DraftInput{Title: d.Title, Blocks: moved})
+	if err != nil || len(d.Blocks) != 4 || d.Blocks[2] != p.Block() {
+		t.Fatalf("the owner moves the place, the server fills it: %+v, %v", d.Blocks, err)
+	}
+	if _, err := e.svc.Confirm(ctx, owner, r.ReviewID, 1); err != nil {
+		t.Fatal(err)
+	}
+	x, err := e.svc.Export(ctx, owner, r.ReviewID)
+	if err != nil || x.Place == nil || *x.Place != p || len(x.Menus) != 1 || x.Draft.Blocks[2] != p.Block() {
+		t.Fatalf("export = %+v, %v", x, err)
 	}
 }

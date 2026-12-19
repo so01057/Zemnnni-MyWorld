@@ -44,11 +44,11 @@ func draftAnswer(prompt string) (string, bool) {
 			text = "<p>담백했어요</p>"
 		}
 		if strings.Contains(prompt, "위치: 지어낸동") {
-			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>열 시에 열어요</p>"}],` +
+			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>가상 국수, 열 시에 열어요</p>"}],` +
 				`"webFacts":[{"fact":"지어낸 영업시간 오전 10시","url":"` + itWebPage + `"},{"fact":"지어낸 주차","url":"https://example.com/never-returned"}]}`, true
 		}
 		return `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_c.webp"},` +
-			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>그릇 두 개</p>"},{"type":"image","file":"03_b.png"}]}`, true
+			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>가상 국수 그릇 두 개</p>"},{"type":"image","file":"03_b.png"}]}`, true
 	}
 	return "", false
 }
@@ -126,13 +126,45 @@ type itReview struct {
 	Photos      []itPhoto `json:"photos"`
 	Points      []string  `json:"points"`
 	ConceptID   *string   `json:"conceptId"`
+	Menus       []struct {
+		Name  string  `json:"name"`
+		Price *string `json:"price"`
+	} `json:"menus"`
+	Place *struct {
+		Name        string `json:"name"`
+		RoadAddress string `json:"roadAddress"`
+	} `json:"place"`
+}
+
+/* itPlace is a made-up store as the Naver local search would give it. */
+var itPlace = map[string]string{"name": "지어낸 식당 본점", "category": "한식", "address": "지어낸시 지어낸동 1",
+	"roadAddress": "지어낸시 지어낸로 2", "mapx": "1270000000", "mapy": "375000000", "link": ""}
+
+/*
+placesFlow: the store search is for members, and with no search keys (the test config has none)
+it answers 503 REVIEW030 while the rest of the review works.
+*/
+func placesFlow(t *testing.T, call userCall, owner string) {
+	t.Helper()
+	call("", "", http.MethodGet, "/review/places?query=x", nil, http.StatusUnauthorized)
+	call("01JITNOTMEMBER000000000000", "USER", http.MethodGet, "/review/places?query=x", nil, http.StatusForbidden)
+	call(owner, "USER", http.MethodGet, "/review/places?query=", nil, http.StatusBadRequest)
+	if !strings.Contains(call(owner, "USER", http.MethodGet, "/review/places?query=%EC%8B%9D%EB%8B%B9", nil, http.StatusServiceUnavailable),
+		"REVIEW030") {
+		t.Fatal("the search without keys must answer 503 REVIEW030")
+	}
 }
 
 type itBlock struct {
-	Type string `json:"type"`
-	HTML string `json:"html"`
-	File string `json:"file"`
+	Type    string `json:"type"`
+	HTML    string `json:"html,omitempty"`
+	File    string `json:"file,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address,omitempty"`
 }
+
+/* itMenus is the made-up dish every test review ordered; the fake writer names it. */
+var itMenus = []map[string]string{{"name": "가상 국수", "price": "9,000원"}}
 
 type itDraft struct {
 	ReviewID  string    `json:"reviewId"`
@@ -214,16 +246,39 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		}
 	}
 	if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
-		"points": []string{"가상 국수"}}, http.StatusBadRequest), `"conceptId"`) {
+		"points": []string{"가상 국수"}, "menus": itMenus}, http.StatusBadRequest), `"conceptId"`) {
 		t.Fatal("a review without a concept must be 400 on conceptId")
 	}
+	for _, menus := range []any{nil, []any{}} {
+		body := map[string]any{"storeName": "지어낸 식당", "points": []string{"가상 국수"}, "conceptId": itSeedConcept}
+		if menus != nil {
+			body["menus"] = menus
+		}
+		if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", body, http.StatusBadRequest), `"menus"`) {
+			t.Fatalf("a review without menus (%v) must be 400 on menus", menus)
+		}
+	}
 	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
-		"points": []string{"가상 국수", "담백함"}, "sponsoredYn": "Y", "category": "3", "conceptId": itSeedConcept}, http.StatusCreated), &one)
+		"points": []string{"가상 국수", "담백함"}, "menus": itMenus, "sponsoredYn": "Y", "category": "3", "conceptId": itSeedConcept},
+		http.StatusCreated), &one)
 	id := one.Data.ReviewID
-	if one.Data.Status != "UPLOADED" || id == "" || one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept {
+	if one.Data.Status != "UPLOADED" || id == "" || one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept ||
+		len(one.Data.Menus) != 1 || one.Data.Menus[0].Name != "가상 국수" || one.Data.Place != nil {
 		t.Fatalf("create = %+v", one.Data)
 	}
 	r := "/review/reviews/" + id
+	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"menus": []any{}}, http.StatusBadRequest), `"menus"`) {
+		t.Fatal("menus must not be emptied")
+	}
+	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"place": map[string]string{"name": "x", "link": "javascript:x"}},
+		http.StatusBadRequest), `"place"`) {
+		t.Fatal("a place with a script link must be 400 on place")
+	}
+	decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"place": itPlace}, http.StatusOK), &one)
+	if one.Data.Place == nil || one.Data.Place.Name != "지어낸 식당 본점" || len(one.Data.Menus) != 1 {
+		t.Fatalf("place = %+v", one.Data)
+	}
+	placesFlow(t, call, owner)
 	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"points": []string{"바뀜"}, "memo": map[string]string{"menu": "x"}},
 		http.StatusBadRequest), `"memo"`) {
 		t.Fatal("PATCH with memo must be 400 on memo")
@@ -326,10 +381,13 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
 	if d.Data.Blocks[0].HTML != `<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>` ||
-		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 11 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
+		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 17 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
 		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" ||
-		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || d.Data.Report.Web.Searched {
+		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || !d.Data.Report.Web.Searched {
 		t.Fatalf("draft 1 = %+v", d.Data)
+	}
+	if last := d.Data.Blocks[len(d.Data.Blocks)-1]; last.Type != "place" || last.Name != "지어낸 식당 본점" || last.Address != "지어낸시 지어낸로 2" {
+		t.Fatalf("the review's place goes last: %+v", d.Data.Blocks)
 	}
 	call(stranger, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusNotFound)
 
@@ -444,7 +502,7 @@ func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken 
 		Data itReview `json:"data"`
 	}
 	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게", "points": []string{"지어낸 포인트"},
-		"conceptId": itSeedConcept}, http.StatusCreated), &one)
+		"menus": itMenus, "conceptId": itSeedConcept}, http.StatusCreated), &one)
 	r := "/review/reviews/" + one.Data.ReviewID
 	var photos struct {
 		Data []itPhoto `json:"data"`

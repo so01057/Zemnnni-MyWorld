@@ -27,19 +27,40 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 
 // CreateReview adds a review.
 func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
-	points, err := json.Marshal(x.Points)
+	points, menus, place, err := inputJSON(x)
 	if err != nil {
 		return err
 	}
 	at := now()
-	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, location, concept_id,
+	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
 			sponsored_yn, sponsor_text, category, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)`,
-		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, actor, at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)`,
+		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category,
+		actor, at)
 	return err
 }
 
-const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.location, r.concept_id,
+/* inputJSON is the review's JSONB columns: points, menus, and the place (nil, SQL NULL, when there is none). */
+func inputJSON(x Review) (points, menus, place []byte, err error) {
+	if points, err = json.Marshal(x.Points); err != nil {
+		return nil, nil, nil, err
+	}
+	m := x.Menus
+	if m == nil {
+		m = []blocks.Menu{}
+	}
+	if menus, err = json.Marshal(m); err != nil {
+		return nil, nil, nil, err
+	}
+	if x.Place != nil {
+		if place, err = json.Marshal(x.Place); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return points, menus, place, nil
+}
+
+const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.menus, r.place, r.location, r.concept_id,
 	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.sponsored_yn, r.sponsor_text, r.category,
 	r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
@@ -47,8 +68,8 @@ const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.p
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
-	var points []byte
-	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &x.Location, &x.ConceptID, &x.ConceptName,
+	var points, menus, place []byte
+	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
 		&x.SponsoredYn, &x.SponsorText, &x.Category,
 		&x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft); err != nil {
 		return x, err
@@ -61,6 +82,18 @@ func scanReview(row pgx.Row) (Review, error) {
 	}
 	if x.Points == nil {
 		x.Points = []string{}
+	}
+	if err := json.Unmarshal(menus, &x.Menus); err != nil {
+		return x, err
+	}
+	if x.Menus == nil {
+		x.Menus = []blocks.Menu{}
+	}
+	if place != nil {
+		x.Place = &blocks.Place{}
+		if err := json.Unmarshal(place, x.Place); err != nil {
+			return x, err
+		}
 	}
 	return x, nil
 }
@@ -128,7 +161,7 @@ func (r *Repository) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 
 // UpdateReview saves what the owner gave on a review that is not confirmed.
 func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) error {
-	points, err := json.Marshal(x.Points)
+	points, menus, place, err := inputJSON(x)
 	if err != nil {
 		return err
 	}
@@ -136,9 +169,9 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 		if err := lock(ctx, tx, x.ReviewID, false); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, location = $4, concept_id = $5, sponsored_yn = $6,
-			sponsor_text = $7, category = $8, modifier = $9, modify_dt = $10 WHERE review_id = $1`,
-			x.ReviewID, x.StoreName, points, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, actor, now())
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, menus = $4, place = $5, location = $6, concept_id = $7,
+			sponsored_yn = $8, sponsor_text = $9, category = $10, modifier = $11, modify_dt = $12 WHERE review_id = $1`,
+			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, actor, now())
 		return err
 	})
 }

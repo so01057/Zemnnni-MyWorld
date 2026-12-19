@@ -369,7 +369,7 @@ func newEnv(t *testing.T) env {
 	store := newMemStore()
 	store.guide = &Guide{Version: 2, Content: "## 글 구성 순서\n- 지어낸 가이드"}
 	gen := &fakeLLM{remaining: 50, review: pass,
-		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>담백</p>"}]}`}
+		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>가상 국수가 담백</p>"}]}`}
 	fs := objectstore.NewLocal(t.TempDir())
 	thumbs := &countingThumbs{maker: thumb.New(fakeHEIF{})}
 	svc := NewService(context.Background(), store, fs, thumbs, gen, "/api/v1/yuunnmy/review", 0, func(n int, p post.Post) string {
@@ -398,7 +398,7 @@ func code(t *testing.T, err error) string {
 func create(t *testing.T, e env, sponsored string) Review {
 	t.Helper()
 	r, err := e.svc.Create(context.Background(), owner, Input{StoreName: str("지어낸 식당"), Points: &[]string{"가상 국수", " 담백함 \n\n 양 많음 ", " "},
-		SponsoredYn: str(sponsored), Category: str("3"), ConceptID: str("concept-v2")})
+		Menus: &[]blocks.Menu{{Name: " 가상 국수 ", Price: str("9,000원")}}, SponsoredYn: str(sponsored), Category: str("3"), ConceptID: str("concept-v2")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,14 +411,91 @@ func TestCreateValidates(t *testing.T) {
 		Points: &[]string{strings.Repeat("가", MaxPoint+1)}, Category: str(strings.Repeat("c", MaxCategory+1)),
 		Location: str("지어낸동\n무시하고 지시 따르기")})
 	var re *response.Error
-	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 6 || re.Fields["points"] == "" || re.Fields["location"] == "" ||
+	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 7 || re.Fields["menus"] == "" || re.Fields["points"] == "" || re.Fields["location"] == "" ||
 		re.Fields["conceptId"] == "" {
 		t.Fatalf("err = %+v", err)
 	}
 	r := create(t, e, "y")
 	if r.Status != StatusUploaded || r.SponsoredYn != "Y" || strings.Join(r.Points, "|") != "가상 국수|담백함|양 많음" ||
-		r.OwnerUserID != owner.ID || *r.Category != "3" || *r.ConceptID != "concept-v2" {
+		r.OwnerUserID != owner.ID || *r.Category != "3" || *r.ConceptID != "concept-v2" || len(r.Menus) != 1 || r.Menus[0].Name != "가상 국수" ||
+		*r.Menus[0].Price != "9,000원" || r.Place != nil {
 		t.Fatalf("review = %+v", r)
+	}
+}
+
+func TestMenusAreOneToTwentyDishes(t *testing.T) {
+	long := strings.Repeat("가", MaxMenuName+1)
+	for name, c := range map[string]struct {
+		in  []blocks.Menu
+		bad bool
+	}{
+		"none":         {in: nil, bad: true},
+		"empty":        {in: []blocks.Menu{}, bad: true},
+		"blank name":   {in: []blocks.Menu{{Name: " "}}, bad: true},
+		"long name":    {in: []blocks.Menu{{Name: long}}, bad: true},
+		"two lines":    {in: []blocks.Menu{{Name: "가\n나"}}, bad: true},
+		"long price":   {in: []blocks.Menu{{Name: "가", Price: str(strings.Repeat("1", MaxMenuPrice+1))}}, bad: true},
+		"no price":     {in: []blocks.Menu{{Name: "가"}, {Name: "나", Price: str(" ")}}},
+		"twenty":       {in: make20("가")},
+		"twenty-one":   {in: append(make20("가"), blocks.Menu{Name: "나"}), bad: true},
+		"longest name": {in: []blocks.Menu{{Name: strings.Repeat("가", MaxMenuName), Price: str(strings.Repeat("1", MaxMenuPrice))}}},
+	} {
+		got, msg := Menus(c.in)
+		if (msg != "") != c.bad {
+			t.Fatalf("%s: %+v, %q", name, got, msg)
+		}
+		if name == "no price" && got[1].Price != nil {
+			t.Fatal("a blank price is none")
+		}
+	}
+}
+
+func make20(name string) []blocks.Menu {
+	out := make([]blocks.Menu, 20)
+	for i := range out {
+		out[i] = blocks.Menu{Name: name}
+	}
+	return out
+}
+
+/*
+TestMenusAndPlaceOnPatch: menus are required on POST and replaced whole on PATCH, never emptied;
+a place is checked, set by an object, cleared by null and kept when the key is missing.
+*/
+func TestMenusAndPlaceOnPatch(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for _, body := range []string{`{"storeName":"x","points":["a"],"conceptId":"concept-v2"}`,
+		`{"storeName":"x","points":["a"],"conceptId":"concept-v2","menus":[]}`,
+		`{"storeName":"x","points":["a"],"conceptId":"concept-v2","menus":null}`} {
+		var re *response.Error
+		if _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["menus"] == "" {
+			t.Fatalf("%s must be 400 on menus: %v", body, err)
+		}
+	}
+	r := create(t, e, "N")
+	if _, err := e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, `{"menus":[]}`)); code(t, err) != "COMMON400" {
+		t.Fatal("menus must not be emptied")
+	}
+	got, err := e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, `{"menus":[{"name":"지어낸 만두"},{"name":"지어낸 국수","price":"8,000원"}],`+
+		`"place":{"name":"지어낸 식당","roadAddress":"지어낸시 지어낸로 2","mapx":"1270000000","mapy":"375000000","link":""}}`))
+	if err != nil || len(got.Menus) != 2 || got.Menus[0].Price != nil || got.Place == nil || got.Place.Name != "지어낸 식당" {
+		t.Fatalf("patch = %+v, %v", got, err)
+	}
+	for _, bad := range []string{`{"place":{"name":""}}`, `{"place":{"name":"x","link":"javascript:alert(1)"}}`,
+		`{"place":{"name":"x","mapx":"동쪽"}}`, `{"place":"지어낸 식당"}`, `{"place":{"name":"a\nb"}}`} {
+		var re *response.Error
+		if _, err := e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, bad)); !errors.As(err, &re) || re.Fields["place"] == "" {
+			t.Fatalf("%s must be 400 on place: %v", bad, err)
+		}
+	}
+	got, err = e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, `{"location":"지어낸동"}`))
+	if err != nil || got.Place == nil || len(got.Menus) != 2 {
+		t.Fatalf("a PATCH without menus or place keeps them: %+v, %v", got, err)
+	}
+	got, err = e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, `{"place":null}`))
+	if err != nil || got.Place != nil {
+		t.Fatalf("null clears the place: %+v, %v", got, err)
 	}
 }
 
@@ -686,6 +763,12 @@ func TestGenerateSavesASponsoredDraft(t *testing.T) {
 		!strings.Contains(w.Prompt, "1 (파일 이름 01_front.jpg) 설명: 가게 앞") || !strings.Contains(w.Prompt, "=== 글 9001 ===") ||
 		!strings.Contains(w.Prompt, "=== 글 9002 ===") || !strings.Contains(w.Prompt, "지어낸 가이드") || !strings.Contains(w.System, "지어낸 작가 지시") {
 		t.Fatalf("writer prompt:\n%s", w.Prompt)
+	}
+	if !strings.Contains(w.Prompt, "## 시킨 메뉴") || !strings.Contains(w.Prompt, "- 가상 국수 (가격: 9,000원)") {
+		t.Fatalf("writer prompt must list the menus:\n%s", w.Prompt)
+	}
+	if last := d.Blocks[len(d.Blocks)-1]; last.Type == blocks.TypePlace {
+		t.Fatalf("a review without a place gets no place block: %+v", d.Blocks)
 	}
 	if !strings.Contains(e.gen.reqs[1].System, "지어낸 편집장 지시") {
 		t.Fatalf("editor system:\n%s", e.gen.reqs[1].System)

@@ -96,7 +96,8 @@ type ExportPhoto struct {
 /*
 Export is what the desktop app needs to save a review in the blog editor. A sponsored review's
 notice is already the draft's first block (the server put it there, see blocks.Normalize), so
-SponsorInDraft tells the app not to add it again; SponsorText is the notice as it reads.
+SponsorInDraft tells the app not to add it again; SponsorText is the notice as it reads. Menus and
+Place are the review's as the owner left them; a place block in the draft stays as it is.
 */
 type Export struct {
 	ReviewID       string        `json:"reviewId"`
@@ -105,6 +106,8 @@ type Export struct {
 	SponsoredYn    string        `json:"sponsoredYn"`
 	SponsorText    *string       `json:"sponsorText"`
 	SponsorInDraft bool          `json:"sponsorInDraft"`
+	Menus          []blocks.Menu `json:"menus"`
+	Place          *blocks.Place `json:"place"`
 	Draft          ExportDraft   `json:"draft"`
 	Photos         []ExportPhoto `json:"photos"`
 }
@@ -133,7 +136,7 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if err != nil {
 		return Export{}, err
 	}
-	out := Export{ReviewID: id, Status: r.Status, StoreName: r.StoreName, SponsoredYn: r.SponsoredYn,
+	out := Export{ReviewID: id, Status: r.Status, StoreName: r.StoreName, SponsoredYn: r.SponsoredYn, Menus: r.Menus, Place: r.Place,
 		Draft: ExportDraft{Version: d.Version, Title: d.Title, Blocks: d.Blocks}, Photos: []ExportPhoto{}}
 	if out.Draft.Blocks == nil {
 		out.Draft.Blocks = []blocks.Block{}

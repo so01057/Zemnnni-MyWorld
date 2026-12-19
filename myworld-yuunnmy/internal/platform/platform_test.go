@@ -1,6 +1,9 @@
 package platform
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 )
@@ -54,5 +57,37 @@ func TestLoadConfigStorageDefaults(t *testing.T) {
 	t.Setenv("STORAGE_BUCKET", "other")
 	if s := LoadConfig().Storage; s.Endpoint != "http://minio.test:9000" || s.Bucket != "other" {
 		t.Fatalf("storage = %+v", s)
+	}
+}
+
+func TestDraftMinCharsFallsBackWithAWarning(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	for _, v := range []string{"-1", "many"} {
+		logs.Reset()
+		t.Setenv("YUUNNMY_DRAFT_MIN_CHARS", v)
+		if c := LoadConfig(); c.DraftMinChars != DefaultDraftMinChars || !strings.Contains(logs.String(), "YUUNNMY_DRAFT_MIN_CHARS") {
+			t.Fatalf("%q: min = %d, log = %q", v, c.DraftMinChars, logs.String())
+		}
+	}
+	logs.Reset()
+	t.Setenv("YUUNNMY_DRAFT_MIN_CHARS", "0")
+	if c := LoadConfig(); c.DraftMinChars != 0 || logs.Len() != 0 {
+		t.Fatalf("0 turns the check off without a warning: %d, %q", c.DraftMinChars, logs.String())
+	}
+}
+
+func TestLoadConfigNaverSearch(t *testing.T) {
+	for _, k := range []string{"YUUNNMY_NAVER_SEARCH_BASE_URL", "YUUNNMY_NAVER_SEARCH_CLIENT_ID", "YUUNNMY_NAVER_SEARCH_CLIENT_SECRET"} {
+		t.Setenv(k, "")
+	}
+	if n := LoadConfig().NaverSearch; n.BaseURL != "https://openapi.naver.com" || n.ClientID != "" || n.ClientSecret != "" {
+		t.Fatalf("search defaults = %+v", n)
+	}
+	t.Setenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID", " test-id ")
+	if n := LoadConfig().NaverSearch; n.ClientID != "test-id" {
+		t.Fatalf("search = %+v", n)
 	}
 }

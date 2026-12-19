@@ -105,11 +105,11 @@ func TestNormalizeDropsWhatTheFormatCannotHold(t *testing.T) {
 			t.Fatalf("block %d = %+v, want %+v", i, got.Blocks[i], want[i])
 		}
 	}
-	if len(notes) != 6 {
+	if len(notes) != 5 {
 		t.Fatalf("notes = %q", notes)
 	}
 	fs := Check(got, ctx(false), notes)
-	if fs[1].Code != CheckFormat || fs[1].Pass || len(fs[1].Issues) != 6 {
+	if fs[1].Code != CheckFormat || fs[1].Pass || len(fs[1].Issues) != 5 {
 		t.Fatalf("format finding = %+v", fs[1])
 	}
 }

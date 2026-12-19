@@ -49,6 +49,9 @@ const (
 	MaxLocation    = 100
 	MaxPoints      = 15
 	MaxPoint       = 200
+	MaxMenus       = 20
+	MaxMenuName    = 50
+	MaxMenuPrice   = 30
 	MaxSponsorText = 300
 	MaxCategory    = 50
 	MaxCaption     = 500
@@ -98,25 +101,27 @@ type Actor struct {
 // ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
 // live version of that concept.
 type Review struct {
-	ReviewID       string     `json:"reviewId"`
-	OwnerUserID    string     `json:"ownerUserId"`
-	Status         string     `json:"status"`
-	StoreName      string     `json:"storeName"`
-	Category       *string    `json:"category"`
-	Location       *string    `json:"location"`
-	Points         []string   `json:"points"`
-	ConceptID      *string    `json:"conceptId"`
-	ConceptName    *string    `json:"conceptName"`
-	SponsoredYn    string     `json:"sponsoredYn"`
-	SponsorText    *string    `json:"sponsorText"`
-	DraftingYn     string     `json:"draftingYn"`
-	DraftStartedAt *time.Time `json:"draftStartedAt"`
-	DraftError     *string    `json:"draftError"`
-	PhotoCount     int        `json:"photoCount"`
-	LatestDraft    *int       `json:"latestDraftVersion"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	ModifiedAt     time.Time  `json:"modifiedAt"`
-	Photos         []Photo    `json:"photos,omitempty"`
+	ReviewID       string        `json:"reviewId"`
+	OwnerUserID    string        `json:"ownerUserId"`
+	Status         string        `json:"status"`
+	StoreName      string        `json:"storeName"`
+	Category       *string       `json:"category"`
+	Location       *string       `json:"location"`
+	Points         []string      `json:"points"`
+	Menus          []blocks.Menu `json:"menus"`
+	Place          *blocks.Place `json:"place"`
+	ConceptID      *string       `json:"conceptId"`
+	ConceptName    *string       `json:"conceptName"`
+	SponsoredYn    string        `json:"sponsoredYn"`
+	SponsorText    *string       `json:"sponsorText"`
+	DraftingYn     string        `json:"draftingYn"`
+	DraftStartedAt *time.Time    `json:"draftStartedAt"`
+	DraftError     *string       `json:"draftError"`
+	PhotoCount     int           `json:"photoCount"`
+	LatestDraft    *int          `json:"latestDraftVersion"`
+	CreatedAt      time.Time     `json:"createdAt"`
+	ModifiedAt     time.Time     `json:"modifiedAt"`
+	Photos         []Photo       `json:"photos,omitempty"`
 }
 
 // Photo is one uploaded photo. FileName is the export name with the order in front (01_x.jpg):
@@ -227,12 +232,15 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 func (s *Service) Wait() { s.wg.Wait() }
 
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
-// the old body: a memo key, whatever its value (null too), is 400 REVIEW024.
+// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place is raw so a
+// null (clear the place) differs from no key (keep it).
 type Input struct {
 	StoreName   *string         `json:"storeName"`
 	Category    *string         `json:"category"`
 	Location    *string         `json:"location"`
 	Points      *[]string       `json:"points"`
+	Menus       *[]blocks.Menu  `json:"menus"`
+	Place       json.RawMessage `json:"place"`
 	ConceptID   *string         `json:"conceptId"`
 	SponsoredYn *string         `json:"sponsoredYn"`
 	SponsorText *string         `json:"sponsorText"`
@@ -240,8 +248,9 @@ type Input struct {
 }
 
 /*
-apply checks in and writes it over r. create requires the store name, the points and the concept;
-a concept sent on PATCH changes it but cannot clear it.
+apply checks in and writes it over r. create requires the store name, the points, the menus and
+the concept; a concept sent on PATCH changes it but cannot clear it, and menus sent on PATCH
+replace the list but cannot empty it. A place is optional: an object sets it, null clears it.
 */
 func (in Input) apply(r *Review, create bool) error {
 	if len(in.Memo) > 0 {
@@ -268,6 +277,24 @@ func (in Input) apply(r *Review, create bool) error {
 			fields["points"] = msg
 		}
 		r.Points = points
+	}
+	if in.Menus != nil || create {
+		var raw []blocks.Menu
+		if in.Menus != nil {
+			raw = *in.Menus
+		}
+		menus, msg := Menus(raw)
+		if msg != "" {
+			fields["menus"] = msg
+		}
+		r.Menus = menus
+	}
+	if len(in.Place) > 0 {
+		p, msg := placeOf(in.Place)
+		if msg != "" {
+			fields["place"] = msg
+		}
+		r.Place = p
 	}
 	if in.Location != nil {
 		r.Location = optional(*in.Location)
@@ -343,6 +370,50 @@ func Points(in []string) (points []string, msg string) {
 		}
 	}
 	return points, ""
+}
+
+/*
+Menus cleans the dishes the owner ordered: names and prices are trimmed and an empty price is
+none. There must be 1 to MaxMenus dishes, each named in 1 to MaxMenuName characters with a price
+of at most MaxMenuPrice, all on one line; otherwise msg says what is wrong.
+*/
+func Menus(in []blocks.Menu) (menus []blocks.Menu, msg string) {
+	menus = []blocks.Menu{}
+	for _, m := range in {
+		m.Name = strings.TrimSpace(m.Name)
+		if m.Price != nil {
+			m.Price = optional(*m.Price)
+		}
+		menus = append(menus, m)
+	}
+	if len(menus) == 0 || len(menus) > MaxMenus {
+		return menus, fmt.Sprintf("시킨 메뉴는 1개부터 %d개까지 넣어 주세요.", MaxMenus)
+	}
+	for _, m := range menus {
+		if n := utf8.RuneCountInString(m.Name); n == 0 || n > MaxMenuName || !oneLine(m.Name) {
+			return menus, fmt.Sprintf("메뉴 이름은 한 줄로 1자부터 %d자까지 넣어 주세요.", MaxMenuName)
+		}
+		if m.Price != nil && (utf8.RuneCountInString(*m.Price) > MaxMenuPrice || !oneLine(*m.Price)) {
+			return menus, fmt.Sprintf("가격은 한 줄로 %d자까지 넣을 수 있습니다.", MaxMenuPrice)
+		}
+	}
+	return menus, ""
+}
+
+/* placeOf reads the place sent: null is none, an object is checked by blocks.Place.Clean. */
+func placeOf(raw json.RawMessage) (*blocks.Place, string) {
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, ""
+	}
+	var p blocks.Place
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, "장소는 name, category, address, roadAddress, mapx, mapy, link 글자로 된 객체여야 합니다."
+	}
+	clean, bad := p.Clean()
+	if len(bad) > 0 {
+		return nil, strings.Join(bad, " ")
+	}
+	return &clean, ""
 }
 
 /* oneLine reports whether s has no line break, tab or other control character. */
