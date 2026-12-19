@@ -15,6 +15,9 @@
     "heading": "se-sectionTitle",
     "place": "se-placesMap"
   },
+  "selectedComponent": ".se-is-selected",
+  "uploadingIndicator": ".se-image-loading, .se-is-uploading, [class*=se-loading]",
+  "endArea": ".se-canvas-bottom",
   "imageButton": "button.se-image-toolbar-button",
   "fileInput": "input[type=file]",
   "dividerButton": "button.se-insert-horizontal-line-default-toolbar-button",

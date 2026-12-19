@@ -17,6 +17,9 @@
   .se-place-popup { position: fixed; top: 80px; left: 80px; background: #fff; border: 1px solid #333; padding: 10px; }
   .se-placesMap { background: #eef; }
   .se-toast { position: fixed; bottom: 10px; right: 10px; background: #333; color: #fff; padding: 6px; }
+  .se-is-selected { outline: 3px solid #2a7; }
+  .se-image-loading { width: 160px; height: 120px; background: #eee; }
+  .se-canvas-bottom { height: 40px; cursor: text; }
 </style>
 </head>
 <body>
@@ -36,8 +39,12 @@
   <div class="se-component se-documentTitle"><p class="se-text-paragraph"><br></p></div>
   <div class="se-component se-text"><p class="se-text-paragraph"><br></p></div>
 </div>
+<div class="se-canvas-bottom" hidden></div>
 <div class="se-popup"><div><p>작성 중인 글이 있습니다.</p><button type="button" class="se-popup-button-cancel" onclick="this.closest('.se-popup').remove()">취소</button></div></div>
 <script>
+  // 테스트가 서버에서 바꾸는 동작. naverLike면 네이버처럼 사진을 다 올린 뒤 사진 컴포넌트를 고른 상태로 두고(캐럿 없음),
+  // 올리는 동안·고른 동안 붙여넣기·키 입력을 버린다. 사진 아래에 빈 글 문단을 만들지 않는다.
+  const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true}, /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -87,6 +94,7 @@
   }
 
   function addImage(file) {
+    if (OPTIONS.naverLike) { addImageNaverLike(file); return; }
     setTimeout(() => {
       const c = comp('se-image');
       c.contentEditable = 'false';
@@ -96,6 +104,60 @@
       c.appendChild(img);
       appendBlock(c);
     }, 200);
+  }
+
+  function selectComponent(c) {
+    deselect();
+    c.classList.add('se-is-selected');
+    getSelection().removeAllRanges();
+  }
+
+  function deselect() {
+    content.querySelectorAll('.se-is-selected').forEach((el) => el.classList.remove('se-is-selected'));
+  }
+
+  function busy() { return !!content.querySelector('.se-is-selected, .se-image-loading'); }
+
+  function addImageNaverLike(file) {
+    trimTrailingEmpty();
+    const c = comp('se-image');
+    c.contentEditable = 'false';
+    const loading = document.createElement('div');
+    loading.className = 'se-image-loading';
+    c.appendChild(loading);
+    content.appendChild(c);
+    getSelection().removeAllRanges();
+    setTimeout(() => {
+      const img = new Image();
+      img.alt = '';
+      img.src = URL.createObjectURL(file);
+      loading.replaceWith(img);
+      selectComponent(c);
+    }, OPTIONS.uploadDelayMs);
+  }
+
+  function newParagraphAtEnd() {
+    deselect();
+    let last = lastComp();
+    if (!last || !last.classList.contains('se-text')) { last = comp('se-text'); last.appendChild(para('')); content.appendChild(last); }
+    const ps = last.querySelectorAll('.se-text-paragraph');
+    caretAtEnd(ps[ps.length - 1]);
+  }
+
+  if (OPTIONS.naverLike) {
+    const bottom = document.querySelector('.se-canvas-bottom');
+    bottom.hidden = !OPTIONS.endArea;
+    bottom.addEventListener('mousedown', (e) => { e.preventDefault(); newParagraphAtEnd(); });
+    content.addEventListener('mousedown', (e) => {
+      const picked = e.target.closest('.se-component');
+      if (picked && picked.contentEditable === 'false') { e.preventDefault(); selectComponent(picked); return; }
+      if (picked) { deselect(); return; }
+      const last = lastComp();
+      if (e.target === content && last && e.clientY > last.getBoundingClientRect().bottom) { e.preventDefault(); newParagraphAtEnd(); }
+    });
+    content.addEventListener('keydown', (e) => { if (busy()) e.preventDefault(); }, true);
+    content.addEventListener('beforeinput', (e) => { if (busy()) e.preventDefault(); }, true);
+    content.addEventListener('paste', (e) => { if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
 
   function insertDivider() { appendBlock(divider()); }

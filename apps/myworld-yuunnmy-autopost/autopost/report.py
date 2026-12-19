@@ -44,6 +44,20 @@ class Attempt:
     checks: dict[str, bool] = field(default_factory=dict)
     error: str | None = None
     millis: int = 0
+    caret_start: str | None = None
+    caret_move: str | None = None
+    caret_ready: str | None = None
+    caret_after: str | None = None
+
+    def caret_line(self) -> str | None:
+        """넣기 전후 캐럿이 있던 컴포넌트 종류. 글은 남기지 않는다."""
+        if self.caret_start is None:
+            return None
+        parts = [f"처음 {self.caret_start}"]
+        if self.caret_move:
+            parts.append(f"옮김({self.caret_move}) {self.caret_ready or '-'}")
+        parts.append(f"넣은 뒤 {self.caret_after or '-'}")
+        return "커서: " + " → ".join(parts)
 
 
 @dataclass
@@ -130,6 +144,9 @@ class RunReport:
                     if a.error:
                         line += f" 오류: {a.error}"
                     out.append(line)
+                    caret = a.caret_line()
+                    if caret:
+                        out.append(f"         {caret}")
             skipped = [b for b in r.blocks if b.skipped]
             if skipped:
                 out.append("건너뛴 블록: " + ", ".join(f"{b.index}({b.type})" for b in skipped))

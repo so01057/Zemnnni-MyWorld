@@ -171,3 +171,34 @@ def test_enter_refused_when_focus_is_on_publish_button_in_other_iframe(make_work
         guard.press(page, editor.focus_frames(), "Enter")
     page.wait_for_timeout(300)
     assert server.published == 0
+
+
+def editor_lines(worker: Worker) -> list[str]:
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-component:not(.se-documentTitle)").evaluate_all(
+        "els => els.flatMap(e => [...e.querySelectorAll('.se-text-paragraph')])"
+        ".flatMap(p => p.innerText.split('\\n')).map(s => s.trim()).filter(Boolean)")
+
+
+@pytest.mark.parametrize("end_area", [True, False], ids=["end-area", "click-below"])
+def test_text_after_photo_when_editor_selects_uploaded_photo(make_worker, server, end_area):
+    """네이버처럼 사진을 늦게 올리고 다 올린 뒤 사진을 고른 상태로 두면, 그 뒤 글이 빠지지 않고 순서대로 들어간다."""
+    server.editor_options = {"naverLike": True, "uploadDelayMs": 1200, "endArea": end_area}
+    server.add(sample_review("R1"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks if not b.skipped), report.render()
+    lines = editor_lines(worker)
+    expected = ["업체로부터 무료 식사를 제공받아 작성한 후기입니다.",
+                "지어낸 사진 1 이야기입니다.", "둘째 줄입니다.",
+                "지어낸 사진 2 이야기입니다.", "둘째 줄입니다.",
+                "지어낸 소제목", "지어낸 인용구입니다.", "마무리 글입니다."]
+    assert [line for line in lines if line in expected] == expected, report.render()
+    types = [t.replace("se-is-selected", "").strip() for t in editor_types(worker)]
+    assert types[:5] == ["se-text", "se-image", "se-text", "se-image", "se-text"], types
+    text = report.path.read_text(encoding="utf-8")
+    assert "커서:" in text and "image 선택됨" in text, text
+    assert "지어낸 사진" not in text
