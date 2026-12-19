@@ -5,6 +5,7 @@
  *        글을 만드는 규칙은 lib/copyDraft.js, 복사는 lib/clipboard.js, 받기는 lib/photosZip.js.
  *        결과 안내(복사·저장·멈춤)는 늘 붙어 있는 숨은 알림 칸이 읽고, 보이는 info 안내는 role 없이 둔다(경고는 role="alert").
  *        받기가 끝날 때 포커스가 "멈추기"에 있었으면 "사진 모두 받기"로 옮긴다(버튼이 사라져도 포커스를 잃지 않게).
+ *        "멈추기"가 DOM에서 빠질 때 Chromium은 blur를 보내므로, 다른 요소로 옮겨 간 blur(relatedTarget)만 표시를 지운다.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -35,7 +36,8 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
   useEffect(() => {
     if (busy || !stopHasFocus.current) return;
     stopHasFocus.current = false;
-    downloadButton.current?.focus();
+    const active = document.activeElement;
+    if (!active || active === document.body) downloadButton.current?.focus();
   }, [busy]);
 
   /* 같은 글이 잇달아 와도 읽히도록 알림 칸을 비운 뒤 넣는다 */
@@ -106,7 +108,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
             type="button"
             className="btn btn-secondary"
             onFocus={() => { stopHasFocus.current = true; }}
-            onBlur={() => { stopHasFocus.current = false; }}
+            onBlur={(e) => { if (e.relatedTarget) stopHasFocus.current = false; }}
             onClick={() => { stopHasFocus.current = true; controller.current?.abort(); }}
           >
             멈추기

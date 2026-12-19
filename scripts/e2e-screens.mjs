@@ -472,6 +472,15 @@ const APPS = {
         name: 'draft-copy', seed: true, expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_COPY),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
       },
+      /* 사진 받는 중 키보드로 "멈추기"(Tab → Enter): 버튼이 사라져도 포커스가 "사진 모두 받기"로 돌아온다(WCAG 2.4.3) */
+      {
+        name: 'draft-copy-stop-focus', seed: true, only: 'mobile', expectText: '사진 받기를 멈췄어요',
+        fulfill: [...draftFulfill(FAKE_DRAFT_COPY), { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: () => new Promise(() => {}) }],
+        actions: [
+          { click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '사진 모두 받기' }, { wait: 300 },
+          { press: 'Tab' }, { focused: '멈추기' }, { press: 'Enter' }, { wait: 300 }, { focused: '사진 모두 받기' },
+        ],
+      },
       {
         name: 'draft-copy-menu-fill', seed: true, only: 'mobile', expectText: '메뉴 채우기: 지어낸 해물짬뽕 문단을', fulfill: draftFulfill(FAKE_DRAFT_COPY),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
@@ -786,10 +795,20 @@ async function expectHeaderOpaque(page) {
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
 }
 
+/* 지금 포커스가 글이 text인 요소에 있는지 */
+async function expectFocused(page, text) {
+  const now = await page.evaluate(() => {
+    const el = document.activeElement;
+    return !el || el === document.body ? '(body)' : el.textContent.trim();
+  });
+  if (now !== text) throw new Error(`포커스가 "${text}"에 있지 않다: ${now}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
+  if (a.focused) return expectFocused(page, a.focused);
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
