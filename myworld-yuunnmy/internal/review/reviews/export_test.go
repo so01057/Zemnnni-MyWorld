@@ -224,6 +224,7 @@ func TestCleanSaveErrorHidesAddresses(t *testing.T) {
 		"https://blog.example.test/made-up 실패":        "[주소] 실패",
 		"www.example.test 실패":                         "[주소] 실패",
 		"문의 made.up@example.test":                     "문의 [이메일]",
+		"계정 someone@blog.example.test/x 확인":           "계정 [이메일] 확인",
 		"app.v1.2 붙여넣기 실패":                            "app.v1.2 붙여넣기 실패",
 		"Playwright 1.49.0 timeout 30000ms exceeded.": "Playwright 1.49.0 timeout 30000ms exceeded.",
 		"selector div.se-main-container not found":    "selector div.se-main-container not found",

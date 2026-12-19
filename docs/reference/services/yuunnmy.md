@@ -127,11 +127,11 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `category` | 50자까지. 수집한 글의 네이버 카테고리 번호(`yu_review_post.category_no`)와 같은 값(비슷한 과거 글 고르기에 쓴다) |
 | `location` | 선택, 한 줄 100자(줄바꿈·탭·제어 문자는 400). 있으면 첫 초안이 웹에서 가게 정보를 찾는다 |
 | `points` | 문자열 배열. 항목 안 줄바꿈은 여러 줄로 나누고, 줄마다 앞뒤 공백을 떼고 빈 줄은 뺀 뒤 1~15줄, 줄마다 200자. 만들 때 필수, PATCH로 보내면 통째로 바뀐다 |
-| `conceptId` | 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 아니면 400 `COMMON400`(`fields.conceptId`). 비었거나 빈 문자열이면 전환 기간에는 `ACTIVE` 컨셉 중 `sort_order`가 가장 앞인 것을 넣는다(쓰는 컨셉이 하나도 없으면 비워 둠) |
+| `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 보낸 경우에만 바꾸고, 빈 값으로 지울 수 없다(400) |
 | `sponsoredYn`, `sponsorText` | `Y`/`N`, 문구 300자(비우면 기본 문구) |
-| `memo` | 전환 기간에만 받는다. 옛 폼의 칸 객체(`menu`, `price`, `taste`, `good`, `bad`, `waiting`, `etc`, 값은 글자나 `null`)를 00005와 같은 규칙으로 `"칸 이름: 값"` 포인트 줄로 옮겨 받는다. `points`가 함께 오면 `points`가 먼저고 memo는 버린다. 객체가 아니거나 값이 글자가 아니면 400 `COMMON400`(`fields.memo`) |
+| `memo` | 받지 않는다. POST·PATCH 본문에 `memo` 키가 있으면 값이 무엇이든(`null` 포함) 400 `REVIEW024`(`errors.memo`)이고 아무것도 저장하지 않는다 |
 
-`memo` 컬럼은 남아 있지만 코드는 읽지도 쓰지도 않는다(새 리뷰는 NULL, 본문의 memo는 points로 바뀌어 저장된다). 00005가 기존 memo의 채운 칸을 옛 폼 순서(메뉴, 가격, 맛, 좋았던 점, 아쉬운 점, 웨이팅, 기타)대로 `"칸 이름: 값"` 포인트 줄로 옮겼다(값 안 줄바꿈은 ` / `, 200자에서 자름, 빈 memo는 `[]`). 컬럼 지우기는 열린 과제다.
+옛 입력은 칸마다 쓰는 `memo` 객체였다. 00005가 기존 memo의 채운 칸을 옛 폼 순서(메뉴, 가격, 맛, 좋았던 점, 아쉬운 점, 웨이팅, 기타)대로 `"칸 이름: 값"` 포인트 줄로 옮겼고(값 안 줄바꿈은 ` / `, 200자에서 자름, 빈 memo는 `[]`), 00007이 `memo` 컬럼을 지웠다.
 
 #### 포스팅 컨셉 (`internal/review/concepts`)
 
@@ -139,16 +139,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 - 한 행이 한 버전이다: `concept_id`, `origin_id`(1번 버전의 id, 같은 컨셉의 버전끼리 묶는다), `version`, `name`(20자), `description`(100자), `writer_prompt`(작가 시스템 지시 끝에 붙는다, 4000자), `editor_prompt`(편집장 3번 항목에서 함께 본다, 0~4000자), `status`(`ACTIVE`/`ARCHIVED`), `sort_order`.
 - 고치기는 행을 바꾸지 않는다: 지금 버전을 `ARCHIVED`로 두고 같은 `origin_id`의 다음 버전을 같은 순서 자리에 `ACTIVE`로 더한다(한 트랜잭션). `origin_id`마다 `ACTIVE`는 하나(부분 고유 인덱스). 초안은 쓴 버전을 `yu_review_draft.concept_id`에 남긴다.
-- 리뷰는 고를 때의 버전 id를 들고 있고, 초안을 만들 때는 그 컨셉(`origin_id`)의 지금 `ACTIVE` 버전으로 쓴다. 전환 기간에는 컨셉이 없거나 보관(그 컨셉에 `ACTIVE`가 없음)된 리뷰도 `sort_order`가 가장 앞인 `ACTIVE` 컨셉으로 쓴다. 쓰는 컨셉이 하나도 없을 때만 초안 요청 409 `REVIEW023`.
-
-### 전환 기간(T-40r 머지 전까지)
-
-화면(T-40r)이 아직 옛 `memo` 폼이라, 화면이 깨지지 않고 배포를 T-40r과 묶지 않도록 두 가지를 느슨하게 둔다(planner 결정 2026-12-19).
-
-- `memo`를 보내면 400 대신 위 규칙으로 points에 옮겨 받는다. `points`가 함께 오면 `points`가 먼저다.
-- `conceptId`가 없으면 `ACTIVE` 컨셉 중 `sort_order`가 가장 앞인 것을 기본으로 쓴다. 그래서 지금 화면에서는 초안 생성의 409 `REVIEW023`이 나지 않는다.
-
-T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도 spec). 그때 쓸 에러 코드 `REVIEW024`(memo 거절)는 비워 둔다.
+- 리뷰는 고를 때의 버전 id를 들고 있고, 초안을 만들 때는 그 컨셉(`origin_id`)의 지금 `ACTIVE` 버전으로 쓴다. 고른 컨셉이 통째로 보관됐거나(그 컨셉에 `ACTIVE`가 없음) 컨셉이 필수가 되기 전에 만든 리뷰라 `concept_id`가 NULL이면 `sort_order`가 가장 앞인 `ACTIVE` 컨셉으로 쓴다(상시 규칙, 화면이 바뀌지 않도록). 쓰는 컨셉이 하나도 없을 때만 초안 요청 409 `REVIEW023`.
 - 만들기·고치기·보관·순서는 advisory lock 하나로 줄 세운다. 순서는 `ACTIVE`인 컨셉을 모두 한 번씩 보내야 한다.
 
 #### 사진 저장
@@ -197,7 +188,7 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 
 #### 작가 → 편집장
 
-`POST .../drafts`가 요청 시점에 순서대로 확인한다: 내 리뷰이고 확정 전 → Claude를 부를 수 있는 모드(503 `LLM002`) → 사진 한 장 이상(400 `REVIEW021`) → 쓸 수 있는 컨셉(고른 컨셉, 없으면 맨 앞 `ACTIVE` 컨셉, 그것도 없으면 409 `REVIEW023`) → `APPROVED` 스타일 가이드(없으면 409 `REVIEW016`, 관리자에게 가이드 승인을 안내) → 오늘 남은 호출 6번 이상(429 `REVIEW018`) → 이 리뷰의 초안 생성이 돌고 있지 않음(409 `REVIEW017`). 다 통과하면 `draftingYn = Y`로 201을 주고 백그라운드로 돈다. 끝나면 `N`으로 돌리고, 실패하면 이유를 `draftError`에 남긴다(키·토큰은 llm 층에서 이미 `***`). 서버가 멈춰 `Y`로 남은 것은 다음 시작 때 `N` + "서버가 다시 시작되어 중단됨"으로 닫는다.
+`POST .../drafts`가 요청 시점에 순서대로 확인한다: 내 리뷰이고 확정 전 → Claude를 부를 수 있는 모드(503 `LLM002`) → 사진 한 장 이상(400 `REVIEW021`) → 쓸 수 있는 컨셉(고른 컨셉의 `ACTIVE` 버전, 보관됐거나 옛 리뷰라 없으면 맨 앞 `ACTIVE` 컨셉, 그것도 없으면 409 `REVIEW023`) → `APPROVED` 스타일 가이드(없으면 409 `REVIEW016`, 관리자에게 가이드 승인을 안내) → 오늘 남은 호출 6번 이상(429 `REVIEW018`) → 이 리뷰의 초안 생성이 돌고 있지 않음(409 `REVIEW017`). 다 통과하면 `draftingYn = Y`로 201을 주고 백그라운드로 돈다. 끝나면 `N`으로 돌리고, 실패하면 이유를 `draftError`에 남긴다(키·토큰은 llm 층에서 이미 `***`). 서버가 멈춰 `Y`로 남은 것은 다음 시작 때 `N` + "서버가 다시 시작되어 중단됨"으로 닫는다.
 
 1. 작가(`internal/review/writer`, 기본 모델 `YUUNNMY_CLAUDE_MODEL`, feature `review.draft.write`): 시스템 지시는 규칙 + 허용 서식 + 컨셉의 `writer_prompt`(규칙 뒤, "말투 가이드와 규칙이 먼저"). 입력은 승인된 가이드 전문, 자료 절(가게 이름·카테고리·위치·포인트·사진 순서·내보내기 이름·캡션·협찬), 비슷한 과거 글 2~3개, 그리고 사진 이미지. 출력은 블록 포맷 JSON에 `webFacts: [{fact, url}]`를 더한 것.
    - 사진 이미지: 앞에서부터 20장(`llm.MaxImages`)의 preview 저장본(긴 변 1280px JPEG, `thumb.Preview`, 없으면 그 자리에서 만들어 저장)을 싣는다. 라벨은 `사진 N (파일 이름 01_x.jpg) 설명: 캡션`이라 블록의 `file`과 맞는다. preview를 못 만든 사진(깨진 파일 등)은 자료 절에 "(이미지 없음, 이름·설명만)"으로 남고 보고서 `images`에 센다. 21장째부터는 이름·캡션만.
@@ -226,7 +217,7 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 | `yu_review_style_guide` | 말투 가이드 버전. `guide_id` ULID, `version`(1부터 증가, 고유), `status`(`DRAFT`/`APPROVED`/`SUPERSEDED`, `APPROVED`는 부분 고유 인덱스로 하나), `content` TEXT(마크다운), `batch_summaries` JSONB, `stats` JSONB(analyze), `based_on_post_count`, `post_filter` JSONB, `approved_at`, 기본 컬럼 |
 | `yu_review_style_guide_run` | 가이드 생성 실행. `run_id` ULID, `started_at`, `finished_at`, `status`(`RUNNING`/`DONE`/`FAILED`, `RUNNING` 하나만), `post_filter` JSONB, `post_count`, `batch_count`, `done_batches`, `guide_version`, `error_message`, 기본 컬럼 |
 | `yu_llm_call` | Claude 호출 기록. `call_id` ULID, `feature`, `backend`(`API`/`CLI`), `model`(답한 모델), `status`(`RUNNING`/`DONE`/`FAILED`), `input_tokens`, `output_tokens`, `web_search_requests`(00005, 기본 0), `error_message`, `created_at`(KST 벽시계, 하루 제한 기준), `finished_at`, 기본 컬럼. 프롬프트·답·키·토큰은 없다 |
-| `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `points` JSONB(문자열 배열, 00005), `location`(00005), `concept_id`(FK `yu_review_concept`, 00005), `memo` JSONB(00005부터 NULL 허용, 코드는 읽지 않음), `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
+| `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `points` JSONB(문자열 배열, 00005), `location`(00005), `concept_id`(FK `yu_review_concept`, 00005, 그 전에 만든 리뷰는 NULL일 수 있음), `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
 | `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, `sha256`(00006, 소문자 hex 64자 CHECK, 00006 전 사진은 첫 export까지 NULL), 기본 컬럼. 파일 자체는 버킷에 있다 |
 | `yu_review_save_result` | 데스크톱 앱의 임시저장 결과 보고(00006). `result_id` ULID, `review_id` FK, `draft_version`(1 이상), `result`(`SAVED`/`FAILED` CHECK), `error_message` VARCHAR(500)(`FAILED`의 이유, 주소·이메일은 가린 뒤), `app_version` VARCHAR(30), 기본 컬럼. 인덱스 `(review_id, create_dt DESC)`. 네이버 글 주소·아이디·본문은 받지도 두지도 않는다 |
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `concept_id`(FK, 쓴 컨셉 버전, 00005 전 초안은 NULL), `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
@@ -236,7 +227,7 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음). 다음 마이그레이션 번호는 `00007`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다). 다음 마이그레이션 번호는 `00008`이다.
 
 ### 환경변수
 
@@ -288,7 +279,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `GET /api/v1/yuunnmy/review/admin/concepts` | 컨셉 전부(보관 포함). `ACTIVE`가 순서대로 먼저, 그다음 보관된 버전. 한 줄: `conceptId`, `originId`, `version`, `name`, `description`, `writerPrompt`, `editorPrompt`, `status`, `sortOrder`, `createdAt`, `modifiedAt` |
 | `POST /api/v1/yuunnmy/review/admin/concepts` | `{"name", "description", "writerPrompt", "editorPrompt"}`(1~20자, 1~100자, 1~4000자, 0~4000자)로 1번 버전을 맨 뒤 순서에 만든다. 201 |
 | `PUT /api/v1/yuunnmy/review/admin/concepts/{id}` | 같은 본문 전체로 다음 버전을 만들고 `{id}`는 `ARCHIVED`. 새 버전을 돌려준다. 없으면 404 `REVIEW025`, 보관된 버전이면 409 `REVIEW026` |
-| `POST /api/v1/yuunnmy/review/admin/concepts/{id}/archive` | 그 버전을 `ARCHIVED`로(목록에서 빠지고, 고른 리뷰의 다음 초안은 전환 기간에는 맨 앞 `ACTIVE` 컨셉으로 쓴다). 없으면 404 `REVIEW025`, 이미 보관이면 409 `REVIEW026` |
+| `POST /api/v1/yuunnmy/review/admin/concepts/{id}/archive` | 그 버전을 `ARCHIVED`로(목록에서 빠지고, 고른 리뷰의 다음 초안은 맨 앞 `ACTIVE` 컨셉으로 쓴다). 없으면 404 `REVIEW025`, 이미 보관이면 409 `REVIEW026` |
 | `PUT /api/v1/yuunnmy/review/admin/concepts/order` | `{"conceptIds": [...]}` `ACTIVE` 컨셉 전부 한 번씩, 앞부터 1. 아니면 400 `REVIEW027` |
 | `GET /api/v1/yuunnmy/llm/admin/usage` | 오늘 Claude 호출 수·남은 수·백엔드별·토큰·웹 검색 합 |
 
@@ -301,10 +292,10 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | 메서드·경로 | 하는 일 |
 |---|---|
 | `GET /concepts` | 고를 수 있는 컨셉(`ACTIVE`) `[{id, name, description, sort}]`, 순서대로. 프롬프트는 내보내지 않는다 |
-| `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "points": ["..."], "conceptId", "sponsoredYn": "Y"/"N", "sponsorText"}`(규칙은 위 입력 모델). `memo`는 전환 기간에 points로 옮겨 받는다. 201과 `UPLOADED` 리뷰(`points`, `location`, `conceptId`, `conceptName` 포함) |
-| `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`fields.status`) |
+| `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "points": ["..."], "conceptId", "sponsoredYn": "Y"/"N", "sponsorText"}`(규칙은 위 입력 모델). `storeName`·`points`·`conceptId` 필수, `memo`를 보내면 400 `REVIEW024`. 201과 `UPLOADED` 리뷰(`points`, `location`, `conceptId`, `conceptName` 포함) |
+| `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`errors.status`) |
 | `GET /reviews/{id}` | 리뷰 하나와 사진 목록 |
-| `PATCH /reviews/{id}` | 가게 이름·카테고리·위치·포인트·컨셉·협찬 수정(보낸 칸만). `memo`는 전환 기간에 points로 옮겨 받는다. 확정 뒤 409 `REVIEW012` |
+| `PATCH /reviews/{id}` | 가게 이름·카테고리·위치·포인트·컨셉·협찬 수정(보낸 칸만, 컨셉은 지울 수 없음). `memo`를 보내면 400 `REVIEW024`. 확정 뒤 409 `REVIEW012` |
 | `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
 | `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
 | `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `size`가 없으면 원본을 `attachment`(내보내기 이름)로 준다. `?size=thumb`면 썸네일 JPEG(긴 변 640px), `?size=preview`면 초안 미리보기 JPEG(긴 변 1280px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
@@ -322,8 +313,8 @@ T-40q에서 더한 오류 코드:
 
 | 코드 | 상태 | 뜻 |
 |---|---|---|
-| `REVIEW023` | 409 | 초안 요청에 쓸 컨셉이 없음. 전환 기간에는 `ACTIVE` 컨셉이 하나도 없을 때만 난다 |
-| `REVIEW024` | 400 | 비워 둠. T-40r 뒤 memo 거절에 쓴다 |
+| `REVIEW023` | 409 | 초안 요청에 쓸 컨셉이 없음. `ACTIVE` 컨셉이 하나도 없을 때만 난다 |
+| `REVIEW024` | 400 | 리뷰 POST·PATCH 본문에 `memo`가 있음(값이 `null`이어도). 옛 입력 모델이라 받지 않는다. `errors.memo` |
 | `REVIEW025` | 404 | 그런 컨셉이 없다(관리자) |
 | `REVIEW026` | 409 | 보관된 컨셉 버전을 고치거나 보관하려 함(관리자) |
 | `REVIEW027` | 400 | 컨셉 순서에 `ACTIVE` 컨셉이 모두 한 번씩 들어 있지 않음(관리자) |
@@ -344,17 +335,17 @@ T-40q에서 더한 오류 코드:
    ```
 
    협찬 문구는 "블록 포맷"대로 서버가 이미 첫 블록에 넣었다. `sponsorText`는 실제 문구(주인이 정한 것, 없으면 기본 문구), `sponsorInDraft`는 첫 블록이 그 문구인지다. 앱은 문구를 따로 더하지 않는다. 협찬이 아니면 `sponsorText`는 null, `sponsorInDraft`는 false.
-3. 사진마다 `url`(원본)을 받아 `byteSize`·`sha256`과 맞는지 보고 `fileName`으로 저장한다. 초안의 `image` 블록 `file`이 그 이름이다.
+3. 사진마다 `url`(원본)을 받아 `byteSize`·`sha256`과 맞는지 보고 `fileName`으로 저장한다. 초안의 `image` 블록 `file`이 그 이름이다. 사진 객체가 버킷에 없으면 `export`(그 전에 `sha256`이 없던 사진)나 사진 받기가 404 `REVIEW010`이다. 앱은 이 리뷰를 건너뛰고 `save-results`에 `FAILED`로 알린 뒤 다음 리뷰로 간다.
 4. 에디터에 붙여 넣고 임시저장한 뒤 `POST /reviews/{id}/save-results`:
 
    | 칸 | 규칙 |
    |---|---|
    | `draftVersion` | 필수. 확정 초안 버전과 다르면 409 `REVIEW029`(기록하지 않음) |
    | `result` | `SAVED` 또는 `FAILED` |
-   | `error` | `FAILED`일 때만, 500자. 저장 전에 제어 문자를 공백으로, URL은 `[주소]`, 이메일은 `[이메일]`로 바꾼다(`reviews.CleanSaveError`). 앱은 짧은 이유만 보낸다 |
+   | `error` | `FAILED`일 때만, 500자. 저장 전에 제어 문자를 공백으로, 이메일(뒤에 붙은 `/경로`까지)은 `[이메일]`, 그다음 URL은 `[주소]`로 바꾼다(`reviews.CleanSaveError`). 이메일을 먼저 보므로 `someone@blog.example.test/x`는 통째로 `[이메일]`이 된다. 앱은 짧은 이유만 보낸다 |
    | `appVersion` | 필수, 영문·숫자로 시작하고 영문·숫자·`.+_-` 30자 |
 
-   틀리면 400 `COMMON400`(`fields`에 칸 이름). 받으면 한 줄을 남기고, `SAVED`면 리뷰를 `SAVED`로(이미 `SAVED`여도 200, 다시 저장해도 된다), `FAILED`면 상태를 그대로 둔다(`SAVED` 뒤 실패도 `SAVED`). 리뷰 행을 잠근 트랜잭션에서 상태와 버전을 다시 본다. 응답은 `{resultId, reviewId, draftVersion, result, error, appVersion, reviewStatus, createdAt}`. 네이버 글 주소·아이디·본문은 받지 않는다(공개 저장소·개인정보).
+   틀리면 400 `COMMON400`(`errors`에 칸 이름). 받으면 한 줄을 남기고, `SAVED`면 리뷰를 `SAVED`로(이미 `SAVED`여도 200, 다시 저장해도 된다), `FAILED`면 상태를 그대로 둔다(`SAVED` 뒤 실패도 `SAVED`). 리뷰 행을 잠근 트랜잭션에서 상태와 버전을 다시 본다. 응답은 `{resultId, reviewId, draftVersion, result, error, appVersion, reviewStatus, createdAt}`. 네이버 글 주소·아이디·본문은 받지 않는다(공개 저장소·개인정보).
 
 | 코드 | 상태 | 뜻 |
 |---|---|---|
@@ -479,8 +470,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 
 ## 열린 과제
 
-- 포인트·위치·컨셉 입력 화면과 컨셉 관리자 화면, 보고서의 "웹에서 찾은 정보"·"사진 없이 씀" 보이기(T-40r). 화면은 아직 옛 `memo` 폼이라 전환 기간 동작(memo를 points로 옮겨 받음, 컨셉 기본값)으로 버틴다. T-40r 머지 뒤 memo 400·컨셉 필수로 바꾼다(별도 spec).
-- `yu_review.memo` 컬럼 지우기(00005가 points로 옮겼고 코드는 읽지 않는다).
 - CLI 이미지 읽기(`--tools Read --allowedTools "Read(./**)"`)를 실제 claude 2.1.347로 한 번 확인(테스트는 가짜 claude가 받은 인자만 본다).
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.

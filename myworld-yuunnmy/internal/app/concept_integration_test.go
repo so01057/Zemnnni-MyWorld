@@ -31,8 +31,8 @@ conceptFlow runs the posting concepts against Postgres: members list the live on
 prompts, only admins manage them, an edit makes a new version and archives the old one, and a
 review that picked the old version is drafted with the new one, its draft recording which. The
 draft of a review with a location goes to the fake API with the photo as an image and the web
-search tool, and only the fact whose page the search returned counts as sourced. During the
-switch to points a review left without a concept gets the first live one in the owner's order.
+search tool, and only the fact whose page the search returned counts as sourced. A review whose
+concept was archived as a whole is drafted with the first live concept in the owner's order.
 */
 func conceptFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fakeClaudeAPI, svc Service, call userCall, owner, adminID string) {
 	t.Helper()
@@ -149,31 +149,28 @@ func conceptFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fak
 	if choices.Data[0]["id"] != v2.ConceptID || choices.Data[0]["sort"] != float64(1) {
 		t.Fatalf("ordered = %+v", choices.Data)
 	}
-	unpick := func(want string) {
-		t.Helper()
-		decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"conceptId": ""}, http.StatusOK), &one)
-		if one.Data.ConceptID == nil || *one.Data.ConceptID != want {
-			t.Fatalf("a review without a concept must get the first live one %s: %v", want, one.Data.ConceptID)
-		}
-	}
-	unpick(v2.ConceptID)
 
-	/* Archiving takes it out of the list; for now a review left without one gets the next live concept. */
+	/* Archiving takes it out of the list, and the review that picked it is drafted with the first live concept. */
 	call(adminID, "ADMIN", http.MethodPost, "/review/admin/concepts/"+v2.ConceptID+"/archive", nil, http.StatusOK)
 	call(adminID, "ADMIN", http.MethodPost, "/review/admin/concepts/"+v2.ConceptID+"/archive", nil, http.StatusConflict)
 	decode(t, call(owner, "USER", http.MethodGet, "/review/concepts", nil, http.StatusOK), &choices)
 	if len(choices.Data) != 3 {
 		t.Fatalf("archived concept still listed: %+v", choices.Data)
 	}
-	unpick(itSeedConcept)
+	call(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusCreated)
+	svc.Wait()
+	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/2", nil, http.StatusOK), &d)
+	if d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept {
+		t.Fatalf("a draft of an archived concept must use the first live one %s: %v", itSeedConcept, d.Data.ConceptID)
+	}
 }
 
 /*
-TestIntegrationMemoToPoints migrates a fresh database to 00004, adds made-up reviews with the old
-memo, and checks that 00005 turns each filled field into a "label: value" point, in the old
-form's order, line breaks joined, long values cut at 200 characters, an empty memo to no points.
+TestIntegrationDropMemo migrates a fresh database to 00006, adds a made-up review that still has a
+memo, and checks that 00007 drops the column with its value, that down brings back only an empty
+nullable column, and that up runs again.
 */
-func TestIntegrationMemoToPoints(t *testing.T) {
+func TestIntegrationDropMemo(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_it_memo")
@@ -183,36 +180,41 @@ func TestIntegrationMemoToPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(ctx, 4); err != nil {
+	if _, err := p.UpTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
-	long := strings.Repeat("가", 250)
-	for id, memo := range map[string]string{
-		"01JITMEMO00000000000000001": `{"menu":"가상 국수","price":"","taste":" 담백함\n짭조름함 ","good":"","bad":"","waiting":"없음","etc":"` + long + `"}`,
-		"01JITMEMO00000000000000002": `{"menu":"","price":"","taste":"","good":"","bad":"","waiting":"","etc":""}`,
-	} {
-		if _, err := pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, store_name, memo) VALUES ($1, 'u', '지어낸', $2)`,
-			id, memo); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, store_name, memo) VALUES ('01JITMEMO00000000000000001', 'u', '지어낸', '{"menu":"가상 국수"}')`); err != nil {
+		t.Fatal(err)
+	}
+	memo := func() (exists bool, nullable string) {
+		t.Helper()
+		err := pool.QueryRow(ctx, `SELECT count(*) > 0, coalesce(max(is_nullable), '') FROM information_schema.columns
+			WHERE table_name = 'yu_review' AND column_name = 'memo'`).Scan(&exists, &nullable)
+		if err != nil {
 			t.Fatal(err)
 		}
+		return exists, nullable
 	}
 	if err := Prepare(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	var points []string
-	if err := pool.QueryRow(ctx, `SELECT points FROM yu_review WHERE review_id = '01JITMEMO00000000000000001'`).Scan(&points); err != nil {
-		t.Fatal(err)
+	if exists, _ := memo(); exists {
+		t.Fatal("00007 must drop yu_review.memo")
 	}
-	if len(points) != 4 || points[0] != "메뉴: 가상 국수" || points[1] != "맛: 담백함 / 짭조름함" || points[2] != "웨이팅: 없음" ||
-		len([]rune(points[3])) != 200 || !strings.HasPrefix(points[3], "기타: 가가") {
-		t.Fatalf("points = %q", points)
+	if _, err := p.DownTo(ctx, 6); err != nil {
+		t.Fatalf("00007 must go down cleanly: %v", err)
 	}
-	var empty string
-	if err := pool.QueryRow(ctx, `SELECT points::text FROM yu_review WHERE review_id = '01JITMEMO00000000000000002'`).Scan(&empty); err != nil ||
-		empty != "[]" {
-		t.Fatalf("empty memo = %q, %v", empty, err)
+	var left *string
+	if err := pool.QueryRow(ctx, `SELECT memo::text FROM yu_review WHERE review_id = '01JITMEMO00000000000000001'`).Scan(&left); err != nil || left != nil {
+		t.Fatalf("down brings back an empty column: %v, %v", left, err)
 	}
-	if _, err := p.DownTo(ctx, 4); err != nil {
-		t.Fatalf("00005 must go down cleanly: %v", err)
+	if exists, nullable := memo(); !exists || nullable != "YES" {
+		t.Fatalf("down must bring back a nullable memo: %v %s", exists, nullable)
+	}
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatalf("00007 must go up again: %v", err)
+	}
+	if exists, _ := memo(); exists {
+		t.Fatal("00007 must drop yu_review.memo again")
 	}
 }

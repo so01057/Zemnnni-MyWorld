@@ -33,7 +33,7 @@ const (
 	MaxAppVersion = 30
 )
 
-// Errors of the desktop app's API, after REVIEW027. REVIEW024 stays reserved for the memo refusal.
+// Errors of the desktop app's API, after REVIEW027 (REVIEW024 is the memo refusal).
 var (
 	ErrNotExportable = &response.Error{Status: http.StatusConflict, Code: "REVIEW028",
 		Detail: "확정한 리뷰만 내보내거나 임시저장 결과를 알릴 수 있습니다."}
@@ -207,17 +207,18 @@ var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
 urlPattern and emailPattern find what a failure reason must not keep: an editor error can carry
 the blog's address (and with it the account) or an e-mail. Both are replaced before saving.
 Addresses without a scheme count only with a path (host.tld/...), which is where an account
-sits, so version strings such as app.v1.2 stay.
+sits, so version strings such as app.v1.2 stay. An e-mail takes the path after it too.
 */
 var (
 	urlPattern   = regexp.MustCompile(`(?i)(?:\b(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}/\S*)`)
-	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/\S*)?`)
 )
 
 /*
 CleanSaveError keeps a failure reason to one line without addresses: control characters become
 spaces, runs of spaces one, and URLs and e-mail addresses are replaced, so a reason the app
-copied from the editor cannot store the blog's address or the owner's account.
+copied from the editor cannot store the blog's address or the owner's account. E-mails go first,
+so someone@host.tld/path is hidden whole as [이메일] instead of leaving "someone@" before [주소].
 */
 func CleanSaveError(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -226,8 +227,8 @@ func CleanSaveError(s string) string {
 		}
 		return r
 	}, s)
-	s = urlPattern.ReplaceAllString(s, "[주소]")
 	s = emailPattern.ReplaceAllString(s, "[이메일]")
+	s = urlPattern.ReplaceAllString(s, "[주소]")
 	return strings.Join(strings.Fields(s), " ")
 }
 

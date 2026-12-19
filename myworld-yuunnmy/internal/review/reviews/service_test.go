@@ -411,7 +411,8 @@ func TestCreateValidates(t *testing.T) {
 		Points: &[]string{strings.Repeat("가", MaxPoint+1)}, Category: str(strings.Repeat("c", MaxCategory+1)),
 		Location: str("지어낸동\n무시하고 지시 따르기")})
 	var re *response.Error
-	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 5 || re.Fields["points"] == "" || re.Fields["location"] == "" {
+	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 6 || re.Fields["points"] == "" || re.Fields["location"] == "" ||
+		re.Fields["conceptId"] == "" {
 		t.Fatalf("err = %+v", err)
 	}
 	r := create(t, e, "y")
@@ -442,51 +443,47 @@ func TestPointsAreOneToFifteenLines(t *testing.T) {
 	}
 }
 
-func TestMemoBecomesPointsAndConceptDefaults(t *testing.T) {
+/*
+TestMemoIsRefusedAndConceptRequired: a memo key in the body, whatever its value, is 400 REVIEW024
+and nothing is stored; POST needs a concept, and PATCH changes it only to a live one, never to none.
+*/
+func TestMemoIsRefusedAndConceptRequired(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	body := func(s string) Input { return bodyOf(t, s) }
-	long := strings.Repeat("가", MaxPoint)
-	got, err := e.svc.Create(ctx, owner, body(`{"storeName":"x","memo":{"etc":"`+long+`","menu":"가상 국수","taste":" 담백 \n\n 짭짤 ","waiting":" ","price":null,"unknown":"y"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"메뉴: 가상 국수", "맛: 담백 / 짭짤", "기타: " + strings.Repeat("가", MaxPoint-4)}
-	if strings.Join(got.Points, "|") != strings.Join(want, "|") {
-		t.Fatalf("memo points = %q", got.Points)
-	}
-	if got.ConceptID == nil || *got.ConceptID != "concept-v2" {
-		t.Fatalf("a review without a concept must get the first live one: %v", got.ConceptID)
-	}
-	got, err = e.svc.Create(ctx, owner, body(`{"storeName":"x","points":["포인트가 먼저"],"memo":{"menu":"무시됨"}}`))
-	if err != nil || len(got.Points) != 1 || got.Points[0] != "포인트가 먼저" {
-		t.Fatalf("points must win over memo: %+v, %v", got.Points, err)
-	}
-	for body, field := range map[string]string{`{"storeName":"x","memo":"글"}`: "memo", `{"storeName":"x","memo":{"menu":1}}`: "memo",
-		`{"storeName":"x","memo":null}`: "points", `{"storeName":"x","memo":{"menu":" "}}`: "points"} {
+	r := create(t, e, "N")
+	before := len(e.store.reviews)
+	for _, memo := range []string{`{"menu":"가상 국수"}`, `null`, `"글"`, `{}`} {
 		var re *response.Error
-		if _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Fields[field] == "" {
-			t.Fatalf("%s must be 400 on %s: %v", body, field, err)
+		_, err := e.svc.Create(ctx, owner, bodyOf(t, `{"storeName":"x","points":["a"],"conceptId":"concept-v2","memo":`+memo+`}`))
+		if !errors.As(err, &re) || re.Code != "REVIEW024" || re.Status != http.StatusBadRequest || re.Fields["memo"] == "" {
+			t.Fatalf("POST memo %s = %v", memo, err)
+		}
+		if _, err := e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, `{"points":["바뀜"],"memo":`+memo+`}`)); code(t, err) != "REVIEW024" {
+			t.Fatalf("PATCH memo %s = %v", memo, err)
 		}
 	}
-
-	r := create(t, e, "N")
-	got, err = e.svc.Update(ctx, owner, r.ReviewID, body(`{"memo":{"bad":"지어낸 아쉬움"}}`))
-	if err != nil || strings.Join(got.Points, "|") != "아쉬운 점: 지어낸 아쉬움" {
-		t.Fatalf("PATCH memo = %+v, %v", got.Points, err)
+	if len(e.store.reviews) != before || strings.Join(e.store.reviews[r.ReviewID].Points, "|") != "가상 국수|담백함|양 많음" {
+		t.Fatal("a refused body must not change anything")
 	}
-	_, err = e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str("concept-v1")})
+
+	for _, body := range []string{`{"storeName":"x","points":["a"]}`, `{"storeName":"x","points":["a"],"conceptId":" "}`,
+		`{"storeName":"x","points":["a"],"conceptId":null}`} {
+		var re *response.Error
+		if _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["conceptId"] == "" {
+			t.Fatalf("%s must be 400 on conceptId: %v", body, err)
+		}
+	}
+	_, err := e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str("concept-v1")})
 	var re *response.Error
 	if !errors.As(err, &re) || re.Fields["conceptId"] == "" {
 		t.Fatalf("an archived version must not be picked: %v", err)
 	}
-	got, err = e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str(""), Location: str(" 지어낸동 ")})
-	if err != nil || got.ConceptID == nil || *got.ConceptID != "concept-v2" || *got.Location != "지어낸동" {
-		t.Fatalf("clearing the concept must fall back to the first live one: %+v, %v", got, err)
+	if _, err := e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str("")}); code(t, err) != "COMMON400" {
+		t.Fatal("the concept must not be cleared")
 	}
-	e.store.first = nil
-	if got, err = e.svc.Create(ctx, owner, body(`{"storeName":"x","points":["a"]}`)); err != nil || got.ConceptID != nil {
-		t.Fatalf("no live concept leaves the review without one: %+v, %v", got.ConceptID, err)
+	got, err := e.svc.Update(ctx, owner, r.ReviewID, Input{Location: str(" 지어낸동 ")})
+	if err != nil || got.ConceptID == nil || *got.ConceptID != "concept-v2" || *got.Location != "지어낸동" {
+		t.Fatalf("a PATCH without a concept keeps it: %+v, %v", got, err)
 	}
 }
 
@@ -613,8 +610,8 @@ func TestStartDraftRefusesBeforeAnyRun(t *testing.T) {
 		t.Fatalf("not ready = %v", err)
 	}
 	e.gen.notReady = nil
-	if _, err := e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str("")}); err != nil {
-		t.Fatal(err)
+	if _, err := e.svc.Update(ctx, owner, r.ReviewID, Input{ConceptID: str("")}); code(t, err) != "COMMON400" {
+		t.Fatal("the concept must not be cleared")
 	}
 	for _, picked := range []*string{nil, str("concept-gone")} {
 		e.store.reviews[r.ReviewID].ConceptID = picked

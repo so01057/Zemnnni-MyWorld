@@ -25,7 +25,7 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-// CreateReview adds a review. The memo column is left empty: the code reads points now.
+// CreateReview adds a review.
 func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
 	points, err := json.Marshal(x.Points)
 	if err != nil {

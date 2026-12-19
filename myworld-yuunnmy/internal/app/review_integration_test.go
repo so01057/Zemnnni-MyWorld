@@ -205,26 +205,30 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	var one struct {
 		Data itReview `json:"data"`
 	}
+	/* The old body's memo is refused whatever its value, and a review needs a concept. */
+	for _, memo := range []any{map[string]string{"menu": "가상 국수"}, nil} {
+		body := map[string]any{"storeName": "지어낸 식당", "points": []string{"가상 국수"}, "conceptId": itSeedConcept, "memo": memo}
+		if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", body, http.StatusBadRequest), `"code":"REVIEW024"`) {
+			t.Fatalf("memo %v must answer REVIEW024", memo)
+		}
+	}
+	if !strings.Contains(call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
+		"points": []string{"가상 국수"}}, http.StatusBadRequest), `"conceptId"`) {
+		t.Fatal("a review without a concept must be 400 on conceptId")
+	}
 	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
-		"points": []string{"가상 국수", "담백함"}, "sponsoredYn": "Y", "category": "3"}, http.StatusCreated), &one)
+		"points": []string{"가상 국수", "담백함"}, "sponsoredYn": "Y", "category": "3", "conceptId": itSeedConcept}, http.StatusCreated), &one)
 	id := one.Data.ReviewID
-	if one.Data.Status != "UPLOADED" || id == "" {
+	if one.Data.Status != "UPLOADED" || id == "" || one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept {
 		t.Fatalf("create = %+v", one.Data)
 	}
 	r := "/review/reviews/" + id
-	if one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept {
-		t.Fatalf("a review without a concept must get the first live one: %v", one.Data.ConceptID)
+	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"points": []string{"바뀜"}, "memo": map[string]string{"menu": "x"}},
+		http.StatusBadRequest), `"memo"`) {
+		t.Fatal("PATCH with memo must be 400 on memo")
 	}
-	/* The old screen still sends memo: its filled fields become points, and points win when both come. */
-	decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"memo": map[string]string{"taste": "담백함", "menu": "가상 국수", "etc": ""}},
-		http.StatusOK), &one)
-	if strings.Join(one.Data.Points, "|") != "메뉴: 가상 국수|맛: 담백함" {
-		t.Fatalf("memo points = %q", one.Data.Points)
-	}
-	decode(t, call(owner, "USER", http.MethodPatch, r, map[string]any{"points": []string{"가상 국수", "담백함"}, "memo": map[string]string{"menu": "x"}},
-		http.StatusOK), &one)
-	if strings.Join(one.Data.Points, "|") != "가상 국수|담백함" {
-		t.Fatalf("points must win over memo: %q", one.Data.Points)
+	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"conceptId": ""}, http.StatusBadRequest), `"conceptId"`) {
+		t.Fatal("the concept must not be cleared")
 	}
 	call(stranger, "USER", http.MethodGet, r, nil, http.StatusNotFound)
 	if list := call(stranger, "USER", http.MethodGet, "/review/reviews", nil, http.StatusOK); strings.Contains(list, id) {
@@ -438,8 +442,8 @@ func thumbFlow(t *testing.T, call userCall, dir, owner, stranger string, broken 
 	var one struct {
 		Data itReview `json:"data"`
 	}
-	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게", "points": []string{"지어낸 포인트"}},
-		http.StatusCreated), &one)
+	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 사진 가게", "points": []string{"지어낸 포인트"},
+		"conceptId": itSeedConcept}, http.StatusCreated), &one)
 	r := "/review/reviews/" + one.Data.ReviewID
 	var photos struct {
 		Data []itPhoto `json:"data"`

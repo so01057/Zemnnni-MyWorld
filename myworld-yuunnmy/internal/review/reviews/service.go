@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +73,8 @@ var (
 	ErrNoPhotos  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
 	ErrThumbnail = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
 	ErrNoConcept = &response.Error{Status: http.StatusConflict, Code: "REVIEW023", Detail: "쓸 수 있는 컨셉이 없습니다. 관리자 화면에서 컨셉을 하나 이상 살려 두세요."}
+	ErrMemo      = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
+		Fields: map[string]string{"memo": "memo 대신 points를 보내 주세요."}}
 	errNotDrafty = errors.New("draft is not a DRAFT")
 )
 
@@ -221,9 +222,8 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 // Wait blocks until background generations end. Tests and shutdown use it.
 func (s *Service) Wait() { s.wg.Wait() }
 
-// Input is the POST and PATCH body. On PATCH every field is optional. Memo is the old body's
-// fixed-field object: until the screen sends points, its filled fields become point lines the
-// way migration 00005 moved stored memos. Points win when both come.
+// Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
+// the old body: a memo key, whatever its value (null too), is 400 REVIEW024.
 type Input struct {
 	StoreName   *string         `json:"storeName"`
 	Category    *string         `json:"category"`
@@ -235,16 +235,15 @@ type Input struct {
 	Memo        json.RawMessage `json:"memo"`
 }
 
-/* apply checks in and writes it over r. create requires the store name and the points. */
+/*
+apply checks in and writes it over r. create requires the store name, the points and the concept;
+a concept sent on PATCH changes it but cannot clear it.
+*/
 func (in Input) apply(r *Review, create bool) error {
-	fields := map[string]string{}
-	if in.Points == nil && len(in.Memo) > 0 && string(in.Memo) != "null" {
-		lines, ok := MemoPoints(in.Memo)
-		if !ok {
-			return badRequest(map[string]string{"memo": "memo는 칸 이름과 글자로 된 객체로 보내 주세요."})
-		}
-		in.Points = &lines
+	if len(in.Memo) > 0 {
+		return ErrMemo
 	}
+	fields := map[string]string{}
 	if in.StoreName != nil || create {
 		name := ""
 		if in.StoreName != nil {
@@ -272,8 +271,16 @@ func (in Input) apply(r *Review, create bool) error {
 			fields["location"] = fmt.Sprintf("한 줄로 %d자까지 넣을 수 있습니다.", MaxLocation)
 		}
 	}
-	if in.ConceptID != nil {
-		r.ConceptID = optional(*in.ConceptID)
+	if in.ConceptID != nil || create {
+		var id *string
+		if in.ConceptID != nil {
+			id = optional(*in.ConceptID)
+		}
+		if id == nil {
+			fields["conceptId"] = "컨셉을 골라 주세요."
+		} else {
+			r.ConceptID = id
+		}
 	}
 	if in.SponsoredYn != nil {
 		switch v := strings.ToUpper(strings.TrimSpace(*in.SponsoredYn)); v {
@@ -334,39 +341,6 @@ func Points(in []string) (points []string, msg string) {
 	return points, ""
 }
 
-/* memoFields are the old memo form's fields in the order it showed them, with their labels. */
-var memoFields = [...]struct{ key, label string }{
-	{"menu", "메뉴"}, {"price", "가격"}, {"taste", "맛"}, {"good", "좋았던 점"}, {"bad", "아쉬운 점"}, {"waiting", "웨이팅"}, {"etc", "기타"},
-}
-
-var memoBreaks = regexp.MustCompile(`\s*[\r\n]+\s*`)
-
-/*
-MemoPoints turns an old memo object into point lines with the rule migration 00005 used: each
-filled field in form order becomes "label: value", line breaks inside a value become " / ", and
-a line keeps at most MaxPoint characters. Unknown fields are ignored; ok is false when memo is
-not an object of strings.
-*/
-func MemoPoints(memo json.RawMessage) (lines []string, ok bool) {
-	var m map[string]*string
-	if err := json.Unmarshal(memo, &m); err != nil || m == nil {
-		return nil, false
-	}
-	lines = []string{}
-	for _, f := range memoFields {
-		v := m[f.key]
-		if v == nil || strings.TrimSpace(*v) == "" {
-			continue
-		}
-		line := []rune(f.label + ": " + memoBreaks.ReplaceAllString(strings.TrimSpace(*v), " / "))
-		if len(line) > MaxPoint {
-			line = line[:MaxPoint]
-		}
-		lines = append(lines, string(line))
-	}
-	return lines, true
-}
-
 /* oneLine reports whether s has no line break, tab or other control character. */
 func oneLine(s string) bool {
 	for _, r := range s {
@@ -379,21 +353,10 @@ func oneLine(s string) bool {
 
 /*
 checkConcept refuses a concept id that is not a live concept, so a review never points at a typo
-or an archived one. A review left without one gets the first live concept, so a screen that does
-not pick concepts yet still makes drafts.
+or an archived one. A PATCH that sends none keeps the review's concept unchecked.
 */
 func (s *Service) checkConcept(ctx context.Context, in Input, r *Review) error {
-	if r.ConceptID == nil {
-		c, err := s.store.DefaultConcept(ctx)
-		if err != nil {
-			return err
-		}
-		if c != nil {
-			r.ConceptID = &c.ID
-		}
-		return nil
-	}
-	if in.ConceptID == nil {
+	if in.ConceptID == nil || r.ConceptID == nil {
 		return nil
 	}
 	ok, err := s.store.ConceptActive(ctx, *r.ConceptID)
