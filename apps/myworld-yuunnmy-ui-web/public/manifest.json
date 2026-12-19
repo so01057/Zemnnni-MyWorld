@@ -1,7 +1,7 @@
 {
-  "name": "myworld 리뷰 노트",
-  "short_name": "리뷰 노트",
-  "description": "블로그 리뷰 메모·사진을 올리고 초안을 확인하는 화면",
+  "name": "노트",
+  "short_name": "노트",
+  "description": "메모와 사진을 정리하는 화면",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

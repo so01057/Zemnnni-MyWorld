@@ -4,7 +4,7 @@
  *        새 리뷰 화면에서 고른 사진이 리뷰를 만든 뒤(주소가 /reviews/new → /reviews/<id>로 바뀌어 화면이 다시 그려져도) 이어서 올라간다.
  *        줄 상태 규칙은 uploadQueue.js(순수 함수)이고, 여기서는 파일·미리보기 주소·보내기 차례만 다룬다.
  */
-import { dismiss, dropWaiting, enqueue, isActive, markDone, markFailed, markUploading, nextWaiting, retry, retryAll, summary } from './uploadQueue.js';
+import { dismiss, dropWaiting, enqueue, isActive, markDone, markFailed, markUploading, nextWaiting, placeUploaded, retry, retryAll, summary } from './uploadQueue.js';
 
 const EMPTY = Object.freeze({ queue: [], uploaded: 0, total: 0, autoDraft: false });
 
@@ -26,6 +26,8 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
   const files = new Map();
   const previews = new Map();
   const runners = new Map();
+  const orders = new Map(); /* 줄 항목 key → 고른 차례 */
+  const photoOrders = new Map(); /* 올라간 photoId → 고른 차례 */
   const running = new Set();
   const listeners = new Set();
   let seq = 0;
@@ -39,6 +41,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
     for (const item of before) {
       if (kept.has(item.key)) continue;
       files.delete(item.key);
+      orders.delete(item.key);
       const url = previews.get(item.key);
       if (url) release(url);
       previews.delete(item.key);
@@ -54,6 +57,25 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
     emit();
   };
 
+  /*
+   * 다시 시도한 사진은 서버가 맨 뒤에 붙이므로 고른 순서의 자리로 옮긴다(서버 순서 API).
+   * 다음 장을 보내기 전에 끝내 순서 요청과 올리기가 엇갈리지 않는다. 옮기지 못하면 맨 뒤에 둔다(끌어서 바꿀 수 있다).
+   */
+  async function place(runner, photos, order) {
+    if (!Array.isArray(photos) || photos.length === 0 || order == null) return photos;
+    photoOrders.set(photos[photos.length - 1].photoId, order);
+    const ids = runner.reorder && placeUploaded(photos, (photoId) => photoOrders.get(photoId));
+    if (!ids) return photos;
+    try {
+      const next = await runner.reorder(ids);
+      if (Array.isArray(next)) return next;
+      const byId = new Map(photos.map((p) => [p.photoId, p]));
+      return ids.map((photoId) => byId.get(photoId));
+    } catch {
+      return photos; /* 사진은 올라갔다. 자리만 맨 뒤로 남는다 */
+    }
+  }
+
   async function run(id) {
     if (running.has(id)) return;
     running.add(id);
@@ -64,7 +86,9 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
         if (!item) break;
         set(id, (s) => ({ queue: markUploading(s.queue, item.key) }));
         try {
-          const photos = await runner.upload(files.get(item.key));
+          const order = orders.get(item.key);
+          let photos = await runner.upload(files.get(item.key));
+          photos = await place(runner, photos, order);
           set(id, (s) => ({ queue: markDone(s.queue, item.key), uploaded: s.uploaded + 1 }));
           runner.onUploaded?.(photos);
         } catch (e) {
@@ -98,6 +122,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
           keyOf: (file) => {
             const key = `p${++seq}`;
             files.set(key, file);
+            orders.set(key, seq);
             keys.push(key);
             return key;
           },
@@ -108,7 +133,10 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
       if (runners.has(id)) run(id);
       return keys;
     },
-    /* 이 리뷰의 보내기 방법을 정하고 기다리는 것이 있으면 보낸다. upload(file)은 서버 사진 목록을 돌려준다 */
+    /*
+     * 이 리뷰의 보내기 방법을 정하고 기다리는 것이 있으면 보낸다. upload(file)은 서버 사진 목록을 돌려준다.
+     * reorder(photoIds)(있으면)는 다시 시도한 사진을 고른 순서 자리로 옮길 때 쓰고 서버 사진 목록을 돌려준다.
+     */
     start(id, runner) {
       runners.set(id, runner);
       run(id);
