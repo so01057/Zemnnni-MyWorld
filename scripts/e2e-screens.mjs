@@ -164,6 +164,43 @@ const draftFulfill = (draft) => [
   { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => draft },
 ];
 
+/*
+ * 메뉴 채우기 결과(menuFill)와 지도 블록이 있는 지어낸 초안(T-40an "글 복사"). 사진은 SEED.yuunnmy 의 두 장을 거꾸로 써서
+ * [사진 n] 번호가 zip 순서(초안에 처음 나온 순서)를 따르는지 본다
+ */
+const FAKE_DRAFT_COPY = {
+  ...FAKE_DRAFT_PLACE,
+  blocks: [
+    FAKE_DRAFT.blocks[0],
+    { type: 'text', html: '<p>지어낸 첫 문단이에요. <b>굵은 글</b>과 <span style="color:#1971c2">파란 글</span>.</p>' },
+    { type: 'image', file: '02_sample-b.png' },
+    { type: 'heading', text: '지어낸 소제목' },
+    { type: 'image', file: '01_sample-a.png' },
+    { type: 'quote', text: '지어낸 인용' },
+    { type: 'divider' },
+    { type: 'place', name: '가상 국수집 본점', address: '지어낸시 지어낸구 지어낸로 1', link: 'https://example.com/fake-place', mapx: '1270000000', mapy: '375000000' },
+  ],
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    checks: [{ code: 'MENUS_MENTIONED', name: '시킨 메뉴', pass: false, issues: ['빠진 메뉴: 지어낸 찹쌀탕수육'] }],
+    missingMenus: ['지어낸 찹쌀탕수육'],
+    menuFill: { missing: ['지어낸 해물짬뽕', '지어낸 찹쌀탕수육'], applied: true, reason: '' },
+  },
+};
+
+/* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
+const OLD_LOCATION = '지어낸시 지어낸구 지어낸로 1';
+const OLD_LOCATION_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
+    if (review && typeof review === 'object') review.location = OLD_LOCATION;
+    return route.fulfill({ response: res, json });
+  },
+}];
+
 /* 관리자 컨셉 화면의 지어낸 목록. 프롬프트에 태그·script를 넣어 글로만 보이는지 본다 */
 const FAKE_CONCEPT = (n, name, status, version, sortOrder, extra = {}) => ({
   conceptId: `01JFAKECONCEPT00000000000${n}`, originId: `01JFAKECONCEPT0000000000${status === 'ACTIVE' ? '0' : '9'}${n}`, version, name,
@@ -329,7 +366,17 @@ const APPS = {
     scenes: [
       { name: 'list-empty' },
       /* 새 입력 화면: 가게 → 시킨 메뉴 → 포인트 → 컨셉 → 사진, 하단 고정 "초안 만들기". 컨셉 목록은 로컬 시드(털털한·단정한·유쾌한) */
-      { name: 'new-review', expectText: '포스팅 컨셉', noRequest: /\/review\/admin\//, actions: [{ click: '새 리뷰' }, { wait: 400 }] },
+      /* 직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다) */
+      { name: 'new-review', expectText: '포스팅 컨셉', noText: ['위치 (선택)', '예전에 적은 위치'], noRequest: /\/review\/admin\//, actions: [{ click: '새 리뷰' }, { wait: 400 }] },
+      /* 예전 리뷰의 위치는 읽기 글과 "지우기"만. 지우면 저장할 때 반영된다고 안내한다 */
+      {
+        name: 'review-with-old-location', seed: true, expectText: OLD_LOCATION, noText: ['위치 (선택)'], fulfill: OLD_LOCATION_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 800 }],
+      },
+      {
+        name: 'review-old-location-cleared', seed: true, only: 'mobile', expectText: '예전에 적은 위치를 지웠어요', fulfill: OLD_LOCATION_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '지우기' }, { wait: 200 }],
+      },
       /*
        * 폰에서 사진 다섯 장을 한 번에 고른다. 첫 장은 실제로 올리고, 둘째는 형식 오류(REVIEW013), 셋째는 응답을 보류해 올리는 중,
        * 넷째·다섯째는 기다림으로 남는다(진행·실패 섞임)
@@ -377,9 +424,9 @@ const APPS = {
         name: 'place-picked', seed: true, only: 'mobile', expectText: '네이버 지도에서 보기', fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
       },
-      /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 직접 적으라고 안내한다 */
+      /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
-        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '가게 검색을 쓸 수 없어요', noText: ['네이버에서 찾기'],
+        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '지도 장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
@@ -418,6 +465,24 @@ const APPS = {
       /* 새 서버 검사 NO_ADDRESS·PHOTO_TAIL은 보고서에 한글 이름으로, 빠진 메뉴가 없으면 맨 위 경고도 없다 */
       {
         name: 'draft-report-new-checks', seed: true, expectText: '본문에 상세 주소', noText: ['NO_ADDRESS', 'PHOTO_TAIL', '빠진 메뉴:'], fulfill: draftFulfill(FAKE_DRAFT_NEW_CHECKS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      /* 네이버 블로그로 옮기기(T-40an): "글 복사" 뒤 안내, 메뉴 채우기 결과 한 줄. 실제 네이버에는 붙이지 않는다 */
+      {
+        name: 'draft-copy', seed: true, expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_COPY),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
+      },
+      /* 사진 받는 중 키보드로 "멈추기"(Tab → Enter): 버튼이 사라져도 포커스가 "사진 모두 받기"로 돌아온다(WCAG 2.4.3) */
+      {
+        name: 'draft-copy-stop-focus', seed: true, only: 'mobile', expectText: '사진 받기를 멈췄어요',
+        fulfill: [...draftFulfill(FAKE_DRAFT_COPY), { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: () => new Promise(() => {}) }],
+        actions: [
+          { click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '사진 모두 받기' }, { wait: 300 },
+          { press: 'Tab' }, { focused: '멈추기' }, { press: 'Enter' }, { wait: 300 }, { focused: '사진 모두 받기' },
+        ],
+      },
+      {
+        name: 'draft-copy-menu-fill', seed: true, only: 'mobile', expectText: '메뉴 채우기: 지어낸 해물짬뽕 문단을', fulfill: draftFulfill(FAKE_DRAFT_COPY),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
       },
       /* 초안 끝의 지도 카드와, 서버 검사 지적이 남은 지적에 한 번 더 들어 있어도 한 번만 보이는지 */
@@ -730,10 +795,20 @@ async function expectHeaderOpaque(page) {
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
 }
 
+/* 지금 포커스가 글이 text인 요소에 있는지 */
+async function expectFocused(page, text) {
+  const now = await page.evaluate(() => {
+    const el = document.activeElement;
+    return !el || el === document.body ? '(body)' : el.textContent.trim();
+  });
+  if (now !== text) throw new Error(`포커스가 "${text}"에 있지 않다: ${now}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
+  if (a.focused) return expectFocused(page, a.focused);
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });

@@ -45,13 +45,20 @@ test('카드 값: 도로명 주소 먼저, 링크는 http·https만, 태그는 �
   assert.equal(placeView(null), null);
 });
 
-test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으로 읽히고, 포커스는 남은 버튼이나 위치 칸으로', () => {
+test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으로 읽히고, 포커스는 남은 버튼이나 다음 칸으로', () => {
   assert.deepEqual(searchOutcome('noQuery'), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'storeName' });
   assert.deepEqual(searchOutcome('failed'), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
   assert.equal(searchOutcome('failed', { hasPlace: true }).focus, 'change');
   assert.equal(searchOutcome('results', { count: 0 }).focus, 'find');
   assert.equal(searchOutcome('results', { count: 0, hasPlace: true }).focus, 'change');
   assert.equal(searchOutcome('results', { count: 3 }).focus, 'result');
-  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'location' });
+  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'next' });
   assert.equal(searchOutcome('unavailable', { hasPlace: true }).focus, 'clear');
+});
+
+test('검색 안내는 위치를 직접 적으라고 하지 않고 장소 없이도 저장된다고 말한다(T-40an)', () => {
+  for (const text of [SEARCH_UNAVAILABLE_TEXT, SEARCH_FAILED_TEXT]) {
+    assert.ok(text.includes('지도 장소 없이도 저장돼요'), text);
+    assert.ok(!text.includes('직접 적'), text);
+  }
 });

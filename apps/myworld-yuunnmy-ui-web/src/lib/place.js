@@ -18,13 +18,14 @@ export function placeQuery(storeName) {
 
 /*
  * 검색 실패를 화면 갈래로.
- *   'unavailable'  503 REVIEW030: 서버에 검색 키가 없다. 찾기 버튼을 숨기고 직접 입력만
+ *   'unavailable'  503 REVIEW030: 서버에 검색 키가 없다. 찾기 버튼을 숨기고 장소 없이 저장할 수 있다고 안내
  *   'failed'       502 REVIEW031(네이버 실패)·429 REVIEW032(1분 10번)·그 밖의 오류: "지금 찾을 수 없어요" 안내
  */
 export const searchFailure = (err) => (err?.code === 'REVIEW030' ? 'unavailable' : 'failed');
 
-export const SEARCH_FAILED_TEXT = '지금 찾을 수 없어요, 위치는 직접 적어도 돼요.';
-export const SEARCH_UNAVAILABLE_TEXT = '가게 검색을 쓸 수 없어요. 위치는 직접 적어 주세요.';
+export const SEARCH_FAILED_TEXT = '지금 찾을 수 없어요. 잠시 뒤 다시 찾거나, 지도 장소 없이도 저장돼요.';
+export const SEARCH_UNAVAILABLE_TEXT = '가게 검색을 쓸 수 없어요. 지도 장소 없이도 저장돼요.';
+export const NO_RESULTS_TEXT = '찾은 가게가 없어요. 이름을 바꿔 다시 찾아 주세요. 지도 장소 없이도 저장돼요.';
 
 /* 보낼 place 값: 알려진 칸만 글자로. 이름이 없으면 null(지움) */
 export function cleanPlace(place) {
@@ -58,13 +59,13 @@ export const NO_QUERY_TEXT = '가게 이름을 먼저 적어 주세요(50자까�
 /*
  * 찾기가 끝난 뒤 알림 칸에 읽힐 글(status), 보이는 경고(warning), 포커스를 둘 곳(focus).
  *   kind: 'noQuery' | 'results' | 'failed' | 'unavailable'
- *   focus: 'storeName' | 'result' | 'change' | 'find' | 'clear' | 'location'
- * 찾기·바꾸기 버튼이 남아 있으면 그 버튼으로, 503으로 버튼이 사라지면 지우기(장소 있음) 또는 위치 칸으로 돌린다.
+ *   focus: 'storeName' | 'result' | 'change' | 'find' | 'clear' | 'next'
+ * 찾기·바꾸기 버튼이 남아 있으면 그 버튼으로, 503으로 버튼이 사라지면 지우기(장소 있음) 또는 다음 칸(카테고리)으로 돌린다.
  */
 export function searchOutcome(kind, { count = 0, hasPlace = false } = {}) {
   const button = hasPlace ? 'change' : 'find';
   if (kind === 'noQuery') return { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'storeName' };
-  if (kind === 'unavailable') return { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: hasPlace ? 'clear' : 'location' };
+  if (kind === 'unavailable') return { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: hasPlace ? 'clear' : 'next' };
   if (kind === 'failed') return { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: button };
   return count > 0
     ? { status: `네이버에서 가게 ${count}곳을 찾았어요.`, warning: '', focus: 'result' }

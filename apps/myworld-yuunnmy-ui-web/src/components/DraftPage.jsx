@@ -4,6 +4,8 @@
  *        사진·웹 검색이 빠진 이유), 블로그 모양 미리보기, DRAFT 초안 고치기(제목·블록, 블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창).
  *        출처를 확인하지 못한 웹 사실(web.dropped)이 있으면 미리보기 위와 확정 창에 앰버 경고를 둔다.
  *        본문에 빠진 시킨 메뉴(editorReport.missingMenus)가 있으면 화면 맨 위에 "빠진 메뉴: …" 경고를, 확정 창에 한 번 더 묻는 줄을 둔다.
+ *        빠진 메뉴 경고 아래에는 메뉴 채우기 결과(editorReport.menuFill) 한 줄을 둔다.
+ *        고치지 않을 때는 미리보기 위에 "네이버 블로그로 옮기기"(글 복사·제목 복사·사진 모두 받기, CopyToBlog)를 둔다.
  *        보고서의 글(사실·출처·지적)은 React 글로만 넣고, 링크는 http·https 주소만 새 탭(rel=noopener noreferrer)으로 연다.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -16,6 +18,7 @@ import { DROPPED_WARNING, MISSING_MENUS_HINT, draftReportView, remainingIssues }
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
+import { CopyToBlog } from './CopyToBlog.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
@@ -358,6 +361,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         </div>
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
+        {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
         {draft.status === 'CONFIRMED' && <Notice tone="info">확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.</Notice>}
         {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.</Notice>}
         {notice && <Notice tone="info">{notice}</Notice>}
@@ -378,11 +382,14 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         <DraftEditor draft={draft} sponsored={review.sponsoredYn === 'Y'} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
-        <article className="card blog-preview" aria-labelledby="preview-title">
-          <p className="muted small">블로그에 보일 모양 미리보기</p>
-          <h2 className="blog-title" id="preview-title">{draft.title}</h2>
-          {(draft.blocks ?? []).map((b, i) => <BlockView key={i} block={b} photos={photos} accessToken={accessToken} />)}
-        </article>
+        <>
+          <CopyToBlog reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
+          <article className="card blog-preview" aria-labelledby="preview-title">
+            <p className="muted small">블로그에 보일 모양 미리보기</p>
+            <h2 className="blog-title" id="preview-title">{draft.title}</h2>
+            {(draft.blocks ?? []).map((b, i) => <BlockView key={i} block={b} photos={photos} accessToken={accessToken} />)}
+          </article>
+        </>
       )}
       {confirming && (
         <Modal

@@ -1,10 +1,11 @@
 /**
  * @파일명 : ReviewPage
  * @설명 : 화면 2 리뷰 만들기·편집(/reviews/new, /reviews/:id). 폰에서 한 손으로 위→아래 순서:
- *        가게(이름·네이버 장소 고르기·카테고리·위치·협찬) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
+ *        가게(이름·네이버 장소 고르기·카테고리·협찬) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
  *        새 리뷰는 고른 사진을 들고 있다가 "저장"·"초안 만들기"에서 리뷰를 만든 뒤 한 장씩 올린다.
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
  *        사진을 올리는 중에 떠나면 묻는다. 확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
+ *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -39,7 +40,7 @@ function Field({ label, hint, error, count, limit, children, id }) {
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -54,11 +55,12 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly }) {
       <fieldset className="form-grid" disabled={readOnly}>
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
-      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} storeNameId={fid('storeName')} locationId={fid('location')} value={form.place} readOnly={readOnly}
+      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} storeNameId={fid('storeName')} nextId={fid('category')} value={form.place} readOnly={readOnly}
                    onChange={(place) => setForm((f) => ({ ...f, place }))} />
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
-        {text('location', '위치 (선택)', '적으면 웹에서 영업시간 등을 찾아 넣어요. 지도 장소를 고르지 않았을 때 쓰면 좋아요. 예: 지어낸시 지어낸구 지어낸로 1', { autoComplete: 'off', enterKeyHint: 'next' })}
+        <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
+                     onClear={() => setForm((f) => ({ ...f, location: '' }))} />
         <div className="field">
           <span className="field-label" id={fid('sponsored-label')}>협찬</span>
           <button type="button" role="switch" className="switch" aria-checked={form.sponsoredYn === 'Y'} aria-labelledby={fid('sponsored-label')}
@@ -70,6 +72,37 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly }) {
         {form.sponsoredYn === 'Y' && text('sponsorText', '협찬 문구', '비워 두면 서버 기본 문구를 초안 맨 위에 넣어요.')}
       </fieldset>
     </section>
+  );
+}
+
+/*
+ * 예전에 직접 적은 위치(T-40an 전 리뷰). 새로 적을 수는 없고 읽기 글과 "지우기"만 둔다.
+ * 지우면 저장할 때 PATCH location: ""로 지운다. 지우기 뒤 포커스는 남은 안내 글로 옮긴다
+ */
+function OldLocation({ fid, saved, value, readOnly, onClear }) {
+  const noteRef = useRef(null);
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => { if (cleared) noteRef.current?.focus(); }, [cleared]);
+  if (!saved) return null;
+  if (!value) {
+    return (
+      <p className="muted small" id={fid('location-note')} ref={noteRef} tabIndex={-1}>
+        예전에 적은 위치를 지웠어요. 저장하면 반영돼요.
+      </p>
+    );
+  }
+  return (
+    <div className="field old-location" role="group" aria-labelledby={fid('location-label')}>
+      <span className="field-label" id={fid('location-label')}>예전에 적은 위치</span>
+      <div className="old-location-row">
+        <span className="old-location-text">{value}</span>
+        {!readOnly && (
+          <button type="button" className="btn btn-secondary btn-small" aria-describedby={fid('location-hint')}
+                  onClick={() => { setCleared(true); onClear(); }}>지우기</button>
+        )}
+      </div>
+      {!readOnly && <span className="field-hint" id={fid('location-hint')}>이제 위치는 지도 장소로 골라요. 이 글은 고칠 수 없고 지울 수만 있어요.</span>}
+    </div>
   );
 }
 
@@ -383,7 +416,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

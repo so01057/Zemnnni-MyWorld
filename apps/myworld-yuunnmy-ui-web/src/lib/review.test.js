@@ -23,10 +23,10 @@ test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글, 포인트가 없�
   assert.equal(formFromReview({}).conceptId, '');
 });
 
-test('만들기 본문은 points·conceptId만 보내고 memo는 없다', () => {
+test('만들기 본문은 points·conceptId만 보내고 memo·location은 없다', () => {
   const body = createBody({ ...formFromReview(review), storeName: '  가상 식당 ', location: ' 지어낸 동 1번지 ', points: [' 하나 ', '', '둘\n셋'] });
   assert.equal(body.storeName, '가상 식당');
-  assert.equal(body.location, '지어낸 동 1번지');
+  assert.equal('location' in body, false);
   assert.deepEqual(body.points, ['하나', '둘', '셋']);
   assert.equal(body.conceptId, 'c1');
   assert.equal('memo' in body, false);
@@ -40,18 +40,27 @@ test('PATCH 본문은 바뀐 칸만, 포인트는 정리한 값이 바뀌면 통
   assert.deepEqual(patchBody(review, { ...form, sponsoredYn: 'N' }), { sponsoredYn: 'N' });
   assert.deepEqual(patchBody(review, { ...form, points: ['메뉴: 지어낸 국수'] }), { points: ['메뉴: 지어낸 국수'] });
   assert.deepEqual(patchBody(review, { ...form, conceptId: 'c2' }), { conceptId: 'c2' });
-  assert.deepEqual(patchBody(review, { ...form, location: '지어낸 역 앞' }), { location: '지어낸 역 앞' });
+  /* 위치는 새로 적어 보내지 않는다(칸이 없다) */
+  assert.equal(patchBody(review, { ...form, location: '지어낸 역 앞' }), null);
   assert.equal('memo' in (patchBody(review, { ...form, storeName: '바뀜' }) ?? {}), false);
 });
 
-test('입력 검사: 가게 이름, 위치 한 줄, 포인트, 컨셉', () => {
+test('예전 위치는 지웠을 때만 빈 글자로 보낸다(T-40an)', () => {
+  const old = { ...review, location: '지어낸시 지어낸구 지어낸로 1' };
+  const form = formFromReview(old);
+  assert.equal(form.location, '지어낸시 지어낸구 지어낸로 1');
+  assert.equal(patchBody(old, form), null);
+  assert.deepEqual(patchBody(old, { ...form, location: '' }), { location: '' });
+  assert.equal(patchBody(review, { ...formFromReview(review), location: '' }), null);
+});
+
+test('입력 검사: 가게 이름, 포인트, 컨셉. 위치는 보지 않는다', () => {
   const form = formFromReview(review);
   assert.deepEqual(validateForm(form, { concepts }), {});
   assert.ok(validateForm({ ...form, storeName: '   ' }).storeName);
   assert.ok(validateForm({ ...form, storeName: 'a'.repeat(101) }).storeName);
   assert.ok(validateForm({ ...form, category: 'a'.repeat(51) }).category);
-  assert.ok(validateForm({ ...form, location: 'a'.repeat(101) }).location);
-  assert.ok(validateForm({ ...form, location: '지어낸\t동' }).location);
+  assert.equal(validateForm({ ...form, location: 'a'.repeat(101) }).location, undefined);
   assert.ok(validateForm({ ...form, sponsorText: 'a'.repeat(301) }).sponsorText);
   assert.ok(validateForm({ ...form, points: ['', ' '] }).points);
   assert.ok(validateForm({ ...form, points: ['a'.repeat(201)] })['points.0']);
