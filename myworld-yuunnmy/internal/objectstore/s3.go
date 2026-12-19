@@ -17,7 +17,7 @@ import (
 )
 
 // S3 talks to S3-compatible storage with path-style URLs (endpoint/bucket/key), signed with
-// AWS Signature Version 4. Only the four calls the services use are here, so the service needs
+// AWS Signature Version 4. Only the calls the services use are here, so the service needs
 // no SDK.
 type S3 struct {
 	endpoint *url.URL
@@ -26,6 +26,7 @@ type S3 struct {
 	access   string
 	secret   string
 	client   *http.Client
+	stream   *http.Client
 	now      func() time.Time
 }
 
@@ -35,8 +36,11 @@ func NewS3(endpoint, region, bucket, access, secret string) *S3 {
 	if err != nil || u.Host == "" {
 		u = &url.URL{Scheme: "http", Host: "invalid.invalid"}
 	}
+	/* A stream may take longer than a minute to read, so only the wait for its headers is bounded. */
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = 60 * time.Second
 	return &S3{endpoint: u, region: region, bucket: bucket, access: access, secret: secret,
-		client: &http.Client{Timeout: 60 * time.Second}, now: time.Now}
+		client: &http.Client{Timeout: 60 * time.Second}, stream: &http.Client{Transport: tr}, now: time.Now}
 }
 
 func (s *S3) Put(ctx context.Context, key, contentType string, data []byte) error {
@@ -67,6 +71,25 @@ func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
 		return nil, err
 	}
 	return io.ReadAll(resp.Body)
+}
+
+func (s *S3) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	if !validKey(key) {
+		return nil, 0, errBadKey
+	}
+	resp, err := s.send(ctx, s.stream, http.MethodGet, key, nil, nil, "")
+	if err != nil {
+		return nil, 0, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		resp.Body.Close()
+		return nil, 0, ErrNotFound
+	}
+	if err := expect(resp, http.StatusOK); err != nil {
+		resp.Body.Close()
+		return nil, 0, err
+	}
+	return resp.Body, resp.ContentLength, nil
 }
 
 func (s *S3) Delete(ctx context.Context, key string) error {
@@ -129,6 +152,10 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) error {
 }
 
 func (s *S3) do(ctx context.Context, method, key string, query url.Values, body []byte, contentType string) (*http.Response, error) {
+	return s.send(ctx, s.client, method, key, query, body, contentType)
+}
+
+func (s *S3) send(ctx context.Context, client *http.Client, method, key string, query url.Values, body []byte, contentType string) (*http.Response, error) {
 	raw := "/" + s.bucket
 	if key != "" {
 		raw += "/" + key
@@ -148,7 +175,7 @@ func (s *S3) do(ctx context.Context, method, key string, query url.Values, body 
 	}
 	sum := sha256.Sum256(body)
 	sign(req, path, hex.EncodeToString(sum[:]), s.access, s.secret, s.region, s.now().UTC())
-	return s.client.Do(req)
+	return client.Do(req)
 }
 
 func expect(resp *http.Response, ok ...int) error {

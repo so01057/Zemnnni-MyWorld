@@ -69,6 +69,21 @@ func exercise(t *testing.T, s Store) {
 	if err != nil || string(got) != "plan/day-photos/c1/2026-12-14/p1/original" {
 		t.Fatalf("get = %q, %v", got, err)
 	}
+	rc, size, err := s.Open(ctx, "plan/day-photos/c1/2026-12-14/p1/original")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	streamed, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil || string(streamed) != "plan/day-photos/c1/2026-12-14/p1/original" || size != int64(len(streamed)) {
+		t.Fatalf("open = %q %d %v", streamed, size, err)
+	}
+	if _, _, err := s.Open(ctx, "plan/day-photos/none"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("open of a missing key = %v", err)
+	}
+	if _, _, err := s.Open(ctx, "plan/../x"); err == nil {
+		t.Fatal("open must refuse a key that climbs out")
+	}
 	if err := s.Put(ctx, "plan/day-photos/c1/2026-12-14/p1/original", "image/png", []byte("new")); err != nil {
 		t.Fatal(err)
 	}

@@ -279,6 +279,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		t.Fatalf("place = %+v", one.Data)
 	}
 	placesFlow(t, call, owner)
+	releaseFlow(t, call, srv.URL, cfg.Storage.LocalDir, owner, adminID)
 	if !strings.Contains(call(owner, "USER", http.MethodPatch, r, map[string]any{"points": []string{"바뀜"}, "memo": map[string]string{"menu": "x"}},
 		http.StatusBadRequest), `"memo"`) {
 		t.Fatal("PATCH with memo must be 400 on memo")

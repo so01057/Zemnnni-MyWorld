@@ -7,6 +7,7 @@ package objectstore
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,6 +23,9 @@ var ErrNotFound = errors.New("objectstore: not found")
 type Store interface {
 	Put(ctx context.Context, key, contentType string, data []byte) error
 	Get(ctx context.Context, key string) ([]byte, error)
+	// Open streams the bytes of key without holding them in memory, with their size (-1 when the
+	// store does not say). The caller closes the reader.
+	Open(ctx context.Context, key string) (io.ReadCloser, int64, error)
 	Delete(ctx context.Context, key string) error
 	// DeletePrefix removes every key that starts with prefix.
 	DeletePrefix(ctx context.Context, prefix string) error
