@@ -22,7 +22,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/places` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
 | 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
@@ -31,7 +31,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 ## 권한
 
 - 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
-- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색).
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성(`/review/admin/desktop-releases`)은 `/admin` 마디 규칙으로 ADMIN이다.
 - 정회원이 되는 길은 관리자 승인 하나다(T-40j). 아래 "사용 신청과 승인".
 
 ### 사용 신청과 승인 (`internal/access`)
@@ -95,6 +95,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 - `internal/review/concepts`: 포스팅 컨셉(정회원 목록, 관리자 관리, handler·service·repository).
 - `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
+- `internal/review/desktop`: 데스크톱 앱 배포본 등록·최신본·내려받기(handler·service·repository, 아래 "데스크톱 앱 배포").
 
 ### 스타일 가이드 (`internal/review/styleguide`)
 
@@ -147,7 +148,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 #### 사진 저장
 
-- MinIO(S3 호환) 버킷에 비공개로 둔다. 코드는 plan의 `objectstore`와 같다(SDK 없이 SigV4 직접 서명, `STORAGE_ENDPOINT`가 비면 로컬 디스크). 버킷 이름은 `STORAGE_BUCKET`, 기본 `yuunnmy-review`. 키는 `reviews/{reviewId}/{photoId}`.
+- MinIO(S3 호환) 버킷에 비공개로 둔다. 코드는 plan의 `objectstore`와 같다(SDK 없이 SigV4 직접 서명, `STORAGE_ENDPOINT`가 비면 로컬 디스크). T-40ad에서 `Open`(바이트를 메모리에 올리지 않고 흘려 읽기, 크기 함께)을 더했다. S3의 `Open`은 전체 시간 제한 없이 응답 헤더만 60초 기다리는 따로 된 클라이언트를 쓴다(큰 파일을 1분 넘게 읽어도 끊기지 않게). 버킷 이름은 `STORAGE_BUCKET`, 기본 `yuunnmy-review`. 키는 `reviews/{reviewId}/{photoId}`.
 - 올리기: `multipart/form-data`의 파일 칸을 한 장씩 흘려 읽는다(요청 전체를 메모리에 올리지 않는다). 형식은 파일 앞 바이트로 판별해 JPEG·PNG·WebP·HEIC(ftyp 상표 `heic`·`heix`·`mif1` 등)만, 장당 20MB, 리뷰당 40장. 한 장이라도 어긋나면 그 요청에서 올린 파일을 버킷에서 지우고 아무것도 더하지 않는다. 개수는 리뷰 행을 잠근 트랜잭션에서 다시 센다.
 - 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
 - 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
@@ -232,12 +233,13 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `yu_review_save_result` | 데스크톱 앱의 임시저장 결과 보고(00006). `result_id` ULID, `review_id` FK, `draft_version`(1 이상), `result`(`SAVED`/`FAILED` CHECK), `error_message` VARCHAR(500)(`FAILED`의 이유, 주소·이메일은 가린 뒤), `app_version` VARCHAR(30), 기본 컬럼. 인덱스 `(review_id, create_dt DESC)`. 네이버 글 주소·아이디·본문은 받지도 두지도 않는다 |
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `concept_id`(FK, 쓴 컨셉 버전, 00005 전 초안은 NULL), `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
 | `yu_review_concept` | 포스팅 컨셉 버전. `concept_id` ULID, `origin_id`, `version`(`(origin_id, version)` 고유), `name`, `description`, `writer_prompt` TEXT, `editor_prompt` TEXT, `status`(`ACTIVE`/`ARCHIVED` CHECK, `origin_id`마다 `ACTIVE` 하나), `sort_order`, 기본 컬럼. 시드 세 줄(`01jyuunnmyconcept00000000{1,2,3}`) |
+| `yu_review_desktop_release` | 데스크톱 앱 배포본(00009). `release_id` ULID, `version` VARCHAR(30) 고유(`appVersion`과 같은 규칙), `file_name`(`autopost-<version>-win64.zip`), `object_key` 고유(`desktop/autopost/<version>/<file_name>`), `byte_size` BIGINT(1 이상 CHECK), `sha256`(소문자 hex 64자 CHECK), `note` VARCHAR(500) NULL, `active_yn`(Y/N, `Y`는 부분 고유 인덱스로 하나), 기본 컬럼. 파일 자체는 버킷에 있다 |
 | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
 | `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다). 다음 마이그레이션 번호는 `00009`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). 다음 마이그레이션 번호는 `00010`이다.
 
 ### 환경변수
 
@@ -267,7 +269,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `STORAGE_ENDPOINT` | (없음) | 사진을 둘 S3 호환 스토리지(MinIO) 주소. 비면 로컬 디스크(`STORAGE_LOCAL_DIR`) |
 | `STORAGE_ACCESS_KEY` | (없음) | 비밀. MinIO 접근 키 |
 | `STORAGE_SECRET_KEY` | (없음) | 비밀. MinIO 비밀 키 |
-| `STORAGE_BUCKET` | `yuunnmy-review` | 리뷰 사진 버킷. 비공개로 둔다 |
+| `STORAGE_BUCKET` | `yuunnmy-review` | 리뷰 사진과 데스크톱 앱 zip을 두는 버킷. 비공개로 둔다 |
 | `STORAGE_REGION` | `us-east-1` | SigV4 서명 지역 |
 | `STORAGE_LOCAL_DIR` | 시스템 임시 폴더의 `myworld-yuunnmy-storage` | `STORAGE_ENDPOINT`가 없을 때 사진을 둘 폴더 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 `TestIntegration`은 건너뛴다 |
@@ -295,6 +297,9 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `PUT /api/v1/yuunnmy/review/admin/concepts/{id}` | 같은 본문 전체로 다음 버전을 만들고 `{id}`는 `ARCHIVED`. 새 버전을 돌려준다. 없으면 404 `REVIEW025`, 보관된 버전이면 409 `REVIEW026` |
 | `POST /api/v1/yuunnmy/review/admin/concepts/{id}/archive` | 그 버전을 `ARCHIVED`로(목록에서 빠지고, 고른 리뷰의 다음 초안은 맨 앞 `ACTIVE` 컨셉으로 쓴다). 없으면 404 `REVIEW025`, 이미 보관이면 409 `REVIEW026` |
 | `PUT /api/v1/yuunnmy/review/admin/concepts/order` | `{"conceptIds": [...]}` `ACTIVE` 컨셉 전부 한 번씩, 앞부터 1. 아니면 400 `REVIEW027` |
+| `POST /api/v1/yuunnmy/review/admin/desktop-releases` | 데스크톱 앱 배포본 등록(아래 "데스크톱 앱 배포"). 201과 배포본. 버킷 파일이 없거나 다르면 400 `REVIEW033`, 같은 버전이면 409 `REVIEW034` |
+| `GET /api/v1/yuunnmy/review/admin/desktop-releases` | 배포본 전부, 최신 등록 먼저. 한 줄: `releaseId`, `version`, `fileName`, `objectKey`, `byteSize`, `sha256`, `note`, `activeYn`, `createdAt`, `modifiedAt` |
+| `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/activate` | 그 배포본을 활성으로(나머지 비활성). 되돌리기용. 없으면 404 `REVIEW035`, 버킷 파일이 없거나 크기가 다르면 400 `REVIEW033` |
 | `GET /api/v1/yuunnmy/llm/admin/usage` | 오늘 Claude 호출 수·남은 수·백엔드별·토큰·웹 검색 합 |
 
 스타일 가이드 생성(`POST .../style-guides`)도 시작 전에 `Ready()`를 본다. 부를 수 없는 설정이면 503 `LLM002`이고 실행을 만들지 않는다.
@@ -323,6 +328,8 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `POST /reviews/{id}/drafts/{version}/confirm` | 확정. 초안과 리뷰가 `CONFIRMED` |
 | `GET /reviews/{id}/export` | 데스크톱 앱용 확정 초안과 사진(아래 "데스크톱 앱용 API") |
 | `POST /reviews/{id}/save-results` | 데스크톱 앱의 임시저장 결과 보고(아래) |
+| `GET /desktop-releases/latest` | 데스크톱 앱 최신본 정보(아래 "데스크톱 앱 배포") |
+| `GET /desktop-releases/latest/file` | 데스크톱 앱 zip 내려받기 |
 
 T-40q에서 더한 오류 코드:
 
@@ -385,6 +392,44 @@ T-40q에서 더한 오류 코드:
 |---|---|---|
 | `REVIEW028` | 409 | 확정 전(또는 `PUBLISHED`) 리뷰를 내보내거나 결과를 알림 |
 | `REVIEW029` | 409 | `save-results`의 `draftVersion`이 확정 초안 버전과 다름 |
+
+#### 데스크톱 앱 배포 (`internal/review/desktop`, T-40ad)
+
+데스크톱 앱(T-40p) zip은 허용된 두 계정만 받는다(주인 결정 2026-12-19). 공개 저장소라 GitHub Releases에 두지 않고, 리뷰 버킷(`STORAGE_BUCKET`)에 두고 yuunnmy가 정회원에게만 흘려 내려준다. 서버는 업로드 파일을 받지 않는다(게이트웨이 요청 크기 제한을 건드리지 않으려고).
+
+ops가 새 버전을 내는 순서:
+
+1. 버전을 정한다. `appVersion`과 같은 규칙(영문·숫자로 시작, 영문·숫자·`.+_-` 30자)이다. 예 `0.2.0`.
+2. zip 이름은 `autopost-<version>-win64.zip`, 버킷 키는 `desktop/autopost/<version>/autopost-<version>-win64.zip`(`desktop.ObjectKey`)이다. 그 키에 zip을 올린다(MinIO 콘솔이나 `mc cp`, 버킷은 비공개 그대로).
+3. 파일의 바이트 수와 SHA-256(소문자 hex)을 잰다(`sha256sum`, PowerShell `Get-FileHash -Algorithm SHA256`).
+4. 관리자 계정으로 `POST /api/v1/yuunnmy/review/admin/desktop-releases` `{"version": "0.2.0", "fileName": "autopost-0.2.0-win64.zip", "sha256": "<hex 64자>", "byteSize": 123456789, "note": "바뀐 점(선택)"}`.
+5. 서버가 그 키의 객체를 흘려 읽어(메모리에 올리지 않음) 크기와 SHA-256이 맞을 때만 등록하고, 그 버전을 활성으로, 나머지를 비활성으로 바꾼다(한 트랜잭션, advisory lock). 이제 정회원의 `latest`가 이 버전이다.
+6. 잘못 낸 버전은 `POST .../admin/desktop-releases/{이전 releaseId}/activate`로 되돌린다(그 파일이 버킷에 등록 크기 그대로 있어야 한다). 등록을 지우는 API는 없다.
+
+| 칸 | 규칙 |
+|---|---|
+| `version` | 위 규칙. 이미 있으면 409 `REVIEW034`(버킷을 읽기 전에 본다) |
+| `fileName` | `autopost-<version>-win64.zip`과 똑같아야 한다 |
+| `sha256` | 16진수 64자. 대문자도 받아 소문자로 저장한다 |
+| `byteSize` | 1 ~ 1GiB(`desktop.MaxBytes`) |
+| `note` | 선택, 앞뒤 공백을 떼고 500자. 줄바꿈·탭은 되고 다른 제어 문자는 400. 비우면 null |
+
+틀리면 400 `COMMON400`(`errors`에 칸 이름). 버킷에 객체가 없으면 400 `REVIEW033` `errors.objectKey`, 크기가 다르면 `errors.byteSize`, 해시가 다르면 `errors.sha256`. 등록 크기보다 한 바이트 넘게는 읽지 않는다.
+
+정회원(데스크톱 앱):
+
+- `GET /api/v1/yuunnmy/review/desktop-releases/latest`: `{version, fileName, byteSize, sha256, note, createdAt, url}`. `url`은 `/api/v1/yuunnmy/review/desktop-releases/latest/file`(게이트웨이 기준 상대경로). 활성 배포본이 없으면 404 `REVIEW035`.
+- `GET .../desktop-releases/latest/file`: 활성 zip을 버킷에서 흘려 내려준다. `Content-Type: application/zip`, `Content-Length`(등록 크기), `Content-Disposition: attachment; filename*=UTF-8''autopost-<version>-win64.zip`(`reviews.ContentDisposition`), `Cache-Control: private, no-store`(주소가 버전마다 같아서), `X-Content-Type-Options: nosniff`. 버킷에 파일이 없으면 404 `REVIEW035`(오류 로그), 버킷의 크기가 등록과 다르면 500 `COMMON500`(오류 로그).
+- 둘 다 핸들러도 정회원을 다시 본다(`reviews.RequireMember`): 로그인 안 했으면 401, 정회원이 아니면 관리자도 403 `COMMON109`.
+- 앱은 받은 바이트의 SHA-256을 `latest`의 `sha256`과 비교한다. 서버는 내려줄 때 해시를 다시 재지 않는다. `latest`와 `file` 사이에 활성 버전이 바뀌면 해시가 맞지 않으니, 앱은 `latest`부터 다시 부른다.
+- 로그에는 버전·크기·결과만 남긴다(사용자 ID·키 값 없음). 내려받기가 중간에 끊기면 보낸 바이트 수를 경고로 남긴다.
+- 큰 파일(150MB 안팎)이 ingress·게이트웨이 시간 제한에 걸리는지는 아직 보지 않았다(verifier가 로컬에서 확인).
+
+| 코드 | 상태 | 뜻 |
+|---|---|---|
+| `REVIEW033` | 400 | 등록·활성할 앱 파일이 버킷에 없거나 크기·SHA-256이 다름(`errors`에 `objectKey`·`byteSize`·`sha256`) |
+| `REVIEW034` | 409 | 이미 등록된 버전 |
+| `REVIEW035` | 404 | 활성 배포본이 없음(최신본·내려받기), 그런 배포본 id가 없음(활성), 활성 배포본 파일이 버킷에 없음(내려받기) |
 
 정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`(신청이 `APPROVED`인 사람만, 아니면 403 `ACCESS003`), `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
 

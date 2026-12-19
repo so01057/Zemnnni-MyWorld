@@ -206,6 +206,12 @@ type SaveResult struct {
 
 var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
 
+// ValidAppVersion reports whether v is a desktop app version: it starts with a letter or digit,
+// then letters, digits and .+_- up to MaxAppVersion. Save reports and desktop releases share it.
+func ValidAppVersion(v string) bool {
+	return utf8.RuneCountInString(v) <= MaxAppVersion && appVersionPattern.MatchString(v)
+}
+
 /*
 urlPattern and emailPattern find what a failure reason must not keep: an editor error can carry
 the blog's address (and with it the account) or an e-mail. Both are replaced before saving.
@@ -256,7 +262,7 @@ func (in SaveResultInput) check() (*string, error) {
 	case reason != nil && utf8.RuneCountInString(*reason) > MaxSaveError:
 		fields["error"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSaveError)
 	}
-	if utf8.RuneCountInString(in.AppVersion) > MaxAppVersion || !appVersionPattern.MatchString(in.AppVersion) {
+	if !ValidAppVersion(in.AppVersion) {
 		fields["appVersion"] = fmt.Sprintf("영문·숫자·.+_-로 %d자까지 넣어 주세요.", MaxAppVersion)
 	}
 	if len(fields) > 0 {

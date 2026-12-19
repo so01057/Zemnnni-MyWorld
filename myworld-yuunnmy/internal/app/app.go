@@ -28,6 +28,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/admin"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/collect"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/concepts"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/desktop"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/places"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/styleguide"
@@ -91,7 +92,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	review := admin.NewService(ctx, repo, collector, cfg.NaverBlogID)
 	claude := llm.New(cfg.LLM, llm.NewRepository(pool))
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
-	owner := reviews.NewService(ctx, reviews.NewRepository(pool), objectstore.New(cfg.Storage), thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
+	files := objectstore.New(cfg.Storage)
+	owner := reviews.NewService(ctx, reviews.NewRepository(pool), files, thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
 		cfg.DraftMinChars, styleguide.RenderPost)
 	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
 	if err != nil {
@@ -112,6 +114,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 				reviews.NewHandler(owner, guard).Routes(r)
 				concepts.NewHandler(concepts.NewService(concepts.NewRepository(pool)), guard).Routes(r)
 				places.NewHandler(places.New(places.Config(cfg.NaverSearch)), guard).Routes(r)
+				desktop.NewHandler(desktop.NewService(desktop.NewRepository(pool), files, BasePath+"/review"), guard).Routes(r)
 			})
 			r.Route("/llm", llm.NewHandler(claude).Routes)
 			r.Route("/access", gate.Routes)
