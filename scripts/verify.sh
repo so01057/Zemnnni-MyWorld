@@ -2,7 +2,7 @@
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
 #   bash scripts/verify.sh          lint + java + go + web 전부
-#   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (1초 이내)
+#   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js

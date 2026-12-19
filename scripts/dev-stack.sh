@@ -111,6 +111,19 @@ SQL
   fi
 }
 
+# 주소의 호스트가 localhost·127.0.0.1·host.docker.internal이거나 점 없는 이름(컨테이너 이름)이면 로컬로 본다.
+# 비었거나 기본 운영 주소(https://openapi.naver.com)나 그 밖의 바깥 도메인이면 로컬이 아니다
+naver_search_is_local() {
+  local host=${1#*://}
+  [ "$host" = "$1" ] && return 1
+  host=${host%%/*}; host=${host##*@}; host=${host%%:*}
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+  case "$host" in
+    ''|*.*) [ "$host" = 127.0.0.1 ] || [ "$host" = host.docker.internal ] ;;
+    *) return 0 ;;
+  esac
+}
+
 service_env() {
   local svc=$1
   if is_go "$svc"; then
@@ -132,6 +145,11 @@ service_env() {
     # yuunnmy 는 로컬에서 실제 네이버를 부르지 않는다. 셸에 블로그 아이디가 있어도 비워서 넘긴다(수집 API는 400 REVIEW001)
     if [ "$svc" = yuunnmy ]; then
       echo "YUUNNMY_NAVER_BLOG_ID="
+      # 네이버 검색 API 키도 운영 주소로 가면 비운다(검색은 503). 가짜 서버(로컬 호스트·컨테이너 이름)를 가리킬 때만 셸 값을 넘긴다
+      if ! naver_search_is_local "${YUUNNMY_NAVER_SEARCH_BASE_URL:-}"; then
+        echo "YUUNNMY_NAVER_SEARCH_CLIENT_ID="
+        echo "YUUNNMY_NAVER_SEARCH_CLIENT_SECRET="
+      fi
       # 로컬에서 실제 Claude도 부르지 않는다(과금·구독 한도). 키·토큰을 비우고 api 모드로 두면 생성 요청은 503 LLM002로 거절된다.
       # 가짜 서버는 셸의 YUUNNMY_ANTHROPIC_BASE_URL로 가리킨다. 실제 Claude가 꼭 필요하면 MYWORLD_ALLOW_REAL_LLM=1로 셸 값을 그대로 넘긴다
       if [ "${MYWORLD_ALLOW_REAL_LLM:-}" != 1 ]; then
@@ -299,7 +317,7 @@ cmd_down() {
   # docker 컨테이너는 이름이 하나라 다른 체크아웃이 띄운 것일 수 있다. 내 스택일 때만 지운다.
   local owner; owner=$(stack_owner)
   if [ -z "$owner" ] || [ "$owner" = "$ROOT" ]; then
-    have_docker && docker rm -f myworld-dev-redis myworld-dev-pg >/dev/null 2>&1 || true
+    have_docker && docker rm -fv myworld-dev-redis myworld-dev-pg >/dev/null 2>&1 || true
   fi
   local bin; bin=$(pg_bin)
   if [ -n "$bin" ] && [ -f "$STATE/pg/postmaster.pid" ]; then
