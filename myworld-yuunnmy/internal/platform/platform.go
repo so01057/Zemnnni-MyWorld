@@ -38,6 +38,8 @@ type Config struct {
 	LLM LLMConfig
 	// Storage holds the review photos. See internal/objectstore.
 	Storage StorageConfig
+	// DraftMinChars is the shortest draft body the MIN_LENGTH check accepts; zero turns it off.
+	DraftMinChars int
 }
 
 // StorageConfig is where the review photos live. With Endpoint set it is S3-compatible object
@@ -96,6 +98,7 @@ func LoadConfig() Config {
 			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
 			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
 		},
+		DraftMinChars: count("YUUNNMY_DRAFT_MIN_CHARS", 1000),
 		Storage: StorageConfig{
 			Endpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("STORAGE_ENDPOINT")), "/"),
 			AccessKey: strings.TrimSpace(os.Getenv("STORAGE_ACCESS_KEY")),

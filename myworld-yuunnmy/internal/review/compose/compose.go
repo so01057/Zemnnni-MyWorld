@@ -38,6 +38,8 @@ type Report struct {
 	Checklist []editor.Item    `json:"checklist"`
 	Remaining []string         `json:"remaining"`
 	History   []Round          `json:"history"`
+	// Chars is the body's length the last checks counted (blocks.Chars).
+	Chars int `json:"chars"`
 	// Concept is the name of the posting concept the draft was written in.
 	Concept string `json:"concept,omitempty"`
 	// Images is how many photos the writer looked at as images.
@@ -106,6 +108,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		}
 		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues})
 		rep.Rounds, rep.Checks, rep.Checklist = round, checks, review.Items
+		rep.Chars = blocks.Chars(doc, c)
 		rep.Remaining = issues
 		rep.Passed = len(issues) == 0
 		if rep.Passed || round == MaxRounds {
@@ -130,6 +133,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string) Report {
 	r := prev
 	r.Checks = blocks.Check(doc, c, notes)
+	r.Chars = blocks.Chars(doc, c)
 	r.EditedByOwner = true
 	r.Remaining = failedIssues(r.Checks)
 	r.Passed = len(r.Remaining) == 0

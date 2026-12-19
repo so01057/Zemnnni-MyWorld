@@ -151,3 +151,85 @@ func TestPlainText(t *testing.T) {
 		t.Fatalf("PlainText = %q", got)
 	}
 }
+
+func byCode(fs []Finding) map[string]Finding {
+	out := map[string]Finding{}
+	for _, f := range fs {
+		out[f.Code] = f
+	}
+	return out
+}
+
+func TestMinLengthCountsBodyTextAtTheBoundary(t *testing.T) {
+	c := Context{Sponsored: true, Files: []string{"01_a.jpg"}, MinChars: 1000}
+	doc := func(body int) Document {
+		return Document{Title: "t", Blocks: []Block{
+			SponsorBlock(DefaultSponsorText),
+			{Type: TypeHeading, Text: "소제목"},
+			{Type: TypeImage, File: "01_a.jpg"},
+			{Type: TypeText, HTML: `<p style="text-align:center"><b>가 나</b><br>` + strings.Repeat("다", body-3-4-6) + `</p>`},
+			{Type: TypeDivider},
+			{Type: TypeQuote, Text: "인용 한 줄"},
+		}}
+	}
+	for _, tc := range []struct {
+		chars int
+		pass  bool
+	}{{999, false}, {1000, true}} {
+		d := doc(tc.chars)
+		if n := Chars(d, c); n != tc.chars {
+			t.Fatalf("Chars = %d, want %d", n, tc.chars)
+		}
+		f := byCode(Check(d, c, nil))[CheckMinLength]
+		if f.Pass != tc.pass {
+			t.Fatalf("%d chars: %+v", tc.chars, f)
+		}
+		if !tc.pass && (len(f.Issues) != 1 || !strings.Contains(f.Issues[0], "999자") || !strings.Contains(f.Issues[0], "1000자 이상")) {
+			t.Fatalf("issue must say the count: %+v", f)
+		}
+		if b := Blocking(Check(d, c, nil)); len(b) != 0 {
+			t.Fatalf("length must not block: %+v", b)
+		}
+	}
+	c.MinChars = 0
+	if f := byCode(Check(doc(20), c, nil))[CheckMinLength]; !f.Pass {
+		t.Fatalf("zero turns the check off: %+v", f)
+	}
+}
+
+func TestPhotoTextNeedsWordsByEveryPhoto(t *testing.T) {
+	files := []string{"01_a.jpg", "02_b.jpg", "03_c.jpg", "04_d.jpg"}
+	img := func(f string) Block { return Block{Type: TypeImage, File: f} }
+	words := Block{Type: TypeText, HTML: "<p>사진 이야기</p>"}
+	cases := []struct {
+		name   string
+		sp     bool
+		blocks []Block
+		failed []string
+	}{
+		{"each photo with text", false, []Block{img(files[0]), words, img(files[1]), {Type: TypeQuote, Text: "한 줄"}, img(files[2]),
+			{Type: TypeHeading, Text: "소제목"}, img(files[3])}, nil},
+		{"pair between text passes", false, []Block{words, img(files[0]), img(files[1]), words}, nil},
+		{"photos in a row", false, []Block{words, img(files[0]), img(files[1]), img(files[2]), img(files[3]), words},
+			[]string{"2번째 사진(3번 블록", "3번째 사진(4번 블록"}},
+		{"group with no words around", false, []Block{img(files[0]), img(files[1]), {Type: TypeDivider}, words},
+			[]string{"1번째 사진(1번 블록", "2번째 사진(2번 블록"}},
+		{"divider and empty text are not words", false, []Block{words, {Type: TypeDivider}, img(files[0]),
+			{Type: TypeText, HTML: "<p><br></p>"}}, []string{"1번째 사진(3번 블록"}},
+		{"sponsor notice is not words", true, []Block{SponsorBlock(DefaultSponsorText), img(files[0]), {Type: TypeDivider}},
+			[]string{"1번째 사진(2번 블록, 01_a.jpg)"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := byCode(Check(Document{Title: "t", Blocks: tc.blocks}, Context{Sponsored: tc.sp, Files: files}, nil))[CheckPhotoText]
+			if f.Pass != (len(tc.failed) == 0) || len(f.Issues) != len(tc.failed) {
+				t.Fatalf("photo text = %+v, want %q", f, tc.failed)
+			}
+			for i, want := range tc.failed {
+				if !strings.Contains(f.Issues[i], want) {
+					t.Fatalf("issue %d = %q, want %q", i, f.Issues[i], want)
+				}
+			}
+		})
+	}
+}

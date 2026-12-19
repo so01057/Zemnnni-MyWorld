@@ -8,7 +8,7 @@
 //
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
-// and every photo used. Pure functions, no I/O.
+// every photo used, text next to every photo and the body's length. Pure functions, no I/O.
 package blocks
 
 import (
@@ -42,6 +42,9 @@ const (
 // wording follows the design document's example for the fair-trade disclosure rule.
 const DefaultSponsorText = "업체로부터 무료 식사를 제공받아 작성한 후기입니다."
 
+// DefaultMinChars is the shortest body a draft should have when the service sets nothing.
+const DefaultMinChars = 1000
+
 // Document is one draft.
 type Document struct {
 	ReviewID string  `json:"reviewId"`
@@ -63,6 +66,8 @@ type Context struct {
 	SponsorText string
 	// Files are the photos' export names (01_x.jpg, ...) in order.
 	Files []string
+	// MinChars is the shortest body the length check accepts. Zero turns the check off.
+	MinChars int
 }
 
 func (c Context) sponsorText() string {
@@ -84,6 +89,8 @@ const (
 	CheckImageFiles   = "IMAGE_FILES"
 	CheckAllPhotos    = "ALL_PHOTOS_USED"
 	CheckBlockContent = "BLOCK_CONTENT"
+	CheckPhotoText    = "PHOTO_TEXT"
+	CheckMinLength    = "MIN_LENGTH"
 )
 
 // Finding is the result of one server check.
@@ -204,7 +211,78 @@ func Check(d Document, c Context, notes []string) []Finding {
 			content.Issues = append(content.Issues, fmt.Sprintf("%d번 블록이 너무 깁니다.", i+1))
 		}
 	}
-	return []Finding{sponsor, format, images, all, content}
+	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c)}
+}
+
+/*
+photoText fails every photo whose neighbours on both sides are photos, dividers, the sponsor
+notice or nothing: a photo needs words about it right before or after it. Two photos in a row
+pass when text stands before and after the pair; in a run of three the middle one fails.
+*/
+func photoText(d Document, c Context) Finding {
+	f := Finding{Code: CheckPhotoText, Name: "사진마다 설명 글", Pass: true, Issues: []string{}}
+	n := 0
+	for i, b := range d.Blocks {
+		if b.Type != TypeImage {
+			continue
+		}
+		n++
+		if (i > 0 && isWords(d, c, i-1)) || (i+1 < len(d.Blocks) && isWords(d, c, i+1)) {
+			continue
+		}
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("%d번째 사진(%d번 블록, %s) 앞뒤에 그 사진 이야기를 하는 글이 없습니다.", n, i+1, b.File))
+	}
+	return f
+}
+
+func isWords(d Document, c Context, i int) bool {
+	if isSponsor(d, c, i) {
+		return false
+	}
+	return bodyText(d.Blocks[i]) != ""
+}
+
+func isSponsor(d Document, c Context, i int) bool {
+	b := d.Blocks[i]
+	return c.Sponsored && i == 0 && b.Type == TypeText && PlainText(b.HTML) == c.sponsorText()
+}
+
+func bodyText(b Block) string {
+	switch b.Type {
+	case TypeText:
+		return PlainText(b.HTML)
+	case TypeQuote, TypeHeading:
+		return oneLine(b.Text)
+	}
+	return ""
+}
+
+/*
+Chars is the length of a draft's body: the characters of its text, quote and heading blocks
+without tags, spaces counted, the sponsor notice left out.
+*/
+func Chars(d Document, c Context) int {
+	n := 0
+	for i, b := range d.Blocks {
+		if isSponsor(d, c, i) {
+			continue
+		}
+		n += utf8.RuneCountInString(bodyText(b))
+	}
+	return n
+}
+
+func minLength(d Document, c Context) Finding {
+	f := Finding{Code: CheckMinLength, Name: "본문 최소 글자 수", Pass: true, Issues: []string{}}
+	if c.MinChars <= 0 {
+		return f
+	}
+	if n := Chars(d, c); n < c.MinChars {
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("본문이 %d자입니다(공백 포함, 협찬 문구 제외). %d자 이상으로 늘려 주세요. 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 써서 채우고 사실을 지어내지 않습니다.", n, c.MinChars))
+	}
+	return f
 }
 
 // Passed reports whether every finding passed.
@@ -218,8 +296,8 @@ func Passed(fs []Finding) bool {
 }
 
 // Blocking reports the findings that stop a draft from being saved by hand or confirmed: an image
-// that is not the review's photo, or a title or block out of bounds. Unused photos and removed
-// formatting are reported but do not block.
+// that is not the review's photo, or a title or block out of bounds. Unused photos, removed
+// formatting, photos without words and a short body are reported but do not block.
 func Blocking(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {
