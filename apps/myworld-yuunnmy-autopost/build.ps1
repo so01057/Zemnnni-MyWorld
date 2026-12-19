@@ -1,4 +1,4 @@
-﻿# 오토 포스팅 빌드: venv → requirements 설치 → pytest → PyInstaller(--onedir) → zip과 sha256 출력.
+﻿# 오토 포스팅 빌드: venv → requirements 설치 → pytest → PyInstaller(--onedir) → zip(make_zip.py, 경로 구분자 /)과 sha256 출력.
 # 쓰는 법(Windows PowerShell): powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -30,7 +30,7 @@ Invoke-Step 'PyInstaller' {
 }
 
 $zip = Join-Path 'dist' "autopost-$version-win64.zip"
-Compress-Archive -Path 'dist\AutoPosting' -DestinationPath $zip -Force
+Invoke-Step 'zip (경로 구분자 /)' { & $python make_zip.py 'dist\AutoPosting' $zip }
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
 $size = (Get-Item -LiteralPath $zip).Length
 Write-Host ''

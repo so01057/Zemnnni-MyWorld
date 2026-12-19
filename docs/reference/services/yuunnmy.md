@@ -516,7 +516,7 @@ ops가 새 버전을 내는 순서:
 
 블로그 주인 Windows PC에서 확정한 리뷰를 네이버 블로그 글쓰기 창에 넣고 임시저장하는 앱이다(주인 결정 2026-12-19: Python 기반 Windows exe, 이름 "오토 포스팅"). 빌드·설치·선택자 고치기·보고서는 그 폴더 README에 있다.
 
-- 기술: Python 3.12, Playwright for Python(설치된 Chrome, `channel="chrome"`, 브라우저를 내려받지 않음), 화면 tkinter(한글), PyInstaller `--onedir` → `AutoPosting.exe`가 든 폴더를 `autopost-<버전>-win64.zip`으로. 버전은 `autopost/version.py` 한 곳이고 `save-results`의 `appVersion`과 zip 이름이 쓴다. 빌드는 `build.ps1`(venv → requirements 설치 → pytest → PyInstaller → zip과 sha256 출력).
+- 기술: Python 3.12, Playwright for Python(설치된 Chrome, `channel="chrome"`, 브라우저를 내려받지 않음), 화면 tkinter(한글), PyInstaller `--onedir` → `AutoPosting.exe`가 든 폴더를 `autopost-<버전>-win64.zip`으로. 버전은 `autopost/version.py` 한 곳이고 `save-results`의 `appVersion`과 zip 이름이 쓴다. 빌드는 `build.ps1`(venv → requirements 설치 → pytest → PyInstaller → zip과 sha256 출력). zip은 `make_zip.py`가 Python `zipfile`로 만들어 안의 경로 구분자가 `/`다(T-40ag. `Compress-Archive`는 `\`라 다른 압축 도구에서 폴더가 깨졌다).
 - 전용 Chrome 프로필 `%LOCALAPPDATA%\myworld-autopost\profile`. 평소 쓰는 Chrome·Edge 프로필 폴더(`User Data`나 그 안·위)를 쓰려 하면 브라우저를 열기 전에 멈춘다(종료 코드 64).
 - MyWorld 로그인: 앱이 그 프로필로 `https://yuunnmy.zemnnni.com`을 열고 사람이 평소처럼 로그인한다. 앱은 그 탭 안에서 웹앱처럼 `POST /api/v1/auth/silent`(SSO 쿠키)로 access token을 받아 메모리에만 두고, 위 "데스크톱 앱용 API"를 그 탭 안에서 fetch로 부른다(401이면 한 번 다시 받음). 기본 주소는 운영이고 `--base-url`로 바꾼다(테스트는 가짜 서버만). 운영 화면이면 API는 `https://api.zemnnni.com`, 아니면 `--base-url`과 같은 주소다.
 - 네이버 로그인: 같은 창에서 사람이 직접(처음 한 번). 앱은 로그인 쿠키가 있는지만 보고 값은 읽지 않는다. 글쓰기 창은 아이디 없이 여는 주소(`GoBlogWrite.naver`)를 먼저 쓰고, 안 열리면 블로그 아이디를 물어 그 실행에서만 쓴다(저장·기록하지 않음).
@@ -528,7 +528,7 @@ ops가 새 버전을 내는 순서:
 - 시험 모드: 화면의 "시험 글 넣기"(또는 `--test-draft`)가 지어낸 초안(단색 사진 3장, 장소 하나, 스티커 하나)을 넣고 임시저장한다. MyWorld API는 부르지 않는다. 실제 네이버 시험은 블로그 주인 PC에서 이 모드로 처음 한다.
 - 보고서: `%LOCALAPPDATA%\myworld-autopost\reports\<시각>.txt`에 리뷰마다 블록별 넣기 방법·결과, 건너뛴 블록, 임시저장 확인 여부. 화면에 "보고서 열기".
 - 남기지 않는 것: 토큰·쿠키 값, 블로그 아이디, 가게 이름·제목·글 본문(보고서는 리뷰 ID·블록 종류·글자 수·사진 파일 이름까지), 받은 사진(리뷰마다 끝나면 지움). 오류 문구는 첫 줄만 남기고 주소·이메일·아이디·Bearer 값을 가린다.
-- 화면: 상태 줄(MyWorld 로그인·네이버 로그인), 리뷰 목록(가게 이름·날짜(`modifiedAt`)·상태, 여럿 고르기), "임시저장 시작", 진행(리뷰 n/m, 블록 n/m), 결과 목록, "시험 글 넣기", "보고서 열기", 동작 중에는 마우스·키보드를 건드리지 말라는 안내(클립보드를 덮어씀).
+- 화면: 상태 줄(MyWorld 로그인·네이버 로그인), 리뷰 목록(가게 이름·날짜(`modifiedAt`)·상태, 여럿 고르기), "임시저장 시작", 진행(리뷰 n/m, 블록 n/m), 결과 목록, "시험 글 넣기", "보고서 열기", 동작 중에는 마우스·키보드를 건드리지 말라는 안내(클립보드를 덮어씀). 창 처음 크기는 기본 900x860(배율만큼 키움)이되 작업 표시줄을 뺀 작업 영역(`SystemParametersInfoW(SPI_GETWORKAREA)`) 안에 제목 줄까지 들어가게 줄이고 가운데에 둔다. 최소 600x560(배율만큼, 작업 영역보다 크지 않게). 남는 높이는 리뷰 목록 1 : 결과 표 3으로 나눈다. 글은 창 폭에 맞춰 줄바꿈하고, 머리 줄·상태 줄·버튼 줄은 폭이 모자라면 다음 줄로 넘긴다. 표 칸 폭은 칸마다 최소 폭을 지키며 표 폭에 맞추고, 표에는 세로 스크롤 막대가 있다(T-40ag).
 - 새 버전 알림: 로그인 뒤 `GET /api/v1/yuunnmy/review/desktop-releases/latest`(T-40ad)의 `data.version`이 앱 버전보다 크면 화면 위에 알리기만 한다(자동 업데이트 없음). 404·오류면 조용히 넘어간다.
 - 테스트(pytest): 127.0.0.1 가짜 MyWorld(SSO silent·목록·export·사진·save-results)와 가짜 에디터 html(시험 도구 `fake-editor.html`에 장소 버튼·검색 창을 더함)로 목록·export·sha256 불일치·FAILED 보고·블록 넣기·다음 방법으로 넘어가기·장소 건너뛰기·발행 안전장치·기본 프로필 거부·블로그 아이디 묻기·화면. 설치된 Chrome이 없으면 브라우저 테스트는 skip한다. 실제 네이버·운영 MyWorld에 접속하지 않는다. 가게·글·사진은 지어낸 것이고 토큰은 `test`가 든 지어낸 값이다.
 - 빌드·배포: 루트 `npm run verify`·CI에는 아직 넣지 않았다(머지 뒤 ops spec). 블로그 주인은 yuunnmy 화면에서 zip을 내려받는다(허용된 두 계정만, 서버 T-40ad·화면 T-40ae). zip과 sha256을 올리는 일은 ops가 한다.

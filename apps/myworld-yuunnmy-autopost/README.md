@@ -15,7 +15,7 @@ cd apps\myworld-yuunnmy-autopost
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-`build.ps1`은 `.venv`를 만들고 `requirements-dev.txt`(버전 고정)를 설치한 뒤 pytest를 돌리고, 통과하면 PyInstaller로 `dist\AutoPosting\AutoPosting.exe`가 든 폴더를 만들어 `dist\autopost-<버전>-win64.zip`으로 묶고 zip의 크기와 sha256을 출력한다. 테스트가 실패하면 exe를 만들지 않는다.
+`build.ps1`은 `.venv`를 만들고 `requirements-dev.txt`(버전 고정)를 설치한 뒤 pytest를 돌리고, 통과하면 PyInstaller로 `dist\AutoPosting\AutoPosting.exe`가 든 폴더를 만들어 `dist\autopost-<버전>-win64.zip`으로 묶고 zip의 크기와 sha256을 출력한다. 테스트가 실패하면 exe를 만들지 않는다. zip은 `make_zip.py`(Python `zipfile`)가 만들어 안의 경로를 `/`로 나눈다. PowerShell 5.1 `Compress-Archive`는 `\`로 나눠서 `unzip`·`tar` 같은 도구가 경고를 내거나 폴더를 못 만든다.
 
 - 테스트는 127.0.0.1에 띄운 가짜 MyWorld와 가짜 에디터(`tests/fake-editor.html`)만 쓴다. 실제 네이버·운영 MyWorld에 접속하지 않는다.
 - 설치된 Chrome이 없으면 브라우저 테스트(`tests/test_browser.py`)는 건너뛰고 나머지는 돈다.
@@ -49,6 +49,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - 장소는 에디터의 "장소" 버튼으로 가게 이름 + 도로명 주소를 검색해, **첫 결과 이름이 가게 이름과 같을 때만** 넣는다. 다르면 건너뛰고 보고서에 적는다.
 - 스티커·링크·동영상 등 앱이 넣지 않는 블록은 건너뛰고 보고서에 적는다. 협찬 문구는 서버가 초안 첫 블록에 이미 넣었으므로 앱이 더하지 않는다.
 - 시작할 때 새 버전이 있으면 화면 위에 알린다(자동 업데이트는 없다).
+- 창은 작업 표시줄을 뺀 화면 영역 안에 열린다(1366x768·배율 125% 노트북 포함). 창 폭을 600px까지 줄여도 글은 줄을 바꾸고 버튼은 다음 줄로 내려가며, 표 칸은 창 폭에 맞춰 줄어든다. 표가 길면 오른쪽 스크롤 막대로 본다.
 
 ## 발행 안전장치
 
