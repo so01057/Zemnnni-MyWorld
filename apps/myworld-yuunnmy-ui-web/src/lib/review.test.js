@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoUrl, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
@@ -173,4 +173,9 @@ test('사진 주소에 크기를 붙인다(쿼리가 있으면 &로)', () => {
 test('모르는 사진 크기는 원본으로 빠지지 않게 바로 실패한다', () => {
   assert.throws(() => photoUrl('/x', 'original'), /알 수 없는 사진 크기/);
   assert.throws(() => photoUrl('/x'), /알 수 없는 사진 크기/);
+});
+
+test('순서를 바꾸면 aria-live로 몇 번째에서 몇 번째로 옮겼는지 읽힌다', () => {
+  assert.equal(photoMovedText(1, 0, '02_fake.jpg'), '2번째 사진(02_fake.jpg)을 1번째로 옮겼어요.');
+  assert.equal(photoMovedText(0, 2), '1번째 사진을 3번째로 옮겼어요.');
 });

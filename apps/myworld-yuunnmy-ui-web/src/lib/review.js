@@ -102,6 +102,12 @@ export function resolveConceptId(conceptId, conceptName, concepts) {
   return list.find((c) => conceptName && c.name === conceptName)?.id ?? '';
 }
 
+/* 순서를 바꾼 뒤 스크린 리더에 읽힐 알림(aria-live). 파일 이름이 있으면 어느 사진인지 함께 */
+export function photoMovedText(from, to, fileName) {
+  const which = fileName ? `${from + 1}번째 사진(${fileName})` : `${from + 1}번째 사진`;
+  return `${which}을 ${to + 1}번째로 옮겼어요.`;
+}
+
 /* 사진을 옮긴 뒤 포커스를 둘 버튼 방향. 끝에 닿아 같은 방향 버튼이 막히면 반대 방향 */
 export function focusDirAfterMove(length, index, delta) {
   const to = index + delta;

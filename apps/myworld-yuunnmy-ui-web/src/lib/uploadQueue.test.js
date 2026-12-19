@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dismiss, dropWaiting, enqueue, markDone, markFailed, markUploading, nextWaiting, remainingSlots, retry, retryAll, summary,
+  dismiss, dropWaiting, enqueue, markDone, markFailed, markUploading, nextWaiting, placeUploaded, remainingSlots, retry, retryAll, summary,
 } from './uploadQueue.js';
 import { createUploadStore } from './uploadStore.js';
 
@@ -119,4 +119,79 @@ test('줄: 올린 뒤 초안 만들기 표시는 줄이 비어도 남는다', ()
   assert.equal(store.get('R2').autoDraft, true);
   store.setAutoDraft('R2', false);
   assert.equal(store.get('R2').autoDraft, false);
+});
+
+test('맨 뒤에 붙은 사진을 고른 순서로 자기보다 뒤인 사진 가운데 가장 앞선 것 바로 앞으로', () => {
+  const order = { a: 1, b: 2, d: 4, e: 5, c: 3 };
+  const of = (id) => order[id];
+  const photos = (...ids) => ids.map((photoId) => ({ photoId }));
+  assert.deepEqual(placeUploaded(photos('a', 'b', 'd', 'e', 'c'), of), ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(placeUploaded(photos('e', 'a', 'd', 'c'), of), ['e', 'a', 'c', 'd']);
+  assert.equal(placeUploaded(photos('a', 'b', 'c'), of), null);
+  assert.equal(placeUploaded(photos('x', 'c'), of), null);
+  assert.equal(placeUploaded(photos('a', 'x'), of), null);
+  assert.equal(placeUploaded(null, of), null);
+});
+
+test('줄: 다시 시도한 사진은 다른 사진이 올라가는 중이어도 고른 순서의 원래 자리로 간다', async () => {
+  const store = createUploadStore();
+  let server = [];
+  let n2 = 0;
+  const fails = new Set(['c.jpg', 'd.jpg']);
+  let gate = null;
+  let busy = false;
+  const log = [];
+  store.add('R3', ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg'].map((name) => file(name)), 0);
+  store.start('R3', {
+    upload: async (f) => {
+      assert.equal(busy, false);
+      busy = true;
+      log.push(`up:${f.name}`);
+      if (f.name === 'e.jpg' && !gate) await new Promise((r) => { gate = r; });
+      await tick();
+      busy = false;
+      if (fails.delete(f.name)) throw Object.assign(new Error('x'), { code: 'COMMON500' });
+      server = [...server, { photoId: `id${++n2}`, fileName: f.name }];
+      return server;
+    },
+    reorder: async (ids) => {
+      assert.equal(busy, false);
+      log.push('order');
+      await tick();
+      server = ids.map((id) => server.find((p) => p.photoId === id));
+      return server;
+    },
+  });
+  for (let i = 0; i < 20 && !gate; i++) await tick();
+  /* e가 올라가는 중에 실패한 c·d를 d, c 차례로 다시 시도한다 */
+  const failed = store.get('R3').queue.filter((i) => i.status === 'failed');
+  assert.deepEqual(failed.map((i) => i.name), ['c.jpg', 'd.jpg']);
+  store.retry('R3', failed[1].key);
+  store.retry('R3', failed[0].key);
+  gate();
+  for (let i = 0; i < 30; i++) await tick();
+  assert.equal(store.get('R3').queue.length, 0);
+  assert.deepEqual(server.map((p) => p.fileName), ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg']);
+  assert.deepEqual(log.slice(-5), ['up:e.jpg', 'up:c.jpg', 'order', 'up:d.jpg', 'order']);
+});
+
+test('줄: 자리 옮기기가 실패해도 사진은 올라간 것으로 둔다(맨 뒤)', async () => {
+  const store = createUploadStore();
+  let server = [];
+  let failB = true;
+  store.add('R4', [file('a.jpg'), file('b.jpg'), file('c.jpg')], 0);
+  store.start('R4', {
+    upload: async (f) => {
+      await tick();
+      if (f.name === 'b.jpg' && failB) { failB = false; throw new Error('x'); }
+      server = [...server, { photoId: f.name }];
+      return server;
+    },
+    reorder: async () => { throw Object.assign(new Error('y'), { code: 'COMMON500' }); },
+  });
+  for (let i = 0; i < 10; i++) await tick();
+  store.retry('R4', store.get('R4').queue[0].key);
+  for (let i = 0; i < 10; i++) await tick();
+  assert.equal(store.get('R4').queue.length, 0);
+  assert.deepEqual(server.map((p) => p.photoId), ['a.jpg', 'c.jpg', 'b.jpg']);
 });

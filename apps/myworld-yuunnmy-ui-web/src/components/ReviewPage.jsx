@@ -200,6 +200,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     if (isNew || !review?.reviewId || readOnly) return undefined;
     uploads.start(reviewId, {
       upload: (file) => reviews.uploadPhoto(reviewId, file),
+      reorder: (photoIds) => reviews.reorderPhotos(reviewId, photoIds),
       onUploaded: (photos) => (Array.isArray(photos) ? setReview({ photos }) : reloadReview()),
       describe: (e) => errorText(e, 'photo'),
     });

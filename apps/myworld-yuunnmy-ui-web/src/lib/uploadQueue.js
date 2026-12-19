@@ -67,6 +67,27 @@ export const dismiss = (queue, key) => queue.filter((i) => i.key !== key || i.st
 /* 떠나기·취소: 아직 보내지 않은 항목을 줄에서 뺀다. 올리는 중인 한 장은 끝까지 간다 */
 export const dropWaiting = (queue) => queue.filter((i) => i.status !== 'waiting');
 
+/*
+ * 방금 올린 사진(서버가 맨 뒤에 붙인다)을 고른 순서의 자리로 옮길 새 id 순서. 옮길 필요가 없으면 null.
+ * orderOf(photoId)는 이 화면에서 고른 차례(모르는 사진은 undefined). 다시 시도한 사진이 맨 뒤가 아니라
+ * 고른 순서로 자기보다 뒤인 사진 가운데 가장 앞선 것 바로 앞에 들어간다. 그 사진이 아직 올라가지 않았으면 맨 뒤 그대로다.
+ */
+export function placeUploaded(photos, orderOf) {
+  if (!Array.isArray(photos) || photos.length < 2) return null;
+  const mine = orderOf(photos[photos.length - 1].photoId);
+  if (mine == null) return null;
+  let at = -1;
+  let best = Infinity;
+  photos.slice(0, -1).forEach((p, i) => {
+    const o = orderOf(p.photoId);
+    if (o != null && o > mine && o < best) { best = o; at = i; }
+  });
+  if (at < 0) return null;
+  const ids = photos.map((p) => p.photoId);
+  ids.splice(at, 0, ids.pop());
+  return ids;
+}
+
 export function summary(queue) {
   const count = (s) => queue.filter((i) => i.status === s).length;
   const waiting = count('waiting');

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
-import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoUrl } from '../lib/review.js';
+import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
 import { remainingSlots, summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Modal } from './Modal.jsx';
@@ -93,6 +93,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const gridRef = useRef(null);
   const press = useRef(null); /* { pointerId, from, x, y, timer, active, el } */
   const buttonRefs = useRef(new Map());
+  const announceTimer = useRef(null);
   const focusAfter = useRef(null);
 
   /* 순서를 바꾼 뒤 같은 사진의 같은 버튼(끝에 닿아 막히면 반대 버튼)에 포커스 */
@@ -116,6 +117,15 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     return () => el.removeEventListener('touchmove', block);
   }, [showGrid]);
 
+  useEffect(() => () => clearTimeout(announceTimer.current), []);
+
+  /* 같은 글이 잇달아 와도 다시 읽히도록 알림 칸을 비웠다가 채운다 */
+  const announce = (text) => {
+    clearTimeout(announceTimer.current);
+    setStatus('');
+    announceTimer.current = setTimeout(() => setStatus(text), 50);
+  };
+
   const setButtonRef = (key) => (el) => { if (el) buttonRefs.current.set(key, el); else buttonRefs.current.delete(key); };
 
   const pick = (list) => {
@@ -136,7 +146,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       if (dir) focusAfter.current = { photoId: photos[from].photoId, dir };
       if (Array.isArray(next)) setReview({ photos: next });
       else await reload();
-      setStatus(`${from + 1}번째 사진을 ${to + 1}번째로 옮겼어요.`);
+      announce(photoMovedText(from, to, photos[from]?.fileName));
     } catch (e) {
       setError(errorText(e, 'photo'));
       await reload();
@@ -250,7 +260,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
         </Notice>
       )}
       {error && <Notice>{error}</Notice>}
-      <p className="visually-hidden" role="status">{status}</p>
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{status}</p>
       {!showGrid ? (
         <p className="muted photo-empty">아직 사진이 없어요.</p>
       ) : (
