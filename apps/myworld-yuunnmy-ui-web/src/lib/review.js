@@ -172,7 +172,7 @@ export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MA
 const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide' };
 export const isAdminRoute = (name) => Object.values(ADMIN_ROUTES).includes(name);
 
-/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide는 관리자 화면 */
+/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide는 관리자 화면, /autopost는 오토 포스팅 내려받기 */
 export function parseRoute(path) {
   let parts;
   try {
@@ -181,6 +181,7 @@ export function parseRoute(path) {
     return { name: 'list' };
   }
   if (parts.length === 2 && parts[0] === 'admin' && ADMIN_ROUTES[parts[1]]) return { name: ADMIN_ROUTES[parts[1]] };
+  if (parts.length === 1 && parts[0] === 'autopost') return { name: 'autopost' };
   if (parts[0] !== 'reviews') return { name: 'list' };
   if (parts.length === 2 && parts[1] === 'new') return { name: 'new' };
   if (parts.length === 2) return { name: 'review', id: parts[1] };

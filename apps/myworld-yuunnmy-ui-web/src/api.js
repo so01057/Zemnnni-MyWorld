@@ -54,6 +54,16 @@ export const reviewApi = (api) => ({
   confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
 });
 
+/*
+ * 데스크톱 앱 오토 포스팅 배포본(정회원). latest는 { version, fileName, byteSize, sha256, note, createdAt, url }, 없으면 404 REVIEW035.
+ * zip 바이트는 createApiClient가 받지 못하므로 화면이 url(latest.url, 게이트웨이 상대경로)을 Authorization을 붙여 직접 fetch한다(lib/autopost.js)
+ */
+export const DESKTOP_FILE_PATH = `${REVIEW}/desktop-releases/latest/file`;
+
+export const desktopApi = (api) => ({
+  latest: () => api.get(`${REVIEW}/desktop-releases/latest`),
+});
+
 /* 관리자(ADMIN만): 컨셉, 말투 가이드, 수집. 관리자 화면 밖에서는 부르지 않는다 */
 export const adminApi = (api) => ({
   concepts: () => api.get(`${ADMIN}/concepts`),

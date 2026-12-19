@@ -8,6 +8,7 @@
 export const MENU_MAX_LINES = 20;
 export const MENU_NAME_MAX = 50;
 export const MENU_PRICE_MAX = 30;
+export const MENU_NAME_REQUIRED = '메뉴 이름을 적어 주세요.';
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const length = (value) => [...String(value ?? '')].length;
@@ -63,7 +64,7 @@ export function menuErrors(lines) {
   (lines ?? []).forEach((line, i) => {
     const name = String(line?.name ?? '').trim();
     const price = String(line?.price ?? '').trim();
-    if (!name && price) errors[`menus.${i}`] = '메뉴 이름을 적어 주세요.';
+    if (!name && price) errors[`menus.${i}`] = MENU_NAME_REQUIRED;
     else if (length(name) > MENU_NAME_MAX) errors[`menus.${i}`] = `메뉴 이름은 ${MENU_NAME_MAX}자까지예요.`;
     else if (CONTROL.test(name)) errors[`menus.${i}`] = '메뉴 이름은 한 줄로 적어 주세요.';
     if (length(price) > MENU_PRICE_MAX) errors[`menuPrice.${i}`] = `가격은 ${MENU_PRICE_MAX}자까지예요.`;
@@ -73,15 +74,22 @@ export function menuErrors(lines) {
 }
 
 /*
- * 메뉴를 고칠 때 전체 메뉴 안내(errors.menus)를 풀지 정한다. 이름 있는 줄이 1~20줄이면 지운 새 객체, 아니면 받은 그대로.
- * 다시 비우면 다음 저장 검사(menuErrors)가 안내를 다시 띄운다. 줄마다의 안내는 건드리지 않는다
+ * 메뉴를 고칠 때 풀 안내를 정한다. 지울 것이 있으면 지운 새 객체, 없으면 받은 그대로.
+ *   - 전체 메뉴 안내(errors.menus): 이름 있는 줄이 1~20줄이면 지운다.
+ *   - 가격만 적어 뜬 줄 안내(errors['menus.N'] = MENU_NAME_REQUIRED): 그 줄 이름을 적으면 지운다(#200 검증 후속).
+ * 다시 비우면 다음 저장 검사(menuErrors)가 안내를 다시 띄운다. 길이·가격 같은 다른 줄 안내는 건드리지 않는다
  */
 export function settleMenusError(errors, lines) {
-  if (!errors?.menus) return errors;
-  const named = (lines ?? []).filter((l) => String(l?.name ?? '').trim()).length;
-  if (named === 0 || named > MENU_MAX_LINES) return errors;
-  const { menus: _cleared, ...rest } = errors;
-  return rest;
+  if (!errors) return errors;
+  const named = (line) => !!String(line?.name ?? '').trim();
+  const drop = [];
+  const count = (lines ?? []).filter(named).length;
+  if (errors.menus && count > 0 && count <= MENU_MAX_LINES) drop.push('menus');
+  (lines ?? []).forEach((line, i) => {
+    if (errors[`menus.${i}`] === MENU_NAME_REQUIRED && named(line)) drop.push(`menus.${i}`);
+  });
+  if (drop.length === 0) return errors;
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => !drop.includes(key)));
 }
 
 /* 읽기 화면의 메뉴 한 줄: "이름 · 가격" */
