@@ -140,6 +140,10 @@ class FakeServer:
                 if path == "/naver/write":
                     return self._html("<!doctype html><meta charset=utf-8><title>글쓰기</title>"
                                       "<iframe id=mainFrame src=/naver/editor style='width:100%;height:960px;border:0'></iframe>")
+                if path == "/naver/layer":
+                    return self._html("<!doctype html><meta charset=utf-8><title>다른 레이어</title>"
+                                      "<button type=button id=layerPublish onclick=\"fetch('/published',{method:'POST'})\">"
+                                      "발행</button>")
                 if path == "/naver/editor":
                     return self._html(EDITOR_HTML.read_text(encoding="utf-8"))
                 if path == "/saved":

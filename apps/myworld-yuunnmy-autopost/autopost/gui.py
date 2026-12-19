@@ -150,36 +150,47 @@ class App:
     def _build(self) -> None:
         root = self.root
         root.title(f"오토 포스팅 {VERSION}")
-        root.geometry("900x860")
-        root.minsize(760, 760)
+        scale = max(1.0, root.winfo_fpixels("1i") / 96)
+        px = lambda n: int(n * scale)
+        width = min(px(900), root.winfo_screenwidth() - px(40))
+        height = min(px(860), root.winfo_screenheight() - px(80))
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(px(600), width), min(px(560), height))
         style = ttk.Style(root)
         for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont", "TkMenuFont"):
             tkfont.nametofont(name).configure(family="Malgun Gothic", size=10)
         style.configure("Title.TLabel", font=("Malgun Gothic", 15, "bold"))
         style.configure("Warn.TLabel", foreground="#9a3412")
         style.configure("New.TLabel", foreground="#1d4ed8")
-        style.configure("Treeview", rowheight=26)
+        style.configure("Treeview", rowheight=px(26))
         style.configure("Primary.TButton", font=("Malgun Gothic", 11, "bold"), padding=(14, 6))
 
-        frame = ttk.Frame(root, padding=14)
+        frame = ttk.Frame(root, padding=10)
         frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        row = iter(range(100))
+
+        def place(widget, pady=(6, 0), weight=0, sticky="ew"):
+            r = next(row)
+            widget.grid(row=r, column=0, sticky=sticky, pady=pady)
+            frame.rowconfigure(r, weight=weight)
 
         head = ttk.Frame(frame)
-        head.pack(fill="x")
+        place(head, pady=0)
         ttk.Label(head, text="오토 포스팅", style="Title.TLabel").pack(side="left")
         ttk.Label(head, text=f"버전 {VERSION}").pack(side="left", padx=(10, 0), pady=(6, 0))
-        self.new_version = ttk.Label(frame, text="", style="New.TLabel")
-        self.new_version.pack(fill="x", pady=(4, 0))
+        self.new_version = ttk.Label(head, text="", style="New.TLabel")
+        self.new_version.pack(side="right", pady=(6, 0))
 
-        status = ttk.LabelFrame(frame, text="로그인 상태", padding=8)
-        status.pack(fill="x", pady=(8, 0))
+        status = ttk.LabelFrame(frame, text="로그인 상태", padding=(8, 4))
+        place(status)
         self.myworld_status = ttk.Label(status, text="MyWorld: Chrome을 여는 중…")
-        self.myworld_status.pack(anchor="w")
+        self.myworld_status.pack(side="left")
         self.naver_status = ttk.Label(status, text="네이버: 확인 전")
-        self.naver_status.pack(anchor="w")
+        self.naver_status.pack(side="left", padx=(24, 0))
 
         lists = ttk.LabelFrame(frame, text="임시저장할 리뷰 (여럿 고를 수 있음)", padding=8)
-        lists.pack(fill="x", pady=(10, 0))
+        place(lists, weight=1, sticky="nsew")
         bar = ttk.Frame(lists)
         bar.pack(fill="x")
         self.include_saved = tk.BooleanVar(value=False)
@@ -187,46 +198,55 @@ class App:
                         command=self.refresh).pack(side="left")
         self.refresh_button = ttk.Button(bar, text="목록 새로고침", command=self.refresh)
         self.refresh_button.pack(side="right")
-        self.tree = ttk.Treeview(lists, columns=("store", "date", "status"), show="headings", height=6,
+        self.tree = ttk.Treeview(lists, columns=("store", "date", "status"), show="headings", height=5,
                                  selectmode="extended")
         for col, text, width in (("store", "가게 이름", 380), ("date", "날짜", 140), ("status", "상태", 120)):
             self.tree.heading(col, text=text)
-            self.tree.column(col, width=width, anchor="w")
-        self.tree.pack(fill="x", pady=(6, 0))
+            self.tree.column(col, width=px(width), anchor="w")
         self.empty_hint = ttk.Label(lists, text="MyWorld에 로그인하면 확정한 리뷰가 여기에 보입니다.")
-        self.empty_hint.pack(anchor="w", pady=(4, 0))
+        self.empty_hint.pack(side="bottom", anchor="w", pady=(4, 0))
+        self.tree.pack(fill="both", expand=True, pady=(6, 0))
 
         actions = ttk.Frame(frame)
-        actions.pack(fill="x", pady=(10, 0))
+        place(actions)
         self.start_button = ttk.Button(actions, text="임시저장 시작", style="Primary.TButton", command=self.start)
         self.start_button.pack(side="left")
         self.test_button = ttk.Button(actions, text="시험 글 넣기", command=self.test)
         self.test_button.pack(side="left", padx=(8, 0))
         ttk.Button(actions, text="보고서 열기", command=self.open_report).pack(side="right")
-        ttk.Label(frame, text=WARNING, style="Warn.TLabel", wraplength=800).pack(fill="x", pady=(8, 0))
+        warning = ttk.Label(frame, text=WARNING, style="Warn.TLabel", wraplength=px(800))
+        place(warning)
 
-        progress = ttk.LabelFrame(frame, text="진행", padding=8)
-        progress.pack(fill="x", pady=(10, 0))
+        progress = ttk.LabelFrame(frame, text="진행", padding=(8, 4))
+        place(progress)
         self.review_text = ttk.Label(progress, text="리뷰 -/-")
         self.review_text.grid(row=0, column=0, sticky="w")
-        self.review_bar = ttk.Progressbar(progress, length=520, maximum=1)
+        self.review_bar = ttk.Progressbar(progress, length=px(300), maximum=1)
         self.review_bar.grid(row=0, column=1, sticky="ew", padx=(10, 0))
         self.block_text = ttk.Label(progress, text="블록 -/-")
         self.block_text.grid(row=1, column=0, sticky="w", pady=(4, 0))
-        self.block_bar = ttk.Progressbar(progress, length=520, maximum=1)
+        self.block_bar = ttk.Progressbar(progress, length=px(300), maximum=1)
         self.block_bar.grid(row=1, column=1, sticky="ew", padx=(10, 0), pady=(4, 0))
         progress.columnconfigure(1, weight=1)
-        self.message = ttk.Label(progress, text="", wraplength=800)
+        self.message = ttk.Label(progress, text="", wraplength=px(800))
         self.message.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
-        results = ttk.LabelFrame(frame, text="결과", padding=8)
-        results.pack(fill="both", expand=True, pady=(10, 0))
-        self.results = ttk.Treeview(results, columns=("name", "result", "reason", "reported"), show="headings", height=4)
+        results = ttk.LabelFrame(frame, text="결과 (행을 두 번 누르면 이유 전체를 봅니다)", padding=8)
+        place(results, weight=1, sticky="nsew")
+        self.results = ttk.Treeview(results, columns=("name", "result", "reason", "reported"), show="headings", height=5)
         for col, text, width in (("name", "리뷰", 220), ("result", "결과", 90), ("reason", "이유", 300),
                                  ("reported", "MyWorld 알림", 150)):
             self.results.heading(col, text=text)
-            self.results.column(col, width=width, anchor="w")
+            self.results.column(col, width=px(width), anchor="w")
         self.results.pack(fill="both", expand=True)
+        self.results.bind("<Double-1>", self.show_result)
+
+        def rewrap(event):
+            wrap = max(px(200), event.width - px(30))
+            warning.configure(wraplength=wrap)
+            self.message.configure(wraplength=wrap)
+
+        frame.bind("<Configure>", rewrap)
         self.current_name = ""
         self.started = False
         self._set_busy(True)
@@ -269,6 +289,18 @@ class App:
             self.results.delete(item)
         self.review_bar.configure(value=0)
         self.block_bar.configure(value=0)
+
+    def show_result(self, _event=None) -> None:
+        item = self.results.focus()
+        if not item:
+            return
+        name, result, reason, reported = (list(self.results.item(item, "values")) + [""] * 4)[:4]
+        lines = [f"리뷰: {name}", f"결과: {result}", f"MyWorld 알림: {reported}"]
+        if reason:
+            lines.append(f"이유: {reason}")
+        lines.append("")
+        lines.append("블록별 결과는 \"보고서 열기\"에서 봅니다.")
+        messagebox.showinfo("결과 자세히", "\n".join(lines))
 
     def open_report(self) -> None:
         """이번 실행의 보고서, 없으면 보고서 폴더를 연다."""
@@ -359,7 +391,20 @@ class App:
         self.empty_hint.configure(text="" if items else "임시저장할 확정 리뷰가 없습니다.")
 
 
+def _enable_dpi_awareness() -> None:
+    """Windows 125~150% 배율에서 창이 비트맵으로 늘어나 한글이 흐려지지 않게 한다. 안 되면 그대로 둔다."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        return
+
+
 def run_gui(options, paths: AppPaths, worker_factory=None) -> int:
+    _enable_dpi_awareness()
     root = tk.Tk()
     app = App(root, options, paths, worker_factory)
     app.start_thread()

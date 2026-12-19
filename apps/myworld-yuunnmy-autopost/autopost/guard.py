@@ -54,10 +54,20 @@ el => {
 """
 
 # 키는 포커스 있는 요소로 간다. 포커스가 발행 버튼에 있으면 Enter가 발행이 되므로 먼저 본다.
+# activeElement가 iframe이면(장소 검색 창, 네이버가 띄우는 다른 레이어) 같은 출처일 때 그 안으로 내려간다.
+# 다른 출처라 내려갈 수 없는 프레임은 guard_focus가 페이지의 모든 프레임을 따로 보므로 거기서 걸린다.
 DESCRIBE_ACTIVE = """
 () => {
-  const el = document.activeElement;
-  if (!el || el === document.body || el.isContentEditable) return null;
+  let doc = document;
+  let el = doc.activeElement;
+  for (let depth = 0; el && depth < 10 && (el.tagName === 'IFRAME' || el.tagName === 'FRAME'); depth++) {
+    let inner = null;
+    try { inner = el.contentDocument; } catch (e) { inner = null; }
+    if (!inner) return null;
+    doc = inner;
+    el = doc.activeElement;
+  }
+  if (!el || el === doc.body || el.isContentEditable) return null;
   const owner = el.closest('button, a, [role=button], input[type=submit], input[type=button]');
   if (!owner) return null;
   const attrs = {};
@@ -83,10 +93,17 @@ def click(locator, purpose: str) -> None:
 
 
 def guard_focus(frames: Iterable, purpose: str) -> None:
+    """frames는 페이지의 살아 있는 프레임 모두(EditorPage.focus_frames). 어느 프레임에 포커스가 있어도 본다."""
     for frame in frames:
         if frame.is_detached():
             continue
-        _check_described(frame.evaluate(DESCRIBE_ACTIVE), purpose)
+        try:
+            described = frame.evaluate(DESCRIBE_ACTIVE)
+        except Exception:
+            if frame.is_detached():
+                continue
+            described = frame.evaluate(DESCRIBE_ACTIVE)
+        _check_described(described, purpose)
 
 
 def press(page, frames: Iterable, key: str) -> None:

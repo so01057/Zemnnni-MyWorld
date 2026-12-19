@@ -108,10 +108,8 @@ class EditorPage:
         self.page.wait_for_timeout(self.config.settleMs if ms is None else ms)
 
     def focus_frames(self) -> list:
-        frames = [self.page.main_frame]
-        if self.frame != self.page.main_frame:
-            frames.append(self.frame)
-        return frames
+        """키 입력 전 안전장치가 볼 프레임: 메인·에디터뿐 아니라 살아 있는 프레임 모두."""
+        return self._live_frames()
 
     def _live_frames(self):
         return [f for f in self.page.frames if not f.is_detached()]

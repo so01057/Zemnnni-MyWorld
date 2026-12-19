@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import pytest
 
+from autopost import guard
+from autopost.editor import EditorPage
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.paths import AppPaths
+from autopost.guard import PublishRefused
 from autopost.worker import Options, Worker
 from conftest import needs_chrome
 from fake_server import sample_review
@@ -137,3 +140,34 @@ def test_next_method_when_first_inserts_nothing(make_worker, server):
     assert quote.attempts[0].error and not quote.attempts[0].inserted
     assert quote.status == "넣음"
     assert rr.result == "SAVED"
+
+
+@pytest.mark.parametrize("origin", ["same", "cross"])
+def test_enter_refused_when_focus_is_on_publish_button_in_other_iframe(make_worker, server, origin):
+    """포커스가 에디터 바깥 세 번째 iframe의 발행 버튼에 있으면 Enter를 보내지 않는다.
+
+    same: 메인 프레임의 activeElement(iframe)에서 안으로 내려가 걸린다.
+    cross: 다른 출처라 내려갈 수 없어도 모든 프레임을 따로 보므로 걸린다.
+    """
+    worker = make_worker()
+    page = worker.session.naver_page()
+    editor = EditorPage.open(page, worker.config, server.base + "/naver/write")
+    src = server.base + "/naver/layer"
+    if origin == "cross":
+        src = src.replace("127.0.0.1", "localhost")
+    page.main_frame.evaluate(
+        "src => new Promise(done => { const f = document.createElement('iframe'); f.id = 'layer';"
+        " f.onload = () => done(); f.src = src; document.body.appendChild(f); })", src)
+    layer = next(f for f in page.frames if f.url.endswith("/naver/layer"))
+    page.bring_to_front()
+    for _ in range(20):
+        layer.locator("#layerPublish").focus()
+        if layer.evaluate("() => document.activeElement.id") == "layerPublish":
+            break
+        page.wait_for_timeout(100)
+    assert layer.evaluate("() => document.activeElement.id") == "layerPublish"
+    assert page.main_frame.evaluate("() => document.activeElement.id") == "layer"
+    with pytest.raises(PublishRefused):
+        guard.press(page, editor.focus_frames(), "Enter")
+    page.wait_for_timeout(300)
+    assert server.published == 0

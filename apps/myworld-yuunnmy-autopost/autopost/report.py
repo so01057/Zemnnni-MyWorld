@@ -13,6 +13,7 @@ from pathlib import Path
 
 MAX_LENGTH = 300
 _URL = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|kr|io|org)(/\S*)?")
+_WIN_PATH = re.compile(r"\b[A-Za-z]:\\[^'\"\n]*")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _BEARER = re.compile(r"(?i)bearer\s+\S+")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -25,6 +26,7 @@ def clean(message: str | None, secrets: tuple[str, ...] = ()) -> str | None:
     text = str(message).strip().split("\n", 1)[0]
     text = _EMAIL.sub("[이메일]", text)
     text = _URL.sub("[주소]", text)
+    text = _WIN_PATH.sub("[경로]", text)
     text = _BEARER.sub("Bearer [가림]", text)
     for secret in secrets:
         if secret and secret.strip():

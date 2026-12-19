@@ -109,6 +109,13 @@ def test_clean_hides_private_values():
     assert len(clean("가" * 1000)) == 300
 
 
+def test_clean_hides_windows_paths():
+    text = clean("[Errno 2] No such file or directory: 'C:\\Users\\Some Person\\AppData\\Local\\Temp\\a.png' 다음")
+    assert "Users" not in text and "Person" not in text and "a.png" not in text
+    assert text.endswith("' 다음") and "[경로]" in text
+    assert "Users" not in clean(r"set_input_files: D:\Users\name\x.webp")
+
+
 def test_report_render_keeps_only_shapes():
     rr = ReviewReport(review_id="R1", label="리뷰 R1", draft_version=2, title_ok=True, order_kept=True, saved=True,
                       result="SAVED", reported="보냄(SAVED)", photos=["01_a.png"])
