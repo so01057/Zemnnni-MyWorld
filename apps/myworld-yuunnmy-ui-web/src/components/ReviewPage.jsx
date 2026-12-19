@@ -16,6 +16,7 @@ import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
+import { settleMenusError } from '../lib/menus.js';
 import { MenusEditor } from './MenusEditor.jsx';
 import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
@@ -387,7 +388,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}
           <MenusEditor idBase={base} lines={form.menus} errors={errors} readOnly={readOnly}
-                       onChange={(menus) => setForm((f) => ({ ...f, menus }))} />
+                       onChange={(menus) => { setForm((f) => ({ ...f, menus })); setErrors((e) => settleMenusError(e, menus)); }} />
         </section>
         <section className="card" aria-labelledby={fid('points-label')}>
           <h2 className="section-title" id={fid('points-label')}>포인트</h2>
