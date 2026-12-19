@@ -72,6 +72,11 @@ func TestPlaceClean(t *testing.T) {
 	if len(bad) != 0 || p.Name != "지어낸 식당" || p.Mapx != "1270000000" {
 		t.Fatalf("place = %+v, bad = %q", p, bad)
 	}
+	for _, c := range [][2]string{{"127.1054328", "37.3595963"}, {"-0.5", "12"}, {"127", "37.12345678901"}} {
+		if p, bad := (Place{Name: "a", Mapx: " " + c[0], Mapy: c[1] + " "}).Clean(); len(bad) != 0 || p.Mapx != c[0] || p.Mapy != c[1] {
+			t.Errorf("decimal coordinates %q must pass: %+v, %q", c, p, bad)
+		}
+	}
 	for name, x := range map[string]Place{
 		"no name":      {},
 		"long name":    {Name: strings.Repeat("가", MaxPlaceName+1)},
@@ -80,6 +85,14 @@ func TestPlaceClean(t *testing.T) {
 		"script link":  {Name: "a", Link: "javascript:alert(1)"},
 		"bare link":    {Name: "a", Link: "example.com"},
 		"word coord":   {Name: "a", Mapx: "east"},
+		"plus coord":   {Name: "a", Mapx: "+127.1"},
+		"bare dot":     {Name: "a", Mapx: "127."},
+		"leading dot":  {Name: "a", Mapy: ".5"},
+		"two dots":     {Name: "a", Mapy: "37.5.1"},
+		"exponent":     {Name: "a", Mapx: "1e7"},
+		"comma":        {Name: "a", Mapx: "127,1"},
+		"inner space":  {Name: "a", Mapx: "127 1"},
+		"long decimal": {Name: "a", Mapx: "127.123456789012"},
 		"long coord":   {Name: "a", Mapy: strings.Repeat("1", MaxPlaceCoord+1)},
 		"long address": {Name: "a", RoadAddress: strings.Repeat("가", MaxPlaceAddress+1)},
 	} {

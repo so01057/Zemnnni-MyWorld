@@ -3,7 +3,7 @@ package blocks
 import (
 	"fmt"
 	"net/url"
-	"strconv"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,7 +23,9 @@ const (
 )
 
 // Place is the store as the Naver local search found it. Mapx and Mapy are the search's own
-// coordinate strings (WGS84 degrees times 10^7), kept as text the way the search gives them.
+// coordinate strings (WGS84 longitude and latitude), kept as text the way the search gives them:
+// decimal degrees ("127.1054328") from NAVER API HUB, or whole numbers (degrees times 10^7,
+// "1271054328") from the old developer center API and reviews saved before.
 type Place struct {
 	Name        string `json:"name"`
 	Category    string `json:"category"`
@@ -52,7 +54,8 @@ func (p Place) Where() string {
 Clean trims every field of a place and says what is wrong with it, field by field: the name is
 1 to MaxPlaceName characters, the other texts fit their bounds, no field holds a line break or
 another control character, the link is empty or an http(s) address, and each coordinate is
-empty or a whole number. The server takes nothing else from the place, since it only ends up as
+empty or a number of at most MaxPlaceCoord characters: an optional minus sign, digits, and an
+optional decimal point followed by digits ("1270000000", "-37.5", "127.1054328"). The server takes nothing else from the place, since it only ends up as
 map text.
 */
 func (p Place) Clean() (Place, []string) {
@@ -78,8 +81,8 @@ func (p Place) Clean() (Place, []string) {
 		if c.v == "" {
 			continue
 		}
-		if _, err := strconv.ParseInt(c.v, 10, 64); err != nil || len(c.v) > MaxPlaceCoord {
-			bad = append(bad, fmt.Sprintf("%s는 %d자리까지의 정수여야 합니다.", c.name, MaxPlaceCoord))
+		if !coord.MatchString(c.v) || len(c.v) > MaxPlaceCoord {
+			bad = append(bad, fmt.Sprintf("%s는 %d자까지의 정수나 소수 글자여야 합니다.", c.name, MaxPlaceCoord))
 		}
 	}
 	return out, bad
@@ -89,6 +92,8 @@ func (p Place) Clean() (Place, []string) {
 func (p Place) Block() Block {
 	return Block{Type: TypePlace, Name: p.Name, Address: p.Where(), Link: p.Link, Mapx: p.Mapx, Mapy: p.Mapy}
 }
+
+var coord = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
 func plainLine(s string) bool {
 	for _, r := range s {

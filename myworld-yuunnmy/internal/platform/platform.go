@@ -115,7 +115,7 @@ func LoadConfig() Config {
 		},
 		DraftMinChars: countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
 		NaverSearch: NaverSearchConfig{
-			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://openapi.naver.com"),
+			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://naverapihub.apigw.ntruss.com"),
 			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID")),
 			ClientSecret: strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_SECRET")),
 		},
