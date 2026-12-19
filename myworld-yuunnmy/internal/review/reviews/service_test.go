@@ -37,6 +37,8 @@ type memStore struct {
 	live     map[string]bool
 	/* first is the first live concept in order, nil when none is live. */
 	first *blocks.Concept
+	/* results are the desktop app's save reports in the order they came. */
+	results []SaveResult
 }
 
 func newMemStore() *memStore {
@@ -70,12 +72,16 @@ func (m *memStore) CreateReview(_ context.Context, r Review, _ string) error {
 	return nil
 }
 
-func (m *memStore) Reviews(_ context.Context, owner string) ([]Review, error) {
+func (m *memStore) Reviews(_ context.Context, owner string, statuses []string) ([]Review, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Review
 	for _, r := range m.reviews {
-		if owner == "" || r.OwnerUserID == owner {
+		in := len(statuses) == 0
+		for _, s := range statuses {
+			in = in || s == r.Status
+		}
+		if in && (owner == "" || r.OwnerUserID == owner) {
 			out = append(out, *r)
 		}
 	}
@@ -236,6 +242,51 @@ func (m *memStore) ConfirmDraft(_ context.Context, id string, v int, _ string) e
 	m.drafts[id][v-1].Status = DraftConfirmed
 	m.reviews[id].Status = StatusConfirmed
 	return nil
+}
+
+func (m *memStore) ConfirmedDraft(_ context.Context, id string) (*Draft, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, d := range m.drafts[id] {
+		if d.Status == DraftConfirmed {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *memStore) SetPhotoSHA256(_ context.Context, id, photoID, sum string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, p := range m.photos[id] {
+		if p.PhotoID == photoID && p.SHA256 == nil {
+			m.photos[id][i].SHA256 = &sum
+		}
+	}
+	return nil
+}
+
+func (m *memStore) SaveResult(_ context.Context, x SaveResult, _ string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.reviews[x.ReviewID]
+	if !exportable(r.Status) {
+		return "", ErrNotExportable
+	}
+	version := 0
+	for _, d := range m.drafts[x.ReviewID] {
+		if d.Status == DraftConfirmed {
+			version = d.Version
+		}
+	}
+	if version != x.DraftVersion {
+		return "", ErrDraftVersion
+	}
+	m.results = append(m.results, x)
+	if x.Result == ResultSaved {
+		r.Status = StatusSaved
+	}
+	return r.Status, nil
 }
 
 func (m *memStore) ApprovedGuide(context.Context) (*Guide, error) { return m.guide, nil }
@@ -464,10 +515,10 @@ func TestSomeoneElsesReviewIsNotFound(t *testing.T) {
 	if _, err := e.svc.StartDraft(ctx, stranger, r.ReviewID); code(t, err) != "REVIEW009" {
 		t.Fatal("a stranger must not start a draft")
 	}
-	if list, _ := e.svc.List(ctx, stranger); len(list) != 0 {
+	if list, _ := e.svc.List(ctx, stranger, nil); len(list) != 0 {
 		t.Fatalf("stranger list = %+v", list)
 	}
-	if list, _ := e.svc.List(ctx, admin); len(list) != 1 {
+	if list, _ := e.svc.List(ctx, admin, nil); len(list) != 1 {
 		t.Fatalf("an admin sees every review: %+v", list)
 	}
 	if _, err := e.svc.Get(ctx, admin, r.ReviewID); err != nil {

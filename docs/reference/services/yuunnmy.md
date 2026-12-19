@@ -22,7 +22,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
 | 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
@@ -81,7 +81,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 ## 블로그 리뷰
 
-협찬 음식점 리뷰 초안을 블로그 주인의 말투로 쓰기 위한 기능이다. T-40a는 기존 글 수집과 말투 수치 집계, T-40c는 그 둘로 말투 가이드 초안을 만드는 데까지, T-40d는 블로그 주인이 사진·메모를 올리고 작가→편집장이 초안을 써서 사람이 확정하는 데까지, T-40q는 입력을 포인트 줄로 줄이고 작가가 사진을 직접 보며, 포스팅 컨셉으로 분위기를 고르고, 위치가 있으면 웹에서 가게 정보를 찾는 데까지다(주인 결정 2026-12-19, 화면은 T-40r). 데스크톱 앱용 API(확정 초안 목록, 사진 받기, 결과 보고)는 T-40e다.
+협찬 음식점 리뷰 초안을 블로그 주인의 말투로 쓰기 위한 기능이다. T-40a는 기존 글 수집과 말투 수치 집계, T-40c는 그 둘로 말투 가이드 초안을 만드는 데까지, T-40d는 블로그 주인이 사진·메모를 올리고 작가→편집장이 초안을 써서 사람이 확정하는 데까지, T-40q는 입력을 포인트 줄로 줄이고 작가가 사진을 직접 보며, 포스팅 컨셉으로 분위기를 고르고, 위치가 있으면 웹에서 가게 정보를 찾는 데까지다(주인 결정 2026-12-19, 화면은 T-40r). T-40e는 데스크톱 앱이 확정 초안과 원본 사진을 받아 네이버 에디터에 임시저장하고 결과를 알리는 API다(아래 "데스크톱 앱용 API").
 
 - `internal/review/collect`: 네이버 블로그 공개 글을 브라우저 없이 HTTP로 읽는다. 목록은 `PostTitleListAsync.naver`(JSON인데 `\'` 이스케이프가 섞여 있어 `'`로 바꾼 뒤 파싱, 제목은 URL 인코딩), 본문은 `PostView.naver`를 goquery로 파싱한다. 스마트에디터 ONE은 `.se-main-container`의 자식 `.se-component`를 순서대로 블록으로 만들고, 구에디터는 `#postViewArea` 텍스트를 `legacy` 블록 하나로 만든다. 둘 다 없으면(비공개·이웃공개) 건너뛴다. 사진 파일은 받지 않고 주소(`data-lazy-src` 우선)만 저장한다.
 - 블록 종류: `text`(문단별 글·정렬·글자크기·굵게·글자색·형광), `image`, `imageGroup`, `imageStrip`, `quotation`, `heading`, `divider`, `place`, `sticker`, `link`, `video`, `legacy`, `other`(class와 글 300자).
@@ -117,7 +117,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 리뷰 하나 = 블로그 주인이 준 것(가게 이름·카테고리·위치·포인트·컨셉·협찬) + 사진 + 초안 버전들 + 확정한 초안 하나다.
 
-상태(`yu_review.status`): `UPLOADED`(만든 직후) → `DRAFTED`(첫 초안 저장) → `CONFIRMED`(초안 하나를 확정) → `SAVED`(데스크톱 앱이 임시저장, T-40e) → `PUBLISHED`(발행본 수집, 뒤 단계). 이번에는 `CONFIRMED`까지만 쓴다. `CONFIRMED`부터는 입력·사진·초안 어느 것도 바뀌지 않고 409 `REVIEW012`.
+상태(`yu_review.status`): `UPLOADED`(만든 직후) → `DRAFTED`(첫 초안 저장) → `CONFIRMED`(초안 하나를 확정) → `SAVED`(데스크톱 앱이 임시저장 성공을 알림, T-40e) → `PUBLISHED`(발행본 수집, 뒤 단계). `SAVED`는 `save-results`의 `SAVED` 보고만 만든다. `CONFIRMED`부터는(`SAVED` 포함) 입력·사진·초안 어느 것도 바뀌지 않고 409 `REVIEW012`.
 
 입력 모델(T-40q, 주인 결정 2026-12-19: 칸마다 쓰는 메모는 리뷰를 직접 쓰는 것과 같았다):
 
@@ -157,7 +157,8 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 - 올리기: `multipart/form-data`의 파일 칸을 한 장씩 흘려 읽는다(요청 전체를 메모리에 올리지 않는다). 형식은 파일 앞 바이트로 판별해 JPEG·PNG·WebP·HEIC(ftyp 상표 `heic`·`heix`·`mif1` 등)만, 장당 20MB, 리뷰당 40장. 한 장이라도 어긋나면 그 요청에서 올린 파일을 버킷에서 지우고 아무것도 더하지 않는다. 개수는 리뷰 행을 잠근 트랜잭션에서 다시 센다.
 - 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
 - 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
-- 보기: `GET .../photos/{photoId}`가 서버를 거쳐 바이트를 준다(plan과 같은 프록시 방식, 서명 URL은 내주지 않는다). `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`. 응답의 `url`은 게이트웨이 기준 상대경로다.
+- 보기: `GET .../photos/{photoId}`가 서버를 거쳐 바이트를 준다(plan과 같은 프록시 방식, 서명 URL은 내주지 않는다). `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`. 응답의 `url`은 게이트웨이 기준 상대경로다. `size`가 없으면 원본이고 `Content-Disposition: attachment; filename*=UTF-8''<내보내기 이름>`(RFC 5987, UTF-8 바이트를 `%XX`로, `reviews.ContentDisposition`)이라 데스크톱 앱이 그 이름으로 저장한다. `<img>`는 `attachment`여도 그대로 보인다.
+- SHA-256: 올릴 때 원본 바이트로 계산해 `yu_review_photo.sha256`에 둔다(00006). 그 전에 올린 사진은 처음 `export`할 때 버킷의 바이트로 계산해 저장한다(확정 뒤에는 사진이 바뀌지 않는다).
 - 작은 사진(`internal/review/thumb`): `GET .../photos/{photoId}?size=...`가 원본보다 작은 JPEG를 준다. 크기는 `thumb.Sizes` 표 하나에서 정한다.
 
   | `size` | 긴 변 최대 | 저장 키 | 쓰는 곳 |
@@ -226,7 +227,8 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 | `yu_review_style_guide_run` | 가이드 생성 실행. `run_id` ULID, `started_at`, `finished_at`, `status`(`RUNNING`/`DONE`/`FAILED`, `RUNNING` 하나만), `post_filter` JSONB, `post_count`, `batch_count`, `done_batches`, `guide_version`, `error_message`, 기본 컬럼 |
 | `yu_llm_call` | Claude 호출 기록. `call_id` ULID, `feature`, `backend`(`API`/`CLI`), `model`(답한 모델), `status`(`RUNNING`/`DONE`/`FAILED`), `input_tokens`, `output_tokens`, `web_search_requests`(00005, 기본 0), `error_message`, `created_at`(KST 벽시계, 하루 제한 기준), `finished_at`, 기본 컬럼. 프롬프트·답·키·토큰은 없다 |
 | `yu_review` | 블로그 주인의 리뷰 하나. `review_id` ULID, `owner_user_id`, `status`(`UPLOADED`/`DRAFTED`/`CONFIRMED`/`SAVED`/`PUBLISHED`), `store_name`, `points` JSONB(문자열 배열, 00005), `location`(00005), `concept_id`(FK `yu_review_concept`, 00005), `memo` JSONB(00005부터 NULL 허용, 코드는 읽지 않음), `sponsored_yn`(Y/N), `sponsor_text`, `category`, `drafting_yn`(Y/N, 초안 생성 중), `draft_started_at`, `draft_error`, 기본 컬럼. 인덱스 `(owner_user_id, create_dt DESC)` |
-| `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, 기본 컬럼. 파일 자체는 버킷에 있다 |
+| `yu_review_photo` | 사진. `photo_id` ULID, `review_id` FK, `sort_order`(1부터, `(review_id, sort_order)` 고유·DEFERRABLE), `object_key`(고유), `original_name`, `content_type`(4가지 CHECK), `file_size`, `caption`, `sha256`(00006, 소문자 hex 64자 CHECK, 00006 전 사진은 첫 export까지 NULL), 기본 컬럼. 파일 자체는 버킷에 있다 |
+| `yu_review_save_result` | 데스크톱 앱의 임시저장 결과 보고(00006). `result_id` ULID, `review_id` FK, `draft_version`(1 이상), `result`(`SAVED`/`FAILED` CHECK), `error_message` VARCHAR(500)(`FAILED`의 이유, 주소·이메일은 가린 뒤), `app_version` VARCHAR(30), 기본 컬럼. 인덱스 `(review_id, create_dt DESC)`. 네이버 글 주소·아이디·본문은 받지도 두지도 않는다 |
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `concept_id`(FK, 쓴 컨셉 버전, 00005 전 초안은 NULL), `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), 기본 컬럼 |
 | `yu_review_concept` | 포스팅 컨셉 버전. `concept_id` ULID, `origin_id`, `version`(`(origin_id, version)` 고유), `name`, `description`, `writer_prompt` TEXT, `editor_prompt` TEXT, `status`(`ACTIVE`/`ARCHIVED` CHECK, `origin_id`마다 `ACTIVE` 하나), `sort_order`, 기본 컬럼. 시드 세 줄(`01jyuunnmyconcept00000000{1,2,3}`) |
 | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
@@ -234,7 +236,7 @@ T-40r 머지 뒤 memo는 400, 컨셉은 필수로 바꾼다(그 정리는 별도
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄). 다음 마이그레이션 번호는 `00006`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음). 다음 마이그레이션 번호는 `00007`이다.
 
 ### 환경변수
 
@@ -300,12 +302,12 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 |---|---|
 | `GET /concepts` | 고를 수 있는 컨셉(`ACTIVE`) `[{id, name, description, sort}]`, 순서대로. 프롬프트는 내보내지 않는다 |
 | `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "points": ["..."], "conceptId", "sponsoredYn": "Y"/"N", "sponsorText"}`(규칙은 위 입력 모델). `memo`는 전환 기간에 points로 옮겨 받는다. 201과 `UPLOADED` 리뷰(`points`, `location`, `conceptId`, `conceptName` 포함) |
-| `GET /reviews` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함 |
+| `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`fields.status`) |
 | `GET /reviews/{id}` | 리뷰 하나와 사진 목록 |
 | `PATCH /reviews/{id}` | 가게 이름·카테고리·위치·포인트·컨셉·협찬 수정(보낸 칸만). `memo`는 전환 기간에 points로 옮겨 받는다. 확정 뒤 409 `REVIEW012` |
 | `POST /reviews/{id}/photos` | `multipart/form-data` 파일 여러 장(칸 이름 상관없음). 201과 사진 목록. 형식 400 `REVIEW013`, 크기 413 `REVIEW014`, 40장 초과 400 `REVIEW015`, 생성 중 409 `REVIEW017` |
 | `PATCH /reviews/{id}/photos/order` | `{"photoIds": [...]}` 전부 한 번씩. 아니면 400 `REVIEW020` |
-| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `?size=thumb`면 썸네일 JPEG(긴 변 640px), `?size=preview`면 초안 미리보기 JPEG(긴 변 1280px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
+| `GET /reviews/{id}/photos/{photoId}` | 사진 바이트(프록시). 없으면 404 `REVIEW010`. `size`가 없으면 원본을 `attachment`(내보내기 이름)로 준다. `?size=thumb`면 썸네일 JPEG(긴 변 640px), `?size=preview`면 초안 미리보기 JPEG(긴 변 1280px), 못 만들면 422 `REVIEW022`. 다른 `size` 값은 400 `COMMON400` |
 | `PATCH /reviews/{id}/photos/{photoId}` | `{"caption": "..."}`(500자, 비우면 지움) |
 | `DELETE /reviews/{id}/photos/{photoId}` | 사진 지우기, 뒤 순서 당김 |
 | `POST /reviews/{id}/drafts` | 초안 생성 백그라운드 시작. 201과 `draftingYn: Y` 리뷰. 거절 규칙은 "작가 → 편집장" |
@@ -313,6 +315,8 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `GET /reviews/{id}/drafts/{version}` | 초안 하나: `reviewId`, `title`, `blocks`, `editorReport`, `rounds`, `styleGuideVersion`, `conceptId`, `status`. 없으면 404 `REVIEW011` |
 | `PUT /reviews/{id}/drafts/{version}` | `{"title", "blocks"}`로 사람이 고침. 같은 정리·검사, 막히면 400 `REVIEW019`(어느 검사인지 `errors`에) |
 | `POST /reviews/{id}/drafts/{version}/confirm` | 확정. 초안과 리뷰가 `CONFIRMED` |
+| `GET /reviews/{id}/export` | 데스크톱 앱용 확정 초안과 사진(아래 "데스크톱 앱용 API") |
+| `POST /reviews/{id}/save-results` | 데스크톱 앱의 임시저장 결과 보고(아래) |
 
 T-40q에서 더한 오류 코드:
 
@@ -323,6 +327,39 @@ T-40q에서 더한 오류 코드:
 | `REVIEW025` | 404 | 그런 컨셉이 없다(관리자) |
 | `REVIEW026` | 409 | 보관된 컨셉 버전을 고치거나 보관하려 함(관리자) |
 | `REVIEW027` | 400 | 컨셉 순서에 `ACTIVE` 컨셉이 모두 한 번씩 들어 있지 않음(관리자) |
+
+#### 데스크톱 앱용 API (T-40e)
+
+데스크톱 앱(블로그 주인 PC, Playwright + 설치된 Chrome 전용 프로필, T-40p)은 그 프로필에서 MyWorld에 한 번 로그인해 평소와 같은 JWT로 부른다(주인 결정 2026-12-19). 그래서 인증·게이트웨이 변경도 새 정책 행도 없고, 위 블로그 주인용 API의 `reviews/**` 정책과 규칙(정회원, 남의 리뷰 404 `REVIEW009`, 관리자는 전부)을 그대로 따른다. LLM은 부르지 않는다.
+
+1. `GET /reviews?status=CONFIRMED`로 임시저장할 리뷰를 고른다(`SAVED`를 더하면 다시 저장할 것도).
+2. `GET /reviews/{id}/export`: `CONFIRMED`·`SAVED` 리뷰만, 아니면 409 `REVIEW028`. 모양:
+
+   ```json
+   {"reviewId": "...", "status": "CONFIRMED", "storeName": "...", "sponsoredYn": "Y",
+    "sponsorText": "업체로부터 무료 식사를 제공받아 작성한 후기입니다.", "sponsorInDraft": true,
+    "draft": {"version": 1, "title": "...", "blocks": [ /* 블록 포맷 */ ]},
+    "photos": [{"photoId": "...", "sortOrder": 1, "fileName": "01_외관.jpg", "contentType": "image/jpeg",
+                "byteSize": 123456, "sha256": "<hex 64자>", "url": "/api/v1/yuunnmy/review/reviews/{id}/photos/{photoId}"}]}
+   ```
+
+   협찬 문구는 "블록 포맷"대로 서버가 이미 첫 블록에 넣었다. `sponsorText`는 실제 문구(주인이 정한 것, 없으면 기본 문구), `sponsorInDraft`는 첫 블록이 그 문구인지다. 앱은 문구를 따로 더하지 않는다. 협찬이 아니면 `sponsorText`는 null, `sponsorInDraft`는 false.
+3. 사진마다 `url`(원본)을 받아 `byteSize`·`sha256`과 맞는지 보고 `fileName`으로 저장한다. 초안의 `image` 블록 `file`이 그 이름이다.
+4. 에디터에 붙여 넣고 임시저장한 뒤 `POST /reviews/{id}/save-results`:
+
+   | 칸 | 규칙 |
+   |---|---|
+   | `draftVersion` | 필수. 확정 초안 버전과 다르면 409 `REVIEW029`(기록하지 않음) |
+   | `result` | `SAVED` 또는 `FAILED` |
+   | `error` | `FAILED`일 때만, 500자. 저장 전에 제어 문자를 공백으로, URL은 `[주소]`, 이메일은 `[이메일]`로 바꾼다(`reviews.CleanSaveError`). 앱은 짧은 이유만 보낸다 |
+   | `appVersion` | 필수, 영문·숫자로 시작하고 영문·숫자·`.+_-` 30자 |
+
+   틀리면 400 `COMMON400`(`fields`에 칸 이름). 받으면 한 줄을 남기고, `SAVED`면 리뷰를 `SAVED`로(이미 `SAVED`여도 200, 다시 저장해도 된다), `FAILED`면 상태를 그대로 둔다(`SAVED` 뒤 실패도 `SAVED`). 리뷰 행을 잠근 트랜잭션에서 상태와 버전을 다시 본다. 응답은 `{resultId, reviewId, draftVersion, result, error, appVersion, reviewStatus, createdAt}`. 네이버 글 주소·아이디·본문은 받지 않는다(공개 저장소·개인정보).
+
+| 코드 | 상태 | 뜻 |
+|---|---|---|
+| `REVIEW028` | 409 | 확정 전(또는 `PUBLISHED`) 리뷰를 내보내거나 결과를 알림 |
+| `REVIEW029` | 409 | `save-results`의 `draftVersion`이 확정 초안 버전과 다름 |
 
 정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`(신청이 `APPROVED`인 사람만, 아니면 403 `ACCESS003`), `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
 
@@ -431,7 +468,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 
 ## 열린 과제
 
-- 데스크톱 앱용 API: 확정 초안 목록, 사진 받기(내보내기 이름), 임시저장 결과 보고(T-40e). 그때 `SAVED` 상태를 쓴다.
 - 포인트·위치·컨셉 입력 화면과 컨셉 관리자 화면, 보고서의 "웹에서 찾은 정보"·"사진 없이 씀" 보이기(T-40r). 화면은 아직 옛 `memo` 폼이라 전환 기간 동작(memo를 points로 옮겨 받음, 컨셉 기본값)으로 버틴다. T-40r 머지 뒤 memo 400·컨셉 필수로 바꾼다(별도 spec).
 - `yu_review.memo` 컬럼 지우기(00005가 points로 옮겼고 코드는 읽지 않는다).
 - CLI 이미지 읽기(`--tools Read --allowedTools "Read(./**)"`)를 실제 claude 2.1.347로 한 번 확인(테스트는 가짜 claude가 받은 인자만 본다).
@@ -439,6 +475,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
 - 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
-- 데스크톱 앱.
+- 데스크톱 앱(T-40p). API는 T-40e에서 만들었다(위 "데스크톱 앱용 API"). 앱을 둘 별도 저장소 경로는 그때 정한다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
 - 운영 반영: 매니페스트·설정은 T-40i에서 저장소에 넣었다. 운영 DB·MinIO 버킷과 앱 키·시크릿·DNS 준비와 첫 배포는 위 "운영에서 처음 쓰기" 순서로 서버에서 한다.

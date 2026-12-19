@@ -3,10 +3,10 @@ package reviews
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -58,6 +58,8 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/drafts/{version}", h.draft)
 		r.Put("/{id}/drafts/{version}", h.updateDraft)
 		r.Post("/{id}/drafts/{version}/confirm", h.confirm)
+		r.Get("/{id}/export", h.export)
+		r.Post("/{id}/save-results", h.saveResult)
 	})
 }
 
@@ -118,8 +120,14 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	response.Created(w, out)
 }
 
+/* list takes ?status=CONFIRMED,SAVED so the desktop app picks the reviews it should save. */
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	reply(w, r)(h.svc.List(r.Context(), actor(r)))
+	statuses, err := ParseStatuses(r.URL.Query().Get("status"))
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	reply(w, r)(h.svc.List(r.Context(), actor(r), statuses))
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -209,9 +217,10 @@ func (h *Handler) deletePhoto(w http.ResponseWriter, r *http.Request) {
 /*
 photo serves the image through the service: the bucket is private and never handed out, so a
 photo is only ever seen by its owner or an admin. nosniff keeps a browser from reading it as
-anything but the image type its bytes were checked to be. ?size=thumb or ?size=preview (the
-names in thumb.Sizes) serves that smaller JPEG, which never changes for its photo id, so the
-browser may keep it for a year.
+anything but the image type its bytes were checked to be. Without a size it is the original as
+an attachment under its export name, the file the desktop app saves. ?size=thumb or ?size=preview
+(the names in thumb.Sizes) serves that smaller JPEG inline, which never changes for its photo id,
+so the browser may keep it for a year.
 */
 func (h *Handler) photo(w http.ResponseWriter, r *http.Request) {
 	load, contentType, cache := h.svc.PhotoData, "", "private, max-age=300"
@@ -232,17 +241,17 @@ func (h *Handler) photo(w http.ResponseWriter, r *http.Request) {
 		response.Fail(w, r, err)
 		return
 	}
-	name := p.FileName
+	name, disposition := p.FileName, "attachment"
 	if contentType == "" {
 		contentType = p.ContentType
 	} else {
-		name = strings.TrimSuffix(name, path.Ext(name)) + "_" + size + ".jpg"
+		name, disposition = strings.TrimSuffix(name, path.Ext(name))+"_"+size+".jpg", "inline"
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Header().Set("Cache-Control", cache)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(name))
+	w.Header().Set("Content-Disposition", ContentDisposition(disposition, name))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
@@ -295,4 +304,30 @@ func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.Confirm(r.Context(), actor(r), chi.URLParam(r, "id"), v))
+}
+
+// ContentDisposition names a download the RFC 5987 way, so a Korean or spaced name survives every
+// client: each byte outside the unreserved set is percent-encoded from UTF-8.
+func ContentDisposition(kind, name string) string {
+	var b strings.Builder
+	for _, c := range []byte(name) {
+		if c < 0x80 && (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-._~", c) >= 0) {
+			b.WriteByte(c)
+			continue
+		}
+		fmt.Fprintf(&b, "%%%02X", c)
+	}
+	return kind + "; filename*=UTF-8''" + b.String()
+}
+
+func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.Export(r.Context(), actor(r), chi.URLParam(r, "id")))
+}
+
+func (h *Handler) saveResult(w http.ResponseWriter, r *http.Request) {
+	var in SaveResultInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	reply(w, r)(h.svc.ReportSave(r.Context(), actor(r), chi.URLParam(r, "id"), in))
 }

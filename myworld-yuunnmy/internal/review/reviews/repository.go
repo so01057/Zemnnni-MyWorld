@@ -65,10 +65,15 @@ func scanReview(row pgx.Row) (Review, error) {
 	return x, nil
 }
 
-// Reviews lists one owner's reviews, or everyone's when owner is empty, newest first.
-func (r *Repository) Reviews(ctx context.Context, owner string) ([]Review, error) {
+// Reviews lists one owner's reviews, or everyone's when owner is empty, newest first; only those
+// in statuses when it is not empty.
+func (r *Repository) Reviews(ctx context.Context, owner string, statuses []string) ([]Review, error) {
+	if statuses == nil {
+		statuses = []string{}
+	}
 	rows, err := r.pool.Query(ctx, `SELECT `+reviewColumns+` FROM yu_review r
-		WHERE ($1 = '' OR r.owner_user_id = $1) ORDER BY r.create_dt DESC, r.review_id DESC`, owner)
+		WHERE ($1 = '' OR r.owner_user_id = $1) AND (cardinality($2::text[]) = 0 OR r.status = ANY($2::text[]))
+		ORDER BY r.create_dt DESC, r.review_id DESC`, owner, statuses)
 	if err != nil {
 		return nil, err
 	}
@@ -148,14 +153,14 @@ type querier interface {
 }
 
 func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) {
-	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption
+	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256
 		FROM yu_review_photo WHERE review_id = $1 ORDER BY sort_order`, reviewID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Photo, error) {
 		var p Photo
-		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption)
+		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256)
 		return p, err
 	})
 }
@@ -177,9 +182,9 @@ func (r *Repository) AddPhotos(ctx context.Context, reviewID string, photos []Ph
 		at := now()
 		for i, p := range photos {
 			if _, err := tx.Exec(ctx, `INSERT INTO yu_review_photo (photo_id, review_id, sort_order, object_key, original_name,
-					content_type, file_size, caption, creator, create_dt, modifier, modify_dt)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
-				p.PhotoID, reviewID, last+i+1, p.ObjectKey, p.OriginalName, p.ContentType, p.Size, p.Caption, actor, at); err != nil {
+					content_type, file_size, caption, sha256, creator, create_dt, modifier, modify_dt)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11)`,
+				p.PhotoID, reviewID, last+i+1, p.ObjectKey, p.OriginalName, p.ContentType, p.Size, p.Caption, p.SHA256, actor, at); err != nil {
 				return err
 			}
 		}
@@ -498,6 +503,72 @@ func (r *Repository) ConfirmDraft(ctx context.Context, reviewID string, version 
 			reviewID, actor, at)
 		return err
 	})
+}
+
+// ConfirmedDraft is the review's CONFIRMED draft with its blocks, or nil.
+func (r *Repository) ConfirmedDraft(ctx context.Context, reviewID string) (*Draft, error) {
+	d, err := scanDraft(r.pool.QueryRow(ctx, `SELECT `+draftColumns+`, blocks, editor_report FROM yu_review_draft
+		WHERE review_id = $1 AND status = 'CONFIRMED'`, reviewID), true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// SetPhotoSHA256 keeps the SHA-256 of a photo uploaded before it was kept. A kept one stays.
+func (r *Repository) SetPhotoSHA256(ctx context.Context, reviewID, photoID, sum string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE yu_review_photo SET sha256 = $3 WHERE review_id = $1 AND photo_id = $2 AND sha256 IS NULL`,
+		reviewID, photoID, sum)
+	return err
+}
+
+/*
+SaveResult keeps the desktop app's report under the review's row lock, so a confirm or another
+report cannot slip in between: the review must be CONFIRMED or SAVED and the version its confirmed
+draft's. A SAVED report moves the review to SAVED. It returns the review's status after.
+*/
+func (r *Repository) SaveResult(ctx context.Context, x SaveResult, actor string) (string, error) {
+	var status string
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT status FROM yu_review WHERE review_id = $1 FOR UPDATE`, x.ReviewID).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrReviewNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !exportable(status) {
+			return ErrNotExportable
+		}
+		var version int
+		err = tx.QueryRow(ctx, `SELECT version FROM yu_review_draft WHERE review_id = $1 AND status = 'CONFIRMED'`, x.ReviewID).Scan(&version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotExportable
+		}
+		if err != nil {
+			return err
+		}
+		if version != x.DraftVersion {
+			return ErrDraftVersion
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_save_result (result_id, review_id, draft_version, result, error_message,
+				app_version, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $8)`,
+			x.ResultID, x.ReviewID, x.DraftVersion, x.Result, x.Error, x.AppVersion, actor, x.CreatedAt); err != nil {
+			return err
+		}
+		if x.Result != ResultSaved {
+			return nil
+		}
+		status = StatusSaved
+		_, err = tx.Exec(ctx, `UPDATE yu_review SET status = 'SAVED', modifier = $2, modify_dt = $3 WHERE review_id = $1`,
+			x.ReviewID, actor, x.CreatedAt)
+		return err
+	})
+	return status, err
 }
 
 // ApprovedGuide is the APPROVED style guide, or nil.

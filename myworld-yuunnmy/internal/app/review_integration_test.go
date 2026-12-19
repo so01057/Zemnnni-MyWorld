@@ -387,6 +387,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		}
 	}
 
+	desktopFlow(t, ctx, pool, srv.URL, call, r, id, owner, stranger, adminID)
 	conceptFlow(t, ctx, pool, api, svc, call, owner, adminID)
 
 	/* No secret anywhere, and a generation a stopped process left running is closed at the next start. */
