@@ -4,7 +4,8 @@
 //	{"reviewId": "...", "title": "...", "blocks": [
 //	  {"type": "text", "html": "<p style=\"text-align:center\"><b>...</b></p>"},
 //	  {"type": "image", "file": "01_front.jpg"},
-//	  {"type": "quote", "text": "..."}, {"type": "heading", "text": "..."}, {"type": "divider"}]}
+//	  {"type": "quote", "text": "..."}, {"type": "heading", "text": "..."}, {"type": "divider"},
+//	  {"type": "place", "name": "...", "address": "...", "link": "...", "mapx": "...", "mapy": "..."}]}
 //
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
@@ -18,7 +19,8 @@ import (
 	"unicode/utf8"
 )
 
-// Block types. place and sticker exist in the editor but are left for the owner to add by hand.
+// Block types a model may write. place (TypePlace) is added by the server from the review's place;
+// sticker exists in the editor but is left for the owner to add by hand.
 const (
 	TypeText    = "text"
 	TypeImage   = "image"
@@ -27,7 +29,7 @@ const (
 	TypeDivider = "divider"
 )
 
-// Types lists the block types a draft may hold, in the order the prompts name them.
+// Types lists the block types the writer may write, in the order the prompts name them.
 var Types = []string{TypeText, TypeImage, TypeQuote, TypeHeading, TypeDivider}
 
 // Bounds of a draft.
@@ -52,12 +54,18 @@ type Document struct {
 	Blocks   []Block `json:"blocks"`
 }
 
-// Block is one editor action. Only the field its Type uses is set.
+// Block is one editor action. Only the fields its Type uses are set: a place block has the name,
+// address, link and coordinates of the review's place.
 type Block struct {
-	Type string `json:"type"`
-	HTML string `json:"html,omitempty"`
-	File string `json:"file,omitempty"`
-	Text string `json:"text,omitempty"`
+	Type    string `json:"type"`
+	HTML    string `json:"html,omitempty"`
+	File    string `json:"file,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address,omitempty"`
+	Link    string `json:"link,omitempty"`
+	Mapx    string `json:"mapx,omitempty"`
+	Mapy    string `json:"mapy,omitempty"`
 }
 
 // Context is what the checks need to know about the review.
@@ -68,6 +76,13 @@ type Context struct {
 	Files []string
 	// MinChars is the shortest body the length check accepts. Zero turns the check off.
 	MinChars int
+	// Menus are the dishes the owner ordered; each name should show up in the body.
+	Menus []Menu
+	// Place is the review's place, nil when it has none. Normalize puts it in a place block.
+	Place *Place
+	// Edited is set when the owner wrote the draft by hand: the place block stays where they left
+	// it (or gone, if they deleted it) instead of going last.
+	Edited bool
 }
 
 func (c Context) sponsorText() string {
@@ -91,6 +106,7 @@ const (
 	CheckBlockContent = "BLOCK_CONTENT"
 	CheckPhotoText    = "PHOTO_TEXT"
 	CheckMinLength    = "MIN_LENGTH"
+	CheckMenus        = "MENUS_MENTIONED"
 )
 
 // Finding is the result of one server check.
@@ -107,6 +123,8 @@ Normalize makes a draft safe to store, whoever wrote it:
   - block types outside Types are dropped, short texts are trimmed to one line
   - a sponsored review gets the sponsor block first, and loses any copy of it further down,
     and any copy of the default notice too when the owner set their own, so one notice shows
+  - a review with a place gets it as the last block of a written draft, and only that one (see
+    placeBlocks for the owner's edits)
 
 It returns what it changed, for the editor report. It never adds facts and never touches image
 blocks: whether they point at real photos is for Check.
@@ -142,10 +160,13 @@ func Normalize(d Document, c Context) (Document, []string) {
 			out = append(out, Block{Type: b.Type, Text: t})
 		case TypeDivider:
 			out = append(out, Block{Type: TypeDivider})
+		case TypePlace:
+			out = append(out, Block{Type: TypePlace})
 		default:
 			notes = append(notes, fmt.Sprintf("%d번 블록 종류 %q는 쓸 수 없어 뺐습니다.", n, b.Type))
 		}
 	}
+	out = placeBlocks(out, c)
 	if c.Sponsored {
 		out = append([]Block{SponsorBlock(sponsor)}, out...)
 	}
@@ -211,7 +232,7 @@ func Check(d Document, c Context, notes []string) []Finding {
 			content.Issues = append(content.Issues, fmt.Sprintf("%d번 블록이 너무 깁니다.", i+1))
 		}
 	}
-	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c)}
+	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c)}
 }
 
 /*
@@ -297,7 +318,8 @@ func Passed(fs []Finding) bool {
 
 // Blocking reports the findings that stop a draft from being saved by hand or confirmed: an image
 // that is not the review's photo, or a title or block out of bounds. Unused photos, removed
-// formatting, photos without words and a short body are reported but do not block.
+// formatting, photos without words, a short body and an ordered dish left unmentioned are reported
+// but do not block.
 func Blocking(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {

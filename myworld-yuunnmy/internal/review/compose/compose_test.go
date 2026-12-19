@@ -99,7 +99,7 @@ func TestNoIssuesNeedsNoFix(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 7 || r.Chars != 5 ||
+	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 8 || r.Chars != 5 ||
 		r.WriterModel != "model-small" || r.EditorModel != "model-strong" || res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -176,10 +176,13 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 			t.Fatalf("%s must forbid facts a photo cannot show, list the allowed HTML and put its rules over the data:\n%s", name, p)
 		}
 	}
-	ws := writer.System(b.Concept, 0)
+	ws := writer.System(b.Concept, 1000)
 	if !strings.Contains(ws, "사진 블록을 연달아 두지 않는다") || !strings.Contains(ws, "1000자 이상") ||
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
+	}
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "10. 웹 검색 도구가 있을 때만") {
+		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
 		strings.Index(ws, "지어낸 작가 지시") < strings.Index(ws, "반드시 지킬 것") {
@@ -315,5 +318,43 @@ func TestShortDraftIsFixedForLength(t *testing.T) {
 	if res.Report.Passed || res.Report.Rounds != MaxRounds || res.Report.Chars != 5 || len(res.Report.Remaining) != 1 ||
 		!strings.Contains(res.Report.Remaining[0], "본문 최소 글자 수") {
 		t.Fatalf("a draft that stays short keeps the issue in the report: %+v", res.Report)
+	}
+}
+
+func TestMenusAndPlaceReachTheWriterAndThePlaceGoesLast(t *testing.T) {
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {goodDraft}, writer.FeatureRevise: {goodDraft},
+		editor.FeatureReview: {pass()}}}
+	b := brief(false)
+	price := "8,000원"
+	b.Menus = []blocks.Menu{{Name: "가상 국수", Price: &price}, {Name: "지어낸 만두"}}
+	b.Place = &blocks.Place{Name: "지어낸 식당 본점", RoadAddress: "지어낸시 지어낸로 2", Mapx: "1270000000", Mapy: "375000000"}
+	res := run(t, s, b)
+	w := s.reqs[0]
+	if !strings.Contains(w.Prompt, "## 시킨 메뉴") || !strings.Contains(w.Prompt, "- 가상 국수 (가격: 8,000원)\n- 지어낸 만두\n") ||
+		!strings.Contains(w.Prompt, "- 위치: 지도에서 고른 장소 지어낸 식당 본점, 지어낸시 지어낸로 2") {
+		t.Fatalf("writer prompt must carry the menus and the place:\n%s", w.Prompt)
+	}
+	if !strings.Contains(w.System, "목록에 없는 메뉴 이름을 지어내지 않는다") {
+		t.Fatalf("writer system must keep dish names to the list:\n%s", w.System)
+	}
+	if w.WebSearch != writer.WebSearches || res.Report.Web.Note != "" {
+		t.Fatalf("a place without a location still searches: %+v", res.Report.Web)
+	}
+	last := res.Doc.Blocks[len(res.Doc.Blocks)-1]
+	if last.Type != blocks.TypePlace || last.Name != "지어낸 식당 본점" || last.Address != "지어낸시 지어낸로 2" {
+		t.Fatalf("the place goes last: %+v", res.Doc.Blocks)
+	}
+	h := res.Report.History[0]
+	if len(h.FailedChecks) != 1 || h.FailedChecks[0] != blocks.CheckMenus || !strings.Contains(strings.Join(h.Issues, " "), "지어낸 만두") {
+		t.Fatalf("an unmentioned dish is pointed out for a fix: %+v", res.Report.History)
+	}
+	places := 0
+	for _, x := range res.Doc.Blocks {
+		if x.Type == blocks.TypePlace {
+			places++
+		}
+	}
+	if places != 1 {
+		t.Fatalf("one place block after the fixes: %+v", res.Doc.Blocks)
 	}
 }

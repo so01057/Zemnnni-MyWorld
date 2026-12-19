@@ -14,9 +14,8 @@ type memberSet map[string]bool
 func (m memberSet) IsMember(_ context.Context, userID string) (bool, error) { return m[userID], nil }
 
 func TestRequireMemberHoldsForAdminsToo(t *testing.T) {
-	h := &Handler{members: memberSet{"user-member": true, "admin-member": true}}
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	srv := authheader.Optional(h.requireMember(ok))
+	srv := authheader.Optional(RequireMember(memberSet{"user-member": true, "admin-member": true})(ok))
 	cases := []struct {
 		id, role string
 		want     int

@@ -18,7 +18,14 @@ type itExport struct {
 	SponsoredYn    string  `json:"sponsoredYn"`
 	SponsorText    *string `json:"sponsorText"`
 	SponsorInDraft bool    `json:"sponsorInDraft"`
-	Draft          struct {
+	Menus          []struct {
+		Name string `json:"name"`
+	} `json:"menus"`
+	Place *struct {
+		Name string `json:"name"`
+		Mapx string `json:"mapx"`
+	} `json:"place"`
+	Draft struct {
 		Version int       `json:"version"`
 		Title   string    `json:"title"`
 		Blocks  []itBlock `json:"blocks"`
@@ -63,7 +70,8 @@ func desktopFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base str
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/export", nil, http.StatusOK), &x)
 	if x.Data.Status != "CONFIRMED" || x.Data.Draft.Version != 1 || x.Data.SponsoredYn != "Y" || !x.Data.SponsorInDraft ||
-		x.Data.SponsorText == nil || len(x.Data.Photos) != 2 || x.Data.Photos[0].FileName != "01_a.jpg" || x.Data.Photos[1].FileName != "02_b.png" {
+		x.Data.SponsorText == nil || len(x.Data.Photos) != 2 || x.Data.Photos[0].FileName != "01_a.jpg" || x.Data.Photos[1].FileName != "02_b.png" ||
+		len(x.Data.Menus) != 1 || x.Data.Menus[0].Name != "가상 국수" || x.Data.Place == nil || x.Data.Place.Mapx != "1270000000" {
 		t.Fatalf("export = %+v", x.Data)
 	}
 	for _, p := range x.Data.Photos {

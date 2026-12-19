@@ -7,7 +7,6 @@ package compose
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
@@ -158,7 +157,7 @@ func webReport(b blocks.Brief, out writer.Output) WebReport {
 	w := WebReport{Searched: out.Searched, Searches: out.Searches, Queries: out.Queries, Facts: out.WebFacts, Dropped: out.Dropped,
 		Sources: out.Sources}
 	switch {
-	case strings.TrimSpace(b.Location) == "":
+	case !b.Searchable():
 		w.Note = "위치가 없어 웹 검색 안 함"
 	case !out.Searched:
 		w.Note = "웹 검색 없음(CLI로 씀)"

@@ -8,8 +8,8 @@ import (
 )
 
 // Brief is everything the writer and the editor know about one review: the approved style
-// guide, the posting concept, what the owner gave (store name, category, location, point lines,
-// photos with captions, sponsor notice), similar past posts, and after the first draft the web
+// guide, the posting concept, what the owner gave (store name, category, location, the store
+// picked on the map, the dishes ordered, point lines, photos with captions, sponsor notice), similar past posts, and after the first draft the web
 // facts the writer found with their source pages. Facts a photo cannot show come only from the
 // points or a web source.
 type Brief struct {
@@ -18,8 +18,13 @@ type Brief struct {
 	Concept      Concept
 	StoreName    string
 	Category     string
-	// Location is where the store is, as the owner wrote it. Empty means no web search.
+	// Location is where the store is, as the owner wrote it. With no location and no place there
+	// is no web search.
 	Location string
+	// Place is the store the owner picked from the map search, nil when none.
+	Place *Place
+	// Menus are the dishes the owner ordered, names as the owner wrote them.
+	Menus []Menu
 	// Points are the owner's lines, in the owner's order.
 	Points      []string
 	Sponsored   bool
@@ -63,7 +68,13 @@ func (b Brief) Context() Context {
 	for i, p := range b.Photos {
 		files[i] = p.File
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Files: files, MinChars: b.MinChars}
+	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
+}
+
+// Searchable reports whether the writer has somewhere to look the store up: the owner's location
+// or the place picked on the map.
+func (b Brief) Searchable() bool {
+	return strings.TrimSpace(b.Location) != "" || (b.Place != nil && strings.TrimSpace(b.Place.Name) != "")
 }
 
 // SponsorNotice is the notice text a sponsored review opens with.

@@ -103,7 +103,7 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 		return 0, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
-		Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars}
+		Menus: r.Menus, Place: r.Place, Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars}
 	if r.SponsorText != nil {
 		b.SponsorText = *r.SponsorText
 	}
@@ -257,6 +257,7 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	if err != nil {
 		return Draft{}, err
 	}
+	c.Edited = true
 	doc, notes := blocks.Normalize(blocks.Document{ReviewID: id, Title: in.Title, Blocks: in.Blocks}, c)
 	prev := compose.Report{}
 	if d.Report != nil {
@@ -274,13 +275,13 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	return s.Draft(ctx, a, id, version)
 }
 
-/* context is what the checks need from the review now: the sponsor notice and the current photo names. */
+/* context is what the checks need from the review now: the sponsor notice, the current photo names, the menus and the place. */
 func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error) {
 	photos, err := s.photos(ctx, r.ReviewID)
 	if err != nil {
 		return blocks.Context{}, err
 	}
-	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars}
+	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Menus: r.Menus, Place: r.Place}
 	if r.SponsorText != nil {
 		c.SponsorText = *r.SponsorText
 	}
@@ -292,7 +293,7 @@ func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error
 
 /*
 Confirm makes one DRAFT the review's draft: the draft and the review become CONFIRMED, and from
-then on neither the memo, the photos nor any draft changes. The draft is checked against the
+then on neither the input, the photos nor any draft changes. The draft is checked against the
 current photos first, since they may have changed since it was written.
 */
 func (s *Service) Confirm(ctx context.Context, a Actor, id string, version int) (Draft, error) {

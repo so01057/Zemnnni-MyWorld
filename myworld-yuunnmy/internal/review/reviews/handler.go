@@ -43,7 +43,7 @@ const (
 // even if the row is changed.
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/reviews", func(r chi.Router) {
-		r.Use(h.requireMember)
+		r.Use(RequireMember(h.members))
 		r.Post("/", h.create)
 		r.Get("/", h.list)
 		r.Get("/{id}", h.get)
@@ -63,24 +63,29 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 }
 
-func (h *Handler) requireMember(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u := authheader.From(r.Context())
-		if !u.SignedIn() {
-			response.Fail(w, r, response.ErrUnauthorized)
-			return
-		}
-		ok, err := h.members.IsMember(r.Context(), u.ID)
-		if err != nil {
-			response.Fail(w, r, err)
-			return
-		}
-		if !ok {
-			response.Fail(w, r, membership.ErrMemberRequired)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// RequireMember lets through a signed-in yuunnmy member only, an admin too: 401 COMMON401 without
+// a sign-in, 403 COMMON109 for someone who is not a member. Every member route of the review
+// feature uses it, so they hold even if an access policy row is changed.
+func RequireMember(members Members) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u := authheader.From(r.Context())
+			if !u.SignedIn() {
+				response.Fail(w, r, response.ErrUnauthorized)
+				return
+			}
+			ok, err := members.IsMember(r.Context(), u.ID)
+			if err != nil {
+				response.Fail(w, r, err)
+				return
+			}
+			if !ok {
+				response.Fail(w, r, membership.ErrMemberRequired)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func actor(r *http.Request) Actor {

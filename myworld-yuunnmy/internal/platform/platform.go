@@ -40,7 +40,22 @@ type Config struct {
 	Storage StorageConfig
 	// DraftMinChars is the shortest draft body the MIN_LENGTH check accepts; zero turns it off.
 	DraftMinChars int
+	// NaverSearch is the Naver search API the review form's store search calls. See
+	// internal/review/places.
+	NaverSearch NaverSearchConfig
 }
+
+// NaverSearchConfig is the Naver search API (local search). The client id and secret are
+// secrets: no defaults, read only from the environment, never logged. Without them only the store
+// search is off.
+type NaverSearchConfig struct {
+	BaseURL      string
+	ClientID     string
+	ClientSecret string
+}
+
+// DefaultDraftMinChars is YUUNNMY_DRAFT_MIN_CHARS when it is not set or not a whole number from 0.
+const DefaultDraftMinChars = 1000
 
 // StorageConfig is where the review photos live. With Endpoint set it is S3-compatible object
 // storage (MinIO in production) and the bucket is private; empty, the files go under LocalDir on
@@ -98,7 +113,12 @@ func LoadConfig() Config {
 			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
 			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
 		},
-		DraftMinChars: count("YUUNNMY_DRAFT_MIN_CHARS", 1000),
+		DraftMinChars: countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
+		NaverSearch: NaverSearchConfig{
+			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://openapi.naver.com"),
+			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_SECRET")),
+		},
 		Storage: StorageConfig{
 			Endpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("STORAGE_ENDPOINT")), "/"),
 			AccessKey: strings.TrimSpace(os.Getenv("STORAGE_ACCESS_KEY")),
@@ -133,6 +153,20 @@ func millis(key string, fallback int) time.Duration {
 func count(key string, fallback int) int {
 	n, err := strconv.Atoi(os.Getenv(key))
 	if err != nil || n < 0 {
+		return fallback
+	}
+	return n
+}
+
+/* countOrWarn is count, but a value that is set and is not a whole number from 0 is logged before the fallback is used. */
+func countOrWarn(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		slog.Warn("[platform] 0 이상의 정수가 아니라 기본값을 쓴다", "key", key, "value", raw, "default", fallback)
 		return fallback
 	}
 	return n
