@@ -16,6 +16,8 @@ function plain(block) {
     case 'quote':
     case 'heading': return { type: block.type, text: block.text ?? '' };
     case 'divider': return { type: 'divider' };
+    /* 지도는 서버가 리뷰의 장소로 다시 채운다. 화면은 자리만 옮기거나 지운다 */
+    case 'place': return { type: 'place', name: block.name ?? '', address: block.address ?? '', link: block.link ?? '', mapx: block.mapx ?? '', mapy: block.mapy ?? '' };
     default: return { ...block };
   }
 }

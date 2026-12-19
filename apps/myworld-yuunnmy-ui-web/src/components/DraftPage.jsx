@@ -11,7 +11,7 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
-import { DROPPED_WARNING, draftReportView } from '../lib/draftReport.js';
+import { DROPPED_WARNING, draftReportView, remainingIssues } from '../lib/draftReport.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
@@ -52,7 +52,7 @@ function WebInfo({ view }) {
 function Report({ report, view }) {
   if (!report) return null;
   const failedChecks = (report.checks ?? []).filter((c) => !c.pass);
-  const remaining = report.remaining ?? [];
+  const remaining = remainingIssues(report);
   return (
     <section className="card report" aria-labelledby="report-title">
       <h2 className="section-title" id="report-title">편집장 보고서</h2>
@@ -210,6 +210,12 @@ function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, 
               )}
               {b.type === 'image' && <BlockView block={b} photos={photos} accessToken={accessToken} />}
               {b.type === 'divider' && <hr className="blog-divider" />}
+              {b.type === 'place' && (
+                <>
+                  <BlockView block={b} photos={photos} accessToken={accessToken} />
+                  <p className="muted small">지도는 리뷰에서 고른 가게로 서버가 채워요. 옮기거나 지울 수만 있어요. 지우면 다시 붙지 않아요.</p>
+                </>
+              )}
             </li>
           );
         })}

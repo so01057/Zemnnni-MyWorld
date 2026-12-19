@@ -79,10 +79,12 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const created = !!review;
   const drafting = review?.draftingYn === 'Y';
   const locked = readOnly || drafting;
-  const { queue, uploaded, total } = useUploads(queueId);
+  const { queue, uploaded, total, placing } = useUploads(queueId);
   const sum = summary(queue);
   const showGrid = photos.length > 0 || queue.length > 0;
-  const [busy, setBusy] = useState(false);
+  const [ownBusy, setBusy] = useState(false);
+  /* 다시 시도한 사진을 제자리로 옮기는 중(uploadStore placing)에도 사진 옮기기를 막는다 */
+  const busy = ownBusy || !!placing;
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('');
   const [deleting, setDeleting] = useState(null); /* { photo, index } */
@@ -232,7 +234,8 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
 
   const slots = remainingSlots(photos.length, queue);
   const count = photos.length + sum.waiting + sum.uploading;
-  const lockReason = drafting ? '초안을 만드는 중이라 사진을 올리거나 순서를 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.' : '';
+  const lockReason = drafting ? '초안을 만드는 중이라 사진을 올리거나 순서를 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.'
+    : placing ? '다시 올린 사진을 원래 자리로 옮기는 중이에요. 잠시 뒤 순서를 바꿀 수 있어요.' : '';
   const progress = sum.active && created ? `사진 올리는 중 ${uploaded}/${total}` : '';
 
   return (

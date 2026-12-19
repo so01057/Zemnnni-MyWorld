@@ -7,7 +7,9 @@ import {
 const review = {
   storeName: '가상 식당', category: '맛집', location: '', sponsoredYn: 'Y', sponsorText: null,
   points: ['메뉴: 지어낸 국수', '가격: 9,000원'], conceptId: 'c1', conceptName: '털털한',
+  menus: [{ name: '지어낸 국수', price: '9,000원' }, { name: '지어낸 만두', price: null }], place: null,
 };
+const place = { name: '지어낸 국수집', category: '음식점', address: '지어낸동 1', roadAddress: '지어낸로 1', mapx: '1', mapy: '2', link: 'https://example.com/p' };
 const concepts = [{ id: 'c1', name: '털털한' }, { id: 'c2', name: '단정한' }];
 
 test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글, 포인트가 없으면 빈 줄 하나', () => {
@@ -57,6 +59,35 @@ test('입력 검사: 가게 이름, 위치 한 줄, 포인트, 컨셉', () => {
   assert.ok(validateForm({ ...form, conceptId: '' }, { concepts }).conceptId);
   assert.ok(validateForm({ ...form, conceptId: 'old' }, { concepts }).conceptId);
   assert.equal(validateForm({ ...form, conceptId: '' }, { concepts: [] }).conceptId, undefined);
+});
+
+test('메뉴·장소: 만들기 본문에 정리한 menus, 고른 place만', () => {
+  const form = formFromReview(review);
+  assert.deepEqual(form.menus, [{ name: '지어낸 국수', price: '9,000원' }, { name: '지어낸 만두', price: '' }]);
+  assert.equal(form.place, null);
+  const body = createBody({ ...form, menus: [...form.menus, { name: '', price: '' }] });
+  assert.deepEqual(body.menus, [{ name: '지어낸 국수', price: '9,000원' }, { name: '지어낸 만두', price: null }]);
+  assert.equal('place' in body, false);
+  assert.deepEqual(createBody({ ...form, place }).place, place);
+});
+
+test('메뉴·장소 PATCH: 바뀐 메뉴는 통째로, 장소를 고르면 값, 지우면 null', () => {
+  const form = formFromReview(review);
+  assert.deepEqual(patchBody(review, { ...form, menus: [{ name: '지어낸 국수', price: '' }] }), { menus: [{ name: '지어낸 국수', price: null }] });
+  assert.deepEqual(patchBody(review, { ...form, place }), { place });
+  const withPlace = { ...review, place };
+  assert.equal(patchBody(withPlace, formFromReview(withPlace)), null);
+  assert.deepEqual(patchBody(withPlace, { ...formFromReview(withPlace), place: null }), { place: null });
+});
+
+test('메뉴 검사: 비면 막고, 가격만 있는 줄은 그 줄 이름 칸', () => {
+  const form = formFromReview(review);
+  assert.ok(validateForm({ ...form, menus: [{ name: ' ', price: '' }] }).menus);
+  assert.ok(validateForm({ ...form, menus: [{ name: '', price: '1,000원' }] })['menus.0']);
+  assert.equal(firstErrorField({ menus: 'x', points: 'y' }), 'menus');
+  assert.equal(firstErrorField({ 'menuPrice.0': 'x', 'menus.2': 'y', points: 'z' }), 'menuPrice-0');
+  assert.equal(firstErrorField({ 'menuPrice.1': 'x', 'menus.1': 'y' }), 'menus-1');
+  assert.equal(firstErrorField({ 'menus.1': 'x', storeName: 'y' }), 'storeName');
 });
 
 test('첫 오류 칸은 화면 위에서부터', () => {

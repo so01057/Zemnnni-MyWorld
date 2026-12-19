@@ -59,4 +59,20 @@ export function draftReportView(report) {
   };
 }
 
+/*
+ * "남은 지적"에 보일 것. 서버는 실패한 서버 검사의 지적을 "[서버 검사: 이름] 지적" 모양으로 remaining에도 넣으므로,
+ * 화면이 "서버 검사에서 걸린 것"(checks)에 이미 보이는 지적은 빼서 같은 말이 두 번 보이지 않게 한다(#194 검증 후속).
+ */
+export function remainingIssues(report) {
+  const shown = new Set();
+  for (const c of Array.isArray(report?.checks) ? report.checks : []) {
+    if (c?.pass) continue;
+    for (const issue of c?.issues ?? []) shown.add(`[서버 검사: ${c.name}] ${issue}`);
+  }
+  const seen = new Set();
+  return (Array.isArray(report?.remaining) ? report.remaining : [])
+    .map((r) => String(r ?? ''))
+    .filter((r) => r.trim() && !shown.has(r) && !seen.has(r) && seen.add(r));
+}
+
 export const DROPPED_WARNING = '출처를 확인하지 못한 내용이 초안에 남아 있을 수 있어요';

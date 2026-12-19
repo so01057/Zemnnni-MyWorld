@@ -2,11 +2,14 @@
  * @파일명 : BlockView
  * @설명 : 초안 블록을 블로그에 보일 모양으로 그린다. text는 서버가 거른 html을 화면에서도 허용 목록으로 다시 거른 뒤 넣는다.
  *        image는 fileName으로 이 리뷰의 사진을 찾아 미리보기 크기(?size=preview, 긴 변 1280px)로 보이고, 없으면 "사진을 찾을 수 없음" 자리를 보인다.
+ *        place(지도)는 서버가 리뷰의 장소로 끝에 붙인 블록이다. 이름·주소 카드와 "네이버 지도에서 보기"(http·https 주소일 때만, 새 탭)로 보인다.
  */
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
+import { placeView } from '../lib/place.js';
 import { photoUrl } from '../lib/review.js';
 import { sanitizeHtml } from '../lib/sanitize.js';
+import { PlaceCard } from './PlacePicker.jsx';
 
 export function BlockView({ block, photos, accessToken }) {
   switch (block.type) {
@@ -29,9 +32,11 @@ export function BlockView({ block, photos, accessToken }) {
       return <h3 className="blog-heading">{block.text}</h3>;
     case 'divider':
       return <hr className="blog-divider" />;
+    case 'place':
+      return placeView(block) ? <PlaceCard place={block} className="blog-place" /> : null;
     default:
       return null;
   }
 }
 
-export const BLOCK_NAMES = { text: '글', image: '사진', quote: '인용', heading: '소제목', divider: '구분선' };
+export const BLOCK_NAMES = { text: '글', image: '사진', quote: '인용', heading: '소제목', divider: '구분선', place: '지도' };

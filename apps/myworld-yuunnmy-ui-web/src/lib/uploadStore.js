@@ -6,7 +6,7 @@
  */
 import { dismiss, dropWaiting, enqueue, isActive, markDone, markFailed, markUploading, nextWaiting, placeUploaded, retry, retryAll, summary } from './uploadQueue.js';
 
-const EMPTY = Object.freeze({ queue: [], uploaded: 0, total: 0, autoDraft: false });
+const EMPTY = Object.freeze({ queue: [], uploaded: 0, total: 0, autoDraft: false, placing: false });
 
 const waitingCount = (queue) => queue.filter((i) => i.status === 'waiting').length;
 
@@ -60,12 +60,14 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
   /*
    * 다시 시도한 사진은 서버가 맨 뒤에 붙이므로 고른 순서의 자리로 옮긴다(서버 순서 API).
    * 다음 장을 보내기 전에 끝내 순서 요청과 올리기가 엇갈리지 않는다. 옮기지 못하면 맨 뒤에 둔다(끌어서 바꿀 수 있다).
+   * 옮기는 동안은 placing을 켜 화면이 사진 옮기기를 막는다(두 순서 요청이 엇갈리지 않게, #190 리뷰 후속). 끝나거나 실패하면 끈다.
    */
-  async function place(runner, photos, order) {
+  async function place(id, runner, photos, order) {
     if (!Array.isArray(photos) || photos.length === 0 || order == null) return photos;
     photoOrders.set(photos[photos.length - 1].photoId, order);
     const ids = runner.reorder && placeUploaded(photos, (photoId) => photoOrders.get(photoId));
     if (!ids) return photos;
+    set(id, () => ({ placing: true }));
     try {
       const next = await runner.reorder(ids);
       if (Array.isArray(next)) return next;
@@ -73,6 +75,8 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
       return ids.map((photoId) => byId.get(photoId));
     } catch {
       return photos; /* 사진은 올라갔다. 자리만 맨 뒤로 남는다 */
+    } finally {
+      set(id, () => ({ placing: false }));
     }
   }
 
@@ -88,7 +92,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
         try {
           const order = orders.get(item.key);
           let photos = await runner.upload(files.get(item.key));
-          photos = await place(runner, photos, order);
+          photos = await place(id, runner, photos, order);
           set(id, (s) => ({ queue: markDone(s.queue, item.key), uploaded: s.uploaded + 1 }));
           runner.onUploaded?.(photos);
         } catch (e) {

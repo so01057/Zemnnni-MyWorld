@@ -1,18 +1,22 @@
 /**
  * @파일명 : review
- * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·위치·포인트·컨셉·협찬)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
+ * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·위치·지도 장소·시킨 메뉴·포인트·컨셉·협찬)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
+import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
+import { cleanPlace, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 
 export const LIMITS = { storeName: 100, category: 50, location: 100, sponsorText: 300, caption: 500 };
 
-/* 서버 리뷰를 폼으로. 포인트는 편집 줄(빈 줄 하나 이상), 컨셉은 리뷰가 든 버전 id */
+/* 서버 리뷰를 폼으로. 메뉴·포인트는 편집 줄(빈 줄 하나 이상), 장소는 고른 가게 또는 null, 컨셉은 리뷰가 든 버전 id */
 export function formFromReview(review) {
   return {
     storeName: review?.storeName ?? '',
     category: review?.category ?? '',
     location: review?.location ?? '',
+    place: cleanPlace(review?.place),
+    menus: menusFromReview(review?.menus),
     points: pointsFromReview(review?.points),
     conceptId: review?.conceptId ?? '',
     sponsoredYn: review?.sponsoredYn === 'Y' ? 'Y' : 'N',
@@ -20,27 +24,32 @@ export function formFromReview(review) {
   };
 }
 
-/* POST 본문: 폼 전체. memo는 보내지 않는다(points·conceptId만). 고른 컨셉이 없으면 conceptId를 빼고 보낸다 */
+/* POST 본문: 폼 전체. memo는 보내지 않는다(menus·points·conceptId만). 고른 컨셉·장소가 없으면 그 칸을 빼고 보낸다 */
 export function createBody(form) {
   const body = {
     storeName: form.storeName.trim(),
     category: form.category.trim(),
     location: form.location.trim(),
+    menus: cleanMenus(form.menus),
     points: cleanPoints(form.points),
     sponsoredYn: form.sponsoredYn,
     sponsorText: form.sponsorText,
   };
   if (form.conceptId) body.conceptId = form.conceptId;
+  const place = cleanPlace(form.place);
+  if (place) body.place = place;
   return body;
 }
 
-/* PATCH 본문: 바뀐 칸만. 포인트는 정리한 값이 바뀌면 통째로 보낸다. 바뀐 것이 없으면 null */
+/* PATCH 본문: 바뀐 칸만. 메뉴·포인트는 정리한 값이 바뀌면 통째로, 장소를 지우면 null을 보낸다. 바뀐 것이 없으면 null */
 export function patchBody(original, form) {
   const before = formFromReview(original);
   const body = {};
   if (form.storeName.trim() !== before.storeName) body.storeName = form.storeName.trim();
   if (form.category.trim() !== before.category) body.category = form.category.trim();
   if (form.location.trim() !== before.location) body.location = form.location.trim();
+  if (!samePlace(form.place, before.place)) body.place = cleanPlace(form.place);
+  if (!sameMenus(form.menus, before.menus)) body.menus = cleanMenus(form.menus);
   if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
   if (form.sponsoredYn !== before.sponsoredYn) body.sponsoredYn = form.sponsoredYn;
@@ -62,18 +71,29 @@ export function validateForm(form, { concepts = [] } = {}) {
   if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
   if (form.location.trim().length > LIMITS.location) errors.location = `위치는 ${LIMITS.location}자까지예요.`;
   else if (CONTROL.test(form.location.trim())) errors.location = '위치는 줄바꿈 없이 한 줄로 적어 주세요.';
+  Object.assign(errors, menuErrors(form.menus));
   Object.assign(errors, pointErrors(form.points));
   if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
   if (form.sponsorText.length > LIMITS.sponsorText) errors.sponsorText = `협찬 문구는 ${LIMITS.sponsorText}자까지예요.`;
   return errors;
 }
 
-/* 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 위치 → 포인트 → 컨셉 → 협찬 */
-const FIELD_ORDER = ['storeName', 'category', 'location', 'points', 'conceptId', 'sponsorText'];
+/*
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 위치 → 협찬 문구 → 메뉴 → 포인트 → 컨셉.
+ * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
+ */
+const FIELD_ORDER = ['storeName', 'category', 'location', 'sponsorText', 'menus', 'points', 'conceptId'];
+const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});
   for (const name of FIELD_ORDER) {
-    const line = keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
+    if (name === 'menus' && !(name in errors)) {
+      const nameLine = lineOf(keys, 'menus');
+      const priceLine = lineOf(keys, 'menuPrice');
+      if (nameLine !== undefined && (priceLine === undefined || nameLine <= priceLine)) return `menus-${nameLine}`;
+      if (priceLine !== undefined) return `menuPrice-${priceLine}`;
+    }
+    const line = lineOf(keys, name);
     if (line !== undefined && !(name in errors)) return `${name}-${line}`;
     if (name in errors) return name;
   }

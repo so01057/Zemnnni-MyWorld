@@ -195,3 +195,34 @@ test('줄: 자리 옮기기가 실패해도 사진은 올라간 것으로 둔다
   assert.equal(store.get('R4').queue.length, 0);
   assert.deepEqual(server.map((p) => p.photoId), ['a.jpg', 'c.jpg', 'b.jpg']);
 });
+
+test('줄: 다시 시도한 사진을 제자리로 옮기는 동안만 placing이 켜진다(성공·실패 모두 끝나면 꺼짐)', async () => {
+  for (const ok of [true, false]) {
+    const store = createUploadStore();
+    let server = [];
+    let failB = true;
+    const seen = [];
+    store.add('R5', [file('a.jpg'), file('b.jpg'), file('c.jpg')], 0);
+    store.start('R5', {
+      upload: async (f) => {
+        await tick();
+        if (f.name === 'b.jpg' && failB) { failB = false; throw new Error('x'); }
+        server = [...server, { photoId: f.name }];
+        return server;
+      },
+      reorder: async (ids) => {
+        seen.push(store.get('R5').placing);
+        await tick();
+        if (!ok) throw new Error('y');
+        server = ids.map((id) => server.find((p) => p.photoId === id));
+        return server;
+      },
+    });
+    for (let i = 0; i < 10; i++) await tick();
+    assert.equal(store.get('R5').placing, false);
+    store.retry('R5', store.get('R5').queue[0].key);
+    for (let i = 0; i < 10; i++) await tick();
+    assert.deepEqual(seen, [true]);
+    assert.equal(store.get('R5').placing, false);
+  }
+});

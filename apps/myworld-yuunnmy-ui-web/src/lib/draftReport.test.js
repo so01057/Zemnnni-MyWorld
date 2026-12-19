@@ -50,3 +50,17 @@ test('CLI로 쓰면 사진·웹 검색이 빠졌다는 안내, 위치가 없으�
   const noLocation = draftReportView({ backends: ['API'], web: { searched: false, note: '위치가 없어 웹 검색 안 함' } });
   assert.deepEqual(noLocation.notes, ['위치가 없어 웹 검색 안 함']);
 });
+
+test('남은 지적은 "서버 검사에서 걸린 것"에 이미 보이는 지적을 빼고 한 번씩만', async () => {
+  const { remainingIssues } = await import('./draftReport.js');
+  const report = {
+    checks: [
+      { code: 'MIN_LENGTH', name: '본문 길이', pass: false, issues: ['본문이 308자입니다.'] },
+      { code: 'PHOTO_TEXT', name: '사진 설명', pass: true, issues: [] },
+    ],
+    remaining: ['[서버 검사: 본문 길이] 본문이 308자입니다.', '[2. 근거 없는 사실] 지어낸 지적', '[2. 근거 없는 사실] 지어낸 지적'],
+  };
+  assert.deepEqual(remainingIssues(report), ['[2. 근거 없는 사실] 지어낸 지적']);
+  assert.deepEqual(remainingIssues({ remaining: ['[서버 검사: 본문 길이] x'] }), ['[서버 검사: 본문 길이] x']);
+  assert.deepEqual(remainingIssues(null), []);
+});
