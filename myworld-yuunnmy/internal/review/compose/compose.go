@@ -1,12 +1,15 @@
 // Package compose runs one draft generation: the writer writes, the server normalizes and checks
 // what it can without a model, the editor reviews against the checklist, and the writer fixes
 // only what was pointed out. At most MaxRounds fixes; whatever the last review still finds stays
-// in the report and the draft is saved as a DRAFT for the owner.
+// in the report and the draft is saved as a DRAFT for the owner. A fix that comes back cut ends
+// the rounds: the last whole draft is kept and the report says which round was cut.
 package compose
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
@@ -51,7 +54,26 @@ type Report struct {
 	// EditedByOwner is set once the owner saves the draft by hand. Checks are then the server's
 	// checks of that edit; the checklist stays the editor's last word on the generated text.
 	EditedByOwner bool `json:"editedByOwner"`
+	// Truncated is set when a fix came back cut: that round was thrown away and the draft is the
+	// last whole one, with its review's issues left in Remaining.
+	Truncated *Truncation `json:"truncated,omitempty"`
 }
+
+// Truncation is the fix round whose answer was cut. Reason is max_tokens (the call stopped at
+// the cap) or unreadable (the answer was not a whole draft).
+type Truncation struct {
+	Round     int    `json:"round"`
+	Reason    string `json:"reason"`
+	MaxTokens int    `json:"maxTokens"`
+}
+
+// TruncatedNote is the line Remaining gets when a fix was cut, so the screen that lists what is
+// left shows it too.
+const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한도(%d토큰)에 닿아 잘려서 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
+
+// FirstDraftTooLong is the message of a first draft cut at its output cap: there is no whole draft
+// to keep, so the generation fails with words the owner can act on.
+const FirstDraftTooLong = "글이 너무 길어 답이 잘렸어요(작가 출력 한도 %d토큰). 사진 수나 포인트를 줄여 다시 해 보세요."
 
 // ImageReport says how many photos went to the writer as images. Note is set when some or all
 // were known by name and caption only.
@@ -83,6 +105,10 @@ type Result struct {
 func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief) (Result, error) {
 	c := b.Context()
 	out, err := w.Write(ctx, b)
+	var cut *writer.TruncatedError
+	if errors.As(err, &cut) {
+		return Result{}, fmt.Errorf(FirstDraftTooLong+" (%w)", cut.MaxTokens, err)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("작가: %w", err)
 	}
@@ -114,6 +140,14 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 			break
 		}
 		fixed, err := w.Revise(ctx, b, doc, issues)
+		if errors.As(err, &cut) {
+			slog.WarnContext(ctx, "[compose] 작가 고침 답이 잘려 직전 초안을 둠", "round", round+1, "reason", cut.Reason,
+				"maxTokens", cut.MaxTokens)
+			rep.Truncated = &Truncation{Round: round + 1, Reason: cut.Reason, MaxTokens: cut.MaxTokens}
+			rep.Remaining = append(append([]string{}, issues...), fmt.Sprintf(TruncatedNote, round+1, cut.MaxTokens))
+			rep.Passed = false
+			break
+		}
 		if err != nil {
 			return Result{}, fmt.Errorf("작가 %d번째 고침: %w", round+1, err)
 		}

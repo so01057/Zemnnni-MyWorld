@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
-// CLITimeout bounds one claude -p run.
-const CLITimeout = 5 * time.Minute
+// CLITimeout bounds one claude -p run. It matches apiTimeout, so the longest answer a request
+// may ask for (MaxNonStreamingTokens) fits on the CLI as well.
+const CLITimeout = 10 * time.Minute
 
 /*
 cliArgs run claude headless as a plain text generator:
@@ -110,7 +111,7 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 	}
 	cmd := exec.CommandContext(runCtx, c.path, args...)
 	cmd.Dir = work
-	cmd.Env = c.env(dir)
+	cmd.Env = c.env(dir, req.MaxTokens)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
@@ -136,13 +137,23 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 		if msg == "" && runErr != nil {
 			msg = runErr.Error()
 		}
-		return Result{}, &CallError{Backend: BackendCLI, Type: out.Subtype, Message: truncate(msg, 500)}
+		typ := out.Subtype
+		if cutAtCap(msg) {
+			typ = StopMaxTokens
+		}
+		return Result{}, &CallError{Backend: BackendCLI, Type: typ, Message: truncate(msg, 500)}
 	}
 	if strings.TrimSpace(out.Result) == "" {
 		return Result{}, &CallError{Backend: BackendCLI, Message: errNoText.Error()}
 	}
 	in := out.Usage.InputTokens + out.Usage.CacheCreationInputTokens + out.Usage.CacheReadInputTokens
 	return Result{Text: out.Result, Model: req.Model, InputTokens: in, OutputTokens: out.Usage.OutputTokens}, nil
+}
+
+/* cutAtCap reports whether the CLI's error says the answer ran past its output token maximum. */
+func cutAtCap(msg string) bool {
+	m := strings.ToLower(msg)
+	return strings.Contains(m, "output token maximum") || strings.Contains(m, "max_output_tokens") || strings.Contains(m, "max_tokens")
 }
 
 /* imageArgs are cliArgs with the one tool a call with images needs: Read, inside the working folder only. */
@@ -186,9 +197,10 @@ func writeImages(dir string, req Request) (string, error) {
 /*
 env is the whole environment of the CLI process. Nothing is inherited but PATH, so the API key
 the service holds never reaches it, and HOME is the empty run folder. The CLI authenticates with
-CLAUDE_CODE_OAUTH_TOKEN only.
+CLAUDE_CODE_OAUTH_TOKEN only. CLAUDE_CODE_MAX_OUTPUT_TOKENS carries the request's output cap, so
+the CLI answers within the same limit as the API.
 */
-func (c *cliBackend) env(dir string) []string {
+func (c *cliBackend) env(dir string, maxTokens int) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + dir,
@@ -196,6 +208,9 @@ func (c *cliBackend) env(dir string) []string {
 		"TMPDIR=" + dir,
 		"DISABLE_AUTOUPDATER=1",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+	}
+	if maxTokens > 0 {
+		env = append(env, fmt.Sprintf("CLAUDE_CODE_MAX_OUTPUT_TOKENS=%d", maxTokens))
 	}
 	if v := os.Getenv("SYSTEMROOT"); v != "" {
 		env = append(env, "SYSTEMROOT="+v)

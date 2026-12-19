@@ -43,7 +43,22 @@ type Config struct {
 	// NaverSearch is the Naver search API the review form's store search calls. See
 	// internal/review/places.
 	NaverSearch NaverSearchConfig
+	// WriterMaxTokens and EditorMaxTokens are the output caps of the draft writer's calls (first
+	// draft and fixes) and of the editor's review, each between MinMaxTokens and MaxMaxTokens.
+	WriterMaxTokens int
+	EditorMaxTokens int
 }
+
+// Output caps of the draft calls when YUUNNMY_WRITER_MAX_TOKENS and YUUNNMY_EDITOR_MAX_TOKENS are
+// not set, or not a whole number from MinMaxTokens to MaxMaxTokens. MaxMaxTokens is
+// llm.MaxNonStreamingTokens: the calls do not stream, and a bigger cap could outlast the
+// ten-minute request timeout.
+const (
+	DefaultWriterMaxTokens = 16000
+	DefaultEditorMaxTokens = 8000
+	MinMaxTokens           = 1000
+	MaxMaxTokens           = 21000
+)
 
 // NaverSearchConfig is the Naver search API (local search). The client id and secret are
 // secrets: no defaults, read only from the environment, never logged. Without them only the store
@@ -113,7 +128,9 @@ func LoadConfig() Config {
 			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
 			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
 		},
-		DraftMinChars: countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
+		DraftMinChars:   countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
+		WriterMaxTokens: rangeOrWarn("YUUNNMY_WRITER_MAX_TOKENS", DefaultWriterMaxTokens, MinMaxTokens, MaxMaxTokens),
+		EditorMaxTokens: rangeOrWarn("YUUNNMY_EDITOR_MAX_TOKENS", DefaultEditorMaxTokens, MinMaxTokens, MaxMaxTokens),
 		NaverSearch: NaverSearchConfig{
 			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://naverapihub.apigw.ntruss.com"),
 			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID")),
@@ -167,6 +184,20 @@ func countOrWarn(key string, fallback int) int {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 0 {
 		slog.Warn("[platform] 0 이상의 정수가 아니라 기본값을 쓴다", "key", key, "value", raw, "default", fallback)
+		return fallback
+	}
+	return n
+}
+
+/* rangeOrWarn reads a whole number from lo to hi; a value that is set and is not one is logged before the fallback is used. */
+func rangeOrWarn(key string, fallback, lo, hi int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < lo || n > hi {
+		slog.Warn("[platform] 범위 밖이거나 정수가 아니라 기본값을 쓴다", "key", key, "value", raw, "min", lo, "max", hi, "default", fallback)
 		return fallback
 	}
 	return n

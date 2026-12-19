@@ -2,7 +2,9 @@ package compose
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +40,10 @@ func (s *script) Generate(_ context.Context, r llm.Request) (llm.Result, error) 
 	if len(q) > 1 {
 		s.answers[r.Feature] = q[1:]
 	}
+	if a == cutAnswer {
+		return llm.Result{}, &llm.CallError{Backend: llm.BackendAPI, Status: 200, Type: llm.StopMaxTokens,
+			Message: fmt.Sprintf("max_tokens(%d)에 닿아 답이 잘림", r.MaxTokens)}
+	}
 	backend := s.backend
 	if backend == "" {
 		backend = llm.BackendAPI
@@ -48,6 +54,9 @@ func (s *script) Generate(_ context.Context, r llm.Request) (llm.Result, error) 
 	}
 	return res, nil
 }
+
+/* cutAnswer makes the fake answer the way the API does when the reply stopped at max_tokens. */
+const cutAnswer = "!max_tokens"
 
 func (s *script) features() []string {
 	var out []string
@@ -85,7 +94,7 @@ func inventedFact() string {
 
 func run(t *testing.T, s *script, b blocks.Brief) Result {
 	t.Helper()
-	res, err := Run(context.Background(), writer.New(s, "model-small"), editor.New(s, "model-strong"), b)
+	res, err := Run(context.Background(), writer.New(s, "model-small", 0), editor.New(s, "model-strong", 0), b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +131,7 @@ func TestOneFixThenPass(t *testing.T) {
 		t.Fatalf("report = %+v", res.Report)
 	}
 	revise := s.reqs[2].Prompt
-	if !strings.Contains(revise, "웨이팅 30분") || !strings.Contains(revise, "지적된 부분만 고치고") || !strings.Contains(revise, `"html": "<p>웨이팅 30분이었어요</p>"`) {
+	if !strings.Contains(revise, "웨이팅 30분") || !strings.Contains(revise, "지적된 부분만 고치고") || !strings.Contains(revise, `{"type":"text","html":"<p>웨이팅 30분이었어요</p>"}`) {
 		t.Fatalf("revise prompt:\n%s", revise)
 	}
 	if strings.Contains(blocks.PlainText(res.Doc.Blocks[1].HTML), "웨이팅") {
@@ -264,11 +273,11 @@ func TestCLIWritesWithoutTheWeb(t *testing.T) {
 
 func TestUnreadableAnswersFail(t *testing.T) {
 	s := &script{answers: map[string][]string{writer.FeatureWrite: {"초안을 못 썼어요"}}}
-	if _, err := Run(context.Background(), writer.New(s, "m"), editor.New(s, "m"), brief(false)); err == nil {
+	if _, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false)); err == nil {
 		t.Fatal("a writer answer without JSON must fail")
 	}
 	s = &script{answers: map[string][]string{writer.FeatureWrite: {goodDraft}, editor.FeatureReview: {`{"items":[{"item":1,"pass":true}]}`}}}
-	if _, err := Run(context.Background(), writer.New(s, "m"), editor.New(s, "m"), brief(false)); err == nil || !strings.Contains(err.Error(), "2번") {
+	if _, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false)); err == nil || !strings.Contains(err.Error(), "2번") {
 		t.Fatalf("an editor answer missing items must fail: %v", err)
 	}
 }
@@ -356,5 +365,97 @@ func TestMenusAndPlaceReachTheWriterAndThePlaceGoesLast(t *testing.T) {
 	}
 	if places != 1 {
 		t.Fatalf("one place block after the fixes: %+v", res.Doc.Blocks)
+	}
+}
+
+func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
+	for _, cut := range []struct{ answer, reason string }{
+		{cutAnswer, writer.ReasonMaxTokens},
+		{`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`, writer.ReasonUnreadable},
+	} {
+		s := &script{answers: map[string][]string{
+			writer.FeatureWrite:  {inventedDraft},
+			writer.FeatureRevise: {cut.answer},
+			editor.FeatureReview: {inventedFact()},
+		}}
+		res := run(t, s, brief(false))
+		if got := strings.Join(s.features(), ","); got != "review.draft.write,review.draft.edit,review.draft.revise" {
+			t.Fatalf("%s: calls = %s", cut.reason, got)
+		}
+		r := res.Report
+		if r.Passed || r.Truncated == nil || r.Truncated.Round != 1 || r.Truncated.Reason != cut.reason || r.Truncated.MaxTokens != writer.DefaultMaxTokens {
+			t.Fatalf("%s: report = %+v, truncated = %+v", cut.reason, r, r.Truncated)
+		}
+		if len(r.Remaining) != 2 || !strings.Contains(r.Remaining[0], "웨이팅 30분") || !strings.HasPrefix(r.Remaining[1], "[작가 고침 잘림] 1번째 고침") ||
+			r.Rounds != 0 || len(r.History) != 1 || len(r.History[0].Issues) != 1 {
+			t.Fatalf("%s: the last review's issues stay: %+v", cut.reason, r)
+		}
+		if res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 || !strings.Contains(res.Doc.Blocks[1].HTML, "웨이팅") {
+			t.Fatalf("%s: the first whole draft is kept: %+v", cut.reason, res.Doc)
+		}
+		raw, _ := json.Marshal(r)
+		if !strings.Contains(string(raw), `"truncated":{"round":1,"reason":"`+cut.reason+`","maxTokens":16000}`) {
+			t.Fatalf("%s: editor_report = %s", cut.reason, raw)
+		}
+	}
+}
+
+func TestACutSecondFixKeepsTheFirstFix(t *testing.T) {
+	s := &script{answers: map[string][]string{
+		writer.FeatureWrite:  {inventedDraft},
+		writer.FeatureRevise: {missingPhotoDraft, cutAnswer},
+		editor.FeatureReview: {inventedFact()},
+	}}
+	res := run(t, s, brief(false))
+	if res.Report.Truncated == nil || res.Report.Truncated.Round != 2 || res.Report.Rounds != 1 || res.Doc.Title != "t" {
+		t.Fatalf("report = %+v, doc = %+v", res.Report, res.Doc)
+	}
+}
+
+func TestACutFirstDraftFailsInWordsTheOwnerCanActOn(t *testing.T) {
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {cutAnswer}}}
+	_, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false))
+	if err == nil || !strings.HasPrefix(err.Error(), "글이 너무 길어 답이 잘렸어요(작가 출력 한도 16000토큰). 사진 수나 포인트를 줄여 다시 해 보세요.") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(s.reqs) != 1 {
+		t.Fatalf("calls = %v", s.features())
+	}
+}
+
+func TestOutputCapsOnEveryCall(t *testing.T) {
+	answers := func() map[string][]string {
+		return map[string][]string{
+			writer.FeatureWrite:  {inventedDraft},
+			writer.FeatureRevise: {goodDraft},
+			editor.FeatureReview: {inventedFact(), pass()},
+		}
+	}
+	caps := map[string]int{writer.FeatureWrite: 16000, writer.FeatureRevise: 16000, editor.FeatureReview: 8000}
+	s := &script{answers: answers()}
+	run(t, s, brief(false))
+	for _, r := range s.reqs {
+		if r.MaxTokens != caps[r.Feature] {
+			t.Fatalf("%s max_tokens = %d, want %d", r.Feature, r.MaxTokens, caps[r.Feature])
+		}
+	}
+	s = &script{answers: answers()}
+	if _, err := Run(context.Background(), writer.New(s, "m", 12000), editor.New(s, "m", 5000), brief(false)); err != nil {
+		t.Fatal(err)
+	}
+	caps = map[string]int{writer.FeatureWrite: 12000, writer.FeatureRevise: 12000, editor.FeatureReview: 5000}
+	for _, r := range s.reqs {
+		if r.MaxTokens != caps[r.Feature] {
+			t.Fatalf("set %s max_tokens = %d, want %d", r.Feature, r.MaxTokens, caps[r.Feature])
+		}
+	}
+}
+
+func TestWriterAsksForCompactJSONWithoutDefaultFormat(t *testing.T) {
+	s := writer.System(blocks.Concept{}, 0)
+	for _, want := range []string{"한 줄로 쓴다", "text-align:left 금지", "빈 칸은 넣지 않는다"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("system lacks %q:\n%s", want, s)
+		}
 	}
 }

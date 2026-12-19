@@ -51,6 +51,14 @@ const (
 // around this size so they finish well inside the HTTP timeout.
 const DefaultMaxTokens = 16000
 
+/*
+MaxNonStreamingTokens is the largest cap a request may ask for. Calls do not stream, and the
+Anthropic SDKs refuse a non-streaming request whose cap could take longer than ten minutes at
+the slowest expected rate (about 128000 tokens an hour, so 21333 tokens); apiTimeout is ten
+minutes too. Settings above it fall back to their default.
+*/
+const MaxNonStreamingTokens = 21000
+
 // maxMessage bounds the stored error message, the column's size.
 const maxMessage = 1000
 

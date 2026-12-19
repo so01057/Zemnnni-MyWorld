@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -231,5 +232,34 @@ func TestPhotoTextNeedsWordsByEveryPhoto(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNormalizeFillsLeftOutFormatWithDefaults(t *testing.T) {
+	var d Document
+	raw := `{"title":"t","blocks":[{"type":"text","html":"<p>왼쪽 글</p>"},{"type":"text","text":"html 없이 쓴 <글>"},{"type":"image","file":"01_a.jpg"},{"type":"divider"}]}`
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		t.Fatal(err)
+	}
+	got, notes := Normalize(d, Context{})
+	if len(notes) != 0 || len(got.Blocks) != 4 {
+		t.Fatalf("normalize = %+v, %v", got, notes)
+	}
+	if got.Blocks[0].HTML != "<p>왼쪽 글</p>" || got.Blocks[1].HTML != "<p>html 없이 쓴 &lt;글&gt;</p>" || got.Blocks[1].Text != "" {
+		t.Fatalf("text blocks = %+v", got.Blocks[:2])
+	}
+	if got.Blocks[2] != (Block{Type: TypeImage, File: "01_a.jpg"}) || got.Blocks[3] != (Block{Type: TypeDivider}) {
+		t.Fatalf("other blocks = %+v", got.Blocks[2:])
+	}
+}
+
+func TestPromptJSONIsCompactWithABlockPerLine(t *testing.T) {
+	s, err := PromptJSON(Document{Title: "t", Blocks: []Block{{Type: TypeText, HTML: `<p style="text-align:center">가</p>`}, {Type: TypeDivider}}})
+	want := "{\"title\":\"t\",\"blocks\":[\n{\"type\":\"text\",\"html\":\"<p style=\\\"text-align:center\\\">가</p>\"},\n{\"type\":\"divider\"}\n]}"
+	if err != nil || s != want || !json.Valid([]byte(s)) {
+		t.Fatalf("PromptJSON = %s, %v", s, err)
+	}
+	if s, _ := PromptJSON(Document{Title: "t"}); s != "{\"title\":\"t\",\"blocks\":[\n]}" || !json.Valid([]byte(s)) {
+		t.Fatalf("empty = %s", s)
 	}
 }

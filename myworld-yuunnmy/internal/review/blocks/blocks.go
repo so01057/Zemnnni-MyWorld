@@ -119,7 +119,10 @@ type Finding struct {
 
 /*
 Normalize makes a draft safe to store, whoever wrote it:
-  - text HTML keeps only the Allowed tags and styles; a text block left empty is dropped
+  - text HTML keeps only the Allowed tags and styles; a text block left empty is dropped. A
+    text block written with text instead of html gets it as one <p>. Formatting left out means
+    its default (a <p> with no style is left aligned, text with no <span> keeps the editor's
+    color, no <b> is not bold), so the writer leaves defaults out and nothing needs filling in
   - block types outside Types are dropped, short texts are trimmed to one line
   - a sponsored review gets the sponsor block first, and loses any copy of it further down,
     and any copy of the default notice too when the owner set their own, so one notice shows
@@ -137,6 +140,9 @@ func Normalize(d Document, c Context) (Document, []string) {
 		n := i + 1
 		switch b.Type {
 		case TypeText:
+			if strings.TrimSpace(b.HTML) == "" && strings.TrimSpace(b.Text) != "" {
+				b.HTML = "<p>" + html.EscapeString(oneLine(b.Text)) + "</p>"
+			}
 			clean, removed := Sanitize(b.HTML)
 			if len(removed) > 0 {
 				notes = append(notes, fmt.Sprintf("%d번 블록에서 허용하지 않은 서식(%s)을 뺐습니다.", n, strings.Join(removed, ", ")))
