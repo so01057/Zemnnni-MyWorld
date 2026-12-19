@@ -405,13 +405,13 @@ const SEED = {
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {
     const points = ['메뉴: 지어낸 국수 한 그릇', '가격: 9,000원', '맛: 국물이 맑다(지어낸 포인트)', '웨이팅: 없음'];
-    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', points, conceptId: '01jyuunnmyconcept000000001' }, token);
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]].map(([name, rgb]) => [name, solidPng(rgb), 'image/png']));
   },
   /* 지어낸 리뷰 하나 + 지어낸 HEIC 한 장(ftyp 상자만, 실제 사진 아님) + PNG 한 장 */
   async 'yuunnmy-heic'(token) {
     const points = ['메뉴: 지어낸 국수'];
-    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 HEIC 국수집', category: '맛집', sponsoredYn: 'N', sponsorText: '', points, conceptId: '01jyuunnmyconcept000000001' }, token);
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 HEIC 국수집', category: '맛집', sponsoredYn: 'N', sponsorText: '', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['sample-c.heic', fakeHeic(), 'image/heic'], ['sample-d.png', solidPng([47, 158, 68]), 'image/png']]);
   },
 };
