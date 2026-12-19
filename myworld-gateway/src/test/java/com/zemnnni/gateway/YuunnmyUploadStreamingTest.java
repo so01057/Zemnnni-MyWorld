@@ -37,7 +37,7 @@ import static org.mockito.Mockito.mock;
  * @파일명 : YuunnmyUploadStreamingTest
  * @작성일 : 2026-12-17
  * @설명 : 게이트웨이를 실제로 띄워 yuunnmy 라우트로 큰 multipart 사진 업로드(25MB 한 장, 20MB 세 장)가 그대로 지나가고,
- *        허용 목록 밖 사용자는 본문이 서비스에 닿기 전에 403으로 막히는지 가짜 yuunnmy 서버로 검증 (T-40f)
+ *        허용 목록 밖 사용자는 본문이 서비스에 닿기 전에 404로 막히는지 가짜 yuunnmy 서버로 검증 (T-40f)
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class YuunnmyUploadStreamingTest {
@@ -154,9 +154,9 @@ class YuunnmyUploadStreamingTest {
     }
 
     @Test
-    @DisplayName("허용 목록 밖 사용자의 업로드는 403이고 yuunnmy에 닿지 않는다")
-    void otherUserUploadIsForbidden() {
-        upload(OTHER_ID, photos(1, 1)).expectStatus().isEqualTo(HttpStatus.FORBIDDEN);
+    @DisplayName("허용 목록 밖 사용자의 업로드는 404이고 yuunnmy에 닿지 않는다")
+    void otherUserUploadIsNotFound() {
+        upload(OTHER_ID, photos(1, 1)).expectStatus().isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(RECEIVED_PATH.get()).isNull();
     }
