@@ -1,0 +1,11 @@
+<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>
+<p>지어낸 첫 문단이에요. <b>굵은 글</b>, <span style="color:#1971c2">파란 글</span>.</p>
+<p>[사진 1 · 01_photo-C.jpg]</p>
+<h3>지어낸 소제목 &lt;i&gt;태그&lt;/i&gt;</h3>
+<p style="text-align:right">오른쪽 정렬 지어낸 문단 링크</p>
+<p>[사진 2 · 02_photo-A.jpg]</p>
+<p>[사진 3 · 03_photo-B.jpg]</p>
+<p>[사진 2 · 02_photo-A.jpg]</p>
+<blockquote><p>지어낸 인용 &lt;/blockquote&gt;&lt;script&gt;x&lt;/script&gt;</p></blockquote>
+<hr>
+<p>[지도: 가상 검증 칼국수 본점 · 지어낸시 지어낸구 지어낸로 216]</p>
