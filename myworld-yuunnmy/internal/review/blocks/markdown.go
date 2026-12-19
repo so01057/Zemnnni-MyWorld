@@ -8,8 +8,8 @@ import (
 
 /* Sentinels that stand for <b> and </b> while the text is plain, swapped in after escaping. */
 const (
-	boldOpen  = ""
-	boldClose = ""
+	boldOpen  = "\uE000"
+	boldClose = "\uE001"
 )
 
 var (
