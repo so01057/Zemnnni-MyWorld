@@ -32,6 +32,8 @@ export const accessApi = (api) => ({
 export const reviewApi = (api) => ({
   /* 고를 수 있는 포스팅 컨셉(ACTIVE) [{ id, name, description, sort }]. 프롬프트는 오지 않는다 */
   concepts: () => api.get(`${REVIEW}/concepts`),
+  /* 네이버 지역 검색 [{ name, category, address, roadAddress, mapx, mapy, link }] 5개까지. 키가 없으면 503 REVIEW030 */
+  places: (query) => api.get(`${REVIEW}/places?query=${id(query)}`),
   list: () => api.get(BASE),
   /* 사진이 없으면 서버가 photos를 빼고 주므로 빈 배열로 채운다(PATCH 응답처럼 사진이 없는 응답과 가르기 위해) */
   get: (reviewId) => api.get(`${BASE}/${id(reviewId)}`).then((r) => r && { ...r, photos: r.photos ?? [] }),

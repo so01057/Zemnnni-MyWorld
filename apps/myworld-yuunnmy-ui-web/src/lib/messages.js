@@ -97,6 +97,9 @@ export const CHECK_LABELS = {
   IMAGE_FILES: '사진 블록 문제',
   ALL_PHOTOS_USED: '쓰지 않은 사진',
   BLOCK_CONTENT: '제목·블록 길이',
+  PHOTO_TEXT: '사진 설명 글',
+  MIN_LENGTH: '본문 분량',
+  MENUS_MENTIONED: '빠진 메뉴',
 };
 
 export const checkLabel = (code) => CHECK_LABELS[code] ?? code;

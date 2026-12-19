@@ -1,7 +1,7 @@
 /**
  * @파일명 : ReviewPage
  * @설명 : 화면 2 리뷰 만들기·편집(/reviews/new, /reviews/:id). 폰에서 한 손으로 위→아래 순서:
- *        가게(이름·카테고리·위치·협찬) → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
+ *        가게(이름·네이버 장소 고르기·카테고리·위치·협찬) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
  *        새 리뷰는 고른 사진을 들고 있다가 "저장"·"초안 만들기"에서 리뷰를 만든 뒤 한 장씩 올린다.
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
  *        사진을 올리는 중에 떠나면 묻는다. 확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
@@ -16,8 +16,10 @@ import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
+import { MenusEditor } from './MenusEditor.jsx';
 import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
+import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
 import { useUploads } from './useUploads.js';
 
@@ -36,7 +38,7 @@ function Field({ label, hint, error, count, limit, children, id }) {
   );
 }
 
-function StoreCard({ fid, form, setForm, errors, readOnly }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -50,8 +52,12 @@ function StoreCard({ fid, form, setForm, errors, readOnly }) {
       <h2 className="section-title" id={fid('store-title')}>가게</h2>
       <fieldset className="form-grid" disabled={readOnly}>
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
+      </fieldset>
+      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} storeNameId={fid('storeName')} value={form.place} readOnly={readOnly}
+                   onChange={(place) => setForm((f) => ({ ...f, place }))} />
+      <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
-        {text('location', '위치 (선택)', '적으면 웹에서 영업시간 등을 찾아 넣어요. 예: 지어낸시 지어낸구 지어낸로 1', { autoComplete: 'off', enterKeyHint: 'next' })}
+        {text('location', '위치 (선택)', '적으면 웹에서 영업시간 등을 찾아 넣어요. 지도 장소를 고르지 않았을 때 쓰면 좋아요. 예: 지어낸시 지어낸구 지어낸로 1', { autoComplete: 'off', enterKeyHint: 'next' })}
         <div className="field">
           <span className="field-label" id={fid('sponsored-label')}>협찬</span>
           <button type="button" role="switch" className="switch" aria-checked={form.sponsoredYn === 'Y'} aria-labelledby={fid('sponsored-label')}
@@ -113,7 +119,7 @@ function DraftSection({ review, drafts, poll, error }) {
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
-      {drafts && drafts.length === 0 && !drafting && <p className="muted">아직 초안이 없어요. 포인트와 사진을 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.</p>}
+      {drafts && drafts.length === 0 && !drafting && <p className="muted">아직 초안이 없어요. 메뉴·포인트와 사진을 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.</p>}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">
           {drafts.map((d) => (
@@ -273,7 +279,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setErrors(found);
     const first = firstErrorField(found);
     if (!first) return true;
-    const id = first === 'points' ? fid('points-0') : fid(first);
+    const id = first === 'points' ? fid('points-0') : first === 'menus' ? fid('menus-0') : fid(first);
     const el = document.getElementById(id) ?? formRef.current?.querySelector('input:not([disabled])');
     el?.focus();
     el?.scrollIntoView?.({ block: 'center' });
@@ -372,11 +378,17 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           <h1 className="page-title">{isNew ? '새 리뷰' : review.storeName}</h1>
           {!isNew && <span className={`chip chip-${String(review.status).toLowerCase()}`}>{statusLabel(review.status)}</span>}
         </div>
-        {readOnly && <Notice tone="info">확정한 리뷰예요. 포인트·사진·초안을 더 고칠 수 없어요.</Notice>}
-        {isNew && <p className="muted small page-lead">가게와 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
+        {readOnly && <Notice tone="info">확정한 리뷰예요. 메뉴·포인트·사진·초안을 더 고칠 수 없어요.</Notice>}
+        {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} form={form} setForm={setForm} errors={errors} readOnly={readOnly} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} />
+        <section className="card" aria-labelledby={fid('menus-label')}>
+          <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
+          {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}
+          <MenusEditor idBase={base} lines={form.menus} errors={errors} readOnly={readOnly}
+                       onChange={(menus) => setForm((f) => ({ ...f, menus }))} />
+        </section>
         <section className="card" aria-labelledby={fid('points-label')}>
           <h2 className="section-title" id={fid('points-label')}>포인트</h2>
           <p className="muted small">기억하고 싶은 것을 한 줄에 하나씩. 메뉴, 맛, 가격, 분위기 무엇이든 짧게 적어요.</p>

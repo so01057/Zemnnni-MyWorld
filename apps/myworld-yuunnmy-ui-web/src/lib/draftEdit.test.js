@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
+  ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from './draftEdit.js';
 
 const sample = () => toEditBlocks([
@@ -92,4 +92,14 @@ test('협찬이 아니면 첫 블록도 보통 블록이다', () => {
   assert.equal(isSponsorBlock(list[0]), false);
   assert.equal(canMove(list, 1, -1), true);
   assert.equal(canRemove(list[0]), true);
+});
+
+test('지도(place) 블록은 칸을 그대로 보내고, 옮기기·지우기는 되며 새로 더할 수는 없다', () => {
+  const place = { type: 'place', name: '지어낸 국수집', address: '지어낸로 1', link: 'https://example.com/p', mapx: '1', mapy: '2' };
+  const list = toEditBlocks([{ type: 'text', html: '<p>a</p>' }, place]);
+  assert.deepEqual(fromEditBlocks(list)[1], place);
+  assert.equal(canRemove(list[1]), true);
+  assert.deepEqual(fromEditBlocks(removeBlock(list, 1)), [{ type: 'text', html: '<p>a</p>' }]);
+  assert.deepEqual(fromEditBlocks(moveBlock(list, 1, -1)).map((b) => b.type), ['place', 'text']);
+  assert.equal(ADDABLE_TYPES.includes('place'), false);
 });

@@ -101,6 +101,25 @@ const FAKE_DRAFT_DROPPED = {
   ...FAKE_DRAFT_WEB,
   editorReport: { ...FAKE_DRAFT_WEB.editorReport, web: { ...FAKE_WEB, dropped: [{ fact: '지어낸 주차 정보: 건물 뒤 무료 주차', url: 'https://example.net/not-in-results' }] } },
 };
+/*
+ * 초안 끝의 지도(place) 블록이 있는 지어낸 초안(T-40z). 가게·주소는 지어낸 값, 링크는 example.com.
+ * 남은 지적에는 서버 검사 지적을 같은 글로 한 번 더 넣어 화면이 한 번만 보이는지 본다(#194 검증 후속).
+ */
+const FAKE_DRAFT_PLACE = {
+  ...FAKE_DRAFT,
+  blocks: [...FAKE_DRAFT.blocks, { type: 'place', name: '가상 국수집 본점', address: '지어낸시 지어낸구 지어낸로 1', link: 'https://example.com/fake-place', mapx: '1270000000', mapy: '375000000' }],
+  editorReport: { ...FAKE_DRAFT.editorReport, remaining: ['[서버 검사: 사진 파일] 03_missing.png 는 이 리뷰의 사진이 아니다', '지어낸 남은 지적'] },
+};
+/* 가게 검색(GET /places)의 지어낸 결과. 이름의 태그는 글로 보여야 한다. 한 곳은 링크가 javascript: 라 지도 링크가 없어야 한다 */
+const FAKE_PLACES = [
+  { name: '가상 국수집 본점', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸구 지어낸로 1', mapx: '1270000000', mapy: '375000000', link: 'https://example.com/fake-place' },
+  { name: '가상 국수집 <b>2호점</b>', category: '음식점>국수', address: '지어낸시 지어낸동 2-2', roadAddress: '', mapx: '', mapy: '', link: 'javascript:alert(1)' },
+  { name: '가상 국수 포장마차', category: '음식점>분식', address: '', roadAddress: '지어낸시 지어낸구 지어낸길 3', mapx: '', mapy: '', link: '' },
+];
+const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
+const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
+const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
+
 const draftFulfill = (draft) => [
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
   { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => draft },
@@ -267,7 +286,7 @@ const APPS = {
     },
     scenes: [
       { name: 'list-empty' },
-      /* 새 입력 화면: 가게 → 포인트 → 컨셉 → 사진, 하단 고정 "초안 만들기". 컨셉 목록은 로컬 시드(털털한·단정한·유쾌한) */
+      /* 새 입력 화면: 가게 → 시킨 메뉴 → 포인트 → 컨셉 → 사진, 하단 고정 "초안 만들기". 컨셉 목록은 로컬 시드(털털한·단정한·유쾌한) */
       { name: 'new-review', expectText: '포스팅 컨셉', noRequest: /\/review\/admin\//, actions: [{ click: '새 리뷰' }, { wait: 400 }] },
       /*
        * 폰에서 사진 다섯 장을 한 번에 고른다. 첫 장은 실제로 올리고, 둘째는 형식 오류(REVIEW013), 셋째는 응답을 보류해 올리는 중,
@@ -284,6 +303,35 @@ const APPS = {
           },
         }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { files: ['input[type="file"]', PICKED_PHOTOS()] }, { wait: 1500 }],
+      },
+      /* 시킨 메뉴 줄(T-40z): 이름·가격을 적고 Enter로 다음 줄. 가격은 비워도 된다 */
+      {
+        name: 'menu-input', expectText: '2/20줄', noRequest: /\/review\/admin\//,
+        actions: [
+          { click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '가상 국수집'] },
+          { fill: [MENU_NAME(1), '가상 국수'] }, { fill: [MENU_PRICE(1), '9,000원'] }, { css: MENU_PRICE(1) }, { press: 'Enter' },
+          { fill: [MENU_NAME(2), '가상 만두'] }, { wait: 200 },
+        ],
+      },
+      /* 메뉴가 비면 저장을 막고 메뉴 칸 아래에 안내한다(서버로 보내지 않는다) */
+      {
+        name: 'menu-input-empty', only: 'mobile', expectText: '시킨 메뉴를 한 줄 이상 적어 주세요.',
+        actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '가상 국수집'] }, { click: '저장' }, { wait: 300 }],
+      },
+      /* 네이버 장소 고르기(지어낸 결과 3곳). 실제 네이버 검색은 부르지 않는다 */
+      {
+        name: 'place-search', seed: true, expectText: '가상 국수집 <b>2호점</b>', fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
+      },
+      {
+        name: 'place-picked', seed: true, only: 'mobile', expectText: '네이버 지도에서 보기', fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
+      },
+      /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 직접 적으라고 안내한다 */
+      {
+        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '가게 검색을 쓸 수 없어요', noText: ['네이버에서 찾기'],
+        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
@@ -307,6 +355,11 @@ const APPS = {
       {
         name: 'draft-web-dropped-confirm', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_DROPPED),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 600 }, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      /* 초안 끝의 지도 카드와, 서버 검사 지적이 남은 지적에 한 번 더 들어 있어도 한 번만 보이는지 */
+      {
+        name: 'draft-with-place', seed: true, expectText: '네이버 지도에서 보기', fulfill: draftFulfill(FAKE_DRAFT_PLACE),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
       },
       {
         name: 'draft', seed: true,
