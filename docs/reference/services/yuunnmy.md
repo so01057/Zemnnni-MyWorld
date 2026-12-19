@@ -354,7 +354,7 @@ T-40q에서 더한 오류 코드:
 
 #### 데스크톱 앱용 API (T-40e)
 
-데스크톱 앱(블로그 주인 PC, Playwright + 설치된 Chrome 전용 프로필, T-40p)은 그 프로필에서 MyWorld에 한 번 로그인해 평소와 같은 JWT로 부른다(주인 결정 2026-12-19). 그래서 인증·게이트웨이 변경도 새 정책 행도 없고, 위 블로그 주인용 API의 `reviews/**` 정책과 규칙(정회원, 남의 리뷰 404 `REVIEW009`, 관리자는 전부)을 그대로 따른다. LLM은 부르지 않는다.
+데스크톱 앱(블로그 주인 PC의 오토 포스팅, Playwright + 설치된 Chrome 전용 프로필, T-40p, 아래 "데스크톱 앱 오토 포스팅")은 그 프로필에서 MyWorld에 한 번 로그인해 평소와 같은 JWT로 부른다(주인 결정 2026-12-19). 그래서 인증·게이트웨이 변경도 새 정책 행도 없고, 위 블로그 주인용 API의 `reviews/**` 정책과 규칙(정회원, 남의 리뷰 404 `REVIEW009`, 관리자는 전부)을 그대로 따른다. LLM은 부르지 않는다.
 
 1. `GET /reviews?status=CONFIRMED`로 임시저장할 리뷰를 고른다(`SAVED`를 더하면 다시 저장할 것도).
 2. `GET /reviews/{id}/export`: `CONFIRMED`·`SAVED` 리뷰만, 아니면 409 `REVIEW028`. 모양:
@@ -458,6 +458,27 @@ T-40q에서 더한 오류 코드:
 - 순수 함수와 node:test: `src/lib/sanitize.js`(거르기), `draftEdit.js`(블록 편집 상태), `review.js`(폼 ↔ 요청 본문·PATCH 본문·입력 검사·컨셉 버전 고르기·사진 순서와 끌어 놓기·크기별 사진 주소·기다리기 판단·주소), `points.js`(포인트 줄 편집·정리·검사), `menus.js`(메뉴 줄 편집·정리·검사), `place.js`(검색어, 검색 실패 갈래, 장소 정리·카드 값), `uploadQueue.js`·`uploadStore.js`(업로드 줄 상태와 한 장씩 보내기), `draftReport.js`(보고서 요약·안전한 링크·남은 지적 겹침 빼기), `admin.js`(컨셉 폼·순서, 가이드 상태, 실행 진행), `messages.js`(코드 → 한글, `ACCESS001`~`007` 포함), `access.js`(게이트웨이 차단 판단·신청 화면 고르기·note 검사·시각). 미리보기 자리 판단은 ui-common `authorizedImage.js`.
 - e2e 화면(`node scripts/e2e-screens.mjs yuunnmy`): 화면 사용자는 신청 → 관리자 승인으로 정회원이 된다(join만으로는 403 `ACCESS003`). `list-empty`, `new-review`(새 입력 화면, 컨셉 카드), `menu-input`(메뉴 두 줄, Enter로 다음 줄)·`menu-input-empty`(빈 메뉴로 저장하면 막고 안내), `place-search`(지어낸 결과 3곳, 이름의 태그는 글로)·`place-picked`(고른 가게 카드와 지도 링크)·`place-search-unavailable`(503 `REVIEW030`이면 찾기 버튼이 없음), `draft-with-place`(초안 끝 지도 카드, 겹친 서버 지적이 한 번만), `review-uploading`(폰 폭, 지어낸 사진 5장을 한 번에 고름: 첫 장은 실제로 올리고 둘째는 `REVIEW013`, 셋째는 응답 보류로 올리는 중, 나머지는 기다림), `review-with-photos`(시드: 지어낸 리뷰 + 단색 PNG 2장, 사진 요청이 `?size=thumb`인지 본다), `draft-refused`(초안 요청만 `LLM002`로 바꿈), `draft-with-web-sources`(쓴 컨셉과 웹에서 찾은 정보, `javascript:` 출처는 링크가 아님), `draft-web-dropped`·`draft-web-dropped-confirm`(출처 확인 못 한 웹 사실 경고, 확정 창), `concept-admin`·`concept-admin-edit`·`concept-admin-forbidden`(지어낸 컨셉 목록, 프롬프트의 태그·script가 글로 보임, 관리자 아니면 관리자 API 0건), `style-guide-admin`(지어낸 버전 3개·생성 진행 2/4·수집 결과, 내용 보기), `membership-error-404`(`COMMON404`가 아닌 404는 오류 + 다시 시도, 서비스 이름 없음), `draft`(지어낸 초안 응답, script·onclick이 든 html 포함, 사진 요청이 `?size=preview`인지 본다), `loading`, `error`, `access-request`(신청 전), `access-pending`, `access-rejected`, `admin-access`·`admin-approve-confirm`·`admin-members`(관리자 목록은 지어낸 응답: 대기 2건·정회원 1명, 태그가 든 note 포함), `admin-forbidden`(관리자 아님, 관리자 API 요청이 나가면 오류), `not-found`(`membership/status`를 게이트웨이 403 `COMMON403`으로 바꿈)·`not-found-404`(`requests/me`를 404로 바꿈): "페이지를 찾을 수 없어요"가 보이고 "리뷰 노트"·"사용 신청"·"초대"가 화면과 제목에 없으며 막힌 요청 뒤 yuunnmy API가 나가지 않는지 본다, `photo-heic-placeholder`(지어낸 HEIC: ftyp 상자뿐인 바이트. 서버가 썸네일을 못 만들어 422 `REVIEW022`이므로 "사진을 불러오지 못했어요" 자리가 보인다). 신청 화면들도 관리자 API 요청이 나가면 오류로 센다.
 
+## 데스크톱 앱 오토 포스팅 (`apps/myworld-yuunnmy-autopost`, T-40p)
+
+블로그 주인 Windows PC에서 확정한 리뷰를 네이버 블로그 글쓰기 창에 넣고 임시저장하는 앱이다(주인 결정 2026-12-19: Python 기반 Windows exe, 이름 "오토 포스팅"). 빌드·설치·선택자 고치기·보고서는 그 폴더 README에 있다.
+
+- 기술: Python 3.12, Playwright for Python(설치된 Chrome, `channel="chrome"`, 브라우저를 내려받지 않음), 화면 tkinter(한글), PyInstaller `--onedir` → `AutoPosting.exe`가 든 폴더를 `autopost-<버전>-win64.zip`으로. 버전은 `autopost/version.py` 한 곳이고 `save-results`의 `appVersion`과 zip 이름이 쓴다. 빌드는 `build.ps1`(venv → requirements 설치 → pytest → PyInstaller → zip과 sha256 출력).
+- 전용 Chrome 프로필 `%LOCALAPPDATA%\myworld-autopost\profile`. 평소 쓰는 Chrome·Edge 프로필 폴더(`User Data`나 그 안·위)를 쓰려 하면 브라우저를 열기 전에 멈춘다(종료 코드 64).
+- MyWorld 로그인: 앱이 그 프로필로 `https://yuunnmy.zemnnni.com`을 열고 사람이 평소처럼 로그인한다. 앱은 그 탭 안에서 웹앱처럼 `POST /api/v1/auth/silent`(SSO 쿠키)로 access token을 받아 메모리에만 두고, 위 "데스크톱 앱용 API"를 그 탭 안에서 fetch로 부른다(401이면 한 번 다시 받음). 기본 주소는 운영이고 `--base-url`로 바꾼다(테스트는 가짜 서버만). 운영 화면이면 API는 `https://api.zemnnni.com`, 아니면 `--base-url`과 같은 주소다.
+- 네이버 로그인: 같은 창에서 사람이 직접(처음 한 번). 앱은 로그인 쿠키가 있는지만 보고 값은 읽지 않는다. 글쓰기 창은 아이디 없이 여는 주소(`GoBlogWrite.naver`)를 먼저 쓰고, 안 열리면 블로그 아이디를 물어 그 실행에서만 쓴다(저장·기록하지 않음).
+- 흐름(리뷰마다): `GET /reviews?status=CONFIRMED`(+ "다시 저장"이면 `SAVED`) 목록에서 고름 → `export` → 사진마다 원본을 받아 `byteSize`·`sha256` 확인 후 임시 폴더에 `fileName`으로 저장 → 새 글쓰기 창 → 제목 → 블록 순서대로 넣기 → 임시저장 확인(저장 확인 문구가 새로 보이는지) → `save-results`(`SAVED`, 아니면 `FAILED`와 짧은 이유) → 임시 사진 지우기. REVIEW010·028·029와 네트워크 오류는 그 리뷰만 `FAILED`로 알리고 다음 리뷰로 간다. export 전에 실패하면 목록의 `latestDraftVersion`으로 알린다.
+- `FAILED` 이유는 고정 문구다: "사진을 받지 못함(REVIEW010)", "사진 확인값(sha256)이 맞지 않음", "MyWorld 오류 REVIEW028", "MyWorld에 연결하지 못함", "임시저장을 확인하지 못함", "블록 n개를 넣지 못함(…번)", "안전장치로 멈춤". 주소·아이디·글은 넣지 않는다.
+- 블록 넣기: 넣기 방법 순서는 `naver-editor.json` `insertMethods`(붙여넣기 시험 도구 T-40w의 1회차 순서)이고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다. text·heading은 클립보드 HTML 붙여넣기 → paste 이벤트 → 키 입력(글만), quote(`quotation`도)는 에디터 인용구 버튼 → 클립보드 → paste 이벤트, divider는 구분선 버튼 → 클립보드 `<hr>`, image·imageGroup·imageStrip은 사진 버튼 + 파일 선택 → 파일 입력 → 사진 paste 이벤트(묶음은 사진마다 하나씩). 서식(정렬·굵게·글자색)은 붙여넣기로 되는 만큼만 남는다. place는 에디터 "장소" 버튼으로 가게 이름 + 블록 `address`(도로명)를 검색해 첫 결과 이름이 같을 때(공백·대소문자 무시)만 넣고, 다르거나 못 넣으면 건너뛰고 보고서에 적는다(리뷰 실패로 보지 않음). sticker·link·video·legacy·other와 모르는 종류는 건너뛰고 보고서에 적는다. 협찬 문구는 초안 첫 블록 그대로이고 앱이 더하지 않는다. 장소 선택자 기본값은 실제 네이버에서 아직 확인하지 않았다(첫 시험 글로 확인).
+- 발행 안전장치: 시험 도구의 `PublishGuard`·`SafeActions`를 옮겼다(`autopost/guard.py`). 모든 클릭·키 입력·검색 칸 입력 전에 대상과 감싼 버튼·링크의 글자·속성에 "발행"·"publish"가 있으면 멈추고, 그 리뷰를 `FAILED`("안전장치로 멈춤")로 알리고 남은 리뷰는 하지 않는다(종료 코드 2). 본문 편집 칸(contenteditable) 안의 글은 버튼이 아니라서 보지 않는다(리뷰 글에 "발행"이라는 낱말이 있어도 된다). 누르는 저장 버튼은 임시저장 하나뿐이다.
+- 선택자: 앱에 든 `autopost/naver-editor.json`(시험 도구 것 + 장소·넣기 방법·기다리는 시간)이 기본이고, `%LOCALAPPDATA%\myworld-autopost\naver-editor.json`이 있으면 맨 위 칸만 덮어쓴다. 모르는 칸이나 쓸 수 없는 넣기 방법은 시작할 때 거절한다.
+- 시험 모드: 화면의 "시험 글 넣기"(또는 `--test-draft`)가 지어낸 초안(단색 사진 3장, 장소 하나, 스티커 하나)을 넣고 임시저장한다. MyWorld API는 부르지 않는다. 실제 네이버 시험은 블로그 주인 PC에서 이 모드로 처음 한다.
+- 보고서: `%LOCALAPPDATA%\myworld-autopost\reports\<시각>.txt`에 리뷰마다 블록별 넣기 방법·결과, 건너뛴 블록, 임시저장 확인 여부. 화면에 "보고서 열기".
+- 남기지 않는 것: 토큰·쿠키 값, 블로그 아이디, 가게 이름·제목·글 본문(보고서는 리뷰 ID·블록 종류·글자 수·사진 파일 이름까지), 받은 사진(리뷰마다 끝나면 지움). 오류 문구는 첫 줄만 남기고 주소·이메일·아이디·Bearer 값을 가린다.
+- 화면: 상태 줄(MyWorld 로그인·네이버 로그인), 리뷰 목록(가게 이름·날짜(`modifiedAt`)·상태, 여럿 고르기), "임시저장 시작", 진행(리뷰 n/m, 블록 n/m), 결과 목록, "시험 글 넣기", "보고서 열기", 동작 중에는 마우스·키보드를 건드리지 말라는 안내(클립보드를 덮어씀).
+- 새 버전 알림: 로그인 뒤 `GET /api/v1/yuunnmy/review/desktop-releases/latest`(T-40ad)의 `data.version`이 앱 버전보다 크면 화면 위에 알리기만 한다(자동 업데이트 없음). 404·오류면 조용히 넘어간다.
+- 테스트(pytest): 127.0.0.1 가짜 MyWorld(SSO silent·목록·export·사진·save-results)와 가짜 에디터 html(시험 도구 `fake-editor.html`에 장소 버튼·검색 창을 더함)로 목록·export·sha256 불일치·FAILED 보고·블록 넣기·다음 방법으로 넘어가기·장소 건너뛰기·발행 안전장치·기본 프로필 거부·블로그 아이디 묻기·화면. 설치된 Chrome이 없으면 브라우저 테스트는 skip한다. 실제 네이버·운영 MyWorld에 접속하지 않는다. 가게·글·사진은 지어낸 것이고 토큰은 `test`가 든 지어낸 값이다.
+- 빌드·배포: 루트 `npm run verify`·CI에는 아직 넣지 않았다(머지 뒤 ops spec). 블로그 주인은 yuunnmy 화면에서 zip을 내려받는다(허용된 두 계정만, 서버 T-40ad·화면 T-40ae). zip과 sha256을 올리는 일은 ops가 한다.
+
 ## 공개 저장소 규칙
 
 이 저장소는 공개다. 블로그 아이디, 블로그 주인이 누구인지, 실제 글 제목·본문·사진, 수집 결과를 코드·테스트 fixture·문서·PR 본문·커밋·로그 예시·블로그 초안 어디에도 넣지 않는다.
@@ -515,7 +536,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
 - 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
-- 데스크톱 앱(T-40p). API는 T-40e에서 만들었다(위 "데스크톱 앱용 API"). 앱을 둘 별도 저장소 경로는 그때 정한다.
-  - 붙여넣기 시험 도구(T-40w): `apps/myworld-yuunnmy-desktop/`(독립 Gradle 프로젝트, 루트 빌드에 넣지 않음, 실행 안내는 그 폴더 README). 지어낸 초안을 블로그 주인 PC의 전용 Chrome 프로필로 네이버 글쓰기 창에 넣어 임시저장만 하고, 블록마다 넣기 방법별 결과를 보고서로 남긴다. 실제 네이버 시험 결과로 T-40p를 정한다.
+- 데스크톱 앱 오토 포스팅(T-40p, 위 "데스크톱 앱 오토 포스팅"): 블로그 주인 PC에서 시험 글로 실제 네이버 첫 시험(특히 장소 선택자), Python 테스트를 `npm run verify`·CI에 넣기(ops), 내려받기 연결(T-40ad·T-40ae). 붙여넣기 시험 도구(T-40w, `apps/myworld-yuunnmy-desktop/`)는 오토 포스팅의 시험 모드가 대신하므로 지웠다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
 - 운영 반영: 매니페스트·설정은 T-40i에서 저장소에 넣었다. 운영 DB·MinIO 버킷과 앱 키·시크릿·DNS 준비와 첫 배포는 위 "운영에서 처음 쓰기" 순서로 서버에서 한다.

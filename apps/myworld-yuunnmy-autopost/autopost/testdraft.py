@@ -1,0 +1,43 @@
+"""시험 모드: 지어낸 초안과 앱이 만든 단색 사진. MyWorld API를 부르지 않는다."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from autopost.blocks import Draft, image_files
+from autopost.photos import solid_png
+
+COLORS = [(0xE5, 0x73, 0x73), (0x64, 0xB5, 0xF6), (0x81, 0xC7, 0x84), (0xFF, 0xD5, 0x4F), (0xBA, 0x68, 0xC8)]
+
+TITLE = "[오토 포스팅 시험] 지어낸 골목 국숫집 후기"
+
+
+def sample_draft() -> Draft:
+    return Draft(review_id="TEST-DRAFT", version=1, title=TITLE, blocks=[
+        {"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"},
+        {"type": "image", "file": "01_test_front.png"},
+        {"type": "heading", "text": "첫인상"},
+        {"type": "text", "html": "<p>골목 끝에 있는 지어낸 가게입니다.<br>간판이 작아서 지나칠 뻔했어요.</p>"
+                                 "<p>안쪽은 <span style=\"color:#d33\">조용하고</span> 밝았습니다.</p>"},
+        {"type": "divider"},
+        {"type": "image", "file": "02_test_menu.png"},
+        {"type": "quote", "text": "국물이 생각보다 깊었다."},
+        {"type": "text", "html": "<p style=\"text-align:right\"><strong>다시 가 볼 생각입니다.</strong></p>"},
+        {"type": "sticker"},
+        {"type": "image", "file": "03_test_table.png"},
+        {"type": "text", "html": "<p>지도는 시험이라 찾지 못하면 건너뜁니다.</p>"},
+        {"type": "place", "name": "지어낸 골목 국숫집", "address": "어딘가시 지어낸로 1"},
+    ])
+
+
+def write_photos(draft: Draft, dest: Path) -> dict[str, Path]:
+    dest.mkdir(parents=True, exist_ok=True)
+    photos: dict[str, Path] = {}
+    index = 0
+    for block in draft.blocks:
+        for name in image_files(block):
+            if name in photos:
+                continue
+            photos[name] = solid_png(dest / name, COLORS[index % len(COLORS)])
+            index += 1
+    return photos

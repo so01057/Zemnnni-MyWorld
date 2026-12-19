@@ -1,0 +1,230 @@
+"""열린 글쓰기 창에 초안 하나를 넣고 임시저장한다. 발행은 누르지 않는다.
+
+블록마다 naver-editor.json insertMethods 순서로 넣고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다.
+넣기 전후의 에디터 모양을 비교해 보고서에 남긴다.
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Callable
+
+from playwright.sync_api import Error as PlaywrightError
+
+from autopost import blocks as B
+from autopost.blocks import Draft
+from autopost.config import EditorConfig
+from autopost.editor import EditorError, EditorPage
+from autopost.guard import PublishRefused
+from autopost.methods import label
+from autopost.outline import Outline, collapse
+from autopost.report import Attempt, BlockResult, ReviewReport, clean
+
+SKIP_NOT_SUPPORTED = "앱이 넣지 않는 블록(사람이 마무리)"
+
+
+class Poster:
+    def __init__(self, config: EditorConfig, secrets: Callable[[], tuple[str, ...]] = lambda: (),
+                 on_block: Callable[[int, int], None] = lambda i, n: None):
+        self.config = config
+        self.secrets = secrets
+        self.on_block = on_block
+
+    def _clean(self, error: BaseException) -> str | None:
+        return clean(str(error), self.secrets())
+
+    def post(self, editor: EditorPage, draft: Draft, photos: dict[str, Path], rr: ReviewReport) -> None:
+        """결과는 rr에 바로 채운다. PublishRefused는 그때까지의 결과를 rr에 둔 채 다시 던진다."""
+        try:
+            editor.type_title(draft.title)
+            rr.title_ok = draft.title.strip() == editor.title_text()
+        except (PlaywrightError, EditorError) as e:
+            rr.title_ok = False
+            rr.reason = self._clean(e)
+
+        total = len(draft.blocks)
+        for i, block in enumerate(draft.blocks, 1):
+            self.on_block(i, total)
+            result = BlockResult(index=i, type=str(block.get("type") or "?"), chars=B.char_count(block),
+                                 files=B.image_files(block))
+            rr.blocks.append(result)
+            self.insert_block(editor, block, photos, result)
+
+        try:
+            rr.order_kept = editor.outline().collapsed_types() == self.expected_types(draft, rr)
+        except PlaywrightError:
+            rr.order_kept = None
+
+        try:
+            rr.saved = editor.save()
+        except (PlaywrightError, EditorError) as e:
+            rr.saved = False
+            rr.reason = self._clean(e)
+
+        failed = [b for b in rr.blocks if not b.skipped and not b.inserted]
+        if not rr.saved:
+            rr.result = "FAILED"
+            rr.reason = "임시저장을 확인하지 못함" + (f": {rr.reason}" if rr.reason else "")
+        elif failed:
+            rr.result = "FAILED"
+            rr.reason = f"블록 {len(failed)}개를 넣지 못함(" + ", ".join(str(b.index) for b in failed) + "번)"
+        else:
+            rr.result = "SAVED"
+            rr.reason = None
+
+    @staticmethod
+    def expected_types(draft: Draft, rr: ReviewReport) -> list[str]:
+        types: list[str] = []
+        for block, result in zip(draft.blocks, rr.blocks):
+            if result.skipped or not result.inserted:
+                continue
+            k = B.kind(block)
+            types += ["image"] * len(result.files) if k == "image" else [k]
+        return collapse(types)
+
+    def insert_block(self, editor: EditorPage, block: dict, photos: dict[str, Path], result: BlockResult) -> None:
+        k = B.kind(block)
+        if k is None:
+            result.skipped = SKIP_NOT_SUPPORTED
+            return
+        if k == "place":
+            self._insert_place(editor, block, result)
+            return
+        if k == "image":
+            if not result.files:
+                result.skipped = "사진 파일 이름이 없는 사진 블록"
+                return
+            missing = [f for f in result.files if f not in photos]
+            if missing:
+                result.attempts.append(Attempt("NONE", "사진 찾기", error="받은 사진에 없는 파일: " + ", ".join(missing)))
+                return
+            result.inserted = all(self._insert_with_methods(editor, block, k, [photos[f]], result)
+                                  for f in result.files)
+            return
+        if k == "text" and not B.lines(block):
+            result.skipped = "빈 글 블록"
+            return
+        result.inserted = self._insert_with_methods(editor, block, k, [], result)
+
+    def _insert_with_methods(self, editor, block, k, files: list[Path], result: BlockResult) -> bool:
+        for method in self.config.methods_for(k):
+            attempt = Attempt(method, label(method))
+            result.attempts.append(attempt)
+            self._attempt(editor, block, k, method, files, attempt)
+            if attempt.inserted:
+                return True
+        return False
+
+    def _attempt(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path], attempt: Attempt) -> None:
+        start = time.monotonic()
+        try:
+            before = editor.outline()
+            self._perform(editor, block, k, method, files)
+            after = self._wait_for_change(editor, k, before, len(files))
+            judge(attempt, block, k, before, after, len(files))
+        except PublishRefused as e:
+            attempt.error = str(e)
+            raise
+        except (PlaywrightError, EditorError, OSError) as e:
+            attempt.error = self._clean(e)
+        finally:
+            attempt.millis = int((time.monotonic() - start) * 1000)
+
+    def _perform(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path]) -> None:
+        html, text = B.to_html(block), B.plain_text(block)
+        if method == "CLIPBOARD_PASTE":
+            editor.start_new_paragraph()
+            editor.clipboard_paste(html, text)
+        elif method == "PASTE_EVENT":
+            editor.start_new_paragraph()
+            editor.paste_event(html, text)
+        elif method == "KEYBOARD":
+            editor.start_new_paragraph()
+            editor.type_paragraphs(B.paragraphs(block))
+        elif method == "TOOLBAR":
+            editor.focus_end()
+            if k == "divider":
+                editor.click_divider_button()
+            else:
+                editor.insert_quote_with_button(text)
+        elif method == "FILE_CHOOSER":
+            editor.focus_end()
+            editor.choose_files_with_image_button(files)
+        elif method == "FILE_INPUT":
+            editor.focus_end()
+            editor.set_file_input(files)
+        elif method == "IMAGE_PASTE_EVENT":
+            editor.focus_end()
+            for f in files:
+                editor.paste_image_event(f)
+        else:
+            raise EditorError(f"모르는 넣기 방법: {method}")
+
+    def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> Outline:
+        if k == "image":
+            deadline = time.monotonic() + self.config.imageTimeoutMs / 1000
+            while time.monotonic() < deadline:
+                if editor.outline().count("image") >= before.count("image") + count:
+                    editor.settle()
+                    return editor.outline()
+                editor.page.wait_for_timeout(300)
+            return editor.outline()
+        editor.settle()
+        return editor.outline()
+
+    def _insert_place(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
+        name, query = B.place_query(block)
+        if not name:
+            result.skipped = "가게 이름이 없는 장소 블록"
+            return
+        attempt = Attempt("PLACE_SEARCH", label("PLACE_SEARCH"))
+        result.attempts.append(attempt)
+        start = time.monotonic()
+        try:
+            before = editor.outline()
+            editor.focus_end()
+            reason = editor.insert_place(name, query)
+            if reason:
+                result.skipped = reason
+                return
+            deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
+            after = editor.outline()
+            while after.count("place") <= before.count("place") and time.monotonic() < deadline:
+                editor.page.wait_for_timeout(300)
+                after = editor.outline()
+            editor.settle()
+            judge(attempt, block, "place", before, editor.outline(), 1)
+            result.inserted = attempt.inserted
+            if not attempt.inserted:
+                result.skipped = "장소를 넣지 못해 건너뜀"
+        except PublishRefused as e:
+            attempt.error = str(e)
+            raise
+        except (PlaywrightError, EditorError) as e:
+            attempt.error = self._clean(e)
+            result.skipped = "장소를 넣지 못해 건너뜀"
+        finally:
+            attempt.millis = int((time.monotonic() - start) * 1000)
+
+
+def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline, count: int = 1) -> None:
+    """넣기 전후 모양으로 판정한다. 글은 끝에 그 줄들이 그대로 붙었는지, 사진·구분선·장소는 늘고 맨 끝에 있는지 본다."""
+    attempt.inserted = before != after
+    if k in ("image", "divider", "place"):
+        added = after.count(k) >= before.count(k) + max(1, count)
+        attempt.checks["종류"] = added
+        attempt.checks["위치"] = added and after.last_non_empty_type() == k
+        attempt.success = attempt.checks["위치"]
+        return
+    expected = B.lines(block)
+    now, old = after.lines(), before.lines()
+    joined_expected = " ".join(expected).strip()
+    joined_new = " ".join(now[min(len(old), len(now)):]).strip()
+    attempt.checks["글"] = joined_new.endswith(joined_expected)
+    attempt.checks["줄바꿈"] = len(now) >= len(expected) and now[len(now) - len(expected):] == expected
+    attempt.checks["종류"] = after.last_non_empty_type() == k
+    attempt.success = attempt.checks["글"] and attempt.checks["종류"]
+    wanted = B.formats(block)
+    if wanted:
+        attempt.checks["서식"] = wanted <= after.formats_from(len(before.components) - 1)
