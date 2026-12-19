@@ -2,12 +2,12 @@
  * @파일명 : PlacePicker
  * @설명 : 가게 이름으로 네이버 지역 검색(GET /places)을 해 가게 하나를 고른다(선택). 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면
  *        카드(이름·주소·"네이버 지도에서 보기")로 보이고 "바꾸기"·"지우기"를 둔다.
- *        503 REVIEW030(서버에 검색 키 없음)이면 찾기 버튼을 숨기고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 직접 적어도 된다고 안내한다.
- *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·위치 칸으로 돌린다.
+ *        503 REVIEW030(서버에 검색 키 없음)이면 찾기 버튼을 숨기고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
+ *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·다음 칸(nextId)으로 돌린다.
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { SEARCH_UNAVAILABLE_TEXT, placeQuery, placeResults, placeView, searchFailure, searchOutcome } from '../lib/place.js';
+import { NO_RESULTS_TEXT, SEARCH_UNAVAILABLE_TEXT, placeQuery, placeResults, placeView, searchFailure, searchOutcome } from '../lib/place.js';
 
 /* 서버에 검색 키가 없다는 답(REVIEW030)은 앱을 다시 열 때까지 기억해 버튼을 다시 보이지 않는다 */
 let searchUnavailable = false;
@@ -32,7 +32,7 @@ export function PlaceCard({ place, className = '' }) {
   );
 }
 
-export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, storeNameId, locationId }) {
+export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, storeNameId, nextId }) {
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
   const [status, setStatus] = useState('');
@@ -51,8 +51,8 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     else if (want === 'find') findRef.current?.focus();
     else if (want === 'clear') clearRef.current?.focus();
     else if (want === 'result') firstResultRef.current?.focus();
-    else if (want === 'location' && locationId) document.getElementById(locationId)?.focus();
-  }, [value, state.phase, unavailable, locationId]);
+    else if (want === 'next' && nextId) document.getElementById(nextId)?.focus();
+  }, [value, state.phase, unavailable, nextId]);
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
@@ -160,7 +160,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {open && (
         <div className="place-results">
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (
-            <p className="muted small">찾은 가게가 없어요. 이름을 바꿔 다시 찾거나 위치를 직접 적어 주세요.</p>
+            <p className="muted small">{NO_RESULTS_TEXT}</p>
           ) : (
             <>
             <p className="muted small" id={`${idBase}-place-query`}>‘{state.query}’(으)로 찾은 결과</p>

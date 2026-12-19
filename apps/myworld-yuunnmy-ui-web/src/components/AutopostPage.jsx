@@ -13,20 +13,8 @@ import {
   progressText, releaseFileUrl,
 } from '../lib/autopost.js';
 import { errorText } from '../lib/messages.js';
+import { saveBlob } from '../lib/saveBlob.js';
 import { Notice } from './Notice.jsx';
-
-/* 받은 Blob을 fileName으로 저장한다. a download를 누르고 blob URL은 잠시 뒤 푼다 */
-function saveBlob(blob, fileName) {
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = fileName;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
-}
 
 function useLatest(desktop) {
   const [state, setState] = useState({ view: 'loading' });

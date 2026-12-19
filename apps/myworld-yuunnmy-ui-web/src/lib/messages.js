@@ -102,6 +102,8 @@ export const CHECK_LABELS = {
   MENUS_MENTIONED: '빠진 메뉴',
   NO_ADDRESS: '본문에 상세 주소',
   PHOTO_TAIL: '맨 끝에 사진 몰림',
+  NO_DISTANCE: '본문에 미터 거리',
+  PRICE_SOURCE: '시킨 메뉴에 없는 가격',
 };
 
 export const checkLabel = (code) => CHECK_LABELS[code] ?? code;

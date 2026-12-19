@@ -2,7 +2,8 @@
  * @파일명 : draftReport
  * @설명 : 편집장 보고서(editorReport)에서 초안 화면에 보일 것을 고르는 순수 함수.
  *        쓴 컨셉 이름, "웹에서 찾은 정보"(사실 + 출처 링크), 출처를 확인하지 못한 웹 사실(web.dropped),
- *        사진·웹 검색이 빠진 이유(CLI로 씀, 위치 없음, 사진 없이 씀), 본문에 빠진 시킨 메뉴(missingMenus, T-40ai).
+ *        사진·웹 검색이 빠진 이유(CLI로 씀, 위치 없음, 사진 없이 씀), 본문에 빠진 시킨 메뉴(missingMenus, T-40ai),
+ *        빠진 메뉴 채우기 결과 한 줄(menuFill: 채운 메뉴·못 채운 이유, T-40an).
  *        옛 초안(T-40q 전)에는 concept·images·web이, T-40ai 전 초안에는 missingMenus가 없다.
  */
 
@@ -39,6 +40,7 @@ const facts = (list) => (Array.isArray(list) ? list : [])
  *   notes     빠진 것 안내 문구 목록(CLI로 써서 사진·검색이 빠짐, 위치가 없어 검색 안 함, 사진 몇 장 이미지 없이)
  *   searched  웹 검색을 했는지
  *   missingMenus  본문에 없는 시킨 메뉴 이름(빈 이름·같은 이름은 한 번만). 있으면 초안 맨 위와 확정 창에 경고
+ *   menuFill  빠진 메뉴 채우기 결과 한 줄(채우기를 안 했으면 null). 빠진 메뉴 경고 아래에 보인다
  */
 export function draftReportView(report) {
   const web = report?.web ?? null;
@@ -59,7 +61,26 @@ export function draftReportView(report) {
       .map((s) => ({ url: String(s.url), href: safeHref(s.url), label: sourceLabel(s.url, s.title) })),
     notes,
     missingMenus: missingMenus(report?.missingMenus),
+    menuFill: menuFillLine(report?.menuFill, missingMenus(report?.missingMenus)),
   };
+}
+
+/*
+ * 메뉴 채우기 결과(editorReport.menuFill: { missing, applied, reason }, yuunnmy.md 6번) → 한 줄.
+ * 채웠으면 채운 메뉴(채우려던 것 중 지금 본문에 빠지지 않은 것), 못 채웠으면 서버가 남긴 이유. 채우기를 안 했으면 null.
+ */
+export function menuFillLine(fill, stillMissing = []) {
+  if (!fill || typeof fill !== 'object') return null;
+  const tried = missingMenus(fill.missing);
+  if (fill.applied) {
+    const filled = tried.filter((m) => !stillMissing.includes(m));
+    return filled.length
+      ? `메뉴 채우기: ${filled.join(', ')} 문단을 마지막에 더했어요. 편집장 검수를 거치지 않았으니 읽어 봐 주세요.`
+      : '메뉴 채우기: 빠진 메뉴 문단을 더했어요. 편집장 검수를 거치지 않았으니 읽어 봐 주세요.';
+  }
+  const reason = String(fill.reason ?? '').trim();
+  if (reason) return `메뉴 채우기를 못 했어요: ${reason}`;
+  return tried.length ? `메뉴 채우기를 못 했어요: ${tried.join(', ')}` : null;
 }
 
 function missingMenus(list) {

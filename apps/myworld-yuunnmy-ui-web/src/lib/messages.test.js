@@ -53,3 +53,8 @@ test('사용 신청 오류 ACCESS001~007을 한글로', () => {
   assert.match(errorText(apiError('ACCESS005', 'x')), /상태가 바뀌었어요/);
   assert.match(errorText(apiError('ACCESS001', 'x')), /1~100자/);
 });
+
+test('편집장 보고서의 새 검사 이름(T-40ap)', () => {
+  assert.equal(checkLabel('NO_DISTANCE'), '본문에 미터 거리');
+  assert.equal(checkLabel('PRICE_SOURCE'), '시킨 메뉴에 없는 가격');
+});

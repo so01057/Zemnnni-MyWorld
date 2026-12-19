@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftReportView, safeHref, sourceLabel } from './draftReport.js';
+import { draftReportView, menuFillLine, safeHref, sourceLabel } from './draftReport.js';
 
 test('링크는 http·https 주소만', () => {
   assert.equal(safeHref('https://example.com/a?b=1'), 'https://example.com/a?b=1');
@@ -19,7 +19,7 @@ test('출처 이름은 제목, 없으면 호스트', () => {
 
 test('옛 초안(보고서에 concept·web 없음)은 빈 요약', () => {
   const v = draftReportView({ rounds: 1, passed: true });
-  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [], missingMenus: [] });
+  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [], missingMenus: [], menuFill: null });
   assert.deepEqual(draftReportView(null).facts, []);
 });
 
@@ -71,4 +71,16 @@ test('빠진 메뉴: 빈 이름은 빼고 같은 이름은 한 번, 옛 초안�
   assert.deepEqual(draftReportView({}).missingMenus, []);
   assert.deepEqual(draftReportView({ missingMenus: '지어낸 짬뽕' }).missingMenus, []);
   assert.deepEqual(draftReportView(null).missingMenus, []);
+});
+
+test('메뉴 채우기 결과 한 줄: 채운 메뉴, 못 채운 이유, 안 했으면 없음(T-40an)', () => {
+  assert.equal(menuFillLine(undefined), null);
+  assert.equal(draftReportView({}).menuFill, null);
+  const applied = draftReportView({ missingMenus: ['지어낸 탕수육'], menuFill: { missing: ['지어낸 짬뽕', '지어낸 탕수육'], applied: true } });
+  assert.ok(applied.menuFill.includes('지어낸 짬뽕 문단을 마지막에 더했어요'));
+  assert.ok(!applied.menuFill.includes('지어낸 탕수육'));
+  const failed = draftReportView({ missingMenus: ['지어낸 짬뽕'], menuFill: { missing: ['지어낸 짬뽕'], applied: false, reason: '지어낸 이유예요.' } });
+  assert.equal(failed.menuFill, '메뉴 채우기를 못 했어요: 지어낸 이유예요.');
+  assert.equal(menuFillLine({ missing: ['지어낸 짬뽕'], applied: false }), '메뉴 채우기를 못 했어요: 지어낸 짬뽕');
+  assert.equal(menuFillLine({ applied: false }), null);
 });

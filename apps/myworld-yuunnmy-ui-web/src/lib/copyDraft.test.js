@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  COPIED_TEXT, decodeEntities, draftClipboard, escapeHtml, htmlToPlain, photoMarker, photoNumbers, placeMarker, zipName,
+} from './copyDraft.js';
+
+/* 지어낸 사진 세 장(사진 순서 01·02·03). 초안은 03을 먼저, 02는 쓰지 않는다 */
+const photos = [
+  { fileName: '01_외관.jpg' },
+  { fileName: '02_메뉴판.png' },
+  { fileName: '03_지어낸_국수.jpg' },
+];
+const draft = {
+  title: '지어낸 <제목>',
+  blocks: [
+    { type: 'text', html: '<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>' },
+    { type: 'image', file: '03_지어낸_국수.jpg' },
+    { type: 'text', html: '<p>지어낸 문단 &amp; <span style="color:#e8590c" onclick="x()">색 글자</span><br>둘째 줄<script>alert(1)</script></p>' },
+    { type: 'heading', text: '지어낸 <b>소제목</b>' },
+    { type: 'image', file: '01_외관.jpg' },
+    { type: 'quote', text: '지어낸 "인용"' },
+    { type: 'divider' },
+    { type: 'image', file: '03_지어낸_국수.jpg' },
+    { type: 'image', file: '09_없는.png' },
+    { type: 'place', name: '가상 국수집', address: '지어낸시 지어낸로 1', roadAddress: '', link: 'https://example.com/p' },
+  ],
+};
+
+test('zip 이름은 내보내기 이름의 앞 번호만 바꾼다', () => {
+  assert.equal(zipName('03_지어낸_국수.jpg', 1), '01_지어낸_국수.jpg');
+  assert.equal(zipName('01_외관.jpg', 12), '12_외관.jpg');
+});
+
+test('사진 번호는 zip 순서: 초안에 처음 나온 순서, 안 쓴 사진은 뒤에 사진 순서로', () => {
+  const numbers = photoNumbers(draft.blocks, photos);
+  assert.deepEqual(numbers.get('03_지어낸_국수.jpg'), { n: 1, name: '01_지어낸_국수.jpg' });
+  assert.deepEqual(numbers.get('01_외관.jpg'), { n: 2, name: '02_외관.jpg' });
+  assert.deepEqual(numbers.get('02_메뉴판.png'), { n: 3, name: '03_메뉴판.png' });
+  assert.equal(numbers.has('09_없는.png'), false);
+  /* 초안이 없으면 사진 순서 그대로 */
+  assert.equal(photoNumbers([], photos).get('02_메뉴판.png').n, 2);
+  /* imageGroup·imageStrip도 사진 블록이다(서버 imageTypes) */
+  assert.equal(photoNumbers([{ type: 'imageStrip', file: '02_메뉴판.png' }], photos).get('02_메뉴판.png').n, 1);
+});
+
+test('사진 자리 표시와 지도 자리 표시', () => {
+  const numbers = photoNumbers(draft.blocks, photos);
+  assert.equal(photoMarker('01_외관.jpg', numbers), '[사진 2 · 02_외관.jpg]');
+  assert.equal(photoMarker('09_없는.png', numbers), '[사진 없음 · 09_없는.png]');
+  assert.equal(placeMarker({ name: '가상 국수집', roadAddress: '지어낸로 1', address: '지어낸동 1' }), '[지도: 가상 국수집 · 지어낸로 1]');
+  assert.equal(placeMarker({ name: '가상 국수집' }), '[지도: 가상 국수집]');
+  assert.equal(placeMarker({ name: '' }), null);
+});
+
+test('HTML: 협찬 문구 맨 위, 서식은 허용 목록만, 사진은 이미지 없이 한 줄', () => {
+  const { html, photoCount } = draftClipboard(draft, photos);
+  const lines = html.split('\n');
+  assert.equal(lines[0], '<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>');
+  assert.equal(lines[1], '<p>[사진 1 · 01_지어낸_국수.jpg]</p>');
+  assert.equal(lines[2], '<p>지어낸 문단 &amp; <span style="color:#e8590c">색 글자</span><br>둘째 줄</p>');
+  assert.equal(lines[3], '<h3>지어낸 &lt;b&gt;소제목&lt;/b&gt;</h3>');
+  assert.equal(lines[4], '<p>[사진 2 · 02_외관.jpg]</p>');
+  assert.equal(lines[5], '<blockquote><p>지어낸 &quot;인용&quot;</p></blockquote>');
+  assert.equal(lines[6], '<hr>');
+  assert.equal(lines[7], '<p>[사진 1 · 01_지어낸_국수.jpg]</p>');
+  assert.equal(lines[8], '<p>[사진 없음 · 09_없는.png]</p>');
+  assert.equal(lines[9], '<p>[지도: 가상 국수집 · 지어낸시 지어낸로 1]</p>');
+  assert.equal(photoCount, 4);
+  assert.ok(!/<img|<script|onclick|alert/i.test(html));
+  /* 제목은 본문에 넣지 않는다("제목 복사"가 따로) */
+  assert.ok(!html.includes('지어낸 &lt;제목'));
+});
+
+test('글의 태그·따옴표는 태그로 살아나지 않는다', () => {
+  const { html } = draftClipboard({ blocks: [
+    { type: 'heading', text: '<img src=x onerror=alert(1)>' },
+    { type: 'quote', text: '</blockquote><script>alert(1)</script>' },
+    { type: 'place', name: '<b>가게</b>', address: '"주소"' },
+  ] }, []);
+  assert.ok(!/<img|<script|<b>/.test(html));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(html.includes('[지도: &lt;b&gt;가게&lt;/b&gt; · &quot;주소&quot;]'));
+});
+
+test('plain: 문단 사이 빈 줄, <br>은 줄바꿈, 문자 참조는 글자로', () => {
+  const { plain } = draftClipboard(draft, photos);
+  const parts = plain.split('\n\n');
+  assert.equal(parts[0], '업체로부터 무료 식사를 제공받아 작성한 후기입니다.');
+  assert.equal(parts[1], '[사진 1 · 01_지어낸_국수.jpg]');
+  assert.equal(parts[2], '지어낸 문단 & 색 글자\n둘째 줄');
+  assert.equal(parts[3], '지어낸 <b>소제목</b>');
+  assert.equal(parts[5], '“지어낸 "인용"”');
+  assert.equal(parts.at(-1), '[지도: 가상 국수집 · 지어낸시 지어낸로 1]');
+});
+
+test('빈 글 블록·모르는 블록은 빼고, 블록이 없으면 빈 글', () => {
+  assert.deepEqual(draftClipboard({ blocks: [{ type: 'text', html: '<p> </p>' }, { type: 'sticker' }, { type: 'heading', text: ' ' }] }, []), { html: '', plain: '', photoCount: 0 });
+  assert.deepEqual(draftClipboard(null, null), { html: '', plain: '', photoCount: 0 });
+  /* p로 감싸지 않은 글도 문단이 된다 */
+  assert.equal(draftClipboard({ blocks: [{ type: 'text', html: '맨 글' }] }, []).html, '<p>맨 글</p>');
+});
+
+test('이스케이프·문자 참조·문단 글', () => {
+  assert.equal(escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  assert.equal(decodeEntities('&lt;&#65;&#x42;&nbsp;&unknown;'), '<AB &unknown;');
+  assert.equal(htmlToPlain('<p>하나</p><p>둘<br>셋</p>'), '하나\n둘\n셋');
+  assert.ok(COPIED_TEXT.includes('[사진 n]'));
+});
