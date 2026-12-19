@@ -44,7 +44,9 @@
 <script>
   // 테스트가 서버에서 바꾸는 동작. naverLike면 네이버처럼 사진을 다 올린 뒤 사진 컴포넌트를 고른 상태로 두고(캐럿 없음),
   // 올리는 동안·고른 동안 붙여넣기·키 입력을 버린다. 사진 아래에 빈 글 문단을 만들지 않는다.
-  const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true}, /*FAKE_OPTIONS*/{});
+  // caretOverlay면 실제 네이버(2026-12 확인)처럼 사진 아래 빈 글 문단을 가운데 정렬로 만들어 캐럿을 두고, 사진에는
+  // se-is-selected를 남기며(입력은 막지 않음), 캐럿을 문단 위 SVG로 그린다. 빈 문단 한가운데를 누르면 SVG가 클릭을 가로챈다.
+  const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false}, /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -103,8 +105,34 @@
       img.src = URL.createObjectURL(file);
       c.appendChild(img);
       appendBlock(c);
+      if (OPTIONS.caretOverlay) {
+        c.classList.add('se-is-selected');
+        lastComp().querySelector('.se-text-paragraph').style.textAlign = 'center';
+        drawCaret();
+      }
     }, 200);
   }
+
+  const caretSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  caretSvg.setAttribute('class', 'se-caret');
+  caretSvg.style.cssText = 'position:absolute;width:6px;height:16px;display:none;z-index:5';
+  caretSvg.setAttribute('width', '6'); caretSvg.setAttribute('height', '16');
+  document.body.appendChild(caretSvg);
+
+  function drawCaret() {
+    if (!OPTIONS.caretOverlay) return;
+    const s = getSelection();
+    const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+    const p = node && node.closest('.se-text-paragraph');
+    if (!p || !content.contains(p)) { caretSvg.style.display = 'none'; return; }
+    const r = p.getBoundingClientRect();
+    const middle = blank(p) && getComputedStyle(p).textAlign === 'center';
+    caretSvg.style.display = 'block';
+    caretSvg.style.left = ((middle ? r.left + r.width / 2 : r.right - 8) - 3 + scrollX) + 'px';
+    caretSvg.style.top = (r.top + r.height / 2 - 8 + scrollY) + 'px';
+  }
+  document.addEventListener('selectionchange', drawCaret);
+  new MutationObserver(drawCaret).observe(content, {childList: true, subtree: true, characterData: true});
 
   function selectComponent(c) {
     deselect();
@@ -250,7 +278,7 @@
   }
 
   function tempSave() {
-    fetch('/saved', {method: 'POST'}).then(() => toast('임시저장 되었습니다.'));
+    fetch('/saved', {method: 'POST'}).then(() => toast('임시저장이 완료되었습니다.'));
   }
 
   function publish() {

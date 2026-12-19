@@ -204,6 +204,24 @@ def test_text_after_photo_when_editor_selects_uploaded_photo(make_worker, server
     assert "지어낸 사진" not in text
 
 
+def test_text_after_photo_when_caret_svg_covers_empty_paragraph(make_worker, server):
+    """실제 네이버처럼 사진 아래 가운데 정렬 빈 문단에 캐럿 SVG가 덮여 있어도, 그 뒤 블록이 순서대로 들어간다.
+
+    0.1.1은 그 문단 한가운데를 누르려다 SVG가 클릭을 가로채 actionTimeoutMs 동안 멈췄다.
+    """
+    server.editor_options = {"caretOverlay": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(actionTimeoutMs=3000)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks if not b.skipped), report.render()
+    assert "이미 끝 빈 문단" in report.path.read_text(encoding="utf-8")
+    types = [t.replace("se-is-selected", "").strip() for t in editor_types(worker)]
+    assert types[:5] == ["se-text", "se-image", "se-text", "se-image", "se-text"], types
+
+
 def test_diagnose_mode_records_editor_state_without_text(make_worker, server):
     """--diagnose면 넣기 방법마다 컴포넌트 종류·선택 상태·글자 수를 남기고 글 내용은 남기지 않는다."""
     server.editor_options = {"naverLike": True, "uploadDelayMs": 600, "endArea": True}

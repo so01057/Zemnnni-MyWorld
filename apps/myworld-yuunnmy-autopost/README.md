@@ -3,7 +3,7 @@
 블로그 주인 Windows PC에서 도는 Python 앱이다. yuunnmy에서 확정한 리뷰를 고르면 원본 사진을 받아 네이버 블로그 글쓰기 창에 제목·글·사진·소제목·인용구·구분선·장소를 초안 순서대로 넣고 **임시저장**한 뒤, 결과를 MyWorld에 알린다(`save-results`). **발행은 어떤 경우에도 누르지 않는다.**
 
 - 서버 쪽 규칙(데스크톱 앱용 API, 블록 포맷, 협찬 문구)은 [`docs/reference/services/yuunnmy.md`](../../docs/reference/services/yuunnmy.md) "데스크톱 앱 오토 포스팅"과 "데스크톱 앱용 API"에 있다.
-- 기술: Python 3.12, Playwright for Python(설치된 Chrome, `channel="chrome"`, 브라우저를 내려받지 않음), 화면 tkinter, 빌드 PyInstaller `--onedir`.
+- 기술: Python 3.12, Playwright for Python(설치된 Chrome을 보통 프로세스로 띄우고 127.0.0.1 CDP로 붙음, 브라우저를 내려받지 않음), 화면 tkinter, 빌드 PyInstaller `--onedir`.
 - 버전은 `autopost/version.py` 한 곳이다. `save-results`의 `appVersion`과 zip 이름이 이 값을 쓴다.
 
 ## 빌드 (Windows)
@@ -32,8 +32,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 앱이 전용 Chrome 프로필(`%LOCALAPPDATA%\myworld-autopost\profile`)로 Chrome을 연다. 평소 쓰는 Chrome 프로필과 따로라서 평소 Chrome의 로그인·쿠키는 건드리지 않는다. 평소 프로필 폴더(나 그 안·위 폴더)를 쓰게 하면 브라우저를 열기 전에 멈춘다.
 
+Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-debugging-port=0`, 127.0.0.1에서만)만 더해 띄우고, 앱은 그 포트로 붙는다. 0.1.1까지는 Playwright가 직접 띄워 `--no-sandbox` 같은 자동화 인자가 붙었고, 그 창에서 로그인하자 네이버가 "아이디 보호"를 걸었다. 앱이 끝나면 Chrome을 닫아 포트도 닫힌다. 전용 프로필 Chrome이 이미 열려 있으면 앱이 붙지 못하므로 그 창을 닫고 다시 연다.
+
 1. **MyWorld 로그인**: 열린 Chrome의 yuunnmy 탭에서 평소처럼 로그인한다. 앱이 로그인을 알아채면 "MyWorld: 로그인됨"으로 바뀌고 확정한 리뷰 목록이 보인다. 앱은 그 탭의 로그인 상태로 API를 부르고, 토큰은 메모리에만 둔다.
-2. **네이버 로그인**: "임시저장 시작"이나 "시험 글 넣기"를 처음 누르면 같은 창에 네이버 로그인 화면이 뜬다. 직접 로그인한다(앱은 아이디·비밀번호를 받지도 저장하지도 않는다). 다음부터는 전용 프로필에 로그인이 남는다.
+2. **네이버 로그인**: "임시저장 시작"이나 "시험 글 넣기"를 처음 누르면 앱이 자기 Chrome을 닫고, 디버깅 포트가 없는 보통 Chrome 창을 네이버 로그인 화면으로 연다(디버깅 포트가 열려 있으면 Chrome이 `navigator.webdriver`를 켜서 네이버가 자동 로그인으로 볼 수 있다). 그 창에서 **로그인 상태 유지**를 켜고 직접 로그인한 뒤 **그 Chrome 창을 모두 닫는다**. 창이 닫히면 앱이 Chrome을 다시 띄워 이어 간다. 앱은 그 창에서 아무것도 하지 않고, 아이디·비밀번호를 받지도 저장하지도 않는다. 다음부터는 전용 프로필에 로그인이 남는다. 아이디 보호 화면이 뜨면 로그인을 되풀이하지 말고 휴대폰 네이버 앱 등에서 먼저 푼다.
 3. 글쓰기 창은 블로그 아이디 없이 여는 주소로 먼저 연다. 그 주소로 열리지 않으면 블로그 아이디를 묻는다. 적은 아이디는 그 실행에서만 쓰고 저장·기록하지 않는다.
 
 처음에는 **시험 글 넣기**로 지어낸 글(단색 사진 3장, 장소 하나, 스티커 하나)을 넣어 본다. MyWorld에는 아무것도 알리지 않는다. 보고서를 보고 넣기가 잘 되는지 확인한 뒤 실제 리뷰로 넘어간다. 네이버 임시저장 목록에서 `[오토 포스팅 시험]`으로 시작하는 글은 지운다.
@@ -72,9 +74,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 2. 바꿀 칸만 담아 위 파일로 저장하고 앱을 다시 연 뒤 **시험 글 넣기**로 확인한다.
 
 - 덮어쓰기는 맨 위 칸 단위다. `componentTypes`·`insertMethods`처럼 안에 칸이 있는 값은 안의 칸을 모두 적는다. 모르는 칸 이름이나 쓸 수 없는 넣기 방법을 적으면 앱이 시작할 때 알려 주고 멈춘다.
-- 칸: `loginUrl`, `loginCookie`, `writeUrl`, `writeUrlWithBlogId`, `popupCloseButtons`, `title`, `component`, `paragraph`, `componentTypes`, `imageButton`, `fileInput`, `dividerButton`, `quoteButton`, `placeButton`, `placeSearchInput`, `placeResult`, `placeResultName`, `placeAddButton`, `placeConfirmButton`, `placeCancelButton`, `saveButton`, `saveConfirmPattern`, `insertMethods`, 기다리는 시간 `actionTimeoutMs`, `editorTimeoutMs`, `loginTimeoutMs`, `imageTimeoutMs`, `placeTimeoutMs`, `saveTimeoutMs`, `settleMs`.
-- 넣기 방법(`insertMethods`): 블록 종류마다 앞에서부터 쓰고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다. `CLIPBOARD_PASTE`(클립보드 HTML + Ctrl+V), `PASTE_EVENT`(paste 이벤트), `KEYBOARD`(키 입력, 글만), `TOOLBAR`(에디터 인용구·구분선 버튼), `FILE_CHOOSER`(사진 버튼 + 파일 선택), `FILE_INPUT`(파일 입력에 바로), `IMAGE_PASTE_EVENT`(사진 paste 이벤트), `PLACE_SEARCH`(장소 버튼 + 검색).
-- 장소 칸(`place*`)의 기본값은 실제 네이버에서 아직 확인하지 않았다. 첫 시험 글 보고서에서 장소가 "장소를 넣지 못해 건너뜀"이면 이 칸들을 고친다.
+- 칸: `loginUrl`, `loginCookie`, `writeUrl`, `writeUrlWithBlogId`, `popupCloseButtons`, `title`, `component`, `paragraph`, `componentTypes`, `placeholder`(빈 문단 안내 글), `caret`(에디터가 그리는 캐럿), `selectedComponent`, `uploadingIndicator`, `endArea`(본문 끝 빈 영역), `layerSelector`(진단 모드가 보는 팝업), `imageButton`, `fileInput`, `dividerButton`, `quoteButton`, `alignButton`·`alignOption`(`{align}`은 left·center·right·justify), `textFormatButton`·`textFormatOption`(`{format}`은 text·sectionTitle), `placeButton`, `placeSearchInput`, `placeResult`, `placeResultName`, `placeAddButton`, `placeConfirmButton`, `placeCancelButton`, `saveButton`, `saveCount`(저장 버튼 옆 임시저장 글 수), `saveConfirmPattern`, `insertMethods`, 기다리는 시간 `actionTimeoutMs`, `editorTimeoutMs`, `loginTimeoutMs`, `imageTimeoutMs`, `placeTimeoutMs`, `saveTimeoutMs`, `settleMs`.
+- 넣기 방법(`insertMethods`): 블록 종류마다 앞에서부터 쓰고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다. `CLIPBOARD_PASTE`(클립보드 HTML + Ctrl+V), `PASTE_EVENT`(paste 이벤트), `KEYBOARD`(키 입력, 글만), `TOOLBAR`(에디터 인용구·구분선 버튼, 소제목은 문단 서식 "소제목"으로 바꾸고 입력), `FILE_CHOOSER`(사진 버튼 + 파일 선택), `FILE_INPUT`(파일 입력에 바로), `IMAGE_PASTE_EVENT`(사진 paste 이벤트), `PLACE_SEARCH`(장소 버튼 + 검색).
+- 기본값은 2026-12-20 실제 글쓰기 창에서 확인했다(제목·사진·인용구·구분선·장소 창·저장 버튼, 정렬·문단 서식 메뉴, 캐럿 SVG). 시험 글의 장소는 지어낸 가게라 늘 "검색 결과가 없어 건너뜀"이다. 실제 리뷰에서 장소가 "장소를 넣지 못해 건너뜀"이면 `place*` 칸을 고친다.
 - 이 파일에 블로그 아이디나 글 내용을 넣지 않는다.
 
 ## 보고서
@@ -82,7 +84,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 `%LOCALAPPDATA%\myworld-autopost\reports\<날짜-시각>.txt`. 화면의 **보고서 열기**가 이번 보고서(없으면 폴더)를 연다.
 
 - 리뷰마다: 리뷰 ID, 초안 버전, 사진 파일 이름, 제목 확인, 블록마다 종류·글자 수·넣기 방법별 결과(넣었는지, 글·줄바꿈·종류·서식·위치 확인)·건너뛴 이유, 순서 확인, 임시저장 확인, 결과와 이유, MyWorld에 알렸는지.
-- 남기지 않는 것: 블로그 아이디, 토큰·쿠키, 가게 이름·제목·글 본문, 주소·이메일(오류 문구는 첫 줄만 남기고 가린다).
+- 넣기 방법마다 커서 줄: `커서: 처음 text·끝 → 옮김(이미 끝 빈 문단) text·끝 → 넣은 뒤 text·끝`(컴포넌트 종류와 위치만). 옮긴 방법은 `이미 끝 빈 문단`(사진·인용구 뒤 네이버가 만든 빈 문단에 캐럿이 있어 누르지 않음), `마지막 문단`, `본문 끝 영역`, `마지막 아래 빈 자리`, `Enter 새 문단`, `못 옮김` 중 하나다.
+- `--diagnose`면 넣기 방법마다 `진단 넣기 전/넣은 직후/기다린 뒤/오류 뒤:` 줄이 더 붙는다. 예: `컴포넌트 [text(23) image(img1)* text(0)] | 선택 2번 p.se-text-paragraph | 활성 iframe | 업로드 0 | 레이어 div.se-popup`. 괄호는 글자 수(사진은 사진 수), `*`는 선택 표시가 붙은 컴포넌트, `선택`은 DOM selection이 있는 컴포넌트와 노드, `활성`은 포커스가 있는 요소(네이버는 입력을 받는 iframe), `업로드`는 업로드 표시 수, `레이어`는 보이는 팝업의 클래스 이름이다.
+- 남기지 않는 것: 블로그 아이디, 토큰·쿠키, 가게 이름·제목·글 본문, 주소·이메일(오류 문구는 첫 줄만 남기고 가린다). 진단 줄도 태그·클래스 이름·글자 수만 남긴다.
 
 ## 화면 없이 돌리기 (확인용)
 
@@ -95,7 +99,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `--editor-config 파일` | 선택자 덮어쓰기 파일(기본 `%LOCALAPPDATA%\myworld-autopost\naver-editor.json`) |
 | `--profile-dir 폴더` | 전용 Chrome 프로필 폴더. 기본 Chrome 프로필 폴더면 종료 코드 64 |
 | `--reports-dir 폴더` | 보고서 폴더 |
-| `--channel 이름` | 브라우저 채널(기본 `chrome`) |
+| `--channel 이름` | 설치된 브라우저(`chrome` 기본, `msedge`) |
+| `--diagnose` | 블록을 넣을 때마다 에디터 상태(컴포넌트 종류·선택·글자 수 등)를 보고서에 남긴다 |
 | `--headless` | 창 없이(로그인이 남은 프로필에서만) |
 
 종료 코드: 0 모두 임시저장, 1 실패가 있음, 2 발행 안전장치로 멈춤, 64 잘못된 인자·선택자 파일 또는 기본 Chrome 프로필. 창 앱으로 빌드했으므로 PowerShell에서는 `Start-Process -Wait -PassThru`로 종료 코드를 본다.

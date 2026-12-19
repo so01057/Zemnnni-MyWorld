@@ -152,15 +152,17 @@ class Poster:
     def _perform(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path]) -> str:
         """넣기 전에 캐럿을 끝 글 문단으로 옮기고 넣는다. 캐럿을 옮긴 방법을 돌려준다."""
         html, text = B.to_html(block), B.plain_text(block)
-        if method == "CLIPBOARD_PASTE":
-            how = editor.start_new_paragraph()
-            editor.clipboard_paste(html, text)
-        elif method == "PASTE_EVENT":
-            how = editor.start_new_paragraph()
-            editor.paste_event(html, text)
-        elif method == "KEYBOARD":
-            how = editor.start_new_paragraph()
-            editor.type_paragraphs(B.paragraphs(block))
+        if method in ("CLIPBOARD_PASTE", "PASTE_EVENT", "KEYBOARD"):
+            how = self._prepare_text(editor, block)
+            if method == "CLIPBOARD_PASTE":
+                editor.clipboard_paste(html, text)
+            elif method == "PASTE_EVENT":
+                editor.paste_event(html, text)
+            else:
+                editor.type_paragraphs(B.paragraphs(block))
+        elif method == "TOOLBAR" and k == "heading":
+            how = self._prepare_text(editor, block)
+            editor.insert_heading_with_format(text)
         elif method == "TOOLBAR":
             how = editor.move_to_end_paragraph()
             if k == "divider":
@@ -179,6 +181,14 @@ class Poster:
                 editor.paste_image_event(f)
         else:
             raise EditorError(f"모르는 넣기 방법: {method}")
+        return how
+
+    @staticmethod
+    def _prepare_text(editor: EditorPage, block: dict) -> str:
+        """새 글 문단을 열고, 그 문단을 본문 서식·블록 정렬로 맞춘다(앞 문단의 소제목·가운데 정렬을 이어받지 않게)."""
+        how = editor.start_new_paragraph()
+        editor.set_paragraph_format("text")
+        editor.set_alignment(B.first_alignment(block))
         return how
 
     def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> tuple[Outline, bool]:

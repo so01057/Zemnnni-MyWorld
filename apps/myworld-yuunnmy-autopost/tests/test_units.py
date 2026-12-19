@@ -194,3 +194,15 @@ def test_browser_args_look_like_a_normal_chrome():
     assert not any("remote-debugging" in a for a in login)
     assert login[-1] == "https://login.example/"
     assert "--headless=new" in browser_args(exe, profile, True)
+
+
+def test_default_save_pattern_matches_real_naver_toast():
+    """실제 네이버 알림은 "임시저장이 완료되었습니다."다(2026-12 확인). 0.1.1 패턴은 "저장이 완료"를 놓쳤다."""
+    import re
+
+    from autopost.config import default_values
+
+    pattern = re.compile(default_values()["saveConfirmPattern"])
+    assert pattern.search("임시저장이 완료되었습니다.")
+    assert pattern.search("임시저장 되었습니다.")
+    assert not pattern.search("저장")
