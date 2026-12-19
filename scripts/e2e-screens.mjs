@@ -169,6 +169,8 @@ const PICKED_PHOTOS = () => [
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
+ *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
+ *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
  *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
@@ -245,6 +247,7 @@ const APPS = {
     scenes: [
       { name: 'list', anonymous: true },
       { name: 'post', path: '/posts/go-first-service', anonymous: true },
+      { name: 'post-scrolled', path: '/posts/go-first-service', anonymous: true, only: 'mobile', actions: [{ scroll: 1200 }, { headerOpaque: true }] },
       { name: 'not-found', path: '/posts/no-such-post', anonymous: true },
       { name: 'loading', mock: 'loading', anonymous: true },
       { name: 'error', mock: 'error', anonymous: true },
@@ -368,6 +371,10 @@ const APPS = {
       {
         name: 'draft-with-place', seed: true, expectText: '네이버 지도에서 보기', fulfill: draftFulfill(FAKE_DRAFT_PLACE),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      {
+        name: 'draft-with-place-scrolled', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_PLACE),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { scroll: 600 }, { headerOpaque: true }],
       },
       {
         name: 'draft', seed: true,
@@ -635,6 +642,18 @@ async function expectAtBottom(page, css) {
   }
 }
 
+/* 공통 머리가 맨 위에 붙어 있고 바탕 알파가 1이어야 스크롤한 본문 글이 머리 아래로 비쳐 겹쳐 보이지 않는다 */
+async function expectHeaderOpaque(page) {
+  const h = await page.locator('.app-header').first().evaluate((el) => {
+    const bg = getComputedStyle(el).backgroundColor;
+    const alpha = bg === 'transparent' ? 0 : Number(bg.match(/rgba?\(([^)]*)\)/)?.[1].split(/[\s,/]+/).filter(Boolean)[3] ?? 1);
+    return { bg, alpha, top: el.getBoundingClientRect().top, scrollY: window.scrollY };
+  });
+  if (h.scrollY === 0) throw new Error('창이 내려가지 않았다: 스크롤한 상태를 볼 수 없다');
+  if (Math.abs(h.top) > 1) throw new Error(`.app-header가 맨 위에 붙지 않았다: top ${Math.round(h.top)}`);
+  if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
@@ -645,6 +664,11 @@ async function act(page, a, variant) {
     return page.waitForTimeout(500);
   }
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
+  if (a.headerOpaque) return expectHeaderOpaque(page);
+  if (a.scroll !== undefined) {
+    await page.evaluate((y) => window.scrollTo(0, y === 'bottom' ? document.documentElement.scrollHeight : y), a.scroll);
+    return page.waitForTimeout(300);
+  }
   const target = a.click ? page.getByText(a.click, { exact: true }).first() : page.locator(a.css).first();
   await target.click({ timeout: 5000 });
   await page.waitForTimeout(500);
@@ -793,7 +817,8 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
           new Promise((_, reject) => setTimeout(() => reject(new Error('measurePage 10초 초과')), 10000).unref()),
         ]).catch(() => ({ overflowX: 0, smallTargets: [] }));
         const file = join(outDir, `${app}-${scene.name}-${v.name}.png`);
-        await page.screenshot({ path: file, fullPage: true, timeout: 20000 });
+        const scrolled = (scene.actions ?? []).some((a) => a.scroll !== undefined);
+        await page.screenshot({ path: file, fullPage: !scrolled, timeout: 20000 });
         shots.push(file);
         summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
         if (!mocked) errors.push(...sceneErrors.map((e) => `[${app} ${e.slice(1)}`));
