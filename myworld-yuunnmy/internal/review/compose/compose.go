@@ -79,6 +79,16 @@ type MenuFill struct {
 	Reason  string   `json:"reason,omitempty"`
 }
 
+/*
+MenuFillFailed, MenuFillStillMissing and MenuFillNewFailure are menuFill.reason when the last fix
+for the missing dishes is kept out and the draft it was given stays.
+*/
+const (
+	MenuFillFailed       = "메뉴를 채우는 마지막 고치기에서 %s. 직전 초안을 두었으니 빠진 메뉴(%s)는 직접 더해 주세요."
+	MenuFillStillMissing = "메뉴를 채우는 마지막 고치기에서도 시킨 메뉴(%s)가 빠졌어요. 직전 초안을 두었으니 직접 더해 주세요."
+	MenuFillNewFailure   = "메뉴를 채우는 마지막 고치기에서 다른 서버 검사(%s)가 새로 걸렸어요. 직전 초안을 두었으니 빠진 메뉴(%s)는 직접 더해 주세요."
+)
+
 // MenuFillNote is the line Remaining gets when the dishes were added after the editor's last
 // review: no model checked the new paragraphs, so the owner reads them.
 const MenuFillNote = "[메뉴 채우기] 빠진 메뉴(%s) 문단을 마지막에 더했고 편집장 검수는 거치지 않았습니다. 더한 문단을 읽어 봐 주세요."
@@ -246,15 +256,19 @@ func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks
 	fixed, err := w.FillMenus(ctx, b, doc, rep.MissingMenus)
 	if err != nil {
 		slog.WarnContext(ctx, "[compose] 빠진 메뉴 채우기가 실패해 직전 초안을 둠", "missing", rep.MissingMenus, "err", err)
-		fill.Reason = Explain(err)
+		fill.Reason = fillFailed(err, rep.MissingMenus)
 		return doc
 	}
 	addBackend(rep, fixed.Backend)
 	next, notes := blocks.Normalize(fixed.Doc, c)
 	nextChecks := blocks.Check(next, c, notes)
 	left := blocks.MissingMenus(next, c)
-	if len(left) >= len(rep.MissingMenus) || !failsNoMore(checks, nextChecks) {
-		fill.Reason = "빠진 메뉴가 줄지 않았거나 다른 서버 검사가 새로 걸려 직전 초안을 둠"
+	if len(left) >= len(rep.MissingMenus) {
+		fill.Reason = fmt.Sprintf(MenuFillStillMissing, strings.Join(left, ", "))
+		return doc
+	}
+	if !failsNoMore(checks, nextChecks) {
+		fill.Reason = fmt.Sprintf(MenuFillNewFailure, strings.Join(newFailures(checks, nextChecks), ", "), strings.Join(rep.MissingMenus, ", "))
 		return doc
 	}
 	fill.Applied = true
@@ -267,18 +281,53 @@ func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks
 	return next
 }
 
-/* failsNoMore reports whether every check that fails in after, other than the dishes, failed in before too. */
-func failsNoMore(before, after []blocks.Finding) bool {
+/*
+fillFailed is menuFill.reason for a last fix that did not answer. The draft is already saved by
+then, so unlike Explain it never asks to make the draft again: it says what happened to that fix
+and which dishes to add by hand.
+*/
+func fillFailed(err error, missing []string) string {
+	what := "중간에 문제가 생겼어요"
+	if cut, ok := errors.AsType[*writer.TruncatedError](err); ok {
+		what = "답을 읽지 못했어요"
+		if cut.Reason == writer.ReasonMaxTokens {
+			what = "답이 출력 한도에 닿아 잘렸어요"
+		}
+	} else if ce, ok := errors.AsType[*llm.CallError](err); ok {
+		switch ce.Type {
+		case llm.StopMaxTokens:
+			what = "답이 출력 한도에 닿아 잘렸어요"
+		case llm.TypeRefusal:
+			what = "모델이 답하지 않았어요"
+		case llm.TypeTimeout:
+			what = "답이 너무 오래 걸려 멈췄어요"
+		}
+	} else if errors.Is(err, llm.ErrUnreadable) {
+		what = "답을 읽지 못했어요"
+	} else if re, ok := errors.AsType[*response.Error](err); ok {
+		what = "작가를 부르지 못했어요(" + strings.TrimSuffix(re.Detail, ".") + ")"
+	}
+	return fmt.Sprintf(MenuFillFailed, what, strings.Join(missing, ", "))
+}
+
+/* newFailures are the codes that fail in after, other than the dishes, and did not fail in before. */
+func newFailures(before, after []blocks.Finding) []string {
 	failed := map[string]bool{}
 	for _, code := range failedCodes(before) {
 		failed[code] = true
 	}
+	out := []string{}
 	for _, code := range failedCodes(after) {
 		if code != blocks.CheckMenus && !failed[code] {
-			return false
+			out = append(out, code)
 		}
 	}
-	return true
+	return out
+}
+
+/* failsNoMore reports whether every check that fails in after, other than the dishes, failed in before too. */
+func failsNoMore(before, after []blocks.Finding) bool {
+	return len(newFailures(before, after)) == 0
 }
 
 // Recheck is the report after the owner edits a draft by hand: the server checks run again on

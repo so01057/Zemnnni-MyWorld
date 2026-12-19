@@ -439,7 +439,7 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	s.WriteString(cur)
 	s.WriteString("\n\n# 본문에 빠진 시킨 메뉴\n")
 	for _, m := range missing {
-		if files := menuPhotos(b.Photos, m); len(files) > 0 {
+		if files := menuPhotos(b.Photos, m, b.Menus); len(files) > 0 {
 			fmt.Fprintf(&s, "- %s (이 메뉴 사진: %s)\n", oneLine(m), strings.Join(files, ", "))
 		} else {
 			fmt.Fprintf(&s, "- %s (설명에 이 메뉴가 적힌 사진 없음. 사진 목록에서 이 메뉴로 보이는 사진이 있으면 그 사진 곁에)\n", oneLine(m))
@@ -449,18 +449,18 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	return s.String(), nil
 }
 
-/* menuPhotos are the photos whose caption names the dish, spaces and case ignored. */
-func menuPhotos(photos []blocks.Photo, menu string) []string {
-	name := squash(menu)
+/*
+menuPhotos are the photos whose caption names the dish, compared the way MENUS_MENTIONED compares
+(blocks.Mentions): a "바닐라라떼" caption is not a "라떼" photo when both were ordered.
+*/
+func menuPhotos(photos []blocks.Photo, menu string, menus []blocks.Menu) []string {
 	var out []string
 	for _, p := range photos {
-		if name != "" && strings.Contains(squash(p.Caption), name) {
+		if blocks.Mentions(p.Caption, menu, menus) {
 			out = append(out, p.File)
 		}
 	}
 	return out
 }
-
-func squash(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
