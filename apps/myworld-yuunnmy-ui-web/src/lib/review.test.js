@@ -221,3 +221,24 @@ test('순서를 바꾸면 aria-live로 몇 번째에서 몇 번째로 옮겼는�
   assert.equal(photoMovedText(1, 0, '02_fake.jpg'), '2번째 사진(02_fake.jpg)을 1번째로 옮겼어요.');
   assert.equal(photoMovedText(0, 2), '1번째 사진을 3번째로 옮겼어요.');
 });
+
+test('협찬처(T-40aq): 협찬일 때만 폼·본문에 담고, 바뀌면 PATCH에 보내며 협찬을 끄면 보내지 않는다', () => {
+  const sponsored = { ...review, sponsorId: 's1' };
+  assert.equal(formFromReview(sponsored).sponsorId, 's1');
+  assert.equal(formFromReview({ ...sponsored, sponsoredYn: 'N' }).sponsorId, '');
+  assert.equal(formFromReview(null).sponsorId, '');
+  assert.equal(createBody({ ...formFromReview(sponsored), sponsorId: 's2' }).sponsorId, 's2');
+  assert.equal('sponsorId' in createBody({ ...formFromReview(sponsored), sponsorId: '' }), false);
+  assert.equal('sponsorId' in createBody({ ...formFromReview(sponsored), sponsoredYn: 'N', sponsorId: 's2' }), false);
+  const form = formFromReview(sponsored);
+  assert.equal(patchBody(sponsored, form), null);
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsorId: 's2' }), { sponsorId: 's2' });
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsorId: '' }), { sponsorId: null });
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsoredYn: 'N', sponsorId: '' }), { sponsoredYn: 'N' });
+  assert.deepEqual(patchBody(review, { ...formFromReview(review), sponsorId: 's1' }), { sponsorId: 's1' });
+});
+
+test('협찬처 관리 주소는 관리자 화면이다', () => {
+  assert.deepEqual(parseRoute('/admin/sponsors'), { name: 'adminSponsors' });
+  assert.equal(isAdminRoute('adminSponsors'), true);
+});

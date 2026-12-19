@@ -201,10 +201,14 @@ function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, 
             return (
               <li key={b.key} className="block-edit" data-block-key={b.key}>
                 <div className="block-edit-head">
-                  <span className="block-kind">{i + 1}. 협찬 문구</span>
+                  <span className="block-kind">{i + 1}. {b.type === 'sponsorBanner' ? '협찬 배너' : '협찬 문구'}</span>
                 </div>
                 <BlockView block={b} photos={photos} accessToken={accessToken} />
-                <p className="muted small">협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 화면의 "협찬 문구"에서 바꿔 주세요.</p>
+                <p className="muted small">
+                  {b.type === 'sponsorBanner'
+                    ? '협찬 배너는 맨 위에 고정이라 옮기거나 지울 수 없어요. 배너와 링크는 관리자의 협찬처 화면에서 바꿔요.'
+                    : '협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 화면의 "협찬 문구"에서 바꿔 주세요.'}
+                </p>
               </li>
             );
           }

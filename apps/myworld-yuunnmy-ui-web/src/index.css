@@ -464,6 +464,14 @@ a { color: var(--mw-color-primary-text); }
 .blog-image-img, .blog-image .myworld-photo-placeholder { display: block; width: 100%; max-height: 520px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
 .blog-image .myworld-photo-placeholder { display: flex; height: 240px; padding: var(--space-md); }
 .blog-image figcaption { margin-top: var(--space-xs); font-size: 0.85rem; color: var(--mw-color-text-muted); }
+/* 초안 맨 위 협찬 배너(T-40aq). 배너는 가로로 긴 그림이라 폭에 맞추고 높이를 묶는다 */
+.blog-banner { margin: 0 auto var(--space-md); text-align: center; }
+.blog-banner-link { display: block; border-radius: var(--radius-sm); }
+.blog-banner-link:focus-visible { outline: 2px solid var(--mw-color-primary-text); outline-offset: 2px; }
+.blog-banner-img, .blog-banner .myworld-photo-placeholder { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
+.blog-banner .myworld-photo-placeholder { display: flex; height: 120px; padding: var(--space-md); }
+.blog-banner figcaption { margin-top: var(--space-xs); word-break: break-all; }
+.block-edit .blog-banner { max-width: 320px; margin: 0; }
 .blog-image-missing {
   margin: var(--space-md) auto;
   padding: var(--space-lg) var(--space-md);
@@ -544,8 +552,20 @@ a { color: var(--mw-color-primary-text); }
 .guide-content { max-height: none; }
 .run-status p { margin: var(--space-xs) 0; }
 .run-meter { width: 100%; height: 8px; accent-color: var(--mw-color-primary); }
+/* ── 관리자: 협찬처(T-40aq) ── */
+.sponsor-banner-box { flex: 0 0 160px; display: flex; align-items: center; justify-content: center; min-height: 64px; }
+.sponsor-banner-img, .sponsor-banner-box .myworld-photo-placeholder { display: block; width: 160px; max-height: 80px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
+.sponsor-banner-box .myworld-photo-placeholder { height: 64px; }
+.sponsor-banner-empty {
+  display: flex; align-items: center; justify-content: center; width: 160px; height: 64px;
+  border: 1px dashed var(--mw-color-border-strong); border-radius: var(--radius-sm);
+  color: var(--mw-color-text-muted); font-size: 0.85rem;
+}
+.sponsor-link { font-size: 0.9rem; overflow-wrap: anywhere; }
+.sponsor-banner-preview { display: block; width: 100%; max-height: 200px; object-fit: contain; margin-bottom: var(--space-sm); border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
 @media (max-width: 520px) {
   .concept-admin-actions, .guide-item-actions { width: 100%; justify-content: flex-end; }
+  .sponsor-banner-box { flex-basis: 100%; justify-content: flex-start; }
 }
 
 /* ── 모달 ── */

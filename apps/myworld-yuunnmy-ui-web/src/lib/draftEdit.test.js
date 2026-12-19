@@ -103,3 +103,23 @@ test('지도(place) 블록은 칸을 그대로 보내고, 옮기기·지우기�
   assert.deepEqual(fromEditBlocks(moveBlock(list, 1, -1)).map((b) => b.type), ['place', 'text']);
   assert.equal(ADDABLE_TYPES.includes('place'), false);
 });
+
+test('맨 위 협찬 배너(sponsorBanner)와 그 아래 협찬 문구는 막고, 새 블록은 그 아래에만 넣으며, 저장할 때 그대로 보낸다', () => {
+  const blocks = [
+    { type: 'sponsorBanner', sponsorId: 's1', name: '지어낸 체험단', linkUrl: 'https://example.test/s', bannerFile: '00_협찬배너.png' },
+    { type: 'text', html: '<p style="text-align:center"><b>협찬 문구</b></p>' },
+    { type: 'text', html: '<p>본문</p>' },
+    { type: 'image', file: '01_a.jpg' },
+  ];
+  const list = toEditBlocks(blocks, { sponsored: true });
+  assert.deepEqual(list.map(isSponsorBlock), [true, true, false, false]);
+  assert.equal(canRemove(list[0]), false);
+  assert.equal(removeBlock(list, 0), list);
+  assert.equal(canMove(list, 0, 1), false);
+  assert.equal(canMove(list, 2, -1), false);
+  assert.equal(canMove(list, 2, 1), true);
+  assert.equal(addBlock(list, 'text', 0).index, 2);
+  assert.deepEqual(fromEditBlocks(list), blocks);
+  const noLink = toEditBlocks([{ type: 'sponsorBanner', sponsorId: 's1', name: 'a', bannerFile: '00_협찬배너.jpg' }], { sponsored: true });
+  assert.equal('linkUrl' in fromEditBlocks(noLink)[0], false);
+});

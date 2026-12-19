@@ -7,7 +7,7 @@
  *        서비스가 있다는 티를 내지 않도록 정회원 확인이 끝나기 전(확인 중·확인 실패)에는 공통 헤더(서비스 이름)를 숨기고,
  *        문서 제목도 index.html의 중립 제목("MyWorld")으로 둔다. 확인이 끝나 서비스가 답했으면(정회원·신청 화면) "리뷰 노트"로 바꾼다.
  *        정회원에게는 더보기에 "오토 포스팅"(/autopost, 데스크톱 앱 내려받기)을 보인다.
- *        관리자 화면(/admin/access·/admin/concepts·/admin/style-guide)은 확인이 막힘 없이 끝나면 정회원이 아니어도 관리자에게 연다(자기 신청을 승인할 수 있게).
+ *        관리자 화면(/admin/access·/admin/concepts·/admin/style-guide·/admin/sponsors)은 확인이 막힘 없이 끝나면 정회원이 아니어도 관리자에게 연다(자기 신청을 승인할 수 있게).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,13 +15,14 @@ import {
 } from '@myworld/ui-common';
 import { AUTH_UI_URL, GATEWAY_URL, accessApi, desktopApi, membershipApi, reviewApi } from './api.js';
 import { accessView, isGatewayBlocked } from './lib/access.js';
-import { ADMIN_ACCESS_PATH, ADMIN_CONCEPTS_PATH, ADMIN_STYLE_GUIDE_PATH, isAdminRoute, parseRoute } from './lib/review.js';
+import { ADMIN_ACCESS_PATH, ADMIN_CONCEPTS_PATH, ADMIN_SPONSORS_PATH, ADMIN_STYLE_GUIDE_PATH, isAdminRoute, parseRoute } from './lib/review.js';
 import { AUTOPOST_PATH } from './lib/autopost.js';
 import { errorText } from './lib/messages.js';
 import { navigate, useLocation } from './router.jsx';
 import { AccessGate } from './components/AccessGate.jsx';
 import { AdminAccess } from './components/AdminAccess.jsx';
 import { AdminConcepts } from './components/AdminConcepts.jsx';
+import { AdminSponsors } from './components/AdminSponsors.jsx';
 import { AdminStyleGuide } from './components/AdminStyleGuide.jsx';
 import { AutopostPage } from './components/AutopostPage.jsx';
 import { NotFoundPage } from './components/NotFoundPage.jsx';
@@ -162,6 +163,8 @@ export function App() {
     body = <AdminConcepts api={api} isAdmin={isAdmin} />;
   } else if (route.name === 'adminStyleGuide') {
     body = <AdminStyleGuide api={api} isAdmin={isAdmin} />;
+  } else if (route.name === 'adminSponsors') {
+    body = <AdminSponsors api={api} isAdmin={isAdmin} accessToken={accessToken} />;
   } else if (membership.status === 'access') {
     body = (
       <AccessGate me={membership.me} access={access} refreshing={membership.refreshing}
@@ -193,6 +196,7 @@ export function App() {
           ...(isAdmin ? [
             { key: 'admin-concepts', label: '컨셉 관리', onClick: () => navigate(ADMIN_CONCEPTS_PATH) },
             { key: 'admin-style-guide', label: '말투 가이드', onClick: () => navigate(ADMIN_STYLE_GUIDE_PATH) },
+            { key: 'admin-sponsors', label: '협찬처 관리', onClick: () => navigate(ADMIN_SPONSORS_PATH) },
             { key: 'admin-access', label: '사용 신청 관리', onClick: () => navigate(ADMIN_ACCESS_PATH) },
           ] : []),
           { key: 'logout', label: '로그아웃', onClick: logout },
