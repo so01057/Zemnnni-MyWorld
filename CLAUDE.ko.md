@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:d11f2375420f -->
+<!-- source: CLAUDE.md sha256:832b82b70c02 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -30,6 +30,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 - 로컬 스택(`npm run stack:up`)은 모든 것을 로컬 DB로 돌린다. 원격 DB나 운영 도메인에 닿지 않는다.
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
 - Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
+- `npm run verify`는 오토 포스팅 앱(`apps/myworld-yuunnmy-autopost`)의 pytest도 임시 venv에서 돌리고, Python 3이 없으면 한 줄 안내 후 건너뛴다. CI는 그 앱 폴더가 바뀐 PR에서만 `autopost` job으로 돌린다.
 - 빌드 결과물(`apps/*/dist`)은 커밋하지 않는다. 앱 Dockerfile이 소스에서 빌드하고, verify는 임시 폴더로 빌드한다.
 
 ## 확인이 끝나면 정리한다

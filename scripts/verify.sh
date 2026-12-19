@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
-#   bash scripts/verify.sh          lint + java + go + web 전부
+#   bash scripts/verify.sh          lint + java + go + web + python 전부
 #   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
+#   bash scripts/verify.sh python   오토 포스팅 앱 pytest (임시 venv, Python 3 이 없으면 건너뜀)
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
 #   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
 #
@@ -98,6 +99,52 @@ run_web() {
   echo "✓ web 통과"
 }
 
+# 블로그 주인 PC에서 도는 오토 포스팅 앱(apps/myworld-yuunnmy-autopost)의 pytest.
+# 임시 폴더에 venv 를 만들어 requirements-dev.txt 를 깔고 돌린 뒤 지운다. 저장소에는 아무것도 남기지 않는다.
+# Python 3 이 없으면 한 줄 안내만 찍고 건너뛴다. 설치된 Chrome 이 없으면 브라우저 테스트는 pytest 가 skip 한다.
+# CI 의 verify job 은 앱 폴더를 바꾼 PR 에서만 도는 autopost job 에 맡기고 MYWORLD_VERIFY_SKIP_PYTHON=1 로 건너뛴다.
+run_python() {
+  local app=apps/myworld-yuunnmy-autopost
+  step "python: 오토 포스팅 pytest ($app)"
+  if [ "${MYWORLD_VERIFY_SKIP_PYTHON:-}" = 1 ]; then
+    echo "- python 건너뜀: MYWORLD_VERIFY_SKIP_PYTHON=1"
+    return 0
+  fi
+  # Windows 의 python3 은 Store 로 보내는 빈 껍데기일 수 있어 실제로 실행해 본다.
+  local py=() c
+  for c in python3 python "py -3"; do
+    # shellcheck disable=SC2086
+    if command -v ${c%% *} >/dev/null 2>&1 && $c -c 'import sys, venv; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+      read -r -a py <<<"$c"
+      break
+    fi
+  done
+  if [ ${#py[@]} -eq 0 ]; then
+    echo "- python 건너뜀: Python 3.10 이상이 PATH 에 없음 (python3, python, py -3)"
+    return 0
+  fi
+  local tmp
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"; trap - RETURN' RETURN
+  printf '  venv (%s) ... ' "$("${py[@]}" --version 2>&1)"
+  if ! "${py[@]}" -m venv "$tmp/venv" >"$tmp/venv.log" 2>&1; then echo FAIL; cat "$tmp/venv.log" >&2; return 1; fi
+  local vpy="$tmp/venv/bin/python"
+  [ -x "$vpy" ] || vpy="$tmp/venv/Scripts/python.exe"
+  if ! PIP_DISABLE_PIP_VERSION_CHECK=1 "$vpy" -m pip install -q -r "$app/requirements-dev.txt" >"$tmp/pip.log" 2>&1; then
+    echo FAIL; cat "$tmp/pip.log" >&2; return 1
+  fi
+  echo ok
+  # 캐시·바이트코드는 임시 폴더로 보낸다. Playwright 는 브라우저를 내려받지 않고 설치된 Chrome 만 쓴다.
+  if ! (cd "$app" && PYTHONDONTWRITEBYTECODE=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+        "$vpy" -m pytest -p no:cacheprovider -rs >"$tmp/pytest.log" 2>&1); then
+    cat "$tmp/pytest.log" >&2
+    return 1
+  fi
+  printf '  pytest ... %s\n' "$(grep -E '(passed|skipped|failed)' "$tmp/pytest.log" | tail -n 1)"
+  grep '^SKIPPED' "$tmp/pytest.log" | sed 's/^/    /' || true
+  echo "✓ python 통과"
+}
+
 # 로컬 스택(Postgres, Redis, 백엔드 서비스)을 띄우고 게이트웨이를 거친 실제 흐름과 화면을 확인한다.
 # 몇 분 걸리므로 all 에는 넣지 않는다. 무인 실행의 완료 조건은 all 과 e2e 둘 다 통과다.
 run_e2e() {
@@ -131,8 +178,9 @@ case "$TARGET" in
   java) run_java ;;
   go) run_go ;;
   web) run_web ;;
+  python) run_python ;;
   e2e) run_e2e ;;
-  all) run_lint && run_java && run_go && run_web ;;
-  full) run_lint && run_java && run_go && run_web && run_e2e ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|all|e2e|full]" >&2; exit 2 ;;
+  all) run_lint && run_java && run_go && run_web && run_python ;;
+  full) run_lint && run_java && run_go && run_web && run_python && run_e2e ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|full]" >&2; exit 2 ;;
 esac
