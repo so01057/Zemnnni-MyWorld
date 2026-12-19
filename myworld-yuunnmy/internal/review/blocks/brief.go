@@ -29,7 +29,9 @@ type Brief struct {
 	Points      []string
 	Sponsored   bool
 	SponsorText string
-	Photos      []Photo
+	// Sponsor is the sponsor the review picked, nil when none; the server puts its banner on top.
+	Sponsor *Sponsor
+	Photos  []Photo
 	// Examples are similar past posts, already written out as text.
 	Examples []string
 	// WebFacts are the facts from the web the first draft used, each with a page the search
@@ -68,7 +70,7 @@ func (b Brief) Context() Context {
 	for i, p := range b.Photos {
 		files[i] = p.File
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
+	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
 }
 
 // Searchable reports whether the writer has somewhere to look the store up: the owner's location

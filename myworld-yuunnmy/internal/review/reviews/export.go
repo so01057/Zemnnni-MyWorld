@@ -82,9 +82,11 @@ type ExportDraft struct {
 }
 
 // ExportPhoto is one original photo: the name the draft's image blocks point at, its size and
-// SHA-256 to check the download against, and the path to download it from.
+// SHA-256 to check the download against, and the path to download it from. The sponsor's banner
+// comes first as one too, named 00_협찬배너.<ext> like the draft's sponsorBanner block, with no
+// photoId and sortOrder 0.
 type ExportPhoto struct {
-	PhotoID     string `json:"photoId"`
+	PhotoID     string `json:"photoId,omitempty"`
 	SortOrder   int    `json:"sortOrder"`
 	FileName    string `json:"fileName"`
 	ContentType string `json:"contentType"`
@@ -93,23 +95,31 @@ type ExportPhoto struct {
 	URL         string `json:"url"`
 }
 
+// ExportSponsor is the sponsor a sponsored review picked: its name and link.
+type ExportSponsor struct {
+	Name    string  `json:"name"`
+	LinkURL *string `json:"linkUrl"`
+}
+
 /*
 Export is what the desktop app needs to save a review in the blog editor. A sponsored review's
-notice is already the draft's first block (the server put it there, see blocks.Normalize), so
-SponsorInDraft tells the app not to add it again; SponsorText is the notice as it reads. Menus and
-Place are the review's as the owner left them; a place block in the draft stays as it is.
+top (the sponsor's banner when it has one, then the notice) is already the draft's first blocks
+(the server put it there, see blocks.Normalize), so SponsorInDraft tells the app not to add it
+again; SponsorText is the notice as it reads and Sponsor the sponsor picked (null when none).
+Menus and Place are the review's as the owner left them; a place block in the draft stays as it is.
 */
 type Export struct {
-	ReviewID       string        `json:"reviewId"`
-	Status         string        `json:"status"`
-	StoreName      string        `json:"storeName"`
-	SponsoredYn    string        `json:"sponsoredYn"`
-	SponsorText    *string       `json:"sponsorText"`
-	SponsorInDraft bool          `json:"sponsorInDraft"`
-	Menus          []blocks.Menu `json:"menus"`
-	Place          *blocks.Place `json:"place"`
-	Draft          ExportDraft   `json:"draft"`
-	Photos         []ExportPhoto `json:"photos"`
+	ReviewID       string         `json:"reviewId"`
+	Status         string         `json:"status"`
+	StoreName      string         `json:"storeName"`
+	SponsoredYn    string         `json:"sponsoredYn"`
+	SponsorText    *string        `json:"sponsorText"`
+	SponsorInDraft bool           `json:"sponsorInDraft"`
+	Sponsor        *ExportSponsor `json:"sponsor"`
+	Menus          []blocks.Menu  `json:"menus"`
+	Place          *blocks.Place  `json:"place"`
+	Draft          ExportDraft    `json:"draft"`
+	Photos         []ExportPhoto  `json:"photos"`
 }
 
 /*
@@ -141,13 +151,28 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if out.Draft.Blocks == nil {
 		out.Draft.Blocks = []blocks.Block{}
 	}
+	sp, err := s.sponsor(ctx, r)
+	if err != nil {
+		return Export{}, err
+	}
 	if r.SponsoredYn == "Y" {
-		notice := blocks.DefaultSponsorText
-		if r.SponsorText != nil && strings.TrimSpace(*r.SponsorText) != "" {
-			notice = strings.TrimSpace(*r.SponsorText)
+		text := notice(r, sp)
+		out.SponsorText = &text
+		c := blocks.Context{Sponsored: true, SponsorText: text, Sponsor: draftSponsor(sp)}
+		out.SponsorInDraft = blocks.TopCount(blocks.Document{Blocks: d.Blocks}, c) > 0
+	}
+	if sp != nil {
+		out.Sponsor = &ExportSponsor{Name: sp.Name, LinkURL: sp.LinkURL}
+	}
+	if sp.hasBanner() {
+		data, err := s.files.Get(ctx, *sp.BannerObjectKey)
+		if err != nil && !errors.Is(err, objectstore.ErrNotFound) {
+			return Export{}, err
 		}
-		out.SponsorText = &notice
-		out.SponsorInDraft = len(d.Blocks) > 0 && d.Blocks[0].Type == blocks.TypeText && blocks.PlainText(d.Blocks[0].HTML) == notice
+		if err == nil {
+			out.Photos = append(out.Photos, ExportPhoto{FileName: sp.bannerFile(), ContentType: *sp.BannerContentType,
+				ByteSize: int64(len(data)), SHA256: sha256Hex(data), URL: s.bannerURL(sp.SponsorID)})
+		}
 	}
 	for _, p := range photos {
 		sum, err := s.photoSHA256(ctx, id, p)

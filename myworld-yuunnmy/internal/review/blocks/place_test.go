@@ -20,7 +20,7 @@ func TestPlaceGoesLastOnceInAWrittenDraft(t *testing.T) {
 	c := ctx(true)
 	c.Place = place()
 	got, notes := Normalize(d, c)
-	want := []Block{SponsorBlock(DefaultSponsorText), {Type: TypeText, HTML: "<p>글</p>"},
+	want := []Block{SponsorBlock(DefaultSponsorText, ""), {Type: TypeText, HTML: "<p>글</p>"},
 		{Type: TypePlace, Name: "지어낸 식당", Address: "지어낸시 지어낸로 2", Link: "https://example.com/shop", Mapx: "1270000000", Mapy: "375000000"}}
 	if len(got.Blocks) != len(want) || len(notes) != 0 {
 		t.Fatalf("blocks = %+v, notes = %q", got.Blocks, notes)

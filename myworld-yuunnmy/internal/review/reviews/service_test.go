@@ -39,12 +39,25 @@ type memStore struct {
 	first *blocks.Concept
 	/* results are the desktop app's save reports in the order they came. */
 	results []SaveResult
+	/* sponsors are the sponsors a review may point at, active or not. */
+	sponsors map[string]*SponsorInfo
+}
+
+func (m *memStore) Sponsor(_ context.Context, id string) (*SponsorInfo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if x := m.sponsors[id]; x != nil {
+		c := *x
+		return &c, nil
+	}
+	return nil, nil
 }
 
 func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
-		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c}
+		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
+		sponsors: map[string]*SponsorInfo{}}
 }
 
 func (m *memStore) DefaultConcept(context.Context) (*blocks.Concept, error) {
@@ -754,7 +767,7 @@ func TestGenerateSavesASponsoredDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) || d.StyleGuideVersion != 2 || d.Status != DraftDraft || !d.Report.Passed ||
+	if d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || d.StyleGuideVersion != 2 || d.Status != DraftDraft || !d.Report.Passed ||
 		d.ConceptID == nil || *d.ConceptID != "concept-v2" || d.Report.Concept != "지어낸컨셉" {
 		t.Fatalf("draft = %+v", d)
 	}
@@ -820,7 +833,7 @@ func TestOwnerEditAndConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Title != "고친 제목" || len(d.Blocks) != 3 || d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText) ||
+	if d.Title != "고친 제목" || len(d.Blocks) != 3 || d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") ||
 		d.Blocks[1].HTML != `<p style="text-align:center">직접 고침</p>` || !d.Report.EditedByOwner || d.Report.Passed {
 		t.Fatalf("edited = %+v", d)
 	}

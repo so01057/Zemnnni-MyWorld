@@ -114,6 +114,7 @@ type Review struct {
 	ConceptName    *string       `json:"conceptName"`
 	SponsoredYn    string        `json:"sponsoredYn"`
 	SponsorText    *string       `json:"sponsorText"`
+	SponsorID      *string       `json:"sponsorId"`
 	DraftingYn     string        `json:"draftingYn"`
 	DraftStartedAt *time.Time    `json:"draftStartedAt"`
 	DraftError     *string       `json:"draftError"`
@@ -185,6 +186,7 @@ type Store interface {
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
 	ConceptActive(ctx context.Context, conceptID string) (bool, error)
+	Sponsor(ctx context.Context, sponsorID string) (*SponsorInfo, error)
 	DefaultConcept(ctx context.Context) (*blocks.Concept, error)
 	SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error)
 }
@@ -255,6 +257,7 @@ type Input struct {
 	ConceptID   *string         `json:"conceptId"`
 	SponsoredYn *string         `json:"sponsoredYn"`
 	SponsorText *string         `json:"sponsorText"`
+	SponsorID   json.RawMessage `json:"sponsorId"`
 	Memo        json.RawMessage `json:"memo"`
 }
 
@@ -340,6 +343,16 @@ func (in Input) apply(r *Review, create bool) error {
 		if r.SponsorText != nil && utf8.RuneCountInString(*r.SponsorText) > MaxSponsorText {
 			fields["sponsorText"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSponsorText)
 		}
+	}
+	if id, sent, ok := sponsorID(in.SponsorID); !ok {
+		fields["sponsorId"] = "협찬처 id 글자나 null을 넣어 주세요."
+	} else if sent {
+		r.SponsorID = id
+		if id != nil && r.SponsoredYn != "Y" {
+			fields["sponsorId"] = "협찬 글(sponsoredYn Y)일 때만 협찬처를 고를 수 있습니다."
+		}
+	} else if r.SponsoredYn != "Y" {
+		r.SponsorID = nil
 	}
 	if in.Category != nil {
 		r.Category = optional(*in.Category)
@@ -471,6 +484,9 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error)
 	if err := s.checkConcept(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
+	if err := s.checkSponsor(ctx, in, &r); err != nil {
+		return Review{}, err
+	}
 	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
 		return Review{}, err
 	}
@@ -527,7 +543,7 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 }
 
 // Update changes what the owner gave (store, category, location, points, concept, sponsor
-// notice) before the review is confirmed.
+// notice and sponsor) before the review is confirmed.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
 	if err != nil {
@@ -537,6 +553,9 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Rev
 		return Review{}, err
 	}
 	if err := s.checkConcept(ctx, in, r); err != nil {
+		return Review{}, err
+	}
+	if err := s.checkSponsor(ctx, in, r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {

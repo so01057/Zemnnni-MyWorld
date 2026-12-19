@@ -57,7 +57,7 @@ func TestNormalizePutsTheSponsorBlockFirst(t *testing.T) {
 		{Type: TypeText, HTML: "<p>맛있었어요. 그릇이 넓고 국물 색이 맑았어요</p>"},
 	}}
 	got, notes := Normalize(d, ctx(true, "01_a.jpg"))
-	if len(notes) != 0 || got.Title != "지어낸 가게" || len(got.Blocks) != 3 || got.Blocks[0] != SponsorBlock(DefaultSponsorText) ||
+	if len(notes) != 0 || got.Title != "지어낸 가게" || len(got.Blocks) != 3 || got.Blocks[0] != SponsorBlock(DefaultSponsorText, "") ||
 		got.Blocks[1].Type != TypeImage {
 		t.Fatalf("normalize = %+v, %v", got, notes)
 	}
@@ -165,7 +165,7 @@ func TestMinLengthCountsBodyTextAtTheBoundary(t *testing.T) {
 	c := Context{Sponsored: true, Files: []string{"01_a.jpg"}, MinChars: 1000}
 	doc := func(body int) Document {
 		return Document{Title: "t", Blocks: []Block{
-			SponsorBlock(DefaultSponsorText),
+			SponsorBlock(DefaultSponsorText, ""),
 			{Type: TypeHeading, Text: "소제목"},
 			{Type: TypeImage, File: "01_a.jpg"},
 			{Type: TypeText, HTML: `<p style="text-align:center"><b>가 나</b><br>` + strings.Repeat("다", body-3-4-6) + `</p>`},
@@ -217,7 +217,7 @@ func TestPhotoTextNeedsWordsByEveryPhoto(t *testing.T) {
 			[]string{"1번째 사진(1번 블록", "2번째 사진(2번 블록"}},
 		{"divider and empty text are not words", false, []Block{words, {Type: TypeDivider}, img(files[0]),
 			{Type: TypeText, HTML: "<p><br></p>"}}, []string{"1번째 사진(3번 블록"}},
-		{"sponsor notice is not words", true, []Block{SponsorBlock(DefaultSponsorText), img(files[0]), {Type: TypeDivider}},
+		{"sponsor notice is not words", true, []Block{SponsorBlock(DefaultSponsorText, ""), img(files[0]), {Type: TypeDivider}},
 			[]string{"1번째 사진(2번 블록, 01_a.jpg)"}},
 	}
 	for _, tc := range cases {
