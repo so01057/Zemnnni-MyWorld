@@ -19,7 +19,9 @@ import (
 // FeatureReview is the editor's call in yu_llm_call.
 const FeatureReview = "review.draft.edit"
 
-const maxTokens = 4000
+// DefaultMaxTokens is the editor's output cap when the service sets none
+// (YUUNNMY_EDITOR_MAX_TOKENS). Five items with a line per issue fit with room to spare.
+const DefaultMaxTokens = 8000
 
 // Checklist is the fixed list, in order. Item numbers start at 1.
 var Checklist = []string{
@@ -37,12 +39,19 @@ type Generator interface {
 
 // Editor reviews drafts with one model.
 type Editor struct {
-	gen   Generator
-	model string
+	gen       Generator
+	model     string
+	maxTokens int
 }
 
-// New builds an editor that calls model (the strong model).
-func New(gen Generator, model string) *Editor { return &Editor{gen: gen, model: model} }
+// New builds an editor that calls model (the strong model) with an output cap of maxTokens; zero
+// or less is DefaultMaxTokens.
+func New(gen Generator, model string, maxTokens int) *Editor {
+	if maxTokens <= 0 {
+		maxTokens = DefaultMaxTokens
+	}
+	return &Editor{gen: gen, model: model, maxTokens: maxTokens}
+}
 
 // Item is one checklist item's verdict.
 type Item struct {
@@ -87,7 +96,7 @@ func (e *Editor) Check(ctx context.Context, b blocks.Brief, doc blocks.Document,
 	if err != nil {
 		return Review{}, err
 	}
-	res, err := e.gen.Generate(ctx, llm.Request{Feature: FeatureReview, System: System(b.Concept), Prompt: p, Model: e.model, MaxTokens: maxTokens})
+	res, err := e.gen.Generate(ctx, llm.Request{Feature: FeatureReview, System: System(b.Concept), Prompt: p, Model: e.model, MaxTokens: e.maxTokens})
 	if err != nil {
 		return Review{}, err
 	}

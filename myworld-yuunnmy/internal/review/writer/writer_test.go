@@ -20,7 +20,7 @@ func TestParseTakesTheJSONOutOfTheAnswer(t *testing.T) {
 func TestRevisePromptShowsHTMLAsWritten(t *testing.T) {
 	p, err := RevisePrompt(blocks.Brief{StoreName: "지어낸 식당"}, blocks.Document{Title: "t",
 		Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: `<p style="text-align:center">가</p>`}}}, []string{"1번 블록 고치기"})
-	if err != nil || !strings.Contains(p, `"html": "<p style=\"text-align:center\">가</p>"`) || !strings.Contains(p, "- 1번 블록 고치기") ||
+	if err != nil || !strings.Contains(p, `{"type":"text","html":"<p style=\"text-align:center\">가</p>"}`) || !strings.Contains(p, "- 1번 블록 고치기") ||
 		!strings.Contains(p, "협찬 글이 아니다") {
 		t.Fatalf("prompt = %s, %v", p, err)
 	}

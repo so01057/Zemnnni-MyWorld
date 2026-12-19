@@ -372,7 +372,7 @@ func newEnv(t *testing.T) env {
 		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>가상 국수가 담백</p>"}]}`}
 	fs := objectstore.NewLocal(t.TempDir())
 	thumbs := &countingThumbs{maker: thumb.New(fakeHEIF{})}
-	svc := NewService(context.Background(), store, fs, thumbs, gen, "/api/v1/yuunnmy/review", 0, func(n int, p post.Post) string {
+	svc := NewService(context.Background(), store, fs, thumbs, gen, "/api/v1/yuunnmy/review", DraftSettings{}, func(n int, p post.Post) string {
 		return "=== 글 " + p.LogNo + " ==="
 	})
 	return env{svc: svc, store: store, files: fs, gen: gen, thumbs: thumbs}

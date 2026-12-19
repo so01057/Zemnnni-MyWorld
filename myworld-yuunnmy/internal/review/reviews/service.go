@@ -213,19 +213,30 @@ type Service struct {
 	basePath string
 	/* minChars is the shortest body the drafts should have; zero turns the length check off. */
 	minChars int
-	base     context.Context
-	wg       sync.WaitGroup
+	/* writerTokens and editorTokens are the output caps of the draft calls; zero is the package default. */
+	writerTokens int
+	editorTokens int
+	base         context.Context
+	wg           sync.WaitGroup
 	/* render writes a past post for the writer; styleguide.RenderPost in production. */
 	render func(n int, p post.Post) string
 }
 
+// DraftSettings shape a draft generation. MinChars is the shortest draft body the length check
+// accepts (zero: no length check). WriterMaxTokens and EditorMaxTokens are the output caps of the
+// writer's and the editor's calls (zero: writer.DefaultMaxTokens, editor.DefaultMaxTokens).
+type DraftSettings struct {
+	MinChars        int
+	WriterMaxTokens int
+	EditorMaxTokens int
+}
+
 // NewService builds the service. base is the server's lifetime: a draft generation in the
-// background stops with it. basePath is the API path photos are served under. minChars is the
-// shortest draft body the length check accepts (zero: no length check).
+// background stops with it. basePath is the API path photos are served under.
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
-	minChars int, render func(int, post.Post) string) *Service {
-	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: minChars,
-		base: base, render: render}
+	draft DraftSettings, render func(int, post.Post) string) *Service {
+	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
+		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, base: base, render: render}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.

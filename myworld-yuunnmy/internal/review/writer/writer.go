@@ -9,6 +9,7 @@ package writer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -25,7 +26,10 @@ const (
 // WebSearches is the most searches the first draft may make, and only when there is a location.
 const WebSearches = 3
 
-const maxTokens = 8000
+// DefaultMaxTokens is the output cap of the first draft and of every fix when the service sets
+// none (YUUNNMY_WRITER_MAX_TOKENS). A long review (many photos, a 1000-character body, captions,
+// menus and a place) once reached 8000 and was cut.
+const DefaultMaxTokens = 16000
 
 // Generator is the Claude call layer.
 type Generator interface {
@@ -34,12 +38,53 @@ type Generator interface {
 
 // Writer writes and fixes drafts with one model.
 type Writer struct {
-	gen   Generator
-	model string
+	gen       Generator
+	model     string
+	maxTokens int
 }
 
-// New builds a writer that calls model (the default model).
-func New(gen Generator, model string) *Writer { return &Writer{gen: gen, model: model} }
+// New builds a writer that calls model (the default model) with an output cap of maxTokens; zero
+// or less is DefaultMaxTokens.
+func New(gen Generator, model string, maxTokens int) *Writer {
+	if maxTokens <= 0 {
+		maxTokens = DefaultMaxTokens
+	}
+	return &Writer{gen: gen, model: model, maxTokens: maxTokens}
+}
+
+// MaxTokens is the output cap every call of this writer sends.
+func (w *Writer) MaxTokens() int { return w.maxTokens }
+
+/*
+TruncatedError is an answer the writer could not use because it was cut: the call stopped at
+max_tokens, or (on a fix) the text that came back is not a whole draft. Compose keeps the last
+whole draft when a fix ends this way; a first draft has none to keep and fails.
+*/
+type TruncatedError struct {
+	MaxTokens int
+	// Reason is max_tokens when the call stopped at the cap, unreadable when the answer was not a
+	// whole draft.
+	Reason string
+	Err    error
+}
+
+// Truncation reasons.
+const (
+	ReasonMaxTokens  = "max_tokens"
+	ReasonUnreadable = "unreadable"
+)
+
+func (e *TruncatedError) Error() string {
+	return fmt.Sprintf("작가 답이 잘림(%s, 출력 한도 %d): %v", e.Reason, e.MaxTokens, e.Err)
+}
+
+func (e *TruncatedError) Unwrap() error { return e.Err }
+
+/* stoppedAtCap reports whether err is a call that stopped at max_tokens. */
+func stoppedAtCap(err error) bool {
+	var ce *llm.CallError
+	return errors.As(err, &ce) && ce.Type == llm.StopMaxTokens
+}
 
 // Output is a draft and the call that wrote it. WebFacts are the facts whose page the search
 // really returned; Dropped are the ones the writer named that it did not, which the draft must
@@ -60,12 +105,15 @@ type Output struct {
 // Write writes the first draft. It sends the photos that have a preview image and, with a
 // location, lets the API search the web.
 func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
-	req := llm.Request{Feature: FeatureWrite, System: System(b.Concept, b.MinChars), Prompt: Prompt(b), Model: w.model, MaxTokens: maxTokens,
+	req := llm.Request{Feature: FeatureWrite, System: System(b.Concept, b.MinChars), Prompt: Prompt(b), Model: w.model, MaxTokens: w.maxTokens,
 		Images: Images(b.Photos)}
 	if b.Searchable() {
 		req.WebSearch = WebSearches
 	}
 	res, err := w.gen.Generate(ctx, req)
+	if stoppedAtCap(err) {
+		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonMaxTokens, Err: err}
+	}
 	if err != nil {
 		return Output{}, err
 	}
@@ -81,18 +129,22 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 
 // Revise fixes the issues in doc and leaves the rest alone. It sends no images and never
 // searches: the facts it may use are the brief's points, photo captions and verified web facts.
+// An answer cut at max_tokens, or one that is not a whole draft, is a *TruncatedError.
 func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document, issues []string) (Output, error) {
 	p, err := RevisePrompt(b, doc, issues)
 	if err != nil {
 		return Output{}, err
 	}
-	res, err := w.gen.Generate(ctx, llm.Request{Feature: FeatureRevise, System: System(b.Concept, b.MinChars), Prompt: p, Model: w.model, MaxTokens: maxTokens})
+	res, err := w.gen.Generate(ctx, llm.Request{Feature: FeatureRevise, System: System(b.Concept, b.MinChars), Prompt: p, Model: w.model, MaxTokens: w.maxTokens})
+	if stoppedAtCap(err) {
+		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonMaxTokens, Err: err}
+	}
 	if err != nil {
 		return Output{}, err
 	}
 	d, _, err := parse(res.Text)
 	if err != nil {
-		return Output{}, fmt.Errorf("작가 답을 읽지 못함: %w", err)
+		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 답을 읽지 못함: %w", err)}
 	}
 	return Output{Doc: d, Model: res.Model, Backend: res.Backend}, nil
 }
@@ -194,13 +246,15 @@ const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 협�
 
 const systemTail = `
 답은 아래 모양의 JSON 객체 하나만 쓴다. 설명이나 코드 블록 표시는 붙이지 않는다.
-{"title": "글 제목", "blocks": [블록, ...], "webFacts": [{"fact": "사실 한 줄", "url": "https://..."}]}
-블록 종류:
-- {"type": "text", "html": "<p>...</p>"}: 글. html에는 %s 만 쓴다. 다른 태그·속성·스타일은 서버가 지운다.
-- {"type": "image", "file": "01_파일이름.jpg"}: 사진
-- {"type": "quote", "text": "..."}: 인용구(짧은 한 줄)
-- {"type": "heading", "text": "..."}: 소제목(짧은 한 줄)
-- {"type": "divider"}: 구분선
+JSON은 줄바꿈·들여쓰기·불필요한 공백 없이 한 줄로 쓴다. 답의 길이에는 한도가 있으니 글이 아닌 데 글자를 쓰지 않는다.
+{"title":"글 제목","blocks":[블록,...],"webFacts":[{"fact":"사실 한 줄","url":"https://..."}]}
+블록 종류(아래에 적힌 칸만 쓰고, 빈 칸은 넣지 않는다):
+- {"type":"text","html":"<p>...</p>"}: 글. html에는 %s 만 쓴다. 다른 태그·속성·스타일은 서버가 지운다.
+- {"type":"image","file":"01_파일이름.jpg"}: 사진
+- {"type":"quote","text":"..."}: 인용구(짧은 한 줄)
+- {"type":"heading","text":"..."}: 소제목(짧은 한 줄)
+- {"type":"divider"}: 구분선
+기본값인 서식은 쓰지 않는다. 서버가 기본값으로 채운다: 왼쪽 정렬이면 style 없이 <p>만 쓰고(text-align:left 금지), 기본 글자색이면 <span>을 쓰지 않고, 굵게가 아니면 <b>를 쓰지 않는다. 가운데 정렬·색·굵게처럼 말투 가이드가 바라는 서식만 쓴다.
 지도(장소)와 스티커는 넣지 않는다. 지도는 서버가 맨 끝에 붙이고, 스티커는 주인이 직접 넣는다.`
 
 // System is the writer's system prompt: the rules, with the body's least length when there is one
@@ -336,7 +390,7 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	for _, i := range issues {
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
-	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. 고친 초안 전체를 같은 JSON 모양으로 답하고 webFacts는 빈 배열로 둔다.")
+	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. 고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 webFacts는 빈 배열로 둔다.")
 	return s.String(), nil
 }
 

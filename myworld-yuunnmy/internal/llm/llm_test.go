@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,6 +62,9 @@ func fakeClaude(mode string) int {
 		return 0
 	case "error":
 		fmt.Print(`{"type":"result","subtype":"error_during_execution","is_error":true,"result":"인증 실패 tok-test-cli"}`)
+		return 1
+	case "cut":
+		fmt.Print(`{"type":"result","subtype":"success","is_error":true,"result":"API Error: Claude's response exceeded the 16000 output token maximum."}`)
 		return 1
 	}
 	fmt.Fprint(os.Stderr, "boom")
@@ -616,8 +620,42 @@ func TestRefusalAndTruncationFail(t *testing.T) {
 		t.Fatalf("refusal = %v", err)
 	}
 	s.api.set(http.StatusOK, `{"model":"m","content":[{"type":"text","text":"잘"}],"stop_reason":"max_tokens","usage":{}}`)
-	if _, err := s.client.Generate(context.Background(), req()); err == nil {
-		t.Fatal("a cut reply must fail")
+	_, err := s.client.Generate(context.Background(), req())
+	var ce *CallError
+	if !errors.As(err, &ce) || ce.Type != StopMaxTokens || !strings.Contains(ce.Message, "max_tokens(16000)") {
+		t.Fatalf("a cut reply must fail as max_tokens: %v", err)
+	}
+}
+
+func TestCLIGetsTheSameOutputCap(t *testing.T) {
+	s := newSetup(t, ModeCLI, "", "ok", 50)
+	r := req()
+	r.MaxTokens = 8000
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(s.record)
+	var rec struct {
+		Env []string `json:"env"`
+	}
+	_ = json.Unmarshal(raw, &rec)
+	if !slices.Contains(rec.Env, "CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000") {
+		t.Fatalf("env = %v", rec.Env)
+	}
+}
+
+func TestCLICutAtTheCapIsMaxTokens(t *testing.T) {
+	s := newSetup(t, ModeCLI, "", "cut", 50)
+	_, err := s.client.Generate(context.Background(), req())
+	var ce *CallError
+	if !errors.As(err, &ce) || ce.Backend != BackendCLI || ce.Type != StopMaxTokens {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCapsFitTheNonStreamingTimeout(t *testing.T) {
+	if DefaultMaxTokens > MaxNonStreamingTokens || platform.MaxMaxTokens != MaxNonStreamingTokens || CLITimeout < apiTimeout {
+		t.Fatalf("default %d over %d, or CLI timeout %s under %s", DefaultMaxTokens, MaxNonStreamingTokens, CLITimeout, apiTimeout)
 	}
 }
 

@@ -130,7 +130,7 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 	for i, p := range posts {
 		b.Examples = append(b.Examples, truncate(s.render(i+1, p), MaxExample))
 	}
-	res, err := compose.Run(ctx, writer.New(s.llm, s.llm.Model()), editor.New(s.llm, s.llm.StrongModel()), b)
+	res, err := compose.Run(ctx, writer.New(s.llm, s.llm.Model(), s.writerTokens), editor.New(s.llm, s.llm.StrongModel(), s.editorTokens), b)
 	if err != nil {
 		return 0, err
 	}

@@ -97,16 +97,35 @@ func ExtractJSON(text string) ([]byte, error) {
 	return raw, nil
 }
 
-// PromptJSON writes a draft's title and blocks for a prompt: indented, HTML left as written
-// (encoding/json would turn < into \u003c, which the model then copies).
+// PromptJSON writes a draft's title and blocks for a prompt: no indentation, one block per line
+// so the model can count them, HTML left as written (encoding/json would turn < into \u003c, which
+// the model then copies). The writer answers a fix in the same shape, so a compact draft here
+// keeps its answer short too.
 func PromptJSON(d Document) (string, error) {
+	var b strings.Builder
+	title, err := compact(d.Title)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(`{"title":` + title + `,"blocks":[`)
+	for i, x := range d.Blocks {
+		line, err := compact(x)
+		if err != nil {
+			return "", err
+		}
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n" + line)
+	}
+	b.WriteString("\n]}")
+	return b.String(), nil
+}
+
+func compact(v any) (string, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	err := enc.Encode(struct {
-		Title  string  `json:"title"`
-		Blocks []Block `json:"blocks"`
-	}{d.Title, d.Blocks})
+	err := enc.Encode(v)
 	return strings.TrimSpace(b.String()), err
 }

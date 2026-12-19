@@ -94,7 +94,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
 	files := objectstore.New(cfg.Storage)
 	owner := reviews.NewService(ctx, reviews.NewRepository(pool), files, thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
-		cfg.DraftMinChars, styleguide.RenderPost)
+		reviews.DraftSettings{MinChars: cfg.DraftMinChars, WriterMaxTokens: cfg.WriterMaxTokens, EditorMaxTokens: cfg.EditorMaxTokens},
+		styleguide.RenderPost)
 	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
 	if err != nil {
 		/* Only a typo in Tables gets here, never a runtime condition. */

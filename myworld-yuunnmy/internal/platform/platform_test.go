@@ -91,3 +91,27 @@ func TestLoadConfigNaverSearch(t *testing.T) {
 		t.Fatalf("search = %+v", n)
 	}
 }
+
+func TestDraftOutputCaps(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "")
+	t.Setenv("YUUNNMY_EDITOR_MAX_TOKENS", "")
+	if c := LoadConfig(); c.WriterMaxTokens != 16000 || c.EditorMaxTokens != 8000 || logs.Len() != 0 {
+		t.Fatalf("defaults = %d, %d, %q", c.WriterMaxTokens, c.EditorMaxTokens, logs.String())
+	}
+	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "20000")
+	t.Setenv("YUUNNMY_EDITOR_MAX_TOKENS", " 6000 ")
+	if c := LoadConfig(); c.WriterMaxTokens != 20000 || c.EditorMaxTokens != 6000 {
+		t.Fatalf("set = %d, %d", c.WriterMaxTokens, c.EditorMaxTokens)
+	}
+	for _, v := range []string{"999", "21001", "many", "-5"} {
+		logs.Reset()
+		t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", v)
+		if c := LoadConfig(); c.WriterMaxTokens != DefaultWriterMaxTokens || !strings.Contains(logs.String(), "YUUNNMY_WRITER_MAX_TOKENS") {
+			t.Fatalf("%q: writer = %d, log = %q", v, c.WriterMaxTokens, logs.String())
+		}
+	}
+}
