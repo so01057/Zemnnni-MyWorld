@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure } from './place.js';
+import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -43,4 +43,15 @@ test('카드 값: 도로명 주소 먼저, 링크는 http·https만, 태그는 �
   assert.equal(placeView({ ...place, name: '<b>국수</b>' }).name, '<b>국수</b>');
   assert.equal(placeView({ type: 'place', name: '가게', address: '주소', link: '' }).address, '주소');
   assert.equal(placeView(null), null);
+});
+
+test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으로 읽히고, 포커스는 남은 버튼이나 위치 칸으로', () => {
+  assert.deepEqual(searchOutcome('noQuery'), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'storeName' });
+  assert.deepEqual(searchOutcome('failed'), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
+  assert.equal(searchOutcome('failed', { hasPlace: true }).focus, 'change');
+  assert.equal(searchOutcome('results', { count: 0 }).focus, 'find');
+  assert.equal(searchOutcome('results', { count: 0, hasPlace: true }).focus, 'change');
+  assert.equal(searchOutcome('results', { count: 3 }).focus, 'result');
+  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'location' });
+  assert.equal(searchOutcome('unavailable', { hasPlace: true }).focus, 'clear');
 });
