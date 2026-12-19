@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,8 +26,13 @@ const fallbackBeta = "server-side-fallback-2026-07-01"
 // (MaxNonStreamingTokens) has to finish inside it.
 const apiTimeout = 10 * time.Minute
 
-// StopMaxTokens is the CallError type of an answer that stopped at max_tokens and was cut.
-const StopMaxTokens = "max_tokens"
+// CallError types callers tell apart: an answer cut at max_tokens, a refusal, and a call that
+// did not finish in time.
+const (
+	StopMaxTokens = "max_tokens"
+	TypeRefusal   = "refusal"
+	TypeTimeout   = "timeout"
+)
 
 // WebSearchTool is the server web search tool the API backend turns on (dynamic filtering,
 // Claude 4.6 and later). Each search is billed on top of tokens.
@@ -157,7 +163,7 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 		content = append(content, out.Content...)
 		switch out.StopReason {
 		case "refusal":
-			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "refusal", Message: "모델이 요청을 거절함"}
+			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: TypeRefusal, Message: "모델이 요청을 거절함"}
 		case StopMaxTokens:
 			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: StopMaxTokens,
 				Message: fmt.Sprintf("max_tokens(%d)에 닿아 답이 잘림", req.MaxTokens)}
@@ -192,6 +198,9 @@ func (a *apiBackend) post(ctx context.Context, body apiRequest) (apiResponse, er
 	hr.Header.Set("anthropic-beta", fallbackBeta)
 	resp, err := a.http.Do(hr)
 	if err != nil {
+		if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() && ctx.Err() == nil {
+			return apiResponse{}, &CallError{Backend: BackendAPI, Type: TypeTimeout, Message: "Claude API가 " + apiTimeout.String() + " 안에 끝나지 않음"}
+		}
 		/* A transport error names the URL, never the key, which only travels in a header. */
 		return apiResponse{}, &CallError{Backend: BackendAPI, Message: err.Error()}
 	}

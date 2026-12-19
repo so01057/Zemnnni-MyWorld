@@ -848,3 +848,17 @@ func TestCLIImagesOnlyReadInTheirOwnFolder(t *testing.T) {
 		t.Fatalf("stdin = %q", rec.Stdin)
 	}
 }
+
+func TestAnAPICallThatTakesTooLongIsATimeout(t *testing.T) {
+	stop := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-stop }))
+	defer srv.Close()
+	defer close(stop)
+	a := newAPI(srv.URL, testKey)
+	a.http.Timeout = 50 * time.Millisecond
+	_, err := a.call(context.Background(), req())
+	ce, ok := errors.AsType[*CallError](err)
+	if !ok || ce.Type != TypeTimeout || ce.Message != "Claude API가 10m0s 안에 끝나지 않음" {
+		t.Fatalf("err = %#v", err)
+	}
+}
