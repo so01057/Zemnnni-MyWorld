@@ -205,6 +205,8 @@ type Service struct {
 	thumbs   Thumbnailer
 	llm      Generator
 	basePath string
+	/* minChars is the shortest body the drafts should have; zero turns the length check off. */
+	minChars int
 	base     context.Context
 	wg       sync.WaitGroup
 	/* render writes a past post for the writer; styleguide.RenderPost in production. */
@@ -212,10 +214,12 @@ type Service struct {
 }
 
 // NewService builds the service. base is the server's lifetime: a draft generation in the
-// background stops with it. basePath is the API path photos are served under.
+// background stops with it. basePath is the API path photos are served under. minChars is the
+// shortest draft body the length check accepts (zero: no length check).
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
-	render func(int, post.Post) string) *Service {
-	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), base: base, render: render}
+	minChars int, render func(int, post.Post) string) *Service {
+	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: minChars,
+		base: base, render: render}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.

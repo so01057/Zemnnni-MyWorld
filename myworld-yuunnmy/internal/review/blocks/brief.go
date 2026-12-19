@@ -30,6 +30,8 @@ type Brief struct {
 	// WebFacts are the facts from the web the first draft used, each with a page the search
 	// really returned. Fixes and reviews take them as given; they never search again.
 	WebFacts []WebFact
+	// MinChars is the shortest body the drafts should have; zero turns the length check off.
+	MinChars int
 }
 
 // Concept is the posting concept a draft is written in: a mood, never the owner's tone, which
@@ -61,7 +63,7 @@ func (b Brief) Context() Context {
 	for i, p := range b.Photos {
 		files[i] = p.File
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Files: files}
+	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Files: files, MinChars: b.MinChars}
 }
 
 // SponsorNotice is the notice text a sponsored review opens with.

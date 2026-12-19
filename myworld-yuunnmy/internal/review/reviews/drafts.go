@@ -103,7 +103,7 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 		return 0, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
-		Sponsored: r.SponsoredYn == "Y"}
+		Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars}
 	if r.SponsorText != nil {
 		b.SponsorText = *r.SponsorText
 	}
@@ -279,7 +279,7 @@ func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error
 	if err != nil {
 		return blocks.Context{}, err
 	}
-	c := blocks.Context{Sponsored: r.SponsoredYn == "Y"}
+	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars}
 	if r.SponsorText != nil {
 		c.SponsorText = *r.SponsorText
 	}

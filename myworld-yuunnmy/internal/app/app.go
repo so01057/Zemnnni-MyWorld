@@ -91,7 +91,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	claude := llm.New(cfg.LLM, llm.NewRepository(pool))
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
 	owner := reviews.NewService(ctx, reviews.NewRepository(pool), objectstore.New(cfg.Storage), thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
-		styleguide.RenderPost)
+		cfg.DraftMinChars, styleguide.RenderPost)
 	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
 	if err != nil {
 		/* Only a typo in Tables gets here, never a runtime condition. */
