@@ -127,7 +127,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `category` | 50자까지. 수집한 글의 네이버 카테고리 번호(`yu_review_post.category_no`)와 같은 값(비슷한 과거 글 고르기에 쓴다) |
 | `location` | 선택, 한 줄 100자(줄바꿈·탭·제어 문자는 400). 있으면 첫 초안이 웹에서 가게 정보를 찾는다 |
 | `points` | 문자열 배열. 항목 안 줄바꿈은 여러 줄로 나누고, 줄마다 앞뒤 공백을 떼고 빈 줄은 뺀 뒤 1~15줄, 줄마다 200자. 만들 때 필수, PATCH로 보내면 통째로 바뀐다 |
-| `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 보낸 경우에만 바꾸고, 빈 값으로 지울 수 없다(400) |
+| `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 문자열을 보낸 경우에만 바꾼다. 빈 문자열(공백만 포함)은 400 `COMMON400`(`errors.conceptId`)이고, `null`은 키를 보내지 않은 것과 같아 무시되어 컨셉이 그대로다 |
 | `sponsoredYn`, `sponsorText` | `Y`/`N`, 문구 300자(비우면 기본 문구) |
 | `memo` | 받지 않는다. POST·PATCH 본문에 `memo` 키가 있으면 값이 무엇이든(`null` 포함) 400 `REVIEW024`(`errors.memo`)이고 아무것도 저장하지 않는다 |
 
