@@ -77,7 +77,7 @@ test('메뉴 채우기 결과 한 줄: 채운 메뉴, 못 채운 이유, 안 했
   assert.equal(menuFillLine(undefined), null);
   assert.equal(draftReportView({}).menuFill, null);
   const applied = draftReportView({ missingMenus: ['지어낸 탕수육'], menuFill: { missing: ['지어낸 짬뽕', '지어낸 탕수육'], applied: true } });
-  assert.ok(applied.menuFill.includes('지어낸 짬뽕 문단을 마지막에 더했어요'));
+  assert.ok(applied.menuFill.includes('지어낸 짬뽕 문단을 더했어요'));
   assert.ok(!applied.menuFill.includes('지어낸 탕수육'));
   const failed = draftReportView({ missingMenus: ['지어낸 짬뽕'], menuFill: { missing: ['지어낸 짬뽕'], applied: false, reason: '지어낸 이유예요.' } });
   assert.equal(failed.menuFill, '메뉴 채우기를 못 했어요: 지어낸 이유예요.');

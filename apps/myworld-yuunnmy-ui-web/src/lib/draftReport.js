@@ -75,7 +75,7 @@ export function menuFillLine(fill, stillMissing = []) {
   if (fill.applied) {
     const filled = tried.filter((m) => !stillMissing.includes(m));
     return filled.length
-      ? `메뉴 채우기: ${filled.join(', ')} 문단을 마지막에 더했어요. 편집장 검수를 거치지 않았으니 읽어 봐 주세요.`
+      ? `메뉴 채우기: ${filled.join(', ')} 문단을 더했어요. 편집장 검수를 거치지 않았으니 읽어 봐 주세요.`
       : '메뉴 채우기: 빠진 메뉴 문단을 더했어요. 편집장 검수를 거치지 않았으니 읽어 봐 주세요.';
   }
   const reason = String(fill.reason ?? '').trim();

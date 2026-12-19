@@ -18,6 +18,9 @@ export function zipProgressText(received, total) {
   return total ? `사진 ${formatMb(received)} / ${formatMb(total)} 받는 중` : `사진 ${formatMb(received)} 받는 중`;
 }
 
+/* 저장 뒤 안내 */
+export const zipSavedText = (fileName) => `사진을 저장했어요(${fileName}). 압축을 풀면 01번부터 글의 [사진 n] 순서예요.`;
+
 /* 실패 → 화면 글 */
 export function zipErrorText(err) {
   switch (err?.kind) {

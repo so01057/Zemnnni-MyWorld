@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DownloadError } from './autopost.js';
-import { downloadPhotosZip, photosZipFileName, photosZipPath, zipErrorText, zipProgressText } from './photosZip.js';
+import { downloadPhotosZip, photosZipFileName, photosZipPath, zipErrorText, zipProgressText, zipSavedText } from './photosZip.js';
 
 const BYTES = new TextEncoder().encode('지어낸 zip 바이트 PK0123456789');
 const URL_ = 'http://localhost:8080/api/v1/yuunnmy/review/reviews/R1/photos.zip?draftVersion=2';
@@ -57,6 +57,7 @@ test('진행·실패 글', () => {
   assert.equal(zipProgressText(1.5 * 1024 * 1024, 0), '사진 1.5MB 받는 중');
   assert.equal(zipProgressText(1024 * 1024, 2 * 1024 * 1024), '사진 1.0MB / 2.0MB 받는 중');
   assert.equal(zipErrorText(new DownloadError('http', 503)), '사진을 받지 못했어요. (503)');
+  assert.ok(zipSavedText('review-r1-v2-photos.zip').includes('(review-r1-v2-photos.zip)'));
   assert.ok(zipErrorText(new DownloadError('auth')).includes('로그인'));
   assert.ok(zipErrorText(undefined));
 });
