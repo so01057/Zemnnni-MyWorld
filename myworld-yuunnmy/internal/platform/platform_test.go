@@ -83,7 +83,7 @@ func TestLoadConfigNaverSearch(t *testing.T) {
 	for _, k := range []string{"YUUNNMY_NAVER_SEARCH_BASE_URL", "YUUNNMY_NAVER_SEARCH_CLIENT_ID", "YUUNNMY_NAVER_SEARCH_CLIENT_SECRET"} {
 		t.Setenv(k, "")
 	}
-	if n := LoadConfig().NaverSearch; n.BaseURL != "https://openapi.naver.com" || n.ClientID != "" || n.ClientSecret != "" {
+	if n := LoadConfig().NaverSearch; n.BaseURL != "https://naverapihub.apigw.ntruss.com" || n.ClientID != "" || n.ClientSecret != "" {
 		t.Fatalf("search defaults = %+v", n)
 	}
 	t.Setenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID", " test-id ")

@@ -94,7 +94,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/blocks`: 블록 포맷, 허용 서식 목록, HTML 거르기, 서버 검사(순수 함수).
 - `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 - `internal/review/concepts`: 포스팅 컨셉(정회원 목록, 관리자 관리, handler·service·repository).
-- `internal/review/places`: 리뷰 입력의 가게 검색(네이버 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
+- `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
 
 ### 스타일 가이드 (`internal/review/styleguide`)
 
@@ -128,7 +128,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `category` | 50자까지. 수집한 글의 네이버 카테고리 번호(`yu_review_post.category_no`)와 같은 값(비슷한 과거 글 고르기에 쓴다) |
 | `location` | 선택, 한 줄 100자(줄바꿈·탭·제어 문자는 400). 이것이나 `place`가 있으면 첫 초안이 웹에서 가게 정보를 찾는다 |
 | `menus` | 시킨 메뉴 `[{"name", "price"}]` 1~20개(T-40y, 주인 결정 2026-12-19). `name`은 앞뒤 공백을 떼고 한 줄 1~50자, `price`는 선택 글자(예 `"12,000원"`) 한 줄 30자, 비우면 `null`. 만들 때 필수(없거나 `null`이거나 빈 배열이면 400 `COMMON400` `errors.menus`). PATCH로 보내면 통째로 바뀌고 빈 배열은 400. 00008 전 리뷰는 빈 배열이다 |
-| `place` | 선택, 가게 검색(아래)에서 고른 가게 `{"name", "category", "address", "roadAddress", "mapx", "mapy", "link"}`(T-40y). `name` 1~100자 필수, `category` 100자, `address`·`roadAddress` 200자, `link` 500자이고 비었거나 http·https 주소, `mapx`·`mapy`는 비었거나 15자리까지의 정수 글자. 모든 칸은 앞뒤 공백을 떼고 한 줄(제어 문자는 400 `COMMON400` `errors.place`). 지도에 넣는 글자일 뿐이라 서버는 길이·제어 문자·링크 형식만 막고, 검색 결과와 같은지는 보지 않는다. `null`이면 지운다. PATCH에서 키를 보내지 않으면 그대로다 |
+| `place` | 선택, 가게 검색(아래)에서 고른 가게 `{"name", "category", "address", "roadAddress", "mapx", "mapy", "link"}`(T-40y). `name` 1~100자 필수, `category` 100자, `address`·`roadAddress` 200자, `link` 500자이고 비었거나 http·https 주소, `mapx`·`mapy`는 비었거나 15자까지의 숫자 글자(앞에 `-` 하나, 숫자, 그 뒤 선택으로 `.`과 숫자. 예 `127.1054328`, `-37.5`, `1270000000`). NAVER API HUB는 WGS84 경위도를 주고(T-40ab), 옛 개발자센터의 정수 좌표(경위도 × 10^7)와 그 전에 저장한 리뷰도 그대로 받는다. `+`, `.5`, `127.`, `1e7`, 쉼표는 400. 모든 칸은 앞뒤 공백을 떼고 한 줄(제어 문자는 400 `COMMON400` `errors.place`). 지도에 넣는 글자일 뿐이라 서버는 길이·제어 문자·링크 형식만 막고, 검색 결과와 같은지는 보지 않는다. `null`이면 지운다. PATCH에서 키를 보내지 않으면 그대로다 |
 | `points` | 문자열 배열. 항목 안 줄바꿈은 여러 줄로 나누고, 줄마다 앞뒤 공백을 떼고 빈 줄은 뺀 뒤 1~15줄, 줄마다 200자. 만들 때 필수, PATCH로 보내면 통째로 바뀐다 |
 | `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 문자열을 보낸 경우에만 바꾼다. 빈 문자열(공백만 포함)은 400 `COMMON400`(`errors.conceptId`)이고, `null`은 키를 보내지 않은 것과 같아 무시되어 컨셉이 그대로다 |
 | `sponsoredYn`, `sponsorText` | `Y`/`N`, 문구 300자(비우면 기본 문구) |
@@ -261,9 +261,9 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `CLAUDE_CODE_OAUTH_TOKEN` | (없음) | 비밀. 주인이 `claude setup-token`으로 만든 토큰(운영은 k8s Secret). CLI 프로세스에만 넘긴다 |
 | `YUUNNMY_LLM_DAILY_LIMIT` | `50` | 하루(KST) 호출 수 한도, 백엔드 합산 |
 | `YUUNNMY_DRAFT_MIN_CHARS` | `1000` | 초안 본문 최소 글자 수(공백 포함, 협찬 문구 제외). 서버 검사 `MIN_LENGTH`와 작가 규칙이 쓴다. 0이면 `MIN_LENGTH` 검사와 작가 프롬프트의 분량 줄을 뺀다. 음수나 글자면 시작할 때 경고 로그(`[platform]`)를 남기고 기본값을 쓴다. k8s에는 넣지 않고 기본값으로 운영한다 |
-| `YUUNNMY_NAVER_SEARCH_CLIENT_ID` | (없음) | 비밀. 네이버 검색 API(지역 검색) 애플리케이션 Client ID. 주인이 발급해 ops에 준다(k8s 연결은 T-40y2). 이것이나 아래 값이 비면 가게 검색만 503 `REVIEW030`이고 리뷰 등록·초안은 그대로다 |
+| `YUUNNMY_NAVER_SEARCH_CLIENT_ID` | (없음) | 비밀. NAVER API HUB 애플리케이션 Client ID(네이버 클라우드 콘솔 → NAVER API HUB → Application 등록, 검색 카테고리 지역). 주인이 발급해 ops에 준다(k8s 연결은 T-40y2). 이것이나 아래 값이 비면 가게 검색만 503 `REVIEW030`이고 리뷰 등록·초안은 그대로다 |
 | `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET` | (없음) | 비밀. 위 애플리케이션의 Client Secret. 요청 헤더로만 보내고 로그·응답에 남기지 않는다 |
-| `YUUNNMY_NAVER_SEARCH_BASE_URL` | `https://openapi.naver.com` | 가게 검색이 부르는 주소. 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
+| `YUUNNMY_NAVER_SEARCH_BASE_URL` | `https://naverapihub.apigw.ntruss.com` | 가게 검색이 부르는 NAVER API HUB 주소(T-40ab 전에는 `https://openapi.naver.com`). 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
 | `STORAGE_ENDPOINT` | (없음) | 사진을 둘 S3 호환 스토리지(MinIO) 주소. 비면 로컬 디스크(`STORAGE_LOCAL_DIR`) |
 | `STORAGE_ACCESS_KEY` | (없음) | 비밀. MinIO 접근 키 |
 | `STORAGE_SECRET_KEY` | (없음) | 비밀. MinIO 비밀 키 |
@@ -336,18 +336,20 @@ T-40q에서 더한 오류 코드:
 
 #### 가게 검색 (`internal/review/places`, T-40y)
 
-리뷰 입력에서 가게 이름으로 네이버 지역 검색 결과를 받아 하나를 `place`로 고르게 한다(주인 결정 2026-12-19, 화면은 T-40z). 장소는 필수가 아니라 키가 없어도 리뷰 등록·초안은 그대로 된다.
+리뷰 입력에서 가게 이름으로 NAVER API HUB 지역 검색 결과를 받아 하나를 `place`로 고르게 한다(주인 결정 2026-12-19, 화면은 T-40z). 장소는 필수가 아니라 키가 없어도 리뷰 등록·초안은 그대로 된다.
+
+- 키 발급처: NAVER API HUB(네이버 클라우드 콘솔 → NAVER API HUB → Application 등록, 검색 카테고리 지역, 인증 정보에서 Client ID·Client Secret). 네이버 개발자센터는 2026-07-30쯤 검색 API 신규 발급을 끝냈고 옛 키는 HUB에서 쓰지 못해, T-40ab에서 옛 주소(`openapi.naver.com/v1/search/local.json`)와 `X-Naver-Client-*` 헤더를 지웠다.
 
 - `GET /api/v1/yuunnmy/review/places?query=`: 정회원만(정책 행 00008 + 핸들러도 `reviews.RequireMember`로 다시 본다). `query`는 앞뒤 공백을 떼고 한 줄 1~50자, 아니면 400 `COMMON400` `errors.query`.
-- 서버가 `GET {YUUNNMY_NAVER_SEARCH_BASE_URL}/v1/search/local.json?query=...&display=5`를 헤더 `X-Naver-Client-Id`·`X-Naver-Client-Secret`으로 부른다. 시간 제한 5초, 답은 1MB까지 읽는다.
-- 결과 정리: `title`에서 태그(`<b>` 등)를 빼 `name`으로, 모든 글자의 HTML 엔티티(`&amp;`, `&gt;`)를 풀고 제어 문자는 공백으로, 연달은 공백은 하나로, 입력 모델의 길이까지 자른다. `link`는 http·https 주소일 때만, `mapx`·`mapy`는 15자리까지의 정수일 때만 남기고 아니면 빈 글자다. 이름이 빈 결과는 뺀다. 그래서 결과 하나를 그대로 `place`로 보내면 검사를 통과한다. `description`·`telephone`은 내보내지 않는다.
-- 하루 호출 수는 세지 않는다. 정회원마다 1분에 10번까지(서버 메모리, 지난 1분 동안의 호출 시각으로 센다), 넘으면 429 `REVIEW032`. 파드가 여럿이면 파드마다 센다.
-- 로그에는 실패 이유만 남긴다(키·요청 주소·검색어는 남기지 않는다).
+- 서버가 `GET {YUUNNMY_NAVER_SEARCH_BASE_URL}/search/v1/local?query=...&display=5`(`sort`·`format`은 보내지 않아 기본 `random`·`json`)를 헤더 `X-NCP-APIGW-API-KEY-ID`(Client ID)·`X-NCP-APIGW-API-KEY`(Client Secret)로 부른다. 시간 제한 5초, 답은 1MB까지 읽는다. HUB 답의 `items[]`는 `title, link, category, description, telephone, address, roadAddress, mapx, mapy`(모두 글자)이고 `mapx`·`mapy`는 WGS84 경도·위도다. 공식 문서 예시는 `{경도}`·`{위도}` 자리표시라 소수인지 정수인지 정해 두지 않아, 둘 다 받는다.
+- 결과 정리: `title`에서 태그(`<b>` 등)를 빼 `name`으로, 모든 글자의 HTML 엔티티(`&amp;`, `&gt;`)를 풀고 제어 문자는 공백으로, 연달은 공백은 하나로, 입력 모델의 길이까지 자른다. `link`는 http·https 주소일 때만, `mapx`·`mapy`는 입력 모델의 좌표 규칙(15자까지의 정수나 소수 글자)에 맞을 때만 남기고 아니면 빈 글자다. 이름이 빈 결과는 뺀다. 그래서 결과 하나를 그대로 `place`로 보내면 검사를 통과한다. `description`·`telephone`(HUB에서는 늘 빈 값)은 내보내지 않는다.
+- 하루 호출 수는 세지 않는다(HUB 검색은 하루 25,000번, 넘으면 HUB가 429). 정회원마다 1분에 10번까지(서버 메모리, 지난 1분 동안의 호출 시각으로 센다), 넘으면 429 `REVIEW032`. 파드가 여럿이면 파드마다 센다. 네이버가 답한 검색만 센다: 400 `errors.query`와 네이버 호출이 실패한 검색(502 `REVIEW031`)은 세지 않는다(#195 검증 후속). 동시에 들어온 검색이 한도를 함께 넘지 않도록 부르기 전에 세고, 실패하면 그 한 번을 되돌린다.
+- 로그에는 실패 이유만 남긴다. 200이 아닌 답은 HTTP 상태와 HUB `errorCode`(검색 API 본문 `{"errorCode": "SE02", ...}` 또는 게이트웨이 본문 `{"error": {"errorCode": "200", ...}}`에 있고 영문·숫자·`_`·`-` 20자까지일 때)만 남기고, 메시지·키·요청 주소·검색어는 남기지 않는다.
 
 | 코드 | 상태 | 뜻 |
 |---|---|---|
 | `REVIEW030` | 503 | 검색 키(`YUUNNMY_NAVER_SEARCH_CLIENT_ID`·`SECRET`)가 없다. 화면은 이 코드로 검색을 숨기고 직접 입력만 보인다 |
-| `REVIEW031` | 502 | 네이버가 200이 아닌 답, 읽을 수 없는 답, 시간 초과, 연결 실패 |
+| `REVIEW031` | 502 | 네이버가 200이 아닌 답(401 인증 실패, 429 HUB 한도, 400 `SE0x`, 500 `SE99`, 게이트웨이 `{"error":{...}}` 본문 포함), 읽을 수 없는 답, 시간 초과, 연결 실패. 1분 한도에 세지 않는다 |
 | `REVIEW032` | 429 | 정회원 한 사람이 1분에 10번 넘게 검색 |
 
 #### 데스크톱 앱용 API (T-40e)
@@ -468,7 +470,7 @@ T-40q에서 더한 오류 코드:
 - 작가·편집장 프롬프트도 작업 설명만 상수로 둔다. 블로그 주인의 포인트·위치·사진·초안·웹 검색 결과(`yu_review*`)는 실제 리뷰이니 저장소·PR·블로그 초안으로 옮기지 않는다. 테스트의 포인트·사진은 지어낸 것이다(사진은 형식 판별용 앞 바이트 몇 개나 단색 그림).
 - 컨셉 시드(00005)와 테스트의 컨셉은 일반 말투 지시만 담는다. 블로그 주인의 실제 말투·글 예시·자주 쓰는 표현은 넣지 않는다(그건 승인된 말투 가이드에만 있고, 가이드는 저장소에 없다). 관리자가 운영에서 고친 컨셉 프롬프트도 저장소·PR로 옮기지 않는다.
 - 웹 검색 테스트는 가짜 Messages API가 지어낸 `example.com` 페이지를 돌려준다. 실제 검색을 부르지 않는다.
-- 가게 검색 테스트는 `httptest` 가짜 네이버 검색 서버만 부르고, 키는 `test`가 든 지어낸 값이다. 테스트의 메뉴·가게 이름·주소·좌표도 지어낸 것이다. 네이버 검색 키는 저장소·로그·PR에 두지 않는다(운영은 k8s Secret, T-40y2).
+- 가게 검색 테스트는 `httptest` 가짜 NAVER API HUB 서버만 부르고(경로·두 헤더 이름·옛 헤더가 안 나가는지, 정수·소수 좌표, 401·429·게이트웨이 오류 본문이 502인지, 실패가 한도에 안 드는지, 로그에 상태·`errorCode`만 남는지), 키는 `test`가 든 지어낸 값이다. 테스트의 메뉴·가게 이름·주소·좌표도 지어낸 것이다. 네이버 검색 키는 저장소·로그·PR에 두지 않는다(운영은 k8s Secret, T-40y2).
 
 ## 이미지
 

@@ -1,7 +1,7 @@
-// Package places looks a store up on the Naver local search for the review form: the owner types
-// the store's name, picks one of the results, and the review keeps it as its place (address and
-// map coordinates). The service calls Naver itself so the search keys stay on the server. With no
-// keys the search answers 503 and nothing else of the review changes.
+// Package places looks a store up on the NAVER API HUB local search for the review form: the
+// owner types the store's name, picks one of the results, and the review keeps it as its place
+// (address and map coordinates). The service calls Naver itself so the search keys stay on the
+// server. With no keys the search answers 503 and nothing else of the review changes.
 package places
 
 import (
@@ -35,6 +35,8 @@ const (
 	PerMinute = 10
 	timeout   = 5 * time.Second
 	maxBody   = 1 << 20
+	maxError  = 64 << 10
+	path      = "/search/v1/local"
 )
 
 // Errors of the search, after the desktop app's REVIEW029.
@@ -47,8 +49,8 @@ var (
 		Detail: "가게 검색을 너무 자주 했습니다. 1분 뒤 다시 시도해 주세요."}
 )
 
-// Config is the Naver search API's address and keys. The keys are secrets: no defaults, read
-// only from the environment, never logged.
+// Config is the NAVER API HUB address and the keys of its application (Client ID and Client
+// Secret). The keys are secrets: no defaults, read only from the environment, never logged.
 type Config struct {
 	BaseURL      string
 	ClientID     string
@@ -64,7 +66,7 @@ type Service struct {
 	calls  map[string][]time.Time
 }
 
-// New builds the search. BaseURL is https://openapi.naver.com, or a fake server in tests.
+// New builds the search. BaseURL is https://naverapihub.apigw.ntruss.com, or a fake server in tests.
 func New(cfg Config) *Service {
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	cfg.ClientID, cfg.ClientSecret = strings.TrimSpace(cfg.ClientID), strings.TrimSpace(cfg.ClientSecret)
@@ -77,7 +79,8 @@ func (s *Service) Ready() bool { return s.cfg.ClientID != "" && s.cfg.ClientSecr
 /*
 Search looks query up for the member user: the query is 1 to MaxQuery characters on one line
 (400), the keys must be set (503 REVIEW030), the member may search PerMinute times a minute (429
-REVIEW032), and Naver must answer (502 REVIEW031). It returns at most Display places, each
+REVIEW032), and Naver must answer (502 REVIEW031). Only a search Naver answered counts toward
+the limit: a refused query or a failed call does not. It returns at most Display places, each
 cleaned so it fits a review's place as it is.
 */
 func (s *Service) Search(ctx context.Context, user, query string) ([]blocks.Place, error) {
@@ -89,12 +92,19 @@ func (s *Service) Search(ctx context.Context, user, query string) ([]blocks.Plac
 	if !s.Ready() {
 		return nil, ErrNoKeys
 	}
-	if !s.allow(user) {
+	at, ok := s.allow(user)
+	if !ok {
 		return nil, ErrTooMany
 	}
 	items, err := s.call(ctx, query)
 	if err != nil {
-		slog.WarnContext(ctx, "[places] 네이버 지역 검색 실패", "err", err)
+		s.release(user, at)
+		var he *hubError
+		if errors.As(err, &he) {
+			slog.WarnContext(ctx, "[places] 네이버 지역 검색 실패", "status", he.status, "errorCode", he.code)
+		} else {
+			slog.WarnContext(ctx, "[places] 네이버 지역 검색 실패", "err", err)
+		}
 		return nil, ErrNaver
 	}
 	out := []blocks.Place{}
@@ -109,8 +119,13 @@ func (s *Service) Search(ctx context.Context, user, query string) ([]blocks.Plac
 	return out, nil
 }
 
-/* allow counts one search of user in the last minute, or says no when there were PerMinute already. Users with none left in the window are forgotten. */
-func (s *Service) allow(user string) bool {
+/*
+allow counts one search of user in the last minute and gives back its time, or says no when
+there were PerMinute already. Users with none left in the window are forgotten. The search is
+counted before Naver answers so that searches at the same moment cannot pass the limit together;
+release takes it back when the call fails.
+*/
+func (s *Service) allow(user string) (time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -129,13 +144,71 @@ func (s *Service) allow(user string) bool {
 		}
 	}
 	if len(s.calls[user]) >= PerMinute {
-		return false
+		return time.Time{}, false
 	}
 	s.calls[user] = append(s.calls[user], now)
-	return true
+	return now, true
 }
 
-/* item is one result of the local search. title has <b> around the matched words. */
+/* release takes back the search of user counted at at, so a failed call leaves the limit as it was. */
+func (s *Service) release(user string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ts := s.calls[user]
+	for i, t := range ts {
+		if t.Equal(at) {
+			ts = append(ts[:i], ts[i+1:]...)
+			break
+		}
+	}
+	if len(ts) == 0 {
+		delete(s.calls, user)
+	} else {
+		s.calls[user] = ts
+	}
+}
+
+/*
+hubError is an answer that was not 200: its HTTP status and the error code in its body, when
+there is one. The search API puts it at the top ({"errorCode": "SE02", ...}), the API gateway
+under "error" ({"error": {"errorCode": "200", ...}}). Only these two go to the log, never the
+messages.
+*/
+type hubError struct {
+	status int
+	code   string
+}
+
+func (e *hubError) Error() string { return fmt.Sprintf("status %d errorCode %q", e.status, e.code) }
+
+var errorCode = regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)
+
+func readHubError(status int, r io.Reader) *hubError {
+	var body struct {
+		ErrorCode json.RawMessage `json:"errorCode"`
+		Error     struct {
+			ErrorCode json.RawMessage `json:"errorCode"`
+		} `json:"error"`
+	}
+	e := &hubError{status: status}
+	if json.NewDecoder(io.LimitReader(r, maxError)).Decode(&body) != nil {
+		return e
+	}
+	for _, raw := range []json.RawMessage{body.ErrorCode, body.Error.ErrorCode} {
+		c := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+		if errorCode.MatchString(c) {
+			e.code = c
+			return e
+		}
+	}
+	return e
+}
+
+/*
+item is one result of the local search. title has <b> around the matched words. mapx and mapy
+are WGS84 longitude and latitude as text; the old developer center API gave them as whole
+numbers (degrees times 10^7), and blocks.Place.Clean takes both shapes.
+*/
 type item struct {
 	Title       string `json:"title"`
 	Link        string `json:"link"`
@@ -148,12 +221,12 @@ type item struct {
 
 func (s *Service) call(ctx context.Context, query string) ([]item, error) {
 	q := url.Values{"query": {query}, "display": {strconv.Itoa(Display)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.BaseURL+"/v1/search/local.json?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.BaseURL+path+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Naver-Client-Id", s.cfg.ClientID)
-	req.Header.Set("X-Naver-Client-Secret", s.cfg.ClientSecret)
+	req.Header.Set("X-NCP-APIGW-API-KEY-ID", s.cfg.ClientID)
+	req.Header.Set("X-NCP-APIGW-API-KEY", s.cfg.ClientSecret)
 	req.Header.Set("Accept", "application/json")
 	res, err := s.client.Do(req)
 	if err != nil {
@@ -170,7 +243,7 @@ func (s *Service) call(ctx context.Context, query string) ([]item, error) {
 		}
 	}(res.Body)
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", res.StatusCode)
+		return nil, readHubError(res.StatusCode, res.Body)
 	}
 	var body struct {
 		Items []item `json:"items"`
@@ -186,7 +259,7 @@ var tags = regexp.MustCompile(`<[^>]*>`)
 /*
 place turns a result into a place that passes blocks.Place.Clean: tags out of the name, entities
 decoded, control characters made spaces, every text cut to its bound, a link kept only when it
-is an http(s) address and coordinates only when they are whole numbers. A result without a name
+is an http(s) address and coordinates only when they are short numbers. A result without a name
 is skipped.
 */
 func (it item) place() (blocks.Place, bool) {
