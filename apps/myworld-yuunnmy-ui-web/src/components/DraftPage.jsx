@@ -3,6 +3,7 @@
  * @설명 : 화면 3 초안 보기(/reviews/:id/drafts/:version). 버전 고르기, 편집장 보고서 요약(쓴 컨셉, 웹에서 찾은 정보와 출처 링크,
  *        사진·웹 검색이 빠진 이유), 블로그 모양 미리보기, DRAFT 초안 고치기(제목·블록, 블록 옮기기·지우기·더하기, 굵게·가운데), 확정(확인 창).
  *        출처를 확인하지 못한 웹 사실(web.dropped)이 있으면 미리보기 위와 확정 창에 앰버 경고를 둔다.
+ *        본문에 빠진 시킨 메뉴(editorReport.missingMenus)가 있으면 화면 맨 위에 "빠진 메뉴: …" 경고를, 확정 창에 한 번 더 묻는 줄을 둔다.
  *        보고서의 글(사실·출처·지적)은 React 글로만 넣고, 링크는 http·https 주소만 새 탭(rel=noopener noreferrer)으로 연다.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
-import { DROPPED_WARNING, draftReportView, remainingIssues } from '../lib/draftReport.js';
+import { DROPPED_WARNING, MISSING_MENUS_HINT, draftReportView, remainingIssues } from '../lib/draftReport.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
@@ -93,6 +94,17 @@ function DroppedWarning({ dropped }) {
     <Notice id="dropped-warning">
       <p><b>{DROPPED_WARNING}</b></p>
       <ul className="failure-list">{dropped.map((d, i) => <li key={i}>{d.fact}</li>)}</ul>
+    </Notice>
+  );
+}
+
+/* 본문에 빠진 시킨 메뉴. 서버가 채우기까지 했는데도 남은 것이라 사람이 고치거나 다시 만든다 */
+function MissingMenusWarning({ menus, editable }) {
+  if (menus.length === 0) return null;
+  return (
+    <Notice id="missing-menus">
+      <p><b>빠진 메뉴: {menus.join(', ')}</b></p>
+      <p>{editable ? MISSING_MENUS_HINT : '이 초안 본문에는 위 메뉴 이야기가 없어요.'}</p>
     </Notice>
   );
 }
@@ -345,6 +357,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           )}
         </div>
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
+        <MissingMenusWarning menus={view.missingMenus} editable={editable} />
         {draft.status === 'CONFIRMED' && <Notice tone="info">확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.</Notice>}
         {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.</Notice>}
         {notice && <Notice tone="info">{notice}</Notice>}
@@ -384,6 +397,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           )}
         >
           <p>{version}번째 초안으로 확정하면 이 리뷰의 포인트·사진·초안을 더 고칠 수 없어요.</p>
+          {view.missingMenus.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>본문에 빠진 메뉴가 있어요: {view.missingMenus.join(', ')}. 그래도 확정할까요?</p>}
           {view.dropped.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>{DROPPED_WARNING}. 웹 정보 {view.dropped.length}건을 본문에서 확인해 주세요.</p>}
           {confirmError && <Notice>{checkErrors.length > 0 ? `검사를 통과하지 못했어요: ${checkErrors.map((c) => c.label).join(', ')}` : errorText(confirmError)}</Notice>}
         </Modal>

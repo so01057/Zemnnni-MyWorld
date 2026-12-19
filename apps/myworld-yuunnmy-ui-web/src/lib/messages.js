@@ -100,6 +100,8 @@ export const CHECK_LABELS = {
   PHOTO_TEXT: '사진 설명 글',
   MIN_LENGTH: '본문 분량',
   MENUS_MENTIONED: '빠진 메뉴',
+  NO_ADDRESS: '본문에 상세 주소',
+  PHOTO_TAIL: '맨 끝에 사진 몰림',
 };
 
 export const checkLabel = (code) => CHECK_LABELS[code] ?? code;
