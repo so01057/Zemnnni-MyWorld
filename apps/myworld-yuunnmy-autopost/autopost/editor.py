@@ -16,6 +16,7 @@ from playwright.sync_api import Error as PlaywrightError
 from autopost import guard
 from autopost.blocks import same_place_name
 from autopost.config import EditorConfig
+from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
 
 
@@ -222,6 +223,20 @@ class EditorPage:
             }))
         except PlaywrightError:
             return Caret("none")
+
+    def snapshot(self) -> str:
+        """진단 모드용 한 줄: 에디터 프레임의 컴포넌트·선택·활성 요소, 메인 페이지의 활성 요소·레이어."""
+        cfg = {"component": self.config.component, "title": self.config.title, "types": self.config.componentTypes,
+               "selected": self.config.selectedComponent, "uploading": self.config.uploadingIndicator,
+               "layers": self.config.layerSelector}
+        try:
+            line = describe(self.frame.evaluate(SNAPSHOT_JS, cfg))
+            if self.frame != self.page.main_frame:
+                top = self.page.main_frame.evaluate(SNAPSHOT_JS, {**cfg, "component": "_none_", "uploading": ""})
+                line += f" | 바깥 활성 {describe(top).split('| 활성 ', 1)[1]}"
+            return line
+        except PlaywrightError as e:
+            return "진단 실패: " + str(e).split("\n", 1)[0][:80]
 
     def uploading(self) -> int:
         """보이는 업로드 중 표시 개수."""

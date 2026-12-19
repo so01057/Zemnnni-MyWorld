@@ -163,3 +163,34 @@ def test_safe_file_name_rejects(name):
 
 def test_safe_file_name_keeps_export_name():
     assert safe_file_name("01_외관.jpg") == "01_외관.jpg"
+
+
+def test_diagnose_describe_keeps_kinds_and_counts_only():
+    from autopost.diagnose import describe
+
+    line = describe({"components": [{"type": "text", "chars": 12, "images": 0, "selected": False},
+                                    {"type": "image", "chars": 0, "images": 1, "selected": True}],
+                     "selection": {"component": 1, "node": "div.se-module", "inTitle": False, "collapsed": True},
+                     "active": "div.se-content", "focused": True, "uploading": 0,
+                     "layers": ["div.se-popup", "a href=\"x\""]})
+    assert line == ("컴포넌트 [text(12) image(img1)*] | 선택 1번 div.se-module | 활성 div.se-content"
+                    " | 업로드 0 | 레이어 div.se-popup, ?")
+    assert describe({}) == "컴포넌트 [] | 선택 없음 | 활성 none(포커스 없음) | 업로드 0"
+
+
+def test_browser_args_look_like_a_normal_chrome():
+    from pathlib import Path
+
+    from autopost.browser import browser_args
+
+    exe, profile = Path("chrome.exe"), Path("profile")
+    app = browser_args(exe, profile, False)
+    login = browser_args(exe, profile, False, "https://login.example/", debug_port=False)
+    for args in (app, login):
+        assert not any(a.startswith(("--enable-automation", "--no-sandbox", "--remote-debugging-pipe",
+                                     "--disable-blink-features", "--headless")) for a in args), args
+        assert f"--user-data-dir={profile}" in args
+    assert "--remote-debugging-port=0" in app
+    assert not any("remote-debugging" in a for a in login)
+    assert login[-1] == "https://login.example/"
+    assert "--headless=new" in browser_args(exe, profile, True)

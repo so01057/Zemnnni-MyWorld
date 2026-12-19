@@ -32,11 +32,11 @@ class Recorder(Progress):
 def make_worker(server, local_app_data, editor_config_file, tmp_path):
     workers = []
 
-    def make(blog_id: str | None = None, **config) -> Worker:
+    def make(blog_id: str | None = None, diagnose: bool = False, **config) -> Worker:
         paths = AppPaths.from_environment()
         options = Options(base_url=server.base, api_url=server.base, profile_dir=paths.profile_dir,
                           reports_dir=paths.reports_dir, editor_config=editor_config_file(**config),
-                          headless=True)
+                          headless=True, diagnose=diagnose)
         worker = Worker(options, paths, Recorder(), lambda: blog_id)
         worker.start()
         workers.append(worker)
@@ -202,3 +202,19 @@ def test_text_after_photo_when_editor_selects_uploaded_photo(make_worker, server
     text = report.path.read_text(encoding="utf-8")
     assert "커서:" in text and "image 선택됨" in text, text
     assert "지어낸 사진" not in text
+
+
+def test_diagnose_mode_records_editor_state_without_text(make_worker, server):
+    """--diagnose면 넣기 방법마다 컴포넌트 종류·선택 상태·글자 수를 남기고 글 내용은 남기지 않는다."""
+    server.editor_options = {"naverLike": True, "uploadDelayMs": 600, "endArea": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(diagnose=True)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    assert report.reviews[0].result == "SAVED", report.render()
+    text = report.path.read_text(encoding="utf-8")
+    assert "진단 넣기 전: 컴포넌트 [" in text, text
+    assert "진단 기다린 뒤: 컴포넌트 [" in text and "image(img1)*" in text, text
+    assert "| 선택 " in text and "| 활성 " in text and "| 업로드 0" in text, text
+    assert "지어낸 사진" not in text and "지어낸 골목" not in text
+    assert server.base.split("//", 1)[1] not in text

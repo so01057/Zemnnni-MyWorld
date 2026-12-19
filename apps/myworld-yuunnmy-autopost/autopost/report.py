@@ -48,6 +48,7 @@ class Attempt:
     caret_move: str | None = None
     caret_ready: str | None = None
     caret_after: str | None = None
+    diagnosis: list[str] = field(default_factory=list)
 
     def caret_line(self) -> str | None:
         """넣기 전후 캐럿이 있던 컴포넌트 종류. 글은 남기지 않는다."""
@@ -147,6 +148,8 @@ class RunReport:
                     caret = a.caret_line()
                     if caret:
                         out.append(f"         {caret}")
+                    for d in a.diagnosis:
+                        out.append(f"         진단 {d}")
             skipped = [b for b in r.blocks if b.skipped]
             if skipped:
                 out.append("건너뛴 블록: " + ", ".join(f"{b.index}({b.type})" for b in skipped))

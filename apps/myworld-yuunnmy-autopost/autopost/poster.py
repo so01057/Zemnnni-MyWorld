@@ -26,10 +26,16 @@ SKIP_NOT_SUPPORTED = "앱이 넣지 않는 블록(사람이 마무리)"
 
 class Poster:
     def __init__(self, config: EditorConfig, secrets: Callable[[], tuple[str, ...]] = lambda: (),
-                 on_block: Callable[[int, int], None] = lambda i, n: None):
+                 on_block: Callable[[int, int], None] = lambda i, n: None, diagnose: bool = False):
         self.config = config
         self.secrets = secrets
         self.on_block = on_block
+        self.diagnose = diagnose
+
+    def _note(self, editor: EditorPage, attempt: Attempt, when: str) -> None:
+        """진단 모드면 그때의 에디터 상태(종류·선택·글자 수만)를 남긴다."""
+        if self.diagnose:
+            attempt.diagnosis.append(f"{when}: {editor.snapshot()}")
 
     def _clean(self, error: BaseException) -> str | None:
         return clean(str(error), self.secrets())
@@ -120,10 +126,13 @@ class Poster:
         start = time.monotonic()
         try:
             attempt.caret_start = editor.caret().describe()
+            self._note(editor, attempt, "넣기 전")
             before = editor.outline()
             attempt.caret_move = self._perform(editor, block, k, method, files)
             attempt.caret_ready = editor.caret().describe()
+            self._note(editor, attempt, "넣은 직후")
             after, uploaded = self._wait_for_change(editor, k, before, len(files))
+            self._note(editor, attempt, "기다린 뒤")
             judge(attempt, block, k, before, after, len(files))
             if k == "image":
                 attempt.checks["업로드"] = uploaded
@@ -136,6 +145,7 @@ class Poster:
             raise
         except (PlaywrightError, EditorError, OSError) as e:
             attempt.error = self._clean(e)
+            self._note(editor, attempt, "오류 뒤")
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
 
@@ -194,10 +204,12 @@ class Poster:
         start = time.monotonic()
         try:
             attempt.caret_start = editor.caret().describe()
+            self._note(editor, attempt, "넣기 전")
             before = editor.outline()
             attempt.caret_move = editor.move_to_end_paragraph()
             attempt.caret_ready = editor.caret().describe()
             reason = editor.insert_place(name, query)
+            self._note(editor, attempt, "넣은 직후")
             if reason:
                 result.skipped = reason
                 return

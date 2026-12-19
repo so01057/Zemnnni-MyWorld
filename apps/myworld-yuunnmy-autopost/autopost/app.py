@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from autopost.browser import BrowserError
 from autopost.config import ConfigError
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.myworld import DEFAULT_BASE_URL, api_url_for
@@ -27,10 +28,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--profile-dir", type=Path, help="전용 Chrome 프로필 폴더")
     p.add_argument("--reports-dir", type=Path, help="보고서 폴더")
     p.add_argument("--editor-config", type=Path, help="선택자 덮어쓰기 파일(기본 %%LOCALAPPDATA%%\\myworld-autopost\\naver-editor.json)")
-    p.add_argument("--channel", default="chrome", help="Playwright 브라우저 채널(기본 chrome)")
+    p.add_argument("--channel", default="chrome", help="설치된 브라우저(chrome 또는 msedge, 기본 chrome)")
     p.add_argument("--headless", action="store_true", help="창 없이(로그인이 남은 전용 프로필에서만)")
     p.add_argument("--test-draft", action="store_true", help="화면 없이 시험 글을 넣고 임시저장(MyWorld API를 부르지 않음)")
     p.add_argument("--review", action="append", default=[], metavar="ID", help="화면 없이 이 리뷰를 임시저장(여러 번 줄 수 있음)")
+    p.add_argument("--diagnose", action="store_true",
+                   help="블록을 넣을 때마다 에디터 상태(컴포넌트 종류·선택·글자 수)를 보고서에 남김")
     p.add_argument("--login-wait", type=int, default=600, help="화면 없이 돌 때 MyWorld 로그인을 기다리는 초(기본 600)")
     p.add_argument("--version", action="version", version=f"오토 포스팅 {VERSION}")
     return p
@@ -48,6 +51,7 @@ def resolve_options(args, paths: AppPaths):
         editor_config=args.editor_config or paths.editor_override,
         channel=args.channel,
         headless=args.headless,
+        diagnose=args.diagnose,
     )
 
 
@@ -141,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:
         _fail(str(e), console)
         return EXIT_USAGE
+    except BrowserError as e:
+        _fail(str(e), console)
+        return EXIT_FAILED
 
 
 def _fail(message: str, console: bool) -> None:
