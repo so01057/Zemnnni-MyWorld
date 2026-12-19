@@ -148,10 +148,9 @@ func menusMentioned(d Document, c Context) Finding {
 }
 
 /*
-MissingMenus are the ordered dishes whose name the body never says, in the owner's order. Spaces
-and letter case do not count, so "김치 찌개" is found as "김치찌개". A name inside a longer ordered
-name does not count for itself: with "짬뽕" and "해물짬뽕탕" ordered, a body that only says
-"해물짬뽕탕" still misses "짬뽕".
+MissingMenus are the ordered dishes whose name the body never says, in the owner's order (see
+Mentions), so "김치 찌개" is found as "김치찌개" and, with "짬뽕" and "해물짬뽕탕" ordered, a body that
+only says "해물짬뽕탕" still misses "짬뽕".
 */
 func MissingMenus(d Document, c Context) []string {
 	missing := []string{}
@@ -164,21 +163,35 @@ func MissingMenus(d Document, c Context) []string {
 	}
 	all := body.String()
 	for _, m := range c.Menus {
-		name := squash(m.Name)
-		if name == "" {
-			continue
-		}
-		rest := all
-		for _, o := range c.Menus {
-			if longer := squash(o.Name); len(longer) > len(name) && strings.Contains(longer, name) {
-				rest = strings.ReplaceAll(rest, longer, "\n")
-			}
-		}
-		if !strings.Contains(rest, name) {
+		if squash(m.Name) != "" && !mentions(all, m.Name, c.Menus) {
 			missing = append(missing, oneLine(m.Name))
 		}
 	}
 	return missing
+}
+
+/*
+Mentions reports whether text names the dish menu. Spaces and letter case do not count. A name
+inside a longer name in menus does not count for itself: with "라떼" and "바닐라라떼" ordered, a text
+that only says "바닐라라떼" does not name "라떼". The writer matches photo captions to dishes with it
+too, so a "바닐라라떼" photo is never offered as the "라떼" photo.
+*/
+func Mentions(text, menu string, menus []Menu) bool {
+	return mentions(squash(text), menu, menus)
+}
+
+/* mentions is Mentions on a text already squashed; a newline in it splits words that must not join. */
+func mentions(text, menu string, menus []Menu) bool {
+	name := squash(menu)
+	if name == "" {
+		return false
+	}
+	for _, o := range menus {
+		if longer := squash(o.Name); len(longer) > len(name) && strings.Contains(longer, name) {
+			text = strings.ReplaceAll(text, longer, "\n")
+		}
+	}
+	return strings.Contains(text, name)
 }
 
 func squash(s string) string {
@@ -188,31 +201,32 @@ func squash(s string) string {
 /*
 noAddress fails every body block that holds the place's address: the road or lot address whole,
 or its street part, the road or neighbourhood name with the number after it ("지어낸로 12",
-"지어낸동 123-4"). Spaces and letter case do not count. A neighbourhood or a station named without a
-number passes, and so does a review without a place: the place card at the end carries the
-address. It sends the writer back to fix; a save by hand or a confirm only reports it.
+"지어낸동 123-4"). Spaces and letter case do not count, but the number must be whole: with "지어낸로
+12" a body saying "지어낸로 120" or "지어낸로 12-3" passes, and with "지어낸동 123-4" so do "지어낸동
+123" and "지어낸동 123-45". A neighbourhood or a station named without a number passes, and so does
+a review without a place: the place card at the end carries the address. It sends the writer back
+to fix; a save by hand or a confirm only reports it.
 */
 func noAddress(d Document, c Context) Finding {
 	f := Finding{Code: CheckNoAddress, Name: "본문에 상세 주소 없음", Pass: true, Issues: []string{}}
 	if c.Place == nil {
 		return f
 	}
-	var marks []string
+	var marks []*regexp.Regexp
 	for _, a := range []string{c.Place.RoadAddress, c.Place.Address} {
-		if s := squash(a); s != "" {
-			marks = append(marks, s)
-		}
-		if s := streetPart(a); s != "" {
-			marks = append(marks, s)
+		for _, s := range []string{squash(a), streetPart(a)} {
+			if s != "" {
+				marks = append(marks, addressPattern(s))
+			}
 		}
 	}
 	for i, b := range d.Blocks {
 		if isSponsor(d, c, i) {
 			continue
 		}
-		text := squash(bodyText(b))
+		text := bodyText(b)
 		for _, m := range marks {
-			if text != "" && strings.Contains(text, m) {
+			if holdsAddress(text, m) {
 				f.Pass = false
 				f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록에 장소 주소가 있습니다. 주소는 맨 끝 장소 카드에 서버가 넣으니 본문에서 빼고, 위치는 동네나 가까운 역 이름 정도로만 써 주세요.", i+1))
 				break
@@ -221,6 +235,31 @@ func noAddress(d Document, c Context) Finding {
 	}
 	return f
 }
+
+/* addressPattern matches the squashed address mark with any spaces between its letters, any case. */
+func addressPattern(mark string) *regexp.Regexp {
+	parts := make([]string, 0, len(mark))
+	for _, r := range mark {
+		parts = append(parts, regexp.QuoteMeta(string(r)))
+	}
+	return regexp.MustCompile(`(?i)` + strings.Join(parts, `\s*`))
+}
+
+/*
+holdsAddress reports whether text has the mark with its number whole: a match followed by another
+digit, or by a hyphen and a digit, is a different number that only starts the same.
+*/
+func holdsAddress(text string, mark *regexp.Regexp) bool {
+	for _, at := range mark.FindAllStringIndex(text, -1) {
+		rest := text[at[1]:]
+		if !startsWithDigit(rest) && !(strings.HasPrefix(rest, "-") && startsWithDigit(rest[1:])) {
+			return true
+		}
+	}
+	return false
+}
+
+func startsWithDigit(s string) bool { return s != "" && s[0] >= '0' && s[0] <= '9' }
 
 var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
 
