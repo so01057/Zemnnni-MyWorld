@@ -2,7 +2,9 @@
 // what it can without a model, the editor reviews against the checklist, and the writer fixes
 // only what was pointed out. At most MaxRounds fixes; whatever the last review still finds stays
 // in the report and the draft is saved as a DRAFT for the owner. A fix that comes back cut ends
-// the rounds: the last whole draft is kept and the report says which round was cut.
+// the rounds: the last whole draft is kept and the report says which round was cut. When the
+// rounds end with ordered dishes still missing, the writer gets one short last fix for those
+// dishes only (see fillMenus).
 package compose
 
 import (
@@ -10,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
@@ -22,9 +25,10 @@ import (
 // MaxRounds is how many times the writer fixes the editor's issues.
 const MaxRounds = 2
 
-// MaxCalls is the most Claude calls one generation makes: one draft, MaxRounds fixes and a
-// review after each of the MaxRounds+1 drafts. API retries and CLI fallbacks come on top.
-const MaxCalls = 1 + MaxRounds + (MaxRounds + 1)
+// MaxCalls is the most Claude calls one generation makes: one draft, MaxRounds fixes, a review
+// after each of the MaxRounds+1 drafts and the last fix for missing dishes. API retries and CLI
+// fallbacks come on top.
+const MaxCalls = 1 + MaxRounds + (MaxRounds + 1) + 1
 
 // Round is one review in the report's history.
 type Round struct {
@@ -59,7 +63,25 @@ type Report struct {
 	// Truncated is set when a fix came back cut: that round was thrown away and the draft is the
 	// last whole one, with its review's issues left in Remaining.
 	Truncated *Truncation `json:"truncated,omitempty"`
+	// MissingMenus are the ordered dishes the saved draft's body never names (blocks.MissingMenus),
+	// empty when none, so a screen can put them first.
+	MissingMenus []string `json:"missingMenus"`
+	// MenuFill is the last fix for missing dishes, set only when the rounds ended with some.
+	MenuFill *MenuFill `json:"menuFill,omitempty"`
 }
+
+// MenuFill is the short last fix that adds a paragraph per missing dish. Missing are the dishes it
+// was asked for; Applied is false when its draft was kept out (Reason says why) and the draft
+// before it stays.
+type MenuFill struct {
+	Missing []string `json:"missing"`
+	Applied bool     `json:"applied"`
+	Reason  string   `json:"reason,omitempty"`
+}
+
+// MenuFillNote is the line Remaining gets when the dishes were added after the editor's last
+// review: no model checked the new paragraphs, so the owner reads them.
+const MenuFillNote = "[메뉴 채우기] 빠진 메뉴(%s) 문단을 마지막에 더했고 편집장 검수는 거치지 않았습니다. 더한 문단을 읽어 봐 주세요."
 
 // Truncation is the fix round whose answer was cut. Reason is max_tokens (the call stopped at
 // the cap) or unreadable (the answer was not a whole draft).
@@ -73,15 +95,20 @@ type Truncation struct {
 // left shows it too.
 const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한도(%d토큰)에 닿아 잘려서 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
 
-// What the owner reads when a generation fails (draftError), by cause. Refusal, timeout and the
-// daily limit keep the words the llm layer already gives them.
+// What the owner reads when a generation fails (draftError), by cause. The screen puts its own
+// "초안을 만들지 못했어요" before it, so none of them says that again. The daily limit and the other
+// service errors keep their own detail.
 const (
 	// MsgTooLong is a first draft cut at its output cap: there is no whole draft to keep.
 	MsgTooLong = "글이 너무 길어 답이 잘렸어요. 사진 수나 포인트를 줄여 다시 해 보세요."
 	// MsgUnreadable is an answer of the writer or the editor that could not be read.
 	MsgUnreadable = "답을 읽지 못했어요. 다시 만들어 보세요."
+	// MsgRefused is an answer the model refused to give.
+	MsgRefused = "모델이 이 요청에는 답하지 않았어요. 포인트나 사진 설명을 바꿔 다시 해 보세요."
+	// MsgTimeout is a call that did not finish in time, through the API or the CLI.
+	MsgTimeout = "답이 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 보세요."
 	// MsgFailed is any other failure.
-	MsgFailed = "초안을 만들지 못했어요. 잠시 뒤 다시 해 보세요."
+	MsgFailed = "중간에 문제가 생겼어요. 잠시 뒤 다시 해 보세요."
 )
 
 // ImageReport says how many photos went to the writer as images. Note is set when some or all
@@ -126,20 +153,23 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	addBackend(&rep, out.Backend)
 	b.WebFacts = out.WebFacts
 	doc, notes := blocks.Normalize(out.Doc, c)
+	var checks []blocks.Finding
+	var others []string
 	for round := 0; ; round++ {
-		checks := blocks.Check(doc, c, notes)
+		checks = blocks.Check(doc, c, notes)
 		review, err := e.Check(ctx, b, doc, checks)
 		if err != nil {
 			return Result{}, fmt.Errorf("편집장 %d번째 검수: %w", round+1, err)
 		}
 		rep.EditorModel = review.Model
 		addBackend(&rep, review.Backend)
-		issues := append(failedIssues(checks), review.Issues()...)
+		others = review.Issues()
 		if round == 0 {
 			for _, f := range out.Dropped {
-				issues = append(issues, fmt.Sprintf("[웹 출처] 검색 결과에서 출처를 찾지 못한 사실이라 쓰면 안 됨: %s", f.Fact))
+				others = append(others, fmt.Sprintf("[웹 출처] 검색 결과에서 출처를 찾지 못한 사실이라 쓰면 안 됨: %s", f.Fact))
 			}
 		}
+		issues := append(failedIssues(checks), others...)
 		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues})
 		rep.Rounds, rep.Checks, rep.Checklist = round, checks, review.Items
 		rep.Chars = blocks.Chars(doc, c)
@@ -163,6 +193,10 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		addBackend(&rep, fixed.Backend)
 		doc, notes = blocks.Normalize(fixed.Doc, c)
 	}
+	rep.MissingMenus = blocks.MissingMenus(doc, c)
+	if len(rep.MissingMenus) > 0 {
+		doc = fillMenus(ctx, w, b, doc, checks, others, &rep)
+	}
 	if rep.Remaining == nil {
 		rep.Remaining = []string{}
 	}
@@ -171,8 +205,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 
 /*
 Explain is the draftError of a failed generation: one of the messages above, the Korean detail of
-a service error (the daily limit, a missing concept), or the llm layer's own words for a refusal
-or a timeout. The error itself, with backend, status and the CLI's English, goes only to the log
+a service error (the daily limit, a missing concept). The error itself, with backend, status and the CLI's English, goes only to the log
 and to yu_llm_call.
 */
 func Explain(err error) string {
@@ -183,8 +216,10 @@ func Explain(err error) string {
 		switch ce.Type {
 		case llm.StopMaxTokens:
 			return MsgTooLong
-		case llm.TypeRefusal, llm.TypeTimeout:
-			return ce.Message
+		case llm.TypeRefusal:
+			return MsgRefused
+		case llm.TypeTimeout:
+			return MsgTimeout
 		}
 		return MsgFailed
 	}
@@ -197,6 +232,55 @@ func Explain(err error) string {
 	return MsgFailed
 }
 
+/*
+fillMenus runs the writer's last fix for the dishes the rounds left out and keeps its draft only
+when fewer dishes are missing and no other server check fails that did not before. The new draft
+gets the server checks again but no editor review, so Remaining says so and the report does not
+pass. A fix that fails or comes back cut keeps the draft it was given, and the report says why.
+*/
+func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks.Document, checks []blocks.Finding, others []string,
+	rep *Report) blocks.Document {
+	c := b.Context()
+	fill := &MenuFill{Missing: rep.MissingMenus}
+	rep.MenuFill = fill
+	fixed, err := w.FillMenus(ctx, b, doc, rep.MissingMenus)
+	if err != nil {
+		slog.WarnContext(ctx, "[compose] 빠진 메뉴 채우기가 실패해 직전 초안을 둠", "missing", rep.MissingMenus, "err", err)
+		fill.Reason = Explain(err)
+		return doc
+	}
+	addBackend(rep, fixed.Backend)
+	next, notes := blocks.Normalize(fixed.Doc, c)
+	nextChecks := blocks.Check(next, c, notes)
+	left := blocks.MissingMenus(next, c)
+	if len(left) >= len(rep.MissingMenus) || !failsNoMore(checks, nextChecks) {
+		fill.Reason = "빠진 메뉴가 줄지 않았거나 다른 서버 검사가 새로 걸려 직전 초안을 둠"
+		return doc
+	}
+	fill.Applied = true
+	rep.Checks, rep.Chars, rep.MissingMenus = nextChecks, blocks.Chars(next, c), left
+	rep.Remaining = append(append(failedIssues(nextChecks), others...), fmt.Sprintf(MenuFillNote, strings.Join(fill.Missing, ", ")))
+	if rep.Truncated != nil {
+		rep.Remaining = append(rep.Remaining, fmt.Sprintf(TruncatedNote, rep.Truncated.Round, rep.Truncated.MaxTokens))
+	}
+	rep.Passed = false
+	return next
+}
+
+/* failsNoMore reports whether every check that fails in after, other than the dishes, failed in before too. */
+func failsNoMore(before, after []blocks.Finding) bool {
+	failed := map[string]bool{}
+	for _, code := range failedCodes(before) {
+		failed[code] = true
+	}
+	for _, code := range failedCodes(after) {
+		if code != blocks.CheckMenus && !failed[code] {
+			return false
+		}
+	}
+	return true
+}
+
 // Recheck is the report after the owner edits a draft by hand: the server checks run again on
 // the edit and say what is left. The editor's checklist and the history stay as they were, as a
 // record of the generated text; the owner's edit is not sent to a model.
@@ -207,6 +291,7 @@ func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string)
 	r.EditedByOwner = true
 	r.Remaining = failedIssues(r.Checks)
 	r.Passed = len(r.Remaining) == 0
+	r.MissingMenus = blocks.MissingMenus(doc, c)
 	if r.History == nil {
 		r.History = []Round{}
 	}

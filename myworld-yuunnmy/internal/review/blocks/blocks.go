@@ -9,7 +9,8 @@
 //
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
-// every photo used, text next to every photo and the body's length. Pure functions, no I/O.
+// every photo used, text next to every photo, no photos piled at the end, the body's length, the
+// ordered dishes named and no address in the body. Pure functions, no I/O.
 package blocks
 
 import (
@@ -107,7 +108,12 @@ const (
 	CheckPhotoText    = "PHOTO_TEXT"
 	CheckMinLength    = "MIN_LENGTH"
 	CheckMenus        = "MENUS_MENTIONED"
+	CheckNoAddress    = "NO_ADDRESS"
+	CheckPhotoTail    = "PHOTO_TAIL"
 )
+
+// TailWords is the least length of the words next to the draft's last photo.
+const TailWords = 20
 
 // Finding is the result of one server check.
 type Finding struct {
@@ -238,7 +244,47 @@ func Check(d Document, c Context, notes []string) []Finding {
 			content.Issues = append(content.Issues, fmt.Sprintf("%d번 블록이 너무 깁니다.", i+1))
 		}
 	}
-	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c)}
+	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
+		noAddress(d, c), photoTail(d, c)}
+}
+
+/*
+photoTail fails photos left at the end: two or more photos after the last words of the body (the
+place block does not count), or a last photo whose words right before or after it are shorter
+than TailWords characters, like a one-line "사진 한 장 놓을게요". Each photo belongs next to the
+paragraph about what it shows.
+*/
+func photoTail(d Document, c Context) Finding {
+	f := Finding{Code: CheckPhotoTail, Name: "맨 끝에 사진을 몰아 두지 않음", Pass: true, Issues: []string{}}
+	lastPhoto, tail := -1, 0
+	for i, b := range d.Blocks {
+		switch {
+		case b.Type == TypeImage:
+			lastPhoto = i
+			tail++
+		case isWords(d, c, i):
+			tail = 0
+		}
+	}
+	if lastPhoto < 0 {
+		return f
+	}
+	if tail >= 2 {
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("마지막 글 뒤에 사진 %d장이 몰려 있습니다. 사진마다 그 사진이 보여 주는 메뉴나 장면을 말하는 문단 곁으로 옮겨 주세요.", tail))
+	}
+	near := 0
+	for _, i := range []int{lastPhoto - 1, lastPhoto + 1} {
+		if i >= 0 && i < len(d.Blocks) && isWords(d, c, i) {
+			near = max(near, utf8.RuneCountInString(bodyText(d.Blocks[i])))
+		}
+	}
+	if near < TailWords {
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("마지막 사진(%d번 블록, %s) 곁의 글이 %d자입니다. 그 사진이 보여 주는 메뉴나 장면을 %d자 이상 말하는 문단 곁에 두고, \"사진 한 장 놓을게요\" 같은 군말은 쓰지 않습니다.",
+			lastPhoto+1, d.Blocks[lastPhoto].File, near, TailWords))
+	}
+	return f
 }
 
 /*
@@ -324,8 +370,8 @@ func Passed(fs []Finding) bool {
 
 // Blocking reports the findings that stop a draft from being saved by hand or confirmed: an image
 // that is not the review's photo, or a title or block out of bounds. Unused photos, removed
-// formatting, photos without words, a short body and an ordered dish left unmentioned are reported
-// but do not block.
+// formatting, photos without words or piled at the end, a short body, an ordered dish left
+// unmentioned and an address in the body are reported but do not block.
 func Blocking(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {

@@ -110,19 +110,19 @@ func TestMenusMentioned(t *testing.T) {
 	c := Context{Menus: []Menu{{Name: "김치 찌개", Price: &price}, {Name: "Ice Tea"}}}
 	d := Document{Title: "t", Blocks: []Block{{Type: TypeText, HTML: "<p>김치찌개가 나왔어요</p>"}, {Type: TypeHeading, Text: "ice tea"}}}
 	fs := Check(d, c, nil)
-	m := fs[len(fs)-1]
+	m := find(fs, CheckMenus)
 	if m.Code != CheckMenus || !m.Pass {
 		t.Fatalf("spaces and case do not count: %+v", m)
 	}
 	d.Blocks = d.Blocks[:1]
 	fs = Check(d, c, nil)
-	if m = fs[len(fs)-1]; m.Pass || len(m.Issues) != 1 || !strings.Contains(m.Issues[0], "Ice Tea") {
+	if m = find(fs, CheckMenus); m.Pass || len(m.Issues) != 1 || !strings.Contains(m.Issues[0], "Ice Tea") {
 		t.Fatalf("an unmentioned dish fails: %+v", m)
 	}
 	if len(Blocking(fs)) != 0 {
 		t.Fatal("an unmentioned dish never blocks a save")
 	}
-	if fs := Check(d, Context{}, nil); !fs[len(fs)-1].Pass {
+	if fs := Check(d, Context{}, nil); !find(fs, CheckMenus).Pass {
 		t.Fatal("a review without menus passes")
 	}
 }

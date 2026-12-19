@@ -68,7 +68,7 @@ var KST = time.FixedZone("KST", 9*60*60)
 // Errors with the LLM codes.
 var (
 	ErrDailyLimit = &response.Error{Status: http.StatusTooManyRequests, Code: "LLM001",
-		Detail: "오늘(한국 시간) Claude 호출 한도를 다 썼습니다. 내일 다시 시도하거나 YUUNNMY_LLM_DAILY_LIMIT를 올려 주세요."}
+		Detail: "오늘(한국 시간) 쓸 수 있는 Claude 호출을 다 썼어요. 내일 다시 해 보세요."}
 	ErrNotConfigured = &response.Error{Status: http.StatusServiceUnavailable, Code: "LLM002",
 		Detail: "Claude 호출 설정이 없습니다. YUUNNMY_LLM_MODE와 키·CLI 설정을 확인해 주세요."}
 	ErrNoAPIKey = &response.Error{Status: http.StatusServiceUnavailable, Code: "LLM002",

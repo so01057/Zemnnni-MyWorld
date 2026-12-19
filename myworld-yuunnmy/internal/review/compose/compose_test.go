@@ -80,12 +80,12 @@ func brief(sponsored bool) blocks.Brief {
 }
 
 const goodDraft = "```json\n" + `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
-	`{"type":"text","html":"<p>담백했어요</p>"},{"type":"image","file":"02_noodle.png"}]}` + "\n```"
+	`{"type":"text","html":"<p>담백했어요. 국물이 맑고 면이 가늘었어요</p>"},{"type":"image","file":"02_noodle.png"}]}` + "\n```"
 
 const inventedDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
-	`{"type":"text","html":"<p>웨이팅 30분이었어요</p>"},{"type":"image","file":"02_noodle.png"}]}`
+	`{"type":"text","html":"<p>웨이팅 30분이었어요. 국물이 맑고 면이 가늘었어요</p>"},{"type":"image","file":"02_noodle.png"}]}`
 
-const missingPhotoDraft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p onclick=\"x\">담백</p>"}]}`
+const missingPhotoDraft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p onclick=\"x\">담백했어요. 국물이 맑고 면이 가늘었어요</p>"}]}`
 
 func pass() string {
 	return `{"items":[{"item":1,"pass":true,"issues":[]},{"item":2,"pass":true,"issues":[]},{"item":3,"pass":true,"issues":[]},` +
@@ -113,7 +113,7 @@ func TestNoIssuesNeedsNoFix(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 8 || r.Chars != 5 ||
+	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 10 || r.Chars != 22 ||
 		r.WriterModel != "model-small" || r.EditorModel != "model-strong" || res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -136,7 +136,7 @@ func TestOneFixThenPass(t *testing.T) {
 		t.Fatalf("report = %+v", res.Report)
 	}
 	revise := s.reqs[2].Prompt
-	if !strings.Contains(revise, "웨이팅 30분") || !strings.Contains(revise, "지적된 부분만 고치고") || !strings.Contains(revise, `{"type":"text","html":"<p>웨이팅 30분이었어요</p>"}`) {
+	if !strings.Contains(revise, "웨이팅 30분") || !strings.Contains(revise, "지적된 부분만 고치고") || !strings.Contains(revise, `{"type":"text","html":"<p>웨이팅 30분이었어요. 국물이 맑고 면이 가늘었어요</p>"}`) {
 		t.Fatalf("revise prompt:\n%s", revise)
 	}
 	if strings.Contains(blocks.PlainText(res.Doc.Blocks[1].HTML), "웨이팅") {
@@ -151,7 +151,7 @@ func TestIssuesLeftAfterTwoRoundsStayInTheReport(t *testing.T) {
 		editor.FeatureReview: {inventedFact()},
 	}}
 	res := run(t, s, brief(false))
-	if len(s.reqs) != MaxCalls || MaxCalls != 6 {
+	if len(s.reqs) != MaxCalls-1 || MaxCalls != 7 {
 		t.Fatalf("calls = %v", s.features())
 	}
 	r := res.Report
@@ -195,7 +195,7 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "10. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "12. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
@@ -237,7 +237,7 @@ func TestWriterSeesImagesAndEditorDoesNot(t *testing.T) {
 	}
 }
 
-const webDraft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>열 시에 열어요</p>"},` +
+const webDraft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>열 시에 열어요. 국물이 맑고 면이 가늘었어요</p>"},` +
 	`{"type":"image","file":"02_noodle.png"}],"webFacts":[{"fact":"오전 10시 영업 시작","url":"https://example.com/shop/"},` +
 	`{"fact":"주차 두 대","url":"https://example.com/made-up"}]}`
 
@@ -290,10 +290,10 @@ func TestUnreadableAnswersFail(t *testing.T) {
 func TestRecheckAfterAnOwnerEdit(t *testing.T) {
 	prev := Report{Rounds: 1, Checklist: []editor.Item{{Item: 2, Name: "x", Issues: []string{"옛 지적"}}}}
 	doc := blocks.Document{Title: "t", Blocks: []blocks.Block{{Type: blocks.TypeImage, File: "01_front.jpg"},
-		{Type: blocks.TypeText, HTML: "<p>가게 앞</p>"}}}
+		{Type: blocks.TypeText, HTML: "<p>가게 앞에 화분이 여럿 놓여 있었어요</p>"}}}
 	r := Recheck(prev, doc, brief(false).Context(), nil)
 	if !r.EditedByOwner || r.Passed || len(r.Remaining) != 1 || !strings.Contains(r.Remaining[0], "02_noodle.png") || r.Rounds != 1 ||
-		r.Chars != 4 {
+		r.Chars != 20 {
 		t.Fatalf("recheck = %+v", r)
 	}
 }
@@ -315,10 +315,10 @@ func TestShortDraftIsFixedForLength(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	if h := res.Report.History[0]; strings.Join(h.FailedChecks, ",") != blocks.CheckMinLength || len(h.Issues) != 1 ||
-		!strings.Contains(h.Issues[0], "본문이 5자") {
+		!strings.Contains(h.Issues[0], "본문이 22자") {
 		t.Fatalf("history = %+v", res.Report.History)
 	}
-	if !strings.Contains(s.reqs[2].Prompt, "본문이 5자") || !strings.Contains(s.reqs[2].Prompt, "30자 이상") ||
+	if !strings.Contains(s.reqs[2].Prompt, "본문이 22자") || !strings.Contains(s.reqs[2].Prompt, "30자 이상") ||
 		!strings.Contains(s.reqs[2].System, "30자 이상") {
 		t.Fatalf("revise request must carry the length issue:\n%s", s.reqs[2].Prompt)
 	}
@@ -329,7 +329,7 @@ func TestShortDraftIsFixedForLength(t *testing.T) {
 	s = &script{answers: map[string][]string{writer.FeatureWrite: {goodDraft}, writer.FeatureRevise: {goodDraft},
 		editor.FeatureReview: {pass()}}}
 	res = run(t, s, b)
-	if res.Report.Passed || res.Report.Rounds != MaxRounds || res.Report.Chars != 5 || len(res.Report.Remaining) != 1 ||
+	if res.Report.Passed || res.Report.Rounds != MaxRounds || res.Report.Chars != 22 || len(res.Report.Remaining) != 1 ||
 		!strings.Contains(res.Report.Remaining[0], "본문 최소 글자 수") {
 		t.Fatalf("a draft that stays short keeps the issue in the report: %+v", res.Report)
 	}
@@ -447,9 +447,9 @@ func TestFailedGenerationExplainsTheCauseWithoutTheError(t *testing.T) {
 		{"writer unreadable", map[string][]string{writer.FeatureWrite: {`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`}}, nil, MsgUnreadable},
 		{"editor unreadable", map[string][]string{writer.FeatureWrite: {goodDraft}, editor.FeatureReview: {"no JSON here"}}, nil, MsgUnreadable},
 		{"refusal", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 200, Type: llm.TypeRefusal,
-			Message: "모델이 요청을 거절함"}}, "모델이 요청을 거절함"},
+			Message: "모델이 요청을 거절함"}}, MsgRefused},
 		{"timeout", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendCLI, Type: llm.TypeTimeout,
-			Message: "claude CLI가 10m0s 안에 끝나지 않음"}}, "claude CLI가 10m0s 안에 끝나지 않음"},
+			Message: "claude CLI가 10m0s 안에 끝나지 않음"}}, MsgTimeout},
 		{"daily limit", map[string][]string{writer.FeatureWrite: {goodDraft}}, map[string]error{editor.FeatureReview: llm.ErrDailyLimit},
 			llm.ErrDailyLimit.Detail},
 		{"other", nil, map[string]error{writer.FeatureWrite: &llm.CallError{Backend: llm.BackendAPI, Status: 500, Type: "api_error",
@@ -464,7 +464,7 @@ func TestFailedGenerationExplainsTheCauseWithoutTheError(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("%s: explained %q, want %q (err %v)", c.name, got, c.want, err)
 		}
-		for _, raw := range []string{"API", "CLI 500", "max_tokens", "Error", "작가", "편집장", "{", "LLM001"} {
+		for _, raw := range []string{"API", "CLI 500", "max_tokens", "Error", "작가", "편집장", "{", "LLM001", "claude", "10m0s", "YUUNNMY_", "초안을 만들지 못했어요"} {
 			if strings.Contains(got, raw) {
 				t.Fatalf("%s: %q leaks %q", c.name, got, raw)
 			}
@@ -505,6 +505,118 @@ func TestWriterAsksForCompactJSONWithoutDefaultFormat(t *testing.T) {
 	for _, want := range []string{"한 줄로 쓴다", "text-align:left 금지", "빈 칸은 넣지 않는다"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("system lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+/* addressDraft writes the made-up place's road address into the body. */
+const addressDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+	`{"type":"text","html":"<p>지어낸시 지어낸로 2에 있어요. 국물이 맑고 면이 가늘었어요</p>"},{"type":"image","file":"02_noodle.png"}]}`
+
+func TestAnAddressInTheBodyIsSentBackForAFix(t *testing.T) {
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {addressDraft}, writer.FeatureRevise: {goodDraft},
+		editor.FeatureReview: {pass()}}}
+	b := brief(false)
+	b.Place = &blocks.Place{Name: "지어낸 식당 본점", RoadAddress: "지어낸시 지어낸로 2"}
+	res := run(t, s, b)
+	if h := res.Report.History[0]; strings.Join(h.FailedChecks, ",") != blocks.CheckNoAddress {
+		t.Fatalf("history = %+v", res.Report.History)
+	}
+	if !strings.Contains(s.reqs[2].Prompt, "2번 블록에 장소 주소가 있습니다") || !strings.Contains(s.reqs[2].Prompt, "주소 지적이면 주소를 지우고") {
+		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
+	}
+	if !res.Report.Passed || len(res.Report.Checks) != 10 || res.Report.MenuFill != nil {
+		t.Fatalf("report = %+v", res.Report)
+	}
+	if last := res.Doc.Blocks[len(res.Doc.Blocks)-1]; last.Type != blocks.TypePlace || last.Address != "지어낸시 지어낸로 2" {
+		t.Fatalf("the address stays on the place card: %+v", res.Doc.Blocks)
+	}
+	raw, _ := json.Marshal(res.Report)
+	if !strings.Contains(string(raw), `"missingMenus":[]`) {
+		t.Fatalf("editor_report = %s", raw)
+	}
+}
+
+const noodleOnly = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+	`{"type":"text","html":"<p>가상 국수는 국물이 맑고 면이 가늘었어요</p>"},{"type":"image","file":"02_noodle.png"}]}`
+
+const bothDishes = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+	`{"type":"text","html":"<p>가상 국수는 국물이 맑고 면이 가늘었어요</p>"},{"type":"image","file":"02_noodle.png"},` +
+	`{"type":"text","html":"<p>지어낸 만두는 접시에 다섯 개가 가지런히 놓여 나왔어요</p>"}]}`
+
+func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
+	brief := func() blocks.Brief {
+		b := brief(false)
+		b.Menus = []blocks.Menu{{Name: "가상 국수"}, {Name: "지어낸 만두"}}
+		b.Photos[1].Caption = "지어낸 만두 접시"
+		return b
+	}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
+		writer.FeatureMenus: {bothDishes}, editor.FeatureReview: {pass()}}}
+	res := run(t, s, brief())
+	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.menus"
+	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls {
+		t.Fatalf("calls = %s", got)
+	}
+	m := s.reqs[len(s.reqs)-1]
+	if !strings.Contains(m.Prompt, "# 본문에 빠진 시킨 메뉴\n- 지어낸 만두 (이 메뉴 사진: 02_noodle.png)") || len(m.Images) != 0 || m.WebSearch != 0 ||
+		!strings.Contains(m.Prompt, "그 사진 블록 바로 곁에") {
+		t.Fatalf("menus request = %+v", m)
+	}
+	r := res.Report
+	if r.MenuFill == nil || !r.MenuFill.Applied || strings.Join(r.MenuFill.Missing, ",") != "지어낸 만두" || len(r.MissingMenus) != 0 ||
+		r.Passed || len(r.Remaining) != 1 || !strings.HasPrefix(r.Remaining[0], "[메뉴 채우기] 빠진 메뉴(지어낸 만두)") ||
+		!blocks.Passed(r.Checks) || len(res.Doc.Blocks) != 4 {
+		t.Fatalf("report = %+v, doc = %+v", r, res.Doc)
+	}
+
+	s = &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
+		writer.FeatureMenus: {noodleOnly}, editor.FeatureReview: {pass()}}}
+	res = run(t, s, brief())
+	r = res.Report
+	if r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason == "" || strings.Join(r.MissingMenus, ",") != "지어낸 만두" || r.Passed ||
+		len(res.Doc.Blocks) != 3 {
+		t.Fatalf("a fill that adds nothing keeps the draft: %+v", r)
+	}
+
+	s = &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
+		writer.FeatureMenus: {cutAnswer}, editor.FeatureReview: {pass()}}}
+	res = run(t, s, brief())
+	if r = res.Report; r.MenuFill == nil || r.MenuFill.Applied || r.MenuFill.Reason != MsgTooLong ||
+		strings.Join(r.MissingMenus, ",") != "지어낸 만두" || len(res.Doc.Blocks) != 3 {
+		t.Fatalf("a cut fill keeps the draft: %+v", r.MenuFill)
+	}
+}
+
+func TestRecheckNamesTheMissingDishes(t *testing.T) {
+	c := brief(false).Context()
+	c.Menus = []blocks.Menu{{Name: "가상 국수"}, {Name: "지어낸 만두"}}
+	doc, notes := blocks.Normalize(blocks.Document{Title: "t", Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>가상 국수</p>"}}}, c)
+	if r := Recheck(Report{}, doc, c, notes); strings.Join(r.MissingMenus, ",") != "지어낸 만두" {
+		t.Fatalf("recheck = %+v", r)
+	}
+}
+
+func TestPromptsKeepAddressesOutAndPhotosBesideTheirWords(t *testing.T) {
+	b := brief(false)
+	ws := writer.System(b.Concept, 0)
+	for _, want := range []string{"주소(도로명·지번·번지·건물·층·호)는 본문에 쓰지 않는다", "맨 끝 장소 카드", "동네나 가까운 역 이름 정도로만",
+		"webFacts에도 넣지 않는다", "메뉴 사진은 그 메뉴 문단에 둔다", "맨 뒤에 몰아 두지 않는다", `"사진 한 장 놓을게요"`} {
+		if !strings.Contains(ws, want) {
+			t.Fatalf("writer system lacks %q:\n%s", want, ws)
+		}
+	}
+	if strings.Contains(ws, "(영업시간, 주소,") {
+		t.Fatalf("the writer must not search for the address:\n%s", ws)
+	}
+	rp, err := writer.RevisePrompt(b, blocks.Document{Title: "t"}, []string{"x"})
+	if err != nil || !strings.Contains(rp, "주소 지적이면 주소를 지우고") || !strings.Contains(rp, "사진 자리 지적이면") {
+		t.Fatalf("revise prompt:\n%s", rp)
+	}
+	es := editor.System(b.Concept)
+	for _, want := range []string{"상세 주소가 있다", "메타 문장", "사진이 글 맨 끝에 몰려 있다", "사진과 곁의 글이 맞지 않는다"} {
+		if !strings.Contains(es, want) {
+			t.Fatalf("editor system lacks %q:\n%s", want, es)
 		}
 	}
 }
