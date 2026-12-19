@@ -135,29 +135,105 @@ func placeBlocks(in []Block, c Context) []Block {
 }
 
 /*
-menusMentioned checks that each ordered dish's name shows up in the body at least once. Spaces
-and letter case do not count, so "김치 찌개" is found as "김치찌개". It is for the report and the
-writer's fixes; it never stops a save.
+menusMentioned checks that each ordered dish's name shows up in the body at least once (see
+MissingMenus). It is for the report and the writer's fixes; it never stops a save.
 */
 func menusMentioned(d Document, c Context) Finding {
 	f := Finding{Code: CheckMenus, Name: "시킨 메뉴를 모두 말함", Pass: true, Issues: []string{}}
+	for _, m := range MissingMenus(d, c) {
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("시킨 메뉴 %q가 본문에 없습니다. 목록의 이름 그대로 한 번 이상 써 주세요.", m))
+	}
+	return f
+}
+
+/*
+MissingMenus are the ordered dishes whose name the body never says, in the owner's order. Spaces
+and letter case do not count, so "김치 찌개" is found as "김치찌개". A name inside a longer ordered
+name does not count for itself: with "짬뽕" and "해물짬뽕탕" ordered, a body that only says
+"해물짬뽕탕" still misses "짬뽕".
+*/
+func MissingMenus(d Document, c Context) []string {
+	missing := []string{}
 	if len(c.Menus) == 0 {
-		return f
+		return missing
 	}
 	var body strings.Builder
 	for _, b := range d.Blocks {
-		body.WriteString(squash(bodyText(b)))
+		body.WriteString(squash(bodyText(b)) + "\n")
 	}
 	all := body.String()
 	for _, m := range c.Menus {
-		if name := squash(m.Name); name != "" && !strings.Contains(all, name) {
-			f.Pass = false
-			f.Issues = append(f.Issues, fmt.Sprintf("시킨 메뉴 %q가 본문에 없습니다. 목록의 이름 그대로 한 번 이상 써 주세요.", oneLine(m.Name)))
+		name := squash(m.Name)
+		if name == "" {
+			continue
+		}
+		rest := all
+		for _, o := range c.Menus {
+			if longer := squash(o.Name); len(longer) > len(name) && strings.Contains(longer, name) {
+				rest = strings.ReplaceAll(rest, longer, "\n")
+			}
+		}
+		if !strings.Contains(rest, name) {
+			missing = append(missing, oneLine(m.Name))
+		}
+	}
+	return missing
+}
+
+func squash(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), ""))
+}
+
+/*
+noAddress fails every body block that holds the place's address: the road or lot address whole,
+or its street part, the road or neighbourhood name with the number after it ("지어낸로 12",
+"지어낸동 123-4"). Spaces and letter case do not count. A neighbourhood or a station named without a
+number passes, and so does a review without a place: the place card at the end carries the
+address. It sends the writer back to fix; a save by hand or a confirm only reports it.
+*/
+func noAddress(d Document, c Context) Finding {
+	f := Finding{Code: CheckNoAddress, Name: "본문에 상세 주소 없음", Pass: true, Issues: []string{}}
+	if c.Place == nil {
+		return f
+	}
+	var marks []string
+	for _, a := range []string{c.Place.RoadAddress, c.Place.Address} {
+		if s := squash(a); s != "" {
+			marks = append(marks, s)
+		}
+		if s := streetPart(a); s != "" {
+			marks = append(marks, s)
+		}
+	}
+	for i, b := range d.Blocks {
+		if isSponsor(d, c, i) {
+			continue
+		}
+		text := squash(bodyText(b))
+		for _, m := range marks {
+			if text != "" && strings.Contains(text, m) {
+				f.Pass = false
+				f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록에 장소 주소가 있습니다. 주소는 맨 끝 장소 카드에 서버가 넣으니 본문에서 빼고, 위치는 동네나 가까운 역 이름 정도로만 써 주세요.", i+1))
+				break
+			}
 		}
 	}
 	return f
 }
 
-func squash(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(s), ""))
+var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
+
+/*
+streetPart is the part of an address after the city and the district: the first word followed by
+a number ("지어낸로 12", "지어낸동 123-4"), squashed. Empty when the address has no such pair.
+*/
+func streetPart(a string) string {
+	w := strings.Fields(a)
+	for i := 1; i+1 < len(w); i++ {
+		if n := lotNumber.FindString(w[i+1]); n != "" {
+			return squash(w[i] + n)
+		}
+	}
+	return ""
 }

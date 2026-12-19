@@ -1,0 +1,100 @@
+package blocks
+
+import (
+	"strings"
+	"testing"
+)
+
+/* find is the finding with code. */
+func find(fs []Finding, code string) Finding {
+	for _, f := range fs {
+		if f.Code == code {
+			return f
+		}
+	}
+	return Finding{}
+}
+
+func text(s string) Block { return Block{Type: TypeText, HTML: "<p>" + s + "</p>"} }
+
+/* Made-up place: no real address. */
+var madeUpPlace = &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로 12 3층", Address: "지어낸시 지어낸구 지어낸동 123-4"}
+
+const longEnough = "넓은 그릇에 담긴 국수가 하얀 김을 올리고 있었어요"
+
+func TestNoAddress(t *testing.T) {
+	c := Context{Place: madeUpPlace}
+	for name, body := range map[string]string{
+		"whole road address": "지어낸시 지어낸구 지어낸로 12 3층에 있어요",
+		"spaces left out":    "지어낸시지어낸구 지어낸로12 3층",
+		"street and number":  "지어낸로 12에 있는 가게예요",
+		"lot address":        "지어낸동 123-4 골목 안쪽이에요",
+	} {
+		d := Document{Title: "t", Blocks: []Block{text(longEnough), {Type: TypeImage, File: "01_a.jpg"}, text(body), madeUpPlace.Block()}}
+		f := find(checked(d, c), CheckNoAddress)
+		if f.Pass || len(f.Issues) != 1 || !strings.HasPrefix(f.Issues[0], "3번 블록에 장소 주소가 있습니다") {
+			t.Fatalf("%s must fail: %+v", name, f)
+		}
+		if len(Blocking([]Finding{f})) != 0 {
+			t.Fatalf("%s: an address never blocks a save", name)
+		}
+	}
+	for name, body := range map[string]string{
+		"station":         "지어낸역 2번 출구에서 가까워요",
+		"neighbourhood":   "지어낸동 골목 안쪽에 있어요",
+		"road, no number": "지어낸로를 따라 걷다 보면 나와요",
+	} {
+		d := Document{Title: "t", Blocks: []Block{text(body), madeUpPlace.Block()}}
+		if f := find(checked(d, c), CheckNoAddress); !f.Pass {
+			t.Fatalf("%s passes: %+v", name, f)
+		}
+	}
+	d := Document{Title: "t", Blocks: []Block{text("지어낸시 지어낸구 지어낸로 12 3층에 있어요")}}
+	if f := find(Check(d, Context{}, nil), CheckNoAddress); !f.Pass || f.Name == "" {
+		t.Fatalf("a review without a place passes: %+v", f)
+	}
+}
+
+/* checked is the server checks of d once normalized. */
+func checked(d Document, c Context) []Finding {
+	n, notes := Normalize(d, c)
+	return Check(n, c, notes)
+}
+
+func TestPhotoTail(t *testing.T) {
+	c := Context{Files: []string{"01_a.jpg", "02_b.jpg", "03_c.jpg"}, Place: madeUpPlace}
+	img := func(f string) Block { return Block{Type: TypeImage, File: f} }
+	cases := []struct {
+		name   string
+		blocks []Block
+		pass   bool
+		issue  string
+	}{
+		{"photos beside their paragraphs", []Block{text(longEnough), img("01_a.jpg"), text(longEnough), img("02_b.jpg"), text(longEnough), img("03_c.jpg"), text(longEnough)}, true, ""},
+		{"a last photo after a long paragraph", []Block{img("01_a.jpg"), text(longEnough), img("02_b.jpg")}, true, ""},
+		{"two photos after the last words", []Block{text(longEnough), img("01_a.jpg"), text(longEnough), img("02_b.jpg"), img("03_c.jpg")}, false, "사진 2장이 몰려"},
+		{"a one-line note before the last photo", []Block{text(longEnough), img("01_a.jpg"), text(longEnough), text("사진 한 장 놓을게요"), img("02_b.jpg")}, false, "곁의 글이 11자"},
+		{"no photo", []Block{text("짧아요")}, true, ""},
+	}
+	for _, x := range cases {
+		f := find(checked(Document{Title: "t", Blocks: x.blocks}, c), CheckPhotoTail)
+		if f.Pass != x.pass || (x.issue != "" && !strings.Contains(strings.Join(f.Issues, " "), x.issue)) {
+			t.Fatalf("%s: %+v", x.name, f)
+		}
+	}
+}
+
+func TestMissingMenusDoNotCountANameInsideALongerOne(t *testing.T) {
+	c := Context{Menus: []Menu{{Name: "짬뽕"}, {Name: "해물 짬뽕탕"}, {Name: "지어낸 만두"}}}
+	d := Document{Title: "t", Blocks: []Block{text("해물짬뽕탕이 커다란 그릇에 나왔어요")}}
+	if got := strings.Join(MissingMenus(d, c), ","); got != "짬뽕,지어낸 만두" {
+		t.Fatalf("missing = %s", got)
+	}
+	d.Blocks = append(d.Blocks, text("짬뽕도 따로 시켰고 지어낸만두도 나왔어요"))
+	if got := MissingMenus(d, c); len(got) != 0 {
+		t.Fatalf("missing = %v", got)
+	}
+	if got := MissingMenus(d, Context{}); got == nil || len(got) != 0 {
+		t.Fatalf("no menus is an empty list: %#v", got)
+	}
+}

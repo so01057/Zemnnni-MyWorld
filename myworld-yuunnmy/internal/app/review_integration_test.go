@@ -44,11 +44,11 @@ func draftAnswer(prompt string) (string, bool) {
 			text = "<p>담백했어요</p>"
 		}
 		if strings.Contains(prompt, "위치: 지어낸동") {
-			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>가상 국수, 열 시에 열어요</p>"}],` +
+			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>가상 국수, 열 시에 열어요. 그릇이 넓고 하얬어요</p>"}],` +
 				`"webFacts":[{"fact":"지어낸 영업시간 오전 10시","url":"` + itWebPage + `"},{"fact":"지어낸 주차","url":"https://example.com/never-returned"}]}`, true
 		}
 		return `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_c.webp"},` +
-			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>가상 국수 그릇 두 개</p>"},{"type":"image","file":"03_b.png"}]}`, true
+			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>가상 국수 그릇 두 개가 나란히 놓여 있었어요</p>"},{"type":"image","file":"03_b.png"}]}`, true
 	}
 	return "", false
 }
@@ -382,7 +382,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
 	if d.Data.Blocks[0].HTML != `<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>` ||
-		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 17 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
+		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 30 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
 		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" ||
 		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || !d.Data.Report.Web.Searched {
 		t.Fatalf("draft 1 = %+v", d.Data)

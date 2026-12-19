@@ -54,7 +54,7 @@ func TestNormalizePutsTheSponsorBlockFirst(t *testing.T) {
 	d := Document{Title: " 지어낸  가게 ", Blocks: []Block{
 		{Type: TypeImage, File: "01_a.jpg"},
 		{Type: TypeText, HTML: `<p style="text-align:center"><b>` + DefaultSponsorText + `</b></p>`},
-		{Type: TypeText, HTML: "<p>맛있었어요</p>"},
+		{Type: TypeText, HTML: "<p>맛있었어요. 그릇이 넓고 국물 색이 맑았어요</p>"},
 	}}
 	got, notes := Normalize(d, ctx(true, "01_a.jpg"))
 	if len(notes) != 0 || got.Title != "지어낸 가게" || len(got.Blocks) != 3 || got.Blocks[0] != SponsorBlock(DefaultSponsorText) ||
