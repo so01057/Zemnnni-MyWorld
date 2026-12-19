@@ -113,7 +113,7 @@ func TestNoIssuesNeedsNoFix(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 10 || r.Chars != 22 ||
+	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 12 || r.Chars != 22 ||
 		r.WriterModel != "model-small" || r.EditorModel != "model-strong" || res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -195,7 +195,7 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "12. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "16. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
@@ -522,10 +522,10 @@ func TestAnAddressInTheBodyIsSentBackForAFix(t *testing.T) {
 	if h := res.Report.History[0]; strings.Join(h.FailedChecks, ",") != blocks.CheckNoAddress {
 		t.Fatalf("history = %+v", res.Report.History)
 	}
-	if !strings.Contains(s.reqs[2].Prompt, "2번 블록에 장소 주소가 있습니다") || !strings.Contains(s.reqs[2].Prompt, "주소 지적이면 주소를 지우고") {
+	if !strings.Contains(s.reqs[2].Prompt, "2번 블록에 장소 주소가 있습니다") || !strings.Contains(s.reqs[2].Prompt, "주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고") {
 		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
 	}
-	if !res.Report.Passed || len(res.Report.Checks) != 10 || res.Report.MenuFill != nil {
+	if !res.Report.Passed || len(res.Report.Checks) != 12 || res.Report.MenuFill != nil {
 		t.Fatalf("report = %+v", res.Report)
 	}
 	if last := res.Doc.Blocks[len(res.Doc.Blocks)-1]; last.Type != blocks.TypePlace || last.Address != "지어낸시 지어낸로 2" {
@@ -625,7 +625,7 @@ func TestRecheckNamesTheMissingDishes(t *testing.T) {
 func TestPromptsKeepAddressesOutAndPhotosBesideTheirWords(t *testing.T) {
 	b := brief(false)
 	ws := writer.System(b.Concept, 0)
-	for _, want := range []string{"주소(도로명·지번·번지·건물·층·호)는 본문에 쓰지 않는다", "맨 끝 장소 카드", "동네나 가까운 역 이름 정도로만",
+	for _, want := range []string{"상세 주소(도로명·지번·번지·건물·층·호)는 쓰지 않는다", "맨 끝 지도 카드", "걸어서 몇 분 정도로만",
 		"webFacts에도 넣지 않는다", "메뉴 사진은 그 메뉴 문단에 둔다", "맨 뒤에 몰아 두지 않는다", `"사진 한 장 놓을게요"`} {
 		if !strings.Contains(ws, want) {
 			t.Fatalf("writer system lacks %q:\n%s", want, ws)
@@ -635,11 +635,74 @@ func TestPromptsKeepAddressesOutAndPhotosBesideTheirWords(t *testing.T) {
 		t.Fatalf("the writer must not search for the address:\n%s", ws)
 	}
 	rp, err := writer.RevisePrompt(b, blocks.Document{Title: "t"}, []string{"x"})
-	if err != nil || !strings.Contains(rp, "주소 지적이면 주소를 지우고") || !strings.Contains(rp, "사진 자리 지적이면") {
+	if err != nil || !strings.Contains(rp, "주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고") || !strings.Contains(rp, "사진 자리 지적이면") {
 		t.Fatalf("revise prompt:\n%s", rp)
 	}
 	es := editor.System(b.Concept)
-	for _, want := range []string{"상세 주소가 있다", "메타 문장", "사진이 글 맨 끝에 몰려 있다", "사진과 곁의 글이 맞지 않는다"} {
+	for _, want := range []string{"상세 주소나 미터·킬로미터 거리가 있다", "메타 문장", "사진이 글 맨 끝에 몰려 있다", "사진과 곁의 글이 맞지 않는다"} {
+		if !strings.Contains(es, want) {
+			t.Fatalf("editor system lacks %q:\n%s", want, es)
+		}
+	}
+}
+
+/* qualityDraft has a distance, markdown bold and a menu-board price: all made up. */
+const qualityDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+	`{"type":"text","html":"<p>지어낸역에서 200m 걸으면 있어요. **가상 국수**는 12,000원이었어요</p>"},{"type":"image","file":"02_noodle.png"},` +
+	`{"type":"text","html":"<p>메뉴판에는 지어낸 만두 6,000원도 있었어요</p>"}]}`
+
+const qualityFixed = `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+	`{"type":"text","html":"<p>지어낸역에서 걸어서 5분이에요. <b>가상 국수</b>는 12,000원이었어요</p>"},{"type":"image","file":"02_noodle.png"},` +
+	`{"type":"text","html":"<p>메뉴판이 벽에 있었어요</p>"}]}`
+
+func TestDistanceMarkdownAndMenuBoardPriceAreSentBackForAFix(t *testing.T) {
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {qualityDraft}, writer.FeatureRevise: {qualityFixed},
+		editor.FeatureReview: {pass()}}}
+	b := brief(false)
+	price := "12,000원"
+	b.Menus = []blocks.Menu{{Name: "가상 국수", Price: &price}}
+	b.Points = append(b.Points, "지어낸역에서 걸어서 5분")
+	res := run(t, s, b)
+	h := res.Report.History[0]
+	if got := strings.Join(h.FailedChecks, ","); got != "ALLOWED_FORMAT,NO_DISTANCE,PRICE_SOURCE" {
+		t.Fatalf("failed checks = %s", got)
+	}
+	rp := s.reqs[2].Prompt
+	for _, want := range []string{"2번 블록의 마크다운 기호", `거리 "200m"`, `가격 "6,000원"`, "가격 지적이면", "마크다운 기호 지적이면"} {
+		if !strings.Contains(rp, want) {
+			t.Fatalf("revise prompt lacks %q:\n%s", want, rp)
+		}
+	}
+	if strings.Contains(rp, `가격 "12,000원"`) {
+		t.Fatalf("the ordered dish's price is fine:\n%s", rp)
+	}
+	if !strings.Contains(s.reqs[1].Prompt, "<b>가상 국수</b>") || strings.Contains(s.reqs[1].Prompt, "**") {
+		t.Fatalf("the editor reads the draft with its markdown already cleared:\n%s", s.reqs[1].Prompt)
+	}
+	if !res.Report.Passed || res.Report.Rounds != 1 || len(res.Report.Checks) != 12 {
+		t.Fatalf("report = %+v", res.Report)
+	}
+}
+
+func TestPromptsAskForAShortLocationMeaningfulPhotosNoMarksAndOrderedPrices(t *testing.T) {
+	b := brief(false)
+	ws := writer.System(b.Concept, 0)
+	for _, want := range []string{
+		"걸어서 몇 분 정도로만 한 번", "미터·킬로미터 거리, 출구 번호 뒤 몇 미터",
+		"포스터·안내문·간판 글씨·식기·벽 장식", "맛을 짐작할 단서",
+		"마크다운 기호(*, #, -, 백틱)를 쓰지 않는다", "굵게 서식으로만",
+		"'메뉴판'이라고 한 줄로 소개", "가격은 시킨 메뉴 목록에 적힌 가격만 쓴다", "웹에서 찾은 가격도 쓰지 않는다",
+		"회 옆 붉은 소스는 초장", "종류를 지어내지 말고 메뉴 이름으로 부른다", "가격과 주소는 찾지 않는다",
+	} {
+		if !strings.Contains(ws, want) {
+			t.Fatalf("writer system lacks %q:\n%s", want, ws)
+		}
+	}
+	if strings.Contains(ws, "대표 메뉴 가격") {
+		t.Fatalf("the writer must not search for prices:\n%s", ws)
+	}
+	es := editor.System(b.Concept)
+	for _, want := range []string{"의미 없는 사진 세부 묘사", "뻔한 것을 애매하게 묘사", "메뉴판 사진의 메뉴 이름이나 가격", "마크다운 기호가 글에 남아"} {
 		if !strings.Contains(es, want) {
 			t.Fatalf("editor system lacks %q:\n%s", want, es)
 		}

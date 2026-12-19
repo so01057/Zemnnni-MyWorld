@@ -10,7 +10,7 @@
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
 // every photo used, text next to every photo, no photos piled at the end, the body's length, the
-// ordered dishes named and no address in the body. Pure functions, no I/O.
+// ordered dishes named, no address or distance in the body, and only the ordered dishes' prices. Pure functions, no I/O.
 package blocks
 
 import (
@@ -110,7 +110,12 @@ const (
 	CheckMenus        = "MENUS_MENTIONED"
 	CheckNoAddress    = "NO_ADDRESS"
 	CheckPhotoTail    = "PHOTO_TAIL"
+	CheckNoDistance   = "NO_DISTANCE"
+	CheckPriceSource  = "PRICE_SOURCE"
 )
+
+// MarkdownNote is what Normalize reports for a block whose markdown it cleared.
+const MarkdownNote = "%d번 블록의 마크다운 기호(*, #, 줄 앞 -, 백틱)를 정리했습니다. 기호는 쓰지 않고, 강조는 굵게 서식으로만 씁니다."
 
 // TailWords is the least length of the words next to the draft's last photo.
 const TailWords = 20
@@ -125,11 +130,14 @@ type Finding struct {
 
 /*
 Normalize makes a draft safe to store, whoever wrote it:
-  - text HTML keeps only the Allowed tags and styles; a text block left empty is dropped. A
+  - text HTML keeps only the Allowed tags and styles, and loses the markdown a model leaves
+    (Unmark: **글** becomes bold, list and heading marks, stray *, # and backticks go); a
+    text block left empty is dropped. A
     text block written with text instead of html gets it as one <p>. Formatting left out means
     its default (a <p> with no style is left aligned, text with no <span> keeps the editor's
     color, no <b> is not bold), so the writer leaves defaults out and nothing needs filling in
-  - block types outside Types are dropped, short texts are trimmed to one line
+  - block types outside Types are dropped, short texts are trimmed to one line and lose their
+    markdown too
   - a sponsored review gets the sponsor block first, and loses any copy of it further down,
     and any copy of the default notice too when the owner set their own, so one notice shows
   - a review with a place gets it as the last block of a written draft, and only that one (see
@@ -153,6 +161,10 @@ func Normalize(d Document, c Context) (Document, []string) {
 			if len(removed) > 0 {
 				notes = append(notes, fmt.Sprintf("%d번 블록에서 허용하지 않은 서식(%s)을 뺐습니다.", n, strings.Join(removed, ", ")))
 			}
+			if u, ok := Unmark(clean); ok {
+				clean = u
+				notes = append(notes, fmt.Sprintf(MarkdownNote, n))
+			}
 			if strings.TrimSpace(PlainText(clean)) == "" && !strings.Contains(clean, "<br") {
 				notes = append(notes, fmt.Sprintf("%d번 블록은 글이 없어 뺐습니다.", n))
 				continue
@@ -165,6 +177,10 @@ func Normalize(d Document, c Context) (Document, []string) {
 			out = append(out, Block{Type: TypeImage, File: strings.TrimSpace(b.File)})
 		case TypeQuote, TypeHeading:
 			t := oneLine(b.Text)
+			if u, ok := unmarkLine(t); ok {
+				t = u
+				notes = append(notes, fmt.Sprintf(MarkdownNote, n))
+			}
 			if t == "" {
 				notes = append(notes, fmt.Sprintf("%d번 블록은 글이 없어 뺐습니다.", n))
 				continue
@@ -245,7 +261,7 @@ func Check(d Document, c Context, notes []string) []Finding {
 		}
 	}
 	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
-		noAddress(d, c), photoTail(d, c)}
+		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c)}
 }
 
 /*
@@ -371,7 +387,8 @@ func Passed(fs []Finding) bool {
 // Blocking reports the findings that stop a draft from being saved by hand or confirmed: an image
 // that is not the review's photo, or a title or block out of bounds. Unused photos, removed
 // formatting, photos without words or piled at the end, a short body, an ordered dish left
-// unmentioned and an address in the body are reported but do not block.
+// unmentioned, an address or a distance in the body and a price that is not an ordered dish's are
+// reported but do not block.
 func Blocking(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {
