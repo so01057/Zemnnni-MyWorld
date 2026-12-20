@@ -28,7 +28,7 @@ OUTLINE_JS = """
 (cfg) => {
   const clean = (s) => (s || '').replace(/\\u200b/g, '').replace(/\\u00a0/g, ' ');
   const clear = (b) => !b || b === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(b);
-  // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고). 문단 자체의 굵기·색과 다른 글자만 센다.
+  // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고, 코드 포인트 단위라 blocks.mark_counts와 같다). 문단 자체의 굵기·색과 다른 글자만 센다.
   const marksOf = (p) => {
     const out = {bold: 0, italic: 0, underline: 0, strike: 0, color: 0, background: 0};
     const ps = getComputedStyle(p);
@@ -37,7 +37,7 @@ OUTLINE_JS = """
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
       const el = t.parentElement;
       if (!el || (cfg.placeholder && el.closest(cfg.placeholder))) continue;
-      const n = clean(t.textContent).replace(/\\s/g, '').length;
+      const n = [...clean(t.textContent).replace(/\\s/g, '')].length;
       if (!n) continue;
       const s = getComputedStyle(el);
       if (!base && parseInt(s.fontWeight, 10) >= 600) out.bold += n;
@@ -586,18 +586,19 @@ class EditorPage:
         self._color_none[name] = self._indicator(button)
         return picked
 
-    def insert_heading_with_format(self, text: str) -> None:
+    def set_heading_format(self) -> None:
         if not self.set_paragraph_format("sectionTitle"):
             raise EditorError("문단 서식(소제목) 버튼을 찾지 못했습니다.")
+
+    def insert_text(self, text: str) -> None:
         guard.insert_text(self.page, self.focus_frames(), text)
 
     def click_divider_button(self) -> None:
         guard.click(self.frame.locator(self.config.dividerButton).first, "구분선 버튼")
 
-    def insert_quote_with_button(self, text: str) -> None:
+    def click_quote_button(self) -> None:
         guard.click(self.frame.locator(self.config.quoteButton).first, "인용구 버튼")
         self.page.wait_for_timeout(300)
-        guard.insert_text(self.page, self.focus_frames(), text)
 
     def choose_files_with_image_button(self, photos: list[Path]) -> None:
         with self.page.expect_file_chooser(timeout=10_000) as chooser:

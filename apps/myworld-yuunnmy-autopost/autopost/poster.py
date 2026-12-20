@@ -190,13 +190,18 @@ class Poster:
                 editor.type_paragraphs(B.paragraphs(block))
         elif method == "TOOLBAR" and k == "heading":
             how = self._prepare_text(editor, block)
-            editor.insert_heading_with_format(text)
+            editor.set_heading_format()
+            how += self._clear_formats(editor)
+            editor.insert_text(text)
         elif method == "TOOLBAR":
             how = editor.move_to_end_paragraph()
             if k == "divider":
                 editor.click_divider_button()
             else:
-                editor.insert_quote_with_button(text)
+                how += self._clear_formats(editor)
+                editor.click_quote_button()
+                how += self._clear_formats(editor)
+                editor.insert_text(text)
         elif method == "FILE_CHOOSER":
             how = editor.move_to_end_paragraph()
             editor.choose_files_with_image_button(files)
@@ -218,8 +223,13 @@ class Poster:
         how = editor.start_new_paragraph()
         editor.set_paragraph_format("text")
         editor.set_alignment(B.first_alignment(block))
+        return how + Poster._clear_formats(editor)
+
+    @staticmethod
+    def _clear_formats(editor: EditorPage) -> str:
+        """글이 들어가는 모든 블록 앞의 공통 서식 끄기(굵게·기울임·밑줄·취소선·글자색·배경색). 끈 것이 있으면 설명을 돌려준다."""
         cleared = editor.clear_inline_formats()
-        return how + (f", 서식 끔({','.join(cleared)})" if cleared else "")
+        return f", 서식 끔({','.join(cleared)})" if cleared else ""
 
     def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> tuple[Outline, bool]:
         """사진은 사진이 든 컴포넌트가 count만큼 늘고 업로드 중 표시가 사라질 때까지 기다린다. (모양, 다 올렸는지)."""
@@ -246,7 +256,7 @@ class Poster:
             attempt.caret_start = editor.caret().describe()
             self._note(editor, attempt, "넣기 전")
             before = editor.outline()
-            attempt.caret_move = editor.move_to_end_paragraph()
+            attempt.caret_move = editor.move_to_end_paragraph() + self._clear_formats(editor)
             attempt.caret_ready = editor.caret().describe()
             placed = editor.insert_place(name, address)
             if self.diagnose:
@@ -354,7 +364,7 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
     wanted = B.formats(block)
     if wanted:
         attempt.checks["서식"] = wanted <= after.formats_from(len(before.components) - 1)
-    if k == "text":
+    if k in ("text", "quote", "heading"):
         over = format_overflow(B.mark_counts(block), after.trailing_marks(len(expected)))
         attempt.checks[OVERFLOW_CHECK] = not over
         if over:
