@@ -60,6 +60,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/drafts/{version}", h.draft)
 		r.Put("/{id}/drafts/{version}", h.updateDraft)
 		r.Post("/{id}/drafts/{version}/confirm", h.confirm)
+		r.Post("/{id}/drafts/{version}/revise", h.reviseDraft)
 		r.Get("/{id}/export", h.export)
 		r.Post("/{id}/save-results", h.saveResult)
 	})
@@ -336,6 +337,23 @@ func (h *Handler) updateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.UpdateDraft(r.Context(), actor(r), chi.URLParam(r, "id"), v, in))
+}
+
+func (h *Handler) reviseDraft(w http.ResponseWriter, r *http.Request) {
+	v, ok := version(w, r)
+	if !ok {
+		return
+	}
+	var in FeedbackInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	out, err := h.svc.ReviseDraft(r.Context(), actor(r), chi.URLParam(r, "id"), v, in)
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.Created(w, out)
 }
 
 func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {

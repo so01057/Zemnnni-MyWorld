@@ -261,6 +261,17 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 사람이 고치기(`PUT .../drafts/{version}`): `DRAFT` 초안만. 같은 정리·검사를 거친다. 저장하면 `editedByOwner = true`, `checks`·`remaining`은 고친 내용의 서버 검사로 바뀌고 `checklist`·`history`는 생성 때 기록으로 남는다(사람이 고친 글은 모델에 다시 보내지 않는다).
 
+#### 주인 의견으로 고치기 (T-40bq)
+
+`POST .../drafts/{version}/revise` `{"feedback": "둘째 문단 너무 길어, 국물 얘기 더 해줘"}`: 주인이 초안을 읽고 적은 의견대로 작가가 그 초안을 고쳐 다음 버전 번호의 새 초안을 만든다. 앞 버전은 그대로 남아 언제든 다시 열고 고치고 확정할 수 있다. 마이그레이션은 없다.
+
+- 거절 규칙: 내 리뷰이고 확정 전 → 의견은 앞뒤 공백을 뺀 1~1000자(`reviews.MaxFeedback`, 400 `COMMON400`, `errors.feedback`) → 그 버전이 있음(404 `REVIEW011`) → 그 버전이 `DRAFT`(아니면 409 `REVIEW012`) → 그다음은 초안 만들기와 같은 순서와 코드(503 `LLM002`, 400 `REVIEW021`, 409 `REVIEW023`, 409 `REVIEW016`, 남은 호출 `compose.MaxCalls` 미만이면 429 `REVIEW018`, 생성·고치기가 돌고 있으면 409 `REVIEW017`). 다 통과하면 `draftingYn = Y`로 201과 리뷰를 주고 백그라운드로 돈다. 돌고 있는 동안은 초안 만들기·사진 바꾸기도 `REVIEW017`이다.
+- 실행(`compose.RunFeedback`): 작가(초안·고치기와 같은 기본 모델, feature `review.draft.feedback`)에게 말투 가이드, 지금 자료 절(가게·시킨 메뉴·포인트·사진 목록과 사람 메뉴 지정·협찬), 그 버전의 작가 사진 파악(`photoPlan`, 지금 사진에 없는 것은 뺌)과 출처 확인된 웹 정보, 그 버전 초안 전체, "# 주인 의견"(줄마다 `> `)을 준다. 사람이 `PUT`으로 고쳐 저장한 버전이면 그 고친 글이 바탕이다(실행이 시작될 때 다시 읽는다). 지시(`writer.FeedbackRules`)는 "의견대로 고치고 의견이 말하지 않은 블록은 그대로, 의견이 규칙과 부딪히면 규칙이 이긴다"이고, 부딪히는 예를 적는다: 상세 주소·미터 거리, 마크다운 기호, 시킨 메뉴 목록에 없는 가격이나 웹 가격, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼기, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하기, 자료에 없는 맛·사실 지어내기. 사진 순서는 의견이 옮기라고 하지 않으면 그대로 둔다. 첫 초안처럼 사진 이미지를 싣고, 위치가 있으면 사실 확인이 필요한 의견에 한해 웹 검색을 3번까지 허용한다(`writer.WebSearches`, 새 웹 사실은 `webFacts`에 출처 URL과 함께, 출처를 못 찾은 사실은 첫 검수 지적으로 간다). 답에는 `feedbackNote`(무엇을 고쳤는지, 규칙 때문에 따르지 않은 것)를 더한다.
+- 그 뒤 정리·서버 검사·편집장·고치기 라운드·메뉴 채우기는 처음 생성과 같고, 호출 수 상한도 같다(작가 의견 반영 1 + 고치기 2 + 편집장 3 + 메뉴 채우기 1 = 7).
+- 결과는 다음 버전 번호의 새 `DRAFT`다. `editor_report.ownerFeedback = {fromVersion, feedback, appliedNote}`(의견 원문은 여기에만 남고 로그에는 버전과 글자 수만 남는다, `appliedNote`는 작가의 `feedbackNote`, 없으면 "작가 답에 고친 내용 설명(feedbackNote)이 없습니다. …"). `photoPlan`은 앞 버전 것을 이어받고, `web.facts`는 앞 버전 사실 + 이번에 찾은 사실이다. `editedByOwner`는 `false`로 시작한다.
+- 실패하면 새 버전을 만들지 않고 `draftingYn = N`과 처음 생성과 같은 `draftError`(`compose.Explain`)를 남긴다. 작가 의견 반영 답이 잘리거나 읽을 수 없으면 기댈 초안이 없으므로 첫 초안처럼 실패다("글이 너무 길어 답이 잘렸어요. …", "답을 읽지 못했어요. …").
+- 아직 없는 것: 호출 사용량을 단계별로 나눠 보는 기능(T-40bf)이 들어오면 이 실행의 호출은 `step=feedback`으로 들어간다. 리뷰 분석 자료는 아직 초안 생성에 없어 의견 반영에도 주지 않는다.
+
 확정(`POST .../drafts/{version}/confirm`): 생성 중이 아니고 초안이 `DRAFT`일 때, 지금 사진 기준으로 다시 검사한 뒤(사진이 그사이 바뀌었을 수 있다) 초안과 리뷰를 함께 `CONFIRMED`로 바꾼다. 리뷰당 확정 초안은 하나(부분 고유 인덱스).
 
 ### 테이블
@@ -384,6 +395,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `GET /reviews/{id}/drafts/{version}` | 초안 하나: `reviewId`, `title`, `blocks`, `editorReport`, `rounds`, `styleGuideVersion`, `conceptId`, `status`, `usageTotal`(목록과 같음). 없으면 404 `REVIEW011` |
 | `PUT /reviews/{id}/drafts/{version}` | `{"title", "blocks"}`로 사람이 고침. 같은 정리·검사, 막히면 400 `REVIEW019`(어느 검사인지 `errors`에) |
 | `POST /reviews/{id}/drafts/{version}/confirm` | 확정. 초안과 리뷰가 `CONFIRMED` |
+| `POST /reviews/{id}/drafts/{version}/revise` | `{"feedback": "1~1000자"}`. 주인 의견대로 고친 다음 버전 초안을 백그라운드로 만든다. 201과 `draftingYn: Y` 리뷰. 거절 규칙과 결과는 "주인 의견으로 고치기" |
 | `GET /reviews/{id}/export` | 데스크톱 앱용 확정 초안과 사진(아래 "데스크톱 앱용 API") |
 | `POST /reviews/{id}/save-results` | 데스크톱 앱의 임시저장 결과 보고(아래) |
 | `GET /desktop-releases/latest` | 데스크톱 앱 최신본 정보(아래 "데스크톱 앱 배포") |
