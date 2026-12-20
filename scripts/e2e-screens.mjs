@@ -525,11 +525,13 @@ const APPS = {
       },
       /*
        * 사진마다 메뉴 고르기(T-40be): 시드가 1번째 사진을 지어낸 해물짬뽕탕으로 지정해 두고, 화면에서 2번째 사진을 "메뉴 아님"으로 고른다(실제 PATCH).
-       * 안내 한 줄과 select 가 보이고, 고른 뒤 PATCH 응답으로 값이 남는다
+       * 안내 한 줄과 select 가 보이고, 고른 뒤 PATCH 응답으로 값이 남는다. 저장하는 동안 select 가 꺼지지 않아 포커스가 그 select 에 남는다(WCAG 2.4.3)
        */
       {
         name: 'review-photo-menu', seed: 'yuunnmy-photo-menu', expectText: '사진마다 메뉴를 골라 두면 초안이 그 이름 그대로 써요',
-        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] }, { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 메뉴"]' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
+          { focusedOn: 'select[aria-label="2번째 사진 메뉴"]' }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
+          { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
       },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
@@ -947,13 +949,22 @@ async function expectHeaderOpaque(page) {
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
 }
 
-/* 지금 포커스가 글이 text인 요소에 있는지 */
 /* select 의 고른 항목 글이 label 인지 본다(서버에 저장된 값이 화면에 남았는지) */
 async function expectSelected(page, css, label) {
   const got = await page.locator(css).first().evaluate((el) => el.selectedOptions[0]?.textContent ?? '');
   if (got !== label) throw new Error(`${css} 의 고른 항목이 "${label}"이 아니다: "${got}"`);
 }
 
+/* 지금 포커스가 css 로 찾은 요소에 있는지(저장 중 꺼져 body로 가지 않았는지) */
+async function expectFocusedOn(page, css) {
+  const ok = await page.locator(css).first().evaluate((el) => document.activeElement === el);
+  if (!ok) {
+    const now = await page.evaluate(() => (document.activeElement === document.body ? '(body)' : document.activeElement?.outerHTML.slice(0, 80)));
+    throw new Error(`포커스가 ${css} 에 있지 않다: ${now}`);
+  }
+}
+
+/* 지금 포커스가 글이 text인 요소에 있는지 */
 async function expectFocused(page, text) {
   const now = await page.evaluate(() => {
     const el = document.activeElement;
@@ -967,6 +978,8 @@ async function act(page, a, variant) {
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.focused) return expectFocused(page, a.focused);
+  if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
+  if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });

@@ -51,8 +51,8 @@ export function BlockView({ block, photos, accessToken }) {
       return (
         <figure className="blog-image">
           <AuthorizedImage url={photoUrl(absolute(photo.url), 'preview')} accessToken={accessToken} alt={photo.caption || block.file} className="blog-image-img" />
-          {photo.caption && <figcaption>{photo.caption}</figcaption>}
           {photoMenuTag(photo) && <p className="blog-photo-menu" data-photo-menu="tag">{photoMenuTag(photo)}</p>}
+          {photo.caption && <figcaption>{photo.caption}</figcaption>}
         </figure>
       );
     }
