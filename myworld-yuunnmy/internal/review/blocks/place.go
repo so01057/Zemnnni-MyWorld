@@ -254,7 +254,9 @@ digit, or by a hyphen and a digit, is a different number that only starts the sa
 by 길 or 번길, spaces between or not, is the name of a side road ("지어낸로12길", "지어낸로 12번길",
 "지어낸로 12 길") with no building number. A side road with a building number after it ("지어낸로
 12 길 34", "지어낸로12번길 5") is a detailed address even when it is not the place's road, so it is
-caught: the owner wants no street address in the body at all.
+caught: the owner wants no street address in the body at all. A number with a counting unit right
+after it ("지어낸로 12길 2층", "지어낸로 12 길 1분 거리", "지어낸로 12길 3번째 집") is not a building
+number, so the side road alone still passes (see buildingNumber).
 */
 func holdsAddress(text string, mark *regexp.Regexp) bool {
 	for _, at := range mark.FindAllStringIndex(text, -1) {
@@ -264,7 +266,7 @@ func holdsAddress(text string, mark *regexp.Regexp) bool {
 		}
 		if road := strings.TrimLeftFunc(rest, unicode.IsSpace); strings.HasPrefix(road, "길") || strings.HasPrefix(road, "번길") {
 			_, after, _ := strings.Cut(road, "길")
-			if startsWithDigit(strings.TrimLeftFunc(after, unicode.IsSpace)) {
+			if buildingNumber(strings.TrimLeftFunc(after, unicode.IsSpace)) {
 				return true
 			}
 			continue
@@ -275,6 +277,19 @@ func holdsAddress(text string, mark *regexp.Regexp) bool {
 }
 
 func startsWithDigit(s string) bool { return s != "" && s[0] >= '0' && s[0] <= '9' }
+
+var countUnit = regexp.MustCompile(`^(층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로)`)
+
+/*
+buildingNumber reports whether s starts with a building number: a number, with a hyphen and a
+second number or not, that no counting unit follows. "34", "5에" and "34 2층" are building numbers;
+"2층", "1분", "3번째", "5명", "2개" and "3호선" only count floors, minutes, houses, people, things
+or subway lines, so a side road followed by them ("지어낸로 12길 2층") still has no building number.
+*/
+func buildingNumber(s string) bool {
+	n := lotNumber.FindString(s)
+	return n != "" && !countUnit.MatchString(strings.ToLower(s[len(n):]))
+}
 
 var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
 
