@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DownloadError } from './autopost.js';
-import { downloadPhotosZip, photosZipFileName, photosZipPath, zipErrorText, zipProgressText, zipSavedText } from './photosZip.js';
+import { downloadPhotosZip, photosZipFileName, photosZipPath, zipBannerText, zipErrorText, zipProgressText, zipSavedText } from './photosZip.js';
 
 const BYTES = new TextEncoder().encode('지어낸 zip 바이트 PK0123456789');
 const URL_ = 'http://localhost:8080/api/v1/yuunnmy/review/reviews/R1/photos.zip?draftVersion=2';
@@ -60,4 +60,11 @@ test('진행·실패 글', () => {
   assert.ok(zipSavedText('review-r1-v2-photos.zip').includes('(review-r1-v2-photos.zip)'));
   assert.ok(zipErrorText(new DownloadError('auth')).includes('로그인'));
   assert.ok(zipErrorText(undefined));
+});
+
+test('협찬 배너 한 줄은 zip 맨 앞 파일 이름을 말하고, 이름이 없으면 00_협찬배너', () => {
+  assert.ok(zipBannerText('00_협찬배너.png').startsWith('맨 앞 00_협찬배너.png 파일은 협찬 배너예요.'));
+  assert.ok(zipBannerText('00_협찬배너.png').includes('협찬처 링크'));
+  assert.ok(zipBannerText('').startsWith('맨 앞 00_협찬배너 파일'));
+  assert.ok(zipBannerText(undefined).startsWith('맨 앞 00_협찬배너 파일'));
 });

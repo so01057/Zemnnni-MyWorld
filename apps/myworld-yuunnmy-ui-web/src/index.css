@@ -567,6 +567,17 @@ a { color: var(--mw-color-primary-text); }
   .concept-admin-actions, .guide-item-actions { width: 100%; justify-content: flex-end; }
   .sponsor-banner-box { flex-basis: 100%; justify-content: flex-start; }
 }
+/*
+ * 데스크톱 폭에서는 목록 전체가 한 격자이고 줄마다 subgrid로 같은 열을 쓴다. 배너 칸(없으면 "배너 없음" 칸, 같은 폭)이 두 줄을 차지하고,
+ * 내용은 오른쪽 위, 버튼(↑·↓·고치기·배너 올리기/바꾸기·배너 지우기)은 그 아래 같은 열에 선다. 배너 지우기가 없는 줄은 그 열이 빈다(T-40ar)
+ */
+@media (min-width: 700px) {
+  .sponsor-admin-list { display: grid; grid-template-columns: calc(160px + var(--space-sm)) repeat(5, auto) minmax(0, 1fr); }
+  .sponsor-admin-item { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--space-xs); row-gap: var(--space-xs); }
+  .sponsor-admin-item .sponsor-banner-box { grid-column: 1; grid-row: 1 / span 2; align-self: start; justify-content: flex-start; }
+  .sponsor-admin-item .concept-admin-main { grid-column: 2 / -1; grid-row: 1; }
+  .sponsor-admin-item .concept-admin-actions { display: grid; grid-column: 2 / 7; grid-row: 2; grid-template-columns: subgrid; }
+}
 
 /* ── 모달 ── */
 /* 확인 창은 @myworld/ui-common Dialog(dialog.css)가 그린다. 여기서는 yuunnmy 모양(폭·여백·테두리·제목 간격)만 변수로 준다 */

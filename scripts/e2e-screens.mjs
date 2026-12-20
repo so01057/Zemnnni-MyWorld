@@ -512,11 +512,26 @@ const APPS = {
         name: 'draft-copy', seed: true, expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_COPY),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
       },
-      /* 협찬 배너(T-40aq): 맨 위 배너 그림과 협찬처 링크, "글 복사" 뒤 배너 사진을 넣고 링크를 걸라는 안내. 배너는 단색 PNG */
+      /*
+       * 협찬 배너(T-40aq): 맨 위 배너 그림과 협찬처 링크, "글 복사" 뒤 배너 사진을 넣고 링크를 걸라는 안내. 배너는 단색 PNG.
+       * "사진 모두 받기" 뒤 안내에 zip 맨 앞 00_협찬배너 파일 한 줄이 더해진다(T-40ar). zip은 지어낸 빈 zip
+       */
       {
-        name: 'draft-sponsor-banner', seed: true, expectText: '배너 사진을 넣고 링크를 걸어 주세요', expectRequest: [SPONSOR_BANNER],
-        fulfill: [...draftFulfill(FAKE_DRAFT_SPONSOR), SPONSOR_BANNER_FULFILL],
-        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
+        name: 'draft-sponsor-banner', seed: true, expectText: '맨 앞 00_협찬배너.png 파일은 협찬 배너예요', expectRequest: [SPONSOR_BANNER],
+        fulfill: [
+          ...draftFulfill(FAKE_DRAFT_SPONSOR), SPONSOR_BANNER_FULFILL,
+          { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
+        ],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }, { click: '사진 모두 받기' }, { wait: 500 }],
+      },
+      /* 협찬처가 없는 초안은 "사진 모두 받기" 뒤 안내에 배너 줄이 없다 */
+      {
+        name: 'draft-copy-zip-saved', seed: true, only: 'mobile', expectText: '01번부터 글의 [사진 n] 순서예요', noText: ['00_협찬배너'],
+        fulfill: [
+          ...draftFulfill(FAKE_DRAFT_COPY),
+          { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
+        ],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '사진 모두 받기' }, { wait: 500 }],
       },
       /* 사진 받는 중 키보드로 "멈추기"(Tab → Enter): 버튼이 사라져도 포커스가 "사진 모두 받기"로 돌아온다(WCAG 2.4.3) */
       {

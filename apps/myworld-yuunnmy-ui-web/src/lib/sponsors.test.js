@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BANNER_MAX_BYTES, bannerFileError, bannerMarker, bannerView, canMove, emptySponsorForm, findSponsor, reorderPatches, sizeText, sponsorBody, sponsorErrors,
+  BANNER_MAX_BYTES, bannerFileError, bannerMarker, bannerView, canMove, emptySponsorForm, findSponsor, overSizeText, reorderPatches, sizeText, sponsorBody, sponsorErrors,
   sponsorForm, sponsorPatch, sponsorTextHint, validLink,
 } from './sponsors.js';
 
@@ -73,6 +73,27 @@ test('배너 파일은 보내기 전에 형식(아는 type만)과 2MB를 본다'
   assert.ok(bannerFileError(null));
   assert.equal(sizeText(1500), '1KB');
   assert.equal(sizeText(2.5 * 1024 * 1024), '2.5MB');
+});
+
+test('한도를 넘은 배너 크기는 반올림으로 한도 이하 숫자가 되지 않는다(서버 MaxBannerBytes = 2 << 20과 같은 기준)', () => {
+  assert.equal(BANNER_MAX_BYTES, 2 << 20);
+  /* 한도 정확히: 받는다 */
+  assert.equal(bannerFileError({ type: 'image/png', size: BANNER_MAX_BYTES }), null);
+  /* 한도+1바이트: "2.0MB"가 아니라 "2.01MB" */
+  assert.equal(overSizeText(BANNER_MAX_BYTES + 1, BANNER_MAX_BYTES), '2.01MB');
+  assert.equal(bannerFileError({ type: 'image/png', size: BANNER_MAX_BYTES + 1 }), '배너는 2MB까지예요. 고른 파일은 2.01MB예요.');
+  /* 한도 근처(2.04MB): 소수 한 자리면 "2.0MB"라 둘째 자리에서 올린다 */
+  assert.equal(overSizeText(Math.round(2.04 * 1024 * 1024), BANNER_MAX_BYTES), '2.04MB');
+  /* 한참 큼: 소수 한 자리 그대로 */
+  assert.equal(overSizeText(2.5 * 1024 * 1024, BANNER_MAX_BYTES), '2.5MB');
+  assert.equal(overSizeText(12 * 1024 * 1024 + 7, BANNER_MAX_BYTES), '12.0MB');
+  /* 한도 이하는 sizeText 그대로, KB 한도도 올림으로 넘긴다 */
+  assert.equal(overSizeText(BANNER_MAX_BYTES, BANNER_MAX_BYTES), '2.0MB');
+  assert.equal(overSizeText(500 * 1024 + 1, 500 * 1024), '501KB');
+  for (const size of [BANNER_MAX_BYTES + 1, BANNER_MAX_BYTES + 5000, BANNER_MAX_BYTES + 52000, 3 * 1024 * 1024 - 1]) {
+    const text = overSizeText(size, BANNER_MAX_BYTES);
+    assert.ok(Number.parseFloat(text) > 2, `${size} → ${text}`);
+  }
 });
 
 test('리뷰 입력: 고른 협찬처 문구를 자리표시로, 없으면 기본 문구 안내', () => {

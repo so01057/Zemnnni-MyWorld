@@ -3,12 +3,13 @@
  * @설명 : 협찬처(T-40ao) 화면 규칙(순수 함수). 관리자 폼 검사·본문·바뀐 칸만 담는 PATCH, 순서 바꾸기, 배너 파일 검사,
  *        리뷰 입력의 협찬처 고르기, 초안 맨 위 배너 블록(sponsorBanner)의 링크와 복사용 한 줄.
  *        한도는 서버(internal/review/sponsors)와 같다: 이름 1~50자(공백은 하나로), 링크 http·https 한 줄 500자, 문구 한 줄 300자,
- *        배너 JPEG·PNG·GIF·WebP 2MB. 이름·문구·링크는 화면에 React 글로만 넣는다.
+ *        배너 JPEG·PNG·GIF·WebP 2MB(2*1024*1024바이트, 서버 MaxBannerBytes = 2 << 20, 넘으면 거절). 이름·문구·링크는 화면에 React 글로만 넣는다.
  */
 import { safeHref } from './draftReport.js';
 
 export const SPONSOR_LIMITS = { name: 50, linkUrl: 500, sponsorText: 300 };
-export const BANNER_MAX_BYTES = 2 * 1024 * 1024;
+const MB = 1024 * 1024;
+export const BANNER_MAX_BYTES = 2 * MB;
 export const BANNER_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 export const BANNER_ACCEPT = BANNER_TYPES.join(',');
 
@@ -94,15 +95,28 @@ export function bannerFileError(file) {
   if (!file) return '배너 파일을 골라 주세요.';
   if (file.type && !BANNER_TYPES.includes(file.type)) return '배너는 JPEG·PNG·GIF·WebP 사진만 올릴 수 있어요.';
   if (!file.size) return '빈 파일이에요. 다른 파일을 골라 주세요.';
-  if (file.size > BANNER_MAX_BYTES) return `배너는 2MB까지예요. 고른 파일은 ${sizeText(file.size)}예요.`;
+  if (file.size > BANNER_MAX_BYTES) return `배너는 2MB까지예요. 고른 파일은 ${overSizeText(file.size, BANNER_MAX_BYTES)}예요.`;
   return null;
 }
 
-/* 바이트를 KB·MB로. 1MB 아래는 KB 정수, 위는 소수 한 자리 */
+/*
+ * 한도를 넘은 크기는 한도보다 큰 숫자로 보인다. sizeText가 반올림으로 한도 이하 숫자가 되면(2MB+1바이트가 "2.0MB")
+ * 올림으로 바꾼다: 1MB 위는 소수 둘째 자리("2.01MB"), 아래는 KB 정수. 올린 값은 늘 실제 크기 이상이라 한도보다 크다
+ */
+export function overSizeText(bytes, limit) {
+  const n = Number(bytes) || 0;
+  const text = sizeText(n);
+  if (n <= limit) return text;
+  const shown = Number.parseFloat(text) * (text.endsWith('MB') ? MB : 1024);
+  if (shown > limit) return text;
+  return n < MB ? `${Math.ceil(n / 1024)}KB` : `${(Math.ceil((n / MB) * 100) / 100).toFixed(2)}MB`;
+}
+
+/* 바이트를 KB·MB로. 1MB 아래는 KB 정수, 위는 소수 한 자리(반올림) */
 export function sizeText(bytes) {
   const n = Number(bytes) || 0;
-  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))}KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)}MB`;
+  if (n < MB) return `${Math.max(1, Math.round(n / 1024))}KB`;
+  return `${(n / MB).toFixed(1)}MB`;
 }
 
 /* 서버 협찬처 오류 코드(REVIEW036~040)와 화면 안내는 messages.js ADMIN_MESSAGES에 둔다 */
