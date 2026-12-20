@@ -1,0 +1,54 @@
+package blocks
+
+import "testing"
+
+func TestNoAddressUnitsAfterNumbers(t *testing.T) {
+	sideRoad := &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로12길 34"}
+	mainRoad := &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로 12"}
+	lotPlace := &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로 12", Address: "지어낸시 지어낸구 지어낸동 123-4"}
+	sideLot := &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로12길 34", Address: "지어낸시 지어낸구 지어낸동 567-8"}
+	for _, tc := range []struct {
+		name, body string
+		place      *Place
+		pass       bool
+	}{
+		{"space before a floor", "지어낸로 12길 2 층이에요", mainRoad, true},
+		{"space before an ordinal", "지어낸로 12길 3 번째 집이에요", mainRoad, true},
+		{"space before minutes", "지어낸로 12 길 1 분 거리예요", mainRoad, true},
+		{"number then another number", "지어낸로 12길 34 2층이에요", mainRoad, false},
+		{"decimal km", "지어낸로 12길 1.5km 걸어요", mainRoad, true},
+		{"decimal killo", "지어낸로 12길 0.3 킬로 거리예요", mainRoad, true},
+		{"english floor", "지어낸로 12길 2F 입니다", mainRoad, true},
+		{"english floor lower", "지어낸로 12길 2f 입니다", mainRoad, true},
+		{"basement", "지어낸로 12길 B1 입니다", mainRoad, true},
+		{"basement floor", "지어낸로 12길 B1층 입니다", mainRoad, true},
+		{"letters after F", "지어낸로 12길 2Fa 입니다", mainRoad, false},
+		{"side road place, floor", "지어낸로 12길 34층이에요", sideRoad, true},
+		{"side road place, squashed floor", "지어낸로12길 34층이에요", sideRoad, true},
+		{"side road place, spaced floor", "지어낸로12길 34 층이에요", sideRoad, true},
+		{"side road place, english floor", "지어낸로 12길 34F 입니다", sideRoad, true},
+		{"side road place, number", "지어낸로12길 34", sideRoad, false},
+		{"side road place, spaced road", "지어낸로 12 길 34", sideRoad, false},
+		{"side road place, particle", "지어낸로12길 34에 있는", sideRoad, false},
+		{"main road, floor", "지어낸로 12층이에요", mainRoad, true},
+		{"main road, number", "지어낸로 12에 있어요", mainRoad, false},
+		{"main road, word after space", "지어낸로 12 분위기 좋은 집", mainRoad, false},
+		{"main road, whole address then word", "지어낸시 지어낸구 지어낸로 12 분위기 좋은 집", mainRoad, false},
+		{"main road, opening", "지어낸로 12 개업한 곳", mainRoad, false},
+		{"lot address, word", "지어낸동 123-4 분위기 좋은 집", lotPlace, false},
+		{"lot address, landmark", "지어낸동 123-4 명소", lotPlace, false},
+		{"other side road number, mood", "지어낸로 12길 34 분위기 좋은 집", mainRoad, false},
+		{"other side road number, opening", "지어낸로 12길 34 개업한 곳", mainRoad, false},
+		{"other side road number, menu", "지어낸로 12길 34 menu", mainRoad, false},
+		{"side road place, whole address then word", "지어낸시 지어낸구 지어낸로12길 34 분위기 좋은 집", sideRoad, false},
+		{"side road place, mood", "지어낸로12길 34 분위기 좋은 집", sideRoad, false},
+		{"side road place, entrance", "지어낸로12길 34 초입", sideRoad, false},
+		{"side road place lot, word", "지어낸동 567-8 분위기 좋은 집", sideLot, false},
+		{"spaced floor then particle", "지어낸로 12길 2 층에 있어요", mainRoad, true},
+	} {
+		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}
+		if f := find(checked(d, Context{Place: tc.place}), CheckNoAddress); f.Pass != tc.pass {
+			t.Fatalf("%s: pass=%v, want %v: %+v", tc.name, f.Pass, tc.pass, f)
+		}
+	}
+}
