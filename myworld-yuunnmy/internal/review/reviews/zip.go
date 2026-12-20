@@ -22,6 +22,8 @@ var imageTypes = map[string]bool{blocks.TypeImage: true, "imageGroup": true, "im
 type ZipPhoto struct {
 	Photo
 	Name string
+	/* Data, when set, is the entry's bytes and the bucket is not read: the sponsor code's file. */
+	Data []byte
 }
 
 /*
@@ -29,7 +31,9 @@ PhotosZip is the photos of a review in the order the owner pastes them: the imag
 draft (the version asked for, else the confirmed one), each photo once where it first appears,
 then the photos the draft does not use in photo order. Without a draft it is the photo order.
 Each is named by its place in that order, so 01_x.jpg is the first photo the draft shows. A
-sponsored review whose sponsor has a banner gets the banner first, as 00_협찬배너.<ext>.
+sponsored review with a sponsor code gets it first, as 00_협찬코드.html (the cleaned HTML in UTF-8,
+its image never fetched); without one, a sponsor with a banner gets the banner first, as
+00_협찬배너.<ext>.
 */
 func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersion int) ([]ZipPhoto, error) {
 	r, err := s.own(ctx, a, id)
@@ -75,7 +79,9 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 		}
 	}
 	out := make([]ZipPhoto, 0, len(order)+1)
-	if sp.hasBanner() {
+	if c := reviewCode(r); c != "" {
+		out = append(out, ZipPhoto{Photo: Photo{ContentType: blocks.SponsorCodeType}, Name: blocks.SponsorCodeFile, Data: []byte(c)})
+	} else if sp.hasBanner() {
 		out = append(out, ZipPhoto{Photo: Photo{ObjectKey: *sp.BannerObjectKey, ContentType: *sp.BannerContentType}, Name: sp.bannerFile()})
 	}
 	for i, p := range order {
@@ -118,6 +124,14 @@ func (s *Service) WriteZip(ctx context.Context, id string, photos []ZipPhoto, w 
 }
 
 func (s *Service) addToZip(ctx context.Context, zw *zip.Writer, p ZipPhoto) error {
+	if p.Data != nil {
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: p.Name, Method: zip.Store, Modified: now()})
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(p.Data)
+		return err
+	}
 	rc, _, err := s.files.Open(ctx, p.ObjectKey)
 	if err != nil {
 		return err

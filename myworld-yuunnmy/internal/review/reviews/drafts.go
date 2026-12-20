@@ -110,7 +110,8 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 		return 0, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
-		Menus: r.Menus, Place: r.Place, Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Sponsor: draftSponsor(sp)}
+		Menus: r.Menus, Place: r.Place, Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Sponsor: draftSponsor(sp),
+		SponsorCode: reviewCode(r)}
 	if b.Sponsored {
 		b.SponsorText = notice(r, sp)
 	}
@@ -283,8 +284,8 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 }
 
 /*
-context is what the checks need from the review now: the sponsor top (the sponsor's banner and the
-notice), the current photo names, the menus and the place.
+context is what the checks need from the review now: the sponsor top (the review's sponsor code or
+the sponsor's banner, and the notice), the current photo names, the menus and the place.
 */
 func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error) {
 	photos, err := s.photos(ctx, r.ReviewID)
@@ -295,7 +296,8 @@ func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error
 	if err != nil {
 		return blocks.Context{}, err
 	}
-	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Menus: r.Menus, Place: r.Place, Sponsor: draftSponsor(sp)}
+	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Menus: r.Menus, Place: r.Place, Sponsor: draftSponsor(sp),
+		SponsorCode: reviewCode(r)}
 	if c.Sponsored {
 		c.SponsorText = notice(r, sp)
 	}

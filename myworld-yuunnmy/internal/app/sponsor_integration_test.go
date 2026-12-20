@@ -197,6 +197,7 @@ func sponsorFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc Serv
 
 	call(adminID, "ADMIN", http.MethodDelete, b, nil, http.StatusOK)
 	call(owner, "USER", http.MethodGet, "/review/sponsors/"+sp.SponsorID+"/banner", nil, http.StatusNotFound)
+	sponsorCodeFlow(t, ctx, pool, call, owner)
 }
 
 /*
