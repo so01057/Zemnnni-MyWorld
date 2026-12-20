@@ -16,7 +16,7 @@
 - 새 일의 창구는 planner다. 따로 조율 봇을 두지 않는다. 봇마다 맡은 단계가 분명해서 창구를 한 번 더 거치면 넘기는 비용만 는다.
 - 3과 3'은 동시에 돈다. 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
 - automerge 라벨은 verifier만 붙인다. 조건: verifier `PASS`(또는 `PASS+NOTES`) + 검토 대상이면 reviewer `REVIEW OK`. 개발 워커는 라벨을 붙이지 않는다(PR #63 교훈: 붙이면 검증 전에 머지된다).
-- needs-owner PR은 라벨과 상관없이 주인이 머지한다. verifier가 PASS를 남기면 verifier가 주인에게 `[승인] PR 머지`를 Needs you로 올린다.
+- needs-owner PR은 PASS(화면이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다. 점검 항목: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과면 PR에 "보안 점검 통과" 코멘트를 남기고 `needs-owner`를 떼고 `automerge`를 붙여 자동 머지로 넘긴다. 걸리거나 애매하면 머지하지 않고 주인에게 `[확인]`을 Needs you로 올린다.
 
 ## 넘기는 방법
 
@@ -35,7 +35,7 @@ Service docs: docs/reference/services/<서비스>.md (먼저 읽을 것)
 Scope: <이 작업이 고치는 파일·디렉터리. 그 밖은 고치지 않는다>
 Shared files: <없음 | 고칠 공유 파일 — 이 경우 owner는 myworld-ops>
 Depends on: <없음 | 먼저 머지돼야 하는 PR>
-Sensitive: <no | yes: CODEOWNERS 경로 — needs-owner로 주인이 머지>
+Sensitive: <no | yes: CODEOWNERS 경로 — 보안 점검 통과 뒤 자동 머지, 걸리면 주인 확인>
 Review: <no | yes: 이유>
 Done when: npm run verify 통과. 로직을 바꿨으면 옆에 단위 테스트. 새 엔드포인트면 smoke 단계 추가.
 Deliver: type(scope): 한글 요약으로 커밋, 브랜치 push, main으로 PR. automerge 라벨은 붙이지 않는다.
