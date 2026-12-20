@@ -322,6 +322,9 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
   );
 }
 
+/* 의견으로 만든 새 버전을 열 때 넘기는 표시. 화면은 버전마다 key로 새로 그려지므로(App.jsx) 상태 대신 여기 둔다 */
+const revised = { key: null };
+
 export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [data, setData] = useState(null); /* { review, drafts, draft } */
   const [error, setError] = useState(null);
@@ -335,7 +338,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [dirty, setDirty] = useState(false);
   const [reviseBusy, setReviseBusy] = useState(false);
   const [reviseError, setReviseError] = useState(null);
-  const [arrived, setArrived] = useState(null); /* 의견으로 만든 뒤 연 버전 */
+  const [arrived] = useState(() => revised.key === `${reviewId}/${version}`); /* 의견으로 만든 뒤 연 버전인지 */
   const [reports, setReports] = useState({}); /* 버전 고르기 한 줄을 위한 다른 버전의 보고서 { version: editorReport } */
   const requested = useRef(new Set());
   const sent = useRef(false); /* 이 화면에서 의견을 보냈는지. 다른 곳에서 시작한 생성이 끝나면 안내 없이 새 버전만 연다 */
@@ -355,11 +358,11 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   }, [reviews, reviewId, version]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setNotice(''); setReviseError(null); }, [version]);
+  useEffect(() => { if (arrived) revised.key = null; }, [arrived]);
 
   const setReview = useCallback((review) => setData((d) => (d ? { ...d, review: { ...d.review, ...review, photos: review?.photos ?? d.review.photos } } : d)), []);
   const { poll, restart } = useDraftPolling(reviews, data?.review, setReview, (next) => {
-    setArrived(sent.current ? next.latestDraftVersion : null);
+    revised.key = sent.current ? `${reviewId}/${next.latestDraftVersion}` : null;
     sent.current = false;
     navigate(draftPath(reviewId, next.latestDraftVersion));
   });
@@ -501,7 +504,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
         {draft.status === 'CONFIRMED' && <Notice tone="info">확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.</Notice>}
         {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.</Notice>}
-        {arrived === version && <Notice tone="info">의견대로 고친 {version}번째 초안이에요. 앞 버전은 그대로 남아 있어요.</Notice>}
+        {arrived && <Notice tone="info">의견대로 고친 {version}번째 초안이에요. 앞 버전은 그대로 남아 있어요.</Notice>}
         {notice && <Notice tone="info">{notice}</Notice>}
         {confirmError && !confirming && (
           <Notice>
