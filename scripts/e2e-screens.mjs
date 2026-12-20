@@ -3,7 +3,9 @@
  * 웹앱을 로컬 스택에 붙여 띄우고, 화면마다 데스크톱·모바일 폭과 라이트·다크 테마로 찍는다.
  * scripts/dev-stack.sh up 이 먼저 떠 있어야 한다.
  *
- *   node scripts/e2e-screens.mjs --all          모든 앱의 모든 화면 (verify:e2e)
+ *   node scripts/e2e-screens.mjs --changed      main과 갈라진 뒤 바뀐 앱의 화면만 (verify:e2e). 아래 '바뀐 앱 고르기'
+ *   node scripts/e2e-screens.mjs --all          모든 앱의 모든 화면 (강제 전체. verify:e2e 는 E2E_SCREENS_ALL=1)
+ *   ... --changed --dry-run, --all --dry-run     스택·브라우저 없이 고른 앱과 큐(묶음, 포트)만 찍는다
  *   node scripts/e2e-screens.mjs <앱>           그 앱의 모든 화면
  *   node scripts/e2e-screens.mjs <앱> <경로>    그 앱의 한 경로만
  *   node scripts/e2e-screens.mjs --self-test    스택 없이 KST 시드 날짜 계산을 확인한다
@@ -21,6 +23,17 @@
  * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
  * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
+ *
+ * 바뀐 앱 고르기(--changed): E2E_SCREENS_BASE, 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지의
+ * 바뀐 파일(추적 안 된 새 파일 포함)을 본다.
+ *   apps/myworld-<앱>-ui-web/, apps/myworld-<앱>-web/   → 그 앱만
+ *   FULL_RUN_PATHS(공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트, 스택 기동)와 APPS에 없는 apps/ 아래 경로 → 전체
+ *   apps/myworld-yuunnmy-autopost/, 서비스, 문서         → 화면 없음. 이유를 찍고 종료 코드 0
+ * E2E_SCREENS_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ *
+ * 장면 나누기: 예상 장 수가 SPLIT_OVER 를 넘는 앱은 장면을 순서대로 2~3묶음으로 나눠 큐에 넣는다.
+ * 큐는 예상 장 수가 큰 순서, worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트, 나머지는 SPLIT_PORT_BASE 부터 차례로 쓴다.
+ * 전체 예산은 E2E_SCREENS_BUDGET_MIN(기본 15분), 프로세스 시작부터 잰 벽시계다.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -934,11 +947,11 @@ async function act(page, a, variant) {
   await page.waitForTimeout(500);
 }
 
-async function runApp(browser, app, outDir, onlyPath, summary) {
+async function runApp(browser, job, outDir, onlyPath, summary) {
+  const { app, port } = job;
   const conf = APPS[app];
   const appDir = [`apps/myworld-${app}-ui-web`, `apps/myworld-${app}-web`].find((d) => existsSync(join(root, d)));
   if (!appDir || !conf) throw new Error(`앱을 찾을 수 없다: ${app}`);
-  const port = conf.port;
   const vite = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
     cwd: join(root, appDir),
     env: { ...process.env, ...(conf.env ?? {}) },
@@ -951,7 +964,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
   const errors = [];
   const external = new Set();
   const shots = [];
-  const scenes = onlyPath ? [{ name: onlyPath.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root', path: onlyPath }] : conf.scenes;
+  const scenes = onlyPath ? [{ name: onlyPath.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root', path: onlyPath }] : job.scenes;
   try {
     const base = `http://localhost:${port}`;
     await waitFor(base, 60).catch((e) => { throw new Error(`${e.message}\n${viteLog}`); });
@@ -976,7 +989,7 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
         const tag = `${scene.name}/${v.name}`;
         const sceneErrors = [];
         if (overBudget()) {
-          errors.push(`[${app}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`);
+          errors.push(`[${job.label}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`);
           break scenesLoop;
         }
         const context = await newGuardedContext(browser, {
@@ -1097,9 +1110,200 @@ async function runApp(browser, app, outDir, onlyPath, summary) {
 }
 
 /* 전체 예산. 넘기면 남은 앱·화면을 건너뛰고 그때까지 찍은 것과 오류를 남긴 채 종료 코드 1 */
-const budgetMin = Number(process.env.E2E_SCREENS_BUDGET_MIN) || 12;
+const budgetMin = Number(process.env.E2E_SCREENS_BUDGET_MIN) || 15;
 const startedAt = Date.now();
 const overBudget = () => Date.now() - startedAt > budgetMin * 60000;
+
+/* 이 경로가 바뀌면 어느 앱 화면이 달라질지 하나로 정할 수 없어 전체를 돈다. '/'로 끝나면 폴더 */
+const FULL_RUN_PATHS = [
+  'apps/myworld-ui-common/',
+  'package.json', 'package-lock.json', '.npmrc',
+  'scripts/e2e-prod-guard.mjs', 'scripts/verify.sh', 'scripts/dev-stack.sh', '.github/workflows/verify.yml',
+];
+/* apps/ 아래이지만 화면 e2e가 없는 것 */
+const NO_SCREEN_APPS = ['apps/myworld-yuunnmy-autopost/'];
+
+/*
+ * 이 스크립트에서 바뀐 줄(새 파일 기준 줄 번호) → 그 줄이 영향을 주는 앱 집합. 정할 수 없으면 null(전체).
+ * APPS.<앱> 안의 줄은 그 앱, 맨 위 상수·함수는 그것을 쓰는 곳을 따라가 APPS 의 한 앱 안에서만 쓰이면 그 앱이다.
+ * 실행기(runApp, main 등)나 여러 앱이 같이 쓰는 것에 닿으면 null.
+ */
+export function screensScriptOwners(source, changedLines) {
+  const lines = source.split('\n');
+  const regions = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l || /^[\s})\]]/.test(l) || /^(\/\*|\/\/)/.test(l)) continue;
+    const name = l.match(/^(?:export\s+)?(?:const|let|var|async\s+function|function)\s+([A-Za-z_$][\w$]*)/)?.[1] ?? null;
+    regions.push({ start: i, name });
+  }
+  /* 줄 → 영역. 영역 바로 위 주석·빈 줄은 그 영역에 붙인다 */
+  const regionAt = (i) => {
+    let j = i;
+    while (j < lines.length && (lines[j] === '' || /^(\/\*| \*|\/\/)/.test(lines[j])) && !regions.some((r) => r.start === j)) j++;
+    let found = null;
+    for (const r of regions) if (r.start <= j) found = r;
+    return found;
+  };
+  const appsRegion = regions.find((r) => r.name === 'APPS');
+  const appsEnd = appsRegion ? (regions[regions.indexOf(appsRegion) + 1]?.start ?? lines.length) : -1;
+  const appAt = (i) => {
+    if (!appsRegion || i < appsRegion.start || i >= appsEnd) return undefined;
+    let app = null;
+    for (let k = appsRegion.start; k <= i; k++) app = lines[k].match(/^ {2}([a-z0-9]+): \{/)?.[1] ?? app;
+    return app;
+  };
+  const memo = new Map();
+  const ownersOfRegion = (region, seen = new Set()) => {
+    if (memo.has(region)) return memo.get(region);
+    if (!region?.name || region === appsRegion || seen.has(region)) return null;
+    seen.add(region);
+    const end = regions[regions.indexOf(region) + 1]?.start ?? lines.length;
+    /* obj.NAME 같은 속성 접근은 빼고, ...NAME 펼침은 센다 */
+    const re = new RegExp(`(?<![\\w$])(?<![^.]\\.)${region.name.replace(/\$/g, '\\$')}\\b`);
+    const out = new Set();
+    let refs = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (i >= region.start && i < end) continue;
+      if (!re.test(lines[i].replace(/\/\*.*?\*\//g, '').replace(/^\s*(\*|\/\/).*$/, ''))) continue;
+      refs++;
+      const app = appAt(i);
+      const got = app !== undefined ? (app ? new Set([app]) : null) : ownersOfRegion(regionAt(i), seen);
+      if (!got) { memo.set(region, null); seen.delete(region); return null; }
+      for (const a of got) out.add(a);
+    }
+    seen.delete(region);
+    const result = refs ? out : null;
+    memo.set(region, result);
+    return result;
+  };
+  const owners = new Set();
+  for (const n of changedLines) {
+    const i = Math.min(Math.max(n - 1, 0), lines.length - 1);
+    const app = appAt(i);
+    const got = app !== undefined ? (app ? new Set([app]) : null) : ownersOfRegion(regionAt(i));
+    if (!got) return null;
+    for (const a of got) owners.add(a);
+  }
+  return owners;
+}
+
+/*
+ * 바뀐 파일 목록 → { all, apps, reason }. apps 는 APPS 순서.
+ * screensOwners 는 scripts/e2e-screens.mjs 가 바뀌었을 때 그 변경이 닿는 앱 집합(null 이면 전체)
+ */
+export function selectApps(files, screensOwners = null) {
+  const apps = new Set();
+  const all = (reason) => ({ all: true, apps: Object.keys(APPS), reason });
+  for (const f of files.map((x) => x.replace(/\\/g, '/'))) {
+    if (f === 'scripts/e2e-screens.mjs') {
+      if (!screensOwners) return all(`${f} 의 실행기·공통 부분이 바뀌었다`);
+      for (const a of screensOwners) apps.add(a);
+      continue;
+    }
+    const full = FULL_RUN_PATHS.find((p) => (p.endsWith('/') ? f.startsWith(p) : f === p));
+    if (full) return all(`${f} 가 바뀌었다(전체를 도는 경로 ${full})`);
+    if (!f.startsWith('apps/') || NO_SCREEN_APPS.some((p) => f.startsWith(p))) continue;
+    const app = f.match(/^apps\/myworld-([a-z0-9]+)-(?:ui-)?web\//)?.[1];
+    if (!app || !APPS[app]) return all(`${f} 는 화면 목록(APPS)의 어느 앱인지 정할 수 없다`);
+    apps.add(app);
+  }
+  const picked = Object.keys(APPS).filter((a) => apps.has(a));
+  return picked.length
+    ? { all: false, apps: picked, reason: `바뀐 앱: ${picked.join(', ')}` }
+    : { all: false, apps: [], reason: '화면을 그리는 파일(apps/<앱>/, 공통 UI, 루트 npm 파일, 화면 e2e 스크립트)이 바뀌지 않았다' };
+}
+
+function git(...args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
+}
+
+/*
+ * main과 갈라진 뒤 바뀐 파일. E2E_SCREENS_HEAD 가 없으면 작업 트리까지(커밋 안 한 것, 추적 안 된 새 파일 포함),
+ * 있으면 기준..HEAD 커밋만 본다(지난 PR로 규칙을 시험할 때). 기준을 못 찾으면 null
+ */
+function changedFiles() {
+  let base = process.env.E2E_SCREENS_BASE;
+  const head = process.env.E2E_SCREENS_HEAD;
+  try {
+    if (!base) {
+      for (const ref of ['origin/main', 'main']) {
+        try { base = git('merge-base', head || 'HEAD', ref); break; } catch { /* 다음 기준 */ }
+      }
+    }
+    if (!base) return null;
+    const range = head ? [base, head] : [base];
+    const diff = git('diff', '--name-only', ...range);
+    const untracked = head ? '' : git('ls-files', '--others', '--exclude-standard');
+    const files = [...new Set([diff, untracked].join('\n').split('\n').filter(Boolean))];
+    let screensOwners = null;
+    if (files.includes('scripts/e2e-screens.mjs')) {
+      const source = head ? git('show', `${head}:scripts/e2e-screens.mjs`) : readFileSync(fileURLToPath(import.meta.url), 'utf8');
+      const hunks = git('diff', '-U0', ...range, '--', 'scripts/e2e-screens.mjs');
+      const changedLines = [];
+      for (const m of hunks.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+        const start = Number(m[1]);
+        const count = m[2] === undefined ? 1 : Number(m[2]);
+        if (count === 0) changedLines.push(start, start + 1);
+        for (let k = 0; k < count; k++) changedLines.push(start + k);
+      }
+      screensOwners = screensScriptOwners(source.replace(/\r\n/g, '\n'), changedLines);
+    }
+    return { base, files, screensOwners };
+  } catch {
+    return null;
+  }
+}
+
+function pickChanged() {
+  const event = process.env.GITHUB_EVENT_NAME;
+  if (process.env.E2E_SCREENS_ALL === '1') return { all: true, apps: Object.keys(APPS), reason: 'E2E_SCREENS_ALL=1' };
+  if (['push', 'schedule', 'workflow_dispatch'].includes(event)) return { all: true, apps: Object.keys(APPS), reason: `CI ${event} 실행은 전체를 돈다` };
+  const changed = changedFiles();
+  if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 찾지 못했다(얕은 clone 등)' };
+  const picked = selectApps(changed.files, changed.screensOwners);
+  return { ...picked, reason: `${picked.reason} (기준 ${changed.base.slice(0, 9)}, 바뀐 파일 ${changed.files.length}개)` };
+}
+
+/* 장면 하나의 예상 장 수 */
+const shotsOf = (scene) => VARIANTS.filter((v) => scene.only !== 'mobile' || v.mobile).length;
+/* 예상 장 수가 이보다 많은 앱은 묶음으로 나눈다. 묶음은 최대 3개 */
+const SPLIT_OVER = 60;
+const SPLIT_PORT_BASE = 5190;
+
+/* 장면을 순서대로 parts 묶음으로, 장 수가 고르게 */
+export function splitScenes(scenes, parts) {
+  const total = scenes.reduce((n, s) => n + shotsOf(s), 0);
+  const chunks = [[]];
+  let acc = 0;
+  for (const s of scenes) {
+    const k = chunks.length;
+    if (k < parts && chunks[k - 1].length && acc >= (total * k) / parts) chunks.push([]);
+    chunks[chunks.length - 1].push(s);
+    acc += shotsOf(s);
+  }
+  return chunks;
+}
+
+/* 큐에 넣을 일. 앱이거나 앱의 장면 묶음. 예상 장 수가 큰 순서 */
+export function buildJobs(apps) {
+  const jobs = [];
+  let nextPort = SPLIT_PORT_BASE;
+  for (const app of apps) {
+    const { scenes, port } = APPS[app];
+    const shots = scenes.reduce((n, s) => n + shotsOf(s), 0);
+    const parts = shots > SPLIT_OVER ? Math.min(3, Math.ceil(shots / SPLIT_OVER)) : 1;
+    const chunks = parts > 1 ? splitScenes(scenes, parts) : [scenes];
+    chunks.forEach((chunkScenes, i) => {
+      jobs.push({
+        app, part: i + 1, scenes: chunkScenes, port: i === 0 ? port : nextPort++,
+        label: chunks.length > 1 ? `${app} 묶음 ${i + 1}/${chunks.length}` : app,
+        expected: chunkScenes.reduce((n, s) => n + shotsOf(s), 0),
+      });
+    });
+  }
+  return jobs.sort((a, b) => b.expected - a.expected);
+}
 
 function selfTest() {
   const late = Date.parse('2026-12-14T16:30:00Z');
@@ -1119,19 +1323,74 @@ function selfTest() {
   assert.equal(png.readUInt32BE(20), 2);
   const heic = fakeHeic();
   assert.equal(heic.subarray(4, 12).toString('ascii'), 'ftypheic', 'HEIC ftyp 상자');
+
+  const pick = (files) => selectApps(files);
+  assert.deepEqual(pick(['apps/myworld-yuunnmy-ui-web/src/App.jsx']).apps, ['yuunnmy'], 'yuunnmy 화면만');
+  assert.deepEqual(pick(['apps/myworld-home-web/index.html', 'apps/myworld-plan-ui-web/src/x.jsx']).apps, ['home', 'plan'], '두 앱');
+  assert.equal(pick(['apps/myworld-ui-common/src/tokens.css', 'apps/myworld-plan-ui-web/a.jsx']).all, true, '공통 UI는 전체');
+  assert.equal(pick(['package-lock.json']).all, true, '루트 lock은 전체');
+  assert.equal(pick(['scripts/e2e-screens.mjs']).all, true, '이 스크립트는 전체');
+  assert.equal(pick(['apps/myworld-new-ui-web/src/x.jsx']).all, true, 'APPS에 없는 앱은 전체');
+  assert.equal(pick(['apps/README.md']).all, true, 'apps/ 아래 애매한 경로는 전체');
+  const none = pick(['myworld-yuunnmy/internal/app/review.go', 'docs/README.md', 'apps/myworld-yuunnmy-autopost/app.py', 'scripts/e2e-smoke.mjs']);
+  assert.deepEqual([none.all, none.apps], [false, []], '서비스·문서·autopost만 바뀌면 건너뜀');
+  console.log('  선택: yuunnmy 화면 →', pick(['apps/myworld-yuunnmy-ui-web/src/App.jsx']).apps.join(','),
+    '| ui-common →', pick(['apps/myworld-ui-common/src/index.js']).all ? '전체' : '?',
+    '| 서비스만 →', none.apps.length ? '?' : '건너뜀');
+
+  const self = readFileSync(fileURLToPath(import.meta.url), 'utf8').replace(/\r\n/g, '\n').split('\n');
+  const lineOf = (needle) => self.findIndex((l) => l.includes(needle)) + 1;
+  const ownersAt = (needle) => screensScriptOwners(self.join('\n'), [lineOf(needle)]);
+  assert.deepEqual([...ownersAt("name: 'photo-heic-placeholder'")], ['yuunnmy'], 'APPS.yuunnmy 장면 줄은 yuunnmy');
+  assert.deepEqual([...ownersAt("name: 'kanban'")], ['plan'], 'APPS.plan 장면 줄은 plan');
+  /* 찾는 글에 상수 이름을 쓰면 이 검사 자체가 그 이름을 쓰는 곳이 되므로 값의 일부로 찾는다 */
+  assert.deepEqual([...ownersAt('fake-sponsor-code/campaign')], ['yuunnmy'], 'yuunnmy 장면만 쓰는 지어낸 값은 yuunnmy');
+  assert.equal(ownersAt('const VARIANTS = ['), null, '모든 앱이 쓰는 값은 전체');
+  assert.equal(ownersAt('async function act(page'), null, '실행기는 전체');
+  assert.deepEqual(selectApps(['scripts/e2e-screens.mjs', 'myworld-yuunnmy/a.go'], new Set(['yuunnmy'])).apps, ['yuunnmy'], '장면만 바뀐 스크립트');
+  assert.equal(selectApps(['scripts/e2e-screens.mjs'], null).all, true, '실행기가 바뀐 스크립트는 전체');
+
+  const jobs = buildJobs(Object.keys(APPS));
+  for (const app of Object.keys(APPS)) {
+    const mine = jobs.filter((j) => j.app === app).sort((a, b) => a.part - b.part);
+    assert.deepEqual(mine.flatMap((j) => j.scenes.map((s) => s.name)), APPS[app].scenes.map((s) => s.name), `${app} 묶음을 합치면 원래 장면과 같다`);
+  }
+  const ports = jobs.map((j) => j.port);
+  assert.equal(new Set(ports).size, ports.length, '묶음 포트가 겹치지 않는다');
+  for (let i = 1; i < jobs.length; i++) assert.ok(jobs[i - 1].expected >= jobs[i].expected, '큐는 예상 장 수가 큰 순서');
+  const totalShots = Object.values(APPS).reduce((n, c) => n + c.scenes.reduce((m, s) => m + shotsOf(s), 0), 0);
+  assert.equal(jobs.reduce((n, j) => n + j.expected, 0), totalShots, '묶음 예상 장 수 합계');
+  console.log(`  큐: ${jobs.map((j) => `${j.label}(${j.expected}장, :${j.port})`).join(' ')} = ${totalShots}장`);
   console.log('✓ e2e-screens 자체 검사 통과');
 }
 
 async function main(args) {
+  const dryRun = args.includes('--dry-run');
+  args = args.filter((a) => a !== '--dry-run');
   const all = args[0] === '--all';
-  const [appArg, pathArg] = all ? [] : args;
-  if (!all && !appArg) {
-    console.error('사용법: node scripts/e2e-screens.mjs --all | <앱> [경로] | --self-test');
+  const changed = args[0] === '--changed';
+  const [appArg, pathArg] = all || changed ? [] : args;
+  if (!all && !changed && !appArg) {
+    console.error('사용법: node scripts/e2e-screens.mjs --changed | --all | <앱> [경로] | --self-test');
     process.exit(2);
   }
-  if (!all && !APPS[appArg]) {
+  if (!all && !changed && !APPS[appArg]) {
     console.error(`앱을 찾을 수 없다: ${appArg} (있는 앱: ${Object.keys(APPS).join(', ')})`);
     process.exit(2);
+  }
+  let apps = all ? Object.keys(APPS) : [appArg];
+  if (changed) {
+    const picked = pickChanged();
+    console.log(`  고른 앱: ${picked.all ? '전체' : picked.apps.join(', ') || '없음'} — ${picked.reason}`);
+    if (!picked.apps.length) {
+      console.log('- 화면 e2e 건너뜀: 화면이 바뀌지 않았다. 전체를 돌리려면 E2E_SCREENS_ALL=1 npm run verify:e2e 또는 node scripts/e2e-screens.mjs --all');
+      return;
+    }
+    apps = picked.apps;
+  }
+  if (dryRun) {
+    for (const j of buildJobs(apps)) console.log(`  큐: ${j.label} 예상 ${j.expected}장, 포트 ${j.port}`);
+    return;
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -1141,25 +1400,26 @@ async function main(args) {
   const browser = await chromium.launch();
   const summary = [];
   const results = [];
-  /* 앱마다 포트가 달라 동시에 돌려도 된다. 한 번에 세 앱까지 */
-  const queue = all ? Object.keys(APPS) : [appArg];
+  /* 앱·묶음마다 포트가 달라 동시에 돌려도 된다. 한 번에 셋까지, 예상 장 수가 큰 것부터. 경로 하나만 볼 때는 나누지 않는다 */
+  const queue = pathArg ? [{ app: appArg, port: APPS[appArg].port, label: appArg, scenes: APPS[appArg].scenes }] : buildJobs(apps);
   async function worker() {
     while (queue.length) {
-      const app = queue.shift();
+      const job = queue.shift();
+      const { app, label } = job;
       if (overBudget()) {
-        results.push({ app, shots: [], errors: [`[${app}] 전체 예산 ${budgetMin}분을 넘겨 건너뛰었다`], external: new Set() });
+        results.push({ app, shots: [], errors: [`[${label}] 전체 예산 ${budgetMin}분을 넘겨 건너뛰었다`], external: new Set() });
         continue;
       }
       const t0 = Date.now();
-      console.log(`  ▶ ${app} 시작`);
+      console.log(`  ▶ ${label} 시작${job.expected ? ` (예상 ${job.expected}장)` : ''}`);
       let r;
       try {
-        r = await runApp(browser, app, outDir, all ? undefined : pathArg, summary);
+        r = await runApp(browser, job, outDir, pathArg, summary);
       } catch (e) {
-        r = { app, shots: [], errors: [`[${app}] ${e.message}`], external: new Set() };
+        r = { app, shots: [], errors: [`[${label}] ${e.message}`], external: new Set() };
       }
       results.push(r);
-      console.log(`  ■ ${app} 끝: ${r.shots.length}장, ${Math.round((Date.now() - t0) / 1000)}초${r.errors.length ? `, 오류 ${r.errors.length}건` : ''}`);
+      console.log(`  ■ ${label} 끝: ${r.shots.length}장, ${Math.round((Date.now() - t0) / 1000)}초${r.errors.length ? `, 오류 ${r.errors.length}건` : ''}`);
     }
   }
   await Promise.all([worker(), worker(), worker()]);
@@ -1170,7 +1430,9 @@ async function main(args) {
 
   const errors = results.flatMap((r) => r.errors);
   const external = new Set(results.flatMap((r) => [...r.external]));
-  for (const r of results.sort((a, b) => a.app.localeCompare(b.app))) console.log(`  📸 ${r.app}: ${r.shots.length}장`);
+  const perApp = new Map();
+  for (const r of results) perApp.set(r.app, (perApp.get(r.app) ?? 0) + r.shots.length);
+  for (const [app, n] of [...perApp].sort(([a], [b]) => a.localeCompare(b))) console.log(`  📸 ${app}: ${n}장`);
   console.log(`  폴더: ${outDir}`);
   console.log(`  걸린 시간: ${Math.round((Date.now() - startedAt) / 1000)}초 (예산 ${budgetMin}분)`);
   const overflow = summary.filter((s) => s.overflowX);

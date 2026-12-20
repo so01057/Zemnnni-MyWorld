@@ -168,8 +168,12 @@ run_e2e() {
   node scripts/e2e-smoke.mjs || return 1
   step "e2e: 운영 도메인 차단 자체 검사 (scripts/e2e-prod-guard.mjs)"
   node scripts/e2e-prod-guard.mjs --self-test || return 1
-  step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --all)"
-  node scripts/e2e-screens.mjs --all || return 1
+  step "e2e: 화면 e2e 자체 검사 (바뀐 앱 고르기, 장면 묶음)"
+  node scripts/e2e-screens.mjs --self-test || return 1
+  # 화면은 main과 갈라진 뒤 바뀐 앱만 돈다. 공통 UI·루트 npm 파일·실행기가 바뀌면 전체, 화면이 안 바뀌면 건너뛴다.
+  # 강제 전체: E2E_SCREENS_ALL=1. CI의 main push 는 스크립트가 GITHUB_EVENT_NAME 을 보고 전체를 돈다.
+  step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --changed)"
+  node scripts/e2e-screens.mjs --changed || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
 
