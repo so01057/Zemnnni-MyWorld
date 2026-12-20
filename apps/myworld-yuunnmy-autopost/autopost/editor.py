@@ -586,18 +586,19 @@ class EditorPage:
         self._color_none[name] = self._indicator(button)
         return picked
 
-    def insert_heading_with_format(self, text: str) -> None:
+    def set_heading_format(self) -> None:
         if not self.set_paragraph_format("sectionTitle"):
             raise EditorError("문단 서식(소제목) 버튼을 찾지 못했습니다.")
+
+    def insert_text(self, text: str) -> None:
         guard.insert_text(self.page, self.focus_frames(), text)
 
     def click_divider_button(self) -> None:
         guard.click(self.frame.locator(self.config.dividerButton).first, "구분선 버튼")
 
-    def insert_quote_with_button(self, text: str) -> None:
+    def click_quote_button(self) -> None:
         guard.click(self.frame.locator(self.config.quoteButton).first, "인용구 버튼")
         self.page.wait_for_timeout(300)
-        guard.insert_text(self.page, self.focus_frames(), text)
 
     def choose_files_with_image_button(self, photos: list[Path]) -> None:
         with self.page.expect_file_chooser(timeout=10_000) as chooser:

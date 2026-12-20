@@ -171,8 +171,14 @@ class _MarkCounter(HTMLParser):
 
 
 def mark_counts(block: dict) -> dict[str, int]:
-    """글 블록 HTML에서 서식마다 그 서식이 걸린 글자 수(공백 빼고). 글 블록이 아니면 빈 dict."""
-    if kind(block) != "text":
+    """글 블록 HTML에서 서식마다 그 서식이 걸린 글자 수(공백 빼고). 인용구는 서식이 없고, 소제목은 에디터 기본 굵기로
+    글자 전부가 굵을 수 있어(굵기가 문단이 아닌 글자에 걸려도 오탐이 없게) 굵게를 글자 수만큼 허용한다."""
+    k = kind(block)
+    if k == "quote":
+        return {}
+    if k == "heading":
+        return {"bold": len(_SPACES.sub("", plain_text(block)))}
+    if k != "text":
         return {}
     counter = _MarkCounter()
     counter.feed(str(block.get("html") or ""))

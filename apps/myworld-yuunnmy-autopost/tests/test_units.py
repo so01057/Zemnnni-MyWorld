@@ -279,8 +279,10 @@ def test_mark_counts_counts_characters_without_spaces(html, counts):
     assert B.mark_counts({"type": "text", "html": html}) == counts
 
 
-def test_mark_counts_only_for_text_blocks():
-    assert B.mark_counts({"type": "heading", "text": "<b>소제목</b>"}) == {}
+def test_mark_counts_for_quote_and_heading():
+    assert B.mark_counts({"type": "quote", "text": "인용 글"}) == {}
+    assert B.mark_counts({"type": "heading", "text": "소제목 글"}) == {"bold": 4}
+    assert B.mark_counts({"type": "divider"}) == {}
 
 
 @pytest.mark.parametrize("wanted, found, expected", [
