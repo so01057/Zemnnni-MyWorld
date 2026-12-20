@@ -78,7 +78,7 @@ class BrowserSession:
     Playwright가 직접 띄우면(launch_persistent_context) --enable-automation·--no-sandbox 같은 인자와
     navigator.webdriver가 붙어 네이버가 낯선 자동 로그인으로 보고 "아이디 보호"를 건다. 그래서 Chrome은 사람이 여는
     것과 같은 모양으로 띄우고, 사람이 그 창에서 로그인한 뒤 앱은 글쓰기 창만 조작한다. 앱이 끝나면 Chrome을 닫는다.
-앱이 띄운 Chrome은 OwnedProcess로 앱 프로세스에 묶여, 앱이 강제로 끝나도 함께 끝난다.
+    앱이 띄운 Chrome은 OwnedProcess로 앱 프로세스에 묶여, 앱이 강제로 끝나도 함께 끝난다.
     """
 
     def __init__(self, paths: AppPaths, profile_dir: Path, channel: str = "chrome", headless: bool = False):

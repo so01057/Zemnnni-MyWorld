@@ -15,6 +15,7 @@ from autopost.config import ConfigError
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.myworld import DEFAULT_BASE_URL, api_url_for
 from autopost.paths import AppPaths, DefaultProfileError
+from autopost.photos import clean_left_temp_dirs
 from autopost.report import ReviewReport, RunReport
 from autopost.version import VERSION
 
@@ -136,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     except DefaultProfileError as e:
         _fail(str(e), console)
         return EXIT_USAGE
+    clean_left_temp_dirs()
     try:
         if args.test_draft or args.review:
             return run_console(args, options, paths)

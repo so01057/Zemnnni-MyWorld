@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import atexit
 import hashlib
+import os
 import re
 import shutil
+import stat
 import struct
+import sys
 import tempfile
+import threading
+import time
 import zlib
 from pathlib import Path
 
@@ -26,13 +32,139 @@ def safe_file_name(name: str) -> str:
     return name
 
 
+TEMP_PREFIX = "autopost-"
+_OWNED_NAME = re.compile(r"^autopost-(\d{1,10})-[a-z0-9_]{8}$")
+_OLD_NAME = re.compile(r"^autopost-[a-z0-9_]{8}$")
+OLD_DIR_MIN_AGE_SECONDS = 6 * 60 * 60
+_open_dirs: set[Path] = set()
+_open_lock = threading.Lock()
+
+
 def make_temp_dir() -> Path:
-    return Path(tempfile.mkdtemp(prefix="autopost-"))
+    """사진 임시 폴더(%TEMP% 아래 autopost-<pid>-<임의 8자>). 이름의 pid로 다음 시작 때 주인이 살아 있는지 본다.
+    정상·오류 종료는 호출한 쪽의 finally가, 창 닫기처럼 작업 스레드가 끝나지 못한 종료는 atexit가 지운다."""
+    path = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}{os.getpid()}-"))
+    with _open_lock:
+        _open_dirs.add(path)
+    return path
 
 
 def remove_dir(path: Path | None) -> None:
     if path is not None:
         shutil.rmtree(path, ignore_errors=True)
+        with _open_lock:
+            _open_dirs.discard(path)
+
+
+@atexit.register
+def remove_open_dirs() -> None:
+    """앱이 끝날 때 아직 지우지 못한 이 프로세스의 임시 폴더를 지운다."""
+    with _open_lock:
+        left = list(_open_dirs)
+    for path in left:
+        remove_dir(path)
+
+
+def pid_alive(pid: int) -> bool:
+    """그 pid의 프로세스가 살아 있는지. 알 수 없으면 살아 있다고 본다(폴더를 남기는 쪽)."""
+    if pid <= 0 or pid > 0xFFFFFFFF:
+        return False
+    if pid == os.getpid():
+        return True
+    if sys.platform == "win32":
+        return _windows_pid_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _windows_pid_alive(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    process_query_limited_information, still_active, error_invalid_parameter = 0x1000, 259, 87
+    handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+    if not handle:
+        return ctypes.get_last_error() != error_invalid_parameter
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _plain_dir(path: Path) -> bool:
+    """링크·정션이 아닌 진짜 폴더인지."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        return False
+    return not (getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+
+
+def _only_files(path: Path) -> bool:
+    try:
+        return all(_is_plain_file(child) for child in path.iterdir())
+    except OSError:
+        return False
+
+
+def _is_plain_file(path: Path) -> bool:
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def clean_left_temp_dirs(root: Path | None = None, now: float | None = None) -> list[Path]:
+    """강제 종료 등으로 남은 사진 임시 폴더를 앱 시작 때 지운다. 지운 폴더 목록.
+
+    - autopost-<pid>-<임의 8자>(0.1.4부터): 그 pid가 살아 있지 않을 때만 지운다(지금 도는 다른 앱의 폴더는 남김).
+    - autopost-<임의 8자>(0.1.3까지, pid 없음): 6시간 넘게 바뀌지 않았고 안에 파일만 있을 때만 지운다.
+    - 이름 규칙이 다르거나 폴더가 아니거나 링크·정션이면 건드리지 않는다.
+    """
+    root = Path(root or tempfile.gettempdir())
+    now = time.time() if now is None else now
+    removed: list[Path] = []
+    try:
+        entries = [e for e in root.iterdir() if e.name.startswith(TEMP_PREFIX)]
+    except OSError:
+        return removed
+    for entry in entries:
+        owned = _OWNED_NAME.match(entry.name)
+        if not _plain_dir(entry):
+            continue
+        if owned:
+            if pid_alive(int(owned.group(1))):
+                continue
+        elif _OLD_NAME.match(entry.name):
+            try:
+                old_enough = now - entry.stat().st_mtime >= OLD_DIR_MIN_AGE_SECONDS
+            except OSError:
+                continue
+            if not old_enough or not _only_files(entry):
+                continue
+        else:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        if not entry.exists():
+            removed.append(entry)
+    return removed
 
 
 def download_photos(api: MyWorldApi, export: dict, dest: Path) -> dict[str, Path]:
