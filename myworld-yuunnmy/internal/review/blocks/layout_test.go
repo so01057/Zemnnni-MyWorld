@@ -57,6 +57,28 @@ func TestNoAddress(t *testing.T) {
 			t.Fatalf("%s passes: %+v", name, f)
 		}
 	}
+	sideRoad := &Place{Name: "지어낸 식당", RoadAddress: "지어낸시 지어낸구 지어낸로12길 34"}
+	for _, tc := range []struct {
+		name, body string
+		place      *Place
+		pass       bool
+	}{
+		{"side road named, not the number", "지어낸로12길에 있는 작은 가게예요", madeUpPlace, true},
+		{"side road with spaces", "지어낸로 12길 골목으로 들어가요", madeUpPlace, true},
+		{"numbered side road", "지어낸로 12번길 안쪽이에요", madeUpPlace, true},
+		{"named street, no number", "가로수길 끝에 있어요", madeUpPlace, true},
+		{"walk from a station", "지어낸역에서 걸어서 5분이에요", madeUpPlace, true},
+		{"street number still caught", "지어낸로 12, 1층이에요", madeUpPlace, false},
+		{"side road of the place", "지어낸로12길에 있어요", sideRoad, true},
+		{"side road and number", "지어낸로12길 34에 있어요", sideRoad, false},
+		{"side road and number, squashed", "지어낸로12길34 1층", sideRoad, false},
+		{"side road, longer number", "지어낸로12길 345 건너편", sideRoad, true},
+	} {
+		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}
+		if f := find(checked(d, Context{Place: tc.place}), CheckNoAddress); f.Pass != tc.pass {
+			t.Fatalf("%s: pass=%v, want %v: %+v", tc.name, f.Pass, tc.pass, f)
+		}
+	}
 	d := Document{Title: "t", Blocks: []Block{text("지어낸시 지어낸구 지어낸로 12 3층에 있어요")}}
 	if f := find(Check(d, Context{}, nil), CheckNoAddress); !f.Pass || f.Name == "" {
 		t.Fatalf("a review without a place passes: %+v", f)
