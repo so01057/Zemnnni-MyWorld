@@ -80,6 +80,17 @@ func TestNoAddress(t *testing.T) {
 		{"side road, longer number", "지어낸로12길 345 건너편", sideRoad, true},
 		{"side road of the place, spaced", "지어낸로 12 길 골목 안", sideRoad, true},
 		{"side road and number, spaced", "지어낸로 12 길 34에 있어요", sideRoad, false},
+		{"side road, then a floor", "지어낸로 12길 2층이에요", madeUpPlace, true},
+		{"side road, then minutes", "지어낸로 12 길 1분 거리예요", madeUpPlace, true},
+		{"side road, then an ordinal", "지어낸로 12길 3번째 집이에요", madeUpPlace, true},
+		{"side road, then people", "지어낸로12길 5명이 줄 서 있어요", madeUpPlace, true},
+		{"side road, then things", "지어낸로 12번길 2개 골목을 지나요", madeUpPlace, true},
+		{"side road, then a subway line", "지어낸로 12길 3호선 쪽이에요", madeUpPlace, true},
+		{"side road, then an exit", "지어낸로 12길 2번 출구 쪽이에요", madeUpPlace, true},
+		{"side road of the place, then a floor", "지어낸로12길 2층이에요", sideRoad, true},
+		{"side road number, then a floor", "지어낸로 12길 34 2층이에요", madeUpPlace, false},
+		{"numbered side road, then a number", "지어낸로12번길 5에 있어요", madeUpPlace, false},
+		{"side road, lot number", "지어낸로 12길 34-1이에요", madeUpPlace, false},
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}
 		if f := find(checked(d, Context{Place: tc.place}), CheckNoAddress); f.Pass != tc.pass {
