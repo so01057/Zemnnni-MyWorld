@@ -152,6 +152,30 @@ func TestNormalizeWithoutACodeAddsNoSponsorTop(t *testing.T) {
 	}
 }
 
+/*
+Saving an edited draft again never adds a notice: before T-40bg the server put a default notice
+under the banner on every normalize, so an owner's edited notice ended up twice.
+*/
+func TestNormalizeAgainAddsNoNotice(t *testing.T) {
+	c := codeCtx()
+	c.Edited = true
+	d := Document{Title: "t", Blocks: []Block{
+		codeBlock(),
+		{Type: TypeText, HTML: "<p>주인이 고친 지어낸 문구</p>"},
+		{Type: TypeText, HTML: "<p>본문</p>"},
+	}}
+	once, _ := Normalize(d, c)
+	twice, _ := Normalize(once, c)
+	if len(twice.Blocks) != 3 || !sameBlock(twice.Blocks[0], codeBlock()) || twice.Blocks[1] != d.Blocks[1] || twice.Blocks[2] != d.Blocks[2] {
+		t.Fatalf("normalize twice = %+v", twice.Blocks)
+	}
+	for _, b := range twice.Blocks {
+		if strings.Contains(b.HTML, "제공받아") {
+			t.Fatalf("the server adds no notice: %+v", twice.Blocks)
+		}
+	}
+}
+
 func TestLegacyDroppedTakesOutOldBannersOnly(t *testing.T) {
 	text := Block{Type: TypeText, HTML: "<p>예전 협찬 문구</p>"}
 	got := LegacyDropped([]Block{{Type: TypeSponsorBanner, Name: "예전 협찬처"}, text, codeBlock(), {Type: TypeImage, File: "01_a.jpg"}})
