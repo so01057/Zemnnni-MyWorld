@@ -1,5 +1,6 @@
 # 민감한 경로의 단일 목록이다. scripts/owner-gate.mjs가 이 파일을 읽는다.
-# 여기에 걸리는 파일을 건드린 PR은 CI가 자동 머지하지 않고 소유자의 머지를 기다린다.
+# 여기에 걸리는 파일을 건드린 PR은 needs-owner가 붙고, verifier 보안 점검 통과(security-ok) 뒤에만 CI가 자동 머지한다.
+# CI는 PR 쪽이 아니라 base 브랜치 쪽 이 파일과 scripts/owner-gate.mjs로 판정한다.
 # 패턴: '/'로 시작하면 저장소 루트 기준, '/'로 끝나면 디렉터리, '**/'는 아무 깊이, '*'는 경로 구분자를 넘지 않는다.
 
 # 인증과 신뢰 경계
@@ -15,9 +16,11 @@
 **/*.sql                                                    @so01057
 **/application*.yml                                         @so01057
 
-# 배포, CI, 에이전트 권한
+# 배포, CI, 머지 게이트, 에이전트 권한
 /k8s/                                                       @so01057
 /.github/                                                   @so01057
+/scripts/owner-gate.mjs                                     @so01057
+/scripts/owner-gate.test.mjs                                @so01057
 /.claude/settings.json                                      @so01057
 /.claude/hooks/                                             @so01057
 /.claude/skills/                                            @so01057

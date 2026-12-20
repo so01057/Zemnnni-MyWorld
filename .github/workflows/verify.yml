@@ -8,8 +8,11 @@ name: verify
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
 #                   민감한 경로 없음 또는 보안 점검 통과 → 머지
 # 민감한 경로가 있으면 'needs-owner' 라벨과 댓글을 남긴다. verifier가 Opus로 보안 점검을 하고 통과하면
-# 지금 head SHA를 적은 "보안 점검 통과" 코멘트와 'security-ok' 라벨을 남긴다. owner-gate 는 그 라벨을
-# 저장소 write 이상 권한자가 붙였고 코멘트가 지금 head 를 가리킬 때만 통과로 본다(scripts/owner-gate.mjs).
+# 첫 줄이 '보안 점검 통과: <head SHA 40자>'인 코멘트와 'security-ok' 라벨을 남긴다. owner-gate 는 그 라벨을
+# 저장소 write 이상 권한자가 붙였고 코멘트가 지금 head 를 가리킬 때만 통과로 본다(base 브랜치 쪽 scripts/owner-gate.mjs).
+# 게이트 코드와 민감한 경로 목록은 PR 쪽이 아니라 base 쪽 것을 쓴다. 다만 PR이 이 파일(verify.yml)을 고치면
+# 그 PR의 실행은 고친 워크플로로 돈다. 그런 PR은 .github/ 라 늘 민감하지만, 고친 워크플로가 판정 자체를
+# 바꿀 수 있으므로 브랜치 보호에서 막아야 한다(PR #243 본문의 제안 참고).
 # 민감한 PR에 새 커밋이 push되면(synchronize) 'security-ok'와 'automerge'를 떼서 점검한 커밋에만 통과가 유효하게 한다.
 # 보안 점검에 걸리거나 애매하면 verifier가 라벨을 붙이지 않고 소유자 확인을 기다린다.
 # 포크 PR은 pull_request 토큰이 읽기 전용이라 라벨을 바꾸거나 머지할 수 없다. owner-gate 나 automerge 가
@@ -52,6 +55,9 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
+      - name: owner-gate test
+        # PR 쪽 게이트 코드의 시험은 쓰기 토큰이 없는 이 job에서 돌린다.
+        run: node --test scripts/owner-gate.test.mjs
       - name: verify:full
         # 오토 포스팅 pytest 는 앱 폴더를 바꾼 PR 에서만 autopost job 이 돌린다.
         env:
@@ -152,19 +158,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: owner-gate test
-        run: node --test scripts/owner-gate.test.mjs
+      - name: Check out gate from base
+        # 판정은 PR이 고친 게이트가 아니라 base 브랜치의 scripts/owner-gate.mjs 와 .github/CODEOWNERS 로 한다.
+        # 이 job은 PR 쪽 코드를 실행하지 않는다(PR 쪽 시험은 verify job에서 돈다).
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
       - id: gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           EVENT_ACTION: ${{ github.event.action }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -o pipefail
-          node scripts/owner-gate.mjs "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}" | tee "$RUNNER_TEMP/gate.txt"
+          node "$RUNNER_TEMP/base/scripts/owner-gate.mjs" "origin/$BASE_REF" "$HEAD_SHA" | tee "$RUNNER_TEMP/gate.txt"
       - name: Reset security check after push
         # 점검한 뒤 바뀐 코드가 머지되지 않도록, 민감한 PR에 새 커밋이 오면 보안 점검 통과와 머지 요청을 뗀다.
         # 민감하지 않은 PR은 예전처럼 automerge 를 그대로 두고 새 커밋으로 다시 verify 한다.
@@ -181,7 +194,8 @@ jobs:
             fi
           done
       - name: Mark for owner review
-        if: steps.gate.outputs.gate == 'owner'
+        # base 쪽 게이트가 gate 를 내지 않는 옛 판이어도 닫힌 쪽(소유자 확인)으로 본다.
+        if: steps.gate.outputs.gate != 'pass'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
@@ -193,7 +207,7 @@ jobs:
             {
               echo '<!-- owner-gate -->'
               echo '이 PR은 `.github/CODEOWNERS`의 민감한 경로를 건드려 보안 점검 통과 전까지 자동 머지하지 않습니다.'
-              echo 'verifier가 보안 점검을 통과시키면 지금 head SHA를 적은 "보안 점검 통과" 코멘트와 `security-ok` 라벨을 남기고, 그 커밋은 자동 머지됩니다. 점검에 걸리거나 애매하면 소유자가 확인합니다.'
+              echo 'verifier가 보안 점검을 통과시키면 첫 줄이 `보안 점검 통과: <head SHA 40자>`인 코멘트와 `security-ok` 라벨을 남기고, 그 커밋은 자동 머지됩니다. 점검에 걸리거나 애매하면 소유자가 확인합니다.'
               echo
               echo '```'
               cat "$RUNNER_TEMP/gate.txt"

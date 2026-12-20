@@ -13,6 +13,9 @@
  * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, security_ok=true|false,
  * gate=pass|owner, files=<쉼표 목록>을 쓴다.
  * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류나 gh api 오류일 때만이다.
+ *
+ * CI는 PR 쪽이 아니라 base 브랜치 쪽 이 파일과 CODEOWNERS로 판정한다(verify.yml owner-gate job).
+ * 그래서 이 파일을 고친 PR은 머지된 뒤부터 그 판정이 쓰인다.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -57,10 +60,16 @@ const WRITER_ROLES = new Set(['admin', 'maintain', 'write']);
  * 민감한 PR의 보안 점검 통과 여부. 셋 다 맞아야 통과다.
  *   1. 지금 PR에 security-ok 라벨이 있다.
  *   2. 그 라벨을 마지막으로 붙인 사람이 저장소 write 이상 권한자다(triage·read·외부 사람의 라벨은 무시).
- *   3. write 이상 권한자가 남긴 코멘트 중 첫 줄이 "보안 점검 통과"이고 본문에 지금 head 커밋 SHA(40자)가 있다.
+ *   3. write 이상 권한자가 남긴 코멘트의 비어 있지 않은 첫 줄이 정확히 `보안 점검 통과: <지금 head SHA 40자>`다.
+ *      앞뒤 공백만 허용한다. "보안 점검 통과 실패", 짧은 SHA, 다른 SHA, 뒤에 붙은 말은 인정하지 않는다.
  * 3이 점검을 커밋에 묶는다. 점검 뒤 새 커밋이 push되면 head SHA가 달라져 통과가 풀린다.
  * action이 synchronize(새 push)면 조건과 상관없이 통과가 아니다.
  */
+/* 코멘트의 비어 있지 않은 첫 줄, 앞뒤 공백을 뗀 것. */
+export function passLine(body) {
+  return (body ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? '';
+}
+
 export function securityOk({ labels, labelEvents, comments, headSha, isWriter, action }) {
   if (action === 'synchronize') return { ok: false, reason: '새 커밋이 push되어 보안 점검 통과가 풀렸다' };
   if (!labels.includes(SECURITY_OK_LABEL)) return { ok: false, reason: `${SECURITY_OK_LABEL} 라벨 없음` };
@@ -68,10 +77,9 @@ export function securityOk({ labels, labelEvents, comments, headSha, isWriter, a
   if (!added || !isWriter(added.actor)) {
     return { ok: false, reason: `${SECURITY_OK_LABEL} 라벨을 붙인 사람(${added?.actor ?? '알 수 없음'})이 write 권한자가 아니다` };
   }
-  const passed = comments.some(
-    (c) => c.body.trimStart().startsWith(SECURITY_OK_TITLE) && headSha && c.body.includes(headSha) && isWriter(c.author),
-  );
-  if (!passed) return { ok: false, reason: `write 권한자의 "${SECURITY_OK_TITLE}" 코멘트에 지금 head ${headSha}가 없다` };
+  const expected = `${SECURITY_OK_TITLE}: ${headSha}`;
+  const passed = /^[0-9a-f]{40}$/.test(headSha ?? '') && comments.some((c) => passLine(c.body) === expected && isWriter(c.author));
+  if (!passed) return { ok: false, reason: `write 권한자의 "${SECURITY_OK_TITLE}: ${headSha}" 코멘트가 없다` };
   return { ok: true, reason: `${added.actor}가 head ${headSha}의 보안 점검 통과를 남겼다` };
 }
 

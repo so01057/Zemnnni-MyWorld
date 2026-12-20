@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:6efc3e68aea5 -->
+<!-- source: CLAUDE.md sha256:607533497126 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -55,7 +55,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 
 - PR을 직접 머지하지 않고 `main`에 푸시하지 않는다. 작업 브랜치에서 PR을 연다.
 - 머지를 요청하려면 `automerge` 라벨을 붙인다. `verify` 워크플로가 `npm run verify:full`을 돌리고, 통과하고 PR이 `.github/CODEOWNERS`에 적힌 경로를 건드리지 않았거나 유효한 `security-ok`가 있을 때만 머지한다.
-- 적힌 경로(인증, 게이트웨이, SQL과 `db/`, `application*.yml`, `k8s/`, `.github/`, 에이전트 설정)를 건드린 PR은 `needs-owner` 라벨이 붙는다. `PASS`(화면 PR이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과하면 verifier가 점검한 head SHA를 적은 "보안 점검 통과" 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙이고, CI가 머지한다. 걸리거나 애매하면 머지하지 않고 verifier가 주인에게 `[확인]`을 Needs you로 올린다. CI는 write 이상 권한자가 붙인 `security-ok`이고 그 사람의 코멘트가 지금 head SHA를 가리킬 때만 믿는다. 새 push가 오면 `security-ok`와 `automerge`가 떨어진다. 포크 PR은 자동 머지되지 않는다. 경로는 `node scripts/owner-gate.mjs origin/main`으로 직접 확인한다.
+- 적힌 경로(인증, 게이트웨이, SQL과 `db/`, `application*.yml`, `k8s/`, `.github/`, 머지 게이트 `scripts/owner-gate*.mjs`, 에이전트 설정)를 건드린 PR은 `needs-owner` 라벨이 붙는다. `PASS`(화면 PR이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과하면 verifier가 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙이고, CI가 머지한다. 걸리거나 애매하면 머지하지 않고 verifier가 주인에게 `[확인]`을 Needs you로 올린다. CI는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 믿는다. 새 push가 오면 `security-ok`와 `automerge`가 떨어진다. 포크 PR은 자동 머지되지 않는다. CI는 PR 쪽이 아니라 base 브랜치 쪽 게이트 스크립트와 경로 목록으로 판정한다. 경로는 `node scripts/owner-gate.mjs origin/main`으로 직접 확인한다.
 - 민감한 변경은 따로 PR로 나눠서, 나머지가 기다리지 않고 머지되게 한다.
 - PR 열기, 라벨 붙이기, CI 확인은 이 저장소에 로그인한 GitHub CLI(`gh`)로 한다. 클라우드 세션에는 이미 있다. 로컬에서는 첫 PR 전에 `gh auth status`로 확인하고, `gh`가 없으면 설치한 뒤(Windows: `winget install --id GitHub.cli`) 소유자에게 `gh auth login`을 부탁한다. `git push`만으로는 PR이 열리지 않는다.
 
