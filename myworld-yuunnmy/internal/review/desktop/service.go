@@ -37,7 +37,7 @@ const (
 func FileName(version string) string { return "autopost-" + version + "-win64.zip" }
 
 // ObjectKey is where ops puts the zip of a version in the review bucket.
-func ObjectKey(version string) string { return "desktop/autopost/" + version + "/" + FileName(version) }
+func ObjectKey(version string) string { return Dir(version) + FileName(version) }
 
 // Errors, after the store search's REVIEW032.
 var (
@@ -45,7 +45,9 @@ var (
 		Detail: "버킷의 앱 파일이 없거나 크기·SHA-256이 다릅니다. 파일을 올린 자리와 값을 확인해 주세요."}
 	ErrVersionExists = &response.Error{Status: http.StatusConflict, Code: "REVIEW034", Detail: "이미 등록된 버전입니다."}
 	ErrNotFound      = &response.Error{Status: http.StatusNotFound, Code: "REVIEW035", Detail: "등록된 데스크톱 앱이 없습니다."}
+	ErrActive        = &response.Error{Status: http.StatusConflict, Code: "REVIEW041", Detail: "활성 배포본은 지울 수 없습니다. 먼저 끄거나 다른 배포본을 활성으로 바꿔 주세요."}
 	errDuplicate     = errors.New("desktop release version exists")
+	errActive        = errors.New("desktop release is active")
 )
 
 // Release is one registered build.
@@ -83,7 +85,15 @@ type Store interface {
 	Register(ctx context.Context, r Release, actor string) error
 	// Activate turns release id on and the others off. It reports false for an unknown id.
 	Activate(ctx context.Context, id, actor string) (bool, error)
+	// Deactivate turns release id off. It reports false for an unknown id.
+	Deactivate(ctx context.Context, id, actor string) (bool, error)
+	// Delete removes release id when it is off and calls removeFiles before committing, keeping the
+	// row when removeFiles fails. It gives nil for an unknown id and errActive for the active one.
+	Delete(ctx context.Context, id string, removeFiles func(Release) error) (*Release, error)
 }
+
+// Dir is the bucket folder of a version, every file of it under one prefix.
+func Dir(version string) string { return "desktop/autopost/" + version + "/" }
 
 // Service holds the rules.
 type Service struct {
@@ -252,6 +262,52 @@ func (s *Service) Activate(ctx context.Context, id, actor string) (*Release, err
 	}
 	slog.InfoContext(ctx, "[desktop] 데스크톱 앱 배포본 활성", "version", r.Version, "byteSize", r.ByteSize, "result", "OK")
 	return s.store.Get(ctx, id)
+}
+
+/*
+Deactivate turns release id off, so members get no release until an admin activates or registers
+one: latest and its file answer 404 REVIEW035. An unknown id is 404 REVIEW035; turning off a
+release already off only records who did it and when.
+*/
+func (s *Service) Deactivate(ctx context.Context, id, actor string) (*Release, error) {
+	ok, err := s.store.Deactivate(ctx, id, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
+	r, err := s.store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, ErrNotFound
+	}
+	slog.InfoContext(ctx, "[desktop] 데스크톱 앱 배포본 비활성", "version", r.Version, "byteSize", r.ByteSize, "result", "OK")
+	return r, nil
+}
+
+/*
+Delete removes an old release: its row and every file under its version's folder (Dir). The
+active release is 409 REVIEW041 and an unknown id 404 REVIEW035. The files go before the row is
+committed, so a bucket failure is an error that keeps the row and the admin can try again;
+removing a folder already gone is no error.
+*/
+func (s *Service) Delete(ctx context.Context, id string) error {
+	r, err := s.store.Delete(ctx, id, func(r Release) error { return s.files.DeletePrefix(ctx, Dir(r.Version)) })
+	if errors.Is(err, errActive) {
+		return ErrActive
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제 실패", "result", "ERROR", "error", err)
+		return err
+	}
+	if r == nil {
+		return ErrNotFound
+	}
+	slog.InfoContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제", "version", r.Version, "byteSize", r.ByteSize, "result", "OK")
+	return nil
 }
 
 // Latest is the active release, or 404 REVIEW035 when none is.

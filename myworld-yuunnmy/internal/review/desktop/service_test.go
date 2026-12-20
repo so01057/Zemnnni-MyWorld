@@ -90,6 +90,37 @@ func (m *memStore) Activate(_ context.Context, id, _ string) (bool, error) {
 	return true, nil
 }
 
+func (m *memStore) Deactivate(_ context.Context, id, _ string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.rels {
+		if m.rels[i].ReleaseID == id {
+			m.rels[i].ActiveYn = "N"
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memStore) Delete(_ context.Context, id string, removeFiles func(Release) error) (*Release, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, r := range m.rels {
+		if r.ReleaseID != id {
+			continue
+		}
+		if r.ActiveYn == "Y" {
+			return nil, errActive
+		}
+		if err := removeFiles(r); err != nil {
+			return nil, err
+		}
+		m.rels = append(m.rels[:i], m.rels[i+1:]...)
+		return &r, nil
+	}
+	return nil, nil
+}
+
 /* zip makes made-up bytes for a version, puts them at its key, and gives the registration body. */
 func zip(t *testing.T, files objectstore.Store, version string, size int) ([]byte, Input) {
 	t.Helper()
@@ -326,5 +357,127 @@ func TestHandlerRolesAndDownload(t *testing.T) {
 	}
 	if got := do(t, srv, itMember, "USER", http.MethodGet, "/desktop-releases/latest/file", nil).StatusCode; got != http.StatusNotFound {
 		t.Fatalf("file gone = %d", got)
+	}
+}
+
+/* brokenFiles is a bucket whose removals fail. */
+type brokenFiles struct{ objectstore.Store }
+
+func (brokenFiles) DeletePrefix(context.Context, string) error {
+	return errors.New("made-up bucket failure")
+}
+
+func TestDeactivateAndDelete(t *testing.T) {
+	ctx := context.Background()
+	files := objectstore.NewLocal(t.TempDir())
+	store := &memStore{}
+	svc := NewService(store, files, "/api/v1/yuunnmy/review")
+	_, in1 := zip(t, files, "0.1.0", 1000)
+	_, in2 := zip(t, files, "0.2.0", 1000)
+	first, err := svc.Register(ctx, in1, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Register(ctx, in2, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Put(ctx, Dir("0.1.0")+"notes.txt", "text/plain", []byte("made-up")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.Delete(ctx, second.ReleaseID); code(err) != "REVIEW041" {
+		t.Fatalf("deleting the active release = %v", err)
+	}
+	if err := svc.Delete(ctx, "01JNOSUCHRELEASE0000000000"); code(err) != "REVIEW035" {
+		t.Fatalf("deleting an unknown id = %v", err)
+	}
+	if _, err := svc.Deactivate(ctx, "01JNOSUCHRELEASE0000000000", "admin"); code(err) != "REVIEW035" {
+		t.Fatalf("turning off an unknown id = %v", err)
+	}
+
+	off, err := svc.Deactivate(ctx, second.ReleaseID, "admin")
+	if err != nil || off.ActiveYn != "N" {
+		t.Fatalf("deactivate = %+v %v", off, err)
+	}
+	if _, err := svc.Latest(ctx); code(err) != "REVIEW035" {
+		t.Fatalf("latest after turning off = %v", err)
+	}
+	if _, _, err := svc.OpenLatest(ctx); code(err) != "REVIEW035" {
+		t.Fatalf("file after turning off = %v", err)
+	}
+	if again, err := svc.Deactivate(ctx, second.ReleaseID, "admin"); err != nil || again.ActiveYn != "N" {
+		t.Fatalf("turning off again = %+v %v", again, err)
+	}
+
+	broken := NewService(store, brokenFiles{files}, "/api/v1/yuunnmy/review")
+	if err := broken.Delete(ctx, first.ReleaseID); err == nil || code(err) != "" {
+		t.Fatalf("a bucket failure must be an error = %v", err)
+	}
+	if r, _ := store.Get(ctx, first.ReleaseID); r == nil {
+		t.Fatal("a bucket failure keeps the row")
+	}
+
+	if err := svc.Delete(ctx, first.ReleaseID); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := store.Get(ctx, first.ReleaseID); r != nil {
+		t.Fatal("the row is gone")
+	}
+	for _, k := range []string{ObjectKey("0.1.0"), Dir("0.1.0") + "notes.txt"} {
+		if _, _, err := files.Open(ctx, k); !errors.Is(err, objectstore.ErrNotFound) {
+			t.Fatalf("%s after delete = %v", k, err)
+		}
+	}
+	rc, _, err := files.Open(ctx, ObjectKey("0.2.0"))
+	if err != nil {
+		t.Fatalf("another version's file stays = %v", err)
+	}
+	_ = rc.Close()
+	if err := svc.Delete(ctx, first.ReleaseID); code(err) != "REVIEW035" {
+		t.Fatalf("deleting twice = %v", err)
+	}
+}
+
+func TestHandlerDeactivateAndDelete(t *testing.T) {
+	srv, files := server(t)
+	_, in := zip(t, files, "2.0.0", 500)
+	var reg struct {
+		Data Release `json:"data"`
+	}
+	if err := json.NewDecoder(do(t, srv, itAdmin, "ADMIN", http.MethodPost, "/admin/desktop-releases", in).Body).Decode(&reg); err != nil {
+		t.Fatal(err)
+	}
+	id := reg.Data.ReleaseID
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/admin/desktop-releases/" + id + "/deactivate"},
+		{http.MethodDelete, "/admin/desktop-releases/" + id},
+	} {
+		if got := do(t, srv, itMember, "USER", c.method, c.path, nil).StatusCode; got != http.StatusForbidden {
+			t.Fatalf("%s %s as a member = %d", c.method, c.path, got)
+		}
+		if got := do(t, srv, "", "", c.method, c.path, nil).StatusCode; got != http.StatusUnauthorized {
+			t.Fatalf("%s %s signed out = %d", c.method, c.path, got)
+		}
+	}
+	if got := do(t, srv, itAdmin, "ADMIN", http.MethodDelete, "/admin/desktop-releases/"+id, nil).StatusCode; got != http.StatusConflict {
+		t.Fatalf("delete active = %d", got)
+	}
+	if got := do(t, srv, itAdmin, "ADMIN", http.MethodPost, "/admin/desktop-releases/"+id+"/deactivate", nil).StatusCode; got != http.StatusOK {
+		t.Fatalf("deactivate = %d", got)
+	}
+	for _, p := range []string{"/desktop-releases/latest", "/desktop-releases/latest/file"} {
+		if got := do(t, srv, itMember, "USER", http.MethodGet, p, nil).StatusCode; got != http.StatusNotFound {
+			t.Fatalf("%s after turning off = %d", p, got)
+		}
+	}
+	if got := do(t, srv, itAdmin, "ADMIN", http.MethodDelete, "/admin/desktop-releases/"+id, nil).StatusCode; got != http.StatusOK {
+		t.Fatalf("delete = %d", got)
+	}
+	if _, _, err := files.Open(context.Background(), ObjectKey("2.0.0")); !errors.Is(err, objectstore.ErrNotFound) {
+		t.Fatalf("file after delete = %v", err)
+	}
+	if got := do(t, srv, itAdmin, "ADMIN", http.MethodDelete, "/admin/desktop-releases/"+id, nil).StatusCode; got != http.StatusNotFound {
+		t.Fatalf("delete twice = %d", got)
 	}
 }

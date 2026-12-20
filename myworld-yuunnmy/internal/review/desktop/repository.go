@@ -85,9 +85,15 @@ func (r *Repository) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
-/* lockActive serializes the changes of the active release, so two of them never both turn one on. */
+/* lock serializes the changes of the releases' active flags and their removal. */
+func lock(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('yu_review_desktop_release_active'))`)
+	return err
+}
+
+/* lockActive takes the lock and turns every release off, so two changes never both turn one on. */
 func lockActive(ctx context.Context, tx pgx.Tx, actor string, at time.Time) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('yu_review_desktop_release_active'))`); err != nil {
+	if err := lock(ctx, tx); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE yu_review_desktop_release SET active_yn = 'N', modifier = $1, modify_dt = $2 WHERE active_yn = 'Y'`,
@@ -138,4 +144,55 @@ func (r *Repository) Activate(ctx context.Context, id, actor string) (bool, erro
 		return false, nil
 	}
 	return found, err
+}
+
+// Deactivate turns release id off, leaving no release on when it was the active one. It reports false for an unknown id.
+func (r *Repository) Deactivate(ctx context.Context, id, actor string) (bool, error) {
+	found := false
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE yu_review_desktop_release SET active_yn = 'N', modifier = $2, modify_dt = $3 WHERE release_id = $1`,
+			id, actor, now())
+		found = tag.RowsAffected() == 1
+		return err
+	})
+	return found, err
+}
+
+/*
+Delete removes release id when it is off, calling removeFiles before the commit, so a failure to
+remove the files keeps the row. It gives the release removed, nil for an unknown id, and
+errActive, removing nothing, for the active one.
+*/
+func (r *Repository) Delete(ctx context.Context, id string, removeFiles func(Release) error) (*Release, error) {
+	var gone *Release
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx); err != nil {
+			return err
+		}
+		rel, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM yu_review_desktop_release WHERE release_id = $1 FOR UPDATE`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if rel.ActiveYn == "Y" {
+			return errActive
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM yu_review_desktop_release WHERE release_id = $1`, id); err != nil {
+			return err
+		}
+		if err := removeFiles(rel); err != nil {
+			return err
+		}
+		gone = &rel
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gone, nil
 }
