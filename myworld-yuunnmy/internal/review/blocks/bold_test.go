@@ -53,6 +53,23 @@ func TestBoldPerDraft(t *testing.T) {
 	}
 }
 
+func TestBoldOwnerEditKeepsAll(t *testing.T) {
+	blocks := []Block{{Type: TypeText, HTML: "<p><b>첫째</b> 지어낸 국물 <strong>둘째</strong> 지어낸 면</p>"}}
+	for i := 3; i <= MaxBoldPerDraft+1; i++ {
+		blocks = append(blocks, Block{Type: TypeText, HTML: fmt.Sprintf("<p><b>강조%d</b> 지어낸 문장%d</p>", i, i)})
+	}
+	n, _ := Normalize(Document{Title: "t", Blocks: blocks}, Context{Edited: true})
+	got := textBlocks(n)
+	for i, h := range got {
+		if h != blocks[i].HTML {
+			t.Fatalf("an owner's bold stays as set, block %d: got %q, want %q", i+1, h, blocks[i].HTML)
+		}
+	}
+	if b := strings.Count(strings.Join(got, ""), "<b>") + strings.Count(strings.Join(got, ""), "<strong>"); b != MaxBoldPerDraft+1 {
+		t.Fatalf("bold runs = %d, want %d: %q", b, MaxBoldPerDraft+1, got)
+	}
+}
+
 func TestBoldSponsorNoticeNotCounted(t *testing.T) {
 	var blocks []Block
 	for i := 1; i <= MaxBoldPerDraft; i++ {

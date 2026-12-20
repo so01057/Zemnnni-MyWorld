@@ -101,7 +101,7 @@ type Context struct {
 	// Place is the review's place, nil when it has none. Normalize puts it in a place block.
 	Place *Place
 	// Edited is set when the owner wrote the draft by hand: the place block stays where they left
-	// it (or gone, if they deleted it) instead of going last.
+	// it (or gone, if they deleted it) instead of going last, and their bold is kept as they set it.
 	Edited bool
 }
 
@@ -222,9 +222,10 @@ type Finding struct {
 Normalize makes a draft safe to store, whoever wrote it:
   - text HTML keeps only the Allowed tags and styles, and loses the markdown a model leaves
     (Unmark: **글** becomes bold, list and heading marks, stray *, # and backticks go); a
-    text block left empty is dropped. Bold is kept sparse (capBold): the first MaxBoldPerBlock
-    run of a text block and the first MaxBoldPerDraft of the draft stay bold, in order, and the
-    rest lose the mark but keep their words, without a note. A
+    text block left empty is dropped. In a writer's or editor's draft bold is kept sparse
+    (capBold): the first MaxBoldPerBlock run of a text block and the first MaxBoldPerDraft of the
+    draft stay bold, in order, and the rest lose the mark but keep their words, without a note.
+    An owner's edit (c.Edited) keeps all its bold: they set it on purpose. A
     text block written with text instead of html gets it as one <p>. Formatting left out means
     its default (a <p> with no style is left aligned, text with no <span> keeps the editor's
     color, no <b> is not bold), so the writer leaves defaults out and nothing needs filling in
@@ -272,8 +273,11 @@ func Normalize(d Document, c Context) (Document, []string) {
 				notes = append(notes, fmt.Sprintf("%d번 블록은 글이 없어 뺐습니다.", n))
 				continue
 			}
-			clean, kept := capBold(clean, min(MaxBoldPerBlock, MaxBoldPerDraft-bold))
-			bold += kept
+			if !c.Edited {
+				var kept int
+				clean, kept = capBold(clean, min(MaxBoldPerBlock, MaxBoldPerDraft-bold))
+				bold += kept
+			}
 			out = append(out, Block{Type: TypeText, HTML: clean})
 		case TypeImage:
 			out = append(out, Block{Type: TypeImage, File: strings.TrimSpace(b.File)})

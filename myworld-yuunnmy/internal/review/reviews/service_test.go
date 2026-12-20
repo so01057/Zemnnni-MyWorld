@@ -809,6 +809,35 @@ func TestFailedGenerationKeepsTheReason(t *testing.T) {
 	}
 }
 
+func TestOwnerEditKeepsBold(t *testing.T) {
+	e := newEnv(t)
+	r := create(t, e, "N")
+	ctx := context.Background()
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", jpegBytes))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	in := []blocks.Block{
+		{Type: blocks.TypeText, HTML: "<p><b>지어낸 하나</b> 그리고 <b>지어낸 둘</b></p>"},
+		{Type: blocks.TypeText, HTML: "<p><b>지어낸 셋</b> <b>지어낸 넷</b> <b>지어낸 다섯</b> <b>지어낸 여섯</b></p>"},
+		{Type: blocks.TypeImage, File: "01_front.jpg"},
+	}
+	d, err := e.svc.UpdateDraft(ctx, owner, r.ReviewID, 1, DraftInput{Title: "고친 제목", Blocks: in})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bold := 0
+	for _, b := range d.Blocks {
+		bold += strings.Count(b.HTML, "<b>")
+	}
+	if bold != 6 || d.Blocks[0].HTML != in[0].HTML || d.Blocks[1].HTML != in[1].HTML {
+		t.Fatalf("the owner's 6 bold runs are saved as set: bold=%d blocks=%+v", bold, d.Blocks)
+	}
+}
+
 func TestOwnerEditAndConfirm(t *testing.T) {
 	e := newEnv(t)
 	r := create(t, e, "Y")
