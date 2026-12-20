@@ -9,9 +9,9 @@ import { safeHref } from './draftReport.js';
 export const PLACE_FIELDS = ['name', 'category', 'address', 'roadAddress', 'mapx', 'mapy', 'link'];
 export const PLACE_QUERY_MAX = 50;
 
-/* 가게 이름으로 검색어를 만든다. 비었거나 50자를 넘으면 null(서버는 400 errors.query) */
-export function placeQuery(storeName) {
-  const q = String(storeName ?? '').trim().replace(/\s+/g, ' ');
+/* 검색어(처음 값은 가게 이름)를 정리한다. 비었거나 50자를 넘으면 null(서버는 400 errors.query) */
+export function placeQuery(text) {
+  const q = String(text ?? '').trim().replace(/\s+/g, ' ');
   if (!q || [...q].length > PLACE_QUERY_MAX) return null;
   return q;
 }
@@ -54,17 +54,17 @@ export function placeView(place) {
   };
 }
 
-export const NO_QUERY_TEXT = '가게 이름을 먼저 적어 주세요(50자까지).';
+export const NO_QUERY_TEXT = '검색어를 적어 주세요(50자까지).';
 
 /*
  * 찾기가 끝난 뒤 알림 칸에 읽힐 글(status), 보이는 경고(warning), 포커스를 둘 곳(focus).
  *   kind: 'noQuery' | 'results' | 'failed' | 'unavailable'
- *   focus: 'storeName' | 'result' | 'change' | 'find' | 'clear' | 'next'
+ *   focus: 'query' | 'result' | 'change' | 'find' | 'clear' | 'next'
  * 찾기·바꾸기 버튼이 남아 있으면 그 버튼으로, 503으로 버튼이 사라지면 지우기(장소 있음) 또는 다음 칸(카테고리)으로 돌린다.
  */
 export function searchOutcome(kind, { count = 0, hasPlace = false } = {}) {
   const button = hasPlace ? 'change' : 'find';
-  if (kind === 'noQuery') return { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'storeName' };
+  if (kind === 'noQuery') return { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' };
   if (kind === 'unavailable') return { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: hasPlace ? 'clear' : 'next' };
   if (kind === 'failed') return { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: button };
   return count > 0

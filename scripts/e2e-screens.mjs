@@ -504,6 +504,24 @@ const APPS = {
         name: 'place-picked', seed: true, only: 'mobile', expectText: '네이버 지도에서 보기', fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
       },
+      /*
+       * 검색어 칸(T-40bw): 처음 값은 가게 이름, 사람이 바꾸면 그 값으로 찾고 Enter로도 찾는다. 빈 검색어는 서버로 보내지 않고 안내한다.
+       * 검색어는 요청 query 로 본다(expectRequest)
+       */
+      {
+        name: 'place-query-edit', seed: true, only: 'mobile', expectText: '‘지어낸동 지점’(으)로 찾은 결과', fulfill: PLACES_FULFILL,
+        expectRequest: [/\/places\?query=%EC%A7%80%EC%96%B4%EB%82%9C%EB%8F%99(%20|\+)%EC%A7%80%EC%A0%90$/],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '지어낸동 지점'] }, { press: 'Enter' }, { wait: 500 }],
+      },
+      {
+        name: 'place-query-initial', seed: true, only: 'mobile', expectText: '‘가상 국수집’(으)로 찾은 결과', fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
+      },
+      {
+        name: 'place-query-empty', seed: true, only: 'mobile', expectText: '검색어를 적어 주세요(50자까지).', fulfill: PLACES_FULFILL,
+        noRequest: /\/review\/places/,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '   '] }, { click: '네이버에서 찾기' }, { wait: 400 }],
+      },
       /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
         name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '지도 장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],

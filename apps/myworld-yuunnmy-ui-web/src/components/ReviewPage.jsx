@@ -84,7 +84,7 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
       <fieldset className="form-grid" disabled={readOnly}>
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
-      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} storeNameId={fid('storeName')} nextId={fid('category')} value={form.place} readOnly={readOnly}
+      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} nextId={fid('category')} value={form.place} readOnly={readOnly}
                    onChange={(place) => setForm((f) => ({ ...f, place }))} />
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}

@@ -46,7 +46,7 @@ test('카드 값: 도로명 주소 먼저, 링크는 http·https만, 태그는 �
 });
 
 test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으로 읽히고, 포커스는 남은 버튼이나 다음 칸으로', () => {
-  assert.deepEqual(searchOutcome('noQuery'), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'storeName' });
+  assert.deepEqual(searchOutcome('noQuery'), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' });
   assert.deepEqual(searchOutcome('failed'), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
   assert.equal(searchOutcome('failed', { hasPlace: true }).focus, 'change');
   assert.equal(searchOutcome('results', { count: 0 }).focus, 'find');
