@@ -18,17 +18,28 @@ function plain(block) {
     case 'divider': return { type: 'divider' };
     /* 지도는 서버가 리뷰의 장소로 다시 채운다. 화면은 자리만 옮기거나 지운다 */
     case 'place': return { type: 'place', name: block.name ?? '', address: block.address ?? '', link: block.link ?? '', mapx: block.mapx ?? '', mapy: block.mapy ?? '' };
+    /* 협찬 배너는 서버가 협찬처의 지금 값으로 맨 위에 다시 넣는다. 화면은 받은 그대로 돌려준다 */
+    case 'sponsorBanner': {
+      const out = { type: 'sponsorBanner', sponsorId: block.sponsorId ?? '', name: block.name ?? '', bannerFile: block.bannerFile ?? '' };
+      if (block.linkUrl) out.linkUrl = block.linkUrl;
+      return out;
+    }
     default: return { ...block };
   }
 }
 
 /*
- * 협찬 리뷰는 서버가 첫 글 블록에 협찬 문구를 넣는다. 화면에서 고치면 서버가 다른 글로 보고 맨 위에 다시 넣어
- * 문구가 두 번 들어가므로, 이 블록은 sponsor 표시를 달아 고치기·옮기기·지우기를 막는다. 문구는 리뷰 화면의 협찬 문구에서 바꾼다.
+ * 협찬 리뷰는 서버가 맨 위에 협찬 배너 블록(협찬처에 배너가 있을 때, T-40ao)과 협찬 문구 글 블록을 넣는다.
+ * 화면에서 고치면 서버가 다른 글로 보고 맨 위에 다시 넣어 문구가 두 번 들어가므로, 이 블록들은 sponsor 표시를 달아
+ * 고치기·옮기기·지우기를 막는다. 문구는 리뷰 화면의 협찬 문구에서, 배너·링크는 관리자 협찬처 화면에서 바꾼다.
+ * 배너 블록은 협찬이 아니어도(서버가 지울 블록) 옮기거나 지우지 않는다.
  */
 export function toEditBlocks(blocks, { sponsored = false } = {}) {
-  return (blocks ?? []).map((b, i) => ({
-    ...plain(b), key: nextKey(), ...(sponsored && i === 0 && b.type === 'text' ? { sponsor: true } : {}),
+  const list = blocks ?? [];
+  const noticeAt = list[0]?.type === 'sponsorBanner' ? 1 : 0;
+  return list.map((b, i) => ({
+    ...plain(b), key: nextKey(),
+    ...(b.type === 'sponsorBanner' || (sponsored && i === noticeAt && b.type === 'text') ? { sponsor: true } : {}),
   }));
 }
 
@@ -75,7 +86,9 @@ export const ADDABLE_TYPES = Object.keys(EMPTY);
 /* 새 블록을 at 자리(없으면 끝)에 넣는다. 돌려주는 index는 새 블록 자리 */
 export function addBlock(list, type, at = list.length) {
   if (!EMPTY[type]) return { list, index: -1 };
-  const index = Math.max(isSponsorBlock(list[0]) ? 1 : 0, Math.min(at, list.length));
+  let top = 0;
+  while (top < list.length && isSponsorBlock(list[top])) top += 1;
+  const index = Math.max(top, Math.min(at, list.length));
   const next = [...list];
   next.splice(index, 0, { ...EMPTY[type](), key: nextKey() });
   return { list: next, index };

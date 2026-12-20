@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COPIED_TEXT, decodeEntities, draftClipboard, escapeHtml, htmlToPlain, photoMarker, photoNumbers, placeMarker, zipName,
+  COPIED_TEXT, copiedText, decodeEntities, draftClipboard, escapeHtml, htmlToPlain, photoMarker, photoNumbers, placeMarker, zipName,
 } from './copyDraft.js';
 
 /* 지어낸 사진 세 장(사진 순서 01·02·03). 초안은 03을 먼저, 02는 쓰지 않는다 */
@@ -94,8 +94,8 @@ test('plain: 문단 사이 빈 줄, <br>은 줄바꿈, 문자 참조는 글자�
 });
 
 test('빈 글 블록·모르는 블록은 빼고, 블록이 없으면 빈 글', () => {
-  assert.deepEqual(draftClipboard({ blocks: [{ type: 'text', html: '<p> </p>' }, { type: 'sticker' }, { type: 'heading', text: ' ' }] }, []), { html: '', plain: '', photoCount: 0 });
-  assert.deepEqual(draftClipboard(null, null), { html: '', plain: '', photoCount: 0 });
+  assert.deepEqual(draftClipboard({ blocks: [{ type: 'text', html: '<p> </p>' }, { type: 'sticker' }, { type: 'heading', text: ' ' }] }, []), { html: '', plain: '', photoCount: 0, hasBanner: false });
+  assert.deepEqual(draftClipboard(null, null), { html: '', plain: '', photoCount: 0, hasBanner: false });
   /* p로 감싸지 않은 글도 문단이 된다 */
   assert.equal(draftClipboard({ blocks: [{ type: 'text', html: '맨 글' }] }, []).html, '<p>맨 글</p>');
 });
@@ -105,4 +105,20 @@ test('이스케이프·문자 참조·문단 글', () => {
   assert.equal(decodeEntities('&lt;&#65;&#x42;&nbsp;&unknown;'), '<AB &unknown;');
   assert.equal(htmlToPlain('<p>하나</p><p>둘<br>셋</p>'), '하나\n둘\n셋');
   assert.ok(COPIED_TEXT.includes('[사진 n]'));
+});
+
+test('맨 위 협찬 배너는 [협찬 배너 · 파일] 한 줄을 링크로 감싸고, 링크가 없거나 http·https가 아니면 글만', () => {
+  const banner = { type: 'sponsorBanner', sponsorId: 's1', name: '지어낸 <체험단>', linkUrl: 'https://example.test/s?a=1&b="2"', bannerFile: '00_협찬배너.png' };
+  const out = draftClipboard({ blocks: [banner, draft.blocks[0]] }, photos);
+  const [first] = out.html.split('\n');
+  assert.equal(first, '<p><a href="https://example.test/s?a=1&amp;b=%222%22">[협찬 배너 · 00_협찬배너.png]</a></p>');
+  assert.match(out.plain, /^\[협찬 배너 · 00_협찬배너\.png\] https:\/\/example\.test\/s/);
+  assert.equal(out.hasBanner, true);
+  const plainOnly = draftClipboard({ blocks: [{ ...banner, linkUrl: undefined }] }, photos);
+  assert.equal(plainOnly.html, '<p>[협찬 배너 · 00_협찬배너.png]</p>');
+  assert.equal(plainOnly.plain, '[협찬 배너 · 00_협찬배너.png]');
+  assert.equal(draftClipboard({ blocks: [{ ...banner, linkUrl: 'javascript:alert(1)' }] }, photos).html, '<p>[협찬 배너 · 00_협찬배너.png]</p>');
+  assert.equal(draftClipboard(draft, photos).hasBanner, false);
+  assert.equal(copiedText(false), COPIED_TEXT);
+  assert.match(copiedText(true), /배너 사진을 넣고 링크를 걸어 주세요/);
 });

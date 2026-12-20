@@ -6,6 +6,8 @@
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
  *        사진을 올리는 중에 떠나면 묻는다. 확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
+ *        협찬을 켜면 협찬처(켜진 목록, GET /review/sponsors)와 "선택 안 함"을 고른다(T-40aq). 목록은 협찬을 처음 켤 때 한 번 읽는다.
+ *        고른 협찬처의 문구는 협찬 문구 칸의 자리표시로 보인다(비워 두면 그 문구를 쓴다).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -23,6 +25,8 @@ import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
+import { SponsorPicker } from './SponsorPicker.jsx';
+import { findSponsor, sponsorTextHint } from '../lib/sponsors.js';
 import { useUploads } from './useUploads.js';
 
 const NEW_QUEUE = 'new';
@@ -40,7 +44,7 @@ function Field({ label, hint, error, count, limit, children, id }) {
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, sponsors }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -64,12 +68,19 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
         <div className="field">
           <span className="field-label" id={fid('sponsored-label')}>협찬</span>
           <button type="button" role="switch" className="switch" aria-checked={form.sponsoredYn === 'Y'} aria-labelledby={fid('sponsored-label')}
-                  onClick={() => setForm((f) => ({ ...f, sponsoredYn: f.sponsoredYn === 'Y' ? 'N' : 'Y' }))}>
+                  onClick={() => setForm((f) => (f.sponsoredYn === 'Y' ? { ...f, sponsoredYn: 'N', sponsorId: '' } : { ...f, sponsoredYn: 'Y' }))}>
             <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
             <span>{form.sponsoredYn === 'Y' ? '협찬 받은 리뷰' : '협찬 아님'}</span>
           </button>
         </div>
-        {form.sponsoredYn === 'Y' && text('sponsorText', '협찬 문구', '비워 두면 서버 기본 문구를 초안 맨 위에 넣어요.')}
+        {form.sponsoredYn === 'Y' && (
+          <SponsorPicker idBase={base} sponsors={sponsors} value={form.sponsorId} disabled={readOnly} onRetry={sponsors.reload}
+                         onChange={(sponsorId) => setForm((f) => ({ ...f, sponsorId }))} />
+        )}
+        {form.sponsoredYn === 'Y' && (() => {
+          const { placeholder, hint } = sponsorTextHint(findSponsor(sponsors.list, form.sponsorId));
+          return text('sponsorText', '협찬 문구', hint, placeholder ? { placeholder } : {});
+        })()}
       </fieldset>
     </section>
   );
@@ -171,6 +182,21 @@ function DraftSection({ review, drafts, poll, error }) {
   );
 }
 
+/* 고를 수 있는 협찬처. enabled(협찬을 켬)가 처음 참이 될 때 한 번 읽는다 */
+function useSponsors(reviews, enabled) {
+  const [state, setState] = useState({ list: null, error: null });
+  const started = useRef(false);
+  const load = useCallback(() => {
+    started.current = true;
+    setState({ list: null, error: null });
+    reviews.sponsors()
+      .then((list) => setState({ list: Array.isArray(list) ? list : [], error: null }))
+      .catch((error) => setState({ list: null, error }));
+  }, [reviews]);
+  useEffect(() => { if (enabled && !started.current) load(); }, [enabled, load]);
+  return { ...state, reload: load };
+}
+
 function useConcepts(reviews) {
   const [state, setState] = useState({ list: null, error: null });
   const load = useCallback(() => {
@@ -198,6 +224,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
   const [message, setMessage] = useState('');
   const concepts = useConcepts(reviews);
+  const sponsors = useSponsors(reviews, form.sponsoredYn === 'Y');
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
   const formRef = useRef(null);
@@ -416,7 +443,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} sponsors={sponsors} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

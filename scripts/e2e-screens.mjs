@@ -217,6 +217,41 @@ const ADMIN_CONCEPTS_FULFILL = [{
   ],
 }];
 
+/*
+ * 협찬처(T-40aq)의 지어낸 응답. 이름·링크는 지어낸 것이고 링크는 example.test(예약된 시험용 도메인)뿐이다.
+ * 배너는 단색 PNG(실제 협찬 사이트 배너가 아니다). 한 곳은 링크가 javascript: 라 링크로 걸리면 안 된다
+ */
+const SPONSOR_ID = (n) => `01JFAKESPONSOR00000000000${n}`;
+const SPONSOR_BANNER = /\/api\/v1\/yuunnmy\/review\/sponsors\/[^/]+\/banner$/;
+const FAKE_SPONSOR = (n, name, extra = {}) => ({
+  sponsorId: SPONSOR_ID(n), name, linkUrl: null, sponsorText: null, sortOrder: n, activeYn: 'Y', bannerContentType: null, bannerSize: null, bannerUrl: null,
+  createdAt: '2026-12-20T09:00:00+09:00', modifiedAt: '2026-12-20T09:30:00+09:00', ...extra,
+});
+const withBanner = (n) => ({ bannerContentType: 'image/png', bannerSize: 4096, bannerUrl: `/api/v1/yuunnmy/review/sponsors/${SPONSOR_ID(n)}/banner` });
+const FAKE_SPONSORS = [
+  FAKE_SPONSOR(1, '지어낸 체험단', { linkUrl: 'https://example.test/fake-campaign', sponsorText: '지어낸 체험단에서 식사를 제공받아 작성한 후기입니다.', ...withBanner(1) }),
+  FAKE_SPONSOR(2, '지어낸 맛집단', { linkUrl: 'javascript:alert(1)' }),
+  FAKE_SPONSOR(3, '지어낸 꺼진 체험단', { activeYn: 'N', linkUrl: 'https://example.test/old', ...withBanner(3) }),
+];
+const SPONSOR_BANNER_FULFILL = {
+  match: SPONSOR_BANNER, method: 'GET',
+  respond: (route) => route.fulfill({ status: 200, contentType: 'image/png', body: solidPng([25, 113, 194], 600, 120) }),
+};
+const ADMIN_SPONSORS_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/admin\/sponsors$/, method: 'GET', data: FAKE_SPONSORS }, SPONSOR_BANNER_FULFILL];
+const SPONSOR_CHOICES_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/sponsors$/, method: 'GET',
+  data: FAKE_SPONSORS.filter((x) => x.activeYn === 'Y').map(({ sponsorId, name, linkUrl, sponsorText, bannerUrl }) => ({ sponsorId, name, linkUrl, sponsorText, bannerUrl })),
+}];
+/* 협찬처를 고른 협찬 리뷰의 지어낸 초안: 맨 위 배너 블록, 그다음 협찬 문구 */
+const FAKE_DRAFT_SPONSOR = {
+  ...FAKE_DRAFT_COPY,
+  blocks: [
+    { type: 'sponsorBanner', sponsorId: SPONSOR_ID(1), name: '지어낸 체험단', linkUrl: 'https://example.test/fake-campaign', bannerFile: '00_협찬배너.png' },
+    { type: 'text', html: '<p style="text-align:center"><a href="https://example.test/fake-campaign"><b>지어낸 체험단에서 식사를 제공받아 작성한 후기입니다.</b></a></p>' },
+    ...FAKE_DRAFT_COPY.blocks.slice(1),
+  ],
+};
+
 /* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
 const FAKE_GUIDE = (version, status, extra = {}) => ({
   version, status, basedOnPostCount: 40, postFilter: { sources: ['ORIGINAL'], batchSize: 10, maxPosts: 100 },
@@ -430,6 +465,11 @@ const APPS = {
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
+      /* 협찬 리뷰에서 협찬처 고르기(T-40aq): "선택 안 함"과 켜진 협찬처(지어낸 2곳). 고른 협찬처 문구가 협찬 문구 칸 자리표시로 */
+      {
+        name: 'review-sponsor-pick', seed: true, expectText: '선택 안 함', fulfill: SPONSOR_CHOICES_FULFILL, noRequest: /\/review\/admin\//,
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '지어낸 체험단' }, { wait: 200 }],
+      },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
@@ -470,6 +510,12 @@ const APPS = {
       /* 네이버 블로그로 옮기기(T-40an): "글 복사" 뒤 안내, 메뉴 채우기 결과 한 줄. 실제 네이버에는 붙이지 않는다 */
       {
         name: 'draft-copy', seed: true, expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_COPY),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
+      },
+      /* 협찬 배너(T-40aq): 맨 위 배너 그림과 협찬처 링크, "글 복사" 뒤 배너 사진을 넣고 링크를 걸라는 안내. 배너는 단색 PNG */
+      {
+        name: 'draft-sponsor-banner', seed: true, expectText: '배너 사진을 넣고 링크를 걸어 주세요', expectRequest: [SPONSOR_BANNER],
+        fulfill: [...draftFulfill(FAKE_DRAFT_SPONSOR), SPONSOR_BANNER_FULFILL],
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
       },
       /* 사진 받는 중 키보드로 "멈추기"(Tab → Enter): 버튼이 사라져도 포커스가 "사진 모두 받기"로 돌아온다(WCAG 2.4.3) */
@@ -520,6 +566,10 @@ const APPS = {
       /* 컨셉 관리(지어낸 목록: 쓰는 중 3개·보관 1개, 프롬프트에 태그·script). 프롬프트는 글로 보인다 */
       { name: 'concept-admin', path: '/admin/concepts', user: 'admin', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '<b>태그</b>', actions: [{ click: '프롬프트 보기' }, { wait: 200 }] },
       { name: 'concept-admin-edit', path: '/admin/concepts', user: 'admin', only: 'mobile', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '3번째 버전이 새로 생기고', actions: [{ click: '고치기' }, { wait: 300 }] },
+      /* 협찬처 관리(T-40aq, 지어낸 목록: 켜진 2곳·꺼진 1곳, 배너는 단색 PNG). javascript: 링크는 링크로 걸지 않는다 */
+      { name: 'admin-sponsors', path: '/admin/sponsors', user: 'admin', fulfill: ADMIN_SPONSORS_FULFILL, expectText: '링크로 걸 수 없는 주소', expectRequest: [SPONSOR_BANNER] },
+      { name: 'admin-sponsors-edit', path: '/admin/sponsors', user: 'admin', only: 'mobile', fulfill: ADMIN_SPONSORS_FULFILL, expectText: '리뷰 화면에 보이기', actions: [{ click: '고치기' }, { wait: 300 }] },
+      { name: 'admin-sponsors-forbidden', path: '/admin/sponsors', only: 'mobile', expectText: '관리자만 볼 수 있어요', noRequest: /\/review\/admin\// },
       /* 말투 가이드(지어낸 버전 3개, 생성 실행 도는 중 2/4, 마지막 수집 결과). 내용은 마크다운 원문을 글로 */
       { name: 'style-guide-admin', path: '/admin/style-guide', user: 'admin', fulfill: ADMIN_STYLE_GUIDE_FULFILL, expectText: '묶음 요약 2/4', actions: [{ click: '내용 보기' }, { wait: 500 }] },
       /*

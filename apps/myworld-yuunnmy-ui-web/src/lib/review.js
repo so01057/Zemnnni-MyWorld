@@ -22,6 +22,7 @@ export function formFromReview(review) {
     conceptId: review?.conceptId ?? '',
     sponsoredYn: review?.sponsoredYn === 'Y' ? 'Y' : 'N',
     sponsorText: review?.sponsorText ?? '',
+    sponsorId: review?.sponsoredYn === 'Y' ? review?.sponsorId ?? '' : '',
   };
 }
 
@@ -36,6 +37,7 @@ export function createBody(form) {
     sponsorText: form.sponsorText,
   };
   if (form.conceptId) body.conceptId = form.conceptId;
+  if (form.sponsoredYn === 'Y' && form.sponsorId) body.sponsorId = form.sponsorId;
   const place = cleanPlace(form.place);
   if (place) body.place = place;
   return body;
@@ -57,6 +59,9 @@ export function patchBody(original, form) {
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
   if (form.sponsoredYn !== before.sponsoredYn) body.sponsoredYn = form.sponsoredYn;
   if (form.sponsorText !== before.sponsorText) body.sponsorText = form.sponsorText;
+  /* 협찬처: 협찬일 때 바뀌었으면 보내고(지우면 null), 협찬을 끄면 보내지 않는다(서버가 함께 지운다) */
+  const sponsorId = form.sponsoredYn === 'Y' ? form.sponsorId ?? '' : '';
+  if (form.sponsoredYn === 'Y' && sponsorId !== before.sponsorId) body.sponsorId = sponsorId || null;
   return Object.keys(body).length ? body : null;
 }
 
@@ -167,10 +172,10 @@ export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MA
 }
 
 /* 관리자 화면 주소. 정회원 확인과 상관없이 열린다 */
-const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide' };
+const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide', sponsors: 'adminSponsors' };
 export const isAdminRoute = (name) => Object.values(ADMIN_ROUTES).includes(name);
 
-/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide는 관리자 화면, /autopost는 오토 포스팅 내려받기 */
+/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide·/admin/sponsors는 관리자 화면, /autopost는 오토 포스팅 내려받기 */
 export function parseRoute(path) {
   let parts;
   try {
@@ -192,6 +197,7 @@ export function parseRoute(path) {
 export const ADMIN_ACCESS_PATH = '/admin/access';
 export const ADMIN_CONCEPTS_PATH = '/admin/concepts';
 export const ADMIN_STYLE_GUIDE_PATH = '/admin/style-guide';
+export const ADMIN_SPONSORS_PATH = '/admin/sponsors';
 export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 
