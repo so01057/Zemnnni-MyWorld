@@ -17,6 +17,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from autopost.config import EditorConfig
 from autopost.editor import EditorError, EditorPage
+from autopost.owned import OwnedProcess
 from autopost.paths import AppPaths
 
 BLOG_ID = re.compile(r"^[A-Za-z0-9_-]{1,50}$")
@@ -36,6 +37,7 @@ CHANNEL_PATHS = {
 UNIX_PATHS = {"chrome": ("/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")}
 PORT_FILE = "DevToolsActivePort"
 START_TIMEOUT_S = 30
+KEEP_LOGIN_HINT = "네이버 로그인 화면에서 '로그인 상태 유지'를 켜 주세요. 그래야 다음에도 로그인이 이어집니다."
 
 
 def find_browser(channel: str) -> Path:
@@ -76,6 +78,7 @@ class BrowserSession:
     Playwright가 직접 띄우면(launch_persistent_context) --enable-automation·--no-sandbox 같은 인자와
     navigator.webdriver가 붙어 네이버가 낯선 자동 로그인으로 보고 "아이디 보호"를 건다. 그래서 Chrome은 사람이 여는
     것과 같은 모양으로 띄우고, 사람이 그 창에서 로그인한 뒤 앱은 글쓰기 창만 조작한다. 앱이 끝나면 Chrome을 닫는다.
+앱이 띄운 Chrome은 OwnedProcess로 앱 프로세스에 묶여, 앱이 강제로 끝나도 함께 끝난다.
     """
 
     def __init__(self, paths: AppPaths, profile_dir: Path, channel: str = "chrome", headless: bool = False):
@@ -85,7 +88,7 @@ class BrowserSession:
         self.channel = channel
         self.headless = headless
         self._pw = None
-        self._process: subprocess.Popen | None = None
+        self._process: OwnedProcess | None = None
         self._browser = None
         self.context = None
         self._myworld_page = None
@@ -101,12 +104,15 @@ class BrowserSession:
         port_file = self.profile_dir / PORT_FILE
         port_file.unlink(missing_ok=True)
         exe = find_browser(self.channel)
-        self._process = subprocess.Popen(browser_args(exe, self.profile_dir, self.headless),
-                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        port = self._wait_port(port_file)
-        self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-        self.context = self._browser.contexts[0]
+        self._process = OwnedProcess(browser_args(exe, self.profile_dir, self.headless))
+        try:
+            port = self._wait_port(port_file)
+            self._pw = sync_playwright().start()
+            self._browser = self._pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            self.context = self._browser.contexts[0]
+        except BaseException:
+            self.close()
+            raise
         try:
             self.context.grant_permissions(["clipboard-read", "clipboard-write"])
         except PlaywrightError:
@@ -117,15 +123,17 @@ class BrowserSession:
         앱 Chrome을 다시 띄운다. 그 창에서는 앱이 아무것도 하지 않는다."""
         self.close()
         exe = find_browser(self.channel)
-        plain = subprocess.Popen(browser_args(exe, self.profile_dir, False, url, debug_port=False),
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        message("새로 뜬 Chrome 창에서 네이버에 직접 로그인한 뒤 그 창을 닫으세요. 창을 닫으면 저절로 이어집니다.")
+        plain = OwnedProcess(browser_args(exe, self.profile_dir, False, url, debug_port=False))
+        self._process = plain
+        message("새로 뜬 Chrome 창에서 네이버에 직접 로그인한 뒤 그 창을 닫으세요. 창을 닫으면 저절로 이어집니다.\n"
+                + KEEP_LOGIN_HINT)
         try:
             plain.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
-            plain.terminate()
             raise EditorError("네이버 로그인을 기다리다 시간이 지났습니다.")
         finally:
+            plain.kill()
+            self._process = None
             self.start()
             self.restarts += 1
 
@@ -142,6 +150,13 @@ class BrowserSession:
                 pass
             time.sleep(0.2)
         raise BrowserError("Chrome 디버깅 포트를 열지 못했습니다.")
+
+    def kill(self) -> None:
+        """Playwright를 거치지 않고 앱이 띄운 Chrome(과 그 자식)을 끝낸다. 작업 스레드가 멈춰 close()를 부를 수 없을 때
+        다른 스레드에서 부른다. 프로필 폴더는 그대로 둔다."""
+        process = self._process
+        if process is not None:
+            process.kill()
 
     def myworld_page(self, base_url: str, reload: bool = False):
         page = self._myworld_page
@@ -175,8 +190,8 @@ class BrowserSession:
                 try:
                     self._process.wait(timeout=10)
                 except subprocess.TimeoutExpired:
-                    self._process.kill()
-                    self._process.wait(timeout=10)
+                    pass
+                self._process.kill()
                 self._process = None
             if self._pw is not None:
                 self._pw.stop()
@@ -213,7 +228,7 @@ class NaverDriver:
             return
         page = self.session.naver_page()
         page.goto(self.config.loginUrl)
-        self.message("네이버 로그인을 기다립니다.")
+        self.message("네이버 로그인을 기다립니다. " + KEEP_LOGIN_HINT)
         deadline = time.monotonic() + self.config.loginTimeoutMs / 1000
         while time.monotonic() < deadline:
             if page.is_closed():

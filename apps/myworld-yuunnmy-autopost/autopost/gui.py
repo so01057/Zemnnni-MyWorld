@@ -203,6 +203,12 @@ class BrowserThread(threading.Thread):
             finally:
                 self.events.put(("closed",))
 
+    def kill_browser(self) -> None:
+        """작업 스레드가 아직 일하는 중에 창을 닫았을 때 화면 스레드에서 부른다. 앱이 띄운 Chrome만 끝낸다."""
+        worker = self.worker
+        if worker is not None:
+            worker.session.kill()
+
     def _poll_login(self) -> None:
         if self.myworld_ok:
             return
@@ -442,7 +448,8 @@ class App:
                                           "MyWorld: 로그인 필요 — 열린 Chrome의 MyWorld 탭에서 로그인하세요")
         elif kind == "naver":
             self.naver_status.configure(text="네이버: 로그인됨" if event[1] else
-                                        "네이버: 로그인 전 — 임시저장을 시작하면 로그인 창을 엽니다(처음 한 번)")
+                                        "네이버: 로그인 전 — 임시저장을 시작하면 로그인 창을 엽니다(처음 한 번). "
+                                        "'로그인 상태 유지'를 켜면 다음에도 이어집니다")
             if not self.started:
                 self.started = True
                 if not self.thread.myworld_ok:
@@ -524,5 +531,9 @@ def run_gui(options, paths: AppPaths, worker_factory=None) -> int:
     root = tk.Tk()
     app = App(root, options, paths, worker_factory)
     app.start_thread()
-    root.mainloop()
+    try:
+        root.mainloop()
+    finally:
+        if app.thread.is_alive():
+            app.thread.kill_browser()
     return 0
