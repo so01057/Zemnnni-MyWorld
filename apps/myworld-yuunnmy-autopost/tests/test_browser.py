@@ -77,7 +77,7 @@ def test_saves_confirmed_review_and_reports_saved(make_worker, server):
     assert server.reviews["R1"]["status"] == "SAVED"
     statuses = {b.type: b.status for b in rr.blocks}
     assert statuses["sticker"] == "건너뜀"
-    assert statuses["place"] == "넣음"
+    assert statuses["place"] == "넣음", report.render()
     assert [b.status for b in rr.blocks if b.type == "image"] == ["넣음", "넣음"]
     types = editor_types(worker)
     assert types.count("se-image") == 2
@@ -88,15 +88,42 @@ def test_saves_confirmed_review_and_reports_saved(make_worker, server):
     assert "지어낸 사진" not in text and "지어낸 골목 국숫집" not in text and "test-token" not in text
 
 
-def test_place_with_different_first_result_is_skipped(make_worker, server):
+def place_texts(worker) -> list[str]:
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-placesMap").evaluate_all("els => els.map(e => e.innerText.trim())")
+
+
+def test_place_without_matching_result_is_skipped_with_stage_counts(make_worker, server):
     server.add(sample_review("R1", place_name="세상에 없는 가게"))
     worker = make_worker()
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
     rr = report.reviews[0]
     place = [b for b in rr.blocks if b.type == "place"][0]
-    assert place.skipped == "첫 검색 결과의 이름이 가게 이름과 달라 건너뜀"
+    assert place.skipped == "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (이름: 결과 0개 / 이름+주소: 결과 0개)"
     assert rr.result == "SAVED"
+    assert "se-placesMap" not in editor_types(worker)
+
+
+def test_place_found_by_name_without_brackets_when_first_stage_shows_neighbours(make_worker, server):
+    server.add(sample_review("R1", place_name="지어낸 역 (고속철도)", place_address="어딘가시 지어낸로 405"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    place = [b for b in rr.blocks if b.type == "place"][0]
+    assert place.status == "넣음", report.render()
+    assert place_texts(worker) == ["지어낸 역 (고속철도)"]
+
+
+def test_place_with_same_name_but_other_address_is_skipped(make_worker, server):
+    server.add(sample_review("R1", place_name="지어낸 국숫집 2호점", place_address="어딘가시 지어낸로 1"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.skipped == ("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 "
+                             "(이름: 결과 1개, 첫 결과 '지어낸 국숫집 2호점' / 이름+주소: 결과 1개, 첫 결과 '지어낸 국숫집 2호점')")
     assert "se-placesMap" not in editor_types(worker)
 
 

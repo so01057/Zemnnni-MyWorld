@@ -225,7 +225,7 @@ class Poster:
         return editor.outline(), True
 
     def _insert_place(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
-        name, query = B.place_query(block)
+        name, address = B.place_target(block)
         if not name:
             result.skipped = "가게 이름이 없는 장소 블록"
             return
@@ -238,10 +238,12 @@ class Poster:
             before = editor.outline()
             attempt.caret_move = editor.move_to_end_paragraph()
             attempt.caret_ready = editor.caret().describe()
-            reason = editor.insert_place(name, query)
+            placed = editor.insert_place(name, address)
+            if self.diagnose:
+                attempt.diagnosis.append("검색 단계: " + " / ".join(f"{st.label} {st.count}개" for st in placed.stages))
             self._note(editor, attempt, "넣은 직후")
-            if reason:
-                result.skipped = reason
+            if placed.reason:
+                result.skipped = placed.reason
                 return
             deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
             after = editor.outline()

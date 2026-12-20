@@ -38,7 +38,7 @@ Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-de
 2. **네이버 로그인**: "임시저장 시작"이나 "시험 글 넣기"를 처음 누르면 앱이 자기 Chrome을 닫고, 디버깅 포트가 없는 보통 Chrome 창을 네이버 로그인 화면으로 연다(디버깅 포트가 열려 있으면 Chrome이 `navigator.webdriver`를 켜서 네이버가 자동 로그인으로 볼 수 있다). 그 창에서 **로그인 상태 유지**를 켜고 직접 로그인한 뒤 **그 Chrome 창을 모두 닫는다**. 창이 닫히면 앱이 Chrome을 다시 띄워 이어 간다. 앱은 그 창에서 아무것도 하지 않고, 아이디·비밀번호를 받지도 저장하지도 않는다. 다음부터는 전용 프로필에 로그인이 남는다. 아이디 보호 화면이 뜨면 로그인을 되풀이하지 말고 휴대폰 네이버 앱 등에서 먼저 푼다.
 3. 글쓰기 창은 블로그 아이디 없이 여는 주소로 먼저 연다. 그 주소로 열리지 않으면 블로그 아이디를 묻는다. 적은 아이디는 그 실행에서만 쓰고 저장·기록하지 않는다.
 
-처음에는 **시험 글 넣기**로 지어낸 글(단색 사진 3장, 장소 하나, 스티커 하나)을 넣어 본다. MyWorld에는 아무것도 알리지 않는다. 보고서를 보고 넣기가 잘 되는지 확인한 뒤 실제 리뷰로 넘어간다. 네이버 임시저장 목록에서 `[오토 포스팅 시험]`으로 시작하는 글은 지운다.
+처음에는 **시험 글 넣기**로 지어낸 글(단색 사진 3장, 장소 하나(공공장소 서울역), 스티커 하나)을 넣어 본다. MyWorld에는 아무것도 알리지 않는다. 보고서를 보고 넣기가 잘 되는지 확인한 뒤 실제 리뷰로 넘어간다. 네이버 임시저장 목록에서 `[오토 포스팅 시험]`으로 시작하는 글은 지운다.
 
 ## 쓰는 법
 
@@ -48,7 +48,7 @@ Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-de
 4. 끝나면 "결과" 목록에 리뷰마다 결과와 이유가 보인다. 네이버 글쓰기의 임시저장 글을 열어 마무리하고 발행은 사람이 직접 한다.
 
 - 사진을 받지 못했거나(REVIEW010), 확정 전 리뷰이거나(REVIEW028), 확정 버전이 바뀌었거나(REVIEW029), 네트워크 오류면 그 리뷰만 실패로 알리고 다음 리뷰로 간다.
-- 장소는 에디터의 "장소" 버튼으로 가게 이름 + 도로명 주소를 검색해, **첫 결과 이름이 가게 이름과 같을 때만** 넣는다. 다르면 건너뛰고 보고서에 적는다.
+- 장소는 에디터의 "장소" 버튼으로 **이름만 → 괄호 뺀 이름 → 이름 + 주소** 순서로 검색해, 결과 가운데 **이름(공백·괄호 무시)과 주소 앞부분(번호까지)이 모두 맞는 곳**을 넣는다(0.1.6). 끝까지 없으면 건너뛰고 보고서에 단계마다 결과 수와 첫 결과 이름을 적는다.
 - 스티커·링크·동영상 등 앱이 넣지 않는 블록은 건너뛰고 보고서에 적는다. 협찬 문구는 서버가 초안 첫 블록에 이미 넣었으므로 앱이 더하지 않는다.
 - 협찬 코드(0.1.5): 초안 맨 위 `sponsorBanner` 블록에 `code`(서버가 거른 협찬 코드 HTML)가 있으면 클립보드 HTML로 첫 문단에 붙여 넣는다. 네이버는 링크 감싼 이미지를 사진 컴포넌트로 만들고 이미지 주소(쿼리까지)와 링크를 그대로 둔다. 붙인 뒤 맨 위에 이미지·링크가 원래 주소로 들어갔는지 보고, 아니면 그 리뷰를 "협찬 코드가 들어가지 않았어요"로 멈춘다(나머지 블록을 넣지 않고 임시저장하지 않음). 코드 없는 협찬 배너 블록은 지금처럼 건너뛰고 블로그 주인이 직접 올린다.
 - 시작할 때 새 버전이 있으면 화면 위에 알린다(자동 업데이트는 없다).
@@ -75,9 +75,9 @@ Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-de
 2. 바꿀 칸만 담아 위 파일로 저장하고 앱을 다시 연 뒤 **시험 글 넣기**로 확인한다.
 
 - 덮어쓰기는 맨 위 칸 단위다. `componentTypes`·`insertMethods`처럼 안에 칸이 있는 값은 안의 칸을 모두 적는다. 모르는 칸 이름이나 쓸 수 없는 넣기 방법을 적으면 앱이 시작할 때 알려 주고 멈춘다.
-- 칸: `loginUrl`, `loginCookie`, `writeUrl`, `writeUrlWithBlogId`, `popupCloseButtons`, `title`, `component`, `paragraph`, `componentTypes`, `placeholder`(빈 문단 안내 글), `caret`(에디터가 그리는 캐럿), `selectedComponent`, `uploadingIndicator`, `endArea`(본문 끝 빈 영역), `layerSelector`(진단 모드가 보는 팝업), `imageButton`, `fileInput`, `dividerButton`, `quoteButton`, `alignButton`·`alignOption`(`{align}`은 left·center·right·justify), `textFormatButton`·`textFormatOption`(`{format}`은 text·sectionTitle), `placeButton`, `placeSearchInput`, `placeResult`, `placeResultName`, `placeAddButton`, `placeConfirmButton`, `placeCancelButton`, `saveButton`, `saveCount`(저장 버튼 옆 임시저장 글 수), `saveConfirmPattern`, `insertMethods`, 기다리는 시간 `actionTimeoutMs`, `editorTimeoutMs`, `loginTimeoutMs`, `imageTimeoutMs`, `placeTimeoutMs`, `saveTimeoutMs`, `settleMs`.
+- 칸: `loginUrl`, `loginCookie`, `writeUrl`, `writeUrlWithBlogId`, `popupCloseButtons`, `title`, `component`, `paragraph`, `componentTypes`, `placeholder`(빈 문단 안내 글), `caret`(에디터가 그리는 캐럿), `selectedComponent`, `uploadingIndicator`, `endArea`(본문 끝 빈 영역), `layerSelector`(진단 모드가 보는 팝업), `imageButton`, `fileInput`, `dividerButton`, `quoteButton`, `alignButton`·`alignOption`(`{align}`은 left·center·right·justify), `textFormatButton`·`textFormatOption`(`{format}`은 text·sectionTitle), `placeButton`, `placeSearchInput`, `placeSearchButton`, `placeResult`, `placeResultName`, `placeResultAddress`, `placeNoResult`(검색 결과 없음 표시), `placeAddButton`, `placeConfirmButton`, `placeCancelButton`, `saveButton`, `saveCount`(저장 버튼 옆 임시저장 글 수), `saveConfirmPattern`, `insertMethods`, 기다리는 시간 `actionTimeoutMs`, `editorTimeoutMs`, `loginTimeoutMs`, `imageTimeoutMs`, `placeTimeoutMs`, `saveTimeoutMs`, `settleMs`.
 - 넣기 방법(`insertMethods`): 블록 종류마다 앞에서부터 쓰고, 먼저 쓴 방법이 아무것도 못 넣으면 다음 방법을 쓴다. `CLIPBOARD_PASTE`(클립보드 HTML + Ctrl+V), `PASTE_EVENT`(paste 이벤트), `KEYBOARD`(키 입력, 글만), `TOOLBAR`(에디터 인용구·구분선 버튼, 소제목은 문단 서식 "소제목"으로 바꾸고 입력), `FILE_CHOOSER`(사진 버튼 + 파일 선택), `FILE_INPUT`(파일 입력에 바로), `IMAGE_PASTE_EVENT`(사진 paste 이벤트), `PLACE_SEARCH`(장소 버튼 + 검색).
-- 기본값은 2026-12-20 실제 글쓰기 창에서 확인했다(제목·사진·인용구·구분선·장소 창·저장 버튼, 정렬·문단 서식 메뉴, 캐럿 SVG). 시험 글의 장소는 지어낸 가게라 늘 "검색 결과가 없어 건너뜀"이다. 실제 리뷰에서 장소가 "장소를 넣지 못해 건너뜀"이면 `place*` 칸을 고친다.
+- 기본값은 2026-12-20 실제 글쓰기 창에서 확인했다(제목·사진·인용구·구분선·장소 창·저장 버튼, 정렬·문단 서식 메뉴, 캐럿 SVG). 장소 창 결과의 이름·주소·결과 없음·검색 버튼은 2026-12-21에 확인했다. 시험 글의 장소는 서울역이라 실제로 들어가야 한다. 장소가 "장소를 넣지 못해 건너뜀"이거나 모든 단계가 "결과 0개"이면 `place*` 칸을 고친다.
 - 이 파일에 블로그 아이디나 글 내용을 넣지 않는다.
 
 ## 보고서
@@ -87,7 +87,8 @@ Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-de
 - 리뷰마다: 리뷰 ID, 초안 버전, 사진 파일 이름, 제목 확인, 블록마다 종류·글자 수·넣기 방법별 결과(넣었는지, 글·줄바꿈·종류·서식·위치 확인)·건너뛴 이유, 순서 확인, 임시저장 확인, 결과와 이유, MyWorld에 알렸는지.
 - 넣기 방법마다 커서 줄: `커서: 처음 text·끝 → 옮김(이미 끝 빈 문단) text·끝 → 넣은 뒤 text·끝`(컴포넌트 종류와 위치만). 옮긴 방법은 `이미 끝 빈 문단`(사진·인용구 뒤 네이버가 만든 빈 문단에 캐럿이 있어 누르지 않음), `마지막 문단`, `본문 끝 영역`, `마지막 아래 빈 자리`, `Enter 새 문단`, `못 옮김` 중 하나다.
 - `--diagnose`면 넣기 방법마다 `진단 넣기 전/넣은 직후/기다린 뒤/오류 뒤:` 줄이 더 붙는다. 예: `컴포넌트 [text(23) image(img1)* text(0)] | 선택 2번 p.se-text-paragraph | 활성 iframe | 업로드 0 | 레이어 div.se-popup`. 괄호는 글자 수(사진은 사진 수), `*`는 선택 표시가 붙은 컴포넌트, `선택`은 DOM selection이 있는 컴포넌트와 노드, `활성`은 포커스가 있는 요소(네이버는 입력을 받는 iframe), `업로드`는 업로드 표시 수, `레이어`는 보이는 팝업의 클래스 이름이다.
-- 남기지 않는 것: 블로그 아이디, 토큰·쿠키, 가게 이름·제목·글 본문, 주소·이메일(오류 문구는 첫 줄만 남기고 가린다). 진단 줄도 태그·클래스 이름·글자 수만 남긴다.
+- 장소를 건너뛰면 이유에 검색 단계마다 결과 수와 첫 결과 이름(네이버 장소 검색 결과의 장소 이름, 40자까지)을 적는다: `장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (이름: 결과 7개, 첫 결과 '…' / 괄호 뺀 이름: 결과 0개 / 이름+주소: 결과 1개, 첫 결과 '…')`. `--diagnose`면 넣었을 때도 `진단 검색 단계: 이름 7개 / 괄호 뺀 이름 7개`처럼 단계별 결과 수를 남긴다.
+- 남기지 않는 것: 블로그 아이디, 토큰·쿠키, 가게 이름(위 장소 첫 결과 이름 말고)·제목·글 본문, 주소·이메일(오류 문구는 첫 줄만 남기고 가린다). 진단 줄도 태그·클래스 이름·글자 수만 남긴다.
 
 ## 화면 없이 돌리기 (확인용)
 
