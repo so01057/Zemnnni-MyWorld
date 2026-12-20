@@ -70,16 +70,16 @@ func TestBoldOwnerEditKeepsAll(t *testing.T) {
 	}
 }
 
-func TestBoldSponsorNoticeNotCounted(t *testing.T) {
+func TestBoldSponsorCodeNotCounted(t *testing.T) {
 	var blocks []Block
 	for i := 1; i <= MaxBoldPerDraft; i++ {
 		blocks = append(blocks, Block{Type: TypeText, HTML: fmt.Sprintf("<p><b>강조%d</b></p>", i)})
 	}
-	n, _ := Normalize(Document{Title: "t", Blocks: blocks}, Context{Sponsored: true})
+	n, _ := Normalize(Document{Title: "t", Blocks: blocks}, Context{SponsorCode: madeUpClean})
 	got := textBlocks(n)
 	for _, h := range got {
 		if !strings.Contains(h, "<b>") {
-			t.Fatalf("the server's notice does not use up the draft's bold: %q", got)
+			t.Fatalf("the server's sponsor code does not use up the draft's bold: %q", got)
 		}
 	}
 }

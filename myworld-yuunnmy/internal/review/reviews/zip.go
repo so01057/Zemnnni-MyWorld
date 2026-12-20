@@ -31,16 +31,11 @@ PhotosZip is the photos of a review in the order the owner pastes them: the imag
 draft (the version asked for, else the confirmed one), each photo once where it first appears,
 then the photos the draft does not use in photo order. Without a draft it is the photo order.
 Each is named by its place in that order, so 01_x.jpg is the first photo the draft shows. A
-sponsored review with a sponsor code gets it first, as 00_협찬코드.html (the cleaned HTML in UTF-8,
-its image never fetched); without one, a sponsor with a banner gets the banner first, as
-00_협찬배너.<ext>.
+review with a sponsor code gets it first, as 00_협찬코드.html (the cleaned HTML in UTF-8, its image
+never fetched).
 */
 func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersion int) ([]ZipPhoto, error) {
 	r, err := s.own(ctx, a, id)
-	if err != nil {
-		return nil, err
-	}
-	sp, err := s.sponsor(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -81,8 +76,6 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 	out := make([]ZipPhoto, 0, len(order)+1)
 	if c := reviewCode(r); c != "" {
 		out = append(out, ZipPhoto{Photo: Photo{ContentType: blocks.SponsorCodeType}, Name: blocks.SponsorCodeFile, Data: []byte(c)})
-	} else if sp.hasBanner() {
-		out = append(out, ZipPhoto{Photo: Photo{ObjectKey: *sp.BannerObjectKey, ContentType: *sp.BannerContentType}, Name: sp.bannerFile()})
 	}
 	for i, p := range order {
 		out = append(out, ZipPhoto{Photo: p, Name: FileName(i+1, p.OriginalName, p.ContentType)})

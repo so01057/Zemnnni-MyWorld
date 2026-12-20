@@ -7,14 +7,12 @@
 //	  {"type": "quote", "text": "..."}, {"type": "heading", "text": "..."}, {"type": "divider"},
 //	  {"type": "place", "name": "...", "address": "...", "link": "...", "mapx": "...", "mapy": "..."}]}
 //
-// A sponsored review whose sponsor has a banner opens with
-// {"type": "sponsorBanner", "sponsorId": "...", "name": "...", "linkUrl": "...", "bannerFile": "00_협찬배너.png"},
-// and one whose review carries the campaign's sponsor code opens with
-// {"type": "sponsorBanner", "code": "<a ...><img ...></a>", "codeSummary": {"linkHost": "...", "links": 1, "images": 1}}
-// instead (sponsorId and name too when a sponsor is picked).
+// A review that carries the campaign's sponsor code is a sponsored review and opens with
+// {"type": "sponsorBanner", "code": "<a ...><img ...></a>", "codeSummary": {"linkHost": "...", "links": 1, "images": 1}}.
+// The disclosure is in the code's image, so there is no notice text (T-40bg).
 //
 // The package also holds the rules the server checks without a model: which HTML survives
-// (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
+// (Allowed), the sponsor code at the top, image blocks pointing only at the review's photos,
 // every photo used, text next to every photo, no photos piled at the end, the body's length, the
 // ordered dishes named, no address or distance in the body, only the ordered dishes' prices, and
 // photos the owner tagged introduced as their dish. Pure functions, no I/O.
@@ -28,8 +26,8 @@ import (
 )
 
 // Block types a model may write. place (TypePlace) is added by the server from the review's place,
-// sponsorBanner (TypeSponsorBanner) from the review's sponsor; sticker exists in the editor but is
-// left for the owner to add by hand.
+// sponsorBanner (TypeSponsorBanner) from the review's sponsor code; sticker exists in the editor
+// but is left for the owner to add by hand.
 const (
 	TypeText    = "text"
 	TypeImage   = "image"
@@ -38,9 +36,9 @@ const (
 	TypeDivider = "divider"
 )
 
-// TypeSponsorBanner is the sponsor's banner: the review's sponsor code when it has one (Code),
-// else the sponsor's banner image that links to the sponsor. Only the server writes it, at the very
-// top of a sponsored review that has either.
+// TypeSponsorBanner is the review's sponsor code (Code). Only the server writes it, at the very top
+// of a review that has a code. A draft stored before T-40bg may still hold one without a code (a
+// sponsor's banner image): LegacyDropped takes those out when a draft is read.
 const TypeSponsorBanner = "sponsorBanner"
 
 // Types lists the block types the writer may write, in the order the prompts name them.
@@ -53,14 +51,6 @@ const (
 	MaxHTML      = 20000
 	MaxShortText = 500
 )
-
-// DefaultSponsorText is the notice a sponsored review opens with when the owner sets none. The
-// wording follows the design document's example for the fair-trade disclosure rule.
-const DefaultSponsorText = "업체로부터 무료 식사를 제공받아 작성한 후기입니다."
-
-// BannerStem is the export name of a sponsor banner without its extension: 00_ puts it before every
-// photo in the zip and the desktop app's folder.
-const BannerStem = "00_협찬배너"
 
 // DefaultMinChars is the shortest body a draft should have when the service sets nothing.
 const DefaultMinChars = 1000
@@ -76,14 +66,7 @@ type Document struct {
 // address, link and coordinates of the review's place.
 type Block struct {
 	Type string `json:"type"`
-	/*
-		SponsorID, LinkURL and BannerFile are a sponsorBanner block's; Name is the sponsor's name there.
-		Code is the review's cleaned sponsor code (CleanSponsorCode) and CodeSummary what it holds;
-		a block with a code has no LinkURL or BannerFile.
-	*/
-	SponsorID   string       `json:"sponsorId,omitempty"`
-	LinkURL     string       `json:"linkUrl,omitempty"`
-	BannerFile  string       `json:"bannerFile,omitempty"`
+	// Code is a sponsorBanner block's cleaned sponsor code (CleanSponsorCode), CodeSummary what it holds.
 	Code        string       `json:"code,omitempty"`
 	CodeSummary *CodeSummary `json:"codeSummary,omitempty"`
 	HTML        string       `json:"html,omitempty"`
@@ -98,13 +81,8 @@ type Block struct {
 
 // Context is what the checks need to know about the review.
 type Context struct {
-	Sponsored   bool
-	SponsorText string
-	// Sponsor is the sponsor the review picked, nil when none. With a link the notice links to it,
-	// with a banner a sponsorBanner block goes above the notice.
-	Sponsor *Sponsor
-	// SponsorCode is the review's cleaned sponsor code, empty when it has none. A sponsored review
-	// with one opens with a sponsorBanner block that carries it, instead of the sponsor's banner.
+	// SponsorCode is the review's cleaned sponsor code, empty when it has none. A review with one is
+	// sponsored and opens with a sponsorBanner block that carries it.
 	SponsorCode string
 	// Files are the photos' export names (01_x.jpg, ...) in order.
 	Files []string
@@ -122,99 +100,46 @@ type Context struct {
 	Edited bool
 }
 
-func (c Context) sponsorText() string {
-	if t := strings.TrimSpace(c.SponsorText); t != "" {
-		return t
-	}
-	return DefaultSponsorText
-}
-
-// Sponsor is the site that gave the meal, as a draft shows it. BannerFile is empty when the sponsor
-// has no banner.
-type Sponsor struct {
-	ID         string
-	Name       string
-	LinkURL    string
-	BannerFile string
-}
-
-// BannerTypes are the content types a sponsor banner may have, with the extension of its export name.
-var BannerTypes = map[string]string{
-	"image/jpeg": "jpg",
-	"image/png":  "png",
-	"image/gif":  "gif",
-	"image/webp": "webp",
-}
-
-// BannerFile is a banner's export name for its content type: 00_협찬배너.png.
-func BannerFile(contentType string) string {
-	ext := BannerTypes[contentType]
-	if ext == "" {
-		ext = "bin"
-	}
-	return BannerStem + "." + ext
-}
-
-// SponsorBlock is the text block a sponsored review opens with: centered and bold, the whole notice
-// a link to the sponsor when link is set.
-func SponsorBlock(text, link string) Block {
-	inner := `<b>` + html.EscapeString(text) + `</b>`
-	if link != "" {
-		inner = `<a href="` + html.EscapeString(link) + `">` + inner + `</a>`
-	}
-	return Block{Type: TypeText, HTML: `<p style="text-align:center">` + inner + `</p>`}
-}
+/* sponsored reports whether the review is sponsored: it has a sponsor code. */
+func (c Context) sponsored() bool { return c.SponsorCode != "" }
 
 /*
-SponsorTop is what a sponsored review opens with, in order: a sponsorBanner block, then the notice.
-The block carries the review's sponsor code when it has one, else the sponsor's banner when the
-sponsor has one; with neither there is no block. It is empty for a review that is not sponsored.
+SponsorTop is what a sponsored review opens with: one sponsorBanner block carrying the review's
+sponsor code. It is empty for a review without a code.
 */
 func SponsorTop(c Context) []Block {
-	if !c.Sponsored {
+	if !c.sponsored() {
 		return nil
 	}
-	var out []Block
-	link := ""
-	if s := c.Sponsor; s != nil {
-		link = s.LinkURL
-	}
-	switch s := c.Sponsor; {
-	case c.SponsorCode != "":
-		sum := SummarizeSponsorCode(c.SponsorCode)
-		b := Block{Type: TypeSponsorBanner, Code: c.SponsorCode, CodeSummary: &sum}
-		if s != nil {
-			b.SponsorID, b.Name = s.ID, s.Name
-		}
-		out = append(out, b)
-	case s != nil && s.BannerFile != "":
-		out = append(out, Block{Type: TypeSponsorBanner, SponsorID: s.ID, Name: s.Name, LinkURL: s.LinkURL, BannerFile: s.BannerFile})
-	}
-	return append(out, SponsorBlock(c.sponsorText(), link))
+	sum := SummarizeSponsorCode(c.SponsorCode)
+	return []Block{{Type: TypeSponsorBanner, Code: c.SponsorCode, CodeSummary: &sum}}
 }
 
 /* TopCount is how many blocks of d, from the first, are the sponsor top SponsorTop gives. */
 func TopCount(d Document, c Context) int {
 	top := SponsorTop(c)
 	for i, want := range top {
-		if i >= len(d.Blocks) || !sameTop(d.Blocks[i], want) {
+		if i >= len(d.Blocks) || d.Blocks[i].Type != want.Type || d.Blocks[i].Code != want.Code {
 			return 0
 		}
 	}
 	return len(top)
 }
 
-func sameTop(got, want Block) bool {
-	if got.Type != want.Type {
-		return false
-	}
-	if want.Type == TypeSponsorBanner {
-		if want.Code != "" {
-			return got.Code == want.Code
+/*
+LegacyDropped is a stored draft's blocks without the sponsorBanner blocks that carry no code: the
+sponsor banners drafts got before T-40bg, when sponsors had banners. Nothing reads those any more,
+so a draft read from the store loses them and shows the rest as it was.
+*/
+func LegacyDropped(bs []Block) []Block {
+	out := bs[:0:0]
+	for _, b := range bs {
+		if b.Type == TypeSponsorBanner && b.Code == "" {
+			continue
 		}
-		return got.Code == "" && got.SponsorID == want.SponsorID && got.BannerFile == want.BannerFile
+		out = append(out, b)
 	}
-	return PlainText(got.HTML) == PlainText(want.HTML)
+	return out
 }
 
 // Check codes of the server's own checks. Each maps to the editor checklist item it backs.
@@ -261,11 +186,9 @@ Normalize makes a draft safe to store, whoever wrote it:
     color, no <b> is not bold), so the writer leaves defaults out and nothing needs filling in
   - block types outside Types are dropped, short texts are trimmed to one line and lose their
     markdown too
-  - a sponsored review gets the sponsor top first (SponsorTop: the sponsorBanner block with the
-    review's sponsor code, or the sponsor's banner when there is no code, then the notice, linked to the sponsor when it has a link), and loses any copy of the
-    notice further down, and any copy of the default notice too when another one is set, so one
-    notice shows. A sponsorBanner block anywhere else is dropped without a note: a model never
-    writes one, and an owner who deletes or moves it gets it back on top (the sponsor rule)
+  - a review with a sponsor code gets it first (SponsorTop: one sponsorBanner block). A
+    sponsorBanner block anywhere else is dropped without a note: a model never writes one, and an
+    owner who deletes or moves it gets it back on top (the sponsor rule)
   - a review with a place gets it as the last block of a written draft, and only that one (see
     placeBlocks for the owner's edits)
 
@@ -275,7 +198,6 @@ blocks: whether they point at real photos is for Check.
 func Normalize(d Document, c Context) (Document, []string) {
 	var notes []string
 	out := make([]Block, 0, len(d.Blocks)+1)
-	sponsor := c.sponsorText()
 	bold := 0
 	for i, b := range d.Blocks {
 		n := i + 1
@@ -288,10 +210,6 @@ func Normalize(d Document, c Context) (Document, []string) {
 			u, unmarked := Unmark(clean)
 			if unmarked {
 				clean = u
-			}
-			/* The notice is the server's (its link is not Allowed HTML): a copy goes without a note. */
-			if t := PlainText(clean); c.Sponsored && (t == sponsor || t == DefaultSponsorText) {
-				continue
 			}
 			if len(removed) > 0 {
 				notes = append(notes, fmt.Sprintf("%d번 블록에서 허용하지 않은 서식(%s)을 뺐습니다.", n, strings.Join(removed, ", ")))
@@ -342,16 +260,10 @@ Check runs the server's checks on a normalized draft. notes are what Normalize c
 make the format check fail so the writer sees them.
 */
 func Check(d Document, c Context, notes []string) []Finding {
-	sponsor := Finding{Code: CheckSponsorTop, Name: "협찬 문구가 맨 위", Pass: true, Issues: []string{}}
-	if c.Sponsored && TopCount(d, c) == 0 {
+	sponsor := Finding{Code: CheckSponsorTop, Name: "협찬 코드가 맨 위", Pass: true, Issues: []string{}}
+	if c.sponsored() && TopCount(d, c) == 0 {
 		sponsor.Pass = false
-		if c.SponsorCode != "" {
-			sponsor.Issues = append(sponsor.Issues, "첫 블록이 이 리뷰의 협찬 코드, 다음 블록이 협찬 문구가 아닙니다.")
-		} else if c.Sponsor != nil && c.Sponsor.BannerFile != "" {
-			sponsor.Issues = append(sponsor.Issues, "첫 블록이 협찬 배너, 다음 블록이 협찬 문구가 아닙니다.")
-		} else {
-			sponsor.Issues = append(sponsor.Issues, "첫 블록이 협찬 문구가 아닙니다.")
-		}
+		sponsor.Issues = append(sponsor.Issues, "첫 블록이 이 리뷰의 협찬 코드가 아닙니다.")
 	}
 
 	format := Finding{Code: CheckFormat, Name: "허용한 서식만", Pass: len(notes) == 0, Issues: append([]string{}, notes...)}
@@ -447,7 +359,7 @@ func photoTail(d Document, c Context) Finding {
 
 /*
 photoText fails every photo whose neighbours on both sides are photos, dividers, the sponsor
-notice or nothing: a photo needs words about it right before or after it. Two photos in a row
+code or nothing: a photo needs words about it right before or after it. Two photos in a row
 pass when text stands before and after the pair; in a run of three the middle one fails.
 */
 func photoText(d Document, c Context) Finding {
@@ -474,9 +386,9 @@ func isWords(d Document, c Context, i int) bool {
 	return bodyText(d.Blocks[i]) != ""
 }
 
-/* isSponsor reports whether block i belongs to the sponsor top: the banner or the notice. */
+/* isSponsor reports whether block i belongs to the sponsor top: the sponsor code. */
 func isSponsor(d Document, c Context, i int) bool {
-	return c.Sponsored && i < TopCount(d, c)
+	return c.sponsored() && i < TopCount(d, c)
 }
 
 func bodyText(b Block) string {
@@ -491,7 +403,7 @@ func bodyText(b Block) string {
 
 /*
 Chars is the length of a draft's body: the characters of its text, quote and heading blocks
-without tags, spaces counted, the sponsor top (banner and notice) left out.
+without tags, spaces counted, the sponsor top left out.
 */
 func Chars(d Document, c Context) int {
 	n := 0
@@ -511,7 +423,7 @@ func minLength(d Document, c Context) Finding {
 	}
 	if n := Chars(d, c); n < c.MinChars {
 		f.Pass = false
-		f.Issues = append(f.Issues, fmt.Sprintf("본문이 %d자입니다(공백 포함, 협찬 문구 제외). %d자 이상으로 늘려 주세요. 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 써서 채우고 사실을 지어내지 않습니다.", n, c.MinChars))
+		f.Issues = append(f.Issues, fmt.Sprintf("본문이 %d자입니다(공백 포함). %d자 이상으로 늘려 주세요. 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 써서 채우고 사실을 지어내지 않습니다.", n, c.MinChars))
 	}
 	return f
 }

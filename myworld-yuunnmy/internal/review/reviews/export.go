@@ -83,9 +83,6 @@ type ExportDraft struct {
 
 // ExportPhoto is one original photo: the name the draft's image blocks point at, its size and
 // SHA-256 to check the download against, the path to download it from, and the owner's menu tag.
-// The sponsor's banner
-// comes first as one too, named 00_협찬배너.<ext> like the draft's sponsorBanner block, with no
-// photoId and sortOrder 0.
 type ExportPhoto struct {
 	PhotoID     string `json:"photoId,omitempty"`
 	SortOrder   int    `json:"sortOrder"`
@@ -94,7 +91,7 @@ type ExportPhoto struct {
 	ByteSize    int64  `json:"byteSize"`
 	SHA256      string `json:"sha256"`
 	URL         string `json:"url"`
-	/* Menu is the photo's menu tag (a dish of the review's menus or "__none__"), null when none and for the banner. */
+	/* Menu is the photo's menu tag (a dish of the review's menus or "__none__"), null when none. */
 	Menu *string `json:"menu"`
 }
 
@@ -108,34 +105,27 @@ type ExportFile struct {
 	Content     string `json:"content"`
 }
 
-// ExportSponsor is the sponsor a sponsored review picked: its name and link.
-type ExportSponsor struct {
-	Name    string  `json:"name"`
-	LinkURL *string `json:"linkUrl"`
-}
-
 /*
-Export is what the desktop app needs to save a review in the blog editor. A sponsored review's
-top (the sponsor's banner when it has one, then the notice) is already the draft's first blocks
-(the server put it there, see blocks.Normalize), so SponsorInDraft tells the app not to add it
-again; SponsorText is the notice as it reads and Sponsor the sponsor picked (null when none).
-SponsorCode is the review's sponsor code as a file (null when none); with one the sponsor's banner
-is not among the photos, since the draft's top carries the code instead.
+Export is what the desktop app needs to save a review in the blog editor. A review with a sponsor
+code is sponsored (SponsoredYn Y) and its draft opens with the code (the server put it there, see
+blocks.Normalize), so SponsorInDraft tells the app not to add it again. SponsorCode is that code as
+a file (null when none). SponsorText and Sponsor are always null since T-40bg (the notice is in the
+code's image and there are no sponsors to pick); the keys stay so older apps still read the body.
 Menus and Place are the review's as the owner left them; a place block in the draft stays as it is.
 */
 type Export struct {
-	ReviewID       string         `json:"reviewId"`
-	Status         string         `json:"status"`
-	StoreName      string         `json:"storeName"`
-	SponsoredYn    string         `json:"sponsoredYn"`
-	SponsorText    *string        `json:"sponsorText"`
-	SponsorInDraft bool           `json:"sponsorInDraft"`
-	Sponsor        *ExportSponsor `json:"sponsor"`
-	SponsorCode    *ExportFile    `json:"sponsorCode"`
-	Menus          []blocks.Menu  `json:"menus"`
-	Place          *blocks.Place  `json:"place"`
-	Draft          ExportDraft    `json:"draft"`
-	Photos         []ExportPhoto  `json:"photos"`
+	ReviewID       string        `json:"reviewId"`
+	Status         string        `json:"status"`
+	StoreName      string        `json:"storeName"`
+	SponsoredYn    string        `json:"sponsoredYn"`
+	SponsorText    *string       `json:"sponsorText"`
+	SponsorInDraft bool          `json:"sponsorInDraft"`
+	Sponsor        *struct{}     `json:"sponsor"`
+	SponsorCode    *ExportFile   `json:"sponsorCode"`
+	Menus          []blocks.Menu `json:"menus"`
+	Place          *blocks.Place `json:"place"`
+	Draft          ExportDraft   `json:"draft"`
+	Photos         []ExportPhoto `json:"photos"`
 }
 
 /*
@@ -167,31 +157,10 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if out.Draft.Blocks == nil {
 		out.Draft.Blocks = []blocks.Block{}
 	}
-	sp, err := s.sponsor(ctx, r)
-	if err != nil {
-		return Export{}, err
-	}
-	if r.SponsoredYn == "Y" {
-		text := notice(r, sp)
-		out.SponsorText = &text
-		c := blocks.Context{Sponsored: true, SponsorText: text, Sponsor: draftSponsor(sp), SponsorCode: reviewCode(r)}
-		out.SponsorInDraft = blocks.TopCount(blocks.Document{Blocks: d.Blocks}, c) > 0
-	}
-	if sp != nil {
-		out.Sponsor = &ExportSponsor{Name: sp.Name, LinkURL: sp.LinkURL}
-	}
 	if c := reviewCode(r); c != "" {
+		out.SponsorInDraft = blocks.TopCount(blocks.Document{Blocks: d.Blocks}, blocks.Context{SponsorCode: c}) > 0
 		out.SponsorCode = &ExportFile{FileName: blocks.SponsorCodeFile, ContentType: blocks.SponsorCodeType, ByteSize: int64(len(c)),
 			SHA256: sha256Hex([]byte(c)), Content: c}
-	} else if sp.hasBanner() {
-		data, err := s.files.Get(ctx, *sp.BannerObjectKey)
-		if err != nil && !errors.Is(err, objectstore.ErrNotFound) {
-			return Export{}, err
-		}
-		if err == nil {
-			out.Photos = append(out.Photos, ExportPhoto{FileName: sp.bannerFile(), ContentType: *sp.BannerContentType,
-				ByteSize: int64(len(data)), SHA256: sha256Hex(data), URL: s.bannerURL(sp.SponsorID)})
-		}
 	}
 	for _, p := range photos {
 		sum, err := s.photoSHA256(ctx, id, p)

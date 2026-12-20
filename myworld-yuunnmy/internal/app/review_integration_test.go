@@ -25,7 +25,7 @@ import (
 
 /*
 draftAnswer is the made-up writer and editor behind both fakes. The first draft leaves out the
-sponsor notice (the server adds it) and invents a waiting time no point had; the editor
+sponsor code (the server adds it) and invents a waiting time no point had; the editor
 flags any draft with that invention; a revision drops it. Nothing here is a real review.
 */
 func draftAnswer(prompt string) (string, bool) {
@@ -157,6 +157,7 @@ func placesFlow(t *testing.T, call userCall, owner string) {
 
 type itBlock struct {
 	Type    string `json:"type"`
+	Code    string `json:"code,omitempty"`
 	HTML    string `json:"html,omitempty"`
 	File    string `json:"file,omitempty"`
 	Name    string `json:"name,omitempty"`
@@ -259,7 +260,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		}
 	}
 	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", map[string]any{"storeName": "지어낸 식당",
-		"points": []string{"가상 국수", "담백함"}, "menus": itMenus, "sponsoredYn": "Y", "category": "3", "conceptId": itSeedConcept},
+		"points": []string{"가상 국수", "담백함"}, "menus": itMenus, "sponsorCode": itSponsorCode, "category": "3", "conceptId": itSeedConcept},
 		http.StatusCreated), &one)
 	id := one.Data.ReviewID
 	if one.Data.Status != "UPLOADED" || id == "" || one.Data.ConceptID == nil || *one.Data.ConceptID != itSeedConcept ||
@@ -382,7 +383,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 		Data itDraft `json:"data"`
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
-	if d.Data.Blocks[0].HTML != `<p style="text-align:center"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>` ||
+	if d.Data.Blocks[0].Type != "sponsorBanner" || d.Data.Blocks[0].Code != itSponsorClean || d.Data.Blocks[1].Type == "sponsorBanner" ||
 		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 30 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
 		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" ||
 		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || !d.Data.Report.Web.Searched {

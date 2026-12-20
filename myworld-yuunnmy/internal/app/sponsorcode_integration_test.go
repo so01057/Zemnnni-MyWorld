@@ -20,25 +20,23 @@ const (
 )
 
 /*
-sponsorCodeFlow is the review's sponsor code against Postgres: a sponsored review keeps the cleaned
-code, a code on a review that is not sponsored and a paste with no link or image answer 400, no key
-keeps it and an empty string clears it.
+sponsorCodeFlow is the review's sponsor code against Postgres: a review keeps the cleaned code, a
+paste with no link or image answers 400, no key keeps it and an empty string clears it.
 */
 func sponsorCodeFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call userCall, owner string) {
 	t.Helper()
-	review := func(yn, code string) map[string]any {
+	review := func(code string) map[string]any {
 		return map[string]any{"storeName": "지어낸 식당", "points": []string{"가상 국수"}, "menus": itMenus, "conceptId": itSeedConcept,
-			"sponsoredYn": yn, "sponsorCode": code}
+			"sponsorCode": code}
 	}
-	call(owner, "USER", http.MethodPost, "/review/reviews", review("N", itSponsorCode), http.StatusBadRequest)
-	call(owner, "USER", http.MethodPost, "/review/reviews", review("Y", "코드가 아닌 글"), http.StatusBadRequest)
+	call(owner, "USER", http.MethodPost, "/review/reviews", review("코드가 아닌 글"), http.StatusBadRequest)
 	var made struct {
 		Data struct {
 			ReviewID    string  `json:"reviewId"`
 			SponsorCode *string `json:"sponsorCode"`
 		} `json:"data"`
 	}
-	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", review("Y", itSponsorCode), http.StatusCreated), &made)
+	decode(t, call(owner, "USER", http.MethodPost, "/review/reviews", review(itSponsorCode), http.StatusCreated), &made)
 	if made.Data.SponsorCode == nil || *made.Data.SponsorCode != itSponsorClean {
 		t.Fatalf("created code = %v", made.Data.SponsorCode)
 	}

@@ -71,12 +71,19 @@ func (s *script) features() []string {
 	return out
 }
 
-/* Made-up review: no real shop, point or photo. The images are three made-up bytes. */
+/* madeUpCode is a made-up sponsor code; sponsor.example.test is no real site. */
+const madeUpCode = `<a href="https://sponsor.example.test" target="_blank" rel="noopener noreferrer"><img src="https://sponsor.example.test/t.gif?c=MADEUP"></a>`
+
+/* Made-up review: no real shop, point or photo. The images are three made-up bytes. A sponsored one carries madeUpCode. */
 func brief(sponsored bool) blocks.Brief {
-	return blocks.Brief{GuideVersion: 3, Guide: "## 글 구성 순서\n- 지어낸 가이드", StoreName: "지어낸 식당",
+	b := blocks.Brief{GuideVersion: 3, Guide: "## 글 구성 순서\n- 지어낸 가이드", StoreName: "지어낸 식당",
 		Concept: blocks.Concept{ID: "c1", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"},
-		Points:  []string{"가상 국수", "담백함"}, Sponsored: sponsored,
-		Photos: []blocks.Photo{{File: "01_front.jpg", Caption: "가게 앞", JPEG: []byte{1, 2, 3}}, {File: "02_noodle.png"}}}
+		Points:  []string{"가상 국수", "담백함"},
+		Photos:  []blocks.Photo{{File: "01_front.jpg", Caption: "가게 앞", JPEG: []byte{1, 2, 3}}, {File: "02_noodle.png"}}}
+	if sponsored {
+		b.SponsorCode = madeUpCode
+	}
+	return b
 }
 
 const goodDraft = "```json\n" + `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
@@ -169,7 +176,7 @@ func TestServerChecksAreFixedLikeEditorIssues(t *testing.T) {
 	}}
 	res := run(t, s, brief(true))
 	first := s.reqs[1].Prompt
-	if !strings.Contains(first, "사진을 모두 씀: 문제") || !strings.Contains(first, "허용한 서식만: 문제") || !strings.Contains(first, "협찬 문구가 맨 위: 통과") {
+	if !strings.Contains(first, "사진을 모두 씀: 문제") || !strings.Contains(first, "허용한 서식만: 문제") || !strings.Contains(first, "협찬 코드가 맨 위: 통과") {
 		t.Fatalf("the editor must see the server checks:\n%s", first)
 	}
 	if h := res.Report.History[0]; strings.Join(h.FailedChecks, ",") != "ALLOWED_FORMAT,ALL_PHOTOS_USED" {
@@ -178,7 +185,7 @@ func TestServerChecksAreFixedLikeEditorIssues(t *testing.T) {
 	if !strings.Contains(s.reqs[2].Prompt, "02_noodle.png") || !strings.Contains(s.reqs[2].Prompt, "서버 검사") {
 		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
 	}
-	if !res.Report.Passed || res.Doc.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || len(res.Doc.Blocks) != 4 {
+	if !res.Report.Passed || res.Doc.Blocks[0].Type != blocks.TypeSponsorBanner || res.Doc.Blocks[0].Code != madeUpCode || len(res.Doc.Blocks) != 4 {
 		t.Fatalf("result = %+v", res)
 	}
 }
@@ -210,8 +217,8 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 	}
 	p := writer.Prompt(b)
 	if !strings.Contains(p, "- 가상 국수\n- 담백함") || !strings.Contains(p, "1 (파일 이름 01_front.jpg) 설명: 가게 앞") ||
-		!strings.Contains(p, "2 (파일 이름 02_noodle.png) (이미지 없음, 이름·설명만)") || !strings.Contains(p, blocks.DefaultSponsorText) ||
-		strings.Contains(p, "웹 검색 도구가 있으면") {
+		!strings.Contains(p, "2 (파일 이름 02_noodle.png) (이미지 없음, 이름·설명만)") || !strings.Contains(p, "협찬 글이다(협찬 코드 있음)") ||
+		strings.Contains(p, "MADEUP") || strings.Contains(p, "웹 검색 도구가 있으면") {
 		t.Fatalf("writer prompt:\n%s", p)
 	}
 }

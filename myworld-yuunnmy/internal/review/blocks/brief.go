@@ -9,7 +9,7 @@ import (
 
 // Brief is everything the writer and the editor know about one review: the approved style
 // guide, the posting concept, what the owner gave (store name, category, location, the store
-// picked on the map, the dishes ordered, point lines, photos with captions, sponsor notice), similar past posts, and after the first draft the web
+// picked on the map, the dishes ordered, point lines, photos with captions, whether there is a sponsor code), similar past posts, and after the first draft the web
 // facts the writer found with their source pages. Facts a photo cannot show come only from the
 // points or a web source.
 type Brief struct {
@@ -26,11 +26,7 @@ type Brief struct {
 	// Menus are the dishes the owner ordered, names as the owner wrote them.
 	Menus []Menu
 	// Points are the owner's lines, in the owner's order.
-	Points      []string
-	Sponsored   bool
-	SponsorText string
-	// Sponsor is the sponsor the review picked, nil when none; the server puts its banner on top.
-	Sponsor *Sponsor
+	Points []string
 	// SponsorCode is the review's cleaned sponsor code. The server puts it on top; prompts only
 	// say that there is one and never carry it.
 	SponsorCode string
@@ -127,7 +123,7 @@ func (b Brief) Context() Context {
 			tags[p.File] = p.Menu
 		}
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
+	return Context{SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
 		PhotoMenus: tags}
 }
 
@@ -137,8 +133,8 @@ func (b Brief) Searchable() bool {
 	return strings.TrimSpace(b.Location) != "" || (b.Place != nil && strings.TrimSpace(b.Place.Name) != "")
 }
 
-// SponsorNotice is the notice text a sponsored review opens with.
-func (b Brief) SponsorNotice() string { return b.Context().sponsorText() }
+// Sponsored reports whether the review is sponsored: it has a sponsor code.
+func (b Brief) Sponsored() bool { return b.Context().sponsored() }
 
 // ErrNoJSON is a model answer with no JSON object in it.
 var ErrNoJSON = errors.New("답에 JSON 객체가 없음")
@@ -172,7 +168,7 @@ func PromptJSON(d Document) (string, error) {
 	for i, x := range d.Blocks {
 		var v any = x
 		if x.Type == TypeSponsorBanner && x.Code != "" {
-			v = codeMark{Type: x.Type, Name: x.Name, SponsorCode: "협찬 코드 있음(서버가 넣음)"}
+			v = codeMark{Type: x.Type, SponsorCode: "협찬 코드 있음(서버가 넣음)"}
 		}
 		line, err := compact(v)
 		if err != nil {
@@ -190,7 +186,6 @@ func PromptJSON(d Document) (string, error) {
 /* codeMark is how a prompt shows a sponsorBanner block with a sponsor code. */
 type codeMark struct {
 	Type        string `json:"type"`
-	Name        string `json:"name,omitempty"`
 	SponsorCode string `json:"sponsorCode"`
 }
 

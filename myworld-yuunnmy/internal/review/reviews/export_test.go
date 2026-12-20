@@ -108,8 +108,8 @@ func TestExportGivesTheConfirmedDraftAndPhotoSums(t *testing.T) {
 		t.Fatal(err)
 	}
 	if x.Status != StatusConfirmed || x.Draft.Version != 1 || x.Draft.Title != "지어낸 후기" || x.SponsoredYn != "Y" ||
-		x.SponsorText == nil || *x.SponsorText != blocks.DefaultSponsorText || !x.SponsorInDraft ||
-		x.Draft.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || len(x.Menus) != 1 || x.Menus[0].Name != "가상 국수" ||
+		x.SponsorText != nil || x.Sponsor != nil || !x.SponsorInDraft || x.SponsorCode == nil ||
+		x.Draft.Blocks[0].Code != madeUpClean || len(x.Menus) != 1 || x.Menus[0].Name != "가상 국수" ||
 		x.Place != nil {
 		t.Fatalf("export = %+v", x)
 	}
@@ -137,7 +137,7 @@ func TestExportGivesTheConfirmedDraftAndPhotoSums(t *testing.T) {
 	}
 
 	plain := confirmed(t, e, "N")
-	if x, err := e.svc.Export(ctx, admin, plain.ReviewID); err != nil || x.SponsorText != nil || x.SponsorInDraft {
+	if x, err := e.svc.Export(ctx, admin, plain.ReviewID); err != nil || x.SponsoredYn != "N" || x.SponsorText != nil || x.SponsorInDraft || x.SponsorCode != nil {
 		t.Fatalf("unsponsored export as admin = %+v, %v", x, err)
 	}
 }

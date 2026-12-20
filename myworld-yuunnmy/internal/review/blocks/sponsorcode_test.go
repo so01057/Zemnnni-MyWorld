@@ -85,15 +85,13 @@ func TestSummarizeSponsorCode(t *testing.T) {
 	}
 }
 
-func codeCtx(banner bool) Context {
-	c := sponsorCtx(banner, "01_a.jpg")
-	c.SponsorCode = madeUpClean
-	return c
+func codeCtx(files ...string) Context {
+	return Context{SponsorCode: madeUpClean, Files: files}
 }
 
 func codeBlock() Block {
 	sum := CodeSummary{LinkHost: "sponsor.example.test", Links: 1, Images: 1}
-	return Block{Type: TypeSponsorBanner, SponsorID: "sponsor-1", Name: "지어낸협찬", Code: madeUpClean, CodeSummary: &sum}
+	return Block{Type: TypeSponsorBanner, Code: madeUpClean, CodeSummary: &sum}
 }
 
 func sameBlock(a, b Block) bool {
@@ -104,44 +102,28 @@ func sameBlock(a, b Block) bool {
 	return a == b
 }
 
-func TestSponsorTopCarriesTheCodeFirst(t *testing.T) {
-	notice := SponsorBlock(DefaultSponsorText, "https://example.test/s?a=1&b=2")
-	for name, x := range map[string]struct {
-		c    Context
-		want []Block
-	}{
-		"a code wins over the banner": {codeCtx(true), []Block{codeBlock(), notice}},
-		"a code without a banner":     {codeCtx(false), []Block{codeBlock(), notice}},
-		"a code without a sponsor": {Context{Sponsored: true, SponsorCode: madeUpClean},
-			[]Block{{Type: TypeSponsorBanner, Code: madeUpClean, CodeSummary: codeBlock().CodeSummary}, SponsorBlock(DefaultSponsorText, "")}},
-		"no code: the banner":            {sponsorCtx(true), []Block{banner(), notice}},
-		"no code, no banner: the notice": {sponsorCtx(false), []Block{notice}},
-		"not sponsored: nothing":         {Context{SponsorCode: madeUpClean}, nil},
-	} {
-		got := SponsorTop(x.c)
-		if len(got) != len(x.want) {
-			t.Fatalf("%s: %+v", name, got)
-		}
-		for i := range got {
-			if !sameBlock(got[i], x.want[i]) {
-				t.Fatalf("%s: block %d = %+v, want %+v", name, i, got[i], x.want[i])
-			}
-		}
+func TestSponsorTopIsTheCodeAlone(t *testing.T) {
+	got := SponsorTop(codeCtx())
+	if len(got) != 1 || !sameBlock(got[0], codeBlock()) {
+		t.Fatalf("with a code the top is the code block alone: %+v", got)
+	}
+	if got := SponsorTop(Context{}); got != nil {
+		t.Fatalf("without a code there is no top: %+v", got)
 	}
 }
 
 func TestNormalizeAndCheckTheCodeOnTop(t *testing.T) {
-	c := codeCtx(true)
+	c := codeCtx("01_a.jpg")
 	d := Document{Title: "t", Blocks: []Block{
 		{Type: TypeSponsorBanner, Code: `<img src="https://elsewhere.example.test/x.gif">`},
 		{Type: TypeText, HTML: "<p>국수 그릇이 넓고 국물 색이 맑아 보였어요. 면발도 가지런했어요</p>"},
 		{Type: TypeImage, File: "01_a.jpg"},
 	}}
 	got, notes := Normalize(d, c)
-	if len(notes) != 0 || len(got.Blocks) != 4 || !sameBlock(got.Blocks[0], codeBlock()) || got.Blocks[1].Type != TypeText {
+	if len(notes) != 0 || len(got.Blocks) != 3 || !sameBlock(got.Blocks[0], codeBlock()) || got.Blocks[1].Type != TypeText {
 		t.Fatalf("normalize = %+v %q", got.Blocks, notes)
 	}
-	if f := Check(got, c, nil); !f[0].Pass || TopCount(got, c) != 2 {
+	if f := Check(got, c, nil); !f[0].Pass || TopCount(got, c) != 1 {
 		t.Fatalf("the code on top passes SPONSOR_TOP: %+v", f[0])
 	}
 	other := c
@@ -150,22 +132,45 @@ func TestNormalizeAndCheckTheCodeOnTop(t *testing.T) {
 	if f[0].Pass || !strings.Contains(strings.Join(f[0].Issues, ""), "협찬 코드") {
 		t.Fatalf("another campaign's code fails SPONSOR_TOP: %+v", f[0])
 	}
-	if f := Check(got, sponsorCtx(true, "01_a.jpg"), nil); f[0].Pass {
-		t.Fatalf("a code block where the banner belongs fails SPONSOR_TOP: %+v", f[0])
-	}
 	if Chars(got, c) != len([]rune("국수 그릇이 넓고 국물 색이 맑아 보였어요. 면발도 가지런했어요")) {
 		t.Fatalf("the code block is not body text: %d", Chars(got, c))
 	}
 }
 
+func TestNormalizeWithoutACodeAddsNoSponsorTop(t *testing.T) {
+	d := Document{Title: "t", Blocks: []Block{
+		{Type: TypeSponsorBanner, Code: madeUpClean},
+		{Type: TypeSponsorBanner, Name: "예전 협찬처 배너"},
+		{Type: TypeText, HTML: "<p>본문</p>"},
+	}}
+	got, notes := Normalize(d, Context{})
+	if len(notes) != 0 || len(got.Blocks) != 1 || got.Blocks[0].Type != TypeText {
+		t.Fatalf("without a code every sponsorBanner goes: %+v %q", got.Blocks, notes)
+	}
+	if f := Check(got, Context{}, nil); !f[0].Pass {
+		t.Fatalf("without a code SPONSOR_TOP passes: %+v", f[0])
+	}
+}
+
+func TestLegacyDroppedTakesOutOldBannersOnly(t *testing.T) {
+	text := Block{Type: TypeText, HTML: "<p>예전 협찬 문구</p>"}
+	got := LegacyDropped([]Block{{Type: TypeSponsorBanner, Name: "예전 협찬처"}, text, codeBlock(), {Type: TypeImage, File: "01_a.jpg"}})
+	if len(got) != 3 || got[0] != text || !sameBlock(got[1], codeBlock()) || got[2].Type != TypeImage {
+		t.Fatalf("legacy dropped = %+v", got)
+	}
+	if got := LegacyDropped(nil); len(got) != 0 {
+		t.Fatalf("nil stays empty: %+v", got)
+	}
+}
+
 func TestPromptJSONNeverCarriesTheCode(t *testing.T) {
-	d, _ := Normalize(Document{Title: "t", Blocks: []Block{{Type: TypeText, HTML: "<p>본문</p>"}}}, codeCtx(true))
+	d, _ := Normalize(Document{Title: "t", Blocks: []Block{{Type: TypeText, HTML: "<p>본문</p>"}}}, codeCtx())
 	got, err := PromptJSON(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(got, "sponsor.example.test") || strings.Contains(got, "traffic.php") || strings.Contains(got, "MADEUP") ||
-		!strings.Contains(got, `{"type":"sponsorBanner","name":"지어낸협찬","sponsorCode":"협찬 코드 있음(서버가 넣음)"}`) {
+		!strings.Contains(got, `{"type":"sponsorBanner","sponsorCode":"협찬 코드 있음(서버가 넣음)"}`) {
 		t.Fatalf("prompt = %s", got)
 	}
 }

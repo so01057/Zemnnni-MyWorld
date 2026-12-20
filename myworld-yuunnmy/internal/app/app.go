@@ -31,7 +31,6 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/desktop"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/places"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
-	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/sponsors"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/styleguide"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/migrations"
@@ -117,7 +116,6 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 				concepts.NewHandler(concepts.NewService(concepts.NewRepository(pool)), guard).Routes(r)
 				places.NewHandler(places.New(places.Config(cfg.NaverSearch)), guard).Routes(r)
 				desktop.NewHandler(desktop.NewService(desktop.NewRepository(pool), files, BasePath+"/review"), guard).Routes(r)
-				sponsors.NewHandler(sponsors.NewService(sponsors.NewRepository(pool), files, BasePath+"/review"), guard).Routes(r)
 			})
 			r.Route("/llm", llm.NewHandler(claude).Routes)
 			r.Route("/access", gate.Routes)

@@ -34,10 +34,10 @@ func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) e
 	}
 	at := now()
 	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
-			sponsored_yn, sponsor_text, category, sponsor_id, sponsor_code_html, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $15, $16)`,
-		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category,
-		x.SponsorID, x.SponsorCode, actor, at)
+			sponsored_yn, category, sponsor_code_html, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $14)`,
+		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
+		x.SponsorCode, actor, at)
 	return err
 }
 
@@ -62,8 +62,7 @@ func inputJSON(x Review) (points, menus, place []byte, err error) {
 }
 
 const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.menus, r.place, r.location, r.concept_id,
-	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.sponsored_yn, r.sponsor_text, r.category, r.sponsor_id,
-	r.sponsor_code_html,
+	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.category, r.sponsor_code_html,
 	r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
 	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
@@ -72,10 +71,11 @@ func scanReview(row pgx.Row) (Review, error) {
 	var x Review
 	var points, menus, place []byte
 	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
-		&x.SponsoredYn, &x.SponsorText, &x.Category, &x.SponsorID, &x.SponsorCode,
+		&x.Category, &x.SponsorCode,
 		&x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft); err != nil {
 		return x, err
 	}
+	x.SponsoredYn = sponsoredYn(x.SponsorCode)
 	x.DraftStartedAt = post.InKST(x.DraftStartedAt)
 	x.CreatedAt = *post.InKST(&x.CreatedAt)
 	x.ModifiedAt = *post.InKST(&x.ModifiedAt)
@@ -172,9 +172,9 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, menus = $4, place = $5, location = $6, concept_id = $7,
-			sponsored_yn = $8, sponsor_text = $9, category = $10, sponsor_id = $11, sponsor_code_html = $12, modifier = $13, modify_dt = $14
+			sponsored_yn = $8, category = $9, sponsor_code_html = $10, modifier = $11, modify_dt = $12
 		WHERE review_id = $1`,
-			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, x.SponsorID,
+			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
 			x.SponsorCode, actor, now())
 		if err != nil {
 			return err
@@ -294,7 +294,11 @@ func renumber(ctx context.Context, tx pgx.Tx, reviewID string, before []Photo, i
 		if err := row.Scan(&d.version, &raw); err != nil {
 			return d, err
 		}
-		return d, json.Unmarshal(raw, &d.blocks)
+		if err := json.Unmarshal(raw, &d.blocks); err != nil {
+			return d, err
+		}
+		d.blocks = blocks.LegacyDropped(d.blocks)
+		return d, nil
 	})
 	if err != nil {
 		return err
@@ -511,7 +515,11 @@ func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	if err := json.Unmarshal(report, d.Report); err != nil {
 		return d, err
 	}
-	return d, json.Unmarshal(raw, &d.Blocks)
+	if err := json.Unmarshal(raw, &d.Blocks); err != nil {
+		return d, err
+	}
+	d.Blocks = blocks.LegacyDropped(d.Blocks)
+	return d, nil
 }
 
 // Drafts lists a review's drafts without blocks, newest first.
@@ -701,21 +709,6 @@ func (r *Repository) ConceptActive(ctx context.Context, conceptID string) (bool,
 	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM yu_review_concept WHERE concept_id = $1 AND status = 'ACTIVE')`,
 		conceptID).Scan(&ok)
 	return ok, err
-}
-
-// Sponsor is one sponsor as a review reads it, active or not, or nil.
-func (r *Repository) Sponsor(ctx context.Context, sponsorID string) (*SponsorInfo, error) {
-	var x SponsorInfo
-	err := r.pool.QueryRow(ctx, `SELECT sponsor_id, name, link_url, sponsor_text, active_yn, banner_object_key, banner_content_type, banner_size
-		FROM yu_review_sponsor WHERE sponsor_id = $1`, sponsorID).Scan(&x.SponsorID, &x.Name, &x.LinkURL, &x.SponsorText, &x.ActiveYn,
-		&x.BannerObjectKey, &x.BannerContentType, &x.BannerSize)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &x, nil
 }
 
 /*
