@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, POLL_INTERVAL_MS, createBody, createReviewLoader, draftPath, firstErrorField, formFromReview, patchBody, pollStep, resolveConceptId, reviewPath, validateForm,
+  LIMITS, createBody, createReviewLoader, draftPath, firstErrorField, formFromReview, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -28,6 +28,7 @@ import { PhotoManager } from './PhotoManager.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
 import { SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, codeLength, sponsorCodeSummaryText } from '../lib/sponsors.js';
+import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
 
 const NEW_QUEUE = 'new';
@@ -127,38 +128,6 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
   );
 }
 
-/* 초안 만들기 → 끝날 때까지 몇 초마다 리뷰를 다시 읽는다. 화면을 떠나면 멈춘다 */
-function useDraftPolling(reviews, review, setReview) {
-  const [poll, setPoll] = useState(null); /* { startedAt, startVersion, outcome } */
-  const drafting = review?.draftingYn === 'Y';
-  const reviewId = review?.reviewId;
-
-  useEffect(() => {
-    if (drafting && !poll) setPoll({ startedAt: Date.now(), startVersion: review.latestDraftVersion ?? 0, outcome: 'wait' });
-  }, [drafting, poll, review]);
-
-  useEffect(() => {
-    if (!poll || poll.outcome !== 'wait' || !reviewId) return undefined;
-    let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        const next = await reviews.get(reviewId);
-        if (!active) return;
-        setReview(next);
-        const outcome = pollStep({ review: next, startedAt: poll.startedAt, now: Date.now(), startVersion: poll.startVersion });
-        if (outcome === 'done') navigate(draftPath(reviewId, next.latestDraftVersion));
-        else setPoll((p) => ({ ...p, outcome, tick: (p.tick ?? 0) + 1 }));
-      } catch {
-        if (active) setPoll((p) => ({ ...p, tick: (p.tick ?? 0) + 1 }));
-      }
-    }, POLL_INTERVAL_MS);
-    return () => { active = false; clearTimeout(timer); };
-  }, [poll, reviewId, reviews, setReview]);
-
-  const restart = () => setPoll(null);
-  return { poll, restart };
-}
-
 function DraftSection({ review, drafts, poll, error }) {
   const drafting = review.draftingYn === 'Y';
   return (
@@ -230,7 +199,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const formRef = useRef(null);
   const base = useId();
   const fid = (name) => `${base}-${name}`;
-  const { poll, restart } = useDraftPolling(reviews, review, setReview);
+  const { poll, restart } = useDraftPolling(reviews, review, setReview, (next) => navigate(draftPath(next.reviewId, next.latestDraftVersion)));
 
   const loader = useMemo(
     () => createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }),

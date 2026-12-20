@@ -221,6 +221,71 @@ const FAKE_DRAFT_PHOTO_MENU = {
   },
 };
 
+/*
+ * 의견대로 다시 쓰기(T-40br). 의견 원문은 지어낸 것. 보낸 페이지마다 상태를 따로 둔다(화면 변형마다 새 페이지):
+ * 보내면 리뷰가 draftingYn Y로 한 번 읽히고, 다음 읽기에서 N과 latestDraftVersion 2가 되어 화면이 2번째 초안을 연다.
+ * 1번째 초안은 그대로(FAKE_DRAFT) 남는다. 보낸 본문이 앞뒤 공백을 뺀 의견이 아니면 500으로 답해 화면 오류로 센다
+ */
+const FEEDBACK_TEXT = '지어낸 의견: 둘째 문단을 줄이고 국물 이야기를 더 해 줘';
+const FAKE_DRAFT_REVISED = {
+  ...FAKE_DRAFT,
+  version: 2,
+  title: '지어낸 초안 제목(의견 반영)',
+  blocks: [FAKE_DRAFT.blocks[0], { type: 'text', html: '<p>지어낸 국물 이야기 문단이에요.</p>' }, ...FAKE_DRAFT.blocks.slice(1)],
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    ownerFeedback: { fromVersion: 1, feedback: FEEDBACK_TEXT, appliedNote: '지어낸 설명: 둘째 문단을 줄이고 국물 문단을 더했어요.' },
+  },
+};
+const feedbackState = new WeakMap(); /* page → { polls } */
+const pageOf = (route) => route.request().frame().page();
+const unwrap = (json) => (json && typeof json === 'object' && 'data' in json ? json.data : json);
+const reviewJson = async (route) => {
+  const res = await route.fetch();
+  const json = await res.json();
+  return { res, json, review: unwrap(json) };
+};
+const FEEDBACK_FULFILL = [
+  {
+    match: /\/reviews\/[^/]+\/drafts\/1\/revise$/, method: 'POST',
+    respond: async (route) => {
+      const body = route.request().postDataJSON();
+      if (body?.feedback !== FEEDBACK_TEXT) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'E2E500', message: '의견 본문이 다르다' }) });
+      feedbackState.set(pageOf(route), { polls: 0 });
+      /* 201 본문은 리뷰다. 실제 리뷰를 GET으로 읽어 생성 중으로 바꿔 준다 */
+      const req = route.request();
+      const res = await pageOf(route).context().request.get(req.url().replace(/\/drafts\/1\/revise$/, ''), { headers: { authorization: req.headers().authorization ?? '' } });
+      const json = await res.json();
+      Object.assign(unwrap(json), { draftingYn: 'Y', latestDraftVersion: 1, draftError: null });
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(json) });
+    },
+  },
+  {
+    match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+    respond: async (route) => {
+      const state = feedbackState.get(pageOf(route));
+      if (!state) return route.fallback();
+      const { res, json, review } = await reviewJson(route);
+      state.polls += 1;
+      Object.assign(review, state.polls === 1 ? { draftingYn: 'Y', latestDraftVersion: 1 } : { draftingYn: 'N', latestDraftVersion: 2, status: 'DRAFTED' }, { draftError: null });
+      return route.fulfill({ response: res, json });
+    },
+  },
+  {
+    match: /\/reviews\/[^/]+\/drafts$/, method: 'GET',
+    respond: (route) => {
+      const done = (feedbackState.get(pageOf(route))?.polls ?? 0) >= 2;
+      const list = [{ version: 1, status: 'DRAFT', title: FAKE_DRAFT.title, rounds: 1 }];
+      if (done) list.unshift({ version: 2, status: 'DRAFT', title: FAKE_DRAFT_REVISED.title, rounds: 1 });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: list }) });
+    },
+  },
+  { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => FAKE_DRAFT },
+  { match: /\/reviews\/[^/]+\/drafts\/2$/, method: 'GET', data: () => FAKE_DRAFT_REVISED },
+];
+const FEEDBACK_INPUT = 'textarea.feedback-input';
+const OPEN_DRAFT_1 = [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }];
+
 /* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
 const OLD_LOCATION = '지어낸시 지어낸구 지어낸로 1';
 const OLD_LOCATION_FULFILL = [{
@@ -576,6 +641,29 @@ const APPS = {
       {
         name: 'draft-web-dropped-confirm', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_DROPPED),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 600 }, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      /* 의견대로 다시 쓰기(T-40br): 보낸 직후 생성 중(칸·버튼 막힘), 끝나면 2번째 초안이 열리고 버전 고르기에 의견 한 줄 */
+      {
+        name: 'draft-feedback-drafting', seed: true, expectText: '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.', fulfill: FEEDBACK_FULFILL,
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, `  ${FEEDBACK_TEXT}  `] }, { click: '의견대로 다시 쓰기' }, { wait: 500 }, { focusedOn: 'button[type="submit"][aria-disabled="true"]' }],
+      },
+      {
+        name: 'draft-feedback-done', seed: true, expectText: '의견대로 고친 2번째 초안이에요. 앞 버전은 그대로 남아 있어요.', fulfill: FEEDBACK_FULFILL,
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, FEEDBACK_TEXT] }, { click: '의견대로 다시 쓰기' }, { wait: 7500 },
+          { selected: ['.draft-toolbar select', '2번째 · 1번째에 준 의견 "지어낸 의견: 둘째 문단을 줄이고 국물 이야기를 더 해…"'] }],
+      },
+      /* 막힘: 고치기에 저장하지 않은 고침, 확정한 초안, 빈 의견 */
+      {
+        name: 'draft-feedback-unsaved', seed: true, only: 'mobile', expectText: '고친 내용을 먼저 저장해 주세요.', fulfill: draftFulfill(FAKE_DRAFT),
+        actions: [...OPEN_DRAFT_1, { click: '고치기' }, { fill: ['form.editor input.input', '지어낸 새 제목'] }, { wait: 200 }],
+      },
+      {
+        name: 'draft-feedback-confirmed', seed: true, only: 'mobile', expectText: '확정한 초안이라 의견대로 다시 쓸 수 없어요.', fulfill: draftFulfill({ ...FAKE_DRAFT, status: 'CONFIRMED' }),
+        actions: OPEN_DRAFT_1,
+      },
+      {
+        name: 'draft-feedback-empty', seed: true, only: 'mobile', expectText: '작가에게 줄 의견을 적어 주세요.', fulfill: draftFulfill(FAKE_DRAFT),
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, '   '] }, { click: '의견대로 다시 쓰기' }, { focusedOn: FEEDBACK_INPUT }],
       },
       /* 메뉴가 빠진 채 저장된 초안: 화면 맨 위 "빠진 메뉴: …" 경고와 확정 창에서 한 번 더 묻는 줄(T-40aj) */
       {

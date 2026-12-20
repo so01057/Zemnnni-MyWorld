@@ -1,0 +1,71 @@
+/**
+ * @파일명 : revise
+ * @설명 : 초안 보기의 "작가에게 의견" → "의견대로 다시 쓰기"(T-40br, 서버 T-40bq `POST .../drafts/{version}/revise`)를 위한 순수 함수.
+ *        칸을 막는 이유, 보내기 전 검사, 새 버전 보고서의 주인 의견(editorReport.ownerFeedback)을 버전 고르기 한 줄로.
+ */
+
+/* 서버 reviews.MaxFeedback 과 같은 길이(앞뒤 공백을 뺀 1~1000자) */
+export const FEEDBACK_MAX = 1000;
+
+/* 버전 고르기에 붙는 의견 한 줄의 길이 */
+const LINE_MAX = 30;
+
+/*
+ * 의견 칸을 막는 이유. 막지 않으면 null. 먼저 맞는 것 하나만.
+ *   reviewConfirmed  리뷰를 확정했다
+ *   draftStatus      이 버전의 상태(DRAFT가 아니면 막는다)
+ *   drafting         초안 생성·의견 반영이 돌고 있다(draftingYn = Y)
+ *   dirty            고치기에 저장하지 않은 사람 고침이 있다
+ */
+export function feedbackBlockReason({ reviewConfirmed, draftStatus, drafting, dirty }) {
+  if (reviewConfirmed) return '확정한 리뷰라 의견대로 다시 쓸 수 없어요.';
+  if (draftStatus !== 'DRAFT') return '확정한 초안이라 의견대로 다시 쓸 수 없어요.';
+  if (drafting) return '초안을 만드는 중이에요. 끝난 뒤 의견을 보낼 수 있어요.';
+  if (dirty) return '고친 내용을 먼저 저장해 주세요.';
+  return null;
+}
+
+/* 보내기 전 검사. 문제가 없으면 null, 있으면 안내 문구 */
+export function feedbackError(text) {
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed) return '작가에게 줄 의견을 적어 주세요.';
+  if ([...trimmed].length > FEEDBACK_MAX) return `의견은 ${FEEDBACK_MAX}자까지 적을 수 있어요.`;
+  return null;
+}
+
+/* 보낼 본문. 앞뒤 공백은 서버도 빼지만 글자 수를 서버와 같게 센다 */
+export const feedbackBody = (text) => ({ feedback: String(text ?? '').trim() });
+
+/*
+ * 새 버전 보고서의 주인 의견(editorReport.ownerFeedback = { fromVersion, feedback, appliedNote }).
+ * 의견으로 만든 버전이 아니면 null. text는 앞뒤 공백만 뺀 원문(보고서에 줄바꿈 그대로), feedback은 줄바꿈·공백을 한 칸으로 줄인 한 줄
+ */
+export function ownerFeedbackView(report) {
+  const of = report?.ownerFeedback;
+  if (!of || typeof of !== 'object') return null;
+  const text = String(of.feedback ?? '').trim();
+  const feedback = text.replace(/\s+/g, ' ');
+  if (!feedback) return null;
+  const from = Number(of.fromVersion);
+  return {
+    fromVersion: Number.isInteger(from) && from > 0 ? from : null,
+    text,
+    feedback,
+    appliedNote: String(of.appliedNote ?? '').trim(),
+  };
+}
+
+/* 버전 고르기 한 줄: `1번째에 준 의견 "둘째 문단 너무 길어…"`. 의견으로 만든 버전이 아니면 '' */
+export function feedbackLine(report) {
+  const view = ownerFeedbackView(report);
+  if (!view) return '';
+  const chars = [...view.feedback];
+  const short = chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX).join('')}…` : view.feedback;
+  return view.fromVersion ? `${view.fromVersion}번째에 준 의견 "${short}"` : `의견 "${short}"`;
+}
+
+/* 버전 고르기 option 글: `2번째 (확정) · 1번째에 준 의견 "…"` */
+export function versionOptionLabel(draft, report) {
+  const line = feedbackLine(report);
+  return `${draft.version}번째${draft.status === 'CONFIRMED' ? ' (확정)' : ''}${line ? ` · ${line}` : ''}`;
+}
