@@ -27,7 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # 화면 e2e(scripts/e2e-screens.mjs --changed)가 origin/main 과의 merge-base 로 바뀐 앱을 고른다.
+      # 이력이 없으면 전체를 돈다. main push 는 GITHUB_EVENT_NAME=push 라 늘 전체다.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
