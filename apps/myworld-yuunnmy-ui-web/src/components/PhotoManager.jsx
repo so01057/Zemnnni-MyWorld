@@ -9,12 +9,14 @@
  *        사진마다 메뉴 고르기(T-40be): 저장된 시킨 메뉴 + "메뉴 아님" + "AI가 판단"(기본) select. 바꾸면 바로 PATCH, 실패하면 되돌리고 안내.
  *        저장 중에도 select를 끄지 않는다(꺼지면 포커스가 body로 간다, WCAG 2.4.3). 잇달아 바꾸면 사진마다 마지막 요청의 응답만 반영한다.
  *        초안을 만드는 중에도 캡션처럼 고를 수 있다(서버가 막지 않는다).
+ *        응답은 지금 목록에서 그 칸만 덮는다(늦게 온 캡션 응답이 그 사이 바꾼 메뉴를 옛 값으로 되돌리지 않게). 한 사진의 같은 칸 PATCH는 차례로 보낸다(lib/serial.js).
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import { PHOTO_MENU_HINT, photoMenuBody, photoMenuOptions, photoMenuSavedText, photoMenuTag, photoMenuValue } from '../lib/photoMenu.js';
+import { createSerial } from '../lib/serial.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
 import { remainingSlots, summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -23,6 +25,9 @@ import { Notice } from './Notice.jsx';
 import { useUploads } from './useUploads.js';
 
 /* 길게 누르기: 손가락은 0.4초(그 전에 8px 넘게 움직이면 화면 넘기기), 마우스는 0.15초 */
+/* 한 사진의 같은 칸(캡션·메뉴) PATCH는 앞 요청이 끝난 뒤에 보낸다. 서버에 닿는 순서가 뒤집히지 않게 */
+const patchQueue = createSerial();
+
 const HOLD_MS = { touch: 400, pen: 400, mouse: 150 };
 const MOVE_SLOP = 8;
 
@@ -117,9 +122,6 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const [menuPending, setMenuPending] = useState({}); /* photoId → 저장 중인 select 값 */
   const menuSeq = useRef(new Map()); /* photoId → 마지막 요청 번호 */
   const menuHintId = useId();
-  /* 응답이 오기 전에 다른 사진을 고르거나 목록이 바뀌어도 최신 목록에 덮어쓰도록 */
-  const photosRef = useRef(photos);
-  photosRef.current = photos;
   const fileRef = useRef(null);
   const pickRef = useRef(null);
   const gridRef = useRef(null);
@@ -236,8 +238,9 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const saveCaption = async (photo, caption) => {
     setError(null);
     try {
-      const next = await reviews.updateCaption(review.reviewId, photo.photoId, caption);
-      setReview({ photos: photos.map((p) => (p.photoId === photo.photoId ? { ...p, ...(next ?? { caption }) } : p)) });
+      const next = await patchQueue(`${review.reviewId}:${photo.photoId}:caption`, () => reviews.updateCaption(review.reviewId, photo.photoId, caption));
+      const saved = typeof next?.caption === 'string' ? next.caption : caption;
+      setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === photo.photoId ? { ...p, caption: saved } : p)) }));
       setStatus('캡션을 저장했어요.');
     } catch (e) {
       setError(errorText(e, 'photo'));
@@ -261,10 +264,10 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setError(null);
     setMenuPending((m) => ({ ...m, [id]: value }));
     try {
-      const next = await reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value));
+      const next = await patchQueue(`${review.reviewId}:${id}:menu`, () => reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value)));
       if (!latest()) return;
       const saved = next && typeof next === 'object' ? next : { menu: photoMenuBody(value).menu };
-      setReview({ photos: photosRef.current.map((p) => (p.photoId === id ? { ...p, ...saved } : p)) });
+      setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === id ? { ...p, menu: saved.menu ?? null } : p)) }));
       clearPending();
       announce(photoMenuSavedText(index, saved.menu ?? ''));
     } catch (e) {

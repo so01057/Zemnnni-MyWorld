@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
+  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, isLocked, lockedNotice, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
 
 const review = {
@@ -250,4 +250,13 @@ test('협찬 코드(T-40bo): 늘 담고, 바뀌면 PATCH(비우면 null), 코드
   assert.equal(validateForm({ ...form, sponsorCode: 'a'.repeat(8000) }).sponsorCode, undefined);
   assert.match(validateForm({ ...form, sponsorCode: 'a'.repeat(8001) }).sponsorCode, /8000자/);
   assert.equal(firstErrorField({ menus: 'x', sponsorCode: 'y' }), 'sponsorCode');
+});
+
+test('확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED)는 모두 잠기고 안내가 있다', () => {
+  for (const s of ['CONFIRMED', 'SAVED', 'PUBLISHED']) assert.equal(isLocked(s), true, s);
+  for (const s of ['UPLOADED', 'DRAFTED', undefined, null]) assert.equal(isLocked(s), false, String(s));
+  assert.equal(lockedNotice('SAVED'), '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.');
+  assert.equal(lockedNotice('PUBLISHED'), '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.');
+  assert.ok(lockedNotice('CONFIRMED').startsWith('확정한 리뷰'));
+  assert.equal(lockedNotice('DRAFTED'), '');
 });

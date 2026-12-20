@@ -112,7 +112,7 @@ a { color: var(--mw-color-primary-text); }
 .btn-secondary { background: var(--mw-color-bg-surface); color: var(--mw-color-text-primary); border-color: var(--mw-color-border-strong); }
 .btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--mw-color-bg-raised); }
 .btn-danger { background: var(--mw-color-danger); color: var(--mw-color-on-danger); }
-.btn-danger:hover:not(:disabled) { background: var(--mw-color-danger-hover); }
+.btn-danger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--mw-color-danger-hover); }
 .btn-icon {
   width: var(--tap);
   padding: 0;
@@ -238,7 +238,6 @@ a { color: var(--mw-color-primary-text); }
 .select { width: auto; min-width: 140px; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); }
 
-
 /* ── 리뷰 입력(폰 우선: 위→아래 가게·포인트·컨셉·사진, 하단 고정 초안 만들기) ── */
 .page-lead { margin: 0; }
 .stack-sm { display: flex; flex-direction: column; gap: var(--space-sm); }
@@ -265,6 +264,10 @@ a { color: var(--mw-color-primary-text); }
 /* 네이버 장소 고르기와 장소 카드(리뷰 입력·초안 미리보기 끝의 지도) */
 .store-more { margin-top: var(--space-sm); }
 .place-picker { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: var(--space-sm); }
+/* 묶음 제목("지도 장소 (선택)")이 위, 그 아래 칸 라벨("검색어")이 아래. 두 라벨의 줄 높이를 같게 맞춘다 */
+.place-title { font-weight: 700; color: var(--mw-color-text-primary); font-size: 1rem; line-height: 1.5; }
+.place-query .field-label, .place-picker .field-label { line-height: 1.5; }
+.place-picked { margin: 0; }
 .place-query { display: flex; flex-direction: column; gap: var(--space-xs); }
 .place-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
 .place-card {
@@ -398,6 +401,11 @@ a { color: var(--mw-color-primary-text); }
 .photo-menu { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .photo-menu-label { flex: none; font-size: 0.8rem; color: var(--mw-color-text-secondary); }
 .photo-menu-select { flex: 1; min-width: 0; min-height: var(--tap); padding: 8px 10px; font-size: 16px; text-overflow: ellipsis; }
+/* 폰 폭에서는 라벨을 위로 올려 select가 한 줄 전체를 쓴다(말줄임이 덜 생긴다) */
+@media (max-width: 480px) {
+  .photo-menu { flex-direction: column; align-items: stretch; gap: 2px; }
+  .photo-menu-select { padding-inline: 8px; }
+}
 .photo-menu-readonly { margin: 0; font-size: 0.8rem; color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
 /* 길게 눌러 끌기: 끄는 사진은 흐리게, 놓을 자리는 테두리 */
 .photo-grid.is-dragging .photo-tile { touch-action: none; }
@@ -628,3 +636,10 @@ a { color: var(--mw-color-primary-text); }
 .feedback-foot { display: flex; }
 .owner-feedback { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; }
 .draft-toolbar .select { max-width: 100%; }
+.feedback-body[hidden] { display: none; }
+.feedback-card .lock-reason { margin: 0; }
+/* 의견으로 다시 쓰는 중 진행 막대는 초안 제목 옆(줄이 모자라면 아래로) */
+.page-head .head-progress { flex: 1 1 140px; min-width: 120px; }
+/* 확정 창의 남은 문제 경고(앰버, 막지 않는다) */
+.confirm-warning { border: 1px solid var(--mw-color-warning); border-radius: var(--radius-md); padding: var(--space-sm); }
+.confirm-warning p { margin: 0 0 var(--space-xs); }

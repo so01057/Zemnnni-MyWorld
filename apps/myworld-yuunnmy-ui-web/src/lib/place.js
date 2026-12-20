@@ -25,7 +25,7 @@ export const searchFailure = (err) => (err?.code === 'REVIEW030' ? 'unavailable'
 
 export const SEARCH_FAILED_TEXT = '지금 찾을 수 없어요. 잠시 뒤 다시 찾거나, 지도 장소 없이도 저장돼요.';
 export const SEARCH_UNAVAILABLE_TEXT = '가게 검색을 쓸 수 없어요. 지도 장소 없이도 저장돼요.';
-export const NO_RESULTS_TEXT = '찾은 가게가 없어요. 이름을 바꿔 다시 찾아 주세요. 지도 장소 없이도 저장돼요.';
+export const NO_RESULTS_TEXT = '이 검색어로 찾은 장소가 없어요. 동네나 지점 이름으로 바꿔 보세요.';
 
 /* 보낼 place 값: 알려진 칸만 글자로. 이름이 없으면 null(지움) */
 export function cleanPlace(place) {

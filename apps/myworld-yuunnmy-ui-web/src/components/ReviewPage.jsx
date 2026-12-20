@@ -4,7 +4,7 @@
  *        가게(이름·네이버 장소 고르기·카테고리·협찬 코드) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
  *        새 리뷰는 고른 사진을 들고 있다가 "저장"·"초안 만들기"에서 리뷰를 만든 뒤 한 장씩 올린다.
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
- *        사진을 올리는 중에 떠나면 묻는다. 확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
+ *        사진을 올리는 중에 떠나면 묻는다. 확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED, isLocked)의 리뷰는 모두 읽기 전용이고 안내를 보인다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
  *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
  *        코드는 글자로만 다루고 그리지 않는다(추적 이미지를 부르지 않게). 저장된 코드는 "코드 있음(링크 host, 이미지 n개)"로 요약하고,
@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, createBody, createReviewLoader, draftPath, firstErrorField, formFromReview, patchBody, resolveConceptId, reviewPath, validateForm,
+  LIMITS, createBody, createReviewLoader, draftPath, firstErrorField, formFromReview, isLocked, lockedNotice, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -128,7 +128,7 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
   );
 }
 
-function DraftSection({ review, drafts, poll, error }) {
+function DraftSection({ review, drafts, poll, error, locked }) {
   const drafting = review.draftingYn === 'Y';
   return (
     <section className="card" aria-labelledby="drafts-title">
@@ -143,7 +143,9 @@ function DraftSection({ review, drafts, poll, error }) {
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
-      {drafts && drafts.length === 0 && !drafting && <p className="muted">아직 초안이 없어요. 메뉴·포인트와 사진을 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.</p>}
+      {drafts && drafts.length === 0 && !drafting && (
+        <p className="muted">{locked ? '초안이 없어요.' : '아직 초안이 없어요. 메뉴·포인트와 사진을 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.'}</p>
+      )}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">
           {drafts.map((d) => (
@@ -183,8 +185,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const isNew = !reviewId;
   const queueId = reviewId ?? NEW_QUEUE;
   const [review, setReviewState] = useState(null);
-  /* PATCH·초안 시작 응답에는 사진 목록이 없으므로 있던 사진을 남긴다 */
-  const setReview = useCallback((next) => setReviewState((r) => (next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next)), []);
+  /* PATCH·초안 시작 응답에는 사진 목록이 없으므로 있던 사진을 남긴다. 함수를 주면 지금 값에서 바뀐 칸만 만들어 넘긴다(늦게 온 응답이 옛 값을 덮지 않게) */
+  const setReview = useCallback((change) => setReviewState((r) => {
+    const next = typeof change === 'function' ? change(r) : change;
+    return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
+  }), []);
   const [drafts, setDrafts] = useState(null);
   const [form, setForm] = useState(() => formFromReview(null));
   const [errors, setErrors] = useState({});
@@ -221,7 +226,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const readOnly = review?.status === 'CONFIRMED';
+  const readOnly = isLocked(review?.status);
   const drafting = review?.draftingYn === 'Y';
 
   /* 고친·보관된 컨셉 버전이면 같은 이름의 지금 컨셉으로 */
@@ -427,7 +432,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           <h1 className="page-title">{isNew ? '새 리뷰' : review.storeName}</h1>
           {!isNew && <span className={`chip chip-${String(review.status).toLowerCase()}`}>{statusLabel(review.status)}</span>}
         </div>
-        {readOnly && <Notice tone="info">확정한 리뷰예요. 메뉴·포인트·사진·초안을 더 고칠 수 없어요.</Notice>}
+        {readOnly && <Notice tone="info">{lockedNotice(review.status)}</Notice>}
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
@@ -455,7 +460,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
                     setReview={setReview} reload={reloadReview} readOnly={readOnly}
                     menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
-      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} />}
+      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} />}
       {!readOnly && (
         <div className="action-bar" role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (

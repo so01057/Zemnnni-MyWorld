@@ -14,6 +14,20 @@ import { sponsorCodeError } from './sponsors.js';
 
 export const LIMITS = { storeName: 100, category: 50, caption: 500 };
 
+/*
+ * 확정한 뒤의 상태는 모두 읽기 전용이다(서비스 문서 "리뷰 상태": CONFIRMED → SAVED → PUBLISHED는 입력·사진·초안 어느 것도 못 바꾼다, 409 REVIEW012).
+ * 화면은 서버 거절만 기다리지 않고 이 한 함수로 입력·사진·버튼을 막는다.
+ */
+export const LOCKED_STATUSES = ['CONFIRMED', 'SAVED', 'PUBLISHED'];
+export const isLocked = (status) => LOCKED_STATUSES.includes(status);
+
+/* 읽기 전용 안내 글. 임시저장·발행된 리뷰는 이미 블로그에 넣은 글이다 */
+export function lockedNotice(status) {
+  if (status === 'SAVED' || status === 'PUBLISHED') return '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.';
+  if (status === 'CONFIRMED') return '확정한 리뷰예요. 메뉴·포인트·사진·초안을 더 고칠 수 없어요.';
+  return '';
+}
+
 /* 서버 리뷰를 폼으로. 메뉴·포인트는 편집 줄(빈 줄 하나 이상), 장소는 고른 가게 또는 null, 컨셉은 리뷰가 든 버전 id */
 export function formFromReview(review) {
   return {
