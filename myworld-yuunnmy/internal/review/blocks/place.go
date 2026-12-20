@@ -204,8 +204,9 @@ or its street part, the road or neighbourhood name with the number after it ("�
 "지어낸동 123-4"). Spaces and letter case do not count, but the number must be whole: with "지어낸로
 12" a body saying "지어낸로 120" or "지어낸로 12-3" passes, and with "지어낸동 123-4" so do "지어낸동
 123" and "지어낸동 123-45". A side road named after the street ("지어낸로12길에 있는", "지어낸로 12번길")
-is a road name, not a building number, so it passes too, and so does a road named with no number
-at all ("가로수길"). A neighbourhood or a station named without a number passes, and so does
+is a road name, not a building number, so it passes too, even with a space before 길 ("지어낸로
+12 길"), unless a building number follows ("지어낸로 12 길 34" is caught even when the place is on
+the main road). A road named with no number at all ("가로수길") passes. A neighbourhood or a station named without a number passes, and so does
 a review without a place: the place card at the end carries the address. It sends the writer back
 to fix; a save by hand or a confirm only reports it.
 */
@@ -250,7 +251,10 @@ func addressPattern(mark string) *regexp.Regexp {
 /*
 holdsAddress reports whether text has the mark with its number whole: a match followed by another
 digit, or by a hyphen and a digit, is a different number that only starts the same, and one followed
-by 길 or 번길 is the name of a side road ("지어낸로12길", "지어낸로 12번길") with no building number.
+by 길 or 번길, spaces between or not, is the name of a side road ("지어낸로12길", "지어낸로 12번길",
+"지어낸로 12 길") with no building number. A side road with a building number after it ("지어낸로
+12 길 34", "지어낸로12번길 5") is a detailed address even when it is not the place's road, so it is
+caught: the owner wants no street address in the body at all.
 */
 func holdsAddress(text string, mark *regexp.Regexp) bool {
 	for _, at := range mark.FindAllStringIndex(text, -1) {
@@ -258,7 +262,11 @@ func holdsAddress(text string, mark *regexp.Regexp) bool {
 		if startsWithDigit(rest) || (strings.HasPrefix(rest, "-") && startsWithDigit(rest[1:])) {
 			continue
 		}
-		if strings.HasPrefix(rest, "길") || strings.HasPrefix(rest, "번길") {
+		if road := strings.TrimLeftFunc(rest, unicode.IsSpace); strings.HasPrefix(road, "길") || strings.HasPrefix(road, "번길") {
+			_, after, _ := strings.Cut(road, "길")
+			if startsWithDigit(strings.TrimLeftFunc(after, unicode.IsSpace)) {
+				return true
+			}
 			continue
 		}
 		return true

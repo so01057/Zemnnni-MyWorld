@@ -66,13 +66,20 @@ func TestNoAddress(t *testing.T) {
 		{"side road named, not the number", "지어낸로12길에 있는 작은 가게예요", madeUpPlace, true},
 		{"side road with spaces", "지어낸로 12길 골목으로 들어가요", madeUpPlace, true},
 		{"numbered side road", "지어낸로 12번길 안쪽이에요", madeUpPlace, true},
+		{"side road, space before 길", "지어낸로 12 길 골목이에요", madeUpPlace, true},
+		{"side road, squashed number, space before 길", "지어낸로12 길 안쪽이에요", madeUpPlace, true},
+		{"numbered side road, space before 번길", "지어낸로 12 번길 안쪽이에요", madeUpPlace, true},
 		{"named street, no number", "가로수길 끝에 있어요", madeUpPlace, true},
 		{"walk from a station", "지어낸역에서 걸어서 5분이에요", madeUpPlace, true},
 		{"street number still caught", "지어낸로 12, 1층이에요", madeUpPlace, false},
+		{"other side road with a number, spaced", "지어낸로 12 길 34에 있어요", madeUpPlace, false},
+		{"other side road with a number", "지어낸로12번길 5 건물이에요", madeUpPlace, false},
 		{"side road of the place", "지어낸로12길에 있어요", sideRoad, true},
 		{"side road and number", "지어낸로12길 34에 있어요", sideRoad, false},
 		{"side road and number, squashed", "지어낸로12길34 1층", sideRoad, false},
 		{"side road, longer number", "지어낸로12길 345 건너편", sideRoad, true},
+		{"side road of the place, spaced", "지어낸로 12 길 골목 안", sideRoad, true},
+		{"side road and number, spaced", "지어낸로 12 길 34에 있어요", sideRoad, false},
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}
 		if f := find(checked(d, Context{Place: tc.place}), CheckNoAddress); f.Pass != tc.pass {
