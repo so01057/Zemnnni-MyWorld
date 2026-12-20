@@ -40,6 +40,9 @@ type Brief struct {
 	// WebFacts are the facts from the web the first draft used, each with a page the search
 	// really returned. Fixes and reviews take them as given; they never search again.
 	WebFacts []WebFact
+	// PhotoPlan is what the first draft's writer saw in each photo (kind, dish, a line), given to
+	// the editor and the fixes so they judge the words beside a photo against it. Empty until then.
+	PhotoPlan []PhotoNote
 	// MinChars is the shortest body the drafts should have; zero turns the length check off.
 	MinChars int
 }
@@ -62,6 +65,50 @@ type Photo struct {
 	// when the owner left it to the writer.
 	Menu string
 	JPEG []byte
+}
+
+/*
+PhotoNote is the writer's reading of one photo before it places it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타,
+Menu the ordered dish it shows (MenuUnknown when the writer cannot tell), nil when it is no dish,
+and Note one line about what stands out.
+*/
+type PhotoNote struct {
+	File string  `json:"file"`
+	Kind string  `json:"kind"`
+	Menu *string `json:"menu"`
+	Note string  `json:"note"`
+}
+
+// MenuUnknown is PhotoNote.Menu of a dish the writer could not match to an ordered one.
+const MenuUnknown = "모름"
+
+/*
+CleanPhotoPlan keeps one note per photo of files, the first one, in the order the writer gave,
+with its fields on one line; notes for other files go. An empty menu is nil.
+*/
+func CleanPhotoPlan(in []PhotoNote, files []string) []PhotoNote {
+	known := map[string]bool{}
+	for _, f := range files {
+		known[f] = true
+	}
+	out := []PhotoNote{}
+	seen := map[string]bool{}
+	for _, n := range in {
+		n.File, n.Kind, n.Note = strings.TrimSpace(n.File), oneLine(n.Kind), oneLine(n.Note)
+		if !known[n.File] || seen[n.File] {
+			continue
+		}
+		seen[n.File] = true
+		if n.Menu != nil {
+			m := oneLine(*n.Menu)
+			n.Menu = &m
+			if m == "" {
+				n.Menu = nil
+			}
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // WebFact is one fact found on the web and the page it came from.
