@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,15 @@ def chrome_installed() -> bool:
 
 
 needs_chrome = pytest.mark.skipif(not chrome_installed(), reason="설치된 Chrome이 없어 브라우저 테스트를 건너뜀")
+
+
+@pytest.fixture(autouse=True)
+def temp_root(tmp_path, monkeypatch):
+    """앱의 임시 폴더(tempfile.gettempdir())를 테스트 폴더로 돌린다. 실제 %TEMP%의 autopost-* 폴더를 건드리지 않게."""
+    root = tmp_path / "temp"
+    root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    return root
 
 
 @pytest.fixture
