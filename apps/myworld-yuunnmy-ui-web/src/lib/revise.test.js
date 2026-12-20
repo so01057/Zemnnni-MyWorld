@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, versionOptionLabel } from './revise.js';
+
+const open = { reviewConfirmed: false, draftStatus: 'DRAFT', drafting: false, dirty: false };
+
+test('막는 이유: 확정 리뷰 → DRAFT 아님 → 생성 중 → 저장 안 한 고침 순서', () => {
+  assert.equal(feedbackBlockReason(open), null);
+  assert.match(feedbackBlockReason({ ...open, reviewConfirmed: true, drafting: true, dirty: true }), /확정한 리뷰/);
+  assert.match(feedbackBlockReason({ ...open, draftStatus: 'CONFIRMED', drafting: true }), /확정한 초안/);
+  assert.match(feedbackBlockReason({ ...open, drafting: true, dirty: true }), /만드는 중/);
+  assert.equal(feedbackBlockReason({ ...open, dirty: true }), '고친 내용을 먼저 저장해 주세요.');
+});
+
+test('의견 검사: 공백뿐이면 막고, 앞뒤 공백을 뺀 1000자까지', () => {
+  assert.match(feedbackError('   \n '), /적어 주세요/);
+  assert.equal(feedbackError(' 지어낸 의견 '), null);
+  assert.equal(feedbackError(`  ${'가'.repeat(FEEDBACK_MAX)}  `), null);
+  assert.match(feedbackError('가'.repeat(FEEDBACK_MAX + 1)), /1000자까지/);
+  assert.deepEqual(feedbackBody('  지어낸 의견\n둘째 줄 '), { feedback: '지어낸 의견\n둘째 줄' });
+});
+
+test('주인 의견 보고서: 없거나 빈 의견이면 null', () => {
+  assert.equal(ownerFeedbackView(null), null);
+  assert.equal(ownerFeedbackView({}), null);
+  assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: '  ' } }), null);
+  assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 2, feedback: '지어낸\n의견', appliedNote: ' 고쳤어요 ' } }),
+    { fromVersion: 2, text: '지어낸\n의견', feedback: '지어낸 의견', appliedNote: '고쳤어요' });
+  assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 'x', feedback: '지어낸' } }).fromVersion, null);
+});
+
+test('버전 고르기 한 줄: 30자에서 자르고 어느 버전에 준 의견인지', () => {
+  assert.equal(feedbackLine({}), '');
+  assert.equal(feedbackLine({ ownerFeedback: { fromVersion: 1, feedback: '국물 얘기 더' } }), '1번째에 준 의견 "국물 얘기 더"');
+  const long = feedbackLine({ ownerFeedback: { fromVersion: 1, feedback: '가'.repeat(40) } });
+  assert.equal(long, `1번째에 준 의견 "${'가'.repeat(30)}…"`);
+  assert.equal(feedbackLine({ ownerFeedback: { feedback: '지어낸' } }), '의견 "지어낸"');
+});
+
+test('버전 option 글', () => {
+  assert.equal(versionOptionLabel({ version: 1, status: 'DRAFT' }, null), '1번째');
+  assert.equal(versionOptionLabel({ version: 2, status: 'CONFIRMED' }, { ownerFeedback: { fromVersion: 1, feedback: '짧게' } }),
+    '2번째 (확정) · 1번째에 준 의견 "짧게"');
+});

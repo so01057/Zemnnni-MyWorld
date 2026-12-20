@@ -84,9 +84,17 @@ const PHOTO_MENU_MESSAGES = {
   COMMON400: '고른 메뉴가 저장된 시킨 메뉴 목록에 없어요. 목록을 다시 불러왔으니 다시 골라 주세요.',
 };
 
-const TABLES = { photo: PHOTO_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, admin: ADMIN_MESSAGES };
+/* 의견대로 다시 쓰기(T-40br). 초안 만들기와 같은 거절 코드에 의견 길이(400 COMMON400 errors.feedback)와 DRAFT 아님(409 REVIEW012) */
+const REVISE_MESSAGES = {
+  ...DRAFT_MESSAGES,
+  COMMON400: '의견은 앞뒤 공백을 뺀 1~1000자로 적어 주세요.',
+  REVIEW012: '확정한 초안이나 리뷰는 의견대로 다시 쓸 수 없어요. 화면을 새로 고쳐 주세요.',
+  REVIEW017: '이 리뷰의 초안을 이미 만들고 있어요. 끝난 뒤 다시 보내 주세요.',
+};
 
-/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'draft' | 'admin' | undefined */
+const TABLES = { photo: PHOTO_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, revise: REVISE_MESSAGES, admin: ADMIN_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'draft' | 'revise' | 'admin' | undefined */
 export function errorText(err, context) {
   const code = err?.code;
   const table = TABLES[context];

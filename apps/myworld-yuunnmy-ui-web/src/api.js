@@ -54,6 +54,8 @@ export const reviewApi = (api) => ({
   draft: (reviewId, version) => api.get(`${BASE}/${id(reviewId)}/drafts/${version}`),
   saveDraft: (reviewId, version, body) => api.put(`${BASE}/${id(reviewId)}/drafts/${version}`, body),
   confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
+  /* 주인 의견대로 다음 버전을 백그라운드로(T-40bq). body는 lib/revise.js feedbackBody. 201과 draftingYn: Y 리뷰 */
+  reviseDraft: (reviewId, version, body) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/revise`, body),
 });
 
 /*

@@ -621,3 +621,10 @@ a { color: var(--mw-color-primary-text); }
 .autopost-steps { margin: var(--space-sm) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--space-xs); line-height: 1.6; }
 @media (max-width: 720px) { .autopost-pc-only { display: block; } }
 @media (prefers-reduced-motion: reduce) { .autopost-bar-fill { transition: none; } }
+/* 작가에게 의견(T-40br) */
+.feedback-card { display: flex; flex-direction: column; gap: var(--space-sm); }
+.feedback-card .section-title { margin: 0; }
+.feedback-input { font-size: 16px; min-height: 6em; }
+.feedback-foot { display: flex; }
+.owner-feedback { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; }
+.draft-toolbar .select { max-width: 100%; }

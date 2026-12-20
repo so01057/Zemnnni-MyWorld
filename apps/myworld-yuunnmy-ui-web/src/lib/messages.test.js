@@ -20,6 +20,13 @@ test('같은 코드도 하던 일에 맞는 안내를 보인다', () => {
   assert.match(errorText(apiError('REVIEW012', 'x')), /확정한 리뷰/);
 });
 
+test('의견대로 다시 쓰기 거절(T-40br)', () => {
+  assert.match(errorText(apiError('COMMON400', 'x'), 'revise'), /1~1000자/);
+  assert.match(errorText(apiError('REVIEW012', 'x'), 'revise'), /확정한 초안/);
+  assert.match(errorText(apiError('REVIEW018', 'x'), 'revise'), /남은 Claude 호출/);
+  assert.match(errorText(apiError('REVIEW011', 'x'), 'revise'), /버전을 찾을 수 없어요/);
+});
+
 test('표에 없는 코드는 서버 문구, 네트워크 오류는 연결 문구', () => {
   assert.equal(errorText(apiError('E2E500', '서버가 준 문구')), '서버가 준 문구');
   assert.equal(errorText(apiError(null, undefined)), '요청 처리 중 오류가 발생했습니다.');
