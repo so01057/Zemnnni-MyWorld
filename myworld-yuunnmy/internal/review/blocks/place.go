@@ -266,6 +266,9 @@ number, so the side road alone still passes (see buildingNumber).
 func holdsAddress(text string, mark *regexp.Regexp) bool {
 	for _, at := range mark.FindAllStringIndex(text, -1) {
 		rest := text[at[1]:]
+		if unitAfter(rest) {
+			continue
+		}
 		if startsWithDigit(rest) || (strings.HasPrefix(rest, "-") && startsWithDigit(rest[1:])) {
 			continue
 		}
@@ -283,7 +286,7 @@ func holdsAddress(text string, mark *regexp.Regexp) bool {
 
 func startsWithDigit(s string) bool { return s != "" && s[0] >= '0' && s[0] <= '9' }
 
-var countUnit = regexp.MustCompile(`^(층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로)`)
+var countUnit = regexp.MustCompile(`^(층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로|f($|[^a-z]))`)
 
 /*
 buildingNumber reports whether s starts with a building number: a number, with a hyphen and a
@@ -293,7 +296,22 @@ or subway lines, so a side road followed by them ("지어낸로 12길 2층") sti
 */
 func buildingNumber(s string) bool {
 	n := lotNumber.FindString(s)
-	return n != "" && !countUnit.MatchString(strings.ToLower(s[len(n):]))
+	return n != "" && !unitAfter(s[len(n):])
+}
+
+var decimalTail = regexp.MustCompile(`^\.[0-9]+`)
+
+/*
+unitAfter reports whether s, the text right after a number, starts with a counting unit: spaces
+before the unit do not count ("2 층", "3 번째"), a decimal part is skipped ("1.5km", "0.3 킬로"),
+and an English floor letter counts when no letter follows it ("2F", "2f", not "2Fa"). The same
+test reads the number after a side road and the end of a street address.
+*/
+func unitAfter(s string) bool {
+	s = strings.TrimLeftFunc(s, unicode.IsSpace)
+	s = decimalTail.ReplaceAllString(s, "")
+	s = strings.TrimLeftFunc(s, unicode.IsSpace)
+	return countUnit.MatchString(strings.ToLower(s))
 }
 
 var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
