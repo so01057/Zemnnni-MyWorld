@@ -30,7 +30,11 @@ type Brief struct {
 	// SponsorCode is the review's cleaned sponsor code. The server puts it on top; prompts only
 	// say that there is one and never carry it.
 	SponsorCode string
-	Photos      []Photo
+	// ExtraRequest is the owner's extra request for this review (T-40bi), empty when none. It is
+	// an instruction the writer follows inside its rules, not data, so prompts write it in its own
+	// section after the data.
+	ExtraRequest string
+	Photos       []Photo
 	// Examples are similar past posts, already written out as text.
 	Examples []string
 	// WebFacts are the facts from the web the first draft used, each with a page the search

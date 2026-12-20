@@ -99,7 +99,8 @@ type Actor struct {
 	Admin bool
 }
 
-// Review is one upload: what the owner gave, its sponsor code, and where its drafts are.
+// Review is one upload: what the owner gave, its sponsor code, its extra request to the writer,
+// and where its drafts are.
 // SponsoredYn is Y exactly when it has a sponsor code: the server sets it (T-40bg).
 // ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
 // live version of that concept.
@@ -117,6 +118,7 @@ type Review struct {
 	ConceptName    *string       `json:"conceptName"`
 	SponsoredYn    string        `json:"sponsoredYn"`
 	SponsorCode    *string       `json:"sponsorCode"`
+	ExtraRequest   *string       `json:"extraRequest"`
 	DraftingYn     string        `json:"draftingYn"`
 	DraftStartedAt *time.Time    `json:"draftStartedAt"`
 	DraftError     *string       `json:"draftError"`
@@ -267,19 +269,20 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 func (s *Service) Wait() { s.wg.Wait() }
 
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
-// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place and SponsorCode
-// are raw so a null (clear it) differs from no key (keep it). Whether a review is sponsored follows
+// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place, SponsorCode and
+// ExtraRequest are raw so a null (clear it) differs from no key (keep it). Whether a review is sponsored follows
 // its sponsor code alone: sponsoredYn, sponsorText and sponsorId keys (T-40bg) are ignored.
 type Input struct {
-	StoreName   *string         `json:"storeName"`
-	Category    *string         `json:"category"`
-	Location    *string         `json:"location"`
-	Points      *[]string       `json:"points"`
-	Menus       *[]blocks.Menu  `json:"menus"`
-	Place       json.RawMessage `json:"place"`
-	ConceptID   *string         `json:"conceptId"`
-	SponsorCode json.RawMessage `json:"sponsorCode"`
-	Memo        json.RawMessage `json:"memo"`
+	StoreName    *string         `json:"storeName"`
+	Category     *string         `json:"category"`
+	Location     *string         `json:"location"`
+	Points       *[]string       `json:"points"`
+	Menus        *[]blocks.Menu  `json:"menus"`
+	Place        json.RawMessage `json:"place"`
+	ConceptID    *string         `json:"conceptId"`
+	SponsorCode  json.RawMessage `json:"sponsorCode"`
+	ExtraRequest json.RawMessage `json:"extraRequest"`
+	Memo         json.RawMessage `json:"memo"`
 }
 
 /*
@@ -349,6 +352,7 @@ func (in Input) apply(r *Review, create bool) error {
 		}
 	}
 	sponsorCode(in.SponsorCode, r, fields)
+	extraRequest(in.ExtraRequest, r, fields)
 	if in.Category != nil {
 		r.Category = optional(*in.Category)
 		if r.Category != nil && utf8.RuneCountInString(*r.Category) > MaxCategory {
@@ -535,7 +539,7 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 }
 
 // Update changes what the owner gave (store, category, location, points, menus, concept, sponsor
-// code) before the review is confirmed. A photo tagged with a dish the new menus no
+// code, extra request) before the review is confirmed. A photo tagged with a dish the new menus no
 // longer hold loses its tag in the same transaction.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
