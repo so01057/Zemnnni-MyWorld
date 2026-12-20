@@ -232,6 +232,10 @@ func (m *memStore) SaveDraft(_ context.Context, d Draft, _ string) (int, error) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d.Version = len(m.drafts[d.ReviewID]) + 1
+	if d.Report != nil && d.Report.Usage != nil {
+		t := d.Report.Usage.Total
+		d.UsageTotal = &t
+	}
 	m.drafts[d.ReviewID] = append(m.drafts[d.ReviewID], d)
 	if m.reviews[d.ReviewID].Status == StatusUploaded {
 		m.reviews[d.ReviewID].Status = StatusDrafted
@@ -342,7 +346,7 @@ type fakeLLM struct {
 }
 
 func (f *fakeLLM) Ready() error { return f.notReady }
-func (f *fakeLLM) Generate(_ context.Context, r llm.Request) (llm.Result, error) {
+func (f *fakeLLM) Generate(ctx context.Context, r llm.Request) (llm.Result, error) {
 	if f.gate != nil {
 		<-f.gate
 	}
@@ -353,7 +357,9 @@ func (f *fakeLLM) Generate(_ context.Context, r llm.Request) (llm.Result, error)
 	if r.Feature == editor.FeatureReview {
 		text = f.review
 	}
-	return llm.Result{Text: text, Model: r.Model, Backend: llm.BackendAPI}, nil
+	res := llm.Result{Text: text, Model: r.Model, Backend: llm.BackendAPI, InputTokens: 100, OutputTokens: 10}
+	llm.Record(ctx, r.Feature, llm.BackendAPI, r.Model, llm.CallDone, res)
+	return res, nil
 }
 func (f *fakeLLM) Usage(context.Context) (llm.Usage, error) {
 	return llm.Usage{Remaining: f.remaining}, nil
@@ -786,6 +792,15 @@ func TestGenerateSavesASponsoredDraft(t *testing.T) {
 	if d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || d.StyleGuideVersion != 2 || d.Status != DraftDraft || !d.Report.Passed ||
 		d.ConceptID == nil || *d.ConceptID != "concept-v2" || d.Report.Concept != "지어낸컨셉" {
 		t.Fatalf("draft = %+v", d)
+	}
+	if u := d.Report.Usage; u == nil || len(u.Calls) != len(e.gen.reqs) || u.Total.APICalls != len(e.gen.reqs) ||
+		u.Total.InputTokens != 100*len(e.gen.reqs) || u.Total.UnpricedCalls != len(e.gen.reqs) || u.Calls[0].Warning == "" ||
+		u.Calls[0].Step != writer.FeatureWrite || u.PriceTableVersion != llm.PriceTableVersion {
+		t.Fatalf("usage = %+v", d.Report.Usage)
+	}
+	if list, _ := e.svc.Drafts(ctx, owner, r.ReviewID); len(list) != 1 || list[0].UsageTotal == nil ||
+		list[0].UsageTotal.APICalls != len(e.gen.reqs) {
+		t.Fatalf("the list carries the usage total: %+v", list)
 	}
 	w := e.gen.reqs[0]
 	if w.Feature != writer.FeatureWrite || w.Model != "model-small" || !strings.Contains(w.Prompt, "- 담백함\n- 양 많음") ||

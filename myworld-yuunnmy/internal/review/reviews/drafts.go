@@ -135,10 +135,15 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 	for i, p := range posts {
 		b.Examples = append(b.Examples, truncate(s.render(i+1, p), MaxExample))
 	}
-	res, err := compose.Run(ctx, writer.New(s.llm, s.llm.Model(), s.writerTokens), editor.New(s.llm, s.llm.StrongModel(), s.editorTokens), b)
+	callCtx, rec := llm.WithRecorder(ctx)
+	res, err := compose.Run(callCtx, writer.New(s.llm, s.llm.Model(), s.writerTokens), editor.New(s.llm, s.llm.StrongModel(), s.editorTokens), b)
 	if err != nil {
 		return 0, err
 	}
+	usage := rec.Usage()
+	res.Report.Usage = &usage
+	slog.InfoContext(ctx, "[Service] 초안 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
+		"apiEquivUsd", usage.Total.APIEquivUSD, "unpricedCalls", usage.Total.UnpricedCalls)
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,

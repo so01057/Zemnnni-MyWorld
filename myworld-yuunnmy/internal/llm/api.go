@@ -111,12 +111,21 @@ type apiResponse struct {
 	Content    []json.RawMessage `json:"content"`
 	StopReason string            `json:"stop_reason"`
 	Usage      struct {
-		InputTokens   int `json:"input_tokens"`
-		OutputTokens  int `json:"output_tokens"`
-		ServerToolUse struct {
+		InputTokens              int           `json:"input_tokens"`
+		OutputTokens             int           `json:"output_tokens"`
+		CacheCreationInputTokens int           `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int           `json:"cache_read_input_tokens"`
+		CacheCreation            cacheCreation `json:"cache_creation"`
+		ServerToolUse            struct {
 			WebSearchRequests int `json:"web_search_requests"`
 		} `json:"server_tool_use"`
 	} `json:"usage"`
+}
+
+/* cacheCreation splits cache writes by how long they live. Without it every write is five-minute. */
+type cacheCreation struct {
+	Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens"`
+	Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens"`
 }
 
 type apiErrorBody struct {
@@ -154,22 +163,27 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	for resume := 0; ; resume++ {
 		out, err := a.post(ctx, body)
 		if err != nil {
-			return Result{}, err
+			/* Tokens of earlier paused turns were spent; they go with the error. */
+			return res, err
 		}
 		res.Model = out.Model
-		res.InputTokens += out.Usage.InputTokens
-		res.OutputTokens += out.Usage.OutputTokens
-		res.WebSearches += out.Usage.ServerToolUse.WebSearchRequests
+		u := out.Usage
+		res.InputTokens += u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
+		res.OutputTokens += u.OutputTokens
+		res.CacheWriteTokens += u.CacheCreationInputTokens
+		res.CacheWrite1hTokens += u.CacheCreation.Ephemeral1hInputTokens
+		res.CacheReadTokens += u.CacheReadInputTokens
+		res.WebSearches += u.ServerToolUse.WebSearchRequests
 		content = append(content, out.Content...)
 		switch out.StopReason {
 		case "refusal":
-			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: TypeRefusal, Message: "모델이 요청을 거절함"}
+			return res, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: TypeRefusal, Message: "모델이 요청을 거절함"}
 		case StopMaxTokens:
-			return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: StopMaxTokens,
+			return res, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: StopMaxTokens,
 				Message: fmt.Sprintf("max_tokens(%d)에 닿아 답이 잘림", req.MaxTokens)}
 		case "pause_turn":
 			if resume >= maxResumes {
-				return Result{}, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "pause_turn",
+				return res, &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: "pause_turn",
 					Message: fmt.Sprintf("웹 검색 중 멈춘 차례를 %d번 이어도 끝나지 않음", maxResumes)}
 			}
 			/* The paused answer goes back unchanged as the assistant turn; the server resumes it. */

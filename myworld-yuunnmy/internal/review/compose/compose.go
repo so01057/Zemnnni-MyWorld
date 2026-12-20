@@ -76,6 +76,9 @@ type Report struct {
 	// PhotoOrder is set when the saved draft's photos stand exactly in upload order and there are
 	// at least PhotoOrderMin of them: the writer likely did not place them. It is not a failure.
 	PhotoOrder *PhotoOrder `json:"photoOrder,omitempty"`
+	// Usage is every Claude call that made the draft (writer, editor, fixes, failed calls too) with
+	// its tokens and cost, and their sum. Drafts made before it was kept have none.
+	Usage *llm.UsageReport `json:"usage,omitempty"`
 }
 
 // PhotoOrder marks a draft whose photos kept the upload order.
