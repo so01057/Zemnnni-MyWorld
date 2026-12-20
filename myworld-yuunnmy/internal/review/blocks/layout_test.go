@@ -72,6 +72,8 @@ func TestNoAddress(t *testing.T) {
 		{"named street, no number", "가로수길 끝에 있어요", madeUpPlace, true},
 		{"walk from a station", "지어낸역에서 걸어서 5분이에요", madeUpPlace, true},
 		{"street number still caught", "지어낸로 12, 1층이에요", madeUpPlace, false},
+		{"other side road with a number, spaced", "지어낸로 12 길 34에 있어요", madeUpPlace, false},
+		{"other side road with a number", "지어낸로12번길 5 건물이에요", madeUpPlace, false},
 		{"side road of the place", "지어낸로12길에 있어요", sideRoad, true},
 		{"side road and number", "지어낸로12길 34에 있어요", sideRoad, false},
 		{"side road and number, squashed", "지어낸로12길34 1층", sideRoad, false},
