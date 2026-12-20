@@ -95,6 +95,16 @@ type ExportPhoto struct {
 	URL         string `json:"url"`
 }
 
+// ExportFile is a file the export carries whole: the sponsor code as 00_협찬코드.html, the
+// cleaned HTML in UTF-8, with its size and SHA-256 like a photo's.
+type ExportFile struct {
+	FileName    string `json:"fileName"`
+	ContentType string `json:"contentType"`
+	ByteSize    int64  `json:"byteSize"`
+	SHA256      string `json:"sha256"`
+	Content     string `json:"content"`
+}
+
 // ExportSponsor is the sponsor a sponsored review picked: its name and link.
 type ExportSponsor struct {
 	Name    string  `json:"name"`
@@ -106,6 +116,8 @@ Export is what the desktop app needs to save a review in the blog editor. A spon
 top (the sponsor's banner when it has one, then the notice) is already the draft's first blocks
 (the server put it there, see blocks.Normalize), so SponsorInDraft tells the app not to add it
 again; SponsorText is the notice as it reads and Sponsor the sponsor picked (null when none).
+SponsorCode is the review's sponsor code as a file (null when none); with one the sponsor's banner
+is not among the photos, since the draft's top carries the code instead.
 Menus and Place are the review's as the owner left them; a place block in the draft stays as it is.
 */
 type Export struct {
@@ -116,6 +128,7 @@ type Export struct {
 	SponsorText    *string        `json:"sponsorText"`
 	SponsorInDraft bool           `json:"sponsorInDraft"`
 	Sponsor        *ExportSponsor `json:"sponsor"`
+	SponsorCode    *ExportFile    `json:"sponsorCode"`
 	Menus          []blocks.Menu  `json:"menus"`
 	Place          *blocks.Place  `json:"place"`
 	Draft          ExportDraft    `json:"draft"`
@@ -158,13 +171,16 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if r.SponsoredYn == "Y" {
 		text := notice(r, sp)
 		out.SponsorText = &text
-		c := blocks.Context{Sponsored: true, SponsorText: text, Sponsor: draftSponsor(sp)}
+		c := blocks.Context{Sponsored: true, SponsorText: text, Sponsor: draftSponsor(sp), SponsorCode: reviewCode(r)}
 		out.SponsorInDraft = blocks.TopCount(blocks.Document{Blocks: d.Blocks}, c) > 0
 	}
 	if sp != nil {
 		out.Sponsor = &ExportSponsor{Name: sp.Name, LinkURL: sp.LinkURL}
 	}
-	if sp.hasBanner() {
+	if c := reviewCode(r); c != "" {
+		out.SponsorCode = &ExportFile{FileName: blocks.SponsorCodeFile, ContentType: blocks.SponsorCodeType, ByteSize: int64(len(c)),
+			SHA256: sha256Hex([]byte(c)), Content: c}
+	} else if sp.hasBanner() {
 		data, err := s.files.Get(ctx, *sp.BannerObjectKey)
 		if err != nil && !errors.Is(err, objectstore.ErrNotFound) {
 			return Export{}, err

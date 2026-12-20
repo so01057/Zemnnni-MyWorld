@@ -37,10 +37,11 @@ func (s *Service) bannerURL(sponsorID string) string {
 }
 
 /*
-sponsorID reads the sponsorId sent: no key keeps the review's, null or an empty string clears it,
-a string picks that sponsor. sent is true when a sponsor was picked.
+rawText reads a field where no key keeps the review's value, null or an empty string clears it and
+a string sets it (sponsorId, sponsorCode). sent is true when the key was there; ok is false when
+its value is neither a string nor null.
 */
-func sponsorID(raw json.RawMessage) (id *string, sent bool, ok bool) {
+func rawText(raw json.RawMessage) (id *string, sent bool, ok bool) {
 	if len(raw) == 0 {
 		return nil, false, true
 	}
@@ -60,7 +61,7 @@ sponsor taken off the list. A request that picks none leaves the review's sponso
 picked before stays even after an admin turns it off.
 */
 func (s *Service) checkSponsor(ctx context.Context, in Input, r *Review) error {
-	id, sent, _ := sponsorID(in.SponsorID)
+	id, sent, _ := rawText(in.SponsorID)
 	if !sent || id == nil {
 		return nil
 	}
@@ -109,4 +110,41 @@ func draftSponsor(x *SponsorInfo) *blocks.Sponsor {
 		out.BannerFile = x.bannerFile()
 	}
 	return out
+}
+
+/*
+sponsorCode applies the sponsorCode sent, by rawText's rules: no key keeps the review's code, null
+or an empty string clears it, a string sets it after blocks.CleanSponsorCode (the cleaned HTML is
+what is kept). Only a sponsored review takes one: a code sent on another is refused, and turning
+sponsoredYn to N without sending one clears it, like sponsorId.
+*/
+func sponsorCode(raw json.RawMessage, r *Review, fields map[string]string) {
+	code, sent, ok := rawText(raw)
+	switch {
+	case !ok:
+		fields["sponsorCode"] = "협찬 코드는 HTML 글자나 null로 넣어 주세요."
+	case !sent:
+		if r.SponsoredYn != "Y" {
+			r.SponsorCode = nil
+		}
+	case code == nil:
+		r.SponsorCode = nil
+	case r.SponsoredYn != "Y":
+		fields["sponsorCode"] = "협찬 글(sponsoredYn Y)일 때만 협찬 코드를 넣을 수 있습니다."
+	default:
+		clean, _, msg := blocks.CleanSponsorCode(*code)
+		if msg != "" {
+			fields["sponsorCode"] = msg
+			return
+		}
+		r.SponsorCode = &clean
+	}
+}
+
+/* reviewCode is the sponsor code a sponsored review's top carries, empty when there is none. */
+func reviewCode(r *Review) string {
+	if r.SponsoredYn != "Y" || r.SponsorCode == nil {
+		return ""
+	}
+	return *r.SponsorCode
 }

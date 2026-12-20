@@ -115,6 +115,7 @@ type Review struct {
 	SponsoredYn    string        `json:"sponsoredYn"`
 	SponsorText    *string       `json:"sponsorText"`
 	SponsorID      *string       `json:"sponsorId"`
+	SponsorCode    *string       `json:"sponsorCode"`
 	DraftingYn     string        `json:"draftingYn"`
 	DraftStartedAt *time.Time    `json:"draftStartedAt"`
 	DraftError     *string       `json:"draftError"`
@@ -245,8 +246,8 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 func (s *Service) Wait() { s.wg.Wait() }
 
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
-// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place is raw so a
-// null (clear the place) differs from no key (keep it).
+// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place, SponsorID and
+// SponsorCode are raw so a null (clear it) differs from no key (keep it).
 type Input struct {
 	StoreName   *string         `json:"storeName"`
 	Category    *string         `json:"category"`
@@ -258,6 +259,7 @@ type Input struct {
 	SponsoredYn *string         `json:"sponsoredYn"`
 	SponsorText *string         `json:"sponsorText"`
 	SponsorID   json.RawMessage `json:"sponsorId"`
+	SponsorCode json.RawMessage `json:"sponsorCode"`
 	Memo        json.RawMessage `json:"memo"`
 }
 
@@ -344,7 +346,7 @@ func (in Input) apply(r *Review, create bool) error {
 			fields["sponsorText"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSponsorText)
 		}
 	}
-	if id, sent, ok := sponsorID(in.SponsorID); !ok {
+	if id, sent, ok := rawText(in.SponsorID); !ok {
 		fields["sponsorId"] = "협찬처 id 글자나 null을 넣어 주세요."
 	} else if sent {
 		r.SponsorID = id
@@ -354,6 +356,7 @@ func (in Input) apply(r *Review, create bool) error {
 	} else if r.SponsoredYn != "Y" {
 		r.SponsorID = nil
 	}
+	sponsorCode(in.SponsorCode, r, fields)
 	if in.Category != nil {
 		r.Category = optional(*in.Category)
 		if r.Category != nil && utf8.RuneCountInString(*r.Category) > MaxCategory {

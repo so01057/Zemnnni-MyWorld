@@ -31,7 +31,10 @@ type Brief struct {
 	SponsorText string
 	// Sponsor is the sponsor the review picked, nil when none; the server puts its banner on top.
 	Sponsor *Sponsor
-	Photos  []Photo
+	// SponsorCode is the review's cleaned sponsor code. The server puts it on top; prompts only
+	// say that there is one and never carry it.
+	SponsorCode string
+	Photos      []Photo
 	// Examples are similar past posts, already written out as text.
 	Examples []string
 	// WebFacts are the facts from the web the first draft used, each with a page the search
@@ -70,7 +73,7 @@ func (b Brief) Context() Context {
 	for i, p := range b.Photos {
 		files[i] = p.File
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
+	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
 }
 
 // Searchable reports whether the writer has somewhere to look the store up: the owner's location
@@ -102,7 +105,8 @@ func ExtractJSON(text string) ([]byte, error) {
 // PromptJSON writes a draft's title and blocks for a prompt: no indentation, one block per line
 // so the model can count them, HTML left as written (encoding/json would turn < into \u003c, which
 // the model then copies). The writer answers a fix in the same shape, so a compact draft here
-// keeps its answer short too.
+// keeps its answer short too. A sponsorBanner block with a sponsor code goes as codeMark: the code
+// itself never reaches a model.
 func PromptJSON(d Document) (string, error) {
 	var b strings.Builder
 	title, err := compact(d.Title)
@@ -111,7 +115,11 @@ func PromptJSON(d Document) (string, error) {
 	}
 	b.WriteString(`{"title":` + title + `,"blocks":[`)
 	for i, x := range d.Blocks {
-		line, err := compact(x)
+		var v any = x
+		if x.Type == TypeSponsorBanner && x.Code != "" {
+			v = codeMark{Type: x.Type, Name: x.Name, SponsorCode: "협찬 코드 있음(서버가 넣음)"}
+		}
+		line, err := compact(v)
 		if err != nil {
 			return "", err
 		}
@@ -122,6 +130,13 @@ func PromptJSON(d Document) (string, error) {
 	}
 	b.WriteString("\n]}")
 	return b.String(), nil
+}
+
+/* codeMark is how a prompt shows a sponsorBanner block with a sponsor code. */
+type codeMark struct {
+	Type        string `json:"type"`
+	Name        string `json:"name,omitempty"`
+	SponsorCode string `json:"sponsorCode"`
 }
 
 func compact(v any) (string, error) {

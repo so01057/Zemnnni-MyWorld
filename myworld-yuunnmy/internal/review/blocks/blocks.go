@@ -8,7 +8,10 @@
 //	  {"type": "place", "name": "...", "address": "...", "link": "...", "mapx": "...", "mapy": "..."}]}
 //
 // A sponsored review whose sponsor has a banner opens with
-// {"type": "sponsorBanner", "sponsorId": "...", "name": "...", "linkUrl": "...", "bannerFile": "00_협찬배너.png"}.
+// {"type": "sponsorBanner", "sponsorId": "...", "name": "...", "linkUrl": "...", "bannerFile": "00_협찬배너.png"},
+// and one whose review carries the campaign's sponsor code opens with
+// {"type": "sponsorBanner", "code": "<a ...><img ...></a>", "codeSummary": {"linkHost": "...", "links": 1, "images": 1}}
+// instead (sponsorId and name too when a sponsor is picked).
 //
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
@@ -34,8 +37,9 @@ const (
 	TypeDivider = "divider"
 )
 
-// TypeSponsorBanner is the sponsor's banner: an image that links to the sponsor. Only the server
-// writes it, at the very top of a sponsored review whose sponsor has a banner.
+// TypeSponsorBanner is the sponsor's banner: the review's sponsor code when it has one (Code),
+// else the sponsor's banner image that links to the sponsor. Only the server writes it, at the very
+// top of a sponsored review that has either.
 const TypeSponsorBanner = "sponsorBanner"
 
 // Types lists the block types the writer may write, in the order the prompts name them.
@@ -71,18 +75,24 @@ type Document struct {
 // address, link and coordinates of the review's place.
 type Block struct {
 	Type string `json:"type"`
-	/* SponsorID, LinkURL and BannerFile are a sponsorBanner block's; Name is the sponsor's name there. */
-	SponsorID  string `json:"sponsorId,omitempty"`
-	LinkURL    string `json:"linkUrl,omitempty"`
-	BannerFile string `json:"bannerFile,omitempty"`
-	HTML       string `json:"html,omitempty"`
-	File       string `json:"file,omitempty"`
-	Text       string `json:"text,omitempty"`
-	Name       string `json:"name,omitempty"`
-	Address    string `json:"address,omitempty"`
-	Link       string `json:"link,omitempty"`
-	Mapx       string `json:"mapx,omitempty"`
-	Mapy       string `json:"mapy,omitempty"`
+	/*
+		SponsorID, LinkURL and BannerFile are a sponsorBanner block's; Name is the sponsor's name there.
+		Code is the review's cleaned sponsor code (CleanSponsorCode) and CodeSummary what it holds;
+		a block with a code has no LinkURL or BannerFile.
+	*/
+	SponsorID   string       `json:"sponsorId,omitempty"`
+	LinkURL     string       `json:"linkUrl,omitempty"`
+	BannerFile  string       `json:"bannerFile,omitempty"`
+	Code        string       `json:"code,omitempty"`
+	CodeSummary *CodeSummary `json:"codeSummary,omitempty"`
+	HTML        string       `json:"html,omitempty"`
+	File        string       `json:"file,omitempty"`
+	Text        string       `json:"text,omitempty"`
+	Name        string       `json:"name,omitempty"`
+	Address     string       `json:"address,omitempty"`
+	Link        string       `json:"link,omitempty"`
+	Mapx        string       `json:"mapx,omitempty"`
+	Mapy        string       `json:"mapy,omitempty"`
 }
 
 // Context is what the checks need to know about the review.
@@ -92,6 +102,9 @@ type Context struct {
 	// Sponsor is the sponsor the review picked, nil when none. With a link the notice links to it,
 	// with a banner a sponsorBanner block goes above the notice.
 	Sponsor *Sponsor
+	// SponsorCode is the review's cleaned sponsor code, empty when it has none. A sponsored review
+	// with one opens with a sponsorBanner block that carries it, instead of the sponsor's banner.
+	SponsorCode string
 	// Files are the photos' export names (01_x.jpg, ...) in order.
 	Files []string
 	// MinChars is the shortest body the length check accepts. Zero turns the check off.
@@ -149,8 +162,9 @@ func SponsorBlock(text, link string) Block {
 }
 
 /*
-SponsorTop is what a sponsored review opens with, in order: the sponsor's banner block when it has
-one, then the notice. It is empty for a review that is not sponsored.
+SponsorTop is what a sponsored review opens with, in order: a sponsorBanner block, then the notice.
+The block carries the review's sponsor code when it has one, else the sponsor's banner when the
+sponsor has one; with neither there is no block. It is empty for a review that is not sponsored.
 */
 func SponsorTop(c Context) []Block {
 	if !c.Sponsored {
@@ -160,9 +174,17 @@ func SponsorTop(c Context) []Block {
 	link := ""
 	if s := c.Sponsor; s != nil {
 		link = s.LinkURL
-		if s.BannerFile != "" {
-			out = append(out, Block{Type: TypeSponsorBanner, SponsorID: s.ID, Name: s.Name, LinkURL: s.LinkURL, BannerFile: s.BannerFile})
+	}
+	switch s := c.Sponsor; {
+	case c.SponsorCode != "":
+		sum := SummarizeSponsorCode(c.SponsorCode)
+		b := Block{Type: TypeSponsorBanner, Code: c.SponsorCode, CodeSummary: &sum}
+		if s != nil {
+			b.SponsorID, b.Name = s.ID, s.Name
 		}
+		out = append(out, b)
+	case s != nil && s.BannerFile != "":
+		out = append(out, Block{Type: TypeSponsorBanner, SponsorID: s.ID, Name: s.Name, LinkURL: s.LinkURL, BannerFile: s.BannerFile})
 	}
 	return append(out, SponsorBlock(c.sponsorText(), link))
 }
@@ -183,7 +205,10 @@ func sameTop(got, want Block) bool {
 		return false
 	}
 	if want.Type == TypeSponsorBanner {
-		return got.SponsorID == want.SponsorID && got.BannerFile == want.BannerFile
+		if want.Code != "" {
+			return got.Code == want.Code
+		}
+		return got.Code == "" && got.SponsorID == want.SponsorID && got.BannerFile == want.BannerFile
 	}
 	return PlainText(got.HTML) == PlainText(want.HTML)
 }
@@ -231,8 +256,8 @@ Normalize makes a draft safe to store, whoever wrote it:
     color, no <b> is not bold), so the writer leaves defaults out and nothing needs filling in
   - block types outside Types are dropped, short texts are trimmed to one line and lose their
     markdown too
-  - a sponsored review gets the sponsor top first (SponsorTop: the sponsor's banner block when it
-    has one, then the notice, linked to the sponsor when it has a link), and loses any copy of the
+  - a sponsored review gets the sponsor top first (SponsorTop: the sponsorBanner block with the
+    review's sponsor code, or the sponsor's banner when there is no code, then the notice, linked to the sponsor when it has a link), and loses any copy of the
     notice further down, and any copy of the default notice too when another one is set, so one
     notice shows. A sponsorBanner block anywhere else is dropped without a note: a model never
     writes one, and an owner who deletes or moves it gets it back on top (the sponsor rule)
@@ -315,7 +340,9 @@ func Check(d Document, c Context, notes []string) []Finding {
 	sponsor := Finding{Code: CheckSponsorTop, Name: "협찬 문구가 맨 위", Pass: true, Issues: []string{}}
 	if c.Sponsored && TopCount(d, c) == 0 {
 		sponsor.Pass = false
-		if c.Sponsor != nil && c.Sponsor.BannerFile != "" {
+		if c.SponsorCode != "" {
+			sponsor.Issues = append(sponsor.Issues, "첫 블록이 이 리뷰의 협찬 코드, 다음 블록이 협찬 문구가 아닙니다.")
+		} else if c.Sponsor != nil && c.Sponsor.BannerFile != "" {
 			sponsor.Issues = append(sponsor.Issues, "첫 블록이 협찬 배너, 다음 블록이 협찬 문구가 아닙니다.")
 		} else {
 			sponsor.Issues = append(sponsor.Issues, "첫 블록이 협찬 문구가 아닙니다.")
