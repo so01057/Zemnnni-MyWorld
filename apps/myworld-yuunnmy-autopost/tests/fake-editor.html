@@ -46,7 +46,10 @@
   // 올리는 동안·고른 동안 붙여넣기·키 입력을 버린다. 사진 아래에 빈 글 문단을 만들지 않는다.
   // caretOverlay면 실제 네이버(2026-12 확인)처럼 사진 아래 빈 글 문단을 가운데 정렬로 만들어 캐럿을 두고, 사진에는
   // se-is-selected를 남기며(입력은 막지 않음), 캐럿을 문단 위 SVG로 그린다. 빈 문단 한가운데를 누르면 SVG가 클릭을 가로챈다.
-  const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false}, /*FAKE_OPTIONS*/{});
+  // pastedImages: 붙여 넣은 HTML의 링크 감싼 이미지(협찬 코드)를 keep이면 그대로 사진 컴포넌트로, drop이면 버리고,
+  // rehost면 네이버가 자기 서버로 다시 올린 것처럼 src를 바꿔 넣는다.
+  const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
+                                 pastedImages: 'keep'}, /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -220,10 +223,32 @@
       else if (/^h[1-6]$/.test(tag)) { flush(); const c = comp('se-sectionTitle'); c.appendChild(para(escapeHtml(node.textContent.trim()))); appendBlock(c); }
       else if (tag === 'blockquote') { flush(); const c = comp('se-quotation'); c.appendChild(para(escapeHtml(node.textContent.trim()))); appendBlock(c); }
       else if (tag === 'hr') { flush(); insertDivider(); }
+      else if (node.querySelector('img') || tag === 'img') { flush(); pasteLinkedImage(node); }
       else if (node.textContent.trim()) pending.push(para(escapeHtml(node.textContent.trim())));
     }
     flush();
   });
+
+  function pasteLinkedImage(node) {
+    if (OPTIONS.pastedImages === 'drop') return;
+    const img = tagOf(node) === 'img' ? node : node.querySelector('img');
+    const c = comp('se-image');
+    c.contentEditable = 'false';
+    const pic = document.createElement('img');
+    pic.setAttribute('src', OPTIONS.pastedImages === 'rehost' ? 'https://postfiles.example.test/rehosted.png' : img.getAttribute('src'));
+    const href = tagOf(node) === 'a' ? node.getAttribute('href') : null;
+    if (href) {
+      const a = document.createElement('a');
+      a.setAttribute('href', href);
+      a.appendChild(pic);
+      c.appendChild(a);
+    } else {
+      c.appendChild(pic);
+    }
+    appendBlock(c, null);
+  }
+
+  function tagOf(node) { return node.tagName.toLowerCase(); }
 
   const PLACES = [
     {name: '지어낸 골목 국숫집', address: '어딘가시 지어낸로 1'},

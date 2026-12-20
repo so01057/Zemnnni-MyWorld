@@ -236,3 +236,44 @@ def test_diagnose_mode_records_editor_state_without_text(make_worker, server):
     assert "| 선택 " in text and "| 활성 " in text and "| 업로드 0" in text, text
     assert "지어낸 사진" not in text and "지어낸 골목" not in text
     assert server.base.split("//", 1)[1] not in text
+
+
+SPONSOR_IMG = "https://sponsor.example.test/traffic.php?code=T40BC-fake&v=1"
+SPONSOR_LINK = "https://sponsor.example.test/campaign/fake"
+SPONSOR_CODE = (f'<a href="{SPONSOR_LINK}" target="_blank" rel="noopener noreferrer">'
+                f'<img src="{SPONSOR_IMG.replace("&", "&amp;")}"></a>')
+
+
+def test_sponsor_code_goes_on_top_with_image_and_link(make_worker, server):
+    """초안 맨 위 sponsorBanner 블록의 code(지어낸 코드)를 클립보드 HTML로 붙이면 맨 위에 링크 걸린 이미지가 그대로 들어간다."""
+    server.add(sample_review("R1", sponsor_code=SPONSOR_CODE))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert rr.blocks[0].type == "sponsorBanner" and rr.blocks[0].status == "넣음"
+    assert all(rr.blocks[0].attempts[0].checks.values()), report.render()
+    top = worker.session.naver_page().frame_locator("#mainFrame").locator(".se-component:not(.se-documentTitle)").first
+    assert top.locator("a").get_attribute("href") == SPONSOR_LINK
+    assert top.locator("img").get_attribute("src") == SPONSOR_IMG
+    assert editor_types(worker)[:2] == ["se-image", "se-text"]
+    text = report.path.read_text(encoding="utf-8")
+    assert "sponsor.example.test" not in text and "T40BC" not in text
+
+
+@pytest.mark.parametrize("pasted", ["drop", "rehost"])
+def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pasted):
+    """에디터가 코드의 이미지를 버리거나 자기 주소로 바꾸면 그 리뷰를 멈추고 나머지를 넣지 않으며 임시저장하지 않는다."""
+    server.editor_options = {"pastedImages": pasted}
+    server.add(sample_review("R1", sponsor_code=SPONSOR_CODE))
+    worker = make_worker(imageTimeoutMs=1500)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "FAILED" and rr.reason == "협찬 코드가 들어가지 않았어요", report.render()
+    assert server.saved == 0
+    assert server.save_results[0]["result"] == "FAILED"
+    assert server.save_results[0]["error"] == "협찬 코드가 들어가지 않았어요"
+    assert all(b.skipped for b in rr.blocks[1:])
+    assert "se-text" not in editor_types(worker)
