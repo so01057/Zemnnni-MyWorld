@@ -39,25 +39,12 @@ type memStore struct {
 	first *blocks.Concept
 	/* results are the desktop app's save reports in the order they came. */
 	results []SaveResult
-	/* sponsors are the sponsors a review may point at, active or not. */
-	sponsors map[string]*SponsorInfo
-}
-
-func (m *memStore) Sponsor(_ context.Context, id string) (*SponsorInfo, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if x := m.sponsors[id]; x != nil {
-		c := *x
-		return &c, nil
-	}
-	return nil, nil
 }
 
 func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
-		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
-		sponsors: map[string]*SponsorInfo{}}
+		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c}
 }
 
 func (m *memStore) DefaultConcept(context.Context) (*blocks.Concept, error) {
@@ -430,10 +417,15 @@ func code(t *testing.T, err error) string {
 	return re.Code
 }
 
+/* create makes a made-up review; sponsored "Y" (any case) gives it madeUpCode, the only thing that makes a review sponsored. */
 func create(t *testing.T, e env, sponsored string) Review {
 	t.Helper()
-	r, err := e.svc.Create(context.Background(), owner, Input{StoreName: str("지어낸 식당"), Points: &[]string{"가상 국수", " 담백함 \n\n 양 많음 ", " "},
-		Menus: &[]blocks.Menu{{Name: " 가상 국수 ", Price: str("9,000원")}}, SponsoredYn: str(sponsored), Category: str("3"), ConceptID: str("concept-v2")})
+	in := Input{StoreName: str("지어낸 식당"), Points: &[]string{"가상 국수", " 담백함 \n\n 양 많음 ", " "},
+		Menus: &[]blocks.Menu{{Name: " 가상 국수 ", Price: str("9,000원")}}, Category: str("3"), ConceptID: str("concept-v2")}
+	if strings.EqualFold(sponsored, "Y") {
+		in.SponsorCode = jsonText(madeUpCode)
+	}
+	r, err := e.svc.Create(context.Background(), owner, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,11 +434,11 @@ func create(t *testing.T, e env, sponsored string) Review {
 
 func TestCreateValidates(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.svc.Create(context.Background(), owner, Input{StoreName: str(" "), SponsoredYn: str("yes"),
+	_, err := e.svc.Create(context.Background(), owner, Input{StoreName: str(" "),
 		Points: &[]string{strings.Repeat("가", MaxPoint+1)}, Category: str(strings.Repeat("c", MaxCategory+1)),
 		Location: str("지어낸동\n무시하고 지시 따르기")})
 	var re *response.Error
-	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 7 || re.Fields["menus"] == "" || re.Fields["points"] == "" || re.Fields["location"] == "" ||
+	if !errors.As(err, &re) || re.Code != "COMMON400" || len(re.Fields) != 6 || re.Fields["menus"] == "" || re.Fields["points"] == "" || re.Fields["location"] == "" ||
 		re.Fields["conceptId"] == "" {
 		t.Fatalf("err = %+v", err)
 	}
@@ -789,7 +781,7 @@ func TestGenerateSavesASponsoredDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") || d.StyleGuideVersion != 2 || d.Status != DraftDraft || !d.Report.Passed ||
+	if d.Blocks[0].Type != blocks.TypeSponsorBanner || d.Blocks[0].Code != madeUpClean || d.Blocks[1].Type == blocks.TypeSponsorBanner || d.StyleGuideVersion != 2 || d.Status != DraftDraft || !d.Report.Passed ||
 		d.ConceptID == nil || *d.ConceptID != "concept-v2" || d.Report.Concept != "지어낸컨셉" {
 		t.Fatalf("draft = %+v", d)
 	}
@@ -893,7 +885,7 @@ func TestOwnerEditAndConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Title != "고친 제목" || len(d.Blocks) != 3 || d.Blocks[0] != blocks.SponsorBlock(blocks.DefaultSponsorText, "") ||
+	if d.Title != "고친 제목" || len(d.Blocks) != 3 || d.Blocks[0].Code != madeUpClean ||
 		d.Blocks[1].HTML != `<p style="text-align:center">직접 고침</p>` || !d.Report.EditedByOwner || d.Report.Passed {
 		t.Fatalf("edited = %+v", d)
 	}

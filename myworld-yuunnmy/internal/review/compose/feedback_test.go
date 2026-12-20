@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -101,6 +102,43 @@ func TestFailedFeedbackMakesNoVersion(t *testing.T) {
 		}
 		if got := strings.Join(s.features(), ","); got != "review.draft.feedback" {
 			t.Fatalf("%s: a failed rewrite stops before the editor: %s", name, got)
+		}
+	}
+}
+
+/*
+A feedback answer that echoes the saved top (the review's code and a banner from before T-40bg)
+still comes back with only the review's code on top: the feedback run adds no sponsor line and
+no second banner, and a review without a code gets no banner at all.
+*/
+func TestFeedbackKeepsOnlyTheCodeOnTop(t *testing.T) {
+	code, _ := json.Marshal(madeUpCode)
+	echoed := `{"title":"지어낸 식당 후기","blocks":[{"type":"sponsorBanner","code":` + string(code) + `},{"type":"sponsorBanner"},` +
+		`{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>담백했어요. 국물이 맑고 면이 가늘었어요</p>"},` +
+		`{"type":"image","file":"02_noodle.png"}],"feedbackNote":"국물 이야기를 늘렸어요."}`
+	for _, sponsored := range []bool{true, false} {
+		s := &script{answers: map[string][]string{writer.FeatureFeedback: {echoed}, editor.FeatureReview: {pass()}}}
+		res, err := runFeedback(s, brief(sponsored), Report{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		banners := 0
+		for _, b := range res.Doc.Blocks {
+			if b.Type == blocks.TypeSponsorBanner {
+				banners++
+			}
+			if strings.Contains(b.HTML+b.Text, "협찬") {
+				t.Fatalf("sponsored %v: no sponsor line is added: %+v", sponsored, res.Doc.Blocks)
+			}
+		}
+		if sponsored && (banners != 1 || res.Doc.Blocks[0].Code != madeUpCode || res.Doc.Blocks[0].CodeSummary == nil || len(res.Doc.Blocks) != 4) {
+			t.Fatalf("sponsored: the code alone stays first: %+v", res.Doc.Blocks)
+		}
+		if !sponsored && (banners != 0 || len(res.Doc.Blocks) != 3) {
+			t.Fatalf("no code, no banner: %+v", res.Doc.Blocks)
+		}
+		if !res.Report.Passed {
+			t.Fatalf("sponsored %v: report = %+v", sponsored, res.Report)
 		}
 	}
 }

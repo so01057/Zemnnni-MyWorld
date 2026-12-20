@@ -72,7 +72,7 @@ func desktopFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base str
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/export", nil, http.StatusOK), &x)
 	if x.Data.Status != "CONFIRMED" || x.Data.Draft.Version != 1 || x.Data.SponsoredYn != "Y" || !x.Data.SponsorInDraft ||
-		x.Data.SponsorText == nil || len(x.Data.Photos) != 2 || x.Data.Photos[0].FileName != "01_a.jpg" || x.Data.Photos[1].FileName != "02_b.png" ||
+		x.Data.SponsorText != nil || len(x.Data.Photos) != 2 || x.Data.Photos[0].FileName != "01_a.jpg" || x.Data.Photos[1].FileName != "02_b.png" ||
 		len(x.Data.Menus) != 1 || x.Data.Menus[0].Name != "가상 국수" || x.Data.Place == nil || x.Data.Place.Mapx != "1270000000" {
 		t.Fatalf("export = %+v", x.Data)
 	}
@@ -96,14 +96,15 @@ func desktopFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base str
 	call(stranger, "USER", http.MethodGet, r+"/photos.zip", nil, http.StatusNotFound)
 	zipBody := call(owner, "USER", http.MethodGet, r+"/photos.zip", nil, http.StatusOK)
 	zr, err := zip.NewReader(strings.NewReader(zipBody), int64(len(zipBody)))
-	if err != nil || len(zr.File) != len(x.Data.Photos) {
+	/* The review is sponsored (it has a code), so 00_협찬코드.html comes first and the originals follow. */
+	if err != nil || len(zr.File) != len(x.Data.Photos)+1 || zr.File[0].Name != "00_협찬코드.html" {
 		t.Fatalf("photos.zip = %v %d entries", err, len(zr.File))
 	}
 	sums := map[string]bool{}
 	for _, p := range x.Data.Photos {
 		sums[p.SHA256] = true
 	}
-	for i, f := range zr.File {
+	for i, f := range zr.File[1:] {
 		rc, err := f.Open()
 		if err != nil {
 			t.Fatal(err)

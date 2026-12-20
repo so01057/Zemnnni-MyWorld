@@ -238,16 +238,8 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	if err != nil {
 		return blocks.Brief{}, nil, err
 	}
-	sp, err := s.sponsor(ctx, r)
-	if err != nil {
-		return blocks.Brief{}, nil, err
-	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
-		Menus: r.Menus, Place: r.Place, Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Sponsor: draftSponsor(sp),
-		SponsorCode: reviewCode(r)}
-	if b.Sponsored {
-		b.SponsorText = notice(r, sp)
-	}
+		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r)}
 	if r.Location != nil {
 		b.Location = *r.Location
 	}
@@ -368,7 +360,7 @@ type DraftInput struct {
 
 /*
 UpdateDraft saves the owner's edit of a DRAFT through the same rules as a generated draft: the
-HTML is cleaned, the sponsor notice stays first, and an image block must be one of the review's
+HTML is cleaned, the sponsor code stays first, and an image block must be one of the review's
 photos. A draft that fails those answers REVIEW019 and is not saved; unused photos and removed
 formatting are only reported.
 */
@@ -407,23 +399,15 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 }
 
 /*
-context is what the checks need from the review now: the sponsor top (the review's sponsor code or
-the sponsor's banner, and the notice), the current photo names and menu tags, the menus and the place.
+context is what the checks need from the review now: the sponsor code on top, the current photo
+names and menu tags, the menus and the place.
 */
 func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error) {
 	photos, err := s.photos(ctx, r.ReviewID)
 	if err != nil {
 		return blocks.Context{}, err
 	}
-	sp, err := s.sponsor(ctx, r)
-	if err != nil {
-		return blocks.Context{}, err
-	}
-	c := blocks.Context{Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Menus: r.Menus, Place: r.Place, Sponsor: draftSponsor(sp),
-		SponsorCode: reviewCode(r)}
-	if c.Sponsored {
-		c.SponsorText = notice(r, sp)
-	}
+	c := blocks.Context{MinChars: s.minChars, Menus: r.Menus, Place: r.Place, SponsorCode: reviewCode(r)}
 	c.PhotoMenus = map[string]string{}
 	for _, p := range photos {
 		c.Files = append(c.Files, p.FileName)

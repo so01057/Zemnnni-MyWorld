@@ -45,18 +45,17 @@ const (
 
 // Bounds of a review.
 const (
-	MaxStoreName   = 100
-	MaxLocation    = 100
-	MaxPoints      = 15
-	MaxPoint       = 200
-	MaxMenus       = 20
-	MaxMenuName    = 50
-	MaxMenuPrice   = 30
-	MaxSponsorText = 300
-	MaxCategory    = 50
-	MaxCaption     = 500
-	MaxExample     = 4000
-	examples       = 3
+	MaxStoreName = 100
+	MaxLocation  = 100
+	MaxPoints    = 15
+	MaxPoint     = 200
+	MaxMenus     = 20
+	MaxMenuName  = 50
+	MaxMenuPrice = 30
+	MaxCategory  = 50
+	MaxCaption   = 500
+	MaxExample   = 4000
+	examples     = 3
 )
 
 // Errors with the REVIEW codes, after the style guide's REVIEW001..008.
@@ -97,7 +96,8 @@ type Actor struct {
 	Admin bool
 }
 
-// Review is one upload: what the owner gave, the sponsor notice, and where its drafts are.
+// Review is one upload: what the owner gave, its sponsor code, and where its drafts are.
+// SponsoredYn is Y exactly when it has a sponsor code: the server sets it (T-40bg).
 // ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
 // live version of that concept.
 type Review struct {
@@ -113,8 +113,6 @@ type Review struct {
 	ConceptID      *string       `json:"conceptId"`
 	ConceptName    *string       `json:"conceptName"`
 	SponsoredYn    string        `json:"sponsoredYn"`
-	SponsorText    *string       `json:"sponsorText"`
-	SponsorID      *string       `json:"sponsorId"`
 	SponsorCode    *string       `json:"sponsorCode"`
 	DraftingYn     string        `json:"draftingYn"`
 	DraftStartedAt *time.Time    `json:"draftStartedAt"`
@@ -192,7 +190,6 @@ type Store interface {
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
 	ConceptActive(ctx context.Context, conceptID string) (bool, error)
-	Sponsor(ctx context.Context, sponsorID string) (*SponsorInfo, error)
 	DefaultConcept(ctx context.Context) (*blocks.Concept, error)
 	SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error)
 }
@@ -251,8 +248,9 @@ func NewService(base context.Context, store Store, files objectstore.Store, thum
 func (s *Service) Wait() { s.wg.Wait() }
 
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
-// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place, SponsorID and
-// SponsorCode are raw so a null (clear it) differs from no key (keep it).
+// the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place and SponsorCode
+// are raw so a null (clear it) differs from no key (keep it). Whether a review is sponsored follows
+// its sponsor code alone: sponsoredYn, sponsorText and sponsorId keys (T-40bg) are ignored.
 type Input struct {
 	StoreName   *string         `json:"storeName"`
 	Category    *string         `json:"category"`
@@ -261,9 +259,6 @@ type Input struct {
 	Menus       *[]blocks.Menu  `json:"menus"`
 	Place       json.RawMessage `json:"place"`
 	ConceptID   *string         `json:"conceptId"`
-	SponsoredYn *string         `json:"sponsoredYn"`
-	SponsorText *string         `json:"sponsorText"`
-	SponsorID   json.RawMessage `json:"sponsorId"`
 	SponsorCode json.RawMessage `json:"sponsorCode"`
 	Memo        json.RawMessage `json:"memo"`
 }
@@ -333,33 +328,6 @@ func (in Input) apply(r *Review, create bool) error {
 		} else {
 			r.ConceptID = id
 		}
-	}
-	if in.SponsoredYn != nil {
-		switch v := strings.ToUpper(strings.TrimSpace(*in.SponsoredYn)); v {
-		case "Y", "N":
-			r.SponsoredYn = v
-		default:
-			fields["sponsoredYn"] = "Y 또는 N을 넣어 주세요."
-		}
-	}
-	if r.SponsoredYn == "" {
-		r.SponsoredYn = "N"
-	}
-	if in.SponsorText != nil {
-		r.SponsorText = optional(*in.SponsorText)
-		if r.SponsorText != nil && utf8.RuneCountInString(*r.SponsorText) > MaxSponsorText {
-			fields["sponsorText"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSponsorText)
-		}
-	}
-	if id, sent, ok := rawText(in.SponsorID); !ok {
-		fields["sponsorId"] = "협찬처 id 글자나 null을 넣어 주세요."
-	} else if sent {
-		r.SponsorID = id
-		if id != nil && r.SponsoredYn != "Y" {
-			fields["sponsorId"] = "협찬 글(sponsoredYn Y)일 때만 협찬처를 고를 수 있습니다."
-		}
-	} else if r.SponsoredYn != "Y" {
-		r.SponsorID = nil
 	}
 	sponsorCode(in.SponsorCode, r, fields)
 	if in.Category != nil {
@@ -492,9 +460,6 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error)
 	if err := s.checkConcept(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
-	if err := s.checkSponsor(ctx, in, &r); err != nil {
-		return Review{}, err
-	}
 	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
 		return Review{}, err
 	}
@@ -551,7 +516,7 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 }
 
 // Update changes what the owner gave (store, category, location, points, menus, concept, sponsor
-// notice and sponsor) before the review is confirmed. A photo tagged with a dish the new menus no
+// code) before the review is confirmed. A photo tagged with a dish the new menus no
 // longer hold loses its tag in the same transaction.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
@@ -562,9 +527,6 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Rev
 		return Review{}, err
 	}
 	if err := s.checkConcept(ctx, in, r); err != nil {
-		return Review{}, err
-	}
-	if err := s.checkSponsor(ctx, in, r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {

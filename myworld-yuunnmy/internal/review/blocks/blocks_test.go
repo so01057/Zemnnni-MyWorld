@@ -47,35 +47,25 @@ func TestAllowedTextNamesEveryTag(t *testing.T) {
 }
 
 func ctx(sponsored bool, files ...string) Context {
-	return Context{Sponsored: sponsored, Files: files}
+	c := Context{Files: files}
+	if sponsored {
+		c.SponsorCode = madeUpClean
+	}
+	return c
 }
 
 func TestNormalizePutsTheSponsorBlockFirst(t *testing.T) {
 	d := Document{Title: " 지어낸  가게 ", Blocks: []Block{
 		{Type: TypeImage, File: "01_a.jpg"},
-		{Type: TypeText, HTML: `<p style="text-align:center"><b>` + DefaultSponsorText + `</b></p>`},
 		{Type: TypeText, HTML: "<p>맛있었어요. 그릇이 넓고 국물 색이 맑았어요</p>"},
 	}}
 	got, notes := Normalize(d, ctx(true, "01_a.jpg"))
-	if len(notes) != 0 || got.Title != "지어낸 가게" || len(got.Blocks) != 3 || got.Blocks[0] != SponsorBlock(DefaultSponsorText, "") ||
+	if len(notes) != 0 || got.Title != "지어낸 가게" || len(got.Blocks) != 3 || !sameBlock(got.Blocks[0], codeBlock()) ||
 		got.Blocks[1].Type != TypeImage {
 		t.Fatalf("normalize = %+v, %v", got, notes)
 	}
 	if fs := Check(got, ctx(true, "01_a.jpg"), notes); !Passed(fs) {
 		t.Fatalf("check = %+v", fs)
-	}
-
-	own := Context{Sponsored: true, SponsorText: "직접 쓴 <협찬> 문구", Files: []string{"01_a.jpg"}}
-	got, _ = Normalize(Document{Title: "t", Blocks: []Block{
-		{Type: TypeImage, File: "01_a.jpg"},
-		{Type: TypeText, HTML: "<p><b>" + DefaultSponsorText + "</b></p>"},
-		{Type: TypeText, HTML: "<p>직접 쓴 &lt;협찬&gt; 문구</p>"},
-	}}, own)
-	if len(got.Blocks) != 2 || got.Blocks[1].Type != TypeImage {
-		t.Fatalf("own sponsor text must show once, without the default notice: %+v", got.Blocks)
-	}
-	if got.Blocks[0].HTML != `<p style="text-align:center"><b>직접 쓴 &lt;협찬&gt; 문구</b></p>` || PlainText(got.Blocks[0].HTML) != "직접 쓴 <협찬> 문구" {
-		t.Fatalf("own sponsor text = %+v", got.Blocks[0])
 	}
 
 	got, _ = Normalize(Document{Title: "t", Blocks: []Block{{Type: TypeImage, File: "01_a.jpg"}}}, ctx(false, "01_a.jpg"))
@@ -162,10 +152,10 @@ func byCode(fs []Finding) map[string]Finding {
 }
 
 func TestMinLengthCountsBodyTextAtTheBoundary(t *testing.T) {
-	c := Context{Sponsored: true, Files: []string{"01_a.jpg"}, MinChars: 1000}
+	c := Context{SponsorCode: madeUpClean, Files: []string{"01_a.jpg"}, MinChars: 1000}
 	doc := func(body int) Document {
 		return Document{Title: "t", Blocks: []Block{
-			SponsorBlock(DefaultSponsorText, ""),
+			codeBlock(),
 			{Type: TypeHeading, Text: "소제목"},
 			{Type: TypeImage, File: "01_a.jpg"},
 			{Type: TypeText, HTML: `<p style="text-align:center"><b>가 나</b><br>` + strings.Repeat("다", body-3-4-6) + `</p>`},
@@ -217,12 +207,12 @@ func TestPhotoTextNeedsWordsByEveryPhoto(t *testing.T) {
 			[]string{"1번째 사진(1번 블록", "2번째 사진(2번 블록"}},
 		{"divider and empty text are not words", false, []Block{words, {Type: TypeDivider}, img(files[0]),
 			{Type: TypeText, HTML: "<p><br></p>"}}, []string{"1번째 사진(3번 블록"}},
-		{"sponsor notice is not words", true, []Block{SponsorBlock(DefaultSponsorText, ""), img(files[0]), {Type: TypeDivider}},
+		{"sponsor code is not words", true, []Block{codeBlock(), img(files[0]), {Type: TypeDivider}},
 			[]string{"1번째 사진(2번 블록, 01_a.jpg)"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := byCode(Check(Document{Title: "t", Blocks: tc.blocks}, Context{Sponsored: tc.sp, Files: files}, nil))[CheckPhotoText]
+			f := byCode(Check(Document{Title: "t", Blocks: tc.blocks}, ctx(tc.sp, files...), nil))[CheckPhotoText]
 			if f.Pass != (len(tc.failed) == 0) || len(f.Issues) != len(tc.failed) {
 				t.Fatalf("photo text = %+v, want %q", f, tc.failed)
 			}
