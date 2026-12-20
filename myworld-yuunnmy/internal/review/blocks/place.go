@@ -289,6 +289,13 @@ func startsWithDigit(s string) bool { return s != "" && s[0] >= '0' && s[0] <= '
 var countUnit = regexp.MustCompile(`^(층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로|f($|[^a-z]))`)
 
 /*
+spacedUnit is countUnit after a space. A unit that seldom starts a word counts as it is ("2 층에",
+"3 번째", "0.3 킬로"); one that often does ("분위기", "개업", "명소", "초입", "menu") counts only
+when no letter follows it ("1 분 거리").
+*/
+var spacedUnit = regexp.MustCompile(`^(층|번째|인분|호선|번\s*출구|정거장|미터|킬로|(km|f|분|초|시간|째|명|개|m)(\P{L}|$))`)
+
+/*
 buildingNumber reports whether s starts with a building number: a number, with a hyphen and a
 second number or not, that no counting unit follows. "34", "5에" and "34 2층" are building numbers;
 "2층", "1분", "3번째", "5명", "2개" and "3호선" only count floors, minutes, houses, people, things
@@ -304,13 +311,20 @@ var decimalTail = regexp.MustCompile(`^\.[0-9]+`)
 /*
 unitAfter reports whether s, the text right after a number, starts with a counting unit: spaces
 before the unit do not count ("2 층", "3 번째"), a decimal part is skipped ("1.5km", "0.3 킬로"),
-and an English floor letter counts when no letter follows it ("2F", "2f", not "2Fa"). The same
-test reads the number after a side road and the end of a street address.
+and an English floor letter counts when no letter follows it ("2F", "2f", not "2Fa"). After a
+space only spacedUnit counts, so "12 분위기" or "123-4 명소" is still an address. The same test
+reads the number after a side road and the end of a street address.
 */
 func unitAfter(s string) bool {
-	s = strings.TrimLeftFunc(s, unicode.IsSpace)
-	s = decimalTail.ReplaceAllString(s, "")
-	s = strings.TrimLeftFunc(s, unicode.IsSpace)
+	trimmed := strings.TrimLeftFunc(s, unicode.IsSpace)
+	spaced := len(trimmed) < len(s)
+	s = decimalTail.ReplaceAllString(trimmed, "")
+	if t := strings.TrimLeftFunc(s, unicode.IsSpace); len(t) < len(s) {
+		s, spaced = t, true
+	}
+	if spaced {
+		return spacedUnit.MatchString(strings.ToLower(s))
+	}
 	return countUnit.MatchString(strings.ToLower(s))
 }
 
