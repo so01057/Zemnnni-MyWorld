@@ -266,3 +266,65 @@ func TestIntegrationSponsorMigration(t *testing.T) {
 		}
 	}
 }
+
+/*
+TestIntegrationSponsorBannerSize migrates to 00010, where a banner without a size slips through,
+and checks that 00011 refuses to run while such a row exists, that after the row is fixed it
+rejects a banner key without a size, keeps a whole banner and an empty one, and that down brings
+00010's looser check back.
+*/
+func TestIntegrationSponsorBannerSize(t *testing.T) {
+	adminURL := itAdminURL(t)
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_it_sponsor_size")
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithTableName("yu_goose_db_version"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	const sizeless = `UPDATE yu_review_sponsor SET banner_object_key = 'sponsors/x/banner-made-up',
+		banner_content_type = 'image/png', banner_size = NULL WHERE name = '데일리뷰'`
+	if _, err := pool.Exec(ctx, sizeless); err != nil {
+		t.Fatalf("00010 lets a banner without a size in: %v", err)
+	}
+	if _, err := p.UpTo(ctx, 11); err == nil || !strings.Contains(err.Error(), "without banner_size") {
+		t.Fatalf("00011 must refuse while a banner has no size: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE yu_review_sponsor SET banner_size = 1234 WHERE name = '데일리뷰'`); err != nil {
+		t.Fatal(err)
+	}
+	for round := 1; round <= 2; round++ {
+		if _, err := p.UpTo(ctx, 11); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if _, err := pool.Exec(ctx, sizeless); err == nil {
+			t.Fatalf("up %d: a banner key without a size must be rejected", round)
+		}
+		for _, bad := range []string{
+			`UPDATE yu_review_sponsor SET banner_size = 0 WHERE name = '데일리뷰'`,
+			`UPDATE yu_review_sponsor SET banner_content_type = NULL WHERE name = '데일리뷰'`,
+			`UPDATE yu_review_sponsor SET banner_size = 10 WHERE name = '강남맛집'`,
+		} {
+			if _, err := pool.Exec(ctx, bad); err == nil {
+				t.Fatalf("up %d: %s must be rejected", round, bad)
+			}
+		}
+		var size int64
+		if err := pool.QueryRow(ctx, `SELECT banner_size FROM yu_review_sponsor WHERE name = '데일리뷰'`).Scan(&size); err != nil || size != 1234 {
+			t.Fatalf("up %d: the whole banner stays: %d %v", round, size, err)
+		}
+		if _, err := p.DownTo(ctx, 10); err != nil {
+			t.Fatalf("00011 must go down cleanly: %v", err)
+		}
+		if _, err := pool.Exec(ctx, sizeless); err != nil {
+			t.Fatalf("down %d: 00010's check is back: %v", round, err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE yu_review_sponsor SET banner_size = 1234 WHERE name = '데일리뷰'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
