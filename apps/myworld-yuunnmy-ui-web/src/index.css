@@ -107,8 +107,8 @@ a { color: var(--mw-color-primary-text); }
 }
 .btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; background: var(--mw-color-bg-raised); color: var(--mw-color-text-muted); border-color: var(--mw-color-border); }
 .btn-primary { background: var(--mw-color-primary); color: var(--mw-color-on-primary); }
-.btn-primary:hover:not(:disabled) { background: var(--mw-color-primary-hover); }
-.btn-primary:active:not(:disabled) { background: var(--mw-color-primary-active); }
+.btn-primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--mw-color-primary-hover); }
+.btn-primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--mw-color-primary-active); }
 .btn-secondary { background: var(--mw-color-bg-surface); color: var(--mw-color-text-primary); border-color: var(--mw-color-border-strong); }
 .btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--mw-color-bg-raised); }
 .btn-danger { background: var(--mw-color-danger); color: var(--mw-color-on-danger); }
