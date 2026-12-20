@@ -330,7 +330,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `GET /api/v1/yuunnmy/review/admin/desktop-releases` | 배포본 전부, 최신 등록 먼저. 한 줄: `releaseId`, `version`, `fileName`, `objectKey`, `byteSize`, `sha256`, `note`, `activeYn`, `createdAt`, `modifiedAt` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/activate` | 그 배포본을 활성으로(나머지 비활성). 되돌리기용. 없으면 404 `REVIEW035`, 버킷 파일이 없거나 크기가 다르면 400 `REVIEW033` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/deactivate` | 그 배포본을 끈다(`active_yn=N`, 수정자·수정일 기록). 200과 배포본. 활성이던 것을 끄면 활성 배포본이 없어 정회원의 최신본·내려받기가 404 `REVIEW035`. 이미 꺼진 것도 200(수정자·수정일만 바뀜). 없으면 404 `REVIEW035` |
-| `DELETE /api/v1/yuunnmy/review/admin/desktop-releases/{id}` | 꺼진 배포본의 행과 버킷 폴더 `desktop/autopost/<version>/` 아래 파일을 지운다. 200, `data` null. 활성이면 409 `REVIEW041`, 없으면 404 `REVIEW035`, 버킷 지우기가 실패하면 500이고 행은 남는다 |
+| `DELETE /api/v1/yuunnmy/review/admin/desktop-releases/{id}` | 꺼진 배포본의 행을 먼저 지우고(커밋) 버킷 폴더 `desktop/autopost/<version>/` 아래 파일을 지운다. 200, `data`: `{releaseId, version, filesRemovedYn, warning}`. 파일까지 지웠으면 `filesRemovedYn` `Y`·`warning` null, 버킷 지우기가 끝내 실패하면 그래도 200이고 `N`과 경고 문구(행은 없다). 활성이면 409 `REVIEW041`, 없으면 404 `REVIEW035`, DB 실패면 500이고 행·파일 그대로 |
 | `GET /api/v1/yuunnmy/review/admin/sponsors` | 협찬처 전부(꺼진 것 포함). 켜진 것이 순서대로 먼저. 한 줄: `sponsorId`, `name`, `linkUrl`, `sponsorText`, `sortOrder`, `activeYn`, `bannerContentType`, `bannerSize`, `bannerUrl`(배너가 없으면 null), `createdAt`, `modifiedAt` (위 "협찬처") |
 | `POST /api/v1/yuunnmy/review/admin/sponsors` | `{"name", "linkUrl", "sponsorText", "sortOrder", "activeYn"}`(이름만 필수)로 만든다. 201. 같은 이름이면 409 `REVIEW039` |
 | `PATCH /api/v1/yuunnmy/review/admin/sponsors/{id}` | 보낸 칸만 바꾼다(`null`은 보내지 않은 것과 같고, `linkUrl`·`sponsorText`의 빈 글자는 지움). 없으면 404 `REVIEW036`, 같은 이름이면 409 `REVIEW039` |
@@ -448,7 +448,18 @@ ops가 새 버전을 내는 순서:
 5. 서버가 그 키의 객체를 흘려 읽어(메모리에 올리지 않음) 크기와 SHA-256이 맞을 때만 등록하고, 그 버전을 활성으로, 나머지를 비활성으로 바꾼다(한 트랜잭션, advisory lock). 이제 정회원의 `latest`가 이 버전이다.
 6. 잘못 낸 버전은 `POST .../admin/desktop-releases/{이전 releaseId}/activate`로 되돌린다(그 파일이 버킷에 등록 크기 그대로 있어야 한다).
 7. 내려받기를 멈추려면 `POST .../admin/desktop-releases/{활성 releaseId}/deactivate`로 끈다. 그러면 활성 배포본이 없어 정회원의 `latest`·`latest/file`이 404 `REVIEW035`이고 앱은 "아직 올라온 버전이 없어요"를 보인다. 다시 내려면 `activate`나 새 등록.
-8. 쓰지 않는 옛 배포본은 `DELETE .../admin/desktop-releases/{releaseId}`로 지운다. 활성 배포본은 409 `REVIEW041`로 거절하니 먼저 끄거나 다른 배포본을 활성으로 바꾼다. 한 트랜잭션(활성 변경과 같은 advisory lock) 안에서 행을 `FOR UPDATE`로 잠가 꺼진 것인지 보고, 행을 지운 뒤 커밋 전에 버킷의 `desktop/autopost/<version>/`(`desktop.Dir`) 아래를 모두 지운다. 버킷 지우기가 실패하면 롤백해 행을 남기고 500(오류 로그)이라 다시 지우면 된다. 버킷을 지운 뒤 커밋이 실패하면 행만 남고 파일은 없다. 그 행은 활성으로 바꿀 수 없고(400 `REVIEW033`) 다시 지우면 된다(없는 폴더 지우기는 오류가 아니다). 행이 없으니 지운 사람은 기록하지 않고, 로그에 버전·크기·결과만 남긴다.
+8. 쓰지 않는 옛 배포본은 `DELETE .../admin/desktop-releases/{releaseId}`로 지운다. 활성 배포본은 409 `REVIEW041`로 거절하니 먼저 끄거나 다른 배포본을 활성으로 바꾼다.
+
+지우는 순서(T-40az): 행 먼저, 파일 나중.
+
+1. 한 트랜잭션(활성 변경과 같은 advisory lock) 안에서 행을 `FOR UPDATE`로 잠가 꺼진 것인지 보고 행을 지워 커밋한다. 여기서 실패하면 500이고 행도 파일도 그대로다. 오류 로그에 `version`(행을 읽었을 때)과 `releaseId`가 남는다.
+2. 커밋 뒤에 버킷의 `desktop/autopost/<version>/`(`desktop.Dir`) 아래를 모두 지운다. 실패하면 같은 접두어를 다시 지운다(모두 3번, 200ms 간격, 합쳐 30초까지. 요청이 끊겨도 멈추지 않는다). 중간에 멈춘 지우기는 남은 것부터 이어서 지우고, 없는 폴더 지우기는 오류가 아니다. 실패한 시도마다 경고 로그(`version`·`releaseId`·`prefix`·`try`).
+3. 다 지웠으면 200 `{releaseId, version, filesRemovedYn: "Y", warning: null}`.
+4. 끝내 못 지웠으면 그래도 200이고 `filesRemovedYn: "N"`과 `warning`(남은 폴더를 알리는 문구)을 준다. 오류 로그 `[desktop] 데스크톱 앱 배포본 행은 지웠으나 버킷 파일이 남음`에 `version`·`releaseId`·`prefix`(남은 파일의 접두어)·`result=FILES_LEFT`가 남는다.
+
+이 순서라 "행은 남았는데 파일 일부가 없는" 상태가 생기지 않는다. 남을 수 있는 것은 행 없는 파일뿐이고, 내려받기는 활성 행을 거치므로 그 파일은 누구에게도 나가지 않는다. 남은 파일 치우기: 로그의 `prefix`를 버킷에서 직접 지운다(`mc rm --recursive --force <alias>/<bucket>/desktop/autopost/<version>/`). 행이 없어 같은 `releaseId`로 다시 지울 수는 없다(404). zip이 남아 있거나 다시 올렸다면 같은 버전을 다시 등록한 뒤 꺼서 지워도 폴더가 정리된다. 파일을 지우는 동안에는 그 버전을 다시 등록하지 않는다(등록 뒤 파일이 지워질 수 있다). 행이 없으니 지운 사람은 기록하지 않고, 로그에 버전·id·크기·결과만 남긴다.
+
+통합 테스트 `TestIntegrationDesktopReleaseRemoval`(`internal/app/release_removal_integration_test.go`)이 실제 Postgres로 켜기→끄기→최신본 없음, 활성 지우기 409, 꺼진 것 지우기(행·폴더 없음), 버킷이 중간에 실패할 때의 행 상태와 로그를 본다.
 
 | 칸 | 규칙 |
 |---|---|

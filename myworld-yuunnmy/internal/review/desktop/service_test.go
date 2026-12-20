@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -102,7 +103,7 @@ func (m *memStore) Deactivate(_ context.Context, id, _ string) (bool, error) {
 	return false, nil
 }
 
-func (m *memStore) Delete(_ context.Context, id string, removeFiles func(Release) error) (*Release, error) {
+func (m *memStore) Delete(_ context.Context, id string) (*Release, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, r := range m.rels {
@@ -110,10 +111,7 @@ func (m *memStore) Delete(_ context.Context, id string, removeFiles func(Release
 			continue
 		}
 		if r.ActiveYn == "Y" {
-			return nil, errActive
-		}
-		if err := removeFiles(r); err != nil {
-			return nil, err
+			return &r, errActive
 		}
 		m.rels = append(m.rels[:i], m.rels[i+1:]...)
 		return &r, nil
@@ -360,11 +358,57 @@ func TestHandlerRolesAndDownload(t *testing.T) {
 	}
 }
 
-/* brokenFiles is a bucket whose removals fail. */
-type brokenFiles struct{ objectstore.Store }
+/*
+brokenFiles is a bucket whose first fail removals of a folder stop halfway: each removes the zip,
+leaves the rest and gives an error.
+*/
+type brokenFiles struct {
+	objectstore.Store
+	fail, calls int
+}
 
-func (brokenFiles) DeletePrefix(context.Context, string) error {
+func (b *brokenFiles) DeletePrefix(ctx context.Context, prefix string) error {
+	b.calls++
+	if b.calls > b.fail {
+		return b.Store.DeletePrefix(ctx, prefix)
+	}
+	version := strings.TrimSuffix(strings.TrimPrefix(prefix, "desktop/autopost/"), "/")
+	if err := b.Store.Delete(ctx, ObjectKey(version)); err != nil {
+		return err
+	}
 	return errors.New("made-up bucket failure")
+}
+
+/* brokenStore is a database whose removal fails after reading the row. */
+type brokenStore struct{ *memStore }
+
+func (b brokenStore) Delete(ctx context.Context, id string) (*Release, error) {
+	r, _ := b.Get(ctx, id)
+	return r, errors.New("made-up database failure")
+}
+
+/* captureLogs sends the default logger's lines to the buffer it gives back, until the test ends. */
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+/* logged tells whether one captured line holds every part. */
+func logged(buf *bytes.Buffer, parts ...string) bool {
+	for _, line := range strings.Split(buf.String(), "\n") {
+		all := true
+		for _, p := range parts {
+			all = all && strings.Contains(line, p)
+		}
+		if all {
+			return true
+		}
+	}
+	return false
 }
 
 func TestDeactivateAndDelete(t *testing.T) {
@@ -386,10 +430,10 @@ func TestDeactivateAndDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := svc.Delete(ctx, second.ReleaseID); code(err) != "REVIEW041" {
+	if _, err := svc.Delete(ctx, second.ReleaseID); code(err) != "REVIEW041" {
 		t.Fatalf("deleting the active release = %v", err)
 	}
-	if err := svc.Delete(ctx, "01JNOSUCHRELEASE0000000000"); code(err) != "REVIEW035" {
+	if _, err := svc.Delete(ctx, "01JNOSUCHRELEASE0000000000"); code(err) != "REVIEW035" {
 		t.Fatalf("deleting an unknown id = %v", err)
 	}
 	if _, err := svc.Deactivate(ctx, "01JNOSUCHRELEASE0000000000", "admin"); code(err) != "REVIEW035" {
@@ -410,16 +454,25 @@ func TestDeactivateAndDelete(t *testing.T) {
 		t.Fatalf("turning off again = %+v %v", again, err)
 	}
 
-	broken := NewService(store, brokenFiles{files}, "/api/v1/yuunnmy/review")
-	if err := broken.Delete(ctx, first.ReleaseID); err == nil || code(err) != "" {
-		t.Fatalf("a bucket failure must be an error = %v", err)
+	logs := captureLogs(t)
+	failing := NewService(brokenStore{store}, files, "/api/v1/yuunnmy/review")
+	if _, err := failing.Delete(ctx, first.ReleaseID); err == nil || code(err) != "" {
+		t.Fatalf("a database failure must be an error = %v", err)
 	}
-	if r, _ := store.Get(ctx, first.ReleaseID); r == nil {
-		t.Fatal("a bucket failure keeps the row")
+	if !logged(logs, "삭제 실패", `"version":"0.1.0"`, `"releaseId":"`+first.ReleaseID+`"`) {
+		t.Fatalf("the failure log names the version and the id: %s", logs)
+	}
+	for _, k := range []string{ObjectKey("0.1.0"), Dir("0.1.0") + "notes.txt"} {
+		rc, _, err := files.Open(ctx, k)
+		if err != nil {
+			t.Fatalf("a database failure keeps %s = %v", k, err)
+		}
+		_ = rc.Close()
 	}
 
-	if err := svc.Delete(ctx, first.ReleaseID); err != nil {
-		t.Fatal(err)
+	out, err := svc.Delete(ctx, first.ReleaseID)
+	if err != nil || out.ReleaseID != first.ReleaseID || out.Version != "0.1.0" || out.FilesRemovedYn != "Y" || out.Warning != nil {
+		t.Fatalf("delete = %+v %v", out, err)
 	}
 	if r, _ := store.Get(ctx, first.ReleaseID); r != nil {
 		t.Fatal("the row is gone")
@@ -434,8 +487,83 @@ func TestDeactivateAndDelete(t *testing.T) {
 		t.Fatalf("another version's file stays = %v", err)
 	}
 	_ = rc.Close()
-	if err := svc.Delete(ctx, first.ReleaseID); code(err) != "REVIEW035" {
+	if _, err := svc.Delete(ctx, first.ReleaseID); code(err) != "REVIEW035" {
 		t.Fatalf("deleting twice = %v", err)
+	}
+}
+
+/* notes puts a second made-up file in the folder of a version and gives its key. */
+func notes(t *testing.T, files objectstore.Store, version string) string {
+	t.Helper()
+	key := Dir(version) + "notes.txt"
+	if err := files.Put(context.Background(), key, "text/plain", []byte("made-up")); err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestDeleteWhenTheBucketFails(t *testing.T) {
+	ctx := context.Background()
+	files := objectstore.NewLocal(t.TempDir())
+	store := &memStore{}
+	register := func(svc *Service, version string) *Release {
+		t.Helper()
+		_, in := zip(t, files, version, 1000)
+		r, err := svc.Register(ctx, in, "admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Deactivate(ctx, r.ReleaseID, "admin"); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	/* A removal that stops halfway once: the same prefix is tried again and the folder is cleared. */
+	once := &brokenFiles{Store: files, fail: 1}
+	svc := NewService(store, once, "/api/v1/yuunnmy/review")
+	svc.retryWait = 0
+	logs := captureLogs(t)
+	r := register(svc, "0.3.0")
+	left := notes(t, files, "0.3.0")
+	out, err := svc.Delete(ctx, r.ReleaseID)
+	if err != nil || out.FilesRemovedYn != "Y" || out.Warning != nil || once.calls != 2 {
+		t.Fatalf("delete with one bucket failure = %+v %v after %d tries", out, err, once.calls)
+	}
+	if _, _, err := files.Open(ctx, left); !errors.Is(err, objectstore.ErrNotFound) {
+		t.Fatalf("the retry clears what the first try left = %v", err)
+	}
+	if !logged(logs, "파일 지우기 실패", `"version":"0.3.0"`, `"releaseId":"`+r.ReleaseID+`"`, `"prefix":"desktop/autopost/0.3.0/"`, `"try":1`) {
+		t.Fatalf("each failed try is logged: %s", logs)
+	}
+
+	/* A bucket that keeps failing: the row is gone all the same, and the answer and the log say what is left. */
+	always := &brokenFiles{Store: files, fail: 100}
+	svc = NewService(store, always, "/api/v1/yuunnmy/review")
+	svc.retryWait = 0
+	r = register(svc, "0.4.0")
+	left = notes(t, files, "0.4.0")
+	out, err = svc.Delete(ctx, r.ReleaseID)
+	if err != nil || out.ReleaseID != r.ReleaseID || out.Version != "0.4.0" || out.FilesRemovedYn != "N" || out.Warning == nil ||
+		!strings.Contains(*out.Warning, "desktop/autopost/0.4.0/") || always.calls != removeTries {
+		t.Fatalf("delete with a broken bucket = %+v %v after %d tries", out, err, always.calls)
+	}
+	if got, _ := store.Get(ctx, r.ReleaseID); got != nil {
+		t.Fatal("no row is left pointing at a folder half removed")
+	}
+	rc, _, err := files.Open(ctx, left)
+	if err != nil {
+		t.Fatalf("the made-up failure leaves %s = %v", left, err)
+	}
+	_ = rc.Close()
+	if !logged(logs, "버킷 파일이 남음", `"level":"ERROR"`, `"version":"0.4.0"`, `"releaseId":"`+r.ReleaseID+`"`, `"prefix":"desktop/autopost/0.4.0/"`) {
+		t.Fatalf("the log names the version, the id and the prefix left: %s", logs)
+	}
+	if _, err := svc.Delete(ctx, r.ReleaseID); code(err) != "REVIEW035" {
+		t.Fatalf("deleting again = %v", err)
+	}
+	if _, err := svc.Latest(ctx); code(err) != "REVIEW035" {
+		t.Fatalf("files no row names are never served = %v", err)
 	}
 }
 
@@ -471,8 +599,15 @@ func TestHandlerDeactivateAndDelete(t *testing.T) {
 			t.Fatalf("%s after turning off = %d", p, got)
 		}
 	}
-	if got := do(t, srv, itAdmin, "ADMIN", http.MethodDelete, "/admin/desktop-releases/"+id, nil).StatusCode; got != http.StatusOK {
-		t.Fatalf("delete = %d", got)
+	var gone struct {
+		Data Removed `json:"data"`
+	}
+	resp := do(t, srv, itAdmin, "ADMIN", http.MethodDelete, "/admin/desktop-releases/"+id, nil)
+	if err := json.NewDecoder(resp.Body).Decode(&gone); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete = %d %v", resp.StatusCode, err)
+	}
+	if gone.Data.ReleaseID != id || gone.Data.Version != "2.0.0" || gone.Data.FilesRemovedYn != "Y" || gone.Data.Warning != nil {
+		t.Fatalf("delete answer = %+v", gone.Data)
 	}
 	if _, _, err := files.Open(context.Background(), ObjectKey("2.0.0")); !errors.Is(err, objectstore.ErrNotFound) {
 		t.Fatalf("file after delete = %v", err)

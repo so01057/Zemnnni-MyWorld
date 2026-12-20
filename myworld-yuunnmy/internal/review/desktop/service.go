@@ -87,9 +87,10 @@ type Store interface {
 	Activate(ctx context.Context, id, actor string) (bool, error)
 	// Deactivate turns release id off. It reports false for an unknown id.
 	Deactivate(ctx context.Context, id, actor string) (bool, error)
-	// Delete removes release id when it is off and calls removeFiles before committing, keeping the
-	// row when removeFiles fails. It gives nil for an unknown id and errActive for the active one.
-	Delete(ctx context.Context, id string, removeFiles func(Release) error) (*Release, error)
+	// Delete removes the row of release id when it is off, committed before it returns. It gives the
+	// release it read whenever it read one, also beside an error: nil for an unknown id, errActive
+	// for the active one.
+	Delete(ctx context.Context, id string) (*Release, error)
 }
 
 // Dir is the bucket folder of a version, every file of it under one prefix.
@@ -97,15 +98,30 @@ func Dir(version string) string { return "desktop/autopost/" + version + "/" }
 
 // Service holds the rules.
 type Service struct {
-	store   Store
-	files   objectstore.Store
-	fileURL string
+	store     Store
+	files     objectstore.Store
+	fileURL   string
+	retryWait time.Duration
+}
+
+// How hard Delete tries to remove a release's files once its row is gone.
+const (
+	removeTries   = 3
+	removeTimeout = 30 * time.Second
+)
+
+// Removed is what Delete answers: the release that is gone and whether its files went with it.
+type Removed struct {
+	ReleaseID      string  `json:"releaseId"`
+	Version        string  `json:"version"`
+	FilesRemovedYn string  `json:"filesRemovedYn"`
+	Warning        *string `json:"warning"`
 }
 
 // NewService builds the service. basePath is the feature path (…/review); the download address
 // members get is under it.
 func NewService(store Store, files objectstore.Store, basePath string) *Service {
-	return &Service{store: store, files: files, fileURL: basePath + "/desktop-releases/latest/file"}
+	return &Service{store: store, files: files, fileURL: basePath + "/desktop-releases/latest/file", retryWait: 200 * time.Millisecond}
 }
 
 // Input is the registration body.
@@ -289,25 +305,62 @@ func (s *Service) Deactivate(ctx context.Context, id, actor string) (*Release, e
 }
 
 /*
-Delete removes an old release: its row and every file under its version's folder (Dir). The
-active release is 409 REVIEW041 and an unknown id 404 REVIEW035. The files go before the row is
-committed, so a bucket failure is an error that keeps the row and the admin can try again;
-removing a folder already gone is no error.
+Delete removes an old release: first its row, committed, then every file under its version's
+folder (Dir). The active release is 409 REVIEW041 and an unknown id 404 REVIEW035, and a database
+failure is an error that leaves the row and the files as they were. Once the row is gone the
+answer is a success whatever the bucket does, so a row never points at a folder half removed: the
+files no row names are never served. When the bucket fails after removeTries tries, the answer
+has filesRemovedYn N and a warning, and the error log names the version, the id and the prefix
+left to clean up.
 */
-func (s *Service) Delete(ctx context.Context, id string) error {
-	r, err := s.store.Delete(ctx, id, func(r Release) error { return s.files.DeletePrefix(ctx, Dir(r.Version)) })
+func (s *Service) Delete(ctx context.Context, id string) (*Removed, error) {
+	r, err := s.store.Delete(ctx, id)
 	if errors.Is(err, errActive) {
-		return ErrActive
+		return nil, ErrActive
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제 실패", "result", "ERROR", "error", err)
-		return err
+		version := ""
+		if r != nil {
+			version = r.Version
+		}
+		slog.ErrorContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제 실패", "version", version, "releaseId", id, "result", "ERROR", "error", err)
+		return nil, err
 	}
 	if r == nil {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
-	slog.InfoContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제", "version", r.Version, "byteSize", r.ByteSize, "result", "OK")
-	return nil
+	out := &Removed{ReleaseID: r.ReleaseID, Version: r.Version, FilesRemovedYn: ids.YN(true)}
+	if err := s.removeFiles(ctx, *r); err != nil {
+		slog.ErrorContext(ctx, "[desktop] 데스크톱 앱 배포본 행은 지웠으나 버킷 파일이 남음", "version", r.Version, "releaseId", r.ReleaseID,
+			"prefix", Dir(r.Version), "byteSize", r.ByteSize, "result", "FILES_LEFT", "error", err)
+		warning := "배포본은 지웠지만 버킷의 " + Dir(r.Version) + " 아래 파일을 다 지우지 못했습니다. 그 폴더를 버킷에서 직접 지워 주세요."
+		out.FilesRemovedYn, out.Warning = ids.YN(false), &warning
+		return out, nil
+	}
+	slog.InfoContext(ctx, "[desktop] 데스크톱 앱 배포본 삭제", "version", r.Version, "releaseId", r.ReleaseID, "byteSize", r.ByteSize, "result", "OK")
+	return out, nil
+}
+
+/*
+removeFiles clears the folder of r's version, trying the same prefix again up to removeTries
+times: a try that stopped halfway goes on from what is left, and a folder already gone is no
+error. The row is gone by now, so a caller that hung up does not stop it.
+*/
+func (s *Service) removeFiles(ctx context.Context, r Release) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removeTimeout)
+	defer cancel()
+	var err error
+	for try := 1; try <= removeTries; try++ {
+		if try > 1 {
+			time.Sleep(s.retryWait)
+		}
+		if err = s.files.DeletePrefix(ctx, Dir(r.Version)); err == nil {
+			return nil
+		}
+		slog.WarnContext(ctx, "[desktop] 데스크톱 앱 배포본 파일 지우기 실패", "version", r.Version, "releaseId", r.ReleaseID,
+			"prefix", Dir(r.Version), "try", try, "error", err)
+	}
+	return err
 }
 
 // Latest is the active release, or 404 REVIEW035 when none is.

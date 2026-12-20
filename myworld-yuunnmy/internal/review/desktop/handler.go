@@ -114,9 +114,5 @@ func (h *Handler) deactivate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Fail(w, r, err)
-		return
-	}
-	response.OK(w, nil)
+	reply(w, r)(h.svc.Delete(r.Context(), chi.URLParam(r, "id")))
 }

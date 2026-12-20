@@ -162,12 +162,12 @@ func (r *Repository) Deactivate(ctx context.Context, id, actor string) (bool, er
 }
 
 /*
-Delete removes release id when it is off, calling removeFiles before the commit, so a failure to
-remove the files keeps the row. It gives the release removed, nil for an unknown id, and
-errActive, removing nothing, for the active one.
+Delete removes the row of release id when it is off and commits; the files are the service's to
+remove afterwards. It gives the release it read whenever it read one, also beside an error: nil
+for an unknown id, errActive, removing nothing, for the active one.
 */
-func (r *Repository) Delete(ctx context.Context, id string, removeFiles func(Release) error) (*Release, error) {
-	var gone *Release
+func (r *Repository) Delete(ctx context.Context, id string) (*Release, error) {
+	var found *Release
 	err := r.inTx(ctx, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx); err != nil {
 			return err
@@ -179,20 +179,12 @@ func (r *Repository) Delete(ctx context.Context, id string, removeFiles func(Rel
 		if err != nil {
 			return err
 		}
+		found = &rel
 		if rel.ActiveYn == "Y" {
 			return errActive
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM yu_review_desktop_release WHERE release_id = $1`, id); err != nil {
-			return err
-		}
-		if err := removeFiles(rel); err != nil {
-			return err
-		}
-		gone = &rel
-		return nil
+		_, err = tx.Exec(ctx, `DELETE FROM yu_review_desktop_release WHERE release_id = $1`, id)
+		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return gone, nil
+	return found, err
 }
