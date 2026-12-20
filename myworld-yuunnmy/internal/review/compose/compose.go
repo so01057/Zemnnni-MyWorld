@@ -4,10 +4,12 @@
 // in the report and the draft is saved as a DRAFT for the owner. A fix that comes back cut ends
 // the rounds: the last whole draft is kept and the report says which round was cut. When the
 // rounds end with ordered dishes still missing, the writer gets one short last fix for those
-// dishes only (see fillMenus).
+// dishes only (see fillMenus). RunFeedback starts the same rounds from a saved draft the writer
+// rewrote by the owner's feedback.
 package compose
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,9 +28,9 @@ import (
 // MaxRounds is how many times the writer fixes the editor's issues.
 const MaxRounds = 2
 
-// MaxCalls is the most Claude calls one generation makes: one draft, MaxRounds fixes, a review
-// after each of the MaxRounds+1 drafts and the last fix for missing dishes. API retries and CLI
-// fallbacks come on top.
+// MaxCalls is the most Claude calls one generation makes: one draft (or one feedback rewrite),
+// MaxRounds fixes, a review after each of the MaxRounds+1 drafts and the last fix for missing
+// dishes. API retries and CLI fallbacks come on top.
 const MaxCalls = 1 + MaxRounds + (MaxRounds + 1) + 1
 
 // Round is one review in the report's history.
@@ -79,7 +81,20 @@ type Report struct {
 	// Usage is every Claude call that made the draft (writer, editor, fixes, failed calls too) with
 	// its tokens and cost, and their sum. Drafts made before it was kept have none.
 	Usage *llm.UsageReport `json:"usage,omitempty"`
+	// OwnerFeedback is set on a version made by RunFeedback: the version it started from, the
+	// owner's feedback as given, and the writer's note on what it changed.
+	OwnerFeedback *OwnerFeedback `json:"ownerFeedback,omitempty"`
 }
+
+// OwnerFeedback is the owner's feedback a version was rewritten from.
+type OwnerFeedback struct {
+	FromVersion int    `json:"fromVersion"`
+	Feedback    string `json:"feedback"`
+	AppliedNote string `json:"appliedNote"`
+}
+
+// FeedbackNoteMissing is appliedNote when the writer's answer had no feedbackNote.
+const FeedbackNoteMissing = "작가 답에 고친 내용 설명(feedbackNote)이 없습니다. 바뀐 부분을 앞 버전과 견주어 읽어 봐 주세요."
 
 // PhotoOrder marks a draft whose photos kept the upload order.
 type PhotoOrder struct {
@@ -191,7 +206,6 @@ type Result struct {
 
 // Run writes, reviews and fixes one draft.
 func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief) (Result, error) {
-	c := b.Context()
 	out, err := w.Write(ctx, b)
 	var cut *writer.TruncatedError
 	if errors.As(err, &cut) {
@@ -210,6 +224,45 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		rep.PhotoPlanNote = PhotoPlanMissing
 		slog.WarnContext(ctx, "[compose] 작가 답에 photoPlan이 없음", "photos", len(b.Photos))
 	}
+	return rounds(ctx, w, e, b, out, rep)
+}
+
+/*
+RunFeedback writes the next version of base, a saved draft (the owner's edit when they saved one),
+from the owner's feedback, then normalizes, checks, reviews and fixes it like Run. prev is base's
+report: its photo plan and verified web facts go to the writer as they are, and the facts the
+rewrite found are added to them. The rewrite has no whole draft to fall back on, so a cut or
+unreadable answer fails like a first draft does and no version is made.
+*/
+func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, base blocks.Document, prev Report, fromVersion int,
+	feedback string) (Result, error) {
+	b.PhotoPlan = blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files)
+	b.WebFacts = prev.Web.Facts
+	out, err := w.Feedback(ctx, b, base, feedback)
+	if err != nil {
+		return Result{}, fmt.Errorf("작가 의견 반영: %w", err)
+	}
+	rep := Report{WriterModel: out.Model, History: []Round{}, Concept: b.Concept.Name, Images: imageReport(b, out.Images), Web: webReport(b, out),
+		PhotoPlan: b.PhotoPlan, OwnerFeedback: &OwnerFeedback{FromVersion: fromVersion, Feedback: feedback, AppliedNote: out.FeedbackNote}}
+	if rep.OwnerFeedback.AppliedNote == "" {
+		rep.OwnerFeedback.AppliedNote = FeedbackNoteMissing
+	}
+	if len(rep.PhotoPlan) == 0 {
+		rep.PhotoPlanNote = cmp.Or(prev.PhotoPlanNote, PhotoPlanMissing)
+	}
+	rep.Web.Facts = append(append([]blocks.WebFact{}, b.WebFacts...), out.WebFacts...)
+	addBackend(&rep, out.Backend)
+	b.WebFacts = rep.Web.Facts
+	return rounds(ctx, w, e, b, out, rep)
+}
+
+/*
+rounds normalizes the writer's first answer out, then checks, reviews and fixes it up to
+MaxRounds times, fills dishes still missing, and finishes rep.
+*/
+func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, out writer.Output, rep Report) (Result, error) {
+	c := b.Context()
+	var cut *writer.TruncatedError
 	doc, notes := blocks.Normalize(out.Doc, c)
 	var checks []blocks.Finding
 	var others []string

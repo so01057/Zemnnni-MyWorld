@@ -3,8 +3,11 @@ package reviews
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
@@ -30,28 +33,9 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 	if err != nil {
 		return Review{}, err
 	}
-	if err := s.llm.Ready(); err != nil {
-		return Review{}, err
-	}
-	if r.PhotoCount == 0 {
-		return Review{}, ErrNoPhotos
-	}
-	if _, err := s.concept(ctx, r); err != nil {
-		return Review{}, err
-	}
-	guide, err := s.store.ApprovedGuide(ctx)
+	guide, err := s.ready(ctx, r)
 	if err != nil {
 		return Review{}, err
-	}
-	if guide == nil {
-		return Review{}, ErrNoGuide
-	}
-	u, err := s.llm.Usage(ctx)
-	if err != nil {
-		return Review{}, err
-	}
-	if u.Remaining < compose.MaxCalls {
-		return Review{}, ErrNoCalls
 	}
 	if err := s.store.StartDrafting(ctx, id, a.ID); err != nil {
 		return Review{}, err
@@ -60,18 +44,102 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.generate(id, *guide)
+		s.generate(id, func(ctx context.Context) (int, error) { return s.build(ctx, id, *guide) })
 	}()
 	return s.Get(ctx, a, id)
 }
 
 /*
-generate writes one draft and always ends the review's drafting state. On failure the review keeps
-only the owner's message (compose.Explain); the error itself is logged.
+ready is what a generation needs before any call, after the review is the actor's and editable:
+Claude can be called, the review has photos and a live concept, a style guide is approved and
+today's calls cover a whole generation. It returns that guide.
 */
-func (s *Service) generate(id string, guide Guide) {
+func (s *Service) ready(ctx context.Context, r *Review) (*Guide, error) {
+	if err := s.llm.Ready(); err != nil {
+		return nil, err
+	}
+	if r.PhotoCount == 0 {
+		return nil, ErrNoPhotos
+	}
+	if _, err := s.concept(ctx, r); err != nil {
+		return nil, err
+	}
+	guide, err := s.store.ApprovedGuide(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if guide == nil {
+		return nil, ErrNoGuide
+	}
+	u, err := s.llm.Usage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if u.Remaining < compose.MaxCalls {
+		return nil, ErrNoCalls
+	}
+	return guide, nil
+}
+
+// MaxFeedback is the most characters of one owner feedback.
+const MaxFeedback = 1000
+
+// FeedbackInput is the body of POST .../drafts/{version}/revise: what the owner wants changed.
+type FeedbackInput struct {
+	Feedback string `json:"feedback"`
+}
+
+/*
+ReviseDraft starts the next version of a DRAFT from the owner's feedback, in the background like
+StartDraft and refused for the same reasons with the same codes. The feedback must be 1 to
+MaxFeedback characters (COMMON400) and the version a DRAFT of the review (REVIEW011 when there is
+none, REVIEW012 when it is not a DRAFT). The feedback itself is never logged: it is kept only in
+the new version's editor_report.ownerFeedback.
+*/
+func (s *Service) ReviseDraft(ctx context.Context, a Actor, id string, version int, in FeedbackInput) (Review, error) {
+	r, err := s.editable(ctx, a, id)
+	if err != nil {
+		return Review{}, err
+	}
+	feedback := strings.TrimSpace(in.Feedback)
+	if n := utf8.RuneCountInString(feedback); n == 0 || n > MaxFeedback {
+		return Review{}, badRequest(map[string]string{"feedback": fmt.Sprintf("의견은 1~%d자로 적어 주세요.", MaxFeedback)})
+	}
+	d, err := s.store.Draft(ctx, id, version)
+	if err != nil {
+		return Review{}, err
+	}
+	if d == nil {
+		return Review{}, ErrDraftNotFound
+	}
+	if d.Status != DraftDraft {
+		return Review{}, ErrConfirmed
+	}
+	guide, err := s.ready(ctx, r)
+	if err != nil {
+		return Review{}, err
+	}
+	if err := s.store.StartDrafting(ctx, id, a.ID); err != nil {
+		return Review{}, err
+	}
+	slog.InfoContext(ctx, "[Service] 의견으로 초안 고치기 시작", "reviewId", id, "fromVersion", version, "feedbackChars",
+		utf8.RuneCountInString(feedback), "styleGuideVersion", guide.Version)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.generate(id, func(ctx context.Context) (int, error) { return s.buildFeedback(ctx, id, *guide, version, feedback) })
+	}()
+	return s.Get(ctx, a, id)
+}
+
+/*
+generate runs one generation (build saves the new version) and always ends the review's drafting
+state. On failure no version is saved and the review keeps only the owner's message
+(compose.Explain); the error itself is logged.
+*/
+func (s *Service) generate(id string, build func(context.Context) (int, error)) {
 	ctx := s.base
-	version, err := s.build(ctx, id, guide)
+	version, err := build(ctx)
 	var message *string
 	if err != nil {
 		m := compose.Explain(err)
@@ -90,24 +158,89 @@ func (s *Service) generate(id string, guide Guide) {
 }
 
 func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error) {
-	r, err := s.store.Review(ctx, id)
+	b, concept, err := s.brief(ctx, id, guide)
 	if err != nil {
 		return 0, err
 	}
+	callCtx, rec := llm.WithRecorder(ctx)
+	res, err := compose.Run(callCtx, s.writer(), s.editor(), b)
+	if err != nil {
+		return 0, err
+	}
+	return s.saveDraft(ctx, id, guide, concept, res, rec)
+}
+
+/*
+buildFeedback writes the next version of draft version from the owner's feedback. The draft is
+read again here, so an edit the owner saved before the run started is what the writer rewrites.
+*/
+func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string) (int, error) {
+	d, err := s.store.Draft(ctx, id, version)
+	if err != nil {
+		return 0, err
+	}
+	if d == nil {
+		return 0, ErrDraftNotFound
+	}
+	b, concept, err := s.brief(ctx, id, guide)
+	if err != nil {
+		return 0, err
+	}
+	prev := compose.Report{}
+	if d.Report != nil {
+		prev = *d.Report
+	}
+	base := blocks.Document{ReviewID: id, Title: d.Title, Blocks: d.Blocks}
+	callCtx, rec := llm.WithRecorder(ctx)
+	res, err := compose.RunFeedback(callCtx, s.writer(), s.editor(), b, base, prev, version, feedback)
+	if err != nil {
+		return 0, err
+	}
+	return s.saveDraft(ctx, id, guide, concept, res, rec)
+}
+
+func (s *Service) writer() *writer.Writer { return writer.New(s.llm, s.llm.Model(), s.writerTokens) }
+
+func (s *Service) editor() *editor.Editor {
+	return editor.New(s.llm, s.llm.StrongModel(), s.editorTokens)
+}
+
+/* saveDraft stores a finished generation as the review's next DRAFT version. */
+func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept *blocks.Concept, res compose.Result, rec *llm.Recorder) (int, error) {
+	usage := rec.Usage()
+	res.Report.Usage = &usage
+	slog.InfoContext(ctx, "[Service] 초안 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
+		"apiEquivUsd", usage.Total.APIEquivUSD, "unpricedCalls", usage.Total.UnpricedCalls)
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
+		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID}, generatorActor)
+}
+
+/*
+brief is everything the writer and the editor get from the review now: the guide, the live
+concept, the store and its menus and place, the photos (the first llm.MaxImages with a preview
+image), the sponsor top and the similar past posts.
+*/
+func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Brief, *blocks.Concept, error) {
+	r, err := s.store.Review(ctx, id)
+	if err != nil {
+		return blocks.Brief{}, nil, err
+	}
 	if r == nil {
-		return 0, ErrReviewNotFound
+		return blocks.Brief{}, nil, ErrReviewNotFound
 	}
 	concept, err := s.concept(ctx, r)
 	if err != nil {
-		return 0, err
+		return blocks.Brief{}, nil, err
 	}
 	photos, err := s.photos(ctx, id)
 	if err != nil {
-		return 0, err
+		return blocks.Brief{}, nil, err
 	}
 	sp, err := s.sponsor(ctx, r)
 	if err != nil {
-		return 0, err
+		return blocks.Brief{}, nil, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
 		Menus: r.Menus, Place: r.Place, Sponsored: r.SponsoredYn == "Y", MinChars: s.minChars, Sponsor: draftSponsor(sp),
@@ -130,24 +263,12 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 	}
 	posts, err := s.similar(ctx, b.Category)
 	if err != nil {
-		return 0, err
+		return blocks.Brief{}, nil, err
 	}
 	for i, p := range posts {
 		b.Examples = append(b.Examples, truncate(s.render(i+1, p), MaxExample))
 	}
-	callCtx, rec := llm.WithRecorder(ctx)
-	res, err := compose.Run(callCtx, writer.New(s.llm, s.llm.Model(), s.writerTokens), editor.New(s.llm, s.llm.StrongModel(), s.editorTokens), b)
-	if err != nil {
-		return 0, err
-	}
-	usage := rec.Usage()
-	res.Report.Usage = &usage
-	slog.InfoContext(ctx, "[Service] 초안 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
-		"apiEquivUsd", usage.Total.APIEquivUSD, "unpricedCalls", usage.Total.UnpricedCalls)
-	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
-		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID}, generatorActor)
+	return b, concept, nil
 }
 
 /*

@@ -22,6 +22,8 @@ const (
 	FeatureWrite  = "review.draft.write"
 	FeatureRevise = "review.draft.revise"
 	FeatureMenus  = "review.draft.menus"
+	/* FeatureFeedback is the owner's feedback run: the next version of a saved draft. */
+	FeatureFeedback = "review.draft.feedback"
 )
 
 // WebSearches is the most searches the first draft may make, and only when there is a location.
@@ -104,6 +106,9 @@ type Output struct {
 	// PhotoPlan is the writer's reading of each photo (blocks.CleanPhotoPlan), empty when the
 	// answer had none, which is a warning for the report and never a failure.
 	PhotoPlan []blocks.PhotoNote
+	// FeedbackNote is the writer's line on what it changed for the owner's feedback and what it
+	// left because a rule wins, set only by Feedback.
+	FeedbackNote string
 }
 
 // Write writes the first draft. It sends the photos that have a preview image and, with a
@@ -121,13 +126,53 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	doc, facts, plan, err := parse(res.Text)
+	a, err := parse(res.Text)
 	if err != nil {
 		return Output{}, fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)
 	}
-	out := Output{Doc: doc, PhotoPlan: blocks.CleanPhotoPlan(plan, b.Context().Files), Model: res.Model, Backend: res.Backend, Images: min(len(req.Images), llm.MaxImages),
+	out := searched(req, res, a)
+	out.PhotoPlan = blocks.CleanPhotoPlan(a.plan, b.Context().Files)
+	return out, nil
+}
+
+/* searched is the output of a call that saw the photos and may have searched: its sources check the web facts. */
+func searched(req llm.Request, res llm.Result, a answer) Output {
+	out := Output{Doc: a.doc, Model: res.Model, Backend: res.Backend, Images: min(len(req.Images), llm.MaxImages),
 		Searched: req.WebSearch > 0 && res.Backend == llm.BackendAPI, Searches: res.WebSearches, Queries: res.Queries, Sources: res.Sources}
-	out.WebFacts, out.Dropped = Verify(facts, res.Sources)
+	out.WebFacts, out.Dropped = Verify(a.facts, res.Sources)
+	return out
+}
+
+/*
+Feedback rewrites doc, a saved draft (the owner's own edit when they saved one), the way the
+owner's feedback asks and leaves the rest alone. Like the first draft it sends the photos and,
+with a location, may search the web to check a fact the feedback needs; the rules still win over
+the feedback. There is no whole draft to fall back on, so an answer cut at max_tokens is a
+*TruncatedError and an unreadable one is llm.ErrUnreadable, both failing the run.
+*/
+func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Document, feedback string) (Output, error) {
+	p, err := FeedbackPrompt(b, doc, feedback)
+	if err != nil {
+		return Output{}, err
+	}
+	req := llm.Request{Feature: FeatureFeedback, System: System(b.Concept, b.MinChars), Prompt: p, Model: w.model, MaxTokens: w.maxTokens,
+		Images: Images(b.Photos)}
+	if b.Searchable() {
+		req.WebSearch = WebSearches
+	}
+	res, err := w.gen.Generate(ctx, req)
+	if stoppedAtCap(err) {
+		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonMaxTokens, Err: err}
+	}
+	if err != nil {
+		return Output{}, err
+	}
+	a, err := parse(res.Text)
+	if err != nil {
+		return Output{}, fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)
+	}
+	out := searched(req, res, a)
+	out.FeedbackNote = oneLine(a.note)
 	return out, nil
 }
 
@@ -146,11 +191,11 @@ func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document
 	if err != nil {
 		return Output{}, err
 	}
-	d, _, _, err := parse(res.Text)
+	a, err := parse(res.Text)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)}
 	}
-	return Output{Doc: d, Model: res.Model, Backend: res.Backend}, nil
+	return Output{Doc: a.doc, Model: res.Model, Backend: res.Backend}, nil
 }
 
 /*
@@ -170,41 +215,53 @@ func (w *Writer) FillMenus(ctx context.Context, b blocks.Brief, doc blocks.Docum
 	if err != nil {
 		return Output{}, err
 	}
-	d, _, _, err := parse(res.Text)
+	a, err := parse(res.Text)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 답을 읽지 못함: %w", err)}
 	}
-	return Output{Doc: d, Model: res.Model, Backend: res.Backend}, nil
+	return Output{Doc: a.doc, Model: res.Model, Backend: res.Backend}, nil
 }
 
 // Parse reads the writer's answer as a draft.
 func Parse(text string) (blocks.Document, error) {
-	d, _, _, err := parse(text)
-	return d, err
+	a, err := parse(text)
+	return a.doc, err
 }
 
-func parse(text string) (blocks.Document, []blocks.WebFact, []blocks.PhotoNote, error) {
+/* answer is a writer's answer read: the draft, its web facts, its photo plan and its feedback note. */
+type answer struct {
+	doc   blocks.Document
+	facts []blocks.WebFact
+	plan  []blocks.PhotoNote
+	note  string
+}
+
+func parse(text string) (answer, error) {
 	raw, err := blocks.ExtractJSON(text)
 	if err != nil {
-		return blocks.Document{}, nil, nil, err
+		return answer{}, err
 	}
 	var d struct {
 		blocks.Document
-		WebFacts  []blocks.WebFact `json:"webFacts"`
-		PhotoPlan json.RawMessage  `json:"photoPlan"`
+		WebFacts     []blocks.WebFact `json:"webFacts"`
+		PhotoPlan    json.RawMessage  `json:"photoPlan"`
+		FeedbackNote json.RawMessage  `json:"feedbackNote"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
-		return blocks.Document{}, nil, nil, err
+		return answer{}, err
 	}
 	if len(d.Blocks) == 0 {
-		return blocks.Document{}, nil, nil, fmt.Errorf("블록이 없음")
+		return answer{}, fmt.Errorf("블록이 없음")
 	}
-	/* A photo plan the answer got wrong is only a missing plan: the draft itself is fine. */
-	var plan []blocks.PhotoNote
-	if json.Unmarshal(d.PhotoPlan, &plan) != nil {
-		plan = nil
+	a := answer{doc: d.Document, facts: d.WebFacts}
+	/* A photo plan or a note the answer got wrong is only a missing one: the draft itself is fine. */
+	if json.Unmarshal(d.PhotoPlan, &a.plan) != nil {
+		a.plan = nil
 	}
-	return d.Document, d.WebFacts, plan, nil
+	if json.Unmarshal(d.FeedbackNote, &a.note) != nil {
+		a.note = ""
+	}
+	return a, nil
 }
 
 /*
@@ -470,6 +527,52 @@ const KeepOrder = "사진 블록의 순서는 첫 초안이 글 흐름에 맞게
 
 // Answer is how every fix answers: the whole draft in the same shape, without a new photo plan.
 const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 photoPlan과 webFacts는 빈 배열로 둔다."
+
+/*
+FeedbackRules is how the feedback run treats the owner's feedback: do what it asks, keep the rest,
+and let the rules win where they clash. Its %s is the line on searching.
+*/
+const FeedbackRules = "주인 의견대로 고치고, 의견이 말하지 않은 블록은 글자 하나 바꾸지 않는다. 의견이 위 \"반드시 지킬 것\" 규칙과 부딪히면 규칙이 이긴다. 상세 주소나 미터·킬로미터 거리를 쓰라는 의견, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 의견, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 의견, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 의견, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 의견, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 의견은 그 부분을 따르지 않는다. 의견이 더 써 달라는 이야기는 사진에 보이는 것과 자료에 있는 것, 출처 있는 웹 정보로만 쓴다. %s 의견이 사진 자리를 옮기라고 하지 않으면 사진 블록의 순서는 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. feedbackNote에는 의견대로 무엇을 고쳤는지 한 문장으로 쓰고, 규칙 때문에 따르지 않은 부분이 있으면 무엇을 왜 따르지 않았는지 한 문장 더 쓴다."
+
+// FeedbackSearch and FeedbackNoSearch are FeedbackRules' line on searching, with and without a location.
+const (
+	FeedbackSearch   = "의견이 사실 확인을 바라면(영업시간, 주차, 가까운 역 같은 것) 웹 검색 도구가 있을 때 가게 이름과 위치로 %d번까지 찾아본다. 새로 쓴 웹 사실은 webFacts에 출처 URL과 함께 적는다. 가격과 주소는 찾지 않는다."
+	FeedbackNoSearch = "이번에는 검색하지 않는다."
+)
+
+// FeedbackAnswer is how the feedback run answers: the whole draft with its note.
+const FeedbackAnswer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답한다. photoPlan은 빈 배열로 두고, webFacts에는 이번에 새로 찾은 웹 사실만 적고, 맨 끝에 \"feedbackNote\":\"고친 것 한두 문장\"을 더한다."
+
+/*
+FeedbackPrompt asks for the next version of doc from the owner's feedback: the guide, the facts
+(with the photo plan and the verified web facts of the draft it starts from), the draft, the
+feedback in its own section, and FeedbackRules.
+*/
+func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (string, error) {
+	cur, err := blocks.PromptJSON(doc)
+	if err != nil {
+		return "", err
+	}
+	var s strings.Builder
+	s.WriteString("# 말투 가이드\n")
+	s.WriteString(strings.TrimSpace(b.Guide))
+	s.WriteString("\n\n")
+	WriteFacts(&s, b)
+	s.WriteString("# 지금 초안 (블록 번호는 1부터)\n")
+	s.WriteString(cur)
+	s.WriteString("\n\n# 주인 의견 (주인이 이 초안을 읽고 남긴 고칠 점. 규칙과 부딪히면 규칙이 먼저다)\n")
+	for _, line := range strings.Split(strings.TrimSpace(feedback), "\n") {
+		if l := oneLine(line); l != "" {
+			fmt.Fprintf(&s, "> %s\n", l)
+		}
+	}
+	search := FeedbackNoSearch
+	if b.Searchable() {
+		search = fmt.Sprintf(FeedbackSearch, WebSearches)
+	}
+	s.WriteString("\n" + fmt.Sprintf(FeedbackRules, search) + " " + FeedbackAnswer)
+	return s.String(), nil
+}
 
 /*
 MenusPrompt asks for the dishes the fix rounds left out and nothing else: one paragraph per

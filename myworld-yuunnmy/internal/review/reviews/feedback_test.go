@@ -1,0 +1,199 @@
+package reviews
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
+)
+
+/* Made-up feedback and rewrite: nothing real. */
+const (
+	feedback       = "둘째 문단 너무 길어, 국물 얘기 더 해줘"
+	rewrittenDraft = `{"title":"다시 쓴 후기","blocks":[{"type":"image","file":"01_front.jpg"},` +
+		`{"type":"text","html":"<p>가상 국수 국물이 맑고 그릇이 넓고 하얬어요</p>"}],"feedbackNote":"국물 이야기를 늘렸어요."}`
+)
+
+/* drafted is a review with one photo and its first generated draft. */
+func drafted(t *testing.T, e env) Review {
+	t.Helper()
+	r := create(t, e, "N")
+	ctx := context.Background()
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", jpegBytes))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	return r
+}
+
+func TestFeedbackRewritesTheOwnerEditIntoTheNextVersion(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	ctx := context.Background()
+	edit := []blocks.Block{{Type: blocks.TypeImage, File: "01_front.jpg"}, {Type: blocks.TypeText, HTML: "<p>주인이 고친 지어낸 문단이에요</p>"}}
+	if _, err := e.svc.UpdateDraft(ctx, owner, r.ReviewID, 1, DraftInput{Title: "주인이 고친 제목", Blocks: edit}); err != nil {
+		t.Fatal(err)
+	}
+	v1, _ := e.svc.Draft(ctx, owner, r.ReviewID, 1)
+	e.gen.draft, e.gen.reqs = rewrittenDraft, nil
+	got, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: "  " + feedback + "\n"})
+	if err != nil || got.DraftingYn != "Y" {
+		t.Fatalf("revise = %+v, %v", got, err)
+	}
+	e.svc.Wait()
+	w := e.gen.reqs[0]
+	if w.Feature != writer.FeatureFeedback || w.Model != "model-small" || !strings.Contains(w.Prompt, "> "+feedback+"\n") ||
+		!strings.Contains(w.Prompt, "주인이 고친 지어낸 문단이에요") || !strings.Contains(w.Prompt, "주인이 고친 제목") || !strings.Contains(w.Prompt, "규칙이 이긴다") {
+		t.Fatalf("feedback request %s %s:\n%s", w.Feature, w.Model, w.Prompt)
+	}
+	review, _ := e.svc.Get(ctx, owner, r.ReviewID)
+	if review.DraftingYn != "N" || review.DraftError != nil || review.LatestDraft == nil || *review.LatestDraft != 2 {
+		t.Fatalf("review = %+v", review)
+	}
+	v2, err := e.svc.Draft(ctx, owner, r.ReviewID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := v2.Report.OwnerFeedback
+	if v2.Status != DraftDraft || v2.Title != "다시 쓴 후기" || v2.Report.EditedByOwner || of == nil || of.FromVersion != 1 || of.Feedback != feedback ||
+		of.AppliedNote != "국물 이야기를 늘렸어요." {
+		t.Fatalf("v2 = %+v, ownerFeedback = %+v", v2, of)
+	}
+	again, _ := e.svc.Draft(ctx, owner, r.ReviewID, 1)
+	a, _ := json.Marshal(again)
+	b, _ := json.Marshal(v1)
+	if string(a) != string(b) || again.Report.OwnerFeedback != nil {
+		t.Fatalf("v1 must stay as it was:\n%s\n%s", a, b)
+	}
+}
+
+func TestFeedbackRefusesLikeADraft(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	ctx := context.Background()
+	e.gen.reqs = nil
+	for name, c := range map[string]struct {
+		a       Actor
+		version int
+		text    string
+		want    string
+	}{
+		"stranger":   {a: stranger, version: 1, text: feedback, want: "REVIEW009"},
+		"empty":      {a: owner, version: 1, text: " \n ", want: "COMMON400"},
+		"too long":   {a: owner, version: 1, text: strings.Repeat("가", MaxFeedback+1), want: "COMMON400"},
+		"no version": {a: owner, version: 9, text: feedback, want: "REVIEW011"},
+	} {
+		if _, err := e.svc.ReviseDraft(ctx, c.a, r.ReviewID, c.version, FeedbackInput{Feedback: c.text}); code(t, err) != c.want {
+			t.Fatalf("%s must answer %s", name, c.want)
+		}
+	}
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: strings.Repeat("가", MaxFeedback)}); err != nil {
+		t.Fatalf("1000 characters are allowed: %v", err)
+	}
+	e.svc.Wait()
+
+	e.gen.notReady = llm.ErrNoAPIKey
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "LLM002" {
+		t.Fatal("not ready must answer LLM002")
+	}
+	e.gen.notReady = nil
+	e.store.guide = nil
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "REVIEW016" {
+		t.Fatal("no approved guide must answer REVIEW016")
+	}
+	e.store.guide = &Guide{Version: 2, Content: "가이드"}
+	e.gen.remaining = compose.MaxCalls - 1
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "REVIEW018" {
+		t.Fatal("too few calls must answer REVIEW018")
+	}
+	e.gen.remaining = 50
+	e.gen.gate = make(chan struct{})
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "REVIEW017" {
+		t.Fatal("a second run must answer REVIEW017")
+	}
+	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); code(t, err) != "REVIEW017" {
+		t.Fatal("a draft while feedback runs must answer REVIEW017")
+	}
+	close(e.gen.gate)
+	e.svc.Wait()
+	e.gen.gate = nil
+
+	if _, err := e.svc.Confirm(ctx, owner, r.ReviewID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "REVIEW012" {
+		t.Fatal("a confirmed review must answer REVIEW012")
+	}
+}
+
+func TestFeedbackOnANonDraftVersionIsRefused(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	e.store.drafts[r.ReviewID][0].Status = DraftConfirmed
+	if _, err := e.svc.ReviseDraft(context.Background(), owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); code(t, err) != "REVIEW012" {
+		t.Fatal("a version that is not a DRAFT must answer REVIEW012")
+	}
+}
+
+func TestFailedFeedbackMakesNoVersion(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	ctx := context.Background()
+	e.gen.draft = "JSON이 아닌 답"
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	got, _ := e.svc.Get(ctx, owner, r.ReviewID)
+	if got.DraftingYn != "N" || got.DraftError == nil || *got.DraftError != compose.MsgUnreadable || len(e.store.drafts[r.ReviewID]) != 1 {
+		t.Fatalf("review = %+v, versions = %d", got, len(e.store.drafts[r.ReviewID]))
+	}
+}
+
+func TestReviseRouteStartsTheRun(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	e.gen.draft = rewrittenDraft
+	router := chi.NewRouter()
+	(&Handler{svc: e.svc, members: memberSet{owner.ID: true}}).Routes(router)
+	srv := authheader.Optional(router)
+	post := func(version, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/reviews/"+r.ReviewID+"/drafts/"+version+"/revise", strings.NewReader(body))
+		req.Header.Set(authheader.HeaderUserID, owner.ID)
+		req.Header.Set(authheader.HeaderUserRole, "USER")
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := post("x", `{"feedback":"가"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("bad version = %d", rec.Code)
+	}
+	if rec := post("1", `{"feedback":""}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty feedback = %d", rec.Code)
+	}
+	rec := post("1", `{"feedback":"`+feedback+`"}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"draftingYn":"Y"`) {
+		t.Fatalf("revise = %d %s", rec.Code, rec.Body)
+	}
+	e.svc.Wait()
+	if len(e.store.drafts[r.ReviewID]) != 2 {
+		t.Fatalf("versions = %d", len(e.store.drafts[r.ReviewID]))
+	}
+}
