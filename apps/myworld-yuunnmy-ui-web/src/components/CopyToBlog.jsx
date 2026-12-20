@@ -3,6 +3,7 @@
  * @설명 : 초안 화면의 "네이버 블로그로 옮기기"(T-40an). "글 복사"는 초안 본문을 서식째(text/html + text/plain) 클립보드에 넣고,
  *        "제목 복사"는 제목만, "사진 모두 받기"는 이 초안 순서로 번호를 매긴 원본 사진 zip을 받는다(번호가 글의 [사진 n]과 같다).
  *        협찬 배너 블록이 있으면 배너 사진을 넣고 링크를 거는 안내를 한 줄 더 보인다(T-40aq).
+ *        받기가 끝난 뒤 안내에도 그때만 "zip 맨 앞 00_협찬배너 파일을 글 맨 위에 넣고 링크를 건다"는 한 줄을 더한다(T-40ar).
  *        글을 만드는 규칙은 lib/copyDraft.js, 복사는 lib/clipboard.js, 받기는 lib/photosZip.js.
  *        결과 안내(복사·저장·멈춤)는 늘 붙어 있는 숨은 알림 칸이 읽고, 보이는 info 안내는 role 없이 둔다(경고는 role="alert").
  *        받기가 끝날 때 포커스가 "멈추기"에 있었으면 "사진 모두 받기"로 옮긴다(버튼이 사라져도 포커스를 잃지 않게).
@@ -14,8 +15,9 @@ import { GATEWAY_URL } from '../api.js';
 import { DownloadError } from '../lib/autopost.js';
 import { copyRich } from '../lib/clipboard.js';
 import { COPY_FAILED_TEXT, TITLE_COPIED_TEXT, copiedText, draftClipboard, escapeHtml } from '../lib/copyDraft.js';
-import { downloadPhotosZip, photosZipFileName, photosZipPath, zipErrorText, zipProgressText, zipSavedText } from '../lib/photosZip.js';
+import { downloadPhotosZip, photosZipFileName, photosZipPath, zipBannerText, zipErrorText, zipProgressText, zipSavedText } from '../lib/photosZip.js';
 import { saveBlob } from '../lib/saveBlob.js';
+import { bannerView } from '../lib/sponsors.js';
 import { Notice } from './Notice.jsx';
 
 export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
@@ -28,7 +30,9 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
   const downloadButton = useRef(null);
   const stopHasFocus = useRef(false);
   const busy = zip.phase === 'downloading';
-  const hasBanner = (draft.blocks ?? []).some((b) => b?.type === 'sponsorBanner');
+  const bannerBlock = (draft.blocks ?? []).find((b) => b?.type === 'sponsorBanner');
+  const hasBanner = Boolean(bannerBlock);
+  const bannerLine = hasBanner ? zipBannerText(bannerView(bannerBlock).file) : '';
 
   useEffect(() => () => {
     controller.current?.abort();
@@ -81,7 +85,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
       if (abort.signal.aborted) return;
       saveBlob(blob, fileName);
       setZip({ phase: 'done', fileName });
-      announce(zipSavedText(fileName));
+      announce(bannerLine ? `${zipSavedText(fileName)} ${bannerLine}` : zipSavedText(fileName));
     } catch (e) {
       if (controller.current !== abort) return;
       const error = e instanceof DownloadError ? e : new DownloadError('network');
@@ -127,7 +131,12 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
       )}
       <p className="visually-hidden" role="status" aria-live="polite">{status}</p>
       {copy.text && <Notice tone={copy.tone} quiet>{copy.text}</Notice>}
-      {zip.phase === 'done' && <Notice tone="info" quiet>{zipSavedText(zip.fileName)}</Notice>}
+      {zip.phase === 'done' && (
+        <Notice tone="info" quiet>
+          <p>{zipSavedText(zip.fileName)}</p>
+          {bannerLine && <p>{bannerLine}</p>}
+        </Notice>
+      )}
       {zip.phase === 'failed' && <Notice tone={zip.error.kind === 'canceled' ? 'info' : 'warning'} quiet>{zipErrorText(zip.error)}</Notice>}
     </section>
   );
