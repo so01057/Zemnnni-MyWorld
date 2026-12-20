@@ -64,12 +64,22 @@ export function sponsorPatch(sponsor, form) {
 }
 
 /*
+ * index를 delta만큼 옮길 수 있는지. 서버 목록은 켜진 것이 먼저라, 켜진 것과 꺼진 것은 서로 넘나들지 않고 같은 묶음 안에서만 옮긴다
+ * (넘나들면 다시 읽을 때 제자리로 돌아간 것처럼 보인다)
+ */
+export function canMove(list, index, delta) {
+  const to = index + delta;
+  if (!Array.isArray(list) || index < 0 || index >= list.length || to < 0 || to >= list.length) return false;
+  return (list[index].activeYn ?? 'Y') === (list[to].activeYn ?? 'Y');
+}
+
+/*
  * 목록의 index를 delta만큼 옮긴 뒤 위에서부터 1, 2, …로 순서를 다시 매기고, 순서가 바뀐 협찬처만 [{ sponsorId, sortOrder }]로.
- * 서버 목록은 켜진 것이 순서대로 먼저라 화면 순서 그대로 매긴다. 못 옮기면 null
+ * 서버 목록은 켜진 것이 순서대로 먼저라 화면 순서 그대로 매긴다. 못 옮기면(끝이거나 켬/끔 묶음을 넘으면) null
  */
 export function reorderPatches(list, index, delta) {
   const to = index + delta;
-  if (!Array.isArray(list) || index < 0 || index >= list.length || to < 0 || to >= list.length) return null;
+  if (!canMove(list, index, delta)) return null;
   const next = [...list];
   const [item] = next.splice(index, 1);
   next.splice(to, 0, item);

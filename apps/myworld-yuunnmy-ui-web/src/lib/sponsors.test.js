@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BANNER_MAX_BYTES, bannerFileError, bannerMarker, bannerView, emptySponsorForm, findSponsor, reorderPatches, sizeText, sponsorBody, sponsorErrors,
+  BANNER_MAX_BYTES, bannerFileError, bannerMarker, bannerView, canMove, emptySponsorForm, findSponsor, reorderPatches, sizeText, sponsorBody, sponsorErrors,
   sponsorForm, sponsorPatch, sponsorTextHint, validLink,
 } from './sponsors.js';
 
@@ -47,6 +47,20 @@ test('순서 바꾸기는 위에서부터 다시 매겨 바뀐 협찬처만', ()
   assert.equal(reorderPatches(list, 2, 1), null);
   /* 순서가 같은 값이거나 비어 있어도 화면 순서대로 다시 매긴다 */
   assert.deepEqual(reorderPatches([{ sponsorId: 'a', sortOrder: 0 }, { sponsorId: 'b', sortOrder: 0 }], 0, 1), [{ sponsorId: 'b', sortOrder: 1 }, { sponsorId: 'a', sortOrder: 2 }]);
+});
+
+test('켜진 협찬처와 꺼진 협찬처는 서로 넘나들며 옮기지 않는다', () => {
+  const list = [
+    { sponsorId: 'a', sortOrder: 1, activeYn: 'Y' }, { sponsorId: 'b', sortOrder: 2, activeYn: 'Y' },
+    { sponsorId: 'c', sortOrder: 3, activeYn: 'N' }, { sponsorId: 'd', sortOrder: 4, activeYn: 'N' },
+  ];
+  assert.equal(canMove(list, 1, 1), false);
+  assert.equal(canMove(list, 2, -1), false);
+  assert.equal(reorderPatches(list, 2, -1), null);
+  assert.equal(canMove(list, 0, 1), true);
+  assert.deepEqual(reorderPatches(list, 3, -1), [{ sponsorId: 'd', sortOrder: 3 }, { sponsorId: 'c', sortOrder: 4 }]);
+  assert.equal(canMove(list, 0, -1), false);
+  assert.equal(canMove(null, 0, 1), false);
 });
 
 test('배너 파일은 보내기 전에 형식(아는 type만)과 2MB를 본다', () => {

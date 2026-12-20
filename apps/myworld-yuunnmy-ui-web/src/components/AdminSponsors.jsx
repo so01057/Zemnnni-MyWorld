@@ -2,7 +2,8 @@
  * @파일명 : AdminSponsors
  * @설명 : /admin/sponsors 협찬처 관리(ADMIN만, T-40aq). 협찬처(데일리뷰·강남맛집 같은 체험단)마다 초안 맨 위에 붙는 배너·링크·협찬 문구를 등록한다.
  *        목록(켜진 것이 순서대로 먼저: 이름·링크·배너 미리보기·켬/끔), 만들기·고치기(이름·링크·문구·켬/끔, 고치기는 바뀐 칸만 PATCH),
- *        ↑·↓로 순서 바꾸기(위에서부터 1, 2, …로 다시 매겨 바뀐 협찬처만 PATCH sortOrder), 배너 올리기(고른 파일 미리보기와 2MB 안내를
+ *        ↑·↓로 순서 바꾸기(켬/끔 묶음 안에서만. 위에서부터 1, 2, …로 다시 매겨 바뀐 협찬처만 PATCH sortOrder. 옮긴 뒤 옮겨 간 협찬처의
+ *        같은 방향 버튼, 끝에 닿았으면 반대 방향 버튼으로 포커스를 돌리고 결과는 늘 붙어 있는 숨은 알림 칸이 읽는다), 배너 올리기(고른 파일 미리보기와 2MB 안내를
  *        확인 창에서 보고 올림)·지우기(확인 창). 관리자가 아니면 안내만 보이고 관리자 API를 부르지 않는다.
  *        이름·문구·링크는 React 글로만 넣고, 링크는 http·https일 때만 새 탭(noopener noreferrer)으로 건다.
  *        배너 미리보기는 서버가 준 bannerUrl(정회원 배너 보기)을 AuthorizedImage로 받는다.
@@ -14,7 +15,7 @@ import { formatTime } from '../lib/access.js';
 import { safeHref } from '../lib/draftReport.js';
 import { errorText } from '../lib/messages.js';
 import {
-  BANNER_ACCEPT, SPONSOR_LIMITS, bannerFileError, emptySponsorForm, reorderPatches, sizeText, sponsorBody, sponsorErrors, sponsorForm, sponsorPatch,
+  BANNER_ACCEPT, SPONSOR_LIMITS, bannerFileError, canMove, emptySponsorForm, reorderPatches, sizeText, sponsorBody, sponsorErrors, sponsorForm, sponsorPatch,
 } from '../lib/sponsors.js';
 import { Link, setLeaveGuard } from '../router.jsx';
 import { AdminOnly } from './AdminOnly.jsx';
@@ -149,6 +150,9 @@ function SponsorsPanel({ api, accessToken }) {
   const headingRef = useRef(null);
   const fileRef = useRef(null);
   const pickFor = useRef(null);
+  const listRef = useRef(null);
+  const moveFocus = useRef(null); /* 옮긴 뒤 포커스를 돌릴 { sponsorId, dir } */
+  const [moveStatus, setMoveStatus] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -165,6 +169,16 @@ function SponsorsPanel({ api, accessToken }) {
   useEffect(() => { load(); }, [load]);
 
   const focusHeading = () => requestAnimationFrame(() => headingRef.current?.focus());
+
+  /* 옮기기가 끝나 버튼이 다시 켜지면, 옮겨 간 협찬처의 같은 방향 버튼(꺼졌으면 반대 방향, 그것도 없으면 제목)으로 포커스를 돌린다 */
+  useEffect(() => {
+    const target = moveFocus.current;
+    if (!target || busy || loading) return;
+    moveFocus.current = null;
+    const button = (dir) => listRef.current?.querySelector(`[data-move="${CSS.escape(`${target.sponsorId}:${dir}`)}"]`);
+    const next = [button(target.dir), button(-target.dir)].find((b) => b && !b.disabled);
+    (next ?? headingRef.current)?.focus();
+  }, [busy, loading, list]);
 
   const closeEditor = async (message, reload) => {
     setEditing(null);
@@ -190,11 +204,14 @@ function SponsorsPanel({ api, accessToken }) {
   const move = async (index, dir) => {
     const patches = reorderPatches(list, index, dir);
     if (!patches || busy) return;
+    moveFocus.current = { sponsorId: list[index].sponsorId, dir };
     setBusy(true);
     setActionError(null);
+    setNotice('');
+    setMoveStatus('');
     try {
       for (const p of patches) await admin.updateSponsor(p.sponsorId, { sortOrder: p.sortOrder });
-      setNotice(`${list[index].name}을(를) ${index + dir + 1}번째로 옮겼어요.`);
+      setMoveStatus(`${list[index].name}을(를) ${index + dir + 1}번째로 옮겼어요.`);
       await load();
     } catch (e) {
       if (!(await failed(e))) await load();
@@ -272,9 +289,10 @@ function SponsorsPanel({ api, accessToken }) {
           협찬처를 불러오지 못했어요. {errorText(error, 'admin')}
         </Notice>
       )}
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{moveStatus}</p>
       <input ref={fileRef} type="file" accept={BANNER_ACCEPT} className="visually-hidden" tabIndex={-1} aria-hidden="true" onChange={picked} />
       {list && (list.length === 0 ? <p className="muted">등록한 협찬처가 없어요. "+ 새 협찬처"로 만들어 주세요.</p> : (
-        <ol className="concept-admin-list sponsor-admin-list">
+        <ol className="concept-admin-list sponsor-admin-list" ref={listRef}>
           {list.map((s, i) => {
             const href = safeHref(s.linkUrl);
             const off = s.activeYn !== 'Y';
@@ -296,8 +314,8 @@ function SponsorsPanel({ api, accessToken }) {
                   </span>
                 </div>
                 <div className="concept-admin-actions">
-                  <button type="button" className="btn btn-icon" disabled={busy || i === 0} aria-label={`${s.name} 앞으로`} onClick={() => move(i, -1)}>↑</button>
-                  <button type="button" className="btn btn-icon" disabled={busy || i === list.length - 1} aria-label={`${s.name} 뒤로`} onClick={() => move(i, 1)}>↓</button>
+                  <button type="button" className="btn btn-icon" data-move={`${s.sponsorId}:-1`} disabled={busy || !canMove(list, i, -1)} aria-label={`${s.name} 앞으로`} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" className="btn btn-icon" data-move={`${s.sponsorId}:1`} disabled={busy || !canMove(list, i, 1)} aria-label={`${s.name} 뒤로`} onClick={() => move(i, 1)}>↓</button>
                   <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => { setNotice(''); setEditing(s); }}>고치기</button>
                   <button type="button" className="btn btn-secondary btn-small" disabled={busy} aria-label={`${s.name} 배너 올리기`} onClick={() => choose(s)}>
                     {s.bannerUrl ? '배너 바꾸기' : '배너 올리기'}
