@@ -281,7 +281,7 @@ function SponsorsPanel({ api, accessToken }) {
         <h1 className="page-title" tabIndex={-1} ref={headingRef}>협찬처</h1>
         <button type="button" className="btn btn-primary" onClick={() => { setNotice(''); setEditing('new'); }}>+ 새 협찬처</button>
       </div>
-      <p className="muted small">협찬 리뷰에서 고르는 체험단 사이트예요. 고른 협찬처의 배너와 링크가 초안 맨 위에 들어가요. 위에서부터 리뷰 화면에 보이는 순서예요.</p>
+      <p className="muted small">협찬 리뷰에서 고르는 체험단 사이트예요. 고른 협찬처의 기본 배너(캠페인 코드가 없을 때)와 링크가 초안 맨 위에 들어가요. 리뷰에 캠페인 협찬 코드가 있으면 배너 대신 그 코드가 들어가요. 위에서부터 리뷰 화면에 보이는 순서예요.</p>
       {notice && <Notice tone="info">{notice}</Notice>}
       {actionError && !modalOpen && <Notice>{actionError.local ? actionError.message : errorText(actionError, 'admin')}</Notice>}
       {error && (

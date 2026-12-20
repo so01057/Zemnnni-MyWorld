@@ -252,6 +252,32 @@ const FAKE_DRAFT_SPONSOR = {
   ],
 };
 
+/*
+ * 협찬 코드(T-40bb)의 지어낸 값. 주소는 sponsor.example.test(예약된 시험용 도메인)뿐이고 실제 캠페인 코드가 아니다.
+ * 경로에 /fake-sponsor-code/ 를 넣어, 화면이 코드 속 링크·이미지를 하나라도 부르면 noRequest 로 잡는다
+ */
+const FAKE_SPONSOR_CODE = '<a href="https://sponsor.example.test/fake-sponsor-code/campaign" target="_blank" rel="noopener noreferrer"><img src="https://sponsor.example.test/fake-sponsor-code/traffic.png?code=FAKE1" alt="지어낸 협찬" width="300" height="60"></a>';
+const SPONSOR_CODE_REQUEST = /\/fake-sponsor-code\/|\/sponsors\/[^/]+\/banner$/;
+/* 시드 리뷰를 협찬 리뷰로 바꾸고 지어낸 협찬 코드를 넣은 응답(실제 리뷰 응답에 그 칸만 덮는다) */
+const SPONSOR_CODE_REVIEW_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
+    if (review && typeof review === 'object') Object.assign(review, { sponsoredYn: 'Y', sponsorId: SPONSOR_ID(1), sponsorCode: FAKE_SPONSOR_CODE });
+    return route.fulfill({ response: res, json });
+  },
+}];
+/* 협찬 코드가 있는 리뷰의 지어낸 초안: 맨 위 sponsorBanner 에 code, 그다음 협찬 문구 */
+const FAKE_DRAFT_SPONSOR_CODE = {
+  ...FAKE_DRAFT_SPONSOR,
+  blocks: [
+    { type: 'sponsorBanner', sponsorId: SPONSOR_ID(1), name: '지어낸 체험단', code: FAKE_SPONSOR_CODE, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
+    ...FAKE_DRAFT_SPONSOR.blocks.slice(1),
+  ],
+};
+
 /* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
 const FAKE_GUIDE = (version, status, extra = {}) => ({
   version, status, basedOnPostCount: 40, postFilter: { sources: ['ORIGINAL'], batchSize: 10, maxPosts: 100 },
@@ -470,6 +496,12 @@ const APPS = {
         name: 'review-sponsor-pick', seed: true, expectText: '선택 안 함', fulfill: SPONSOR_CHOICES_FULFILL, noRequest: /\/review\/admin\//,
         actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '지어낸 체험단' }, { wait: 200 }],
       },
+      /* 협찬 코드(T-40bb): 협찬처 아래 "협찬 코드" 칸과 저장된 코드 요약. 코드 속 링크·이미지는 부르지 않는다 */
+      {
+        name: 'review-sponsor-code', seed: true, expectText: '코드 있음(링크 sponsor.example.test, 이미지 1개)',
+        fulfill: [...SPONSOR_CHOICES_FULFILL, ...SPONSOR_CODE_REVIEW_FULFILL], noRequest: SPONSOR_CODE_REQUEST,
+        actions: [{ click: '가상 국수집' }, { wait: 800 }],
+      },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
@@ -520,6 +552,18 @@ const APPS = {
         name: 'draft-sponsor-banner', seed: true, expectText: '맨 앞 00_협찬배너.png 파일은 협찬 배너예요', expectRequest: [SPONSOR_BANNER],
         fulfill: [
           ...draftFulfill(FAKE_DRAFT_SPONSOR), SPONSOR_BANNER_FULFILL,
+          { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
+        ],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }, { click: '사진 모두 받기' }, { wait: 500 }],
+      },
+      /*
+       * 협찬 코드(T-40bb): 맨 위는 코드를 그리지 않은 자리 표시 상자, "글 복사" 뒤 코드 안내, "사진 모두 받기" 뒤 00_협찬코드.html 한 줄.
+       * 코드 속 링크·이미지와 배너 요청은 0건이어야 한다
+       */
+      {
+        name: 'draft-sponsor-code', seed: true, expectText: '맨 앞 00_협찬코드.html 파일은 협찬 코드예요', noText: ['00_협찬배너'], noRequest: SPONSOR_CODE_REQUEST,
+        fulfill: [
+          ...draftFulfill(FAKE_DRAFT_SPONSOR_CODE), ...SPONSOR_CODE_REVIEW_FULFILL,
           { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
         ],
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }, { click: '사진 모두 받기' }, { wait: 500 }],

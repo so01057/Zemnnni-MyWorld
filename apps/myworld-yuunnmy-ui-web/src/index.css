@@ -472,6 +472,21 @@ a { color: var(--mw-color-primary-text); }
 .blog-banner .myworld-photo-placeholder { display: flex; height: 120px; padding: var(--space-md); }
 .blog-banner figcaption { margin-top: var(--space-xs); word-break: break-all; }
 .block-edit .blog-banner { max-width: 320px; margin: 0; }
+/* 초안 맨 위 협찬 코드 자리(T-40bb). 코드는 그리지 않고 점선 상자 한 줄만 둔다 */
+.blog-sponsor-code {
+  margin: 0 auto var(--space-md);
+  padding: var(--space-md);
+  border: 2px dashed var(--mw-color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--mw-color-bg-raised);
+  color: var(--mw-color-text-secondary);
+  text-align: center;
+  font-size: 0.9rem;
+  word-break: break-all;
+}
+.block-edit .blog-sponsor-code { margin: 0; }
+.sponsor-code-input { min-height: 6.5em; word-break: break-all; }
+.sponsor-code-summary { color: var(--mw-color-text-primary); font-weight: 600; }
 .blog-image-missing {
   margin: var(--space-md) auto;
   padding: var(--space-lg) var(--space-md);

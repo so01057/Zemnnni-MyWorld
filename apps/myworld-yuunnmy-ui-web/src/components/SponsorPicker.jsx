@@ -38,7 +38,7 @@ export function SponsorPicker({ idBase, sponsors, value, onChange, disabled, onR
         {missing && option('missing', true, '지금 고른 협찬처', '목록에 없어요(관리자가 껐을 수 있어요). 그대로 두면 초안에 그대로 써요.', () => onChange(value))}
       </div>
       <span className="field-hint" id={`${idBase}-sponsorId-hint`}>
-        {sponsors.list.length === 0 ? '고를 수 있는 협찬처가 아직 없어요. 관리자가 협찬처를 등록하면 여기서 골라요.' : '고르면 초안 맨 위에 그 협찬처의 배너와 링크를 넣어요.'}
+        {sponsors.list.length === 0 ? '고를 수 있는 협찬처가 아직 없어요. 관리자가 협찬처를 등록하면 여기서 골라요.' : '고르면 초안 맨 위에 그 협찬처의 기본 배너와 링크를 넣어요. 아래 협찬 코드가 있으면 배너 대신 코드를 넣어요.'}
       </span>
     </div>
   );

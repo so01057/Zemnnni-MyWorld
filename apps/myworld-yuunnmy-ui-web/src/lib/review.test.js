@@ -242,3 +242,24 @@ test('협찬처 관리 주소는 관리자 화면이다', () => {
   assert.deepEqual(parseRoute('/admin/sponsors'), { name: 'adminSponsors' });
   assert.equal(isAdminRoute('adminSponsors'), true);
 });
+
+test('협찬 코드(T-40bb): 협찬일 때만 담고, 바뀌면 PATCH(비우면 null), 협찬을 끄면 보내지 않으며 8000자를 넘으면 막는다', () => {
+  const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
+  const sponsored = { ...review, sponsoredYn: 'Y', sponsorCode: code };
+  assert.equal(formFromReview(sponsored).sponsorCode, code);
+  assert.equal(formFromReview({ ...sponsored, sponsoredYn: 'N' }).sponsorCode, '');
+  assert.equal(formFromReview(null).sponsorCode, '');
+  assert.equal(createBody({ ...formFromReview(sponsored), sponsorCode: `  ${code}\n` }).sponsorCode, code);
+  assert.equal('sponsorCode' in createBody({ ...formFromReview(sponsored), sponsorCode: '  ' }), false);
+  assert.equal('sponsorCode' in createBody({ ...formFromReview(sponsored), sponsoredYn: 'N' }), false);
+  const form = formFromReview(sponsored);
+  assert.equal(patchBody(sponsored, form), null);
+  assert.equal(patchBody(sponsored, { ...form, sponsorCode: `${code}\n` }), null);
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsorCode: '' }), { sponsorCode: null });
+  assert.deepEqual(patchBody(sponsored, { ...form, sponsoredYn: 'N', sponsorCode: '' }), { sponsoredYn: 'N' });
+  assert.equal(validateForm({ ...form, sponsorCode: 'a'.repeat(8000) }).sponsorCode, undefined);
+  assert.match(validateForm({ ...form, sponsorCode: 'a'.repeat(8001) }).sponsorCode, /8000자/);
+  assert.equal(validateForm({ ...form, sponsoredYn: 'N', sponsorCode: 'a'.repeat(8001) }).sponsorCode, undefined);
+  assert.equal(firstErrorField({ sponsorText: 'x', sponsorCode: 'y' }), 'sponsorCode');
+});
