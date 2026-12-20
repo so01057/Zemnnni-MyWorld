@@ -42,6 +42,8 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/admin/desktop-releases", h.list)
 		r.Post("/admin/desktop-releases", h.register)
 		r.Post("/admin/desktop-releases/{id}/activate", h.activate)
+		r.Post("/admin/desktop-releases/{id}/deactivate", h.deactivate)
+		r.Delete("/admin/desktop-releases/{id}", h.remove)
 	})
 }
 
@@ -105,4 +107,16 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) activate(w http.ResponseWriter, r *http.Request) {
 	reply(w, r)(h.svc.Activate(r.Context(), chi.URLParam(r, "id"), authheader.From(r.Context()).ID))
+}
+
+func (h *Handler) deactivate(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.Deactivate(r.Context(), chi.URLParam(r, "id"), authheader.From(r.Context()).ID))
+}
+
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.OK(w, nil)
 }

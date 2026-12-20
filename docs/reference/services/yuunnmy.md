@@ -31,7 +31,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 ## 권한
 
 - 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
-- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성(`/review/admin/desktop-releases`)은 `/admin` 마디 규칙으로 ADMIN이다. 00010이 더하는 정책: `/api/v1/yuunnmy/review/sponsors/**` SERVICE_MEMBER(정렬 24, 협찬처 목록·배너). 협찬처 등록·고치기·배너(`/review/admin/sponsors`)는 `/admin` 마디 규칙으로 ADMIN이다.
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성·끄기·지우기(`/review/admin/desktop-releases`)는 `/admin` 마디 규칙으로 ADMIN이다. 00010이 더하는 정책: `/api/v1/yuunnmy/review/sponsors/**` SERVICE_MEMBER(정렬 24, 협찬처 목록·배너). 협찬처 등록·고치기·배너(`/review/admin/sponsors`)는 `/admin` 마디 규칙으로 ADMIN이다.
 - 정회원이 되는 길은 관리자 승인 하나다(T-40j). 아래 "사용 신청과 승인".
 
 ### 사용 신청과 승인 (`internal/access`)
@@ -95,7 +95,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 - `internal/review/concepts`: 포스팅 컨셉(정회원 목록, 관리자 관리, handler·service·repository).
 - `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
-- `internal/review/desktop`: 데스크톱 앱 배포본 등록·최신본·내려받기(handler·service·repository, 아래 "데스크톱 앱 배포").
+- `internal/review/desktop`: 데스크톱 앱 배포본 등록·끄기·지우기·최신본·내려받기(handler·service·repository, 아래 "데스크톱 앱 배포").
 
 ### 스타일 가이드 (`internal/review/styleguide`)
 
@@ -329,6 +329,8 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases` | 데스크톱 앱 배포본 등록(아래 "데스크톱 앱 배포"). 201과 배포본. 버킷 파일이 없거나 다르면 400 `REVIEW033`, 같은 버전이면 409 `REVIEW034` |
 | `GET /api/v1/yuunnmy/review/admin/desktop-releases` | 배포본 전부, 최신 등록 먼저. 한 줄: `releaseId`, `version`, `fileName`, `objectKey`, `byteSize`, `sha256`, `note`, `activeYn`, `createdAt`, `modifiedAt` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/activate` | 그 배포본을 활성으로(나머지 비활성). 되돌리기용. 없으면 404 `REVIEW035`, 버킷 파일이 없거나 크기가 다르면 400 `REVIEW033` |
+| `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/deactivate` | 그 배포본을 끈다(`active_yn=N`, 수정자·수정일 기록). 200과 배포본. 활성이던 것을 끄면 활성 배포본이 없어 정회원의 최신본·내려받기가 404 `REVIEW035`. 이미 꺼진 것도 200(수정자·수정일만 바뀜). 없으면 404 `REVIEW035` |
+| `DELETE /api/v1/yuunnmy/review/admin/desktop-releases/{id}` | 꺼진 배포본의 행과 버킷 폴더 `desktop/autopost/<version>/` 아래 파일을 지운다. 200, `data` null. 활성이면 409 `REVIEW041`, 없으면 404 `REVIEW035`, 버킷 지우기가 실패하면 500이고 행은 남는다 |
 | `GET /api/v1/yuunnmy/review/admin/sponsors` | 협찬처 전부(꺼진 것 포함). 켜진 것이 순서대로 먼저. 한 줄: `sponsorId`, `name`, `linkUrl`, `sponsorText`, `sortOrder`, `activeYn`, `bannerContentType`, `bannerSize`, `bannerUrl`(배너가 없으면 null), `createdAt`, `modifiedAt` (위 "협찬처") |
 | `POST /api/v1/yuunnmy/review/admin/sponsors` | `{"name", "linkUrl", "sponsorText", "sortOrder", "activeYn"}`(이름만 필수)로 만든다. 201. 같은 이름이면 409 `REVIEW039` |
 | `PATCH /api/v1/yuunnmy/review/admin/sponsors/{id}` | 보낸 칸만 바꾼다(`null`은 보내지 않은 것과 같고, `linkUrl`·`sponsorText`의 빈 글자는 지움). 없으면 404 `REVIEW036`, 같은 이름이면 409 `REVIEW039` |
@@ -444,7 +446,9 @@ ops가 새 버전을 내는 순서:
 3. 파일의 바이트 수와 SHA-256(소문자 hex)을 잰다(`sha256sum`, PowerShell `Get-FileHash -Algorithm SHA256`).
 4. 관리자 계정으로 `POST /api/v1/yuunnmy/review/admin/desktop-releases` `{"version": "0.2.0", "fileName": "autopost-0.2.0-win64.zip", "sha256": "<hex 64자>", "byteSize": 123456789, "note": "바뀐 점(선택)"}`.
 5. 서버가 그 키의 객체를 흘려 읽어(메모리에 올리지 않음) 크기와 SHA-256이 맞을 때만 등록하고, 그 버전을 활성으로, 나머지를 비활성으로 바꾼다(한 트랜잭션, advisory lock). 이제 정회원의 `latest`가 이 버전이다.
-6. 잘못 낸 버전은 `POST .../admin/desktop-releases/{이전 releaseId}/activate`로 되돌린다(그 파일이 버킷에 등록 크기 그대로 있어야 한다). 등록을 지우는 API는 없다.
+6. 잘못 낸 버전은 `POST .../admin/desktop-releases/{이전 releaseId}/activate`로 되돌린다(그 파일이 버킷에 등록 크기 그대로 있어야 한다).
+7. 내려받기를 멈추려면 `POST .../admin/desktop-releases/{활성 releaseId}/deactivate`로 끈다. 그러면 활성 배포본이 없어 정회원의 `latest`·`latest/file`이 404 `REVIEW035`이고 앱은 "아직 올라온 버전이 없어요"를 보인다. 다시 내려면 `activate`나 새 등록.
+8. 쓰지 않는 옛 배포본은 `DELETE .../admin/desktop-releases/{releaseId}`로 지운다. 활성 배포본은 409 `REVIEW041`로 거절하니 먼저 끄거나 다른 배포본을 활성으로 바꾼다. 한 트랜잭션(활성 변경과 같은 advisory lock) 안에서 행을 `FOR UPDATE`로 잠가 꺼진 것인지 보고, 행을 지운 뒤 커밋 전에 버킷의 `desktop/autopost/<version>/`(`desktop.Dir`) 아래를 모두 지운다. 버킷 지우기가 실패하면 롤백해 행을 남기고 500(오류 로그)이라 다시 지우면 된다. 버킷을 지운 뒤 커밋이 실패하면 행만 남고 파일은 없다. 그 행은 활성으로 바꿀 수 없고(400 `REVIEW033`) 다시 지우면 된다(없는 폴더 지우기는 오류가 아니다). 행이 없으니 지운 사람은 기록하지 않고, 로그에 버전·크기·결과만 남긴다.
 
 | 칸 | 규칙 |
 |---|---|
@@ -469,7 +473,8 @@ ops가 새 버전을 내는 순서:
 |---|---|---|
 | `REVIEW033` | 400 | 등록·활성할 앱 파일이 버킷에 없거나 크기·SHA-256이 다름(`errors`에 `objectKey`·`byteSize`·`sha256`) |
 | `REVIEW034` | 409 | 이미 등록된 버전 |
-| `REVIEW035` | 404 | 활성 배포본이 없음(최신본·내려받기), 그런 배포본 id가 없음(활성), 활성 배포본 파일이 버킷에 없음(내려받기) |
+| `REVIEW035` | 404 | 활성 배포본이 없음(최신본·내려받기), 그런 배포본 id가 없음(활성·끄기·지우기), 활성 배포본 파일이 버킷에 없음(내려받기) |
+| `REVIEW041` | 409 | 활성 배포본은 지울 수 없음(먼저 끄거나 다른 배포본을 활성으로) |
 
 정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`(신청이 `APPROVED`인 사람만, 아니면 403 `ACCESS003`), `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
 
