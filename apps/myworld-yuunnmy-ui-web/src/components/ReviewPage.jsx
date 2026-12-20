@@ -21,7 +21,8 @@ import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
-import { settleMenusError } from '../lib/menus.js';
+import { menusFromReview, sameMenus, settleMenusError } from '../lib/menus.js';
+import { clearedPhotoCount, photosAfterMenus } from '../lib/photoMenu.js';
 import { MenusEditor } from './MenusEditor.jsx';
 import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
@@ -236,6 +237,12 @@ function useConcepts(reviews) {
   return { ...state, reload: load };
 }
 
+const SAVE_MESSAGES = {
+  saved: '저장했어요.',
+  same: '바뀐 것이 없어요.',
+  'saved-menus-cleared': '저장했어요. 목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.',
+};
+
 export function ReviewPage({ reviews, accessToken, reviewId }) {
   const isNew = !reviewId;
   const queueId = reviewId ?? NEW_QUEUE;
@@ -392,19 +399,26 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       return null;
     }
     const body = patchBody(review, form);
-    if (body) {
-      const next = await reviews.update(reviewId, body);
+    if (!body) return 'same';
+    const next = await reviews.update(reviewId, body);
+    if (!body.menus) {
       setReview(next);
       setForm(formFromReview(next));
+      return 'saved';
     }
-    return body ? 'saved' : 'same';
+    /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
+    const before = review.photos ?? [];
+    setReview({ ...next, photos: photosAfterMenus(before, next.menus) });
+    setForm(formFromReview(next));
+    await reloadReview();
+    return clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved';
   };
 
   const save = async () => {
     setBusy('save');
     try {
       const done = await persist({ thenDraft: false });
-      if (done) setMessage(done === 'saved' ? '저장했어요.' : '바뀐 것이 없어요.');
+      if (done) setMessage(SAVE_MESSAGES[done] ?? '저장했어요.');
     } catch (err) {
       setSaveError(err);
       if (err?.fields) setErrors(err.fields);
@@ -492,7 +506,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         </section>
       </form>
       <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
-                    setReview={setReview} reload={reloadReview} readOnly={readOnly} />
+                    setReview={setReview} reload={reloadReview} readOnly={readOnly}
+                    menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
       {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} />}
       {!readOnly && (
         <div className="action-bar" role="region" aria-label="저장과 초안 만들기">

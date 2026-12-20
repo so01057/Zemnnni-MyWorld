@@ -48,6 +48,8 @@ export const reviewApi = (api) => ({
   },
   reorderPhotos: (reviewId, photoIds) => api.patch(`${BASE}/${id(reviewId)}/photos/order`, { photoIds }),
   updateCaption: (reviewId, photoId, caption) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, { caption }),
+  /* 사진 메뉴 지정(T-40bd): body는 lib/photoMenu.js photoMenuBody. 응답은 사진 하나(menu 포함) */
+  updatePhotoMenu: (reviewId, photoId, body) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, body),
   deletePhoto: (reviewId, photoId) => api.delete(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`),
   startDraft: (reviewId) => api.post(`${BASE}/${id(reviewId)}/drafts`),
   drafts: (reviewId) => api.get(`${BASE}/${id(reviewId)}/drafts`),

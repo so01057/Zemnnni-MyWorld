@@ -83,9 +83,15 @@ const ADMIN_MESSAGES = {
   LLM002: '지금은 Claude를 부를 수 없어요. 서버 설정을 확인해 주세요.',
 };
 
-const TABLES = { photo: PHOTO_MESSAGES, draft: DRAFT_MESSAGES, admin: ADMIN_MESSAGES };
+/* 사진 메뉴 고르기(T-40be). 400 COMMON400 fields.menu는 그사이 메뉴가 바뀐 것 */
+const PHOTO_MENU_MESSAGES = {
+  ...PHOTO_MESSAGES,
+  COMMON400: '고른 메뉴가 저장된 시킨 메뉴 목록에 없어요. 목록을 다시 불러왔으니 다시 골라 주세요.',
+};
 
-/* 오류를 화면 문구로. context는 'photo' | 'draft' | 'admin' | undefined */
+const TABLES = { photo: PHOTO_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, admin: ADMIN_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'draft' | 'admin' | undefined */
 export function errorText(err, context) {
   const code = err?.code;
   const table = TABLES[context];
@@ -109,6 +115,7 @@ export const CHECK_LABELS = {
   PHOTO_TAIL: '맨 끝에 사진 몰림',
   NO_DISTANCE: '본문에 미터 거리',
   PRICE_SOURCE: '시킨 메뉴에 없는 가격',
+  PHOTO_MENU_TAG: '사진에 지정한 메뉴',
 };
 
 export const checkLabel = (code) => CHECK_LABELS[code] ?? code;

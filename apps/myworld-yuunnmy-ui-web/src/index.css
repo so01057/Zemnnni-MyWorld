@@ -425,6 +425,11 @@ a { color: var(--mw-color-primary-text); }
 .photo-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); justify-content: flex-end; }
 .photo-pending .photo-actions .btn { flex: 1; }
 .caption-input { padding: 8px 10px; }
+/* 사진마다 메뉴 고르기(T-40be): 폰 두 칸에서도 손가락으로 누르기 쉬운 높이, 긴 메뉴 이름은 select 안에서 말줄임 */
+.photo-menu { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
+.photo-menu-label { flex: none; font-size: 0.8rem; color: var(--mw-color-text-secondary); }
+.photo-menu-select { flex: 1; min-width: 0; min-height: var(--tap); padding: 8px 10px; font-size: 16px; text-overflow: ellipsis; }
+.photo-menu-readonly { margin: 0; font-size: 0.8rem; color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
 /* 길게 눌러 끌기: 끄는 사진은 흐리게, 놓을 자리는 테두리 */
 .photo-grid.is-dragging .photo-tile { touch-action: none; }
 .photo-tile.dragging { opacity: 0.45; }
@@ -464,6 +469,7 @@ a { color: var(--mw-color-primary-text); }
 .blog-image-img, .blog-image .myworld-photo-placeholder { display: block; width: 100%; max-height: 520px; object-fit: contain; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
 .blog-image .myworld-photo-placeholder { display: flex; height: 240px; padding: var(--space-md); }
 .blog-image figcaption { margin-top: var(--space-xs); font-size: 0.85rem; color: var(--mw-color-text-muted); }
+.blog-photo-menu { display: inline-block; margin: var(--space-xs) 0 0; padding: 0 8px; border: 1px solid var(--mw-color-border-strong); border-radius: 999px; font-size: 0.8rem; line-height: 1.7; color: var(--mw-color-text-secondary); background: var(--mw-color-bg-raised); }
 /* 초안 맨 위 협찬 배너(T-40aq). 배너는 가로로 긴 그림이라 폭에 맞추고 높이를 묶는다 */
 .blog-banner { margin: 0 auto var(--space-md); text-align: center; }
 .blog-banner-link { display: block; border-radius: var(--radius-sm); }
