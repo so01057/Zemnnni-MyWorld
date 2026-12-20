@@ -34,7 +34,7 @@ test('REVIEW019의 검사 코드를 한글 이름으로 바꾼다', () => {
     { code: 'NEW_CHECK', label: 'NEW_CHECK', detail: '?' },
   ]);
   assert.deepEqual(draftCheckErrors(apiError('REVIEW012', 'x')), []);
-  assert.equal(checkLabel('SPONSOR_TOP'), '협찬 문구 위치');
+  assert.equal(checkLabel('SPONSOR_TOP'), '협찬 코드 위치');
 });
 
 test('T-40ai 서버 검사 NO_ADDRESS·PHOTO_TAIL은 한글 이름, 모르는 코드는 코드 그대로', () => {

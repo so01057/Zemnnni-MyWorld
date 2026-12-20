@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DownloadError } from './autopost.js';
-import { downloadPhotosZip, photosZipFileName, photosZipPath, zipBannerText, zipErrorText, zipProgressText, zipSavedText } from './photosZip.js';
+import { downloadPhotosZip, photosZipFileName, photosZipPath, ZIP_CODE_TEXT, zipErrorText, zipProgressText, zipSavedText } from './photosZip.js';
 
 const BYTES = new TextEncoder().encode('지어낸 zip 바이트 PK0123456789');
 const URL_ = 'http://localhost:8080/api/v1/yuunnmy/review/reviews/R1/photos.zip?draftVersion=2';
@@ -62,9 +62,7 @@ test('진행·실패 글', () => {
   assert.ok(zipErrorText(undefined));
 });
 
-test('협찬 배너 한 줄은 zip 맨 앞 파일 이름을 말하고, 이름이 없으면 00_협찬배너', () => {
-  assert.ok(zipBannerText('00_협찬배너.png').startsWith('맨 앞 00_협찬배너.png 파일은 협찬 배너예요.'));
-  assert.ok(zipBannerText('00_협찬배너.png').includes('협찬처 링크'));
-  assert.ok(zipBannerText('').startsWith('맨 앞 00_협찬배너 파일'));
-  assert.ok(zipBannerText(undefined).startsWith('맨 앞 00_협찬배너 파일'));
+test('협찬 코드 한 줄은 zip 맨 앞 00_협찬코드.html을 말하고, 예전 협찬 배너 안내는 없다(T-40bo)', () => {
+  assert.ok(ZIP_CODE_TEXT.startsWith('맨 앞 00_협찬코드.html 파일은 협찬 코드예요.'));
+  assert.equal(ZIP_CODE_TEXT.includes('00_협찬배너'), false);
 });

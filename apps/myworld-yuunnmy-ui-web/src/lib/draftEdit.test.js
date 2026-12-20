@@ -66,28 +66,7 @@ test('가운데 정렬을 블록 전체에 켜고 끈다', () => {
   assert.equal(isCentered(''), false);
 });
 
-test('협찬 리뷰의 첫 협찬 블록은 고치기·옮기기·지우기를 막고, 저장할 때는 그대로 보낸다', () => {
-  const blocks = [
-    { type: 'text', html: '<p style="text-align:center"><b>협찬 문구</b></p>' },
-    { type: 'text', html: '<p>본문</p>' },
-    { type: 'image', file: '01_a.jpg' },
-  ];
-  const list = toEditBlocks(blocks, { sponsored: true });
-  assert.equal(isSponsorBlock(list[0]), true);
-  assert.equal(isSponsorBlock(list[1]), false);
-  assert.equal(updateBlock(list, 0, { html: '<p>바뀐 문구</p>' }), list);
-  assert.equal(canRemove(list[0]), false);
-  assert.equal(removeBlock(list, 0), list);
-  assert.equal(canMove(list, 0, 1), false);
-  assert.equal(moveBlock(list, 0, 1), list);
-  assert.equal(canMove(list, 1, -1), false);
-  assert.equal(moveBlock(list, 1, -1), list);
-  assert.equal(canMove(list, 1, 1), true);
-  assert.equal(addBlock(list, 'heading', 0).index, 1);
-  assert.deepEqual(fromEditBlocks(list), blocks);
-});
-
-test('협찬이 아니면 첫 블록도 보통 블록이다', () => {
+test('협찬 코드가 없으면 첫 블록도 보통 블록이다(예전 협찬 문구도 본문 글이다)', () => {
   const list = toEditBlocks([{ type: 'text', html: '<p>a</p>' }, { type: 'text', html: '<p>b</p>' }]);
   assert.equal(isSponsorBlock(list[0]), false);
   assert.equal(canMove(list, 1, -1), true);
@@ -104,37 +83,36 @@ test('지도(place) 블록은 칸을 그대로 보내고, 옮기기·지우기�
   assert.equal(ADDABLE_TYPES.includes('place'), false);
 });
 
-test('맨 위 협찬 배너(sponsorBanner)와 그 아래 협찬 문구는 막고, 새 블록은 그 아래에만 넣으며, 저장할 때 그대로 보낸다', () => {
+test('예전 협찬처 배너(코드 없는 sponsorBanner)는 편집 목록과 저장 본문에서 빠진다(T-40bo)', () => {
   const blocks = [
     { type: 'sponsorBanner', sponsorId: 's1', name: '지어낸 체험단', linkUrl: 'https://example.test/s', bannerFile: '00_협찬배너.png' },
-    { type: 'text', html: '<p style="text-align:center"><b>협찬 문구</b></p>' },
+    { type: 'text', html: '<p style="text-align:center"><b>지어낸 협찬 문구</b></p>' },
+    { type: 'image', file: '01_a.jpg' },
+  ];
+  const list = toEditBlocks(blocks);
+  assert.deepEqual(list.map((b) => b.type), ['text', 'image']);
+  assert.deepEqual(list.map(isSponsorBlock), [false, false]);
+  assert.equal(canRemove(list[0]), true);
+  assert.deepEqual(fromEditBlocks(list), blocks.slice(1));
+});
+
+test('협찬 코드 블록(T-40bb)은 막고 새 블록은 그 아래에만 넣으며, 저장할 때 코드만 그대로 보낸다', () => {
+  const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
+  const blocks = [
+    { type: 'sponsorBanner', code, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
     { type: 'text', html: '<p>본문</p>' },
     { type: 'image', file: '01_a.jpg' },
   ];
-  const list = toEditBlocks(blocks, { sponsored: true });
-  assert.deepEqual(list.map(isSponsorBlock), [true, true, false, false]);
+  const list = toEditBlocks(blocks);
+  assert.deepEqual(list.map(isSponsorBlock), [true, false, false]);
   assert.equal(canRemove(list[0]), false);
   assert.equal(removeBlock(list, 0), list);
+  assert.equal(updateBlock(list, 0, { code: '<p>x</p>' }), list);
   assert.equal(canMove(list, 0, 1), false);
-  assert.equal(canMove(list, 2, -1), false);
-  assert.equal(canMove(list, 2, 1), true);
-  assert.equal(addBlock(list, 'text', 0).index, 2);
-  assert.deepEqual(fromEditBlocks(list), blocks);
-  const noLink = toEditBlocks([{ type: 'sponsorBanner', sponsorId: 's1', name: 'a', bannerFile: '00_협찬배너.jpg' }], { sponsored: true });
-  assert.equal('linkUrl' in fromEditBlocks(noLink)[0], false);
-});
-
-test('협찬 코드 블록(T-40bb)은 막고, 저장할 때 코드째 그대로 보낸다', () => {
-  const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
-  const blocks = [
-    { type: 'sponsorBanner', name: '지어낸 체험단', code, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
-    { type: 'text', html: '<p>협찬 문구</p>' },
-    { type: 'text', html: '<p>본문</p>' },
-  ];
-  const list = toEditBlocks(blocks, { sponsored: true });
-  assert.deepEqual(list.map(isSponsorBlock), [true, true, false]);
-  assert.equal(canRemove(list[0]), false);
-  assert.deepEqual(fromEditBlocks(list)[0], { type: 'sponsorBanner', name: '지어낸 체험단', code });
-  const withId = toEditBlocks([{ ...blocks[0], sponsorId: 's1' }], { sponsored: true });
-  assert.equal(fromEditBlocks(withId)[0].sponsorId, 's1');
+  assert.equal(canMove(list, 1, -1), false);
+  assert.equal(canMove(list, 1, 1), true);
+  assert.equal(addBlock(list, 'heading', 0).index, 1);
+  assert.deepEqual(fromEditBlocks(list), [{ type: 'sponsorBanner', code }, blocks[1], blocks[2]]);
+  /* 예전 서버가 준 name·sponsorId는 보내지 않는다 */
+  assert.deepEqual(fromEditBlocks(toEditBlocks([{ ...blocks[0], name: '지어낸 체험단', sponsorId: 's1' }])), [{ type: 'sponsorBanner', code }]);
 });

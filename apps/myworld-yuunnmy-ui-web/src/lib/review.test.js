@@ -14,12 +14,12 @@ const concepts = [{ id: 'c1', name: '털털한' }, { id: 'c2', name: '단정한'
 
 test('서버 리뷰를 폼으로 옮기면 빈 값은 빈 글, 포인트가 없으면 빈 줄 하나', () => {
   const form = formFromReview(review);
-  assert.equal(form.sponsorText, '');
+  assert.equal(form.sponsorCode, '');
   assert.equal(form.location, '');
   assert.deepEqual(form.points, ['메뉴: 지어낸 국수', '가격: 9,000원']);
   assert.equal(form.conceptId, 'c1');
   assert.deepEqual(formFromReview(null).points, ['']);
-  assert.equal(formFromReview({}).sponsoredYn, 'N');
+  assert.equal('sponsoredYn' in formFromReview(review), false);
   assert.equal(formFromReview({}).conceptId, '');
 });
 
@@ -37,7 +37,6 @@ test('PATCH 본문은 바뀐 칸만, 포인트는 정리한 값이 바뀌면 통
   const form = formFromReview(review);
   assert.equal(patchBody(review, form), null);
   assert.equal(patchBody(review, { ...form, points: [...form.points, '  '] }), null);
-  assert.deepEqual(patchBody(review, { ...form, sponsoredYn: 'N' }), { sponsoredYn: 'N' });
   assert.deepEqual(patchBody(review, { ...form, points: ['메뉴: 지어낸 국수'] }), { points: ['메뉴: 지어낸 국수'] });
   assert.deepEqual(patchBody(review, { ...form, conceptId: 'c2' }), { conceptId: 'c2' });
   /* 위치는 새로 적어 보내지 않는다(칸이 없다) */
@@ -61,7 +60,6 @@ test('입력 검사: 가게 이름, 포인트, 컨셉. 위치는 보지 않는�
   assert.ok(validateForm({ ...form, storeName: 'a'.repeat(101) }).storeName);
   assert.ok(validateForm({ ...form, category: 'a'.repeat(51) }).category);
   assert.equal(validateForm({ ...form, location: 'a'.repeat(101) }).location, undefined);
-  assert.ok(validateForm({ ...form, sponsorText: 'a'.repeat(301) }).sponsorText);
   assert.ok(validateForm({ ...form, points: ['', ' '] }).points);
   assert.ok(validateForm({ ...form, points: ['a'.repeat(201)] })['points.0']);
   /* 고를 컨셉이 있으면 그중 하나여야 한다(보관된 예전 컨셉이면 다시 고른다). 목록이 비면 막지 않는다 */
@@ -175,6 +173,8 @@ test('주소 읽기', () => {
   assert.deepEqual(parseRoute('/reviews/%E0%A4%A'), { name: 'list' });
   assert.equal(isAdminRoute('adminConcepts'), true);
   assert.equal(isAdminRoute('review'), false);
+  /* 협찬처 관리 화면은 없앴다(T-40bo): 목록으로 */
+  assert.deepEqual(parseRoute('/admin/sponsors'), { name: 'list' });
   assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
 });
 
@@ -222,44 +222,32 @@ test('순서를 바꾸면 aria-live로 몇 번째에서 몇 번째로 옮겼는�
   assert.equal(photoMovedText(0, 2), '1번째 사진을 3번째로 옮겼어요.');
 });
 
-test('협찬처(T-40aq): 협찬일 때만 폼·본문에 담고, 바뀌면 PATCH에 보내며 협찬을 끄면 보내지 않는다', () => {
-  const sponsored = { ...review, sponsorId: 's1' };
-  assert.equal(formFromReview(sponsored).sponsorId, 's1');
-  assert.equal(formFromReview({ ...sponsored, sponsoredYn: 'N' }).sponsorId, '');
-  assert.equal(formFromReview(null).sponsorId, '');
-  assert.equal(createBody({ ...formFromReview(sponsored), sponsorId: 's2' }).sponsorId, 's2');
-  assert.equal('sponsorId' in createBody({ ...formFromReview(sponsored), sponsorId: '' }), false);
-  assert.equal('sponsorId' in createBody({ ...formFromReview(sponsored), sponsoredYn: 'N', sponsorId: 's2' }), false);
-  const form = formFromReview(sponsored);
-  assert.equal(patchBody(sponsored, form), null);
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsorId: 's2' }), { sponsorId: 's2' });
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsorId: '' }), { sponsorId: null });
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsoredYn: 'N', sponsorId: '' }), { sponsoredYn: 'N' });
-  assert.deepEqual(patchBody(review, { ...formFromReview(review), sponsorId: 's1' }), { sponsorId: 's1' });
-});
-
-test('협찬처 관리 주소는 관리자 화면이다', () => {
-  assert.deepEqual(parseRoute('/admin/sponsors'), { name: 'adminSponsors' });
-  assert.equal(isAdminRoute('adminSponsors'), true);
-});
-
-test('협찬 코드(T-40bb): 협찬일 때만 담고, 바뀌면 PATCH(비우면 null), 협찬을 끄면 보내지 않으며 8000자를 넘으면 막는다', () => {
+test('협찬 코드(T-40bo): 늘 담고, 바뀌면 PATCH(비우면 null), 코드 유무로 sponsoredYn을 함께 보내며 8000자를 넘으면 막는다', () => {
   const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
-  const sponsored = { ...review, sponsoredYn: 'Y', sponsorCode: code };
-  assert.equal(formFromReview(sponsored).sponsorCode, code);
-  assert.equal(formFromReview({ ...sponsored, sponsoredYn: 'N' }).sponsorCode, '');
+  const coded = { ...review, sponsoredYn: 'Y', sponsorCode: code, sponsorId: 's1', sponsorText: '지어낸 문구' };
+  const plain = { ...review, sponsoredYn: 'N', sponsorCode: null };
+  assert.equal(formFromReview(coded).sponsorCode, code);
+  assert.equal(formFromReview(plain).sponsorCode, '');
   assert.equal(formFromReview(null).sponsorCode, '');
-  assert.equal(createBody({ ...formFromReview(sponsored), sponsorCode: `  ${code}\n` }).sponsorCode, code);
-  assert.equal('sponsorCode' in createBody({ ...formFromReview(sponsored), sponsorCode: '  ' }), false);
-  assert.equal('sponsorCode' in createBody({ ...formFromReview(sponsored), sponsoredYn: 'N' }), false);
-  const form = formFromReview(sponsored);
-  assert.equal(patchBody(sponsored, form), null);
-  assert.equal(patchBody(sponsored, { ...form, sponsorCode: `${code}\n` }), null);
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsorCode: '' }), { sponsorCode: null });
-  assert.deepEqual(patchBody(sponsored, { ...form, sponsoredYn: 'N', sponsorCode: '' }), { sponsoredYn: 'N' });
+  /* 협찬처·협찬 문구는 폼에도 본문에도 없다 */
+  for (const key of ['sponsorId', 'sponsorText', 'sponsoredYn']) assert.equal(key in formFromReview(coded), false);
+  const created = createBody({ ...formFromReview(coded), sponsorCode: `  ${code}\n` });
+  assert.equal(created.sponsorCode, code);
+  assert.equal(created.sponsoredYn, 'Y');
+  assert.equal('sponsorId' in created, false);
+  assert.equal('sponsorText' in created, false);
+  const none = createBody({ ...formFromReview(plain), sponsorCode: '  ' });
+  assert.equal('sponsorCode' in none, false);
+  assert.equal('sponsoredYn' in none, false);
+  const form = formFromReview(coded);
+  assert.equal(patchBody(coded, form), null);
+  assert.equal(patchBody(coded, { ...form, sponsorCode: `${code}\n` }), null);
+  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsoredYn: 'Y', sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
+  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '' }), { sponsoredYn: 'N', sponsorCode: null });
+  assert.deepEqual(patchBody(plain, { ...formFromReview(plain), sponsorCode: code }), { sponsoredYn: 'Y', sponsorCode: code });
+  /* 예전 협찬 리뷰(코드 없이 sponsoredYn Y)는 코드를 건드리지 않으면 아무것도 보내지 않는다 */
+  assert.equal(patchBody({ ...review, sponsoredYn: 'Y', sponsorId: 's1' }, formFromReview({ ...review, sponsoredYn: 'Y', sponsorId: 's1' })), null);
   assert.equal(validateForm({ ...form, sponsorCode: 'a'.repeat(8000) }).sponsorCode, undefined);
   assert.match(validateForm({ ...form, sponsorCode: 'a'.repeat(8001) }).sponsorCode, /8000자/);
-  assert.equal(validateForm({ ...form, sponsoredYn: 'N', sponsorCode: 'a'.repeat(8001) }).sponsorCode, undefined);
-  assert.equal(firstErrorField({ sponsorText: 'x', sponsorCode: 'y' }), 'sponsorCode');
+  assert.equal(firstErrorField({ menus: 'x', sponsorCode: 'y' }), 'sponsorCode');
 });

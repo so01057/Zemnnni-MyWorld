@@ -1,15 +1,14 @@
 /**
  * @파일명 : ReviewPage
  * @설명 : 화면 2 리뷰 만들기·편집(/reviews/new, /reviews/:id). 폰에서 한 손으로 위→아래 순서:
- *        가게(이름·네이버 장소 고르기·카테고리·협찬) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
+ *        가게(이름·네이버 장소 고르기·카테고리·협찬 코드) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
  *        새 리뷰는 고른 사진을 들고 있다가 "저장"·"초안 만들기"에서 리뷰를 만든 뒤 한 장씩 올린다.
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
  *        사진을 올리는 중에 떠나면 묻는다. 확정(CONFIRMED)한 리뷰는 모두 읽기 전용이다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
- *        협찬을 켜면 협찬처(켜진 목록, GET /review/sponsors)와 "선택 안 함"을 고른다(T-40aq). 목록은 협찬을 처음 켤 때 한 번 읽는다.
- *        고른 협찬처의 문구는 협찬 문구 칸의 자리표시로 보인다(비워 두면 그 문구를 쓴다).
- *        협찬처 아래에는 캠페인 협찬 코드(HTML) 여러 줄 칸이 있다(T-40bb). 코드는 글자로만 다루고 그리지 않는다(추적 이미지를 부르지 않게).
- *        저장된 코드는 "코드 있음(링크 host, 이미지 n개)"로 요약하고, 서버 400(errors.sponsorCode)은 칸 아래 안내로 보인다.
+ *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
+ *        코드는 글자로만 다루고 그리지 않는다(추적 이미지를 부르지 않게). 저장된 코드는 "코드 있음(링크 host, 이미지 n개)"로 요약하고,
+ *        서버 400(errors.sponsorCode 등)은 칸 아래 안내로 보이며 그 칸으로 포커스를 옮긴다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -28,8 +27,7 @@ import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
-import { SponsorPicker } from './SponsorPicker.jsx';
-import { SPONSOR_CODE_HINT, SPONSOR_CODE_LIMIT, codeLength, findSponsor, sponsorCodeSummaryText, sponsorTextHint } from '../lib/sponsors.js';
+import { SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, codeLength, sponsorCodeSummaryText } from '../lib/sponsors.js';
 import { useUploads } from './useUploads.js';
 
 const NEW_QUEUE = 'new';
@@ -47,14 +45,14 @@ function Field({ label, hint, error, count, limit, children, id }) {
   );
 }
 
-/* 협찬 코드 칸(T-40bb). 저장된 코드와 같으면 요약을 안내 칸에 함께 보인다 */
+/* 협찬 코드 칸(T-40bb, T-40bo부터 늘 보인다). 저장된 코드와 같으면 요약을 안내 칸에 함께 보인다 */
 function SponsorCodeField({ fid, form, setForm, error, savedCode }) {
   const id = fid('sponsorCode');
   const saved = String(savedCode ?? '').trim();
   const same = saved !== '' && form.sponsorCode.trim() === saved;
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>협찬 코드</label>
+      <label className="field-label" htmlFor={id}>{SPONSOR_CODE_LABEL}</label>
       <textarea id={id} className="input textarea mono sponsor-code-input" rows={4} value={form.sponsorCode} spellCheck={false}
                 autoComplete="off" autoCapitalize="off" placeholder={'<a href="https://…"><img src="https://…"></a>'}
                 aria-invalid={error ? 'true' : undefined} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
@@ -71,7 +69,7 @@ function SponsorCodeField({ fid, form, setForm, error, savedCode }) {
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, savedCode, sponsors }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, savedCode }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -92,23 +90,7 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
                      onClear={() => setForm((f) => ({ ...f, location: '' }))} />
-        <div className="field">
-          <span className="field-label" id={fid('sponsored-label')}>협찬</span>
-          <button type="button" role="switch" className="switch" aria-checked={form.sponsoredYn === 'Y'} aria-labelledby={fid('sponsored-label')}
-                  onClick={() => setForm((f) => (f.sponsoredYn === 'Y' ? { ...f, sponsoredYn: 'N', sponsorId: '', sponsorCode: '' } : { ...f, sponsoredYn: 'Y' }))}>
-            <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
-            <span>{form.sponsoredYn === 'Y' ? '협찬 받은 리뷰' : '협찬 아님'}</span>
-          </button>
-        </div>
-        {form.sponsoredYn === 'Y' && (
-          <SponsorPicker idBase={base} sponsors={sponsors} value={form.sponsorId} disabled={readOnly} onRetry={sponsors.reload}
-                         onChange={(sponsorId) => setForm((f) => ({ ...f, sponsorId }))} />
-        )}
-        {form.sponsoredYn === 'Y' && <SponsorCodeField fid={fid} form={form} setForm={setForm} error={errors.sponsorCode} savedCode={savedCode} />}
-        {form.sponsoredYn === 'Y' && (() => {
-          const { placeholder, hint } = sponsorTextHint(findSponsor(sponsors.list, form.sponsorId));
-          return text('sponsorText', '협찬 문구', hint, placeholder ? { placeholder } : {});
-        })()}
+        <SponsorCodeField fid={fid} form={form} setForm={setForm} error={errors.sponsorCode} savedCode={savedCode} />
       </fieldset>
     </section>
   );
@@ -210,21 +192,6 @@ function DraftSection({ review, drafts, poll, error }) {
   );
 }
 
-/* 고를 수 있는 협찬처. enabled(협찬을 켬)가 처음 참이 될 때 한 번 읽는다 */
-function useSponsors(reviews, enabled) {
-  const [state, setState] = useState({ list: null, error: null });
-  const started = useRef(false);
-  const load = useCallback(() => {
-    started.current = true;
-    setState({ list: null, error: null });
-    reviews.sponsors()
-      .then((list) => setState({ list: Array.isArray(list) ? list : [], error: null }))
-      .catch((error) => setState({ list: null, error }));
-  }, [reviews]);
-  useEffect(() => { if (enabled && !started.current) load(); }, [enabled, load]);
-  return { ...state, reload: load };
-}
-
 function useConcepts(reviews) {
   const [state, setState] = useState({ list: null, error: null });
   const load = useCallback(() => {
@@ -258,7 +225,6 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
   const [message, setMessage] = useState('');
   const concepts = useConcepts(reviews);
-  const sponsors = useSponsors(reviews, form.sponsoredYn === 'Y');
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
   const formRef = useRef(null);
@@ -368,17 +334,29 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     startDraft();
   }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed]);
 
+  /* 오류 중 화면에서 가장 위 칸으로 포커스. 그런 칸이 없으면 fallback이면 첫 입력 칸으로. 옮겼으면 true */
+  const focusError = (found, { fallback = true } = {}) => {
+    const first = firstErrorField(found);
+    if (!first) return false;
+    const id = first === 'points' ? fid('points-0') : first === 'menus' ? fid('menus-0') : fid(first);
+    const el = document.getElementById(id) ?? (fallback ? formRef.current?.querySelector('input:not([disabled])') : null);
+    el?.focus();
+    el?.scrollIntoView?.({ block: 'center' });
+    return true;
+  };
+
   /* 검사. 문제가 있으면 첫 칸으로 포커스를 옮기고 false */
   const check = () => {
     const found = validateForm(form, { concepts: concepts.list ?? [] });
     setErrors(found);
-    const first = firstErrorField(found);
-    if (!first) return true;
-    const id = first === 'points' ? fid('points-0') : first === 'menus' ? fid('menus-0') : fid(first);
-    const el = document.getElementById(id) ?? formRef.current?.querySelector('input:not([disabled])');
-    el?.focus();
-    el?.scrollIntoView?.({ block: 'center' });
-    return false;
+    return !focusError(found);
+  };
+
+  /* 서버 400의 칸 오류(협찬 코드 등)를 칸 아래에 보이고 그 칸으로 포커스 */
+  const showServerErrors = (err) => {
+    if (!err?.fields) return;
+    setErrors(err.fields);
+    focusError(err.fields, { fallback: false });
   };
 
   /* 저장: 새 리뷰는 만들고 고른 사진 줄을 그 리뷰로 넘긴다. 있는 리뷰는 바뀐 칸만 PATCH */
@@ -421,7 +399,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       if (done) setMessage(SAVE_MESSAGES[done] ?? '저장했어요.');
     } catch (err) {
       setSaveError(err);
-      if (err?.fields) setErrors(err.fields);
+      showServerErrors(err);
     } finally {
       setBusy(null);
     }
@@ -434,7 +412,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       done = await persist({ thenDraft: true });
     } catch (err) {
       setSaveError(err);
-      if (err?.fields) setErrors(err.fields);
+      showServerErrors(err);
     } finally {
       setBusy(null);
     }
@@ -484,7 +462,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} savedCode={review?.sponsoredYn === 'Y' ? review?.sponsorCode : ''} sponsors={sponsors} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} savedCode={review?.sponsorCode ?? ''} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

@@ -21,11 +21,7 @@ export function zipProgressText(received, total) {
 /* 저장 뒤 안내 */
 export const zipSavedText = (fileName) => `사진을 저장했어요(${fileName}). 압축을 풀면 01번부터 글의 [사진 n] 순서예요.`;
 
-/* 협찬처를 고른 리뷰(초안 맨 위 sponsorBanner 블록이 있을 때)만 더하는 한 줄. 서버 zip은 배너를 00_협찬배너.<확장자>로 맨 앞에 넣는다 */
-export const zipBannerText = (bannerFile) =>
-  `맨 앞 ${String(bannerFile ?? '').trim() || '00_협찬배너'} 파일은 협찬 배너예요. 글 맨 위 [협찬 배너] 자리에 넣고 그 사진에 협찬처 링크를 걸어요.`;
-
-/* 협찬 코드가 있는 리뷰(초안 맨 위 sponsorBanner에 code가 있을 때, T-40bb). 서버 zip은 배너 대신 00_협찬코드.html을 맨 앞에 넣는다 */
+/* 협찬 코드가 있는 리뷰(초안 맨 위 sponsorBanner에 code가 있을 때, T-40bb)만 더하는 한 줄. 서버 zip은 00_협찬코드.html을 맨 앞에 넣는다 */
 export const ZIP_CODE_TEXT = '맨 앞 00_협찬코드.html 파일은 협찬 코드예요. "글 복사"에 이미 들어 있어 따로 넣지 않아도 돼요.';
 
 /* 실패 → 화면 글 */

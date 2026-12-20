@@ -16,7 +16,6 @@ import {
 } from '../lib/draftEdit.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, draftReportView, remainingIssues } from '../lib/draftReport.js';
 import { draftPath, reviewPath } from '../lib/review.js';
-import { hasSponsorCode } from '../lib/sponsors.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -143,16 +142,12 @@ function TextBlockEditor({ block, index, onChange, label }) {
   );
 }
 
-/* 잠근 협찬 블록(협찬 코드·배너·문구)의 이름과 안내 */
-function sponsorBlockText(block) {
-  if (hasSponsorCode(block)) return { kind: '협찬 코드', note: '협찬 코드는 맨 위에 고정이라 옮기거나 지울 수 없어요. 코드는 리뷰 화면의 "협찬 코드"에서 바꿔요.' };
-  if (block.type === 'sponsorBanner') return { kind: '협찬 배너', note: '협찬 배너는 맨 위에 고정이라 옮기거나 지울 수 없어요. 배너와 링크는 관리자의 협찬처 화면에서 바꿔요.' };
-  return { kind: '협찬 문구', note: '협찬 문구는 여기서 고치거나 옮길 수 없어요. 리뷰 화면의 "협찬 문구"에서 바꿔 주세요.' };
-}
+/* 잠근 협찬 코드 블록의 안내 */
+const SPONSOR_CODE_NOTE = '협찬 코드는 맨 위에 고정이라 옮기거나 지울 수 없어요. 코드는 리뷰 화면의 "협찬 코드"에서 바꿔요.';
 
-function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, saving, saveError }) {
+function DraftEditor({ draft, photos, accessToken, onCancel, onSave, saving, saveError }) {
   const [title, setTitle] = useState(draft.title ?? '');
-  const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks, { sponsored }));
+  const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
   const [status, setStatus] = useState('');
   const focusKey = useRef(null);
   const titleId = useId();
@@ -209,10 +204,10 @@ function DraftEditor({ draft, sponsored, photos, accessToken, onCancel, onSave, 
             return (
               <li key={b.key} className="block-edit" data-block-key={b.key}>
                 <div className="block-edit-head">
-                  <span className="block-kind">{i + 1}. {sponsorBlockText(b).kind}</span>
+                  <span className="block-kind">{i + 1}. {BLOCK_NAMES.sponsorBanner}</span>
                 </div>
                 <BlockView block={b} photos={photos} accessToken={accessToken} />
-                <p className="muted small">{sponsorBlockText(b).note}</p>
+                <p className="muted small">{SPONSOR_CODE_NOTE}</p>
               </li>
             );
           }
@@ -387,7 +382,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       <Report report={draft.editorReport} view={view} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
-        <DraftEditor draft={draft} sponsored={review.sponsoredYn === 'Y'} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
+        <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
         <>
