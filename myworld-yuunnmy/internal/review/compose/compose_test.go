@@ -195,7 +195,7 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "17. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "18. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||

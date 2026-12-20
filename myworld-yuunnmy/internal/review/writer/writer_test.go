@@ -68,3 +68,19 @@ func TestMenusPromptPointsAtTheTaggedPhoto(t *testing.T) {
 		t.Fatalf("prompt = %s", p)
 	}
 }
+
+func TestThePhotoPlanKeepsOneNotePerKnownPhoto(t *testing.T) {
+	_, _, plan, err := parse(`{"title":"t","photoPlan":[{"file":" 02_b.jpg ","kind":"음식","menu":"지어낸  국수","note":"맑은\n국물"},` +
+		`{"file":"01_a.jpg","kind":"외관","menu":null,"note":"간판"},{"file":"02_b.jpg","kind":"기타","menu":"","note":"두 번째"},` +
+		`{"file":"09_z.jpg","kind":"음식","menu":"모름","note":"없는 사진"}],"blocks":[{"type":"text","html":"<p>가</p>"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := blocks.CleanPhotoPlan(plan, []string{"01_a.jpg", "02_b.jpg"})
+	if len(got) != 2 || got[0].File != "02_b.jpg" || *got[0].Menu != "지어낸 국수" || got[0].Note != "맑은 국물" || got[1].Menu != nil {
+		t.Fatalf("plan = %+v", got)
+	}
+	if _, _, plan, err := parse(`{"title":"t","photoPlan":{"x":1},"blocks":[{"type":"text","html":"<p>가</p>"}]}`); err != nil || plan != nil {
+		t.Fatalf("a plan that is no list is no plan, and the draft still reads: %v, %v", plan, err)
+	}
+}

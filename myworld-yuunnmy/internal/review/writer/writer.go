@@ -101,6 +101,9 @@ type Output struct {
 	Sources  []llm.Source
 	WebFacts []blocks.WebFact
 	Dropped  []blocks.WebFact
+	// PhotoPlan is the writer's reading of each photo (blocks.CleanPhotoPlan), empty when the
+	// answer had none, which is a warning for the report and never a failure.
+	PhotoPlan []blocks.PhotoNote
 }
 
 // Write writes the first draft. It sends the photos that have a preview image and, with a
@@ -118,11 +121,11 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	doc, facts, err := parse(res.Text)
+	doc, facts, plan, err := parse(res.Text)
 	if err != nil {
 		return Output{}, fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)
 	}
-	out := Output{Doc: doc, Model: res.Model, Backend: res.Backend, Images: min(len(req.Images), llm.MaxImages),
+	out := Output{Doc: doc, PhotoPlan: blocks.CleanPhotoPlan(plan, b.Context().Files), Model: res.Model, Backend: res.Backend, Images: min(len(req.Images), llm.MaxImages),
 		Searched: req.WebSearch > 0 && res.Backend == llm.BackendAPI, Searches: res.WebSearches, Queries: res.Queries, Sources: res.Sources}
 	out.WebFacts, out.Dropped = Verify(facts, res.Sources)
 	return out, nil
@@ -143,7 +146,7 @@ func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document
 	if err != nil {
 		return Output{}, err
 	}
-	d, _, err := parse(res.Text)
+	d, _, _, err := parse(res.Text)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)}
 	}
@@ -167,7 +170,7 @@ func (w *Writer) FillMenus(ctx context.Context, b blocks.Brief, doc blocks.Docum
 	if err != nil {
 		return Output{}, err
 	}
-	d, _, err := parse(res.Text)
+	d, _, _, err := parse(res.Text)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 답을 읽지 못함: %w", err)}
 	}
@@ -176,26 +179,32 @@ func (w *Writer) FillMenus(ctx context.Context, b blocks.Brief, doc blocks.Docum
 
 // Parse reads the writer's answer as a draft.
 func Parse(text string) (blocks.Document, error) {
-	d, _, err := parse(text)
+	d, _, _, err := parse(text)
 	return d, err
 }
 
-func parse(text string) (blocks.Document, []blocks.WebFact, error) {
+func parse(text string) (blocks.Document, []blocks.WebFact, []blocks.PhotoNote, error) {
 	raw, err := blocks.ExtractJSON(text)
 	if err != nil {
-		return blocks.Document{}, nil, err
+		return blocks.Document{}, nil, nil, err
 	}
 	var d struct {
 		blocks.Document
-		WebFacts []blocks.WebFact `json:"webFacts"`
+		WebFacts  []blocks.WebFact `json:"webFacts"`
+		PhotoPlan json.RawMessage  `json:"photoPlan"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
-		return blocks.Document{}, nil, err
+		return blocks.Document{}, nil, nil, err
 	}
 	if len(d.Blocks) == 0 {
-		return blocks.Document{}, nil, fmt.Errorf("블록이 없음")
+		return blocks.Document{}, nil, nil, fmt.Errorf("블록이 없음")
 	}
-	return d.Document, d.WebFacts, nil
+	/* A photo plan the answer got wrong is only a missing plan: the draft itself is fine. */
+	var plan []blocks.PhotoNote
+	if json.Unmarshal(d.PhotoPlan, &plan) != nil {
+		plan = nil
+	}
+	return d.Document, d.WebFacts, plan, nil
 }
 
 /*
@@ -266,7 +275,8 @@ var rules = []string{
 	"메뉴판 사진은 '메뉴판'이라고 한 줄로 소개하고 메뉴 이름·가격을 읽어 옮기지 않는다. 가격은 시킨 메뉴 목록에 적힌 가격만 쓴다. 가격이 없는 메뉴는 가격을 쓰지 않는다. 웹에서 찾은 가격도 쓰지 않는다.",
 	"시킨 메뉴 목록의 메뉴 이름은 목록에 적힌 그대로 쓰고, 메뉴마다 본문에 한 번 이상 쓴다. 사진 속 음식이 어느 메뉴인지는 이 목록에서 짝지어 쓴다. 목록에 없는 메뉴 이름을 지어내지 않는다. 어느 메뉴인지 알 수 없는 음식은 메뉴 이름 없이 보이는 대로만 쓴다.",
 	"사진 목록에 \"메뉴: 이름(사람이 지정)\"이 붙은 사진은 사람이 고른 것이니 사진을 보고 짐작하지 말고 반드시 그 메뉴 이름 그대로 소개하고, 그 메뉴 문단 바로 곁에 둔다. \"메뉴: 메뉴 아님(사람이 지정)\"이 붙은 사진은 메뉴로 소개하지 않고 보이는 장면(매장, 메뉴판 등)대로 쓴다. 지정이 없는 사진만 시킨 메뉴 목록에서 짝짓는다.",
-	"사진 블록은 주어진 파일 이름을 그대로 쓰고, 사진마다 한 번씩, 주어진 순서대로 모두 넣는다. 이미지가 없는 사진은 이름과 설명만으로 다룬다.",
+	"쓰기 전에 세 단계로 일한다. (가) 사진마다 종류(외관·내부·메뉴판·음식·기타)를 정하고, 음식이면 시킨 메뉴 중 무엇인지(알 수 없으면 \"모름\"), 그리고 눈에 띄는 것 한 줄을 정한다. 사람이 메뉴를 지정한 사진은 그 지정이 이긴다. (나) 그 결과로 사진의 배치 순서를 정한다. (다) 각 사진 바로 앞뒤 글은 그 사진에 실제로 보이는 것만 말한다. 다른 메뉴 이야기를 그 사진 곁에 쓰지 않는다. \"모름\"인 음식 사진에는 메뉴 이름을 지어 붙이지 않는다. (가)의 결과는 답의 photoPlan에 사진마다 하나씩 적는다.",
+	"사진 블록은 주어진 파일 이름을 그대로 쓰고, 사진마다 한 번씩 모두 넣는다. 사진 목록의 순서는 업로드 순서일 뿐 의미가 없다. 사진을 보고 글 흐름에 맞게 다시 배치한다. 기본 흐름은 외관·간판 → 매장 내부·분위기 → 메뉴판 → 시킨 메뉴 순서대로 음식 → 디저트·마무리다. 사람이 메뉴를 지정한 사진은 그 메뉴 문단 곁에, \"메뉴 아님\"으로 지정한 사진은 매장·분위기 쪽에 둔다. 이미지가 없는 사진은 이름과 설명만으로 다룬다.",
 	"협찬 문구는 쓰지 않는다. 서버가 본문 맨 위에 넣는다.",
 	"말투, 구성, 이모지, 줄바꿈, 정렬·강조는 말투 가이드를 따른다. 포스팅 컨셉은 글의 분위기만 정한다. 말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다.",
 	"비슷한 과거 글은 말투 참고용이고, 그 글의 사실(가게, 메뉴, 맛, 가격)을 가져오지 않는다.",
@@ -285,7 +295,8 @@ const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 협�
 const systemTail = `
 답은 아래 모양의 JSON 객체 하나만 쓴다. 설명이나 코드 블록 표시는 붙이지 않는다.
 JSON은 줄바꿈·들여쓰기·불필요한 공백 없이 한 줄로 쓴다. 답의 길이에는 한도가 있으니 글이 아닌 데 글자를 쓰지 않는다.
-{"title":"글 제목","blocks":[블록,...],"webFacts":[{"fact":"사실 한 줄","url":"https://..."}]}
+{"title":"글 제목","photoPlan":[{"file":"01_파일이름.jpg","kind":"음식","menu":"시킨 메뉴 이름","note":"눈에 띄는 것 한 줄"}],"blocks":[블록,...],"webFacts":[{"fact":"사실 한 줄","url":"https://..."}]}
+photoPlan은 사진마다 하나, 사진 목록의 파일 이름 그대로 쓴다. kind는 외관·내부·메뉴판·음식·기타 중 하나다. menu는 음식이면 시킨 메뉴 목록의 이름 그대로(사람이 지정했으면 그 이름, 알 수 없으면 "모름"), 음식이 아니면 null이다.
 블록 종류(아래에 적힌 칸만 쓰고, 빈 칸은 넣지 않는다):
 - {"type":"text","html":"<p>...</p>"}: 글. html에는 %s 만 쓴다. 다른 태그·속성·스타일은 서버가 지운다.
 - {"type":"image","file":"01_파일이름.jpg"}: 사진
@@ -371,13 +382,26 @@ func WriteFacts(s *strings.Builder, b blocks.Brief) {
 	for _, p := range b.Points {
 		fmt.Fprintf(s, "- %s\n", oneLine(p))
 	}
-	s.WriteString("\n## 사진 (이 순서대로, 파일 이름 그대로. \"사람이 지정\"한 메뉴는 그대로 따른다)\n")
+	s.WriteString("\n## 사진 (업로드 순서, 배치는 작가가 글 흐름에 맞게 정함. 파일 이름 그대로. \"사람이 지정\"한 메뉴는 그대로 따른다)\n")
 	for i, p := range b.Photos {
 		s.WriteString(strings.TrimPrefix(photoLine(i, p), "사진 "))
 		if len(p.JPEG) == 0 {
 			s.WriteString(" (이미지 없음, 이름·설명만)")
 		}
 		s.WriteByte('\n')
+	}
+	if len(b.PhotoPlan) > 0 {
+		s.WriteString("\n## 작가가 사진을 보고 파악한 것 (사진 곁의 글은 이것과 맞아야 한다. 사람이 지정한 메뉴가 먼저다)\n")
+		for _, n := range b.PhotoPlan {
+			fmt.Fprintf(s, "- %s: %s", n.File, n.Kind)
+			if n.Menu != nil {
+				fmt.Fprintf(s, ", 메뉴 %s", oneLine(*n.Menu))
+			}
+			if n.Note != "" {
+				fmt.Fprintf(s, ", %s", n.Note)
+			}
+			s.WriteByte('\n')
+		}
 	}
 	if len(b.WebFacts) > 0 {
 		s.WriteString("\n## 웹에서 찾은 정보 (출처가 확인된 것만)\n")
@@ -434,9 +458,18 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	for _, i := range issues {
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
-	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진은 '메뉴판'이라고만 소개한다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. 고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 webFacts는 빈 배열로 둔다.")
+	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진은 '메뉴판'이라고만 소개한다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
 	return s.String(), nil
 }
+
+/*
+KeepOrder tells every fix to keep the photo order the first draft chose: the photo list is in
+upload order, and a fix that put the photos back in it would undo the flow.
+*/
+const KeepOrder = "사진 블록의 순서는 첫 초안이 글 흐름에 맞게 정한 것이니 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. 메뉴와 사진의 짝이 틀렸다는 지적이면 그 사진 블록만 맞는 메뉴 문단 곁으로 옮기고 다른 사진은 움직이지 않는다."
+
+// Answer is how every fix answers: the whole draft in the same shape, without a new photo plan.
+const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 photoPlan과 webFacts는 빈 배열로 둔다."
 
 /*
 MenusPrompt asks for the dishes the fix rounds left out and nothing else: one paragraph per
@@ -467,7 +500,7 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 			fmt.Fprintf(&s, "- %s (설명에 이 메뉴가 적힌 사진 없음. 사진 목록에서 이 메뉴로 보이는 사진이 있으면 그 사진 곁에)\n", oneLine(m))
 		}
 	}
-	s.WriteString("\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 문단을 하나 더한다. 메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. 고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 webFacts는 빈 배열로 둔다.")
+	s.WriteString("\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 문단을 하나 더한다. 메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
 	return s.String(), nil
 }
 

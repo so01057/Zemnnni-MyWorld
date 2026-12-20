@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
@@ -68,6 +69,44 @@ type Report struct {
 	MissingMenus []string `json:"missingMenus"`
 	// MenuFill is the last fix for missing dishes, set only when the rounds ended with some.
 	MenuFill *MenuFill `json:"menuFill,omitempty"`
+	// PhotoPlan is the first draft writer's reading of each photo (kind, dish or none, a line), in
+	// its order, empty when the answer had none; PhotoPlanNote then says so. A screen may show it.
+	PhotoPlan     []blocks.PhotoNote `json:"photoPlan"`
+	PhotoPlanNote string             `json:"photoPlanNote,omitempty"`
+	// PhotoOrder is set when the saved draft's photos stand exactly in upload order and there are
+	// at least PhotoOrderMin of them: the writer likely did not place them. It is not a failure.
+	PhotoOrder *PhotoOrder `json:"photoOrder,omitempty"`
+}
+
+// PhotoOrder marks a draft whose photos kept the upload order.
+type PhotoOrder struct {
+	SameAsUpload bool `json:"sameAsUpload"`
+}
+
+// PhotoOrderMin is the fewest photos for which upload order in the draft is worth marking.
+const PhotoOrderMin = 5
+
+// PhotoPlanMissing is photoPlanNote when the writer's answer had no photo plan.
+const PhotoPlanMissing = "작가 답에 사진 파악(photoPlan)이 없어 사진마다 무엇으로 보았는지 남기지 못했습니다."
+
+/*
+photoOrder marks doc when its image blocks are the photos of c, each once, in c's upload order,
+and there are at least PhotoOrderMin photos. Nil otherwise.
+*/
+func photoOrder(doc blocks.Document, c blocks.Context) *PhotoOrder {
+	if len(c.Files) < PhotoOrderMin {
+		return nil
+	}
+	var got []string
+	for _, b := range doc.Blocks {
+		if b.Type == blocks.TypeImage {
+			got = append(got, b.File)
+		}
+	}
+	if !slices.Equal(got, c.Files) {
+		return nil
+	}
+	return &PhotoOrder{SameAsUpload: true}
 }
 
 // MenuFill is the short last fix that adds a paragraph per missing dish. Missing are the dishes it
@@ -162,6 +201,12 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		Images: imageReport(b, out.Images), Web: webReport(b, out)}
 	addBackend(&rep, out.Backend)
 	b.WebFacts = out.WebFacts
+	b.PhotoPlan = out.PhotoPlan
+	rep.PhotoPlan = out.PhotoPlan
+	if len(out.PhotoPlan) == 0 {
+		rep.PhotoPlanNote = PhotoPlanMissing
+		slog.WarnContext(ctx, "[compose] 작가 답에 photoPlan이 없음", "photos", len(b.Photos))
+	}
 	doc, notes := blocks.Normalize(out.Doc, c)
 	var checks []blocks.Finding
 	var others []string
@@ -210,6 +255,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	if rep.Remaining == nil {
 		rep.Remaining = []string{}
 	}
+	rep.PhotoOrder = photoOrder(doc, c)
 	return Result{Doc: doc, Report: rep}, nil
 }
 
@@ -344,6 +390,10 @@ func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string)
 	if r.History == nil {
 		r.History = []Round{}
 	}
+	if r.PhotoPlan == nil {
+		r.PhotoPlan = []blocks.PhotoNote{}
+	}
+	r.PhotoOrder = photoOrder(doc, c)
 	return r
 }
 
