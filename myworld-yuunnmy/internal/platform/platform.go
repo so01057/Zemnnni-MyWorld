@@ -47,6 +47,9 @@ type Config struct {
 	// draft and fixes) and of the editor's review, each between MinMaxTokens and MaxMaxTokens.
 	WriterMaxTokens int
 	EditorMaxTokens int
+	// PhotoAnalysisModel is the cheap multimodal model that reads every photo before the writer
+	// (YUUNNMY_PHOTO_ANALYSIS_MODEL, default claude-haiku-5-5).
+	PhotoAnalysisModel string
 }
 
 // Output caps of the draft calls when YUUNNMY_WRITER_MAX_TOKENS and YUUNNMY_EDITOR_MAX_TOKENS are
@@ -128,9 +131,10 @@ func LoadConfig() Config {
 			CLIToken:    os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"),
 			DailyLimit:  count("YUUNNMY_LLM_DAILY_LIMIT", 50),
 		},
-		DraftMinChars:   countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
-		WriterMaxTokens: rangeOrWarn("YUUNNMY_WRITER_MAX_TOKENS", DefaultWriterMaxTokens, MinMaxTokens, MaxMaxTokens),
-		EditorMaxTokens: rangeOrWarn("YUUNNMY_EDITOR_MAX_TOKENS", DefaultEditorMaxTokens, MinMaxTokens, MaxMaxTokens),
+		DraftMinChars:      countOrWarn("YUUNNMY_DRAFT_MIN_CHARS", DefaultDraftMinChars),
+		WriterMaxTokens:    rangeOrWarn("YUUNNMY_WRITER_MAX_TOKENS", DefaultWriterMaxTokens, MinMaxTokens, MaxMaxTokens),
+		EditorMaxTokens:    rangeOrWarn("YUUNNMY_EDITOR_MAX_TOKENS", DefaultEditorMaxTokens, MinMaxTokens, MaxMaxTokens),
+		PhotoAnalysisModel: env("YUUNNMY_PHOTO_ANALYSIS_MODEL", "claude-haiku-5-5"),
 		NaverSearch: NaverSearchConfig{
 			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://naverapihub.apigw.ntruss.com"),
 			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID")),

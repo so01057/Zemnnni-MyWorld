@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
@@ -126,6 +128,11 @@ func (m *memStore) UpdateReview(_ context.Context, r Review, _ string) error {
 		if p.Menu != nil && *p.Menu != blocks.NoMenu && !hasMenu(r.Menus, *p.Menu) {
 			m.photos[r.ReviewID][i].Menu = nil
 		}
+		if a := p.Analysis; a != nil && a.Menu != nil && !hasMenu(r.Menus, *a.Menu) {
+			x := *a
+			x.Menu = nil
+			m.photos[r.ReviewID][i].Analysis = &x
+		}
 	}
 	return nil
 }
@@ -172,6 +179,12 @@ func (m *memStore) UpdatePhoto(_ context.Context, id, photoID string, e PhotoEdi
 			}
 			if e.SetMenu {
 				m.photos[id][i].Menu = e.Menu
+			}
+			if e.SetKind {
+				m.photos[id][i].Kind = e.Kind
+			}
+			if e.SetUse {
+				m.photos[id][i].Use = e.Use
 			}
 			return nil
 		}
@@ -286,6 +299,27 @@ func (m *memStore) SetPhotoSHA256(_ context.Context, id, photoID, sum string) er
 	return nil
 }
 
+func (m *memStore) SaveAnalysis(_ context.Context, id, photoID string, a vision.Analysis) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, p := range m.photos[id] {
+		if p.PhotoID == photoID {
+			at := time.Now()
+			m.photos[id][i].Analysis, m.photos[id][i].AnalysisAt = &a, &at
+		}
+	}
+	return nil
+}
+
+func (m *memStore) ClearAnalysis(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.photos[id] {
+		m.photos[id][i].Analysis, m.photos[id][i].AnalysisAt = nil, nil
+	}
+	return nil
+}
+
 func (m *memStore) SaveResult(_ context.Context, x SaveResult, _ string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -329,7 +363,36 @@ type fakeLLM struct {
 	notReady  error
 	draft     string
 	review    string
-	gate      chan struct{}
+	/* analysis and menus answer the photo analysis calls; empty answers no photo. fail fails them. */
+	analysis string
+	menus    string
+	fail     error
+	gate     chan struct{}
+}
+
+/* first is the first request of the feature, or a zero request. */
+func (f *fakeLLM) first(feature string) llm.Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.reqs {
+		if r.Feature == feature {
+			return r
+		}
+	}
+	return llm.Request{}
+}
+
+/* count is how many requests of the feature came. */
+func (f *fakeLLM) count(feature string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, r := range f.reqs {
+		if r.Feature == feature {
+			n++
+		}
+	}
+	return n
 }
 
 func (f *fakeLLM) Ready() error { return f.notReady }
@@ -341,8 +404,20 @@ func (f *fakeLLM) Generate(ctx context.Context, r llm.Request) (llm.Result, erro
 	defer f.mu.Unlock()
 	f.reqs = append(f.reqs, r)
 	text := f.draft
-	if r.Feature == editor.FeatureReview {
+	switch r.Feature {
+	case editor.FeatureReview:
 		text = f.review
+	case vision.FeatureAnalyze, vision.FeatureMenuboard:
+		if f.fail != nil {
+			return llm.Result{}, f.fail
+		}
+		text = `{"photos":[]}`
+		if r.Feature == vision.FeatureAnalyze && f.analysis != "" {
+			text = f.analysis
+		}
+		if r.Feature == vision.FeatureMenuboard && f.menus != "" {
+			text = f.menus
+		}
 	}
 	res := llm.Result{Text: text, Model: r.Model, Backend: llm.BackendAPI, InputTokens: 100, OutputTokens: 10}
 	llm.Record(ctx, r.Feature, llm.BackendAPI, r.Model, llm.CallDone, res)

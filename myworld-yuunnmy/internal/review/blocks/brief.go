@@ -61,7 +61,33 @@ type Photo struct {
 	// when the owner left it to the writer.
 	Menu string
 	JPEG []byte
+	// Seen is what the photo analysis saw, the owner's word already over it; nil when the photo
+	// has no analysis and the writer reads it itself.
+	Seen *PhotoInsight
 }
+
+/*
+PhotoInsight is a photo's analysis as the models read it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타
+(empty when unknown), Menu the ordered dish (empty when none or unknown), each marked when the
+owner set it; Score is 1 to 5 and Note one line.
+*/
+type PhotoInsight struct {
+	Kind        string
+	KindByOwner bool
+	Menu        string
+	MenuByOwner bool
+	Score       int
+	Note        string
+}
+
+// KindFood is the PhotoInsight and PhotoNote kind of a dish.
+const KindFood = "음식"
+
+// PhotoNote sources.
+const (
+	NoteByAnalysis = "analysis"
+	NoteByWriter   = "writer"
+)
 
 /*
 PhotoNote is the writer's reading of one photo before it places it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타,
@@ -73,6 +99,72 @@ type PhotoNote struct {
 	Kind string  `json:"kind"`
 	Menu *string `json:"menu"`
 	Note string  `json:"note"`
+	// Score is the analysis's 1 to 5, zero for a writer's note.
+	Score int `json:"score,omitempty"`
+	// Source is NoteByAnalysis or NoteByWriter.
+	Source string `json:"source,omitempty"`
+}
+
+/*
+PhotoPlan is the photo reading the editor and the fixes judge the draft against: the writer's
+notes in its order, each replaced by the analysis when the photo has one, then the analysed photos
+the writer left out in upload order. A writer's note never keeps a dish the owner overrode: a dish
+tag becomes its menu (and the kind 음식), a NoMenu tag drops the menu (and 음식 becomes 기타). So the
+saved report and the editor's section never show a dish other than the owner's.
+*/
+func PhotoPlan(photos []Photo, writer []PhotoNote) []PhotoNote {
+	byFile := map[string]Photo{}
+	for _, p := range photos {
+		byFile[p.File] = p
+	}
+	out := []PhotoNote{}
+	seen := map[string]bool{}
+	for _, n := range writer {
+		p, ok := byFile[n.File]
+		if !ok || seen[n.File] {
+			continue
+		}
+		seen[n.File] = true
+		if p.Seen != nil {
+			out = append(out, insightNote(p))
+			continue
+		}
+		n.Source = NoteByWriter
+		switch {
+		case p.Menu == NoMenu:
+			n.Menu = nil
+			if n.Kind == KindFood {
+				n.Kind = "기타"
+			}
+		case p.Menu != "":
+			m := p.Menu
+			n.Menu, n.Kind = &m, KindFood
+		}
+		out = append(out, n)
+	}
+	for _, p := range photos {
+		if !seen[p.File] && p.Seen != nil {
+			out = append(out, insightNote(p))
+		}
+	}
+	return out
+}
+
+/* insightNote is the plan line of an analysed photo: an unknown dish of a food photo is MenuUnknown. */
+func insightNote(p Photo) PhotoNote {
+	s := p.Seen
+	n := PhotoNote{File: p.File, Kind: s.Kind, Note: s.Note, Score: s.Score, Source: NoteByAnalysis}
+	if n.Kind == "" {
+		n.Kind = "기타"
+	}
+	if n.Kind == KindFood {
+		m := s.Menu
+		if m == "" {
+			m = MenuUnknown
+		}
+		n.Menu = &m
+	}
+	return n
 }
 
 // MenuUnknown is PhotoNote.Menu of a dish the writer could not match to an ordered one.

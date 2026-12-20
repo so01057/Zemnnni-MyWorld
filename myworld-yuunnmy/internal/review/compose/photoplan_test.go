@@ -135,3 +135,105 @@ func TestADraftInUploadOrderIsMarkedButNotFailed(t *testing.T) {
 		t.Fatalf("recheck marks upload order and keeps an empty plan a list: %+v", r)
 	}
 }
+
+/*
+A writer's photo plan that names a dish other than the owner's tag must not reach the saved report
+or the editor: the tag wins, a NoMenu photo loses its dish, and an analysed photo is read from its
+analysis instead of the writer's note.
+*/
+func TestTheOwnersTagAndTheAnalysisOverrideTheWritersPlan(t *testing.T) {
+	b := fivePhotos()
+	b.Photos[0].Seen = &blocks.PhotoInsight{Kind: "음식", Menu: "지어낸 국수", Score: 5, Note: "맑은 국물"}
+	wrong := `"photoPlan":[{"file":"01_a.jpg","kind":"외관","menu":null,"note":"작가가 잘못 봄"},` +
+		`{"file":"02_b.jpg","kind":"음식","menu":"지어낸 국수","note":"노릇한 겉면"},` +
+		`{"file":"04_d.jpg","kind":"음식","menu":"지어낸 국수","note":"나무 탁자"},{"file":"03_c.jpg","kind":"음식","menu":"모름","note":"작은 접시"}],`
+	flow := []string{"05_e.jpg", "04_d.jpg", "01_a.jpg", "02_b.jpg", "03_c.jpg"}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {draftOf(wrong, flow...)}, editor.FeatureReview: {pass()}}}
+	res := run(t, s, b)
+	plan := res.Report.PhotoPlan
+	if len(plan) != 4 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	a, tagged, none, unknown := plan[0], plan[1], plan[2], plan[3]
+	if a.File != "01_a.jpg" || a.Source != blocks.NoteByAnalysis || a.Kind != "음식" || *a.Menu != "지어낸 국수" || a.Score != 5 || a.Note != "맑은 국물" {
+		t.Fatalf("an analysed photo must come from its analysis: %+v", a)
+	}
+	if tagged.File != "02_b.jpg" || tagged.Source != blocks.NoteByWriter || *tagged.Menu != "지어낸 만두" || tagged.Kind != "음식" {
+		t.Fatalf("the owner's dish must replace the writer's: %+v", tagged)
+	}
+	if none.File != "04_d.jpg" || none.Menu != nil || none.Kind != "기타" {
+		t.Fatalf("a NoMenu photo must lose the writer's dish: %+v", none)
+	}
+	if unknown.File != "03_c.jpg" || *unknown.Menu != blocks.MenuUnknown {
+		t.Fatalf("an untagged photo keeps the writer's note: %+v", unknown)
+	}
+	review := s.reqs[1].Prompt
+	if !strings.Contains(review, "- 02_b.jpg: 음식, 메뉴 지어낸 만두, 노릇한 겉면\n") || !strings.Contains(review, "- 04_d.jpg: 기타, 나무 탁자\n") ||
+		!strings.Contains(review, "- 01_a.jpg: 음식, 메뉴 지어낸 국수, 점수 5, 맑은 국물\n") || strings.Contains(review, "작가가 잘못 봄") ||
+		strings.Contains(review, "- 02_b.jpg: 음식, 메뉴 지어낸 국수") {
+		t.Fatalf("the editor must read the owner's dishes only:\n%s", review)
+	}
+	if !strings.Contains(s.reqs[0].Prompt, "1 (파일 이름 01_a.jpg) 분석: 음식 · 지어낸 국수 · 점수 5 · 맑은 국물") {
+		t.Fatalf("writer prompt:\n%s", s.reqs[0].Prompt)
+	}
+}
+
+func TestAnAnalysedPhotoTheWriterLeftOutStillGetsItsNote(t *testing.T) {
+	b := fivePhotos()
+	b.Photos[4].Seen = &blocks.PhotoInsight{Kind: "외관", Score: 3, Note: "밝은 간판"}
+	b.Photos[2].Seen = &blocks.PhotoInsight{Kind: "음식", Score: 2}
+	upload := []string{"01_a.jpg", "02_b.jpg", "03_c.jpg", "04_d.jpg", "05_e.jpg"}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {draftOf(`"photoPlan":[],`, upload...)}, editor.FeatureReview: {pass()}}}
+	r := run(t, s, b).Report
+	if len(r.PhotoPlan) != 2 || r.PhotoPlan[0].File != "03_c.jpg" || *r.PhotoPlan[0].Menu != blocks.MenuUnknown || r.PhotoPlan[1].Menu != nil ||
+		r.PhotoPlanNote != "" {
+		t.Fatalf("plan = %+v, note %q", r.PhotoPlan, r.PhotoPlanNote)
+	}
+}
+
+/*
+A version rewritten from the owner's feedback carries the earlier version's plan, but the plan it
+saves and gives the writer and the editor follows the photos now: the analysis of an analysed
+photo, the owner's tag over a dish the earlier writer named, and an analysed photo the earlier
+plan left out.
+*/
+func TestFeedbackPlanFollowsTheAnalysisAndTheOwnersTagNow(t *testing.T) {
+	b := fivePhotos()
+	b.Photos[0].Seen = &blocks.PhotoInsight{Kind: "음식", Menu: "지어낸 국수", Score: 4, Note: "맑은 국물"}
+	b.Photos[4].Seen = &blocks.PhotoInsight{Kind: "외관", Score: 3, Note: "밝은 간판"}
+	noodle := "지어낸 국수"
+	prev := Report{PhotoPlan: []blocks.PhotoNote{{File: "01_a.jpg", Kind: "외관", Note: "앞 버전 작가가 잘못 봄", Source: blocks.NoteByWriter},
+		{File: "02_b.jpg", Kind: "음식", Menu: &noodle, Note: "노릇한 겉면", Source: blocks.NoteByWriter},
+		{File: "04_d.jpg", Kind: "음식", Menu: &noodle, Note: "나무 탁자", Source: blocks.NoteByWriter}}}
+	answer := `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"05_e.jpg"},{"type":"text","html":"<p>지어낸 문단이에요</p>"},` +
+		`{"type":"image","file":"01_a.jpg"},{"type":"image","file":"02_b.jpg"},{"type":"image","file":"03_c.jpg"},{"type":"image","file":"04_d.jpg"}],` +
+		`"webFacts":[],"feedbackNote":"지어낸 고친 설명"}`
+	s := &script{answers: map[string][]string{writer.FeatureFeedback: {answer}, editor.FeatureReview: {pass(), pass(), pass()},
+		writer.FeatureRevise: {answer, answer}, writer.FeatureMenus: {answer}}}
+	res, err := runFeedback(s, b, prev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := res.Report.PhotoPlan
+	if len(plan) != 4 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	a, tagged, none, front := plan[0], plan[1], plan[2], plan[3]
+	if a.File != "01_a.jpg" || a.Source != blocks.NoteByAnalysis || a.Kind != "음식" || *a.Menu != "지어낸 국수" || a.Score != 4 {
+		t.Fatalf("an analysed photo must come from its analysis now: %+v", a)
+	}
+	if tagged.File != "02_b.jpg" || *tagged.Menu != "지어낸 만두" || tagged.Kind != "음식" {
+		t.Fatalf("the owner's dish must replace the earlier writer's: %+v", tagged)
+	}
+	if none.File != "04_d.jpg" || none.Menu != nil || none.Kind != "기타" {
+		t.Fatalf("a NoMenu photo must lose the earlier writer's dish: %+v", none)
+	}
+	if front.File != "05_e.jpg" || front.Source != blocks.NoteByAnalysis || front.Note != "밝은 간판" {
+		t.Fatalf("an analysed photo the earlier plan left out must be added: %+v", front)
+	}
+	for i, req := range s.reqs {
+		if strings.Contains(req.Prompt, "앞 버전 작가가 잘못 봄") || strings.Contains(req.Prompt, "- 02_b.jpg: 음식, 메뉴 지어낸 국수") {
+			t.Fatalf("request %d (%s) still carries the earlier writer's reading:\n%s", i, req.Feature, req.Prompt)
+		}
+	}
+}

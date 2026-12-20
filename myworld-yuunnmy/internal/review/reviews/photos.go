@@ -21,7 +21,7 @@ import (
 // Upload limits.
 const (
 	MaxPhotoBytes = 20 << 20
-	MaxPhotos     = 40
+	MaxPhotos     = 200
 	maxStem       = 40
 )
 

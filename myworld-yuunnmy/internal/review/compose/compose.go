@@ -71,19 +71,39 @@ type Report struct {
 	MissingMenus []string `json:"missingMenus"`
 	// MenuFill is the last fix for missing dishes, set only when the rounds ended with some.
 	MenuFill *MenuFill `json:"menuFill,omitempty"`
-	// PhotoPlan is the first draft writer's reading of each photo (kind, dish or none, a line), in
-	// its order, empty when the answer had none; PhotoPlanNote then says so. A screen may show it.
+	// PhotoPlan is the reading of each photo the draft was judged against (blocks.PhotoPlan): the
+	// photo analysis where there is one, else the first draft writer's, never a dish other than the
+	// owner's tag. Empty when there was neither; PhotoPlanNote then says so. A screen may show it.
 	PhotoPlan     []blocks.PhotoNote `json:"photoPlan"`
 	PhotoPlanNote string             `json:"photoPlanNote,omitempty"`
 	// PhotoOrder is set when the saved draft's photos stand exactly in upload order and there are
 	// at least PhotoOrderMin of them: the writer likely did not place them. It is not a failure.
 	PhotoOrder *PhotoOrder `json:"photoOrder,omitempty"`
-	// Usage is every Claude call that made the draft (writer, editor, fixes, failed calls too) with
+	// Usage is every Claude call that made the draft (photo analysis, writer, editor, fixes, failed calls too) with
 	// its tokens and cost, and their sum. Drafts made before it was kept have none.
 	Usage *llm.UsageReport `json:"usage,omitempty"`
 	// OwnerFeedback is set on a version made by RunFeedback: the version it started from, the
 	// owner's feedback as given, and the writer's note on what it changed.
 	OwnerFeedback *OwnerFeedback `json:"ownerFeedback,omitempty"`
+	// PhotoAnalysis is how the photo analysis before the writer went; nil for a draft made before it.
+	PhotoAnalysis *PhotoAnalysis `json:"photoAnalysis,omitempty"`
+}
+
+/*
+PhotoAnalysis is the photo analysis step of one generation. Total photos; Reused already had an
+analysis; Analyzed were read now; Missing are left without one (the answer skipped them, a call
+failed, or the calls ran out). MenuBoards were read for names and prices. Calls is how many calls
+it made. Note says why some are missing; the draft goes on either way.
+*/
+type PhotoAnalysis struct {
+	Model      string `json:"model"`
+	Total      int    `json:"total"`
+	Reused     int    `json:"reused"`
+	Analyzed   int    `json:"analyzed"`
+	Missing    int    `json:"missing"`
+	MenuBoards int    `json:"menuBoards"`
+	Calls      int    `json:"calls"`
+	Note       string `json:"note,omitempty"`
 }
 
 // OwnerFeedback is the owner's feedback a version was rewritten from.
@@ -218,9 +238,9 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		Images: imageReport(b, out.Images), Web: webReport(b, out)}
 	addBackend(&rep, out.Backend)
 	b.WebFacts = out.WebFacts
-	b.PhotoPlan = out.PhotoPlan
-	rep.PhotoPlan = out.PhotoPlan
-	if len(out.PhotoPlan) == 0 {
+	b.PhotoPlan = blocks.PhotoPlan(b.Photos, out.PhotoPlan)
+	rep.PhotoPlan = b.PhotoPlan
+	if len(b.PhotoPlan) == 0 {
 		rep.PhotoPlanNote = PhotoPlanMissing
 		slog.WarnContext(ctx, "[compose] 작가 답에 photoPlan이 없음", "photos", len(b.Photos))
 	}
@@ -230,13 +250,14 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 /*
 RunFeedback writes the next version of base, a saved draft (the owner's edit when they saved one),
 from the owner's feedback, then normalizes, checks, reviews and fixes it like Run. prev is base's
-report: its photo plan and verified web facts go to the writer as they are, and the facts the
-rewrite found are added to them. The rewrite has no whole draft to fall back on, so a cut or
+report: its verified web facts go to the writer as they are, and so does its photo plan, except that
+the photo analysis and the owner's tags of the photos now win over it (blocks.PhotoPlan). The facts
+the rewrite found are added to them. The rewrite has no whole draft to fall back on, so a cut or
 unreadable answer fails like a first draft does and no version is made.
 */
 func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, base blocks.Document, prev Report, fromVersion int,
 	feedback string) (Result, error) {
-	b.PhotoPlan = blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files)
+	b.PhotoPlan = blocks.PhotoPlan(b.Photos, blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files))
 	b.WebFacts = prev.Web.Facts
 	out, err := w.Feedback(ctx, b, base, feedback)
 	if err != nil {

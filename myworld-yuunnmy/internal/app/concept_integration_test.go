@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -106,6 +107,17 @@ func conceptFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fak
 		t.Fatal(err)
 	}
 	before := len(api.sent())
+	/* The photo analysis (T-40bk) sees the photo by its id and calls it a made-up store front. */
+	photoID := regexp.MustCompile(`사진 id ([0-9A-Z]{26})`)
+	api.mu.Lock()
+	api.photoAnswer = func(body string) string {
+		m := photoID.FindStringSubmatch(body)
+		if m == nil {
+			return `{"photos":[]}`
+		}
+		return `{"photos":[{"id":"` + m[1] + `","kind":"exterior","menu":null,"confidence":0.9,"score":4,"note":"지어낸 간판"}]}`
+	}
+	api.mu.Unlock()
 	call(owner, "USER", http.MethodPost, r+"/drafts", nil, http.StatusCreated)
 	svc.Wait()
 	var d struct {
@@ -117,12 +129,32 @@ func conceptFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fak
 		len(web.Facts) != 1 || web.Facts[0].URL != itWebPage || len(web.Dropped) != 1 || web.Dropped[0].Fact != "지어낸 주차" {
 		t.Fatalf("draft = %+v", d.Data)
 	}
-	sent := api.sent()[before:]
+	var sent []string
+	var analysis []string
+	for _, b := range api.sent()[before:] {
+		if strings.Contains(b, "사진을 미리 살펴보는 도우미") {
+			analysis = append(analysis, b)
+			continue
+		}
+		sent = append(sent, b)
+	}
+	if len(analysis) != 1 || !strings.Contains(analysis[0], `"model":"claude-haiku-5-5"`) || strings.Contains(analysis[0], `"fallbacks"`) ||
+		!strings.Contains(analysis[0], `"type":"image"`) {
+		t.Fatalf("one analysis call with the cheap model and no fallback: %d %.300s", len(analysis), analysis)
+	}
+	var analysisCalls int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM yu_llm_call WHERE feature = 'review.photo.analysis'
+		AND status = 'DONE'`).Scan(&analysisCalls); err != nil || analysisCalls != 1 {
+		t.Fatalf("analysis calls recorded = %d, %v", analysisCalls, err)
+	}
+	if a := d.Data.Report.PhotoAnalysis; a == nil || a.Analyzed != 1 || a.Calls != 1 {
+		t.Fatalf("photo analysis report = %+v", a)
+	}
 	write := sent[0]
 	if !strings.Contains(write, `"type":"image"`) || !strings.Contains(write, `"media_type":"image/jpeg"`) ||
 		!strings.Contains(write, `"web_search_20260318"`) || !strings.Contains(write, `"max_uses":3`) ||
 		!strings.Contains(write, "지어낸 작가 지시 v2") || strings.Contains(write, "지어낸 작가 지시 v1") ||
-		!strings.Contains(write, "사진 1 (파일 이름 01_shop.jpg) 설명: 지어낸 가게 앞") {
+		!strings.Contains(write, "사진 1 (파일 이름 01_shop.jpg) 설명: 지어낸 가게 앞 분석: 외관 · 점수 4 · 지어낸 간판") {
 		t.Fatalf("write request = %.600s", write)
 	}
 	for _, b := range sent[1:] {

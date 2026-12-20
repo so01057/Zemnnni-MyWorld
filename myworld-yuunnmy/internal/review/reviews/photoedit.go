@@ -7,14 +7,18 @@ import (
 	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 )
 
-// PhotoInput is the photo PATCH body. Both fields are raw so no key (keep) differs from null or an
+// PhotoInput is the photo PATCH body. Every field is raw so no key (keep) differs from null or an
 // empty string (clear). Menu is one of the review's menus names, or blocks.NoMenu ("__none__") for
-// a photo that is no dish.
+// a photo that is no dish. Kind is one of the vision kinds (exterior, interior, menuboard, food,
+// other) and wins over the analysis. Use is IN or OUT: whether the photo goes into the draft.
 type PhotoInput struct {
 	Caption json.RawMessage `json:"caption"`
 	Menu    json.RawMessage `json:"menu"`
+	Kind    json.RawMessage `json:"kind"`
+	Use     json.RawMessage `json:"use"`
 }
 
 // PhotoEdit is what a photo PATCH changes: a field is written only when its Set flag is on.
@@ -23,7 +27,17 @@ type PhotoEdit struct {
 	Caption    *string
 	SetMenu    bool
 	Menu       *string
+	SetKind    bool
+	Kind       *string
+	SetUse     bool
+	Use        *string
 }
+
+// Photo use overrides.
+const (
+	UseIn  = "IN"
+	UseOut = "OUT"
+)
 
 /* errMenuTag is the 400 of a menu that is not one of the review's menus names nor blocks.NoMenu. */
 func errMenuTag() error {
@@ -60,13 +74,23 @@ func (in PhotoInput) edit(menus []blocks.Menu) (PhotoEdit, error) {
 		return e, errMenuTag()
 	}
 	e.SetMenu, e.Menu = sent, m
+	k, sent, ok := rawText(in.Kind)
+	if !ok || (k != nil && !vision.ValidKind(*k)) {
+		fields["kind"] = "exterior, interior, menuboard, food, other 중 하나나 null을 넣어 주세요."
+	}
+	e.SetKind, e.Kind = sent, k
+	u, sent, ok := rawText(in.Use)
+	if !ok || (u != nil && *u != UseIn && *u != UseOut) {
+		fields["use"] = "IN, OUT, null 중 하나를 넣어 주세요."
+	}
+	e.SetUse, e.Use = sent, u
 	if len(fields) > 0 {
 		return e, badRequest(fields)
 	}
 	return e, nil
 }
 
-// UpdatePhoto sets or clears one photo's caption and menu tag; a field left out stays.
+// UpdatePhoto sets or clears one photo's caption, menu tag, kind and use; a field left out stays.
 func (s *Service) UpdatePhoto(ctx context.Context, a Actor, id, photoID string, in PhotoInput) (Photo, error) {
 	r, err := s.editable(ctx, a, id)
 	if err != nil {
@@ -82,7 +106,10 @@ func (s *Service) UpdatePhoto(ctx context.Context, a Actor, id, photoID string, 
 	return s.photo(ctx, id, photoID)
 }
 
-/* briefPhoto is a photo as the writer and the checks know it: export name, caption and tag. */
+/*
+briefPhoto is a photo as the writer and the checks know it: export name, caption, tag, and what
+the analysis saw with the owner's word over it (nil Seen when the photo has no analysis).
+*/
 func briefPhoto(p Photo) blocks.Photo {
 	ph := blocks.Photo{File: p.FileName}
 	if p.Caption != nil {
@@ -90,6 +117,18 @@ func briefPhoto(p Photo) blocks.Photo {
 	}
 	if p.Menu != nil {
 		ph.Menu = *p.Menu
+	}
+	if p.Analysis != nil {
+		e := vision.Resolve(p.Analysis, p.Kind, p.Menu)
+		seen := &blocks.PhotoInsight{KindByOwner: e.KindBy == vision.ByOwner, MenuByOwner: e.MenuBy == vision.ByOwner,
+			Score: p.Analysis.Score, Note: p.Analysis.Note}
+		if e.Kind != nil {
+			seen.Kind = vision.Labels[*e.Kind]
+		}
+		if e.Menu != nil {
+			seen.Menu = *e.Menu
+		}
+		ph.Seen = seen
 	}
 	return ph
 }
