@@ -146,12 +146,15 @@ type Photo struct {
 
 // Draft is one version of a review's draft, in the block format.
 type Draft struct {
-	ReviewID          string          `json:"reviewId"`
-	Version           int             `json:"version"`
-	Status            string          `json:"status"`
-	Title             string          `json:"title"`
-	Blocks            []blocks.Block  `json:"blocks,omitempty"`
-	Report            *compose.Report `json:"editorReport,omitempty"`
+	ReviewID string          `json:"reviewId"`
+	Version  int             `json:"version"`
+	Status   string          `json:"status"`
+	Title    string          `json:"title"`
+	Blocks   []blocks.Block  `json:"blocks,omitempty"`
+	Report   *compose.Report `json:"editorReport,omitempty"`
+	// UsageTotal is the sum of the Claude calls that made the draft (editorReport.usage.total), in
+	// the list too; nil for drafts made before it was kept.
+	UsageTotal        *llm.UsageTotal `json:"usageTotal,omitempty"`
 	Rounds            int             `json:"rounds"`
 	StyleGuideVersion int             `json:"styleGuideVersion"`
 	ConceptID         *string         `json:"conceptId"`

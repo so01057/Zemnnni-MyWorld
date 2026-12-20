@@ -52,6 +52,11 @@ func fakeClaude(mode string) int {
 	case "ok":
 		fmt.Print(`{"type":"result","subtype":"success","is_error":false,"result":"CLI 답","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2}}`)
 		return 0
+	case "cached":
+		fmt.Print(`{"type":"result","subtype":"success","is_error":false,"result":"CLI 답","total_cost_usd":0.5,
+			"usage":{"input_tokens":7,"output_tokens":3,"cache_creation_input_tokens":40,"cache_read_input_tokens":2,
+			"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":40}}}`)
+		return 0
 	case "slow":
 		if d := os.Getenv("YUUNNMY_FAKE_CLAUDE_SLEEP_MS"); d != "" {
 			var ms int

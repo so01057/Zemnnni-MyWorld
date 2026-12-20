@@ -67,12 +67,23 @@ type cliOutput struct {
 	Subtype string `json:"subtype"`
 	IsError bool   `json:"is_error"`
 	Result  string `json:"result"`
-	Usage   struct {
-		InputTokens              int `json:"input_tokens"`
-		OutputTokens             int `json:"output_tokens"`
-		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	/* TotalCostUSD is what the CLI says the run would cost on the API; absent in older versions. */
+	TotalCostUSD *float64 `json:"total_cost_usd"`
+	Usage        struct {
+		InputTokens              int           `json:"input_tokens"`
+		OutputTokens             int           `json:"output_tokens"`
+		CacheCreationInputTokens int           `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int           `json:"cache_read_input_tokens"`
+		CacheCreation            cacheCreation `json:"cache_creation"`
 	} `json:"usage"`
+}
+
+/* spent is the tokens a run used, success or not. */
+func (o cliOutput) spent(model string) Result {
+	u := o.Usage
+	return Result{Model: model, InputTokens: u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens,
+		OutputTokens: u.OutputTokens, CacheWriteTokens: u.CacheCreationInputTokens,
+		CacheWrite1hTokens: u.CacheCreation.Ephemeral1hInputTokens, CacheReadTokens: u.CacheReadInputTokens, CLICostUSD: o.TotalCostUSD}
 }
 
 func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
@@ -141,13 +152,14 @@ func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {
 		if cutAtCap(msg) {
 			typ = StopMaxTokens
 		}
-		return Result{}, &CallError{Backend: BackendCLI, Type: typ, Message: truncate(msg, 500)}
+		return out.spent(req.Model), &CallError{Backend: BackendCLI, Type: typ, Message: truncate(msg, 500)}
 	}
+	res := out.spent(req.Model)
 	if strings.TrimSpace(out.Result) == "" {
-		return Result{}, &CallError{Backend: BackendCLI, Message: errNoText.Error()}
+		return res, &CallError{Backend: BackendCLI, Message: errNoText.Error()}
 	}
-	in := out.Usage.InputTokens + out.Usage.CacheCreationInputTokens + out.Usage.CacheReadInputTokens
-	return Result{Text: out.Result, Model: req.Model, InputTokens: in, OutputTokens: out.Usage.OutputTokens}, nil
+	res.Text = out.Result
+	return res, nil
 }
 
 /* cutAtCap reports whether the CLI's error says the answer ran past its output token maximum. */

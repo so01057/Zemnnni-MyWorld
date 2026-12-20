@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
@@ -481,12 +482,14 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 	return version, err
 }
 
-const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt`
+const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt,
+	editor_report->'usage'->'total'`
 
 func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	var d Draft
-	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt}
-	var raw, report []byte
+	var raw, report, total []byte
+	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt,
+		&total}
 	if full {
 		dest = append(dest, &raw, &report)
 	}
@@ -495,6 +498,12 @@ func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	}
 	d.CreatedAt = *post.InKST(&d.CreatedAt)
 	d.ModifiedAt = *post.InKST(&d.ModifiedAt)
+	if len(total) > 0 && string(total) != "null" {
+		d.UsageTotal = &llm.UsageTotal{}
+		if err := json.Unmarshal(total, d.UsageTotal); err != nil {
+			return d, err
+		}
+	}
 	if !full {
 		return d, nil
 	}

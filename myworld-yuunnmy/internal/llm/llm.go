@@ -105,17 +105,23 @@ type Image struct {
 // MaxImages is the most images one call carries.
 const MaxImages = 20
 
-// Result is the reply text and what produced it. WebSearches, Sources and Queries are what the
-// API's web search did; they stay empty on the CLI.
+// Result is the reply text and what produced it. InputTokens is every input token, the cache
+// writes and reads included; CacheWriteTokens (CacheWrite1hTokens of them to the one-hour cache)
+// and CacheReadTokens tell those parts. CLICostUSD is the CLI's own total_cost_usd, when it gives
+// one. WebSearches, Sources and Queries are what the API's web search did; they stay empty on the CLI.
 type Result struct {
-	Text         string
-	Backend      string
-	Model        string
-	InputTokens  int
-	OutputTokens int
-	WebSearches  int
-	Sources      []Source
-	Queries      []string
+	Text               string
+	Backend            string
+	Model              string
+	InputTokens        int
+	OutputTokens       int
+	CacheWriteTokens   int
+	CacheWrite1hTokens int
+	CacheReadTokens    int
+	CLICostUSD         *float64
+	WebSearches        int
+	Sources            []Source
+	Queries            []string
 }
 
 // Source is one page the web search returned.
@@ -300,7 +306,8 @@ func (c *Client) Model() string { return c.model }
 // StrongModel is the model for the one call that matters most.
 func (c *Client) StrongModel() string { return c.modelStrong }
 
-// Generate sends one request to Claude by the client's mode.
+// Generate sends one request to Claude by the client's mode. Every call it makes, failed ones
+// included, is added to the context's Recorder when there is one (WithRecorder).
 func (c *Client) Generate(ctx context.Context, req Request) (Result, error) {
 	if strings.TrimSpace(req.Feature) == "" || strings.TrimSpace(req.Prompt) == "" {
 		return Result{}, errors.New("llm: feature and prompt are required")
@@ -379,13 +386,15 @@ func (c *Client) run(ctx context.Context, name string, b backend, req Request) (
 	if ferr := c.store.Finish(finishCtx, call.ID, status, model, res.InputTokens, res.OutputTokens, res.WebSearches, message); ferr != nil {
 		slog.ErrorContext(ctx, "[Client] 호출 기록 실패", "callId", call.ID, "err", ferr)
 	}
+	Record(ctx, req.Feature, name, model, status, res)
 	if err != nil {
 		return Result{}, err
 	}
 	res.Backend = name
 	res.Model = model
 	slog.InfoContext(ctx, "[Client] Claude 호출 끝", "feature", req.Feature, "backend", name, "model", model,
-		"inputTokens", res.InputTokens, "outputTokens", res.OutputTokens, "images", min(len(req.Images), MaxImages),
+		"inputTokens", res.InputTokens, "outputTokens", res.OutputTokens, "cacheWriteTokens", res.CacheWriteTokens,
+		"cacheReadTokens", res.CacheReadTokens, "images", min(len(req.Images), MaxImages),
 		"webSearches", res.WebSearches)
 	return res, nil
 }
