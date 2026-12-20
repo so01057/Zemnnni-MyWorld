@@ -121,6 +121,9 @@ class FakeEditor:
     def set_alignment(self, align):
         return True
 
+    def clear_inline_formats(self):
+        return []
+
     def _drop_empty_last(self):
         last = self.components[-1] if self.components else None
         if last and last["type"] == "text" and not any(p.strip() for p in last["paragraphs"]):

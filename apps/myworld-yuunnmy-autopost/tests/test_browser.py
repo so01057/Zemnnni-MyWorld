@@ -304,3 +304,77 @@ def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pa
     assert server.save_results[0]["error"] == "협찬 코드가 들어가지 않았어요"
     assert all(b.skipped for b in rr.blocks[1:])
     assert "se-text" not in editor_types(worker)
+
+
+# 굵게 번짐 시나리오(T-40bx): 굵게로 끝나는 블록 + 뒤 블록 셋, 블록 중간 굵게, 굵게 연달아 두 블록, 글자색으로 끝나는 블록.
+MARK_BLOCKS = [
+    {"type": "text", "html": "<p>보통 문장. <b>끝은 굵게.</b></p>"},
+    {"type": "text", "html": "<p>뒤 블록 하나.</p>"},
+    {"type": "text", "html": "<p>뒤 블록 둘.</p>"},
+    {"type": "text", "html": "<p>뒤 블록 셋.</p>"},
+    {"type": "text", "html": "<p>앞은 보통, <b>가운데 굵게</b>, 뒤는 보통.</p>"},
+    {"type": "text", "html": "<p><strong>첫 굵게 블록.</strong></p>"},
+    {"type": "text", "html": "<p><b>둘째 굵게 블록.</b></p>"},
+    {"type": "heading", "text": "굵게 뒤 소제목"},
+    {"type": "text", "html": "<p>끝은 <span style=\"color:#d33\">빨간 글자</span></p>"},
+    {"type": "text", "html": "<p>빨강 뒤 보통.</p>"},
+]
+
+
+def mark_review(review_id: str) -> dict:
+    review = sample_review(review_id)
+    review["blocks"] = MARK_BLOCKS
+    return review
+
+
+def paragraph_marks(worker: Worker) -> list[tuple[str, str, bool]]:
+    """문단마다 (글, 굵은 글자, 글자색이 있는지)."""
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return [tuple(r) for r in frame.locator(".se-component:not(.se-documentTitle) .se-text-paragraph").evaluate_all(
+        "ps => ps.filter(p => p.innerText.trim()).map(p => {"
+        "  const bold = [...p.querySelectorAll('b, strong')].map(b => b.textContent).join('');"
+        "  const color = [...p.querySelectorAll('span')].some(s => getComputedStyle(s).color !== getComputedStyle(p).color);"
+        "  return [p.innerText.trim(), bold, color]; })")]
+
+
+def test_bold_and_color_do_not_spread_to_next_blocks(make_worker, server):
+    """실제 네이버처럼 붙여 넣은 글 끝의 굵게·글자색이 캐럿에 남아도, 블록마다 끄고 넣어 원본 서식 그대로 들어간다."""
+    server.add(mark_review("R1"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks), report.render()
+    assert paragraph_marks(worker) == [
+        ("보통 문장. 끝은 굵게.", "끝은 굵게.", False),
+        ("뒤 블록 하나.", "", False),
+        ("뒤 블록 둘.", "", False),
+        ("뒤 블록 셋.", "", False),
+        ("앞은 보통, 가운데 굵게, 뒤는 보통.", "가운데 굵게", False),
+        ("첫 굵게 블록.", "첫 굵게 블록.", False),
+        ("둘째 굵게 블록.", "둘째 굵게 블록.", False),
+        ("굵게 뒤 소제목", "", False),
+        ("끝은 빨간 글자", "", True),
+        ("빨강 뒤 보통.", "", False),
+    ]
+    text = report.path.read_text(encoding="utf-8")
+    assert "서식 끔(bold)" in text and "서식 끔(color)" in text, text
+    assert "서식 넘침 없음=X" not in text, text
+
+
+def test_spread_bold_is_reported_as_failed_with_block_and_count(make_worker, server):
+    """서식을 끄지 못하면(버튼 선택자가 비면) 번진 블록을 블록 번호·넘친 글자 수와 함께 실패로 알린다."""
+    server.add(mark_review("R1"))
+    worker = make_worker(inlineFormatButtons={}, colorPickers={})
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.saved and server.saved == 1
+    assert rr.result == "FAILED", report.render()
+    assert rr.reason.startswith("임시저장했지만 서식이 원본보다 넘친 블록 "), rr.reason
+    assert "2번 굵게 +6자, 3번 굵게 +5자" in rr.reason and "10번 굵게 +6자·글자색 +6자)" in rr.reason, rr.reason
+    assert server.save_results[0]["result"] == "FAILED"
+    statuses = {b.index: b.status for b in rr.blocks}
+    assert statuses[1] == "넣음" and statuses[2] == "넣음(확인 안 됨)", report.render()
+    assert "서식 넘침 없음=X" in report.path.read_text(encoding="utf-8")

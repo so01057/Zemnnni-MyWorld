@@ -8,6 +8,7 @@ from __future__ import annotations
 import html as html_lib
 import re
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 
 # 앱이 넣는 종류. 나머지(sticker, link, video, legacy, other, 모르는 것)는 건너뛰고 보고서에 적는다.
 KIND_BY_TYPE = {
@@ -29,6 +30,7 @@ _SPACES = re.compile(r"\s+")
 _ALIGN = re.compile(r"(?i)text-align\s*:\s*(center|right|justify)")
 _BOLD = re.compile(r"(?i)<(b|strong)\b")
 _COLOR = re.compile(r"(?i)<span\b[^>]*\bstyle\s*=\s*\"[^\"]*(?<![-\w])color\s*:")
+_STYLE_COLOR = re.compile(r"(?i)(?<![-\w])color\s*:")
 
 
 @dataclass
@@ -138,6 +140,44 @@ def formats(block: dict) -> set[str]:
     if _COLOR.search(source):
         found.add("color")
     return found
+
+
+class _MarkCounter(HTMLParser):
+    """b·strong 안 글자는 bold, color가 든 span 안 글자는 color로 센다(공백 빼고). 허용 서식에 다른 인라인 서식은 없다."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack: list[str | None] = []
+        self.counts = {"bold": 0, "color": 0}
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("br", "img", "hr"):
+            return
+        if tag in ("b", "strong"):
+            self.stack.append("bold")
+        elif tag == "span" and _STYLE_COLOR.search(dict(attrs).get("style") or ""):
+            self.stack.append("color")
+        else:
+            self.stack.append(None)
+
+    def handle_endtag(self, tag):
+        if tag not in ("br", "img", "hr") and self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        n = len(_SPACES.sub("", data.replace("\u200b", "")))
+        for name in set(m for m in self.stack if m):
+            self.counts[name] += n
+
+
+def mark_counts(block: dict) -> dict[str, int]:
+    """글 블록 HTML에서 서식마다 그 서식이 걸린 글자 수(공백 빼고). 글 블록이 아니면 빈 dict."""
+    if kind(block) != "text":
+        return {}
+    counter = _MarkCounter()
+    counter.feed(str(block.get("html") or ""))
+    counter.close()
+    return dict(counter.counts)
 
 
 def first_alignment(block: dict) -> str:

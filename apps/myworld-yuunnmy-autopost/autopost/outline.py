@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+# 인라인 서식 이름. 문단마다 그 서식이 걸린 글자 수(공백 빼고)를 센다.
+MARKS = ("bold", "italic", "underline", "strike", "color", "background")
+
 
 @dataclass(frozen=True)
 class Component:
@@ -12,6 +15,7 @@ class Component:
     paragraphs: tuple[str, ...] = ()
     images: int = 0
     formats: tuple[str, ...] = ()
+    marks: tuple[dict[str, int], ...] = ()
 
     def is_empty(self) -> bool:
         if self.images > 0 or self.type not in ("text", "other"):
@@ -32,6 +36,7 @@ class Outline:
                 paragraphs=tuple(str(p) for p in item.get("paragraphs") or []),
                 images=int(item.get("images") or 0),
                 formats=tuple(str(f) for f in item.get("formats") or []),
+                marks=tuple(_marks(m) for m in item.get("marks") or []),
             ))
         return Outline(tuple(items))
 
@@ -68,8 +73,33 @@ class Outline:
             found.update(c.formats)
         return found
 
+    def trailing_marks(self, line_count: int) -> dict[str, int]:
+        """끝에서부터 글이 든 문단을 줄 수가 line_count에 이를 때까지 모아 서식마다 글자 수를 더한다.
+        글 블록은 문서 끝에 붙으므로 그 블록이 들어간 문단들이다. 문단 서식 수를 모르는 문단은 0으로 친다."""
+        total = dict.fromkeys(MARKS, 0)
+        lines = 0
+        for c in reversed(self.components):
+            if c.type in ("image", "divider", "place"):
+                continue
+            for i in range(len(c.paragraphs) - 1, -1, -1):
+                if lines >= line_count:
+                    return total
+                count = sum(1 for line in c.paragraphs[i].split("\n") if line.strip())
+                if not count:
+                    continue
+                lines += count
+                marks = c.marks[i] if i < len(c.marks) else {}
+                for name in MARKS:
+                    total[name] += marks.get(name, 0)
+        return total
+
     def collapsed_types(self) -> list[str]:
         return collapse([c.type for c in self.non_empty()])
+
+
+def _marks(raw) -> dict[str, int]:
+    raw = raw if isinstance(raw, dict) else {}
+    return {name: int(raw.get(name) or 0) for name in MARKS}
 
 
 def collapse(types: list[str]) -> list[str]:

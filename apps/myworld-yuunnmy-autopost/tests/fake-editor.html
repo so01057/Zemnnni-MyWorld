@@ -22,6 +22,9 @@
   .se-is-selected { outline: 3px solid #2a7; }
   .se-image-loading { width: 160px; height: 120px; background: #eee; }
   .se-canvas-bottom { height: 40px; cursor: text; }
+  .se-toolbar .se-is-selected { background: #cde; }
+  .se-color-bar { display: inline-block; width: 10px; height: 3px; margin-left: 2px; }
+  .se-color-layer { position: absolute; background: #fff; border: 1px solid #333; padding: 4px; }
 </style>
 </head>
 <body>
@@ -35,6 +38,16 @@
   <button type="button" class="se-insert-horizontal-line-default-toolbar-button" onclick="insertDivider()">구분선</button>
   <button type="button" class="se-insert-quotation-default-toolbar-button" onclick="insertQuote()">인용구</button>
   <button type="button" class="se-map-toolbar-button" onclick="openPlace()">장소</button>
+  <button type="button" class="se-bold-toolbar-button" data-mark="bold">굵게</button>
+  <button type="button" class="se-italic-toolbar-button" data-mark="italic">기울임</button>
+  <button type="button" class="se-underline-toolbar-button" data-mark="underline">밑줄</button>
+  <button type="button" class="se-strikethrough-toolbar-button" data-mark="strike">취소선</button>
+  <button type="button" class="se-font-color-toolbar-button" data-picker="color">글자색<span data-role="color" class="se-color-bar"></span></button>
+  <button type="button" class="se-background-color-toolbar-button" data-picker="background">배경색<span data-role="color" class="se-color-bar"></span></button>
+  <div class="se-color-layer" hidden>
+    <button type="button" class="se-color-palette se-color-palette-no-color">색상 없음</button>
+    <button type="button" class="se-color-palette" data-color="#ff0010">빨강</button>
+  </div>
 </div>
 <input type="file" id="file" accept="image/*" style="display:none">
 <div class="se-content" contenteditable="true">
@@ -50,8 +63,10 @@
   // se-is-selected를 남기며(입력은 막지 않음), 캐럿을 문단 위 SVG로 그린다. 빈 문단 한가운데를 누르면 SVG가 클릭을 가로챈다.
   // pastedImages: 붙여 넣은 HTML의 링크 감싼 이미지(협찬 코드)를 keep이면 그대로 사진 컴포넌트로, drop이면 버리고,
   // rehost면 네이버가 자기 서버로 다시 올린 것처럼 src를 바꿔 넣는다.
+  // stickyMarks면 실제 네이버(2026-12-21 확인)처럼 붙여 넣은 글 끝의 굵게·글자색을 캐럿에 남겨(툴바 굵게가 켜지고
+  // 글자색 막대가 그 색) 다음에 붙여 넣는 문단을 모두 그 서식으로 감싼다. 툴바 버튼·"색상 없음"으로 끈다.
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
-                                 pastedImages: 'keep'}, /*FAKE_OPTIONS*/{});
+                                 pastedImages: 'keep', stickyMarks: true}, /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -193,6 +208,61 @@
     content.addEventListener('paste', (e) => { if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
 
+  const marks = {bold: false, italic: false, underline: false, strike: false, color: '', background: ''};
+  const WRAP = {bold: ['<b>', '</b>'], italic: ['<i>', '</i>'], underline: ['<u>', '</u>'], strike: ['<s>', '</s>']};
+  const toolbar = document.querySelector('.se-toolbar');
+  const layer = document.querySelector('.se-color-layer');
+  toolbar.addEventListener('mousedown', (e) => e.preventDefault());
+
+  function drawMarks() {
+    toolbar.querySelectorAll('[data-mark]').forEach((b) => b.classList.toggle('se-is-selected', marks[b.dataset.mark]));
+    toolbar.querySelectorAll('[data-picker]').forEach((b) => {
+      const none = b.dataset.picker === 'color' ? 'rgb(0, 0, 0)' : 'transparent';
+      b.querySelector('[data-role=color]').style.backgroundColor = marks[b.dataset.picker] || none;
+    });
+    layer.querySelector('.se-color-palette-no-color').classList.toggle('se-is-selected', !marks[layer.dataset.for || 'color']);
+  }
+
+  function withMarks(p) {
+    if (!OPTIONS.stickyMarks) return p;
+    let inner = p.innerHTML;
+    if (marks.color) inner = '<span style="color:' + marks.color + '">' + inner + '</span>';
+    if (marks.background) inner = '<span style="background-color:' + marks.background + '">' + inner + '</span>';
+    for (const [name, [open, close]] of Object.entries(WRAP)) if (marks[name]) inner = open + inner + close;
+    p.innerHTML = inner;
+    return p;
+  }
+
+  function keepMarksFrom(p) {
+    if (!OPTIONS.stickyMarks || !p) return;
+    let last = null;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) if (t.textContent.trim()) last = t;
+    if (!last) return;
+    const s = getComputedStyle(last.parentElement);
+    const ps = getComputedStyle(p);
+    marks.bold = parseInt(s.fontWeight, 10) >= 600;
+    marks.color = s.color !== ps.color ? s.color : '';
+    drawMarks();
+  }
+
+  toolbar.querySelectorAll('[data-mark]').forEach((b) => b.addEventListener('click', () => {
+    marks[b.dataset.mark] = !marks[b.dataset.mark];
+    drawMarks();
+  }));
+  toolbar.querySelectorAll('[data-picker]').forEach((b) => b.addEventListener('click', () => {
+    if (!layer.hidden && layer.dataset.for === b.dataset.picker) { layer.hidden = true; return; }
+    layer.dataset.for = b.dataset.picker;
+    layer.hidden = false;
+    drawMarks();
+  }));
+  layer.querySelectorAll('.se-color-palette').forEach((b) => b.addEventListener('click', () => {
+    marks[layer.dataset.for] = b.dataset.color || '';
+    layer.hidden = true;
+    drawMarks();
+  }));
+  drawMarks();
+
   function insertDivider() { appendBlock(divider()); }
 
   function insertQuote() {
@@ -213,10 +283,16 @@
     if (dt.files && dt.files.length) { [...dt.files].forEach(addImage); return; }
     const html = dt.getData('text/html');
     const text = dt.getData('text/plain');
-    if (!html) { appendParagraphs(text.split('\n').filter((l) => l.trim()).map((l) => para(escapeHtml(l)))); return; }
+    if (!html) { appendParagraphs(text.split('\n').filter((l) => l.trim()).map((l) => withMarks(para(escapeHtml(l))))); return; }
     const doc = new DOMParser().parseFromString(html, 'text/html');
     let pending = [];
-    const flush = () => { appendParagraphs(pending); pending = []; };
+    let lastPasted = null;
+    const flush = () => {
+      pending.forEach(withMarks);
+      if (pending.length) lastPasted = pending[pending.length - 1];
+      appendParagraphs(pending);
+      pending = [];
+    };
     for (const node of doc.body.childNodes) {
       if (node.nodeType === 3) { if (node.textContent.trim()) pending.push(para(escapeHtml(node.textContent.trim()))); continue; }
       if (node.nodeType !== 1) continue;
@@ -229,6 +305,7 @@
       else if (node.textContent.trim()) pending.push(para(escapeHtml(node.textContent.trim())));
     }
     flush();
+    keepMarksFrom(lastPasted);
   });
 
   function pasteLinkedImage(node) {

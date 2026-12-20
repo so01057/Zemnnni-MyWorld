@@ -14,7 +14,7 @@ from autopost.myworld import api_url_for, is_newer
 from autopost.outline import Outline
 from autopost.paths import AppPaths, DefaultProfileError
 from autopost.photos import PhotoError, safe_file_name
-from autopost.poster import judge
+from autopost.poster import format_overflow, judge
 from autopost.report import Attempt, BlockResult, ReviewReport, RunReport, clean
 
 
@@ -265,3 +265,62 @@ def test_default_save_pattern_matches_real_naver_toast():
     assert pattern.search("임시저장이 완료되었습니다.")
     assert pattern.search("임시저장 되었습니다.")
     assert not pattern.search("저장")
+
+
+@pytest.mark.parametrize("html, counts", [
+    ("<p>보통 글만.</p>", {"bold": 0, "color": 0}),
+    ("<p>보통 <b>굵 게</b></p>", {"bold": 2, "color": 0}),
+    ("<p><strong>둘</strong><br>x</p><p><b>셋째</b></p>", {"bold": 3, "color": 0}),
+    ("<p><span style=\"color:#d33\">빨<b>강</b></span>&nbsp;끝</p>", {"bold": 1, "color": 2}),
+    ("<p><span style=\"background-color:#ff0\">형광 아님</span></p>", {"bold": 0, "color": 0}),
+    ("<p><b><b>겹친</b> 굵게</b></p>", {"bold": 4, "color": 0}),
+])
+def test_mark_counts_counts_characters_without_spaces(html, counts):
+    assert B.mark_counts({"type": "text", "html": html}) == counts
+
+
+def test_mark_counts_only_for_text_blocks():
+    assert B.mark_counts({"type": "heading", "text": "<b>소제목</b>"}) == {}
+
+
+@pytest.mark.parametrize("wanted, found, expected", [
+    ({"bold": 0}, {"bold": 0, "color": 0}, ""),
+    ({"bold": 5}, {"bold": 5}, ""),
+    ({"bold": 5}, {"bold": 3}, ""),
+    ({"bold": 0}, {"bold": 11}, "굵게 +11자"),
+    ({"bold": 5}, {"bold": 9}, "굵게 +4자"),
+    ({"bold": 0, "color": 0}, {"bold": 6, "color": 6}, "굵게 +6자·글자색 +6자"),
+    ({}, {"italic": 1, "underline": 2, "strike": 3, "background": 4},
+     "기울임 +1자·밑줄 +2자·취소선 +3자·배경색 +4자"),
+])
+def test_format_overflow_table(wanted, found, expected):
+    assert format_overflow(wanted, found) == expected
+
+
+def test_trailing_marks_sums_paragraphs_of_last_block():
+    outline = Outline.from_raw([
+        {"type": "text", "paragraphs": ["앞 블록"], "marks": [{"bold": 3}]},
+        {"type": "image", "images": 1},
+        {"type": "text", "paragraphs": ["앞 문단", "첫 줄\n둘째 줄", "셋째", ""],
+         "marks": [{"bold": 3}, {"bold": 2, "color": 1}, {"bold": 2}, {}]},
+    ])
+    assert outline.trailing_marks(3) == {"bold": 4, "italic": 0, "underline": 0, "strike": 0, "color": 1,
+                                         "background": 0}
+    assert outline.trailing_marks(5)["bold"] == 10
+
+
+def test_judge_reports_bold_spread_from_previous_block():
+    """원본에 굵게가 없는 블록이 에디터에서 굵으면(앞 블록의 굵게가 번짐) 서식 넘침으로 실패다."""
+    block = {"type": "text", "html": "<p>뒤 블록 하나.</p>"}
+    before = Outline.from_raw([{"type": "text", "paragraphs": ["끝은 굵게.", ""], "marks": [{"bold": 5}, {}]}])
+    spread = Outline.from_raw([{"type": "text", "paragraphs": ["끝은 굵게.", "뒤 블록 하나."],
+                                "marks": [{"bold": 5}, {"bold": 6}]}])
+    a = Attempt("CLIPBOARD_PASTE", "x")
+    judge(a, block, "text", before, spread)
+    assert a.inserted and not a.success
+    assert a.checks["서식 넘침 없음"] is False and a.error == "원본보다 서식이 넘침: 굵게 +6자"
+    clean_after = Outline.from_raw([{"type": "text", "paragraphs": ["끝은 굵게.", "뒤 블록 하나."],
+                                     "marks": [{"bold": 5}, {"bold": 0}]}])
+    b = Attempt("CLIPBOARD_PASTE", "x")
+    judge(b, block, "text", before, clean_after)
+    assert b.success and b.checks["서식 넘침 없음"] and b.error is None
