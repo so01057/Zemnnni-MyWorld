@@ -70,8 +70,10 @@ Every line should read `up` or `healthy`. If a service is down, read its log in 
 | What | Command | Proves |
 |---|---|---|
 | API flows | `node scripts/e2e-smoke.mjs` | Sign-up, login, 401 without a token, own profile through `X-User-Id`, service membership (403 before joining), portfolio create, list, delete with links, invest dashboard, plan calendar and event range query, logout revoking the token everywhere |
-| Screens | `node scripts/e2e-screens.mjs --all`, `<app>`, or `<app> <path>` | Every web app's main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, every scripted click found, and no request to a production domain |
-| Everything | `npm run verify:e2e` | Launch, the Go integration tests, the smoke flows, and screens for every web app |
+| Screens | `node scripts/e2e-screens.mjs --changed`, `--all`, `<app>`, or `<app> <path>` | The web apps' main screens and states (empty, with data, loading, error, dialogs) load at desktop and phone width, in light and dark theme, with no page exceptions, no failed local requests, every scripted click found, and no request to a production domain |
+| Everything | `npm run verify:e2e` | Launch, the Go integration tests, the smoke flows, and screens for the web apps changed since main (`E2E_SCREENS_ALL=1` for every app) |
+
+`verify:e2e` runs `--changed`: only the apps whose `apps/<app>/` folder or `APPS.<app>` scenes changed since the merge-base with main. A change to `apps/myworld-ui-common/`, the root npm files, or the screen runner runs every app, and a change with no screen files skips screens with a reason and exit 0. CI runs every app after a merge to main. Apps with more than 60 expected shots are split into 2 or 3 scene chunks on their own vite ports, and the budget is 15 minutes. The rules and examples are in [`docs/how-to/screen-e2e.md`](../../../docs/how-to/screen-e2e.md).
 
 Screens use `playwright` from the root `devDependencies`, so `npm ci` is all a new worktree needs. Browsers are not part of `npm ci`: on a machine without them, run `npx playwright install chromium` once.
 
