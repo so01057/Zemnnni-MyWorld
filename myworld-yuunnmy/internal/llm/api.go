@@ -89,7 +89,7 @@ type apiRequest struct {
 	System    string       `json:"system,omitempty"`
 	Messages  []apiMessage `json:"messages"`
 	Tools     []apiTool    `json:"tools,omitempty"`
-	Fallbacks string       `json:"fallbacks"`
+	Fallbacks string       `json:"fallbacks,omitempty"`
 }
 
 type apiCitation struct {
@@ -152,9 +152,19 @@ func userContent(req Request) []apiBlock {
 	return append(out, apiBlock{Type: "text", Text: req.Prompt})
 }
 
+/*
+HasFallback reports whether the API's server-side refusal fallback may be asked for model. Haiku
+has none (claude-api skill, 2026-12), so a Haiku call goes without "fallbacks" and a refusal is
+only a refusal.
+*/
+func HasFallback(model string) bool { return !strings.HasPrefix(model, "claude-haiku") }
+
 func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	body := apiRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System,
-		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}, Fallbacks: "default"}
+		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}}
+	if HasFallback(req.Model) {
+		body.Fallbacks = "default"
+	}
 	if req.WebSearch > 0 {
 		body.Tools = []apiTool{{Type: WebSearchTool, Name: "web_search", MaxUses: req.WebSearch}}
 	}

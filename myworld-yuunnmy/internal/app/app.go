@@ -94,7 +94,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
 	files := objectstore.New(cfg.Storage)
 	owner := reviews.NewService(ctx, reviews.NewRepository(pool), files, thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
-		reviews.DraftSettings{MinChars: cfg.DraftMinChars, WriterMaxTokens: cfg.WriterMaxTokens, EditorMaxTokens: cfg.EditorMaxTokens},
+		reviews.DraftSettings{MinChars: cfg.DraftMinChars, WriterMaxTokens: cfg.WriterMaxTokens, EditorMaxTokens: cfg.EditorMaxTokens,
+			PhotoAnalysisModel: cfg.PhotoAnalysisModel},
 		styleguide.RenderPost)
 	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
 	if err != nil {

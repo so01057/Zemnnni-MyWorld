@@ -158,15 +158,16 @@ func (s *Service) generate(id string, build func(context.Context) (int, error)) 
 }
 
 func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error) {
-	b, concept, err := s.brief(ctx, id, guide)
+	callCtx, rec := llm.WithRecorder(ctx)
+	b, concept, analysis, err := s.brief(callCtx, id, guide)
 	if err != nil {
 		return 0, err
 	}
-	callCtx, rec := llm.WithRecorder(ctx)
 	res, err := compose.Run(callCtx, s.writer(), s.editor(), b)
 	if err != nil {
 		return 0, err
 	}
+	res.Report.PhotoAnalysis = &analysis
 	return s.saveDraft(ctx, id, guide, concept, res, rec)
 }
 
@@ -182,7 +183,8 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 	if d == nil {
 		return 0, ErrDraftNotFound
 	}
-	b, concept, err := s.brief(ctx, id, guide)
+	callCtx, rec := llm.WithRecorder(ctx)
+	b, concept, analysis, err := s.brief(callCtx, id, guide)
 	if err != nil {
 		return 0, err
 	}
@@ -191,11 +193,11 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 		prev = *d.Report
 	}
 	base := blocks.Document{ReviewID: id, Title: d.Title, Blocks: d.Blocks}
-	callCtx, rec := llm.WithRecorder(ctx)
 	res, err := compose.RunFeedback(callCtx, s.writer(), s.editor(), b, base, prev, version, feedback)
 	if err != nil {
 		return 0, err
 	}
+	res.Report.PhotoAnalysis = &analysis
 	return s.saveDraft(ctx, id, guide, concept, res, rec)
 }
 
@@ -219,24 +221,27 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 
 /*
 brief is everything the writer and the editor get from the review now: the guide, the live
-concept, the store and its menus and place, the photos (the first llm.MaxImages with a preview
-image), the sponsor top and the similar past posts.
+concept, the store and its menus and place, the photos with their analysis (the photos without one
+are analysed first, leaving compose.MaxCalls of today's calls; the first llm.MaxImages photos with a
+preview image), the sponsor code and the similar past posts. It returns how the analysis went.
 */
-func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Brief, *blocks.Concept, error) {
+func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Brief, *blocks.Concept, compose.PhotoAnalysis, error) {
+	var none compose.PhotoAnalysis
 	r, err := s.store.Review(ctx, id)
 	if err != nil {
-		return blocks.Brief{}, nil, err
+		return blocks.Brief{}, nil, none, err
 	}
 	if r == nil {
-		return blocks.Brief{}, nil, ErrReviewNotFound
+		return blocks.Brief{}, nil, none, ErrReviewNotFound
 	}
 	concept, err := s.concept(ctx, r)
 	if err != nil {
-		return blocks.Brief{}, nil, err
+		return blocks.Brief{}, nil, none, err
 	}
+	analysis := s.analyze(ctx, id, r.Menus, compose.MaxCalls)
 	photos, err := s.photos(ctx, id)
 	if err != nil {
-		return blocks.Brief{}, nil, err
+		return blocks.Brief{}, nil, none, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
 		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r)}
@@ -255,12 +260,12 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	}
 	posts, err := s.similar(ctx, b.Category)
 	if err != nil {
-		return blocks.Brief{}, nil, err
+		return blocks.Brief{}, nil, none, err
 	}
 	for i, p := range posts {
 		b.Examples = append(b.Examples, truncate(s.render(i+1, p), MaxExample))
 	}
-	return b, concept, nil
+	return b, concept, analysis, nil
 }
 
 /*

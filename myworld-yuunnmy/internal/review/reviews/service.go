@@ -25,6 +25,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 )
 
 // Review statuses. The owner's API writes the first three, the desktop app's report SAVED (it saved
@@ -66,16 +67,18 @@ var (
 	ErrConfirmed      = &response.Error{Status: http.StatusConflict, Code: "REVIEW012", Detail: "확정한 리뷰는 고칠 수 없습니다."}
 	ErrPhotoType      = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW013", Detail: "사진은 JPEG, PNG, WebP, HEIC만 올릴 수 있습니다."}
 	ErrPhotoSize      = &response.Error{Status: http.StatusRequestEntityTooLarge, Code: "REVIEW014", Detail: "사진 한 장은 20MB까지 올릴 수 있습니다."}
-	ErrPhotoCount     = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW015", Detail: "리뷰 하나에 사진은 40장까지 올릴 수 있습니다."}
+	ErrPhotoCount     = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW015", Detail: fmt.Sprintf("리뷰 하나에 사진은 %d장까지 올릴 수 있습니다.", MaxPhotos)}
 	ErrNoGuide        = &response.Error{Status: http.StatusConflict, Code: "REVIEW016",
 		Detail: "승인된 스타일 가이드가 없습니다. 관리자 화면에서 스타일 가이드를 만들고 승인한 뒤 다시 시도해 주세요."}
-	ErrDrafting  = &response.Error{Status: http.StatusConflict, Code: "REVIEW017", Detail: "이 리뷰의 초안을 만들고 있습니다. 끝난 뒤 다시 시도해 주세요."}
-	ErrNoCalls   = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW018", Detail: "오늘 남은 Claude 호출 수가 초안 한 번에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
-	ErrBadOrder  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW020", Detail: "사진 순서에는 이 리뷰의 사진을 모두 한 번씩 넣어 주세요."}
-	ErrNoPhotos  = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
-	ErrThumbnail = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
-	ErrNoConcept = &response.Error{Status: http.StatusConflict, Code: "REVIEW023", Detail: "쓸 수 있는 컨셉이 없습니다. 관리자 화면에서 컨셉을 하나 이상 살려 두세요."}
-	ErrMemo      = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
+	ErrDrafting        = &response.Error{Status: http.StatusConflict, Code: "REVIEW017", Detail: "이 리뷰의 초안을 만들고 있습니다. 끝난 뒤 다시 시도해 주세요."}
+	ErrNoCalls         = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW018", Detail: "오늘 남은 Claude 호출 수가 초안 한 번에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
+	ErrBadOrder        = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW020", Detail: "사진 순서에는 이 리뷰의 사진을 모두 한 번씩 넣어 주세요."}
+	ErrNoPhotos        = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW021", Detail: "사진을 한 장 이상 올린 뒤 초안을 만들어 주세요."}
+	ErrThumbnail       = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
+	ErrNoConcept       = &response.Error{Status: http.StatusConflict, Code: "REVIEW023", Detail: "쓸 수 있는 컨셉이 없습니다. 관리자 화면에서 컨셉을 하나 이상 살려 두세요."}
+	ErrNoAnalysisCalls = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW042",
+		Detail: "오늘 남은 Claude 호출 수가 사진 분석에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
+	ErrMemo = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
 		Fields: map[string]string{"memo": "memo 대신 points를 보내 주세요."}}
 	errNotDrafty = errors.New("draft is not a DRAFT")
 )
@@ -140,6 +143,15 @@ type Photo struct {
 	ObjectKey string  `json:"-"`
 	/* SHA256 is the hex SHA-256 of the original, nil for a photo uploaded before it was kept. */
 	SHA256 *string `json:"-"`
+	/* Analysis is the model's reading of the photo (vision), nil until it is analysed; AnalysisAt is when. */
+	Analysis   *vision.Analysis `json:"analysis"`
+	AnalysisAt *time.Time       `json:"analysisAt"`
+	/* Kind is the owner's kind (one of the vision kinds), nil when the analysis decides. */
+	Kind *string `json:"kind"`
+	/* Use is the owner's IN or OUT for the draft, nil when the server decides. */
+	Use *string `json:"use"`
+	/* Effective is the final kind and dish, the owner's word over the analysis (vision.Resolve). */
+	Effective vision.Effective `json:"effective"`
 }
 
 // Draft is one version of a review's draft, in the block format.
@@ -186,6 +198,8 @@ type Store interface {
 	ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error
 	ConfirmedDraft(ctx context.Context, reviewID string) (*Draft, error)
 	SetPhotoSHA256(ctx context.Context, reviewID, photoID, sum string) error
+	SaveAnalysis(ctx context.Context, reviewID, photoID string, a vision.Analysis) error
+	ClearAnalysis(ctx context.Context, reviewID string) error
 	SaveResult(ctx context.Context, r SaveResult, actor string) (string, error)
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
@@ -221,8 +235,11 @@ type Service struct {
 	/* writerTokens and editorTokens are the output caps of the draft calls; zero is the package default. */
 	writerTokens int
 	editorTokens int
-	base         context.Context
-	wg           sync.WaitGroup
+	/* vision reads the photos before the writer; analyzing holds one lock per review so two runs never read the same photo twice. */
+	vision    *vision.Analyzer
+	analyzing sync.Map
+	base      context.Context
+	wg        sync.WaitGroup
 	/* render writes a past post for the writer; styleguide.RenderPost in production. */
 	render func(n int, p post.Post) string
 }
@@ -234,6 +251,8 @@ type DraftSettings struct {
 	MinChars        int
 	WriterMaxTokens int
 	EditorMaxTokens int
+	// PhotoAnalysisModel is the model that reads the photos first; empty is vision.DefaultModel.
+	PhotoAnalysisModel string
 }
 
 // NewService builds the service. base is the server's lifetime: a draft generation in the
@@ -241,7 +260,7 @@ type DraftSettings struct {
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
 	draft DraftSettings, render func(int, post.Post) string) *Service {
 	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
-		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, base: base, render: render}
+		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base, render: render}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.
@@ -544,6 +563,7 @@ func (s *Service) photos(ctx context.Context, reviewID string) ([]Photo, error) 
 	for i := range ps {
 		ps[i].FileName = FileName(ps[i].SortOrder, ps[i].OriginalName, ps[i].ContentType)
 		ps[i].URL = fmt.Sprintf("%s/reviews/%s/photos/%s", s.basePath, reviewID, ps[i].PhotoID)
+		ps[i].Effective = vision.Resolve(ps[i].Analysis, ps[i].Kind, ps[i].Menu)
 	}
 	return ps, nil
 }

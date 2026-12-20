@@ -15,6 +15,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
@@ -195,5 +196,47 @@ func TestReviseRouteStartsTheRun(t *testing.T) {
 	e.svc.Wait()
 	if len(e.store.drafts[r.ReviewID]) != 2 {
 		t.Fatalf("versions = %d", len(e.store.drafts[r.ReviewID]))
+	}
+}
+
+/*
+A version rewritten from feedback analyses the photos still without one first, like a first draft:
+the analysis goes to the writer, into photoAnalysis and into the version's usage, and the owner's
+tag wins over the analysis in the saved photo plan.
+*/
+func TestFeedbackAnalysesThePhotosFirstAndTheOwnersTagWins(t *testing.T) {
+	e := newEnv(t)
+	r, ids := withPhotos(t, e, 2)
+	ctx := context.Background()
+	draftOnce(t, e, r.ReviewID)
+	if _, err := e.svc.UpdatePhoto(ctx, owner, r.ReviewID, ids[1], PhotoInput{Menu: json.RawMessage(`"` + blocks.NoMenu + `"`)}); err != nil {
+		t.Fatal(err)
+	}
+	e.gen.analysis, e.gen.draft, e.gen.reqs = answer(ids...), rewrittenDraft, nil
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	if n := e.gen.count(vision.FeatureAnalyze); n != 1 {
+		t.Fatalf("analysis calls = %d, want 1 before the rewrite", n)
+	}
+	w := e.gen.first(writer.FeatureFeedback)
+	if !strings.Contains(w.Prompt, "1 (파일 이름 01_p01.jpg) 분석: 음식 · 가상 국수 · 점수 4 · 면이 굵음\n") {
+		t.Fatalf("the feedback writer must get the analysis:\n%s", w.Prompt)
+	}
+	v2, err := e.svc.Draft(ctx, owner, r.ReviewID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := v2.Report
+	if a := rep.PhotoAnalysis; a == nil || a.Analyzed != 2 || a.Calls != 1 || a.Missing != 0 {
+		t.Fatalf("photoAnalysis = %+v", a)
+	}
+	if rep.Usage == nil || len(rep.Usage.Calls) == 0 || rep.Usage.Calls[0].Step != vision.FeatureAnalyze {
+		t.Fatalf("usage must start with the analysis call: %+v", rep.Usage)
+	}
+	plan := rep.PhotoPlan
+	if len(plan) != 2 || *plan[0].Menu != "가상 국수" || plan[1].File != "02_p02.jpg" || plan[1].Menu != nil {
+		t.Fatalf("plan = %+v", plan)
 	}
 }

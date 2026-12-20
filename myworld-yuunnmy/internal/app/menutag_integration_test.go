@@ -99,12 +99,70 @@ func photoMenuFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call u
 	if len(made.Data.Photos) != 2 || made.Data.Photos[0].Menu != nil || made.Data.Photos[1].Menu == nil || *made.Data.Photos[1].Menu != "__none__" {
 		t.Fatalf("the review answers the tags, no menu stays: %+v", made.Data.Photos)
 	}
+	photoAnalysisFlow(t, ctx, pool, call, owner, r, up.Data[0].PhotoID)
 
 	if _, err := pool.Exec(ctx, `UPDATE yu_review SET status = 'CONFIRMED' WHERE review_id = $1`, made.Data.ReviewID); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(call(owner, "USER", http.MethodPatch, a, map[string]any{"menu": "가상 탕수육"}, http.StatusConflict), "REVIEW012") {
 		t.Fatal("a confirmed review's photo tag must answer 409 REVIEW012")
+	}
+	if !strings.Contains(call(owner, "USER", http.MethodPost, r+"/photos/analyze", nil, http.StatusConflict), "REVIEW012") {
+		t.Fatal("a confirmed review must refuse a new analysis with 409 REVIEW012")
+	}
+}
+
+/*
+photoAnalysisFlow is the photo analysis columns against Postgres (T-40bk): PATCH sets and clears the
+owner's kind and use, refuses other values with 400, and answers the analysis and the effective kind
+and dish; a dish the menus drop leaves the stored analysis in the same request. The analysis is
+written straight to the table with made-up values: no model is called.
+*/
+func photoAnalysisFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call userCall, owner, r, photoID string) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `UPDATE yu_review_photo SET menu_tag = NULL, analysis = $2, analysis_at = now() WHERE photo_id = $1`, photoID,
+		[]byte(`{"kind":"food","menu":"가상 탕수육","confidence":0.9,"score":4,"note":"지어낸 한 줄"}`)); err != nil {
+		t.Fatal(err)
+	}
+	type photo struct {
+		Kind     *string `json:"kind"`
+		Use      *string `json:"use"`
+		Analysis *struct {
+			Kind  string  `json:"kind"`
+			Menu  *string `json:"menu"`
+			Score int     `json:"score"`
+		} `json:"analysis"`
+		AnalysisAt *string `json:"analysisAt"`
+		Effective  struct {
+			Kind   *string `json:"kind"`
+			KindBy string  `json:"kindBy"`
+			Menu   *string `json:"menu"`
+			MenuBy string  `json:"menuBy"`
+		} `json:"effective"`
+	}
+	var one struct {
+		Data photo `json:"data"`
+	}
+	p := r + "/photos/" + photoID
+	decode(t, call(owner, "USER", http.MethodPatch, p, map[string]any{"kind": "interior", "use": "OUT"}, http.StatusOK), &one)
+	if one.Data.Kind == nil || *one.Data.Kind != "interior" || one.Data.Use == nil || *one.Data.Use != "OUT" || one.Data.Analysis == nil ||
+		one.Data.AnalysisAt == nil || *one.Data.Effective.Kind != "interior" || one.Data.Effective.KindBy != "owner" || one.Data.Effective.Menu != nil {
+		t.Fatalf("set kind and use = %+v", one.Data)
+	}
+	decode(t, call(owner, "USER", http.MethodPatch, p, map[string]any{"kind": nil, "use": "IN"}, http.StatusOK), &one)
+	if one.Data.Kind != nil || *one.Data.Use != "IN" || *one.Data.Effective.Kind != "food" || *one.Data.Effective.Menu != "가상 탕수육" ||
+		one.Data.Effective.MenuBy != "analysis" {
+		t.Fatalf("null frees the kind = %+v", one.Data)
+	}
+	for _, bad := range []map[string]any{{"kind": "dessert"}, {"use": "MAYBE"}} {
+		if !strings.Contains(call(owner, "USER", http.MethodPatch, p, bad, http.StatusBadRequest), "COMMON400") {
+			t.Fatalf("%v must be 400", bad)
+		}
+	}
+	call(owner, "USER", http.MethodPatch, r, map[string]any{"menus": []map[string]string{{"name": "가상 짜장"}}}, http.StatusOK)
+	var menu *string
+	if err := pool.QueryRow(ctx, `SELECT analysis->>'menu' FROM yu_review_photo WHERE photo_id = $1`, photoID).Scan(&menu); err != nil || menu != nil {
+		t.Fatalf("a dish gone from the menus must leave the analysis: %v %v", menu, err)
 	}
 }
 

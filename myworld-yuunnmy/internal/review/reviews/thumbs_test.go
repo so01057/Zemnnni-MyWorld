@@ -17,6 +17,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
 /* countingThumbs counts how many thumbnails were really made. */
@@ -265,7 +266,7 @@ func TestWriterLooksAtThePreviewOfEachPhoto(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.Wait()
-	w := e.gen.reqs[0]
+	w := e.gen.first(writer.FeatureWrite)
 	if len(w.Images) != 1 || w.Images[0].Label != "사진 1 (파일 이름 01_front.jpg)" {
 		t.Fatalf("images = %d %+v", len(w.Images), w.Images)
 	}

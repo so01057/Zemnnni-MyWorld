@@ -51,6 +51,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Patch("/{id}", h.update)
 		r.Post("/{id}/photos", h.upload)
 		r.Patch("/{id}/photos/order", h.reorder)
+		r.Post("/{id}/photos/analyze", h.analyze)
 		r.Get("/{id}/photos.zip", h.photosZip)
 		r.Get("/{id}/photos/{photoId}", h.photo)
 		r.Patch("/{id}/photos/{photoId}", h.editPhoto)
@@ -204,6 +205,11 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.Reorder(r.Context(), actor(r), chi.URLParam(r, "id"), in.PhotoIDs))
+}
+
+/* analyze starts reading the review's photos again in the background and answers with the photos. */
+func (h *Handler) analyze(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.AnalyzePhotos(r.Context(), actor(r), chi.URLParam(r, "id")))
 }
 
 /* editPhoto sets a photo's caption and menu tag; a key left out keeps its value. */

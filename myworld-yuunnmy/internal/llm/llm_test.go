@@ -867,3 +867,21 @@ func TestAnAPICallThatTakesTooLongIsATimeout(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+func TestHaikuGoesWithoutTheRefusalFallback(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	if _, err := s.client.Generate(context.Background(), req()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.api.last.Load().(string), `"fallbacks":"default"`) {
+		t.Fatalf("the default model asks for the fallback: %s", s.api.last.Load())
+	}
+	r := req()
+	r.Model = "claude-haiku-5-5"
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.api.last.Load().(string), `"fallbacks"`) {
+		t.Fatalf("a Haiku call has no fallback to ask for: %s", s.api.last.Load())
+	}
+}

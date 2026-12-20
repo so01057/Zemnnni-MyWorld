@@ -74,6 +74,18 @@ type fakeClaudeAPI struct {
 	failNext []fakeFailure
 	/* bodies are every request body the fake got, in order. */
 	bodies []string
+	/* photoAnswer, when set, answers the photo analysis; otherwise it answers no photo. */
+	photoAnswer func(body string) string
+}
+
+func (f *fakeClaudeAPI) analysis(body string) string {
+	f.mu.Lock()
+	answer := f.photoAnswer
+	f.mu.Unlock()
+	if answer == nil {
+		return `{"photos":[]}`
+	}
+	return answer(body)
 }
 
 func (f *fakeClaudeAPI) sent() []string {
@@ -126,6 +138,12 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		/* The photo analysis before a draft (T-40bk) is answered at once, outside the queued failures. */
+		if strings.Contains(string(body), "사진을 미리 살펴보는 도우미") {
+			_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
+				`"usage":{"input_tokens":40,"output_tokens":5}}`, f.analysis(string(body)))
+			return
+		}
 		if x := f.next(); x != nil {
 			if x.retryAfter != "" {
 				w.Header().Set("retry-after", x.retryAfter)

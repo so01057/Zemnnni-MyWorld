@@ -176,8 +176,12 @@ type itDraft struct {
 	Rounds    int       `json:"rounds"`
 	ConceptID *string   `json:"conceptId"`
 	Report    struct {
-		Concept string `json:"concept"`
-		Images  struct {
+		Concept       string `json:"concept"`
+		PhotoAnalysis *struct {
+			Analyzed int `json:"analyzed"`
+			Calls    int `json:"calls"`
+		} `json:"photoAnalysis"`
+		Images struct {
 			Sent  int `json:"sent"`
 			Total int `json:"total"`
 		} `json:"images"`

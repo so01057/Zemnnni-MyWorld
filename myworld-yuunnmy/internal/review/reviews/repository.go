@@ -14,6 +14,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 )
 
 // highEditRatio is where a PIPELINE post counts as rewritten by the owner, good as an example.
@@ -192,9 +193,15 @@ func untagGone(ctx context.Context, tx pgx.Tx, x Review, actor string) error {
 	for _, m := range x.Menus {
 		names = append(names, m.Name)
 	}
-	_, err := tx.Exec(ctx, `UPDATE yu_review_photo SET menu_tag = NULL, modifier = $4, modify_dt = $5
+	if _, err := tx.Exec(ctx, `UPDATE yu_review_photo SET menu_tag = NULL, modifier = $4, modify_dt = $5
 		WHERE review_id = $1 AND menu_tag IS NOT NULL AND menu_tag <> $2 AND NOT (menu_tag = ANY($3::text[]))`,
-		x.ReviewID, blocks.NoMenu, names, actor, now())
+		x.ReviewID, blocks.NoMenu, names, actor, now()); err != nil {
+		return err
+	}
+	/* The analysis's dish goes the same way: it was one of the menus the model was given. */
+	_, err := tx.Exec(ctx, `UPDATE yu_review_photo SET analysis = jsonb_set(analysis, '{menu}', 'null'::jsonb)
+		WHERE review_id = $1 AND analysis IS NOT NULL AND analysis->>'menu' IS NOT NULL AND NOT (analysis->>'menu' = ANY($2::text[]))`,
+		x.ReviewID, names)
 	return err
 }
 
@@ -208,16 +215,45 @@ type querier interface {
 }
 
 func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) {
-	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256, menu_tag
+	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256, menu_tag,
+			analysis, analysis_at, kind_override, use_override
 		FROM yu_review_photo WHERE review_id = $1 ORDER BY sort_order`, reviewID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Photo, error) {
 		var p Photo
-		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256, &p.Menu)
-		return p, err
+		var analysis []byte
+		if err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256, &p.Menu,
+			&analysis, &p.AnalysisAt, &p.Kind, &p.Use); err != nil {
+			return p, err
+		}
+		if analysis != nil {
+			var a vision.Analysis
+			if err := json.Unmarshal(analysis, &a); err != nil {
+				return p, err
+			}
+			p.Analysis = &a
+		}
+		return p, nil
 	})
+}
+
+// SaveAnalysis keeps one photo's analysis and when it was made. A photo deleted meanwhile is skipped.
+func (r *Repository) SaveAnalysis(ctx context.Context, reviewID, photoID string, a vision.Analysis) error {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.Exec(ctx, `UPDATE yu_review_photo SET analysis = $3, analysis_at = $4 WHERE review_id = $1 AND photo_id = $2`,
+		reviewID, photoID, raw, now())
+	return err
+}
+
+// ClearAnalysis forgets the analysis of every photo of the review, so the next run reads them all again.
+func (r *Repository) ClearAnalysis(ctx context.Context, reviewID string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE yu_review_photo SET analysis = NULL, analysis_at = NULL WHERE review_id = $1`, reviewID)
+	return err
 }
 
 // AddPhotos appends photos after the last one, unless that would pass max.
@@ -377,8 +413,11 @@ func (r *Repository) UpdatePhoto(ctx context.Context, reviewID, photoID string, 
 			}
 		}
 		tag, err := tx.Exec(ctx, `UPDATE yu_review_photo SET caption = CASE WHEN $3::boolean THEN $4::varchar ELSE caption END,
-				menu_tag = CASE WHEN $5::boolean THEN $6::varchar ELSE menu_tag END, modifier = $7, modify_dt = $8
-			WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID, e.SetCaption, e.Caption, e.SetMenu, e.Menu, actor, now())
+				menu_tag = CASE WHEN $5::boolean THEN $6::varchar ELSE menu_tag END,
+				kind_override = CASE WHEN $9::boolean THEN $10::varchar ELSE kind_override END,
+				use_override = CASE WHEN $11::boolean THEN $12::varchar ELSE use_override END, modifier = $7, modify_dt = $8
+			WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID, e.SetCaption, e.Caption, e.SetMenu, e.Menu, actor, now(),
+			e.SetKind, e.Kind, e.SetUse, e.Use)
 		if err != nil {
 			return err
 		}
