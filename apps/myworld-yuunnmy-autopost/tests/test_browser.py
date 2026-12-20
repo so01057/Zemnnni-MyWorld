@@ -363,6 +363,23 @@ def test_bold_and_color_do_not_spread_to_next_blocks(make_worker, server):
     assert "서식 넘침 없음=X" not in text, text
 
 
+EMOJI_BOLD = ["🔥", "👨\u200d👩\u200d👧", "🇰🇷", "👍🏽", "❤\ufe0f"]
+
+
+def test_bold_with_emoji_is_not_a_false_overflow(make_worker, server):
+    """이모지(단일·ZWJ 결합·국기·피부색·변형 선택자)가 든 굵게도 JS와 Python이 같은 단위로 세어 거짓 FAILED가 없다."""
+    review = sample_review("R1")
+    review["blocks"] = [{"type": "text", "html": f"<p>앞 <b>굵게 {e} 끝</b></p>"} for e in EMOJI_BOLD] + [
+        {"type": "text", "html": "<p>뒤 보통.</p>"}]
+    server.add(review)
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert "서식 넘침 없음=X" not in report.path.read_text(encoding="utf-8")
+
+
 def test_spread_bold_is_reported_as_failed_with_block_and_count(make_worker, server):
     """서식을 끄지 못하면(버튼 선택자가 비면) 번진 블록을 블록 번호·넘친 글자 수와 함께 실패로 알린다."""
     server.add(mark_review("R1"))

@@ -28,7 +28,7 @@ OUTLINE_JS = """
 (cfg) => {
   const clean = (s) => (s || '').replace(/\\u200b/g, '').replace(/\\u00a0/g, ' ');
   const clear = (b) => !b || b === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(b);
-  // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고). 문단 자체의 굵기·색과 다른 글자만 센다.
+  // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고, 코드 포인트 단위라 blocks.mark_counts와 같다). 문단 자체의 굵기·색과 다른 글자만 센다.
   const marksOf = (p) => {
     const out = {bold: 0, italic: 0, underline: 0, strike: 0, color: 0, background: 0};
     const ps = getComputedStyle(p);
@@ -37,7 +37,7 @@ OUTLINE_JS = """
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
       const el = t.parentElement;
       if (!el || (cfg.placeholder && el.closest(cfg.placeholder))) continue;
-      const n = clean(t.textContent).replace(/\\s/g, '').length;
+      const n = [...clean(t.textContent).replace(/\\s/g, '')].length;
       if (!n) continue;
       const s = getComputedStyle(el);
       if (!base && parseInt(s.fontWeight, 10) >= 600) out.bold += n;

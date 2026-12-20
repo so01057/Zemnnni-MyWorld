@@ -274,6 +274,11 @@ def test_default_save_pattern_matches_real_naver_toast():
     ("<p><span style=\"color:#d33\">빨<b>강</b></span>&nbsp;끝</p>", {"bold": 1, "color": 2}),
     ("<p><span style=\"background-color:#ff0\">형광 아님</span></p>", {"bold": 0, "color": 0}),
     ("<p><b><b>겹친</b> 굵게</b></p>", {"bold": 4, "color": 0}),
+    ("<p><b>불 🔥 끝</b></p>", {"bold": 3, "color": 0}),
+    ("<p><b>가족 👨\u200d👩\u200d👧</b></p>", {"bold": 7, "color": 0}),
+    ("<p><b>🇰🇷</b></p>", {"bold": 2, "color": 0}),
+    ("<p><b>👍🏽</b></p>", {"bold": 2, "color": 0}),
+    ("<p><b>❤\ufe0f</b></p>", {"bold": 2, "color": 0}),
 ])
 def test_mark_counts_counts_characters_without_spaces(html, counts):
     assert B.mark_counts({"type": "text", "html": html}) == counts
