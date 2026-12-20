@@ -58,7 +58,10 @@ type Concept struct {
 type Photo struct {
 	File    string
 	Caption string
-	JPEG    []byte
+	// Menu is the owner's tag: an ordered dish's name, NoMenu for a photo that is no dish, or empty
+	// when the owner left it to the writer.
+	Menu string
+	JPEG []byte
 }
 
 // WebFact is one fact found on the web and the page it came from.
@@ -70,10 +73,15 @@ type WebFact struct {
 // Context is the part of the brief the server's checks use.
 func (b Brief) Context() Context {
 	files := make([]string, len(b.Photos))
+	tags := map[string]string{}
 	for i, p := range b.Photos {
 		files[i] = p.File
+		if p.Menu != "" {
+			tags[p.File] = p.Menu
+		}
 	}
-	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place}
+	return Context{Sponsored: b.Sponsored, SponsorText: b.SponsorText, Sponsor: b.Sponsor, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
+		PhotoMenus: tags}
 }
 
 // Searchable reports whether the writer has somewhere to look the store up: the owner's location

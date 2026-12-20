@@ -122,10 +122,7 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 		b.Category = *r.Category
 	}
 	for i, p := range photos {
-		ph := blocks.Photo{File: p.FileName}
-		if p.Caption != nil {
-			ph.Caption = *p.Caption
-		}
+		ph := briefPhoto(p)
 		if i < llm.MaxImages {
 			ph.JPEG = s.preview(ctx, id, p)
 		}
@@ -285,7 +282,7 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 
 /*
 context is what the checks need from the review now: the sponsor top (the review's sponsor code or
-the sponsor's banner, and the notice), the current photo names, the menus and the place.
+the sponsor's banner, and the notice), the current photo names and menu tags, the menus and the place.
 */
 func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error) {
 	photos, err := s.photos(ctx, r.ReviewID)
@@ -301,8 +298,12 @@ func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error
 	if c.Sponsored {
 		c.SponsorText = notice(r, sp)
 	}
+	c.PhotoMenus = map[string]string{}
 	for _, p := range photos {
 		c.Files = append(c.Files, p.FileName)
+		if p.Menu != nil {
+			c.PhotoMenus[p.FileName] = *p.Menu
+		}
 	}
 	return c, nil
 }

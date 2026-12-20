@@ -53,7 +53,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Patch("/{id}/photos/order", h.reorder)
 		r.Get("/{id}/photos.zip", h.photosZip)
 		r.Get("/{id}/photos/{photoId}", h.photo)
-		r.Patch("/{id}/photos/{photoId}", h.caption)
+		r.Patch("/{id}/photos/{photoId}", h.editPhoto)
 		r.Delete("/{id}/photos/{photoId}", h.deletePhoto)
 		r.Post("/{id}/drafts", h.startDraft)
 		r.Get("/{id}/drafts", h.drafts)
@@ -205,12 +205,13 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	reply(w, r)(h.svc.Reorder(r.Context(), actor(r), chi.URLParam(r, "id"), in.PhotoIDs))
 }
 
-func (h *Handler) caption(w http.ResponseWriter, r *http.Request) {
-	var in CaptionInput
+/* editPhoto sets a photo's caption and menu tag; a key left out keeps its value. */
+func (h *Handler) editPhoto(w http.ResponseWriter, r *http.Request) {
+	var in PhotoInput
 	if !readJSON(w, r, &in) {
 		return
 	}
-	reply(w, r)(h.svc.UpdateCaption(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), in))
+	reply(w, r)(h.svc.UpdatePhoto(r.Context(), actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), in))
 }
 
 func (h *Handler) deletePhoto(w http.ResponseWriter, r *http.Request) {

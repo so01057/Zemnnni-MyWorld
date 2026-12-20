@@ -135,6 +135,11 @@ func (m *memStore) UpdateReview(_ context.Context, r Review, _ string) error {
 		return err
 	}
 	m.reviews[r.ReviewID] = &r
+	for i, p := range m.photos[r.ReviewID] {
+		if p.Menu != nil && *p.Menu != blocks.NoMenu && !hasMenu(r.Menus, *p.Menu) {
+			m.photos[r.ReviewID][i].Menu = nil
+		}
+	}
 	return nil
 }
 
@@ -164,12 +169,23 @@ func (m *memStore) ReorderPhotos(context.Context, string, []string, string) erro
 	return errors.New("reorder is tested against Postgres")
 }
 
-func (m *memStore) UpdateCaption(_ context.Context, id, photoID string, c *string, _ string) error {
+func (m *memStore) UpdatePhoto(_ context.Context, id, photoID string, e PhotoEdit, _ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.lock(id, false); err != nil {
+		return err
+	}
+	if e.SetMenu && e.Menu != nil && *e.Menu != blocks.NoMenu && !hasMenu(m.reviews[id].Menus, *e.Menu) {
+		return errMenuTag()
+	}
 	for i, p := range m.photos[id] {
 		if p.PhotoID == photoID {
-			m.photos[id][i].Caption = c
+			if e.SetCaption {
+				m.photos[id][i].Caption = e.Caption
+			}
+			if e.SetMenu {
+				m.photos[id][i].Menu = e.Menu
+			}
 			return nil
 		}
 	}
@@ -752,7 +768,7 @@ func TestGenerateSavesASponsoredDraft(t *testing.T) {
 	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", jpegBytes))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.UpdateCaption(ctx, owner, r.ReviewID, e.store.photos[r.ReviewID][0].PhotoID, CaptionInput{Caption: str("가게 앞")}); err != nil {
+	if _, err := e.svc.UpdatePhoto(ctx, owner, r.ReviewID, e.store.photos[r.ReviewID][0].PhotoID, PhotoInput{Caption: json.RawMessage(`"가게 앞"`)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
