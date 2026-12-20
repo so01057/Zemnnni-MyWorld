@@ -6,11 +6,15 @@
  *        캡션(blur에 저장), 확인 후 지우기. 원본을 그대로 올린다(줄이지 않음). 리뷰당 40장.
  *        새 리뷰(review 없음)에서는 고르기만 하고, 리뷰를 만든 뒤 같은 줄이 이어서 올라간다.
  *        초안을 만드는 중에는 올리기·순서·지우기를 막고 이유를 보인다.
+ *        사진마다 메뉴 고르기(T-40be): 저장된 시킨 메뉴 + "메뉴 아님" + "AI가 판단"(기본) select. 바꾸면 바로 PATCH, 실패하면 되돌리고 안내.
+ *        저장 중에도 select를 끄지 않는다(꺼지면 포커스가 body로 간다, WCAG 2.4.3). 잇달아 바꾸면 사진마다 마지막 요청의 응답만 반영한다.
+ *        초안을 만드는 중에도 캡션처럼 고를 수 있다(서버가 막지 않는다).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
+import { PHOTO_MENU_HINT, photoMenuBody, photoMenuOptions, photoMenuSavedText, photoMenuTag, photoMenuValue } from '../lib/photoMenu.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
 import { remainingSlots, summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -36,6 +40,25 @@ function CaptionInput({ photo, index, disabled, onSave }) {
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => { if (!disabled && value !== (photo.caption ?? '')) onSave(photo, value); }}
     />
+  );
+}
+
+/* 사진 하나의 메뉴 고르기. 폰에서도 한 손으로 고르도록 운영체제 고르기 창을 여는 select */
+function PhotoMenuSelect({ photo, index, menus, disabled, pending, hintId, onSave }) {
+  const value = pending ?? photoMenuValue(photo);
+  if (disabled) {
+    const tag = photoMenuTag(photo);
+    return tag ? <p className="photo-menu-readonly">{tag}</p> : null;
+  }
+  return (
+    <label className="photo-menu">
+      <span className="photo-menu-label" aria-hidden="true">메뉴</span>
+      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined}
+              aria-label={`${index + 1}번째 사진 메뉴`} aria-describedby={hintId}
+              onChange={(e) => onSave(photo, index, e.target.value)}>
+        {photoMenuOptions(menus, value).map((o) => <option key={o.value || 'auto'} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -74,8 +97,9 @@ function PendingTile({ item, created, onRetry, onDismiss }) {
   );
 }
 
-export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly }) {
+export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty }) {
   const photos = review?.photos ?? [];
+  const menus = review?.menus ?? [];
   const created = !!review;
   const drafting = review?.draftingYn === 'Y';
   const locked = readOnly || drafting;
@@ -90,6 +114,12 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const [deleting, setDeleting] = useState(null); /* { photo, index } */
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [drag, setDrag] = useState(null); /* { from, over } */
+  const [menuPending, setMenuPending] = useState({}); /* photoId → 저장 중인 select 값 */
+  const menuSeq = useRef(new Map()); /* photoId → 마지막 요청 번호 */
+  const menuHintId = useId();
+  /* 응답이 오기 전에 다른 사진을 고르거나 목록이 바뀌어도 최신 목록에 덮어쓰도록 */
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
   const fileRef = useRef(null);
   const pickRef = useRef(null);
   const gridRef = useRef(null);
@@ -166,7 +196,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setDrag(null);
   };
   const onPointerDown = (e, index) => {
-    if (locked || busy || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('input, button')) return;
+    if (locked || busy || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('input, button, select, label')) return;
     const el = e.currentTarget;
     const pointerId = e.pointerId;
     const state = { pointerId, from: index, x: e.clientX, y: e.clientY, active: false, el };
@@ -214,6 +244,37 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     }
   };
 
+  /*
+   * 고른 값을 저장 중 값으로 바로 보이고 PATCH한다. 같은 사진을 잇달아 바꾸면 마지막 요청의 응답만 반영해
+   * 늦게 온 옛 응답이 새 값을 덮지 않게 한다. 실패도 마지막 요청일 때만 저장 중 값을 지워 서버 값으로 되돌리고 안내한다
+   */
+  const saveMenu = async (photo, index, value) => {
+    const id = photo.photoId;
+    const seq = (menuSeq.current.get(id) ?? 0) + 1;
+    menuSeq.current.set(id, seq);
+    const latest = () => menuSeq.current.get(id) === seq;
+    const clearPending = () => setMenuPending((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+    setError(null);
+    setMenuPending((m) => ({ ...m, [id]: value }));
+    try {
+      const next = await reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value));
+      if (!latest()) return;
+      const saved = next && typeof next === 'object' ? next : { menu: photoMenuBody(value).menu };
+      setReview({ photos: photosRef.current.map((p) => (p.photoId === id ? { ...p, ...saved } : p)) });
+      clearPending();
+      announce(photoMenuSavedText(index, saved.menu ?? ''));
+    } catch (e) {
+      if (!latest()) return;
+      clearPending();
+      setError(errorText(e, 'photoMenu'));
+      await reload();
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleting) return;
     setDeleteBusy(true);
@@ -256,6 +317,11 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
         </>
       )}
       {lockReason && <p className="lock-reason" id="photo-lock">{lockReason}</p>}
+      {!readOnly && photos.length > 0 && (
+        <p className="muted small" id={menuHintId}>
+          {PHOTO_MENU_HINT}{menusDirty ? ' 시킨 메뉴를 고쳤다면 저장한 뒤 고를 수 있어요.' : ''}
+        </p>
+      )}
       {progress && <p className="upload-progress" aria-hidden="true">{progress}</p>}
       {sum.failed > 0 && created && (
         <Notice action={sum.failed > 1 ? <button type="button" className="btn btn-secondary" onClick={() => uploads.retryAll(queueId)}>모두 다시 시도</button> : null}>
@@ -281,6 +347,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                   <span className="photo-badge" aria-hidden="true">{i + 1}</span>
                 </div>
                 <p className="photo-name" title={p.fileName}>{p.fileName}</p>
+                <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
                 {!readOnly && (
                   <div className="photo-actions">

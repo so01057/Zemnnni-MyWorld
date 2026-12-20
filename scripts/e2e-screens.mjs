@@ -201,6 +201,26 @@ const FAKE_DRAFT_COPY = {
   },
 };
 
+/*
+ * 사진마다 메뉴를 고른 리뷰(T-40be)의 지어낸 초안. 사진은 SEED['yuunnmy-photo-menu'] 의 두 장(01_ 은 지어낸 해물짬뽕탕으로 지정, 02_ 는 지정 없음).
+ * 새 서버 검사 PHOTO_MENU_TAG 는 보고서에 한글 이름으로 보여야 한다
+ */
+const FAKE_DRAFT_PHOTO_MENU = {
+  ...FAKE_DRAFT,
+  blocks: [
+    { type: 'text', html: '<p>지어낸 첫 문단이에요.</p>' },
+    { type: 'image', file: '01_menu-a.png' },
+    { type: 'text', html: '<p>지어낸 해물짬뽕탕 이야기예요.</p>' },
+    { type: 'image', file: '02_menu-b.png' },
+    { type: 'text', html: '<p>지어낸 마무리 문단이에요.</p>' },
+  ],
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    checks: [{ code: 'PHOTO_MENU_TAG', name: 'PHOTO_MENU_TAG', pass: false, issues: ['1번째 사진(01_menu-a.png) 곁 글에 지어낸 해물짬뽕탕이 없다'] }],
+    remaining: [], missingMenus: [],
+  },
+};
+
 /* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
 const OLD_LOCATION = '지어낸시 지어낸구 지어낸로 1';
 const OLD_LOCATION_FULFILL = [{
@@ -319,6 +339,7 @@ const PICKED_PHOTOS = () => [
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
+ *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
@@ -515,6 +536,16 @@ const APPS = {
         fulfill: [...SPONSOR_CHOICES_FULFILL, ...SPONSOR_CODE_REVIEW_FULFILL], noRequest: SPONSOR_CODE_REQUEST,
         actions: [{ click: '가상 국수집' }, { wait: 800 }],
       },
+      /*
+       * 사진마다 메뉴 고르기(T-40be): 시드가 1번째 사진을 지어낸 해물짬뽕탕으로 지정해 두고, 화면에서 2번째 사진을 "메뉴 아님"으로 고른다(실제 PATCH).
+       * 안내 한 줄과 select 가 보이고, 고른 뒤 PATCH 응답으로 값이 남는다. 저장하는 동안 select 가 꺼지지 않아 포커스가 그 select 에 남는다(WCAG 2.4.3)
+       */
+      {
+        name: 'review-photo-menu', seed: 'yuunnmy-photo-menu', expectText: '사진마다 메뉴를 골라 두면 초안이 그 이름 그대로 써요',
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 메뉴"]' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
+          { focusedOn: 'select[aria-label="2번째 사진 메뉴"]' }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
+          { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
+      },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
@@ -580,6 +611,12 @@ const APPS = {
           { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
         ],
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }, { click: '사진 모두 받기' }, { wait: 500 }],
+      },
+      /* 초안 보기의 사진 아래 "메뉴: 이름(지정)"(T-40be). 지정 없는 사진은 표시가 없고, PHOTO_MENU_TAG 는 한글 이름으로 */
+      {
+        name: 'draft-photo-menu', seed: 'yuunnmy-photo-menu', expectText: '메뉴: 지어낸 해물짬뽕탕(지정)', noText: ['PHOTO_MENU_TAG'],
+        fulfill: draftFulfill(FAKE_DRAFT_PHOTO_MENU),
+        actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }],
       },
       /* 협찬처가 없는 초안은 "사진 모두 받기" 뒤 안내에 배너 줄이 없다 */
       {
@@ -738,6 +775,14 @@ const SEED = {
     const points = ['메뉴: 지어낸 국수 한 그릇', '가격: 9,000원', '맛: 국물이 맑다(지어낸 포인트)', '웨이팅: 없음'];
     const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]].map(([name, rgb]) => [name, solidPng(rgb), 'image/png']));
+  },
+  /* 사진 메뉴 지정(T-40be): 지어낸 메뉴 두 개와 단색 PNG 두 장. 1번째 사진만 지어낸 해물짬뽕탕으로 지정한다 */
+  async 'yuunnmy-photo-menu'(token) {
+    const menus = [{ name: '지어낸 해물짬뽕탕', price: '15,000원' }, { name: '지어낸 짬뽕' }];
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 짬뽕집', category: '맛집', sponsoredYn: 'N', sponsorText: '', points: ['맛: 국물이 진하다(지어낸 포인트)'], menus, conceptId: '01jyuunnmyconcept000000001' }, token);
+    await uploadPhotos(review.reviewId, token, [['menu-a.png', solidPng([201, 42, 42]), 'image/png'], ['menu-b.png', solidPng([240, 140, 0]), 'image/png']]);
+    const { photos } = await api('GET', `/api/v1/yuunnmy/review/reviews/${review.reviewId}`, undefined, token);
+    await api('PATCH', `/api/v1/yuunnmy/review/reviews/${review.reviewId}/photos/${photos[0].photoId}`, { menu: '지어낸 해물짬뽕탕' }, token);
   },
   /* 지어낸 리뷰 하나 + 지어낸 HEIC 한 장(ftyp 상자만, 실제 사진 아님) + PNG 한 장 */
   async 'yuunnmy-heic'(token) {
@@ -917,6 +962,21 @@ async function expectHeaderOpaque(page) {
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
 }
 
+/* select 의 고른 항목 글이 label 인지 본다(서버에 저장된 값이 화면에 남았는지) */
+async function expectSelected(page, css, label) {
+  const got = await page.locator(css).first().evaluate((el) => el.selectedOptions[0]?.textContent ?? '');
+  if (got !== label) throw new Error(`${css} 의 고른 항목이 "${label}"이 아니다: "${got}"`);
+}
+
+/* 지금 포커스가 css 로 찾은 요소에 있는지(저장 중 꺼져 body로 가지 않았는지) */
+async function expectFocusedOn(page, css) {
+  const ok = await page.locator(css).first().evaluate((el) => document.activeElement === el);
+  if (!ok) {
+    const now = await page.evaluate(() => (document.activeElement === document.body ? '(body)' : document.activeElement?.outerHTML.slice(0, 80)));
+    throw new Error(`포커스가 ${css} 에 있지 않다: ${now}`);
+  }
+}
+
 /* 지금 포커스가 글이 text인 요소에 있는지 */
 async function expectFocused(page, text) {
   const now = await page.evaluate(() => {
@@ -931,11 +991,18 @@ async function act(page, a, variant) {
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.focused) return expectFocused(page, a.focused);
+  if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
+  if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
     return page.waitForTimeout(500);
   }
+  if (a.select) {
+    await page.locator(a.select[0]).first().selectOption({ label: a.select[1] }, { timeout: 5000 });
+    return page.waitForTimeout(800);
+  }
+  if (a.selected) return expectSelected(page, a.selected[0], a.selected[1]);
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
   if (a.scroll !== undefined) {
