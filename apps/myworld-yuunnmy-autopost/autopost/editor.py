@@ -14,7 +14,7 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 
 from autopost import guard
-from autopost.blocks import same_place_name
+from autopost.blocks import PlaceStage, pick_place, place_queries, place_skip_reason
 from autopost.config import EditorConfig
 from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
@@ -186,6 +186,34 @@ BELOW_LAST_JS = """
 """
 
 BELOW_LAST_OFFSET_PX = 20
+
+# 장소 창의 검색 결과(보이는 항목의 이름·주소)와 "결과 없음" 표시. mark면 지금 보이는 것에 표시를 달아, 검색 뒤
+# 새로 그려진 것(fresh)과 구분한다. 네이버가 같은 요소를 다시 쓰면 fresh가 0이라 시간까지 기다린다.
+PLACE_RESULTS_JS = """
+(cfg) => {
+  const MARK = 'data-autopost-seen';
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const text = (el) => (el ? el.innerText || el.textContent || '' : '').replace(/\\s+/g, ' ').trim();
+  const items = [...document.querySelectorAll(cfg.item)].filter(shown);
+  const nones = cfg.none ? [...document.querySelectorAll(cfg.none)].filter(shown) : [];
+  if (cfg.mark) { for (const el of [...items, ...nones]) el.setAttribute(MARK, '1'); }
+  return {
+    items: items.map((li) => ({
+      name: text(li.querySelector(cfg.name)) || text(li),
+      address: cfg.address ? text(li.querySelector(cfg.address)) : '',
+    })),
+    fresh: [...items, ...nones].filter((el) => !el.hasAttribute(MARK)).length,
+  };
+}
+"""
+
+
+@dataclass(frozen=True)
+class PlaceInsert:
+    """장소 넣기 결과. reason이 있으면 넣지 않고 창을 닫았다. stages는 검색 단계마다 결과 수·첫 결과 이름."""
+
+    reason: str | None
+    stages: list[PlaceStage]
 
 # 문단 안에서 다른 요소에 가리지 않은 점. 네이버는 캐럿을 SVG로 문단 위에 그려서, 가운데 정렬 빈 문단의 한가운데를
 # 누르면 캐럿이 클릭을 가로챈다(Playwright가 누를 수 있을 때까지 기다리다 시간이 지남). 오른쪽 끝부터 찾는다.
@@ -507,26 +535,75 @@ class EditorPage:
             self.page.wait_for_timeout(250)
         return None
 
-    def insert_place(self, name: str, query: str) -> str | None:
-        """장소 버튼 → 검색 → 첫 결과 이름이 name과 같을 때만 넣는다. 넣지 않았으면 이유를 돌려준다."""
+    def insert_place(self, name: str, address: str) -> PlaceInsert:
+        """장소 버튼 → 검색어 단계마다 검색 → 이름·주소가 맞는 결과를 넣는다. 끝까지 없으면 닫고 이유를 돌려준다."""
         cfg = self.config
         guard.click(self.frame.locator(cfg.placeButton).first, "장소 버튼")
-        search = self._wait_for(cfg.placeSearchInput, cfg.placeTimeoutMs)
-        if search is None:
+        if self._wait_for(cfg.placeSearchInput, cfg.placeTimeoutMs) is None:
             raise EditorError("장소 검색 칸을 찾지 못했습니다.")
-        guard.fill(search.first, "장소 검색 칸", query)
-        guard.press(self.page, self.focus_frames(), "Enter")
-        results = self._wait_for(cfg.placeResult, cfg.placeTimeoutMs)
-        if results is None:
-            self._cancel_place()
-            return "장소 검색 결과가 없어 건너뜀"
-        first = results.first
-        name_loc = first.locator(cfg.placeResultName).first
-        found = name_loc.inner_text() if name_loc.count() > 0 else first.inner_text()
-        if not same_place_name(name, found):
-            self._cancel_place()
-            return "첫 검색 결과의 이름이 가게 이름과 달라 건너뜀"
-        add = first.locator(cfg.placeAddButton).first
+        frame = self._frame_with(cfg.placeSearchInput)
+        stages: list[PlaceStage] = []
+        for label, query in place_queries(name, address):
+            results = self._search_place(frame, query)
+            stages.append(PlaceStage(label, len(results), results[0][0] if results else None))
+            index = pick_place(name, address, results)
+            if index is not None:
+                self._add_place(frame, index)
+                return PlaceInsert(None, stages)
+        self._cancel_place()
+        return PlaceInsert(place_skip_reason(stages), stages)
+
+    def _frame_with(self, selector: str):
+        for f in self._live_frames():
+            try:
+                loc = f.locator(selector)
+                if loc.count() > 0 and loc.first.is_visible():
+                    return f
+            except PlaywrightError:
+                continue
+        raise EditorError("장소 검색 칸을 찾지 못했습니다.")
+
+    def _place_state(self, frame, mark: bool = False) -> dict:
+        return frame.evaluate(PLACE_RESULTS_JS, {
+            "mark": mark,
+            "item": self.config.placeResult,
+            "name": self.config.placeResultName,
+            "address": self.config.placeResultAddress,
+            "none": self.config.placeNoResult,
+        })
+
+    def _search_place(self, frame, query: str) -> list[tuple[str, str]]:
+        """검색 칸에 포커스를 두고 Enter. 새 결과 목록이나 "결과 없음"이 보일 때까지 기다린다.
+        절반이 지나도 그대로면 검색 버튼을 한 번 누른다. 돌려주는 것은 (이름, 주소) 목록."""
+        cfg = self.config
+        state = self._place_state(frame, mark=True)
+        search = frame.locator(cfg.placeSearchInput).first
+        guard.fill(search, "장소 검색 칸", query)
+        guard.press_on(search, "장소 검색 칸", "Enter")
+        start = time.monotonic()
+        half = start + cfg.placeTimeoutMs / 2000
+        deadline = start + cfg.placeTimeoutMs / 1000
+        clicked = False
+        while time.monotonic() < deadline:
+            self.page.wait_for_timeout(250)
+            state = self._place_state(frame)
+            if state["fresh"]:
+                self.page.wait_for_timeout(250)
+                state = self._place_state(frame)
+                break
+            if not clicked and time.monotonic() > half:
+                button = frame.locator(cfg.placeSearchButton).first
+                if button.count() > 0 and button.is_visible():
+                    guard.click(button, "장소 검색 버튼")
+                clicked = True
+        return [(str(i.get("name") or ""), str(i.get("address") or "")) for i in state["items"]]
+
+    def _add_place(self, frame, index: int) -> None:
+        cfg = self.config
+        item = frame.locator(cfg.placeResult).nth(index)
+        item.scroll_into_view_if_needed()
+        item.hover()
+        add = item.locator(cfg.placeAddButton).first
         if add.count() == 0:
             add_any = self._find_in_frames(cfg.placeAddButton)
             if add_any is None:
@@ -538,7 +615,6 @@ class EditorPage:
         confirm = self._find_in_frames(cfg.placeConfirmButton)
         if confirm is not None:
             guard.click(confirm.first, "장소 확인 버튼")
-        return None
 
     def _cancel_place(self) -> None:
         cancel = self._find_in_frames(self.config.placeCancelButton)

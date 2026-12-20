@@ -28,7 +28,8 @@ def png_bytes(rgb: tuple[int, int, int]) -> bytes:
 
 
 def sample_review(review_id: str, store: str = "지어낸 골목 국숫집", status: str = "CONFIRMED",
-                  place_name: str | None = None, sponsor_code: str | None = None) -> dict:
+                  place_name: str | None = None, sponsor_code: str | None = None,
+                  place_address: str = "어딘가시 지어낸로 1") -> dict:
     photos = []
     blocks: list[dict] = []
     if sponsor_code:
@@ -48,7 +49,7 @@ def sample_review(review_id: str, store: str = "지어낸 골목 국숫집", sta
         {"type": "divider"},
         {"type": "text", "html": "<p>마무리 글입니다.</p>"},
         {"type": "sticker"},
-        {"type": "place", "name": place_name or store, "address": "어딘가시 지어낸로 1"},
+        {"type": "place", "name": place_name or store, "address": place_address},
     ]
     return {"reviewId": review_id, "status": status, "storeName": store, "latestDraftVersion": 2,
             "modifiedAt": "2026-12-19T10:00:00Z", "draftVersion": 2, "title": f"[시험] {store} 후기",

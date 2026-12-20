@@ -11,6 +11,10 @@ COLORS = [(0xE5, 0x73, 0x73), (0x64, 0xB5, 0xF6), (0x81, 0xC7, 0x84), (0xFF, 0xD
 
 TITLE = "[오토 포스팅 시험] 지어낸 골목 국숫집 후기"
 
+# 이름 + 주소로 찾으면 주변 가게가 먼저 나오고, 괄호 뺀 이름으로 찾아야 맞는 곳(2026-12-21 실제 장소 창에서 확인).
+PLACE_NAME = "서울역 (고속철도)"
+PLACE_ADDRESS = "서울특별시 용산구 한강대로 405"
+
 
 def sample_draft() -> Draft:
     return Draft(review_id="TEST-DRAFT", version=1, title=TITLE, blocks=[
@@ -25,8 +29,8 @@ def sample_draft() -> Draft:
         {"type": "text", "html": "<p style=\"text-align:right\"><strong>다시 가 볼 생각입니다.</strong></p>"},
         {"type": "sticker"},
         {"type": "image", "file": "03_test_table.png"},
-        {"type": "text", "html": "<p>지도는 시험이라 찾지 못하면 건너뜁니다.</p>"},
-        {"type": "place", "name": "지어낸 골목 국숫집", "address": "어딘가시 지어낸로 1"},
+        {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},
+        {"type": "place", "name": PLACE_NAME, "address": PLACE_ADDRESS},
     ])
 
 

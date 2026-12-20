@@ -169,13 +169,87 @@ def to_html(block: dict) -> str:
     return ""
 
 
-def place_query(block: dict) -> tuple[str, str]:
-    """(가게 이름, 검색어). 검색어는 가게 이름 + 도로명 주소(블록 address는 도로명, 없으면 지번)."""
-    name = _clean(str(block.get("name") or ""))
-    address = _clean(str(block.get("address") or ""))
-    return name, (name + " " + address).strip()
+PLACE_STAGES = ("이름", "괄호 뺀 이름", "이름+주소")
+
+_BRACKETED = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|（[^（）]*）")
+_NAME_IGNORED = re.compile(r"[\s()\[\]（）]+")
+_PROVINCE = re.compile(r"^(\S+?)(특별자치시|특별자치도|특별시|광역시)(?=\s|$)")
+_PROVINCE_DO = re.compile(r"^(\S{2,})도(?=\s)")
+# 건물 번호·번지. 길 이름(세종대로14길, 3번길)·동 이름(을지로3가, 제2동)·도로 이름(1로) 속 숫자는 번호가 아니다.
+_BUILDING_NO = re.compile(r"(?<![\d-])(\d+(?:-\d+)?)(?![\d-]|번?길|가|동|로)")
+
+
+@dataclass(frozen=True)
+class PlaceStage:
+    """장소 검색 한 단계의 결과. 보고서에는 단계 이름, 결과 수, 첫 결과 이름만 남긴다."""
+
+    label: str
+    count: int
+    first: str | None = None
+
+
+def place_target(block: dict) -> tuple[str, str]:
+    """(가게 이름, 주소). 블록 address는 도로명 주소, 없으면 지번 주소다."""
+    return _clean(str(block.get("name") or "")), _clean(str(block.get("address") or ""))
+
+
+def place_queries(name: str, address: str) -> list[tuple[str, str]]:
+    """장소 검색어 단계: 이름만 → 괄호 뺀 이름 → 이름 + 주소. 같은 검색어는 한 번만.
+
+    역처럼 이름 + 주소로 찾으면 그 주소의 주변 가게가 먼저 나오는 곳이 있어 이름만부터 찾는다.
+    """
+    bare = _clean(_BRACKETED.sub(" ", name))
+    candidates = zip(PLACE_STAGES, (name, bare, (name + " " + address).strip()))
+    out: list[tuple[str, str]] = []
+    for label, query in candidates:
+        if query and query not in (q for _, q in out):
+            out.append((label, query))
+    return out
+
+
+def _place_name_key(name: str) -> str:
+    return _NAME_IGNORED.sub("", html_lib.unescape(name or "")).lower()
 
 
 def same_place_name(expected: str, found: str) -> bool:
-    norm = lambda s: re.sub(r"\s+", "", html_lib.unescape(s or "")).lower()
-    return bool(norm(expected)) and norm(expected) == norm(found)
+    """공백·괄호를 무시하고 같은 이름인지."""
+    return bool(_place_name_key(expected)) and _place_name_key(expected) == _place_name_key(found)
+
+
+def address_key(address: str) -> str:
+    """주소의 앞부분(시·도, 구, 길·동 이름, 건물 번호·번지까지)을 공백 없이. 층·호·건물 이름은 뺀다."""
+    text = _clean(html_lib.unescape(address or "").replace(",", " "))
+    text = _PROVINCE_DO.sub(r"\1", _PROVINCE.sub(r"\1", text))
+    match = _BUILDING_NO.search(text)
+    return _SPACES.sub("", text[:match.end()] if match else text)
+
+
+def same_place_address(expected: str, found: str) -> bool:
+    """도로명이든 지번이든 앞부분(번호까지)이 같은지. 블록에 주소가 없으면 이름만 본다."""
+    if not _clean(expected or ""):
+        return True
+    return bool(address_key(found)) and address_key(expected) == address_key(found)
+
+
+def pick_place(name: str, address: str, results: list[tuple[str, str]]) -> int | None:
+    """검색 결과 (이름, 주소) 가운데 이름과 주소가 모두 맞는 첫 항목의 번호."""
+    for i, (found_name, found_address) in enumerate(results):
+        if same_place_name(name, found_name) and same_place_address(address, found_address):
+            return i
+    return None
+
+
+def _short(text: str | None, limit: int = 40) -> str:
+    one = _clean(re.sub(r"[\x00-\x1f\x7f]", " ", text or ""))
+    return one if len(one) <= limit else one[:limit] + "…"
+
+
+def place_skip_reason(stages: list[PlaceStage]) -> str:
+    """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름)만."""
+    parts = []
+    for s in stages:
+        part = f"{s.label}: 결과 {s.count}개"
+        if s.count and s.first:
+            part += f", 첫 결과 '{_short(s.first)}'"
+        parts.append(part)
+    return "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + " / ".join(parts) + ")"

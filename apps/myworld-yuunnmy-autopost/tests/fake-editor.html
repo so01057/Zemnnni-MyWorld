@@ -16,6 +16,8 @@
   .se-popup div { background: #fff; padding: 20px; }
   .se-place-popup { position: fixed; top: 80px; left: 80px; background: #fff; border: 1px solid #333; padding: 10px; }
   .se-placesMap { background: #eef; }
+  .se-place-add-button { visibility: hidden; }
+  .se-place-map-search-result-item:hover .se-place-add-button { visibility: visible; }
   .se-toast { position: fixed; bottom: 10px; right: 10px; background: #333; color: #fff; padding: 6px; }
   .se-is-selected { outline: 3px solid #2a7; }
   .se-image-loading { width: 160px; height: 120px; background: #eee; }
@@ -252,19 +254,33 @@
 
   const PLACES = [
     {name: '지어낸 골목 국숫집', address: '어딘가시 지어낸로 1'},
-    {name: '지어낸 국숫집 2호점', address: '어딘가시 지어낸로 2'}
+    {name: '지어낸 국숫집 2호점', address: '어딘가시 지어낸로 2'},
+    {name: '지어낸 역 (고속철도)', address: '어딘가시 지어낸로 405'},
+    {name: '지어낸 역 앞 분식', address: '어딘가시 지어낸로 405 2층'},
+    {name: '서울역 (고속철도)', address: '서울특별시 용산구 한강대로 405'},
+    {name: '도레도레 서울역점', address: '서울특별시 용산구 한강대로 405 서울역 3층'}
   ];
+  // 실제 장소 창처럼: 이름 + 괄호로 찾으면 주변 가게만, 괄호 뺀 이름으로 찾아야 역이 먼저 나온다.
+  const SEARCH = {
+    '지어낸 역 (고속철도)': ['지어낸 역 앞 분식'],
+    '지어낸 역': ['지어낸 역 (고속철도)', '지어낸 역 앞 분식'],
+    '서울역 (고속철도)': ['도레도레 서울역점'],
+    '서울역': ['서울역 (고속철도)', '도레도레 서울역점']
+  };
   let chosenPlace = null;
 
   function openPlace() {
     const d = document.createElement('div');
-    d.className = 'se-place-popup';
-    d.innerHTML = '<input class="se-place-search-input" placeholder="장소 검색"><ul class="se-place-results"></ul>'
+    d.className = 'se-place-popup se-popup-placesMap';
+    d.innerHTML = '<div class="se-place-search-keyword"><input class="se-place-search-input" placeholder="장소 검색">'
+      + '<button type="button" class="se-place-search-button">검색</button></div>'
+      + '<div class="se-place-map-search-result"></div>'
       + '<button type="button" class="se-popup-button-cancel">닫기</button>'
       + '<button type="button" class="se-popup-button-confirm">확인</button>';
     document.body.appendChild(d);
     const input = d.querySelector('input');
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchPlace(d, input.value); });
+    d.querySelector('.se-place-search-button').onclick = () => searchPlace(d, input.value);
     d.querySelector('.se-popup-button-cancel').onclick = () => { chosenPlace = null; d.remove(); };
     d.querySelector('.se-popup-button-confirm').onclick = () => {
       if (chosenPlace) {
@@ -280,19 +296,31 @@
   }
 
   function searchPlace(d, query) {
-    let found = PLACES.filter((p) => query.includes(p.name));
-    if (!found.length) found = PLACES;
-    const ul = d.querySelector('.se-place-results');
-    ul.innerHTML = '';
-    for (const p of found) {
-      const li = document.createElement('li');
-      li.className = 'se-place-map-search-result-item';
-      li.innerHTML = '<strong class="se-place-map-search-result-title"></strong> <span></span> <button type="button" class="se-place-add-button">추가</button>';
-      li.querySelector('strong').textContent = p.name;
-      li.querySelector('span').textContent = p.address;
-      li.querySelector('button').onclick = () => { chosenPlace = p; };
-      ul.appendChild(li);
-    }
+    const names = SEARCH[query.trim()];
+    const found = names ? names.map((n) => PLACES.find((p) => p.name === n))
+      : PLACES.filter((p) => query.includes(p.name));
+    const box = d.querySelector('.se-place-map-search-result');
+    // 실제 창처럼 결과는 조금 뒤에 바뀌고, Enter 뒤 포커스는 검색 칸을 떠난다.
+    d.querySelector('input').blur();
+    setTimeout(() => {
+      box.innerHTML = '';
+      if (!found.length) {
+        box.innerHTML = '<div class="se-place-map-search-info"><strong class="se-place-map-search-info-title">검색 결과가 없습니다.</strong></div>';
+        return;
+      }
+      const ul = document.createElement('ul');
+      for (const p of found) {
+        const li = document.createElement('li');
+        li.className = 'se-place-map-search-result-item';
+        li.innerHTML = '<a class="se-place-map-search-result-link"><strong class="se-place-map-search-result-title"></strong> '
+          + '<span class="se-place-map-search-result-address"></span></a> <button type="button" class="se-place-add-button">추가</button>';
+        li.querySelector('strong').textContent = p.name;
+        li.querySelector('span').textContent = p.address;
+        li.querySelector('button').onclick = () => { chosenPlace = p; };
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+    }, 150);
   }
 
   function toast(message) {

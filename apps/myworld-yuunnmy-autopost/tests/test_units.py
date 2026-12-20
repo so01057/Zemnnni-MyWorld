@@ -72,11 +72,70 @@ def test_block_kinds_and_files():
     assert B.image_files({"type": "imageStrip", "images": [{"file": "03_c.jpg"}]}) == ["03_c.jpg"]
 
 
-def test_place_query_and_name():
-    assert B.place_query({"type": "place", "name": " 가게 ", "address": "어느로 1"}) == ("가게", "가게 어느로 1")
+def test_place_target_and_name():
+    assert B.place_target({"type": "place", "name": " 가게 ", "address": "어느로 1"}) == ("가게", "어느로 1")
     assert B.same_place_name("지어낸 골목 국숫집", "지어낸골목국숫집")
+    assert B.same_place_name("서울역 (고속철도)", "서울역(고속철도)")
+    assert B.same_place_name("서울역 (고속철도)", "서울역 고속철도")
     assert not B.same_place_name("지어낸 골목 국숫집", "지어낸 국숫집 2호점")
+    assert not B.same_place_name("서울역 (고속철도)", "서울역")
     assert not B.same_place_name("", "")
+
+
+@pytest.mark.parametrize("name,address,expected", [
+    ("서울역 (고속철도)", "서울특별시 용산구 한강대로 405", [
+        ("이름", "서울역 (고속철도)"), ("괄호 뺀 이름", "서울역"),
+        ("이름+주소", "서울역 (고속철도) 서울특별시 용산구 한강대로 405")]),
+    ("지어낸 골목 국숫집", "어딘가시 지어낸로 1", [
+        ("이름", "지어낸 골목 국숫집"), ("이름+주소", "지어낸 골목 국숫집 어딘가시 지어낸로 1")]),
+    ("가게 [본점]", "", [("이름", "가게 [본점]"), ("괄호 뺀 이름", "가게")]),
+    ("가게", "", [("이름", "가게")]),
+])
+def test_place_queries_go_name_then_bare_name_then_name_and_address(name, address, expected):
+    assert B.place_queries(name, address) == expected
+
+
+@pytest.mark.parametrize("expected,found,same", [
+    ("서울특별시 용산구 한강대로 405", "서울특별시 용산구 한강대로 405", True),
+    ("서울특별시 용산구 한강대로 405", "서울 용산구 한강대로 405", True),
+    ("서울특별시 용산구 한강대로 405", "서울특별시 용산구 한강대로 405 서울역 3층", True),
+    ("서울특별시 용산구 한강대로 405", "서울특별시 용산구 한강대로 392", False),
+    ("서울특별시 용산구 한강대로 405", "서울특별시 용산구 한강대로 4050", False),
+    ("서울특별시 중구 세종대로14길 2", "서울특별시 중구 세종대로14길 2 1층", True),
+    ("서울특별시 중구 세종대로14길 2", "서울특별시 중구 세종대로14길 3", False),
+    ("서울특별시 용산구 동자동 43-205", "서울특별시 용산구 동자동 43-205", True),
+    ("서울특별시 용산구 동자동 43-205", "서울특별시 용산구 동자동 43", False),
+    ("경기도 성남시 분당구 지어낸로 1", "경기 성남시 분당구 지어낸로 1", True),
+    ("서울특별시 중구 을지로3가 12", "서울특별시 중구 을지로3가 12, 2층", True),
+    ("", "어디든 1", True),
+    ("서울특별시 용산구 한강대로 405", "", False),
+])
+def test_same_place_address_compares_front_part_up_to_number(expected, found, same):
+    assert B.same_place_address(expected, found) is same
+
+
+def test_pick_place_needs_name_and_address():
+    results = [
+        ("비스트로미 서울역점", "서울특별시 중구 후암로 110 지하1층"),
+        ("도레도레 서울역점", "서울특별시 용산구 한강대로 405 서울역 3층"),
+        ("서울역 (고속철도)", "서울특별시 용산구 한강대로 405"),
+    ]
+    assert B.pick_place("서울역 (고속철도)", "서울특별시 용산구 한강대로 405", results) == 2
+    assert B.pick_place("서울역(고속철도)", "서울특별시 용산구 한강대로 405", results) == 2
+    assert B.pick_place("서울역 (고속철도)", "서울특별시 용산구 한강대로 392", results) is None
+    assert B.pick_place("서울역", "서울특별시 용산구 한강대로 405", results) is None
+    assert B.pick_place("서울역 (고속철도)", "", results) == 2
+    assert B.pick_place("서울역 (고속철도)", "서울특별시 용산구 한강대로 405", []) is None
+
+
+def test_place_skip_reason_lists_count_and_first_name_per_stage():
+    stages = [B.PlaceStage("이름", 7, "비스트로미 서울역점"), B.PlaceStage("괄호 뺀 이름", 0),
+              B.PlaceStage("이름+주소", 1, "아주 긴 이름" * 10 + "\n줄바꿈")]
+    reason = B.place_skip_reason(stages)
+    assert reason.startswith("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (")
+    assert "이름: 결과 7개, 첫 결과 '비스트로미 서울역점'" in reason
+    assert "괄호 뺀 이름: 결과 0개 /" in reason
+    assert "\n" not in reason and "…'" in reason
 
 
 def test_config_override(tmp_path):

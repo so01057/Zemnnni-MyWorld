@@ -92,6 +92,12 @@ def click(locator, purpose: str) -> None:
     locator.click()
 
 
+def press_on(locator, purpose: str, key: str) -> None:
+    """그 요소에 포커스를 두고 키를 보낸다(페이지 키보드는 포커스가 다른 데 가 있으면 엉뚱한 곳에 간다)."""
+    guard(locator, purpose)
+    locator.press(key)
+
+
 def guard_focus(frames: Iterable, purpose: str) -> None:
     """frames는 페이지의 살아 있는 프레임 모두(EditorPage.focus_frames). 어느 프레임에 포커스가 있어도 본다."""
     for frame in frames:
