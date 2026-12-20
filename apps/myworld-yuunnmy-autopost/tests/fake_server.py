@@ -28,9 +28,13 @@ def png_bytes(rgb: tuple[int, int, int]) -> bytes:
 
 
 def sample_review(review_id: str, store: str = "지어낸 골목 국숫집", status: str = "CONFIRMED",
-                  place_name: str | None = None) -> dict:
+                  place_name: str | None = None, sponsor_code: str | None = None) -> dict:
     photos = []
-    blocks: list[dict] = [{"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"}]
+    blocks: list[dict] = []
+    if sponsor_code:
+        blocks.append({"type": "sponsorBanner", "code": sponsor_code,
+                       "codeSummary": {"linkHost": "sponsor.example.test", "links": 1, "images": 1}})
+    blocks.append({"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"})
     for n, (name, rgb) in enumerate([("01_front.png", (200, 80, 80)), ("02_menu.png", (80, 120, 200))], 1):
         data = png_bytes(rgb)
         photos.append({"photoId": f"{review_id}-P{n}", "sortOrder": n, "fileName": name, "contentType": "image/png",

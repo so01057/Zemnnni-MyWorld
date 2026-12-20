@@ -22,6 +22,8 @@ from autopost.outline import Outline, collapse
 from autopost.report import Attempt, BlockResult, ReviewReport, clean
 
 SKIP_NOT_SUPPORTED = "앱이 넣지 않는 블록(사람이 마무리)"
+SPONSOR_CODE_FAILED = "협찬 코드가 들어가지 않았어요"
+SKIP_AFTER_SPONSOR_CODE = "협찬 코드가 안 들어가 멈춤"
 
 
 class Poster:
@@ -56,6 +58,9 @@ class Poster:
                                  files=B.image_files(block))
             rr.blocks.append(result)
             self.insert_block(editor, block, photos, result)
+            if B.kind(block) == "sponsorCode" and not result.inserted:
+                self._stop_after_sponsor_code(draft, i, rr)
+                return
 
         try:
             rr.order_kept = editor.outline().collapsed_types() == self.expected_types(draft, rr)
@@ -80,13 +85,25 @@ class Poster:
             rr.reason = None
 
     @staticmethod
+    def _stop_after_sponsor_code(draft: Draft, failed_index: int, rr: ReviewReport) -> None:
+        """협찬 코드가 안 들어가면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고 임시저장도 누르지 않는다."""
+        for j, rest in enumerate(draft.blocks[failed_index:], failed_index + 1):
+            rr.blocks.append(BlockResult(index=j, type=str(rest.get("type") or "?"), chars=B.char_count(rest),
+                                         files=B.image_files(rest), skipped=SKIP_AFTER_SPONSOR_CODE))
+        rr.saved = False
+        rr.result, rr.reason = "FAILED", SPONSOR_CODE_FAILED
+
+    @staticmethod
     def expected_types(draft: Draft, rr: ReviewReport) -> list[str]:
         types: list[str] = []
         for block, result in zip(draft.blocks, rr.blocks):
             if result.skipped or not result.inserted:
                 continue
             k = B.kind(block)
-            types += ["image"] * len(result.files) if k == "image" else [k]
+            if k == "sponsorCode":
+                types.append("image")
+            else:
+                types += ["image"] * len(result.files) if k == "image" else [k]
         return collapse(types)
 
     def insert_block(self, editor: EditorPage, block: dict, photos: dict[str, Path], result: BlockResult) -> None:
@@ -96,6 +113,9 @@ class Poster:
             return
         if k == "place":
             self._insert_place(editor, block, result)
+            return
+        if k == "sponsorCode":
+            self._insert_sponsor_code(editor, block, result)
             return
         if k == "image":
             if not result.files:
@@ -242,6 +262,60 @@ class Poster:
             result.skipped = "장소를 넣지 못해 건너뜀"
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
+
+    def _insert_sponsor_code(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
+        """협찬 코드(거른 HTML)를 클립보드 text/html로 올려 끝 문단에서 Ctrl+V. 이미지·링크가 산 채로 들어갔는지 본다."""
+        attempt = Attempt("CLIPBOARD_PASTE", label("CLIPBOARD_PASTE"))
+        result.attempts.append(attempt)
+        start = time.monotonic()
+        try:
+            attempt.caret_start = editor.caret().describe()
+            self._note(editor, attempt, "넣기 전")
+            before = len(editor.outline().components)
+            attempt.caret_move = editor.start_new_paragraph()
+            attempt.caret_ready = editor.caret().describe()
+            editor.clipboard_paste(B.to_html(block), B.code_text(block))
+            self._note(editor, attempt, "넣은 직후")
+            deadline = time.monotonic() + self.config.imageTimeoutMs / 1000
+            while True:
+                judge_sponsor_code(attempt, block, before, editor.media())
+                if (attempt.success and editor.uploading() == 0) or time.monotonic() >= deadline:
+                    break
+                editor.page.wait_for_timeout(300)
+            editor.settle()
+            judge_sponsor_code(attempt, block, before, editor.media())
+            self._note(editor, attempt, "기다린 뒤")
+            attempt.caret_after = editor.caret().describe()
+            result.inserted = attempt.success
+        except PublishRefused as e:
+            attempt.error = str(e)
+            raise
+        except (PlaywrightError, EditorError) as e:
+            attempt.error = self._clean(e)
+            self._note(editor, attempt, "오류 뒤")
+        finally:
+            attempt.millis = int((time.monotonic() - start) * 1000)
+
+
+def judge_sponsor_code(attempt: Attempt, block: dict, before: int, media: list[dict]) -> None:
+    """협찬 코드를 넣은 뒤 판정. 새로 생긴 자리(넣기 전 마지막 컴포넌트부터)가 맨 위이고, 그 안에 이미지와 링크가
+    있으며, 코드 속 이미지 주소(쿼리까지)와 링크 주소가 바뀌지 않았는지 본다. 보고서에는 주소를 남기지 않는다.
+    """
+    def non_empty(m: dict) -> bool:
+        return bool(m.get("images") or m.get("links"))
+
+    start = max(0, before - 1)
+    added = media[start:]
+    images = [src for m in added for src in m.get("images") or []]
+    links = [href for m in added for href in m.get("links") or []]
+    attempt.inserted = bool(images or links)
+    attempt.checks["맨 위"] = not any(non_empty(m) for m in media[:start])
+    attempt.checks["이미지"] = bool(images)
+    attempt.checks["링크"] = bool(links)
+    attempt.checks["이미지 주소 그대로"] = all(src in images for src in B.code_images(block))
+    attempt.checks["링크 주소 그대로"] = all(href in links for href in B.code_links(block))
+    attempt.success = all(attempt.checks.values())
+    attempt.error = None if attempt.success else "협찬 코드의 이미지·링크가 그대로 들어가지 않음"
 
 
 def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline, count: int = 1) -> None:

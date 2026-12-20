@@ -15,6 +15,7 @@ from typing import Callable, Protocol
 from playwright.sync_api import Error as PlaywrightError
 
 from autopost.blocks import Draft
+from autopost.clipboard import Backend, kept_clipboard
 from autopost.editor import EditorError
 from autopost.guard import PublishRefused
 from autopost.myworld import ApiError, MyWorldApi
@@ -153,13 +154,16 @@ def _now() -> datetime:
 class EditorDriver:
     """NaverDriver로 글쓰기 창을 열고 Poster로 넣는다."""
 
-    def __init__(self, naver, poster_factory: Callable[[], object]):
+    def __init__(self, naver, poster_factory: Callable[[], object], clipboard: Backend | None = None):
         self.naver = naver
         self.poster_factory = poster_factory
+        self.clipboard = clipboard
 
     def secrets(self) -> tuple[str, ...]:
         return self.naver.secrets()
 
     def post(self, draft: Draft, photos: dict[str, Path], rr: ReviewReport) -> None:
-        editor = self.naver.prepare()
-        self.poster_factory().post(editor, draft, photos, rr)
+        """넣는 동안 덮어쓴 클립보드는 리뷰가 끝나면(실패·안전장치로 멈춰도) 사용자의 원래 내용으로 되돌린다."""
+        with kept_clipboard(self.clipboard):
+            editor = self.naver.prepare()
+            self.poster_factory().post(editor, draft, photos, rr)

@@ -86,6 +86,49 @@ PASTE_EVENT_JS = """
 }
 """
 
+# 컴포넌트마다 이미지 주소와 링크 주소. 협찬 코드를 넣은 뒤 이미지·링크가 산 채로 들어갔는지 본다.
+# 네이버 에디터는 사진에 건 링크를 DOM(a[href])에 두지 않고 문서 데이터(SmartEditor 편집기의 getDocumentData(),
+# 사진 컴포넌트의 src·link)에만 둔다(2026-12-20 시험 블로그에서 확인). 그 데이터가 있으면 그것을, 없으면(가짜 에디터)
+# DOM의 img[src]·a[href]·data-linkdata를 본다. 임시저장은 이 문서 데이터를 저장한다.
+MEDIA_JS = """
+(cfg) => {
+  const collect = (node, out) => {
+    if (Array.isArray(node)) { node.forEach((n) => collect(n, out)); return out; }
+    if (!node || typeof node !== 'object') return out;
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'src' && typeof v === 'string' && v) out.images.push(v);
+      else if (k === 'link' && typeof v === 'string' && v) out.links.push(v);
+      else if (k === 'link' && v && typeof v.url === 'string' && v.url) out.links.push(v.url);
+      else if (v && typeof v === 'object') collect(v, out);
+    }
+    return out;
+  };
+  try {
+    const editors = (window.SmartEditor && window.SmartEditor._editors) || {};
+    for (const ed of Object.values(editors)) {
+      if (!ed || typeof ed.getDocumentData !== 'function') continue;
+      const data = ed.getDocumentData();
+      const doc = data && (data.document || data);
+      const comps = doc && doc.components;
+      if (!Array.isArray(comps)) continue;
+      return comps.filter((c) => c && c['@ctype'] !== 'documentTitle')
+                  .map((c) => collect(c, {images: [], links: [], from: 'document'}));
+    }
+  } catch (err) {
+    console.warn('[autopost] document data', err && err.name);
+  }
+  return [...document.querySelectorAll(cfg.component)].map((c) => {
+    const links = [...c.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+    for (const e of [c, ...c.querySelectorAll('[data-linkdata]')]) {
+      let data = null;
+      try { data = JSON.parse(e.getAttribute('data-linkdata') || 'null'); } catch (err) { data = null; }
+      if (data && typeof data.link === 'string' && data.link) links.push(data.link);
+    }
+    return {images: [...c.querySelectorAll('img')].map((i) => i.getAttribute('src') || ''), links, from: 'dom'};
+  });
+}
+"""
+
 BODY_TEXT_JS = "() => document.body ? document.body.innerText : ''"
 
 CARET_JS = """
@@ -246,6 +289,10 @@ class EditorPage:
             "types": self.config.componentTypes,
             "placeholder": self.config.placeholder,
         }))
+
+    def media(self) -> list[dict]:
+        """컴포넌트마다 {images: [src], links: [href]}. 보고서에는 주소를 남기지 않고 비교 결과만 남긴다."""
+        return list(self.frame.evaluate(MEDIA_JS, {"component": self.config.component}) or [])
 
     def caret(self) -> Caret:
         try:

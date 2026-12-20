@@ -40,7 +40,38 @@ class Draft:
 
 
 def kind(block: dict) -> str | None:
+    """협찬 코드가 든 sponsorBanner는 sponsorCode. 코드 없는 배너는 None(건너뜀, 블로그 주인이 직접 올린다)."""
+    if block.get("type") == "sponsorBanner":
+        return "sponsorCode" if sponsor_code(block) else None
     return KIND_BY_TYPE.get(str(block.get("type") or ""))
+
+
+def sponsor_code(block: dict) -> str:
+    """서버가 거른 협찬 코드 HTML(T-40ba). 없으면 빈 문자열."""
+    code = block.get("code")
+    return code.strip() if isinstance(code, str) else ""
+
+
+_IMG_SRC = re.compile(r"(?is)<img\b[^>]*?\bsrc\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+_A_HREF = re.compile(r"(?is)<a\b[^>]*?\bhref\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+
+
+def _attr_values(pattern: re.Pattern, source: str) -> list[str]:
+    return [html_lib.unescape(m.group(1).strip("\"'")) for m in pattern.finditer(source)]
+
+
+def code_images(block: dict) -> list[str]:
+    """협찬 코드 속 이미지 주소(브라우저가 읽는 값, &amp;는 &로). 넣은 뒤 이 주소 그대로인지 본다."""
+    return _attr_values(_IMG_SRC, sponsor_code(block))
+
+
+def code_links(block: dict) -> list[str]:
+    return _attr_values(_A_HREF, sponsor_code(block))
+
+
+def code_text(block: dict) -> str:
+    """클립보드 text/plain에 같이 올릴 글(코드 속 문구). 이미지·링크뿐이면 빈 문자열."""
+    return _clean(_TAG.sub(" ", sponsor_code(block)))
 
 
 def image_files(block: dict) -> list[str]:
@@ -125,6 +156,8 @@ def escape(text: str) -> str:
 
 def to_html(block: dict) -> str:
     k = kind(block)
+    if k == "sponsorCode":
+        return sponsor_code(block)
     if k == "text":
         return str(block.get("html") or "")
     if k == "heading":
