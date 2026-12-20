@@ -510,7 +510,7 @@ const APPS = {
        */
       {
         name: 'place-query-edit', seed: true, only: 'mobile', expectText: '‘지어낸동 지점’(으)로 찾은 결과', fulfill: PLACES_FULFILL,
-        expectRequest: [/\/places\?query=%EC%A7%80%EC%96%B4%EB%82%9C%EB%8F%99(%20|\+)%EC%A7%80%EC%A0%90$/],
+        expectRequest: [/\/places\?query=%EC%A7%80%EC%96%B4%EB%82%B8%EB%8F%99(%20|\+)%EC%A7%80%EC%A0%90$/],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '지어낸동 지점'] }, { press: 'Enter' }, { wait: 500 }],
       },
       {
