@@ -94,8 +94,8 @@ test('plain: 문단 사이 빈 줄, <br>은 줄바꿈, 문자 참조는 글자�
 });
 
 test('빈 글 블록·모르는 블록은 빼고, 블록이 없으면 빈 글', () => {
-  assert.deepEqual(draftClipboard({ blocks: [{ type: 'text', html: '<p> </p>' }, { type: 'sticker' }, { type: 'heading', text: ' ' }] }, []), { html: '', plain: '', photoCount: 0, hasBanner: false, hasCode: false });
-  assert.deepEqual(draftClipboard(null, null), { html: '', plain: '', photoCount: 0, hasBanner: false, hasCode: false });
+  assert.deepEqual(draftClipboard({ blocks: [{ type: 'text', html: '<p> </p>' }, { type: 'sticker' }, { type: 'heading', text: ' ' }] }, []), { html: '', plain: '', photoCount: 0, hasCode: false });
+  assert.deepEqual(draftClipboard(null, null), { html: '', plain: '', photoCount: 0, hasCode: false });
   /* p로 감싸지 않은 글도 문단이 된다 */
   assert.equal(draftClipboard({ blocks: [{ type: 'text', html: '맨 글' }] }, []).html, '<p>맨 글</p>');
 });
@@ -107,20 +107,15 @@ test('이스케이프·문자 참조·문단 글', () => {
   assert.ok(COPIED_TEXT.includes('[사진 n]'));
 });
 
-test('맨 위 협찬 배너는 [협찬 배너 · 파일] 한 줄을 링크로 감싸고, 링크가 없거나 http·https가 아니면 글만', () => {
-  const banner = { type: 'sponsorBanner', sponsorId: 's1', name: '지어낸 <체험단>', linkUrl: 'https://example.test/s?a=1&b="2"', bannerFile: '00_협찬배너.png' };
+test('예전 협찬처 배너(코드 없는 sponsorBanner)는 복사 글에 넣지 않는다(T-40bo)', () => {
+  const banner = { type: 'sponsorBanner', sponsorId: 's1', name: '지어낸 <체험단>', linkUrl: 'https://example.test/s', bannerFile: '00_협찬배너.png' };
   const out = draftClipboard({ blocks: [banner, draft.blocks[0]] }, photos);
-  const [first] = out.html.split('\n');
-  assert.equal(first, '<p><a href="https://example.test/s?a=1&amp;b=%222%22">[협찬 배너 · 00_협찬배너.png]</a></p>');
-  assert.match(out.plain, /^\[협찬 배너 · 00_협찬배너\.png\] https:\/\/example\.test\/s/);
-  assert.equal(out.hasBanner, true);
-  const plainOnly = draftClipboard({ blocks: [{ ...banner, linkUrl: undefined }] }, photos);
-  assert.equal(plainOnly.html, '<p>[협찬 배너 · 00_협찬배너.png]</p>');
-  assert.equal(plainOnly.plain, '[협찬 배너 · 00_협찬배너.png]');
-  assert.equal(draftClipboard({ blocks: [{ ...banner, linkUrl: 'javascript:alert(1)' }] }, photos).html, '<p>[협찬 배너 · 00_협찬배너.png]</p>');
-  assert.equal(draftClipboard(draft, photos).hasBanner, false);
+  assert.equal(out.html, draftClipboard({ blocks: [draft.blocks[0]] }, photos).html);
+  assert.equal(out.plain.includes('협찬 배너'), false);
+  assert.equal(out.html.includes('example.test'), false);
+  assert.equal(out.hasCode, false);
+  assert.equal('hasBanner' in out, false);
   assert.equal(copiedText(false), COPIED_TEXT);
-  assert.match(copiedText(true), /배너 사진을 넣고 링크를 걸어 주세요/);
 });
 
 /* 지어낸 협찬 코드(T-40bb). 주소는 모두 .test 도메인이다 */
@@ -135,10 +130,9 @@ test('협찬 코드가 있으면 HTML 맨 위에 거른 코드를 그대로, 일
   assert.equal(out.plain.split('\n\n')[0], '[협찬 코드: HTML 복사로 들어가요]');
   assert.equal(out.plain.includes('sponsor.example.test'), false);
   assert.equal(out.hasCode, true);
-  assert.equal(out.hasBanner, false);
   assert.equal(draftClipboard(draft, photos).hasCode, false);
-  /* 빈 코드면 예전 배너 한 줄 */
+  /* 빈 코드면 코드 블록이 아니다 */
   assert.equal(draftClipboard({ blocks: [{ ...block, code: ' ', bannerFile: '00_협찬배너.png' }] }, photos).hasCode, false);
-  assert.match(copiedText(false, true), /협찬 코드도 HTML로/);
-  assert.equal(copiedText(false, false), COPIED_TEXT);
+  assert.match(copiedText(true), /협찬 코드도 HTML로/);
+  assert.equal(copiedText(), COPIED_TEXT);
 });

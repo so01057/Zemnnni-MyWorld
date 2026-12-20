@@ -251,35 +251,15 @@ const ADMIN_CONCEPTS_FULFILL = [{
 }];
 
 /*
- * 협찬처(T-40aq)의 지어낸 응답. 이름·링크는 지어낸 것이고 링크는 example.test(예약된 시험용 도메인)뿐이다.
- * 배너는 단색 PNG(실제 협찬 사이트 배너가 아니다). 한 곳은 링크가 javascript: 라 링크로 걸리면 안 된다
+ * 협찬은 리뷰의 협찬 코드 하나다(T-40bo). 화면은 협찬처 API(/review/sponsors, /review/admin/sponsors, 배너)를 부르지 않는다.
+ * 예전 서버가 남긴 초안의 협찬처 배너 블록(코드 없는 sponsorBanner)은 화면이 그리지 않으므로 배너 요청도 없다
  */
-const SPONSOR_ID = (n) => `01JFAKESPONSOR00000000000${n}`;
-const SPONSOR_BANNER = /\/api\/v1\/yuunnmy\/review\/sponsors\/[^/]+\/banner$/;
-const FAKE_SPONSOR = (n, name, extra = {}) => ({
-  sponsorId: SPONSOR_ID(n), name, linkUrl: null, sponsorText: null, sortOrder: n, activeYn: 'Y', bannerContentType: null, bannerSize: null, bannerUrl: null,
-  createdAt: '2026-12-20T09:00:00+09:00', modifiedAt: '2026-12-20T09:30:00+09:00', ...extra,
-});
-const withBanner = (n) => ({ bannerContentType: 'image/png', bannerSize: 4096, bannerUrl: `/api/v1/yuunnmy/review/sponsors/${SPONSOR_ID(n)}/banner` });
-const FAKE_SPONSORS = [
-  FAKE_SPONSOR(1, '지어낸 체험단', { linkUrl: 'https://example.test/fake-campaign', sponsorText: '지어낸 체험단에서 식사를 제공받아 작성한 후기입니다.', ...withBanner(1) }),
-  FAKE_SPONSOR(2, '지어낸 맛집단', { linkUrl: 'javascript:alert(1)' }),
-  FAKE_SPONSOR(3, '지어낸 꺼진 체험단', { activeYn: 'N', linkUrl: 'https://example.test/old', ...withBanner(3) }),
-];
-const SPONSOR_BANNER_FULFILL = {
-  match: SPONSOR_BANNER, method: 'GET',
-  respond: (route) => route.fulfill({ status: 200, contentType: 'image/png', body: solidPng([25, 113, 194], 600, 120) }),
-};
-const ADMIN_SPONSORS_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/admin\/sponsors$/, method: 'GET', data: FAKE_SPONSORS }, SPONSOR_BANNER_FULFILL];
-const SPONSOR_CHOICES_FULFILL = [{
-  match: /\/api\/v1\/yuunnmy\/review\/sponsors$/, method: 'GET',
-  data: FAKE_SPONSORS.filter((x) => x.activeYn === 'Y').map(({ sponsorId, name, linkUrl, sponsorText, bannerUrl }) => ({ sponsorId, name, linkUrl, sponsorText, bannerUrl })),
-}];
-/* 협찬처를 고른 협찬 리뷰의 지어낸 초안: 맨 위 배너 블록, 그다음 협찬 문구 */
-const FAKE_DRAFT_SPONSOR = {
+const SPONSOR_API = /\/api\/v1\/yuunnmy\/review\/(admin\/)?sponsors(\/|$)/;
+/* 예전 서버(협찬처가 있던 때)가 만든 지어낸 초안: 맨 위 협찬처 배너 블록, 그다음 협찬 문구 */
+const FAKE_DRAFT_LEGACY_BANNER = {
   ...FAKE_DRAFT_COPY,
   blocks: [
-    { type: 'sponsorBanner', sponsorId: SPONSOR_ID(1), name: '지어낸 체험단', linkUrl: 'https://example.test/fake-campaign', bannerFile: '00_협찬배너.png' },
+    { type: 'sponsorBanner', sponsorId: '01JFAKESPONSOR000000000001', name: '지어낸 체험단', linkUrl: 'https://example.test/fake-campaign', bannerFile: '00_협찬배너.png' },
     { type: 'text', html: '<p style="text-align:center"><a href="https://example.test/fake-campaign"><b>지어낸 체험단에서 식사를 제공받아 작성한 후기입니다.</b></a></p>' },
     ...FAKE_DRAFT_COPY.blocks.slice(1),
   ],
@@ -290,26 +270,31 @@ const FAKE_DRAFT_SPONSOR = {
  * 경로에 /fake-sponsor-code/ 를 넣어, 화면이 코드 속 링크·이미지를 하나라도 부르면 noRequest 로 잡는다
  */
 const FAKE_SPONSOR_CODE = '<a href="https://sponsor.example.test/fake-sponsor-code/campaign" target="_blank" rel="noopener noreferrer"><img src="https://sponsor.example.test/fake-sponsor-code/traffic.png?code=FAKE1" alt="지어낸 협찬" width="300" height="60"></a>';
-const SPONSOR_CODE_REQUEST = /\/fake-sponsor-code\/|\/sponsors\/[^/]+\/banner$/;
-/* 시드 리뷰를 협찬 리뷰로 바꾸고 지어낸 협찬 코드를 넣은 응답(실제 리뷰 응답에 그 칸만 덮는다) */
+const SPONSOR_CODE_REQUEST = /\/fake-sponsor-code\/|\/api\/v1\/yuunnmy\/review\/(admin\/)?sponsors(\/|$)/;
+/* 시드 리뷰에 지어낸 협찬 코드를 넣은 응답(실제 리뷰 응답에 그 칸만 덮는다). sponsoredYn은 서버처럼 코드 유무로 */
 const SPONSOR_CODE_REVIEW_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
   respond: async (route) => {
     const res = await route.fetch();
     const json = await res.json();
     const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
-    if (review && typeof review === 'object') Object.assign(review, { sponsoredYn: 'Y', sponsorId: SPONSOR_ID(1), sponsorCode: FAKE_SPONSOR_CODE });
+    if (review && typeof review === 'object') Object.assign(review, { sponsoredYn: 'Y', sponsorCode: FAKE_SPONSOR_CODE });
     return route.fulfill({ response: res, json });
   },
 }];
-/* 협찬 코드가 있는 리뷰의 지어낸 초안: 맨 위 sponsorBanner 에 code, 그다음 협찬 문구 */
+/* 협찬 코드가 있는 리뷰의 지어낸 초안: 맨 위 sponsorBanner 에 code 하나(협찬 문구 블록은 없다, T-40bg) */
 const FAKE_DRAFT_SPONSOR_CODE = {
-  ...FAKE_DRAFT_SPONSOR,
+  ...FAKE_DRAFT_COPY,
   blocks: [
-    { type: 'sponsorBanner', sponsorId: SPONSOR_ID(1), name: '지어낸 체험단', code: FAKE_SPONSOR_CODE, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
-    ...FAKE_DRAFT_SPONSOR.blocks.slice(1),
+    { type: 'sponsorBanner', code: FAKE_SPONSOR_CODE, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
+    ...FAKE_DRAFT_COPY.blocks,
   ],
 };
+/* 서버가 협찬 코드를 받지 않을 때(400 errors.sponsorCode)의 지어낸 응답 */
+const SPONSOR_CODE_400_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'PATCH', status: 400,
+  problem: { code: 'COMMON400', detail: '요청 값이 올바르지 않습니다.', errors: { sponsorCode: '협찬 코드에 링크나 이미지가 없습니다.' } },
+}];
 
 /* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
 const FAKE_GUIDE = (version, status, extra = {}) => ({
@@ -525,15 +510,14 @@ const APPS = {
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
-      /* 협찬 리뷰에서 협찬처 고르기(T-40aq): "선택 안 함"과 켜진 협찬처(지어낸 2곳). 고른 협찬처 문구가 협찬 문구 칸 자리표시로 */
-      {
-        name: 'review-sponsor-pick', seed: true, expectText: '선택 안 함', fulfill: SPONSOR_CHOICES_FULFILL, noRequest: /\/review\/admin\//,
-        actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '지어낸 체험단' }, { wait: 200 }],
-      },
-      /* 협찬 코드(T-40bb): 협찬처 아래 "협찬 코드" 칸과 저장된 코드 요약. 코드 속 링크·이미지는 부르지 않는다 */
+      /*
+       * 협찬 코드(T-40bo): 협찬 스위치·협찬처·협찬 문구 없이 "협찬 코드(있으면 붙여 넣기)" 칸 하나가 늘 보이고 저장된 코드 요약이 붙는다.
+       * 코드 속 링크·이미지와 협찬처 API 요청은 0건이어야 한다
+       */
       {
         name: 'review-sponsor-code', seed: true, expectText: '코드 있음(링크 sponsor.example.test, 이미지 1개)',
-        fulfill: [...SPONSOR_CHOICES_FULFILL, ...SPONSOR_CODE_REVIEW_FULFILL], noRequest: SPONSOR_CODE_REQUEST,
+        noText: ['협찬 받은 리뷰', '협찬 아님', '선택 안 함', '협찬 문구'],
+        fulfill: SPONSOR_CODE_REVIEW_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
         actions: [{ click: '가상 국수집' }, { wait: 800 }],
       },
       /*
@@ -545,6 +529,12 @@ const APPS = {
         actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 메뉴"]' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
           { focusedOn: 'select[aria-label="2번째 사진 메뉴"]' }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
           { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
+      },
+      /* 코드가 없는 리뷰에도 칸이 보이고, 서버 400(errors.sponsorCode)은 칸 아래 안내로 보인다 */
+      {
+        name: 'review-sponsor-code-error', seed: true, only: 'mobile', expectText: '협찬 코드에 링크나 이미지가 없습니다.',
+        fulfill: SPONSOR_CODE_400_FULFILL, noRequest: SPONSOR_API,
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { fill: ['textarea.sponsor-code-input', '<p>지어낸 글만 있는 코드</p>'] }, { click: '저장' }, { wait: 500 }],
       },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
@@ -589,13 +579,13 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
       },
       /*
-       * 협찬 배너(T-40aq): 맨 위 배너 그림과 협찬처 링크, "글 복사" 뒤 배너 사진을 넣고 링크를 걸라는 안내. 배너는 단색 PNG.
-       * "사진 모두 받기" 뒤 안내에 zip 맨 앞 00_협찬배너 파일 한 줄이 더해진다(T-40ar). zip은 지어낸 빈 zip
+       * 예전 초안의 협찬처 배너(T-40bo): 코드 없는 sponsorBanner 블록은 그리지 않고 배너 요청도 없다.
+       * "글 복사"·"사진 모두 받기" 뒤 안내에도 협찬 배너 줄이 없다. zip은 지어낸 빈 zip
        */
       {
-        name: 'draft-sponsor-banner', seed: true, expectText: '맨 앞 00_협찬배너.png 파일은 협찬 배너예요', expectRequest: [SPONSOR_BANNER],
+        name: 'draft-legacy-banner', seed: true, only: 'mobile', expectText: '01번부터 글의 [사진 n] 순서예요', noText: ['00_협찬배너', '협찬 배너'], noRequest: SPONSOR_API,
         fulfill: [
-          ...draftFulfill(FAKE_DRAFT_SPONSOR), SPONSOR_BANNER_FULFILL,
+          ...draftFulfill(FAKE_DRAFT_LEGACY_BANNER),
           { match: /\/photos\.zip(\?|$)/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'application/zip', body: FAKE_ZIP }) },
         ],
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }, { click: '사진 모두 받기' }, { wait: 500 }],
@@ -618,7 +608,7 @@ const APPS = {
         fulfill: draftFulfill(FAKE_DRAFT_PHOTO_MENU),
         actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }],
       },
-      /* 협찬처가 없는 초안은 "사진 모두 받기" 뒤 안내에 배너 줄이 없다 */
+      /* 협찬 코드가 없는 초안은 "사진 모두 받기" 뒤 안내에 협찬 줄이 없다 */
       {
         name: 'draft-copy-zip-saved', seed: true, only: 'mobile', expectText: '01번부터 글의 [사진 n] 순서예요', noText: ['00_협찬배너'],
         fulfill: [
@@ -675,10 +665,6 @@ const APPS = {
       /* 컨셉 관리(지어낸 목록: 쓰는 중 3개·보관 1개, 프롬프트에 태그·script). 프롬프트는 글로 보인다 */
       { name: 'concept-admin', path: '/admin/concepts', user: 'admin', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '<b>태그</b>', actions: [{ click: '프롬프트 보기' }, { wait: 200 }] },
       { name: 'concept-admin-edit', path: '/admin/concepts', user: 'admin', only: 'mobile', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '3번째 버전이 새로 생기고', actions: [{ click: '고치기' }, { wait: 300 }] },
-      /* 협찬처 관리(T-40aq, 지어낸 목록: 켜진 2곳·꺼진 1곳, 배너는 단색 PNG). javascript: 링크는 링크로 걸지 않는다 */
-      { name: 'admin-sponsors', path: '/admin/sponsors', user: 'admin', fulfill: ADMIN_SPONSORS_FULFILL, expectText: '링크로 걸 수 없는 주소', expectRequest: [SPONSOR_BANNER] },
-      { name: 'admin-sponsors-edit', path: '/admin/sponsors', user: 'admin', only: 'mobile', fulfill: ADMIN_SPONSORS_FULFILL, expectText: '리뷰 화면에 보이기', actions: [{ click: '고치기' }, { wait: 300 }] },
-      { name: 'admin-sponsors-forbidden', path: '/admin/sponsors', only: 'mobile', expectText: '관리자만 볼 수 있어요', noRequest: /\/review\/admin\// },
       /* 말투 가이드(지어낸 버전 3개, 생성 실행 도는 중 2/4, 마지막 수집 결과). 내용은 마크다운 원문을 글로 */
       { name: 'style-guide-admin', path: '/admin/style-guide', user: 'admin', fulfill: ADMIN_STYLE_GUIDE_FULFILL, expectText: '묶음 요약 2/4', actions: [{ click: '내용 보기' }, { wait: 500 }] },
       /*
@@ -773,13 +759,13 @@ const SEED = {
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {
     const points = ['메뉴: 지어낸 국수 한 그릇', '가격: 9,000원', '맛: 국물이 맑다(지어낸 포인트)', '웨이팅: 없음'];
-    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', sponsoredYn: 'Y', sponsorText: '', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 국수집', category: '맛집', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['sample-a.png', [232, 89, 12]], ['sample-b.png', [25, 113, 194]]].map(([name, rgb]) => [name, solidPng(rgb), 'image/png']));
   },
   /* 사진 메뉴 지정(T-40be): 지어낸 메뉴 두 개와 단색 PNG 두 장. 1번째 사진만 지어낸 해물짬뽕탕으로 지정한다 */
   async 'yuunnmy-photo-menu'(token) {
     const menus = [{ name: '지어낸 해물짬뽕탕', price: '15,000원' }, { name: '지어낸 짬뽕' }];
-    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 짬뽕집', category: '맛집', sponsoredYn: 'N', sponsorText: '', points: ['맛: 국물이 진하다(지어낸 포인트)'], menus, conceptId: '01jyuunnmyconcept000000001' }, token);
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 짬뽕집', category: '맛집', points: ['맛: 국물이 진하다(지어낸 포인트)'], menus, conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['menu-a.png', solidPng([201, 42, 42]), 'image/png'], ['menu-b.png', solidPng([240, 140, 0]), 'image/png']]);
     const { photos } = await api('GET', `/api/v1/yuunnmy/review/reviews/${review.reviewId}`, undefined, token);
     await api('PATCH', `/api/v1/yuunnmy/review/reviews/${review.reviewId}/photos/${photos[0].photoId}`, { menu: '지어낸 해물짬뽕탕' }, token);
@@ -787,7 +773,7 @@ const SEED = {
   /* 지어낸 리뷰 하나 + 지어낸 HEIC 한 장(ftyp 상자만, 실제 사진 아님) + PNG 한 장 */
   async 'yuunnmy-heic'(token) {
     const points = ['메뉴: 지어낸 국수'];
-    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 HEIC 국수집', category: '맛집', sponsoredYn: 'N', sponsorText: '', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
+    const review = await api('POST', '/api/v1/yuunnmy/review/reviews', { storeName: '가상 HEIC 국수집', category: '맛집', points, menus: [{ name: '가상 국수' }], conceptId: '01jyuunnmyconcept000000001' }, token);
     await uploadPhotos(review.reviewId, token, [['sample-c.heic', fakeHeic(), 'image/heic'], ['sample-d.png', solidPng([47, 158, 68]), 'image/png']]);
   },
 };

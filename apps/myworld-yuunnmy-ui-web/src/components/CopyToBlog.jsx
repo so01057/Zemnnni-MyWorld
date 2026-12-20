@@ -2,9 +2,8 @@
  * @파일명 : CopyToBlog
  * @설명 : 초안 화면의 "네이버 블로그로 옮기기"(T-40an). "글 복사"는 초안 본문을 서식째(text/html + text/plain) 클립보드에 넣고,
  *        "제목 복사"는 제목만, "사진 모두 받기"는 이 초안 순서로 번호를 매긴 원본 사진 zip을 받는다(번호가 글의 [사진 n]과 같다).
- *        협찬 배너 블록이 있으면 배너 사진을 넣고 링크를 거는 안내를 한 줄 더 보인다(T-40aq).
- *        받기가 끝난 뒤 안내에도 그때만 "zip 맨 앞 00_협찬배너 파일을 글 맨 위에 넣고 링크를 건다"는 한 줄을 더한다(T-40ar).
- *        협찬 코드 블록(T-40bb)이면 배너 대신 코드가 "글 복사" HTML 맨 위에 들어간다는 안내와 zip의 00_협찬코드.html 한 줄을 보인다.
+ *        협찬 코드 블록(T-40bb)이 있으면 코드가 "글 복사" HTML 맨 위에 들어간다는 안내와, 받기가 끝난 뒤 zip의 00_협찬코드.html 한 줄을 보인다.
+ *        예전 초안의 협찬처 배너(코드 없는 sponsorBanner)는 안내하지 않는다(T-40bo).
  *        글을 만드는 규칙은 lib/copyDraft.js, 복사는 lib/clipboard.js, 받기는 lib/photosZip.js.
  *        결과 안내(복사·저장·멈춤)는 늘 붙어 있는 숨은 알림 칸이 읽고, 보이는 info 안내는 role 없이 둔다(경고는 role="alert").
  *        받기가 끝날 때 포커스가 "멈추기"에 있었으면 "사진 모두 받기"로 옮긴다(버튼이 사라져도 포커스를 잃지 않게).
@@ -16,9 +15,9 @@ import { GATEWAY_URL } from '../api.js';
 import { DownloadError } from '../lib/autopost.js';
 import { copyRich } from '../lib/clipboard.js';
 import { COPY_FAILED_TEXT, TITLE_COPIED_TEXT, copiedText, draftClipboard, escapeHtml } from '../lib/copyDraft.js';
-import { ZIP_CODE_TEXT, downloadPhotosZip, photosZipFileName, photosZipPath, zipBannerText, zipErrorText, zipProgressText, zipSavedText } from '../lib/photosZip.js';
+import { ZIP_CODE_TEXT, downloadPhotosZip, photosZipFileName, photosZipPath, zipErrorText, zipProgressText, zipSavedText } from '../lib/photosZip.js';
 import { saveBlob } from '../lib/saveBlob.js';
-import { bannerView, hasSponsorCode } from '../lib/sponsors.js';
+import { hasSponsorCode } from '../lib/sponsors.js';
 import { Notice } from './Notice.jsx';
 
 export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
@@ -31,10 +30,8 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
   const downloadButton = useRef(null);
   const stopHasFocus = useRef(false);
   const busy = zip.phase === 'downloading';
-  const bannerBlock = (draft.blocks ?? []).find((b) => b?.type === 'sponsorBanner');
-  const hasCode = hasSponsorCode(bannerBlock);
-  const hasBanner = Boolean(bannerBlock) && !hasCode;
-  const bannerLine = hasCode ? ZIP_CODE_TEXT : hasBanner ? zipBannerText(bannerView(bannerBlock).file) : '';
+  const hasCode = (draft.blocks ?? []).some(hasSponsorCode);
+  const codeLine = hasCode ? ZIP_CODE_TEXT : '';
 
   useEffect(() => () => {
     controller.current?.abort();
@@ -63,7 +60,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
   const copyBody = async () => {
     setCopy({ tone: 'info', text: '' });
     const content = draftClipboard(draft, photos);
-    showCopy(await copyRich(content), copiedText(content.hasBanner, content.hasCode));
+    showCopy(await copyRich(content), copiedText(content.hasCode));
   };
 
   const copyTitle = async () => {
@@ -87,7 +84,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
       if (abort.signal.aborted) return;
       saveBlob(blob, fileName);
       setZip({ phase: 'done', fileName });
-      announce(bannerLine ? `${zipSavedText(fileName)} ${bannerLine}` : zipSavedText(fileName));
+      announce(codeLine ? `${zipSavedText(fileName)} ${codeLine}` : zipSavedText(fileName));
     } catch (e) {
       if (controller.current !== abort) return;
       const error = e instanceof DownloadError ? e : new DownloadError('network');
@@ -106,7 +103,6 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
         <li>"사진 모두 받기"로 사진을 받아 압축을 풀고, [사진 n] 자리에 같은 번호 사진을 넣어요.</li>
         <li>[지도: …] 자리는 네이버 에디터의 장소 버튼으로 가게를 넣어요.</li>
         {hasCode && <li>맨 위 협찬 코드는 "글 복사"에 HTML로 그대로 들어가요. 고치지 말고 그대로 붙여 넣어요.</li>}
-        {hasBanner && <li>맨 위 [협찬 배너] 자리에는 zip의 00_협찬배너 사진을 넣고, 그 사진에 협찬처 링크를 걸어요.</li>}
       </ol>
       <div className="copy-actions">
         <button type="button" className="btn btn-primary" onClick={copyBody}>글 복사</button>
@@ -137,7 +133,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
       {zip.phase === 'done' && (
         <Notice tone="info" quiet>
           <p>{zipSavedText(zip.fileName)}</p>
-          {bannerLine && <p>{bannerLine}</p>}
+          {codeLine && <p>{codeLine}</p>}
         </Notice>
       )}
       {zip.phase === 'failed' && <Notice tone={zip.error.kind === 'canceled' ? 'info' : 'warning'} quiet>{zipErrorText(zip.error)}</Notice>}
