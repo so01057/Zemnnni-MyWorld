@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:f0e2751a1960 -->
+<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:fbb88993b7e9 -->
 ---
 name: myworld-orca-orchestrate
 description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전트에 나눠 맡기고(작업마다 워크트리 하나, 에이전트 하나, PR 하나) 감독한다. 사용자가 작업을 병렬로 돌리거나, 여러 에이전트에 나누거나, 한 세션의 서브에이전트 대신 Orca로 조율하자고 할 때 쓴다.
@@ -19,7 +19,7 @@ description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전
 | 규칙 | 이유 |
 |---|---|
 | 작업 하나 = 영역 하나(`myworld-*/` 서비스 하나 또는 `apps/` 앱 하나) = PR 하나 | 병렬 PR이 서로 기다리지 않고 머지된다 |
-| 민감한 경로(`.github/CODEOWNERS`: auth, gateway, `db/`와 SQL, `application*.yml`, `k8s/`, `.github/`, 에이전트 설정)는 따로 작업을 만든다 | 그 PR은 소유자를 기다리고, 나머지는 알아서 머지된다 |
+| 민감한 경로(`.github/CODEOWNERS`: auth, gateway, `db/`와 SQL, `application*.yml`, `k8s/`, `.github/`, 에이전트 설정)는 따로 작업을 만든다 | 그 PR은 verifier 보안 점검이나 소유자를 거쳐야 머지되고, 나머지는 알아서 머지된다 |
 | 두 작업이 같은 파일을 고치지 않는다. 공유 파일(`CLAUDE.md`와 번역, `scripts/lint-baseline.json`, 루트 `package.json`과 `package-lock.json`, `settings.gradle`, `go.work`)은 딱 한 작업이 맡는다 | 워커끼리 머지 충돌을 피한다 |
 | 다른 작업에 기대는 작업(새 API와 그것을 부르는 화면)은 앞 PR이 머지될 때까지 기다린다 | 워커는 `main`에서 브랜치를 딴다 |
 | 동시에 워커 3개까지: 개발 워커 2개와 검증 워커 1개 | 각자 Gradle, Vite, 에이전트를 돌린다. 데스크탑 메모리는 같이 쓴다. Docker는 검증 워커만 써서 하나뿐인 Docker Desktop을 두 워커가 같이 쓰지 않는다 |
@@ -40,7 +40,7 @@ Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do 
 
 ## 검증 워커
 
-개발 워커의 PR이 열리면 코드를 한 줄도 쓰지 않은 새 워커를 띄운다. 검증 워커는 PR 브랜치를 체크아웃해 `npm run verify:e2e`를 돌리고, 바뀐 서비스·앱의 Dockerfile로 이미지를 빌드해 띄운 뒤, health와 바뀐 동작을 사용자처럼 확인하고(`verify-myworld`), PR에 `PASS`, `PASS+NOTES`, `FAIL`과 증거를 코멘트로 남긴다. `PASS`면 `automerge` 라벨을 붙이고, `needs-owner` PR이면 붙이지 않고 보고한다. `FAIL`이면 그 코멘트를 담아 같은 브랜치에 개발 워커를 띄운다. 결과와 상관없이 끝나면 CLAUDE.md "확인이 끝나면 정리한다"대로 정리한다: `npm run stack:clean`을 돌리고, 자기가 만든 컨테이너·이미지·buildx builder만 지우고(`docker image prune` 금지), 띄운 프로세스를 모두 끝내고, coordinator에게 "스택 반납"을 알린다. Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 봇 역할과 전체 흐름: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
+개발 워커의 PR이 열리면 코드를 한 줄도 쓰지 않은 새 워커를 띄운다. 검증 워커는 PR 브랜치를 체크아웃해 `npm run verify:e2e`를 돌리고, 바뀐 서비스·앱의 Dockerfile로 이미지를 빌드해 띄운 뒤, health와 바뀐 동작을 사용자처럼 확인하고(`verify-myworld`), PR에 `PASS`, `PASS+NOTES`, `FAIL`과 증거를 코멘트로 남긴다. `PASS`면 `automerge` 라벨을 붙인다. `needs-owner` PR이면 먼저 Opus로 보안 점검을 하고(CLAUDE.md "머지"), 통과하면 점검한 head SHA를 적은 "보안 점검 통과" 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙인다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 보고한다. `FAIL`이면 그 코멘트를 담아 같은 브랜치에 개발 워커를 띄운다. 결과와 상관없이 끝나면 CLAUDE.md "확인이 끝나면 정리한다"대로 정리한다: `npm run stack:clean`을 돌리고, 자기가 만든 컨테이너·이미지·buildx builder만 지우고(`docker image prune` 금지), 띄운 프로세스를 모두 끝내고, coordinator에게 "스택 반납"을 알린다. Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 봇 역할과 전체 흐름: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
 
 ## 루프
 
@@ -59,4 +59,4 @@ orca orchestration worker-start --task <taskId> --worktree new-child --name <keb
 
 ## 마무리
 
-머지는 네가 아니라 CI가 한다. 사용자에게 작업마다 PR, CI 상태(`verify`, `owner-gate`), 소유자를 기다리는 PR(`needs-owner`)을 알린다. 배운 것이 있는 작업은 그 작업을 한 워커가 블로그 초안을 PR 코멘트로 남긴다(`myworld-blog-post`). 네가 쓰지 않는다. 운영 등록은 주인 세션이 `node e2e/blog-draft.mjs --prod`로 한다.
+머지는 네가 아니라 CI가 한다. 사용자에게 작업마다 PR, CI 상태(`verify`, `owner-gate`), `needs-owner` PR 중 보안 점검을 통과한 것(`security-ok`)과 주인의 `[확인]`을 기다리는 것을 알린다. 배운 것이 있는 작업은 그 작업을 한 워커가 블로그 초안을 PR 코멘트로 남긴다(`myworld-blog-post`). 네가 쓰지 않는다. 운영 등록은 주인 세션이 `node e2e/blog-draft.mjs --prod`로 한다.

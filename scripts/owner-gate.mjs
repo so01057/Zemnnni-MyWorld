@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 /*
- * PR이 .github/CODEOWNERS의 민감한 경로를 건드렸는지 판정한다.
- * CI의 자동 머지 여부를 정하는 데 쓴다. 민감한 경로가 있으면 소유자가 직접 머지한다.
+ * PR이 .github/CODEOWNERS의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정한다.
+ * CI의 자동 머지 여부를 정하는 데 쓴다. 민감한 경로가 있으면 verifier의 보안 점검 통과(security-ok)가
+ * 있어야 자동 머지하고, 없으면 needs-owner로 소유자 확인을 기다린다.
  *
  *   node scripts/owner-gate.mjs <base> [head]     기본 head: HEAD
  *   node scripts/owner-gate.mjs --files a b c     파일 목록을 직접 판정 (확인용)
  *
- * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, files=<쉼표 목록>을 쓴다.
- * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류일 때만이다.
+ * 환경 변수 PR(번호)과 GITHUB_REPOSITORY가 있으면 민감한 PR의 보안 점검 통과를 gh api로 확인한다.
+ * 통과 조건은 securityOk()에 있다. EVENT_ACTION=synchronize(새 push)면 통과로 보지 않는다.
+ *
+ * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, security_ok=true|false,
+ * gate=pass|owner, files=<쉼표 목록>을 쓴다.
+ * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류나 gh api 오류일 때만이다.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -44,6 +49,55 @@ export function sensitive(files, list = rules()) {
     .filter((x) => x.rule);
 }
 
+export const SECURITY_OK_LABEL = 'security-ok';
+export const SECURITY_OK_TITLE = '보안 점검 통과';
+const WRITER_ROLES = new Set(['admin', 'maintain', 'write']);
+
+/*
+ * 민감한 PR의 보안 점검 통과 여부. 셋 다 맞아야 통과다.
+ *   1. 지금 PR에 security-ok 라벨이 있다.
+ *   2. 그 라벨을 마지막으로 붙인 사람이 저장소 write 이상 권한자다(triage·read·외부 사람의 라벨은 무시).
+ *   3. write 이상 권한자가 남긴 코멘트 중 첫 줄이 "보안 점검 통과"이고 본문에 지금 head 커밋 SHA(40자)가 있다.
+ * 3이 점검을 커밋에 묶는다. 점검 뒤 새 커밋이 push되면 head SHA가 달라져 통과가 풀린다.
+ * action이 synchronize(새 push)면 조건과 상관없이 통과가 아니다.
+ */
+export function securityOk({ labels, labelEvents, comments, headSha, isWriter, action }) {
+  if (action === 'synchronize') return { ok: false, reason: '새 커밋이 push되어 보안 점검 통과가 풀렸다' };
+  if (!labels.includes(SECURITY_OK_LABEL)) return { ok: false, reason: `${SECURITY_OK_LABEL} 라벨 없음` };
+  const added = labelEvents.filter((e) => e.event === 'labeled' && e.label === SECURITY_OK_LABEL).at(-1);
+  if (!added || !isWriter(added.actor)) {
+    return { ok: false, reason: `${SECURITY_OK_LABEL} 라벨을 붙인 사람(${added?.actor ?? '알 수 없음'})이 write 권한자가 아니다` };
+  }
+  const passed = comments.some(
+    (c) => c.body.trimStart().startsWith(SECURITY_OK_TITLE) && headSha && c.body.includes(headSha) && isWriter(c.author),
+  );
+  if (!passed) return { ok: false, reason: `write 권한자의 "${SECURITY_OK_TITLE}" 코멘트에 지금 head ${headSha}가 없다` };
+  return { ok: true, reason: `${added.actor}가 head ${headSha}의 보안 점검 통과를 남겼다` };
+}
+
+function ghJson(path) {
+  const out = execFileSync('gh', ['api', '--paginate', '--slurp', path], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  return JSON.parse(out).flat();
+}
+
+function fetchSecurityInputs(repo, pr) {
+  const labels = ghJson(`repos/${repo}/issues/${pr}/labels`).map((l) => l.name);
+  const labelEvents = ghJson(`repos/${repo}/issues/${pr}/events`)
+    .filter((e) => e.event === 'labeled' || e.event === 'unlabeled')
+    .map((e) => ({ event: e.event, label: e.label?.name, actor: e.actor?.login }));
+  const comments = ghJson(`repos/${repo}/issues/${pr}/comments`).map((c) => ({ author: c.user?.login, body: c.body ?? '' }));
+  const cache = new Map();
+  const isWriter = (login) => {
+    if (!login) return false;
+    if (!cache.has(login)) {
+      const p = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/collaborators/${login}/permission`], { cwd: root, encoding: 'utf8' }));
+      cache.set(login, WRITER_ROLES.has(p.role_name) || WRITER_ROLES.has(p.permission));
+    }
+    return cache.get(login);
+  };
+  return { labels, labelEvents, comments, isWriter };
+}
+
 const args = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let files;
@@ -57,13 +111,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exit(2);
   }
   const hits = sensitive(files);
+  let secure = { ok: false, reason: 'PR 번호가 없어 보안 점검 통과를 확인하지 않았다' };
   if (hits.length) {
-    console.log(`민감한 경로 ${hits.length}개 (소유자 머지 필요):`);
+    console.log(`민감한 경로 ${hits.length}개 (보안 점검 통과 또는 소유자 확인 필요):`);
     for (const h of hits) console.log(`  ${h.file}  ← ${h.rule.pattern}`);
+    const { PR: pr, GITHUB_REPOSITORY: repo, EVENT_ACTION: action } = process.env;
+    if (pr && repo && args[0] !== '--files') {
+      const headSha = execFileSync('git', ['rev-parse', args[1] ?? 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+      secure = securityOk({ ...fetchSecurityInputs(repo, pr), headSha, action });
+    }
+    console.log(`보안 점검: ${secure.ok ? '통과' : '미통과'} (${secure.reason})`);
+    console.log(secure.ok ? '자동 머지 가능.' : '자동 머지하지 않는다.');
   } else {
     console.log(`민감한 경로 없음 (파일 ${files.length}개). 자동 머지 가능.`);
   }
+  const gate = !hits.length || secure.ok ? 'pass' : 'owner';
   if (process.env.GITHUB_OUTPUT) {
-    writeFileSync(process.env.GITHUB_OUTPUT, `sensitive=${hits.length > 0}\nfiles=${hits.map((h) => h.file).join(',')}\n`, { flag: 'a' });
+    writeFileSync(
+      process.env.GITHUB_OUTPUT,
+      `sensitive=${hits.length > 0}\nsecurity_ok=${hits.length > 0 && secure.ok}\ngate=${gate}\nfiles=${hits.map((h) => h.file).join(',')}\n`,
+      { flag: 'a' },
+    );
   }
 }

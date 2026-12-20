@@ -4,9 +4,16 @@ name: verify
 #   - verify      : lint, 모든 모듈 테스트(Java, Go), 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
-#   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지 판정
-#   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀, 민감한 경로 없음 → 머지
-# 민감한 경로가 있으면 'needs-owner' 라벨과 댓글만 남기고 소유자의 머지를 기다린다.
+#   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정
+#   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
+#                   민감한 경로 없음 또는 보안 점검 통과 → 머지
+# 민감한 경로가 있으면 'needs-owner' 라벨과 댓글을 남긴다. verifier가 Opus로 보안 점검을 하고 통과하면
+# 지금 head SHA를 적은 "보안 점검 통과" 코멘트와 'security-ok' 라벨을 남긴다. owner-gate 는 그 라벨을
+# 저장소 write 이상 권한자가 붙였고 코멘트가 지금 head 를 가리킬 때만 통과로 본다(scripts/owner-gate.mjs).
+# 민감한 PR에 새 커밋이 push되면(synchronize) 'security-ok'와 'automerge'를 떼서 점검한 커밋에만 통과가 유효하게 한다.
+# 보안 점검에 걸리거나 애매하면 verifier가 라벨을 붙이지 않고 소유자 확인을 기다린다.
+# 포크 PR은 pull_request 토큰이 읽기 전용이라 라벨을 바꾸거나 머지할 수 없다. owner-gate 나 automerge 가
+# 실패하므로 자동 머지되지 않고, 포크 쪽에서 붙인 라벨도 권한 확인에서 무시된다. 소유자가 직접 머지한다.
 # main 브랜치 보호가 verify·secret-scan 통과를 요구하고, 어떤 PR을 머지할지는 이 워크플로가 정한다.
 on:
   pull_request:
@@ -23,7 +30,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event.action != 'labeled' || github.event.label.name == 'automerge'
+    if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -66,7 +73,7 @@ jobs:
 
   autopost-changes:
     # 오토 포스팅 앱(Windows용 Python 앱) 폴더나 그 검사를 정하는 파일이 바뀌었는지 본다.
-    if: github.event.action != 'labeled' || github.event.label.name == 'automerge'
+    if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
@@ -104,7 +111,7 @@ jobs:
         run: bash scripts/verify.sh python
 
   secret-scan:
-    if: github.event.action != 'labeled' || github.event.label.name == 'automerge'
+    if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,6 +147,7 @@ jobs:
       issues: write
     outputs:
       sensitive: ${{ steps.gate.outputs.sensitive }}
+      gate: ${{ steps.gate.outputs.gate }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,20 +155,45 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: owner-gate test
+        run: node --test scripts/owner-gate.test.mjs
       - id: gate
-        run: node scripts/owner-gate.mjs "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}" | tee "$RUNNER_TEMP/gate.txt"
-      - name: Mark for owner review
-        if: steps.gate.outputs.sensitive == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+        run: |
+          set -o pipefail
+          node scripts/owner-gate.mjs "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}" | tee "$RUNNER_TEMP/gate.txt"
+      - name: Reset security check after push
+        # 점검한 뒤 바뀐 코드가 머지되지 않도록, 민감한 PR에 새 커밋이 오면 보안 점검 통과와 머지 요청을 뗀다.
+        # 민감하지 않은 PR은 예전처럼 automerge 를 그대로 두고 새 커밋으로 다시 verify 한다.
+        if: github.event.action == 'synchronize' && steps.gate.outputs.sensitive == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          gh label create needs-owner --color d93f0b --description "민감한 경로: 소유자가 직접 머지" 2>/dev/null || true
+          labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')"
+          for label in security-ok automerge; do
+            if echo "$labels" | grep -qx "$label"; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$label" > /dev/null
+              echo "새 커밋이 push되어 $label 라벨을 뗐다."
+            fi
+          done
+      - name: Mark for owner review
+        if: steps.gate.outputs.gate == 'owner'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create needs-owner --color d93f0b --description "민감한 경로: 보안 점검 통과 전까지 자동 머지 안 함" 2>/dev/null || true
+          gh label create security-ok --color 0e8a16 --description "verifier 보안 점검 통과 (점검한 커밋에만 유효)" 2>/dev/null || true
           gh pr edit "$PR" --add-label needs-owner
           if ! gh pr view "$PR" --json comments --jq '.comments[].body' | grep -q '<!-- owner-gate -->'; then
             {
               echo '<!-- owner-gate -->'
-              echo '이 PR은 `.github/CODEOWNERS`의 민감한 경로를 건드려 자동 머지하지 않습니다. 검토 후 직접 머지해 주세요.'
+              echo '이 PR은 `.github/CODEOWNERS`의 민감한 경로를 건드려 보안 점검 통과 전까지 자동 머지하지 않습니다.'
+              echo 'verifier가 보안 점검을 통과시키면 지금 head SHA를 적은 "보안 점검 통과" 코멘트와 `security-ok` 라벨을 남기고, 그 커밋은 자동 머지됩니다. 점검에 걸리거나 애매하면 소유자가 확인합니다.'
               echo
               echo '```'
               cat "$RUNNER_TEMP/gate.txt"
@@ -184,7 +217,7 @@ jobs:
       needs.owner-gate.result == 'success' &&
       needs.autopost-changes.result == 'success' &&
       (needs.autopost.result == 'success' || needs.autopost.result == 'skipped') &&
-      needs.owner-gate.outputs.sensitive == 'false'
+      needs.owner-gate.outputs.gate == 'pass'
     runs-on: ubuntu-latest
     permissions:
       contents: write
