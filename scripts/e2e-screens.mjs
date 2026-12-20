@@ -474,7 +474,7 @@ const PICKED_PHOTOS = () => [
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
  *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
  *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
- *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다) | { reload: true } (화면을 새로 연다: 서버에 남은 값을 본다)
+ *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
@@ -733,7 +733,7 @@ const APPS = {
         actions: [{ click: '가상 짬뽕집' }, { wait: 800 },
           { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 첫째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
           { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
-          { wait: 3500 }, { reload: true }, { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }],
+          { wait: 3500 }, { click: '← 내 리뷰' }, { click: '가상 짬뽕집' }, { wait: 800 }, { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }],
       },
       /* 코드가 없는 리뷰에도 칸이 보이고, 서버 400(errors.sponsorCode)은 칸 아래 안내로 보인다 */
       {
@@ -777,7 +777,7 @@ const APPS = {
       },
       /* 다른 곳에서 시작한 생성: 안내를 보이고 칸은 막힌다. 다른 탭이 먼저 보내 409 REVIEW017을 받아도 끝나면 새 버전을 따라간다 */
       {
-        name: 'draft-drafting-elsewhere', seed: true, only: 'mobile', expectText: '다른 곳에서 초안을 만들고 있어요', noText: ['의견대로 고친'], fulfill: DRAFTING_ELSEWHERE_FULFILL,
+        name: 'draft-drafting-elsewhere', seed: true, only: 'mobile', expectText: '다른 곳에서 초안을 만들고 있어요', noText: ['의견대로 고친 2번째 초안이에요'], fulfill: DRAFTING_ELSEWHERE_FULFILL,
         actions: OPEN_DRAFT_1,
       },
       {
@@ -1269,10 +1269,6 @@ async function act(page, a, variant) {
   if (a.selected) return expectSelected(page, a.selected[0], a.selected[1]);
   if (a.allDisabled) return expectAllDisabled(page, a.allDisabled);
   if (a.valueIs) return expectValueIs(page, a.valueIs[0], a.valueIs[1]);
-  if (a.reload) {
-    await page.reload();
-    return page.waitForTimeout(1000);
-  }
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
   if (a.scroll !== undefined) {
