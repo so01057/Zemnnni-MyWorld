@@ -123,3 +123,18 @@ test('맨 위 협찬 배너(sponsorBanner)와 그 아래 협찬 문구는 막고
   const noLink = toEditBlocks([{ type: 'sponsorBanner', sponsorId: 's1', name: 'a', bannerFile: '00_협찬배너.jpg' }], { sponsored: true });
   assert.equal('linkUrl' in fromEditBlocks(noLink)[0], false);
 });
+
+test('협찬 코드 블록(T-40bb)은 막고, 저장할 때 코드째 그대로 보낸다', () => {
+  const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
+  const blocks = [
+    { type: 'sponsorBanner', name: '지어낸 체험단', code, codeSummary: { linkHost: 'sponsor.example.test', links: 1, images: 1 } },
+    { type: 'text', html: '<p>협찬 문구</p>' },
+    { type: 'text', html: '<p>본문</p>' },
+  ];
+  const list = toEditBlocks(blocks, { sponsored: true });
+  assert.deepEqual(list.map(isSponsorBlock), [true, true, false]);
+  assert.equal(canRemove(list[0]), false);
+  assert.deepEqual(fromEditBlocks(list)[0], { type: 'sponsorBanner', name: '지어낸 체험단', code });
+  const withId = toEditBlocks([{ ...blocks[0], sponsorId: 's1' }], { sponsored: true });
+  assert.equal(fromEditBlocks(withId)[0].sponsorId, 's1');
+});

@@ -5,16 +5,23 @@
  *        place(지도)는 서버가 리뷰의 장소로 끝에 붙인 블록이다. 이름·주소 카드와 "네이버 지도에서 보기"(http·https 주소일 때만, 새 탭)로 보인다.
  *        sponsorBanner(협찬 배너, T-40ao)는 서버가 맨 위에 넣은 블록이다. 협찬처 배너(GET /review/sponsors/{id}/banner)를 AuthorizedImage로 받아
  *        협찬처 링크(http·https일 때만 새 탭 noopener noreferrer)로 감싸 보인다. 링크가 없으면 그림만.
+ *        협찬 코드(code, T-40bb)를 담은 sponsorBanner는 코드를 그리지 않고 자리 표시 상자만 보인다(코드 속 원격 이미지·링크를 부르지 않는다).
  */
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute, sponsorBannerPath } from '../api.js';
 import { placeView } from '../lib/place.js';
 import { photoUrl } from '../lib/review.js';
 import { sanitizeHtml } from '../lib/sanitize.js';
-import { bannerView } from '../lib/sponsors.js';
+import { bannerView, hasSponsorCode, sponsorCodeLabel } from '../lib/sponsors.js';
 import { PlaceCard } from './PlacePicker.jsx';
 
+/* 협찬 코드 자리. 코드는 HTML로 넣지 않고 글자로도 보이지 않는다(글 복사·오토 포스팅이 그대로 넣는다) */
+function SponsorCode({ block }) {
+  return <div className="blog-sponsor-code" role="note" data-sponsor-code="placeholder">{sponsorCodeLabel(block)}</div>;
+}
+
 function SponsorBanner({ block, accessToken }) {
+  if (hasSponsorCode(block)) return <SponsorCode block={block} />;
   const { name, href, file } = bannerView(block);
   const image = (
     <AuthorizedImage url={absolute(sponsorBannerPath(block.sponsorId ?? ''))} accessToken={accessToken} alt={`${name || '협찬처'} 협찬 배너`} className="blog-banner-img" />

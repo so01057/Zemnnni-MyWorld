@@ -20,6 +20,12 @@ function plain(block) {
     case 'place': return { type: 'place', name: block.name ?? '', address: block.address ?? '', link: block.link ?? '', mapx: block.mapx ?? '', mapy: block.mapy ?? '' };
     /* 협찬 배너는 서버가 협찬처의 지금 값으로 맨 위에 다시 넣는다. 화면은 받은 그대로 돌려준다 */
     case 'sponsorBanner': {
+      /* 협찬 코드(T-40bb)를 담은 블록은 코드째 돌려준다(서버가 리뷰의 지금 코드로 다시 넣는다) */
+      if (typeof block.code === 'string' && block.code.trim()) {
+        const out = { type: 'sponsorBanner', name: block.name ?? '', code: block.code };
+        if (block.sponsorId) out.sponsorId = block.sponsorId;
+        return out;
+      }
       const out = { type: 'sponsorBanner', sponsorId: block.sponsorId ?? '', name: block.name ?? '', bannerFile: block.bannerFile ?? '' };
       if (block.linkUrl) out.linkUrl = block.linkUrl;
       return out;

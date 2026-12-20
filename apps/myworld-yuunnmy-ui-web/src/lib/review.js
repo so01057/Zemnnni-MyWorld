@@ -2,11 +2,13 @@
  * @파일명 : review
  * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·지도 장소·시킨 메뉴·포인트·컨셉·협찬)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
  *        직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다). 예전 리뷰의 위치는 읽기 글로만 두고 지우기만 할 수 있다(PATCH location: "").
+ *        협찬 코드(T-40bb)는 협찬일 때만 보내고, 서버가 거른 값을 돌려준다(비우면 지운다).
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
+import { sponsorCodeError } from './sponsors.js';
 
 export const LIMITS = { storeName: 100, category: 50, sponsorText: 300, caption: 500 };
 
@@ -23,6 +25,7 @@ export function formFromReview(review) {
     sponsoredYn: review?.sponsoredYn === 'Y' ? 'Y' : 'N',
     sponsorText: review?.sponsorText ?? '',
     sponsorId: review?.sponsoredYn === 'Y' ? review?.sponsorId ?? '' : '',
+    sponsorCode: review?.sponsoredYn === 'Y' ? review?.sponsorCode ?? '' : '',
   };
 }
 
@@ -38,6 +41,7 @@ export function createBody(form) {
   };
   if (form.conceptId) body.conceptId = form.conceptId;
   if (form.sponsoredYn === 'Y' && form.sponsorId) body.sponsorId = form.sponsorId;
+  if (form.sponsoredYn === 'Y' && (form.sponsorCode ?? '').trim()) body.sponsorCode = form.sponsorCode.trim();
   const place = cleanPlace(form.place);
   if (place) body.place = place;
   return body;
@@ -62,6 +66,9 @@ export function patchBody(original, form) {
   /* 협찬처: 협찬일 때 바뀌었으면 보내고(지우면 null), 협찬을 끄면 보내지 않는다(서버가 함께 지운다) */
   const sponsorId = form.sponsoredYn === 'Y' ? form.sponsorId ?? '' : '';
   if (form.sponsoredYn === 'Y' && sponsorId !== before.sponsorId) body.sponsorId = sponsorId || null;
+  /* 협찬 코드도 같다: 바뀌었으면 앞뒤 공백을 떼고 보내고, 비우면 null로 지운다 */
+  const sponsorCode = form.sponsoredYn === 'Y' ? (form.sponsorCode ?? '').trim() : '';
+  if (form.sponsoredYn === 'Y' && sponsorCode !== before.sponsorCode.trim()) body.sponsorCode = sponsorCode || null;
   return Object.keys(body).length ? body : null;
 }
 
@@ -78,14 +85,16 @@ export function validateForm(form, { concepts = [] } = {}) {
   Object.assign(errors, pointErrors(form.points));
   if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
   if (form.sponsorText.length > LIMITS.sponsorText) errors.sponsorText = `협찬 문구는 ${LIMITS.sponsorText}자까지예요.`;
+  const codeError = form.sponsoredYn === 'Y' ? sponsorCodeError(form.sponsorCode) : null;
+  if (codeError) errors.sponsorCode = codeError;
   return errors;
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬 문구 → 메뉴 → 포인트 → 컨셉.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬 코드 → 협찬 문구 → 메뉴 → 포인트 → 컨셉.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'category', 'sponsorText', 'menus', 'points', 'conceptId'];
+const FIELD_ORDER = ['storeName', 'category', 'sponsorCode', 'sponsorText', 'menus', 'points', 'conceptId'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});

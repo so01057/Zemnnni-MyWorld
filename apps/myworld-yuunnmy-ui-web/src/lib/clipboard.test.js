@@ -13,7 +13,8 @@ function fakeDoc({ execResult = true } = {}) {
   const body = { children: [], appendChild(el) { this.children.push(el); el.remove = () => { this.children = this.children.filter((c) => c !== el); }; } };
   const doc = {
     body, data,
-    createElement: () => ({ style: {}, setAttribute() {}, innerHTML: '' }),
+    createElement: () => { const el = { style: {}, setAttribute() {}, textContent: '' }; doc.created.push(el); return el; },
+    created: [],
     addEventListener: (type, fn) => listeners.add(fn),
     removeEventListener: (type, fn) => listeners.delete(fn),
     execCommand: () => {
@@ -47,4 +48,13 @@ test('Clipboard API가 거절하면 선택 복사로, copy 이벤트에 두 형�
 test('둘 다 안 되면 false', async () => {
   assert.equal(await copyRich({ html: 'x', plain: 'x' }, { nav: {}, doc: fakeDoc({ execResult: false }), Item: undefined }), false);
   assert.equal(await copyRich({ html: 'x', plain: 'x' }, { nav: {}, doc: {}, Item: undefined }), false);
+});
+
+test('선택 복사의 화면 밖 칸에는 html이 아니라 plain 글자만 넣는다(협찬 코드 원격 이미지를 부르지 않게, T-40bb)', async () => {
+  const doc = fakeDoc();
+  const html = '<a href="https://sponsor.example.test/c"><img src="https://sponsor.example.test/t.gif"></a>';
+  assert.equal(await copyRich({ html, plain: '[협찬 코드: HTML 복사로 들어가요]' }, { nav: {}, doc, Item: undefined }), 'fallback');
+  assert.equal(doc.created[0].textContent, '[협찬 코드: HTML 복사로 들어가요]');
+  assert.equal('innerHTML' in doc.created[0], false);
+  assert.equal(doc.data['text/html'], html);
 });
