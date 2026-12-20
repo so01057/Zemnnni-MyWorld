@@ -284,30 +284,40 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
   const ref = useRef(null);
   const count = [...text.trim()].length;
   const disabled = !!blocked || busy;
+  const [announce, setAnnounce] = useState('');
+  const timedOut = drafting && poll?.outcome === 'timeout';
+  useEffect(() => {
+    if (timedOut) setAnnounce('아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.');
+  }, [timedOut]);
   const submit = async (e) => {
     e.preventDefault();
+    if (disabled) return;
     const err = feedbackError(text);
     setLocalError(err);
     if (err) { ref.current?.focus(); return; }
-    if (await onSubmit(feedbackBody(text))) setText('');
+    if (await onSubmit(feedbackBody(text))) {
+      setText('');
+      setAnnounce('초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.');
+    }
   };
   const describedBy = [`${id}-hint`, `${id}-count`, blocked ? `${id}-lock` : null, localError ? `${id}-error` : null].filter(Boolean).join(' ');
   return (
     <form className="card feedback-card" onSubmit={submit} aria-labelledby={`${id}-h`} noValidate>
-      {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" />}
       <h2 className="section-title" id={`${id}-h`}>작가에게 의견</h2>
+      {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" />}
       <p className="muted small" id={`${id}-hint`}>이 초안을 읽고 고칠 점을 적으면 작가가 의견대로 고친 새 버전을 만들어요. {version}번째 초안은 그대로 남아요.</p>
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
-                disabled={disabled} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
+                readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
                 placeholder="예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘"
                 onChange={(e) => { setText(e.target.value); if (localError) setLocalError(null); }} />
       <div className="feedback-foot">
         <span className={count > FEEDBACK_MAX ? 'field-error small' : 'field-count small'} id={`${id}-count`}>{count}/{FEEDBACK_MAX}자</span>
       </div>
+      <p className="visually-hidden" role="status">{announce}</p>
       {localError && <p className="field-error" id={`${id}-error`}>{localError}</p>}
       {drafting ? (
-        <p className="muted" id={`${id}-lock`} role="status">
+        <p className="muted" id={`${id}-lock`}>
           {poll?.outcome === 'timeout'
             ? '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.'
             : '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.'}
@@ -316,7 +326,7 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
       {poll?.outcome === 'failed' && draftError && !drafting && <Notice>초안을 만들지 못했어요: {draftError}</Notice>}
       {error && <Notice>{errorText(error, 'revise')}</Notice>}
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={disabled}>{busy ? '보내는 중…' : '의견대로 다시 쓰기'}</button>
+        <button type="submit" className="btn btn-primary" aria-disabled={disabled || undefined} aria-describedby={blocked ? `${id}-lock` : undefined}>{busy ? '보내는 중…' : '의견대로 다시 쓰기'}</button>
       </div>
     </form>
   );

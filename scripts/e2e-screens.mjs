@@ -645,7 +645,7 @@ const APPS = {
       /* 의견대로 다시 쓰기(T-40br): 보낸 직후 생성 중(칸·버튼 막힘), 끝나면 2번째 초안이 열리고 버전 고르기에 의견 한 줄 */
       {
         name: 'draft-feedback-drafting', seed: true, expectText: '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.', fulfill: FEEDBACK_FULFILL,
-        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, `  ${FEEDBACK_TEXT}  `] }, { click: '의견대로 다시 쓰기' }, { wait: 500 }],
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, `  ${FEEDBACK_TEXT}  `] }, { click: '의견대로 다시 쓰기' }, { wait: 500 }, { focusedOn: 'button[type="submit"][aria-disabled="true"]' }],
       },
       {
         name: 'draft-feedback-done', seed: true, expectText: '의견대로 고친 2번째 초안이에요. 앞 버전은 그대로 남아 있어요.', fulfill: FEEDBACK_FULFILL,
