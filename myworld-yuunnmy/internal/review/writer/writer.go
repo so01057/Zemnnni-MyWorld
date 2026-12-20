@@ -238,6 +238,12 @@ func Images(photos []blocks.Photo) []llm.Image {
 
 func photoLine(i int, p blocks.Photo) string {
 	s := fmt.Sprintf("사진 %d (파일 이름 %s)", i+1, p.File)
+	switch m := oneLine(p.Menu); {
+	case p.Menu == blocks.NoMenu:
+		s += " 메뉴: 메뉴 아님(사람이 지정)"
+	case m != "":
+		s += " 메뉴: " + m + "(사람이 지정)"
+	}
 	if c := oneLine(p.Caption); c != "" {
 		s += " 설명: " + c
 	}
@@ -259,6 +265,7 @@ var rules = []string{
 	"사진 속 음식은 시킨 메뉴 이름과 짝지어 그 이름으로 또렷하게 부른다. 회·고기처럼 종류가 여럿인 음식은 시킨 메뉴 이름에 종류가 있으면 그것을 쓰고, 사진만으로 확실히 알 수 있을 때만 종류를 더 말한다. 확실하지 않으면 종류를 지어내지 말고 메뉴 이름으로 부른다. 곁들임은 음식과 함께 흔히 나오는 이름으로 바로 쓴다(회 옆 붉은 소스는 초장, 초록 반죽은 와사비처럼). '붉은 소스가 있어요'처럼 뻔한 것을 애매하게 쓰지 않는다.",
 	"메뉴판 사진은 '메뉴판'이라고 한 줄로 소개하고 메뉴 이름·가격을 읽어 옮기지 않는다. 가격은 시킨 메뉴 목록에 적힌 가격만 쓴다. 가격이 없는 메뉴는 가격을 쓰지 않는다. 웹에서 찾은 가격도 쓰지 않는다.",
 	"시킨 메뉴 목록의 메뉴 이름은 목록에 적힌 그대로 쓰고, 메뉴마다 본문에 한 번 이상 쓴다. 사진 속 음식이 어느 메뉴인지는 이 목록에서 짝지어 쓴다. 목록에 없는 메뉴 이름을 지어내지 않는다. 어느 메뉴인지 알 수 없는 음식은 메뉴 이름 없이 보이는 대로만 쓴다.",
+	"사진 목록에 \"메뉴: 이름(사람이 지정)\"이 붙은 사진은 사람이 고른 것이니 사진을 보고 짐작하지 말고 반드시 그 메뉴 이름 그대로 소개하고, 그 메뉴 문단 바로 곁에 둔다. \"메뉴: 메뉴 아님(사람이 지정)\"이 붙은 사진은 메뉴로 소개하지 않고 보이는 장면(매장, 메뉴판 등)대로 쓴다. 지정이 없는 사진만 시킨 메뉴 목록에서 짝짓는다.",
 	"사진 블록은 주어진 파일 이름을 그대로 쓰고, 사진마다 한 번씩, 주어진 순서대로 모두 넣는다. 이미지가 없는 사진은 이름과 설명만으로 다룬다.",
 	"협찬 문구는 쓰지 않는다. 서버가 본문 맨 위에 넣는다.",
 	"말투, 구성, 이모지, 줄바꿈, 정렬·강조는 말투 가이드를 따른다. 포스팅 컨셉은 글의 분위기만 정한다. 말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다.",
@@ -364,7 +371,7 @@ func WriteFacts(s *strings.Builder, b blocks.Brief) {
 	for _, p := range b.Points {
 		fmt.Fprintf(s, "- %s\n", oneLine(p))
 	}
-	s.WriteString("\n## 사진 (이 순서대로, 파일 이름 그대로)\n")
+	s.WriteString("\n## 사진 (이 순서대로, 파일 이름 그대로. \"사람이 지정\"한 메뉴는 그대로 따른다)\n")
 	for i, p := range b.Photos {
 		s.WriteString(strings.TrimPrefix(photoLine(i, p), "사진 "))
 		if len(p.JPEG) == 0 {
@@ -433,7 +440,8 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 
 /*
 MenusPrompt asks for the dishes the fix rounds left out and nothing else: one paragraph per
-missing dish, its name as listed, next to the photo whose caption names it.
+missing dish, its name as listed, next to its photo (blocks.MenuPhotos: the photos the owner tagged
+with it, else the untagged ones whose caption names it).
 */
 func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string, error) {
 	cur, err := blocks.PromptJSON(doc)
@@ -449,28 +457,18 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	s.WriteString(cur)
 	s.WriteString("\n\n# 본문에 빠진 시킨 메뉴\n")
 	for _, m := range missing {
-		if files := menuPhotos(b.Photos, m, b.Menus); len(files) > 0 {
+		files, tagged := blocks.MenuPhotos(b.Photos, m, b.Menus)
+		switch {
+		case tagged:
+			fmt.Fprintf(&s, "- %s (사람이 이 메뉴로 지정한 사진: %s)\n", oneLine(m), strings.Join(files, ", "))
+		case len(files) > 0:
 			fmt.Fprintf(&s, "- %s (이 메뉴 사진: %s)\n", oneLine(m), strings.Join(files, ", "))
-		} else {
+		default:
 			fmt.Fprintf(&s, "- %s (설명에 이 메뉴가 적힌 사진 없음. 사진 목록에서 이 메뉴로 보이는 사진이 있으면 그 사진 곁에)\n", oneLine(m))
 		}
 	}
 	s.WriteString("\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 문단을 하나 더한다. 메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. 고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 webFacts는 빈 배열로 둔다.")
 	return s.String(), nil
-}
-
-/*
-menuPhotos are the photos whose caption names the dish, compared the way MENUS_MENTIONED compares
-(blocks.Mentions): a "바닐라라떼" caption is not a "라떼" photo when both were ordered.
-*/
-func menuPhotos(photos []blocks.Photo, menu string, menus []blocks.Menu) []string {
-	var out []string
-	for _, p := range photos {
-		if blocks.Mentions(p.Caption, menu, menus) {
-			out = append(out, p.File)
-		}
-	}
-	return out
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

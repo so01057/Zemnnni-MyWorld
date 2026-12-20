@@ -90,12 +90,12 @@ func TestNormalizeClearsMarkdownAndReportsIt(t *testing.T) {
 	}
 }
 
-func TestCheckHasTwelveFindings(t *testing.T) {
+func TestCheckHasThirteenFindings(t *testing.T) {
 	fs := Check(textDoc("가"), Context{}, nil)
-	if len(fs) != 12 || fs[10].Code != CheckNoDistance || fs[11].Code != CheckPriceSource {
+	if len(fs) != 13 || fs[10].Code != CheckNoDistance || fs[11].Code != CheckPriceSource || fs[12].Code != CheckPhotoMenuTag {
 		t.Fatalf("findings = %+v", fs)
 	}
-	if len(Blocking([]Finding{{Code: CheckNoDistance}, {Code: CheckPriceSource}})) != 0 {
-		t.Fatal("distance and price only report")
+	if len(Blocking([]Finding{{Code: CheckNoDistance}, {Code: CheckPriceSource}, {Code: CheckPhotoMenuTag}})) != 0 {
+		t.Fatal("distance, price and photo menu tags only report")
 	}
 }

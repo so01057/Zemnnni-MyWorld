@@ -175,8 +175,26 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 		WHERE review_id = $1`,
 			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, x.SponsoredYn, x.SponsorText, x.Category, x.SponsorID,
 			x.SponsorCode, actor, now())
-		return err
+		if err != nil {
+			return err
+		}
+		return untagGone(ctx, tx, x, actor)
 	})
+}
+
+/*
+untagGone clears the menu tag of the review's photos tagged with a dish its menus no longer hold;
+NoMenu tags stay.
+*/
+func untagGone(ctx context.Context, tx pgx.Tx, x Review, actor string) error {
+	names := []string{}
+	for _, m := range x.Menus {
+		names = append(names, m.Name)
+	}
+	_, err := tx.Exec(ctx, `UPDATE yu_review_photo SET menu_tag = NULL, modifier = $4, modify_dt = $5
+		WHERE review_id = $1 AND menu_tag IS NOT NULL AND menu_tag <> $2 AND NOT (menu_tag = ANY($3::text[]))`,
+		x.ReviewID, blocks.NoMenu, names, actor, now())
+	return err
 }
 
 // Photos lists a review's photos in order.
@@ -189,14 +207,14 @@ type querier interface {
 }
 
 func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) {
-	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256
+	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256, menu_tag
 		FROM yu_review_photo WHERE review_id = $1 ORDER BY sort_order`, reviewID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Photo, error) {
 		var p Photo
-		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256)
+		err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256, &p.Menu)
 		return p, err
 	})
 }
@@ -333,14 +351,29 @@ func (r *Repository) ReorderPhotos(ctx context.Context, reviewID string, order [
 	})
 }
 
-// UpdateCaption sets one photo's caption.
-func (r *Repository) UpdateCaption(ctx context.Context, reviewID, photoID string, caption *string, actor string) error {
+/*
+UpdatePhoto sets one photo's caption and menu tag, each only when its Set flag is on. A dish tag
+must still be one of the review's menus under the review's lock, so a menus change that drops it
+cannot slip in between the service's check and this write.
+*/
+func (r *Repository) UpdatePhoto(ctx context.Context, reviewID, photoID string, e PhotoEdit, actor string) error {
 	return r.inTx(ctx, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, reviewID, false); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE yu_review_photo SET caption = $3, modifier = $4, modify_dt = $5
-			WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID, caption, actor, now())
+		if e.SetMenu && e.Menu != nil && *e.Menu != blocks.NoMenu {
+			var ok bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM yu_review r, jsonb_array_elements(r.menus) m
+				WHERE r.review_id = $1 AND m->>'name' = $2)`, reviewID, *e.Menu).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return errMenuTag()
+			}
+		}
+		tag, err := tx.Exec(ctx, `UPDATE yu_review_photo SET caption = CASE WHEN $3::boolean THEN $4::varchar ELSE caption END,
+				menu_tag = CASE WHEN $5::boolean THEN $6::varchar ELSE menu_tag END, modifier = $7, modify_dt = $8
+			WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID, e.SetCaption, e.Caption, e.SetMenu, e.Menu, actor, now())
 		if err != nil {
 			return err
 		}

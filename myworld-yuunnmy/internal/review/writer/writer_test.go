@@ -37,3 +37,34 @@ func TestMenuPhotosDoNotTakeALongerDishsPhoto(t *testing.T) {
 		t.Fatalf("prompt = %s", p)
 	}
 }
+
+func TestPhotoListCarriesTheOwnersMenuTag(t *testing.T) {
+	b := blocks.Brief{StoreName: "지어낸 식당", Menus: []blocks.Menu{{Name: "지어낸 짬뽕"}, {Name: "지어낸 짬뽕탕"}},
+		Photos: []blocks.Photo{{File: "01_a.jpg", Caption: "국물", Menu: "지어낸 짬뽕탕", JPEG: []byte{1}}, {File: "02_b.jpg", Menu: blocks.NoMenu},
+			{File: "03_c.jpg", Caption: "창가"}}}
+	p := Prompt(b)
+	for _, want := range []string{"1 (파일 이름 01_a.jpg) 메뉴: 지어낸 짬뽕탕(사람이 지정) 설명: 국물\n", "2 (파일 이름 02_b.jpg) 메뉴: 메뉴 아님(사람이 지정) (이미지 없음",
+		"3 (파일 이름 03_c.jpg) 설명: 창가 (이미지 없음"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if img := Images(b.Photos); len(img) != 1 || img[0].Label != "사진 1 (파일 이름 01_a.jpg) 메뉴: 지어낸 짬뽕탕(사람이 지정) 설명: 국물" {
+		t.Fatalf("images = %+v", img)
+	}
+	if s := System(blocks.Concept{}, 0); !strings.Contains(s, "반드시 그 메뉴 이름 그대로 소개") || !strings.Contains(s, "메뉴로 소개하지 않고") {
+		t.Fatalf("system must hold the writer to the tags:\n%s", s)
+	}
+}
+
+func TestMenusPromptPointsAtTheTaggedPhoto(t *testing.T) {
+	b := blocks.Brief{Menus: []blocks.Menu{{Name: "지어낸 짬뽕"}, {Name: "지어낸 짬뽕탕"}},
+		Photos: []blocks.Photo{{File: "01_a.jpg", Caption: "지어낸 짬뽕"}, {File: "02_b.jpg", Menu: "지어낸 짬뽕"}}}
+	p, err := MenusPrompt(b, blocks.Document{Title: "t", Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>가</p>"}}}, []string{"지어낸 짬뽕", "지어낸 짬뽕탕"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p, "- 지어낸 짬뽕 (사람이 이 메뉴로 지정한 사진: 02_b.jpg)\n") || !strings.Contains(p, "- 지어낸 짬뽕탕 (설명에 이 메뉴가 적힌 사진 없음") {
+		t.Fatalf("prompt = %s", p)
+	}
+}

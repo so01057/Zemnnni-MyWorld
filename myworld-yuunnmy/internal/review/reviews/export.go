@@ -82,7 +82,8 @@ type ExportDraft struct {
 }
 
 // ExportPhoto is one original photo: the name the draft's image blocks point at, its size and
-// SHA-256 to check the download against, and the path to download it from. The sponsor's banner
+// SHA-256 to check the download against, the path to download it from, and the owner's menu tag.
+// The sponsor's banner
 // comes first as one too, named 00_협찬배너.<ext> like the draft's sponsorBanner block, with no
 // photoId and sortOrder 0.
 type ExportPhoto struct {
@@ -93,6 +94,8 @@ type ExportPhoto struct {
 	ByteSize    int64  `json:"byteSize"`
 	SHA256      string `json:"sha256"`
 	URL         string `json:"url"`
+	/* Menu is the photo's menu tag (a dish of the review's menus or "__none__"), null when none and for the banner. */
+	Menu *string `json:"menu"`
 }
 
 // ExportFile is a file the export carries whole: the sponsor code as 00_협찬코드.html, the
@@ -196,7 +199,7 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 			return Export{}, err
 		}
 		out.Photos = append(out.Photos, ExportPhoto{PhotoID: p.PhotoID, SortOrder: p.SortOrder, FileName: p.FileName,
-			ContentType: p.ContentType, ByteSize: p.Size, SHA256: sum, URL: p.URL})
+			ContentType: p.ContentType, ByteSize: p.Size, SHA256: sum, URL: p.URL, Menu: p.Menu})
 	}
 	return out, nil
 }

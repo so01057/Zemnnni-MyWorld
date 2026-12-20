@@ -136,8 +136,10 @@ type Photo struct {
 	ContentType  string  `json:"contentType"`
 	Size         int64   `json:"size"`
 	Caption      *string `json:"caption"`
-	URL          string  `json:"url"`
-	ObjectKey    string  `json:"-"`
+	/* Menu is the owner's tag: one of the review's menus names, blocks.NoMenu, or nil for none. */
+	Menu      *string `json:"menu"`
+	URL       string  `json:"url"`
+	ObjectKey string  `json:"-"`
 	/* SHA256 is the hex SHA-256 of the original, nil for a photo uploaded before it was kept. */
 	SHA256 *string `json:"-"`
 }
@@ -172,7 +174,7 @@ type Store interface {
 	Photos(ctx context.Context, reviewID string) ([]Photo, error)
 	AddPhotos(ctx context.Context, reviewID string, photos []Photo, max int, actor string) error
 	ReorderPhotos(ctx context.Context, reviewID string, order []string, actor string) error
-	UpdateCaption(ctx context.Context, reviewID, photoID string, caption *string, actor string) error
+	UpdatePhoto(ctx context.Context, reviewID, photoID string, e PhotoEdit, actor string) error
 	DeletePhoto(ctx context.Context, reviewID, photoID, actor string) (*Photo, error)
 	StartDrafting(ctx context.Context, reviewID, actor string) error
 	FinishDrafting(ctx context.Context, reviewID string, message *string) error
@@ -545,8 +547,9 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 	return *r, nil
 }
 
-// Update changes what the owner gave (store, category, location, points, concept, sponsor
-// notice and sponsor) before the review is confirmed.
+// Update changes what the owner gave (store, category, location, points, menus, concept, sponsor
+// notice and sponsor) before the review is confirmed. A photo tagged with a dish the new menus no
+// longer hold loses its tag in the same transaction.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
 	if err != nil {
@@ -597,30 +600,6 @@ func (s *Service) Reorder(ctx context.Context, a Actor, id string, order []strin
 		return nil, err
 	}
 	return s.photos(ctx, id)
-}
-
-// CaptionInput is the photo PATCH body.
-type CaptionInput struct {
-	Caption *string `json:"caption"`
-}
-
-// UpdateCaption sets or clears one photo's caption.
-func (s *Service) UpdateCaption(ctx context.Context, a Actor, id, photoID string, in CaptionInput) (Photo, error) {
-	if _, err := s.editable(ctx, a, id); err != nil {
-		return Photo{}, err
-	}
-	var c *string
-	if in.Caption != nil {
-		c = optional(*in.Caption)
-	}
-	if c != nil && utf8.RuneCountInString(*c) > MaxCaption {
-		return Photo{}, &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.",
-			Fields: map[string]string{"caption": fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxCaption)}}
-	}
-	if err := s.store.UpdateCaption(ctx, id, photoID, c, a.ID); err != nil {
-		return Photo{}, err
-	}
-	return s.photo(ctx, id, photoID)
 }
 
 func (s *Service) photo(ctx context.Context, reviewID, photoID string) (Photo, error) {

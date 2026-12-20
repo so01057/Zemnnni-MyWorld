@@ -16,7 +16,8 @@
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor notice at the top, image blocks pointing only at the review's photos,
 // every photo used, text next to every photo, no photos piled at the end, the body's length, the
-// ordered dishes named, no address or distance in the body, and only the ordered dishes' prices. Pure functions, no I/O.
+// ordered dishes named, no address or distance in the body, only the ordered dishes' prices, and
+// photos the owner tagged introduced as their dish. Pure functions, no I/O.
 package blocks
 
 import (
@@ -111,6 +112,9 @@ type Context struct {
 	MinChars int
 	// Menus are the dishes the owner ordered; each name should show up in the body.
 	Menus []Menu
+	// PhotoMenus are the owner's photo tags by export name: a dish of Menus, or NoMenu. A photo
+	// without a tag is not in it.
+	PhotoMenus map[string]string
 	// Place is the review's place, nil when it has none. Normalize puts it in a place block.
 	Place *Place
 	// Edited is set when the owner wrote the draft by hand: the place block stays where they left
@@ -227,6 +231,7 @@ const (
 	CheckPhotoTail    = "PHOTO_TAIL"
 	CheckNoDistance   = "NO_DISTANCE"
 	CheckPriceSource  = "PRICE_SOURCE"
+	CheckPhotoMenuTag = "PHOTO_MENU_TAG"
 )
 
 // MarkdownNote is what Normalize reports for a block whose markdown it cleared.
@@ -398,7 +403,7 @@ func Check(d Document, c Context, notes []string) []Finding {
 		}
 	}
 	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
-		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c)}
+		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c), photoMenuTag(d, c)}
 }
 
 /*
@@ -524,8 +529,8 @@ func Passed(fs []Finding) bool {
 // Blocking reports the findings that stop a draft from being saved by hand or confirmed: an image
 // that is not the review's photo, or a title or block out of bounds. Unused photos, removed
 // formatting, photos without words or piled at the end, a short body, an ordered dish left
-// unmentioned, an address or a distance in the body and a price that is not an ordered dish's are
-// reported but do not block.
+// unmentioned, an address or a distance in the body, a price that is not an ordered dish's and a
+// tagged photo introduced as another dish are reported but do not block.
 func Blocking(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {

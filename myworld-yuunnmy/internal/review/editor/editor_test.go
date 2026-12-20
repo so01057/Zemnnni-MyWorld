@@ -3,6 +3,8 @@ package editor
 import (
 	"strings"
 	"testing"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 )
 
 func TestParseNeedsEveryItemAndNeverPassesAnIssue(t *testing.T) {
@@ -22,5 +24,16 @@ func TestParseNeedsEveryItemAndNeverPassesAnIssue(t *testing.T) {
 	}
 	if _, err := Parse("검수했습니다"); err == nil {
 		t.Fatal("no JSON must fail")
+	}
+}
+
+func TestEditorSeesTheTagsAndChecksThem(t *testing.T) {
+	b := blocks.Brief{StoreName: "지어낸 식당", Photos: []blocks.Photo{{File: "01_a.jpg", Menu: "지어낸 짬뽕탕"}}}
+	p, err := Prompt(b, blocks.Document{Title: "t", Blocks: []blocks.Block{{Type: blocks.TypeImage, File: "01_a.jpg"}}}, nil)
+	if err != nil || !strings.Contains(p, "1 (파일 이름 01_a.jpg) 메뉴: 지어낸 짬뽕탕(사람이 지정)") {
+		t.Fatalf("prompt = %s, %v", p, err)
+	}
+	if s := System(blocks.Concept{}); !strings.Contains(s, "사람이 메뉴를 지정한 사진") {
+		t.Fatalf("system = %s", s)
 	}
 }

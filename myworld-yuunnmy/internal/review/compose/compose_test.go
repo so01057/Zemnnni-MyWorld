@@ -113,7 +113,7 @@ func TestNoIssuesNeedsNoFix(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 12 || r.Chars != 22 ||
+	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 13 || r.Chars != 22 ||
 		r.WriterModel != "model-small" || r.EditorModel != "model-strong" || res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -195,7 +195,7 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "16. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "17. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
@@ -525,7 +525,7 @@ func TestAnAddressInTheBodyIsSentBackForAFix(t *testing.T) {
 	if !strings.Contains(s.reqs[2].Prompt, "2번 블록에 장소 주소가 있습니다") || !strings.Contains(s.reqs[2].Prompt, "주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고") {
 		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
 	}
-	if !res.Report.Passed || len(res.Report.Checks) != 12 || res.Report.MenuFill != nil {
+	if !res.Report.Passed || len(res.Report.Checks) != 13 || res.Report.MenuFill != nil {
 		t.Fatalf("report = %+v", res.Report)
 	}
 	if last := res.Doc.Blocks[len(res.Doc.Blocks)-1]; last.Type != blocks.TypePlace || last.Address != "지어낸시 지어낸로 2" {
@@ -679,7 +679,7 @@ func TestDistanceMarkdownAndMenuBoardPriceAreSentBackForAFix(t *testing.T) {
 	if !strings.Contains(s.reqs[1].Prompt, "<b>가상 국수</b>") || strings.Contains(s.reqs[1].Prompt, "**") {
 		t.Fatalf("the editor reads the draft with its markdown already cleared:\n%s", s.reqs[1].Prompt)
 	}
-	if !res.Report.Passed || res.Report.Rounds != 1 || len(res.Report.Checks) != 12 {
+	if !res.Report.Passed || res.Report.Rounds != 1 || len(res.Report.Checks) != 13 {
 		t.Fatalf("report = %+v", res.Report)
 	}
 }
@@ -706,5 +706,39 @@ func TestPromptsAskForAShortLocationMeaningfulPhotosNoMarksAndOrderedPrices(t *t
 		if !strings.Contains(es, want) {
 			t.Fatalf("editor system lacks %q:\n%s", want, es)
 		}
+	}
+}
+
+/*
+A photo the owner tagged as one made-up dish, introduced as a similar one: PHOTO_MENU_TAG sends it
+back, the fix names the tagged dish, and the draft passes. The writer read the tag in its prompt.
+*/
+func TestATaggedPhotoIntroducedAsAnotherDishIsSentBackForAFix(t *testing.T) {
+	b := brief(false)
+	b.Menus = []blocks.Menu{{Name: "지어낸 짬뽕"}, {Name: "지어낸 짬뽕탕"}}
+	b.Photos[0].Menu = "지어낸 짬뽕탕"
+	b.Photos[1].Menu = blocks.NoMenu
+	wrong := `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>지어낸 짬뽕 국물이 붉었어요</p>"},` +
+		`{"type":"text","html":"<p>지어낸 짬뽕탕은 건더기가 많았어요</p>"},{"type":"image","file":"02_noodle.png"},{"type":"text","html":"<p>창가 자리가 밝았고 테이블 사이가 넓어 편했어요</p>"}]}`
+	right := `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>지어낸 짬뽕탕 국물이 붉었어요</p>"},` +
+		`{"type":"text","html":"<p>지어낸 짬뽕은 면이 굵었어요</p>"},{"type":"image","file":"02_noodle.png"},{"type":"text","html":"<p>창가 자리가 밝았고 테이블 사이가 넓어 편했어요</p>"}]}`
+	s := &script{answers: map[string][]string{
+		writer.FeatureWrite:  {wrong},
+		writer.FeatureRevise: {right},
+		editor.FeatureReview: {pass()},
+	}}
+	res := run(t, s, b)
+	if !strings.Contains(s.reqs[0].Prompt, "1 (파일 이름 01_front.jpg) 메뉴: 지어낸 짬뽕탕(사람이 지정)") ||
+		!strings.Contains(s.reqs[0].Prompt, "2 (파일 이름 02_noodle.png) 메뉴: 메뉴 아님(사람이 지정)") {
+		t.Fatalf("writer prompt:\n%s", s.reqs[0].Prompt)
+	}
+	if h := res.Report.History[0]; strings.Join(h.FailedChecks, ",") != blocks.CheckPhotoMenuTag {
+		t.Fatalf("history = %+v", res.Report.History)
+	}
+	if !strings.Contains(s.reqs[2].Prompt, `사람이 지정한 메뉴가 "지어낸 짬뽕탕"인데 곁의 글이 다른 메뉴(지어낸 짬뽕)로 소개합니다`) {
+		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
+	}
+	if !res.Report.Passed || res.Report.Rounds != 1 {
+		t.Fatalf("report = %+v", res.Report)
 	}
 }
