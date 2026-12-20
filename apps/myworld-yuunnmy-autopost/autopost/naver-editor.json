@@ -29,6 +29,19 @@
   "alignOption": "button.se-toolbar-option-align-{align}-button",
   "textFormatButton": "button.se-text-format-toolbar-button",
   "textFormatOption": "button.se-toolbar-option-text-format-{format}-button",
+  "inlineFormatButtons": {
+    "bold": "button.se-bold-toolbar-button",
+    "italic": "button.se-italic-toolbar-button",
+    "underline": "button.se-underline-toolbar-button",
+    "strike": "button.se-strikethrough-toolbar-button"
+  },
+  "colorPickers": {
+    "color": "button.se-font-color-toolbar-button",
+    "background": "button.se-background-color-toolbar-button"
+  },
+  "colorIndicator": "[data-role=color]",
+  "colorNone": ".se-color-palette-no-color",
+  "toolbarActive": ".se-is-selected",
   "placeButton": "button.se-map-toolbar-button",
   "placeSearchInput": ".se-place-search-keyword input, input.se-place-search-input",
   "placeSearchButton": "button.se-place-search-button",

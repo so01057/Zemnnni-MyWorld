@@ -24,6 +24,8 @@ from autopost.report import Attempt, BlockResult, ReviewReport, clean
 SKIP_NOT_SUPPORTED = "앱이 넣지 않는 블록(사람이 마무리)"
 SPONSOR_CODE_FAILED = "협찬 코드가 들어가지 않았어요"
 SKIP_AFTER_SPONSOR_CODE = "협찬 코드가 안 들어가 멈춤"
+OVERFLOW_CHECK = "서식 넘침 없음"
+OVERFLOW_ERROR = "원본보다 서식이 넘침: "
 
 
 class Poster:
@@ -74,12 +76,18 @@ class Poster:
             rr.reason = self._clean(e)
 
         failed = [b for b in rr.blocks if not b.skipped and not b.inserted]
+        overflow = [b for b in rr.blocks if b.inserted and b.attempts
+                    and b.attempts[-1].checks.get(OVERFLOW_CHECK) is False]
         if not rr.saved:
             rr.result = "FAILED"
             rr.reason = "임시저장을 확인하지 못함" + (f": {rr.reason}" if rr.reason else "")
         elif failed:
             rr.result = "FAILED"
             rr.reason = f"블록 {len(failed)}개를 넣지 못함(" + ", ".join(str(b.index) for b in failed) + "번)"
+        elif overflow:
+            rr.result = "FAILED"
+            rr.reason = (f"임시저장했지만 서식이 원본보다 넘친 블록 {len(overflow)}개("
+                         + ", ".join(f"{b.index}번 {format_overflow_of(b)}" for b in overflow) + ")")
         else:
             rr.result = "SAVED"
             rr.reason = None
@@ -205,11 +213,13 @@ class Poster:
 
     @staticmethod
     def _prepare_text(editor: EditorPage, block: dict) -> str:
-        """새 글 문단을 열고, 그 문단을 본문 서식·블록 정렬로 맞춘다(앞 문단의 소제목·가운데 정렬을 이어받지 않게)."""
+        """새 글 문단을 열고, 그 문단을 본문 서식·블록 정렬로 맞추고 켜진 인라인 서식을 끈다(앞 문단의 소제목·
+        가운데 정렬·굵게를 이어받지 않게)."""
         how = editor.start_new_paragraph()
         editor.set_paragraph_format("text")
         editor.set_alignment(B.first_alignment(block))
-        return how
+        cleared = editor.clear_inline_formats()
+        return how + (f", 서식 끔({','.join(cleared)})" if cleared else "")
 
     def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> tuple[Outline, bool]:
         """사진은 사진이 든 컴포넌트가 count만큼 늘고 업로드 중 표시가 사라질 때까지 기다린다. (모양, 다 올렸는지)."""
@@ -344,3 +354,28 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
     wanted = B.formats(block)
     if wanted:
         attempt.checks["서식"] = wanted <= after.formats_from(len(before.components) - 1)
+    if k == "text":
+        over = format_overflow(B.mark_counts(block), after.trailing_marks(len(expected)))
+        attempt.checks[OVERFLOW_CHECK] = not over
+        if over:
+            attempt.success = False
+            attempt.error = OVERFLOW_ERROR + over
+
+
+MARK_NAMES = {"bold": "굵게", "italic": "기울임", "underline": "밑줄", "strike": "취소선", "color": "글자색",
+              "background": "배경색"}
+
+
+def format_overflow_of(result: BlockResult) -> str:
+    error = result.attempts[-1].error or ""
+    return error[len(OVERFLOW_ERROR):] if error.startswith(OVERFLOW_ERROR) else error
+
+
+def format_overflow(wanted: dict[str, int], found: dict[str, int]) -> str:
+    """원본보다 그 서식이 걸린 글자가 많은 서식을 "굵게 +12자·글자색 +3자"처럼. 없으면 빈 문자열.
+
+    원본에서 서식이 없는 글자가 에디터에서 그 서식이면(앞 블록의 굵게가 번지는 것) 그만큼 많아진다.
+    """
+    parts = [f"{label} +{found.get(name, 0) - wanted.get(name, 0)}자" for name, label in MARK_NAMES.items()
+             if found.get(name, 0) > wanted.get(name, 0)]
+    return "·".join(parts)

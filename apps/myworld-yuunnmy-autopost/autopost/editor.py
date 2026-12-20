@@ -27,6 +27,36 @@ class EditorError(Exception):
 OUTLINE_JS = """
 (cfg) => {
   const clean = (s) => (s || '').replace(/\\u200b/g, '').replace(/\\u00a0/g, ' ');
+  const clear = (b) => !b || b === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(b);
+  // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고). 문단 자체의 굵기·색과 다른 글자만 센다.
+  const marksOf = (p) => {
+    const out = {bold: 0, italic: 0, underline: 0, strike: 0, color: 0, background: 0};
+    const ps = getComputedStyle(p);
+    const base = parseInt(ps.fontWeight, 10) >= 600;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const el = t.parentElement;
+      if (!el || (cfg.placeholder && el.closest(cfg.placeholder))) continue;
+      const n = clean(t.textContent).replace(/\\s/g, '').length;
+      if (!n) continue;
+      const s = getComputedStyle(el);
+      if (!base && parseInt(s.fontWeight, 10) >= 600) out.bold += n;
+      if (s.fontStyle !== ps.fontStyle) out.italic += n;
+      if (s.color !== ps.color) out.color += n;
+      let underline = false, strike = false, background = false;
+      for (let e = el; e && e !== p; e = e.parentElement) {
+        const es = getComputedStyle(e);
+        const line = es.textDecorationLine || '';
+        underline = underline || line.includes('underline');
+        strike = strike || line.includes('line-through');
+        background = background || !clear(es.backgroundColor);
+      }
+      if (underline) out.underline += n;
+      if (strike) out.strike += n;
+      if (background) out.background += n;
+    }
+    return out;
+  };
   return [...document.querySelectorAll(cfg.component)].map((c) => {
     let type = 'other';
     for (const [name, cls] of Object.entries(cfg.types)) {
@@ -51,7 +81,7 @@ OUTLINE_JS = """
       }
     }
     return {type, paragraphs: ps.map((p) => clean(textOf(p))), images: c.querySelectorAll('img').length,
-            formats: [...formats].sort()};
+            formats: [...formats].sort(), marks: ps.map(marksOf)};
   });
 }
 """
@@ -265,6 +295,7 @@ class EditorPage:
         self.page = page
         self.frame = frame
         self.config = config
+        self._color_none: dict[str, str] = {}
 
     @staticmethod
     def open(page, config: EditorConfig, url: str) -> "EditorPage":
@@ -494,6 +525,66 @@ class EditorPage:
         """캐럿이 있는 문단의 문단 서식(text 본문, sectionTitle 소제목)."""
         option = (self.config.get("textFormatOption") or "").replace("{format}", name)
         return self._pick_option(self.config.get("textFormatButton"), option, "문단 서식")
+
+    def clear_inline_formats(self) -> list[str]:
+        """캐럿 자리에 켜져 있는 인라인 서식을 끈다. 끈 서식 이름을 돌려준다.
+
+        네이버는 굵게나 글자색으로 끝난 글을 붙여 넣은 뒤 그 서식을 캐럿에 남겨, 다음에 붙여 넣는 서식 없는 글을 모두
+        그 서식으로 감싼다(2026-12-21 시험 블로그에서 확인). 굵게·기울임·밑줄·취소선은 켜진 툴바 버튼을 다시 누르고,
+        글자색·배경색은 색 메뉴의 "색상 없음"을 누른다.
+        """
+        active = self.config.get("toolbarActive") or ""
+        if not active:
+            return []
+        cleared: list[str] = []
+        for name, selector in (self.config.get("inlineFormatButtons") or {}).items():
+            button = self._visible(selector)
+            if button is None or not button.evaluate("(b, active) => b.matches(active)", active):
+                continue
+            guard.click(button, f"서식 끄기({name})")
+            self.page.wait_for_timeout(100)
+            cleared.append(name)
+        for name, selector in (self.config.get("colorPickers") or {}).items():
+            if self._clear_color(name, selector, active):
+                cleared.append(name)
+        return cleared
+
+    def _visible(self, selector: str):
+        found = self.frame.locator(selector).first
+        return found if found.count() > 0 and found.is_visible() else None
+
+    def _indicator(self, button) -> str:
+        selector = self.config.get("colorIndicator") or ""
+        if not selector:
+            return ""
+        return str(button.evaluate(
+            "(b, sel) => { const i = b.querySelector(sel); return i ? getComputedStyle(i).backgroundColor : ''; }",
+            selector) or "")
+
+    def _clear_color(self, name: str, selector: str, active: str) -> bool:
+        """색 메뉴를 열어 "색상 없음"을 누른다. 그 전에 다른 색이 골라져 있었으면 True.
+
+        색 버튼은 켜짐 표시가 없고 지금 색을 버튼 안 색 막대로만 보인다. 이 글쓰기 창에서 "색상 없음" 상태일 때의
+        막대 색을 기억해 두고, 막대가 그대로면 메뉴를 열지 않는다. 이미 "색상 없음"이어도 메뉴를 버튼으로 닫지 않고
+        "색상 없음"을 누른다. 버튼으로 닫으면 캐럿이 빠져 다음 붙여넣기가 들어가지 않았다(2026-12-21 시험 블로그).
+        """
+        button = self._visible(selector)
+        none_selector = self.config.get("colorNone") or ""
+        if button is None or not none_selector:
+            return False
+        if name in self._color_none and self._color_none[name] == self._indicator(button):
+            return False
+        guard.click(button, f"{name} 메뉴")
+        self.page.wait_for_timeout(200)
+        none = self._visible(none_selector)
+        if none is None:
+            guard.press(self.page, self.focus_frames(), "Escape")
+            return False
+        picked = not none.evaluate("(e, active) => e.matches(active)", active)
+        guard.click(none, f"서식 끄기({name})")
+        self.page.wait_for_timeout(100)
+        self._color_none[name] = self._indicator(button)
+        return picked
 
     def insert_heading_with_format(self, text: str) -> None:
         if not self.set_paragraph_format("sectionTitle"):
