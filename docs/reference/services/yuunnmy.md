@@ -18,6 +18,10 @@ cd myworld-yuunnmy
 YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run TestIntegration ./internal/app/
 ```
 
+- `-run TestIntegration`은 이름에 `TestIntegration`이라는 글자가 이어서 들어간 시험만 고르므로 `TestDraftUsageIntegration`은 걸리지 않는다. `verify:e2e`(`scripts/verify.sh`)가 이 필터를 써서 이 시험이 e2e에서 빠졌다. 그래서 `internal/app`의 통합 시험 이름은 `TestIntegration…`으로 짓는다. 지금은 `scripts/verify.sh`의 필터를 고치기 전이므로 빠진 시험까지 돌릴 때는 `-run 'Integration'`.
+- `TestIntegrationLatestDraftAt`(T-40cm)이 `latestDraftAt`을 실제 Postgres로 읽는다: 초안 없음 null, 저장 → 값, PATCH·확정 → 그대로, 다시 쓰기 → 더 새 값, 목록(`Reviews`)과 단건(`Review`) 값이 같다.
+- 요청이 끊긴 뒤 도는 정리(`access.Settle`)는 요청 컨텍스트와 떼어 돌아 `context canceled` ERROR 로그를 남기지 않는다.
+
 ## 기능 목록
 
 | 기능 | 패키지 | API | 테이블 |
