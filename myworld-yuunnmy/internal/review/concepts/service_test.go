@@ -74,3 +74,18 @@ func TestRoutesCheckRoleAndMembership(t *testing.T) {
 		}
 	}
 }
+
+func TestInputRejectsNUL(t *testing.T) {
+	for _, in := range []Input{
+		{Name: "지어낸\x00컨셉", Description: "설명", WriterPrompt: "지시"},
+		{Name: "컨셉", Description: "설\x00명", WriterPrompt: "지시"},
+		{Name: "컨셉", Description: "설명", WriterPrompt: "지\x00시"},
+		{Name: "컨셉", Description: "설명", WriterPrompt: "지시", EditorPrompt: "\x00"},
+	} {
+		_, err := in.check()
+		var e *response.Error
+		if !errors.As(err, &e) || e.Status != http.StatusBadRequest {
+			t.Errorf("check(%q) err = %v, want 400", in, err)
+		}
+	}
+}

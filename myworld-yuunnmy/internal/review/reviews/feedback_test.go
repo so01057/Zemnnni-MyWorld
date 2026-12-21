@@ -266,3 +266,10 @@ func TestFeedbackAnalysesThePhotosFirstAndTheOwnersTagWins(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 }
+
+func TestDraftJSONAlwaysHasOwnerFeedback(t *testing.T) {
+	b, err := json.Marshal(Draft{ReviewID: "r", Version: 1})
+	if err != nil || !strings.Contains(string(b), `"ownerFeedback":null`) {
+		t.Fatalf("draft json = %s, err = %v", b, err)
+	}
+}

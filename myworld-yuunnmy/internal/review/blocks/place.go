@@ -330,10 +330,43 @@ func unitAfter(s string) bool {
 	if t := strings.TrimLeftFunc(s, unicode.IsSpace); len(t) < len(s) {
 		s, spaced = t, true
 	}
+	s = strings.ToLower(s)
 	if spaced {
-		return spacedUnit.MatchString(strings.ToLower(s))
+		return spacedUnit.MatchString(s) && !gluedWord(s)
 	}
-	return countUnit.MatchString(strings.ToLower(s))
+	return countUnit.MatchString(s) && !gluedWord(s)
+}
+
+var (
+	ambiguousUnit = "분초명개째"
+	unitTail      = regexp.MustCompile(`^(정도|동안|짜리|부터|까지|가량|남짓|거리|간|분|월|밖에|이|은|는|을|를|에|만|도|쯤|씩)`)
+	unitEnding    = regexp.MustCompile(`^(면|며|서|라|요|야|다|니|네|예|에|도|만|은|는|을|를|이|가|와|과|로|씩)`)
+)
+
+/*
+gluedWord reports whether s starts with a unit letter that is the start of a longer word, not a
+unit: "초이스", "개만두", "개업", "초입", "명소". A unit letter that seldom ends a number and starts
+words (분 초 명 개 째) counts as a unit only when a non-letter, a particle or a particle with an
+ending ("분이면", "명이서", "개만") follows it.
+*/
+func gluedWord(s string) bool {
+	r, size := utf8.DecodeRuneInString(s)
+	if !strings.ContainsRune(ambiguousUnit, r) {
+		return false
+	}
+	rest := s[size:]
+	if rest == "" || !unicode.IsLetter([]rune(rest)[0]) {
+		return false
+	}
+	particle := unitTail.FindString(rest)
+	if particle == "" {
+		return true
+	}
+	tail := rest[len(particle):]
+	if tail == "" || !unicode.IsLetter([]rune(tail)[0]) {
+		return false
+	}
+	return !unitEnding.MatchString(tail)
 }
 
 var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
