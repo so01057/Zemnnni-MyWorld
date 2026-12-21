@@ -62,6 +62,8 @@ const (
 	PlanMinScore      = 3
 	PlanMinConfidence = 0.6
 	PlanMaxPhotos     = 40
+	/* MaxGroupPhotos is the most photos Naver puts in one collage or slide; a slot of more is split in order. */
+	MaxGroupPhotos = 10
 )
 
 // MenuLine is one line read off a menu board: its name and its price in won, nil when the board gave none or no number.
@@ -370,18 +372,22 @@ func slots(chosen []*candidate, order map[string]int) ([]Slot, []MenuLine, strin
 			}
 			return better(a, b)
 		})
-		s := Slot{Kind: k}
-		if menu, ok := strings.CutPrefix(k, KindFood+"\x00"); ok {
-			s.Kind, s.Menu = KindFood, menu
+		kind, menu := k, ""
+		if m, ok := strings.CutPrefix(k, KindFood+"\x00"); ok {
+			kind, menu = KindFood, m
 		}
-		s.Shape = shape(s.Kind, len(g))
-		for _, c := range g {
-			s.Files = append(s.Files, c.file)
+		for rest := g; len(rest) > 0; {
+			n := min(len(rest), MaxGroupPhotos)
+			s := Slot{Kind: kind, Menu: menu, Shape: shape(kind, n)}
+			for _, c := range rest[:n] {
+				s.Files = append(s.Files, c.file)
+			}
+			out = append(out, s)
+			rest = rest[n:]
 		}
-		if s.Kind == KindMenuboard {
+		if kind == KindMenuboard {
 			lines, note = boardLines(g)
 		}
-		out = append(out, s)
 	}
 	return out, lines, note
 }
@@ -467,14 +473,15 @@ func (p *Plan) MenuBoardBlock() (Block, bool) {
 	return Block{Type: TypeText, HTML: clean}, true
 }
 
-/* boardSlot is the index of the menu board slot, -1 when none. */
+/* boardSlot is the index of the last menu board slot (a board of over MaxGroupPhotos pages is several), -1 when none. */
 func (p *Plan) boardSlot() int {
+	at := -1
 	for k, s := range p.Slots {
 		if s.Kind == KindMenuboard {
-			return k
+			at = k
 		}
 	}
-	return -1
+	return at
 }
 
 // Won writes an amount in won with thousands commas: 12000 is 12,000원.

@@ -163,8 +163,8 @@ func TestBuildPlanKeepsFortyBestAndSendsTheBestAsImages(t *testing.T) {
 	if len(img) != 20 || img[0] != "03.jpg" || img[1] != "06.jpg" {
 		t.Fatalf("images = %v", img)
 	}
-	if s := p.Slots[0]; s.Shape != TypeImageStrip || len(s.Files) != 39 {
-		t.Fatalf("slot = %+v", s)
+	if got := sizesAndShapes(p); got != "[슬10 슬10 슬10 슬9 낱1]" {
+		t.Fatalf("slots = %s", got)
 	}
 }
 
