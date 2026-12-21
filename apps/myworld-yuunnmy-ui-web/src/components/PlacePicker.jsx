@@ -1,12 +1,14 @@
 /**
  * @파일명 : PlacePicker
- * @설명 : 검색어 칸(처음 값은 가게 이름, 사람이 바꾸면 그 값)으로 네이버 지역 검색(GET /places)을 해 가게 하나를 고른다(선택). 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면
- *        카드(이름·주소·"네이버 지도에서 보기")로 보이고 "바꾸기"·"지우기"를 둔다.
+ * @설명 : "지도 장소 (선택)" 묶음. 아래 "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
+ *        네이버 지역 검색(GET /places)을 해 가게 하나를 고른다. 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면 "장소를 골랐어요: 이름"을 알리고(aria-live)
+ *        검색어 칸을 접은 채 카드(이름·주소·"네이버 지도에서 보기")와 "다시 찾기"·"지우기"를 둔다. "다시 찾기"는 검색어 칸을 다시 열고 포커스를 둔다.
+ *        빈 검색어 경고는 칸에 aria-describedby로 이어 준다.
  *        503 REVIEW030(서버에 검색 키 없음)이면 찾기 버튼을 숨기고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
  *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·다음 칸(nextId)으로 돌린다.
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { NO_RESULTS_TEXT, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, placeQuery, placeResults, placeView, searchFailure, searchOutcome } from '../lib/place.js';
 
 /* 서버에 검색 키가 없다는 답(REVIEW030)은 앱을 다시 열 때까지 기억해 버튼을 다시 보이지 않는다 */
@@ -36,7 +38,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
   const [status, setStatus] = useState('');
-  const [edited, setEdited] = useState(null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다 */
+  const [edited, setEdited] = useState(null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다(칸을 떠나거나 찾을 때 비어 있으면 다시 null) */
+  const [requery, setRequery] = useState(false); /* 장소를 고른 뒤 "다시 찾기"로 검색어 칸을 다시 연 상태 */
+  const [justPicked, setJustPicked] = useState(''); /* 방금 고른 장소 이름(알림용) */
+  const warnId = useId();
   const queryInputRef = useRef(null);
   const seq = useRef(0);
   const findRef = useRef(null);
@@ -49,12 +54,13 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   useEffect(() => {
     const want = focusNext.current;
     focusNext.current = null;
-    if (want === 'change') changeRef.current?.focus();
+    if (want === 'change') (changeRef.current ?? findRef.current)?.focus();
+    else if (want === 'query') queryInputRef.current?.focus();
     else if (want === 'find') findRef.current?.focus();
     else if (want === 'clear') clearRef.current?.focus();
     else if (want === 'result') firstResultRef.current?.focus();
     else if (want === 'next' && nextId) document.getElementById(nextId)?.focus();
-  }, [value, state.phase, unavailable, nextId]);
+  }, [value, state.phase, unavailable, nextId, requery]);
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
@@ -73,7 +79,8 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const search = async () => {
     if (searching) return;
-    const query = placeQuery(edited ?? storeName);
+    const query = placeQuery(edited ? edited : storeName);
+    if (edited === '') setEdited(null);
     if (!query) {
       const out = searchOutcome('noQuery');
       setState({ phase: 'failed', results: [], message: out.warning, query: '' });
@@ -113,7 +120,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     seq.current += 1;
     focusNext.current = 'change';
     setState({ phase: 'idle', results: [], message: '', query: '' });
-    setStatus(`${place.name}을(를) 골랐어요.`);
+    clearTimeout(announceTimer.current);
+    setStatus(`장소를 골랐어요: ${place.name}`);
+    setJustPicked(place.name);
+    setRequery(false);
     onChange(place);
   };
 
@@ -122,37 +132,57 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     focusNext.current = 'find';
     setState({ phase: 'idle', results: [], message: '', query: '' });
     setStatus('고른 가게를 지웠어요.');
+    setJustPicked('');
+    setRequery(false);
     onChange(null);
   };
 
   const close = () => {
     seq.current += 1;
     focusNext.current = value ? 'change' : 'find';
+    setRequery(false);
     setState({ phase: 'idle', results: [], message: '', query: '' });
   };
 
+  /* 다시 찾기: 접어 둔 검색어 칸을 열고 거기로 포커스 */
+  const reopen = () => {
+    focusNext.current = 'query';
+    setJustPicked('');
+    setRequery(true);
+  };
+
   const open = state.phase === 'results' || searching;
+  const warning = state.phase === 'failed' && !!state.message;
 
   return (
     <div className="place-picker" role="group" aria-labelledby={`${idBase}-place-label`}>
-      <span className="field-label" id={`${idBase}-place-label`}>지도 장소 (선택)</span>
-      {!unavailable && (
+      <span className="place-title" id={`${idBase}-place-label`}>지도 장소 (선택)</span>
+      {!unavailable && (!value || requery) && (
         <div className="place-query">
           <label className="field-label" htmlFor={`${idBase}-place-query-input`}>검색어</label>
           <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? storeName} maxLength={PLACE_QUERY_MAX}
-                 autoComplete="off" enterKeyHint="search" aria-describedby={value ? undefined : `${idBase}-place-hint`}
+                 autoComplete="off" enterKeyHint="search" aria-invalid={warning ? 'true' : undefined}
+                 aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null].filter(Boolean).join(' ') || undefined}
                  onChange={(e) => setEdited(e.target.value)}
+                 onBlur={(e) => { if (e.target.value === '') setEdited(null); }}
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
         </div>
       )}
       {value ? (
         <>
+          {justPicked === value.name && <p className="muted small place-picked">장소를 골랐어요: {justPicked}</p>}
           <PlaceCard place={value} />
           <div className="place-actions">
-            {!unavailable && (
-              <button type="button" ref={changeRef} className="btn btn-secondary btn-small" aria-disabled={searching ? 'true' : undefined} onClick={search}>
-                {searching ? '찾는 중…' : '바꾸기'}
+            {!unavailable && !requery && (
+              <button type="button" ref={changeRef} className="btn btn-secondary btn-small" onClick={reopen}>다시 찾기</button>
+            )}
+            {!unavailable && requery && (
+              <button type="button" ref={findRef} className="btn btn-secondary btn-small" aria-disabled={searching ? 'true' : undefined} onClick={search}>
+                {searching ? '찾는 중…' : '네이버에서 찾기'}
               </button>
+            )}
+            {!unavailable && requery && !open && (
+              <button type="button" className="btn btn-secondary btn-small" onClick={close}>취소</button>
             )}
             <button type="button" ref={clearRef} className="btn btn-secondary btn-small" onClick={clear}>지우기</button>
           </div>
@@ -167,7 +197,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           <span className="muted small" id={`${idBase}-place-hint`}>처음엔 가게 이름이에요. 동네·지점명으로 바꿔 찾을 수 있고, 고르면 초안 끝에 지도가 붙어요.</span>
         </div>
       )}
-      {state.phase === 'failed' && <p className="inline-warning"><span aria-hidden="true">! </span>{state.message}</p>}
+      {warning && <p className="inline-warning" id={warnId}><span aria-hidden="true">! </span>{state.message}</p>}
       {open && (
         <div className="place-results">
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (

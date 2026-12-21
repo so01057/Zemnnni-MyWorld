@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftReportView, menuFillLine, safeHref, sourceLabel } from './draftReport.js';
+import { TRUNCATED_TEXT, UNREVIEWED_EDIT_TEXT, confirmWarningView, draftReportView, menuFillLine, safeHref, sourceLabel, unreviewedEditView } from './draftReport.js';
 
 test('링크는 http·https 주소만', () => {
   assert.equal(safeHref('https://example.com/a?b=1'), 'https://example.com/a?b=1');
@@ -83,4 +83,39 @@ test('메뉴 채우기 결과 한 줄: 채운 메뉴, 못 채운 이유, 안 했
   assert.equal(failed.menuFill, '메뉴 채우기를 못 했어요: 지어낸 이유예요.');
   assert.equal(menuFillLine({ missing: ['지어낸 짬뽕'], applied: false }), '메뉴 채우기를 못 했어요: 지어낸 짬뽕');
   assert.equal(menuFillLine({ applied: false }), null);
+});
+
+test('확정 창 경고: 남은 지적·실패한 검사·잘린 라운드를 줄로 센다(서버 검사 줄은 한 번만)', () => {
+  const report = {
+    checks: [
+      { code: 'MIN_LENGTH', name: '본문 길이', pass: false, issues: ['본문이 308자입니다.'] },
+      { code: 'PHOTO_TEXT', name: '사진 설명', pass: true, issues: [] },
+    ],
+    remaining: ['[서버 검사: 본문 길이] 본문이 308자입니다.', '[2. 근거 없는 사실] 지어낸 지적', '[작가 고침 잘림] 지어낸 안내'],
+    truncated: { round: 2, reason: 'max_tokens', maxTokens: 16000 },
+  };
+  const view = confirmWarningView(report);
+  assert.equal(view.count, 3);
+  assert.deepEqual(view.lines.map((l) => l.kind), ['remaining', 'check', 'truncated']);
+  assert.equal(view.lines[0].text, '[2. 근거 없는 사실] 지어낸 지적');
+  assert.ok(view.lines[1].text.includes('본문이 308자입니다.'));
+  assert.equal(view.lines[2].text, TRUNCATED_TEXT);
+});
+
+test('확정 창 경고: 지적이 없으면 0줄, 보고서가 없어도 안전', () => {
+  assert.equal(confirmWarningView({ passed: true, checks: [{ code: 'MIN_LENGTH', pass: true, issues: [] }], remaining: [] }).count, 0);
+  assert.equal(confirmWarningView(null).count, 0);
+  assert.equal(confirmWarningView({ remaining: ['  '] }).count, 0);
+});
+
+test('사람이 고친 초안: 편집장이 다시 보지 않았으면 안내와 생성 때 지적, 필드가 없으면 안내만', () => {
+  const seen = { editedByOwner: true, editorReviewedAfterEdit: false, editorRemainingAtGeneration: ['[3. 문체] 지어낸 지적', ' '] };
+  assert.deepEqual(unreviewedEditView(seen), { text: UNREVIEWED_EDIT_TEXT, issues: ['[3. 문체] 지어낸 지적'] });
+  assert.equal(confirmWarningView(seen).count, 1);
+  assert.equal(confirmWarningView(seen).lines[0].kind, 'generation');
+  assert.deepEqual(unreviewedEditView({ editedByOwner: true }), { text: UNREVIEWED_EDIT_TEXT, issues: [] });
+  assert.equal(confirmWarningView({ editedByOwner: true }).count, 0);
+  assert.equal(unreviewedEditView({ editedByOwner: true, editorReviewedAfterEdit: true }), null);
+  assert.equal(unreviewedEditView({ editedByOwner: false }), null);
+  assert.equal(unreviewedEditView(null), null);
 });

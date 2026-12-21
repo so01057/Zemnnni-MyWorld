@@ -283,6 +283,90 @@ const FEEDBACK_FULFILL = [
   { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => FAKE_DRAFT },
   { match: /\/reviews\/[^/]+\/drafts\/2$/, method: 'GET', data: () => FAKE_DRAFT_REVISED },
 ];
+/* 확정 뒤 상태(SAVED·PUBLISHED) 리뷰: 실제 리뷰 응답의 status만 바꿔 읽기 전용 화면을 본다(T-40bt) */
+const statusFulfill = (status) => [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const { res, json, review } = await reviewJson(route);
+    if (review && typeof review === 'object') review.status = status;
+    return route.fulfill({ response: res, json });
+  },
+}];
+const LOCKED_NOTICE = '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.';
+
+/*
+ * 남은 문제가 있는 지어낸 초안(T-40bt): 남은 지적 1, 실패한 서버 검사(본문 분량) 1, 잘린 고치기 라운드 1, 사람이 고치기 전 생성 때 지적 1 = 4건.
+ * 사람이 고친 뒤 편집장이 다시 보지 않았다(editorReviewedAfterEdit false)
+ */
+const FAKE_DRAFT_REMAINING = {
+  ...FAKE_DRAFT,
+  editorReport: {
+    rounds: 2, passed: false, editedByOwner: true, editorReviewedAfterEdit: false,
+    editorRemainingAtGeneration: ['[3. 문체] 지어낸 생성 때 지적'],
+    checks: [{ code: 'MIN_LENGTH', name: '본문 길이', pass: false, issues: ['본문이 308자입니다.'] }],
+    checklist: [], history: [],
+    remaining: ['[2. 근거 없는 사실] 지어낸 남은 지적', '[서버 검사: 본문 길이] 본문이 308자입니다.', '[작가 고침 잘림] 지어낸 안내'],
+    truncated: { round: 2, reason: 'max_tokens', maxTokens: 16000 },
+  },
+};
+/* 지적이 하나도 없는 지어낸 초안: 확정 창은 지금 그대로여야 한다 */
+const FAKE_DRAFT_CLEAN = {
+  ...FAKE_DRAFT,
+  editorReport: { rounds: 1, passed: true, editedByOwner: false, checks: [{ code: 'IMAGE_FILES', name: '사진 파일', pass: true, issues: [] }], checklist: [], remaining: [], history: [] },
+};
+const RESPOND_409 = (route) => route.fulfill({
+  status: 409, contentType: 'application/problem+json',
+  body: JSON.stringify({ status: 409, code: 'REVIEW017', detail: '이 리뷰의 초안을 이미 만들고 있습니다.' }),
+});
+/* 다른 탭이 이미 의견을 보내 생성이 돌고 있다: revise는 409, 리뷰 읽기는 처음엔 생성 중이다가 끝난다(FEEDBACK_FULFILL의 GET·목록 그대로) */
+const FEEDBACK_409_FULFILL = [
+  {
+    match: /\/reviews\/[^/]+\/drafts\/1\/revise$/, method: 'POST',
+    respond: (route) => { feedbackState.set(pageOf(route), { polls: 0 }); return RESPOND_409(route); },
+  },
+  ...FEEDBACK_FULFILL.slice(1),
+];
+/* 다른 기기가 시작한 생성: 이 화면에서 보낸 일이 없는데 리뷰가 생성 중이다 */
+const DRAFTING_ELSEWHERE_FULFILL = [
+  ...statusFulfill('DRAFTED').map((f) => ({
+    ...f,
+    respond: async (route) => {
+      const { res, json, review } = await reviewJson(route);
+      Object.assign(review, { draftingYn: 'Y', latestDraftVersion: 1, draftError: null });
+      return route.fulfill({ response: res, json });
+    },
+  })),
+  ...draftFulfill(FAKE_DRAFT),
+];
+
+/*
+ * 사진 PATCH 순서·늦은 응답(T-40bt). 캡션 PATCH는 서버에서 바로 받아 두고 응답만 늦게 돌려준다(응답에는 그 시점의 옛 메뉴가 들어 있다).
+ * 그 사이 사람이 메뉴를 바꿔도 화면의 메뉴 select가 옛 값으로 돌아가면 안 된다
+ */
+const CAPTION_PATCH = /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+\/photos\/[^/]+$/;
+const isCaptionPatch = (route) => route.request().postDataJSON()?.caption !== undefined;
+const LATE_CAPTION_FULFILL = [{
+  match: CAPTION_PATCH, method: 'PATCH',
+  respond: async (route) => {
+    if (!isCaptionPatch(route)) return route.fallback();
+    const { res, json } = await reviewJson(route);
+    await new Promise((r) => setTimeout(r, 1500));
+    return route.fulfill({ response: res, json });
+  },
+}];
+/*
+ * 한 사진의 캡션 PATCH를 두 번 잇달아 보낸다. 첫 값(첫째 캡션)의 요청은 서버로 가기 전에 1.2초 붙잡는다.
+ * 같은 리뷰를 여러 번(밝기마다) 쓰므로 먼저 다른 값(초기 캡션)으로 맞춰 두어 앞 실행에서 남은 값과 겹치지 않게 한다.
+ * 차례로 보내지 않으면 두 번째가 먼저 서버에 닿고 첫 값이 나중에 덮어써서, 새로 열었을 때 첫 값이 남는다
+ */
+const SLOW_FIRST_CAPTION_FULFILL = [{
+  match: CAPTION_PATCH, method: 'PATCH',
+  respond: async (route) => {
+    if (!isCaptionPatch(route)) return route.fallback();
+    if (route.request().postDataJSON().caption === '지어낸 첫째 캡션') await new Promise((r) => setTimeout(r, 1200));
+    return route.fallback();
+  },
+}];
 const FEEDBACK_INPUT = 'textarea.feedback-input';
 const OPEN_DRAFT_1 = [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }];
 
@@ -390,6 +474,8 @@ const PICKED_PHOTOS = () => [
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
  *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
+ *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
+ *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
@@ -566,7 +652,7 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-picked', seed: true, only: 'mobile', expectText: '네이버 지도에서 보기', fulfill: PLACES_FULFILL,
+        name: 'place-picked', seed: true, only: 'mobile', expectText: '장소를 골랐어요: 가상 국수집 본점', noText: ['검색어'], fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
       },
       /*
@@ -585,7 +671,30 @@ const APPS = {
       {
         name: 'place-query-empty', seed: true, only: 'mobile', expectText: '검색어를 적어 주세요(50자까지).', fulfill: PLACES_FULFILL,
         noRequest: /\/review\/places/,
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '   '] }, { click: '네이버에서 찾기' }, { wait: 400 }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '   '] }, { click: '네이버에서 찾기' }, { wait: 400 },
+          { focusedOn: 'input[id$="place-query-input"][aria-invalid="true"]' }],
+      },
+      /* 고른 뒤 "다시 찾기"는 접어 둔 검색어 칸을 다시 열고 포커스를 둔다. 검색어를 비우면 다시 가게 이름을 따라간다 */
+      {
+        name: 'place-refind', seed: true, only: 'mobile', expectText: '네이버에서 찾기', fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 },
+          { click: '다시 찾기' }, { wait: 300 }, { focusedOn: 'input[id$="place-query-input"]' }],
+      },
+      {
+        name: 'place-query-follow', seed: true, only: 'mobile', expectText: '‘가상 국수집’(으)로 찾은 결과', fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '지어낸동 지점'] }, { fill: ['input[id$="place-query-input"]', ''] },
+          { valueIs: ['input[id$="place-query-input"]', ''] }, { click: '네이버에서 찾기' }, { wait: 500 }],
+      },
+      /* 칸을 다 지운 뒤 새로 적으면 가게 이름이 앞에 붙지 않고 새 글자만 검색어가 된다 */
+      {
+        name: 'place-query-retype', seed: true, only: 'mobile', expectText: '‘지어낸동’(으)로 찾은 결과', noText: ['가상 국수집지어낸동'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', ''] }, { valueIs: ['input[id$="place-query-input"]', ''] },
+          { fill: ['input[id$="place-query-input"]', '지어낸동'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
+      },
+      {
+        name: 'place-no-results', seed: true, only: 'mobile', expectText: '이 검색어로 찾은 장소가 없어요. 동네나 지점 이름으로 바꿔 보세요.',
+        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
@@ -612,6 +721,27 @@ const APPS = {
         actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 메뉴"]' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
           { focusedOn: 'select[aria-label="2번째 사진 메뉴"]' }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
           { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
+      },
+      /* 임시저장·발행된 리뷰도 확정처럼 읽기 전용: 입력·사진·저장·초안 만들기가 막히고 안내가 보인다(T-40bt) */
+      ...['SAVED', 'PUBLISHED'].map((status) => ({
+        name: `review-locked-${status.toLowerCase()}`, seed: true, expectText: LOCKED_NOTICE,
+        noText: ['사진 추가', '초안 만들기'], fulfill: statusFulfill(status),
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { allDisabled: 'form[aria-label="리뷰 입력"]' }],
+      })),
+      /* 사진 PATCH: 늦게 온 캡션 응답이 그 사이 바꾼 메뉴를 옛 값으로 되돌리지 않고, 같은 칸 PATCH는 차례로 가 마지막 값이 남는다(T-40bt) */
+      {
+        name: 'review-photo-late-caption', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '사진마다 메뉴를 골라 두면 초안이 그 이름 그대로 써요', fulfill: LATE_CAPTION_FULFILL,
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { fill: ['input[aria-label="2번째 사진 캡션"]', '지어낸 늦은 캡션'] },
+          { focus: 'select[aria-label="2번째 사진 메뉴"]' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
+          { wait: 2200 }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] }],
+      },
+      {
+        name: 'review-photo-caption-order', seed: 'yuunnmy-photo-menu', only: 'mobile', fulfill: SLOW_FIRST_CAPTION_FULFILL,
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 },
+          { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 초기 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' }, { wait: 700 },
+          { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 첫째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
+          { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
+          { wait: 3500 }, { click: '← 내 리뷰' }, { click: '가상 짬뽕집' }, { wait: 800 }, { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }],
       },
       /* 코드가 없는 리뷰에도 칸이 보이고, 서버 400(errors.sponsorCode)은 칸 아래 안내로 보인다 */
       {
@@ -650,7 +780,43 @@ const APPS = {
       {
         name: 'draft-feedback-done', seed: true, expectText: '의견대로 고친 2번째 초안이에요. 앞 버전은 그대로 남아 있어요.', fulfill: FEEDBACK_FULFILL,
         actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, FEEDBACK_TEXT] }, { click: '의견대로 다시 쓰기' }, { wait: 7500 },
-          { selected: ['.draft-toolbar select', '2번째 · 1번째에 준 의견 "지어낸 의견: 둘째 문단을 줄이고 국물 이야기를 더 해…"'] }],
+          { selected: ['.draft-toolbar select', '2번째 · 1번째에 준 의견 "지어낸 의견: 둘째 문단을 줄이고 국물 이야기를 더 해…"'] },
+          { focusedOn: 'h1.page-title' }],
+      },
+      /* 다른 곳에서 시작한 생성: 안내를 보이고 칸은 막힌다. 다른 탭이 먼저 보내 409 REVIEW017을 받아도 끝나면 새 버전을 따라간다 */
+      {
+        name: 'draft-drafting-elsewhere', seed: true, only: 'mobile', expectText: '다른 곳에서 초안을 만들고 있어요', noText: ['의견대로 고친 2번째 초안이에요'], fulfill: DRAFTING_ELSEWHERE_FULFILL,
+        actions: OPEN_DRAFT_1,
+      },
+      {
+        name: 'draft-feedback-409-follow', seed: true, only: 'mobile', expectText: '2번째 초안', noText: ['의견대로 고친 2번째 초안이에요'], fulfill: FEEDBACK_409_FULFILL,
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, FEEDBACK_TEXT] }, { click: '의견대로 다시 쓰기' }, { wait: 7500 }, { selected: ['.draft-toolbar select', '2번째 · 1번째에 준 의견 "지어낸 의견: 둘째 문단을 줄이고 국물 이야기를 더 해…"'] }],
+      },
+      /* 막힌 조건이어도 의견 카드는 접힌 안내 한 줄로 남는다(칸·버튼은 접힌다) */
+      {
+        name: 'draft-feedback-collapsed', seed: true, only: 'mobile', expectText: '작가에게 의견', noText: ['이 초안을 읽고 고칠 점을 적으면'], fulfill: draftFulfill({ ...FAKE_DRAFT, status: 'CONFIRMED' }),
+        actions: OPEN_DRAFT_1,
+      },
+      /* 임시저장·발행된 리뷰의 초안: 안내가 보이고 고치기·확정·의견은 없다 */
+      ...['SAVED', 'PUBLISHED'].map((status) => ({
+        name: `draft-locked-${status.toLowerCase()}`, seed: true, only: 'mobile', expectText: LOCKED_NOTICE, noText: ['이 초안으로 확정'],
+        fulfill: [...statusFulfill(status), ...draftFulfill(FAKE_DRAFT)], actions: OPEN_DRAFT_1,
+      })),
+      /* 확정 창: 남은 지적·실패한 검사·잘림·고치기 전 지적이 있으면 개수와 줄을 앰버로 보이고 "그래도 확정". 없으면 지금 그대로 */
+      {
+        name: 'draft-confirm-remaining', seed: true, only: 'mobile', expectText: '남은 문제 4건이 있어요',
+        fulfill: draftFulfill(FAKE_DRAFT_REMAINING),
+        actions: [...OPEN_DRAFT_1, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      {
+        name: 'draft-confirm-warning-shown', seed: true, only: 'mobile', expectText: '그래도 확정',
+        fulfill: draftFulfill(FAKE_DRAFT_REMAINING),
+        actions: [...OPEN_DRAFT_1, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      {
+        name: 'draft-confirm-clean', seed: true, only: 'mobile', expectText: '이 초안으로 확정할까요?', noText: ['그래도 확정', '남은 문제'],
+        fulfill: draftFulfill(FAKE_DRAFT_CLEAN),
+        actions: [...OPEN_DRAFT_1, { click: '이 초안으로 확정' }, { wait: 300 }],
       },
       /* 막힘: 고치기에 저장하지 않은 고침, 확정한 초안, 빈 의견 */
       {
@@ -1060,6 +1226,20 @@ async function expectSelected(page, css, label) {
   if (got !== label) throw new Error(`${css} 의 고른 항목이 "${label}"이 아니다: "${got}"`);
 }
 
+/* css 안의 입력칸·select·textarea 가 모두 막혀(disabled·readonly) 있는지: 읽기 전용 화면. fieldset 이 disabled 면 그 안은 막힌 것이다 */
+async function expectAllDisabled(page, css) {
+  const open = await page.locator(css).first().evaluate((root) => [...root.querySelectorAll('input, textarea, select')]
+    .filter((el) => !el.disabled && !el.readOnly && !el.matches('fieldset:disabled *'))
+    .map((el) => el.outerHTML.slice(0, 80)));
+  if (open.length > 0) throw new Error(`${css} 안에 막히지 않은 입력칸이 있다: ${open.join(' | ')}`);
+}
+
+/* 입력칸의 값이 value 인지(서버에 남은 값을 새로 열어 본다) */
+async function expectValueIs(page, css, value) {
+  const got = await page.locator(css).first().inputValue();
+  if (got !== value) throw new Error(`${css} 의 값이 "${value}"가 아니다: "${got}"`);
+}
+
 /* 지금 포커스가 css 로 찾은 요소에 있는지(저장 중 꺼져 body로 가지 않았는지) */
 async function expectFocusedOn(page, css) {
   const ok = await page.locator(css).first().evaluate((el) => document.activeElement === el);
@@ -1095,6 +1275,8 @@ async function act(page, a, variant) {
     return page.waitForTimeout(800);
   }
   if (a.selected) return expectSelected(page, a.selected[0], a.selected[1]);
+  if (a.allDisabled) return expectAllDisabled(page, a.allDisabled);
+  if (a.valueIs) return expectValueIs(page, a.valueIs[0], a.valueIs[1]);
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
   if (a.scroll !== undefined) {

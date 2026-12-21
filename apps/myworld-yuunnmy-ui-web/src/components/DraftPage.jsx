@@ -8,7 +8,11 @@
  *        고치지 않을 때는 미리보기 위에 "네이버 블로그로 옮기기"(글 복사·제목 복사·사진 모두 받기, CopyToBlog)를 둔다.
  *        보고서의 글(사실·출처·지적)은 React 글로만 넣고, 링크는 http·https 주소만 새 탭(rel=noopener noreferrer)으로 연다.
  *        초안 아래 "작가에게 의견"(T-40br): 의견을 보내면 기다리게 하지 않고 생성 중을 보이며 몇 초마다 리뷰를 읽고, 끝나면 새 버전을 연다.
- *        확정한 리뷰·DRAFT 아닌 버전·생성 중·저장 안 한 고침이면 칸을 막고 이유를 보인다. 버전 고르기에는 버전마다 그 버전을 만든 의견 한 줄.
+ *        확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED)·DRAFT 아닌 버전·생성 중·저장 안 한 고침이면 칸을 막고 이유를 보인다(막힌 때는 접힌 안내 한 줄).
+ *        버전 고르기에는 버전마다 그 버전을 만든 의견 한 줄(이미 읽은 버전은 다시 읽지 않는다). 의견으로 새 버전이 열리면 포커스를 새 버전 제목으로 옮긴다.
+ *        다른 탭·기기가 시작한 생성이면 "다른 곳에서 초안을 만들고 있어요", 의견을 보냈다 409 REVIEW017이면 그 생성이 끝날 때 새 버전을 따라간다. 생성 진행 막대는 초안 제목 옆.
+ *        확정 창: 남은 편집장 지적·실패한 서버 검사·잘린 고치기·사람이 고치기 전 지적이 있으면 개수와 줄을 앰버로 보이고 "그래도 확정"으로 바꾼다(막지 않는다).
+ *        사람이 고친 뒤 편집장이 다시 보지 않은 초안은 보고서에 안내와 접힌 생성 때 지적.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -16,8 +20,8 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
-import { DROPPED_WARNING, MISSING_MENUS_HINT, draftReportView, remainingIssues } from '../lib/draftReport.js';
-import { draftPath, reviewPath } from '../lib/review.js';
+import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, unreviewedEditView } from '../lib/draftReport.js';
+import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
@@ -62,6 +66,7 @@ function Report({ report, view }) {
   const failedChecks = (report.checks ?? []).filter((c) => !c.pass);
   const remaining = remainingIssues(report);
   const owner = ownerFeedbackView(report);
+  const unreviewed = unreviewedEditView(report);
   return (
     <section className="card report" aria-labelledby="report-title">
       <h2 className="section-title" id="report-title">편집장 보고서</h2>
@@ -71,6 +76,17 @@ function Report({ report, view }) {
         <div><dt>사람이 고침</dt><dd>{report.editedByOwner ? '예' : '아니요'}</dd></div>
         {view.concept && <div><dt>컨셉</dt><dd>{view.concept}</dd></div>}
       </dl>
+      {unreviewed && (
+        <div id="unreviewed-edit">
+          <p className="inline-warning"><span aria-hidden="true">! </span>{unreviewed.text}</p>
+          {unreviewed.issues.length > 0 && (
+            <details className="web-sources">
+              <summary>고치기 전 생성 때 지적 {unreviewed.issues.length}건</summary>
+              <ul className="issue-list">{unreviewed.issues.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </details>
+          )}
+        </div>
+      )}
       {view.notes.length > 0 && (
         <ul className="report-notes">{view.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
       )}
@@ -277,13 +293,15 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, error, onSubmit }) {
+function FeedbackForm({ version, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
   const [text, setText] = useState('');
   const [localError, setLocalError] = useState(null);
   const id = useId();
   const ref = useRef(null);
   const count = [...text.trim()].length;
   const disabled = !!blocked || busy;
+  /* 막힌 때(생성 중은 빼고)는 칸·버튼을 접고 이유 한 줄만 보인다. 접어도 쓰던 글은 그대로 둔다 */
+  const collapsed = !!blocked && !drafting;
   const [announce, setAnnounce] = useState('');
   const timedOut = drafting && poll?.outcome === 'timeout';
   useEffect(() => {
@@ -304,7 +322,8 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
   return (
     <form className="card feedback-card" onSubmit={submit} aria-labelledby={`${id}-h`} noValidate>
       <h2 className="section-title" id={`${id}-h`}>작가에게 의견</h2>
-      {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" />}
+      {collapsed && <p className="lock-reason" id={`${id}-lock`}>{blocked}</p>}
+      <div className="feedback-body" hidden={collapsed}>
       <p className="muted small" id={`${id}-hint`}>이 초안을 읽고 고칠 점을 적으면 작가가 의견대로 고친 새 버전을 만들어요. {version}번째 초안은 그대로 남아요.</p>
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
@@ -320,13 +339,15 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
         <p className="muted" id={`${id}-lock`}>
           {poll?.outcome === 'timeout'
             ? '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.'
-            : '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.'}
+            : elsewhere ? '다른 곳에서 초안을 만들고 있어요. 끝나면 새 버전을 열어요.'
+              : '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.'}
         </p>
-      ) : blocked && <p className="lock-reason" id={`${id}-lock`}>{blocked}</p>}
+      ) : null}
       {poll?.outcome === 'failed' && draftError && !drafting && <Notice>초안을 만들지 못했어요: {draftError}</Notice>}
       {error && <Notice>{errorText(error, 'revise')}</Notice>}
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" aria-disabled={disabled || undefined} aria-describedby={blocked ? `${id}-lock` : undefined}>{busy ? '보내는 중…' : '의견대로 다시 쓰기'}</button>
+      </div>
       </div>
     </form>
   );
@@ -334,6 +355,9 @@ function FeedbackForm({ version, blocked, drafting, poll, draftError, busy, erro
 
 /* 의견으로 만든 새 버전을 열 때 넘기는 표시. 화면은 버전마다 key로 새로 그려지므로(App.jsx) 상태 대신 여기 둔다 */
 const revised = { key: null };
+
+/* 이미 읽은 다른 버전의 보고서. 버전을 옮겨도(화면이 새로 그려져도) 같은 버전을 다시 읽지 않는다. 못 읽은 것은 넣지 않는다 */
+const reportCache = new Map();
 
 export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [data, setData] = useState(null); /* { review, drafts, draft } */
@@ -349,7 +373,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [reviseBusy, setReviseBusy] = useState(false);
   const [reviseError, setReviseError] = useState(null);
   const [arrived] = useState(() => revised.key === `${reviewId}/${version}`); /* 의견으로 만든 뒤 연 버전인지 */
-  const [reports, setReports] = useState({}); /* 버전 고르기 한 줄을 위한 다른 버전의 보고서 { version: editorReport } */
+  const [reports, setReports] = useState({}); /* 이 화면에서 새로 읽은 다른 버전의 보고서 { 'reviewId:version': editorReport }. 읽은 것은 reportCache에도 둔다 */
+  const titleRef = useRef(null);
   const requested = useRef(new Set());
   const sent = useRef(false); /* 이 화면에서 의견을 보냈는지. 다른 곳에서 시작한 생성이 끝나면 안내 없이 새 버전만 연다 */
   const selectId = useId();
@@ -361,6 +386,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
     setError(null);
     try {
       const [review, drafts, draft] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId), reviews.draft(reviewId, version)]);
+      if (draft?.editorReport) reportCache.set(`${reviewId}:${version}`, draft.editorReport);
       setData({ review, drafts: drafts ?? [], draft });
     } catch (e) {
       setError(e);
@@ -369,6 +395,9 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (arrived) revised.key = null; }, [arrived]);
+  /* 의견으로 새 버전이 열렸으면 포커스를 새 버전 제목으로(안 옮기면 화면이 바뀌며 포커스가 body로 간다) */
+  const ready = !!data;
+  useEffect(() => { if (arrived && ready) titleRef.current?.focus(); }, [arrived, ready]);
 
   const setReview = useCallback((review) => setData((d) => (d ? { ...d, review: { ...d.review, ...review, photos: review?.photos ?? d.review.photos } } : d)), []);
   const { poll, restart } = useDraftPolling(reviews, data?.review, setReview, (next) => {
@@ -384,7 +413,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const versions = data?.drafts.filter((d) => d.ownerFeedback === undefined).map((d) => d.version).join(',');
   useEffect(() => {
     if (!versions) return undefined;
-    const missing = versions.split(',').map(Number).filter((v) => v !== version && !requested.current.has(`${reviewId}:${v}`));
+    const missing = versions.split(',').map(Number).filter((v) => v !== version && !requested.current.has(`${reviewId}:${v}`) && !reportCache.has(`${reviewId}:${v}`));
     if (missing.length === 0) return undefined;
     missing.forEach((v) => requested.current.add(`${reviewId}:${v}`));
     let active = true;
@@ -393,7 +422,12 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       active = false;
       setReports((r) => {
         const next = { ...r };
-        results.forEach((res, i) => { next[`${reviewId}:${missing[i]}`] = res.status === 'fulfilled' ? res.value?.editorReport ?? null : null; });
+        results.forEach((res, i) => {
+          const key = `${reviewId}:${missing[i]}`;
+          const report = res.status === 'fulfilled' ? res.value?.editorReport ?? null : null;
+          if (report) reportCache.set(key, report);
+          next[key] = report;
+        });
         return next;
       });
     });
@@ -413,6 +447,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       markClean();
       setData((d) => ({ ...d, draft }));
       setEditing(false);
+      reportCache.delete(`${reviewId}:${version}`);
+      if (draft?.editorReport) reportCache.set(`${reviewId}:${version}`, draft.editorReport);
       setReports((r) => ({ ...r, [`${reviewId}:${version}`]: draft?.editorReport ?? null }));
       setNotice('초안을 저장했어요.');
     } catch (e) {
@@ -449,6 +485,14 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       restart();
       return true;
     } catch (e) {
+      if (e?.code === 'REVIEW017') {
+        /* 다른 탭·기기가 이미 시작한 생성이다. 끝나면 새 버전을 따라가도록 생성 중으로 보고 기다린다 */
+        sent.current = false;
+        setEditing(false);
+        setReview({ draftingYn: 'Y' });
+        restart();
+        return false;
+      }
       setReviseError(e);
       return false;
     } finally {
@@ -470,15 +514,16 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
 
   const { review, drafts, draft } = data;
   const photos = review.photos ?? [];
-  const reviewConfirmed = review.status === 'CONFIRMED';
+  const reviewConfirmed = isLocked(review.status);
   const drafting = review.draftingYn === 'Y';
   const editable = draft.status === 'DRAFT' && !reviewConfirmed;
   const checkErrors = draftCheckErrors(confirmError);
   const view = draftReportView(draft.editorReport);
+  const warnings = confirmWarningView(draft.editorReport);
   const optionReport = (d) => {
     if (d.version === version) return draft.editorReport;
     if (d.ownerFeedback !== undefined) return { ownerFeedback: d.ownerFeedback };
-    return reports[`${reviewId}:${d.version}`];
+    return reports[`${reviewId}:${d.version}`] ?? reportCache.get(`${reviewId}:${d.version}`);
   };
 
   return (
@@ -486,8 +531,9 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       <section className="card">
         <Link to={reviewPath(reviewId)} className="back-link">← {review.storeName}</Link>
         <div className="page-head">
-          <h1 className="page-title">{version}번째 초안</h1>
+          <h1 className="page-title" ref={titleRef} tabIndex={-1}>{version}번째 초안</h1>
           <span className={`chip chip-${String(draft.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[draft.status] ?? draft.status}</span>
+          {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" placement="inline" className="head-progress" />}
         </div>
         <div className="draft-toolbar">
           <label className="field-label" htmlFor={selectId}>버전</label>
@@ -512,8 +558,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
         {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
-        {draft.status === 'CONFIRMED' && <Notice tone="info">확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.</Notice>}
-        {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.</Notice>}
+        {draft.status === 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.' : `확정한 초안이에요. ${lockedNotice(review.status)}`}</Notice>}
+        {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.' : lockedNotice(review.status)}</Notice>}
         {arrived && <Notice tone="info">의견대로 고친 {version}번째 초안이에요. 앞 버전은 그대로 남아 있어요.</Notice>}
         {notice && <Notice tone="info">{notice}</Notice>}
         {confirmError && !confirming && (
@@ -542,7 +588,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm version={version} drafting={drafting} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm version={version} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {confirming && (
@@ -553,12 +599,18 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           actions={(
             <>
               <button type="button" className="btn btn-secondary" disabled={confirmBusy} onClick={() => setConfirming(false)}>취소</button>
-              <button type="button" className="btn btn-primary" disabled={confirmBusy} onClick={confirm}>{confirmBusy ? '확정하는 중…' : '확정'}</button>
+              <button type="button" className="btn btn-primary" disabled={confirmBusy} onClick={confirm}>{confirmBusy ? '확정하는 중…' : warnings.count > 0 ? '그래도 확정' : '확정'}</button>
             </>
           )}
         >
           <p>{version}번째 초안으로 확정하면 이 리뷰의 포인트·사진·초안을 더 고칠 수 없어요.</p>
           {view.missingMenus.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>본문에 빠진 메뉴가 있어요: {view.missingMenus.join(', ')}. 그래도 확정할까요?</p>}
+          {warnings.count > 0 && (
+            <div className="inline-warning confirm-warning" id="confirm-warning">
+              <p><b><span aria-hidden="true">! </span>남은 문제 {warnings.count}건이 있어요. 읽어 보고 정해 주세요.</b></p>
+              <ul className="failure-list">{warnings.lines.map((l, i) => <li key={i}>{l.text}</li>)}</ul>
+            </div>
+          )}
           {view.dropped.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>{DROPPED_WARNING}. 웹 정보 {view.dropped.length}건을 본문에서 확인해 주세요.</p>}
           {confirmError && <Notice>{checkErrors.length > 0 ? `검사를 통과하지 못했어요: ${checkErrors.map((c) => c.label).join(', ')}` : errorText(confirmError)}</Notice>}
         </Modal>

@@ -6,6 +6,7 @@
  *        빠진 메뉴 채우기 결과 한 줄(menuFill: 채운 메뉴·못 채운 이유, T-40an).
  *        옛 초안(T-40q 전)에는 concept·images·web이, T-40ai 전 초안에는 missingMenus가 없다.
  */
+import { CHECK_LABELS } from './messages.js';
 
 /* 링크로 걸 수 있는 주소만(http·https). javascript: 같은 주소는 글로만 보인다 */
 export function safeHref(url) {
@@ -104,6 +105,49 @@ export function remainingIssues(report) {
   return (Array.isArray(report?.remaining) ? report.remaining : [])
     .map((r) => String(r ?? ''))
     .filter((r) => r.trim() && !shown.has(r) && !seen.has(r) && seen.add(r));
+}
+
+export const TRUNCATED_TEXT = '글이 길어 마지막 고침이 잘렸어요. 앞 버전을 남겼어요.';
+export const UNREVIEWED_EDIT_TEXT = '고친 뒤 편집장이 다시 보지 않았어요.';
+
+const strings = (list) => (Array.isArray(list) ? list : []).map((r) => String(r ?? '').trim()).filter(Boolean);
+
+/*
+ * 사람이 고친 초안을 편집장이 다시 보지 않았을 때의 안내(T-40bu 필드 editorReviewedAfterEdit, editorRemainingAtGeneration).
+ * editorReviewedAfterEdit가 false면 안내 + 생성 때 지적(접어서). 필드가 없는 예전 초안은 사람이 고쳤을 때만 안내만. 아니면 null
+ */
+export function unreviewedEditView(report) {
+  if (!report || typeof report !== 'object') return null;
+  const flag = report.editorReviewedAfterEdit;
+  if (flag === true) return null;
+  if (flag !== false && !(report.editedByOwner && flag === undefined)) return null;
+  return { text: UNREVIEWED_EDIT_TEXT, issues: flag === false ? strings(report.editorRemainingAtGeneration) : [] };
+}
+
+/*
+ * 확정 창에서 앰버로 보일 "남은 문제"(막지 않고 주인이 판단). lines는 { kind, text } 목록이고 count는 줄 수.
+ *   remaining   초안에 남은 편집장 지적(서버 검사 줄·잘림 줄과 겹치는 것은 뺀다)
+ *   check       실패한 서버 검사(예: 본문 분량)
+ *   truncated   잘려 버린 고치기 라운드(editor_report.truncated)
+ *   generation  사람이 고치기 전 생성 때 지적(고친 뒤 편집장이 다시 보지 않았을 때만)
+ */
+export function confirmWarningView(report) {
+  const lines = [];
+  const truncated = report?.truncated && typeof report.truncated === 'object';
+  for (const text of remainingIssues(report)) {
+    if (truncated && text.startsWith('[작가 고침 잘림]')) continue;
+    lines.push({ kind: 'remaining', text });
+  }
+  for (const c of Array.isArray(report?.checks) ? report.checks : []) {
+    if (!c || c.pass) continue;
+    const issues = strings(c.issues).join(' ');
+    lines.push({ kind: 'check', text: `${CHECK_LABELS[c.code] ?? c.name ?? c.code}${issues ? `: ${issues}` : ''}` });
+  }
+  if (truncated) lines.push({ kind: 'truncated', text: TRUNCATED_TEXT });
+  if (unreviewedEditView(report) && report.editorReviewedAfterEdit === false) {
+    for (const text of strings(report.editorRemainingAtGeneration)) lines.push({ kind: 'generation', text: `고치기 전 지적: ${text}` });
+  }
+  return { count: lines.length, lines };
 }
 
 export const DROPPED_WARNING = '출처를 확인하지 못한 내용이 초안에 남아 있을 수 있어요';
