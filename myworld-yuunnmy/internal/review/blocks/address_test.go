@@ -45,6 +45,17 @@ func TestNoAddressUnitsAfterNumbers(t *testing.T) {
 		{"side road place, entrance", "지어낸로12길 34 초입", sideRoad, false},
 		{"side road place lot, word", "지어낸동 567-8 분위기 좋은 집", sideLot, false},
 		{"spaced floor then particle", "지어낸로 12길 2 층에 있어요", mainRoad, true},
+		{"spaced minutes then particle", "지어낸로 12길 1 분이면 도착", mainRoad, true},
+		{"spaced people then particle", "지어낸로 12길 2 명이서 갔어요", mainRoad, true},
+		{"spaced things then particle", "지어낸로 12길 3 개만 시켰어요", mainRoad, true},
+		{"spaced hours then particle", "지어낸로 12길 3 시간이면 돼요", mainRoad, true},
+		{"spaced english floor then 층", "지어낸로 12길 2 f층", mainRoad, true},
+		{"spaced english floor then 층, upper", "지어낸로 12길 2 F층에 있어요", mainRoad, true},
+		{"main road, minutes then particle", "지어낸로 12 분이면 도착", mainRoad, true},
+		{"word after space, snack bar", "지어낸로 12길 2 분식집", mainRoad, false},
+		{"word after space, district", "지어낸로 12길 3 명동", mainRoad, false},
+		{"side road place, number then minutes", "지어낸로12길 34 분이면", sideRoad, true},
+		{"side road place, mood still caught", "지어낸로12길 34 분위기", sideRoad, false},
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}
 		if f := find(checked(d, Context{Place: tc.place}), CheckNoAddress); f.Pass != tc.pass {

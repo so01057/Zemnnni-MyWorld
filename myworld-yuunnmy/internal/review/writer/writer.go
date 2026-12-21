@@ -177,9 +177,13 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 	return out, nil
 }
 
-// Revise fixes the issues in doc and leaves the rest alone. It sends no images and never
-// searches: the facts it may use are the brief's points, photo captions and verified web facts.
-// An answer cut at max_tokens, or one that is not a whole draft, is a *TruncatedError.
+/*
+Revise fixes the issues in doc and leaves the rest alone. It sends no images and never searches:
+the facts it may use are the brief's points, photo captions and verified web facts. The answer
+names only the blocks it changes (ReviseAnswer, applied by ApplyEdits), so a long draft is not
+written out again on every round; an answer that is a whole draft is still taken. An answer cut at
+max_tokens, or one that is neither, is a *TruncatedError.
+*/
 func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document, issues []string) (Output, error) {
 	p, err := RevisePrompt(b, doc, issues)
 	if err != nil {
@@ -192,11 +196,113 @@ func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document
 	if err != nil {
 		return Output{}, err
 	}
-	a, err := parse(res.Text)
+	fixed, err := revision(res.Text, doc)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)}
 	}
-	return Output{Doc: a.doc, Model: res.Model, Backend: res.Backend}, nil
+	return Output{Doc: fixed, Model: res.Model, Backend: res.Backend}, nil
+}
+
+/*
+Edit is one change of a fix answer. Op is replace (block At by Block), delete (block At) or insert
+(Block after block After, 0 putting it first). At and After count the blocks of the draft the
+prompt showed, from 1.
+*/
+type Edit struct {
+	Op    string        `json:"op"`
+	At    int           `json:"at,omitempty"`
+	After int           `json:"after,omitempty"`
+	Block *blocks.Block `json:"block,omitempty"`
+}
+
+// Edit ops.
+const (
+	OpReplace = "replace"
+	OpDelete  = "delete"
+	OpInsert  = "insert"
+)
+
+/*
+revision reads a fix answer against doc, the draft the prompt showed: {"title"?, "edits":[...]}
+applied by ApplyEdits, or a whole draft in the old shape.
+*/
+func revision(text string, doc blocks.Document) (blocks.Document, error) {
+	raw, err := blocks.ExtractJSON(text)
+	if err != nil {
+		return blocks.Document{}, err
+	}
+	var e struct {
+		Title *string `json:"title"`
+		Edits *[]Edit `json:"edits"`
+	}
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return blocks.Document{}, err
+	}
+	if e.Edits == nil {
+		a, err := parse(text)
+		return a.doc, err
+	}
+	out, err := ApplyEdits(doc, *e.Edits)
+	if err != nil {
+		return blocks.Document{}, err
+	}
+	if e.Title != nil && strings.TrimSpace(*e.Title) != "" {
+		out.Title = *e.Title
+	}
+	return out, nil
+}
+
+/*
+ApplyEdits gives doc with edits applied, every position read against doc as it was, so the order
+of the edits does not matter except between inserts after the same block, which keep theirs. A
+position outside the draft, a block replaced or deleted twice, a replace or insert without a
+block, or an unknown op is an error: a fix the server cannot place is not used.
+*/
+func ApplyEdits(doc blocks.Document, edits []Edit) (blocks.Document, error) {
+	n := len(doc.Blocks)
+	changed := map[int]*Edit{}
+	inserts := map[int][]blocks.Block{}
+	for i := range edits {
+		e := &edits[i]
+		switch e.Op {
+		case OpReplace, OpDelete:
+			if e.At < 1 || e.At > n {
+				return blocks.Document{}, fmt.Errorf("%d번 블록이 없음(블록 %d개)", e.At, n)
+			}
+			if changed[e.At] != nil {
+				return blocks.Document{}, fmt.Errorf("%d번 블록을 두 번 고침", e.At)
+			}
+			if e.Op == OpReplace && (e.Block == nil || e.Block.Type == "") {
+				return blocks.Document{}, fmt.Errorf("%d번 블록을 바꿀 새 블록이 없음", e.At)
+			}
+			changed[e.At] = e
+		case OpInsert:
+			if e.After < 0 || e.After > n {
+				return blocks.Document{}, fmt.Errorf("%d번 블록 뒤에 넣을 수 없음(블록 %d개)", e.After, n)
+			}
+			if e.Block == nil || e.Block.Type == "" {
+				return blocks.Document{}, fmt.Errorf("%d번 블록 뒤에 넣을 블록이 없음", e.After)
+			}
+			inserts[e.After] = append(inserts[e.After], *e.Block)
+		default:
+			return blocks.Document{}, fmt.Errorf("모르는 고침 %q", e.Op)
+		}
+	}
+	out := doc
+	out.Blocks = append([]blocks.Block{}, inserts[0]...)
+	for i, b := range doc.Blocks {
+		switch e := changed[i+1]; {
+		case e == nil:
+			out.Blocks = append(out.Blocks, b)
+		case e.Op == OpReplace:
+			out.Blocks = append(out.Blocks, *e.Block)
+		}
+		out.Blocks = append(out.Blocks, inserts[i+1]...)
+	}
+	if len(out.Blocks) == 0 {
+		return blocks.Document{}, fmt.Errorf("블록이 없음")
+	}
+	return out, nil
 }
 
 /*
@@ -552,9 +658,16 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	for _, i := range issues {
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
-	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진은 '메뉴판'이라고만 소개한다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
+	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진은 '메뉴판'이라고만 소개한다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
 	return s.String(), nil
 }
+
+/*
+ReviseAnswer is how a fix round answers: only the blocks it changes, by their number in the draft
+above, never the whole draft again. A long draft written out whole on every round once reached the
+output cap on the second fix (T-40bs), and the blocks it leaves out stay exactly as they were.
+*/
+const ReviseAnswer = "초안 전체를 다시 쓰지 말고 바꾼 블록만 한 줄 JSON으로 답한다: {\"edits\":[...]}. 블록 번호는 위 \"지금 초안\"의 번호(1부터)다. 블록을 바꾸면 {\"op\":\"replace\",\"at\":번호,\"block\":{새 블록 전체}}, 지우면 {\"op\":\"delete\",\"at\":번호}, 새 블록을 넣으면 {\"op\":\"insert\",\"after\":이 번호 블록 뒤(맨 앞이면 0),\"block\":{새 블록}}. 사진 블록을 옮기면 원래 자리를 delete하고 새 자리에 insert한다. 번호는 모두 고치기 전 초안 기준이고 한 블록은 한 번만 replace나 delete한다. 제목을 고칠 때만 \"title\":\"새 제목\"을 더한다. 블록 모양과 서식 규칙은 첫 초안과 같고, 고칠 것이 없으면 {\"edits\":[]}로 답한다."
 
 /*
 KeepOrder tells every fix to keep the photo order the first draft chose: the photo list is in

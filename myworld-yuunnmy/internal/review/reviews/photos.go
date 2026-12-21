@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"path"
 	"strings"
 	"unicode"
@@ -23,6 +24,8 @@ const (
 	MaxPhotoBytes = 20 << 20
 	MaxPhotos     = 200
 	maxStem       = 40
+	// MaxUploadPhotos is the most files one upload request may carry; the screen sends one each.
+	MaxUploadPhotos = 20
 )
 
 // Content types a photo may have, with the extension of its export name.
@@ -102,7 +105,8 @@ type Parts interface {
 /*
 AddPhotos stores each uploaded file in the bucket as it arrives, then adds the rows in one
 transaction at the end of the review's order. Each file must be one of the four formats by its
-bytes and at most MaxPhotoBytes; the review holds at most MaxPhotos. On any failure the files
+bytes and at most MaxPhotoBytes; one request carries at most MaxUploadPhotos and a body under the
+handler's limit (both 413 REVIEW043); the review holds at most MaxPhotos. On any failure the files
 stored by this request are removed again and nothing is added.
 */
 func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts) ([]Photo, error) {
@@ -128,14 +132,17 @@ func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts
 			break
 		}
 		if err != nil {
-			return fail(response.ErrInvalidRequest)
+			return fail(uploadError(err))
+		}
+		if len(staged)+1 > MaxUploadPhotos {
+			return fail(ErrUploadTooLarge)
 		}
 		if r.PhotoCount+len(staged)+1 > MaxPhotos {
 			return fail(ErrPhotoCount)
 		}
 		data, err := io.ReadAll(io.LimitReader(part.Body, MaxPhotoBytes+1))
 		if err != nil {
-			return fail(response.ErrInvalidRequest)
+			return fail(uploadError(err))
 		}
 		if len(data) > MaxPhotoBytes {
 			return fail(ErrPhotoSize)
@@ -163,13 +170,54 @@ func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts
 	return s.photos(ctx, id)
 }
 
-/* originalName keeps the base name the client sent, bounded, without folders. */
+/* uploadError is a broken upload's answer: 413 when the body went past the handler's limit, else 400. */
+func uploadError(err error) error {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return ErrUploadTooLarge
+	}
+	return response.ErrInvalidRequest
+}
+
+/*
+originalName keeps the base name the client sent, bounded, without folders or control characters (a
+NUL would not store), and without an order
+the owner already numbered it with (dropOrder), so FileName's own order is not put in front of a
+second one. Only new uploads pass here: a stored name keeps the export name drafts point at.
+*/
 func originalName(n string) string {
+	n = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, n)
 	n = strings.TrimSpace(path.Base(strings.ReplaceAll(n, "\\", "/")))
 	if n == "" || n == "." || n == "/" {
 		n = "photo"
 	}
-	return truncate(n, 255)
+	return truncate(dropOrder(n), 255)
+}
+
+/* maxOrderDigits is the longest leading number dropOrder takes for an order: 01, 3 and 007 are, a date like 20241201 is not. */
+const maxOrderDigits = 3
+
+/*
+dropOrder removes a leading order of one to maxOrderDigits digits and the separators after it
+(_, -, . or space) from a file name's stem: 01_외관.jpg is 외관.jpg, 3-음식.jpg is 음식.jpg,
+007 메뉴.png is 메뉴.png. A name that is only a number (01.jpg) stays, so the stem never goes empty.
+*/
+func dropOrder(n string) string {
+	ext := path.Ext(n)
+	stem := strings.TrimSuffix(n, ext)
+	digits := len(stem) - len(strings.TrimLeft(stem, "0123456789"))
+	if digits == 0 || digits > maxOrderDigits {
+		return n
+	}
+	rest := strings.TrimLeftFunc(stem[digits:], func(r rune) bool { return r == '_' || r == '-' || r == '.' || unicode.IsSpace(r) })
+	if rest == "" || len(rest) == len(stem)-digits {
+		return n
+	}
+	return rest + ext
 }
 
 /*

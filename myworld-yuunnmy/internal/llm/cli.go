@@ -70,20 +70,29 @@ type cliOutput struct {
 	/* TotalCostUSD is what the CLI says the run would cost on the API; absent in older versions. */
 	TotalCostUSD *float64 `json:"total_cost_usd"`
 	Usage        struct {
-		InputTokens              int           `json:"input_tokens"`
-		OutputTokens             int           `json:"output_tokens"`
-		CacheCreationInputTokens int           `json:"cache_creation_input_tokens"`
-		CacheReadInputTokens     int           `json:"cache_read_input_tokens"`
-		CacheCreation            cacheCreation `json:"cache_creation"`
+		InputTokens              int `json:"input_tokens"`
+		OutputTokens             int `json:"output_tokens"`
+		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+		/* CacheCreation splits the cache writes by lifetime; older CLI versions leave it out. */
+		CacheCreation *cacheCreation `json:"cache_creation"`
 	} `json:"usage"`
 }
 
-/* spent is the tokens a run used, success or not. */
+/*
+spent is the tokens a run used, success or not. Without cache_creation the cache writes count as
+five-minute ones, and the result says that is an estimate.
+*/
 func (o cliOutput) spent(model string) Result {
 	u := o.Usage
-	return Result{Model: model, InputTokens: u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens,
-		OutputTokens: u.OutputTokens, CacheWriteTokens: u.CacheCreationInputTokens,
-		CacheWrite1hTokens: u.CacheCreation.Ephemeral1hInputTokens, CacheReadTokens: u.CacheReadInputTokens, CLICostUSD: o.TotalCostUSD}
+	r := Result{Model: model, InputTokens: u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens,
+		OutputTokens: u.OutputTokens, CacheWriteTokens: u.CacheCreationInputTokens, CacheReadTokens: u.CacheReadInputTokens, CLICostUSD: o.TotalCostUSD}
+	if u.CacheCreation != nil {
+		r.CacheWrite1hTokens = u.CacheCreation.Ephemeral1hInputTokens
+	} else {
+		r.CacheTTLEstimated = u.CacheCreationInputTokens > 0
+	}
+	return r
 }
 
 func (c *cliBackend) call(ctx context.Context, req Request) (Result, error) {

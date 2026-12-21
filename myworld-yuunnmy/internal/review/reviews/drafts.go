@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
@@ -44,7 +46,7 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.generate(id, func(ctx context.Context) (int, error) { return s.build(ctx, id, *guide) })
+		s.generate(id, func(ctx context.Context, rec *llm.Recorder) (int, error) { return s.build(ctx, id, *guide, rec) })
 	}()
 	return s.Get(ctx, a, id)
 }
@@ -127,25 +129,30 @@ func (s *Service) ReviseDraft(ctx context.Context, a Actor, id string, version i
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.generate(id, func(ctx context.Context) (int, error) { return s.buildFeedback(ctx, id, *guide, version, feedback) })
+		s.generate(id, func(ctx context.Context, rec *llm.Recorder) (int, error) {
+			return s.buildFeedback(ctx, id, *guide, version, feedback, rec)
+		})
 	}()
 	return s.Get(ctx, a, id)
 }
 
 /*
-generate runs one generation (build saves the new version) and always ends the review's drafting
-state. On failure no version is saved and the review keeps only the owner's message
-(compose.Explain); the error itself is logged.
+generate runs one generation (build saves the new version with the calls rec kept) and always ends
+the review's drafting state. On failure no version is saved and the review keeps only the owner's
+message (compose.Explain) and, under FailedUsageKey, the calls the failed run made; the error
+itself is logged. A run that saves a version removes that file.
 */
-func (s *Service) generate(id string, build func(context.Context) (int, error)) {
+func (s *Service) generate(id string, build func(context.Context, *llm.Recorder) (int, error)) {
 	ctx := s.base
-	version, err := build(ctx)
+	callCtx, rec := llm.WithRecorder(ctx)
+	version, err := build(callCtx, rec)
 	var message *string
 	if err != nil {
 		m := compose.Explain(err)
 		message = &m
 		slog.WarnContext(ctx, "[Service] 초안 생성 실패", "reviewId", id, "err", truncate(err.Error(), 1000), "draftError", m)
 	}
+	s.keepFailedUsage(ctx, id, rec, err != nil)
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := s.store.FinishDrafting(closeCtx, id, message); err != nil {
@@ -157,13 +164,12 @@ func (s *Service) generate(id string, build func(context.Context) (int, error)) 
 	}
 }
 
-func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error) {
-	callCtx, rec := llm.WithRecorder(ctx)
-	b, concept, analysis, err := s.brief(callCtx, id, guide)
+func (s *Service) build(ctx context.Context, id string, guide Guide, rec *llm.Recorder) (int, error) {
+	b, concept, analysis, err := s.brief(ctx, id, guide)
 	if err != nil {
 		return 0, err
 	}
-	res, err := compose.Run(callCtx, s.writer(), s.editor(), b)
+	res, err := compose.Run(ctx, s.writer(), s.editor(), b)
 	if err != nil {
 		return 0, err
 	}
@@ -175,7 +181,7 @@ func (s *Service) build(ctx context.Context, id string, guide Guide) (int, error
 buildFeedback writes the next version of draft version from the owner's feedback. The draft is
 read again here, so an edit the owner saved before the run started is what the writer rewrites.
 */
-func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string) (int, error) {
+func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string, rec *llm.Recorder) (int, error) {
 	d, err := s.store.Draft(ctx, id, version)
 	if err != nil {
 		return 0, err
@@ -183,8 +189,7 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 	if d == nil {
 		return 0, ErrDraftNotFound
 	}
-	callCtx, rec := llm.WithRecorder(ctx)
-	b, concept, analysis, err := s.brief(callCtx, id, guide)
+	b, concept, analysis, err := s.brief(ctx, id, guide)
 	if err != nil {
 		return 0, err
 	}
@@ -193,7 +198,7 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 		prev = *d.Report
 	}
 	base := blocks.Document{ReviewID: id, Title: d.Title, Blocks: d.Blocks}
-	res, err := compose.RunFeedback(callCtx, s.writer(), s.editor(), b, base, prev, version, feedback)
+	res, err := compose.RunFeedback(ctx, s.writer(), s.editor(), b, base, prev, version, feedback)
 	if err != nil {
 		return 0, err
 	}
@@ -205,6 +210,61 @@ func (s *Service) writer() *writer.Writer { return writer.New(s.llm, s.llm.Model
 
 func (s *Service) editor() *editor.Editor {
 	return editor.New(s.llm, s.llm.StrongModel(), s.editorTokens)
+}
+
+/*
+FailedUsageKey is where the calls of the review's last failed generation are kept (llm.UsageReport
+as JSON), under the review's prefix so removing the review removes it. There is no column for it.
+*/
+func FailedUsageKey(reviewID string) string {
+	return "reviews/" + reviewID + "/failed-generation-usage.json"
+}
+
+/*
+keepFailedUsage stores the calls of a failed run under FailedUsageKey, so the screen can show what
+the failed attempt cost, and removes them after a run that saved a version. Either way a storage
+error is only logged: the run's own outcome stands.
+*/
+func (s *Service) keepFailedUsage(ctx context.Context, id string, rec *llm.Recorder, failed bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if !failed {
+		if err := s.files.Delete(ctx, FailedUsageKey(id)); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
+			slog.WarnContext(ctx, "[Service] 실패한 생성의 호출 비용을 지우지 못함", "reviewId", id, "err", err)
+		}
+		return
+	}
+	usage := rec.Usage()
+	raw, err := json.Marshal(usage)
+	if err == nil {
+		err = s.files.Put(ctx, FailedUsageKey(id), "application/json", raw)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "[Service] 실패한 생성의 호출 비용을 남기지 못함", "reviewId", id, "err", err)
+		return
+	}
+	slog.InfoContext(ctx, "[Service] 실패한 생성의 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
+		"apiEquivUsd", usage.Total.APIEquivUSD)
+}
+
+/*
+failedUsage is the calls of the review's last failed generation, nil when there is none kept (the
+last run saved a version, or it failed before this was kept).
+*/
+func (s *Service) failedUsage(ctx context.Context, id string) *llm.UsageReport {
+	raw, err := s.files.Get(ctx, FailedUsageKey(id))
+	if errors.Is(err, objectstore.ErrNotFound) {
+		return nil
+	}
+	var u llm.UsageReport
+	if err == nil {
+		err = json.Unmarshal(raw, &u)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "[Service] 실패한 생성의 호출 비용을 읽지 못함", "reviewId", id, "err", err)
+		return nil
+	}
+	return &u
 }
 
 /* saveDraft stores a finished generation as the review's next DRAFT version. */

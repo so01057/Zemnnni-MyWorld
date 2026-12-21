@@ -151,6 +151,22 @@ func TestOneFixThenPass(t *testing.T) {
 	}
 }
 
+func TestAFixThatSendsOnlyTheChangedBlockKeepsTheRest(t *testing.T) {
+	s := &script{answers: map[string][]string{
+		writer.FeatureWrite:  {inventedDraft},
+		writer.FeatureRevise: {`{"edits":[{"op":"replace","at":2,"block":{"type":"text","html":"<p>담백했어요. 국물이 맑고 면이 가늘었어요</p>"}}]}`},
+		editor.FeatureReview: {inventedFact(), pass()},
+	}}
+	res := run(t, s, brief(false))
+	if !res.Report.Passed || res.Report.Rounds != 1 || res.Report.Truncated != nil || len(res.Doc.Blocks) != 3 ||
+		res.Doc.Blocks[0].File != "01_front.jpg" || res.Doc.Blocks[2].File != "02_noodle.png" || strings.Contains(res.Doc.Blocks[1].HTML, "웨이팅") {
+		t.Fatalf("result = %+v", res)
+	}
+	if !strings.Contains(s.reqs[2].Prompt, writer.ReviseAnswer) {
+		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
+	}
+}
+
 func TestIssuesLeftAfterTwoRoundsStayInTheReport(t *testing.T) {
 	s := &script{answers: map[string][]string{
 		writer.FeatureWrite:  {inventedDraft},
@@ -302,6 +318,19 @@ func TestRecheckAfterAnOwnerEdit(t *testing.T) {
 	if !r.EditedByOwner || r.Passed || len(r.Remaining) != 1 || !strings.Contains(r.Remaining[0], "02_noodle.png") || r.Rounds != 1 ||
 		r.Chars != 20 {
 		t.Fatalf("recheck = %+v", r)
+	}
+	if r.EditorReviewedAfterEdit == nil || *r.EditorReviewedAfterEdit || r.EditorRemainingAtGeneration == nil || len(r.EditorRemainingAtGeneration) != 0 {
+		t.Fatalf("a clean generation edited = %v, %v", r.EditorRemainingAtGeneration, r.EditorReviewedAfterEdit)
+	}
+
+	prev.Remaining = []string{"편집장의 지어낸 지적"}
+	fixed := blocks.Document{Title: "t", Blocks: append(doc.Blocks, blocks.Block{Type: blocks.TypeImage, File: "02_noodle.png"})}
+	r = Recheck(prev, fixed, brief(false).Context(), nil)
+	if !r.Passed || len(r.Remaining) != 0 || strings.Join(r.EditorRemainingAtGeneration, ",") != "편집장의 지어낸 지적" || *r.EditorReviewedAfterEdit {
+		t.Fatalf("passing server checks must not hide the editor's issues: %+v", r)
+	}
+	if again := Recheck(r, doc, brief(false).Context(), nil); strings.Join(again.EditorRemainingAtGeneration, ",") != "편집장의 지어낸 지적" {
+		t.Fatalf("a second save keeps the generation's issues: %v", again.EditorRemainingAtGeneration)
 	}
 }
 

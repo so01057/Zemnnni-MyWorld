@@ -162,7 +162,7 @@ func HasFallback(model string) bool { return !strings.HasPrefix(model, "claude-h
 func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	body := apiRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System,
 		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}}
-	if HasFallback(req.Model) {
+	if HasFallback(req.Model) && !req.NoFallback {
 		body.Fallbacks = "default"
 	}
 	if req.WebSearch > 0 {
@@ -219,7 +219,9 @@ func (a *apiBackend) post(ctx context.Context, body apiRequest) (apiResponse, er
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("x-api-key", a.key)
 	hr.Header.Set("anthropic-version", APIVersion)
-	hr.Header.Set("anthropic-beta", fallbackBeta)
+	if body.Fallbacks != "" {
+		hr.Header.Set("anthropic-beta", fallbackBeta)
+	}
 	resp, err := a.http.Do(hr)
 	if err != nil {
 		if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() && ctx.Err() == nil {

@@ -217,6 +217,15 @@ func TestAnalyzeAgainReadsEveryPhotoOnceMore(t *testing.T) {
 	if _, err := e.svc.AnalyzePhotos(ctx, owner, r.ReviewID); code(t, err) != "REVIEW042" {
 		t.Fatal("no calls left must answer REVIEW042")
 	}
+	e.gen.remaining = analysisCalls(len(ps)) + compose.MaxCalls - 1
+	if _, err := e.svc.AnalyzePhotos(ctx, owner, r.ReviewID); code(t, err) != "REVIEW042" {
+		t.Fatal("a reanalysis must leave a draft's calls (compose.MaxCalls) or answer REVIEW042")
+	}
+	e.gen.remaining = analysisCalls(len(ps)) + compose.MaxCalls
+	if _, err := e.svc.AnalyzePhotos(ctx, owner, r.ReviewID); err != nil {
+		t.Fatalf("enough for the reanalysis and a draft = %v", err)
+	}
+	e.svc.Wait()
 	e.gen.remaining = 50
 	e.store.reviews[r.ReviewID].DraftingYn = "Y"
 	if _, err := e.svc.AnalyzePhotos(ctx, owner, r.ReviewID); code(t, err) != "REVIEW017" {
