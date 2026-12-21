@@ -134,10 +134,16 @@ other than tab, line feed and carriage return: NUL, which PostgreSQL refuses in 
 and the rest of C0 that has no place in a review's text. It returns where it is, as
 body.points[1].
 */
+// HasControlChar reports whether s holds a C0 control character other than tab, line feed and
+// carriage return, or DEL: what no review text or admin text may carry.
+func HasControlChar(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f })
+}
+
 func badControl(v any, at string) (string, bool) {
 	switch x := v.(type) {
 	case string:
-		return at, strings.ContainsFunc(x, func(r rune) bool { return r < 0x20 && r != '\t' && r != '\n' && r != '\r' })
+		return at, HasControlChar(x)
 	case []any:
 		for i, e := range x {
 			if f, bad := badControl(e, fmt.Sprintf("%s[%d]", at, i)); bad {

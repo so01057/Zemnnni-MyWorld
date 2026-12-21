@@ -290,7 +290,7 @@ func holdsAddress(text string, mark *regexp.Regexp) bool {
 
 func startsWithDigit(s string) bool { return s != "" && s[0] >= '0' && s[0] <= '9' }
 
-var countUnit = regexp.MustCompile(`^(층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로|f($|[^a-z]))`)
+var countUnit = regexp.MustCompile(`^(개월|주일|주간|년|주|일|회|층|분|초|시간|번째|째|명|인분|개|호선|번\s*출구|정거장|미터|m|km|킬로|f($|[^a-z]))`)
 
 /*
 spacedUnit is countUnit after a space. A unit that seldom starts a word counts as it is ("2 층에",
@@ -298,10 +298,10 @@ spacedUnit is countUnit after a space. A unit that seldom starts a word counts a
 counts only when no letter follows it ("1 분 거리") or a particle does ("1 분이면", "2 명이서",
 "3 개만", unitParticle), so "분식집" and "명동" still start a word.
 */
-var spacedUnit = regexp.MustCompile(`^(층|번째|인분|호선|번\s*출구|정거장|미터|킬로|f층|(km|f|분|초|시간|째|명|개|m)(\P{L}|$|` + unitParticle + `))`)
+var spacedUnit = regexp.MustCompile(`^(개월|주일|주간|층|번째|인분|호선|번\s*출구|정거장|미터|킬로|f층|(km|f|분|초|시간|째|명|개|m|년|주|일|회)(\P{L}|$|` + unitParticle + `))`)
 
 /* unitParticle is the particles and counting words that may follow a unit right away. */
-const unitParticle = `이|은|는|을|를|에|만|도|정도|쯤|짜리|동안|씩|부터|까지|가량|남짓`
+const unitParticle = `째|간|이|은|는|을|를|에|만|도|정도|쯤|짜리|동안|씩|부터|까지|가량|남짓`
 
 /*
 buildingNumber reports whether s starts with a building number: a number, with a hyphen and a
@@ -338,8 +338,8 @@ func unitAfter(s string) bool {
 }
 
 var (
-	ambiguousUnit = "분초명개째"
-	unitTail      = regexp.MustCompile(`^(정도|동안|짜리|부터|까지|가량|남짓|거리|간|분|월|밖에|이|은|는|을|를|에|만|도|쯤|씩)`)
+	ambiguousUnit = "분초명개째년주일회"
+	unitTail      = regexp.MustCompile(`^(째|정도|동안|짜리|부터|까지|가량|남짓|거리|간|분|월|밖에|이|은|는|을|를|에|만|도|쯤|씩)`)
 	unitEnding    = regexp.MustCompile(`^(면|며|서|라|요|야|다|니|네|예|에|도|만|은|는|을|를|이|가|와|과|로|씩)`)
 )
 
@@ -350,6 +350,9 @@ words (분 초 명 개 째) counts as a unit only when a non-letter, a particle 
 ending ("분이면", "명이서", "개만") follows it.
 */
 func gluedWord(s string) bool {
+	if strings.HasPrefix(s, "개월") || strings.HasPrefix(s, "주일") || strings.HasPrefix(s, "주간") {
+		return false
+	}
 	r, size := utf8.DecodeRuneInString(s)
 	if !strings.ContainsRune(ambiguousUnit, r) {
 		return false

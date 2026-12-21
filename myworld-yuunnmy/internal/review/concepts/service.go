@@ -17,6 +17,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 )
 
 // Statuses.
@@ -95,8 +96,8 @@ func (in Input) check() (Input, error) {
 	in.EditorPrompt = strings.TrimSpace(in.EditorPrompt)
 	fields := map[string]string{}
 	size := func(field, v string, lo, hi int) {
-		if strings.ContainsRune(v, 0) {
-			fields[field] = "NUL 문자는 넣을 수 없습니다."
+		if reviews.HasControlChar(v) {
+			fields[field] = reviews.ControlCharMessage
 		} else if n := utf8.RuneCountInString(v); n < lo || n > hi {
 			fields[field] = fmt.Sprintf("%d자부터 %d자 사이로 넣어 주세요.", lo, hi)
 		}
