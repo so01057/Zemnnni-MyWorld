@@ -167,6 +167,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - LLM에는 코드 원문을 보내지 않는다. 작가 프롬프트는 "협찬 글이다(협찬 코드 있음)"와 협찬 코드도 협찬 문구도 쓰지 않는다는 것만 알리고, 초안을 프롬프트에 넣을 때(`blocks.PromptJSON`) 코드가 든 `sponsorBanner` 블록은 `{"type":"sponsorBanner","sponsorCode":"협찬 코드 있음(서버가 넣음)"}`로 바꾼다. 편집장 체크리스트 1번은 "협찬 코드가 본문 맨 위에 있는가"이고, 협찬 문구가 없어도 지적하지 않는다.
 - 초안 맨 위: 코드가 있으면 그 코드를 담은 `sponsorBanner` 블록 하나뿐이다(T-40bg, 문구 블록 없음). 코드가 없으면 협찬 블록도 문구도 없다(아래 "블록 포맷").
 - `photos.zip`: 코드가 있으면 맨 앞에 `00_협찬코드.html`(거른 HTML 그대로, UTF-8)을 넣는다. 없으면 `00_` 파일이 없다. 내보내기는 `sponsorCode` 파일로 준다(아래 내보내기).
+- `photos.zip` 번호 규칙(`reviews.PhotosZip`): 번호는 초안(`draftVersion`, 없으면 확정본) 블록 순서대로 `image`·`imageGroup`·`imageStrip`에 처음 나오는 사진에 01부터 매긴다. 묶음은 `files` 순서대로 매기고, 같은 사진이 다시 나오면 처음 번호만 쓴다. 초안에 없는 사진(안 고른 사진 포함)도 zip에서 빼지 않고 초안 사진 뒤에 올린 순서대로 이어서 번호를 매긴다. 초안이 없으면 올린 순서다. 안 고른 사진을 알아보려면 `editor_report.plan.unused`를 본다.
 - 예전 오류 코드 `REVIEW036`~`REVIEW040`(협찬처·배너)은 T-40bg로 없어졌다. 다시 쓰지 않는다.
 
 #### 사진 저장

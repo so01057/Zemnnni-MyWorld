@@ -129,6 +129,21 @@ func TestPhotosZipFollowsTheDraftOrder(t *testing.T) {
 	}
 }
 
+func TestPhotosZipNumbersGroupsByFilesAndKeepsUnusedPhotosLast(t *testing.T) {
+	z := newZipEnv(t)
+	bs := []blocks.Block{
+		{Type: blocks.TypeText, HTML: "<p>지어낸 글</p>"},
+		{Type: "imageStrip", Files: []string{"03_side.webp", "01_front.jpg"}},
+		{Type: "image", File: "03_side.webp"},
+	}
+	if _, err := z.store.SaveDraft(context.Background(), Draft{ReviewID: z.review.ReviewID, Status: DraftConfirmed, Title: "지어낸 후기", Blocks: bs}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := z.entries(t, z.get(owner, "")); got != "01_side.webp=side,02_front.jpg=front,03_noodle.png=noodle" {
+		t.Fatalf("group order then the unused photo last = %s", got)
+	}
+}
+
 func TestPhotosZipRefusals(t *testing.T) {
 	z := newZipEnv(t)
 	for _, c := range []struct {
