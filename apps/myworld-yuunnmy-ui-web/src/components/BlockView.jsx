@@ -40,7 +40,7 @@ function PhotoFigure({ file, photos, accessToken }) {
 function ImageSet({ block, photos, accessToken }) {
   const files = imageFiles(block);
   return (
-    <div className="blog-image-set" data-image-set={block.type}>
+    <div className="blog-image-set" role="group" aria-label={imageSetLabel(block)} data-image-set={block.type}>
       <p className="blog-image-set-label small muted">{imageSetLabel(block)}</p>
       {files.map((file, i) => <PhotoFigure key={`${i}-${file}`} file={file} photos={photos} accessToken={accessToken} />)}
     </div>

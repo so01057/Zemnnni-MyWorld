@@ -53,8 +53,13 @@ export function photoNumbers(blocks, photos) {
   const known = new Set(list.map((p) => p.fileName));
   const order = [];
   for (const b of Array.isArray(blocks) ? blocks : []) {
-    const file = String(b?.file ?? '').trim();
-    if (IMAGE_TYPES.has(b?.type) && known.has(file) && !order.includes(file)) order.push(file);
+    if (!IMAGE_TYPES.has(b?.type)) continue;
+    /* 서버 blocks.PhotoFiles: image는 file, 묶음은 files 뒤에 file */
+    const files = b.type === 'image' ? [b.file] : [...(Array.isArray(b.files) ? b.files : []), ...(b.file ? [b.file] : [])];
+    for (const f of files) {
+      const file = String(f ?? '').trim();
+      if (known.has(file) && !order.includes(file)) order.push(file);
+    }
   }
   for (const p of list) if (!order.includes(p.fileName)) order.push(p.fileName);
   return new Map(order.map((file, i) => [file, { n: i + 1, name: zipName(file, i + 1) }]));
