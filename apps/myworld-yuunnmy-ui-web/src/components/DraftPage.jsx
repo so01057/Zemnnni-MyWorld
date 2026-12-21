@@ -239,7 +239,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
                 <input className="input" data-focus="content" value={b.text} maxLength={500} aria-label={label}
                        onChange={(e) => onBlockChange(i, { text: e.target.value })} />
               )}
-              {b.type === 'image' && <BlockView block={b} photos={photos} accessToken={accessToken} />}
+              {(b.type === 'image' || b.type === 'imageGroup' || b.type === 'imageStrip') && <BlockView block={b} photos={photos} accessToken={accessToken} />}
               {b.type === 'divider' && <hr className="blog-divider" />}
               {b.type === 'place' && (
                 <>

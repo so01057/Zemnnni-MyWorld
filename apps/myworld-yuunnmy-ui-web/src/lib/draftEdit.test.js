@@ -116,3 +116,12 @@ test('협찬 코드 블록(T-40bb)은 막고 새 블록은 그 아래에만 넣�
   /* 예전 서버가 준 name·sponsorId는 보내지 않는다 */
   assert.deepEqual(fromEditBlocks(toEditBlocks([{ ...blocks[0], name: '지어낸 체험단', sponsorId: 's1' }])), [{ type: 'sponsorBanner', code }]);
 });
+
+test('콜라주·슬라이드 블록은 지우지 못하고 files째 그대로 돌려준다(T-40bz)', () => {
+  const group = { type: 'imageGroup', files: ['01_a.jpg', '02_b.jpg', '03_c.jpg'] };
+  const strip = { type: 'imageStrip', files: ['01_a.jpg', '02_b.jpg', '03_c.jpg', '04_d.jpg', '05_e.jpg'] };
+  const list = toEditBlocks([{ type: 'text', html: '<p>글</p>' }, group, strip]);
+  assert.equal(canRemove(list[1]), false);
+  assert.equal(removeBlock(list, 2), list);
+  assert.deepEqual(fromEditBlocks(moveBlock(list, 1, 1)), [{ type: 'text', html: '<p>글</p>' }, strip, group]);
+});

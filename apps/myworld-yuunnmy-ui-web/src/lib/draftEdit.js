@@ -15,6 +15,9 @@ function plain(block) {
   switch (block.type) {
     case 'text': return { type: 'text', html: block.html ?? '' };
     case 'image': return { type: 'image', file: block.file ?? '' };
+    /* 콜라주·슬라이드(T-40bz)는 고치지 못하고 files 배열째 그대로 돌려준다 */
+    case 'imageGroup':
+    case 'imageStrip': return { ...block, files: Array.isArray(block.files) ? [...block.files] : [] };
     case 'quote':
     case 'heading': return { type: block.type, text: block.text ?? '' };
     case 'divider': return { type: 'divider' };
@@ -61,7 +64,7 @@ export function moveBlock(list, index, delta) {
 }
 
 /* 사진 블록은 옮기기만 한다(지우면 사진이 빠진 초안이 되므로) */
-export const canRemove = (block) => block?.type !== 'image' && !isSponsorBlock(block);
+export const canRemove = (block) => block?.type !== 'image' && block?.type !== 'imageGroup' && block?.type !== 'imageStrip' && !isSponsorBlock(block);
 
 export function removeBlock(list, index) {
   if (!canRemove(list[index])) return list;
