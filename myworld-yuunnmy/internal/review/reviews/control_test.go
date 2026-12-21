@@ -39,6 +39,7 @@ func TestTextWithAControlCharacterIs400(t *testing.T) {
 		{"store name", http.MethodPost, "/reviews", `{"storeName":"지어낸\u0000식당"}`, "storeName"},
 		{"point", http.MethodPatch, base, `{"points":["가상 국수","담백\u0000함"]}`, "points[1]"},
 		{"menu name", http.MethodPatch, base, `{"menus":[{"name":"가상\u0001국수"}]}`, "menus[0].name"},
+		{"extra request", http.MethodPatch, base, `{"extraRequest":"짧게\u0000"}`, "extraRequest"},
 		{"location", http.MethodPatch, base, `{"location":"지어낸동\u001f"}`, "location"},
 		{"caption", http.MethodPatch, base + "/photos/" + ps[0].PhotoID, `{"caption":"앞\u0000모습"}`, "caption"},
 		{"draft title", http.MethodPut, base + "/drafts/1", `{"title":"t\u0000","blocks":[]}`, "title"},
