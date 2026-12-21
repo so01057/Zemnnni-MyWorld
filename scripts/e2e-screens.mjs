@@ -355,14 +355,15 @@ const LATE_CAPTION_FULFILL = [{
   },
 }];
 /*
- * 한 사진의 캡션 PATCH를 두 번 잇달아 보낸다. 첫 요청은 서버로 가기 전에 1.2초 붙잡는다.
+ * 한 사진의 캡션 PATCH를 두 번 잇달아 보낸다. 첫 값(첫째 캡션)의 요청은 서버로 가기 전에 1.2초 붙잡는다.
+ * 같은 리뷰를 여러 번(밝기마다) 쓰므로 먼저 다른 값(초기 캡션)으로 맞춰 두어 앞 실행에서 남은 값과 겹치지 않게 한다.
  * 차례로 보내지 않으면 두 번째가 먼저 서버에 닿고 첫 값이 나중에 덮어써서, 새로 열었을 때 첫 값이 남는다
  */
 const SLOW_FIRST_CAPTION_FULFILL = [{
   match: CAPTION_PATCH, method: 'PATCH',
-  respond: async (route, n) => {
+  respond: async (route) => {
     if (!isCaptionPatch(route)) return route.fallback();
-    if (n === 1) await new Promise((r) => setTimeout(r, 1200));
+    if (route.request().postDataJSON().caption === '지어낸 첫째 캡션') await new Promise((r) => setTimeout(r, 1200));
     return route.fallback();
   },
 }];
@@ -731,6 +732,7 @@ const APPS = {
       {
         name: 'review-photo-caption-order', seed: 'yuunnmy-photo-menu', only: 'mobile', fulfill: SLOW_FIRST_CAPTION_FULFILL,
         actions: [{ click: '가상 짬뽕집' }, { wait: 800 },
+          { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 초기 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' }, { wait: 700 },
           { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 첫째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
           { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }, { focus: 'input[aria-label="2번째 사진 캡션"]' },
           { wait: 3500 }, { click: '← 내 리뷰' }, { click: '가상 짬뽕집' }, { wait: 800 }, { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 둘째 캡션'] }],
