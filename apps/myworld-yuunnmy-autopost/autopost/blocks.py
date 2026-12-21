@@ -18,10 +18,14 @@ KIND_BY_TYPE = {
     "quotation": "quote",
     "divider": "divider",
     "image": "image",
-    "imageGroup": "image",
-    "imageStrip": "image",
+    "imageGroup": "collage",
+    "imageStrip": "slide",
     "place": "place",
 }
+
+# 묶음 사진 블록 종류(T-40bn). imageGroup은 네이버 사진 첨부 방식 "콜라주", imageStrip은 "슬라이드"로 넣는다.
+GROUP_KINDS = ("collage", "slide")
+GROUP_NAMES = {"collage": "콜라주", "slide": "슬라이드"}
 
 _PARAGRAPH = re.compile(r"(?is)<p\b[^>]*>(.*?)</p>")
 _BREAK = re.compile(r"(?i)<br\s*/?>")
@@ -42,10 +46,14 @@ class Draft:
 
 
 def kind(block: dict) -> str | None:
-    """협찬 코드가 든 sponsorBanner는 sponsorCode. 코드 없는 배너는 None(건너뜀, 블로그 주인이 직접 올린다)."""
+    """협찬 코드가 든 sponsorBanner는 sponsorCode. 코드 없는 배너는 None(건너뜀, 블로그 주인이 직접 올린다).
+    묶음(imageGroup·imageStrip)은 collage·slide. 사진이 한 장뿐인 묶음은 네이버가 첨부 방식을 묻지 않아 낱장 image다."""
     if block.get("type") == "sponsorBanner":
         return "sponsorCode" if sponsor_code(block) else None
-    return KIND_BY_TYPE.get(str(block.get("type") or ""))
+    found = KIND_BY_TYPE.get(str(block.get("type") or ""))
+    if found in GROUP_KINDS and len(image_files(block)) < 2:
+        return "image"
+    return found
 
 
 def sponsor_code(block: dict) -> str:
@@ -171,13 +179,9 @@ class _MarkCounter(HTMLParser):
 
 
 def mark_counts(block: dict) -> dict[str, int]:
-    """글 블록 HTML에서 서식마다 그 서식이 걸린 글자 수(공백 빼고). 인용구는 서식이 없고, 소제목은 에디터 기본 굵기로
-    글자 전부가 굵을 수 있어(굵기가 문단이 아닌 글자에 걸려도 오탐이 없게) 굵게를 글자 수만큼 허용한다."""
+    """글 블록 HTML에서 서식마다 그 서식이 걸린 글자 수(공백 빼고). 인용구·소제목은 원본 서식이 없다.
+    소제목의 에디터 기본 굵기는 넣은 뒤 에디터에서 센다(poster.judge가 원본 굵게에 더한다)."""
     k = kind(block)
-    if k == "quote":
-        return {}
-    if k == "heading":
-        return {"bold": len(_SPACES.sub("", plain_text(block)))}
     if k != "text":
         return {}
     counter = _MarkCounter()
@@ -223,6 +227,8 @@ _PROVINCE = re.compile(r"^(\S+?)(특별자치시|특별자치도|특별시|광�
 _PROVINCE_DO = re.compile(r"^(\S{2,})도(?=\s)")
 # 건물 번호·번지. 길 이름(세종대로14길, 3번길)·동 이름(을지로3가, 제2동)·도로 이름(1로) 속 숫자는 번호가 아니다.
 _BUILDING_NO = re.compile(r"(?<![\d-])(\d+(?:-\d+)?)(?![\d-]|번?길|가|동|로)")
+_ROAD_NAME = re.compile(r"\S(?:로|길)\s+\d")
+_DISTRICT = re.compile(r"\S+(?:시|군|구)")
 
 
 @dataclass(frozen=True)
@@ -264,17 +270,49 @@ def same_place_name(expected: str, found: str) -> bool:
 
 def address_key(address: str) -> str:
     """주소의 앞부분(시·도, 구, 길·동 이름, 건물 번호·번지까지)을 공백 없이. 층·호·건물 이름은 뺀다."""
-    text = _clean(html_lib.unescape(address or "").replace(",", " "))
-    text = _PROVINCE_DO.sub(r"\1", _PROVINCE.sub(r"\1", text))
+    text = _normalized(address)
     match = _BUILDING_NO.search(text)
     return _SPACES.sub("", text[:match.end()] if match else text)
 
 
+def _normalized(address: str) -> str:
+    text = _clean(html_lib.unescape(address or "").replace(",", " "))
+    return _PROVINCE_DO.sub(r"\1", _PROVINCE.sub(r"\1", text))
+
+
+def is_road_address(address: str) -> bool:
+    """도로명 주소인지: 길 이름(…로·…길) 뒤에 띄고 건물 번호가 온다. 지번은 동·리·가 뒤에 번지가 온다."""
+    return bool(_ROAD_NAME.search(_normalized(address)))
+
+
+def region_key(address: str) -> str:
+    """시·도와 시·군·구(예: 서울용산구, 경기성남시분당구)를 공백 없이. 시·군·구가 없으면 빈 문자열(너무 넓어 맞춰 보지 않음)."""
+    words = _normalized(address).split()
+    if len(words) < 2:
+        return ""
+    parts = [words[0]]
+    for word in words[1:]:
+        if not _DISTRICT.fullmatch(word):
+            break
+        parts.append(word)
+    return "".join(parts) if len(parts) > 1 else ""
+
+
 def same_place_address(expected: str, found: str) -> bool:
-    """도로명이든 지번이든 앞부분(번호까지)이 같은지. 블록에 주소가 없으면 이름만 본다."""
+    """도로명이든 지번이든 앞부분(번호까지)이 같은지. 블록에 주소가 없으면 이름만 본다.
+
+    블록 주소는 도로명(없으면 지번)이고, 검색 결과가 지번만 보이면 번호까지 견줄 수 없다. 그때는 한쪽이 도로명,
+    다른 쪽이 지번일 때만 지번 앞부분(시·도와 시·군·구)이 같은지 본다. 이름은 따로 똑같아야 한다.
+    """
     if not _clean(expected or ""):
         return True
-    return bool(address_key(found)) and address_key(expected) == address_key(found)
+    if not address_key(found):
+        return False
+    if address_key(expected) == address_key(found):
+        return True
+    if is_road_address(expected) == is_road_address(found):
+        return False
+    return bool(region_key(expected)) and region_key(expected) == region_key(found)
 
 
 def pick_place(name: str, address: str, results: list[tuple[str, str]]) -> int | None:
@@ -290,12 +328,21 @@ def _short(text: str | None, limit: int = 40) -> str:
     return one if len(one) <= limit else one[:limit] + "…"
 
 
-def place_skip_reason(stages: list[PlaceStage]) -> str:
-    """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름)만."""
+def _stage_counts(stages: list[PlaceStage]) -> str:
     parts = []
     for s in stages:
         part = f"{s.label}: 결과 {s.count}개"
         if s.count and s.first:
             part += f", 첫 결과 '{_short(s.first)}'"
         parts.append(part)
-    return "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + " / ".join(parts) + ")"
+    return " / ".join(parts)
+
+
+def place_skip_reason(stages: list[PlaceStage]) -> str:
+    """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름)만."""
+    return "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + _stage_counts(stages) + ")"
+
+
+def place_add_failed_reason(stages: list[PlaceStage]) -> str:
+    """맞는 결과를 찾았지만 넣지 못했을 때(추가 버튼이 안 보이는 등)의 이유. 단계별 결과 수를 같이 남긴다."""
+    return "장소 검색 결과를 넣지 못해 건너뜀 (" + _stage_counts(stages) + ")"

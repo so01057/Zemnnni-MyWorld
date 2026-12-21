@@ -19,20 +19,22 @@ pytestmark = pytest.mark.skipif(not (IS_WINDOWS or sys.platform.startswith("linu
                                 reason="Windows Job Object·Linux PDEATHSIG만 다룬다")
 
 FAKE_CHROME = """
-import subprocess, sys, time
+import os, subprocess, sys, time
 from pathlib import Path
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-Path(sys.argv[1]).write_text(str(child.pid))
+Path(sys.argv[1] + ".tmp").write_text(str(child.pid))
+os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 time.sleep(120)
 """
 
 FAKE_APP = """
-import sys, time
+import os, sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from autopost.owned import OwnedProcess
 chrome = OwnedProcess([sys.executable, sys.argv[2], sys.argv[3]])
-Path(sys.argv[4]).write_text(f"{chrome.pid} {int(chrome.bound)}")
+Path(sys.argv[4] + ".tmp").write_text(f"{chrome.pid} {int(chrome.bound)}")
+os.replace(sys.argv[4] + ".tmp", sys.argv[4])
 time.sleep(120)
 """
 
@@ -59,7 +61,11 @@ def alive(pid: int) -> bool:
     return state not in ("Z", "X")
 
 
-def wait_until(check, timeout: float = 10) -> bool:
+# 병렬 pytest로 PC가 바쁘면 파이썬 프로세스가 뜨고 끝나는 데 10초를 넘기기도 해서 넉넉히 기다린다.
+WAIT_S = 45
+
+
+def wait_until(check, timeout: float = WAIT_S) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if check():
@@ -69,6 +75,7 @@ def wait_until(check, timeout: float = 10) -> bool:
 
 
 def read_when_ready(path: Path) -> str:
+    """가짜 프로세스는 임시 파일에 쓴 뒤 이름을 바꿔(os.replace) 반쯤 쓴 숫자를 읽지 않는다."""
     assert wait_until(lambda: path.exists() and path.read_text().strip() != ""), path
     return path.read_text().strip()
 
@@ -90,7 +97,7 @@ def test_app_killed_takes_its_chrome_and_leaves_user_chrome(tmp_path):
         assert bound == int(IS_WINDOWS)
 
         app.kill()
-        app.wait(timeout=10)
+        app.wait(timeout=WAIT_S)
 
         assert wait_until(lambda: not alive(chrome_pid)), "앱이 띄운 가짜 Chrome이 남았다"
         if IS_WINDOWS:
@@ -100,7 +107,7 @@ def test_app_killed_takes_its_chrome_and_leaves_user_chrome(tmp_path):
         for proc in (app, user_chrome):
             if proc.poll() is None:
                 proc.kill()
-                proc.wait(timeout=10)
+                proc.wait(timeout=WAIT_S)
         for name in ("app_child.pid", "user_child.pid"):
             path = tmp_path / name
             if path.exists() and alive(int(path.read_text())):

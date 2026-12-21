@@ -13,7 +13,9 @@
     "divider": "se-horizontalLine",
     "quote": "se-quotation",
     "heading": "se-sectionTitle",
-    "place": "se-placesMap"
+    "place": "se-placesMap",
+    "collage": "se-l-collage",
+    "slide": "se-l-slide"
   },
   "placeholder": ".se-placeholder",
   "caret": "svg.se-caret:not(.se-caret-drop)",
@@ -23,6 +25,9 @@
   "layerSelector": ".se-popup, [role=dialog]",
   "imageButton": "button.se-image-toolbar-button",
   "fileInput": "input[type=file]",
+  "imageLayoutPopup": ".se-popup-image-type",
+  "imageLayoutOption": ".se-popup-image-type .se-image-type-option-{layout} label",
+  "imageLayoutClose": ".se-popup-image-type .se-popup-close-button",
   "dividerButton": "button.se-insert-horizontal-line-default-toolbar-button",
   "quoteButton": "button.se-insert-quotation-default-toolbar-button",
   "alignButton": "button[data-name^=align-drop-down]",
@@ -61,6 +66,8 @@
     "quote": ["TOOLBAR", "CLIPBOARD_PASTE", "PASTE_EVENT"],
     "divider": ["TOOLBAR", "CLIPBOARD_PASTE"],
     "image": ["FILE_CHOOSER", "FILE_INPUT", "IMAGE_PASTE_EVENT"],
+    "collage": ["FILE_CHOOSER", "FILE_INPUT"],
+    "slide": ["FILE_CHOOSER", "FILE_INPUT"],
     "place": ["PLACE_SEARCH"]
   },
   "actionTimeoutMs": 10000,

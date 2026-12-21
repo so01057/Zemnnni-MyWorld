@@ -83,6 +83,8 @@ def test_saves_confirmed_review_and_reports_saved(make_worker, server):
     assert types.count("se-image") == 2
     assert "se-sectionTitle" in types and "se-quotation" in types and "se-horizontalLine" in types
     assert types[-1] == "se-placesMap"
+    heading = [b for b in rr.blocks if b.type == "heading"][0]
+    assert [a.method for a in heading.attempts] == ["TOOLBAR"] and heading.attempts[0].success, report.render()
     assert worker.progress.blocks[-1] == (len(rr.blocks), len(rr.blocks))
     text = report.path.read_text(encoding="utf-8")
     assert "지어낸 사진" not in text and "지어낸 골목 국숫집" not in text and "test-token" not in text
@@ -125,6 +127,56 @@ def test_place_with_same_name_but_other_address_is_skipped(make_worker, server):
     assert place.skipped == ("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 "
                              "(이름: 결과 1개, 첫 결과 '지어낸 국숫집 2호점' / 이름+주소: 결과 1개, 첫 결과 '지어낸 국숫집 2호점')")
     assert "se-placesMap" not in editor_types(worker)
+
+
+def test_place_picked_among_visible_results_when_old_results_stay_hidden(make_worker, server):
+    """옛 검색 결과를 지우지 않고 숨기는 장소 창에서도 보이는 결과의 번호로 골라 넣는다(#244 NOTES 1)."""
+    server.editor_options = {"placeKeepOld": True}
+    server.add(sample_review("R1", place_name="지어낸 역 (고속철도)", place_address="어딘가시 지어낸로 405"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.status == "넣음", report.render()
+    assert place_texts(worker) == ["지어낸 역 (고속철도)"]
+
+
+def test_place_add_failure_reports_stage_counts_and_closes_window(make_worker, server, monkeypatch):
+    """맞는 결과를 넣지 못하면(추가 버튼 시간 초과 등) 단계별 결과 수를 남기고 장소 창을 닫는다."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    def broken_add(self, frame, index):
+        raise PlaywrightError("Timeout 10000ms exceeded.")
+
+    monkeypatch.setattr(EditorPage, "_add_place", broken_add)
+    server.add(sample_review("R1", place_name="지어낸 역 (고속철도)", place_address="어딘가시 지어낸로 405"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.skipped == ("장소 검색 결과를 넣지 못해 건너뜀 (이름: 결과 1개, 첫 결과 '지어낸 역 앞 분식' / "
+                             "괄호 뺀 이름: 결과 2개, 첫 결과 '지어낸 역 (고속철도)')"), report.render()
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    assert frame.locator(".se-place-popup").count() == 0
+    assert report.reviews[0].result == "SAVED", report.render()
+
+
+@pytest.mark.parametrize("block_address,inserted", [
+    ("어딘가시 지어낸구 지어낸로 7", True),
+    ("어딘가시 또다른구 지어낸로 7", False),
+])
+def test_place_with_jibun_only_results_matches_district(make_worker, server, block_address, inserted):
+    """결과에 지번만 보이고 블록 주소가 도로명이면 이름이 같고 시·도·시·군·구가 같은 결과를 고른다(#244 NOTES 2)."""
+    server.add(sample_review("R1", place_name="지어낸 지번 식당", place_address=block_address))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    if inserted:
+        assert place.status == "넣음", report.render()
+        assert place_texts(worker) == ["지어낸 지번 식당"]
+    else:
+        assert place.skipped and place.skipped.startswith("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀"), report.render()
 
 
 def test_publish_guard_stops_and_reports_failed(make_worker, server):

@@ -24,7 +24,9 @@
   .se-canvas-bottom { height: 40px; cursor: text; }
   .se-toolbar .se-is-selected { background: #cde; }
   .se-color-bar { display: inline-block; width: 10px; height: 3px; margin-left: 2px; }
-  .se-color-layer { position: absolute; background: #fff; border: 1px solid #333; padding: 4px; }
+  .se-color-layer, .se-format-layer { position: absolute; background: #fff; border: 1px solid #333; padding: 4px; }
+  .se-imageGroup img { width: 80px; height: 60px; display: inline-block; margin-right: 2px; }
+  .se-popup-image-type li { list-style: none; }
 </style>
 </head>
 <body>
@@ -38,6 +40,11 @@
   <button type="button" class="se-insert-horizontal-line-default-toolbar-button" onclick="insertDivider()">구분선</button>
   <button type="button" class="se-insert-quotation-default-toolbar-button" onclick="insertQuote()">인용구</button>
   <button type="button" class="se-map-toolbar-button" onclick="openPlace()">장소</button>
+  <button type="button" class="se-text-format-toolbar-button">문단 서식</button>
+  <div class="se-format-layer" hidden>
+    <button type="button" class="se-toolbar-option-text-format-text-button" data-format="text">본문</button>
+    <button type="button" class="se-toolbar-option-text-format-sectionTitle-button" data-format="sectionTitle">소제목</button>
+  </div>
   <button type="button" class="se-bold-toolbar-button" data-mark="bold">굵게</button>
   <button type="button" class="se-italic-toolbar-button" data-mark="italic">기울임</button>
   <button type="button" class="se-underline-toolbar-button" data-mark="underline">밑줄</button>
@@ -49,7 +56,7 @@
     <button type="button" class="se-color-palette" data-color="#ff0010">빨강</button>
   </div>
 </div>
-<input type="file" id="file" accept="image/*" style="display:none">
+<input type="file" id="file" accept="image/*" multiple style="display:none">
 <div class="se-content" contenteditable="true">
   <div class="se-component se-documentTitle"><p class="se-text-paragraph"><br></p></div>
   <div class="se-component se-text"><p class="se-text-paragraph"><br></p></div>
@@ -65,8 +72,12 @@
   // rehost면 네이버가 자기 서버로 다시 올린 것처럼 src를 바꿔 넣는다.
   // stickyMarks면 실제 네이버(2026-12-21 확인)처럼 붙여 넣은 글 끝의 굵게·글자색을 캐럿에 남겨(툴바 굵게가 켜지고
   // 글자색 막대가 그 색) 다음에 붙여 넣는 문단을 모두 그 서식으로 감싼다. 툴바 버튼·"색상 없음"으로 끈다.
+  // imageLayout: 사진을 두 장 이상 고르면 실제 네이버(2026-12-21 확인)처럼 "사진 첨부 방식" 창(개별사진·콜라주·슬라이드)을
+  // 띄운다(ask). none이면 묻지 않고 낱장으로 넣고, noSlide면 창에 슬라이드가 없다. groupDrop은 묶음에서 빼먹는 사진 수.
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
-                                 pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false}, /*FAKE_OPTIONS*/{});
+                                 pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
+                                 imageLayout: 'ask', groupDrop: 0},
+                                /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -213,6 +224,7 @@
   const toolbar = document.querySelector('.se-toolbar');
   const layer = document.querySelector('.se-color-layer');
   toolbar.addEventListener('mousedown', (e) => e.preventDefault());
+  document.addEventListener('mousedown', (e) => { if (e.target.closest('.se-popup-image-type')) e.preventDefault(); });
 
   function drawMarks() {
     toolbar.querySelectorAll('[data-mark]').forEach((b) => b.classList.toggle('se-is-selected', marks[b.dataset.mark]));
@@ -273,8 +285,83 @@
   }
 
   document.getElementById('file').addEventListener('change', (e) => {
-    [...e.target.files].forEach(addImage);
+    const files = [...e.target.files];
     e.target.value = '';
+    if (files.length < 2 || OPTIONS.imageLayout === 'none') { files.forEach(addImage); return; }
+    askImageLayout(files);
+  });
+
+  function askImageLayout(files) {
+    const layouts = [['list', '개별사진'], ['collage', '콜라주']];
+    if (OPTIONS.imageLayout !== 'noSlide') layouts.push(['slide', '슬라이드']);
+    const d = document.createElement('div');
+    d.className = 'se-popup se-popup-image-type';
+    d.innerHTML = '<div><strong class="se-popup-title">사진 첨부 방식</strong><ul class="se-image-type-list">'
+      + layouts.map(([k, label]) => '<li class="se-image-type-item"><div class="se-image-type-option se-image-type-option-'
+        + k + '"><input type="button" class="se-image-type-radio" id="image-type-' + k + '">'
+        + '<label class="se-image-type-label" for="image-type-' + k + '">' + label + '</label></div></li>').join('')
+      + '</ul><button type="button" class="se-popup-close-button">팝업 닫기</button></div>';
+    document.body.appendChild(d);
+    d.querySelector('.se-popup-close-button').onclick = () => d.remove();
+    for (const [k] of layouts) {
+      d.querySelector('.se-image-type-option-' + k + ' label').onclick = () => {
+        d.remove();
+        if (k === 'list') files.forEach(addImage); else addGroup(files, k);
+      };
+    }
+  }
+
+  function addGroup(files, layout) {
+    setTimeout(() => {
+      const c = comp('se-imageGroup se-l-' + layout);
+      c.contentEditable = 'false';
+      for (const file of files.slice(0, files.length - OPTIONS.groupDrop)) {
+        const img = new Image();
+        img.alt = '';
+        img.src = URL.createObjectURL(file);
+        c.appendChild(img);
+      }
+      appendBlock(c);
+    }, 200);
+  }
+
+  // 문단 서식(본문·소제목). 캐럿이 있는 문단을 그 서식의 컴포넌트로 옮긴다. 소제목에서 Enter는 새 본문 문단을 연다.
+  const formatButton = document.querySelector('.se-text-format-toolbar-button');
+  const formatLayer = document.querySelector('.se-format-layer');
+  formatButton.addEventListener('click', () => { formatLayer.hidden = !formatLayer.hidden; });
+
+  function caretParagraph() {
+    const s = getSelection();
+    const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+    const p = node && node.closest('.se-text-paragraph');
+    return p && content.contains(p) && !p.closest('.se-documentTitle') ? p : null;
+  }
+
+  formatLayer.querySelectorAll('[data-format]').forEach((b) => b.addEventListener('click', () => {
+    formatLayer.hidden = true;
+    const p = caretParagraph();
+    if (!p) return;
+    const from = p.closest('.se-component');
+    const cls = b.dataset.format === 'sectionTitle' ? 'se-sectionTitle' : 'se-text';
+    if (from.classList.contains(cls)) return;
+    const c = comp(cls);
+    from.after(c);
+    // 실제 네이버처럼 빈 문단의 서식을 바꾸면 앞 문단에서 Enter로 따라온 인라인 태그(<b> 등)를 남기지 않는다.
+    if (blank(p)) p.innerHTML = '<br>';
+    c.appendChild(p);
+    if (!from.querySelector('.se-text-paragraph')) from.remove();
+    caretAtEnd(p);
+  }));
+
+  content.addEventListener('keydown', (e) => {
+    const p = e.key === 'Enter' && !e.shiftKey ? caretParagraph() : null;
+    if (!p || !p.closest('.se-sectionTitle')) return;
+    e.preventDefault();
+    const c = comp('se-text');
+    const next = para('');
+    c.appendChild(next);
+    p.closest('.se-component').after(c);
+    caretAtEnd(next);
   });
 
   content.addEventListener('paste', (e) => {
@@ -336,14 +423,17 @@
     {name: '지어낸 역 (고속철도)', address: '어딘가시 지어낸로 405'},
     {name: '지어낸 역 앞 분식', address: '어딘가시 지어낸로 405 2층'},
     {name: '서울역 (고속철도)', address: '서울특별시 용산구 한강대로 405'},
-    {name: '도레도레 서울역점', address: '서울특별시 용산구 한강대로 405 서울역 3층'}
+    {name: '도레도레 서울역점', address: '서울특별시 용산구 한강대로 405 서울역 3층'},
+    {name: '지어낸 지번 식당', address: '어딘가시 다른구 다른동 7'},
+    {name: '지어낸 지번 식당', address: '어딘가시 지어낸구 지어낸동 12-3'}
   ];
   // 실제 장소 창처럼: 이름 + 괄호로 찾으면 주변 가게만, 괄호 뺀 이름으로 찾아야 역이 먼저 나온다.
   const SEARCH = {
     '지어낸 역 (고속철도)': ['지어낸 역 앞 분식'],
     '지어낸 역': ['지어낸 역 (고속철도)', '지어낸 역 앞 분식'],
     '서울역 (고속철도)': ['도레도레 서울역점'],
-    '서울역': ['서울역 (고속철도)', '도레도레 서울역점']
+    '서울역': ['서울역 (고속철도)', '도레도레 서울역점'],
+    '지어낸 지번 식당': ['지어낸 지번 식당']
   };
   let chosenPlace = null;
 
@@ -375,15 +465,17 @@
 
   function searchPlace(d, query) {
     const names = SEARCH[query.trim()];
-    const found = names ? names.map((n) => PLACES.find((p) => p.name === n))
+    const found = names ? names.flatMap((n) => PLACES.filter((p) => p.name === n))
       : PLACES.filter((p) => query.includes(p.name));
     const box = d.querySelector('.se-place-map-search-result');
     // 실제 창처럼 결과는 조금 뒤에 바뀌고, Enter 뒤 포커스는 검색 칸을 떠난다.
     d.querySelector('input').blur();
     setTimeout(() => {
-      box.innerHTML = '';
+      // placeKeepOld면 옛 결과를 지우지 않고 숨긴 채 새 결과를 덧붙인다(숨은 항목이 DOM에 남는 화면).
+      if (OPTIONS.placeKeepOld) box.querySelectorAll(':scope > *').forEach((el) => { el.style.display = 'none'; });
+      else box.innerHTML = '';
       if (!found.length) {
-        box.innerHTML = '<div class="se-place-map-search-info"><strong class="se-place-map-search-info-title">검색 결과가 없습니다.</strong></div>';
+        box.insertAdjacentHTML('beforeend', '<div class="se-place-map-search-info"><strong class="se-place-map-search-info-title">검색 결과가 없습니다.</strong></div>');
         return;
       }
       const ul = document.createElement('ul');

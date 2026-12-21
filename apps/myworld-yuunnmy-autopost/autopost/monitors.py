@@ -82,6 +82,25 @@ def chrome_bounds(area: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
     return ax + (aw - w) // 2, ay + (ah - h) // 2, w, h
 
 
+def chrome_area(area: tuple[int, int, int, int], screen: dict | None) -> tuple[int, int, int, int]:
+    """Chrome 창을 놓을 작업 영역을 Chrome 좌표(DIP)로.
+
+    앱은 system DPI aware라 배율이 다른 보조 모니터의 위치를 실제 픽셀 원점 그대로, 크기는 논리 크기로 읽는다.
+    Chrome은 그 모니터를 다른 원점(예: 125% 모니터의 y -270이 -216)에 두므로, 그 값을 그대로 쓰면 창 위쪽 끝이
+    모니터 밖으로 나간다(2026-12-21 이 PC에서 top -313). 창을 그 모니터로 옮긴 뒤 페이지가 본 작업 영역
+    (screen.availLeft·availTop·availWidth·availHeight)의 크기가 고른 모니터와 같으면 그 원점을 쓴다. 다르면(다른 모니터에
+    떨어짐) 고른 값 그대로."""
+    if not screen:
+        return area
+    try:
+        left, top, width, height = (int(screen[k]) for k in ("availLeft", "availTop", "availWidth", "availHeight"))
+    except (KeyError, TypeError, ValueError):
+        return area
+    if abs(width - area[2]) > 2 or abs(height - area[3]) > 2:
+        return area
+    return left, top, width, height
+
+
 def selected_area(spec: str | None) -> tuple[int, int, int, int] | None:
     """고른 모니터의 작업 영역. 모니터를 지정하지 않았거나 못 읽으면 None(지금처럼 주 모니터·기본 위치)."""
     if not (spec or "").strip():

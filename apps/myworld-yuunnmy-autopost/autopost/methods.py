@@ -19,6 +19,8 @@ ALLOWED = {
     "quote": {"TOOLBAR", "CLIPBOARD_PASTE", "PASTE_EVENT", "KEYBOARD"},
     "divider": {"TOOLBAR", "CLIPBOARD_PASTE", "PASTE_EVENT"},
     "image": {"FILE_CHOOSER", "FILE_INPUT", "IMAGE_PASTE_EVENT"},
+    "collage": {"FILE_CHOOSER", "FILE_INPUT"},
+    "slide": {"FILE_CHOOSER", "FILE_INPUT"},
     "place": {"PLACE_SEARCH"},
 }
 

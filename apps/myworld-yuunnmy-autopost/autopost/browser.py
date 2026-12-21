@@ -17,7 +17,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from autopost.config import EditorConfig
 from autopost.editor import EditorError, EditorPage
-from autopost.monitors import CHROME_SIZE, chrome_bounds
+from autopost.monitors import CHROME_SIZE, chrome_area, chrome_bounds
 from autopost.owned import OwnedProcess
 from autopost.paths import AppPaths
 
@@ -38,6 +38,9 @@ CHANNEL_PATHS = {
 UNIX_PATHS = {"chrome": ("/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")}
 PORT_FILE = "DevToolsActivePort"
 START_TIMEOUT_S = 30
+# 창이 놓인 모니터의 작업 영역(Chrome 좌표). 창 위치를 맞출 때만 읽는다.
+SCREEN_JS = ("() => ({availLeft: screen.availLeft, availTop: screen.availTop, "
+             "availWidth: screen.availWidth, availHeight: screen.availHeight})")
 KEEP_LOGIN_HINT = "네이버 로그인 화면에서 '로그인 상태 유지'를 켜 주세요. 그래야 다음에도 로그인이 이어집니다."
 
 
@@ -132,20 +135,35 @@ class BrowserSession:
 
     def place_window(self, page) -> None:
         """고른 모니터가 있으면 이 페이지의 창을 그 작업 영역으로 옮긴다(CDP Browser.setWindowBounds).
-        이미 떠 있는 Chrome에 붙었거나 새 페이지가 다른 곳에 열렸을 때를 위한 것이다. 못 옮겨도 계속한다."""
+
+        Chrome을 띄운 뒤 그 창(인자로 준 위치가 배율 때문에 어긋날 수 있음)과 새 페이지가 다른 곳에 열렸을 때를 위한
+        것이다. 고른 값으로 한 번 옮긴 뒤 페이지가 본 작업 영역(Chrome 좌표)으로 다시 맞춘다(monitors.chrome_area).
+        이미 떠 있는 Chrome 창도 CDP로 옮겨진다(2026-12-21 이 PC 125% 보조 모니터에서 확인). 못 옮겨도 계속한다."""
         if self.area is None or self.headless:
             return
-        x, y, w, h = chrome_bounds(self.area)
         try:
             cdp = self.context.new_cdp_session(page)
             try:
                 window = cdp.send("Browser.getWindowForTarget")["windowId"]
-                cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {
-                    "windowState": "normal", "left": x, "top": y, "width": w, "height": h}})
+                first = chrome_bounds(self.area)
+                self._set_bounds(cdp, window, first)
+                try:
+                    screen = page.evaluate(SCREEN_JS)
+                except PlaywrightError:
+                    screen = None
+                fitted = chrome_bounds(chrome_area(self.area, screen))
+                if fitted != first:
+                    self._set_bounds(cdp, window, fitted)
             finally:
                 cdp.detach()
         except PlaywrightError:
             pass
+
+    @staticmethod
+    def _set_bounds(cdp, window: int, bounds: tuple[int, int, int, int]) -> None:
+        x, y, w, h = bounds
+        cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {
+            "windowState": "normal", "left": x, "top": y, "width": w, "height": h}})
 
     def login_in_plain_browser(self, url: str, timeout_s: float, message: Callable[[str], None]) -> None:
         """앱 Chrome을 닫고 디버깅 포트 없는 보통 Chrome을 같은 프로필로 연다. 사람이 로그인하고 그 창을 닫으면

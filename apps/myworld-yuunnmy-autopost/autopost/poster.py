@@ -29,6 +29,15 @@ OVERFLOW_CHECK = "서식 넘침 없음"
 OVERFLOW_ERROR = "원본보다 서식이 넘침: "
 
 
+def group_failed(k: str) -> str:
+    """콜라주·슬라이드를 만들지 못해 리뷰를 멈출 때의 이유. 낱장으로 바꿔 넣지 않는다."""
+    return f"{B.GROUP_NAMES[k]}를 만들지 못했어요"
+
+
+def skip_after_group(k: str) -> str:
+    return f"{B.GROUP_NAMES[k]}를 못 만들어 멈춤"
+
+
 class Poster:
     def __init__(self, config: EditorConfig, secrets: Callable[[], tuple[str, ...]] = lambda: (),
                  on_block: Callable[[int, int], None] = lambda i, n: None, diagnose: bool = False):
@@ -61,8 +70,13 @@ class Poster:
                                  files=B.image_files(block))
             rr.blocks.append(result)
             self.insert_block(editor, block, photos, result)
-            if B.kind(block) == "sponsorCode" and not result.inserted:
-                self._stop_after_sponsor_code(draft, i, rr, result)
+            k = B.kind(block)
+            if k == "sponsorCode" and not result.inserted:
+                self._stop(draft, i, rr, SKIP_AFTER_SPONSOR_CODE, sponsor_code_reason(i, result))
+                return
+            if k in B.GROUP_KINDS and not result.skipped and not (result.inserted and result.attempts
+                                                                  and result.attempts[-1].success):
+                self._stop(draft, i, rr, skip_after_group(k), group_failed(k))
                 return
 
         try:
@@ -94,13 +108,14 @@ class Poster:
             rr.reason = None
 
     @staticmethod
-    def _stop_after_sponsor_code(draft: Draft, failed_index: int, rr: ReviewReport, result: BlockResult) -> None:
-        """협찬 코드가 안 들어가면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고 임시저장도 누르지 않는다."""
+    def _stop(draft: Draft, failed_index: int, rr: ReviewReport, skip_reason: str, reason: str) -> None:
+        """협찬 코드가 안 들어가거나 콜라주·슬라이드를 만들지 못하면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고
+        임시저장도 누르지 않는다."""
         for j, rest in enumerate(draft.blocks[failed_index:], failed_index + 1):
             rr.blocks.append(BlockResult(index=j, type=str(rest.get("type") or "?"), chars=B.char_count(rest),
-                                         files=B.image_files(rest), skipped=SKIP_AFTER_SPONSOR_CODE))
+                                         files=B.image_files(rest), skipped=skip_reason))
         rr.saved = False
-        rr.result, rr.reason = "FAILED", sponsor_code_reason(failed_index, result)
+        rr.result, rr.reason = "FAILED", reason
 
     @staticmethod
     def expected_types(draft: Draft, rr: ReviewReport) -> list[str]:
@@ -111,6 +126,8 @@ class Poster:
             k = B.kind(block)
             if k == "sponsorCode":
                 types.append("image")
+            elif k in B.GROUP_KINDS:
+                types.append(k)
             else:
                 types += ["image"] * len(result.files) if k == "image" else [k]
         return collapse(types)
@@ -126,13 +143,17 @@ class Poster:
         if k == "sponsorCode":
             self._insert_sponsor_code(editor, block, result)
             return
-        if k == "image":
+        if k == "image" or k in B.GROUP_KINDS:
             if not result.files:
                 result.skipped = "사진 파일 이름이 없는 사진 블록"
                 return
             missing = [f for f in result.files if f not in photos]
             if missing:
                 result.attempts.append(Attempt("NONE", "사진 찾기", error="받은 사진에 없는 파일: " + ", ".join(missing)))
+                return
+            if k in B.GROUP_KINDS:
+                result.inserted = self._insert_with_methods(editor, block, k, [photos[f] for f in result.files],
+                                                            result)
                 return
             result.inserted = all(self._insert_with_methods(editor, block, k, [photos[f]], result)
                                   for f in result.files)
@@ -153,6 +174,7 @@ class Poster:
 
     def _attempt(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path], attempt: Attempt) -> None:
         start = time.monotonic()
+        before: Outline | None = None
         try:
             attempt.caret_start = editor.caret().describe()
             self._note(editor, attempt, "넣기 전")
@@ -163,7 +185,7 @@ class Poster:
             after, uploaded = self._wait_for_change(editor, k, before, len(files))
             self._note(editor, attempt, "기다린 뒤")
             judge(attempt, block, k, before, after, len(files))
-            if k == "image":
+            if k == "image" or k in B.GROUP_KINDS:
                 attempt.checks["업로드"] = uploaded
                 attempt.success = attempt.success and uploaded
                 if not uploaded:
@@ -175,8 +197,20 @@ class Poster:
         except (PlaywrightError, EditorError, OSError) as e:
             attempt.error = self._clean(e)
             self._note(editor, attempt, "오류 뒤")
+            if k in B.GROUP_KINDS and before is not None:
+                attempt.inserted = self._photos_arrived(editor, before)
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
+
+    @staticmethod
+    def _photos_arrived(editor: EditorPage, before: Outline) -> bool:
+        """묶음 사진을 넣다 오류가 났을 때 사진이 (낱장으로라도) 들어갔는지. 들어갔으면 다음 방법으로 다시 넣지 않는다."""
+        try:
+            editor.settle()
+            now = editor.outline()
+        except PlaywrightError:
+            return True
+        return now.image_total() > before.image_total() or editor.uploading() > 0
 
     def _perform(self, editor: EditorPage, block: dict, k: str, method: str, files: list[Path]) -> str:
         """넣기 전에 캐럿을 끝 글 문단으로 옮기고 넣는다. 캐럿을 옮긴 방법을 돌려준다."""
@@ -206,9 +240,13 @@ class Poster:
         elif method == "FILE_CHOOSER":
             how = editor.move_to_end_paragraph()
             editor.choose_files_with_image_button(files)
+            if k in B.GROUP_KINDS:
+                editor.choose_image_layout(k)
         elif method == "FILE_INPUT":
             how = editor.move_to_end_paragraph()
             editor.set_file_input(files)
+            if k in B.GROUP_KINDS:
+                editor.choose_image_layout(k)
         elif method == "IMAGE_PASTE_EVENT":
             how = editor.move_to_end_paragraph()
             for f in files:
@@ -233,7 +271,19 @@ class Poster:
         return f", 서식 끔({','.join(cleared)})" if cleared else ""
 
     def _wait_for_change(self, editor: EditorPage, k: str, before: Outline, count: int) -> tuple[Outline, bool]:
-        """사진은 사진이 든 컴포넌트가 count만큼 늘고 업로드 중 표시가 사라질 때까지 기다린다. (모양, 다 올렸는지)."""
+        """사진은 사진이 든 컴포넌트가 count만큼 늘고 업로드 중 표시가 사라질 때까지 기다린다. 묶음 사진은 그 종류
+        컴포넌트가 하나 늘어 사진이 count장 들거나, 본문 사진이 count장 늘(낱장으로 들어간 것) 때까지. (모양, 다 올렸는지)."""
+        if k in B.GROUP_KINDS:
+            deadline = time.monotonic() + self.config.imageTimeoutMs / 1000
+            while time.monotonic() < deadline:
+                now = editor.outline()
+                group = now.last_of(k)
+                made = now.loaded(k) > before.loaded(k) and group is not None and group.images >= count
+                if (made or now.image_total() >= before.image_total() + count) and editor.uploading() == 0:
+                    editor.settle()
+                    return editor.outline(), True
+                editor.page.wait_for_timeout(300)
+            return editor.outline(), False
         if k == "image":
             deadline = time.monotonic() + self.config.imageTimeoutMs / 1000
             while time.monotonic() < deadline:
@@ -377,6 +427,9 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
 
     넣었는지(inserted)는 그 종류가 실제로 늘었는지로 본다. 캐럿을 옮기며 생긴 빈 문단은 넣은 것으로 치지 않는다.
     """
+    if k in B.GROUP_KINDS:
+        judge_group(attempt, k, before, after, count)
+        return
     if k in ("image", "divider", "place"):
         attempt.inserted = after.count(k) > before.count(k)
         added = after.count(k) >= before.count(k) + max(1, count)
@@ -397,11 +450,37 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
     if wanted:
         attempt.checks["서식"] = wanted <= after.formats_from(len(before.components) - 1)
     if k in ("text", "quote", "heading"):
-        over = format_overflow(B.mark_counts(block), after.trailing_marks(len(expected)))
+        found = after.trailing_marks(len(expected))
+        wanted = B.mark_counts(block)
+        if k == "heading":
+            wanted["bold"] = wanted.get("bold", 0) + found.get("baseBold", 0)
+        over = format_overflow(wanted, found)
         attempt.checks[OVERFLOW_CHECK] = not over
         if over:
             attempt.success = False
             attempt.error = OVERFLOW_ERROR + over
+
+
+def judge_group(attempt: Attempt, k: str, before: Outline, after: Outline, count: int) -> None:
+    """콜라주·슬라이드를 넣은 뒤 판정. 그 종류 컴포넌트가 늘고, 맨 끝에 있고, 사진이 블록의 사진 수만큼 들었는지 본다.
+
+    넣었는지(inserted)는 본문 사진이 늘었는지로도 본다. 낱장으로 들어갔으면 넣은 것이지만 실패라 다음 방법으로
+    다시 넣지 않고(사진이 겹치지 않게) 그 리뷰를 멈춘다.
+    """
+    name = B.GROUP_NAMES[k]
+    group = after.last_of(k)
+    attempt.inserted = after.count(k) > before.count(k) or after.image_total() > before.image_total()
+    attempt.checks["종류"] = after.count(k) > before.count(k)
+    attempt.checks["사진 수"] = attempt.checks["종류"] and group is not None and group.images == count
+    attempt.checks["위치"] = attempt.checks["종류"] and after.last_non_empty_type() == k
+    attempt.success = all(attempt.checks.values())
+    if not attempt.success and attempt.error is None:
+        if not attempt.checks["종류"]:
+            attempt.error = f"{name} 컴포넌트가 생기지 않음"
+        elif not attempt.checks["사진 수"]:
+            attempt.error = f"{name}의 사진이 {group.images if group else 0}장(블록은 {count}장)"
+        else:
+            attempt.error = f"{name}가 본문 맨 끝에 있지 않음"
 
 
 MARK_NAMES = {"bold": "굵게", "italic": "기울임", "underline": "밑줄", "strike": "취소선", "color": "글자색",
