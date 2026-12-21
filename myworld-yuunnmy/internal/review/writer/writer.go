@@ -31,9 +31,10 @@ const (
 const WebSearches = 3
 
 // DefaultMaxTokens is the output cap of the first draft and of every fix when the service sets
-// none (YUUNNMY_WRITER_MAX_TOKENS). A long review (many photos, a 1000-character body, captions,
-// menus and a place) once reached 8000 and was cut.
-const DefaultMaxTokens = 16000
+// none (YUUNNMY_WRITER_MAX_TOKENS), the same as platform.DefaultWriterMaxTokens. Long reviews
+// (many photos, a 1000-character body, captions, menus and a place) were cut at 8000 and again
+// at 21000; the calls stream, so the cap is llm.MaxOutputTokens.
+const DefaultMaxTokens = llm.MaxOutputTokens
 
 // Generator is the Claude call layer.
 type Generator interface {
@@ -79,7 +80,7 @@ const (
 )
 
 func (e *TruncatedError) Error() string {
-	return fmt.Sprintf("작가 답이 잘림(%s, 출력 한도 %d): %v", e.Reason, e.MaxTokens, e.Err)
+	return fmt.Sprintf("작가 답을 쓰지 못함(%s, 출력 한도 %d): %v", e.Reason, e.MaxTokens, e.Err)
 }
 
 func (e *TruncatedError) Unwrap() error { return e.Err }

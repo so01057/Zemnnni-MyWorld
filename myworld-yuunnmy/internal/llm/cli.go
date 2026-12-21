@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// CLITimeout bounds one claude -p run. It matches apiTimeout, so the longest answer a request
-// may ask for (MaxNonStreamingTokens) fits on the CLI as well.
-const CLITimeout = 10 * time.Minute
+// CLITimeout bounds one claude -p run. It matches apiTotalTimeout, so the longest answer a
+// request may ask for (MaxOutputTokens) fits on the CLI as well; the CLI streams on its own.
+const CLITimeout = 60 * time.Minute
 
 /*
 cliArgs run claude headless as a plain text generator:
@@ -219,7 +219,8 @@ func writeImages(dir string, req Request) (string, error) {
 env is the whole environment of the CLI process. Nothing is inherited but PATH, so the API key
 the service holds never reaches it, and HOME is the empty run folder. The CLI authenticates with
 CLAUDE_CODE_OAUTH_TOKEN only. CLAUDE_CODE_MAX_OUTPUT_TOKENS carries the request's output cap, so
-the CLI answers within the same limit as the API.
+the CLI answers within the same limit as the API. The CLI lowers a value above the model's own
+maximum (128000 for the current models) to that maximum, so MaxOutputTokens passes unchanged.
 */
 func (c *cliBackend) env(dir string, maxTokens int) []string {
 	env := []string{

@@ -220,11 +220,98 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 		if ra, _ := f.retryAfter.Load().(string); ra != "" && status != http.StatusOK {
 			w.Header().Set("retry-after", ra)
 		}
+		if status == http.StatusOK {
+			w.Header().Set("Content-Type", "text/event-stream")
+			if !strings.HasPrefix(body, "event:") {
+				body = sseOf(t, body)
+			}
+		}
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+/*
+sseOf streams a whole message the way the Messages API does: message_start with the model and
+the input side of usage (output 1), each block started empty and filled by deltas (text in two
+pieces, citations one by one, thinking and its signature, a tool's input as partial JSON), other
+blocks sent whole at the start, a ping, then message_delta with the stop reason and the output
+and search counts, and message_stop.
+*/
+func sseOf(t *testing.T, body string) string {
+	var m struct {
+		Model      string                       `json:"model"`
+		Content    []map[string]json.RawMessage `json:"content"`
+		StopReason string                       `json:"stop_reason"`
+		Usage      map[string]json.RawMessage   `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(body), &m); err != nil {
+		t.Fatalf("test body is not a message: %v", err)
+	}
+	var b strings.Builder
+	ev := func(name string, v any) {
+		raw, _ := json.Marshal(v)
+		fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", name, raw)
+	}
+	startUsage, endUsage := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	for k, v := range m.Usage {
+		switch k {
+		case "output_tokens", "server_tool_use":
+			endUsage[k] = v
+		default:
+			startUsage[k] = v
+		}
+	}
+	startUsage["output_tokens"] = json.RawMessage("1")
+	ev("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_1", "type": "message",
+		"role": "assistant", "model": m.Model, "content": []any{}, "stop_reason": nil, "usage": startUsage}})
+	ev("ping", map[string]any{"type": "ping"})
+	for i, blk := range m.Content {
+		var typ, text, thinking string
+		_ = json.Unmarshal(blk["type"], &typ)
+		delta := func(d map[string]any) {
+			ev("content_block_delta", map[string]any{"type": "content_block_delta", "index": i, "delta": d})
+		}
+		switch typ {
+		case "text":
+			_ = json.Unmarshal(blk["text"], &text)
+			ev("content_block_start", map[string]any{"type": "content_block_start", "index": i,
+				"content_block": map[string]any{"type": "text", "text": ""}})
+			half := len([]rune(text)) / 2
+			for _, part := range []string{string([]rune(text)[:half]), string([]rune(text)[half:])} {
+				delta(map[string]any{"type": "text_delta", "text": part})
+			}
+			var cites []json.RawMessage
+			_ = json.Unmarshal(blk["citations"], &cites)
+			for _, c := range cites {
+				delta(map[string]any{"type": "citations_delta", "citation": c})
+			}
+		case "thinking":
+			_ = json.Unmarshal(blk["thinking"], &thinking)
+			ev("content_block_start", map[string]any{"type": "content_block_start", "index": i,
+				"content_block": map[string]any{"type": "thinking", "thinking": ""}})
+			delta(map[string]any{"type": "thinking_delta", "thinking": thinking})
+			delta(map[string]any{"type": "signature_delta", "signature": "sig"})
+		case "server_tool_use", "tool_use":
+			start := map[string]json.RawMessage{}
+			for k, v := range blk {
+				start[k] = v
+			}
+			start["input"] = json.RawMessage("{}")
+			ev("content_block_start", map[string]any{"type": "content_block_start", "index": i, "content_block": start})
+			in := []rune(string(blk["input"]))
+			delta(map[string]any{"type": "input_json_delta", "partial_json": string(in[:len(in)/2])})
+			delta(map[string]any{"type": "input_json_delta", "partial_json": string(in[len(in)/2:])})
+		default:
+			ev("content_block_start", map[string]any{"type": "content_block_start", "index": i, "content_block": blk})
+		}
+		ev("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
+	}
+	ev("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": m.StopReason}, "usage": endUsage})
+	ev("message_stop", map[string]any{"type": "message_stop"})
+	return b.String()
 }
 
 const okBody = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5",
@@ -661,9 +748,11 @@ func TestCLICutAtTheCapIsMaxTokens(t *testing.T) {
 	}
 }
 
-func TestCapsFitTheNonStreamingTimeout(t *testing.T) {
-	if DefaultMaxTokens > MaxNonStreamingTokens || platform.MaxMaxTokens != MaxNonStreamingTokens || CLITimeout < apiTimeout {
-		t.Fatalf("default %d over %d, or CLI timeout %s under %s", DefaultMaxTokens, MaxNonStreamingTokens, CLITimeout, apiTimeout)
+func TestCapsAndTimeoutsAgree(t *testing.T) {
+	if DefaultMaxTokens > MaxOutputTokens || platform.MaxMaxTokens != MaxOutputTokens || platform.DefaultWriterMaxTokens != MaxOutputTokens ||
+		CLITimeout < apiTotalTimeout || apiIdleTimeout >= apiTotalTimeout {
+		t.Fatalf("default %d, cap %d/%d, writer %d, CLI timeout %s, idle %s, total %s", DefaultMaxTokens, MaxOutputTokens,
+			platform.MaxMaxTokens, platform.DefaultWriterMaxTokens, CLITimeout, apiIdleTimeout, apiTotalTimeout)
 	}
 }
 
@@ -857,16 +946,16 @@ func TestCLIImagesOnlyReadInTheirOwnFolder(t *testing.T) {
 	}
 }
 
-func TestAnAPICallThatTakesTooLongIsATimeout(t *testing.T) {
+func TestAnAPICallThatSendsNothingIsATimeout(t *testing.T) {
 	stop := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-stop }))
 	defer srv.Close()
 	defer close(stop)
 	a := newAPI(srv.URL, testKey)
-	a.http.Timeout = 50 * time.Millisecond
+	a.idle = 50 * time.Millisecond
 	_, err := a.call(context.Background(), req())
 	ce, ok := errors.AsType[*CallError](err)
-	if !ok || ce.Type != TypeTimeout || ce.Message != "Claude API가 10m0s 안에 끝나지 않음" {
+	if !ok || ce.Type != TypeTimeout || ce.Message != "Claude API가 50ms 동안 아무것도 보내지 않음" {
 		t.Fatalf("err = %#v", err)
 	}
 }

@@ -409,10 +409,16 @@ func TestMenusAndPlaceReachTheWriterAndThePlaceGoesLast(t *testing.T) {
 	}
 }
 
+/*
+A fix thrown away keeps the last whole draft. Only a fix that stopped at max_tokens is reported as
+cut (truncated, TruncatedNote with the cap); one whose answer could not be put on the draft is
+unapplied and its note never speaks of the output cap.
+*/
 func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
-	for _, cut := range []struct{ answer, reason string }{
-		{cutAnswer, writer.ReasonMaxTokens},
-		{`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`, writer.ReasonUnreadable},
+	for _, cut := range []struct{ answer, reason, field, note string }{
+		{cutAnswer, writer.ReasonMaxTokens, "truncated", "[작가 고침 잘림] 1번째 고침"},
+		{`{"title":"잘린 초안","blocks":[{"type":"text","html":"<p>잘`, writer.ReasonUnreadable, "unapplied", "[작가 고침 못 붙임] 1번째 고침"},
+		{`{"edits":[{"op":"replace","at":99,"block":{"type":"text","html":"<p>없는 블록</p>"}}]}`, writer.ReasonUnreadable, "unapplied", "[작가 고침 못 붙임] 1번째 고침"},
 	} {
 		s := &script{answers: map[string][]string{
 			writer.FeatureWrite:  {inventedDraft},
@@ -424,10 +430,17 @@ func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
 			t.Fatalf("%s: calls = %s", cut.reason, got)
 		}
 		r := res.Report
-		if r.Passed || r.Truncated == nil || r.Truncated.Round != 1 || r.Truncated.Reason != cut.reason || r.Truncated.MaxTokens != writer.DefaultMaxTokens {
-			t.Fatalf("%s: report = %+v, truncated = %+v", cut.reason, r, r.Truncated)
+		thrown, other := r.Truncated, r.Unapplied
+		if cut.field == "unapplied" {
+			thrown, other = r.Unapplied, r.Truncated
 		}
-		if len(r.Remaining) != 2 || !strings.Contains(r.Remaining[0], "웨이팅 30분") || !strings.HasPrefix(r.Remaining[1], "[작가 고침 잘림] 1번째 고침") ||
+		if r.Passed || thrown == nil || other != nil || thrown.Round != 1 || thrown.Reason != cut.reason || thrown.MaxTokens != writer.DefaultMaxTokens {
+			t.Fatalf("%s: report = %+v, truncated = %+v, unapplied = %+v", cut.reason, r, r.Truncated, r.Unapplied)
+		}
+		if cut.field == "unapplied" && strings.Contains(strings.Join(r.Remaining, " "), "출력 한도") {
+			t.Fatalf("an answer that was not cut must not be called cut: %q", r.Remaining)
+		}
+		if len(r.Remaining) != 2 || !strings.Contains(r.Remaining[0], "웨이팅 30분") || !strings.HasPrefix(r.Remaining[1], cut.note) ||
 			r.Rounds != 0 || len(r.History) != 1 || len(r.History[0].Issues) != 1 {
 			t.Fatalf("%s: the last review's issues stay: %+v", cut.reason, r)
 		}
@@ -435,7 +448,7 @@ func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
 			t.Fatalf("%s: the first whole draft is kept: %+v", cut.reason, res.Doc)
 		}
 		raw, _ := json.Marshal(r)
-		if !strings.Contains(string(raw), `"truncated":{"round":1,"reason":"`+cut.reason+`","maxTokens":16000}`) {
+		if !strings.Contains(string(raw), `"`+cut.field+`":{"round":1,"reason":"`+cut.reason+`","maxTokens":100000}`) {
 			t.Fatalf("%s: editor_report = %s", cut.reason, raw)
 		}
 	}
@@ -516,7 +529,7 @@ func TestOutputCapsOnEveryCall(t *testing.T) {
 			editor.FeatureReview: {inventedFact(), pass()},
 		}
 	}
-	caps := map[string]int{writer.FeatureWrite: 16000, writer.FeatureRevise: 16000, editor.FeatureReview: 8000}
+	caps := map[string]int{writer.FeatureWrite: 100000, writer.FeatureRevise: 100000, editor.FeatureReview: 8000}
 	s := &script{answers: answers()}
 	run(t, s, brief(false))
 	for _, r := range s.reqs {
