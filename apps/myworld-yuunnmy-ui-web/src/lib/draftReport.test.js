@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRUNCATED_TEXT, UNREVIEWED_EDIT_TEXT, confirmWarningView, draftReportView, menuFillLine, safeHref, sourceLabel, unreviewedEditView } from './draftReport.js';
+import { TRUNCATED_TEXT, UNREVIEWED_EDIT_TEXT, confirmWarningView, draftReportView, extraRequestLine, menuFillLine, safeHref, sourceLabel, unreviewedEditView } from './draftReport.js';
 
 test('링크는 http·https 주소만', () => {
   assert.equal(safeHref('https://example.com/a?b=1'), 'https://example.com/a?b=1');
@@ -19,7 +19,7 @@ test('출처 이름은 제목, 없으면 호스트', () => {
 
 test('옛 초안(보고서에 concept·web 없음)은 빈 요약', () => {
   const v = draftReportView({ rounds: 1, passed: true });
-  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [], missingMenus: [], menuFill: null });
+  assert.deepEqual(v, { concept: null, searched: false, facts: [], dropped: [], sources: [], notes: [], missingMenus: [], menuFill: null, extraRequest: null });
   assert.deepEqual(draftReportView(null).facts, []);
 });
 
@@ -118,4 +118,13 @@ test('사람이 고친 초안: 편집장이 다시 보지 않았으면 안내와
   assert.equal(unreviewedEditView({ editedByOwner: true, editorReviewedAfterEdit: true }), null);
   assert.equal(unreviewedEditView({ editedByOwner: false }), null);
   assert.equal(unreviewedEditView(null), null);
+});
+
+test('작가에게 추가 요청 판단 한 줄(T-40bi): 반영됨·못 함과 note, 요청이 없으면 null', () => {
+  assert.deepEqual(extraRequestLine({ applied: true, note: ' 지어낸 주차 안내를 한 줄 넣었어요. ' }), { applied: true, text: '추가 요청: 반영됨 · 지어낸 주차 안내를 한 줄 넣었어요.' });
+  assert.deepEqual(extraRequestLine({ applied: false, note: '위치가 없어 웹 검색 없이 썼습니다.' }), { applied: false, text: '추가 요청: 못 함 · 위치가 없어 웹 검색 없이 썼습니다.' });
+  assert.deepEqual(extraRequestLine({ applied: 'yes' }), { applied: false, text: '추가 요청: 못 함' });
+  assert.equal(extraRequestLine(null), null);
+  assert.equal(extraRequestLine('글'), null);
+  assert.equal(draftReportView({ extraRequest: { applied: true, note: '' } }).extraRequest.text, '추가 요청: 반영됨');
 });

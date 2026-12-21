@@ -468,9 +468,71 @@ const FAKE_DRAFT_SPONSOR_CODE = {
   ],
 };
 /* 서버가 협찬 코드를 받지 않을 때(400 errors.sponsorCode)의 지어낸 응답 */
+/* 화면은 sponsoredYn을 보내지 않는다(T-40bh, 서버가 코드 유무로 정한다). 보내면 다른 오류로 답해 expectText가 실패하게 한다 */
 const SPONSOR_CODE_400_FULFILL = [{
-  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'PATCH', status: 400,
-  problem: { code: 'COMMON400', detail: '요청 값이 올바르지 않습니다.', errors: { sponsorCode: '협찬 코드에 링크나 이미지가 없습니다.' } },
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'PATCH',
+  respond: (route) => {
+    const body = route.request().postDataJSON() ?? {};
+    const errors = 'sponsoredYn' in body ? { sponsorCode: 'sponsoredYn을 보냈다(e2e)' } : { sponsorCode: '협찬 코드에 링크나 이미지가 없습니다.' };
+    return route.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ status: 400, code: 'COMMON400', detail: '요청 값이 올바르지 않습니다.', errors }) });
+  },
+}];
+
+/*
+ * 초안 비용(T-40bh)의 지어낸 usage. 숫자·모델 이름은 지어낸 값이다. API 호출(작가·편집장), CLI 호출(고치기, 실제 청구 없음),
+ * 표에 없는 모델(가격 모름)과 실패한 호출을 하나씩 두고, 작가에게 추가 요청 판단(extraRequest, T-40bi) 한 줄도 넣는다
+ */
+const FAKE_USAGE_TOTAL = {
+  inputTokens: 21000, outputTokens: 5200, cacheWriteTokens: 3000, cacheReadTokens: 9000, webSearches: 1,
+  apiUsd: 0.0612, apiEquivUsd: 0.0934, apiCalls: 3, cliCalls: 1, failedCalls: 1, unpricedCalls: 1,
+};
+const FAKE_DRAFT_USAGE = {
+  ...FAKE_DRAFT_COPY,
+  usageTotal: FAKE_USAGE_TOTAL,
+  editorReport: {
+    ...FAKE_DRAFT_COPY.editorReport,
+    extraRequest: { applied: false, note: '지어낸 판단: 위치가 없어 웹 검색 없이 썼습니다.' },
+    usage: {
+      priceTableVersion: 'fake-1', priceSource: 'fake',
+      calls: [
+        { step: 'review.photo.analysis', backend: 'api', model: 'fake-haiku', status: 'DONE', inputTokens: 4000, outputTokens: 600, cacheWriteTokens: 0, cacheReadTokens: 0, costUsd: 0, apiEquivUsd: 0 },
+        { step: 'review.draft.write', backend: 'api', model: 'fake-writer', status: 'DONE', inputTokens: 9000, outputTokens: 2600, cacheWriteTokens: 3000, cacheReadTokens: 0, webSearches: 1, costUsd: 0.0612, apiEquivUsd: 0.0612 },
+        { step: 'review.draft.edit', backend: 'api', model: 'fake-unknown-model', status: 'FAILED', inputTokens: 2000, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, costUsd: null, apiEquivUsd: null, warning: '가격표에 없는 지어낸 모델' },
+        { step: 'review.draft.revise', backend: 'cli', model: 'fake-writer', status: 'DONE', inputTokens: 6000, outputTokens: 2000, cacheWriteTokens: 0, cacheReadTokens: 9000, costUsd: null, apiEquivUsd: 0.0322 },
+      ],
+      total: FAKE_USAGE_TOTAL,
+    },
+  },
+};
+const DRAFT_USAGE_FULFILL = [
+  { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1, usageTotal: FAKE_USAGE_TOTAL }] },
+  { match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'GET', data: () => FAKE_DRAFT_USAGE },
+];
+
+/*
+ * 리뷰 목록의 초안 상태(T-40bh)를 보이는 지어낸 목록. 첫 요청에서 "지어낸 완료 가게"는 만드는 중이고, 다음 요청(새 리뷰에 갔다 돌아옴)에서
+ * 초안이 끝나 "초안 완료 · 시각"과 "새" 표시가 붙는다. 나머지 둘은 계속 만드는 중·실패다. 링크는 누르지 않는다
+ */
+const FAKE_LIST_REVIEW = (id, storeName, extra) => ({
+  reviewId: `01JFAKELISTREVIEW00000000${id}`, ownerUserId: '01JFAKEOWNER00000000000001', status: 'UPLOADED', storeName,
+  photoCount: 3, latestDraftVersion: null, draftingYn: 'N', draftError: null, sponsoredYn: 'N',
+  createdAt: '2026-12-21T09:00:00+09:00', modifiedAt: '2026-12-21T09:00:00+09:00', ...extra,
+});
+const REVIEW_LIST_STATUS_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET',
+  respond: (route, n) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      success: true,
+      data: [
+        FAKE_LIST_REVIEW(1, '지어낸 완료 가게', n === 1
+          ? { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:00:00+09:00' }
+          : { status: 'DRAFTED', latestDraftVersion: 1, modifiedAt: '2026-12-21T14:05:00+09:00' }),
+        FAKE_LIST_REVIEW(2, '지어낸 만드는 중 가게', { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:10:00+09:00' }),
+        FAKE_LIST_REVIEW(3, '지어낸 실패 가게', { draftError: '지어낸 실패 이유' }),
+      ],
+    }),
+  }),
 }];
 
 /* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
@@ -777,6 +839,20 @@ const APPS = {
         fulfill: SPONSOR_CODE_400_FULFILL, noRequest: SPONSOR_API,
         actions: [{ click: '가상 국수집' }, { wait: 800 }, { fill: ['textarea.sponsor-code-input', '<p>지어낸 글만 있는 코드</p>'] }, { click: '저장' }, { wait: 500 }],
       },
+      /*
+       * 작가에게 추가 요청(T-40bi·T-40bh): 컨셉 아래 여러 줄 칸과 안내, 적고 저장하면 실제 PATCH로 남는다
+       */
+      {
+        name: 'review-extra-request', seed: true, expectText: '컨셉 말고 더 부탁할 것. 주차·웨이팅처럼 찾아봐야 하는 건 웹에서 찾아 넣어요.',
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { fill: ['textarea[id$="-extraRequest"]', '지어낸 요청: 주차 되는지 찾아서 한 줄 넣어 줘'] }, { click: '저장' }, { wait: 600 }, { focus: 'textarea[id$="-extraRequest"]' }],
+      },
+      /*
+       * 리뷰 목록 초안 상태(T-40bh): 만드는 중 / 초안 완료 · 시각 / 실패 배지, 처음 본 뒤 끝난 초안의 "새" 표시, 만드는 중일 때 새로 고침 안내
+       */
+      {
+        name: 'review-list-status', expectText: '초안 완료 · 12월 21일 14:05', fulfill: REVIEW_LIST_STATUS_FULFILL,
+        actions: [{ click: '새 리뷰' }, { wait: 400 }, { click: '← 내 리뷰' }, { wait: 600 }, { focus: '.chip-new' }],
+      },
       /* 사진 관리 목록은 썸네일(긴 변 640px) */
       { name: 'review-with-photos', seed: true, expectRequest: [/\/photos\/[^/?]+\?size=thumb$/], actions: [{ click: '가상 국수집' }, { wait: 800 }] },
       /* 로컬 스택의 Claude 설정(가짜 서버 여부)과 상관없이 같은 거절 화면이 나오게 초안 요청만 LLM002로 바꾼다 */
@@ -790,6 +866,15 @@ const APPS = {
       {
         name: 'draft-with-web-sources', seed: true, expectText: '웹에서 찾은 정보', fulfill: draftFulfill(FAKE_DRAFT_WEB),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      /*
+       * 초안 비용(T-40bh): 초안 목록 줄의 합계, 맨 위 "이 초안 비용"을 펼친 단계별 표(작가·편집장·고치기·사진 분석),
+       * CLI 안내 한 줄, 가격 모름, 0원. 편집장 보고서의 추가 요청 판단 한 줄(T-40bi)
+       */
+      {
+        name: 'draft-usage', seed: true, expectText: 'CLI는 구독으로 돌아 실제 청구 없음, API였다면 $0.0322', fulfill: DRAFT_USAGE_FULFILL,
+        noText: ['review.draft.write'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '1번째 초안' }, { wait: 800 }, { css: '.usage-box > summary' }, { wait: 300 }],
       },
       /* 출처를 확인하지 못한 웹 사실: 미리보기 위 앰버 경고와 확정 확인 창의 경고 한 줄 */
       {

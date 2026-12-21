@@ -1,9 +1,11 @@
 /**
  * @파일명 : ReviewPage
  * @설명 : 화면 2 리뷰 만들기·편집(/reviews/new, /reviews/:id). 폰에서 한 손으로 위→아래 순서:
- *        가게(이름·네이버 장소 고르기·카테고리·협찬 코드) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 사진 → 하단 고정 "초안 만들기".
+ *        가게(이름·네이버 장소 고르기·카테고리·협찬 코드) → 시킨 메뉴 줄 → 포인트 줄 → 컨셉 → 작가에게 추가 요청 → 사진 → 하단 고정 "초안 만들기".
  *        새 리뷰는 고른 사진을 들고 있다가 "저장"·"초안 만들기"에서 리뷰를 만든 뒤 한 장씩 올린다.
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
+ *        시작하면 기다리게 하지 않는다(T-40bh): "다른 일 하셔도 돼요" 안내만 두고, 끝나면 이 화면에서는 초안 목록과 "초안 보기" 링크를,
+ *        목록에서는 "초안 완료" 배지를 보인다. 초안 목록 줄마다 그 초안의 비용 합계 한 줄(usageTotal).
  *        사진을 올리는 중에 떠나면 묻는다. 확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED, isLocked)의 리뷰는 모두 읽기 전용이고 안내를 보인다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
  *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
@@ -14,7 +16,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, createBody, createReviewLoader, draftPath, firstErrorField, formFromReview, isLocked, lockedNotice, patchBody, resolveConceptId, reviewPath, validateForm,
+  LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, isLocked, lockedNotice, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -27,6 +29,7 @@ import { Notice } from './Notice.jsx';
 import { PhotoManager } from './PhotoManager.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
+import { usageTotalLine } from '../lib/usage.js';
 import { SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, codeLength, sponsorCodeSummaryText } from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
@@ -128,17 +131,25 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
   );
 }
 
-function DraftSection({ review, drafts, poll, error, locked }) {
+function DraftSection({ review, drafts, poll, error, locked, finished }) {
   const drafting = review.draftingYn === 'Y';
+  const doneNow = !drafting && finished && Boolean(review.latestDraftVersion);
+  let announce = '';
+  if (doneNow) announce = `초안 완료. ${review.latestDraftVersion}번째 초안이 생겼어요.`;
+  else if (drafting && poll?.outcome === 'timeout') announce = TIMEOUT_TEXT;
   return (
     <section className="card" aria-labelledby="drafts-title">
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
       {drafting && poll?.outcome === 'wait' && <ProgressBar label="초안 만드는 중" />}
+      {doneNow && (
+        <Notice tone="info" quiet action={<Link to={draftPath(review.reviewId, review.latestDraftVersion)} className="btn btn-secondary">초안 보기</Link>}>
+          초안 완료. {review.latestDraftVersion}번째 초안이 생겼어요.
+        </Notice>
+      )}
       <h2 className="section-title" id="drafts-title">초안</h2>
       {drafting && (
-        <p className="muted" id="drafting-reason" role="status">
-          {poll?.outcome === 'timeout'
-            ? '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.'
-            : '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 초안을 열어요. 그동안 사진은 바꿀 수 없어요.'}
+        <p className="muted" id="drafting-reason">
+          {poll?.outcome === 'timeout' ? TIMEOUT_TEXT : DRAFTING_TEXT}
         </p>
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
@@ -148,17 +159,46 @@ function DraftSection({ review, drafts, poll, error, locked }) {
       )}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">
-          {drafts.map((d) => (
-            <li key={d.version}>
-              <Link to={draftPath(review.reviewId, d.version)} className="draft-link">
-                <span className="draft-version">{d.version}번째 초안</span>
-                <span className="draft-title">{d.title}</span>
-                <span className={`chip chip-${String(d.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[d.status] ?? d.status}</span>
-              </Link>
-            </li>
-          ))}
+          {drafts.map((d) => {
+            const cost = usageTotalLine(d.usageTotal);
+            return (
+              <li key={d.version}>
+                <Link to={draftPath(review.reviewId, d.version)} className="draft-link">
+                  <span className="draft-version">{d.version}번째 초안</span>
+                  <span className="draft-title">{d.title}{cost && <span className="usage-line">{cost}</span>}</span>
+                  <span className={`chip chip-${String(d.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[d.status] ?? d.status}</span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/* 초안을 시작한 뒤 안내(T-40bh). 화면을 막지 않는다 */
+const TIMEOUT_TEXT = '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.';
+const DRAFTING_TEXT = "만드는 중이에요. 다른 일 하셔도 돼요. 끝나면 목록에 '초안 완료'가 떠요. 그동안 사진은 바꿀 수 없어요.";
+
+/* 작가에게 추가 요청(T-40bi). 컨셉과 따로, 이 리뷰에만 부탁할 것 */
+function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
+  const id = fid('extraRequest');
+  return (
+    <section className="card" aria-labelledby={`${id}-title`}>
+      <h2 className="section-title" id={`${id}-title`}>작가에게 추가 요청</h2>
+      <div className="field">
+        <label className="field-label" htmlFor={id}>작가에게 추가 요청(선택)</label>
+        <textarea id={id} className="input textarea" rows={3} value={form.extraRequest} readOnly={readOnly}
+                  placeholder="예: 주차 되는지 찾아서 한 줄 넣어 줘"
+                  aria-invalid={error ? 'true' : undefined} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
+                  onChange={(e) => setForm((f) => ({ ...f, extraRequest: e.target.value }))} />
+        <div className="field-foot">
+          <span className="field-hint" id={`${id}-hint`}>컨셉 말고 더 부탁할 것. 주차·웨이팅처럼 찾아봐야 하는 건 웹에서 찾아 넣어요.</span>
+          <span className="field-count" aria-hidden="true">{extraRequestLength(form.extraRequest)}/{LIMITS.extraRequest}</span>
+        </div>
+        {error && <span className="field-error" id={`${id}-error`}><span aria-hidden="true">! </span>{error}</span>}
+      </div>
     </section>
   );
 }
@@ -204,7 +244,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const formRef = useRef(null);
   const base = useId();
   const fid = (name) => `${base}-${name}`;
-  const { poll, restart } = useDraftPolling(reviews, review, setReview, (next) => navigate(draftPath(next.reviewId, next.latestDraftVersion)));
+  /* 끝나도 화면을 옮기지 않는다. 초안 칸에 "초안 보기"를 보인다 */
+  const [finished, setFinished] = useState(false);
+  const { poll, restart } = useDraftPolling(reviews, review, setReview, () => { setMessage(''); setFinished(true); });
 
   const loader = useMemo(
     () => createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }),
@@ -287,8 +329,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     try {
       const next = await reviews.startDraft(reviewId);
       restart();
+      setFinished(false);
       setReview(next);
-      setMessage('초안 만들기를 시작했어요.');
+      setMessage(DRAFTING_TEXT);
     } catch (e) {
       setDraftError(e);
     } finally {
@@ -456,11 +499,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
                          previousName={review?.conceptName && !form.conceptId ? review.conceptName : null}
                          onRetry={concepts.reload} onChange={(conceptId) => setForm((f) => ({ ...f, conceptId }))} />
         </section>
+        <ExtraRequestCard fid={fid} form={form} setForm={setForm} error={errors.extraRequest} readOnly={readOnly} />
       </form>
       <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
                     setReview={setReview} reload={reloadReview} readOnly={readOnly}
                     menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
-      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} />}
+      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished} />}
       {!readOnly && (
         <div className="action-bar" role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (

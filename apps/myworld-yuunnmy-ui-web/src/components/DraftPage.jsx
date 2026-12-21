@@ -13,6 +13,8 @@
  *        다른 탭·기기가 시작한 생성이면 "다른 곳에서 초안을 만들고 있어요", 의견을 보냈다 409 REVIEW017이면 그 생성이 끝날 때 새 버전을 따라간다. 생성 진행 막대는 초안 제목 옆.
  *        확정 창: 남은 편집장 지적·실패한 서버 검사·잘린 고치기·사람이 고치기 전 지적이 있으면 개수와 줄을 앰버로 보이고 "그래도 확정"으로 바꾼다(막지 않는다).
  *        사람이 고친 뒤 편집장이 다시 보지 않은 초안은 보고서에 안내와 접힌 생성 때 지적.
+ *        비용: 버전 고르기에는 비용 합계 한 줄, 맨 위 "이 초안 비용"(T-40bh, 접힘): 토큰·API 실제 비용·전부 API였다면·호출 수, 펼치면 단계별 표(lib/usage.js).
+ *        편집장 보고서에는 작가에게 추가 요청 판단 한 줄(editorReport.extraRequest, T-40bi). 이 화면을 열면 그 버전을 "본 초안"으로 남긴다(목록의 "새").
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -20,6 +22,8 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
+import { rememberSeen } from '../lib/draftStatus.js';
+import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, unreviewedEditView } from '../lib/draftReport.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
@@ -87,6 +91,11 @@ function Report({ report, view }) {
           )}
         </div>
       )}
+      {view.extraRequest && (
+        <p className={`extra-request-line ${view.extraRequest.applied ? '' : 'usage-failed'}`.trim()}>
+          {!view.extraRequest.applied && <span aria-hidden="true">! </span>}{view.extraRequest.text}
+        </p>
+      )}
       {view.notes.length > 0 && (
         <ul className="report-notes">{view.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
       )}
@@ -115,6 +124,46 @@ function Report({ report, view }) {
         </>
       )}
     </section>
+  );
+}
+
+/* 이 초안 비용(T-40bh). 접어 두고, 요약 줄에 합계를 보인다. usage가 없는 옛 초안은 그리지 않는다 */
+function UsageBox({ usage, total }) {
+  const u = usageView(usage, total);
+  if (!u) return null;
+  return (
+    <details className="usage-box">
+      <summary>이 초안 비용 · {usageTotalLine(usage?.total ?? total)}</summary>
+      <dl className="usage-grid">
+        <div><dt>토큰</dt><dd>{u.tokens}</dd></div>
+        <div><dt>API 실제 비용</dt><dd>{u.apiUsd}</dd></div>
+        <div><dt>전부 API였다면</dt><dd>{u.equivUsd}</dd></div>
+        <div><dt>호출</dt><dd>{u.calls}</dd></div>
+      </dl>
+      {u.cli && <p className="muted small">{u.cli}</p>}
+      {u.rows.length > 0 && (
+        <div className="usage-table-wrap" tabIndex={0} role="region" aria-label="단계별 비용 표">
+          <table className="usage-table">
+            <caption className="visually-hidden">단계별 Claude 호출 비용</caption>
+            <thead>
+              <tr>
+                <th scope="col">단계</th><th scope="col">경로</th><th scope="col" className="num">입력</th><th scope="col" className="num">출력</th>
+                <th scope="col" className="num">캐시</th><th scope="col" className="num">실제 비용</th><th scope="col" className="num">API였다면</th>
+              </tr>
+            </thead>
+            <tbody>
+              {u.rows.map((r, i) => (
+                <tr key={i}>
+                  <th scope="row">{r.step}{r.failed && <span className="usage-failed"> (실패)</span>}</th>
+                  <td>{r.backend}</td><td className="num">{r.input}</td><td className="num">{r.output}</td><td className="num">{r.cache}</td>
+                  <td className="num">{r.cost}</td><td className="num">{r.equiv}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -402,6 +451,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   /* 의견으로 새 버전이 열렸으면 포커스를 새 버전 제목으로(안 옮기면 화면이 바뀌며 포커스가 body로 간다) */
   const ready = !!data;
   useEffect(() => { if (arrived && ready) titleRef.current?.focus(); }, [arrived, ready]);
+  useEffect(() => { if (data?.draft) rememberSeen(reviewId, version); }, [!!data?.draft, reviewId, version]);
 
   const setReview = useCallback((review) => setData((d) => (d ? { ...d, review: { ...d.review, ...review, photos: review?.photos ?? d.review.photos } } : d)), []);
   const { poll, restart } = useDraftPolling(reviews, data?.review, setReview, (next) => {
@@ -545,7 +595,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
                   onChange={(e) => setPicked(Number(e.target.value))}>
             {drafts.map((d) => (
               <option key={d.version} value={d.version}>
-                {versionOptionLabel(d, optionReport(d))}
+                {[versionOptionLabel(d, optionReport(d)), usageTotalLine(d.usageTotal)].filter(Boolean).join(' · ')}
               </option>
             ))}
           </select>
@@ -554,12 +604,13 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           {editable && !editing && (
             <>
               <button type="button" className="btn btn-secondary" onClick={() => { setNotice(''); setSaveError(null); setEditing(true); }}>고치기</button>
-              <button type="button" className="btn btn-primary" disabled={drafting} aria-describedby={drafting ? 'confirm-lock' : undefined}
-                      onClick={() => { setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
+              <button type="button" className="btn btn-primary" aria-disabled={drafting || undefined} aria-describedby={drafting ? 'confirm-lock' : undefined}
+                      onClick={() => { if (drafting) return; setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
             </>
           )}
         </div>
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
+        <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
         {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
         {draft.status === 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.' : `확정한 초안이에요. ${lockedNotice(review.status)}`}</Notice>}
@@ -602,8 +653,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           onClose={() => setConfirming(false)}
           actions={(
             <>
-              <button type="button" className="btn btn-secondary" disabled={confirmBusy} onClick={() => setConfirming(false)}>취소</button>
-              <button type="button" className="btn btn-primary" disabled={confirmBusy} onClick={confirm}>{confirmBusy ? '확정하는 중…' : warnings.count > 0 ? '그래도 확정' : '확정'}</button>
+              <button type="button" className="btn btn-secondary" aria-disabled={confirmBusy || undefined}
+                      onClick={() => { if (!confirmBusy) setConfirming(false); }}>취소</button>
+              <button type="button" className="btn btn-primary" aria-disabled={confirmBusy || undefined}
+                      onClick={() => { if (!confirmBusy) confirm(); }}>{confirmBusy ? '확정하는 중…' : warnings.count > 0 ? '그래도 확정' : '확정'}</button>
             </>
           )}
         >
