@@ -169,6 +169,8 @@ type fakeAnthropic struct {
 	body   atomic.Value
 	hits   atomic.Int64
 	last   atomic.Value
+	/* beta is the anthropic-beta header of the last request, empty when it had none. */
+	beta atomic.Value
 	/* retryAfter is the retry-after header of non-200 answers; empty sends none. */
 	retryAfter atomic.Value
 	/* then, when set, answers every call after the first with 200: a rate limit that passes. */
@@ -202,6 +204,7 @@ func newFakeAnthropic(t *testing.T) *fakeAnthropic {
 		}
 		b, _ := io.ReadAll(r.Body)
 		f.last.Store(string(b))
+		f.beta.Store(r.Header.Get("anthropic-beta"))
 		w.Header().Set("Content-Type", "application/json")
 		status, body := int(f.status.Load()), f.body.Load().(string)
 		f.mu.Lock()
@@ -881,7 +884,18 @@ func TestHaikuGoesWithoutTheRefusalFallback(t *testing.T) {
 	if _, err := s.client.Generate(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(s.api.last.Load().(string), `"fallbacks"`) {
-		t.Fatalf("a Haiku call has no fallback to ask for: %s", s.api.last.Load())
+	if strings.Contains(s.api.last.Load().(string), `"fallbacks"`) || s.api.beta.Load().(string) != "" {
+		t.Fatalf("a Haiku call has no fallback to ask for: %s, beta %q", s.api.last.Load(), s.api.beta.Load())
+	}
+	r = req()
+	r.NoFallback = true
+	if _, err := s.client.Generate(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.api.last.Load().(string), `"fallbacks"`) || s.api.beta.Load().(string) != "" {
+		t.Fatalf("a call that turns the fallback off sends neither: %s, beta %q", s.api.last.Load(), s.api.beta.Load())
+	}
+	if _, err := s.client.Generate(context.Background(), req()); err != nil || s.api.beta.Load().(string) != fallbackBeta {
+		t.Fatalf("the default stays on: beta %q, %v", s.api.beta.Load(), err)
 	}
 }

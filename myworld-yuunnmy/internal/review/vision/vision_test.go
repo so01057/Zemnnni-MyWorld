@@ -169,7 +169,7 @@ func TestAnalyzeSendsOneCallPerBatchWithTheOwnersWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := gen.reqs[0]
-	if len(gen.reqs) != 1 || r.Feature != FeatureAnalyze || r.Model != DefaultModel || r.MaxTokens != AnalyzeMaxTokens || len(r.Images) != 2 {
+	if len(gen.reqs) != 1 || r.Feature != FeatureAnalyze || r.Model != DefaultModel || r.MaxTokens != AnalyzeMaxTokens || len(r.Images) != 2 || !r.NoFallback {
 		t.Fatalf("request = %+v", r)
 	}
 	if r.Images[0].Label != "사진 id P1 (사람이 지정한 메뉴: 지어낸 짬뽕탕) 설명: 지어낸 설명" ||
@@ -201,7 +201,7 @@ func TestReadMenusAsksForTheWrittenNamesAndPrices(t *testing.T) {
 		t.Fatalf("got = %+v, %v", got, err)
 	}
 	r := gen.reqs[0]
-	if r.Feature != FeatureMenuboard || r.Model != "model-x" || r.MaxTokens != MenuboardMaxTokens || !strings.Contains(r.System, "고치거나 지어내지 않는다") ||
+	if r.Feature != FeatureMenuboard || r.Model != "model-x" || r.MaxTokens != MenuboardMaxTokens || !r.NoFallback || !strings.Contains(r.System, "고치거나 지어내지 않는다") ||
 		!strings.Contains(r.System, "unreadable에 센다") {
 		t.Fatalf("request = %+v", r)
 	}

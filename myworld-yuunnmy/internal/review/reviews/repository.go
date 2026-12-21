@@ -526,13 +526,13 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 }
 
 const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt,
-	editor_report->'usage'->'total'`
+	editor_report->'usage'->'total', editor_report->'ownerFeedback'`
 
 func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	var d Draft
-	var raw, report, total []byte
+	var raw, report, total, feedback []byte
 	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt,
-		&total}
+		&total, &feedback}
 	if full {
 		dest = append(dest, &raw, &report)
 	}
@@ -546,6 +546,13 @@ func scanDraft(row pgx.Row, full bool) (Draft, error) {
 		if err := json.Unmarshal(total, d.UsageTotal); err != nil {
 			return d, err
 		}
+	}
+	if len(feedback) > 0 && string(feedback) != "null" {
+		var of compose.OwnerFeedback
+		if err := json.Unmarshal(feedback, &of); err != nil {
+			return d, err
+		}
+		d.OwnerFeedback = feedbackSummary(&of)
 	}
 	if !full {
 		return d, nil

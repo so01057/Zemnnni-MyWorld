@@ -121,3 +121,30 @@ func TestRecorderSumsMixedAPIAndCLICalls(t *testing.T) {
 		t.Fatalf("the call log keeps every input token and a failed call's tokens: %+v", calls)
 	}
 }
+
+/* A CLI answer without cache_creation prices its cache writes as five-minute ones and says that is an estimate. */
+func TestCLICacheWritesWithoutTheirLifetimeAreAnEstimate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		usage     string
+		estimated bool
+		oneHour   int
+	}{
+		"split given":   {`{"input_tokens":7,"cache_creation_input_tokens":40,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":40}}`, false, 40},
+		"split missing": {`{"input_tokens":7,"cache_creation_input_tokens":40}`, true, 0},
+		"no writes":     {`{"input_tokens":7,"cache_read_input_tokens":2}`, false, 0},
+	} {
+		var o cliOutput
+		if err := json.Unmarshal([]byte(`{"type":"result","usage":`+tc.usage+`}`), &o); err != nil {
+			t.Fatal(err)
+		}
+		res := o.spent("claude-opus-5-5")
+		c := callUsage("step", BackendCLI, "claude-opus-5-5", CallDone, res)
+		if res.CacheTTLEstimated != tc.estimated || c.Estimated != tc.estimated || c.CacheWrite1hTokens != tc.oneHour {
+			t.Errorf("%s: result %+v, usage %+v", name, res, c)
+		}
+		raw, _ := json.Marshal(c)
+		if strings.Contains(string(raw), `"estimated":true`) != tc.estimated {
+			t.Errorf("%s: %s", name, raw)
+		}
+	}
+}

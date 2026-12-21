@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"mime/multipart"
@@ -33,10 +34,10 @@ type Handler struct {
 
 func NewHandler(svc *Service, members Members) *Handler { return &Handler{svc: svc, members: members} }
 
-/* Body limits: JSON edits, and an upload of the most photos one review may hold. */
+/* Body limits: JSON edits, and an upload of the most photos one request may carry, with room for the multipart framing. */
 const (
 	maxJSON   = 2 << 20
-	maxUpload = MaxPhotos*MaxPhotoBytes + 1<<20
+	maxUpload = MaxUploadPhotos*MaxPhotoBytes + 1<<20
 )
 
 // Routes mounts the API under the feature path (…/review). Every route needs a signed-in yuunnmy
@@ -97,13 +98,63 @@ func actor(r *http.Request) Actor {
 	return Actor{ID: u.ID, Admin: u.Admin()}
 }
 
+/*
+readJSON reads a JSON body into v. Every review route that takes text (store, points, menus,
+captions, drafts, feedback) comes through here, so this is the one place a control character the
+database cannot store is refused (badControl): 400 COMMON400 naming the field, before any service
+sees it.
+*/
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxJSON)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	raw, err := io.ReadAll(r.Body)
+	var whole any
+	if err == nil {
+		err = json.Unmarshal(raw, &whole)
+	}
+	if err == nil {
+		if field, bad := badControl(whole, "body"); bad {
+			response.Fail(w, r, badRequest(map[string]string{field: ControlCharMessage}))
+			return false
+		}
+		err = json.Unmarshal(raw, v)
+	}
+	if err != nil {
 		response.Fail(w, r, response.ErrInvalidRequest)
 		return false
 	}
 	return true
+}
+
+// ControlCharMessage is the field message of a text with a control character readJSON refuses.
+const ControlCharMessage = "글에 넣을 수 없는 제어 문자(NUL 등)가 들어 있습니다. 지우고 다시 보내 주세요."
+
+/*
+badControl finds the first string (key or value) in a decoded JSON value with a control character
+other than tab, line feed and carriage return: NUL, which PostgreSQL refuses in text and in JSONB,
+and the rest of C0 that has no place in a review's text. It returns where it is, as
+body.points[1].
+*/
+func badControl(v any, at string) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return at, strings.ContainsFunc(x, func(r rune) bool { return r < 0x20 && r != '\t' && r != '\n' && r != '\r' })
+	case []any:
+		for i, e := range x {
+			if f, bad := badControl(e, fmt.Sprintf("%s[%d]", at, i)); bad {
+				return f, true
+			}
+		}
+	case map[string]any:
+		for k, e := range x {
+			if _, bad := badControl(k, at); bad {
+				return at, true
+			}
+			if f, bad := badControl(e, strings.TrimPrefix(at+"."+k, "body.")); bad {
+				return f, true
+			}
+		}
+	}
+	return "", false
 }
 
 func reply(w http.ResponseWriter, r *http.Request) func(any, error) {

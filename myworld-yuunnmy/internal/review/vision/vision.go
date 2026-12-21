@@ -184,7 +184,7 @@ the map and stays unanalysed. An answer with no JSON is llm.ErrUnreadable.
 */
 func (a *Analyzer) Analyze(ctx context.Context, batch []Input, menus []blocks.Menu) (map[string]Analysis, error) {
 	res, err := a.gen.Generate(ctx, llm.Request{Feature: FeatureAnalyze, System: analyzeSystem, Prompt: analyzePrompt(batch, menus),
-		Model: a.model, MaxTokens: AnalyzeMaxTokens, Images: images(batch)})
+		Model: a.model, MaxTokens: AnalyzeMaxTokens, Images: images(batch), NoFallback: true})
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ small letters can be read. Like Analyze, a board the answer left out is missing 
 */
 func (a *Analyzer) ReadMenus(ctx context.Context, batch []Input) (map[string]MenuRead, error) {
 	res, err := a.gen.Generate(ctx, llm.Request{Feature: FeatureMenuboard, System: menuboardSystem, Prompt: menuboardPrompt(batch),
-		Model: a.model, MaxTokens: MenuboardMaxTokens, Images: images(batch)})
+		Model: a.model, MaxTokens: MenuboardMaxTokens, Images: images(batch), NoFallback: true})
 	if err != nil {
 		return nil, err
 	}

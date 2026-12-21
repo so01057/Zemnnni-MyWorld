@@ -77,7 +77,9 @@ var (
 	ErrThumbnail       = &response.Error{Status: http.StatusUnprocessableEntity, Code: "REVIEW022", Detail: "이 사진의 미리보기를 만들 수 없습니다."}
 	ErrNoConcept       = &response.Error{Status: http.StatusConflict, Code: "REVIEW023", Detail: "쓸 수 있는 컨셉이 없습니다. 관리자 화면에서 컨셉을 하나 이상 살려 두세요."}
 	ErrNoAnalysisCalls = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW042",
-		Detail: "오늘 남은 Claude 호출 수가 사진 분석에 필요한 수보다 적습니다. 내일 다시 시도해 주세요."}
+		Detail: fmt.Sprintf("오늘 남은 Claude 호출 수가 사진 분석과 그 뒤 초안 한 번(%d번)에 필요한 수보다 적습니다. 내일 다시 시도해 주세요.", compose.MaxCalls)}
+	ErrUploadTooLarge = &response.Error{Status: http.StatusRequestEntityTooLarge, Code: "REVIEW043",
+		Detail: fmt.Sprintf("한 번에 사진 %d장, 합쳐 %dMB까지 올릴 수 있습니다. 나눠서 올려 주세요.", MaxUploadPhotos, maxUpload>>20)}
 	ErrMemo = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
 		Fields: map[string]string{"memo": "memo 대신 points를 보내 주세요."}}
 	errNotDrafty = errors.New("draft is not a DRAFT")
@@ -122,11 +124,14 @@ type Review struct {
 	DraftingYn     string        `json:"draftingYn"`
 	DraftStartedAt *time.Time    `json:"draftStartedAt"`
 	DraftError     *string       `json:"draftError"`
-	PhotoCount     int           `json:"photoCount"`
-	LatestDraft    *int          `json:"latestDraftVersion"`
-	CreatedAt      time.Time     `json:"createdAt"`
-	ModifiedAt     time.Time     `json:"modifiedAt"`
-	Photos         []Photo       `json:"photos,omitempty"`
+	// FailedUsage is the Claude calls of the failed generation draftError tells of (FailedUsageKey),
+	// on GET of one review only, and only while draftError is set and none runs.
+	FailedUsage *llm.UsageReport `json:"failedUsage,omitempty"`
+	PhotoCount  int              `json:"photoCount"`
+	LatestDraft *int             `json:"latestDraftVersion"`
+	CreatedAt   time.Time        `json:"createdAt"`
+	ModifiedAt  time.Time        `json:"modifiedAt"`
+	Photos      []Photo          `json:"photos,omitempty"`
 }
 
 // Photo is one uploaded photo. FileName is the export name with the order in front (01_x.jpg):
@@ -166,12 +171,33 @@ type Draft struct {
 	Report   *compose.Report `json:"editorReport,omitempty"`
 	// UsageTotal is the sum of the Claude calls that made the draft (editorReport.usage.total), in
 	// the list too; nil for drafts made before it was kept.
-	UsageTotal        *llm.UsageTotal `json:"usageTotal,omitempty"`
-	Rounds            int             `json:"rounds"`
-	StyleGuideVersion int             `json:"styleGuideVersion"`
-	ConceptID         *string         `json:"conceptId"`
-	CreatedAt         time.Time       `json:"createdAt"`
-	ModifiedAt        time.Time       `json:"modifiedAt"`
+	UsageTotal *llm.UsageTotal `json:"usageTotal,omitempty"`
+	// OwnerFeedback is the owner's feedback the version was rewritten from, cut to
+	// FeedbackSummaryChars, in the list too so a screen need not open every version; nil on a
+	// generated first draft.
+	OwnerFeedback     *FeedbackSummary `json:"ownerFeedback,omitempty"`
+	Rounds            int              `json:"rounds"`
+	StyleGuideVersion int              `json:"styleGuideVersion"`
+	ConceptID         *string          `json:"conceptId"`
+	CreatedAt         time.Time        `json:"createdAt"`
+	ModifiedAt        time.Time        `json:"modifiedAt"`
+}
+
+// FeedbackSummaryChars is how much of the owner's feedback a version's summary keeps.
+const FeedbackSummaryChars = 80
+
+// FeedbackSummary is the start of the feedback a version was rewritten from and the version it started from.
+type FeedbackSummary struct {
+	FromVersion int    `json:"fromVersion"`
+	Feedback    string `json:"feedback"`
+}
+
+/* feedbackSummary is of cut to FeedbackSummaryChars, nil when there is none. */
+func feedbackSummary(of *compose.OwnerFeedback) *FeedbackSummary {
+	if of == nil {
+		return nil
+	}
+	return &FeedbackSummary{FromVersion: of.FromVersion, Feedback: truncate(of.Feedback, FeedbackSummaryChars)}
 }
 
 // Guide is the approved style guide the writer follows.
@@ -535,6 +561,9 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 		return Review{}, err
 	}
 	r.Photos = photos
+	if r.DraftError != nil && r.DraftingYn == "N" {
+		r.FailedUsage = s.failedUsage(ctx, id)
+	}
 	return *r, nil
 }
 

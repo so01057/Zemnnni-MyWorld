@@ -26,7 +26,8 @@ func analysisCalls(n int) int { return (n + vision.BatchSize - 1) / vision.Batch
 AnalyzePhotos forgets the review's photo analyses and reads every photo again in the background:
 the photos come back without analysis and the list shows the new one as it lands. The
 review must be editable (a confirmed one is 409 REVIEW012) and not drafting, Claude callable, and
-today's calls must cover one read of every photo (429 REVIEW042).
+today's calls must cover one read of every photo and still leave compose.MaxCalls for a draft (429
+REVIEW042); the run stops reading when only those are left.
 */
 func (s *Service) AnalyzePhotos(ctx context.Context, a Actor, id string) ([]Photo, error) {
 	r, err := s.editable(ctx, a, id)
@@ -46,7 +47,7 @@ func (s *Service) AnalyzePhotos(ctx context.Context, a Actor, id string) ([]Phot
 	if err != nil {
 		return nil, err
 	}
-	if u.Remaining < analysisCalls(r.PhotoCount) {
+	if u.Remaining < analysisCalls(r.PhotoCount)+compose.MaxCalls {
 		return nil, ErrNoAnalysisCalls
 	}
 	if err := s.store.ClearAnalysis(ctx, id); err != nil {
@@ -57,7 +58,7 @@ func (s *Service) AnalyzePhotos(ctx context.Context, a Actor, id string) ([]Phot
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		rep := s.analyze(s.base, id, menus, 0)
+		rep := s.analyze(s.base, id, menus, compose.MaxCalls)
 		slog.InfoContext(s.base, "[Service] 사진 다시 분석 끝", "reviewId", id, "analyzed", rep.Analyzed, "missing", rep.Missing, "calls", rep.Calls)
 	}()
 	return s.photos(ctx, id)

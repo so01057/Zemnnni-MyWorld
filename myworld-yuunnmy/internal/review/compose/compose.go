@@ -63,6 +63,13 @@ type Report struct {
 	// EditedByOwner is set once the owner saves the draft by hand. Checks are then the server's
 	// checks of that edit; the checklist stays the editor's last word on the generated text.
 	EditedByOwner bool `json:"editedByOwner"`
+	// EditorRemainingAtGeneration is Remaining as the generation left it (the editor's issues and
+	// the failed server checks), kept by the owner's first save so an edit never hides what the
+	// editor said. Null until the owner saves, and on drafts first saved before it was kept.
+	EditorRemainingAtGeneration []string `json:"editorRemainingAtGeneration"`
+	// EditorReviewedAfterEdit is false once the owner saved by hand: Passed then means only that
+	// the server checks pass on the edit, since no editor read it. Absent on a generated draft.
+	EditorReviewedAfterEdit *bool `json:"editorReviewedAfterEdit,omitempty"`
 	// Truncated is set when a fix came back cut: that round was thrown away and the draft is the
 	// last whole one, with its review's issues left in Remaining.
 	Truncated *Truncation `json:"truncated,omitempty"`
@@ -497,11 +504,19 @@ func failsNoMore(before, after []blocks.Finding) bool {
 	return len(newFailures(before, after)) == 0
 }
 
-// Recheck is the report after the owner edits a draft by hand: the server checks run again on
-// the edit and say what is left. The editor's checklist and the history stay as they were, as a
-// record of the generated text; the owner's edit is not sent to a model.
+/*
+Recheck is the report after the owner edits a draft by hand: the server checks run again on the
+edit and say what is left. The editor's checklist and the history stay as they were, as a record
+of the generated text, and the first save keeps the generation's Remaining in
+EditorRemainingAtGeneration; the owner's edit is not sent to a model, so EditorReviewedAfterEdit
+is false.
+*/
 func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string) Report {
 	r := prev
+	if !prev.EditedByOwner && r.EditorRemainingAtGeneration == nil {
+		r.EditorRemainingAtGeneration = append([]string{}, prev.Remaining...)
+	}
+	r.EditorReviewedAfterEdit = new(false)
 	r.Checks = blocks.Check(doc, c, notes)
 	r.Chars = blocks.Chars(doc, c)
 	r.EditedByOwner = true

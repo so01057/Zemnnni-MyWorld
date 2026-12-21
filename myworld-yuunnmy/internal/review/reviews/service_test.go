@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sort"
@@ -235,6 +236,9 @@ func (m *memStore) SaveDraft(_ context.Context, d Draft, _ string) (int, error) 
 	if d.Report != nil && d.Report.Usage != nil {
 		t := d.Report.Usage.Total
 		d.UsageTotal = &t
+	}
+	if d.Report != nil {
+		d.OwnerFeedback = feedbackSummary(d.Report.OwnerFeedback)
 	}
 	m.drafts[d.ReviewID] = append(m.drafts[d.ReviewID], d)
 	if m.reviews[d.ReviewID].Status == StatusUploaded {
@@ -732,22 +736,44 @@ func TestUploadChecksTypeSizeAndCount(t *testing.T) {
 	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files()); code(t, err) != "COMMON400" {
 		t.Fatalf("no file = %v", err)
 	}
-	var many []Part
-	for range MaxPhotos - 3 {
-		many = append(many, part("x.jpg", jpegBytes))
+	jpegs := func(n int) Parts {
+		var ps []Part
+		for range n {
+			ps = append(ps, part("x.jpg", jpegBytes))
+		}
+		return files(ps...)
 	}
-	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(many...)); code(t, err) != "REVIEW015" {
-		t.Fatalf("41 photos = %v", err)
+	before = len(e.store.photos[r.ReviewID])
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, jpegs(MaxUploadPhotos+1)); code(t, err) != "REVIEW043" || len(e.store.photos[r.ReviewID]) != before {
+		t.Fatalf("21 photos in one request = %v", err)
 	}
-	var fill []Part
-	for range MaxPhotos - 4 {
-		fill = append(fill, part("x.jpg", jpegBytes))
+	for n := len(e.store.photos[r.ReviewID]); n < MaxPhotos-1; n = len(e.store.photos[r.ReviewID]) {
+		if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, jpegs(min(MaxUploadPhotos, MaxPhotos-1-n))); err != nil {
+			t.Fatalf("filling at %d = %v", n, err)
+		}
 	}
-	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(fill...)); err != nil {
-		t.Fatalf("exactly 40 = %v", err)
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, jpegs(2)); code(t, err) != "REVIEW015" {
+		t.Fatalf("one past the review's most = %v", err)
+	}
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, jpegs(1)); err != nil {
+		t.Fatalf("exactly the most = %v", err)
 	}
 	if n := len(e.store.photos[r.ReviewID]); n != MaxPhotos {
 		t.Fatalf("photos = %d", n)
+	}
+}
+
+/* A body cut by the handler's limit answers 413 with the way to split; any other broken body stays 400. */
+func TestAnUploadPastTheBodyLimitIs413(t *testing.T) {
+	if got := uploadError(fmt.Errorf("multipart: %w", &http.MaxBytesError{Limit: maxUpload})); got != ErrUploadTooLarge ||
+		ErrUploadTooLarge.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("past the limit = %v", got)
+	}
+	if got := uploadError(io.ErrUnexpectedEOF); got != response.ErrInvalidRequest {
+		t.Fatalf("a broken body = %v", got)
+	}
+	if maxUpload != MaxUploadPhotos*MaxPhotoBytes+1<<20 || maxUpload >= MaxPhotos*MaxPhotoBytes {
+		t.Fatalf("maxUpload = %d", maxUpload)
 	}
 }
 
@@ -769,6 +795,30 @@ func TestDetectTypeAndFileName(t *testing.T) {
 	}
 	if got := FileName(1, "가게 앞 사진.heic", "image/heic"); got != "01_가게_앞_사진.heic" {
 		t.Fatalf("FileName = %q", got)
+	}
+}
+
+func TestUploadedNameDropsTheOwnersOrderSoFileNameHasOne(t *testing.T) {
+	for _, tc := range []struct{ sent, ct, want string }{
+		{"01_외관.jpg", "image/jpeg", "01_외관.jpg"},
+		{"3-음식.jpg", "image/jpeg", "01_음식.jpg"},
+		{"007 메뉴.png", "image/png", "01_메뉴.png"},
+		{"2. 메뉴판.webp", "image/webp", "01_메뉴판.webp"},
+		{"가게 앞.jpg", "image/jpeg", "01_가게_앞.jpg"},
+		{"01.jpg", "image/jpeg", "01_01.jpg"},
+		{"07_.jpg", "image/jpeg", "01_07.jpg"},
+		{"20241201_120000.jpg", "image/jpeg", "01_20241201_120000.jpg"},
+		{"1인분.jpg", "image/jpeg", "01_1인분.jpg"},
+		{"IMG_0001.HEIC", "image/heic", "01_IMG_0001.heic"},
+		{"05_IMG_0001.HEIC", "image/heic", "01_IMG_0001.heic"},
+		{"02_\x00외관\x1f.jpg", "image/jpeg", "01_외관.jpg"},
+	} {
+		if got := FileName(1, originalName(tc.sent), tc.ct); got != tc.want {
+			t.Errorf("FileName(1, originalName(%q)) = %q, want %q", tc.sent, got, tc.want)
+		}
+	}
+	if got := FileName(1, "01_외관.jpg", "image/jpeg"); got != "01_01_외관.jpg" {
+		t.Fatalf("a stored name keeps its export name: %q", got)
 	}
 }
 

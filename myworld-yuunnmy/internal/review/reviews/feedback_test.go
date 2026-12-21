@@ -74,6 +74,18 @@ func TestFeedbackRewritesTheOwnerEditIntoTheNextVersion(t *testing.T) {
 		of.AppliedNote != "국물 이야기를 늘렸어요." {
 		t.Fatalf("v2 = %+v, ownerFeedback = %+v", v2, of)
 	}
+	if u := v2.Report.Usage; u == nil || len(u.Calls) == 0 || u.Calls[0].Step != writer.FeatureFeedback || u.Total.OutputTokens == 0 ||
+		v2.UsageTotal == nil || v2.UsageTotal.OutputTokens != u.Total.OutputTokens {
+		t.Fatalf("the feedback call must be in the version's usage and usageTotal: %+v, %+v", v2.Report.Usage, v2.UsageTotal)
+	}
+	list, _ := e.svc.Drafts(ctx, owner, r.ReviewID)
+	if len(list) != 2 || list[1].OwnerFeedback == nil || list[1].OwnerFeedback.FromVersion != 1 || list[1].OwnerFeedback.Feedback != feedback ||
+		list[0].OwnerFeedback != nil {
+		t.Fatalf("the list must carry each version's feedback: %+v", list)
+	}
+	if s := feedbackSummary(&compose.OwnerFeedback{FromVersion: 2, Feedback: strings.Repeat("가", MaxFeedback)}); s.Feedback != strings.Repeat("가", FeedbackSummaryChars) {
+		t.Fatalf("summary = %q", s.Feedback)
+	}
 	again, _ := e.svc.Draft(ctx, owner, r.ReviewID, 1)
 	a, _ := json.Marshal(again)
 	b, _ := json.Marshal(v1)
@@ -165,6 +177,20 @@ func TestFailedFeedbackMakesNoVersion(t *testing.T) {
 	got, _ := e.svc.Get(ctx, owner, r.ReviewID)
 	if got.DraftingYn != "N" || got.DraftError == nil || *got.DraftError != compose.MsgUnreadable || len(e.store.drafts[r.ReviewID]) != 1 {
 		t.Fatalf("review = %+v, versions = %d", got, len(e.store.drafts[r.ReviewID]))
+	}
+	if u := got.FailedUsage; u == nil || len(u.Calls) == 0 || u.Calls[len(u.Calls)-1].Step != writer.FeatureFeedback || u.Total.OutputTokens == 0 {
+		t.Fatalf("the failed run's calls must be kept: %+v", got.FailedUsage)
+	}
+	e.gen.draft = rewrittenDraft
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: feedback}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	if got, _ = e.svc.Get(ctx, owner, r.ReviewID); got.DraftError != nil || got.FailedUsage != nil {
+		t.Fatalf("a run that saved a version drops the failed one's calls: %+v", got.FailedUsage)
+	}
+	if _, err := e.files.Get(ctx, FailedUsageKey(r.ReviewID)); err == nil {
+		t.Fatal("the failed run's file must be gone")
 	}
 }
 

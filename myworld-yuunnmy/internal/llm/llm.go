@@ -93,6 +93,12 @@ type Request struct {
 	MaxTokens int
 	Images    []Image
 	WebSearch int
+	/*
+		NoFallback leaves the API's server-side refusal fallback off for this call (no fallbacks field,
+		no anthropic-beta header). Off by default: the fallback is asked for whenever the model has one
+		(HasFallback). A feature that does not want it, like the Haiku photo analysis, sets this.
+	*/
+	NoFallback bool
 }
 
 // Image is one JPEG the model looks at. Label is the text put right before it, so the model can
@@ -109,6 +115,8 @@ const MaxImages = 20
 // writes and reads included; CacheWriteTokens (CacheWrite1hTokens of them to the one-hour cache)
 // and CacheReadTokens tell those parts. CLICostUSD is the CLI's own total_cost_usd, when it gives
 // one. WebSearches, Sources and Queries are what the API's web search did; they stay empty on the CLI.
+// CacheTTLEstimated is set when the CLI wrote to the cache without saying how much went to the
+// one-hour cache, so all of it counts as five-minute writes and the price is an estimate.
 type Result struct {
 	Text               string
 	Backend            string
@@ -118,6 +126,7 @@ type Result struct {
 	CacheWriteTokens   int
 	CacheWrite1hTokens int
 	CacheReadTokens    int
+	CacheTTLEstimated  bool
 	CLICostUSD         *float64
 	WebSearches        int
 	Sources            []Source

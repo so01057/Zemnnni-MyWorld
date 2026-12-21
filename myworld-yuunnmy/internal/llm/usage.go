@@ -91,7 +91,8 @@ CallUsage is one Claude call of a draft. InputTokens is the uncached input; the 
 plus CacheWriteTokens plus CacheReadTokens. CostUSD is the real price of an API call and null on
 the CLI, which runs on the subscription; APIEquivUSD is what the call costs or would cost on the
 API, null when the model is not in the price table (Warning says so). CLIReportedUSD is the
-total_cost_usd the CLI printed, when it printed one.
+total_cost_usd the CLI printed, when it printed one. Estimated is set when the CLI did not say how
+many cache writes went to the one-hour cache, so they were priced as five-minute writes.
 */
 type CallUsage struct {
 	Step               string   `json:"step"`
@@ -104,6 +105,7 @@ type CallUsage struct {
 	CacheReadTokens    int      `json:"cacheReadTokens"`
 	CacheWrite1hTokens int      `json:"cacheWrite1hTokens,omitempty"`
 	WebSearches        int      `json:"webSearches,omitempty"`
+	Estimated          bool     `json:"estimated,omitempty"`
 	CostUSD            *float64 `json:"costUsd"`
 	APIEquivUSD        *float64 `json:"apiEquivUsd"`
 	CLIReportedUSD     *float64 `json:"cliReportedUsd,omitempty"`
@@ -173,7 +175,7 @@ func callUsage(step, backend, model, status string, res Result) CallUsage {
 	cw, cr := res.CacheWriteTokens, res.CacheReadTokens
 	c := CallUsage{Step: step, Backend: strings.ToLower(backend), Model: model, Status: status,
 		InputTokens: max(res.InputTokens-cw-cr, 0), OutputTokens: res.OutputTokens, CacheWriteTokens: cw, CacheReadTokens: cr,
-		CacheWrite1hTokens: res.CacheWrite1hTokens, WebSearches: res.WebSearches, CLIReportedUSD: res.CLICostUSD}
+		CacheWrite1hTokens: res.CacheWrite1hTokens, WebSearches: res.WebSearches, Estimated: res.CacheTTLEstimated, CLIReportedUSD: res.CLICostUSD}
 	p, ok := PriceOf(model)
 	if !ok {
 		c.Warning = "가격표에 없는 모델이라 비용을 셈하지 않음"
