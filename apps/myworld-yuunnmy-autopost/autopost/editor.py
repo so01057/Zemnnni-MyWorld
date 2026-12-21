@@ -14,7 +14,8 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 
 from autopost import guard
-from autopost.blocks import PlaceStage, pick_place, place_queries, place_skip_reason
+from autopost.blocks import (GROUP_NAMES, PlaceStage, pick_place, place_add_failed_reason, place_queries,
+                             place_skip_reason)
 from autopost.config import EditorConfig
 from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
@@ -29,8 +30,9 @@ OUTLINE_JS = """
   const clean = (s) => (s || '').replace(/\\u200b/g, '').replace(/\\u00a0/g, ' ');
   const clear = (b) => !b || b === 'transparent' || /^rgba\\(.*,\\s*0\\)$/.test(b);
   // 문단의 인라인 서식마다 그 서식이 걸린 글자 수(공백 빼고, 코드 포인트 단위라 blocks.mark_counts와 같다). 문단 자체의 굵기·색과 다른 글자만 센다.
+  // 굵은 글자 가운데 b·strong·인라인 font-weight 밖의 글자(에디터 스타일로 굵은 글자)는 baseBold로도 센다.
   const marksOf = (p) => {
-    const out = {bold: 0, italic: 0, underline: 0, strike: 0, color: 0, background: 0};
+    const out = {bold: 0, italic: 0, underline: 0, strike: 0, color: 0, background: 0, baseBold: 0};
     const ps = getComputedStyle(p);
     const base = parseInt(ps.fontWeight, 10) >= 600;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -40,7 +42,14 @@ OUTLINE_JS = """
       const n = [...clean(t.textContent).replace(/\\s/g, '')].length;
       if (!n) continue;
       const s = getComputedStyle(el);
-      if (!base && parseInt(s.fontWeight, 10) >= 600) out.bold += n;
+      if (!base && parseInt(s.fontWeight, 10) >= 600) {
+        out.bold += n;
+        let tagged = false;
+        for (let e = el; e && e !== p; e = e.parentElement) {
+          if (/^(B|STRONG)$/.test(e.tagName) || (e.style && e.style.fontWeight)) { tagged = true; break; }
+        }
+        if (!tagged) out.baseBold += n;
+      }
       if (s.fontStyle !== ps.fontStyle) out.italic += n;
       if (s.color !== ps.color) out.color += n;
       let underline = false, strike = false, background = false;
@@ -202,19 +211,20 @@ BELOW_LAST_JS = """
 ({component, offset}) => {
   const comps = [...document.querySelectorAll(component)];
   const last = comps[comps.length - 1];
-  if (!last) return null;
+  if (!last) return {el: null};
   last.scrollIntoView({block: 'center'});
   const r = last.getBoundingClientRect();
   const x = r.left + Math.min(40, r.width / 2);
   const y = r.bottom + offset;
   const el = document.elementFromPoint(x, y);
   const host = last.parentElement;
-  if (!el || last.contains(el) || !host || el === host.ownerDocument.body || !host.contains(el)) return null;
+  if (!el || last.contains(el) || !host || el === host.ownerDocument.body || !host.contains(el)) return {el: null};
   const e = el.getBoundingClientRect();
   return {el, x: x - e.left, y: y - e.top};
 }
 """
 
+# 아래 빈 자리가 없으면 {el: null}을 돌려준다(null을 돌려주면 JSHandle.get_property가 TypeError로 실패했다).
 BELOW_LAST_OFFSET_PX = 20
 
 # 장소 창의 검색 결과(보이는 항목의 이름·주소)와 "결과 없음" 표시. mark면 지금 보이는 것에 표시를 달아, 검색 뒤
@@ -608,6 +618,25 @@ class EditorPage:
     def set_file_input(self, photos: list[Path]) -> None:
         self.frame.locator(self.config.fileInput).first.set_input_files([str(p) for p in photos], timeout=5_000)
 
+    def choose_image_layout(self, layout: str) -> None:
+        """사진 여러 장을 고른 뒤 뜨는 "사진 첨부 방식" 창에서 콜라주(collage)·슬라이드(slide)를 고른다.
+
+        창이 뜨지 않거나 그 선택지가 없으면 EditorError. 선택지가 없으면 창을 닫아(아무것도 넣지 않음) 낱장으로
+        들어가지 않게 한다.
+        """
+        cfg = self.config
+        name = GROUP_NAMES.get(layout, layout)
+        popup = self._wait_for(cfg.imageLayoutPopup, cfg.actionTimeoutMs)
+        if popup is None:
+            raise EditorError(f"사진 첨부 방식 창이 뜨지 않아 {name}를 고르지 못했습니다.")
+        option = self._find_in_frames(cfg.imageLayoutOption.replace("{layout}", layout))
+        if option is None:
+            close = self._find_in_frames(cfg.imageLayoutClose)
+            if close is not None:
+                guard.click(close.first, "사진 첨부 방식 창 닫기")
+            raise EditorError(f"사진 첨부 방식 창에 {name} 선택지가 없습니다.")
+        guard.click(option.first, f"사진 첨부 방식({name})")
+
     def _find_in_frames(self, selector: str):
         for f in self._live_frames():
             try:
@@ -628,7 +657,8 @@ class EditorPage:
         return None
 
     def insert_place(self, name: str, address: str) -> PlaceInsert:
-        """장소 버튼 → 검색어 단계마다 검색 → 이름·주소가 맞는 결과를 넣는다. 끝까지 없으면 닫고 이유를 돌려준다."""
+        """장소 버튼 → 검색어 단계마다 검색 → 이름·주소가 맞는 결과를 넣는다. 끝까지 없거나 맞는 결과를 넣지 못하면
+        장소 창을 닫고 단계별 결과 수가 든 이유를 돌려준다."""
         cfg = self.config
         guard.click(self.frame.locator(cfg.placeButton).first, "장소 버튼")
         if self._wait_for(cfg.placeSearchInput, cfg.placeTimeoutMs) is None:
@@ -640,7 +670,11 @@ class EditorPage:
             stages.append(PlaceStage(label, len(results), results[0][0] if results else None))
             index = pick_place(name, address, results)
             if index is not None:
-                self._add_place(frame, index)
+                try:
+                    self._add_place(frame, index)
+                except (PlaywrightError, EditorError):
+                    self._cancel_place()
+                    return PlaceInsert(place_add_failed_reason(stages), stages)
                 return PlaceInsert(None, stages)
         self._cancel_place()
         return PlaceInsert(place_skip_reason(stages), stages)
@@ -691,15 +725,15 @@ class EditorPage:
         return [(str(i.get("name") or ""), str(i.get("address") or "")) for i in state["items"]]
 
     def _add_place(self, frame, index: int) -> None:
+        """index는 보이는 결과 가운데 번호다(_search_place와 같다). 숨은 옛 결과가 DOM에 남아도 건너뛰고 센다."""
         cfg = self.config
-        item = frame.locator(cfg.placeResult).nth(index)
+        item = frame.locator(cfg.placeResult).filter(visible=True).nth(index)
         item.scroll_into_view_if_needed()
         item.hover()
         add = item.locator(cfg.placeAddButton).first
         if add.count() == 0:
             add_any = self._find_in_frames(cfg.placeAddButton)
             if add_any is None:
-                self._cancel_place()
                 raise EditorError("장소 추가 버튼을 찾지 못했습니다.")
             add = add_any.first
         guard.click(add, "장소 추가 버튼")

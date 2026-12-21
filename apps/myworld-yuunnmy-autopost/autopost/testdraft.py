@@ -7,7 +7,8 @@ from pathlib import Path
 from autopost.blocks import Draft, image_files
 from autopost.photos import solid_png
 
-COLORS = [(0xE5, 0x73, 0x73), (0x64, 0xB5, 0xF6), (0x81, 0xC7, 0x84), (0xFF, 0xD5, 0x4F), (0xBA, 0x68, 0xC8)]
+COLORS = [(0xE5, 0x73, 0x73), (0x64, 0xB5, 0xF6), (0x81, 0xC7, 0x84), (0xFF, 0xD5, 0x4F), (0xBA, 0x68, 0xC8),
+          (0x4D, 0xB6, 0xAC), (0xFF, 0x8A, 0x65), (0x90, 0xA4, 0xAE), (0xF0, 0x62, 0x92)]
 
 TITLE = "[오토 포스팅 시험] 지어낸 골목 국숫집 후기"
 
@@ -26,7 +27,10 @@ def sample_draft() -> Draft:
         {"type": "divider"},
         {"type": "image", "file": "02_test_menu.png"},
         {"type": "quote", "text": "국물이 생각보다 깊었다."},
+        {"type": "imageGroup", "files": ["04_test_noodle.png", "05_test_side.png"]},
         {"type": "text", "html": "<p style=\"text-align:right\"><strong>다시 가 볼 생각입니다.</strong></p>"},
+        {"type": "imageStrip", "files": ["06_test_menu_a.png", "07_test_menu_b.png", "08_test_menu_c.png",
+                                         "09_test_menu_d.png"]},
         {"type": "sticker"},
         {"type": "image", "file": "03_test_table.png"},
         {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},

@@ -109,9 +109,30 @@ def test_place_queries_go_name_then_bare_name_then_name_and_address(name, addres
     ("서울특별시 중구 을지로3가 12", "서울특별시 중구 을지로3가 12, 2층", True),
     ("", "어디든 1", True),
     ("서울특별시 용산구 한강대로 405", "", False),
+    ("서울특별시 용산구 한강대로 405", "서울특별시 용산구 동자동 43-205", True),
+    ("서울특별시 용산구 동자동 43-205", "서울 용산구 한강대로 405", True),
+    ("서울특별시 용산구 한강대로 405", "서울특별시 중구 봉래동2가 122", False),
+    ("경기도 성남시 분당구 지어낸로 1", "경기 성남시 분당구 정자동 1-2", True),
+    ("경기도 성남시 분당구 지어낸로 1", "경기 성남시 수정구 신흥동 1-2", False),
+    ("세종특별자치시 한누리대로 2130", "세종특별자치시 보람동 1", False),
+    ("서울특별시 중구 을지로 100", "서울특별시 중구 을지로3가 12", True),
 ])
 def test_same_place_address_compares_front_part_up_to_number(expected, found, same):
     assert B.same_place_address(expected, found) is same
+
+
+@pytest.mark.parametrize("address,road,region", [
+    ("서울특별시 용산구 한강대로 405", True, "서울용산구"),
+    ("서울특별시 중구 세종대로14길 2", True, "서울중구"),
+    ("서울특별시 용산구 동자동 43-205", False, "서울용산구"),
+    ("서울특별시 중구 을지로3가 12", False, "서울중구"),
+    ("경기도 성남시 분당구 정자동 1-2", False, "경기성남시분당구"),
+    ("세종특별자치시 한누리대로 2130", True, ""),
+    ("용산구 한강대로 405", True, ""),
+])
+def test_road_address_and_region_key(address, road, region):
+    assert B.is_road_address(address) is road
+    assert B.region_key(address) == region
 
 
 def test_pick_place_needs_name_and_address():
@@ -286,7 +307,7 @@ def test_mark_counts_counts_characters_without_spaces(html, counts):
 
 def test_mark_counts_for_quote_and_heading():
     assert B.mark_counts({"type": "quote", "text": "인용 글"}) == {}
-    assert B.mark_counts({"type": "heading", "text": "소제목 글"}) == {"bold": 4}
+    assert B.mark_counts({"type": "heading", "text": "소제목 글"}) == {}
     assert B.mark_counts({"type": "divider"}) == {}
 
 
@@ -312,7 +333,7 @@ def test_trailing_marks_sums_paragraphs_of_last_block():
          "marks": [{"bold": 3}, {"bold": 2, "color": 1}, {"bold": 2}, {}]},
     ])
     assert outline.trailing_marks(3) == {"bold": 4, "italic": 0, "underline": 0, "strike": 0, "color": 1,
-                                         "background": 0}
+                                         "background": 0, "baseBold": 0}
     assert outline.trailing_marks(5)["bold"] == 10
 
 

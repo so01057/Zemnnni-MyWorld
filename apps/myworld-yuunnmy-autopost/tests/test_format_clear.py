@@ -19,8 +19,8 @@ class FakePage:
 class StickyEditor:
     """굵게로 끝난 글 뒤에 캐럿에 굵게가 남는 에디터. 서식을 끄면(clear_inline_formats) 남은 굵게가 사라진다.
 
-    heading_bold는 소제목이 기본으로 굵은 것(문단 서식이 굵기를 주므로 인라인 굵게로 세지 않음), spread_heading은 소제목
-    글자에도 굵게가 인라인으로 걸리는 에디터.
+    heading_inline_bold는 소제목 글자가 에디터 스타일로 굵은 에디터(굵게 태그 없이 굵어 baseBold로도 센다).
+    남은 굵게(sticky)는 굵게 태그로 걸려 baseBold로 세지 않는다.
     """
 
     def __init__(self, can_clear: bool = True, heading_inline_bold: bool = False):
@@ -57,8 +57,9 @@ class StickyEditor:
             return ["bold"]
         return []
 
-    def _add(self, kind, text, bold_chars, ends_bold=False):
-        self.components.append({"type": kind, "paragraphs": [text], "marks": [{"bold": bold_chars}]})
+    def _add(self, kind, text, bold_chars, ends_bold=False, base_bold=0):
+        self.components.append({"type": kind, "paragraphs": [text],
+                                "marks": [{"bold": bold_chars, "baseBold": base_bold}]})
         self.sticky = ends_bold
 
     def clipboard_paste(self, html, text):
@@ -82,7 +83,7 @@ class StickyEditor:
             self._add("quote", text, n if self.sticky else 0)
         else:
             inline = n if (self.sticky or self.heading_inline_bold) else 0
-            self._add("heading", text, inline)
+            self._add("heading", text, inline, base_bold=n if self.heading_inline_bold and not self.sticky else 0)
 
     def outline(self):
         return Outline.from_raw(self.components)
@@ -110,7 +111,7 @@ def test_quote_after_bold_text_is_cleared_before_and_after_quote_button():
     editor = StickyEditor()
     rr = run(editor, [BOLD_END, QUOTE])
     assert rr.result == "SAVED", rr
-    assert editor.components[1]["marks"] == [{"bold": 0}]
+    assert editor.components[1]["marks"] == [{"bold": 0, "baseBold": 0}]
     assert editor.calls == ["clear", "paste", "clear", "quote", "clear", "type"]
     assert overflow(rr, 1) is True
 
@@ -119,14 +120,14 @@ def test_heading_after_bold_text_is_cleared():
     editor = StickyEditor()
     rr = run(editor, [BOLD_END, HEADING])
     assert rr.result == "SAVED", rr
-    assert editor.components[1]["marks"] == [{"bold": 0}]
+    assert editor.components[1]["marks"] == [{"bold": 0, "baseBold": 0}]
 
 
 def test_text_after_quote_has_no_bold():
     editor = StickyEditor()
     rr = run(editor, [{"type": "quote", "text": "인용"}, AFTER])
     assert rr.result == "SAVED", rr
-    assert editor.components[-1]["marks"] == [{"bold": 0}]
+    assert editor.components[-1]["marks"] == [{"bold": 0, "baseBold": 0}]
 
 
 def test_quote_and_heading_overflow_are_reported_when_formats_cannot_be_cleared():
@@ -142,3 +143,31 @@ def test_heading_with_default_bold_is_not_a_false_overflow():
     rr = run(editor, [HEADING])
     assert rr.result == "SAVED", rr
     assert overflow(rr, 0) is True
+
+
+def test_heading_as_last_block_reports_spread_bold():
+    """소제목이 마지막 블록이고 굵게를 끄지 못해 소제목 글자에 굵게 태그가 걸리면 그 소제목에서 넘침으로 잡는다
+    (에디터 기본 굵기 0 + 원본 굵게 0보다 많음, T-40bn)."""
+    editor = StickyEditor(can_clear=False)
+    rr = run(editor, [BOLD_END, HEADING])
+    assert rr.result == "FAILED"
+    assert overflow(rr, 1) is False
+    assert rr.reason == "임시저장했지만 서식이 원본보다 넘친 블록 1개(2번 굵게 +6자)"
+
+
+def test_heading_default_bold_plus_spread_bold_counts_only_the_spread():
+    """에디터 스타일로 굵은 소제목은 그 굵기만큼 허용하고, 그 위에 굵게 태그로 더 걸린 글자만 넘침으로 센다."""
+    from autopost.poster import judge
+    from autopost.report import Attempt
+
+    before = Outline.from_raw([{"type": "text", "paragraphs": [""]}])
+    after = Outline.from_raw([{"type": "heading", "paragraphs": ["지어낸 소제목"],
+                               "marks": [{"bold": 6, "baseBold": 4}]}])
+    attempt = Attempt("TOOLBAR", "문단 서식")
+    judge(attempt, HEADING, "heading", before, after)
+    assert attempt.checks[OVERFLOW_CHECK] is False and attempt.error == "원본보다 서식이 넘침: 굵게 +2자"
+    plain = Outline.from_raw([{"type": "heading", "paragraphs": ["지어낸 소제목"],
+                               "marks": [{"bold": 6, "baseBold": 6}]}])
+    attempt = Attempt("TOOLBAR", "문단 서식")
+    judge(attempt, HEADING, "heading", before, plain)
+    assert attempt.checks[OVERFLOW_CHECK] is True and attempt.success

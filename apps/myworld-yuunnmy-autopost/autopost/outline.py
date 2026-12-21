@@ -5,8 +5,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-# 인라인 서식 이름. 문단마다 그 서식이 걸린 글자 수(공백 빼고)를 센다.
-MARKS = ("bold", "italic", "underline", "strike", "color", "background")
+# 인라인 서식 이름. 문단마다 그 서식이 걸린 글자 수(공백 빼고)를 센다. baseBold는 굵은 글자 가운데 굵게 태그(b·strong)나
+# 인라인 font-weight 없이 에디터 스타일로 굵은 글자 수다(소제목 기본 굵기, T-40bn).
+MARKS = ("bold", "italic", "underline", "strike", "color", "background", "baseBold")
+
+# 글이 아닌 컴포넌트(사진·묶음 사진·구분선·장소). 글 줄과 서식을 셀 때 뺀다.
+MEDIA_TYPES = ("image", "collage", "slide", "divider", "place")
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,14 @@ class Outline:
         """그 종류 중 사진(img)이 실제로 든 컴포넌트 수. 올리는 중인 자리는 세지 않는다."""
         return sum(1 for c in self.components if c.type == kind and c.images > 0)
 
+    def last_of(self, kind: str) -> Component | None:
+        found = [c for c in self.components if c.type == kind]
+        return found[-1] if found else None
+
+    def image_total(self) -> int:
+        """본문 전체 사진(img) 수. 묶음 사진을 넣다 낱장으로 들어갔어도 늘어난다."""
+        return sum(c.images for c in self.components)
+
     def last_non_empty_type(self) -> str | None:
         items = self.non_empty()
         return items[-1].type if items else None
@@ -58,7 +70,7 @@ class Outline:
         """글이 들어가는 컴포넌트의 줄을 순서대로. 사진·구분선·장소 안 글은 뺀다."""
         result = []
         for c in self.components:
-            if c.type in ("image", "divider", "place"):
+            if c.type in MEDIA_TYPES:
                 continue
             for paragraph in c.paragraphs:
                 for line in paragraph.split("\n"):
@@ -79,7 +91,7 @@ class Outline:
         total = dict.fromkeys(MARKS, 0)
         lines = 0
         for c in reversed(self.components):
-            if c.type in ("image", "divider", "place"):
+            if c.type in MEDIA_TYPES:
                 continue
             for i in range(len(c.paragraphs) - 1, -1, -1):
                 if lines >= line_count:
