@@ -11,6 +11,8 @@
  *   title          — 제목(문자열 또는 노드). 대화상자의 이름이 된다
  *   onClose        — 닫기(✕, 바탕 누름, Escape). 취소 버튼은 앱이 actions·children에 둔다
  *   busy           — 처리 중. 참이면 ✕·바탕 누름·Escape로 닫지 않는다(closeUnlessBusy). 취소 버튼도 앱이 같이 막는다
+ *   describedBy    — 대화상자의 설명이 되는 본문 요소의 id. 주면 role=dialog에 aria-describedby로 붙어 열 때 제목과 본문을 함께 읽는다
+ *                    (확인 창처럼 본문이 짧은 경고일 때). 없으면 붙이지 않는다
  *   actions        — 맨 아래 버튼 줄(오른쪽 정렬). 폼 안에 버튼을 둘 때는 주지 않고 children에 그린다
  *   wide           — 넓은 상자(--mw-dialog-wide-width)
  *   closeButton    — 머리 줄 오른쪽에 ✕ 닫기
@@ -22,6 +24,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { initialFocusIndex, focusableIn, returnFocusTarget, trapTabIn } from './modalFocus.js';
+import { dialogAriaProps } from './dialogAria.js';
 import { closeUnlessBusy } from './modalLayer.js';
 import { useBackdropPress, useModalEscape, useModalLayer } from './useModalLayer.js';
 import './themeTokens.css';
@@ -30,7 +33,7 @@ import './dialog.css';
 const skipUsedEscape = { capture: false, skipIf: (e) => e.defaultPrevented };
 
 export default function Dialog({
-  title, onClose, busy = false, actions, wide = false, closeButton = false, portal = true, escapeCapture = true, children,
+  title, onClose, busy = false, actions, describedBy, wide = false, closeButton = false, portal = true, escapeCapture = true, children,
 }) {
   const titleId = useId();
   const overlayRef = useRef(null);
@@ -79,7 +82,7 @@ export default function Dialog({
         className={wide ? 'myworld-dialog myworld-dialog-wide' : 'myworld-dialog'}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        {...dialogAriaProps(titleId, describedBy)}
         tabIndex={-1}
         ref={boxRef}
         onKeyDown={(e) => trapTabIn(boxRef.current, e)}

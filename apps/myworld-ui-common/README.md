@@ -274,6 +274,8 @@ import { Dialog } from '@myworld/ui-common';
 </Dialog>
 ```
 
+`describedBy`(선택): 본문 요소의 `id`를 주면 `role="dialog"`에 `aria-describedby`로 붙어, 화면 읽기가 열 때 제목과 본문을 함께 읽는다(확인 창처럼 본문이 짧은 경고일 때, WCAG 1.3.1·4.1.2). 주지 않으면 붙지 않아 지금과 같다. 본문 요소의 `id`는 `useId`로 만든다. 확인은 `src/dialogAria.test.js`.
+
 - Props: `title`, `onClose`, `busy`, `actions`(오른쪽 정렬 버튼 줄. 폼 안에 버튼을 둘 때는 주지 않고 `children`에 그린다), `wide`, `closeButton`(머리 줄 ✕), `portal`(기본 `true`), `escapeCapture`(기본 `true`).
 - 동작: `document.body`에 포털로 그리고 뒤 화면을 `inert`·`aria-hidden`으로 막는다. 열면 첫 입력칸(없으면 첫 포커스 대상)으로 포커스를 옮기고(자식이 `autoFocus`로 옮겼으면 그대로), Tab은 안에서 돌고, Escape·바탕 누름(누름과 뗌이 둘 다 바탕일 때만)·✕로 닫으면 연 자리로 돌아간다. 연 메뉴 항목이 사라졌으면 메뉴 묶음(`data-menu-root`)의 첫 버튼으로 간다.
 - `busy`면 Escape·바탕 누름·✕로 닫지 않고(`closeUnlessBusy`), 빠진 포커스를 대화상자 자체에 두며, 숨은 `role="status"`가 "처리 중…"을 읽는다. 취소 버튼은 앱이 같이 막는다(`disabled` 또는 `aria-disabled`와 `closeUnlessBusy(onClose, busy)?.()`).
