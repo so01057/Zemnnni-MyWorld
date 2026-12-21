@@ -6,11 +6,11 @@
  *        sponsorBanner는 협찬 코드(code, T-40bb)를 담아 서버가 맨 위에 넣은 블록이다. 코드를 그리지 않고 자리 표시 상자만 보인다
  *        (코드 속 원격 이미지·링크를 부르지 않는다). 예전 초안의 협찬처 배너(코드 없는 sponsorBanner)는 그리지 않는다(T-40bo).
  *        imageGroup(콜라주)은 한 줄 2~3칸 격자, imageStrip(슬라이드)은 가로로 넘겨 보는 줄로 보인다(T-40bm). 둘 다 썸네일(?size=thumb)이라
- *        36장 슬라이드도 가볍고, 사진을 누르면 그 아래에 미리보기 크기(?size=preview)로 크게 보인다. 위에 작은 라벨("콜라주 n장"),
+ *        36장 슬라이드도 가볍고, 사진을 누르면 그 아래에 미리보기 크기(?size=preview)로 크게 보이고 포커스가 "크게 보기 닫기"로 가며, 닫으면 그 썸네일로 돌아온다. 위에 작은 라벨("콜라주 n장"),
  *        묶음 상자는 role="group"에 라벨과 같은 aria-label.
  *        사진에 메뉴를 지정했으면(T-40be) 사진 아래 작은 표시 "메뉴: 이름(지정)"·"메뉴 아님(지정)", 지정이 없으면 표시 없음.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { imageFiles, imageSetLabel } from '../lib/imageSet.js';
@@ -55,6 +55,8 @@ function ImageSet({ block, photos, accessToken }) {
   const files = imageFiles(block);
   const [open, setOpen] = useState(null);
   const thumbRefs = useRef([]);
+  const closeRef = useRef(null);
+  useEffect(() => { if (open !== null) closeRef.current?.focus({ preventScroll: false }); }, [open]);
   const closeOpen = () => {
     const i = open;
     setOpen(null);
@@ -75,7 +77,7 @@ function ImageSet({ block, photos, accessToken }) {
       {open !== null && files[open] && (
         <div className="blog-set-open">
           <PhotoFigure file={files[open]} photos={photos} accessToken={accessToken} />
-          <button type="button" className="btn btn-secondary btn-small" onClick={closeOpen}>크게 보기 닫기</button>
+          <button type="button" ref={closeRef} className="btn btn-secondary btn-small" onClick={closeOpen}>크게 보기 닫기</button>
         </div>
       )}
     </div>

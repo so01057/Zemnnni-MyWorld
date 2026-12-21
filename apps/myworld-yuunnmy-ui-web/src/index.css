@@ -680,7 +680,7 @@ a { color: var(--mw-color-primary-text); }
 .photo-chips .chip { font-size: 0.75rem; }
 .chip-kind { color: var(--mw-color-text-secondary); }
 .chip-owner { color: var(--mw-color-primary-text); border-color: var(--mw-color-primary-text); }
-.score-stars { color: var(--mw-color-warning); font-size: 0.8rem; letter-spacing: 1px; white-space: nowrap; }
+.score-stars { color: var(--mw-color-text-secondary); font-size: 0.8rem; letter-spacing: 1px; white-space: nowrap; }
 .photo-note { margin: 0; font-size: 0.8rem; color: var(--mw-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── 초안 보기: 사진 배치(T-40bm) ── */
