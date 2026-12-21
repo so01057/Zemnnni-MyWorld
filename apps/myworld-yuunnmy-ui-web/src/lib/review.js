@@ -1,10 +1,10 @@
 /**
  * @파일명 : review
- * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·지도 장소·시킨 메뉴·포인트·컨셉·협찬 코드)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
+ * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·지도 장소·시킨 메뉴·포인트·컨셉·협찬 코드·작가에게 추가 요청)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
  *        직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다). 예전 리뷰의 위치는 읽기 글로만 두고 지우기만 할 수 있다(PATCH location: "").
  *        협찬은 협찬 코드 하나다(T-40bo). 코드가 있으면 협찬 리뷰이고, 서버가 거른 값을 돌려준다(비우면 지운다).
- *        협찬처(sponsorId)·협찬 문구(sponsorText)는 보내지 않는다. sponsoredYn은 코드를 보낼 때만 코드 유무로 함께 보낸다:
- *        예전 서버는 sponsoredYn Y일 때만 코드를 받고, 협찬처를 없앤 서버(T-40bg)는 이 키를 무시하고 코드 유무로 정한다.
+ *        협찬처(sponsorId)·협찬 문구(sponsorText)·sponsoredYn은 보내지 않는다(서버가 코드 유무로 정한다, T-40bg).
+ *        작가에게 추가 요청(extraRequest, T-40bi)은 선택 여러 줄 글이고 비우면 지운다.
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
@@ -12,7 +12,11 @@ import { cleanPlace, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCodeError } from './sponsors.js';
 
-export const LIMITS = { storeName: 100, category: 50, caption: 500 };
+export const LIMITS = { storeName: 100, category: 50, caption: 500, extraRequest: 1000 };
+
+/* 작가에게 추가 요청(T-40bi): 줄바꿈을 \n으로 맞추고 앞뒤 공백을 뗀 글. 서버도 같게 정리하고 1000자(코드 포인트)까지 받는다 */
+export const cleanExtraRequest = (text) => String(text ?? '').replace(/\r\n?/g, '\n').trim();
+export const extraRequestLength = (text) => [...cleanExtraRequest(text)].length;
 
 /*
  * 확정한 뒤의 상태는 모두 읽기 전용이다(서비스 문서 "리뷰 상태": CONFIRMED → SAVED → PUBLISHED는 입력·사진·초안 어느 것도 못 바꾼다, 409 REVIEW012).
@@ -39,6 +43,7 @@ export function formFromReview(review) {
     points: pointsFromReview(review?.points),
     conceptId: review?.conceptId ?? '',
     sponsorCode: review?.sponsorCode ?? '',
+    extraRequest: review?.extraRequest ?? '',
   };
 }
 
@@ -52,7 +57,9 @@ export function createBody(form) {
   };
   if (form.conceptId) body.conceptId = form.conceptId;
   const code = (form.sponsorCode ?? '').trim();
-  if (code) Object.assign(body, { sponsoredYn: 'Y', sponsorCode: code });
+  if (code) body.sponsorCode = code;
+  const extra = cleanExtraRequest(form.extraRequest);
+  if (extra) body.extraRequest = extra;
   const place = cleanPlace(form.place);
   if (place) body.place = place;
   return body;
@@ -72,9 +79,11 @@ export function patchBody(original, form) {
   if (!sameMenus(form.menus, before.menus)) body.menus = cleanMenus(form.menus);
   if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
-  /* 협찬 코드: 바뀌었으면 앞뒤 공백을 떼고 보내고, 비우면 null로 지운다. sponsoredYn은 예전 서버를 위해 코드 유무로 함께 */
+  /* 협찬 코드·추가 요청: 바뀌었으면 앞뒤 공백을 떼고 보내고, 비우면 null로 지운다 */
   const code = (form.sponsorCode ?? '').trim();
-  if (code !== before.sponsorCode.trim()) Object.assign(body, code ? { sponsoredYn: 'Y', sponsorCode: code } : { sponsoredYn: 'N', sponsorCode: null });
+  if (code !== before.sponsorCode.trim()) body.sponsorCode = code || null;
+  const extra = cleanExtraRequest(form.extraRequest);
+  if (extra !== cleanExtraRequest(before.extraRequest)) body.extraRequest = extra || null;
   return Object.keys(body).length ? body : null;
 }
 
@@ -92,14 +101,15 @@ export function validateForm(form, { concepts = [] } = {}) {
   if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
   const codeError = sponsorCodeError(form.sponsorCode);
   if (codeError) errors.sponsorCode = codeError;
+  if (extraRequestLength(form.extraRequest) > LIMITS.extraRequest) errors.extraRequest = `작가에게 추가 요청은 ${LIMITS.extraRequest}자까지예요.`;
   return errors;
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬 코드 → 메뉴 → 포인트 → 컨셉.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬 코드 → 메뉴 → 포인트 → 컨셉 → 추가 요청.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'category', 'sponsorCode', 'menus', 'points', 'conceptId'];
+const FIELD_ORDER = ['storeName', 'category', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});

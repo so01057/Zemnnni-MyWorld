@@ -222,7 +222,7 @@ test('순서를 바꾸면 aria-live로 몇 번째에서 몇 번째로 옮겼는�
   assert.equal(photoMovedText(0, 2), '1번째 사진을 3번째로 옮겼어요.');
 });
 
-test('협찬 코드(T-40bo): 늘 담고, 바뀌면 PATCH(비우면 null), 코드 유무로 sponsoredYn을 함께 보내며 8000자를 넘으면 막는다', () => {
+test('협찬 코드(T-40bo·T-40bh): 늘 담고, 바뀌면 PATCH(비우면 null), sponsoredYn은 보내지 않으며 8000자를 넘으면 막는다', () => {
   const code = '<a href="https://sponsor.example.test/c/fake"><img src="https://sponsor.example.test/t.php?code=FAKE1"></a>';
   const coded = { ...review, sponsoredYn: 'Y', sponsorCode: code, sponsorId: 's1', sponsorText: '지어낸 문구' };
   const plain = { ...review, sponsoredYn: 'N', sponsorCode: null };
@@ -233,7 +233,7 @@ test('협찬 코드(T-40bo): 늘 담고, 바뀌면 PATCH(비우면 null), 코드
   for (const key of ['sponsorId', 'sponsorText', 'sponsoredYn']) assert.equal(key in formFromReview(coded), false);
   const created = createBody({ ...formFromReview(coded), sponsorCode: `  ${code}\n` });
   assert.equal(created.sponsorCode, code);
-  assert.equal(created.sponsoredYn, 'Y');
+  assert.equal('sponsoredYn' in created, false);
   assert.equal('sponsorId' in created, false);
   assert.equal('sponsorText' in created, false);
   const none = createBody({ ...formFromReview(plain), sponsorCode: '  ' });
@@ -242,9 +242,9 @@ test('협찬 코드(T-40bo): 늘 담고, 바뀌면 PATCH(비우면 null), 코드
   const form = formFromReview(coded);
   assert.equal(patchBody(coded, form), null);
   assert.equal(patchBody(coded, { ...form, sponsorCode: `${code}\n` }), null);
-  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsoredYn: 'Y', sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
-  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '' }), { sponsoredYn: 'N', sponsorCode: null });
-  assert.deepEqual(patchBody(plain, { ...formFromReview(plain), sponsorCode: code }), { sponsoredYn: 'Y', sponsorCode: code });
+  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
+  assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '' }), { sponsorCode: null });
+  assert.deepEqual(patchBody(plain, { ...formFromReview(plain), sponsorCode: code }), { sponsorCode: code });
   /* 예전 협찬 리뷰(코드 없이 sponsoredYn Y)는 코드를 건드리지 않으면 아무것도 보내지 않는다 */
   assert.equal(patchBody({ ...review, sponsoredYn: 'Y', sponsorId: 's1' }, formFromReview({ ...review, sponsoredYn: 'Y', sponsorId: 's1' })), null);
   assert.equal(validateForm({ ...form, sponsorCode: 'a'.repeat(8000) }).sponsorCode, undefined);
@@ -259,4 +259,22 @@ test('확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED)는 모두 잠기고 안내�
   assert.equal(lockedNotice('PUBLISHED'), '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.');
   assert.ok(lockedNotice('CONFIRMED').startsWith('확정한 리뷰'));
   assert.equal(lockedNotice('DRAFTED'), '');
+});
+
+test('작가에게 추가 요청(T-40bi): 폼으로 옮기고, 만들 때 담고, 바뀌면 PATCH(비우면 null), 1000자를 넘으면 막는다', () => {
+  const asked = { ...review, extraRequest: '지어낸 요청 한 줄\n지어낸 요청 두 줄' };
+  assert.equal(formFromReview(review).extraRequest, '');
+  assert.equal(formFromReview(asked).extraRequest, '지어낸 요청 한 줄\n지어낸 요청 두 줄');
+  const created = createBody({ ...formFromReview(review), extraRequest: '  지어낸 요청\r\n둘째 줄 \n' });
+  assert.equal(created.extraRequest, '지어낸 요청\n둘째 줄');
+  assert.equal('extraRequest' in createBody({ ...formFromReview(review), extraRequest: '   ' }), false);
+  const form = formFromReview(asked);
+  assert.equal(patchBody(asked, form), null);
+  assert.equal(patchBody(asked, { ...form, extraRequest: `${form.extraRequest}  ` }), null);
+  assert.deepEqual(patchBody(asked, { ...form, extraRequest: '바뀐 지어낸 요청' }), { extraRequest: '바뀐 지어낸 요청' });
+  assert.deepEqual(patchBody(asked, { ...form, extraRequest: ' ' }), { extraRequest: null });
+  assert.equal(validateForm({ ...form, extraRequest: '가'.repeat(1000) }).extraRequest, undefined);
+  assert.match(validateForm({ ...form, extraRequest: '가'.repeat(1001) }).extraRequest, /1000자/);
+  assert.equal(firstErrorField({ extraRequest: 'x', conceptId: 'y' }), 'conceptId');
+  assert.equal(firstErrorField({ extraRequest: 'x' }), 'extraRequest');
 });

@@ -3,7 +3,7 @@
  * @설명 : 편집장 보고서(editorReport)에서 초안 화면에 보일 것을 고르는 순수 함수.
  *        쓴 컨셉 이름, "웹에서 찾은 정보"(사실 + 출처 링크), 출처를 확인하지 못한 웹 사실(web.dropped),
  *        사진·웹 검색이 빠진 이유(CLI로 씀, 위치 없음, 사진 없이 씀), 본문에 빠진 시킨 메뉴(missingMenus, T-40ai),
- *        빠진 메뉴 채우기 결과 한 줄(menuFill: 채운 메뉴·못 채운 이유, T-40an).
+ *        빠진 메뉴 채우기 결과 한 줄(menuFill: 채운 메뉴·못 채운 이유, T-40an), 작가에게 추가 요청 판단 한 줄(extraRequest, T-40bi).
  *        옛 초안(T-40q 전)에는 concept·images·web이, T-40ai 전 초안에는 missingMenus가 없다.
  */
 import { CHECK_LABELS } from './messages.js';
@@ -42,6 +42,7 @@ const facts = (list) => (Array.isArray(list) ? list : [])
  *   searched  웹 검색을 했는지
  *   missingMenus  본문에 없는 시킨 메뉴 이름(빈 이름·같은 이름은 한 번만). 있으면 초안 맨 위와 확정 창에 경고
  *   menuFill  빠진 메뉴 채우기 결과 한 줄(채우기를 안 했으면 null). 빠진 메뉴 경고 아래에 보인다
+ *   extraRequest  추가 요청 판단 { applied, text }(요청이 없던 리뷰면 null)
  */
 export function draftReportView(report) {
   const web = report?.web ?? null;
@@ -63,7 +64,19 @@ export function draftReportView(report) {
     notes,
     missingMenus: missingMenus(report?.missingMenus),
     menuFill: menuFillLine(report?.menuFill, missingMenus(report?.missingMenus)),
+    extraRequest: extraRequestLine(report?.extraRequest),
   };
+}
+
+/*
+ * 작가에게 추가 요청 판단(editorReport.extraRequest = { applied, note }, T-40bi) → { applied, text }.
+ * text는 "추가 요청: 반영됨 · note" 또는 "추가 요청: 못 함 · note". 요청이 없던 리뷰(값 없음)는 null
+ */
+export function extraRequestLine(value) {
+  if (!value || typeof value !== 'object') return null;
+  const applied = value.applied === true;
+  const note = String(value.note ?? '').trim();
+  return { applied, text: `추가 요청: ${applied ? '반영됨' : '못 함'}${note ? ` · ${note}` : ''}` };
 }
 
 /*

@@ -175,6 +175,26 @@ a { color: var(--mw-color-primary-text); }
 }
 .chip-confirmed { color: var(--mw-color-primary-text); border-color: var(--mw-color-primary-text); }
 .chip-busy { color: var(--mw-color-warning); border-color: var(--mw-color-warning); }
+.chip-draft-drafting { color: var(--mw-color-warning); border-color: var(--mw-color-warning); }
+.chip-draft-done { color: var(--mw-color-primary-text); border-color: var(--mw-color-primary-text); }
+.chip-draft-failed { color: var(--mw-color-warning); border-color: var(--mw-color-warning); }
+.chip-new { margin-left: var(--space-xs); color: var(--mw-color-bg-surface); background: var(--mw-color-primary-text); border-color: var(--mw-color-primary-text); vertical-align: middle; }
+.list-poll-note { margin: var(--space-sm) 0 0; }
+.usage-line { display: block; color: var(--mw-color-text-muted); font-size: 0.85rem; }
+
+/* ── 초안 비용(T-40bh) ── */
+.usage-box { margin: var(--space-sm) 0 0; border: 1px solid var(--mw-color-border); border-radius: var(--radius-md); padding: var(--space-xs) var(--space-sm); }
+.usage-box > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; font-weight: 600; }
+.usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-sm); margin: var(--space-xs) 0; }
+.usage-grid div { background: var(--mw-color-bg-raised); border-radius: var(--radius-md); padding: var(--space-sm); }
+.usage-grid dt { font-size: 0.8rem; color: var(--mw-color-text-muted); }
+.usage-grid dd { margin: 0; font-weight: 700; word-break: break-word; }
+.usage-table-wrap { overflow-x: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.usage-table th, .usage-table td { text-align: left; padding: var(--space-xs); border-top: 1px solid var(--mw-color-border); white-space: nowrap; }
+.usage-table td.num, .usage-table th.num { text-align: right; }
+.usage-failed { color: var(--mw-color-warning); }
+.extra-request-line { margin: var(--space-xs) 0 0; }
 
 /* ── 목록 ── */
 .review-list, .draft-list, .block-edit-list { list-style: none; margin: 0; padding: 0; }
