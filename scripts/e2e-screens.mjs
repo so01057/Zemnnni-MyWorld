@@ -1101,7 +1101,7 @@ const APPS = {
       },
       /* 슬라이드 사진을 크게 열었다 "크게 보기 닫기"를 누르면 포커스가 그 썸네일로 돌아온다 */
       {
-        name: 'draft-photo-strip-focus', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '크게 보기',
+        name: 'draft-photo-strip-focus', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '슬라이드 2장 · 옆으로 넘겨 보기',
         fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_STRIP), ...PHOTO_GROUPS_FULFILL],
         actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { focus: ".blog-set-item >> nth=1" }, { press: 'Enter' }, { wait: 300 },
           { click: '크게 보기 닫기' }, { focusedOn: '.blog-set-item[aria-pressed="false"] >> nth=1' }],
@@ -1145,7 +1145,7 @@ const APPS = {
       /* 콜라주 3장·슬라이드 5장(T-40bz): 낱장 사진과 라벨, 글 복사, 고쳐 저장해도 블록이 같은 모양으로 남는다 */
       {
         name: 'draft-image-sets', seed: true, expectText: '콜라주 3장', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),
-        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '슬라이드 5장' }],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '[data-image-set="imageStrip"] button.blog-set-item' }],
       },
       {
         name: 'draft-image-sets-copy', seed: true, only: 'mobile', expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),
