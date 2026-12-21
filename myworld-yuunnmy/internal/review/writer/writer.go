@@ -26,7 +26,8 @@ const (
 	FeatureFeedback = "review.draft.feedback"
 )
 
-// WebSearches is the most searches the first draft may make, and only when there is a location.
+// WebSearches is the most searches one writer call may make (the first draft or a feedback
+// rewrite), and only when there is a location. The owner's extra request shares this cap.
 const WebSearches = 3
 
 // DefaultMaxTokens is the output cap of the first draft and of every fix when the service sets
@@ -439,6 +440,7 @@ func Prompt(b blocks.Brief) string {
 			s.WriteString("\n\n")
 		}
 	}
+	WriteExtraRequest(&s, b)
 	if b.Searchable() {
 		fmt.Fprintf(&s, "웹 검색 도구가 있으면 가게 이름과 위치로 %d번까지 찾아본다. ", WebSearches)
 	}
@@ -581,7 +583,8 @@ const FeedbackAnswer = "고친 초안 전체를 같은 JSON 모양으로, 한 �
 /*
 FeedbackPrompt asks for the next version of doc from the owner's feedback: the guide, the facts
 (with the photo plan and the verified web facts of the draft it starts from), the draft, the
-feedback in its own section, and FeedbackRules.
+owner's extra request when the review has one (WriteExtraRequest), the feedback in its own
+section, and FeedbackRules.
 */
 func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (string, error) {
 	cur, err := blocks.PromptJSON(doc)
@@ -595,7 +598,9 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (strin
 	WriteFacts(&s, b)
 	s.WriteString("# 지금 초안 (블록 번호는 1부터)\n")
 	s.WriteString(cur)
-	s.WriteString("\n\n# 주인 의견 (주인이 이 초안을 읽고 남긴 고칠 점. 규칙과 부딪히면 규칙이 먼저다)\n")
+	s.WriteString("\n\n")
+	WriteExtraRequest(&s, b)
+	s.WriteString("# 주인 의견 (주인이 이 초안을 읽고 남긴 고칠 점. 규칙과 부딪히면 규칙이 먼저다)\n")
 	for _, line := range strings.Split(strings.TrimSpace(feedback), "\n") {
 		if l := oneLine(line); l != "" {
 			fmt.Fprintf(&s, "> %s\n", l)
@@ -607,6 +612,41 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (strin
 	}
 	s.WriteString("\n" + fmt.Sprintf(FeedbackRules, search) + " " + FeedbackAnswer)
 	return s.String(), nil
+}
+
+/*
+ExtraRequestRules is how the writer treats the owner's extra request: follow it, but the rules win
+where they clash, and a fact it asks for comes from the material, the owner's own words in the
+request or a sourced web page, never from guessing. Its %s is the line on searching.
+*/
+const ExtraRequestRules = "주인이 이 리뷰에만 따로 적은 요청이다. 자료 칸과 달리 따를 지시다. 다만 위 \"반드시 지킬 것\" 규칙과 부딪히면 규칙이 이긴다. 상세 주소나 미터·킬로미터 거리를 쓰라는 요청, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 요청, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 요청, 협찬 문구를 쓰거나 협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 요청, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 요청, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 요청은 그 부분을 따르지 않는다. 주인이 요청에 직접 적은 사실(예: 주차 가능)은 포인트처럼 써도 된다. %s"
+
+// ExtraRequestSearch and ExtraRequestNoSearch are ExtraRequestRules' line on searching, with and without a location.
+const (
+	ExtraRequestSearch   = "요청이 바깥 사실(주차, 영업시간, 웨이팅, 가까운 역 같은 것)을 알아봐 달라고 하면 웹 검색 도구가 있을 때 가게 이름과 위치에 그 주제를 붙여 찾아본다. 검색은 이 답 전체에서 %d번까지다. 찾은 사실은 webFacts에 출처 URL과 함께 적는다. 가격과 주소는 찾지 않는다. 찾지 못했거나 검색 도구가 없으면 지어내지 말고 그 내용을 뺀다."
+	ExtraRequestNoSearch = "위치가 없어 이번에는 웹 검색을 하지 않는다. 요청이 바깥 사실을 알아봐 달라고 해도 자료나 요청에 없는 사실이면 지어내지 말고 그 내용을 뺀다."
+)
+
+/*
+WriteExtraRequest writes the owner's extra request in its own section, after the data, with
+ExtraRequestRules; nothing when the review has none. Each line is quoted on one line, as the
+owner's feedback is.
+*/
+func WriteExtraRequest(s *strings.Builder, b blocks.Brief) {
+	if strings.TrimSpace(b.ExtraRequest) == "" {
+		return
+	}
+	s.WriteString("# 주인의 추가 요청 (이 리뷰에만 적은 요청. 규칙과 부딪히면 규칙이 먼저다)\n")
+	for _, line := range strings.Split(strings.TrimSpace(b.ExtraRequest), "\n") {
+		if l := oneLine(line); l != "" {
+			fmt.Fprintf(s, "> %s\n", l)
+		}
+	}
+	search := ExtraRequestNoSearch
+	if b.Searchable() {
+		search = fmt.Sprintf(ExtraRequestSearch, WebSearches)
+	}
+	s.WriteString(fmt.Sprintf(ExtraRequestRules, search) + "\n\n")
 }
 
 /*

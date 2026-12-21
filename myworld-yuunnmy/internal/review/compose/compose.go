@@ -87,6 +87,9 @@ type Report struct {
 	OwnerFeedback *OwnerFeedback `json:"ownerFeedback,omitempty"`
 	// PhotoAnalysis is how the photo analysis before the writer went; nil for a draft made before it.
 	PhotoAnalysis *PhotoAnalysis `json:"photoAnalysis,omitempty"`
+	// ExtraRequest is whether the draft followed the review's extra request, by the editor's last
+	// review, set only when the review has one. Its note says too when the writer could not search.
+	ExtraRequest *ExtraRequest `json:"extraRequest,omitempty"`
 }
 
 /*
@@ -104,6 +107,46 @@ type PhotoAnalysis struct {
 	MenuBoards int    `json:"menuBoards"`
 	Calls      int    `json:"calls"`
 	Note       string `json:"note,omitempty"`
+}
+
+// ExtraRequest is the editor's verdict on the owner's extra request: Applied when what could be
+// followed within the rules was, and a note on what was done and what was left out and why.
+type ExtraRequest struct {
+	Applied bool   `json:"applied"`
+	Note    string `json:"note"`
+}
+
+/*
+ExtraRequestMissing, ExtraRequestNoPlace and ExtraRequestCLI are extraRequest.note lines: the
+editor's answer had no verdict, the review has no location to search with, or the writer ran on
+the CLI, which cannot search.
+*/
+const (
+	ExtraRequestMissing = "편집장 답에 추가 요청 판단(extraRequest)이 없어 반영 여부를 알 수 없습니다. 초안을 읽고 확인해 주세요."
+	ExtraRequestNoPlace = "위치가 없어 웹 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
+	ExtraRequestCLI     = "웹 검색을 쓸 수 없는 경로(CLI)로 써서 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
+)
+
+/*
+extraRequest is the report's extraRequest after one editor review: nil when the review has no
+request, else the editor's verdict (not applied with ExtraRequestMissing when it gave none) and,
+when the writer did not search, why.
+*/
+func extraRequest(b blocks.Brief, v *editor.ExtraVerdict, web WebReport) *ExtraRequest {
+	if strings.TrimSpace(b.ExtraRequest) == "" {
+		return nil
+	}
+	x := ExtraRequest{Note: ExtraRequestMissing}
+	if v != nil {
+		x = ExtraRequest{Applied: v.Applied, Note: v.Note}
+	}
+	switch {
+	case !b.Searchable():
+		x.Note = strings.TrimSpace(x.Note + " " + ExtraRequestNoPlace)
+	case !web.Searched:
+		x.Note = strings.TrimSpace(x.Note + " " + ExtraRequestCLI)
+	}
+	return &x
 }
 
 // OwnerFeedback is the owner's feedback a version was rewritten from.
@@ -294,6 +337,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 			return Result{}, fmt.Errorf("편집장 %d번째 검수: %w", round+1, err)
 		}
 		rep.EditorModel = review.Model
+		rep.ExtraRequest = extraRequest(b, review.ExtraRequest, rep.Web)
 		addBackend(&rep, review.Backend)
 		others = review.Issues()
 		if round == 0 {

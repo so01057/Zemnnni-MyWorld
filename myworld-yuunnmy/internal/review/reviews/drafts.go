@@ -223,7 +223,8 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 brief is everything the writer and the editor get from the review now: the guide, the live
 concept, the store and its menus and place, the photos with their analysis (the photos without one
 are analysed first, leaving compose.MaxCalls of today's calls; the first llm.MaxImages photos with a
-preview image), the sponsor code and the similar past posts. It returns how the analysis went.
+preview image), the sponsor code, the owner's extra request and the similar past posts. It returns
+how the analysis went.
 */
 func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Brief, *blocks.Concept, compose.PhotoAnalysis, error) {
 	var none compose.PhotoAnalysis
@@ -244,7 +245,7 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 		return blocks.Brief{}, nil, none, err
 	}
 	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
-		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r)}
+		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r), ExtraRequest: reviewRequest(r)}
 	if r.Location != nil {
 		b.Location = *r.Location
 	}

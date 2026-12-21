@@ -156,6 +156,7 @@ func sponsorFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc Serv
 		t.Fatalf("photos.zip without a code = %v %+v", err, zr)
 	}
 	sponsorCodeFlow(t, ctx, pool, call, owner)
+	extraRequestFlow(t, ctx, pool, call, owner)
 }
 
 /*
