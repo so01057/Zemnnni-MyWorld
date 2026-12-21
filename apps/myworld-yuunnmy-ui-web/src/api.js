@@ -48,6 +48,10 @@ export const reviewApi = (api) => ({
   updateCaption: (reviewId, photoId, caption) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, { caption }),
   /* 사진 메뉴 지정(T-40bd): body는 lib/photoMenu.js photoMenuBody. 응답은 사진 하나(menu 포함) */
   updatePhotoMenu: (reviewId, photoId, body) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, body),
+  /* 사진 종류(kind)·넣기/빼기(use) 고치기(T-40bk). body는 lib/photoGroups.js photoKindBody·photoUseBody. 응답은 사진 하나 */
+  updatePhoto: (reviewId, photoId, body) => api.patch(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`, body),
+  /* 사진 분석 다시(T-40bk): 분석을 지우고 백그라운드로 다시 읽는다. 응답은 사진 목록(분석 null) */
+  analyzePhotos: (reviewId) => api.post(`${BASE}/${id(reviewId)}/photos/analyze`),
   deletePhoto: (reviewId, photoId) => api.delete(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`),
   startDraft: (reviewId) => api.post(`${BASE}/${id(reviewId)}/drafts`),
   drafts: (reviewId) => api.get(`${BASE}/${id(reviewId)}/drafts`),

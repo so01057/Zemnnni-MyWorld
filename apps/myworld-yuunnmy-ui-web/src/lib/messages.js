@@ -28,7 +28,7 @@ export const DRAFT_STATUS_LABELS = { DRAFT: '초안', CONFIRMED: '확정' };
 const PHOTO_MESSAGES = {
   REVIEW013: '사진은 JPEG, PNG, WebP, HEIC 형식만 올릴 수 있어요.',
   REVIEW014: '사진 한 장은 20MB까지 올릴 수 있어요.',
-  REVIEW015: '리뷰 하나에 사진은 40장까지 올릴 수 있어요.',
+  REVIEW015: '리뷰 하나에 사진은 200장까지 올릴 수 있어요.',
   REVIEW017: '초안을 만드는 중이라 지금은 사진을 올리거나 바꿀 수 없어요. 끝난 뒤 다시 해 주세요.',
   REVIEW020: '사진 순서가 서버와 달라졌어요. 화면을 새로 고친 뒤 다시 해 주세요.',
 };
@@ -92,9 +92,23 @@ const REVISE_MESSAGES = {
   REVIEW017: '이 리뷰의 초안을 이미 만들고 있어요. 끝난 뒤 다시 보내 주세요.',
 };
 
-const TABLES = { photo: PHOTO_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, revise: REVISE_MESSAGES, admin: ADMIN_MESSAGES };
+/* 사진 분석 다시(T-40bk POST photos/analyze) */
+const ANALYZE_MESSAGES = {
+  REVIEW021: '사진을 한 장 이상 올린 뒤 분석해 주세요.',
+  REVIEW017: '초안을 만드는 중이라 지금은 사진을 분석할 수 없어요. 끝난 뒤 다시 해 주세요.',
+  REVIEW042: '오늘 남은 Claude 호출이 사진 분석과 초안 한 번에 필요한 수보다 적어요. 내일 다시 해 주세요.',
+  LLM002: '지금은 Claude를 부를 수 없어 사진을 분석할 수 없어요. 서버 설정을 관리자에게 알려 주세요.',
+};
 
-/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'draft' | 'revise' | 'admin' | undefined */
+/* 사진 종류·넣기/빼기 고치기(T-40bk PATCH kind·use) */
+const PHOTO_EDIT_MESSAGES = {
+  ...PHOTO_MESSAGES,
+  COMMON400: '고를 수 없는 값이에요. 화면을 새로 고친 뒤 다시 골라 주세요.',
+};
+
+const TABLES = { photo: PHOTO_MESSAGES, photoEdit: PHOTO_EDIT_MESSAGES, analyze: ANALYZE_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, revise: REVISE_MESSAGES, admin: ADMIN_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'photoEdit' | 'analyze' | 'draft' | 'revise' | 'admin' | undefined */
 export function errorText(err, context) {
   const code = err?.code;
   const table = TABLES[context];
@@ -119,6 +133,9 @@ export const CHECK_LABELS = {
   NO_DISTANCE: '본문에 미터 거리',
   PRICE_SOURCE: '시킨 메뉴에 없는 가격',
   PHOTO_MENU_TAG: '사진에 지정한 메뉴',
+  PHOTO_PLAN_ORDER: '사진 칸 순서',
+  PHOTO_PLAN_TEXT: '사진 칸 곁 글',
+  MENUBOARD_TEXT: '메뉴판 목록',
 };
 
 export const checkLabel = (code) => CHECK_LABELS[code] ?? code;

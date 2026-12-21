@@ -14,7 +14,9 @@
  *        확정 창: 남은 편집장 지적·실패한 서버 검사·잘린 고치기·사람이 고치기 전 지적이 있으면 개수와 줄을 앰버로 보이고 "그래도 확정"으로 바꾼다(막지 않는다).
  *        사람이 고친 뒤 편집장이 다시 보지 않은 초안은 보고서에 안내와 접힌 생성 때 지적.
  *        비용: 버전 고르기에는 비용 합계 한 줄, 맨 위 "이 초안 비용"(T-40bh, 접힘): 토큰·API 실제 비용·전부 API였다면·호출 수, 펼치면 단계별 표(lib/usage.js).
- *        편집장 보고서에는 작가에게 추가 요청 판단 한 줄(editorReport.extraRequest, T-40bi). 이 화면을 열면 그 버전을 "본 초안"으로 남긴다(목록의 "새").
+ *        편집장 보고서에는 작가에게 추가 요청 판단 한 줄(editorReport.extraRequest, T-40bi, 리뷰의 추가 요청이 비었으면 숨김). 이 화면을 열면 그 버전을 "본 초안"으로 남긴다(목록의 "새").
+ *        사람이 고친 뒤 편집장이 다시 보지 않았으면 "검수" 칸은 "통과" 대신 그 안내만(#250). 버전 고르기는 한 줄 말줄임이고 전체 글은 title.
+ *        보고서 아래 접힌 "사진 배치"(T-40bm, PhotoPlan): 칸별 계획, 메뉴판 목록, 안 넣은 사진과 넣기/빼기.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -24,7 +26,7 @@ import {
 } from '../lib/draftEdit.js';
 import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
-import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, unreviewedEditView } from '../lib/draftReport.js';
+import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
@@ -32,6 +34,7 @@ import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
+import { PhotoPlan } from './PhotoPlan.jsx';
 import { useDraftPolling } from './useDraftPolling.js';
 
 function WebInfo({ view }) {
@@ -71,18 +74,19 @@ function Report({ report, view }) {
   const remaining = remainingIssues(report);
   const owner = ownerFeedbackView(report);
   const unreviewed = unreviewedEditView(report);
+  const verdict = reviewVerdict(report);
   return (
     <section className="card report" aria-labelledby="report-title">
       <h2 className="section-title" id="report-title">편집장 보고서</h2>
       <dl className="report-grid">
-        <div><dt>검수</dt><dd className={report.passed ? 'ok' : 'warn'}>{report.passed ? '통과' : '지적이 남음'}</dd></div>
+        <div><dt>검수</dt><dd className={verdict.ok ? 'ok' : 'warn'}>{verdict.text}</dd></div>
         <div><dt>고친 횟수</dt><dd>{report.rounds ?? 0}번</dd></div>
         <div><dt>사람이 고침</dt><dd>{report.editedByOwner ? '예' : '아니요'}</dd></div>
         {view.concept && <div><dt>컨셉</dt><dd>{view.concept}</dd></div>}
       </dl>
       {unreviewed && (
         <div id="unreviewed-edit">
-          <p className="inline-warning"><span aria-hidden="true">! </span>{unreviewed.text}</p>
+          {unreviewed.text !== verdict.text && <p className="inline-warning"><span aria-hidden="true">! </span>{unreviewed.text}</p>}
           {unreviewed.issues.length > 0 && (
             <details className="web-sources">
               <summary>고치기 전 생성 때 지적 {unreviewed.issues.length}건</summary>
@@ -572,13 +576,16 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const drafting = review.draftingYn === 'Y';
   const editable = draft.status === 'DRAFT' && !reviewConfirmed;
   const checkErrors = draftCheckErrors(confirmError);
-  const view = draftReportView(draft.editorReport);
+  const view = draftReportView(draft.editorReport, review);
   const warnings = confirmWarningView(draft.editorReport);
-  const optionReport = (d) => {
+  const optionText = (d) => [versionOptionLabel(d, optionReport(d)), usageTotalLine(d.usageTotal)].filter(Boolean).join(' · ');
+  const pickedDraft = drafts.find((d) => d.version === picked);
+  const setPhotos = (change) => setData((d) => (d ? { ...d, review: { ...d.review, photos: change(d.review.photos ?? []) } } : d));
+  function optionReport(d) {
     if (d.version === version) return draft.editorReport;
     if (d.ownerFeedback !== undefined) return { ownerFeedback: d.ownerFeedback };
     return reports[`${reviewId}:${d.version}`] ?? reportCache.get(`${reviewId}:${d.version}`);
-  };
+  }
 
   return (
     <div className="stack">
@@ -591,12 +598,11 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         </div>
         <div className="draft-toolbar">
           <label className="field-label" htmlFor={selectId}>버전</label>
-          <select id={selectId} className="input select" value={picked} disabled={editing}
+          <select id={selectId} className="input select version-select" value={picked} disabled={editing}
+                  title={pickedDraft ? optionText(pickedDraft) : undefined}
                   onChange={(e) => setPicked(Number(e.target.value))}>
             {drafts.map((d) => (
-              <option key={d.version} value={d.version}>
-                {[versionOptionLabel(d, optionReport(d)), usageTotalLine(d.usageTotal)].filter(Boolean).join(' · ')}
-              </option>
+              <option key={d.version} value={d.version} title={optionText(d)}>{optionText(d)}</option>
             ))}
           </select>
           <button type="button" className="btn btn-secondary" disabled={editing || picked === version}
@@ -609,6 +615,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
         </div>
+        {pickedDraft && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
         <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
@@ -629,6 +636,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         )}
       </section>
       <Report report={draft.editorReport} view={view} />
+      <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken}
+                 readOnly={reviewConfirmed} setPhotos={setPhotos} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
         <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}

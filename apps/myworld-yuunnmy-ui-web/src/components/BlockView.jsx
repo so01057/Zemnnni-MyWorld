@@ -5,9 +5,12 @@
  *        place(지도)는 서버가 리뷰의 장소로 끝에 붙인 블록이다. 이름·주소 카드와 "네이버 지도에서 보기"(http·https 주소일 때만, 새 탭)로 보인다.
  *        sponsorBanner는 협찬 코드(code, T-40bb)를 담아 서버가 맨 위에 넣은 블록이다. 코드를 그리지 않고 자리 표시 상자만 보인다
  *        (코드 속 원격 이미지·링크를 부르지 않는다). 예전 초안의 협찬처 배너(코드 없는 sponsorBanner)는 그리지 않는다(T-40bo).
- *        imageGroup(콜라주)·imageStrip(슬라이드)는 files 순서대로 낱장 사진들로 보이고 위에 작은 라벨("콜라주 n장")을 단다(T-40bz, 묶음 표시는 T-40bm).
+ *        imageGroup(콜라주)은 한 줄 2~3칸 격자, imageStrip(슬라이드)은 가로로 넘겨 보는 줄로 보인다(T-40bm). 둘 다 썸네일(?size=thumb)이라
+ *        36장 슬라이드도 가볍고, 사진을 누르면 그 아래에 미리보기 크기(?size=preview)로 크게 보인다. 위에 작은 라벨("콜라주 n장"),
+ *        묶음 상자는 role="group"에 라벨과 같은 aria-label.
  *        사진에 메뉴를 지정했으면(T-40be) 사진 아래 작은 표시 "메뉴: 이름(지정)"·"메뉴 아님(지정)", 지정이 없으면 표시 없음.
  */
+import { useRef, useState } from 'react';
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { imageFiles, imageSetLabel } from '../lib/imageSet.js';
@@ -36,13 +39,45 @@ function PhotoFigure({ file, photos, accessToken }) {
   );
 }
 
-/* 콜라주·슬라이드 묶음 블록(files 배열)을 우선 낱장 사진으로 보인다. 묶음 표시는 T-40bm */
+/* 묶음 안 사진 한 칸(썸네일). 누르면 아래에 크게 */
+function SetThumb({ file, index, photos, accessToken, open, onOpen, btnRef }) {
+  const photo = (photos ?? []).find((p) => p.fileName === file);
+  if (!photo) return <span className="blog-set-item blog-set-missing" role="img" aria-label={`사진을 찾을 수 없음: ${file}`} title={file}>사진 없음</span>;
+  return (
+    <button type="button" ref={btnRef} className="blog-set-item" aria-pressed={open} aria-label={`${index + 1}번째 사진 크게 보기 (${file})`} title={file} onClick={onOpen}>
+      <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt="" className="blog-set-img" />
+    </button>
+  );
+}
+
+/* 콜라주(한 줄 격자)·슬라이드(가로로 넘기는 줄) 묶음 블록. 사진을 누르면 그 사진을 미리보기 크기로 아래에 보인다 */
 function ImageSet({ block, photos, accessToken }) {
   const files = imageFiles(block);
+  const [open, setOpen] = useState(null);
+  const thumbRefs = useRef([]);
+  const closeOpen = () => {
+    const i = open;
+    setOpen(null);
+    thumbRefs.current[i]?.focus();
+  };
+  const label = imageSetLabel(block);
+  const strip = block.type === 'imageStrip';
   return (
-    <div className="blog-image-set" role="group" aria-label={imageSetLabel(block)} data-image-set={block.type}>
-      <p className="blog-image-set-label small muted">{imageSetLabel(block)}</p>
-      {files.map((file, i) => <PhotoFigure key={`${i}-${file}`} file={file} photos={photos} accessToken={accessToken} />)}
+    <div className="blog-image-set" role="group" aria-label={label} data-image-set={block.type}>
+      <p className="blog-image-set-label small muted" aria-hidden="true">{label}{strip ? ' · 옆으로 넘겨 보기' : ''}</p>
+      <div className={strip ? 'blog-set-strip' : `blog-set-collage blog-set-cols-${Math.min(3, Math.max(2, files.length))}`}
+>
+        {files.map((file, i) => (
+          <SetThumb key={`${i}-${file}`} file={file} index={i} photos={photos} accessToken={accessToken}
+                    open={open === i} btnRef={(el) => { thumbRefs.current[i] = el; }} onOpen={() => setOpen((o) => (o === i ? null : i))} />
+        ))}
+      </div>
+      {open !== null && files[open] && (
+        <div className="blog-set-open">
+          <PhotoFigure file={files[open]} photos={photos} accessToken={accessToken} />
+          <button type="button" className="btn btn-secondary btn-small" onClick={closeOpen}>크게 보기 닫기</button>
+        </div>
+      )}
     </div>
   );
 }

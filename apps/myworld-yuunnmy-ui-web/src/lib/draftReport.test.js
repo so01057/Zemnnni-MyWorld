@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRUNCATED_TEXT, UNREVIEWED_EDIT_TEXT, confirmWarningView, draftReportView, extraRequestLine, menuFillLine, safeHref, sourceLabel, unreviewedEditView } from './draftReport.js';
+import { TRUNCATED_TEXT, UNREVIEWED_EDIT_TEXT, confirmWarningView, draftReportView, extraRequestLine, menuFillLine, reviewVerdict, safeHref, sourceLabel, unreviewedEditView } from './draftReport.js';
 
 test('링크는 http·https 주소만', () => {
   assert.equal(safeHref('https://example.com/a?b=1'), 'https://example.com/a?b=1');
@@ -127,4 +127,26 @@ test('작가에게 추가 요청 판단 한 줄(T-40bi): 반영됨·못 함과 n
   assert.equal(extraRequestLine(null), null);
   assert.equal(extraRequestLine('글'), null);
   assert.equal(draftReportView({ extraRequest: { applied: true, note: '' } }).extraRequest.text, '추가 요청: 반영됨');
+});
+
+test('검수 칸: 고친 뒤 편집장이 다시 보지 않았으면 passed여도 그 안내만(#250 검증 NOTES)', () => {
+  assert.deepEqual(reviewVerdict({ passed: true }), { text: '통과', ok: true });
+  assert.deepEqual(reviewVerdict({ passed: false }), { text: '지적이 남음', ok: false });
+  assert.deepEqual(reviewVerdict({ passed: true, editedByOwner: true, editorReviewedAfterEdit: false }), { text: UNREVIEWED_EDIT_TEXT, ok: false });
+  /* 필드가 없는 옛 초안은 지금처럼 */
+  assert.deepEqual(reviewVerdict({ passed: true, editedByOwner: true }), { text: '통과', ok: true });
+});
+
+test('확정 창 경고: passed여도 생성 때 지적 개수를 센다(#250 검증 NOTES)', () => {
+  const w = confirmWarningView({ passed: true, editedByOwner: true, editorReviewedAfterEdit: false, editorRemainingAtGeneration: ['지어낸 지적 1', '지어낸 지적 2'], checks: [], remaining: [] });
+  assert.equal(w.count, 2);
+  assert.equal(confirmWarningView({ passed: true, editedByOwner: true, checks: [], remaining: [] }).count, 0);
+});
+
+test('추가 요청이 지금 비었으면 줄을 숨긴다(#254 리뷰)', () => {
+  const report = { extraRequest: { applied: true, note: '지어낸 note' } };
+  assert.equal(draftReportView(report, { extraRequest: null }).extraRequest, null);
+  assert.equal(draftReportView(report, { extraRequest: '  ' }).extraRequest, null);
+  assert.ok(draftReportView(report, { extraRequest: '지어낸 요청' }).extraRequest);
+  assert.ok(draftReportView(report).extraRequest);
 });

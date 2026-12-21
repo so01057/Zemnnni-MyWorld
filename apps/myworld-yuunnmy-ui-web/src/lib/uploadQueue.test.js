@@ -17,12 +17,14 @@ test('고른 사진은 기다림으로 더하고, 보내기 전 검사에 걸리
   assert.equal(retry(q, q[1].key)[1].status, 'failed');
 });
 
-test('리뷰당 40장: 남은 자리를 넘는 사진은 개수 초과로 실패', () => {
-  const q = enqueue([], [file('a'), file('b'), file('c')], { photoCount: 38, keyOf });
+test('리뷰당 200장(서비스 상한, T-40bm): 남은 자리를 넘는 사진은 개수 초과로 실패', () => {
+  const q = enqueue([], [file('a'), file('b'), file('c')], { photoCount: 198, keyOf });
   assert.deepEqual(q.map((i) => i.status), ['waiting', 'waiting', 'failed']);
   assert.equal(q[2].code, 'REVIEW015');
-  assert.equal(remainingSlots(38, q), 0);
-  assert.equal(remainingSlots(10, []), 30);
+  assert.equal(remainingSlots(198, q), 0);
+  assert.equal(remainingSlots(10, []), 190);
+  /* 40장을 넘어도 더 올릴 수 있다 */
+  assert.equal(remainingSlots(40, []), 160);
 });
 
 test('한 번에 한 장: 올리는 중이 있으면 다음 장을 내주지 않는다', () => {

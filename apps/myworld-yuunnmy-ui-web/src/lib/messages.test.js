@@ -44,6 +44,14 @@ test('REVIEW019의 검사 코드를 한글 이름으로 바꾼다', () => {
   assert.equal(checkLabel('SPONSOR_TOP'), '협찬 코드 위치');
 });
 
+test('T-40bm 사진 배치 검사 이름, 사진 분석 거절과 200장 안내', () => {
+  assert.equal(checkLabel('PHOTO_PLAN_ORDER'), '사진 칸 순서');
+  assert.equal(checkLabel('PHOTO_PLAN_TEXT'), '사진 칸 곁 글');
+  assert.equal(checkLabel('MENUBOARD_TEXT'), '메뉴판 목록');
+  assert.match(errorText(apiError('REVIEW042', 'x'), 'analyze'), /남은 Claude 호출/);
+  assert.match(errorText(apiError('REVIEW015', 'x'), 'photo'), /200장/);
+});
+
 test('T-40ai 서버 검사 NO_ADDRESS·PHOTO_TAIL은 한글 이름, 모르는 코드는 코드 그대로', () => {
   assert.equal(checkLabel('NO_ADDRESS'), '본문에 상세 주소');
   assert.equal(checkLabel('PHOTO_TAIL'), '맨 끝에 사진 몰림');
