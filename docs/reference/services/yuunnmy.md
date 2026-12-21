@@ -406,7 +406,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 
 ### 블로그 주인용 API
 
-모두 로그인 + yuunnmy 정회원(위 "권한"). 경로 앞은 `/api/v1/yuunnmy/review`. 남의 리뷰는 404 `REVIEW009`. 응답은 go-common `response` 모양이다. JSON 본문을 받는 경로(리뷰 만들기·고치기(추가 요청 포함), 사진 캡션·메뉴, 사진 순서, 초안 고치기·확정, 의견, 저장 결과)는 모두 `reviews.readJSON` 한 곳을 지나고, 거기서 글(값과 키)에 탭·줄바꿈(`\n`·`\r`) 밖의 C0 제어 문자(`\u0000`~`\u001f`)가 있으면 서비스에 닿기 전에 400 `COMMON400`으로 막는다(T-40bu, #249 검증 NOTES). `errors`에 그 칸(`storeName`, `points[1]`, `extraRequest`, `menus[0].name`, `blocks[0].html`, `feedback`, 키에 있으면 `body`)과 "글에 넣을 수 없는 제어 문자(NUL 등)가 들어 있습니다. 지우고 다시 보내 주세요."가 붙는다. PostgreSQL은 text·JSONB에 NUL을 받지 않는다. 사진을 올릴 때의 원래 파일 이름은 막지 않고 제어 문자를 지워 저장한다.
+모두 로그인 + yuunnmy 정회원(위 "권한"). 경로 앞은 `/api/v1/yuunnmy/review`. 남의 리뷰는 404 `REVIEW009`. 응답은 go-common `response` 모양이다. JSON 본문을 받는 경로(리뷰 만들기·고치기(추가 요청 포함), 사진 캡션·메뉴, 사진 순서, 초안 고치기·확정, 의견, 저장 결과)는 모두 `reviews.readJSON` 한 곳을 지나고, 거기서 글(값과 키)에 탭·줄바꿈(`\n`·`\r`) 밖의 C0 제어 문자(`\u0000`~`\u001f`)나 DEL(`\u007f`)이 있으면 서비스에 닿기 전에 400 `COMMON400`으로 막는다(T-40bu, #249 검증 NOTES). `errors`에 그 칸(`storeName`, `points[1]`, `extraRequest`, `menus[0].name`, `blocks[0].html`, `feedback`, 키에 있으면 `body`)과 "글에 넣을 수 없는 제어 문자(NUL 등)가 들어 있습니다. 지우고 다시 보내 주세요."가 붙는다. PostgreSQL은 text·JSONB에 NUL을 받지 않는다. 사진을 올릴 때의 원래 파일 이름은 막지 않고 제어 문자를 지워 저장한다.
 
 | 메서드·경로 | 하는 일 |
 |---|---|

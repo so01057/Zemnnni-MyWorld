@@ -337,6 +337,8 @@ func unitAfter(s string) bool {
 	return countUnit.MatchString(s) && !gluedWord(s)
 }
 
+var periodWord = regexp.MustCompile(`^(개월|주일|주간)`)
+
 var (
 	ambiguousUnit = "분초명개째년주일회"
 	unitTail      = regexp.MustCompile(`^(째|정도|동안|짜리|부터|까지|가량|남짓|거리|간|분|월|밖에|이|은|는|을|를|에|만|도|쯤|씩)`)
@@ -347,17 +349,21 @@ var (
 gluedWord reports whether s starts with a unit letter that is the start of a longer word, not a
 unit: "초이스", "개만두", "개업", "초입", "명소". A unit letter that seldom ends a number and starts
 words (분 초 명 개 째) counts as a unit only when a non-letter, a particle or a particle with an
-ending ("분이면", "명이서", "개만") follows it.
+ending ("분이면", "명이서", "개만") follows it. The period words 개월, 주일 and 주간 are read the same
+way after the word itself: "3개월간" and "2주간" are periods, "12개월드컵", "12주일식당" and
+"12주간판" are words that start with one.
 */
 func gluedWord(s string) bool {
-	if strings.HasPrefix(s, "개월") || strings.HasPrefix(s, "주일") || strings.HasPrefix(s, "주간") {
-		return false
+	var rest string
+	if period := periodWord.FindString(s); period != "" {
+		rest = s[len(period):]
+	} else {
+		r, size := utf8.DecodeRuneInString(s)
+		if !strings.ContainsRune(ambiguousUnit, r) {
+			return false
+		}
+		rest = s[size:]
 	}
-	r, size := utf8.DecodeRuneInString(s)
-	if !strings.ContainsRune(ambiguousUnit, r) {
-		return false
-	}
-	rest := s[size:]
 	if rest == "" || !unicode.IsLetter([]rune(rest)[0]) {
 		return false
 	}
