@@ -38,7 +38,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
   const [status, setStatus] = useState('');
-  const [edited, setEdited] = useState(null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다(비우면 다시 null) */
+  const [edited, setEdited] = useState(null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다(칸을 떠나거나 찾을 때 비어 있으면 다시 null) */
   const [requery, setRequery] = useState(false); /* 장소를 고른 뒤 "다시 찾기"로 검색어 칸을 다시 연 상태 */
   const [justPicked, setJustPicked] = useState(''); /* 방금 고른 장소 이름(알림용) */
   const warnId = useId();
@@ -79,7 +79,8 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const search = async () => {
     if (searching) return;
-    const query = placeQuery(edited ?? storeName);
+    const query = placeQuery(edited ? edited : storeName);
+    if (edited === '') setEdited(null);
     if (!query) {
       const out = searchOutcome('noQuery');
       setState({ phase: 'failed', results: [], message: out.warning, query: '' });
@@ -119,7 +120,8 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     seq.current += 1;
     focusNext.current = 'change';
     setState({ phase: 'idle', results: [], message: '', query: '' });
-    setStatus('');
+    clearTimeout(announceTimer.current);
+    setStatus(`장소를 골랐어요: ${place.name}`);
     setJustPicked(place.name);
     setRequery(false);
     onChange(place);
@@ -161,13 +163,14 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? storeName} maxLength={PLACE_QUERY_MAX}
                  autoComplete="off" enterKeyHint="search" aria-invalid={warning ? 'true' : undefined}
                  aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null].filter(Boolean).join(' ') || undefined}
-                 onChange={(e) => setEdited(e.target.value === '' ? null : e.target.value)}
+                 onChange={(e) => setEdited(e.target.value)}
+                 onBlur={(e) => { if (e.target.value === '') setEdited(null); }}
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
         </div>
       )}
       {value ? (
         <>
-          {justPicked === value.name && <p className="muted small place-picked" role="status" aria-live="polite">장소를 골랐어요: {justPicked}</p>}
+          {justPicked === value.name && <p className="muted small place-picked">장소를 골랐어요: {justPicked}</p>}
           <PlaceCard place={value} />
           <div className="place-actions">
             {!unavailable && !requery && (
@@ -177,6 +180,9 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
               <button type="button" ref={findRef} className="btn btn-secondary btn-small" aria-disabled={searching ? 'true' : undefined} onClick={search}>
                 {searching ? '찾는 중…' : '네이버에서 찾기'}
               </button>
+            )}
+            {!unavailable && requery && !open && (
+              <button type="button" className="btn btn-secondary btn-small" onClick={close}>취소</button>
             )}
             <button type="button" ref={clearRef} className="btn btn-secondary btn-small" onClick={clear}>지우기</button>
           </div>

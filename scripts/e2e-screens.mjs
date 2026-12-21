@@ -683,7 +683,13 @@ const APPS = {
       {
         name: 'place-query-follow', seed: true, only: 'mobile', expectText: '‘가상 국수집’(으)로 찾은 결과', fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '지어낸동 지점'] }, { fill: ['input[id$="place-query-input"]', ''] },
-          { valueIs: ['input[id$="place-query-input"]', '가상 국수집'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
+          { valueIs: ['input[id$="place-query-input"]', ''] }, { click: '네이버에서 찾기' }, { wait: 500 }],
+      },
+      /* 칸을 다 지운 뒤 새로 적으면 가게 이름이 앞에 붙지 않고 새 글자만 검색어가 된다 */
+      {
+        name: 'place-query-retype', seed: true, only: 'mobile', expectText: '‘지어낸동’(으)로 찾은 결과', noText: ['가상 국수집지어낸동'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', ''] }, { valueIs: ['input[id$="place-query-input"]', ''] },
+          { fill: ['input[id$="place-query-input"]', '지어낸동'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
         name: 'place-no-results', seed: true, only: 'mobile', expectText: '이 검색어로 찾은 장소가 없어요. 동네나 지점 이름으로 바꿔 보세요.',
