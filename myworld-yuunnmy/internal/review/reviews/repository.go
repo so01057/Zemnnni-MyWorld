@@ -342,9 +342,15 @@ func renumber(ctx context.Context, tx pgx.Tx, reviewID string, before []Photo, i
 	for _, d := range drafts {
 		changed := false
 		for i, b := range d.blocks {
-			if n, ok := rename[b.File]; ok && b.Type == blocks.TypeImage {
+			if n, ok := rename[b.File]; ok && blocks.IsPhoto(b.Type) {
 				d.blocks[i].File = n
 				changed = true
+			}
+			for j, f := range b.Files {
+				if n, ok := rename[f]; ok && blocks.IsPhoto(b.Type) {
+					d.blocks[i].Files[j] = n
+					changed = true
+				}
 			}
 		}
 		if !changed {

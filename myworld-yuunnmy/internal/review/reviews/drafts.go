@@ -282,8 +282,10 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 /*
 brief is everything the writer and the editor get from the review now: the guide, the live
 concept, the store and its menus and place, the photos with their analysis (the photos without one
-are analysed first, leaving compose.MaxCalls of today's calls; the first llm.MaxImages photos with a
-preview image), the sponsor code, the owner's extra request and the similar past posts. It returns
+are analysed first, leaving compose.MaxCalls of today's calls), the photo plan made from it
+(blocks.BuildPlan; the plan's llm.MaxImages best photos get a preview image, or the first
+llm.MaxImages photos when there is no plan), the sponsor code, the owner's extra request and the
+similar past posts. It returns
 how the analysis went.
 */
 func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Brief, *blocks.Concept, compose.PhotoAnalysis, error) {
@@ -312,12 +314,20 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	if r.Category != nil {
 		b.Category = *r.Category
 	}
-	for i, p := range photos {
-		ph := briefPhoto(p)
-		if i < llm.MaxImages {
-			ph.JPEG = s.preview(ctx, id, p)
+	for _, p := range photos {
+		b.Photos = append(b.Photos, briefPhoto(p))
+	}
+	b.Plan, b.PlanNote = blocks.BuildPlan(b.Photos, b.Menus)
+	seen := map[string]bool{}
+	if b.Plan != nil {
+		for _, f := range b.Plan.ImageFiles(llm.MaxImages) {
+			seen[f] = true
 		}
-		b.Photos = append(b.Photos, ph)
+	}
+	for i, p := range photos {
+		if (b.Plan == nil && i < llm.MaxImages) || seen[p.FileName] {
+			b.Photos[i].JPEG = s.preview(ctx, id, p)
+		}
 	}
 	posts, err := s.similar(ctx, b.Category)
 	if err != nil {

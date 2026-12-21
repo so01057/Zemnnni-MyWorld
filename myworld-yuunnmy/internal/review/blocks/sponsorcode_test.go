@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -99,7 +100,7 @@ func sameBlock(a, b Block) bool {
 		return false
 	}
 	a.CodeSummary, b.CodeSummary = nil, nil
-	return a == b
+	return reflect.DeepEqual(a, b)
 }
 
 func TestSponsorTopIsTheCodeAlone(t *testing.T) {
@@ -166,7 +167,7 @@ func TestNormalizeAgainAddsNoNotice(t *testing.T) {
 	}}
 	once, _ := Normalize(d, c)
 	twice, _ := Normalize(once, c)
-	if len(twice.Blocks) != 3 || !sameBlock(twice.Blocks[0], codeBlock()) || twice.Blocks[1] != d.Blocks[1] || twice.Blocks[2] != d.Blocks[2] {
+	if len(twice.Blocks) != 3 || !sameBlock(twice.Blocks[0], codeBlock()) || !reflect.DeepEqual(twice.Blocks[1:], d.Blocks[1:]) {
 		t.Fatalf("normalize twice = %+v", twice.Blocks)
 	}
 	for _, b := range twice.Blocks {
@@ -179,7 +180,7 @@ func TestNormalizeAgainAddsNoNotice(t *testing.T) {
 func TestLegacyDroppedTakesOutOldBannersOnly(t *testing.T) {
 	text := Block{Type: TypeText, HTML: "<p>예전 협찬 문구</p>"}
 	got := LegacyDropped([]Block{{Type: TypeSponsorBanner, Name: "예전 협찬처"}, text, codeBlock(), {Type: TypeImage, File: "01_a.jpg"}})
-	if len(got) != 3 || got[0] != text || !sameBlock(got[1], codeBlock()) || got[2].Type != TypeImage {
+	if len(got) != 3 || !reflect.DeepEqual(got[0], text) || !sameBlock(got[1], codeBlock()) || got[2].Type != TypeImage {
 		t.Fatalf("legacy dropped = %+v", got)
 	}
 	if got := LegacyDropped(nil); len(got) != 0 {

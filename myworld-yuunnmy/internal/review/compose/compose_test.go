@@ -218,7 +218,7 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "18. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "19. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
@@ -727,21 +727,25 @@ func TestPromptsAskForAShortLocationMeaningfulPhotosNoMarksAndOrderedPrices(t *t
 		"걸어서 몇 분 정도로만 한 번", "미터·킬로미터 거리, 출구 번호 뒤 몇 미터",
 		"포스터·안내문·간판 글씨·식기·벽 장식", "맛을 짐작할 단서",
 		"마크다운 기호(*, #, -, 백틱)를 쓰지 않는다", "굵게 서식으로만",
-		"'메뉴판'이라고 한 줄로 소개", "가격은 시킨 메뉴 목록에 적힌 가격만 쓴다", "웹에서 찾은 가격도 쓰지 않는다",
+		"메뉴판 사진 뒤에는 서버가 옮긴 메뉴·가격 목록 블록이 들어간다", "멘트만 그 앞이나 뒤 글 블록에 쓴다",
+		"가격은 시킨 메뉴 목록과 그 메뉴판 목록에 적힌 가격만 쓴다", "웹에서 찾은 가격은 쓰지 않는다",
 		"회 옆 붉은 소스는 초장", "종류를 지어내지 말고 메뉴 이름으로 부른다", "가격과 주소는 찾지 않는다",
 	} {
 		if !strings.Contains(ws, want) {
 			t.Fatalf("writer system lacks %q:\n%s", want, ws)
 		}
 	}
-	if strings.Contains(ws, "대표 메뉴 가격") {
+	if strings.Contains(ws, "대표 메뉴 가격") || strings.Contains(ws, "'메뉴판'이라고 한 줄로 소개") {
 		t.Fatalf("the writer must not search for prices:\n%s", ws)
 	}
 	es := editor.System(b.Concept)
-	for _, want := range []string{"의미 없는 사진 세부 묘사", "뻔한 것을 애매하게 묘사", "메뉴판 사진의 메뉴 이름이나 가격", "마크다운 기호가 글에 남아"} {
+	for _, want := range []string{"의미 없는 사진 세부 묘사", "뻔한 것을 애매하게 묘사", "메뉴판 사진 뒤에 넣은 메뉴 목록의 가격만 근거다", "마크다운 기호가 글에 남아"} {
 		if !strings.Contains(es, want) {
 			t.Fatalf("editor system lacks %q:\n%s", want, es)
 		}
+	}
+	if strings.Contains(es, "메뉴판 사진의 메뉴 이름이나 가격을 읽어 옮긴다") {
+		t.Fatalf("the editor no longer points at a menu board's names and prices:\n%s", es)
 	}
 }
 

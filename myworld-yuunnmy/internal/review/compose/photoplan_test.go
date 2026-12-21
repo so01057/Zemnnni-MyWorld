@@ -77,7 +77,7 @@ func TestTheWriterPlacesPhotosByTheFlowAndTheFixesKeepItsOrder(t *testing.T) {
 		strings.Contains(review, "99_x.jpg") {
 		t.Fatalf("the editor must read the writer's photo plan:\n%s", review)
 	}
-	if es := editor.System(blocks.Concept{}); !strings.Contains(es, "작가가 사진을 보고 파악한 것") || !strings.Contains(es, "업로드 순서로 되돌리라고 하지 않는다") {
+	if es := editor.System(blocks.Concept{}); !strings.Contains(es, "작가가 사진을 보고 파악한 것") || !strings.Contains(es, "순서를 바꾸라고 하지 않는다") {
 		t.Fatalf("the editor checklist must judge words against the plan and keep the order:\n%s", es)
 	}
 
