@@ -496,6 +496,36 @@ func TestArrangeKeepsTheWritersLinesThatStartWithADishOfAOneLineMenuBoard(t *tes
 	}
 }
 
+func TestArrangeRestoresAListCopyOfATwoLineMenuBoard(t *testing.T) {
+	c := planned()
+	list, _ := c.Plan.MenuBoardBlock()
+	if list.HTML != "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>" {
+		t.Fatalf("list = %q", list.HTML)
+	}
+	want := []Block{
+		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+	}
+	for _, copied := range []string{
+		"지어낸 국수 9,000 원!<br>지어낸 만두 7,000원",
+		"지어낸 국수 9,000원!<br>지어낸 만두 7,000원!",
+		"지어낸 국수 9,000원 (추천)<br>지어낸 만두 7,000원 (추천)",
+		"지어낸 국수 9,000원<br>지어낸 만두 6,000원",
+		"- 지어낸 국수: 9000원<br>- 지어낸 만두: 7000원",
+	} {
+		t.Run(copied, func(t *testing.T) {
+			blocks := append([]Block{}, want...)
+			blocks[4] = txt(copied)
+			got, notes := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
+			if !reflect.DeepEqual(notes, []string{FixBoardText}) || !reflect.DeepEqual(got.Blocks, want) {
+				t.Fatalf("notes = %q\nblocks = %+v", notes, got.Blocks)
+			}
+		})
+	}
+}
+
 func TestListLikeTakesOnlyListLines(t *testing.T) {
 	menu := []MenuLine{{Name: "지어낸 국수", Price: wonp(9000)}, {Name: "지어낸 만두", Price: wonp(7000)}}
 	list := Block{Type: TypeText, HTML: "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>"}
@@ -506,6 +536,9 @@ func TestListLikeTakesOnlyListLines(t *testing.T) {
 		"<p>지어낸 국수 9,000원</p>":                         true,
 		"<p>지어낸 국수는 맑았어요<br>지어낸 만두는 촘촘했어요</p>":         false,
 		"<p>지어낸 국수 9,000원이에요</p>":                      false,
+		"<p>지어낸 국수 9,000 원!<br>지어낸 만두 7,000원 (추천)</p>": true,
+		"<p>지어낸 국수 9,000원이라 좋아요!</p>":                  false,
+		"<p>지어낸 국수 9,000원 정말 맛있었다</p>":                 false,
 		"<p>지어낸 국수 9,000원<br>국물이 맑았어요<br>면이 가늘었어요</p>": false,
 	}
 	for h, want := range cases {

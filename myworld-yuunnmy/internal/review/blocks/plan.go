@@ -693,7 +693,8 @@ func lines(h string) []string {
 /*
 listLike reports whether b is the menu list block or a copy of it a writer changed: the list
 itself, or a text block most of whose lines are list lines. A list line is a name of the list with
-nothing after it but a price ("지어낸 국수 9,000원", "- 지어낸 국수: 9000원") or nothing at all, so a
+nothing after it but a price with at most a short tail ("지어낸 국수 9,000원", "- 지어낸 국수: 9000원",
+"지어낸 국수 9,000 원!", "지어낸 국수 9,000원 (추천)") or nothing at all, so a
 sentence that starts with a dish name ("지어낸 국수는 맑았어요") is the writer's and stays, even when the
 list has only one dish.
 */
@@ -716,15 +717,22 @@ func listLike(b, list Block, menu []MenuLine) bool {
 
 var (
 	listBullet = regexp.MustCompile(`^[-*•·]+`)
-	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(₩?\d[\d,.]*(원|₩)?)?\)?$`)
+	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
+	listEnd    = regexp.MustCompile(`[요다][^\p{Hangul}]*$`)
 )
 
-/* listLine reports whether l is a name of the menu list followed by a price or by nothing. */
+/*
+listLine reports whether l is a name of the menu list followed by nothing, or by a price and at
+most a short tail that does not end a sentence ("9,000 원!", "9,000원 (추천)", but not "9,000원이에요").
+*/
 func listLine(l string, menu []MenuLine) bool {
 	s := listBullet.ReplaceAllString(squash(l), "")
 	for _, m := range menu {
 		name := squash(m.Name)
-		if name != "" && strings.HasPrefix(s, name) && listPrice.MatchString(s[len(name):]) {
+		if name == "" || !strings.HasPrefix(s, name) {
+			continue
+		}
+		if g := listPrice.FindStringSubmatch(s[len(name):]); g != nil && !listEnd.MatchString(g[1]) {
 			return true
 		}
 	}
