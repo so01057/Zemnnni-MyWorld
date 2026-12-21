@@ -220,7 +220,7 @@ env is the whole environment of the CLI process. Nothing is inherited but PATH, 
 the service holds never reaches it, and HOME is the empty run folder. The CLI authenticates with
 CLAUDE_CODE_OAUTH_TOKEN only. CLAUDE_CODE_MAX_OUTPUT_TOKENS carries the request's output cap, so
 the CLI answers within the same limit as the API. The CLI lowers a value above the model's own
-maximum (128000 for the current models) to that maximum, so MaxOutputTokens passes unchanged.
+maximum (128000 for the current models), and MaxOutputTokens is that maximum, so it passes unchanged.
 */
 func (c *cliBackend) env(dir string, maxTokens int) []string {
 	env := []string{

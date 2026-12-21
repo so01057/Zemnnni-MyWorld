@@ -55,13 +55,14 @@ type Config struct {
 // Output caps of the draft calls when YUUNNMY_WRITER_MAX_TOKENS and YUUNNMY_EDITOR_MAX_TOKENS are
 // not set or not a whole number. A number below MinMaxTokens or above MaxMaxTokens becomes that
 // end (rangeOrWarn). MaxMaxTokens is
-// llm.MaxOutputTokens: the calls stream, so a long draft is not cut by a request timeout. The
-// writer gets the whole range by default; YUUNNMY_WRITER_MAX_TOKENS can lower it.
+// llm.MaxOutputTokens, the model's output maximum: the calls stream, so a long draft is not cut by
+// a request timeout. The writer and the editor get the whole range by default (owner request
+// 2026-12-22: no cap of ours cuts a draft); the two variables can lower it.
 const (
-	DefaultWriterMaxTokens = 100000
-	DefaultEditorMaxTokens = 8000
+	DefaultWriterMaxTokens = MaxMaxTokens
+	DefaultEditorMaxTokens = MaxMaxTokens
 	MinMaxTokens           = 1000
-	MaxMaxTokens           = 100000
+	MaxMaxTokens           = 128000
 )
 
 // NaverSearchConfig is the Naver search API (local search). The client id and secret are

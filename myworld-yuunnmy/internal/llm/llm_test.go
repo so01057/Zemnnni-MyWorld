@@ -749,7 +749,7 @@ func TestCLICutAtTheCapIsMaxTokens(t *testing.T) {
 }
 
 func TestCapsAndTimeoutsAgree(t *testing.T) {
-	if DefaultMaxTokens > MaxOutputTokens || platform.MaxMaxTokens != MaxOutputTokens || platform.DefaultWriterMaxTokens != MaxOutputTokens ||
+	if DefaultMaxTokens > MaxOutputTokens || platform.MaxMaxTokens != MaxOutputTokens || platform.DefaultWriterMaxTokens != MaxOutputTokens || platform.DefaultEditorMaxTokens != MaxOutputTokens || MaxOutputTokens != 128000 ||
 		CLITimeout < apiTotalTimeout || apiIdleTimeout >= apiTotalTimeout {
 		t.Fatalf("default %d, cap %d/%d, writer %d, CLI timeout %s, idle %s, total %s", DefaultMaxTokens, MaxOutputTokens,
 			platform.MaxMaxTokens, platform.DefaultWriterMaxTokens, CLITimeout, apiIdleTimeout, apiTotalTimeout)

@@ -99,7 +99,7 @@ func TestDraftOutputCaps(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "")
 	t.Setenv("YUUNNMY_EDITOR_MAX_TOKENS", "")
-	if c := LoadConfig(); c.WriterMaxTokens != 100000 || c.EditorMaxTokens != 8000 || logs.Len() != 0 {
+	if c := LoadConfig(); c.WriterMaxTokens != 128000 || c.EditorMaxTokens != 128000 || logs.Len() != 0 {
 		t.Fatalf("defaults = %d, %d, %q", c.WriterMaxTokens, c.EditorMaxTokens, logs.String())
 	}
 	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "20000")
@@ -107,9 +107,9 @@ func TestDraftOutputCaps(t *testing.T) {
 	if c := LoadConfig(); c.WriterMaxTokens != 20000 || c.EditorMaxTokens != 6000 {
 		t.Fatalf("set = %d, %d", c.WriterMaxTokens, c.EditorMaxTokens)
 	}
-	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "100000")
-	t.Setenv("YUUNNMY_EDITOR_MAX_TOKENS", "100000")
-	if c := LoadConfig(); c.WriterMaxTokens != 100000 || c.EditorMaxTokens != 100000 {
+	t.Setenv("YUUNNMY_WRITER_MAX_TOKENS", "128000")
+	t.Setenv("YUUNNMY_EDITOR_MAX_TOKENS", "128000")
+	if c := LoadConfig(); c.WriterMaxTokens != 128000 || c.EditorMaxTokens != 128000 {
 		t.Fatalf("the cap itself = %d, %d", c.WriterMaxTokens, c.EditorMaxTokens)
 	}
 	for _, tc := range []struct {
@@ -120,7 +120,7 @@ func TestDraftOutputCaps(t *testing.T) {
 		{"-5", MinMaxTokens, MinMaxTokens},
 		{"999", MinMaxTokens, MinMaxTokens},
 		{"200000", MaxMaxTokens, MaxMaxTokens},
-		{"100001", MaxMaxTokens, MaxMaxTokens},
+		{"128001", MaxMaxTokens, MaxMaxTokens},
 		{"abc", DefaultWriterMaxTokens, DefaultEditorMaxTokens},
 		{"1.5", DefaultWriterMaxTokens, DefaultEditorMaxTokens},
 	} {

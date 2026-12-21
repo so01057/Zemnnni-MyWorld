@@ -64,19 +64,19 @@ func TestStreamBuildsTheAnswerAndItsUsage(t *testing.T) {
 
 func TestStreamStopsAtMaxTokensAndKeepsItsUsage(t *testing.T) {
 	s := newSetup(t, ModeAPI, testKey, "ok", 50)
-	s.api.answers(sse(evStart, evTextOpen, evText(0, "잘"), evStop0, evEnd("max_tokens", 100000), evMsgStop))
+	s.api.answers(sse(evStart, evTextOpen, evText(0, "잘"), evStop0, evEnd("max_tokens", 128000), evMsgStop))
 	r := req()
 	r.MaxTokens = MaxOutputTokens
 	_, err := s.client.Generate(context.Background(), r)
 	ce, ok := errors.AsType[*CallError](err)
-	if !ok || ce.Type != StopMaxTokens || !strings.Contains(ce.Message, "max_tokens(100000)") {
+	if !ok || ce.Type != StopMaxTokens || !strings.Contains(ce.Message, "max_tokens(128000)") {
 		t.Fatalf("err = %v", err)
 	}
 	calls := s.store.list()
-	if len(calls) != 1 || calls[0].status != CallFailed || calls[0].in != 170 || calls[0].out != 100000 {
+	if len(calls) != 1 || calls[0].status != CallFailed || calls[0].in != 170 || calls[0].out != 128000 {
 		t.Fatalf("a cut call is billed and recorded: %+v", calls)
 	}
-	if !strings.Contains(s.api.requests()[0], `"max_tokens":100000`) {
+	if !strings.Contains(s.api.requests()[0], `"max_tokens":128000`) {
 		t.Fatalf("sent = %s", s.api.requests()[0])
 	}
 }

@@ -156,7 +156,7 @@ func TestAFixThatBreaksTwiceKeepsTheLastDraft(t *testing.T) {
 		t.Fatalf("usage = %+v", u)
 	}
 	raw, _ := json.Marshal(r)
-	if !strings.Contains(string(raw), `"interrupted":{"round":1,"reason":"interrupted","maxTokens":100000}`) {
+	if !strings.Contains(string(raw), `"interrupted":{"round":1,"reason":"interrupted","maxTokens":128000}`) {
 		t.Fatalf("editor_report = %s", raw)
 	}
 }
