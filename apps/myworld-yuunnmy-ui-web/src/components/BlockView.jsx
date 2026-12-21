@@ -10,7 +10,7 @@
  *        묶음 상자는 role="group"에 라벨과 같은 aria-label.
  *        사진에 메뉴를 지정했으면(T-40be) 사진 아래 작은 표시 "메뉴: 이름(지정)"·"메뉴 아님(지정)", 지정이 없으면 표시 없음.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { imageFiles, imageSetLabel } from '../lib/imageSet.js';
@@ -40,11 +40,11 @@ function PhotoFigure({ file, photos, accessToken }) {
 }
 
 /* 묶음 안 사진 한 칸(썸네일). 누르면 아래에 크게 */
-function SetThumb({ file, index, photos, accessToken, open, onOpen }) {
+function SetThumb({ file, index, photos, accessToken, open, onOpen, btnRef }) {
   const photo = (photos ?? []).find((p) => p.fileName === file);
   if (!photo) return <span className="blog-set-item blog-set-missing" role="img" aria-label={`사진을 찾을 수 없음: ${file}`} title={file}>사진 없음</span>;
   return (
-    <button type="button" className="blog-set-item" aria-pressed={open} aria-label={`${index + 1}번째 사진 크게 보기 (${file})`} title={file} onClick={onOpen}>
+    <button type="button" ref={btnRef} className="blog-set-item" aria-pressed={open} aria-label={`${index + 1}번째 사진 크게 보기 (${file})`} title={file} onClick={onOpen}>
       <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt="" className="blog-set-img" />
     </button>
   );
@@ -54,22 +54,28 @@ function SetThumb({ file, index, photos, accessToken, open, onOpen }) {
 function ImageSet({ block, photos, accessToken }) {
   const files = imageFiles(block);
   const [open, setOpen] = useState(null);
+  const thumbRefs = useRef([]);
+  const closeOpen = () => {
+    const i = open;
+    setOpen(null);
+    thumbRefs.current[i]?.focus();
+  };
   const label = imageSetLabel(block);
   const strip = block.type === 'imageStrip';
   return (
     <div className="blog-image-set" role="group" aria-label={label} data-image-set={block.type}>
       <p className="blog-image-set-label small muted" aria-hidden="true">{label}{strip ? ' · 옆으로 넘겨 보기' : ''}</p>
       <div className={strip ? 'blog-set-strip' : `blog-set-collage blog-set-cols-${Math.min(3, Math.max(2, files.length))}`}
-           tabIndex={strip ? 0 : undefined} aria-label={strip ? `${label}, 옆으로 넘겨 보기` : undefined} role={strip ? 'region' : undefined}>
+>
         {files.map((file, i) => (
           <SetThumb key={`${i}-${file}`} file={file} index={i} photos={photos} accessToken={accessToken}
-                    open={open === i} onOpen={() => setOpen((o) => (o === i ? null : i))} />
+                    open={open === i} btnRef={(el) => { thumbRefs.current[i] = el; }} onOpen={() => setOpen((o) => (o === i ? null : i))} />
         ))}
       </div>
       {open !== null && files[open] && (
         <div className="blog-set-open">
           <PhotoFigure file={files[open]} photos={photos} accessToken={accessToken} />
-          <button type="button" className="btn btn-secondary btn-small" onClick={() => setOpen(null)}>크게 보기 닫기</button>
+          <button type="button" className="btn btn-secondary btn-small" onClick={closeOpen}>크게 보기 닫기</button>
         </div>
       )}
     </div>

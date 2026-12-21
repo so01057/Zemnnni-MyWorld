@@ -461,6 +461,14 @@ const FAKE_DRAFT_PHOTO_PLAN = {
     },
   },
 };
+const FAKE_DRAFT_PHOTO_STRIP = {
+  ...FAKE_DRAFT_PHOTO_PLAN,
+  blocks: [
+    { type: 'text', html: '<p>지어낸 첫 문단이에요.</p>' },
+    { type: 'imageStrip', files: ['01_menu-a.png', '02_menu-b.png'] },
+    { type: 'text', html: '<p>지어낸 마무리 문단이에요.</p>' },
+  ],
+};
 /* 사람이 고친 뒤 편집장이 다시 보지 않았지만 passed는 참인 지어낸 초안(#250 검증 NOTES) */
 const FAKE_DRAFT_UNREVIEWED_PASSED = {
   ...FAKE_DRAFT,
@@ -1090,6 +1098,13 @@ const APPS = {
         fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...PHOTO_GROUPS_FULFILL],
         actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '.photo-plan > summary' }, { css: '.plan-unused > summary' },
           { select: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }, { selected: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }],
+      },
+      /* 슬라이드 사진을 크게 열었다 "크게 보기 닫기"를 누르면 포커스가 그 썸네일로 돌아온다 */
+      {
+        name: 'draft-photo-strip-focus', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '크게 보기',
+        fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_STRIP), ...PHOTO_GROUPS_FULFILL],
+        actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { focus: ".blog-set-item >> nth=1" }, { press: 'Enter' }, { wait: 300 },
+          { click: '크게 보기 닫기' }, { focusedOn: '.blog-set-item[aria-pressed="false"] >> nth=1' }],
       },
       /* 고친 뒤 편집장이 다시 보지 않은 초안은 passed여도 "통과" 대신 안내만, 확정 창은 생성 때 지적을 센다(#250 검증 NOTES) */
       {

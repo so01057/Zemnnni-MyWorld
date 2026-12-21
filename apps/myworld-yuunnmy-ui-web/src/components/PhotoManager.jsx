@@ -449,6 +449,15 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const anyAnalyzed = photos.some(isAnalyzed);
   const aStatus = analysisStatus(photos, { started: !!analyzing, stalled: !!analyzing?.stalled });
   const running = aStatus.state === 'running';
+  const prevAnalyze = useRef(aStatus.state);
+  useEffect(() => {
+    const before = prevAnalyze.current;
+    prevAnalyze.current = aStatus.state;
+    if (before !== 'running' || aStatus.state === 'running') return;
+    if (aStatus.state === 'done') announce(`사진 분석 완료 ${aStatus.total}장`);
+    else if (aStatus.state === 'partial') announce(`사진 ${aStatus.total - aStatus.done}장은 분석하지 못했어요.`);
+    else if (aStatus.state === 'failed') announce('사진 분석이 끝나지 않았어요.');
+  }, [aStatus.state]);
   const view = mode ?? (anyAnalyzed || running ? 'groups' : 'order');
   const groups = view === 'groups' ? photoGroups(photos, menus) : [];
   const analyzeBlocked = drafting ? '초안을 만드는 중이라 끝난 뒤 분석할 수 있어요.'
@@ -505,7 +514,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
               {analyzeBusy ? '분석 시작하는 중…' : anyAnalyzed ? '사진 다시 분석' : '사진 분석'}
             </button>
           )}
-          <p className={`analyze-status${aStatus.state === 'partial' || aStatus.state === 'failed' ? ' inline-warning' : ' muted'} small`} id="analyze-status" aria-live="polite">
+          <p className={`analyze-status${aStatus.state === 'partial' || aStatus.state === 'failed' ? ' inline-warning' : ' muted'} small`} id="analyze-status">
             {analyzeBlocked && !readOnly ? analyzeBlocked : analysisStatusText(aStatus)}
           </p>
           {running && <ProgressBar label={`사진 분석 중 ${aStatus.done}/${aStatus.total}`} />}
