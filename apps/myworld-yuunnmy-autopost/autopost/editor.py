@@ -657,8 +657,7 @@ class EditorPage:
             close = self._find_in_frames(cfg.imageLayoutClose)
             if close is not None:
                 guard.click(close.first, "사진 첨부 방식 창 닫기")
-            raise EditorError(f"사진 첨부 방식 창의 {name} 선택지가 꺼져 있습니다"
-                              f"(그룹사진은 최대 {cfg.get('imageGroupMax', 10)}장).")
+            raise EditorError(f"사진 첨부 방식 창의 {name} 선택지가 꺼져 있습니다(한 번에 묶을 수 있는 장수를 넘었을 수 있음).")
         guard.click(option.first, f"사진 첨부 방식({name})")
 
     def _layout_option_disabled(self, option) -> bool:
@@ -704,13 +703,15 @@ class EditorPage:
         self.page.wait_for_timeout(PLACE_OPEN_SETTLE_MS)
         stages: list[PlaceStage] = []
         for label, query in place_queries(name, address):
+            began = time.monotonic()
             search = self._search_place(frame, query)
             results = search.results
             index = pick_place(name, address, results)
             stages.append(PlaceStage(label, len(results), results[0][0] if results else None, search.typed,
                                      search.retried, search.related,
                                      tuple(place_candidate_shapes(name, address, results)),
-                                     None if index is not None else closest_place(name, address, results)))
+                                     None if index is not None else closest_place(name, address, results),
+                                     int((time.monotonic() - began) * 1000)))
             if index is not None:
                 try:
                     self._add_place(frame, index)

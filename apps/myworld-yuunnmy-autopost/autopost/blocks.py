@@ -60,20 +60,18 @@ def group_chunks(k: str, files: list[str], limit: int) -> list[tuple[str, list[s
     """묶음 사진을 네이버가 한 번에 받는 장수(limit, 지금 10장) 이하로 순서대로 나눈다. 네이버 "사진 첨부 방식" 창은
     11장 이상이면 "그룹사진은 최대 10장"을 띄우고 콜라주·슬라이드를 꺼 둔다(2026-12-22 실제 리뷰에서 확인).
 
-    앞 묶음은 limit장씩 같은 모양이고, 끝 묶음이 4장 미만이면 콜라주 규칙을 따른다: 1장이면 낱장(image),
-    2~3장이면 콜라주. 묶음이 아니거나 limit 이하면 그대로 하나다.
+    서버 배치 계획(T-40cn, `blocks.MaxGroupPhotos`)과 같은 순서·모양이다: 앞에서부터 limit장씩 끊고, 나뉜 묶음마다
+    1장이면 낱장(image), 2~3장이면 콜라주, 4장 이상이면 슬라이드(11장=슬10+낱1, 12장=슬10+콜2, 14장=슬10+슬4,
+    21장=슬10+슬10+낱1). 서버는 메뉴판 칸의 끝 묶음을 2장이라도 슬라이드로 두지만, 초안 블록에는 메뉴판인지가
+    없어 앱은 일반 규칙을 쓴다(서버가 이미 나눈 새 초안은 블록이 limit 이하라 그대로 넣는다). 묶음이 아니거나
+    limit 이하면 그대로 하나다.
     """
     if k not in GROUP_KINDS or limit < 2 or len(files) <= limit:
         return [(k, list(files))]
     out: list[tuple[str, list[str]]] = []
     for start in range(0, len(files), limit):
         chunk = list(files[start:start + limit])
-        if len(chunk) == 1:
-            out.append(("image", chunk))
-        elif len(chunk) < 4:
-            out.append(("collage", chunk))
-        else:
-            out.append((k, chunk))
+        out.append(("image" if len(chunk) == 1 else "collage" if len(chunk) < 4 else "slide", chunk))
     return out
 
 
@@ -265,9 +263,12 @@ class PlaceStage:
     related: bool | None = None
     candidates: tuple[str, ...] = ()
     closest: str | None = None
+    millis: int | None = None
 
     def diagnosis(self) -> str:
         parts = [f"{self.label}: 결과 {self.count}개"]
+        if self.millis is not None:
+            parts.append(f"{self.millis}ms")
         if self.typed is not None:
             parts.append("검색 칸 값 " + ("맞음" if self.typed else "다름"))
         if self.related is not None:

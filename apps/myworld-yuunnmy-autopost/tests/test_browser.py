@@ -160,7 +160,7 @@ def test_place_waits_past_unrelated_list_and_searches_again(make_worker, server,
     assert place.status == "넣음", report.render()
     assert place_texts(worker) == ["지어낸 골목 국숫집"]
     lines = [d for a in place.attempts for d in a.diagnosis if d.startswith("검색 단계 ")]
-    assert lines and lines[0].startswith("검색 단계 이름: 결과 1개, 검색 칸 값 맞음, 검색어와 관련"), lines
+    assert lines and lines[0].startswith("검색 단계 이름: 결과 1개, ") and "ms, 검색 칸 값 맞음, 검색어와 관련" in lines[0], lines
     assert ("다시 검색함" in lines[0]) == (stale == "once"), lines
     assert "| 후보 1. 이름 같음, 주소 도로명 번호까지 같음" in lines[0], lines
     assert "무관한" not in report.render()
