@@ -125,8 +125,45 @@ def test_place_with_same_name_but_other_address_is_skipped(make_worker, server):
     report = worker.run([Job("R1")])
     place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
     assert place.skipped == ("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 "
-                             "(이름: 결과 1개, 첫 결과 '지어낸 국숫집 2호점' / 이름+주소: 결과 1개, 첫 결과 '지어낸 국숫집 2호점')")
+                             "(이름: 결과 1개, 첫 결과 '지어낸 국숫집 2호점' / 이름+주소: 결과 1개, 첫 결과 '지어낸 국숫집 2호점')"
+                             " 가장 가까운 후보: '지어낸 국숫집 2호점'(이름 같음, 주소 도로명 다름)")
     assert "se-placesMap" not in editor_types(worker)
+
+
+def test_place_reads_results_when_window_reuses_items(make_worker, server):
+    """실제 장소 창처럼 추천 목록 항목의 글자만 바꿔 결과를 보여도(새 요소 없음) 바뀐 목록을 바로 읽는다.
+    0.1.12 첫 실제 시험에서는 새 요소만 봐서 절반까지 기다렸다가 다시 검색했다."""
+    server.editor_options = {"placeReuse": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(diagnose=True)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.status == "넣음", report.render()
+    assert place_texts(worker) == ["지어낸 골목 국숫집"]
+    lines = [d for a in place.attempts for d in a.diagnosis if d.startswith("검색 단계 ")]
+    assert lines and "다시 검색함" not in lines[0] and "검색어와 관련" in lines[0], lines
+
+
+@pytest.mark.parametrize("stale", ["late", "once"])
+def test_place_waits_past_unrelated_list_and_searches_again(make_worker, server, stale):
+    """0.1.9·0.1.10 실제 리뷰처럼 장소 창이 검색어와 무관한 목록(늘 같은 6곳)을 먼저 그려도, 그 목록을 결과로 읽지 않고
+    진짜 결과를 기다리거나(late) 다시 검색해(once) 맞는 가게를 넣는다. 진단 모드면 단계마다 검색 칸 값·관련 여부·
+    후보 형태를 남긴다(가게 이름·주소 원문은 남기지 않음)."""
+    server.editor_options = {"placeStale": stale}
+    server.add(sample_review("R1"))
+    worker = make_worker(diagnose=True)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    place = [b for b in rr.blocks if b.type == "place"][0]
+    assert place.status == "넣음", report.render()
+    assert place_texts(worker) == ["지어낸 골목 국숫집"]
+    lines = [d for a in place.attempts for d in a.diagnosis if d.startswith("검색 단계 ")]
+    assert lines and lines[0].startswith("검색 단계 이름: 결과 1개, ") and "ms, 검색 칸 값 맞음, 검색어와 관련" in lines[0], lines
+    assert ("다시 검색함" in lines[0]) == (stale == "once"), lines
+    assert "| 후보 1. 이름 같음, 주소 도로명 번호까지 같음" in lines[0], lines
+    assert "무관한" not in report.render()
 
 
 def test_place_picked_among_visible_results_when_old_results_stay_hidden(make_worker, server):
@@ -370,6 +407,7 @@ def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pa
     assert server.save_results[0]["result"] == "FAILED"
     assert server.save_results[0]["error"].startswith("협찬 코드가 들어가지 않았어요(1번 블록")
     assert all(b.skipped for b in rr.blocks[1:])
+    assert all(b.status == "멈춤" for b in rr.blocks), report.render()
     assert "se-text" not in editor_types(worker)
 
 

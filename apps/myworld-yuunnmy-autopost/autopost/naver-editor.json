@@ -28,6 +28,8 @@
   "imageLayoutPopup": ".se-popup-image-type",
   "imageLayoutOption": ".se-popup-image-type .se-image-type-option-{layout} label",
   "imageLayoutClose": ".se-popup-image-type .se-popup-close-button",
+  "imageLayoutDisabled": ".se-is-disabled, .is-disabled, .disabled, [disabled], [aria-disabled='true']",
+  "imageGroupMax": 10,
   "dividerButton": "button.se-insert-horizontal-line-default-toolbar-button",
   "quoteButton": "button.se-insert-quotation-default-toolbar-button",
   "alignButton": "button[data-name^=align-drop-down]",

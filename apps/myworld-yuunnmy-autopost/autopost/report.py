@@ -70,9 +70,13 @@ class BlockResult:
     attempts: list[Attempt] = field(default_factory=list)
     skipped: str | None = None
     inserted: bool = False
+    stopped: str | None = None
 
     @property
     def status(self) -> str:
+        """stopped는 리뷰를 멈추게 한 블록과 그 뒤 블록이다. 에디터에 무엇이 들어갔든 "멈춤"으로 보인다."""
+        if self.stopped:
+            return "멈춤"
         if self.skipped:
             return "건너뜀"
         if not self.inserted:
@@ -134,8 +138,8 @@ class RunReport:
                     detail.append(f"글자 {b.chars}")
                 if b.files:
                     detail.append("파일 " + ", ".join(b.files))
-                if b.skipped:
-                    detail.append(f"이유: {b.skipped}")
+                if b.stopped or b.skipped:
+                    detail.append(f"이유: {b.stopped or b.skipped}")
                 out.append("  ".join(detail))
                 for a in b.attempts:
                     checks = " ".join(f"{k}={'O' if v else 'X'}" for k, v in a.checks.items())
@@ -150,9 +154,12 @@ class RunReport:
                         out.append(f"         {caret}")
                     for d in a.diagnosis:
                         out.append(f"         진단 {d}")
-            skipped = [b for b in r.blocks if b.skipped]
+            skipped = [b for b in r.blocks if b.skipped and not b.stopped]
             if skipped:
                 out.append("건너뛴 블록: " + ", ".join(f"{b.index}({b.type})" for b in skipped))
+            stopped = [b for b in r.blocks if b.stopped]
+            if stopped:
+                out.append("멈춘 블록: " + ", ".join(f"{b.index}({b.type})" for b in stopped))
             out.append(f"순서 확인: {_yes_no(r.order_kept)}")
             out.append(f"임시저장 확인: {'됨' if r.saved else '안 됨'}")
             out.append(f"결과: {r.result}" + (f" ({r.reason})" if r.reason else ""))

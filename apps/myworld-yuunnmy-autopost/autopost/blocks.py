@@ -56,6 +56,25 @@ def kind(block: dict) -> str | None:
     return found
 
 
+def group_chunks(k: str, files: list[str], limit: int) -> list[tuple[str, list[str]]]:
+    """묶음 사진을 네이버가 한 번에 받는 장수(limit, 지금 10장) 이하로 순서대로 나눈다. 네이버 "사진 첨부 방식" 창은
+    11장 이상이면 "그룹사진은 최대 10장"을 띄우고 콜라주·슬라이드를 꺼 둔다(2026-12-22 실제 리뷰에서 확인).
+
+    서버 배치 계획(T-40cn, `blocks.MaxGroupPhotos`)과 같은 순서·모양이다: 앞에서부터 limit장씩 끊고, 나뉜 묶음마다
+    1장이면 낱장(image), 2~3장이면 콜라주, 4장 이상이면 슬라이드(11장=슬10+낱1, 12장=슬10+콜2, 14장=슬10+슬4,
+    21장=슬10+슬10+낱1). 서버는 메뉴판 칸의 끝 묶음을 2장이라도 슬라이드로 두지만, 초안 블록에는 메뉴판인지가
+    없어 앱은 일반 규칙을 쓴다(서버가 이미 나눈 새 초안은 블록이 limit 이하라 그대로 넣는다). 묶음이 아니거나
+    limit 이하면 그대로 하나다.
+    """
+    if k not in GROUP_KINDS or limit < 2 or len(files) <= limit:
+        return [(k, list(files))]
+    out: list[tuple[str, list[str]]] = []
+    for start in range(0, len(files), limit):
+        chunk = list(files[start:start + limit])
+        out.append(("image" if len(chunk) == 1 else "collage" if len(chunk) < 4 else "slide", chunk))
+    return out
+
+
 def sponsor_code(block: dict) -> str:
     """서버가 거른 협찬 코드 HTML(T-40ba). 없으면 빈 문자열."""
     code = block.get("code")
@@ -233,11 +252,33 @@ _DISTRICT = re.compile(r"\S+(?:시|군|구)")
 
 @dataclass(frozen=True)
 class PlaceStage:
-    """장소 검색 한 단계의 결과. 보고서에는 단계 이름, 결과 수, 첫 결과 이름만 남긴다."""
+    """장소 검색 한 단계의 결과. 이유에는 단계 이름, 결과 수, 첫 결과 이름만 남긴다. 진단 모드면 검색 칸의 실제 값이
+    검색어와 같았는지, 다시 검색했는지, 결과가 검색어와 관련 있었는지, 후보마다 이름·주소 형태(diagnosis)를 남긴다."""
 
     label: str
     count: int
     first: str | None = None
+    typed: bool | None = None
+    retried: bool = False
+    related: bool | None = None
+    candidates: tuple[str, ...] = ()
+    closest: str | None = None
+    millis: int | None = None
+
+    def diagnosis(self) -> str:
+        parts = [f"{self.label}: 결과 {self.count}개"]
+        if self.millis is not None:
+            parts.append(f"{self.millis}ms")
+        if self.typed is not None:
+            parts.append("검색 칸 값 " + ("맞음" if self.typed else "다름"))
+        if self.related is not None:
+            parts.append("검색어와 " + ("관련" if self.related else "무관"))
+        if self.retried:
+            parts.append("다시 검색함")
+        line = ", ".join(parts)
+        if self.candidates:
+            line += " | 후보 " + "; ".join(self.candidates)
+        return line
 
 
 def place_target(block: dict) -> tuple[str, str]:
@@ -315,6 +356,70 @@ def same_place_address(expected: str, found: str) -> bool:
     return bool(region_key(expected)) and region_key(expected) == region_key(found)
 
 
+def _query_words(query: str) -> list[str]:
+    """검색어를 띄어쓰기·괄호로 나눈 두 글자 이상 낱말(공백 없이, 소문자)."""
+    return [w.lower() for w in re.split(r"[\s()\[\]（）,]+", html_lib.unescape(query or "")) if len(w) >= 2]
+
+
+def place_results_related(query: str, results: list[tuple[str, str]]) -> bool:
+    """검색 결과가 이 검색어로 찾은 목록인지. 결과 이름이나 주소에 검색어 낱말이 하나라도 들어 있으면 관련 있다.
+
+    0.1.9·0.1.10 실제 리뷰에서 앱이 이 검색어의 결과 대신 다른 목록(앞 검색·추천 목록, 늘 같은 다른 가게가 첫째)을
+    읽어 맞는 가게를 못 찾은 적이 있다(T-40cl). 그런 목록은 다시 기다리거나 다시 검색한다.
+    """
+    words = _query_words(query)
+    if not words:
+        return True
+    for found_name, found_address in results:
+        hay = _SPACES.sub("", (html_lib.unescape(found_name or "") + " " + html_lib.unescape(found_address or ""))).lower()
+        if any(w in hay for w in words):
+            return True
+    return False
+
+
+def _name_shape(expected: str, found: str) -> tuple[int, str]:
+    if same_place_name(expected, found):
+        return 2, "이름 같음"
+    want, got = _place_name_key(_BRACKETED.sub(" ", expected)), _place_name_key(_BRACKETED.sub(" ", found))
+    if want and got and (want in got or got in want):
+        return 1, "이름 일부 같음"
+    return 0, "이름 다름"
+
+
+def _address_shape(expected: str, found: str) -> tuple[int, str]:
+    if not _clean(found or ""):
+        return 0, "주소 없음"
+    form = "도로명" if is_road_address(found) else "지번"
+    if not _clean(expected or ""):
+        return 1, f"주소 {form}(맞출 주소 없음)"
+    if address_key(expected) == address_key(found):
+        return 3, f"주소 {form} 번호까지 같음"
+    if region_key(expected) and region_key(expected) == region_key(found):
+        same_form = is_road_address(expected) == is_road_address(found)
+        return 2, f"주소 {form} 시·군·구만 같음" + ("" if same_form else "(형식 다름)")
+    return 0, f"주소 {form} 다름"
+
+
+def place_candidate_shapes(name: str, address: str, results: list[tuple[str, str]], limit: int = 6) -> list[str]:
+    """후보마다 이름·주소 형태(글자 원문 없이). 진단 모드 보고서용."""
+    return [f"{i}. {_name_shape(name, n)[1]}, {_address_shape(address, a)[1]}"
+            for i, (n, a) in enumerate(results[:limit], 1)]
+
+
+def closest_place(name: str, address: str, results: list[tuple[str, str]]) -> str | None:
+    """맞는 결과가 없을 때 가장 가까운 후보의 이름과 어긋난 점. 이름이 같거나 일부 같은 후보가 없으면 None."""
+    best = None
+    for found_name, found_address in results:
+        name_score, name_text = _name_shape(name, found_name)
+        if name_score == 0:
+            continue
+        address_score, address_text = _address_shape(address, found_address)
+        score = (name_score, address_score)
+        if best is None or score > best[0]:
+            best = (score, f"'{_short(found_name)}'({name_text}, {address_text})")
+    return best[1] if best else None
+
+
 def pick_place(name: str, address: str, results: list[tuple[str, str]]) -> int | None:
     """검색 결과 (이름, 주소) 가운데 이름과 주소가 모두 맞는 첫 항목의 번호."""
     for i, (found_name, found_address) in enumerate(results):
@@ -339,8 +444,11 @@ def _stage_counts(stages: list[PlaceStage]) -> str:
 
 
 def place_skip_reason(stages: list[PlaceStage]) -> str:
-    """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름)만."""
-    return "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + _stage_counts(stages) + ")"
+    """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름), 그리고 이름이
+    같거나 비슷한 후보가 있었으면 가장 가까운 후보와 어긋난 점."""
+    reason = "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + _stage_counts(stages) + ")"
+    closest = next((s.closest for s in stages if s.closest), None)
+    return reason + (f" 가장 가까운 후보: {closest}" if closest else "")
 
 
 def place_add_failed_reason(stages: list[PlaceStage]) -> str:

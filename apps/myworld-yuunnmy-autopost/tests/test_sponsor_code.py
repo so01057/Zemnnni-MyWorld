@@ -238,7 +238,7 @@ def test_stops_review_when_code_does_not_go_in(pasted):
     assert "1번 블록" in rr.reason and "sponsor.example.test" not in rr.reason
     assert not rr.saved and editor.saved == 0
     assert editor.pastes == [CODE]
-    assert rr.blocks[0].status == "못 넣음"
+    assert [b.status for b in rr.blocks] == ["멈춤"] * 3 and not rr.blocks[0].inserted
     assert [b.skipped for b in rr.blocks[1:]] == [SKIP_AFTER_SPONSOR_CODE] * 2
     assert [b.index for b in rr.blocks] == [1, 2, 3]
     assert "sponsor.example.test" not in str([a.error for b in rr.blocks for a in b.attempts])

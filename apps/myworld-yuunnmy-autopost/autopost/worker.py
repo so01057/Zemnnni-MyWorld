@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from autopost.monitors import selected_area
-from autopost.browser import BrowserSession, NaverDriver
+from autopost.browser import FORCED_CLOSE_NOTE, BrowserSession, NaverDriver
 from autopost.config import EditorConfig
 from autopost.flow import EditorDriver, Job, Progress, run_reviews, run_test_draft
 from autopost.myworld import MyWorldApi, PageTransport, is_newer
@@ -93,3 +93,5 @@ class Worker:
 
     def close(self) -> None:
         self.session.close()
+        if self.session.forced_close:
+            self.progress.message(FORCED_CLOSE_NOTE)

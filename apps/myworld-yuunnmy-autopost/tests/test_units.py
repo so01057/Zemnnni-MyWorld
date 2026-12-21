@@ -159,6 +159,31 @@ def test_place_skip_reason_lists_count_and_first_name_per_stage():
     assert "\n" not in reason and "…'" in reason
 
 
+def test_place_results_related_to_query():
+    assert B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1"), ("골목국숫집 본점", "")])
+    assert not B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1")] * 6)
+    assert B.place_results_related("지어낸 골목 국숫집 어딘가시 지어낸로 1", [("다른 가게", "어딘가시 지어낸로 3")])
+    assert B.place_results_related("", [("무엇이든", "")])
+
+
+def test_closest_place_and_candidate_shapes_name_the_mismatch():
+    results = [("무관한 카페", "다른시 엉뚱로 1"), ("지어낸 국숫집 2호점", "어딘가시 지어낸구 지어낸로 9"),
+               ("지어낸 국숫집", "어딘가시 지어낸구 지어낸동 12-3")]
+    assert B.closest_place("지어낸 국숫집", "어딘가시 지어낸구 지어낸로 1", results) == \
+        "'지어낸 국숫집'(이름 같음, 주소 지번 시·군·구만 같음(형식 다름))"
+    assert B.closest_place("지어낸 국숫집 2호점", "어딘가시 지어낸구 지어낸로 1", results[:2]) == \
+        "'지어낸 국숫집 2호점'(이름 같음, 주소 도로명 시·군·구만 같음)"
+    assert B.closest_place("세상에 없는 가게", "", results) is None
+    shapes = B.place_candidate_shapes("지어낸 국숫집", "어딘가시 지어낸구 지어낸로 1", results)
+    assert shapes == ["1. 이름 다름, 주소 도로명 다름", "2. 이름 일부 같음, 주소 도로명 시·군·구만 같음",
+                      "3. 이름 같음, 주소 지번 시·군·구만 같음(형식 다름)"]
+    assert not any("국숫집" in x or "어딘가시" in x for x in shapes)
+    stage = B.PlaceStage("이름", 3, "무관한 카페", typed=True, retried=True, related=False, candidates=tuple(shapes[:1]))
+    assert stage.diagnosis() == "이름: 결과 3개, 검색 칸 값 맞음, 검색어와 무관, 다시 검색함 | 후보 1. 이름 다름, 주소 도로명 다름"
+    reason = B.place_skip_reason([B.PlaceStage("이름", 3, "무관한 카페", closest="'x'(이름 같음, 주소 지번 다름)")])
+    assert reason.endswith(") 가장 가까운 후보: 'x'(이름 같음, 주소 지번 다름)")
+
+
 def test_config_override(tmp_path):
     override = tmp_path / "naver-editor.json"
     override.write_text(json.dumps({"saveButton": "button.mine", "settleMs": 5}), encoding="utf-8")
@@ -207,6 +232,22 @@ def test_report_render_keeps_only_shapes():
     text = report.render()
     assert "글자 12" in text and "01_a.png" in text and "건너뛴 블록: 2(sticker)" in text
     assert "임시저장 확인: 됨" in text and "MyWorld 보고: 보냄(SAVED)" in text
+
+
+def test_report_shows_stopped_blocks_as_stopped():
+    """콜라주를 못 만들어 멈춘 블록은 낱장이 들어갔어도 "넣음(확인 안 됨)"이 아니라 "멈춤"으로, 뒤 블록도 "멈춤"으로 보인다."""
+    rr = ReviewReport(review_id="R1", label="리뷰 R1", result="FAILED", reason="콜라주를 만들지 못했어요")
+    group = BlockResult(index=1, type="imageGroup", files=["01_a.png", "02_b.png"], inserted=True,
+                        stopped="콜라주를 만들지 못했어요")
+    group.attempts.append(Attempt("FILE_CHOOSER", "파일 선택 창", inserted=True, success=False))
+    rest = BlockResult(index=2, type="text", chars=5, skipped="콜라주를 못 만들어 멈춤", stopped="콜라주를 못 만들어 멈춤")
+    rr.blocks += [group, rest, BlockResult(index=3, type="sticker", skipped="앱이 넣지 않는 블록(사람이 마무리)")]
+    text = RunReport(app_version="0.1.12", mode="리뷰 임시저장", reviews=[rr]).render()
+    assert [b.status for b in rr.blocks] == ["멈춤", "멈춤", "건너뜀"]
+    assert "확인 안 됨" not in text
+    assert "imageGroup 멈춤" in text and "이유: 콜라주를 만들지 못했어요" in text
+    assert "멈춘 블록: 1(imageGroup), 2(text)" in text and "건너뛴 블록: 3(sticker)" in text
+    assert "결과: FAILED (콜라주를 만들지 못했어요)" in text
 
 
 def test_judge_text_and_image():

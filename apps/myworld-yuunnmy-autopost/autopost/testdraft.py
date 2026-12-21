@@ -17,6 +17,10 @@ PLACE_NAME = "서울역 (고속철도)"
 PLACE_ADDRESS = "서울특별시 용산구 한강대로 405"
 
 
+# 네이버는 한 번에 10장까지만 콜라주·슬라이드로 묶는다. 14장 슬라이드로 10+4장 나누기를 시험한다(0.1.12).
+STRIP_FILES = [f"{n:02d}_test_menu_{n - 5:02d}.png" for n in range(6, 20)]
+
+
 def sample_draft() -> Draft:
     return Draft(review_id="TEST-DRAFT", version=1, title=TITLE, blocks=[
         {"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"},
@@ -29,8 +33,7 @@ def sample_draft() -> Draft:
         {"type": "quote", "text": "국물이 생각보다 깊었다."},
         {"type": "imageGroup", "files": ["04_test_noodle.png", "05_test_side.png"]},
         {"type": "text", "html": "<p style=\"text-align:right\"><strong>다시 가 볼 생각입니다.</strong></p>"},
-        {"type": "imageStrip", "files": ["06_test_menu_a.png", "07_test_menu_b.png", "08_test_menu_c.png",
-                                         "09_test_menu_d.png"]},
+        {"type": "imageStrip", "files": STRIP_FILES},
         {"type": "sticker"},
         {"type": "image", "file": "03_test_table.png"},
         {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},

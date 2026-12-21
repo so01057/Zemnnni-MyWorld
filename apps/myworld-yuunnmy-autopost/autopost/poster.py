@@ -110,15 +110,15 @@ class Poster:
     @staticmethod
     def _stop(draft: Draft, failed_index: int, rr: ReviewReport, skip_reason: str, reason: str) -> None:
         """협찬 코드가 안 들어가거나 콜라주·슬라이드를 만들지 못하면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고
-        임시저장도 누르지 않는다."""
+        임시저장도 누르지 않는다. 멈추게 한 블록과 뒤 블록은 보고서에 "멈춤"으로 보인다(낱장이 들어갔어도)."""
+        rr.blocks[-1].stopped = reason
         for j, rest in enumerate(draft.blocks[failed_index:], failed_index + 1):
             rr.blocks.append(BlockResult(index=j, type=str(rest.get("type") or "?"), chars=B.char_count(rest),
-                                         files=B.image_files(rest), skipped=skip_reason))
+                                         files=B.image_files(rest), skipped=skip_reason, stopped=skip_reason))
         rr.saved = False
         rr.result, rr.reason = "FAILED", reason
 
-    @staticmethod
-    def expected_types(draft: Draft, rr: ReviewReport) -> list[str]:
+    def expected_types(self, draft: Draft, rr: ReviewReport) -> list[str]:
         types: list[str] = []
         for block, result in zip(draft.blocks, rr.blocks):
             if result.skipped or not result.inserted:
@@ -127,7 +127,7 @@ class Poster:
             if k == "sponsorCode":
                 types.append("image")
             elif k in B.GROUP_KINDS:
-                types.append(k)
+                types += [ck for ck, _ in B.group_chunks(k, result.files, int(self.config.get("imageGroupMax", 10)))]
             else:
                 types += ["image"] * len(result.files) if k == "image" else [k]
         return collapse(types)
@@ -152,8 +152,7 @@ class Poster:
                 result.attempts.append(Attempt("NONE", "사진 찾기", error="받은 사진에 없는 파일: " + ", ".join(missing)))
                 return
             if k in B.GROUP_KINDS:
-                result.inserted = self._insert_with_methods(editor, block, k, [photos[f] for f in result.files],
-                                                            result)
+                result.inserted = self._insert_group(editor, block, k, [photos[f] for f in result.files], result)
                 return
             result.inserted = all(self._insert_with_methods(editor, block, k, [photos[f]], result)
                                   for f in result.files)
@@ -163,9 +162,23 @@ class Poster:
             return
         result.inserted = self._insert_with_methods(editor, block, k, [], result)
 
-    def _insert_with_methods(self, editor, block, k, files: list[Path], result: BlockResult) -> bool:
+    def _insert_group(self, editor, block, k, files: list[Path], result: BlockResult) -> bool:
+        """묶음 사진을 imageGroupMax장 이하 묶음으로 나눠 순서대로 넣는다(B.group_chunks). 한 묶음이라도 제 모양으로
+        들어가지 않으면 그 뒤 묶음은 넣지 않는다(마지막 시도가 실패라 post가 리뷰를 멈춘다)."""
+        chunks = B.group_chunks(k, [str(f) for f in files], int(self.config.get("imageGroupMax", 10)))
+        by_name = {str(f): f for f in files}
+        inserted = False
+        for n, (ck, names) in enumerate(chunks, 1):
+            note = f" ({n}/{len(chunks)}묶음 {len(names)}장)" if len(chunks) > 1 else ""
+            ok = self._insert_with_methods(editor, block, ck, [by_name[x] for x in names], result, note)
+            inserted = inserted or ok
+            if not (ok and result.attempts and result.attempts[-1].success):
+                break
+        return inserted
+
+    def _insert_with_methods(self, editor, block, k, files: list[Path], result: BlockResult, note: str = "") -> bool:
         for method in self.config.methods_for(k):
-            attempt = Attempt(method, label(method))
+            attempt = Attempt(method, label(method) + note)
             result.attempts.append(attempt)
             self._attempt(editor, block, k, method, files, attempt)
             if attempt.inserted:
@@ -311,7 +324,7 @@ class Poster:
             attempt.caret_ready = editor.caret().describe()
             placed = editor.insert_place(name, address)
             if self.diagnose:
-                attempt.diagnosis.append("검색 단계: " + " / ".join(f"{st.label} {st.count}개" for st in placed.stages))
+                attempt.diagnosis += ["검색 단계 " + st.diagnosis() for st in placed.stages]
             self._note(editor, attempt, "넣은 직후")
             if placed.reason:
                 result.skipped = placed.reason

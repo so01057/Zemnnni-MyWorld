@@ -15,6 +15,7 @@ from typing import Callable
 
 from playwright.sync_api import Error as PlaywrightError
 
+from autopost import shutdown
 from autopost.config import EditorConfig
 from autopost.editor import EditorError, EditorPage
 from autopost.monitors import CHROME_SIZE, chrome_area, chrome_bounds
@@ -36,8 +37,12 @@ CHANNEL_PATHS = {
                ("PROGRAMFILES", "Microsoft/Edge/Application/msedge.exe")),
 }
 UNIX_PATHS = {"chrome": ("/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")}
-PORT_FILE = "DevToolsActivePort"
+PORT_FILE = shutdown.PORT_FILE
 START_TIMEOUT_S = 30
+CLOSE_WAIT_S = 15
+KILL_WAIT_S = 5
+FORCED_CLOSE_NOTE = ("Chrome이 제때 닫히지 않아 강제로 끝냈습니다. 다음에 켤 때 복구 안내가 뜨지 않게 프로필의 종료 표시를 "
+                     "정상으로 고쳤습니다.")
 # 창이 놓인 모니터의 작업 영역(Chrome 좌표). 창 위치를 맞출 때만 읽는다.
 SCREEN_JS = ("() => ({availLeft: screen.availLeft, availTop: screen.availTop, "
              "availWidth: screen.availWidth, availHeight: screen.availHeight})")
@@ -107,6 +112,7 @@ class BrowserSession:
         self._myworld_page = None
         self._naver_page = None
         self.restarts = 0
+        self.forced_close = False
 
     def start(self) -> None:
         os.environ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1"
@@ -116,6 +122,7 @@ class BrowserSession:
         self.profile_dir.mkdir(parents=True, exist_ok=True)
         port_file = self.profile_dir / PORT_FILE
         port_file.unlink(missing_ok=True)
+        shutdown.recover_exit_type(self.profile_dir)
         exe = find_browser(self.channel)
         self._process = OwnedProcess(browser_args(exe, self.profile_dir, self.headless, area=self.area))
         try:
@@ -179,7 +186,7 @@ class BrowserSession:
         except subprocess.TimeoutExpired:
             raise EditorError("네이버 로그인을 기다리다 시간이 지났습니다.")
         finally:
-            plain.kill()
+            self._end(plain, wait_s=0)
             self._process = None
             self.start()
             self.restarts += 1
@@ -200,10 +207,26 @@ class BrowserSession:
 
     def kill(self) -> None:
         """Playwright를 거치지 않고 앱이 띄운 Chrome(과 그 자식)을 끝낸다. 작업 스레드가 멈춰 close()를 부를 수 없을 때
-        다른 스레드에서 부른다. 프로필 폴더는 그대로 둔다."""
+        다른 스레드에서 부른다. 먼저 디버깅 포트로 Browser.close를 보내 정상 종료를 기다리고, 그래도 안 닫히면 끝낸다.
+        프로필 폴더는 그대로 둔다."""
         process = self._process
         if process is not None:
-            process.kill()
+            sent = process.poll() is None and shutdown.close_via_devtools(self.profile_dir)
+            self._end(process, KILL_WAIT_S if sent else 0)
+
+    def _end(self, process: OwnedProcess, wait_s: float) -> None:
+        """Chrome 본 프로세스가 스스로 끝나기를 wait_s초 기다린 뒤 남은 묶음을 끝낸다. 본 프로세스를 강제로 끝냈으면
+        다음 실행에 "제대로 종료되지 않음" 풍선이 뜨지 않게 프로필의 exit_type을 Normal로 고친다."""
+        if process.poll() is None and wait_s > 0:
+            try:
+                process.wait(timeout=wait_s)
+            except subprocess.TimeoutExpired:
+                pass
+        forced = process.poll() is None
+        process.kill()
+        self.forced_close = self.forced_close or forced
+        if forced or shutdown.exit_type(self.profile_dir) not in (None, shutdown.NORMAL):
+            shutdown.mark_clean_exit(self.profile_dir)
 
     def myworld_page(self, base_url: str, reload: bool = False):
         page = self._myworld_page
@@ -222,24 +245,25 @@ class BrowserSession:
         return self._naver_page
 
     def close(self) -> None:
-        """Chrome을 닫아 디버깅 포트도 닫는다. 닫히지 않으면 프로세스를 끝낸다."""
+        """CDP Browser.close로 Chrome을 정상 종료해 디버깅 포트도 닫는다. 창 닫기와 같아서 프로필에 exit_type
+        Normal이 남고 다음 실행에 복구 풍선이 뜨지 않는다. CLOSE_WAIT_S 안에 닫히지 않으면 프로세스를 끝낸다."""
         self._myworld_page = None
         self._naver_page = None
+        sent = False
         try:
             if self._browser is not None:
                 try:
                     self._browser.new_browser_cdp_session().send("Browser.close")
+                    sent = True
                 except PlaywrightError:
                     pass
         finally:
             self.context = None
             self._browser = None
             if self._process is not None:
-                try:
-                    self._process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    pass
-                self._process.kill()
+                if not sent and self._process.poll() is None:
+                    sent = shutdown.close_via_devtools(self.profile_dir)
+                self._end(self._process, CLOSE_WAIT_S if sent else 0)
                 self._process = None
             if self._pw is not None:
                 self._pw.stop()
