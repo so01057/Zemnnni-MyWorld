@@ -79,7 +79,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
   - 그 밖(잘못된 요청, 인증, 529 과부하, 5xx)은 대체하지 않고 실패한다. 같은 요청을 두 번 쓰는 일을 막기 위해서다.
   - `api` 모드는 대체도 다시 보내기도 하지 않는다.
 - 요청 시점 거절: 기능은 일을 시작하기 전에 `Client.Ready()`를 부른다. 이 모드로는 Claude를 부를 수 없는 설정이면(`api`에 키 없음, `cli`에 실행 파일 없음, `api-then-cli`에 둘 다 없음) 바로 503 `LLM002`로 답하고 실행을 만들지 않는다. 실행 파일은 `YUUNNMY_CLAUDE_CLI_PATH`를 `exec.LookPath`로 찾는다(경로면 그 파일, 이름이면 `PATH`). 스타일 가이드 생성과 리뷰 초안 생성이 쓴다.
-- 하루 호출 제한 `YUUNNMY_LLM_DAILY_LIMIT`(기본 50, 0이면 호출하지 않음): 한국 시간 날짜 기준, API·CLI 합산, 실패한 호출도 센다. 백엔드 시도 하나가 하나다. 그래서 돈 문제로 CLI로 대체하면 두 번, 속도 제한으로 기다렸다 API로 다시 보내면 두 번, 그것도 거절돼 CLI로 가면 세 번으로 센다. 넘으면 429 `LLM001`. 세기와 기록 추가는 advisory lock을 건 한 트랜잭션이라 동시에 마지막 한 번을 둘이 가져가지 못한다.
+- 하루 호출 제한 `YUUNNMY_LLM_DAILY_LIMIT`(기본 50, 0이면 호출하지 않음): 한국 시간 날짜 기준, API·CLI 합산, 실패한 호출도 센다. 백엔드 시도 하나가 하나다. 그래서 돈 문제로 CLI로 대체하면 두 번, 속도 제한으로 기다렸다 API로 다시 보내면 두 번, 그것도 거절돼 CLI로 가면 세 번으로 센다. 넘으면 429 `LLM001`. 세기와 기록 추가는 advisory lock을 건 한 트랜잭션이라 동시에 마지막 한 번을 둘이 가져가지 못한다. 운영 값 100000(주인 요청 2026-12-22, 한도로 막지 않고 사용량은 yu_llm_call·초안 비용으로 본다). 코드 기본값 50은 그대로.
 - 기록 `yu_llm_call`: 호출 하나(백엔드 시도 하나)에 한 줄. 웹 검색 수(`web_search_requests`)도 남긴다. `input_tokens`는 캐시 쓰기·읽기를 더한 입력 전체다. 답이 잘리거나(`max_tokens`) 거절돼 실패한 호출도 받은 토큰을 남긴다(T-40bf 전에는 0).
 - 호출 비용 기록기(T-40bf, `internal/llm/usage.go`): `llm.WithRecorder(ctx)`로 만든 문맥으로 부른 호출은 실패한 것까지 `Recorder`에 쌓인다(`Generate`가 호출마다 `llm.Record`). 작업이 끝나면 `rec.Usage()`가 호출 목록과 합계를 준다. 가격은 코드 상수 표(`llm.PriceOf`)로 셈한다: 모델 id별 입력·출력·5분 캐시 쓰기·1시간 캐시 쓰기·캐시 읽기 단가(USD/100만 토큰)와 웹 검색 1건 $0.01. 출처는 <https://platform.claude.com/docs/en/about-claude/pricing>, 확인한 날은 2026-12-20(`llm.PriceTableVersion`). 표준(global) 단가이고 배치·fast mode·데이터 위치(1.1배)는 넣지 않았다. Claude Haiku 5.5는 프롬프트(입력+캐시 쓰기+캐시 읽기)가 10만 토큰을 넘는 호출을 긴 프롬프트 단가로 셈한다. 답의 모델 id 끝의 날짜(`-20251001`)는 떼고 찾는다. 표에 없는 모델은 비용을 `null`로 두고 `warning`을 단다. 가격이 바뀌면 표와 `PriceTableVersion`을 같이 고친다(환경 변수로 덮어쓰기는 아직 없다). 프롬프트·답 원문은 여기에도 남지 않는다. 프롬프트·답 본문·이미지는 저장하지 않는다. API 키와 CLI 토큰 값은 오류 메시지에서 `***`로 바꾼 뒤 저장·로그·반환한다. 서버가 멈춰 `RUNNING`으로 남은 호출은 다음 시작 때 `FAILED`로 닫는다.
 - `GET /api/v1/yuunnmy/llm/admin/usage`(ADMIN): 오늘 날짜, 모드, 한도·사용·남은 수, 백엔드별(`API`·`CLI`) 호출·실패·토큰·웹 검색(`webSearches`) 합, 전체 토큰·웹 검색 합, 모델 두 개, 키·토큰이 설정됐는지(값은 내보내지 않는다).
@@ -357,7 +357,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `YUUNNMY_CLAUDE_MODEL_STRONG` | `claude-opus-5-5` | 강한 모델(최종 합치기) |
 | `YUUNNMY_CLAUDE_CLI_PATH` | `claude` (이미지에서는 `/usr/local/bin/claude`) | 테스트·로컬 확인에서는 가짜 실행 파일을 가리킨다 |
 | `CLAUDE_CODE_OAUTH_TOKEN` | (없음) | 비밀. 주인이 `claude setup-token`으로 만든 토큰(운영은 k8s Secret). CLI 프로세스에만 넘긴다 |
-| `YUUNNMY_LLM_DAILY_LIMIT` | `50` | 하루(KST) 호출 수 한도, 백엔드 합산 |
+| `YUUNNMY_LLM_DAILY_LIMIT` | `50` | 하루(KST) 호출 수 한도, 백엔드 합산. 운영 값 `100000`(주인 요청 2026-12-22, 한도로 막지 않고 사용량은 yu_llm_call·초안 비용으로 본다) |
 | `YUUNNMY_WRITER_MAX_TOKENS` | `100000` | 초안 작가(첫 초안·고치기) 한 호출의 출력 한도. 1000~100000(`llm.MaxOutputTokens`, API 호출이 스트리밍이라 가능. T-40cc 전에는 기본 16000·상한 21000). 사용량을 보고 줄일 때 이 값을 낮춘다. 하한보다 작으면 1000, 상한보다 크면 100000으로 맞추고(T-40cj 전에는 기본값), 정수가 아니면 기본값을 쓴다. 어느 쪽이든 시작할 때 경고 로그(`[platform]`)를 남긴다. CLI에는 `CLAUDE_CODE_MAX_OUTPUT_TOKENS`로 넘긴다. k8s에는 넣지 않고 기본값으로 운영한다 |
 | `YUUNNMY_EDITOR_MAX_TOKENS` | `8000` | 편집장 한 호출의 출력 한도. 기본값은 그대로이고 상한만 100000까지 열렸다. 범위·잘못된 값 처리는 위와 같다 |
 | `YUUNNMY_PHOTO_ANALYSIS_MODEL` | `claude-haiku-5-5` | 초안 전 사진 분석 모델(위 "사진 분석"). 이미지를 읽는 모델이어야 한다. k8s configmap에 없으면 코드 기본값 |
