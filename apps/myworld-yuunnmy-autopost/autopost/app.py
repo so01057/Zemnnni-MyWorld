@@ -35,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--review", action="append", default=[], metavar="ID", help="화면 없이 이 리뷰를 임시저장(여러 번 줄 수 있음)")
     p.add_argument("--diagnose", action="store_true",
                    help="블록을 넣을 때마다 에디터 상태(컴포넌트 종류·선택·글자 수)를 보고서에 남김")
+    p.add_argument("--monitor", default=os.environ.get("MYWORLD_AUTOPOST_MONITOR"), metavar="NAME",
+                   help="창을 띄울 모니터(예: \\\\.\\DISPLAY1 또는 1, 기본은 환경 변수 MYWORLD_AUTOPOST_MONITOR, 없으면 주 모니터)")
     p.add_argument("--login-wait", type=int, default=600, help="화면 없이 돌 때 MyWorld 로그인을 기다리는 초(기본 600)")
     p.add_argument("--version", action="version", version=f"오토 포스팅 {VERSION}")
     return p
@@ -53,6 +55,7 @@ def resolve_options(args, paths: AppPaths):
         channel=args.channel,
         headless=args.headless,
         diagnose=args.diagnose,
+        monitor=args.monitor,
     )
 
 

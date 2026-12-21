@@ -17,6 +17,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from autopost.config import EditorConfig
 from autopost.editor import EditorError, EditorPage
+from autopost.monitors import CHROME_SIZE, chrome_bounds
 from autopost.owned import OwnedProcess
 from autopost.paths import AppPaths
 
@@ -56,17 +57,24 @@ def find_browser(channel: str) -> Path:
 
 
 def browser_args(exe: Path, profile_dir: Path, headless: bool, url: str = "about:blank",
-                 debug_port: bool = True) -> list[str]:
+                 debug_port: bool = True, area: tuple[int, int, int, int] | None = None) -> list[str]:
     """보통 Chrome과 같은 인자에 디버깅 포트만 더한다. --enable-automation·--no-sandbox 같은 자동화 인자는 넣지 않는다.
 
     포트 0은 Chrome이 빈 포트를 골라 프로필 폴더의 DevToolsActivePort에 적게 한다. 127.0.0.1에서만 열린다.
     debug_port=False는 로그인용 보통 창이다. 디버깅 포트가 열려 있으면 Chrome이 navigator.webdriver를 켜서
     네이버가 자동 로그인으로 볼 수 있으므로, 사람이 로그인하는 창에는 포트를 열지 않는다.
+    area가 있으면 그 작업 영역(고른 모니터) 안에 창을 놓는다. 위치·크기 인자만 더한다.
     """
     args = [str(exe), f"--user-data-dir={profile_dir}"]
     if debug_port:
         args.append("--remote-debugging-port=0")
-    args += ["--no-first-run", "--no-default-browser-check", "--lang=ko-KR", "--window-size=1400,1000"]
+    args += ["--no-first-run", "--no-default-browser-check", "--lang=ko-KR"]
+    if area:
+        x, y, w, h = chrome_bounds(area)
+        args.append(f"--window-position={x},{y}")
+    else:
+        w, h = CHROME_SIZE
+    args.append(f"--window-size={w},{h}")
     if headless:
         args.append("--headless=new")
     return args + [url]
@@ -81,12 +89,14 @@ class BrowserSession:
     앱이 띄운 Chrome은 OwnedProcess로 앱 프로세스에 묶여, 앱이 강제로 끝나도 함께 끝난다.
     """
 
-    def __init__(self, paths: AppPaths, profile_dir: Path, channel: str = "chrome", headless: bool = False):
+    def __init__(self, paths: AppPaths, profile_dir: Path, channel: str = "chrome", headless: bool = False,
+                 area: tuple[int, int, int, int] | None = None):
         paths.require_dedicated_profile(profile_dir)
         self.paths = paths
         self.profile_dir = Path(profile_dir)
         self.channel = channel
         self.headless = headless
+        self.area = area
         self._pw = None
         self._process: OwnedProcess | None = None
         self._browser = None
@@ -104,12 +114,14 @@ class BrowserSession:
         port_file = self.profile_dir / PORT_FILE
         port_file.unlink(missing_ok=True)
         exe = find_browser(self.channel)
-        self._process = OwnedProcess(browser_args(exe, self.profile_dir, self.headless))
+        self._process = OwnedProcess(browser_args(exe, self.profile_dir, self.headless, area=self.area))
         try:
             port = self._wait_port(port_file)
             self._pw = sync_playwright().start()
             self._browser = self._pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
             self.context = self._browser.contexts[0]
+            for page in self.context.pages:
+                self.place_window(page)
         except BaseException:
             self.close()
             raise
@@ -118,12 +130,29 @@ class BrowserSession:
         except PlaywrightError:
             pass
 
+    def place_window(self, page) -> None:
+        """고른 모니터가 있으면 이 페이지의 창을 그 작업 영역으로 옮긴다(CDP Browser.setWindowBounds).
+        이미 떠 있는 Chrome에 붙었거나 새 페이지가 다른 곳에 열렸을 때를 위한 것이다. 못 옮겨도 계속한다."""
+        if self.area is None or self.headless:
+            return
+        x, y, w, h = chrome_bounds(self.area)
+        try:
+            cdp = self.context.new_cdp_session(page)
+            try:
+                window = cdp.send("Browser.getWindowForTarget")["windowId"]
+                cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {
+                    "windowState": "normal", "left": x, "top": y, "width": w, "height": h}})
+            finally:
+                cdp.detach()
+        except PlaywrightError:
+            pass
+
     def login_in_plain_browser(self, url: str, timeout_s: float, message: Callable[[str], None]) -> None:
         """앱 Chrome을 닫고 디버깅 포트 없는 보통 Chrome을 같은 프로필로 연다. 사람이 로그인하고 그 창을 닫으면
         앱 Chrome을 다시 띄운다. 그 창에서는 앱이 아무것도 하지 않는다."""
         self.close()
         exe = find_browser(self.channel)
-        plain = OwnedProcess(browser_args(exe, self.profile_dir, False, url, debug_port=False))
+        plain = OwnedProcess(browser_args(exe, self.profile_dir, False, url, debug_port=False, area=self.area))
         self._process = plain
         message("새로 뜬 Chrome 창에서 네이버에 직접 로그인한 뒤 그 창을 닫으세요. 창을 닫으면 저절로 이어집니다.\n"
                 + KEEP_LOGIN_HINT)
@@ -171,6 +200,7 @@ class BrowserSession:
     def naver_page(self):
         if self._naver_page is None or self._naver_page.is_closed():
             self._naver_page = self.context.new_page()
+            self.place_window(self._naver_page)
         return self._naver_page
 
     def close(self) -> None:

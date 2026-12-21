@@ -11,6 +11,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from autopost.flow import Job, Progress
+from autopost.monitors import selected_area
 from autopost.myworld import ApiError
 from autopost.paths import AppPaths
 from autopost.report import ReviewReport
@@ -27,8 +28,12 @@ WINDOW_MIN = (600, 560)
 WINDOW_FRAME = (16, 40)
 
 
-def work_area(root: tk.Misc) -> tuple[int, int, int, int]:
-    """작업 표시줄을 뺀 주 화면 영역 (x, y, 폭, 높이). Windows가 아니거나 못 읽으면 화면 전체."""
+def work_area(root: tk.Misc, monitor: str | None = None) -> tuple[int, int, int, int]:
+    """작업 표시줄을 뺀 화면 영역 (x, y, 폭, 높이). monitor를 주면 그 모니터, 없으면 주 모니터.
+    Windows가 아니거나 못 읽으면 화면 전체."""
+    chosen = selected_area(monitor)
+    if chosen:
+        return chosen
     if os.name == "nt":
         try:
             import ctypes
@@ -275,7 +280,7 @@ class App:
         root.title(f"오토 포스팅 {VERSION}")
         scale = max(1.0, root.winfo_fpixels("1i") / 96)
         px = lambda n: int(n * scale)
-        width, height, x, y, min_width, min_height = window_geometry(work_area(root), scale)
+        width, height, x, y, min_width, min_height = window_geometry(work_area(root, self.options.monitor), scale)
         root.geometry(f"{width}x{height}+{x}+{y}")
         root.minsize(min_width, min_height)
         style = ttk.Style(root)

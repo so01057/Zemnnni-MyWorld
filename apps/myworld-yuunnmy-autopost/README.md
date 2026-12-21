@@ -104,6 +104,7 @@ Chrome은 사람이 여는 것과 같은 인자에 디버깅 포트(`--remote-de
 | `--reports-dir 폴더` | 보고서 폴더 |
 | `--channel 이름` | 설치된 브라우저(`chrome` 기본, `msedge`) |
 | `--diagnose` | 블록을 넣을 때마다 에디터 상태(컴포넌트 종류·선택·글자 수 등)를 보고서에 남긴다 |
+| `--monitor 이름` | 창을 띄울 모니터(`\\.\DISPLAY1`, `1` 등). 기본은 환경 변수 `MYWORLD_AUTOPOST_MONITOR`, 없으면 주 모니터 |
 | `--headless` | 창 없이(로그인이 남은 프로필에서만) |
 
 종료 코드: 0 모두 임시저장, 1 실패가 있음, 2 발행 안전장치로 멈춤, 64 잘못된 인자·선택자 파일 또는 기본 Chrome 프로필. 창 앱으로 빌드했으므로 PowerShell에서는 `Start-Process -Wait -PassThru`로 종료 코드를 본다.

@@ -62,3 +62,20 @@ def editor_config_file(tmp_path, server):
         return path
 
     return write
+
+
+@pytest.fixture(autouse=True)
+def hidden_tk_windows(monkeypatch):
+    """테스트가 만드는 tk 창은 만들자마자 숨긴다(주 모니터에 창이 깜빡 뜨지 않게)."""
+    try:
+        import tkinter
+    except ImportError:
+        return
+    original = tkinter.Tk
+
+    class HiddenTk(original):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.withdraw()
+
+    monkeypatch.setattr(tkinter, "Tk", HiddenTk)
