@@ -47,17 +47,18 @@ const (
 	CallFailed  = "FAILED"
 )
 
-// DefaultMaxTokens is the output cap when a request sets none. Non-streaming requests stay
-// around this size so they finish well inside the HTTP timeout.
+// DefaultMaxTokens is the output cap when a request sets none. Features that need a long answer
+// set their own cap, up to MaxOutputTokens.
 const DefaultMaxTokens = 16000
 
 /*
-MaxNonStreamingTokens is the largest cap a request may ask for. Calls do not stream, and the
-Anthropic SDKs refuse a non-streaming request whose cap could take longer than ten minutes at
-the slowest expected rate (about 128000 tokens an hour, so 21333 tokens); apiTimeout is ten
-minutes too. Settings above it fall back to their default.
+MaxOutputTokens is the largest cap a setting may ask for. API calls stream, so a long answer is
+bounded by the idle and total time of a stream (apiIdleTimeout, apiTotalTimeout), not by one
+request timeout. The models take up to 128000 output tokens; 100000 leaves room under that and
+still lets a long draft finish well inside apiTotalTimeout. Settings above it fall back to their
+default.
 */
-const MaxNonStreamingTokens = 21000
+const MaxOutputTokens = 100000
 
 // maxMessage bounds the stored error message, the column's size.
 const maxMessage = 1000

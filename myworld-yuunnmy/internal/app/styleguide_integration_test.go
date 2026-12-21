@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -137,14 +138,14 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
 		/* The photo analysis before a draft (T-40bk) is answered at once, outside the queued failures. */
 		if strings.Contains(string(body), "사진을 미리 살펴보는 도우미") {
-			_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
-				`"usage":{"input_tokens":40,"output_tokens":5}}`, f.analysis(string(body)))
+			writeSSE(w, fmt.Sprintf(`{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
+				`"usage":{"input_tokens":40,"output_tokens":5}}`, f.analysis(string(body))))
 			return
 		}
 		if x := f.next(); x != nil {
+			w.Header().Set("Content-Type", "application/json")
 			if x.retryAfter != "" {
 				w.Header().Set("retry-after", x.retryAfter)
 			}
@@ -163,22 +164,74 @@ func newFakeClaudeAPI(t *testing.T) *fakeClaudeAPI {
 			}
 			if strings.Contains(string(body), `"web_search_20260318"`) {
 				/* One made-up search that returns itWebPage, then the answer after it. */
-				_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[`+
+				writeSSE(w, fmt.Sprintf(`{"model":"model-from-api","content":[`+
 					`{"type":"server_tool_use","id":"srvtoolu_it","name":"web_search","input":{"query":"지어낸 위치 가게 지어낸동"}},`+
 					`{"type":"web_search_tool_result","tool_use_id":"srvtoolu_it","content":[{"type":"web_search_result","url":%q,"title":"지어낸 페이지"}]},`+
 					`{"type":"text","text":%q}],"stop_reason":"end_turn",`+
-					`"usage":{"input_tokens":500,"output_tokens":30,"server_tool_use":{"web_search_requests":1}}}`, itWebPage, text)
+					`"usage":{"input_tokens":500,"output_tokens":30,"server_tool_use":{"web_search_requests":1}}}`, itWebPage, text))
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
-				`"usage":{"input_tokens":50,"output_tokens":10}}`, text)
+			writeSSE(w, fmt.Sprintf(`{"model":"model-from-api","content":[{"type":"text","text":%q}],"stop_reason":"end_turn",`+
+				`"usage":{"input_tokens":50,"output_tokens":10}}`, text))
 		default:
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(st)
 			_, _ = w.Write([]byte(spendCapped.body))
 		}
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+/*
+writeSSE answers a whole made-up message the way the streaming Messages API does: message_start with
+the input counts, each block started (text arrives as one text_delta), message_delta with stop_reason
+and the output counts, then message_stop.
+*/
+func writeSSE(w http.ResponseWriter, message string) {
+	var m struct {
+		Model      string            `json:"model"`
+		Content    []json.RawMessage `json:"content"`
+		StopReason string            `json:"stop_reason"`
+		Usage      map[string]any    `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(message), &m); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	send := func(v map[string]any) {
+		raw, _ := json.Marshal(v)
+		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", v["type"], raw)
+	}
+	in := map[string]any{}
+	for k, v := range m.Usage {
+		if k != "output_tokens" && k != "server_tool_use" {
+			in[k] = v
+		}
+	}
+	send(map[string]any{"type": "message_start", "message": map[string]any{
+		"model": m.Model, "content": []any{}, "stop_reason": nil, "usage": in}})
+	for i, raw := range m.Content {
+		var block map[string]any
+		_ = json.Unmarshal(raw, &block)
+		text, isText := block["text"].(string)
+		if block["type"] == "text" && isText {
+			block["text"] = ""
+		}
+		send(map[string]any{"type": "content_block_start", "index": i, "content_block": block})
+		if block["type"] == "text" && isText {
+			send(map[string]any{"type": "content_block_delta", "index": i,
+				"delta": map[string]any{"type": "text_delta", "text": text}})
+		}
+		send(map[string]any{"type": "content_block_stop", "index": i})
+	}
+	out := map[string]any{"output_tokens": m.Usage["output_tokens"]}
+	if st, ok := m.Usage["server_tool_use"]; ok {
+		out["server_tool_use"] = st
+	}
+	send(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": m.StopReason}, "usage": out})
+	send(map[string]any{"type": "message_stop"})
 }
 
 /* captureLogs sends slog to a buffer until the test ends and returns a reader of it. */

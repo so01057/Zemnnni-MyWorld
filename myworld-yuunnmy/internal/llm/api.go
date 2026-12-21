@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -8,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,12 +22,25 @@ const APIVersion = "2026-10-21"
 // the API reruns the same request on a fallback model inside the same call.
 const fallbackBeta = "server-side-fallback-2026-07-01"
 
-// apiTimeout bounds one non-streaming Messages request. The biggest cap a feature may set
-// (MaxNonStreamingTokens) has to finish inside it.
-const apiTimeout = 10 * time.Minute
+/*
+Time limits of one streamed call. The answer streams (Server-Sent Events), so a long answer is
+not cut by a fixed request timeout: a call fails when the API sends nothing at all, not even a
+ping, for apiIdleTimeout, and every call, resumed turns included, ends after apiTotalTimeout.
+The draft runs in the background, so no screen or gateway waits on either.
+*/
+const (
+	apiIdleTimeout  = 2 * time.Minute
+	apiTotalTimeout = 60 * time.Minute
+)
+
+/* maxStreamBytes bounds what one stream may send, and maxEventBytes one event of it. */
+const (
+	maxStreamBytes = 64 << 20
+	maxEventBytes  = 16 << 20
+)
 
 // CallError types callers tell apart: an answer cut at max_tokens, a refusal, and a call that
-// did not finish in time.
+// went silent or ran past its total time.
 const (
 	StopMaxTokens = "max_tokens"
 	TypeRefusal   = "refusal"
@@ -43,21 +56,25 @@ const WebSearchTool = "web_search_20260318"
 const maxResumes = 3
 
 /*
-apiBackend calls the Messages API with net/http. The service needs one request shape (system +
-one user message of images and text, optionally the server web search tool, text back), so a
-hand-built request keeps the dependency list unchanged.
+apiBackend calls the Messages API with net/http and reads the answer as a stream. The service
+needs one request shape (system + one user message of images and text, optionally the server web
+search tool, text back), so a hand-built request keeps the dependency list unchanged.
 */
 type apiBackend struct {
 	baseURL string
 	key     string
 	http    *http.Client
+	/* idle and total are apiIdleTimeout and apiTotalTimeout; tests shorten them. */
+	idle  time.Duration
+	total time.Duration
 }
 
 func newAPI(baseURL, key string) *apiBackend {
 	if baseURL == "" {
 		baseURL = "https://api.anthropic.com"
 	}
-	return &apiBackend{baseURL: strings.TrimRight(baseURL, "/"), key: key, http: &http.Client{Timeout: apiTimeout}}
+	return &apiBackend{baseURL: strings.TrimRight(baseURL, "/"), key: key, http: &http.Client{},
+		idle: apiIdleTimeout, total: apiTotalTimeout}
 }
 
 type apiMessage struct {
@@ -90,6 +107,7 @@ type apiRequest struct {
 	Messages  []apiMessage `json:"messages"`
 	Tools     []apiTool    `json:"tools,omitempty"`
 	Fallbacks string       `json:"fallbacks,omitempty"`
+	Stream    bool         `json:"stream"`
 }
 
 type apiCitation struct {
@@ -106,20 +124,23 @@ type apiContent struct {
 	Content   json.RawMessage `json:"content"`
 }
 
+/* apiResponse is the message a stream builds: the model, the content blocks, why it stopped, and its usage. */
 type apiResponse struct {
-	Model      string            `json:"model"`
-	Content    []json.RawMessage `json:"content"`
-	StopReason string            `json:"stop_reason"`
-	Usage      struct {
-		InputTokens              int           `json:"input_tokens"`
-		OutputTokens             int           `json:"output_tokens"`
-		CacheCreationInputTokens int           `json:"cache_creation_input_tokens"`
-		CacheReadInputTokens     int           `json:"cache_read_input_tokens"`
-		CacheCreation            cacheCreation `json:"cache_creation"`
-		ServerToolUse            struct {
-			WebSearchRequests int `json:"web_search_requests"`
-		} `json:"server_tool_use"`
-	} `json:"usage"`
+	Model      string
+	Content    []json.RawMessage
+	StopReason string
+	Usage      apiUsage
+}
+
+type apiUsage struct {
+	InputTokens              int           `json:"input_tokens"`
+	OutputTokens             int           `json:"output_tokens"`
+	CacheCreationInputTokens int           `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int           `json:"cache_read_input_tokens"`
+	CacheCreation            cacheCreation `json:"cache_creation"`
+	ServerToolUse            struct {
+		WebSearchRequests int `json:"web_search_requests"`
+	} `json:"server_tool_use"`
 }
 
 /* cacheCreation splits cache writes by how long they live. Without it every write is five-minute. */
@@ -161,29 +182,25 @@ func HasFallback(model string) bool { return !strings.HasPrefix(model, "claude-h
 
 func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	body := apiRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System,
-		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}}
+		Messages: []apiMessage{{Role: "user", Content: userContent(req)}}, Stream: true}
 	if HasFallback(req.Model) && !req.NoFallback {
 		body.Fallbacks = "default"
 	}
 	if req.WebSearch > 0 {
 		body.Tools = []apiTool{{Type: WebSearchTool, Name: "web_search", MaxUses: req.WebSearch}}
 	}
+	parent := ctx
+	ctx, cancel := context.WithTimeoutCause(ctx, a.total, errTotal)
+	defer cancel()
 	var res Result
 	var content []json.RawMessage
 	for resume := 0; ; resume++ {
-		out, err := a.post(ctx, body)
+		out, err := a.post(ctx, parent, body)
+		res.add(out)
 		if err != nil {
-			/* Tokens of earlier paused turns were spent; they go with the error. */
+			/* Tokens of earlier paused turns, and of this one up to where it broke, were spent; they go with the error. */
 			return res, err
 		}
-		res.Model = out.Model
-		u := out.Usage
-		res.InputTokens += u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
-		res.OutputTokens += u.OutputTokens
-		res.CacheWriteTokens += u.CacheCreationInputTokens
-		res.CacheWrite1hTokens += u.CacheCreation.Ephemeral1hInputTokens
-		res.CacheReadTokens += u.CacheReadInputTokens
-		res.WebSearches += u.ServerToolUse.WebSearchRequests
 		content = append(content, out.Content...)
 		switch out.StopReason {
 		case "refusal":
@@ -206,17 +223,48 @@ func (a *apiBackend) call(ctx context.Context, req Request) (Result, error) {
 	return res, nil
 }
 
-/* post sends one Messages request and reads a 200 answer. */
-func (a *apiBackend) post(ctx context.Context, body apiRequest) (apiResponse, error) {
+/* add counts one request's model and usage into the call's result. */
+func (r *Result) add(out apiResponse) {
+	if out.Model != "" {
+		r.Model = out.Model
+	}
+	u := out.Usage
+	r.InputTokens += u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
+	r.OutputTokens += u.OutputTokens
+	r.CacheWriteTokens += u.CacheCreationInputTokens
+	r.CacheWrite1hTokens += u.CacheCreation.Ephemeral1hInputTokens
+	r.CacheReadTokens += u.CacheReadInputTokens
+	r.WebSearches += u.ServerToolUse.WebSearchRequests
+}
+
+// Why the service stopped a stream itself.
+var (
+	errIdle  = errors.New("stream idle")
+	errTotal = errors.New("call total time")
+)
+
+/*
+post sends one streamed Messages request and builds the message from its events. The idle timer
+starts before the request and restarts on every line the API sends, so a request that gets no
+headers and a stream that stops sending both end after a.idle. parent is the caller's context:
+when it ends, the error is the caller's own and not a timeout. A stream that breaks returns what
+it read so far, usage included, with the error.
+*/
+func (a *apiBackend) post(ctx, parent context.Context, body apiRequest) (apiResponse, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return apiResponse{}, err
 	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	idle := time.AfterFunc(a.idle, func() { cancel(errIdle) })
+	defer idle.Stop()
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/messages", bytes.NewReader(raw))
 	if err != nil {
 		return apiResponse{}, err
 	}
 	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("Accept", "text/event-stream")
 	hr.Header.Set("x-api-key", a.key)
 	hr.Header.Set("anthropic-version", APIVersion)
 	if body.Fallbacks != "" {
@@ -224,25 +272,255 @@ func (a *apiBackend) post(ctx context.Context, body apiRequest) (apiResponse, er
 	}
 	resp, err := a.http.Do(hr)
 	if err != nil {
-		if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() && ctx.Err() == nil {
-			return apiResponse{}, &CallError{Backend: BackendAPI, Type: TypeTimeout, Message: "Claude API가 " + apiTimeout.String() + " 안에 끝나지 않음"}
+		if te := a.timeout(ctx, parent); te != nil {
+			return apiResponse{}, te
 		}
 		/* A transport error names the URL, never the key, which only travels in a header. */
 		return apiResponse{}, &CallError{Backend: BackendAPI, Message: err.Error()}
 	}
 	defer resp.Body.Close()
-	got, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return apiResponse{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: err.Error()}
-	}
 	if resp.StatusCode != http.StatusOK {
+		got, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return apiResponse{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: err.Error()}
+		}
 		return apiResponse{}, apiError(resp.StatusCode, resp.Header, got)
 	}
-	var out apiResponse
-	if err := json.Unmarshal(got, &out); err != nil {
-		return apiResponse{}, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: "응답을 읽지 못함: " + err.Error()}
+	var s stream
+	err = s.read(io.LimitReader(resp.Body, maxStreamBytes), func() { idle.Reset(a.idle) })
+	if err == nil {
+		return s.out, nil
 	}
-	return out, nil
+	if te := a.timeout(ctx, parent); te != nil {
+		return s.out, te
+	}
+	if ce, ok := errors.AsType[*CallError](err); ok {
+		return s.out, ce
+	}
+	return s.out, &CallError{Backend: BackendAPI, Status: resp.StatusCode, Message: "응답 스트림이 끝나기 전에 끊김: " + err.Error()}
+}
+
+/* timeout is the CallError of a call the service stopped (silent too long, or past its total time), nil otherwise. */
+func (a *apiBackend) timeout(ctx, parent context.Context) error {
+	if parent.Err() != nil {
+		return nil
+	}
+	switch context.Cause(ctx) {
+	case errIdle:
+		return &CallError{Backend: BackendAPI, Type: TypeTimeout, Message: "Claude API가 " + a.idle.String() + " 동안 아무것도 보내지 않음"}
+	case errTotal:
+		return &CallError{Backend: BackendAPI, Type: TypeTimeout, Message: "Claude API가 " + a.total.String() + " 안에 끝나지 않음"}
+	}
+	return nil
+}
+
+/*
+stream builds a message from Messages API events (message_start, content_block_start, _delta,
+_stop, message_delta, message_stop; ping is only a sign of life). Each block starts as the object
+content_block_start sends, and its deltas fill in text, citations, thinking, the signature and a
+tool's input, so the finished blocks are the ones a non-streamed answer has: read takes the answer
+from them, and a paused turn goes back unchanged. message_start carries the model and the input
+side of usage; message_delta carries the stop reason and usage counted so far, whose fields
+replace the ones it names. A stream without message_stop is cut; an error event is the API's
+error, typed the way the same error with its HTTP status would be.
+*/
+type stream struct {
+	out    apiResponse
+	blocks map[int]*streamBlock
+	order  []int
+	done   bool
+}
+
+type streamBlock struct {
+	fields    map[string]json.RawMessage
+	text      strings.Builder
+	thinking  strings.Builder
+	signature string
+	input     strings.Builder
+	citations []json.RawMessage
+}
+
+type streamEvent struct {
+	Type    string `json:"type"`
+	Message struct {
+		Model string   `json:"model"`
+		Usage apiUsage `json:"usage"`
+	} `json:"message"`
+	Index        int                        `json:"index"`
+	ContentBlock map[string]json.RawMessage `json:"content_block"`
+	Delta        struct {
+		Type        string          `json:"type"`
+		Text        string          `json:"text"`
+		PartialJSON string          `json:"partial_json"`
+		Thinking    string          `json:"thinking"`
+		Signature   string          `json:"signature"`
+		Citation    json.RawMessage `json:"citation"`
+		StopReason  string          `json:"stop_reason"`
+	} `json:"delta"`
+	Usage json.RawMessage `json:"usage"`
+}
+
+/* read reads Server-Sent Events up to message_stop. alive is called on every line, pings included. */
+func (s *stream) read(r io.Reader, alive func()) error {
+	s.blocks = map[int]*streamBlock{}
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), maxEventBytes)
+	var data strings.Builder
+	for sc.Scan() {
+		alive()
+		line := sc.Text()
+		if line != "" {
+			if v, ok := strings.CutPrefix(line, "data:"); ok {
+				if data.Len() > 0 {
+					data.WriteByte('\n')
+				}
+				data.WriteString(strings.TrimPrefix(v, " "))
+			}
+			continue
+		}
+		if data.Len() == 0 {
+			continue
+		}
+		err := s.event([]byte(data.String()))
+		data.Reset()
+		if err != nil {
+			return err
+		}
+		if s.done {
+			s.finish()
+			return nil
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	if data.Len() > 0 {
+		if err := s.event([]byte(data.String())); err != nil {
+			return err
+		}
+		if s.done {
+			s.finish()
+			return nil
+		}
+	}
+	return errors.New("message_stop 없이 끝남")
+}
+
+func (s *stream) event(raw []byte) error {
+	var e streamEvent
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return fmt.Errorf("이벤트를 읽지 못함: %w", err)
+	}
+	switch e.Type {
+	case "message_start":
+		s.out.Model = e.Message.Model
+		s.out.Usage = e.Message.Usage
+	case "content_block_start":
+		if e.ContentBlock == nil {
+			e.ContentBlock = map[string]json.RawMessage{}
+		}
+		if _, seen := s.blocks[e.Index]; !seen {
+			s.order = append(s.order, e.Index)
+		}
+		s.blocks[e.Index] = &streamBlock{fields: e.ContentBlock}
+	case "content_block_delta":
+		b := s.blocks[e.Index]
+		if b == nil {
+			return fmt.Errorf("시작하지 않은 블록 %d의 delta", e.Index)
+		}
+		switch e.Delta.Type {
+		case "text_delta":
+			b.text.WriteString(e.Delta.Text)
+		case "input_json_delta":
+			b.input.WriteString(e.Delta.PartialJSON)
+		case "citations_delta":
+			if len(e.Delta.Citation) > 0 {
+				b.citations = append(b.citations, e.Delta.Citation)
+			}
+		case "thinking_delta":
+			b.thinking.WriteString(e.Delta.Thinking)
+		case "signature_delta":
+			b.signature += e.Delta.Signature
+		}
+	case "message_delta":
+		if e.Delta.StopReason != "" {
+			s.out.StopReason = e.Delta.StopReason
+		}
+		if len(e.Usage) > 0 {
+			/* Counts so far: a field the event names replaces the one message_start gave. */
+			if err := json.Unmarshal(e.Usage, &s.out.Usage); err != nil {
+				return fmt.Errorf("usage를 읽지 못함: %w", err)
+			}
+		}
+	case "message_stop":
+		s.done = true
+	case "error":
+		return streamError(raw)
+	}
+	return nil
+}
+
+/* finish turns the blocks, in the order they started, into the message's content. */
+func (s *stream) finish() {
+	for _, i := range s.order {
+		b := s.blocks[i]
+		f := b.fields
+		set := func(k string, v any) {
+			if raw, err := json.Marshal(v); err == nil {
+				f[k] = raw
+			}
+		}
+		var typ string
+		_ = json.Unmarshal(f["type"], &typ)
+		switch typ {
+		case "text":
+			var start string
+			_ = json.Unmarshal(f["text"], &start)
+			set("text", start+b.text.String())
+			if len(b.citations) > 0 {
+				set("citations", b.citations)
+			}
+		case "thinking":
+			var start string
+			_ = json.Unmarshal(f["thinking"], &start)
+			set("thinking", start+b.thinking.String())
+			if b.signature != "" {
+				set("signature", b.signature)
+			}
+		}
+		if in := strings.TrimSpace(b.input.String()); in != "" && json.Valid([]byte(in)) {
+			f["input"] = json.RawMessage(in)
+		}
+		if raw, err := json.Marshal(f); err == nil {
+			s.out.Content = append(s.out.Content, raw)
+		}
+	}
+}
+
+/*
+streamError is the CallError of an error event in a stream that had already answered 200. It is
+typed by apiError with the HTTP status the same error has outside a stream, so an overload stays
+an overload and a rate limit is still RateLimited.
+*/
+func streamError(raw []byte) error {
+	var b apiErrorBody
+	_ = json.Unmarshal(raw, &b)
+	status := map[string]int{
+		"invalid_request_error": http.StatusBadRequest,
+		"authentication_error":  http.StatusUnauthorized,
+		"billing_error":         http.StatusPaymentRequired,
+		"permission_error":      http.StatusForbidden,
+		"not_found_error":       http.StatusNotFound,
+		"request_too_large":     http.StatusRequestEntityTooLarge,
+		"rate_limit_error":      http.StatusTooManyRequests,
+		"api_error":             http.StatusInternalServerError,
+		"timeout_error":         http.StatusGatewayTimeout,
+		"overloaded_error":      529,
+	}[b.Error.Type]
+	if status == 0 {
+		status = http.StatusInternalServerError
+	}
+	return apiError(status, nil, raw)
 }
 
 /*
@@ -273,6 +551,12 @@ func read(content []json.RawMessage, res *Result) {
 			}
 			continue
 		case "thinking", "redacted_thinking":
+			continue
+		case "fallback":
+			/*
+				Another model took over (server-side fallback). In a stream it goes on from the text before
+				this block, so that text stays part of the answer.
+			*/
 			continue
 		case "server_tool_use":
 			var in struct {

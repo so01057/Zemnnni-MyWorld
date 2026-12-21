@@ -70,9 +70,13 @@ type Report struct {
 	// EditorReviewedAfterEdit is false once the owner saved by hand: Passed then means only that
 	// the server checks pass on the edit, since no editor read it. Absent on a generated draft.
 	EditorReviewedAfterEdit *bool `json:"editorReviewedAfterEdit,omitempty"`
-	// Truncated is set when a fix came back cut: that round was thrown away and the draft is the
-	// last whole one, with its review's issues left in Remaining.
+	// Truncated is set when a fix stopped at its output cap (max_tokens): that round was thrown
+	// away and the draft is the last whole one, with its review's issues left in Remaining.
 	Truncated *Truncation `json:"truncated,omitempty"`
+	// Unapplied is set instead when a fix answered in full but could not be put on the draft (no
+	// whole draft, or changed blocks that do not fit it). Nothing was cut, so the screen's
+	// truncation notice does not show; Remaining says what happened.
+	Unapplied *Truncation `json:"unapplied,omitempty"`
 	// MissingMenus are the ordered dishes the saved draft's body never names (blocks.MissingMenus),
 	// empty when none, so a screen can put them first.
 	MissingMenus []string `json:"missingMenus"`
@@ -226,8 +230,9 @@ const (
 // review: no model checked the new paragraphs, so the owner reads them.
 const MenuFillNote = "[메뉴 채우기] 빠진 메뉴(%s) 문단을 마지막에 더했고 편집장 검수는 거치지 않았습니다. 더한 문단을 읽어 봐 주세요."
 
-// Truncation is the fix round whose answer was cut. Reason is max_tokens (the call stopped at
-// the cap) or unreadable (the answer was not a whole draft).
+// Truncation is the fix round whose answer was thrown away. Reason is max_tokens (the call
+// stopped at the cap, Report.Truncated) or unreadable (the answer could not be put on the draft,
+// Report.Unapplied).
 type Truncation struct {
 	Round     int    `json:"round"`
 	Reason    string `json:"reason"`
@@ -237,6 +242,10 @@ type Truncation struct {
 // TruncatedNote is the line Remaining gets when a fix was cut, so the screen that lists what is
 // left shows it too.
 const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한도(%d토큰)에 닿아 잘려서 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
+
+// UnappliedNote is the line Remaining gets when a fix answered but its changes could not be put
+// on the draft. It never speaks of the output cap: the answer was not cut.
+const UnappliedNote = "[작가 고침 못 붙임] %d번째 고침 답의 바뀐 부분을 초안에 붙이지 못해 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
 
 // What the owner reads when a generation fails (draftError), by cause. The screen puts its own
 // "초안을 만들지 못했어요" before it, so none of them says that again. The daily limit and the other
@@ -373,10 +382,15 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		}
 		fixed, err := w.Revise(ctx, b, doc, issues)
 		if errors.As(err, &cut) {
-			slog.WarnContext(ctx, "[compose] 작가 고침 답이 잘려 직전 초안을 둠", "round", round+1, "reason", cut.Reason,
+			slog.WarnContext(ctx, "[compose] 작가 고침 답을 쓰지 못해 직전 초안을 둠", "round", round+1, "reason", cut.Reason,
 				"maxTokens", cut.MaxTokens)
-			rep.Truncated = &Truncation{Round: round + 1, Reason: cut.Reason, MaxTokens: cut.MaxTokens}
-			rep.Remaining = append(append([]string{}, issues...), fmt.Sprintf(TruncatedNote, round+1, cut.MaxTokens))
+			t := &Truncation{Round: round + 1, Reason: cut.Reason, MaxTokens: cut.MaxTokens}
+			if cut.Reason == writer.ReasonMaxTokens {
+				rep.Truncated = t
+			} else {
+				rep.Unapplied = t
+			}
+			rep.Remaining = append(append([]string{}, issues...), thrownFixNotes(&rep)...)
 			rep.Passed = false
 			break
 		}
@@ -429,6 +443,20 @@ func arrange(doc blocks.Document, c blocks.Context, n int, rep *Report) blocks.D
 		rep.Plan.Fixes = append(rep.Plan.Fixes, fmt.Sprintf("[%d번째 초안] %s", n, f))
 	}
 	return doc
+}
+
+/*
+thrownFixNotes is the Remaining line of a fix round that was thrown away: TruncatedNote only when
+it stopped at max_tokens, UnappliedNote when its answer could not be put on the draft.
+*/
+func thrownFixNotes(rep *Report) []string {
+	switch {
+	case rep.Truncated != nil:
+		return []string{fmt.Sprintf(TruncatedNote, rep.Truncated.Round, rep.Truncated.MaxTokens)}
+	case rep.Unapplied != nil:
+		return []string{fmt.Sprintf(UnappliedNote, rep.Unapplied.Round)}
+	}
+	return nil
 }
 
 /*
@@ -496,9 +524,7 @@ func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks
 	}
 	rep.Checks, rep.Chars, rep.MissingMenus = nextChecks, blocks.Chars(next, c), left
 	rep.Remaining = append(append(failedIssues(nextChecks), others...), fmt.Sprintf(MenuFillNote, strings.Join(fill.Missing, ", ")))
-	if rep.Truncated != nil {
-		rep.Remaining = append(rep.Remaining, fmt.Sprintf(TruncatedNote, rep.Truncated.Round, rep.Truncated.MaxTokens))
-	}
+	rep.Remaining = append(rep.Remaining, thrownFixNotes(rep)...)
 	rep.Passed = false
 	return next
 }
