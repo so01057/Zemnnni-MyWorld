@@ -128,18 +128,17 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 // ControlCharMessage is the field message of a text with a control character readJSON refuses.
 const ControlCharMessage = "글에 넣을 수 없는 제어 문자(NUL 등)가 들어 있습니다. 지우고 다시 보내 주세요."
 
-/*
-badControl finds the first string (key or value) in a decoded JSON value with a control character
-other than tab, line feed and carriage return: NUL, which PostgreSQL refuses in text and in JSONB,
-and the rest of C0 that has no place in a review's text. It returns where it is, as
-body.points[1].
-*/
 // HasControlChar reports whether s holds a C0 control character other than tab, line feed and
 // carriage return, or DEL: what no review text or admin text may carry.
 func HasControlChar(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f })
 }
 
+/*
+badControl finds the first string (key or value) in a decoded JSON value that HasControlChar
+refuses: NUL, which PostgreSQL refuses in text and in JSONB, and the rest of C0 and DEL that have
+no place in a review's text. It returns where it is, as body.points[1].
+*/
 func badControl(v any, at string) (string, bool) {
 	switch x := v.(type) {
 	case string:
