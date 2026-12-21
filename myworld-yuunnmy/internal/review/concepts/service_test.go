@@ -81,6 +81,10 @@ func TestInputRejectsNUL(t *testing.T) {
 		{Name: "컨셉", Description: "설\x00명", WriterPrompt: "지시"},
 		{Name: "컨셉", Description: "설명", WriterPrompt: "지\x00시"},
 		{Name: "컨셉", Description: "설명", WriterPrompt: "지시", EditorPrompt: "\x00"},
+		{Name: "지어낸\x01컨셉", Description: "설명", WriterPrompt: "지시"},
+		{Name: "컨셉", Description: "설\x1f명", WriterPrompt: "지시"},
+		{Name: "컨셉", Description: "설명", WriterPrompt: "지\x7f시"},
+		{Name: "컨셉", Description: "설명", WriterPrompt: "지시", EditorPrompt: "\x08"},
 	} {
 		_, err := in.check()
 		var e *response.Error
