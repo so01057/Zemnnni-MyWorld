@@ -339,7 +339,7 @@ func unitAfter(s string) bool {
 
 var (
 	ambiguousUnit = "분초명개째"
-	unitTail      = regexp.MustCompile(`^(정도|동안|짜리|부터|까지|가량|남짓|이|은|는|을|를|에|만|도|쯤|씩)`)
+	unitTail      = regexp.MustCompile(`^(정도|동안|짜리|부터|까지|가량|남짓|거리|간|분|월|밖에|이|은|는|을|를|에|만|도|쯤|씩)`)
 	unitEnding    = regexp.MustCompile(`^(면|며|서|라|요|야|다|니|네|예|에|도|만|은|는|을|를|이|가|와|과|로|씩)`)
 )
 
