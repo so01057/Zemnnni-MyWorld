@@ -55,6 +55,14 @@ func TestNoAddressUnitsAfterNumbers(t *testing.T) {
 		{"word after space, snack bar", "지어낸로 12길 2 분식집", mainRoad, false},
 		{"word after space, district", "지어낸로 12길 3 명동", mainRoad, false},
 		{"side road place, number then minutes", "지어낸로12길 34 분이면", sideRoad, true},
+		{"word glued to the number, choice", "지어낸로 12초이스 메뉴가 좋아요", mainRoad, false},
+		{"word glued to the number, dumpling", "지어낸로 12개만두 맛집", mainRoad, false},
+		{"word glued to the number, opening", "지어낸로 12개업 소식", mainRoad, false},
+		{"spaced word glued, choice", "지어낸로 12 초이스 메뉴", mainRoad, false},
+		{"glued seconds then particle", "지어낸로 12길 30초에 나와요", mainRoad, true},
+		{"glued people then particle", "지어낸로 12길 2명이서 갔어요", mainRoad, true},
+		{"glued things then particle", "지어낸로 12길 3개만 시켰어요", mainRoad, true},
+		{"glued minutes then ending", "지어낸로 12길 5분이면 도착", mainRoad, true},
 		{"side road place, mood still caught", "지어낸로12길 34 분위기", sideRoad, false},
 	} {
 		d := Document{Title: "t", Blocks: []Block{text(tc.body), tc.place.Block()}}

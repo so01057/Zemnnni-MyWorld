@@ -204,13 +204,16 @@ const maxOrderDigits = 3
 /*
 dropOrder removes a leading order of one to maxOrderDigits digits and the separators after it
 (_, -, . or space) from a file name's stem: 01_외관.jpg is 외관.jpg, 3-음식.jpg is 음식.jpg,
-007 메뉴.png is 메뉴.png. A name that is only a number (01.jpg) stays, so the stem never goes empty.
+007 메뉴.png is 메뉴.png. A number that goes on after a dot is a decimal (3.5배.jpg) and stays. A name that is only a number (01.jpg) stays, so the stem never goes empty.
 */
 func dropOrder(n string) string {
 	ext := path.Ext(n)
 	stem := strings.TrimSuffix(n, ext)
 	digits := len(stem) - len(strings.TrimLeft(stem, "0123456789"))
 	if digits == 0 || digits > maxOrderDigits {
+		return n
+	}
+	if after := stem[digits:]; len(after) > 1 && after[0] == '.' && after[1] >= '0' && after[1] <= '9' {
 		return n
 	}
 	rest := strings.TrimLeftFunc(stem[digits:], func(r rune) bool { return r == '_' || r == '-' || r == '.' || unicode.IsSpace(r) })

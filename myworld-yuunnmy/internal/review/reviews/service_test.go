@@ -811,6 +811,10 @@ func TestUploadedNameDropsTheOwnersOrderSoFileNameHasOne(t *testing.T) {
 		{"1인분.jpg", "image/jpeg", "01_1인분.jpg"},
 		{"IMG_0001.HEIC", "image/heic", "01_IMG_0001.heic"},
 		{"05_IMG_0001.HEIC", "image/heic", "01_IMG_0001.heic"},
+		{"3.5배.jpg", "image/jpeg", "01_3_5배.jpg"},
+		{"12 - 국수.jpg", "image/jpeg", "01_국수.jpg"},
+		{"2024.12.01.jpg", "image/jpeg", "01_2024_12_01.jpg"},
+		{"3.jpg", "image/jpeg", "01_3.jpg"},
 		{"02_\x00외관\x1f.jpg", "image/jpeg", "01_외관.jpg"},
 	} {
 		if got := FileName(1, originalName(tc.sent), tc.ct); got != tc.want {

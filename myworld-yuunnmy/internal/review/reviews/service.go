@@ -174,8 +174,8 @@ type Draft struct {
 	UsageTotal *llm.UsageTotal `json:"usageTotal,omitempty"`
 	// OwnerFeedback is the owner's feedback the version was rewritten from, cut to
 	// FeedbackSummaryChars, in the list too so a screen need not open every version; nil on a
-	// generated first draft.
-	OwnerFeedback     *FeedbackSummary `json:"ownerFeedback,omitempty"`
+	// generated first draft (the field is always there, null then).
+	OwnerFeedback     *FeedbackSummary `json:"ownerFeedback"`
 	Rounds            int              `json:"rounds"`
 	StyleGuideVersion int              `json:"styleGuideVersion"`
 	ConceptID         *string          `json:"conceptId"`
