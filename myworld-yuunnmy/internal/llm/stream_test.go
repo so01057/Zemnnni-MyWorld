@@ -238,3 +238,39 @@ func TestACallerThatStopsWaitingIsNotATimeout(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+func TestTransientIsABreakNotAnAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"idle", &CallError{Backend: BackendAPI, Type: TypeTimeout}, true},
+		{"cli timeout", &CallError{Backend: BackendCLI, Type: TypeTimeout}, true},
+		{"overloaded", apiError(529, nil, []byte(`{"type":"error","error":{"type":"overloaded_error","message":"x"}}`)), true},
+		{"server error", apiError(500, nil, []byte(`{"type":"error","error":{"type":"api_error","message":"x"}}`)), true},
+		{"stream error event", streamError([]byte(`{"type":"error","error":{"type":"overloaded_error","message":"x"}}`)), true},
+		{"dropped stream", &CallError{Backend: BackendAPI, Status: http.StatusOK, Message: "응답 스트림이 끝나기 전에 끊김"}, true},
+		{"connection", fmt.Errorf("wrapped: %w", &CallError{Backend: BackendAPI, Message: "connection reset"}), true},
+		{"max_tokens", &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: StopMaxTokens}, false},
+		{"refusal", &CallError{Backend: BackendAPI, Status: http.StatusOK, Type: TypeRefusal}, false},
+		{"bad request", apiError(400, nil, []byte(`{"type":"error","error":{"type":"invalid_request_error","message":"x"}}`)), false},
+		{"rate limit", apiError(429, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"x"}}`)), false},
+		{"cli failure", &CallError{Backend: BackendCLI, Message: "exit 1"}, false},
+		{"daily limit", ErrDailyLimit, false},
+		{"nil", nil, false},
+	} {
+		if got := Transient(tc.err); got != tc.want {
+			t.Errorf("%s: Transient = %v", tc.name, got)
+		}
+	}
+}
+
+func TestADroppedStreamIsTransient(t *testing.T) {
+	s := newSetup(t, ModeAPI, testKey, "ok", 50)
+	s.api.answers(sse(evStart, evTextOpen, evText(0, "끊긴")))
+	_, err := s.client.Generate(context.Background(), req())
+	if !Transient(err) {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -53,7 +53,8 @@ type Config struct {
 }
 
 // Output caps of the draft calls when YUUNNMY_WRITER_MAX_TOKENS and YUUNNMY_EDITOR_MAX_TOKENS are
-// not set, or not a whole number from MinMaxTokens to MaxMaxTokens. MaxMaxTokens is
+// not set or not a whole number. A number below MinMaxTokens or above MaxMaxTokens becomes that
+// end (rangeOrWarn). MaxMaxTokens is
 // llm.MaxOutputTokens: the calls stream, so a long draft is not cut by a request timeout. The
 // writer gets the whole range by default; YUUNNMY_WRITER_MAX_TOKENS can lower it.
 const (
@@ -193,16 +194,26 @@ func countOrWarn(key string, fallback int) int {
 	return n
 }
 
-/* rangeOrWarn reads a whole number from lo to hi; a value that is set and is not one is logged before the fallback is used. */
+/*
+rangeOrWarn reads a whole number from lo to hi. One below lo or above hi becomes that end, and one
+that is not a whole number becomes the fallback; both are logged.
+*/
 func rangeOrWarn(key string, fallback, lo, hi int) int {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
 		return fallback
 	}
 	n, err := strconv.Atoi(raw)
-	if err != nil || n < lo || n > hi {
-		slog.Warn("[platform] 범위 밖이거나 정수가 아니라 기본값을 쓴다", "key", key, "value", raw, "min", lo, "max", hi, "default", fallback)
+	switch {
+	case err != nil:
+		slog.Warn("[platform] 정수가 아니라 기본값을 쓴다", "key", key, "value", raw, "default", fallback)
 		return fallback
+	case n < lo:
+		slog.Warn("[platform] 하한보다 작아 하한을 쓴다", "key", key, "value", raw, "min", lo)
+		return lo
+	case n > hi:
+		slog.Warn("[platform] 상한보다 커서 상한을 쓴다", "key", key, "value", raw, "max", hi)
+		return hi
 	}
 	return n
 }

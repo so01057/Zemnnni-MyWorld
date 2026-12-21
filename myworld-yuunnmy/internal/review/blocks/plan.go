@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 /*
@@ -721,12 +722,16 @@ func listLike(b, list Block, menu []MenuLine) bool {
 /*
 splitListCopy tells a copy of the menu list from the writer's words, and for a copy returns the lines
 that are not the list's, which stay. A block is a copy when listLike says so, or when at least two dishes of
-the list (and at least half of them) each start a copied line: the name, a price in won right after it
-("9,000원", "9000원", "0.9만원", "₩9,000"), and after the price no word outside brackets, however
-long ("지어낸 국수 9,000원 !!!!!!!", "지어낸 국수 9,000원 (진짜 맛있음)"). Only those lines go; the other
-lines of the block are the writer's, whatever their length. A line with a word after the price is a
-sentence and stays whole ("지어낸 국수 9,000원이었는데 양이 많았다", "지어낸 국수 9,000원 최고"), and so does
-a number that is not a price ("지어낸 국수 2그릇 시켰는데"), even when every dish of the list starts one.
+the list (and at least half of them) each start a copied line: the name, then a price in won
+("9,000원", "9000원", "0.9만원", "₩9,000") that ends at a space, a mark or a bracket. After the
+price may come nothing but marks, emoji and words in brackets ("지어낸 국수 9,000원 !!!!!!!", "지어낸
+국수 9,000원 (진짜 맛있음)"): that line goes whole. Or a description outside brackets may come
+("지어낸 국수 9,000원 - 면이 쫄깃함", "지어낸 국수 9,000원 양이 많았다"): only the name and price go,
+and the description stays as one line that starts with the dish's name ("지어낸 국수 면이 쫄깃함"),
+without what was in brackets. The other lines of the block are the writer's, whatever their length.
+A price a word is glued to is a sentence and its line stays whole ("지어낸 국수 9,000원이었는데 양이
+많았다", "지어낸 국수 9,000원보다 지어낸 만두가"), and so does a number that is not a price ("지어낸 국수
+2그릇 시켰는데"), even when every dish of the list starts one.
 */
 func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
 	if b.Type != TypeText {
@@ -738,8 +743,11 @@ func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
 	var rest []string
 	names := map[string]bool{}
 	for _, l := range lines(b.HTML) {
-		if name, ok := copiedLine(l, menu); ok {
+		if name, keep, ok := copiedLine(l, menu); ok {
 			names[name] = true
+			if keep != "" {
+				rest = append(rest, keep)
+			}
 			continue
 		}
 		if !listLine(l, menu) {
@@ -753,21 +761,42 @@ func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
 }
 
 /*
-copiedLine reports the menu name l starts with when a price in won follows it and nothing after the
-price but marks, emoji and words in brackets.
+copiedLine reports the menu name l starts with when a price in won follows it and ends at a space,
+a mark or a bracket. keep is the description after the price outside brackets, with the dish's name
+put before it, and empty when there is none.
 */
-func copiedLine(l string, menu []MenuLine) (string, bool) {
-	s := listBullet.ReplaceAllString(squash(l), "")
+func copiedLine(l string, menu []MenuLine) (string, string, bool) {
+	s := listBulletRaw.ReplaceAllString(l, "")
 	for _, m := range menu {
 		name := squash(m.Name)
-		if name == "" || !strings.HasPrefix(s, name) {
+		if name == "" {
 			continue
 		}
-		if g := listWon.FindStringSubmatch(s[len(name):]); g != nil && !listWord.MatchString(listAside.ReplaceAllString(g[1], "")) {
-			return name, true
+		head := regexp.MustCompile(`(?i)^` + spacedName(name))
+		at := head.FindStringIndex(s)
+		if at == nil {
+			continue
 		}
+		g := listWonRaw.FindStringSubmatch(s[at[1]:])
+		if g == nil || !listPriceEnd.MatchString(g[1]) {
+			continue
+		}
+		tail := strings.TrimLeftFunc(listAside.ReplaceAllString(g[1], " "), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+		if !listWord.MatchString(tail) {
+			return name, "", true
+		}
+		return name, strings.TrimSpace(m.Name) + " " + strings.Join(strings.Fields(tail), " "), true
 	}
-	return "", false
+	return "", "", false
+}
+
+/* spacedName is a pattern of a squashed name that allows spaces between its letters. */
+func spacedName(name string) string {
+	parts := make([]string, 0, len(name))
+	for _, r := range name {
+		parts = append(parts, regexp.QuoteMeta(string(r)))
+	}
+	return strings.Join(parts, `\s*`)
 }
 
 /* textLines is a text block of lines, one paragraph with a break between them. */
@@ -780,11 +809,13 @@ func textLines(ls []string) Block {
 }
 
 var (
-	listWon    = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩\d[\d,.]*(?:만?원)?|\d[\d,.]*만?(?:원|₩))\)?(.*)$`)
-	listBullet = regexp.MustCompile(`^[-*•·]+`)
-	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
-	listAside  = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
-	listWord   = regexp.MustCompile(`[\p{L}\p{N}]`)
+	listWonRaw    = regexp.MustCompile(`^[\s:：·\-–—|/(]*(?:₩\s*\d[\d,.]*(?:\s*만?\s*원)?|\d[\d,.]*\s*만?\s*(?:원|₩))\)?(.*)$`)
+	listPriceEnd  = regexp.MustCompile(`^(?:$|[^\p{L}\p{N},，])`)
+	listBulletRaw = regexp.MustCompile(`^\s*[-*•·]+\s*`)
+	listBullet    = regexp.MustCompile(`^[-*•·]+`)
+	listPrice     = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
+	listAside     = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
+	listWord      = regexp.MustCompile(`[\p{L}\p{N}]`)
 )
 
 /*
