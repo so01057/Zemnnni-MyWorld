@@ -370,6 +370,7 @@ def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pa
     assert server.save_results[0]["result"] == "FAILED"
     assert server.save_results[0]["error"].startswith("협찬 코드가 들어가지 않았어요(1번 블록")
     assert all(b.skipped for b in rr.blocks[1:])
+    assert all(b.status == "멈춤" for b in rr.blocks), report.render()
     assert "se-text" not in editor_types(worker)
 
 

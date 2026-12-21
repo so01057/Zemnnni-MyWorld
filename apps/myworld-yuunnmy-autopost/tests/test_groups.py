@@ -115,9 +115,12 @@ def test_group_failure_stops_review_without_single_photo_fallback(make_worker, s
     assert [a.method for a in attempts] == (["FILE_CHOOSER", "FILE_INPUT"] if options.get("imageLayout") == "noSlide"
                                             else ["FILE_CHOOSER"]), report.render()
     assert not any(a.success for a in attempts)
-    assert rr.blocks[failed].status != "넣음"
+    assert rr.blocks[failed].status == "멈춤" and rr.blocks[failed].stopped == reason, report.render()
     name = B.GROUP_NAMES[B.kind(groups[0])]
     assert all(b.skipped == f"{name}를 못 만들어 멈춤" for b in rr.blocks[failed + 1:]), report.render()
+    assert all(b.status == "멈춤" for b in rr.blocks[failed:]), report.render()
+    text = report.path.read_text(encoding="utf-8")
+    assert "확인 안 됨" not in text and "멈춘 블록: " in text and "결과: FAILED" in text, text
     types = editor_types(worker)
     assert "se-horizontalLine" not in types and "se-placesMap" not in types
     if options.get("imageLayout") == "none":

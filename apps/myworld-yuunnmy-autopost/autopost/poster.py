@@ -110,10 +110,11 @@ class Poster:
     @staticmethod
     def _stop(draft: Draft, failed_index: int, rr: ReviewReport, skip_reason: str, reason: str) -> None:
         """협찬 코드가 안 들어가거나 콜라주·슬라이드를 만들지 못하면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고
-        임시저장도 누르지 않는다."""
+        임시저장도 누르지 않는다. 멈추게 한 블록과 뒤 블록은 보고서에 "멈춤"으로 보인다(낱장이 들어갔어도)."""
+        rr.blocks[-1].stopped = reason
         for j, rest in enumerate(draft.blocks[failed_index:], failed_index + 1):
             rr.blocks.append(BlockResult(index=j, type=str(rest.get("type") or "?"), chars=B.char_count(rest),
-                                         files=B.image_files(rest), skipped=skip_reason))
+                                         files=B.image_files(rest), skipped=skip_reason, stopped=skip_reason))
         rr.saved = False
         rr.result, rr.reason = "FAILED", reason
 

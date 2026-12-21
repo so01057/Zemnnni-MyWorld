@@ -24,6 +24,7 @@ WARNING = ("동작하는 동안 마우스·키보드를 건드리지 마세요(�
 
 
 WINDOW_SIZE = (900, 860)
+CLOSE_FALLBACK_MS = 25_000  # 작업 스레드가 quit을 받고(최대 2초) Chrome 정상 종료를 기다리는 시간(browser.CLOSE_WAIT_S)보다 길게
 WINDOW_MIN = (600, 560)
 WINDOW_FRAME = (16, 40)
 
@@ -436,7 +437,8 @@ class App:
                 "오토 포스팅", "아직 하는 중입니다. 닫으면 Chrome도 닫힙니다. 닫을까요?"):
             return
         self.thread.commands.put(("quit",))
-        self.root.after(5000, self.root.destroy)
+        self.message.configure(text="Chrome을 닫는 중입니다…")
+        self.root.after(CLOSE_FALLBACK_MS, self.root.destroy)
 
     def _drain(self) -> None:
         try:
