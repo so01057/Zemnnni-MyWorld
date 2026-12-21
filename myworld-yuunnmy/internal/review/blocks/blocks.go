@@ -21,6 +21,7 @@ package blocks
 import (
 	"fmt"
 	"html"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,8 +42,9 @@ const (
 // sponsor's banner image): LegacyDropped takes those out when a draft is read.
 const TypeSponsorBanner = "sponsorBanner"
 
-// Types lists the block types the writer may write, in the order the prompts name them.
-var Types = []string{TypeText, TypeImage, TypeQuote, TypeHeading, TypeDivider}
+// Types lists the block types the writer may write, in the order the prompts name them. A collage
+// (TypeImageGroup) or a slide (TypeImageStrip) only where the photo plan has one.
+var Types = []string{TypeText, TypeImage, TypeImageGroup, TypeImageStrip, TypeQuote, TypeHeading, TypeDivider}
 
 // Bounds of a draft.
 const (
@@ -71,12 +73,14 @@ type Block struct {
 	CodeSummary *CodeSummary `json:"codeSummary,omitempty"`
 	HTML        string       `json:"html,omitempty"`
 	File        string       `json:"file,omitempty"`
-	Text        string       `json:"text,omitempty"`
-	Name        string       `json:"name,omitempty"`
-	Address     string       `json:"address,omitempty"`
-	Link        string       `json:"link,omitempty"`
-	Mapx        string       `json:"mapx,omitempty"`
-	Mapy        string       `json:"mapy,omitempty"`
+	// Files are the photos of a collage (imageGroup) or a slide (imageStrip), in order.
+	Files   []string `json:"files,omitempty"`
+	Text    string   `json:"text,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Address string   `json:"address,omitempty"`
+	Link    string   `json:"link,omitempty"`
+	Mapx    string   `json:"mapx,omitempty"`
+	Mapy    string   `json:"mapy,omitempty"`
 }
 
 // Context is what the checks need to know about the review.
@@ -97,7 +101,12 @@ type Context struct {
 	Place *Place
 	// Edited is set when the owner wrote the draft by hand: the place block stays where they left
 	// it (or gone, if they deleted it) instead of going last, and their bold is kept as they set it.
+	// The photo plan then only says which photos count as used and which prices the menu board gives.
 	Edited bool
+	// Plan is the photo plan, nil when there is none. It holds a generated draft (Arrange and the
+	// PHOTO_PLAN_* checks) unless Edited or KeepPhotos is set.
+	Plan       *Plan
+	KeepPhotos bool
 }
 
 /* sponsored reports whether the review is sponsored: it has a sponsor code. */
@@ -157,6 +166,10 @@ const (
 	CheckNoDistance   = "NO_DISTANCE"
 	CheckPriceSource  = "PRICE_SOURCE"
 	CheckPhotoMenuTag = "PHOTO_MENU_TAG"
+	// The photo plan's checks (T-40bl).
+	CheckPhotoPlanOrder = "PHOTO_PLAN_ORDER"
+	CheckPhotoPlanText  = "PHOTO_PLAN_TEXT"
+	CheckMenuBoardText  = "MENUBOARD_TEXT"
 )
 
 // MarkdownNote is what Normalize reports for a block whose markdown it cleared.
@@ -229,6 +242,18 @@ func Normalize(d Document, c Context) (Document, []string) {
 			out = append(out, Block{Type: TypeText, HTML: clean})
 		case TypeImage:
 			out = append(out, Block{Type: TypeImage, File: strings.TrimSpace(b.File)})
+		case TypeImageGroup, TypeImageStrip:
+			var files []string
+			for _, f := range append(slices.Clone(b.Files), b.File) {
+				if f = strings.TrimSpace(f); f != "" {
+					files = append(files, f)
+				}
+			}
+			if len(files) == 0 {
+				notes = append(notes, fmt.Sprintf("%d번 블록은 사진이 없어 뺐습니다.", n))
+				continue
+			}
+			out = append(out, Block{Type: b.Type, Files: files})
 		case TypeQuote, TypeHeading:
 			t := oneLine(b.Text)
 			if u, ok := unmarkLine(t); ok {
@@ -275,23 +300,27 @@ func Check(d Document, c Context, notes []string) []Finding {
 	images := Finding{Code: CheckImageFiles, Name: "사진 블록이 이 리뷰의 사진", Pass: true, Issues: []string{}}
 	used := map[string]bool{}
 	for i, b := range d.Blocks {
-		if b.Type != TypeImage {
-			continue
+		for _, file := range PhotoFiles(b) {
+			if !known[file] {
+				images.Pass = false
+				images.Issues = append(images.Issues, fmt.Sprintf("%d번 블록의 사진 %q는 이 리뷰에 없습니다.", i+1, file))
+				continue
+			}
+			if used[file] {
+				images.Pass = false
+				images.Issues = append(images.Issues, fmt.Sprintf("%d번 블록의 사진 %q를 두 번 넣었습니다.", i+1, file))
+			}
+			used[file] = true
 		}
-		if !known[b.File] {
-			images.Pass = false
-			images.Issues = append(images.Issues, fmt.Sprintf("%d번 블록의 사진 %q는 이 리뷰에 없습니다.", i+1, b.File))
-			continue
-		}
-		if used[b.File] {
-			images.Pass = false
-			images.Issues = append(images.Issues, fmt.Sprintf("%d번 블록의 사진 %q를 두 번 넣었습니다.", i+1, b.File))
-		}
-		used[b.File] = true
 	}
 
 	all := Finding{Code: CheckAllPhotos, Name: "사진을 모두 씀", Pass: true, Issues: []string{}}
-	for _, f := range c.Files {
+	want := c.Files
+	if c.Plan != nil && len(c.Plan.Slots) > 0 {
+		all.Name = "고른 사진을 모두 씀"
+		want = c.Plan.Files()
+	}
+	for _, f := range want {
 		if !used[f] {
 			all.Pass = false
 			all.Issues = append(all.Issues, fmt.Sprintf("사진 %q를 쓰지 않았습니다.", f))
@@ -314,8 +343,12 @@ func Check(d Document, c Context, notes []string) []Finding {
 			content.Issues = append(content.Issues, fmt.Sprintf("%d번 블록이 너무 깁니다.", i+1))
 		}
 	}
-	return []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
-		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c), photoMenuTag(d, c)}
+	out := []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
+		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c)}
+	if c.Placing() {
+		return append(out, photoPlanOrder(d, c), photoPlanText(d, c), menuBoardText(d, c))
+	}
+	return append(out, photoMenuTag(d, c))
 }
 
 /*
@@ -329,7 +362,7 @@ func photoTail(d Document, c Context) Finding {
 	lastPhoto, tail := -1, 0
 	for i, b := range d.Blocks {
 		switch {
-		case b.Type == TypeImage:
+		case IsPhoto(b.Type):
 			lastPhoto = i
 			tail++
 		case isWords(d, c, i):
@@ -352,7 +385,7 @@ func photoTail(d Document, c Context) Finding {
 	if near < TailWords {
 		f.Pass = false
 		f.Issues = append(f.Issues, fmt.Sprintf("마지막 사진(%d번 블록, %s) 곁의 글이 %d자입니다. 그 사진이 보여 주는 메뉴나 장면을 %d자 이상 말하는 문단 곁에 두고, \"사진 한 장 놓을게요\" 같은 군말은 쓰지 않습니다.",
-			lastPhoto+1, d.Blocks[lastPhoto].File, near, TailWords))
+			lastPhoto+1, strings.Join(PhotoFiles(d.Blocks[lastPhoto]), ", "), near, TailWords))
 	}
 	return f
 }
@@ -360,13 +393,14 @@ func photoTail(d Document, c Context) Finding {
 /*
 photoText fails every photo whose neighbours on both sides are photos, dividers, the sponsor
 code or nothing: a photo needs words about it right before or after it. Two photos in a row
-pass when text stands before and after the pair; in a run of three the middle one fails.
+pass when text stands before and after the pair; in a run of three the middle one fails. A collage
+or a slide is one photo block: its words stand before or after it, never between its photos.
 */
 func photoText(d Document, c Context) Finding {
 	f := Finding{Code: CheckPhotoText, Name: "사진마다 설명 글", Pass: true, Issues: []string{}}
 	n := 0
 	for i, b := range d.Blocks {
-		if b.Type != TypeImage {
+		if !IsPhoto(b.Type) {
 			continue
 		}
 		n++
@@ -374,7 +408,7 @@ func photoText(d Document, c Context) Finding {
 			continue
 		}
 		f.Pass = false
-		f.Issues = append(f.Issues, fmt.Sprintf("%d번째 사진(%d번 블록, %s) 앞뒤에 그 사진 이야기를 하는 글이 없습니다.", n, i+1, b.File))
+		f.Issues = append(f.Issues, fmt.Sprintf("%d번째 사진(%d번 블록, %s) 앞뒤에 그 사진 이야기를 하는 글이 없습니다.", n, i+1, strings.Join(PhotoFiles(b), ", ")))
 	}
 	return f
 }

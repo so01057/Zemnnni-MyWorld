@@ -45,6 +45,12 @@ type Brief struct {
 	PhotoPlan []PhotoNote
 	// MinChars is the shortest body the drafts should have; zero turns the length check off.
 	MinChars int
+	// Plan is the photo plan (BuildPlan): the photos the draft uses, in slots the writer keeps. Nil
+	// when there is none (PlanNote says why); the writer then places every photo itself.
+	Plan     *Plan
+	PlanNote string
+	// KeepPhotos leaves the photos where the draft has them: a rewrite of a draft the owner placed by hand.
+	KeepPhotos bool
 }
 
 // Concept is the posting concept a draft is written in: a mood, never the owner's tone, which
@@ -64,6 +70,8 @@ type Photo struct {
 	// Menu is the owner's tag: an ordered dish's name, NoMenu for a photo that is no dish, or empty
 	// when the owner left it to the writer.
 	Menu string
+	// Use is the owner's UseIn or UseOut, empty when the plan decides.
+	Use  string
 	JPEG []byte
 	// Seen is what the photo analysis saw, the owner's word already over it; nil when the photo
 	// has no analysis and the writer reads it itself.
@@ -73,7 +81,7 @@ type Photo struct {
 /*
 PhotoInsight is a photo's analysis as the models read it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타
 (empty when unknown), Menu the ordered dish (empty when none or unknown), each marked when the
-owner set it; Score is 1 to 5 and Note one line.
+owner set it; Score is 1 to 5 and Note one line. A menu board read for names and prices has its lines.
 */
 type PhotoInsight struct {
 	Kind        string
@@ -82,6 +90,11 @@ type PhotoInsight struct {
 	MenuByOwner bool
 	Score       int
 	Note        string
+	// Confidence is the analysis's 0 to 1 on the kind (and the dish).
+	Confidence float64
+	// MenuRead is set once a menu board was read; MenuItems are its lines.
+	MenuRead  bool
+	MenuItems []MenuLine
 }
 
 // KindFood is the PhotoInsight and PhotoNote kind of a dish.
@@ -220,7 +233,7 @@ func (b Brief) Context() Context {
 		}
 	}
 	return Context{SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
-		PhotoMenus: tags}
+		PhotoMenus: tags, Plan: b.Plan, KeepPhotos: b.KeepPhotos}
 }
 
 // Searchable reports whether the writer has somewhere to look the store up: the owner's location

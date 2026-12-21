@@ -2,6 +2,7 @@ package blocks
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,7 @@ func TestNormalizeDropsWhatTheFormatCannotHold(t *testing.T) {
 		t.Fatalf("blocks = %+v", got.Blocks)
 	}
 	for i := range want {
-		if got.Blocks[i] != want[i] {
+		if !reflect.DeepEqual(got.Blocks[i], want[i]) {
 			t.Fatalf("block %d = %+v, want %+v", i, got.Blocks[i], want[i])
 		}
 	}
@@ -238,7 +239,7 @@ func TestNormalizeFillsLeftOutFormatWithDefaults(t *testing.T) {
 	if got.Blocks[0].HTML != "<p>왼쪽 글</p>" || got.Blocks[1].HTML != "<p>html 없이 쓴 &lt;글&gt;</p>" || got.Blocks[1].Text != "" {
 		t.Fatalf("text blocks = %+v", got.Blocks[:2])
 	}
-	if got.Blocks[2] != (Block{Type: TypeImage, File: "01_a.jpg"}) || got.Blocks[3] != (Block{Type: TypeDivider}) {
+	if !reflect.DeepEqual(got.Blocks[2], Block{Type: TypeImage, File: "01_a.jpg"}) || !reflect.DeepEqual(got.Blocks[3], Block{Type: TypeDivider}) {
 		t.Fatalf("other blocks = %+v", got.Blocks[2:])
 	}
 }

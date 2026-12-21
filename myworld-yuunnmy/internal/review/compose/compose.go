@@ -97,6 +97,11 @@ type Report struct {
 	// ExtraRequest is whether the draft followed the review's extra request, by the editor's last
 	// review, set only when the review has one. Its note says too when the writer could not search.
 	ExtraRequest *ExtraRequest `json:"extraRequest,omitempty"`
+	// Plan is the photo plan the draft was written in (blocks.BuildPlan): the slots in order, the
+	// photos left out and why, the menu board's list, and what the server put back in the plan
+	// (Fixes, each with its draft). Nil when there was none; PlanNote then says why.
+	Plan     *blocks.Plan `json:"plan,omitempty"`
+	PlanNote string       `json:"planNote,omitempty"`
 }
 
 /*
@@ -179,10 +184,11 @@ const PhotoPlanMissing = "작가 답에 사진 파악(photoPlan)이 없어 사�
 
 /*
 photoOrder marks doc when its image blocks are the photos of c, each once, in c's upload order,
-and there are at least PhotoOrderMin photos. Nil otherwise.
+and there are at least PhotoOrderMin photos. Nil otherwise, and always while the photo plan places
+the photos: the order is then the server's.
 */
 func photoOrder(doc blocks.Document, c blocks.Context) *PhotoOrder {
-	if len(c.Files) < PhotoOrderMin {
+	if len(c.Files) < PhotoOrderMin || c.Placing() {
 		return nil
 	}
 	var got []string
@@ -286,6 +292,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	}
 	rep := Report{WriterModel: out.Model, History: []Round{}, Concept: b.Concept.Name,
 		Images: imageReport(b, out.Images), Web: webReport(b, out)}
+	planReport(&rep, b)
 	addBackend(&rep, out.Backend)
 	b.WebFacts = out.WebFacts
 	b.PhotoPlan = blocks.PhotoPlan(b.Photos, out.PhotoPlan)
@@ -309,6 +316,7 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	feedback string) (Result, error) {
 	b.PhotoPlan = blocks.PhotoPlan(b.Photos, blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files))
 	b.WebFacts = prev.Web.Facts
+	b.KeepPhotos = prev.EditedByOwner
 	out, err := w.Feedback(ctx, b, base, feedback)
 	if err != nil {
 		return Result{}, fmt.Errorf("작가 의견 반영: %w", err)
@@ -318,6 +326,7 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	if rep.OwnerFeedback.AppliedNote == "" {
 		rep.OwnerFeedback.AppliedNote = FeedbackNoteMissing
 	}
+	planReport(&rep, b)
 	if len(rep.PhotoPlan) == 0 {
 		rep.PhotoPlanNote = cmp.Or(prev.PhotoPlanNote, PhotoPlanMissing)
 	}
@@ -335,6 +344,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 	c := b.Context()
 	var cut *writer.TruncatedError
 	doc, notes := blocks.Normalize(out.Doc, c)
+	doc = arrange(doc, c, 1, &rep)
 	var checks []blocks.Finding
 	var others []string
 	for round := 0; ; round++ {
@@ -375,6 +385,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		}
 		addBackend(&rep, fixed.Backend)
 		doc, notes = blocks.Normalize(fixed.Doc, c)
+		doc = arrange(doc, c, round+2, &rep)
 	}
 	rep.MissingMenus = blocks.MissingMenus(doc, c)
 	if len(rep.MissingMenus) > 0 {
@@ -385,6 +396,39 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 	}
 	rep.PhotoOrder = photoOrder(doc, c)
 	return Result{Doc: doc, Report: rep}, nil
+}
+
+/*
+planReport puts the brief's photo plan in the report, with no fixes yet, or why there is none. A
+rewrite of a draft the owner placed by hand keeps their photos (KeepPhotos): the plan then only
+says which photos count as used.
+*/
+func planReport(rep *Report, b blocks.Brief) {
+	if b.Plan == nil {
+		rep.PlanNote = b.PlanNote
+		return
+	}
+	p := *b.Plan
+	p.Fixes = []string{}
+	rep.Plan = &p
+	if b.KeepPhotos {
+		rep.PlanNote = PlanKept
+	}
+}
+
+// PlanKept is planNote of a rewrite of a draft the owner placed by hand: the server did not move its photos.
+const PlanKept = "주인이 직접 고친 초안을 다시 쓴 버전이라 사진 자리는 그대로 두었습니다(배치 계획으로 바로잡지 않음)."
+
+/*
+arrange puts the photos of draft n (1 is the writer's first answer) back in the photo plan
+(blocks.Arrange) and keeps what it fixed in the report's plan.
+*/
+func arrange(doc blocks.Document, c blocks.Context, n int, rep *Report) blocks.Document {
+	doc, fixes := blocks.Arrange(doc, c, n == 1)
+	for _, f := range fixes {
+		rep.Plan.Fixes = append(rep.Plan.Fixes, fmt.Sprintf("[%d번째 초안] %s", n, f))
+	}
+	return doc
 }
 
 /*
@@ -435,6 +479,7 @@ func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks
 	}
 	addBackend(rep, fixed.Backend)
 	next, notes := blocks.Normalize(fixed.Doc, c)
+	next, fixes := blocks.Arrange(next, c, false)
 	nextChecks := blocks.Check(next, c, notes)
 	left := blocks.MissingMenus(next, c)
 	if len(left) >= len(rep.MissingMenus) {
@@ -446,6 +491,9 @@ func fillMenus(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks
 		return doc
 	}
 	fill.Applied = true
+	for _, f := range fixes {
+		rep.Plan.Fixes = append(rep.Plan.Fixes, "[메뉴 채우기] "+f)
+	}
 	rep.Checks, rep.Chars, rep.MissingMenus = nextChecks, blocks.Chars(next, c), left
 	rep.Remaining = append(append(failedIssues(nextChecks), others...), fmt.Sprintf(MenuFillNote, strings.Join(fill.Missing, ", ")))
 	if rep.Truncated != nil {
@@ -517,6 +565,7 @@ func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string)
 		r.EditorRemainingAtGeneration = append([]string{}, prev.Remaining...)
 	}
 	r.EditorReviewedAfterEdit = new(false)
+	c.Plan = prev.Plan
 	r.Checks = blocks.Check(doc, c, notes)
 	r.Chars = blocks.Chars(doc, c)
 	r.EditedByOwner = true
@@ -535,6 +584,9 @@ func Recheck(prev Report, doc blocks.Document, c blocks.Context, notes []string)
 
 func imageReport(b blocks.Brief, sent int) ImageReport {
 	r := ImageReport{Sent: sent, Total: len(b.Photos)}
+	if b.Plan != nil {
+		r.Total = len(b.Plan.Files())
+	}
 	switch {
 	case sent == 0:
 		r.Note = "사진 없이 씀(사진 이름·설명만 보고 씀)"

@@ -271,3 +271,38 @@ func TestPhotoPatchSetsTheOwnersKindAndUse(t *testing.T) {
 		t.Fatalf("a dish gone from the menus must leave the analysis: %+v", ps[0].Analysis)
 	}
 }
+
+/*
+A first draft plans its photos from the analysis (T-40bl): the owner's OUT stays out, only the
+planned photos go to the writer as images, the plan is in editorReport.plan, and the analysis call
+is in the draft's usage with its step and in usageTotal.
+*/
+func TestADraftPlansItsPhotosAndCountsTheAnalysisInItsUsage(t *testing.T) {
+	e := newEnv(t)
+	r, ids := withPhotos(t, e, 3)
+	ctx := context.Background()
+	if _, err := e.svc.UpdatePhoto(ctx, owner, r.ReviewID, ids[2], PhotoInput{Use: json.RawMessage(`"OUT"`)}); err != nil {
+		t.Fatal(err)
+	}
+	e.gen.analysis = `{"photos":[{"id":"` + ids[0] + `","kind":"food","menu":"가상 국수","confidence":0.9,"score":4,"note":"면이 굵음"},` +
+		`{"id":"` + ids[1] + `","kind":"exterior","menu":null,"confidence":0.8,"score":5,"note":"간판"},` +
+		`{"id":"` + ids[2] + `","kind":"food","menu":"가상 국수","confidence":0.9,"score":5,"note":"면 위"}]}`
+	d := draftOnce(t, e, r.ReviewID)
+
+	p := d.Report.Plan
+	if p == nil || len(p.Slots) != 2 || p.Slots[0].Kind != blocks.KindExterior || p.Slots[0].Files[0] != "02_p02.jpg" ||
+		p.Slots[1].Menu != "가상 국수" || len(p.Unused) != 1 || p.Unused[0].File != "03_p03.jpg" || p.Unused[0].Reason != blocks.ReasonOut {
+		t.Fatalf("plan = %+v", p)
+	}
+	if w := e.gen.first(writer.FeatureWrite); len(w.Images) != 2 || strings.Contains(w.Prompt, "03_p03.jpg") {
+		t.Fatalf("the writer gets the planned photos only: %d images\n%s", len(w.Images), w.Prompt)
+	}
+	u := d.Report.Usage
+	if u == nil || u.Calls[0].Step != vision.FeatureAnalyze || u.Total.APICalls != len(e.gen.reqs) {
+		t.Fatalf("usage = %+v", u)
+	}
+	got, err := e.svc.Draft(ctx, owner, r.ReviewID, d.Version)
+	if err != nil || got.UsageTotal == nil || got.UsageTotal.APICalls != len(e.gen.reqs) || got.UsageTotal.InputTokens != 100*len(e.gen.reqs) {
+		t.Fatalf("usageTotal = %+v, %v", got.UsageTotal, err)
+	}
+}

@@ -86,9 +86,10 @@ func plainPrice(s string) string {
 }
 
 /*
-priceSource fails every price in the body that is not an ordered dish's price: a menu board or the
-web is often wrong, so the only prices a draft gives are the ones the owner wrote in the menu
-list. Prices compare by value, so "12,000원", "12000 원" and "1만 2천원" are the same price; a menu
+priceSource fails every price in the body that is not an ordered dish's price or a price of the
+menu list the server writes after the menu board (Plan.MenuBoard, T-40bl): the web is often wrong,
+so the only prices a draft gives are the ones the owner wrote in the menu list and the ones read
+off the board. Prices compare by value, so "12,000원", "12000 원" and "1만 2천원" are the same price; a menu
 price that is not a won amount ("시가") compares as text with spaces, commas and 원 left out. A
 review whose menus have no price may give none. It sends the writer back to fix; a save by hand
 or a confirm only reports it.
@@ -96,6 +97,14 @@ or a confirm only reports it.
 func priceSource(d Document, c Context) Finding {
 	f := Finding{Code: CheckPriceSource, Name: "가격은 시킨 메뉴 가격만", Pass: true, Issues: []string{}}
 	values, texts := map[int64]bool{}, map[string]bool{}
+	if c.Plan != nil {
+		for _, m := range c.Plan.MenuBoard {
+			if m.Price != nil {
+				f.Name = "가격은 시킨 메뉴·메뉴판 목록 가격만"
+				values[int64(*m.Price)] = true
+			}
+		}
+	}
 	for _, m := range c.Menus {
 		if m.Price == nil || strings.TrimSpace(*m.Price) == "" {
 			continue
@@ -118,7 +127,7 @@ func priceSource(d Document, c Context) Finding {
 				continue
 			}
 			f.Pass = false
-			f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록의 가격 %q는 시킨 메뉴 목록에 없는 가격입니다. 가격은 시킨 메뉴 목록에 적힌 가격만 쓰고, 메뉴판이나 웹에서 본 가격은 쓰지 않습니다.", i+1, x.Text))
+			f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록의 가격 %q는 시킨 메뉴 목록에도 서버가 넣은 메뉴판 목록에도 없는 가격입니다. 가격은 그 두 목록에 적힌 가격만 쓰고, 웹에서 본 가격은 쓰지 않습니다.", i+1, x.Text))
 		}
 	}
 	return f

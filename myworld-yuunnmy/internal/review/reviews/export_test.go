@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -323,20 +324,20 @@ func TestAPlaceGoesLastInTheDraftAndOutInTheExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := d.Blocks[len(d.Blocks)-1]; last != p.Block() || !strings.Contains(e.gen.reqs[0].Prompt, "지도에서 고른 장소 지어낸 식당, 지어낸시 지어낸로 2") ||
+	if last := d.Blocks[len(d.Blocks)-1]; !reflect.DeepEqual(last, p.Block()) || !strings.Contains(e.gen.reqs[0].Prompt, "지도에서 고른 장소 지어낸 식당, 지어낸시 지어낸로 2") ||
 		e.gen.reqs[0].WebSearch == 0 {
 		t.Fatalf("draft = %+v", d.Blocks)
 	}
 	moved := []blocks.Block{d.Blocks[1], {Type: blocks.TypePlace, Name: "바꾼 이름"}, d.Blocks[2]}
 	d, err = e.svc.UpdateDraft(ctx, owner, r.ReviewID, 1, DraftInput{Title: d.Title, Blocks: moved})
-	if err != nil || len(d.Blocks) != 4 || d.Blocks[2] != p.Block() {
+	if err != nil || len(d.Blocks) != 4 || !reflect.DeepEqual(d.Blocks[2], p.Block()) {
 		t.Fatalf("the owner moves the place, the server fills it: %+v, %v", d.Blocks, err)
 	}
 	if _, err := e.svc.Confirm(ctx, owner, r.ReviewID, 1); err != nil {
 		t.Fatal(err)
 	}
 	x, err := e.svc.Export(ctx, owner, r.ReviewID)
-	if err != nil || x.Place == nil || *x.Place != p || len(x.Menus) != 1 || x.Draft.Blocks[2] != p.Block() {
+	if err != nil || x.Place == nil || *x.Place != p || len(x.Menus) != 1 || !reflect.DeepEqual(x.Draft.Blocks[2], p.Block()) {
 		t.Fatalf("export = %+v, %v", x, err)
 	}
 }

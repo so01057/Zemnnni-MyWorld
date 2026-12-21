@@ -107,8 +107,9 @@ func (s *Service) UpdatePhoto(ctx context.Context, a Actor, id, photoID string, 
 }
 
 /*
-briefPhoto is a photo as the writer and the checks know it: export name, caption, tag, and what
-the analysis saw with the owner's word over it (nil Seen when the photo has no analysis).
+briefPhoto is a photo as the writer and the checks know it: export name, caption, tag, the owner's
+IN or OUT, and what the analysis saw with the owner's word over it, its confidence and a menu
+board's lines (nil Seen when the photo has no analysis).
 */
 func briefPhoto(p Photo) blocks.Photo {
 	ph := blocks.Photo{File: p.FileName}
@@ -118,10 +119,16 @@ func briefPhoto(p Photo) blocks.Photo {
 	if p.Menu != nil {
 		ph.Menu = *p.Menu
 	}
+	if p.Use != nil {
+		ph.Use = *p.Use
+	}
 	if p.Analysis != nil {
 		e := vision.Resolve(p.Analysis, p.Kind, p.Menu)
 		seen := &blocks.PhotoInsight{KindByOwner: e.KindBy == vision.ByOwner, MenuByOwner: e.MenuBy == vision.ByOwner,
-			Score: p.Analysis.Score, Note: p.Analysis.Note}
+			Score: p.Analysis.Score, Note: p.Analysis.Note, Confidence: p.Analysis.Confidence, MenuRead: p.Analysis.MenuRead}
+		for _, it := range p.Analysis.MenuItems {
+			seen.MenuItems = append(seen.MenuItems, blocks.MenuLine{Name: it.Name, Price: it.Price})
+		}
 		if e.Kind != nil {
 			seen.Kind = vision.Labels[*e.Kind]
 		}

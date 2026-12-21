@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -50,7 +51,7 @@ func TestOwnerMayMoveOrDeleteThePlace(t *testing.T) {
 		{Type: TypePlace},
 	}}
 	got, _ := Normalize(moved, c)
-	if len(got.Blocks) != 3 || got.Blocks[1] != place().Block() {
+	if len(got.Blocks) != 3 || !reflect.DeepEqual(got.Blocks[1], place().Block()) {
 		t.Fatalf("the owner's place stays where it is, filled from the review, once: %+v", got.Blocks)
 	}
 	deleted, _ := Normalize(Document{Title: "t", Blocks: []Block{{Type: TypeText, HTML: "<p>글</p>"}}}, c)

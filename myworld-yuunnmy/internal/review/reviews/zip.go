@@ -15,9 +15,6 @@ import (
 // MissingFile is the zip entry that names the photos the bucket did not have.
 const MissingFile = "missing.txt"
 
-/* imageTypes are the block types that place photos, in the order the draft places them. */
-var imageTypes = map[string]bool{blocks.TypeImage: true, "imageGroup": true, "imageStrip": true}
-
 // ZipPhoto is one photo of the zip with the name it has there.
 type ZipPhoto struct {
 	Photo
@@ -62,9 +59,11 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 	var order []Photo
 	if d != nil {
 		for _, b := range d.Blocks {
-			if i, ok := byName[strings.TrimSpace(b.File)]; ok && imageTypes[b.Type] && !used[i] {
-				used[i] = true
-				order = append(order, photos[i])
+			for _, f := range blocks.PhotoFiles(b) {
+				if i, ok := byName[strings.TrimSpace(f)]; ok && !used[i] {
+					used[i] = true
+					order = append(order, photos[i])
+				}
 			}
 		}
 	}

@@ -137,11 +137,15 @@ func placeBlocks(in []Block, c Context) []Block {
 /*
 menusMentioned checks that each ordered dish's name shows up in the body at least once (see
 MissingMenus). A missing dish the owner tagged photos with says which, so the fix puts its
-paragraph next to them. It is for the report and the writer's fixes; it never stops a save.
+paragraph next to them. A dish that has a slot in the photo plan holding the draft is left to
+PHOTO_PLAN_TEXT, which names its slot. It is for the report and the writer's fixes; it never stops a save.
 */
 func menusMentioned(d Document, c Context) Finding {
 	f := Finding{Code: CheckMenus, Name: "시킨 메뉴를 모두 말함", Pass: true, Issues: []string{}}
 	for _, m := range MissingMenus(d, c) {
+		if slotted(c, m) {
+			continue
+		}
 		f.Pass = false
 		issue := fmt.Sprintf("시킨 메뉴 %q가 본문에 없습니다. 목록의 이름 그대로 한 번 이상 써 주세요.", m)
 		if files := taggedFiles(c, m); len(files) > 0 {
