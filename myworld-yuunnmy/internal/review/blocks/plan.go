@@ -695,8 +695,8 @@ listLike reports whether b is the menu list block or a copy of it a writer chang
 itself, or a text block most of whose lines are list lines. A list line is a name of the list with
 nothing after it but a price with at most a short tail ("지어낸 국수 9,000원", "- 지어낸 국수: 9000원",
 "지어낸 국수 9,000 원!", "지어낸 국수 9,000원 (추천)") or nothing at all, so a
-sentence that starts with a dish name ("지어낸 국수는 맑았어요") is the writer's and stays, even when the
-list has only one dish.
+sentence that starts with a dish name ("지어낸 국수는 맑았어요", "지어낸 국수 9,000원이라니!") is the
+writer's and stays, even when the list has only one dish.
 */
 func listLike(b, list Block, menu []MenuLine) bool {
 	if b.Type != TypeText {
@@ -718,12 +718,15 @@ func listLike(b, list Block, menu []MenuLine) bool {
 var (
 	listBullet = regexp.MustCompile(`^[-*•·]+`)
 	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
-	listEnd    = regexp.MustCompile(`[요다][^\p{Hangul}]*$`)
+	listAside  = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
+	listWord   = regexp.MustCompile(`[\p{L}\p{N}]`)
 )
 
 /*
 listLine reports whether l is a name of the menu list followed by nothing, or by a price and at
-most a short tail that does not end a sentence ("9,000 원!", "9,000원 (추천)", but not "9,000원이에요").
+most six characters of tail. Outside brackets the tail holds no letter or digit, only marks and
+emoji ("9,000 원!", "9,000원 👍"); words go in brackets ("9,000원 (추천)"). Any word outside
+brackets makes the line the writer's sentence ("9,000원이에요", "9,000원이라니!", "9,000원 최고").
 */
 func listLine(l string, menu []MenuLine) bool {
 	s := listBullet.ReplaceAllString(squash(l), "")
@@ -732,7 +735,7 @@ func listLine(l string, menu []MenuLine) bool {
 		if name == "" || !strings.HasPrefix(s, name) {
 			continue
 		}
-		if g := listPrice.FindStringSubmatch(s[len(name):]); g != nil && !listEnd.MatchString(g[1]) {
+		if g := listPrice.FindStringSubmatch(s[len(name):]); g != nil && !listWord.MatchString(listAside.ReplaceAllString(g[1], "")) {
 			return true
 		}
 	}

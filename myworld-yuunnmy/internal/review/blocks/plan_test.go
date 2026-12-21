@@ -526,6 +526,66 @@ func TestArrangeRestoresAListCopyOfATwoLineMenuBoard(t *testing.T) {
 	}
 }
 
+func TestArrangeKeepsTheWritersShortSentencesAfterAPrice(t *testing.T) {
+	for _, lines := range []int{1, 2} {
+		c := planned()
+		c.Plan.MenuBoard = c.Plan.MenuBoard[:lines]
+		list, _ := c.Plan.MenuBoardBlock()
+		for _, said := range []string{
+			"지어낸 국수 9,000원이라니!",
+			"지어낸 국수 9,000원이었는데",
+			"지어낸 국수 9,000원 최고였음",
+			"지어낸 국수 9,000원 좋아요 ㅎㅎ",
+		} {
+			t.Run(fmt.Sprintf("%d line board/%s", lines, said), func(t *testing.T) {
+				blocks := []Block{
+					txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+					txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+					txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+					txt(said),
+					txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+				}
+				got, notes := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
+				if len(notes) != 0 || !reflect.DeepEqual(got.Blocks, blocks) {
+					t.Fatalf("notes = %q\nblocks = %+v", notes, got.Blocks)
+				}
+			})
+		}
+	}
+}
+
+func TestListLineTellsAListLineFromASentence(t *testing.T) {
+	menu := []MenuLine{{Name: "지어낸 국수", Price: wonp(9000)}}
+	cases := map[string]bool{
+		"지어낸 국수":                  true,
+		"지어낸 국수 9,000원":           true,
+		"- 지어낸 국수: 9000원":         true,
+		"· 지어낸 국수 (9,000원)":       true,
+		"지어낸 국수 9,000 원!":         true,
+		"지어낸 국수 9,000원~":          true,
+		"지어낸 국수 9,000원 👍":         true,
+		"지어낸 국수 9,000원 (추천)":      true,
+		"지어낸 국수 9,000원 （추천）":      true,
+		"지어낸 국수 9,000원 (강추)!":     true,
+		"지어낸 국수 9,000원 (가성비완전최고)": false,
+		"지어낸 국수 9,000원 !!!!!!!":   false,
+		"지어낸 국수 9,000원이에요":        false,
+		"지어낸 국수 9,000원이라니!":       false,
+		"지어낸 국수 9,000원이었는데":       false,
+		"지어낸 국수 9,000원 최고였음":      false,
+		"지어낸 국수 9,000원 좋아요 ㅎㅎ":    false,
+		"지어낸 국수 9,000원 최고":        false,
+		"지어낸 국수 9,000원 강추!":       false,
+		"지어낸 국수 9,000원 x2":        false,
+		"지어낸 국수는 맑았어요":            false,
+	}
+	for l, want := range cases {
+		if got := listLine(l, menu); got != want {
+			t.Errorf("listLine(%q) = %v, want %v", l, got, want)
+		}
+	}
+}
+
 func TestListLikeTakesOnlyListLines(t *testing.T) {
 	menu := []MenuLine{{Name: "지어낸 국수", Price: wonp(9000)}, {Name: "지어낸 만두", Price: wonp(7000)}}
 	list := Block{Type: TypeText, HTML: "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>"}
