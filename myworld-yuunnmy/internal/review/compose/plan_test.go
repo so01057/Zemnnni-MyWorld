@@ -35,6 +35,13 @@ func intp(n int) *int { return &n }
 
 const listHTML = `<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>`
 
+/* plannedDraft is a made-up draft written by the plan of plannedBrief. */
+var plannedDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"text","html":"<p>가게 앞 간판이 밝아서 멀리서도 보였어요</p>"},{"type":"image","file":"02_b.jpg"},` +
+	`{"type":"text","html":"<p>메뉴판은 벽에 크게 붙어 있었어요</p>"},{"type":"image","file":"05_e.jpg"},{"type":"text","html":"` + strings.ReplaceAll(listHTML, `"`, `\"`) + `"},` +
+	`{"type":"text","html":"<p>지어낸 국수는 9,000원이고 국물이 맑았어요</p>"},{"type":"image","file":"03_c.jpg"},` +
+	`{"type":"text","html":"<p>지어낸 만두는 7,000원, 주름이 촘촘했어요</p>"},{"type":"image","file":"01_a.jpg"},` +
+	`{"type":"text","html":"<p>다음에도 또 오고 싶은 곳이었어요 정말 좋았어요</p>"}]}`
+
 /*
 The writer gets the plan, not the left-out photo; it puts the dishes in the wrong order. The server
 puts the photos back in the plan and the menu list after the menu board, PHOTO_PLAN_TEXT sends the
@@ -47,12 +54,7 @@ func TestTheServerHoldsTheDraftToThePhotoPlan(t *testing.T) {
 		`{"type":"text","html":"<p>지어낸 만두는 주름이 촘촘했어요</p>"},{"type":"image","file":"01_a.jpg"},` +
 		`{"type":"text","html":"<p>지어낸 국수는 9,000원이고 국물이 맑았어요</p>"},{"type":"image","file":"03_c.jpg"},{"type":"image","file":"04_d.jpg"},` +
 		`{"type":"text","html":"<p>다음에도 또 오고 싶은 곳이었어요 정말 좋았어요</p>"}]}`
-	right := `{"title":"지어낸 식당 후기","blocks":[{"type":"text","html":"<p>가게 앞 간판이 밝아서 멀리서도 보였어요</p>"},{"type":"image","file":"02_b.jpg"},` +
-		`{"type":"text","html":"<p>메뉴판은 벽에 크게 붙어 있었어요</p>"},{"type":"image","file":"05_e.jpg"},{"type":"text","html":"` + strings.ReplaceAll(listHTML, `"`, `\"`) + `"},` +
-		`{"type":"text","html":"<p>지어낸 국수는 9,000원이고 국물이 맑았어요</p>"},{"type":"image","file":"03_c.jpg"},` +
-		`{"type":"text","html":"<p>지어낸 만두는 7,000원, 주름이 촘촘했어요</p>"},{"type":"image","file":"01_a.jpg"},` +
-		`{"type":"text","html":"<p>다음에도 또 오고 싶은 곳이었어요 정말 좋았어요</p>"}]}`
-	s := &script{answers: map[string][]string{writer.FeatureWrite: {swapped}, writer.FeatureRevise: {right}, editor.FeatureReview: {pass()}}}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {swapped}, writer.FeatureRevise: {plannedDraft}, editor.FeatureReview: {pass()}}}
 	res := run(t, s, b)
 
 	write := s.reqs[0]
@@ -163,5 +165,49 @@ func TestNoPlanWithoutAnalysisFallsBackToTheWriter(t *testing.T) {
 		if f.Code == blocks.CheckAllPhotos && f.Name != "사진을 모두 씀" {
 			t.Fatalf("all = %+v", f)
 		}
+	}
+}
+
+/*
+The photo plan and the owner's extra request go together: the first draft and a rewrite by the
+owner's feedback get both, the extra request outside the plan's data, and the report keeps both.
+*/
+func TestThePlanAndTheExtraRequestTogether(t *testing.T) {
+	b := plannedBrief()
+	b.Location = "지어낸동"
+	b.ExtraRequest = madeUpRequest
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {plannedDraft}, editor.FeatureReview: {passWith(true, "지어낸 판단")}}}
+	res := run(t, s, b)
+	w, e := s.reqs[0].Prompt, s.reqs[1].Prompt
+	if !strings.Contains(w, "## 사진 배치 계획") || !strings.Contains(w, "> 주차 되는지 찾아서 한 줄 넣어줘") ||
+		strings.Index(w, "# 주인의 추가 요청") < strings.Index(w, "## 사진 배치 계획") || !strings.Contains(e, "# 주인의 추가 요청") {
+		t.Fatalf("writer prompt:\n%s", w)
+	}
+	if !res.Report.Passed || res.Report.Plan == nil || len(res.Report.Plan.Fixes) != 0 || res.Report.ExtraRequest == nil || !res.Report.ExtraRequest.Applied {
+		t.Fatalf("report = %+v, plan = %+v", res.Report, res.Report.Plan)
+	}
+
+	s = &script{answers: map[string][]string{writer.FeatureFeedback: {strings.TrimSuffix(plannedDraft, "}") + `,"feedbackNote":"말투만 고침"}`},
+		editor.FeatureReview: {passWith(false, "지어낸 이유로 뺐어요.")}}}
+	again, err := RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), b, res.Doc, res.Report, 1, "말투를 부드럽게")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := s.reqs[0].Prompt
+	if !strings.Contains(f, "## 사진 배치 계획") || !strings.Contains(f, "> 웨이팅 팁 강조") || strings.Index(f, "# 주인의 추가 요청") > strings.Index(f, "# 주인 의견") {
+		t.Fatalf("feedback prompt:\n%s", f)
+	}
+	if again.Report.Plan == nil || again.Report.PlanNote != "" || again.Report.ExtraRequest == nil || again.Report.ExtraRequest.Applied ||
+		again.Report.ExtraRequest.Note != "지어낸 이유로 뺐어요." {
+		t.Fatalf("report = %+v, plan = %+v, extra = %+v", again.Report, again.Report.Plan, again.Report.ExtraRequest)
+	}
+	var photos []string
+	for _, x := range again.Doc.Blocks {
+		if blocks.IsPhoto(x.Type) {
+			photos = append(photos, x.File)
+		}
+	}
+	if strings.Join(photos, ",") != "02_b.jpg,05_e.jpg,03_c.jpg,01_a.jpg" {
+		t.Fatalf("photos = %v", photos)
 	}
 }
