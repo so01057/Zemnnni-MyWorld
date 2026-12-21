@@ -170,6 +170,9 @@ function TextBlockEditor({ block, index, onChange, label }) {
   );
 }
 
+/* 묶음 블록은 옮기기만 되고 지울 수 없는 이유 */
+const IMAGE_SET_NOTE = '콜라주·슬라이드는 서버가 묶은 사진이라 옮길 수만 있고 지울 수 없어요. 저장하면 그대로 보존돼요.';
+
 /* 잠근 협찬 코드 블록의 안내 */
 const SPONSOR_CODE_NOTE = '협찬 코드는 맨 위에 고정이라 옮기거나 지울 수 없어요. 코드는 리뷰 화면의 "협찬 코드"에서 바꿔요.';
 
@@ -255,7 +258,8 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
                 <input className="input" data-focus="content" value={b.text} maxLength={500} aria-label={label}
                        onChange={(e) => onBlockChange(i, { text: e.target.value })} />
               )}
-              {b.type === 'image' && <BlockView block={b} photos={photos} accessToken={accessToken} />}
+              {(b.type === 'image' || b.type === 'imageGroup' || b.type === 'imageStrip') && <BlockView block={b} photos={photos} accessToken={accessToken} />}
+              {(b.type === 'imageGroup' || b.type === 'imageStrip') && <p className="muted small">{IMAGE_SET_NOTE}</p>}
               {b.type === 'divider' && <hr className="blog-divider" />}
               {b.type === 'place' && (
                 <>

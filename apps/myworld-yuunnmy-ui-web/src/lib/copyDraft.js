@@ -5,11 +5,13 @@
  *        사진은 이미지를 넣지 않고(네이버가 외부 이미지를 막는다) 그 자리에 "[사진 n · 0n_이름.jpg]" 한 줄을 둔다.
  *        n과 파일 이름은 사진 zip(GET .../photos.zip?draftVersion=, yuunnmy.md)의 순서·이름과 같다: 초안 사진 블록에 처음 나온 순서,
  *        안 쓴 사진은 그 뒤에 사진 순서로, 이름은 내보내기 이름의 번호만 그 순서로 바꾼 것(서버 reviews.PhotosZip·FileName).
+ *        콜라주(imageGroup)·슬라이드(imageStrip)는 files 순서대로 사진 자리 줄을 넣고 앞에 "[여기 사진 n장은 콜라주로 묶어 주세요]" 안내 줄을 둔다(T-40bz).
  *        지도 블록은 "[지도: 가게 이름 · 주소]" 한 줄(네이버 에디터의 장소 버튼으로 넣으라는 뜻). 글은 모두 이스케이프해 태그가 살아나지 않는다.
  *        협찬 코드(code, T-40bb)를 담은 맨 위 sponsorBanner 블록은 HTML 맨 위에 서버가 거른 코드를 그대로 넣고, 일반 글에는 "[협찬 코드: HTML 복사로 들어가요]" 한 줄.
  *        예전 초안의 협찬처 배너(코드 없는 sponsorBanner)는 넣지 않는다(T-40bo, 협찬처를 없앴다).
  */
 import { sanitizeHtml } from './sanitize.js';
+import { imageFiles, imageSetNotice, isImageSet } from './imageSet.js';
 import { placeView } from './place.js';
 import { SPONSOR_CODE_PLAIN, hasSponsorCode } from './sponsors.js';
 
@@ -51,8 +53,13 @@ export function photoNumbers(blocks, photos) {
   const known = new Set(list.map((p) => p.fileName));
   const order = [];
   for (const b of Array.isArray(blocks) ? blocks : []) {
-    const file = String(b?.file ?? '').trim();
-    if (IMAGE_TYPES.has(b?.type) && known.has(file) && !order.includes(file)) order.push(file);
+    if (!IMAGE_TYPES.has(b?.type)) continue;
+    /* 서버 blocks.PhotoFiles: image는 file, 묶음은 files 뒤에 file */
+    const files = b.type === 'image' ? [b.file] : [...(Array.isArray(b.files) ? b.files : []), ...(b.file ? [b.file] : [])];
+    for (const f of files) {
+      const file = String(f ?? '').trim();
+      if (known.has(file) && !order.includes(file)) order.push(file);
+    }
   }
   for (const p of list) if (!order.includes(p.fileName)) order.push(p.fileName);
   return new Map(order.map((file, i) => [file, { n: i + 1, name: zipName(file, i + 1) }]));
@@ -96,6 +103,13 @@ function blockParts(block, numbers) {
     case 'sponsorBanner':
       /* 서버(blocks.CleanSponsorCode)가 거른 코드. 캠페인이 준 그대로여야 사이트의 확인이 통과하므로 바꾸지 않는다 */
       return hasSponsorCode(block) ? { html: block.code.trim(), plain: SPONSOR_CODE_PLAIN } : null;
+    case 'imageGroup':
+    case 'imageStrip': {
+      const files = imageFiles(block);
+      if (files.length === 0) return null;
+      const lines = [imageSetNotice(block), ...files.map((f) => photoMarker(f, numbers))];
+      return { html: lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('\n'), plain: lines.join('\n') };
+    }
     default:
       if (IMAGE_TYPES.has(block?.type)) {
         const line = photoMarker(block.file, numbers);
@@ -116,7 +130,7 @@ export function draftClipboard(draft, photos) {
   return {
     html: parts.map((p) => p.html).join('\n'),
     plain: parts.map((p) => p.plain).join('\n\n'),
-    photoCount: blocks.filter((b) => IMAGE_TYPES.has(b?.type)).length,
+    photoCount: blocks.reduce((n, b) => n + (isImageSet(b) ? imageFiles(b).length : IMAGE_TYPES.has(b?.type) ? 1 : 0), 0),
     hasCode: blocks.some(hasSponsorCode),
   };
 }

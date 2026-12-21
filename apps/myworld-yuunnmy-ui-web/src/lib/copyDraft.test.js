@@ -43,6 +43,18 @@ test('사진 번호는 zip 순서: 초안에 처음 나온 순서, 안 쓴 사�
   assert.equal(photoNumbers([{ type: 'imageStrip', file: '02_메뉴판.png' }], photos).get('02_메뉴판.png').n, 1);
 });
 
+test('사진 번호: 묶음의 files도 블록 순서대로 센다(서버 zip과 같음), 같은 사진은 처음 번호', () => {
+  const blocks = [
+    { type: 'imageGroup', files: ['02_메뉴판.png', '01_외관.jpg'] },
+    { type: 'image', file: '03_지어낸_국수.jpg' },
+    { type: 'imageStrip', files: ['02_메뉴판.png'] },
+  ];
+  const numbers = photoNumbers(blocks, photos);
+  assert.equal(numbers.get('02_메뉴판.png').n, 1);
+  assert.equal(numbers.get('01_외관.jpg').n, 2);
+  assert.equal(numbers.get('03_지어낸_국수.jpg').n, 3);
+});
+
 test('사진 자리 표시와 지도 자리 표시', () => {
   const numbers = photoNumbers(draft.blocks, photos);
   assert.equal(photoMarker('01_외관.jpg', numbers), '[사진 2 · 02_외관.jpg]');
@@ -135,4 +147,21 @@ test('협찬 코드가 있으면 HTML 맨 위에 거른 코드를 그대로, 일
   assert.equal(draftClipboard({ blocks: [{ ...block, code: ' ', bannerFile: '00_협찬배너.png' }] }, photos).hasCode, false);
   assert.match(copiedText(true), /협찬 코드도 HTML로/);
   assert.equal(copiedText(), COPIED_TEXT);
+});
+
+test('콜라주·슬라이드는 안내 줄 뒤에 files 순서대로 사진 자리를 넣는다(T-40bz)', () => {
+  const draft = { blocks: [
+    { type: 'imageGroup', files: ['03_지어낸_국수.jpg', '01_외관.jpg', '02_메뉴판.png'] },
+    { type: 'imageStrip', files: ['01_외관.jpg', '', '02_메뉴판.png'] },
+  ] };
+  const out = draftClipboard(draft, photos);
+  /* 번호는 사진 zip과 같다: 서버 zip처럼 묶음의 files도 블록 순서대로 센다 */
+  assert.equal(out.plain, [
+    '[여기 사진 3장은 콜라주로 묶어 주세요]\n[사진 1 · 01_지어낸_국수.jpg]\n[사진 2 · 02_외관.jpg]\n[사진 3 · 03_메뉴판.png]',
+    '[여기 사진 2장은 슬라이드로 묶어 주세요]\n[사진 2 · 02_외관.jpg]\n[사진 3 · 03_메뉴판.png]',
+  ].join('\n\n'));
+  assert.match(out.html, /<p>\[여기 사진 3장은 콜라주로 묶어 주세요\]<\/p>/);
+  assert.match(out.html, /<p>\[여기 사진 2장은 슬라이드로 묶어 주세요\]<\/p>/);
+  assert.equal(out.photoCount, 5);
+  assert.equal(draftClipboard({ blocks: [{ type: 'imageGroup', files: [] }] }, photos).plain, '');
 });
