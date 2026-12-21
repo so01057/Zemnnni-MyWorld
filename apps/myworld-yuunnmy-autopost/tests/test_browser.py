@@ -289,6 +289,21 @@ def test_sponsor_code_goes_on_top_with_image_and_link(make_worker, server):
     assert "sponsor.example.test" not in text and "T40BC" not in text
 
 
+def test_sponsor_code_pathless_link_saved_when_editor_adds_slash(make_worker, server):
+    """경로 없는 협찬 링크에 에디터가 끝 슬래시를 붙여도 SAVED로 끝나고 뒤 블록이 모두 들어간다."""
+    server.editor_options = {"linkTrailingSlash": True}
+    code = f'<a href="https://sponsor.example.test" target="_blank"><img src="{SPONSOR_IMG.replace("&", "&amp;")}"></a>'
+    server.add(sample_review("R1", sponsor_code=code))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert all(b.status == "넣음" for b in rr.blocks if not b.skipped), report.render()
+    top = worker.session.naver_page().frame_locator("#mainFrame").locator(".se-component:not(.se-documentTitle)").first
+    assert top.locator("a").get_attribute("href") == "https://sponsor.example.test/"
+
+
 @pytest.mark.parametrize("pasted", ["drop", "rehost"])
 def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pasted):
     """에디터가 코드의 이미지를 버리거나 자기 주소로 바꾸면 그 리뷰를 멈추고 나머지를 넣지 않으며 임시저장하지 않는다."""
@@ -298,10 +313,10 @@ def test_sponsor_code_not_in_stops_review_without_saving(make_worker, server, pa
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
     rr = report.reviews[0]
-    assert rr.result == "FAILED" and rr.reason == "협찬 코드가 들어가지 않았어요", report.render()
+    assert rr.result == "FAILED" and rr.reason.startswith("협찬 코드가 들어가지 않았어요(1번 블록"), report.render()
     assert server.saved == 0
     assert server.save_results[0]["result"] == "FAILED"
-    assert server.save_results[0]["error"] == "협찬 코드가 들어가지 않았어요"
+    assert server.save_results[0]["error"].startswith("협찬 코드가 들어가지 않았어요(1번 블록")
     assert all(b.skipped for b in rr.blocks[1:])
     assert "se-text" not in editor_types(worker)
 

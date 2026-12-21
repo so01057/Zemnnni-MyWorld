@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 
 import pytest
@@ -75,6 +76,39 @@ def test_judge_sponsor_code():
     assert not a.success and not a.checks["맨 위"]
 
 
+@pytest.mark.parametrize("code_href, seen_href, ok", [
+    ("https://sponsor.example.test", "https://sponsor.example.test/", True),
+    ("https://sponsor.example.test/", "https://sponsor.example.test/", True),
+    ("https://sponsor.example.test/", "https://sponsor.example.test", True),
+    ("https://Sponsor.Example.TEST", "https://sponsor.example.test/", True),
+    ("HTTPS://sponsor.example.test", "https://sponsor.example.test/", True),
+    ("https://sponsor.example.test:443", "https://sponsor.example.test/", True),
+    ("http://sponsor.example.test:80/a", "http://sponsor.example.test/a", True),
+    ("https://sponsor.example.test/?c=Fake1", "https://sponsor.example.test/?c=Fake1", True),
+    ("https://sponsor.example.test?c=Fake1", "https://sponsor.example.test/?c=Fake1", True),
+    ("https://sponsor.example.test/?c=Fake1", "https://sponsor.example.test/?c=fake1", False),
+    ("https://sponsor.example.test/a", "https://sponsor.example.test/a/", False),
+    ("https://sponsor.example.test:8443", "https://sponsor.example.test/", False),
+    ("https://sponsor.example.test", "https://other.example.test/", False),
+    ("https://sponsor.example.test/campaign/fake", "https://sponsor.example.test/campaign/other", False),
+])
+def test_judge_sponsor_link_normalized(code_href, seen_href, ok):
+    code = f'<a href="{code_href}"><img src="{IMG}"></a>'
+    a = Attempt("CLIPBOARD_PASTE", "")
+    judge_sponsor_code(a, code_block(code), 1, [media([IMG_READ], [seen_href]), media()])
+    assert a.checks["링크 주소 그대로"] is ok, a.checks
+    assert a.success is ok
+
+
+def test_judge_sponsor_image_src_must_stay():
+    a = Attempt("CLIPBOARD_PASTE", "")
+    judge_sponsor_code(a, code_block(), 1, [media([IMG_READ.replace("&v=1", "&v=2")], [LINK])])
+    assert not a.checks["이미지 주소 그대로"] and not a.success
+    a = Attempt("CLIPBOARD_PASTE", "")
+    judge_sponsor_code(a, code_block(), 1, [media(["HTTPS://Sponsor.Example.Test/traffic.php?code=T40BC-fake&v=1"], [LINK])])
+    assert a.success
+
+
 class FakePage:
     def wait_for_timeout(self, ms):
         pass
@@ -83,8 +117,9 @@ class FakePage:
 class FakeEditor:
     """Poster가 부르는 EditorPage 동작만 흉내 낸다. pasted_images: keep·drop·rehost."""
 
-    def __init__(self, pasted_images: str = "keep"):
+    def __init__(self, pasted_images: str = "keep", link_trailing_slash: bool = False):
         self.pasted_images = pasted_images
+        self.link_trailing_slash = link_trailing_slash
         self.page = FakePage()
         self.title = ""
         self.components: list[dict] = [{"type": "text", "paragraphs": [""], "images": [], "links": []}]
@@ -136,10 +171,16 @@ class FakeEditor:
         if B.code_images(found):
             if self.pasted_images != "drop":
                 src = B.code_images(found) if self.pasted_images == "keep" else ["https://postfiles.example.test/x.png"]
-                self.components.append({"type": "image", "paragraphs": [], "images": src, "links": B.code_links(found)})
+                self.components.append({"type": "image", "paragraphs": [], "images": src, "links": self._links(found)})
         else:
             self.components.append({"type": "text", "paragraphs": text.split("\n"), "images": [], "links": []})
         self.components.append({"type": "text", "paragraphs": [""], "images": [], "links": []})
+
+    def _links(self, found):
+        links = B.code_links(found)
+        if not self.link_trailing_slash:
+            return links
+        return [h + "/" if re.fullmatch(r"https?://[^/?#]+", h) else h for h in links]
 
     def outline(self):
         return Outline.from_raw([{"type": c["type"], "paragraphs": c["paragraphs"], "images": len(c["images"])}
@@ -177,12 +218,24 @@ def test_code_block_goes_first_then_rest_and_saves():
     assert rr.order_kept
 
 
+def test_pathless_link_saved_when_editor_adds_trailing_slash():
+    code = f'<a href="https://sponsor.example.test"><img src="{IMG}"></a>'
+    editor = FakeEditor(link_trailing_slash=True)
+    rr = post(editor, draft(code_block(code), {"type": "text", "html": SPONSOR_TEXT},
+                            {"type": "text", "html": "<p>지어낸 본문입니다.</p>"}))
+    assert rr.result == "SAVED", rr
+    assert editor.media()[0]["links"] == ["https://sponsor.example.test/"]
+    assert [b.status for b in rr.blocks] == ["넣음", "넣음", "넣음"]
+    assert editor.saved == 1 and rr.reason is None
+
+
 @pytest.mark.parametrize("pasted", ["drop", "rehost"])
 def test_stops_review_when_code_does_not_go_in(pasted):
     editor = FakeEditor(pasted)
     rr = post(editor, draft(code_block(), {"type": "text", "html": SPONSOR_TEXT},
                             {"type": "image", "file": "01_a.png"}))
-    assert rr.result == "FAILED" and rr.reason == SPONSOR_CODE_FAILED == "협찬 코드가 들어가지 않았어요"
+    assert rr.result == "FAILED" and rr.reason.startswith(SPONSOR_CODE_FAILED)
+    assert "1번 블록" in rr.reason and "sponsor.example.test" not in rr.reason
     assert not rr.saved and editor.saved == 0
     assert editor.pastes == [CODE]
     assert rr.blocks[0].status == "못 넣음"
@@ -243,7 +296,7 @@ def test_editor_driver_restores_clipboard_after_each_review():
     driver = EditorDriver(FakeNaver(editor), lambda: Poster(config()), clip)
     rr = ReviewReport(review_id="R-FAKE", label="리뷰 R-FAKE")
     driver.post(draft(code_block()), {}, rr)
-    assert rr.reason == SPONSOR_CODE_FAILED
+    assert rr.reason.startswith(SPONSOR_CODE_FAILED)
     assert len(clip.restored) == 1
 
 

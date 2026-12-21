@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 from typing import Callable
 
 from playwright.sync_api import Error as PlaywrightError
@@ -61,7 +62,7 @@ class Poster:
             rr.blocks.append(result)
             self.insert_block(editor, block, photos, result)
             if B.kind(block) == "sponsorCode" and not result.inserted:
-                self._stop_after_sponsor_code(draft, i, rr)
+                self._stop_after_sponsor_code(draft, i, rr, result)
                 return
 
         try:
@@ -93,13 +94,13 @@ class Poster:
             rr.reason = None
 
     @staticmethod
-    def _stop_after_sponsor_code(draft: Draft, failed_index: int, rr: ReviewReport) -> None:
+    def _stop_after_sponsor_code(draft: Draft, failed_index: int, rr: ReviewReport, result: BlockResult) -> None:
         """협찬 코드가 안 들어가면 그 리뷰를 멈춘다: 나머지 블록을 넣지 않고 임시저장도 누르지 않는다."""
         for j, rest in enumerate(draft.blocks[failed_index:], failed_index + 1):
             rr.blocks.append(BlockResult(index=j, type=str(rest.get("type") or "?"), chars=B.char_count(rest),
                                          files=B.image_files(rest), skipped=SKIP_AFTER_SPONSOR_CODE))
         rr.saved = False
-        rr.result, rr.reason = "FAILED", SPONSOR_CODE_FAILED
+        rr.result, rr.reason = "FAILED", sponsor_code_reason(failed_index, result)
 
     @staticmethod
     def expected_types(draft: Draft, rr: ReviewReport) -> list[str]:
@@ -319,6 +320,35 @@ class Poster:
             attempt.millis = int((time.monotonic() - start) * 1000)
 
 
+def sponsor_code_reason(index: int, result: BlockResult) -> str:
+    """멈춘 이유를 블록 번호와 어긋난 검사 이름으로 적는다. 주소·코드는 적지 않는다."""
+    attempt = result.attempts[-1] if result.attempts else None
+    wrong = [name for name, ok in (attempt.checks if attempt else {}).items() if not ok]
+    detail = ", ".join(wrong) if wrong else (attempt.error if attempt and attempt.error else "이유를 알 수 없음")
+    return f"{SPONSOR_CODE_FAILED}({index}번 블록 협찬 코드, 어긋난 검사: {detail}). 뒤 블록은 넣지 않고 임시저장도 하지 않았어요"
+
+
+def normalize_url(url: str) -> str:
+    """주소 비교용. scheme·host는 소문자, 빈 path는 /, 기본 포트(80·443)는 뺀다. path·query·fragment는 그대로 둔다."""
+    try:
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return url.strip()
+    if not parts.scheme or not host:
+        return url.strip()
+    scheme = parts.scheme.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if port and not (scheme == "http" and port == 80 or scheme == "https" and port == 443):
+        host = f"{host}:{port}"
+    userinfo = parts.netloc.rpartition("@")[0]
+    if userinfo:
+        host = f"{userinfo}@{host}"
+    return urlunsplit((scheme, host, parts.path or "/", parts.query, parts.fragment))
+
+
 def judge_sponsor_code(attempt: Attempt, block: dict, before: int, media: list[dict]) -> None:
     """협찬 코드를 넣은 뒤 판정. 새로 생긴 자리(넣기 전 마지막 컴포넌트부터)가 맨 위이고, 그 안에 이미지와 링크가
     있으며, 코드 속 이미지 주소(쿼리까지)와 링크 주소가 바뀌지 않았는지 본다. 보고서에는 주소를 남기지 않는다.
@@ -334,8 +364,10 @@ def judge_sponsor_code(attempt: Attempt, block: dict, before: int, media: list[d
     attempt.checks["맨 위"] = not any(non_empty(m) for m in media[:start])
     attempt.checks["이미지"] = bool(images)
     attempt.checks["링크"] = bool(links)
-    attempt.checks["이미지 주소 그대로"] = all(src in images for src in B.code_images(block))
-    attempt.checks["링크 주소 그대로"] = all(href in links for href in B.code_links(block))
+    seen_images = {normalize_url(src) for src in images}
+    seen_links = {normalize_url(href) for href in links}
+    attempt.checks["이미지 주소 그대로"] = all(normalize_url(src) in seen_images for src in B.code_images(block))
+    attempt.checks["링크 주소 그대로"] = all(normalize_url(href) in seen_links for href in B.code_links(block))
     attempt.success = all(attempt.checks.values())
     attempt.error = None if attempt.success else "협찬 코드의 이미지·링크가 그대로 들어가지 않음"
 
