@@ -202,6 +202,34 @@ const FAKE_DRAFT_COPY = {
 };
 
 /*
+ * 콜라주(imageGroup) 3장·슬라이드(imageStrip) 5장이 든 지어낸 초안(T-40bz). 사진 이름은 지어낸 것이라 서버에 없는 사진이 섞여도 낱장 자리로 그려야 한다
+ */
+const FAKE_SET_GROUP = { type: 'imageGroup', files: ['01_sample-a.png', '02_sample-b.png', '03_missing.png'] };
+const FAKE_SET_STRIP = { type: 'imageStrip', files: ['01_sample-a.png', '02_sample-b.png', '03_missing.png', '04_missing.png', '05_missing.png'] };
+const FAKE_DRAFT_IMAGE_SETS = {
+  ...FAKE_DRAFT,
+  blocks: [
+    FAKE_DRAFT.blocks[0],
+    { type: 'text', html: '<p>지어낸 첫 문단이에요.</p>' },
+    FAKE_SET_GROUP,
+    { type: 'text', html: '<p>지어낸 둘째 문단이에요.</p>' },
+    FAKE_SET_STRIP,
+    { type: 'quote', text: '지어낸 인용' },
+  ],
+};
+/* 고쳐 저장하면 콜라주·슬라이드 블록이 같은 files 로 돌아와야 한다. 다르면 400 으로 답해 저장 안내가 안 뜨게 한다 */
+const IMAGE_SETS_SAVE_FULFILL = [{
+  match: /\/reviews\/[^/]+\/drafts\/1$/, method: 'PUT',
+  respond: (route) => {
+    const body = route.request().postDataJSON();
+    const sets = (body?.blocks ?? []).filter((b) => b.type === 'imageGroup' || b.type === 'imageStrip');
+    const same = JSON.stringify(sets) === JSON.stringify([FAKE_SET_GROUP, FAKE_SET_STRIP]);
+    if (!same) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'E2E400', message: '콜라주·슬라이드 블록이 달라졌다' }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { ...FAKE_DRAFT_IMAGE_SETS, title: body.title, blocks: body.blocks } }) });
+  },
+}];
+
+/*
  * 사진마다 메뉴를 고른 리뷰(T-40be)의 지어낸 초안. 사진은 SEED['yuunnmy-photo-menu'] 의 두 장(01_ 은 지어낸 해물짬뽕탕으로 지정, 02_ 는 지정 없음).
  * 새 서버 검사 PHOTO_MENU_TAG 는 보고서에 한글 이름으로 보여야 한다
  */
@@ -735,6 +763,20 @@ const APPS = {
       {
         name: 'draft-copy-menu-fill', seed: true, only: 'mobile', expectText: '메뉴 채우기: 지어낸 해물짬뽕 문단을', fulfill: draftFulfill(FAKE_DRAFT_COPY),
         actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      /* 콜라주 3장·슬라이드 5장(T-40bz): 낱장 사진과 라벨, 글 복사, 고쳐 저장해도 블록이 같은 모양으로 남는다 */
+      {
+        name: 'draft-image-sets', seed: true, expectText: '콜라주 3장', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '슬라이드 5장' }],
+      },
+      {
+        name: 'draft-image-sets-copy', seed: true, only: 'mobile', expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '글 복사' }, { wait: 300 }],
+      },
+      {
+        name: 'draft-image-sets-saved', seed: true, only: 'mobile', expectText: '초안을 저장했어요.', noText: ['콜라주·슬라이드 블록이 달라졌다'],
+        fulfill: [...draftFulfill(FAKE_DRAFT_IMAGE_SETS), ...IMAGE_SETS_SAVE_FULFILL],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { click: '고치기' }, { fill: ['form.editor input.input', '지어낸 새 제목'] }, { css: 'form.editor button[type="submit"]' }, { wait: 500 }, { click: '콜라주 3장' }],
       },
       /* 초안 끝의 지도 카드와, 서버 검사 지적이 남은 지적에 한 번 더 들어 있어도 한 번만 보이는지 */
       {
