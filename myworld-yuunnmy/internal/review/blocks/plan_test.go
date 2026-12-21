@@ -629,9 +629,11 @@ func TestArrangeRemovesOnlyTheListLinesOfACopyWhateverFollows(t *testing.T) {
 		"tail 0":              {"지어낸 국수 9,000원<br>지어낸 만두 7,000원", ""},
 		"tail 6":              {"지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>" + "맛있었어요!", "<p>맛있었어요!</p>"},
 		"tail 30":             {"지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>" + tail30, "<p>" + tail30 + "</p>"},
-		"long text on a line": {"지어낸 국수 9,000원 " + tail30 + "<br>지어낸 만두 7,000원 " + tail30, ""},
+		"marks after price":   {"지어낸 국수 9,000원 !!!!!!!<br>지어낸 만두 7,000원 (진짜 맛있음)", ""},
 		"lines reordered":     {"지어낸 만두 7,000원<br>지어낸 국수 9,000원<br>" + tail30, "<p>" + tail30 + "</p>"},
 		"price written other": {"지어낸 국수 9000원<br>지어낸 만두 7,000 원<br>" + tail30, "<p>" + tail30 + "</p>"},
+		"price in 만원":         {"지어낸 국수 0.9만원<br>지어낸 만두 7000원<br>" + tail30, "<p>" + tail30 + "</p>"},
+		"price with ₩":        {"- 지어낸 국수: ₩9,000<br>· 지어낸 만두 (7,000원)<br>" + tail30, "<p>" + tail30 + "</p>"},
 		"tail before":         {tail30 + "<br>지어낸 국수 9,000원<br>지어낸 만두 7,000원", "<p>" + tail30 + "</p>"},
 	}
 	for name, tc := range cases {
@@ -649,13 +651,21 @@ func TestArrangeRemovesOnlyTheListLinesOfACopyWhateverFollows(t *testing.T) {
 	}
 }
 
-func TestArrangeKeepsASentenceThatMentionsOneDishOfTheList(t *testing.T) {
+func TestArrangeKeepsTheWritersSentencesThatStartWithDishesOfTheList(t *testing.T) {
 	c := planned()
 	list, _ := c.Plan.MenuBoardBlock()
 	for _, said := range []string{
 		"지어낸 국수 9,000원이라니 국물이 맑고 진해서 놀랐어요<br>지어낸 만두는 주름이 촘촘했어요",
 		"오늘은 지어낸 국수와 지어낸 만두를 시켰어요",
 		"지어낸 국수 9,000원에 이 맛이면 괜찮죠<br>다음엔 지어낸 만두도 먹어 볼게요",
+		"지어낸 국수 9,000원이었는데 양이 많았다<br>지어낸 만두 7,000원인데 주름이 촘촘했다",
+		"지어낸 국수 9,000원은 양이 많았고<br>지어낸 만두 7,000원은 양이 적었다",
+		"지어낸 국수 9,000원에 이 양이면 괜찮죠<br>지어낸 만두 7,000원도 아깝지 않았어요<br>다음에 또 올게요",
+		"지어낸 국수 2그릇 시켰는데 금방 비웠다<br>지어낸 만두 1접시는 둘이 나눠 먹었다",
+		"지어낸 국수 9,000원 최고<br>지어낸 만두 7,000원 강추!",
+		"지어낸 국수 9,000원 국물이 맑고 진해서 한 그릇을 금방 비웠어요<br>지어낸 만두 7,000원 주름이 촘촘했어요",
+		"지어낸 국수 9,000원보다 지어낸 만두 7,000원이 더 끌렸다",
+		"지어낸 국수 9,000원, 지어낸 만두 7,000원 둘 다 맛있었어요",
 	} {
 		t.Run(said, func(t *testing.T) {
 			blocks := []Block{
@@ -670,5 +680,39 @@ func TestArrangeKeepsASentenceThatMentionsOneDishOfTheList(t *testing.T) {
 				t.Fatalf("notes = %q\nblocks = %+v", notes, got.Blocks)
 			}
 		})
+	}
+}
+
+func TestSplitListCopyKeepsSentencesOnBiggerMenuBoards(t *testing.T) {
+	names := []string{"지어낸 국수", "지어낸 만두", "지어낸 볶음밥", "지어낸 차"}
+	board := func(n int) ([]MenuLine, Block) {
+		var menu []MenuLine
+		var ls []string
+		for i, name := range names[:n] {
+			menu = append(menu, MenuLine{Name: name, Price: wonp(9000 - 1000*i)})
+			ls = append(ls, fmt.Sprintf("%s %d,000원", name, 9-i))
+		}
+		return menu, textLines(ls)
+	}
+	tail := "국물이 맑고 진해서 한 그릇을 금방 비웠어요"
+	cases := []struct {
+		dishes int
+		html   string
+		copied bool
+		rest   []string
+	}{
+		{3, "<p>지어낸 국수 9,000원이었는데 양이 많았다<br>지어낸 만두 7,000원인데 주름이 촘촘했다</p>", false, nil},
+		{4, "<p>지어낸 국수 9,000원이었는데 양이 많았다<br>지어낸 만두 7,000원인데 주름이 촘촘했다</p>", false, nil},
+		{3, "<p>지어낸 국수 9,000원<br>" + tail + "</p>", false, nil},
+		{3, "<p>지어낸 만두 8,000원<br>지어낸 국수 9000원<br>" + tail + "</p>", true, []string{tail}},
+		{4, "<p>지어낸 볶음밥 7000원<br>지어낸 국수 0.9만원<br>" + tail + "</p>", true, []string{tail}},
+		{4, "<p>지어낸 차 6,000원 👍<br>지어낸 만두 8,000원 (진짜 맛있음)<br>지어낸 국수 9,000원 !!!!!!!<br>" + tail + "</p>", true, []string{tail}},
+	}
+	for _, tc := range cases {
+		menu, list := board(tc.dishes)
+		rest, copied := splitListCopy(Block{Type: TypeText, HTML: tc.html}, list, menu)
+		if copied != tc.copied || !reflect.DeepEqual(rest, tc.rest) {
+			t.Errorf("%d dishes, %q: copied = %v rest = %q, want %v %q", tc.dishes, tc.html, copied, rest, tc.copied, tc.rest)
+		}
 	}
 }
