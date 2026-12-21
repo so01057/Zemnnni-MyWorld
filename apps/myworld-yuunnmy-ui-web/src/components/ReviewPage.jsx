@@ -133,20 +133,23 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
 
 function DraftSection({ review, drafts, poll, error, locked, finished }) {
   const drafting = review.draftingYn === 'Y';
+  const doneNow = !drafting && finished && Boolean(review.latestDraftVersion);
+  let announce = '';
+  if (doneNow) announce = `초안 완료. ${review.latestDraftVersion}번째 초안이 생겼어요.`;
+  else if (drafting && poll?.outcome === 'timeout') announce = TIMEOUT_TEXT;
   return (
     <section className="card" aria-labelledby="drafts-title">
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
       {drafting && poll?.outcome === 'wait' && <ProgressBar label="초안 만드는 중" />}
-      {!drafting && finished && review.latestDraftVersion && (
-        <Notice tone="info" action={<Link to={draftPath(review.reviewId, review.latestDraftVersion)} className="btn btn-secondary">초안 보기</Link>}>
+      {doneNow && (
+        <Notice tone="info" quiet action={<Link to={draftPath(review.reviewId, review.latestDraftVersion)} className="btn btn-secondary">초안 보기</Link>}>
           초안 완료. {review.latestDraftVersion}번째 초안이 생겼어요.
         </Notice>
       )}
       <h2 className="section-title" id="drafts-title">초안</h2>
       {drafting && (
-        <p className="muted" id="drafting-reason" role={poll?.outcome === 'timeout' ? 'status' : undefined}>
-          {poll?.outcome === 'timeout'
-            ? '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.'
-            : DRAFTING_TEXT}
+        <p className="muted" id="drafting-reason">
+          {poll?.outcome === 'timeout' ? TIMEOUT_TEXT : DRAFTING_TEXT}
         </p>
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
@@ -175,6 +178,7 @@ function DraftSection({ review, drafts, poll, error, locked, finished }) {
 }
 
 /* 초안을 시작한 뒤 안내(T-40bh). 화면을 막지 않는다 */
+const TIMEOUT_TEXT = '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.';
 const DRAFTING_TEXT = "만드는 중이에요. 다른 일 하셔도 돼요. 끝나면 목록에 '초안 완료'가 떠요. 그동안 사진은 바꿀 수 없어요.";
 
 /* 작가에게 추가 요청(T-40bi). 컨셉과 따로, 이 리뷰에만 부탁할 것 */
