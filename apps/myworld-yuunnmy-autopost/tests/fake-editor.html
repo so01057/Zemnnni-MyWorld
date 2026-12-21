@@ -78,9 +78,11 @@
   // 콜라주·슬라이드 선택지를 꺼 둔다(se-is-disabled, 누를 수 없음). groupChunks는 받은 묶음마다 사진 수를 적는다.
   // placeStale: 0.1.9·0.1.10 실제 장소 창처럼 검색어와 무관한 목록(늘 같은 6곳)을 결과 대신 먼저 그린다. late면 그 뒤
   // 1.2초에 진짜 결과로 바꾸고, once면 첫 검색은 무관한 목록만 그리고 다시 검색해야 진짜 결과를 준다.
+  // placeReuse: 실제 장소 창(2026-12-22 확인)처럼 창을 열 때 추천 목록을 보이고, 검색하면 새 항목을 만들지 않고
+  // 그 항목의 글자만 바꾼다(남는 항목은 지운다).
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
-                                 imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: ''},
+                                 imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false},
                                 /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
@@ -480,6 +482,7 @@
       d.remove();
     };
     input.focus();
+    if (OPTIONS.placeReuse) showPlaces(d, STALE, 0);
   }
 
   const STALE = [1, 2, 3, 4, 5, 6].map((n) => ({name: '무관한 추천 카페 ' + n, address: '다른시 엉뚱로 ' + n}));
@@ -502,6 +505,16 @@
     // 실제 창처럼 결과는 조금 뒤에 바뀌고, Enter 뒤 포커스는 검색 칸을 떠난다.
     d.querySelector('input').blur();
     setTimeout(() => {
+      const old = [...box.querySelectorAll('.se-place-map-search-result-item')];
+      if (OPTIONS.placeReuse && old.length >= found.length && found.length) {
+        found.forEach((p, i) => {
+          old[i].querySelector('strong').textContent = p.name;
+          old[i].querySelector('span').textContent = p.address;
+          old[i].querySelector('button').onclick = () => { chosenPlace = p; };
+        });
+        old.slice(found.length).forEach((el) => el.remove());
+        return;
+      }
       // placeKeepOld면 옛 결과를 지우지 않고 숨긴 채 새 결과를 덧붙인다(숨은 항목이 DOM에 남는 화면).
       if (OPTIONS.placeKeepOld) box.querySelectorAll(':scope > *').forEach((el) => { el.style.display = 'none'; });
       else box.innerHTML = '';

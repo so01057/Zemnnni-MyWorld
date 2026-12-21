@@ -743,9 +743,11 @@ class EditorPage:
     def _search_place(self, frame, query: str) -> "PlaceSearch":
         """검색 칸에 검색어를 넣고 Enter. 새로 그려진 결과 목록이 이 검색어와 관련 있거나 "결과 없음"이 보일 때까지
         기다린다. 새 목록이 검색어와 무관하면(앞 검색·추천 목록) 더 기다리고, 절반이 지나도 그대로면 검색어를 다시 넣고
-        한 번 더 검색한다(검색 버튼이 보이면 누르고, 아니면 Enter). 끝까지 무관하면 그 목록을 돌려준다(맞추기에서 걸러짐)."""
+        한 번 더 검색한다(검색 버튼이 보이면 누르고, 아니면 Enter). 끝까지 무관하면 그 목록을 돌려준다(맞추기에서 걸러짐).
+        실제 장소 창은 결과 요소를 다시 쓰고 글자만 바꾸기도 해서(2026-12-22 확인), 새 요소가 없어도 목록 내용이
+        검색 전과 달라지면 바뀐 것으로 본다."""
         cfg = self.config
-        self._place_state(frame, mark=True)
+        shown = _place_items(self._place_state(frame, mark=True))
         search = frame.locator(cfg.placeSearchInput).first
         typed = self._type_place_query(search, query)
         guard.press_on(search, "장소 검색 칸", "Enter")
@@ -756,8 +758,8 @@ class EditorPage:
         while time.monotonic() < deadline:
             self.page.wait_for_timeout(250)
             state = self._place_state(frame)
-            changed = changed or bool(state["fresh"])
             results = _place_items(state)
+            changed = changed or bool(state["fresh"]) or results != shown
             if changed and results and place_results_related(query, results):
                 self.page.wait_for_timeout(250)
                 results = _place_items(self._place_state(frame))
@@ -766,7 +768,7 @@ class EditorPage:
                 return PlaceSearch([], typed, retried, None)
             if not retried and time.monotonic() > half:
                 retried = True
-                self._place_state(frame, mark=True)
+                shown = _place_items(self._place_state(frame, mark=True))
                 typed = self._type_place_query(search, query) and typed
                 button = frame.locator(cfg.placeSearchButton).first
                 if button.count() > 0 and button.is_visible():

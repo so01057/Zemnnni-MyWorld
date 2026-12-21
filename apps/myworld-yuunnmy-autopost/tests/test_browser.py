@@ -130,6 +130,21 @@ def test_place_with_same_name_but_other_address_is_skipped(make_worker, server):
     assert "se-placesMap" not in editor_types(worker)
 
 
+def test_place_reads_results_when_window_reuses_items(make_worker, server):
+    """실제 장소 창처럼 추천 목록 항목의 글자만 바꿔 결과를 보여도(새 요소 없음) 바뀐 목록을 바로 읽는다.
+    0.1.12 첫 실제 시험에서는 새 요소만 봐서 절반까지 기다렸다가 다시 검색했다."""
+    server.editor_options = {"placeReuse": True}
+    server.add(sample_review("R1"))
+    worker = make_worker(diagnose=True)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.status == "넣음", report.render()
+    assert place_texts(worker) == ["지어낸 골목 국숫집"]
+    lines = [d for a in place.attempts for d in a.diagnosis if d.startswith("검색 단계 ")]
+    assert lines and "다시 검색함" not in lines[0] and "검색어와 관련" in lines[0], lines
+
+
 @pytest.mark.parametrize("stale", ["late", "once"])
 def test_place_waits_past_unrelated_list_and_searches_again(make_worker, server, stale):
     """0.1.9·0.1.10 실제 리뷰처럼 장소 창이 검색어와 무관한 목록(늘 같은 6곳)을 먼저 그려도, 그 목록을 결과로 읽지 않고
