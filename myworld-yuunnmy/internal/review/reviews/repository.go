@@ -66,18 +66,20 @@ const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.p
 	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.category, r.sponsor_code_html,
 	r.extra_request, r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
-	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
+	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id),
+	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
 	var points, menus, place []byte
 	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
 		&x.Category, &x.SponsorCode,
-		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft); err != nil {
+		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft, &x.LatestDraftAt); err != nil {
 		return x, err
 	}
 	x.SponsoredYn = sponsoredYn(x.SponsorCode)
 	x.DraftStartedAt = post.InKST(x.DraftStartedAt)
+	x.LatestDraftAt = post.InKST(x.LatestDraftAt)
 	x.CreatedAt = *post.InKST(&x.CreatedAt)
 	x.ModifiedAt = *post.InKST(&x.ModifiedAt)
 	if err := json.Unmarshal(points, &x.Points); err != nil {
