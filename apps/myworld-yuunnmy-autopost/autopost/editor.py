@@ -14,8 +14,8 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 
 from autopost import guard
-from autopost.blocks import (GROUP_NAMES, PlaceStage, pick_place, place_add_failed_reason, place_queries,
-                             place_skip_reason)
+from autopost.blocks import (GROUP_NAMES, PlaceStage, closest_place, pick_place, place_add_failed_reason,
+                             place_candidate_shapes, place_queries, place_results_related, place_skip_reason)
 from autopost.config import EditorConfig
 from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
@@ -243,9 +243,27 @@ PLACE_RESULTS_JS = """
       address: cfg.address ? text(li.querySelector(cfg.address)) : '',
     })),
     fresh: [...items, ...nones].filter((el) => !el.hasAttribute(MARK)).length,
+    none: nones.length,
   };
 }
 """
+
+
+PLACE_OPEN_SETTLE_MS = 500
+
+
+def _place_items(state: dict) -> list[tuple[str, str]]:
+    return [(str(i.get("name") or ""), str(i.get("address") or "")) for i in state["items"]]
+
+
+@dataclass(frozen=True)
+class PlaceSearch:
+    """검색 한 번의 결과. typed는 검색 칸의 실제 값이 검색어와 같았는지, related는 결과가 검색어와 관련 있는지."""
+
+    results: list[tuple[str, str]]
+    typed: bool
+    retried: bool
+    related: bool | None
 
 
 @dataclass(frozen=True)
@@ -635,7 +653,26 @@ class EditorPage:
             if close is not None:
                 guard.click(close.first, "사진 첨부 방식 창 닫기")
             raise EditorError(f"사진 첨부 방식 창에 {name} 선택지가 없습니다.")
+        if self._layout_option_disabled(option.first):
+            close = self._find_in_frames(cfg.imageLayoutClose)
+            if close is not None:
+                guard.click(close.first, "사진 첨부 방식 창 닫기")
+            raise EditorError(f"사진 첨부 방식 창의 {name} 선택지가 꺼져 있습니다"
+                              f"(그룹사진은 최대 {cfg.get('imageGroupMax', 10)}장).")
         guard.click(option.first, f"사진 첨부 방식({name})")
+
+    def _layout_option_disabled(self, option) -> bool:
+        """선택지가 꺼져 있는지(그 선택지·감싼 칸·안의 입력에 imageLayoutDisabled가 맞거나 누를 수 없음). 꺼진 선택지를
+        누르면 Playwright가 actionTimeoutMs 동안 기다리다 끝나므로 누르기 전에 본다."""
+        try:
+            return bool(option.evaluate(
+                """(e, sel) => {
+                  const box = e.closest('li') || e.parentElement || e;
+                  if (e.closest(sel) || box.matches(sel) || box.querySelector(sel)) return true;
+                  return getComputedStyle(e).pointerEvents === 'none';
+                }""", self.config.get("imageLayoutDisabled") or "[disabled]"))
+        except PlaywrightError:
+            return False
 
     def _find_in_frames(self, selector: str):
         for f in self._live_frames():
@@ -664,11 +701,16 @@ class EditorPage:
         if self._wait_for(cfg.placeSearchInput, cfg.placeTimeoutMs) is None:
             raise EditorError("장소 검색 칸을 찾지 못했습니다.")
         frame = self._frame_with(cfg.placeSearchInput)
+        self.page.wait_for_timeout(PLACE_OPEN_SETTLE_MS)
         stages: list[PlaceStage] = []
         for label, query in place_queries(name, address):
-            results = self._search_place(frame, query)
-            stages.append(PlaceStage(label, len(results), results[0][0] if results else None))
+            search = self._search_place(frame, query)
+            results = search.results
             index = pick_place(name, address, results)
+            stages.append(PlaceStage(label, len(results), results[0][0] if results else None, search.typed,
+                                     search.retried, search.related,
+                                     tuple(place_candidate_shapes(name, address, results)),
+                                     None if index is not None else closest_place(name, address, results)))
             if index is not None:
                 try:
                     self._add_place(frame, index)
@@ -698,31 +740,50 @@ class EditorPage:
             "none": self.config.placeNoResult,
         })
 
-    def _search_place(self, frame, query: str) -> list[tuple[str, str]]:
-        """검색 칸에 포커스를 두고 Enter. 새 결과 목록이나 "결과 없음"이 보일 때까지 기다린다.
-        절반이 지나도 그대로면 검색 버튼을 한 번 누른다. 돌려주는 것은 (이름, 주소) 목록."""
+    def _search_place(self, frame, query: str) -> "PlaceSearch":
+        """검색 칸에 검색어를 넣고 Enter. 새로 그려진 결과 목록이 이 검색어와 관련 있거나 "결과 없음"이 보일 때까지
+        기다린다. 새 목록이 검색어와 무관하면(앞 검색·추천 목록) 더 기다리고, 절반이 지나도 그대로면 검색어를 다시 넣고
+        한 번 더 검색한다(검색 버튼이 보이면 누르고, 아니면 Enter). 끝까지 무관하면 그 목록을 돌려준다(맞추기에서 걸러짐)."""
         cfg = self.config
-        state = self._place_state(frame, mark=True)
+        self._place_state(frame, mark=True)
         search = frame.locator(cfg.placeSearchInput).first
-        guard.fill(search, "장소 검색 칸", query)
+        typed = self._type_place_query(search, query)
         guard.press_on(search, "장소 검색 칸", "Enter")
         start = time.monotonic()
         half = start + cfg.placeTimeoutMs / 2000
         deadline = start + cfg.placeTimeoutMs / 1000
-        clicked = False
+        retried = changed = False
         while time.monotonic() < deadline:
             self.page.wait_for_timeout(250)
             state = self._place_state(frame)
-            if state["fresh"]:
+            changed = changed or bool(state["fresh"])
+            results = _place_items(state)
+            if changed and results and place_results_related(query, results):
                 self.page.wait_for_timeout(250)
-                state = self._place_state(frame)
-                break
-            if not clicked and time.monotonic() > half:
+                results = _place_items(self._place_state(frame))
+                return PlaceSearch(results, typed, retried, place_results_related(query, results))
+            if changed and not results and state["none"]:
+                return PlaceSearch([], typed, retried, None)
+            if not retried and time.monotonic() > half:
+                retried = True
+                self._place_state(frame, mark=True)
+                typed = self._type_place_query(search, query) and typed
                 button = frame.locator(cfg.placeSearchButton).first
                 if button.count() > 0 and button.is_visible():
                     guard.click(button, "장소 검색 버튼")
-                clicked = True
-        return [(str(i.get("name") or ""), str(i.get("address") or "")) for i in state["items"]]
+                else:
+                    guard.press_on(search, "장소 검색 칸", "Enter")
+                changed = False
+        results = _place_items(self._place_state(frame))
+        return PlaceSearch(results, typed, retried, place_results_related(query, results) if results else None)
+
+    def _type_place_query(self, search, query: str) -> bool:
+        """검색 칸에 검색어를 넣고, 칸의 실제 값이 검색어와 같은지 돌려준다(진단용, 값은 남기지 않음)."""
+        guard.fill(search, "장소 검색 칸", query)
+        try:
+            return search.input_value(timeout=2_000).strip() == query.strip()
+        except PlaywrightError:
+            return False
 
     def _add_place(self, frame, index: int) -> None:
         """index는 보이는 결과 가운데 번호다(_search_place와 같다). 숨은 옛 결과가 DOM에 남아도 건너뛰고 센다."""

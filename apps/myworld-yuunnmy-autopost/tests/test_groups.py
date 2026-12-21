@@ -127,3 +127,66 @@ def test_group_failure_stops_review_without_single_photo_fallback(make_worker, s
         assert types.count("se-image") == 2 + len(groups[0]["files"])
     else:
         assert types.count("se-image") == 2
+
+
+def names(n: int, prefix: str = "p") -> list[str]:
+    return [f"{i:02d}_{prefix}.png" for i in range(1, n + 1)]
+
+
+@pytest.mark.parametrize("k,n,expected", [
+    ("slide", 10, [("slide", 10)]),
+    ("slide", 14, [("slide", 10), ("slide", 4)]),
+    ("slide", 12, [("slide", 10), ("collage", 2)]),
+    ("slide", 21, [("slide", 10), ("slide", 10), ("image", 1)]),
+    ("collage", 11, [("collage", 10), ("image", 1)]),
+    ("collage", 13, [("collage", 10), ("collage", 3)]),
+    ("collage", 3, [("collage", 3)]),
+])
+def test_group_chunks_split_by_ten_in_order(k, n, expected):
+    files = names(n)
+    chunks = B.group_chunks(k, files, 10)
+    assert [(ck, len(fs)) for ck, fs in chunks] == expected
+    assert [f for _, fs in chunks for f in fs] == files
+
+
+def big_group_review(review_id: str) -> dict:
+    return group_review(review_id, [{"type": "imageStrip", "files": names(14, "strip")},
+                                    {"type": "imageGroup", "files": names(11, "grid")}])
+
+
+@needs_chrome
+def test_groups_over_ten_photos_go_in_as_chunks_without_timeout(make_worker, server):  # noqa: F811
+    """네이버처럼 10장 넘게 고르면 콜라주·슬라이드가 꺼지는 에디터에서도, 14장 슬라이드는 10+4장 슬라이드,
+    11장 콜라주는 10장 콜라주 + 낱장 하나로 나눠 순서대로 넣고 임시저장한다."""
+    server.editor_options = {"groupLimit": 10}
+    server.add(big_group_review("R1"))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED", report.render()
+    assert rr.order_kept is True, report.render()
+    assert groups_in_editor(worker) == [("slide", 10), ("slide", 4), ("collage", 10)]
+    page = worker.session.naver_page().frame_locator("#mainFrame")
+    assert page.locator("body").evaluate("() => window.groupChunks") == [["slide", 10], ["slide", 4], ["collage", 10]]
+    strip = next(b for b in rr.blocks if b.type == "imageStrip")
+    assert strip.status == "넣음" and all(a.millis < 10_000 for a in strip.attempts), report.render()
+    assert "(1/2묶음 10장)" in strip.attempts[0].label and "(2/2묶음 4장)" in strip.attempts[-1].label
+
+
+@needs_chrome
+def test_disabled_layout_option_fails_fast_with_clear_reason(make_worker, server):  # noqa: F811
+    """나누는 장수(imageGroupMax)가 에디터 한도보다 크면 꺼진 선택지를 10초 기다리지 않고 바로 분명한 이유로 멈춘다."""
+    server.editor_options = {"groupLimit": 10}
+    server.add(group_review("R1", [{"type": "imageStrip", "files": names(14, "strip")}]))
+    worker = make_worker(imageGroupMax=20)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "FAILED" and rr.reason == "슬라이드를 만들지 못했어요", report.render()
+    assert server.saved == 0
+    strip = next(b for b in rr.blocks if b.type == "imageStrip")
+    assert strip.status == "멈춤"
+    first = strip.attempts[0]
+    assert "꺼져 있습니다" in (first.error or "") and first.millis < 8_000, report.render()
+    assert groups_in_editor(worker) == []

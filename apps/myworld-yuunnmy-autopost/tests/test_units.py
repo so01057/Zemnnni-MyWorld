@@ -159,6 +159,31 @@ def test_place_skip_reason_lists_count_and_first_name_per_stage():
     assert "\n" not in reason and "…'" in reason
 
 
+def test_place_results_related_to_query():
+    assert B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1"), ("골목국숫집 본점", "")])
+    assert not B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1")] * 6)
+    assert B.place_results_related("지어낸 골목 국숫집 어딘가시 지어낸로 1", [("다른 가게", "어딘가시 지어낸로 3")])
+    assert B.place_results_related("", [("무엇이든", "")])
+
+
+def test_closest_place_and_candidate_shapes_name_the_mismatch():
+    results = [("무관한 카페", "다른시 엉뚱로 1"), ("지어낸 국숫집 2호점", "어딘가시 지어낸구 지어낸로 9"),
+               ("지어낸 국숫집", "어딘가시 지어낸구 지어낸동 12-3")]
+    assert B.closest_place("지어낸 국숫집", "어딘가시 지어낸구 지어낸로 1", results) == \
+        "'지어낸 국숫집'(이름 같음, 주소 지번 시·군·구만 같음(형식 다름))"
+    assert B.closest_place("지어낸 국숫집 2호점", "어딘가시 지어낸구 지어낸로 1", results[:2]) == \
+        "'지어낸 국숫집 2호점'(이름 같음, 주소 도로명 시·군·구만 같음)"
+    assert B.closest_place("세상에 없는 가게", "", results) is None
+    shapes = B.place_candidate_shapes("지어낸 국숫집", "어딘가시 지어낸구 지어낸로 1", results)
+    assert shapes == ["1. 이름 다름, 주소 도로명 다름", "2. 이름 일부 같음, 주소 도로명 시·군·구만 같음",
+                      "3. 이름 같음, 주소 지번 시·군·구만 같음(형식 다름)"]
+    assert not any("국숫집" in x or "어딘가시" in x for x in shapes)
+    stage = B.PlaceStage("이름", 3, "무관한 카페", typed=True, retried=True, related=False, candidates=tuple(shapes[:1]))
+    assert stage.diagnosis() == "이름: 결과 3개, 검색 칸 값 맞음, 검색어와 무관, 다시 검색함 | 후보 1. 이름 다름, 주소 도로명 다름"
+    reason = B.place_skip_reason([B.PlaceStage("이름", 3, "무관한 카페", closest="'x'(이름 같음, 주소 지번 다름)")])
+    assert reason.endswith(") 가장 가까운 후보: 'x'(이름 같음, 주소 지번 다름)")
+
+
 def test_config_override(tmp_path):
     override = tmp_path / "naver-editor.json"
     override.write_text(json.dumps({"saveButton": "button.mine", "settleMs": 5}), encoding="utf-8")

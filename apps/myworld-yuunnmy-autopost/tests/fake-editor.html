@@ -74,9 +74,13 @@
   // 글자색 막대가 그 색) 다음에 붙여 넣는 문단을 모두 그 서식으로 감싼다. 툴바 버튼·"색상 없음"으로 끈다.
   // imageLayout: 사진을 두 장 이상 고르면 실제 네이버(2026-12-21 확인)처럼 "사진 첨부 방식" 창(개별사진·콜라주·슬라이드)을
   // 띄운다(ask). none이면 묻지 않고 낱장으로 넣고, noSlide면 창에 슬라이드가 없다. groupDrop은 묶음에서 빼먹는 사진 수.
+  // groupLimit이 0보다 크면 실제 네이버(2026-12-22 확인)처럼 그보다 많이 고를 때 "그룹사진은 최대 N장" 안내를 띄우고
+  // 콜라주·슬라이드 선택지를 꺼 둔다(se-is-disabled, 누를 수 없음). groupChunks는 받은 묶음마다 사진 수를 적는다.
+  // placeStale: 0.1.9·0.1.10 실제 장소 창처럼 검색어와 무관한 목록(늘 같은 6곳)을 결과 대신 먼저 그린다. late면 그 뒤
+  // 1.2초에 진짜 결과로 바꾸고, once면 첫 검색은 무관한 목록만 그리고 다시 검색해야 진짜 결과를 준다.
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
-                                 imageLayout: 'ask', groupDrop: 0},
+                                 imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: ''},
                                 /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
@@ -303,7 +307,21 @@
       + '</ul><button type="button" class="se-popup-close-button">팝업 닫기</button></div>';
     document.body.appendChild(d);
     d.querySelector('.se-popup-close-button').onclick = () => d.remove();
+    const overLimit = OPTIONS.groupLimit > 0 && files.length > OPTIONS.groupLimit;
+    if (overLimit) {
+      const notice = document.createElement('p');
+      notice.className = 'se-popup-image-type-notice';
+      notice.textContent = '그룹사진은 최대 ' + OPTIONS.groupLimit + '장까지 첨부할 수 있습니다.';
+      d.firstChild.appendChild(notice);
+    }
     for (const [k] of layouts) {
+      const option = d.querySelector('.se-image-type-option-' + k);
+      if (overLimit && k !== 'list') {
+        option.classList.add('se-is-disabled');
+        option.style.pointerEvents = 'none';
+        option.querySelector('label').style.pointerEvents = 'none';
+        continue;
+      }
       d.querySelector('.se-image-type-option-' + k + ' label').onclick = () => {
         d.remove();
         if (k === 'list') files.forEach(addImage); else addGroup(files, k);
@@ -312,6 +330,7 @@
   }
 
   function addGroup(files, layout) {
+    window.groupChunks = (window.groupChunks || []).concat([[layout, files.length]]);
     setTimeout(() => {
       const c = comp('se-imageGroup se-l-' + layout);
       c.contentEditable = 'false';
@@ -463,10 +482,22 @@
     input.focus();
   }
 
+  const STALE = [1, 2, 3, 4, 5, 6].map((n) => ({name: '무관한 추천 카페 ' + n, address: '다른시 엉뚱로 ' + n}));
+  let searches = 0;
+
   function searchPlace(d, query) {
+    searches += 1;
+    if (OPTIONS.placeStale === 'late' || (OPTIONS.placeStale === 'once' && searches === 1)) {
+      showPlaces(d, STALE, 100);
+      if (OPTIONS.placeStale === 'once') return;
+    }
     const names = SEARCH[query.trim()];
     const found = names ? names.flatMap((n) => PLACES.filter((p) => p.name === n))
       : PLACES.filter((p) => query.includes(p.name));
+    showPlaces(d, found, OPTIONS.placeStale === 'late' ? 1200 : 150);
+  }
+
+  function showPlaces(d, found, delay) {
     const box = d.querySelector('.se-place-map-search-result');
     // 실제 창처럼 결과는 조금 뒤에 바뀌고, Enter 뒤 포커스는 검색 칸을 떠난다.
     d.querySelector('input').blur();
@@ -490,7 +521,7 @@
         ul.appendChild(li);
       }
       box.appendChild(ul);
-    }, 150);
+    }, delay);
   }
 
   function toast(message) {
