@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from autopost.monitors import selected_area
 from autopost.browser import BrowserSession, NaverDriver
 from autopost.config import EditorConfig
 from autopost.flow import EditorDriver, Job, Progress, run_reviews, run_test_draft
@@ -27,6 +28,7 @@ class Options:
     channel: str = "chrome"
     headless: bool = False
     diagnose: bool = False
+    monitor: str | None = None
 
 
 class Worker:
@@ -37,7 +39,8 @@ class Worker:
         self.progress = progress
         self.ask_blog_id = ask_blog_id
         self.config = EditorConfig.load(options.editor_config)
-        self.session = BrowserSession(paths, options.profile_dir, options.channel, options.headless)
+        self.session = BrowserSession(paths, options.profile_dir, options.channel, options.headless,
+                                      selected_area(options.monitor))
         self.writer = ReportWriter(options.reports_dir)
         self.api: MyWorldApi | None = None
         self.naver: NaverDriver | None = None
