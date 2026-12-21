@@ -8,8 +8,8 @@ const total = {
   apiUsd: 0.0421, apiEquivUsd: 0.1234, apiCalls: 3, cliCalls: 2, failedCalls: 1, unpricedCalls: 0,
 };
 
-test('금액: 0은 "0원", 없으면 "모름", 아주 작은 값과 1 이상은 자리수를 달리', () => {
-  assert.equal(formatUsd(0), '0원');
+test('금액: 0은 "$0", 없으면 "모름", 아주 작은 값과 1 이상은 자리수를 달리', () => {
+  assert.equal(formatUsd(0), '$0');
   assert.equal(formatUsd(null), '모름');
   assert.equal(formatUsd(undefined), '모름');
   assert.equal(formatUsd('x'), '모름');
@@ -38,7 +38,7 @@ test('표 줄: API는 실제 비용, CLI는 청구 없음, 표에 없는 모델�
   assert.equal(api.cache, '100');
   assert.equal(api.failed, false);
   const free = callRow({ step: 'review.draft.edit', backend: 'api', status: 'FAILED', costUsd: 0, apiEquivUsd: 0 });
-  assert.equal(free.cost, '0원');
+  assert.equal(free.cost, '$0');
   assert.equal(free.failed, true);
   const cli = callRow({ step: 'review.draft.edit', backend: 'cli', costUsd: null, apiEquivUsd: 0.03 });
   assert.equal(cli.cost, '청구 없음');
@@ -65,7 +65,7 @@ test('합계: 토큰·두 금액·호출 수, CLI가 있으면 안내 한 줄', 
 
 test('목록 한 줄: CLI가 있으면 API였다면을 함께, 없으면 비용과 토큰만', () => {
   assert.equal(usageTotalLine(total), '비용 $0.0421 · API였다면 $0.1234 · 토큰 18,200');
-  assert.equal(usageTotalLine({ ...total, cliCalls: 0, apiUsd: 0 }), '비용 0원 · 토큰 18,200');
+  assert.equal(usageTotalLine({ ...total, cliCalls: 0, apiUsd: 0 }), '비용 $0 · 토큰 18,200');
   assert.equal(usageTotalLine({ ...total, unpricedCalls: 1 }), '비용 $0.0421 · API였다면 $0.1234 · 가격 모름 1건 · 토큰 18,200');
   assert.equal(usageTotalLine(undefined), '');
 });

@@ -19,7 +19,7 @@ export function remainingSlots(photoCount, queue) {
 
 /*
  * 고른 파일을 줄 끝에 더한다. 보내기 전 검사(20MB, 모르는 형식)에 걸리면 바로 실패로,
- * 남은 자리(40장)를 넘는 파일은 개수 초과 실패로 더한다. keyOf(file, i)는 항목 열쇠를 만든다.
+ * 남은 자리(리뷰당 PHOTO_MAX_COUNT = 서비스 상한 200장)를 넘는 파일은 개수 초과 실패로 더한다. keyOf(file, i)는 항목 열쇠를 만든다.
  */
 export function enqueue(queue, files, { photoCount = 0, keyOf }) {
   let slots = remainingSlots(photoCount, queue);

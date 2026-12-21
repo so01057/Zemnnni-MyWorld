@@ -3,18 +3,27 @@
  * @설명 : 리뷰 사진(폰 우선). 큰 "사진 추가" 버튼 하나로 갤러리에서 여러 장 고르기(capture 없음), 고른 즉시 격자 미리보기,
  *        한 장씩 차례로 올리며 장마다 기다림·올리는 중·실패와 "다시 시도"(줄은 lib/uploadStore.js).
  *        올라간 사진은 서버 순서(sort_order)대로 썸네일(?size=thumb), 길게 눌러 끌어 순서 바꾸기(pointer 이벤트) + 앞으로·뒤로 버튼,
- *        캡션(blur에 저장), 확인 후 지우기. 원본을 그대로 올린다(줄이지 않음). 리뷰당 40장.
+ *        캡션(blur에 저장), 확인 후 지우기. 원본을 그대로 올린다(줄이지 않음). 리뷰당 200장(서비스 상한, T-40bm 전에는 40장).
+ *        사진이 많아도 버벅이지 않게 목록은 썸네일만 쓰고, 한 번에 한 장씩 올린다(lib/uploadQueue.js).
  *        새 리뷰(review 없음)에서는 고르기만 하고, 리뷰를 만든 뒤 같은 줄이 이어서 올라간다.
  *        초안을 만드는 중에는 올리기·순서·지우기를 막고 이유를 보인다.
  *        사진마다 메뉴 고르기(T-40be): 저장된 시킨 메뉴 + "메뉴 아님" + "AI가 판단"(기본) select. 바꾸면 바로 PATCH, 실패하면 되돌리고 안내.
  *        저장 중에도 select를 끄지 않는다(꺼지면 포커스가 body로 간다, WCAG 2.4.3). 잇달아 바꾸면 사진마다 마지막 요청의 응답만 반영한다.
  *        초안을 만드는 중에도 캡션처럼 고를 수 있다(서버가 막지 않는다).
  *        응답은 지금 목록에서 그 칸만 덮는다(늦게 온 캡션 응답이 그 사이 바꾼 메뉴를 옛 값으로 되돌리지 않게). 한 사진의 같은 칸 PATCH는 차례로 보낸다(lib/serial.js).
+ *        사진 분석(T-40bm, 서버 T-40bk): "사진 분석" 버튼(POST photos/analyze, 이미 분석이 있으면 확인 창)과 상태(분석 중·완료·일부 못 함).
+ *        분석 중에는 몇 초마다 리뷰를 읽어 분석 칸만 옮기고(lib/photoGroups.js mergeAnalysis), 진척 없이 오래 지나면 멈춘다. 숨은 탭에서는 읽지 않는다.
+ *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
+ *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
+import {
+  ANALYZE_POLL_MS, ANALYZE_STALL_MS, KIND_LABELS, analyzeCalls, KIND_OPTIONS, analysisStatus, analysisStatusText, isAnalyzed, mergeAnalysis, ownerEdited, photoGroups,
+  photoKindBody, photoNote, resolvePhoto, scoreStars,
+} from '../lib/photoGroups.js';
 import { PHOTO_MENU_HINT, photoMenuBody, photoMenuOptions, photoMenuSavedText, photoMenuTag, photoMenuValue } from '../lib/photoMenu.js';
 import { createSerial } from '../lib/serial.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
@@ -22,6 +31,7 @@ import { remainingSlots, summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
+import { usePageVisible } from './usePageVisible.js';
 import { useUploads } from './useUploads.js';
 
 /* 길게 누르기: 손가락은 0.4초(그 전에 8px 넘게 움직이면 화면 넘기기), 마우스는 0.15초 */
@@ -64,6 +74,45 @@ function PhotoMenuSelect({ photo, index, menus, disabled, pending, hintId, onSav
         {photoMenuOptions(menus, value).map((o) => <option key={o.value || 'auto'} value={o.value}>{o.label}</option>)}
       </select>
     </label>
+  );
+}
+
+/* 사진 하나의 종류 고르기. "AI가 판단"(사람 값 풀기)과 다섯 종류. 확정 뒤에는 글로만 */
+function PhotoKindSelect({ photo, index, disabled, pending, onSave }) {
+  const value = pending ?? (photo.kind ?? '');
+  if (disabled) {
+    const eff = resolvePhoto(photo);
+    return eff.kind ? <p className="photo-menu-readonly">종류: {KIND_LABELS[eff.kind]}</p> : null;
+  }
+  const guess = isAnalyzed(photo) ? KIND_LABELS[photo.analysis.kind] : null;
+  return (
+    <label className="photo-menu">
+      <span className="photo-menu-label" aria-hidden="true">종류</span>
+      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined}
+              aria-label={`${index + 1}번째 사진 종류`} onChange={(e) => onSave(photo, index, e.target.value)}>
+        {KIND_OPTIONS.map((o) => (
+          <option key={o.value || 'auto'} value={o.value}>{o.value === '' && guess ? `AI가 판단(${guess})` : o.label}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/* 분석 결과 한 줄: 종류 칩, 직접 고침, 점수 별, 설명 */
+function AnalysisLine({ photo }) {
+  const eff = resolvePhoto(photo);
+  const stars = scoreStars(eff.score);
+  const note = photoNote(photo);
+  if (!eff.kind && !stars && !note) return null;
+  return (
+    <div className="photo-analysis">
+      <p className="photo-chips">
+        {eff.kind && <span className="chip chip-kind">{KIND_LABELS[eff.kind]}{eff.menu ? ` · ${eff.menu}` : ''}</span>}
+        {ownerEdited(eff) && <span className="chip chip-owner">직접 고침</span>}
+        {stars && <span className="score-stars" role="img" aria-label={stars.label}>{stars.stars}</span>}
+      </p>
+      {note && <p className="photo-note" title={note}>{note}</p>}
+    </div>
   );
 }
 
@@ -121,6 +170,16 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const [drag, setDrag] = useState(null); /* { from, over } */
   const [menuPending, setMenuPending] = useState({}); /* photoId → 저장 중인 select 값 */
   const menuSeq = useRef(new Map()); /* photoId → 마지막 요청 번호 */
+  const [kindPending, setKindPending] = useState({}); /* photoId → 저장 중인 종류 값 */
+  const kindSeq = useRef(new Map());
+  const gridSection = useRef(null);
+  const [mode, setMode] = useState(null); /* null(분석이 있으면 종류별) | 'groups' | 'order' */
+  const [analyzing, setAnalyzing] = useState(null); /* { progressAt, done, stalled } */
+  const [analyzeBusy, setAnalyzeBusy] = useState(false);
+  const [analyzeAsk, setAnalyzeAsk] = useState(false);
+  const analyzeRef = useRef(null);
+  const kindFocus = useRef(null); /* 종류·메뉴를 바꿔 사진이 다른 묶음으로 옮겨 가면 포커스를 그 사진의 종류 select에 다시 둔다 */
+  const visible = usePageVisible((away) => setAnalyzing((a) => (a && !a.stalled ? { ...a, progressAt: a.progressAt + away } : a)));
   const menuHintId = useId();
   const fileRef = useRef(null);
   const pickRef = useRef(null);
@@ -149,9 +208,45 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     const block = (e) => { if (press.current?.active) e.preventDefault(); };
     el.addEventListener('touchmove', block, { passive: false });
     return () => el.removeEventListener('touchmove', block);
-  }, [showGrid]);
+  }, [showGrid, mode, analyzing]);
+
+  /*
+   * 분석 중: 몇 초마다 리뷰를 읽어 분석 칸만 옮긴다. 모두 분석되면 끝, 진척 없이 ANALYZE_STALL_MS가 지나면 멈추고 "일부 못 함".
+   * 숨은 탭에서는 읽지 않고 다시 보이면 이어 간다(숨은 시간은 기다림에 넣지 않는다)
+   */
+  const reviewId = review?.reviewId;
+  useEffect(() => {
+    if (!analyzing || analyzing.stalled || !reviewId || !visible) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      let fresh = null;
+      try {
+        fresh = await reviews.get(reviewId);
+      } catch {
+        /* 한 번 못 읽어도 다음에 다시 읽는다 */
+      }
+      if (!active) return;
+      const list = fresh?.photos;
+      if (Array.isArray(list)) setReview((r) => ({ photos: mergeAnalysis(r?.photos ?? [], list) }));
+      const done = Array.isArray(list) ? list.filter(isAnalyzed).length : analyzing.done;
+      const now = Date.now();
+      if (Array.isArray(list) && list.length > 0 && done === list.length) setAnalyzing(null);
+      else if (done > analyzing.done) setAnalyzing({ progressAt: now, done, stalled: false });
+      else if (now - analyzing.progressAt > ANALYZE_STALL_MS) setAnalyzing({ ...analyzing, stalled: true });
+      else setAnalyzing({ ...analyzing });
+    }, ANALYZE_POLL_MS);
+    return () => { active = false; clearTimeout(timer); };
+  }, [analyzing, reviewId, reviews, setReview, visible]);
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
+
+  useEffect(() => {
+    const label = kindFocus.current;
+    if (!label) return;
+    kindFocus.current = null;
+    const el = gridSection.current?.querySelector(`select[aria-label="${label}"]`);
+    if (el && document.activeElement !== el) el.focus();
+  }, [photos]);
 
   /* 같은 글이 잇달아 와도 다시 읽히도록 알림 칸을 비웠다가 채운다 */
   const announce = (text) => {
@@ -267,6 +362,8 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       const next = await patchQueue(`${review.reviewId}:${id}:menu`, () => reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value)));
       if (!latest()) return;
       const saved = next && typeof next === 'object' ? next : { menu: photoMenuBody(value).menu };
+      /* 종류별 보기에서는 메뉴를 바꾸면 사진이 다른 묶음으로 옮겨 가므로 포커스를 다시 둔다 */
+      if (document.activeElement?.getAttribute('aria-label') === `${index + 1}번째 사진 메뉴`) kindFocus.current = `${index + 1}번째 사진 메뉴`;
       setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === id ? { ...p, menu: saved.menu ?? null } : p)) }));
       clearPending();
       announce(photoMenuSavedText(index, saved.menu ?? ''));
@@ -275,6 +372,54 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       clearPending();
       setError(errorText(e, 'photoMenu'));
       await reload();
+    }
+  };
+
+  /* 종류 고르기. 메뉴 고르기와 같이 마지막 요청의 응답만 반영하고, 실패하면 서버 값으로 되돌린다 */
+  const saveKind = async (photo, index, value) => {
+    const id = photo.photoId;
+    const seq = (kindSeq.current.get(id) ?? 0) + 1;
+    kindSeq.current.set(id, seq);
+    const latest = () => kindSeq.current.get(id) === seq;
+    const clearPending = () => setKindPending((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+    setError(null);
+    setKindPending((m) => ({ ...m, [id]: value }));
+    try {
+      const next = await patchQueue(`${review.reviewId}:${id}:kind`, () => reviews.updatePhoto(review.reviewId, id, photoKindBody(value)));
+      if (!latest()) return;
+      const kind = next && typeof next === 'object' && 'kind' in next ? next.kind : photoKindBody(value).kind;
+      if (document.activeElement?.getAttribute('aria-label') === `${index + 1}번째 사진 종류`) kindFocus.current = `${index + 1}번째 사진 종류`;
+      setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === id ? { ...p, kind: kind ?? null } : p)) }));
+      clearPending();
+      announce(`${index + 1}번째 사진 종류를 "${kind ? KIND_LABELS[kind] : 'AI가 판단'}"(으)로 정했어요.`);
+    } catch (e) {
+      if (!latest()) return;
+      clearPending();
+      setError(errorText(e, 'photoEdit'));
+      await reload();
+    }
+  };
+
+  /* 사진 분석 다시: 서버가 분석을 지우고 백그라운드로 읽는다. 응답(분석 없는 목록)을 보이고 분석 중으로 둔다 */
+  const analyze = async () => {
+    setAnalyzeAsk(false);
+    setAnalyzeBusy(true);
+    setError(null);
+    try {
+      const next = await reviews.analyzePhotos(review.reviewId);
+      if (Array.isArray(next)) setReview((r) => ({ photos: mergeAnalysis(r?.photos ?? [], next) }));
+      setAnalyzing({ progressAt: Date.now(), done: 0, stalled: false });
+      setMode('groups');
+      announce('사진 분석을 시작했어요. 끝나면 종류별로 묶어 보여요.');
+    } catch (e) {
+      setError(errorText(e, 'analyze'));
+    } finally {
+      setAnalyzeBusy(false);
+      analyzeRef.current?.focus();
     }
   };
 
@@ -301,9 +446,36 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const lockReason = drafting ? '초안을 만드는 중이라 사진을 올리거나 순서를 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.'
     : placing ? '다시 올린 사진을 원래 자리로 옮기는 중이에요. 잠시 뒤 순서를 바꿀 수 있어요.' : '';
   const progress = sum.active && created ? `사진 올리는 중 ${uploaded}/${total}` : '';
+  const anyAnalyzed = photos.some(isAnalyzed);
+  const aStatus = analysisStatus(photos, { started: !!analyzing, stalled: !!analyzing?.stalled });
+  const running = aStatus.state === 'running';
+  const view = mode ?? (anyAnalyzed || running ? 'groups' : 'order');
+  const groups = view === 'groups' ? photoGroups(photos, menus) : [];
+  const analyzeBlocked = drafting ? '초안을 만드는 중이라 끝난 뒤 분석할 수 있어요.'
+    : sum.active ? '사진을 다 올린 뒤 분석할 수 있어요.' : '';
+  const analyzeDisabled = !!analyzeBlocked || running || analyzeBusy;
+  const startAnalyze = () => {
+    if (analyzeDisabled) return;
+    if (anyAnalyzed) setAnalyzeAsk(true);
+    else analyze();
+  };
+
+  /* 종류별 보기의 사진 한 칸: 썸네일·번호, 이름, 분석 한 줄, 종류·메뉴 select */
+  const groupTile = ({ photo: p, index: i }) => (
+    <li key={p.photoId} className="photo-tile">
+      <div className="photo-frame">
+        <AuthorizedImage url={photoUrl(absolute(p.url), 'thumb')} accessToken={accessToken} alt={p.caption || `${i + 1}번째 사진`} className="photo-thumb" />
+        <span className="photo-badge" aria-hidden="true">{i + 1}</span>
+      </div>
+      <p className="photo-name" title={p.fileName}>{p.fileName}</p>
+      <AnalysisLine photo={p} />
+      <PhotoKindSelect photo={p} index={i} disabled={readOnly} pending={kindPending[p.photoId]} onSave={saveKind} />
+      <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />
+    </li>
+  );
 
   return (
-    <section className="card" aria-labelledby="photos-title" aria-busy={busy || sum.uploading > 0}>
+    <section className="card" ref={gridSection} aria-labelledby="photos-title" aria-busy={busy || sum.uploading > 0}>
       {progress && <ProgressBar label={progress} />}
       <div className="section-head">
         <h2 className="section-title" id="photos-title">사진</h2>
@@ -325,6 +497,26 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
           {PHOTO_MENU_HINT}{menusDirty ? ' 시킨 메뉴를 고쳤다면 저장한 뒤 고를 수 있어요.' : ''}
         </p>
       )}
+      {created && photos.length > 0 && (!readOnly || anyAnalyzed) && (
+        <div className="analyze-bar">
+          {!readOnly && (
+            <button type="button" ref={analyzeRef} className="btn btn-secondary" aria-disabled={analyzeDisabled || undefined}
+                    aria-describedby="analyze-status" onClick={startAnalyze}>
+              {analyzeBusy ? '분석 시작하는 중…' : anyAnalyzed ? '사진 다시 분석' : '사진 분석'}
+            </button>
+          )}
+          <p className={`analyze-status${aStatus.state === 'partial' || aStatus.state === 'failed' ? ' inline-warning' : ' muted'} small`} id="analyze-status" aria-live="polite">
+            {analyzeBlocked && !readOnly ? analyzeBlocked : analysisStatusText(aStatus)}
+          </p>
+          {running && <ProgressBar label={`사진 분석 중 ${aStatus.done}/${aStatus.total}`} />}
+          {(anyAnalyzed || running) && (
+            <div className="view-toggle" role="group" aria-label="사진 보기">
+              <button type="button" className="btn btn-small btn-secondary" aria-pressed={view === 'groups'} onClick={() => setMode('groups')}>종류별</button>
+              <button type="button" className="btn btn-small btn-secondary" aria-pressed={view === 'order'} onClick={() => setMode('order')}>올린 순서</button>
+            </div>
+          )}
+        </div>
+      )}
       {progress && <p className="upload-progress" aria-hidden="true">{progress}</p>}
       {sum.failed > 0 && created && (
         <Notice action={sum.failed > 1 ? <button type="button" className="btn btn-secondary" onClick={() => uploads.retryAll(queueId)}>모두 다시 시도</button> : null}>
@@ -335,6 +527,24 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{status}</p>
       {!showGrid ? (
         <p className="muted photo-empty">아직 사진이 없어요.</p>
+      ) : view === 'groups' ? (
+        <div className="photo-groups">
+          <p className="muted small">종류별 보기에서는 종류·메뉴를 고쳐요. 순서·캡션·지우기는 "올린 순서"에서 해요.</p>
+          {groups.map((g) => (
+            <details key={g.key} className="photo-group" open>
+              <summary className="photo-group-head">{g.label} <span className="muted small">{g.items.length}장</span></summary>
+              <ul className="photo-grid" aria-label={`${g.label} 사진`}>{g.items.map(groupTile)}</ul>
+            </details>
+          ))}
+          {queue.length > 0 && (
+            <ol className="photo-grid" aria-label="올리는 사진">
+              {queue.map((item) => (
+                <PendingTile key={item.key} item={item} created={created}
+                             onRetry={(it) => uploads.retry(queueId, it.key)} onDismiss={(it) => uploads.dismiss(queueId, it.key)} />
+              ))}
+            </ol>
+          )}
+        </div>
       ) : (
         <ol className={`photo-grid${drag ? ' is-dragging' : ''}`} ref={gridRef} aria-label="사진 순서">
           {photos.map((p, i) => {
@@ -350,6 +560,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                   <span className="photo-badge" aria-hidden="true">{i + 1}</span>
                 </div>
                 <p className="photo-name" title={p.fileName}>{p.fileName}</p>
+                <AnalysisLine photo={p} />
                 <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
                 {!readOnly && (
@@ -370,6 +581,21 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                          onRetry={(it) => uploads.retry(queueId, it.key)} onDismiss={(it) => uploads.dismiss(queueId, it.key)} />
           ))}
         </ol>
+      )}
+      {analyzeAsk && (
+        <Modal
+          title="사진을 다시 분석할까요?"
+          busy={analyzeBusy}
+          onClose={() => setAnalyzeAsk(false)}
+          actions={(
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setAnalyzeAsk(false)}>취소</button>
+              <button type="button" className="btn btn-primary" onClick={analyze}>다시 분석</button>
+            </>
+          )}
+        >
+          <p>지금 분석을 지우고 사진 {photos.length}장을 모두 다시 읽어요. 사람이 고친 종류·메뉴는 그대로예요. 오늘 Claude 호출을 {analyzeCalls(photos.length)}번 써요.</p>
+        </Modal>
       )}
       {deleting && (
         <Modal

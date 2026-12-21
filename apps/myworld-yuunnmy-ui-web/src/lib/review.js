@@ -164,7 +164,7 @@ export function focusDirAfterMove(length, index, delta) {
 /* 폰 갤러리에서 고르기: image/* 전부 + 형식이 비어 오는 HEIC. capture는 두지 않는다(카메라가 아니라 사진첩을 연다) */
 export const PHOTO_ACCEPT = 'image/*,.heic,.heif,image/heic,image/heif';
 export const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
-export const PHOTO_MAX_COUNT = 40;
+export const PHOTO_MAX_COUNT = 200;
 const KNOWN_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 
 /*

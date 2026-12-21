@@ -3,15 +3,16 @@
  * @설명 : 화면 1 내 리뷰 목록. 서버가 정한 순서(최신 순) 그대로 가게 이름, 상태, 사진 수, 마지막 초안 버전,
  *        초안 상태 배지(만드는 중 / 초안 완료 · 시각 / 실패, lib/draftStatus.js), 처음 볼 때까지 "새" 표시,
  *        생성 실패(draftError) 앰버 안내를 보인다. 만드는 중인 리뷰가 있으면 LIST_POLL_MS마다 조용히 다시 읽고,
- *        끝난 가게는 숨은 알림 칸으로 읽어 준다.
+ *        끝난 가게는 숨은 알림 칸으로 읽어 준다. 숨은 탭에서는 다시 읽지 않고, 다시 보이면 바로 한 번 읽고 이어 간다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
-import { LIST_POLL_MS, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, saveSeen, seedSeen } from '../lib/draftStatus.js';
+import { LIST_POLL_MS, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, recordDone, saveSeen, seedSeen } from '../lib/draftStatus.js';
 import { errorText, statusLabel } from '../lib/messages.js';
 import { reviewPath } from '../lib/review.js';
 import { Link } from '../router.jsx';
 import { Notice } from './Notice.jsx';
+import { usePageVisible } from './usePageVisible.js';
 
 export function ReviewList({ reviews }) {
   const [state, setState] = useState({ items: null, error: null, loading: true });
@@ -24,7 +25,7 @@ export function ReviewList({ reviews }) {
     if (done.length > 0) setAnnounce(`초안 완료: ${done.join(', ')}`);
     last.current = items;
     const before = loadSeen();
-    const next = seedSeen(before, items);
+    const next = recordDone(seedSeen(before, items), items);
     if (next !== before) saveSeen(next);
     setSeen(next);
     setState({ items, error: null, loading: false });
@@ -43,8 +44,12 @@ export function ReviewList({ reviews }) {
 
   /* 만드는 중인 리뷰가 있을 때만 몇십 초마다 조용히 다시 읽는다(막대·오류 없이). 화면을 떠나면 멈춘다 */
   const polling = anyDrafting(state.items);
+  const quick = useRef(false); /* 다시 보였으면 기다리지 않고 바로 한 번 읽는다 */
+  const visible = usePageVisible(() => { quick.current = true; });
   useEffect(() => {
-    if (!polling) return undefined;
+    if (!polling || !visible) return undefined;
+    const delay = quick.current ? 0 : LIST_POLL_MS;
+    quick.current = false;
     let active = true;
     const timer = setTimeout(async () => {
       try {
@@ -53,9 +58,9 @@ export function ReviewList({ reviews }) {
       } catch {
         if (active) setState((s) => ({ ...s }));
       }
-    }, LIST_POLL_MS);
+    }, delay);
     return () => { active = false; clearTimeout(timer); };
-  }, [polling, state, reviews, apply]);
+  }, [polling, state, reviews, apply, visible]);
 
   const { items, error, loading } = state;
   return (
@@ -80,7 +85,7 @@ export function ReviewList({ reviews }) {
       {items && items.length > 0 && (
         <ul className="review-list">
           {items.map((r) => {
-            const badge = draftBadge(r);
+            const badge = draftBadge(r, seen);
             const fresh = seen && isNewDraft(seen, r);
             return (
               <li key={r.reviewId} className="review-item">

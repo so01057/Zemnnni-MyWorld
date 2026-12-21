@@ -42,9 +42,11 @@ const facts = (list) => (Array.isArray(list) ? list : [])
  *   searched  웹 검색을 했는지
  *   missingMenus  본문에 없는 시킨 메뉴 이름(빈 이름·같은 이름은 한 번만). 있으면 초안 맨 위와 확정 창에 경고
  *   menuFill  빠진 메뉴 채우기 결과 한 줄(채우기를 안 했으면 null). 빠진 메뉴 경고 아래에 보인다
- *   extraRequest  추가 요청 판단 { applied, text }(요청이 없던 리뷰면 null)
+ *   extraRequest  추가 요청 판단 { applied, text }(요청이 없던 리뷰면 null. 리뷰의 추가 요청이 지금 비었으면 null, #254 리뷰)
+ * review는 지금 리뷰(선택). extraRequest 칸이 있고 비었으면 추가 요청 줄을 숨긴다
  */
-export function draftReportView(report) {
+export function draftReportView(report, review) {
+  const requestEmpty = review && typeof review === 'object' && 'extraRequest' in review && !String(review.extraRequest ?? '').trim();
   const web = report?.web ?? null;
   const images = report?.images ?? null;
   const backends = Array.isArray(report?.backends) ? report.backends : [];
@@ -64,7 +66,7 @@ export function draftReportView(report) {
     notes,
     missingMenus: missingMenus(report?.missingMenus),
     menuFill: menuFillLine(report?.menuFill, missingMenus(report?.missingMenus)),
-    extraRequest: extraRequestLine(report?.extraRequest),
+    extraRequest: requestEmpty ? null : extraRequestLine(report?.extraRequest),
   };
 }
 
@@ -138,6 +140,15 @@ export function unreviewedEditView(report) {
 }
 
 /*
+ * 보고서의 "검수" 칸 { text, ok }. 사람이 고친 뒤 편집장이 다시 보지 않았으면(editorReviewedAfterEdit=false)
+ * passed가 참이어도 "통과" 대신 그 안내만 보인다(#250 검증 NOTES). 필드가 없는 옛 초안은 passed 그대로
+ */
+export function reviewVerdict(report) {
+  if (report?.editorReviewedAfterEdit === false) return { text: UNREVIEWED_EDIT_TEXT, ok: false };
+  return report?.passed ? { text: '통과', ok: true } : { text: '지적이 남음', ok: false };
+}
+
+/*
  * 확정 창에서 앰버로 보일 "남은 문제"(막지 않고 주인이 판단). lines는 { kind, text } 목록이고 count는 줄 수.
  *   remaining   초안에 남은 편집장 지적(서버 검사 줄·잘림 줄과 겹치는 것은 뺀다)
  *   check       실패한 서버 검사(예: 본문 분량)
@@ -157,7 +168,8 @@ export function confirmWarningView(report) {
     lines.push({ kind: 'check', text: `${CHECK_LABELS[c.code] ?? c.name ?? c.code}${issues ? `: ${issues}` : ''}` });
   }
   if (truncated) lines.push({ kind: 'truncated', text: TRUNCATED_TEXT });
-  if (unreviewedEditView(report) && report.editorReviewedAfterEdit === false) {
+  /* passed가 참이어도 센다(사람이 고치기 전 생성 때 지적은 고친 글에서 다시 보지 않았다) */
+  if (report?.editorReviewedAfterEdit === false) {
     for (const text of strings(report.editorRemainingAtGeneration)) lines.push({ kind: 'generation', text: `고치기 전 지적: ${text}` });
   }
   return { count: lines.length, lines };

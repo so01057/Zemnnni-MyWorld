@@ -2,7 +2,7 @@
  * @파일명 : usage
  * @설명 : 초안 비용(editorReport.usage, 목록의 usageTotal, T-40bf)을 화면 글로 바꾸는 순수 함수.
  *        합계(토큰·API 실제 비용·전부 API였다면·호출 수), 단계별 표 줄, CLI 안내 한 줄, 초안 목록·버전 목록의 합계 한 줄.
- *        금액은 서버가 셈한 USD 그대로 보이고, 0은 "0원", 값이 없으면(null) "모름"으로 나눈다.
+ *        금액 단위는 USD 하나다(서버가 셈한 값 그대로). 0은 "$0", 값이 없으면(null) "모름"으로 나눈다.
  *        CLI 호출의 costUsd는 null이고(구독으로 돌아 청구가 없다) "청구 없음", 표에 없는 모델(apiEquivUsd null)은 "가격 모름".
  */
 
@@ -29,13 +29,13 @@ export function formatTokens(v) {
 }
 
 /*
- * USD 금액. null·undefined·숫자 아님 → "모름", 0 → "0원", 0.0001 미만 → "$0.0001 미만",
+ * USD 금액. null·undefined·숫자 아님 → "모름", 0 → "$0", 0.0001 미만 → "$0.0001 미만",
  * 1 미만은 소수 넷째 자리까지, 1 이상은 둘째 자리까지
  */
 export function formatUsd(v) {
   if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '모름';
   const n = Number(v);
-  if (n === 0) return '0원';
+  if (n === 0) return '$0';
   if (n < 0.0001) return '$0.0001 미만';
   return n < 1 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
 }

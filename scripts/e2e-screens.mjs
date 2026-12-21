@@ -396,6 +396,80 @@ const SLOW_FIRST_CAPTION_FULFILL = [{
   },
 }];
 const FEEDBACK_INPUT = 'textarea.feedback-input';
+
+/*
+ * 사진 분석·종류별 묶음(T-40bm). 실제 Claude를 부르지 않도록 분석 결과는 지어낸 값을 리뷰 GET 응답의 사진에 붙인다.
+ * SEED['yuunnmy-photo-menu'] 의 두 장: 1번째는 사람이 지어낸 해물짬뽕탕으로 지정, 2번째는 메뉴판(못 읽은 메뉴 2개)
+ */
+const FAKE_ANALYSIS = [
+  { kind: 'food', menu: '지어낸 짬뽕', confidence: 0.9, score: 4, note: '지어낸 설명: 붉은 국물 한 그릇', model: 'fake-model' },
+  { kind: 'menuboard', menu: null, confidence: 0.8, score: 3, note: '지어낸 설명: 벽에 붙은 메뉴판', menuRead: true, menuItems: [{ name: '지어낸 짬뽕', price: 9000 }], menuUnreadable: 2, model: 'fake-model' },
+];
+const withAnalysis = (review) => {
+  (review?.photos ?? []).forEach((p, i) => { if (FAKE_ANALYSIS[i]) Object.assign(p, { analysis: FAKE_ANALYSIS[i], analysisAt: '2026-12-21T10:00:00+09:00' }); });
+};
+const REVIEW_GET = /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/;
+const PHOTO_GROUPS_FULFILL = [{
+  match: REVIEW_GET, method: 'GET',
+  respond: async (route) => {
+    const { res, json, review } = await reviewJson(route);
+    withAnalysis(review);
+    return route.fulfill({ response: res, json });
+  },
+}];
+/* "사진 분석"을 누르면: POST analyze 는 지어낸 응답(분석 없는 사진 목록), 그 뒤 리뷰 GET 은 지어낸 분석이 붙는다. 서버 분석은 돌지 않는다 */
+const analyzeState = new WeakMap();
+const PHOTO_ANALYZE_FULFILL = [
+  {
+    match: /\/photos\/analyze$/, method: 'POST',
+    respond: async (route) => {
+      analyzeState.set(pageOf(route), true);
+      const req = route.request();
+      const res = await pageOf(route).context().request.get(req.url().replace(/\/photos\/analyze$/, ''), { headers: { authorization: req.headers().authorization ?? '' } });
+      const json = await res.json();
+      const photos = (unwrap(json)?.photos ?? []).map((ph) => ({ ...ph, analysis: null, analysisAt: null }));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: photos }) });
+    },
+  },
+  {
+    match: REVIEW_GET, method: 'GET',
+    respond: async (route) => {
+      const { res, json, review } = await reviewJson(route);
+      if (analyzeState.get(pageOf(route))) withAnalysis(review);
+      return route.fulfill({ response: res, json });
+    },
+  },
+];
+/* 사진 배치 계획이 있는 지어낸 초안(T-40bm, 서버 T-40bl): 메뉴판 칸 하나와 안 넣은 사진 한 장 */
+const FAKE_DRAFT_PHOTO_PLAN = {
+  ...FAKE_DRAFT,
+  blocks: [
+    { type: 'text', html: '<p>지어낸 첫 문단이에요.</p>' },
+    { type: 'image', file: '02_menu-b.png' },
+    { type: 'text', html: '<p>지어낸 짬뽕 9,000원</p>' },
+    { type: 'text', html: '<p>지어낸 마무리 문단이에요.</p>' },
+  ],
+  editorReport: {
+    ...FAKE_DRAFT.editorReport,
+    checks: [{ code: 'MENUBOARD_TEXT', name: 'MENUBOARD_TEXT', pass: false, issues: ['지어낸 메뉴판 목록 지적'] }],
+    remaining: [], missingMenus: [],
+    plan: {
+      slots: [{ kind: '메뉴판', shape: 'image', files: ['02_menu-b.png'] }],
+      unused: [{ file: '01_menu-a.png', kind: '음식', menu: '지어낸 해물짬뽕탕', score: 2, reason: '점수 낮음(2점, 기준 3점)' }],
+      menuBoard: [{ name: '지어낸 짬뽕', price: 9000 }],
+      fixes: [],
+    },
+  },
+};
+/* 사람이 고친 뒤 편집장이 다시 보지 않았지만 passed는 참인 지어낸 초안(#250 검증 NOTES) */
+const FAKE_DRAFT_UNREVIEWED_PASSED = {
+  ...FAKE_DRAFT,
+  editorReport: {
+    rounds: 1, passed: true, editedByOwner: true, editorReviewedAfterEdit: false,
+    editorRemainingAtGeneration: ['[3. 문체] 지어낸 생성 때 지적'],
+    checks: [{ code: 'IMAGE_FILES', name: '사진 파일', pass: true, issues: [] }], checklist: [], remaining: [], history: [],
+  },
+};
 const OPEN_DRAFT_1 = [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }];
 
 /* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
@@ -812,6 +886,20 @@ const APPS = {
           { focusedOn: 'select[aria-label="2번째 사진 메뉴"]' }, { selected: ['select[aria-label="2번째 사진 메뉴"]', '메뉴 아님(가게·분위기)'] },
           { selected: ['select[aria-label="1번째 사진 메뉴"]', '지어낸 해물짬뽕탕'] }],
       },
+      /*
+       * 사진 분석 결과를 종류별로 묶어 보기(T-40bm): 지어낸 분석(원격 요청·분석 요청 0건). 사람이 지정한 메뉴가 분석보다 먼저라
+       * 1번째 사진은 "음식 · 지어낸 해물짬뽕탕"에 "직접 고침". 2번째 사진 종류를 외관으로 고치면 실제 PATCH 뒤 외관 묶음으로 옮겨 가고 포커스는 그 select에 남는다
+       */
+      {
+        name: 'review-photo-groups', seed: 'yuunnmy-photo-menu', expectText: '음식 · 지어낸 해물짬뽕탕', fulfill: PHOTO_GROUPS_FULFILL, noRequest: /\/photos\/analyze/,
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 종류"]' }, { select: ['select[aria-label="2번째 사진 종류"]', '외관'] },
+          { selected: ['select[aria-label="2번째 사진 종류"]', '외관'] }, { focusedOn: 'select[aria-label="2번째 사진 종류"]' }],
+      },
+      /* "사진 분석"을 누르면 분석 중을 보이다가 끝나면 "사진 분석 완료"와 종류별 묶음(분석은 지어낸 응답) */
+      {
+        name: 'review-photo-analyze', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '사진 분석 완료 2장', fulfill: PHOTO_ANALYZE_FULFILL,
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { css: 'button[aria-describedby="analyze-status"]' }, { wait: 4500 }],
+      },
       /* 임시저장·발행된 리뷰도 확정처럼 읽기 전용: 입력·사진·저장·초안 만들기가 막히고 안내가 보인다(T-40bt) */
       ...['SAVED', 'PUBLISHED'].map((status) => ({
         name: `review-locked-${status.toLowerCase()}`, seed: true, expectText: LOCKED_NOTICE,
@@ -869,7 +957,7 @@ const APPS = {
       },
       /*
        * 초안 비용(T-40bh): 초안 목록 줄의 합계, 맨 위 "이 초안 비용"을 펼친 단계별 표(작가·편집장·고치기·사진 분석),
-       * CLI 안내 한 줄, 가격 모름, 0원. 편집장 보고서의 추가 요청 판단 한 줄(T-40bi)
+       * CLI 안내 한 줄, 가격 모름, $0(금액 단위는 USD 하나, #254 리뷰). 편집장 보고서의 추가 요청 판단 한 줄(T-40bi)
        */
       {
         name: 'draft-usage', seed: true, expectText: 'CLI는 구독으로 돌아 실제 청구 없음, API였다면 $0.0322', fulfill: DRAFT_USAGE_FULFILL,
@@ -992,6 +1080,30 @@ const APPS = {
         name: 'draft-photo-menu', seed: 'yuunnmy-photo-menu', expectText: '메뉴: 지어낸 해물짬뽕탕(지정)', noText: ['PHOTO_MENU_TAG'],
         fulfill: draftFulfill(FAKE_DRAFT_PHOTO_MENU),
         actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }],
+      },
+      /*
+       * 사진 배치(T-40bm): 접힌 칸을 펴면 메뉴판 칸의 목록과 "못 읽은 메뉴 2개", 안 넣은 사진(점수·이유)과 넣기/빼기.
+       * 넣기로 바꾸면 실제 PATCH use 뒤 "초안을 다시 만들면 반영돼요". MENUBOARD_TEXT 는 한글 이름으로
+       */
+      {
+        name: 'draft-photo-plan', seed: 'yuunnmy-photo-menu', expectText: '초안을 다시 만들면 반영돼요', noText: ['MENUBOARD_TEXT'],
+        fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...PHOTO_GROUPS_FULFILL],
+        actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '.photo-plan > summary' }, { css: '.plan-unused > summary' },
+          { select: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }, { selected: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }],
+      },
+      /* 고친 뒤 편집장이 다시 보지 않은 초안은 passed여도 "통과" 대신 안내만, 확정 창은 생성 때 지적을 센다(#250 검증 NOTES) */
+      {
+        name: 'draft-unreviewed-passed', seed: true, only: 'mobile', expectText: '고친 뒤 편집장이 다시 보지 않았어요', noText: ['통과'],
+        fulfill: draftFulfill(FAKE_DRAFT_UNREVIEWED_PASSED), actions: OPEN_DRAFT_1,
+      },
+      {
+        name: 'draft-unreviewed-passed-confirm', seed: true, only: 'mobile', expectText: '남은 문제 1건이 있어요',
+        fulfill: draftFulfill(FAKE_DRAFT_UNREVIEWED_PASSED), actions: [...OPEN_DRAFT_1, { click: '이 초안으로 확정' }, { wait: 300 }],
+      },
+      /* 409로 다른 곳의 생성을 따라갈 때 적어 둔 의견은 지우지 않는다(#250 검증 NOTES) */
+      {
+        name: 'draft-feedback-409-keeps-text', seed: true, only: 'mobile', expectText: '다른 곳에서 초안을 만들고 있어요', fulfill: FEEDBACK_409_FULFILL,
+        actions: [...OPEN_DRAFT_1, { fill: [FEEDBACK_INPUT, FEEDBACK_TEXT] }, { click: '의견대로 다시 쓰기' }, { wait: 500 }, { valueIs: [FEEDBACK_INPUT, FEEDBACK_TEXT] }],
       },
       /* 협찬 코드가 없는 초안은 "사진 모두 받기" 뒤 안내에 협찬 줄이 없다 */
       {
