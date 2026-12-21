@@ -47,6 +47,29 @@ const (
 	TypeTimeout   = "timeout"
 )
 
+/*
+Transient reports whether err is a call that broke for a reason a second try may not meet: it went
+silent or ran past its time (TypeTimeout), the API failed on its side (5xx, 529 overloaded, in the
+status or in a stream's error event), or the API's connection dropped or its stream ended before
+message_stop (no status other than 200, no type). A cut at max_tokens, a refusal, a bad request,
+the daily limit and a caller that gave up are not transient.
+*/
+func Transient(err error) bool {
+	ce, ok := errors.AsType[*CallError](err)
+	if !ok {
+		return false
+	}
+	switch {
+	case ce.Type == TypeTimeout:
+		return true
+	case ce.Status >= http.StatusInternalServerError:
+		return true
+	case ce.Backend == BackendAPI && ce.Type == "" && (ce.Status == 0 || ce.Status == http.StatusOK):
+		return true
+	}
+	return false
+}
+
 // WebSearchTool is the server web search tool the API backend turns on (dynamic filtering,
 // Claude 4.6 and later). Each search is billed on top of tokens.
 const WebSearchTool = "web_search_20260318"

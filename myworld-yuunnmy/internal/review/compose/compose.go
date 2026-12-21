@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
@@ -30,7 +31,8 @@ const MaxRounds = 2
 
 // MaxCalls is the most Claude calls one generation makes: one draft (or one feedback rewrite),
 // MaxRounds fixes, a review after each of the MaxRounds+1 drafts and the last fix for missing
-// dishes. API retries and CLI fallbacks come on top.
+// dishes. API retries, CLI fallbacks and the one retry of a fix whose call broke (reviseRetryWait)
+// come on top.
 const MaxCalls = 1 + MaxRounds + (MaxRounds + 1) + 1
 
 // Round is one review in the report's history.
@@ -77,6 +79,9 @@ type Report struct {
 	// whole draft, or changed blocks that do not fit it). Nothing was cut, so the screen's
 	// truncation notice does not show; Remaining says what happened.
 	Unapplied *Truncation `json:"unapplied,omitempty"`
+	// Interrupted is set instead when a fix's call broke (dropped stream, silence, a 5xx) and
+	// its one retry failed too: no answer came, so nothing was cut or thrown away for its shape.
+	Interrupted *Truncation `json:"interrupted,omitempty"`
 	// MissingMenus are the ordered dishes the saved draft's body never names (blocks.MissingMenus),
 	// empty when none, so a screen can put them first.
 	MissingMenus []string `json:"missingMenus"`
@@ -231,8 +236,8 @@ const (
 const MenuFillNote = "[메뉴 채우기] 빠진 메뉴(%s) 문단을 마지막에 더했고 편집장 검수는 거치지 않았습니다. 더한 문단을 읽어 봐 주세요."
 
 // Truncation is the fix round whose answer was thrown away. Reason is max_tokens (the call
-// stopped at the cap, Report.Truncated) or unreadable (the answer could not be put on the draft,
-// Report.Unapplied).
+// stopped at the cap, Report.Truncated), unreadable (the answer could not be put on the draft,
+// Report.Unapplied) or interrupted (the call broke twice, Report.Interrupted).
 type Truncation struct {
 	Round     int    `json:"round"`
 	Reason    string `json:"reason"`
@@ -246,6 +251,18 @@ const TruncatedNote = "[작가 고침 잘림] %d번째 고침 답이 출력 한�
 // UnappliedNote is the line Remaining gets when a fix answered but its changes could not be put
 // on the draft. It never speaks of the output cap: the answer was not cut.
 const UnappliedNote = "[작가 고침 못 붙임] %d번째 고침 답의 바뀐 부분을 초안에 붙이지 못해 그 고침을 버리고 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
+
+// InterruptedNote is the line Remaining gets when a fix's call broke and its retry failed too.
+const InterruptedNote = "[작가 고침 끊김] %d번째 고치기 호출이 끊겨 멈춤: 한 번 더 불렀지만 또 실패해서 직전 초안을 두었습니다. 위 지적은 직접 고치거나 다시 만들어 주세요."
+
+// ReasonInterrupted is Truncation.Reason of a fix whose call broke twice.
+const ReasonInterrupted = "interrupted"
+
+/*
+reviseRetryWait is the pause before a fix whose call broke (llm.Transient) is sent once more.
+Tests shorten it.
+*/
+var reviseRetryWait = 3 * time.Second
 
 // What the owner reads when a generation fails (draftError), by cause. The screen puts its own
 // "초안을 만들지 못했어요" before it, so none of them says that again. The daily limit and the other
@@ -380,7 +397,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		if rep.Passed || round == MaxRounds {
 			break
 		}
-		fixed, err := w.Revise(ctx, b, doc, issues)
+		fixed, retried, err := revise(ctx, w, b, doc, issues, round+1)
 		if errors.As(err, &cut) {
 			slog.WarnContext(ctx, "[compose] 작가 고침 답을 쓰지 못해 직전 초안을 둠", "round", round+1, "reason", cut.Reason,
 				"maxTokens", cut.MaxTokens)
@@ -390,6 +407,13 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 			} else {
 				rep.Unapplied = t
 			}
+			rep.Remaining = append(append([]string{}, issues...), thrownFixNotes(&rep)...)
+			rep.Passed = false
+			break
+		}
+		if err != nil && retried && ctx.Err() == nil {
+			slog.WarnContext(ctx, "[compose] 작가 고치기 호출이 다시 불러도 실패해 직전 초안을 둠", "round", round+1, "err", err)
+			rep.Interrupted = &Truncation{Round: round + 1, Reason: ReasonInterrupted, MaxTokens: w.MaxTokens()}
 			rep.Remaining = append(append([]string{}, issues...), thrownFixNotes(&rep)...)
 			rep.Passed = false
 			break
@@ -455,8 +479,32 @@ func thrownFixNotes(rep *Report) []string {
 		return []string{fmt.Sprintf(TruncatedNote, rep.Truncated.Round, rep.Truncated.MaxTokens)}
 	case rep.Unapplied != nil:
 		return []string{fmt.Sprintf(UnappliedNote, rep.Unapplied.Round)}
+	case rep.Interrupted != nil:
+		return []string{fmt.Sprintf(InterruptedNote, rep.Interrupted.Round)}
 	}
 	return nil
+}
+
+/*
+revise runs fix round n. A call that broke (llm.Transient) is sent once more after reviseRetryWait;
+retried says so, and the second try's error, whatever it is, is the one returned. A caller that
+gave up is never retried.
+*/
+func revise(ctx context.Context, w *writer.Writer, b blocks.Brief, doc blocks.Document, issues []string, n int) (writer.Output, bool, error) {
+	fixed, err := w.Revise(ctx, b, doc, issues)
+	if !llm.Transient(err) || ctx.Err() != nil {
+		return fixed, false, err
+	}
+	slog.WarnContext(ctx, "[compose] 작가 고치기 호출이 끊겨 한 번 더 부름", "round", n, "wait", reviseRetryWait.String(), "err", err)
+	t := time.NewTimer(reviseRetryWait)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return writer.Output{}, false, err
+	case <-t.C:
+	}
+	fixed, err = w.Revise(ctx, b, doc, issues)
+	return fixed, true, err
 }
 
 /*

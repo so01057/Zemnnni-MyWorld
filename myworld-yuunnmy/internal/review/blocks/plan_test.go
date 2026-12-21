@@ -662,8 +662,6 @@ func TestArrangeKeepsTheWritersSentencesThatStartWithDishesOfTheList(t *testing.
 		"지어낸 국수 9,000원은 양이 많았고<br>지어낸 만두 7,000원은 양이 적었다",
 		"지어낸 국수 9,000원에 이 양이면 괜찮죠<br>지어낸 만두 7,000원도 아깝지 않았어요<br>다음에 또 올게요",
 		"지어낸 국수 2그릇 시켰는데 금방 비웠다<br>지어낸 만두 1접시는 둘이 나눠 먹었다",
-		"지어낸 국수 9,000원 최고<br>지어낸 만두 7,000원 강추!",
-		"지어낸 국수 9,000원 국물이 맑고 진해서 한 그릇을 금방 비웠어요<br>지어낸 만두 7,000원 주름이 촘촘했어요",
 		"지어낸 국수 9,000원보다 지어낸 만두 7,000원이 더 끌렸다",
 		"지어낸 국수 9,000원, 지어낸 만두 7,000원 둘 다 맛있었어요",
 	} {
@@ -680,6 +678,68 @@ func TestArrangeKeepsTheWritersSentencesThatStartWithDishesOfTheList(t *testing.
 				t.Fatalf("notes = %q\nblocks = %+v", notes, got.Blocks)
 			}
 		})
+	}
+}
+
+func TestACopiedLineWithADescriptionKeepsTheDescriptionUnderTheDishName(t *testing.T) {
+	two := []MenuLine{{Name: "지어낸 국수", Price: wonp(9000)}, {Name: "지어낸 만두", Price: wonp(7000)}}
+	three := append(append([]MenuLine{}, two...), MenuLine{Name: "지어낸 볶음밥", Price: wonp(8000)})
+	cases := []struct {
+		menu []MenuLine
+		html string
+		rest []string
+	}{
+		{two, "<p>지어낸 국수 9,000원 - 면이 쫄깃하고 국물이 진함<br>지어낸 만두 7,000원 - 피가 얇고 육즙이 많음</p>",
+			[]string{"지어낸 국수 면이 쫄깃하고 국물이 진함", "지어낸 만두 피가 얇고 육즙이 많음"}},
+		{two, "<p>지어낸 국수 9,000원: 면이 쫄깃함<br>지어낸 만두 7,000원 피가 얇음</p>",
+			[]string{"지어낸 국수 면이 쫄깃함", "지어낸 만두 피가 얇음"}},
+		{two, "<p>지어낸 국수 9,000원 최고<br>지어낸 만두 7,000원 강추!</p>", []string{"지어낸 국수 최고", "지어낸 만두 강추!"}},
+		{two, "<p>지어낸 국수 9,000원 국물이 맑고 진해서 한 그릇을 금방 비웠어요<br>지어낸 만두 7,000원 주름이 촘촘했어요</p>",
+			[]string{"지어낸 국수 국물이 맑고 진해서 한 그릇을 금방 비웠어요", "지어낸 만두 주름이 촘촘했어요"}},
+		{two, "<p>- 지어낸국수 ₩9,000 (추천) 면이 쫄깃함<br>지어낸 만두 0.7만원 (진짜 맛있음)<br>다음에 또 올게요</p>",
+			[]string{"지어낸 국수 면이 쫄깃함", "다음에 또 올게요"}},
+		{three, "<p>지어낸 볶음밥 8,000원 - 불맛이 셈<br>지어낸 국수 9,000원 - 면이 쫄깃함<br>지어낸 만두 7,000원</p>",
+			[]string{"지어낸 볶음밥 불맛이 셈", "지어낸 국수 면이 쫄깃함"}},
+	}
+	for _, tc := range cases {
+		list := textLines([]string{"지어낸 국수 9,000원", "지어낸 만두 7,000원"})
+		rest, copied := splitListCopy(Block{Type: TypeText, HTML: tc.html}, list, tc.menu)
+		if !copied || !reflect.DeepEqual(rest, tc.rest) {
+			t.Errorf("%q: copied = %v rest = %q, want %q", tc.html, copied, rest, tc.rest)
+		}
+	}
+	for _, said := range []string{
+		"<p>지어낸 국수 9,000원 - 면이 쫄깃함<br>지어낸 만두는 주름이 촘촘했어요</p>",
+		"<p>지어낸 국수 9,000원이었는데 양이 많았다<br>지어낸 만두 7,000원인데 주름이 촘촘했다</p>",
+		"<p>지어낸 국수 9,000원, 지어낸 만두 7,000원 둘 다 맛있었어요</p>",
+	} {
+		list := textLines([]string{"지어낸 국수 9,000원", "지어낸 만두 7,000원"})
+		if rest, copied := splitListCopy(Block{Type: TypeText, HTML: said}, list, two); copied {
+			t.Errorf("%q is the writer's: rest = %q", said, rest)
+		}
+	}
+}
+
+func TestArrangeShowsTheListOnceWhenACopyCarriesDescriptions(t *testing.T) {
+	c := planned()
+	list, _ := c.Plan.MenuBoardBlock()
+	blocks := []Block{
+		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+		{Type: TypeText, HTML: "<p>지어낸 국수 9,000원 - 면이 쫄깃함<br>지어낸 만두 7,000원 - 피가 얇음</p>"},
+		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+	}
+	got, _ := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
+	lists := 0
+	for _, b := range got.Blocks {
+		if b.HTML == list.HTML {
+			lists++
+		}
+	}
+	want := Block{Type: TypeText, HTML: "<p>지어낸 국수 면이 쫄깃함<br>지어낸 만두 피가 얇음</p>"}
+	if lists != 1 || !slices.ContainsFunc(got.Blocks, func(b Block) bool { return reflect.DeepEqual(b, want) }) {
+		t.Fatalf("lists = %d, blocks = %+v", lists, got.Blocks)
 	}
 }
 
