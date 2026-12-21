@@ -110,7 +110,7 @@ data:
   # Claude API 를 먼저 쓰고, 한도·잔액 부족이면 claude CLI(구독 토큰)로 다시 보낸다
   YUUNNMY_LLM_MODE: "api-then-cli"
   # 하루(KST) Claude 호출 수 한도, API·CLI 합산
-  YUUNNMY_LLM_DAILY_LIMIT: "50"
+  YUUNNMY_LLM_DAILY_LIMIT: "100000"
   YUUNNMY_CLAUDE_CLI_PATH: "/usr/local/bin/claude"
   # 리뷰 사진 비공개 버킷. 공개 ingress(27-minio-public-ingress.yaml)는 이 버킷을 열지 않는다
   STORAGE_BUCKET: "yuunnmy-review"
