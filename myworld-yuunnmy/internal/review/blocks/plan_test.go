@@ -3,6 +3,7 @@ package blocks
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -605,5 +606,69 @@ func TestListLikeTakesOnlyListLines(t *testing.T) {
 		if got := listLike(Block{Type: TypeText, HTML: h}, list, menu); got != want {
 			t.Errorf("listLike(%q) = %v, want %v", h, got, want)
 		}
+	}
+}
+
+func TestArrangeRemovesOnlyTheListLinesOfACopyWhateverFollows(t *testing.T) {
+	c := planned()
+	list, _ := c.Plan.MenuBoardBlock()
+	base := func(copied Block) []Block {
+		return []Block{
+			txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+			txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+			copied,
+			txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+			txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+		}
+	}
+	tail30 := "국물이 맑고 진해서 한 그릇을 금방 비웠고 만두도 좋았어요"
+	cases := map[string]struct {
+		copied string
+		kept   string
+	}{
+		"tail 0":              {"지어낸 국수 9,000원<br>지어낸 만두 7,000원", ""},
+		"tail 6":              {"지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>" + "맛있었어요!", "<p>맛있었어요!</p>"},
+		"tail 30":             {"지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>" + tail30, "<p>" + tail30 + "</p>"},
+		"long text on a line": {"지어낸 국수 9,000원 " + tail30 + "<br>지어낸 만두 7,000원 " + tail30, ""},
+		"lines reordered":     {"지어낸 만두 7,000원<br>지어낸 국수 9,000원<br>" + tail30, "<p>" + tail30 + "</p>"},
+		"price written other": {"지어낸 국수 9000원<br>지어낸 만두 7,000 원<br>" + tail30, "<p>" + tail30 + "</p>"},
+		"tail before":         {tail30 + "<br>지어낸 국수 9,000원<br>지어낸 만두 7,000원", "<p>" + tail30 + "</p>"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			want := base(txt("x"))
+			want = append(want[:5], want[6:]...)
+			if tc.kept != "" {
+				want = slices.Insert(want, 5, Block{Type: TypeText, HTML: tc.kept})
+			}
+			got, _ := Arrange(Document{Title: "t", Blocks: base(txt(tc.copied))}, c, false)
+			if !reflect.DeepEqual(got.Blocks, want) {
+				t.Fatalf("blocks = %+v\nwant = %+v", got.Blocks, want)
+			}
+		})
+	}
+}
+
+func TestArrangeKeepsASentenceThatMentionsOneDishOfTheList(t *testing.T) {
+	c := planned()
+	list, _ := c.Plan.MenuBoardBlock()
+	for _, said := range []string{
+		"지어낸 국수 9,000원이라니 국물이 맑고 진해서 놀랐어요<br>지어낸 만두는 주름이 촘촘했어요",
+		"오늘은 지어낸 국수와 지어낸 만두를 시켰어요",
+		"지어낸 국수 9,000원에 이 맛이면 괜찮죠<br>다음엔 지어낸 만두도 먹어 볼게요",
+	} {
+		t.Run(said, func(t *testing.T) {
+			blocks := []Block{
+				txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+				txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+				txt(said),
+				txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+				txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+			}
+			got, notes := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
+			if len(notes) != 0 || !reflect.DeepEqual(got.Blocks, blocks) {
+				t.Fatalf("notes = %q\nblocks = %+v", notes, got.Blocks)
+			}
+		})
 	}
 }

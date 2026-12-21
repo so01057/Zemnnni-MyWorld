@@ -574,11 +574,14 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 			prevBoard = slices.Contains(mine, board)
 			continue
 		}
-		if hasList && listLike(b, list, p.MenuBoard) {
+		if rest, copied := splitListCopy(b, list, p.MenuBoard); hasList && copied {
 			listSeen = true
 			listOff = listOff || b.HTML != list.HTML
 			listMoved = listMoved || !prevBoard
 			prevBoard = false
+			if len(rest) > 0 {
+				out = append(out, item{b: textLines(rest), slot: free})
+			}
 			continue
 		}
 		prevBoard = false
@@ -715,11 +718,65 @@ func listLike(b, list Block, menu []MenuLine) bool {
 	return n > 0 && n*2 > len(ls)
 }
 
+/*
+splitListCopy tells a copy of the menu list from the writer's words, and for a copy returns the lines
+that are not the list's, which stay. A block is a copy when listLike says so, or when at least two dishes of
+the list (and at least half of them) each start a line with a price after the name, whatever follows
+the price: the writer copied the list and went on after it ("지어낸 국수 9,000원 국물이 맑고
+진했어요"). Only those lines go; the other lines of the block are the writer's. One dish with a price
+is a sentence that starts with a dish name, as in listLike.
+*/
+func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
+	if b.Type != TypeText {
+		return nil, false
+	}
+	if b.HTML == list.HTML {
+		return nil, true
+	}
+	var rest []string
+	names := map[string]bool{}
+	for _, l := range lines(b.HTML) {
+		if name, ok := pricedLine(l, menu); ok {
+			names[name] = true
+			continue
+		}
+		if !listLine(l, menu) {
+			rest = append(rest, l)
+		}
+	}
+	if !listLike(b, list, menu) && (len(names) < 2 || len(names)*2 < len(menu)) {
+		return nil, false
+	}
+	return rest, true
+}
+
+/* pricedLine reports the menu name l starts with when a price follows it, whatever follows the price. */
+func pricedLine(l string, menu []MenuLine) (string, bool) {
+	s := listBullet.ReplaceAllString(squash(l), "")
+	for _, m := range menu {
+		name := squash(m.Name)
+		if name != "" && strings.HasPrefix(s, name) && listPriceHead.MatchString(s[len(name):]) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+/* textLines is a text block of lines, one paragraph with a break between them. */
+func textLines(ls []string) Block {
+	esc := make([]string, len(ls))
+	for i, l := range ls {
+		esc[i] = html.EscapeString(l)
+	}
+	return Block{Type: TypeText, HTML: "<p>" + strings.Join(esc, "<br>") + "</p>"}
+}
+
 var (
-	listBullet = regexp.MustCompile(`^[-*•·]+`)
-	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
-	listAside  = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
-	listWord   = regexp.MustCompile(`[\p{L}\p{N}]`)
+	listPriceHead = regexp.MustCompile(`^[:：·\-–—|/(]*₩?\d[\d,.]*(?:원|₩)?`)
+	listBullet    = regexp.MustCompile(`^[-*•·]+`)
+	listPrice     = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
+	listAside     = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
+	listWord      = regexp.MustCompile(`[\p{L}\p{N}]`)
 )
 
 /*
