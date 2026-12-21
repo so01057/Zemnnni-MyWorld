@@ -129,9 +129,12 @@ type Review struct {
 	FailedUsage *llm.UsageReport `json:"failedUsage,omitempty"`
 	PhotoCount  int              `json:"photoCount"`
 	LatestDraft *int             `json:"latestDraftVersion"`
-	CreatedAt   time.Time        `json:"createdAt"`
-	ModifiedAt  time.Time        `json:"modifiedAt"`
-	Photos      []Photo          `json:"photos,omitempty"`
+	// LatestDraftAt is when the newest draft version was made (a generation or a rewrite finished),
+	// null with no draft. The owner's edit and the confirm never move it, and a failed run makes no version.
+	LatestDraftAt *time.Time `json:"latestDraftAt"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	ModifiedAt    time.Time  `json:"modifiedAt"`
+	Photos        []Photo    `json:"photos,omitempty"`
 }
 
 // Photo is one uploaded photo. FileName is the export name with the order in front (01_x.jpg):

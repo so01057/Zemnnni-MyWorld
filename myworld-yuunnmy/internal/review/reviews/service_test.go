@@ -103,6 +103,8 @@ func (m *memStore) Review(_ context.Context, id string) (*Review, error) {
 	c.PhotoCount = len(m.photos[id])
 	if n := len(m.drafts[id]); n > 0 {
 		c.LatestDraft = &n
+		at := m.drafts[id][n-1].CreatedAt
+		c.LatestDraftAt = &at
 	}
 	return &c, nil
 }
@@ -233,6 +235,7 @@ func (m *memStore) SaveDraft(_ context.Context, d Draft, _ string) (int, error) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d.Version = len(m.drafts[d.ReviewID]) + 1
+	d.CreatedAt = time.Now()
 	if d.Report != nil && d.Report.Usage != nil {
 		t := d.Report.Usage.Total
 		d.UsageTotal = &t
