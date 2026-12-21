@@ -574,11 +574,14 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 			prevBoard = slices.Contains(mine, board)
 			continue
 		}
-		if hasList && listLike(b, list, p.MenuBoard) {
+		if rest, copied := splitListCopy(b, list, p.MenuBoard); hasList && copied {
 			listSeen = true
 			listOff = listOff || b.HTML != list.HTML
 			listMoved = listMoved || !prevBoard
 			prevBoard = false
+			if len(rest) > 0 {
+				out = append(out, item{b: textLines(rest), slot: free})
+			}
 			continue
 		}
 		prevBoard = false
@@ -715,7 +718,69 @@ func listLike(b, list Block, menu []MenuLine) bool {
 	return n > 0 && n*2 > len(ls)
 }
 
+/*
+splitListCopy tells a copy of the menu list from the writer's words, and for a copy returns the lines
+that are not the list's, which stay. A block is a copy when listLike says so, or when at least two dishes of
+the list (and at least half of them) each start a copied line: the name, a price in won right after it
+("9,000원", "9000원", "0.9만원", "₩9,000"), and after the price no word outside brackets, however
+long ("지어낸 국수 9,000원 !!!!!!!", "지어낸 국수 9,000원 (진짜 맛있음)"). Only those lines go; the other
+lines of the block are the writer's, whatever their length. A line with a word after the price is a
+sentence and stays whole ("지어낸 국수 9,000원이었는데 양이 많았다", "지어낸 국수 9,000원 최고"), and so does
+a number that is not a price ("지어낸 국수 2그릇 시켰는데"), even when every dish of the list starts one.
+*/
+func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
+	if b.Type != TypeText {
+		return nil, false
+	}
+	if b.HTML == list.HTML {
+		return nil, true
+	}
+	var rest []string
+	names := map[string]bool{}
+	for _, l := range lines(b.HTML) {
+		if name, ok := copiedLine(l, menu); ok {
+			names[name] = true
+			continue
+		}
+		if !listLine(l, menu) {
+			rest = append(rest, l)
+		}
+	}
+	if !listLike(b, list, menu) && (len(names) < 2 || len(names)*2 < len(menu)) {
+		return nil, false
+	}
+	return rest, true
+}
+
+/*
+copiedLine reports the menu name l starts with when a price in won follows it and nothing after the
+price but marks, emoji and words in brackets.
+*/
+func copiedLine(l string, menu []MenuLine) (string, bool) {
+	s := listBullet.ReplaceAllString(squash(l), "")
+	for _, m := range menu {
+		name := squash(m.Name)
+		if name == "" || !strings.HasPrefix(s, name) {
+			continue
+		}
+		if g := listWon.FindStringSubmatch(s[len(name):]); g != nil && !listWord.MatchString(listAside.ReplaceAllString(g[1], "")) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+/* textLines is a text block of lines, one paragraph with a break between them. */
+func textLines(ls []string) Block {
+	esc := make([]string, len(ls))
+	for i, l := range ls {
+		esc[i] = html.EscapeString(l)
+	}
+	return Block{Type: TypeText, HTML: "<p>" + strings.Join(esc, "<br>") + "</p>"}
+}
+
 var (
+	listWon    = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩\d[\d,.]*(?:만?원)?|\d[\d,.]*만?(?:원|₩))\)?(.*)$`)
 	listBullet = regexp.MustCompile(`^[-*•·]+`)
 	listPrice  = regexp.MustCompile(`^[:：·\-–—|/(]*(?:₩?\d[\d,.]*(?:원|₩)?\)?([^\d]{0,6}))?$`)
 	listAside  = regexp.MustCompile(`\([^()]*\)|（[^（）]*）`)
