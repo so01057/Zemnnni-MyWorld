@@ -36,8 +36,11 @@ export function feedbackError(text) {
 /* 보낼 본문. 앞뒤 공백은 서버도 빼지만 글자 수를 서버와 같게 센다 */
 export const feedbackBody = (text) => ({ feedback: String(text ?? '').trim() });
 
+const names = (v) => (Array.isArray(v) ? v.map((n) => String(n ?? '').trim()).filter(Boolean) : []);
+
 /*
- * 새 버전 보고서의 주인 의견(editorReport.ownerFeedback = { fromVersion, feedback, appliedNote }).
+ * 새 버전 보고서의 주인 의견(editorReport.ownerFeedback = { fromVersion, feedback, appliedNote(편집장이 마지막으로 본 판단), branched, branchNote,
+ * chainNote, menuBoardExclude, menuBoardIgnored, menuBoardNote }).
  * 의견으로 만든 버전이 아니면 null. text는 앞뒤 공백만 뺀 원문(보고서에 줄바꿈 그대로), feedback은 줄바꿈·공백을 한 칸으로 줄인 한 줄
  */
 export function ownerFeedbackView(report) {
@@ -52,6 +55,13 @@ export function ownerFeedbackView(report) {
     text,
     feedback,
     appliedNote: String(of.appliedNote ?? '').trim(),
+    latestVersion: Number.isInteger(Number(of.latestVersion)) && Number(of.latestVersion) > 0 ? Number(of.latestVersion) : null,
+    branched: of.branched === true,
+    branchNote: String(of.branchNote ?? '').trim(),
+    chainNote: String(of.chainNote ?? '').trim(),
+    menuBoardNote: String(of.menuBoardNote ?? '').trim(),
+    menuBoardExclude: names(of.menuBoardExclude),
+    menuBoardIgnored: names(of.menuBoardIgnored),
   };
 }
 
@@ -68,4 +78,36 @@ export function feedbackLine(report) {
 export function versionOptionLabel(draft, report) {
   const line = feedbackLine(report);
   return `${draft.version}번째${draft.status === 'CONFIRMED' ? ' (확정)' : ''}${line ? ` · ${line}` : ''}`;
+}
+
+/* 가장 큰 버전. 서버가 latestDraftVersion을 주면 그것과 목록 중 큰 값. 모르면 null */
+export function latestVersion(drafts, latestDraftVersion) {
+  const nums = [...(drafts ?? []).map((d) => Number(d.version)), Number(latestDraftVersion)].filter((n) => Number.isInteger(n) && n > 0);
+  return nums.length ? Math.max(...nums) : null;
+}
+
+/* 의견 칸 곁 바탕 버전 안내. 보고 있는 버전이 최신이 아니면 stale = true와 최신 번호 */
+export function baseVersionView(version, latest) {
+  return { base: `${version}번째 초안 기준으로 다시 써요.`, stale: latest != null && latest > version, latest };
+}
+
+/* 의견으로 만든 버전이 어느 버전에서 갈라졌는지 한 줄. 아니면 '' */
+export function forkLine(report) {
+  const view = ownerFeedbackView(report);
+  if (!view?.fromVersion) return '';
+  const base = `${view.fromVersion}번째에서 갈라짐`;
+  return view.branched && view.latestVersion ? `${base} · 그때 최신은 ${view.latestVersion}번째였어요` : base;
+}
+
+const draftKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;
+
+/* 쓰던 의견 글을 리뷰 단위로 sessionStorage에 둔다. 버전을 옮겨 화면이 새로 그려져도 글이 남는다. 저장소를 못 쓰면 조용히 건너뛴다 */
+export function loadFeedbackDraft(reviewId, storage = globalThis.sessionStorage) {
+  try { return storage?.getItem(draftKey(reviewId)) ?? ''; } catch { return ''; }
+}
+
+export function saveFeedbackDraft(reviewId, text, storage = globalThis.sessionStorage) {
+  try {
+    if (text) storage?.setItem(draftKey(reviewId), text); else storage?.removeItem(draftKey(reviewId));
+  } catch { /* 저장소를 못 쓰면 글은 이 화면에만 남는다 */ }
 }

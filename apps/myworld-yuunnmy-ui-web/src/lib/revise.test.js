@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, versionOptionLabel } from './revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, latestVersion, baseVersionView, forkLine, loadFeedbackDraft, saveFeedbackDraft, versionOptionLabel } from './revise.js';
 
 const open = { reviewConfirmed: false, draftStatus: 'DRAFT', drafting: false, dirty: false };
 
@@ -25,7 +25,7 @@ test('주인 의견 보고서: 없거나 빈 의견이면 null', () => {
   assert.equal(ownerFeedbackView({}), null);
   assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: '  ' } }), null);
   assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 2, feedback: '지어낸\n의견', appliedNote: ' 고쳤어요 ' } }),
-    { fromVersion: 2, text: '지어낸\n의견', feedback: '지어낸 의견', appliedNote: '고쳤어요' });
+    { fromVersion: 2, text: '지어낸\n의견', feedback: '지어낸 의견', appliedNote: '고쳤어요', latestVersion: null, branched: false, branchNote: '', chainNote: '', menuBoardNote: '', menuBoardExclude: [], menuBoardIgnored: [] });
   assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 'x', feedback: '지어낸' } }).fromVersion, null);
 });
 
@@ -41,4 +41,40 @@ test('버전 option 글', () => {
   assert.equal(versionOptionLabel({ version: 1, status: 'DRAFT' }, null), '1번째');
   assert.equal(versionOptionLabel({ version: 2, status: 'CONFIRMED' }, { ownerFeedback: { fromVersion: 1, feedback: '짧게' } }),
     '2번째 (확정) · 1번째에 준 의견 "짧게"');
+});
+
+test('최신 버전: 목록과 서버 값 중 큰 값, 모르면 null', () => {
+  assert.equal(latestVersion([{ version: 1 }, { version: 5 }], 4), 5);
+  assert.equal(latestVersion([{ version: 2 }], 3), 3);
+  assert.equal(latestVersion([], undefined), null);
+});
+
+test('바탕 버전 안내: 최신이 아니면 stale', () => {
+  assert.deepEqual(baseVersionView(4, 5), { base: '4번째 초안 기준으로 다시 써요.', stale: true, latest: 5 });
+  assert.equal(baseVersionView(5, 5).stale, false);
+  assert.equal(baseVersionView(5, null).stale, false);
+});
+
+test('갈라짐 한 줄: 의견으로 만든 버전만', () => {
+  assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: '줄여 줘' } }), '4번째에서 갈라짐');
+  assert.equal(forkLine({ ownerFeedback: { feedback: '줄여 줘' } }), '');
+  assert.equal(forkLine({}), '');
+  assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: 'x', branched: true, latestVersion: 5, branchNote: '최신 버전(5)이 아닌 버전 4에서 갈라진 버전입니다.' } }),
+    '4번째에서 갈라짐 · 그때 최신은 5번째였어요');
+  assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: 'x', branched: true, branchNote: '서버 문장' } }), '4번째에서 갈라짐');
+  assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: 'x', menuBoardExclude: [' 가 ', ''], menuBoardIgnored: ['나'] } }).menuBoardExclude, ['가']);
+});
+
+test('쓰던 의견 글은 리뷰 단위로 남고 비우면 지운다', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  assert.equal(loadFeedbackDraft('r1', storage), '');
+  saveFeedbackDraft('r1', '둘째 문단을 줄여 줘', storage);
+  assert.equal(loadFeedbackDraft('r1', storage), '둘째 문단을 줄여 줘');
+  assert.equal(loadFeedbackDraft('r2', storage), '');
+  saveFeedbackDraft('r1', '', storage);
+  assert.equal(loadFeedbackDraft('r1', storage), '');
+  const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
+  assert.equal(loadFeedbackDraft('r1', broken), '');
+  saveFeedbackDraft('r1', 'a', broken);
 });
