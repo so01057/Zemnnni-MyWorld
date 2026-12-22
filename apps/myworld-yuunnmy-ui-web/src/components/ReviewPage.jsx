@@ -23,7 +23,7 @@ import {
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
-import { draftDeleteState, draftDeletedText, isUploading, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
+import { DRAFTING_BLOCK_SHORT, draftDeleteState, draftDeletedText, isUploading, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog, ReviewDeleteDialog } from './DeleteDialogs.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
@@ -179,8 +179,11 @@ function DraftSection({ review, drafts, poll, error, locked, finished, onDelete,
                 {del.show && (
                   <button type="button" className="btn btn-secondary btn-danger-text draft-delete"
                           aria-label={`${d.version}번째 초안 지우기`} aria-disabled={del.reason ? true : undefined}
-                          aria-describedby={del.reason ? 'drafting-reason' : undefined}
+                          aria-describedby={del.reason ? reasonId : undefined}
                           onClick={() => { if (!del.reason) onDelete(d); }}>지우기</button>
+                )}
+                {del.show && del.reason && (
+                  <span className="visually-hidden" id={reasonId}>{DRAFTING_BLOCK_SHORT}</span>
                 )}
               </li>
             );
