@@ -15,10 +15,10 @@
 ```bash
 npm run verify                     # go 단계에서 gofmt·vet·test
 cd myworld-yuunnmy
-YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run TestIntegration ./internal/app/
+YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run Integration ./internal/app/
 ```
 
-- `-run TestIntegration`은 이름에 `TestIntegration`이라는 글자가 이어서 들어간 시험만 고르므로 `TestDraftUsageIntegration`은 걸리지 않는다. `verify:e2e`(`scripts/verify.sh`)가 이 필터를 써서 이 시험이 e2e에서 빠졌다. 그래서 `internal/app`의 통합 시험 이름은 `TestIntegration…`으로 짓는다. 지금은 `scripts/verify.sh`의 필터를 고치기 전이므로 빠진 시험까지 돌릴 때는 `-run 'Integration'`.
+- `-run Integration`은 이름에 `Integration`이 들어간 시험을 모두 고른다(`TestIntegration…`과 `TestDraftUsageIntegration` 모두). 예전 필터 `-run TestIntegration`은 이름이 `TestIntegration`으로 시작하지 않는 시험을 e2e에서 빠뜨렸다. `YUUNNMY_IT_ADMIN_URL`이 없으면 `itAdminURL`이 건너뛴다.
 - `TestIntegrationLatestDraftAt`(T-40cm)이 `latestDraftAt`을 실제 Postgres로 읽는다: 초안 없음 null, 저장 → 값, PATCH·확정 → 그대로, 다시 쓰기 → 더 새 값, 목록(`Reviews`)과 단건(`Review`) 값이 같다.
 - 요청이 끊긴 뒤 도는 정리(`access.Settle`)는 요청 컨텍스트와 떼어 돌아 `context canceled` ERROR 로그를 남기지 않는다.
 
@@ -375,7 +375,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `STORAGE_BUCKET` | `yuunnmy-review` | 리뷰 사진과 데스크톱 앱 zip을 두는 버킷. 비공개로 둔다 |
 | `STORAGE_REGION` | `us-east-1` | SigV4 서명 지역 |
 | `STORAGE_LOCAL_DIR` | 시스템 임시 폴더의 `myworld-yuunnmy-storage` | `STORAGE_ENDPOINT`가 없을 때 사진을 둘 폴더 |
-| `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 `TestIntegration`은 건너뛴다 |
+| `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 통합 테스트(`-run Integration`)는 건너뛴다 |
 
 ### 관리자 API
 
