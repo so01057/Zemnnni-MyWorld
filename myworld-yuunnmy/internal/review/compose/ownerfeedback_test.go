@@ -137,7 +137,7 @@ func drinkBrief() blocks.Brief {
 	return b
 }
 
-const drinkListHTML = `<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>지어낸 술 5,000원<br>지어낸 맥주 4,000원</p>`
+const drinkListHTML = `<p style="text-align:center">지어낸 국수 9,000원<br>지어낸 만두 7,000원<br>지어낸 술 5,000원<br>지어낸 맥주 4,000원</p>`
 
 /* boardList is the block right after the menu board photo in doc, empty when there is none. */
 func boardList(t *testing.T, doc blocks.Document) string {
@@ -158,7 +158,7 @@ name not on the board is ignored and reported.
 */
 func TestTheFeedbackTakesLinesOutOfTheMenuBoardList(t *testing.T) {
 	b := drinkBrief()
-	full := strings.ReplaceAll(plannedDraft, strings.ReplaceAll(listHTML, `"`, `\"`), drinkListHTML)
+	full := strings.ReplaceAll(plannedDraft, strings.ReplaceAll(listHTML, `"`, `\"`), strings.ReplaceAll(drinkListHTML, `"`, `\"`))
 	base, err := writer.Parse(full)
 	if err != nil {
 		t.Fatal(err)

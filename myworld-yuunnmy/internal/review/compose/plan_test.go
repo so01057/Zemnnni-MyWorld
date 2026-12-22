@@ -33,7 +33,7 @@ func plannedBrief() blocks.Brief {
 
 func intp(n int) *int { return &n }
 
-const listHTML = `<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>`
+const listHTML = `<p style="text-align:center">지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>`
 
 /* plannedDraft is a made-up draft written by the plan of plannedBrief. */
 var plannedDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"text","html":"<p>가게 앞 간판이 밝아서 멀리서도 보였어요</p>"},{"type":"image","file":"02_b.jpg"},` +
