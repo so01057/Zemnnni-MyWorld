@@ -102,6 +102,12 @@ test('확정 창 경고: 남은 지적·실패한 검사·잘린 라운드를 �
   assert.equal(view.lines[2].text, TRUNCATED_TEXT);
 });
 
+test('확정 창 경고: MENU_DEPTH 실패는 라벨로 보인다(T-40cr)', () => {
+  const view = confirmWarningView({ checks: [{ code: 'MENU_DEPTH', name: '시킨 메뉴 설명 2블록 이상', pass: false, issues: ['지어낸 국수: 글 블록 1개, 80자.'] }] });
+  assert.equal(view.count, 1);
+  assert.equal(view.lines[0].text, '시킨 메뉴 설명 2블록 이상: 지어낸 국수: 글 블록 1개, 80자.');
+});
+
 test('확정 창 경고: 지적이 없으면 0줄, 보고서가 없어도 안전', () => {
   assert.equal(confirmWarningView({ passed: true, checks: [{ code: 'MIN_LENGTH', pass: true, issues: [] }], remaining: [] }).count, 0);
   assert.equal(confirmWarningView(null).count, 0);

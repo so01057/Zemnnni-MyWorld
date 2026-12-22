@@ -74,6 +74,10 @@ test('편집장 보고서의 새 검사 이름(T-40ap)', () => {
   assert.equal(checkLabel('PRICE_SOURCE'), '시킨 메뉴에 없는 가격');
 });
 
+test('시킨 메뉴 분량 검사 이름(T-40cr)', () => {
+  assert.equal(checkLabel('MENU_DEPTH'), '시킨 메뉴 설명 2블록 이상');
+});
+
 test('사진 메뉴 지정 검사 이름과 고르기 오류(T-40be)', () => {
   assert.equal(checkLabel('PHOTO_MENU_TAG'), '사진에 지정한 메뉴');
   assert.match(errorText(apiError('COMMON400', 'server detail'), 'photoMenu'), /다시 골라 주세요/);
