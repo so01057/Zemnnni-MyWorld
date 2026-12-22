@@ -105,3 +105,16 @@ func coverFile(cover *string, photos []Photo) *string {
 	}
 	return nil
 }
+
+/* coverZipFile is the cover photo's name inside photos.zip of draft d, nil when there is none or it is gone. */
+func coverZipFile(d *Draft, photos []Photo) *string {
+	if d.CoverPhotoID == nil {
+		return nil
+	}
+	for _, z := range zipOrder(d, photos) {
+		if z.PhotoID == *d.CoverPhotoID {
+			return &z.Name
+		}
+	}
+	return nil
+}

@@ -234,12 +234,80 @@ func TestExportCarriesTagsAndCover(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ = json.Marshal(out.Draft)
-	if out.Draft.Tags == nil || len(out.Draft.Tags) != 0 || out.Draft.CoverFile != nil || !strings.Contains(string(raw), `"tags":[],"coverFile":null`) {
+	if out.Draft.Tags == nil || len(out.Draft.Tags) != 0 || out.Draft.CoverFile != nil || out.Draft.CoverZipFile != nil || !strings.Contains(string(raw), `"tags":[],"coverFile":null,"coverZipFile":null`) {
 		t.Fatalf("an old draft exports no tags and no cover: %s", raw)
 	}
 	for _, b := range out.Draft.Blocks {
 		if strings.Contains(b.HTML, "#") {
 			t.Fatalf("no tags, no tags block: %+v", out.Draft.Blocks)
 		}
+	}
+}
+
+/*
+When the draft shows the photos in another order than they were uploaded (here only the second, the
+cover), coverFile stays the export name (export.photos and the blocks) and coverZipFile is the same
+photo's name in photos.zip, where it is first.
+*/
+func TestExportCoverZipFileFollowsTheZip(t *testing.T) {
+	e := newEnv(t)
+	r, ps := twoPhotos(t, e)
+	ctx := context.Background()
+	d, _ := e.svc.Draft(ctx, owner, r.ReviewID, 1)
+	swap := map[string]string{ps[0].FileName: ps[1].FileName, ps[1].FileName: ps[0].FileName}
+	reordered := slices.Clone(d.Blocks)
+	for i, b := range reordered {
+		if b.File != "" {
+			if to, ok := swap[b.File]; ok {
+				reordered[i].File = to
+			}
+		}
+		if len(b.Files) > 0 {
+			reordered[i].Files = slices.Clone(b.Files)
+			for j, f := range b.Files {
+				if to, ok := swap[f]; ok {
+					reordered[i].Files[j] = to
+				}
+			}
+		}
+	}
+	if _, err := e.svc.UpdateDraft(ctx, owner, r.ReviewID, 1, DraftInput{Title: d.Title, Blocks: reordered,
+		CoverPhotoID: json.RawMessage(`"` + ps[1].PhotoID + `"`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Confirm(ctx, owner, r.ReviewID, 1); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.svc.Export(ctx, owner, r.ReviewID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zip, err := e.svc.PhotosZip(ctx, owner, r.ReviewID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exportName, zipName string
+	for _, p := range out.Photos {
+		if p.PhotoID == ps[1].PhotoID {
+			exportName = p.FileName
+		}
+	}
+	for _, z := range zip {
+		if z.PhotoID == ps[1].PhotoID {
+			zipName = z.Name
+		}
+	}
+	if zip[0].PhotoID != ps[1].PhotoID || exportName == zipName {
+		t.Fatalf("the draft shows only the second photo, so it comes first: zip %q, export %q", zipName, exportName)
+	}
+	if out.Draft.CoverFile == nil || *out.Draft.CoverFile != exportName {
+		t.Fatalf("coverFile = %v, want the export name %q", out.Draft.CoverFile, exportName)
+	}
+	if out.Draft.CoverZipFile == nil || *out.Draft.CoverZipFile != zipName {
+		t.Fatalf("coverZipFile = %v, want the zip name %q", out.Draft.CoverZipFile, zipName)
+	}
+	raw, _ := json.Marshal(out.Draft)
+	if !strings.Contains(string(raw), `"coverZipFile":"`+zipName+`"`) {
+		t.Fatalf("export draft = %s", raw)
 	}
 }

@@ -76,12 +76,15 @@ func ValidTag(t string) bool {
 CleanTags cleans each tag (CleanTag), leaves out the ones that are then not ValidTag and the
 repeats (case does not count, the first spelling stays), and keeps at most MaxTags. Never nil.
 */
-func CleanTags(raw []string) []string {
+func CleanTags(raw []string) []string { return cleanTags(raw, MaxTags) }
+
+/* cleanTags is CleanTags keeping at most limit, every one when limit is 0. */
+func cleanTags(raw []string, limit int) []string {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, s := range raw {
 		t := CleanTag(s)
-		if !ValidTag(t) || seen[strings.ToLower(t)] || len(out) == MaxTags {
+		if !ValidTag(t) || seen[strings.ToLower(t)] || (limit > 0 && len(out) == limit) {
 			continue
 		}
 		seen[strings.ToLower(t)] = true
@@ -91,16 +94,17 @@ func CleanTags(raw []string) []string {
 }
 
 /*
-SuggestTags are a draft's tags from the writer's raw ones: cleaned (CleanTags), without the ones
+SuggestTags are a draft's tags from the writer's raw ones: cleaned and each once, without the ones
 naming a dish that was not ordered, a detailed address or an unfounded superlative, the ones about
-the ordered dishes, the category and the region first (the writer's order kept inside each part).
-When fewer than MinTags are left it adds FillTags until there are MinTags, and it never makes one
-up beyond what the facts give, so it may end with fewer. Never nil.
+the ordered dishes, the category and the region first (the writer's order kept inside each part),
+then cut to MaxTags. The banned ones go before the cut, so a writer's 25 tags with 3 banned still
+give MaxTags. When fewer than MinTags are left it adds FillTags until there are MinTags, and it
+never makes one up beyond what the facts give, so it may end with fewer. Never nil.
 */
 func SuggestTags(raw []string, f TagFacts) []string {
 	k := newTagKnowledge(f)
 	var front, back []string
-	for _, t := range CleanTags(raw) {
+	for _, t := range cleanTags(raw, 0) {
 		switch {
 		case k.banned(t):
 		case k.about(t):
