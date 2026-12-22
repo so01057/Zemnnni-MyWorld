@@ -76,4 +76,7 @@ func TestEditorAsksForPinnedStyleIssuesAndSeesTheEarlierOnes(t *testing.T) {
 		!strings.Contains(p, "무엇이 여전히 문제인지") {
 		t.Fatalf("prompt = %s, %v", p, err)
 	}
+	if _, draft, _ := strings.Cut(p, "# 검수할 초안"); strings.Contains(draft, "지어낸 지적") {
+		t.Fatalf("the earlier issues go before the draft, so the draft section is only the draft:\n%s", p)
+	}
 }
