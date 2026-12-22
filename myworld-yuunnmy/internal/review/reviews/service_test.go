@@ -44,6 +44,9 @@ type memStore struct {
 	results []SaveResult
 	/* deleted holds the deleted versions, keyed by deletedKey; their drafts keep only ownerFeedback. */
 	deleted map[string]bool
+	/* templates are the live sponsor templates by id; templateNames their names, live or not. */
+	templates     map[string]string
+	templateNames map[string]string
 }
 
 func deletedKey(id string, v int) string { return fmt.Sprintf("%s/%d", id, v) }
@@ -63,7 +66,17 @@ func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
 		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
-		deleted: map[string]bool{}}
+		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}}
+}
+
+func (m *memStore) SponsorTemplateHTML(_ context.Context, id string) (*string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	h, ok := m.templates[id]
+	if !ok {
+		return nil, nil
+	}
+	return &h, nil
 }
 
 func (m *memStore) DefaultConcept(context.Context) (*blocks.Concept, error) {
@@ -117,6 +130,11 @@ func (m *memStore) Review(_ context.Context, id string) (*Review, error) {
 	}
 	c := *r
 	c.PhotoCount = len(m.photos[id])
+	c.SponsorTemplateName = nil
+	if c.SponsorTemplateID != nil {
+		n := m.templateNames[*c.SponsorTemplateID]
+		c.SponsorTemplateName = &n
+	}
 	if v := m.visible(id); len(v) > 0 {
 		n := v[len(v)-1].Version
 		c.LatestDraft = &n

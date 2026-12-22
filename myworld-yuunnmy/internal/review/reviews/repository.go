@@ -35,10 +35,10 @@ func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) e
 	}
 	at := now()
 	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
-			sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15)`,
+			sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt, sponsor_template_id, sponsor_code_value)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15, $16, $17)`,
 		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
-		x.SponsorCode, x.ExtraRequest, actor, at)
+		x.SponsorCode, x.ExtraRequest, actor, at, x.SponsorTemplateID, x.SponsorCodeValue)
 	return err
 }
 
@@ -64,6 +64,7 @@ func inputJSON(x Review) (points, menus, place []byte, err error) {
 
 const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.menus, r.place, r.location, r.concept_id,
 	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.category, r.sponsor_code_html,
+	r.sponsor_template_id, r.sponsor_code_value, (SELECT t.name FROM yu_review_sponsor_template t WHERE t.template_id = r.sponsor_template_id),
 	r.extra_request, r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
 	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'),
@@ -73,7 +74,7 @@ func scanReview(row pgx.Row) (Review, error) {
 	var x Review
 	var points, menus, place []byte
 	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
-		&x.Category, &x.SponsorCode,
+		&x.Category, &x.SponsorCode, &x.SponsorTemplateID, &x.SponsorCodeValue, &x.SponsorTemplateName,
 		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft, &x.LatestDraftAt); err != nil {
 		return x, err
 	}
@@ -175,10 +176,11 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, menus = $4, place = $5, location = $6, concept_id = $7,
-			sponsored_yn = $8, category = $9, sponsor_code_html = $10, extra_request = $11, modifier = $12, modify_dt = $13
+			sponsored_yn = $8, category = $9, sponsor_code_html = $10, extra_request = $11, modifier = $12, modify_dt = $13,
+			sponsor_template_id = $14, sponsor_code_value = $15
 		WHERE review_id = $1`,
 			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
-			x.SponsorCode, x.ExtraRequest, actor, now())
+			x.SponsorCode, x.ExtraRequest, actor, now(), x.SponsorTemplateID, x.SponsorCodeValue)
 		if err != nil {
 			return err
 		}
@@ -853,6 +855,19 @@ func (r *Repository) ActiveConcept(ctx context.Context, conceptID string) (*bloc
 		return nil, err
 	}
 	return &c, nil
+}
+
+// SponsorTemplateHTML is the HTML of a live sponsor template, nil when there is no live one with that id.
+func (r *Repository) SponsorTemplateHTML(ctx context.Context, templateID string) (*string, error) {
+	var html string
+	err := r.pool.QueryRow(ctx, `SELECT html FROM yu_review_sponsor_template WHERE template_id = $1 AND use_yn = 'Y'`, templateID).Scan(&html)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &html, nil
 }
 
 // DefaultConcept is the first live concept in the owner's order, nil when none is live.

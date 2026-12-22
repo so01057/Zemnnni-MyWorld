@@ -26,7 +26,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/sponsor-templates`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
 | 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
@@ -35,7 +35,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 ## 권한
 
 - 모든 API 앞에 go-common `authheader.Optional` + `membership.Guard`가 붙는다(plan·invest·portfolio와 같은 방식). 정책 행에 없는 경로는 로그인만 필요하고, 경로에 `/admin` 마디가 있으면 정책과 상관없이 `ADMIN`이다.
-- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성·끄기·지우기(`/review/admin/desktop-releases`)는 `/admin` 마디 규칙으로 ADMIN이다. 00010이 더했던 정책 `/api/v1/yuunnmy/review/sponsors/**` SERVICE_MEMBER(정렬 24, 협찬처 목록·배너)는 00014가 지웠다(T-40bg, 협찬처 라우트도 없다).
+- 00003이 넣는 정책: `/health` PUBLIC, `/api/v1/yuunnmy/membership/**` AUTHENTICATED(가입·탈퇴·상태), `/api/v1/yuunnmy/review/reviews/**` SERVICE_MEMBER. 기본 등급 `MEMBER`. 00004가 더하는 정책: `/api/v1/yuunnmy/access/admin/**` ADMIN(정렬 4), `/api/v1/yuunnmy/access/**` AUTHENTICATED(정렬 5). 00005가 더하는 정책: `/api/v1/yuunnmy/review/concepts/**` SERVICE_MEMBER(정렬 21, 컨셉 목록). 컨셉 관리자 API(`/review/admin/concepts`)는 `/admin` 마디 규칙으로 ADMIN이라 정책 행을 더하지 않았다. 00008이 더하는 정책: `/api/v1/yuunnmy/review/places/**` SERVICE_MEMBER(정렬 22, 가게 검색). 00009가 더하는 정책: `/api/v1/yuunnmy/review/desktop-releases/**` SERVICE_MEMBER(정렬 23, 데스크톱 앱 최신본·내려받기). 배포본 등록·목록·활성·끄기·지우기(`/review/admin/desktop-releases`)는 `/admin` 마디 규칙으로 ADMIN이다. 00010이 더했던 정책 `/api/v1/yuunnmy/review/sponsors/**` SERVICE_MEMBER(정렬 24, 협찬처 목록·배너)는 00014가 지웠다(T-40bg, 협찬처 라우트도 없다). 00019가 더하는 정책: `/api/v1/yuunnmy/review/sponsor-templates/**` SERVICE_MEMBER(정렬 25, 협찬 코드 템플릿 목록, T-40dd). 템플릿 등록·고치기·끄기(`/review/admin/sponsor-templates`)는 `/admin` 마디 규칙으로 ADMIN이다.
 - 정회원이 되는 길은 관리자 승인 하나다(T-40j). 아래 "사용 신청과 승인".
 
 ### 사용 신청과 승인 (`internal/access`)
@@ -103,6 +103,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/blocks`: 블록 포맷, 허용 서식 목록, HTML 거르기, 서버 검사(순수 함수).
 - `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 - `internal/review/concepts`: 포스팅 컨셉(정회원 목록, 관리자 관리, handler·service·repository).
+- `internal/review/sponsortemplates`: 협찬 코드 템플릿(정회원 목록, 관리자 등록·고치기·끄기, handler·service·repository, T-40dd).
 - `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
 - `internal/review/desktop`: 데스크톱 앱 배포본 등록·끄기·지우기·최신본·내려받기(handler·service·repository, 아래 "데스크톱 앱 배포").
 
@@ -142,6 +143,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 | `points` | 문자열 배열. 항목 안 줄바꿈은 여러 줄로 나누고, 줄마다 앞뒤 공백을 떼고 빈 줄은 뺀 뒤 1~15줄, 줄마다 200자. 만들 때 필수, PATCH로 보내면 통째로 바뀐다 |
 | `conceptId` | 만들 때 필수. 쓰는 중(`ACTIVE`)인 컨셉 버전 id. 없거나 빈 문자열이거나 `ACTIVE`가 아니면 400 `COMMON400`(`errors.conceptId`). PATCH는 문자열을 보낸 경우에만 바꾼다. 빈 문자열(공백만 포함)은 400 `COMMON400`(`errors.conceptId`)이고, `null`은 키를 보내지 않은 것과 같아 무시되어 컨셉이 그대로다 |
 | `sponsorCode` | 선택, 이 리뷰 캠페인의 협찬 코드 HTML(T-40ba, 아래 "협찬 코드"). 코드가 있는 리뷰가 협찬 리뷰다(T-40bg). 문자열이 아니면 400 `COMMON400`(`errors.sponsorCode`), `null`·빈 문자열은 지우고, PATCH에서 키가 없으면 그대로다. 거른 결과에 링크(`a`)나 이미지(`img`)가 하나도 없거나 거르기 전·뒤가 8000자를 넘어도 400. 저장하고 돌려주는 값은 거른 HTML이다 |
+| `sponsorTemplateId`, `sponsorCodeValue` | 선택, 협찬 코드를 템플릿으로 넣는 길(T-40dd, 아래 "협찬 코드 템플릿"). 둘을 함께 보낸다: 쓰는 중(`useYn` Y)인 템플릿 id와 캠페인 코드 값(1~200자, 영문·숫자·`._~-=%+/`만). 서버가 템플릿의 `{{code}}`를 값으로 바꾸고 `blocks.CleanSponsorCode`로 거른 결과를 `sponsorCode`로 저장한다. 하나만 오거나, 문자열이 아니거나, 값이 규칙 밖이거나, 템플릿이 없거나 꺼졌거나, 거른 결과에 링크·이미지가 없으면 400 `COMMON400`(`errors.sponsorTemplateId`·`errors.sponsorCodeValue`). `sponsorCode`(문자열)와 함께 오면 400(`errors.sponsorCode`). 템플릿으로 넣으면 붙여 넣기 값은 덮이고, 붙여 넣기로 넣으면 두 칸은 비운다. 둘 다 `null`(또는 `sponsorCode: null`)이면 코드를 지운다. 응답은 `sponsorTemplateId`, `sponsorCodeValue`, `sponsorTemplateName`(템플릿의 지금 이름)을 준다(붙여 넣기·없음이면 `null`) |
 | `extraRequest` | 선택, 이 리뷰만의 "작가에게 추가 요청"(T-40bi, 아래 "작가에게 추가 요청"). 자유 글, 여러 줄 가능(`\r\n`·`\r`은 `\n`으로). 앞뒤 공백을 뗀 뒤 1000자(`reviews.MaxExtraRequest`, 코드 포인트)까지. 문자열이 아니면 400 `COMMON400`(`errors.extraRequest`), 1000자를 넘어도 400. `null`·빈 문자열(공백만 포함)은 지우고, PATCH에서 키가 없으면 그대로다. 확정한 리뷰는 다른 칸처럼 409 `REVIEW012` |
 | `sponsoredYn`, `sponsorText`, `sponsorId` | 받지 않는다(T-40bg, 주인 결정 2026-12-20). 키가 와도 값이 무엇이든 무시하고 오류도 내지 않는다(옛 화면이 보내도 깨지지 않게). 응답의 `sponsoredYn`은 서버가 코드 유무로 채운다(코드 있음 `Y`, 없음 `N`). 응답에 `sponsorText`·`sponsorId`는 없다 |
 | `memo` | 받지 않는다. POST·PATCH 본문에 `memo` 키가 있으면 값이 무엇이든(`null` 포함) 400 `REVIEW024`(`errors.memo`)이고 아무것도 저장하지 않는다 |
@@ -177,6 +179,17 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `photos.zip`: 코드가 있으면 맨 앞에 `00_협찬코드.html`(거른 HTML 그대로, UTF-8)을 넣는다. 없으면 `00_` 파일이 없다. 내보내기는 `sponsorCode` 파일로 준다(아래 내보내기).
 - `photos.zip` 번호 규칙(`reviews.PhotosZip`): 번호는 초안(`draftVersion`, 없으면 확정본) 블록 순서대로 `image`·`imageGroup`·`imageStrip`에 처음 나오는 사진에 01부터 매긴다. 묶음은 `files` 순서대로 매기고, 같은 사진이 다시 나오면 처음 번호만 쓴다. 초안에 없는 사진(안 고른 사진 포함)도 zip에서 빼지 않고 초안 사진 뒤에 올린 순서대로 이어서 번호를 매긴다. 초안이 없으면 올린 순서다. 안 고른 사진을 알아보려면 `editor_report.plan.unused`를 본다.
 - 예전 오류 코드 `REVIEW036`~`REVIEW040`(협찬처·배너)은 T-40bg로 없어졌다. 다시 쓰지 않는다.
+
+#### 협찬 코드 템플릿 (`internal/review/sponsortemplates`, T-40dd, 주인 추가 개선 2026-12-22)
+
+협찬 코드는 리뷰 사이트마다 HTML이 고정이고 캠페인 코드만 다르다. 그래서 관리자가 사이트 HTML을 코드 자리 `{{code}}`와 함께 한 번 등록해 두고, 리뷰에서는 사이트를 고르고 코드 값만 넣는다. 붙여 넣기(`sponsorCode`)도 그대로 쓸 수 있다. 저장소가 공개라 실제 사이트 HTML은 시드에 넣지 않는다(주인이 관리 화면에서 등록).
+
+- 템플릿 검사(`blocks.CheckSponsorTemplate`, 등록·고칠 때): 8000자까지, `{{code}}`가 한 번 이상. 자리는 `href`·`src` 값 안에만, http·https 스킴과 호스트(포트까지)가 `/`나 `?`로 끝난 뒤(경로나 쿼리)에만 둔다. 쿼리에서는 값 자리(`이름={{code}}`)에만, `#` 뒤는 안 된다. 글자·주석·다른 속성·속성 이름·문자 참조로 쓴 자리는 거절한다. 그리고 시험 값으로 합쳐 `CleanSponsorCode`가 남긴 링크나 이미지 주소에 값이 들어 있어야 한다(`script src`처럼 걸러져 사라지는 자리도 거절).
+- 코드 값(`blocks.CheckCodeValue`): 1~200자, 영문·숫자·`._~-=%+/`만. 따옴표·꺾쇠·공백·`&`·`#`·`:`가 없어 속성이나 다른 쿼리 파라미터로 새지 못하고 스킴을 만들지 못한다.
+- 합치기(`blocks.MergeSponsorTemplate`): 문자열로 `{{code}}`를 바꾼 뒤 `CleanSponsorCode`로 거른다. 결과가 리뷰의 `sponsor_code_html`이 되고 그 뒤(초안 맨 위 `sponsorBanner`, `00_협찬코드.html`, 내보내기, 앱)는 붙여 넣은 코드와 같다. 코드를 바꾸면 전에 만든 초안은 확정 전에 다시 저장해야 하는 규칙(`SPONSOR_TOP`)도 같다.
+- 템플릿을 고치거나 꺼도 이미 만든 리뷰의 코드는 바뀌지 않는다(합친 결과를 리뷰에 저장하므로). 꺼진 템플릿은 새로 고를 수 없다.
+- 서버는 템플릿·코드 속 주소를 불러오지 않고 LLM에도 보내지 않는다(테스트가 `http.DefaultTransport`를 바꿔 요청 0건을 확인한다).
+- 이름은 켜진 것끼리 고유(부분 고유 인덱스)라 끈 템플릿의 이름은 다시 쓸 수 있다. 정회원 목록은 HTML 없이 `templateId`, `name`, `codeHint`, `sortOrder`만 준다.
 
 #### 사진 저장
 
@@ -379,13 +392,14 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 | `yu_review_draft` | 초안 버전. `draft_id` ULID, `review_id` FK, `version`(리뷰마다 1부터, `(review_id, version)` 고유), `title`, `blocks` JSONB(블록 포맷), `editor_report` JSONB, `rounds`, `style_guide_version`, `concept_id`(FK, 쓴 컨셉 버전, 00005 전 초안은 NULL), `status`(`DRAFT`/`CONFIRMED`, `CONFIRMED`는 리뷰마다 하나), `deleted_yn`(Y/N 기본 N, 주인이 지운 버전, `DRAFT`만 Y가 될 수 있다 `ck_yu_review_draft_deleted_status`, 00017), `tags` JSONB(문자열 배열 0~20개, 기본 `[]`, `ck_yu_review_draft_tags`, 00018), `cover_photo_id`(대표사진, `yu_review_photo` FK `ON DELETE SET NULL`, NULL이면 네이버가 정함, 00018), 기본 컬럼 |
 | `yu_review_concept` | 포스팅 컨셉 버전. `concept_id` ULID, `origin_id`, `version`(`(origin_id, version)` 고유), `name`, `description`, `writer_prompt` TEXT, `editor_prompt` TEXT, `status`(`ACTIVE`/`ARCHIVED` CHECK, `origin_id`마다 `ACTIVE` 하나), `sort_order`, 기본 컬럼. 시드 세 줄(`01jyuunnmyconcept00000000{1,2,3}`) |
 | `yu_review_desktop_release` | 데스크톱 앱 배포본(00009). `release_id` ULID, `version` VARCHAR(30) 고유(`appVersion`과 같은 규칙), `file_name`(`autopost-<version>-win64.zip`), `object_key` 고유(`desktop/autopost/<version>/<file_name>`), `byte_size` BIGINT(1 이상 CHECK), `sha256`(소문자 hex 64자 CHECK), `note` VARCHAR(500) NULL, `active_yn`(Y/N, `Y`는 부분 고유 인덱스로 하나), 기본 컬럼. 파일 자체는 버킷에 있다 |
+| `yu_review_sponsor_template` | 협찬 코드 템플릿(00019, T-40dd). `template_id` ULID, `name` VARCHAR(50)(켜진 것끼리 고유, 부분 고유 인덱스 `uq_yu_review_sponsor_template_name`), `html` TEXT(8000자까지, `{{code}}` 포함 CHECK), `code_hint` VARCHAR(300)(코드 찾는 법), `use_yn`(Y/N CHECK), `sort_order`, 기본 컬럼. 시드 없음. `yu_review.sponsor_template_id`(FK)·`sponsor_code_value` VARCHAR(200)는 둘 다 NULL이거나 둘 다 값이 있고 `sponsor_code_html`도 있어야 한다(`ck_yu_review_sponsor_template_pair`) |
 | (없어짐) `yu_review_sponsor` | 협찬처(00010·00011, T-40ao). 00014가 `yu_review.sponsor_id`·`fk_yu_review_sponsor_id`·협찬처 정책 행과 함께 지웠다(T-40bg). down은 00011 상태(제약 그대로, 시드 "데일리뷰"·"강남맛집" 이름만, 모든 리뷰의 `sponsor_id` NULL)로 되돌린다 |
 | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
 | `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). `00010_review_sponsor.sql`(협찬처 테이블·시드 두 줄, `yu_review.sponsor_id` FK, 협찬처 목록·배너 정책 한 줄. down은 정책 행, 컬럼, 테이블을 지운다). `00011_review_sponsor_banner_size.sql`(`ck_yu_review_sponsor_banner`를 다시 만들어 배너 키가 있으면 `banner_size`도 NOT NULL이게 한다. 크기 없는 배너 행이 있으면 up이 멈춘다. down은 00010의 제약으로 되돌린다). `00012_review_sponsor_code.sql`(`yu_review.sponsor_code_html`과 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00013_review_photo_menu_tag.sql`(`yu_review_photo.menu_tag`와 길이 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00014_drop_review_sponsor.sql`(T-40bg: 협찬처 정책 행, `yu_review.sponsor_id`와 FK, `yu_review_sponsor`를 지운다. `sponsored_yn`·`sponsor_text`·`sponsor_code_html`은 남는다. 버킷의 `sponsors/` 파일은 건드리지 않는다. down은 테이블·시드 이름 두 줄·열과 FK·정책 행을 00011 상태로 다시 만든다). `00015_review_photo_analysis.sql`(T-40bk, `yu_review_photo.analysis`·`analysis_at`·`kind_override`·`use_override`와 두 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00016_review_extra_request.sql`(T-40bi: `yu_review.extra_request`와 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00017_review_draft_deleted.sql`(T-40cy: `yu_review_draft.deleted_yn`과 Y/N·`DRAFT`만 CHECK, 기존 초안은 N. down은 이미 지운 버전 행을 지우고 제약과 열을 지운다. 그 전 코드는 지운 버전을 숨기지 못해 빈 버전으로 보이기 때문이다). `00018_review_draft_tags_cover.sql`(T-40da: `yu_review_draft.tags`(기본 `[]`, 배열 20개까지 CHECK)와 `cover_photo_id`(사진 FK, 사진을 지우면 NULL), 기존 초안은 `[]`·NULL. 지운 버전(00017)은 태그·대표사진도 비운다. down은 FK·제약과 두 열을 지운다). 다음 마이그레이션 번호는 `00019`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). `00010_review_sponsor.sql`(협찬처 테이블·시드 두 줄, `yu_review.sponsor_id` FK, 협찬처 목록·배너 정책 한 줄. down은 정책 행, 컬럼, 테이블을 지운다). `00011_review_sponsor_banner_size.sql`(`ck_yu_review_sponsor_banner`를 다시 만들어 배너 키가 있으면 `banner_size`도 NOT NULL이게 한다. 크기 없는 배너 행이 있으면 up이 멈춘다. down은 00010의 제약으로 되돌린다). `00012_review_sponsor_code.sql`(`yu_review.sponsor_code_html`과 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00013_review_photo_menu_tag.sql`(`yu_review_photo.menu_tag`와 길이 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00014_drop_review_sponsor.sql`(T-40bg: 협찬처 정책 행, `yu_review.sponsor_id`와 FK, `yu_review_sponsor`를 지운다. `sponsored_yn`·`sponsor_text`·`sponsor_code_html`은 남는다. 버킷의 `sponsors/` 파일은 건드리지 않는다. down은 테이블·시드 이름 두 줄·열과 FK·정책 행을 00011 상태로 다시 만든다). `00015_review_photo_analysis.sql`(T-40bk, `yu_review_photo.analysis`·`analysis_at`·`kind_override`·`use_override`와 두 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00016_review_extra_request.sql`(T-40bi: `yu_review.extra_request`와 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00017_review_draft_deleted.sql`(T-40cy: `yu_review_draft.deleted_yn`과 Y/N·`DRAFT`만 CHECK, 기존 초안은 N. down은 이미 지운 버전 행을 지우고 제약과 열을 지운다. 그 전 코드는 지운 버전을 숨기지 못해 빈 버전으로 보이기 때문이다). `00018_review_draft_tags_cover.sql`(T-40da: `yu_review_draft.tags`(기본 `[]`, 배열 20개까지 CHECK)와 `cover_photo_id`(사진 FK, 사진을 지우면 NULL), 기존 초안은 `[]`·NULL. 지운 버전(00017)은 태그·대표사진도 비운다. down은 FK·제약과 두 열을 지운다). `00019_review_sponsor_template.sql`(T-40dd: `yu_review_sponsor_template`과 켜진 이름 고유 인덱스, `yu_review.sponsor_template_id`(FK)·`sponsor_code_value`와 짝 CHECK, 템플릿 목록 정책 한 줄. 기존 리뷰는 NULL. down은 정책 행, 제약, 두 열, 테이블을 지운다. 리뷰의 `sponsor_code_html`은 남는다). 다음 마이그레이션 번호는 `00020`이다.
 
 ### 환경변수
 
@@ -446,6 +460,10 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `PUT /api/v1/yuunnmy/review/admin/concepts/{id}` | 같은 본문 전체로 다음 버전을 만들고 `{id}`는 `ARCHIVED`. 새 버전을 돌려준다. 없으면 404 `REVIEW025`, 보관된 버전이면 409 `REVIEW026` |
 | `POST /api/v1/yuunnmy/review/admin/concepts/{id}/archive` | 그 버전을 `ARCHIVED`로(목록에서 빠지고, 고른 리뷰의 다음 초안은 맨 앞 `ACTIVE` 컨셉으로 쓴다). 없으면 404 `REVIEW025`, 이미 보관이면 409 `REVIEW026` |
 | `PUT /api/v1/yuunnmy/review/admin/concepts/order` | `{"conceptIds": [...]}` `ACTIVE` 컨셉 전부 한 번씩, 앞부터 1. 아니면 400 `REVIEW027` |
+| `GET /api/v1/yuunnmy/review/admin/sponsor-templates` | 협찬 코드 템플릿 전부(꺼진 것 포함). 켜진 것이 `sortOrder`·이름 순으로 먼저. 한 줄: `templateId`, `name`, `html`, `codeHint`, `useYn`, `sortOrder`, `createdAt`, `modifiedAt` |
+| `POST /api/v1/yuunnmy/review/admin/sponsor-templates` | `{"name", "html", "codeHint", "sortOrder"}`(이름 1~50자(공백은 한 칸으로), HTML은 "협찬 코드 템플릿" 검사, 안내 300자 선택, 순서 0~9999 선택). 201과 템플릿. 검사 실패 400 `COMMON400`(`errors.html` 등), 켜진 템플릿과 같은 이름 409 `REVIEW045` |
+| `PUT /api/v1/yuunnmy/review/admin/sponsor-templates/{id}` | 같은 본문 전체로 고친다(이미 만든 리뷰의 코드는 그대로). 없으면 404 `REVIEW044`, 같은 이름 409 `REVIEW045` |
+| `POST /api/v1/yuunnmy/review/admin/sponsor-templates/{id}/disable` | 끈다(`useYn` N). 정회원 목록에서 빠지고 새로 고를 수 없다. 이미 만든 리뷰의 코드는 그대로. 없으면 404 `REVIEW044` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases` | 데스크톱 앱 배포본 등록(아래 "데스크톱 앱 배포"). 201과 배포본. 버킷 파일이 없거나 다르면 400 `REVIEW033`, 같은 버전이면 409 `REVIEW034` |
 | `GET /api/v1/yuunnmy/review/admin/desktop-releases` | 배포본 전부, 최신 등록 먼저. 한 줄: `releaseId`, `version`, `fileName`, `objectKey`, `byteSize`, `sha256`, `note`, `activeYn`, `createdAt`, `modifiedAt` |
 | `POST /api/v1/yuunnmy/review/admin/desktop-releases/{id}/activate` | 그 배포본을 활성으로(나머지 비활성). 되돌리기용. 없으면 404 `REVIEW035`, 버킷 파일이 없거나 크기가 다르면 400 `REVIEW033` |
@@ -462,6 +480,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | 메서드·경로 | 하는 일 |
 |---|---|
 | `GET /concepts` | 고를 수 있는 컨셉(`ACTIVE`) `[{id, name, description, sort}]`, 순서대로. 프롬프트는 내보내지 않는다 |
+| `GET /sponsor-templates` | 고를 수 있는 협찬 코드 템플릿(켜진 것) `[{templateId, name, codeHint, sortOrder}]`, 순서대로. HTML은 내보내지 않는다(T-40dd) |
 | `GET /places?query=` | 가게 검색(아래 "가게 검색"). `[{name, category, address, roadAddress, mapx, mapy, link}]` 최대 5개 |
 | `POST /reviews` | 리뷰 만들기. `{"storeName", "category", "location", "menus": [{"name", "price"}], "place": {...}, "points": ["..."], "conceptId", "sponsorCode", "extraRequest"}`(규칙은 위 입력 모델). `storeName`·`menus`·`points`·`conceptId` 필수, `memo`를 보내면 400 `REVIEW024`. 201과 `UPLOADED` 리뷰(`points`, `menus`, `place`, `location`, `conceptId`, `conceptName` 포함) |
 | `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. 사진 수·마지막 초안 버전·`latestDraftAt`(가장 최근 초안 버전이 만들어진 시각, 생성·의견 고치기가 끝난 때. 초안이 없으면 null. 주인의 PATCH 고치기·확정·실패는 바꾸지 않는다. 새 컬럼 없이 `yu_review_draft.create_dt`의 최댓값)·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`errors.status`) |
@@ -605,6 +624,8 @@ ops가 새 버전을 내는 순서:
 | `REVIEW041` | 409 | 활성 배포본은 지울 수 없음(먼저 끄거나 다른 배포본을 활성으로) |
 | `REVIEW042` | 429 | 오늘 남은 Claude 호출이 사진 다시 분석에 필요한 수(ceil(사진 수/8))와 초안 한 번(7)을 더한 것보다 적음(T-40bk, T-40bu에서 초안 몫을 더함) |
 | `REVIEW043` | 413 | 사진 올리기 한 요청이 20장이나 본문 401MB를 넘음. 나눠서 올린다(T-40bu) |
+| `REVIEW044` | 404 | 없는 협찬 코드 템플릿(T-40dd) |
+| `REVIEW045` | 409 | 켜진 협찬 코드 템플릿과 같은 이름(T-40dd) |
 
 정회원 API(go-common): `POST /api/v1/yuunnmy/membership/join`(신청이 `APPROVED`인 사람만, 아니면 403 `ACCESS003`), `DELETE .../withdraw`, `GET .../status`. 등급·정책 관리 `GET|POST|PUT|DELETE /api/v1/yuunnmy/admin/grades|access-policies`(ADMIN).
 
