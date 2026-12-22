@@ -106,23 +106,28 @@ type Actor struct {
 // ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
 // live version of that concept.
 type Review struct {
-	ReviewID       string        `json:"reviewId"`
-	OwnerUserID    string        `json:"ownerUserId"`
-	Status         string        `json:"status"`
-	StoreName      string        `json:"storeName"`
-	Category       *string       `json:"category"`
-	Location       *string       `json:"location"`
-	Points         []string      `json:"points"`
-	Menus          []blocks.Menu `json:"menus"`
-	Place          *blocks.Place `json:"place"`
-	ConceptID      *string       `json:"conceptId"`
-	ConceptName    *string       `json:"conceptName"`
-	SponsoredYn    string        `json:"sponsoredYn"`
-	SponsorCode    *string       `json:"sponsorCode"`
-	ExtraRequest   *string       `json:"extraRequest"`
-	DraftingYn     string        `json:"draftingYn"`
-	DraftStartedAt *time.Time    `json:"draftStartedAt"`
-	DraftError     *string       `json:"draftError"`
+	ReviewID    string        `json:"reviewId"`
+	OwnerUserID string        `json:"ownerUserId"`
+	Status      string        `json:"status"`
+	StoreName   string        `json:"storeName"`
+	Category    *string       `json:"category"`
+	Location    *string       `json:"location"`
+	Points      []string      `json:"points"`
+	Menus       []blocks.Menu `json:"menus"`
+	Place       *blocks.Place `json:"place"`
+	ConceptID   *string       `json:"conceptId"`
+	ConceptName *string       `json:"conceptName"`
+	SponsoredYn string        `json:"sponsoredYn"`
+	SponsorCode *string       `json:"sponsorCode"`
+	// SponsorTemplateID and SponsorCodeValue are the site template and the code value the sponsor
+	// code was merged from, nil for a pasted code or none; SponsorTemplateName is the template's name.
+	SponsorTemplateID   *string    `json:"sponsorTemplateId"`
+	SponsorCodeValue    *string    `json:"sponsorCodeValue"`
+	SponsorTemplateName *string    `json:"sponsorTemplateName"`
+	ExtraRequest        *string    `json:"extraRequest"`
+	DraftingYn          string     `json:"draftingYn"`
+	DraftStartedAt      *time.Time `json:"draftStartedAt"`
+	DraftError          *string    `json:"draftError"`
 	// FailedUsage is the Claude calls of the failed generation draftError tells of (FailedUsageKey),
 	// on GET of one review only, and only while draftError is set and none runs.
 	FailedUsage *llm.UsageReport `json:"failedUsage,omitempty"`
@@ -242,6 +247,7 @@ type Store interface {
 	SaveResult(ctx context.Context, r SaveResult, actor string) (string, error)
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
+	SponsorTemplateHTML(ctx context.Context, templateID string) (*string, error)
 	ConceptActive(ctx context.Context, conceptID string) (bool, error)
 	DefaultConcept(ctx context.Context) (*blocks.Concept, error)
 	SimilarPosts(ctx context.Context, category string, n int) ([]post.Post, error)
@@ -313,16 +319,19 @@ func (s *Service) Wait() { s.wg.Wait() }
 // ExtraRequest are raw so a null (clear it) differs from no key (keep it). Whether a review is sponsored follows
 // its sponsor code alone: sponsoredYn, sponsorText and sponsorId keys (T-40bg) are ignored.
 type Input struct {
-	StoreName    *string         `json:"storeName"`
-	Category     *string         `json:"category"`
-	Location     *string         `json:"location"`
-	Points       *[]string       `json:"points"`
-	Menus        *[]blocks.Menu  `json:"menus"`
-	Place        json.RawMessage `json:"place"`
-	ConceptID    *string         `json:"conceptId"`
-	SponsorCode  json.RawMessage `json:"sponsorCode"`
-	ExtraRequest json.RawMessage `json:"extraRequest"`
-	Memo         json.RawMessage `json:"memo"`
+	StoreName   *string         `json:"storeName"`
+	Category    *string         `json:"category"`
+	Location    *string         `json:"location"`
+	Points      *[]string       `json:"points"`
+	Menus       *[]blocks.Menu  `json:"menus"`
+	Place       json.RawMessage `json:"place"`
+	ConceptID   *string         `json:"conceptId"`
+	SponsorCode json.RawMessage `json:"sponsorCode"`
+	/* SponsorTemplateID and SponsorCodeValue go together, instead of SponsorCode (T-40dd). */
+	SponsorTemplateID json.RawMessage `json:"sponsorTemplateId"`
+	SponsorCodeValue  json.RawMessage `json:"sponsorCodeValue"`
+	ExtraRequest      json.RawMessage `json:"extraRequest"`
+	Memo              json.RawMessage `json:"memo"`
 }
 
 /*
@@ -391,7 +400,7 @@ func (in Input) apply(r *Review, create bool) error {
 			r.ConceptID = id
 		}
 	}
-	sponsorCode(in.SponsorCode, r, fields)
+	sponsorInput(in, r, fields)
 	extraRequest(in.ExtraRequest, r, fields)
 	if in.Category != nil {
 		r.Category = optional(*in.Category)
@@ -523,6 +532,9 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error)
 	if err := s.checkConcept(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
+	if err := s.mergeTemplate(ctx, in, &r); err != nil {
+		return Review{}, err
+	}
 	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
 		return Review{}, err
 	}
@@ -593,6 +605,9 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Rev
 		return Review{}, err
 	}
 	if err := s.checkConcept(ctx, in, r); err != nil {
+		return Review{}, err
+	}
+	if err := s.mergeTemplate(ctx, in, r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {

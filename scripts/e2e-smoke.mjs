@@ -296,6 +296,15 @@ await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록은 403', asy
   return r.json?.code ?? '';
 });
 
+/* 협찬 코드 템플릿 목록(T-40dd)도 정회원 정책 행(00019)을 따른다: 정회원이 아니면 403, 관리자 경로는 ADMIN만 */
+await step('yuunnmy: 정회원이 아닌 사용자의 협찬 템플릿 목록은 403, 관리자 경로도 403', async () => {
+  const list = await call('GET', '/api/v1/yuunnmy/review/sponsor-templates');
+  expect(list.status === 403 && list.json?.code === 'COMMON109', `목록 status ${list.status} ${list.json?.code ?? ''}`);
+  const admin = await call('POST', '/api/v1/yuunnmy/review/admin/sponsor-templates', { name: '지어낸 사이트', html: '<a href="https://sponsor.example.test/{{code}}">x</a>' });
+  expect(admin.status === 403, `관리자 등록 status ${admin.status}`);
+  return `${list.json?.code ?? ''} / ${admin.status}`;
+});
+
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */
 const internal = {
   auth: process.env.AUTH_SERVICE_URL ?? 'http://localhost:8081',

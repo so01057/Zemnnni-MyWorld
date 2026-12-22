@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -270,4 +271,147 @@ func host(v string) string {
 		return ""
 	}
 	return strings.ToLower(u.Hostname())
+}
+
+// CodePlaceholder is where a sponsor template takes the campaign's code value.
+const CodePlaceholder = "{{code}}"
+
+// MaxCodeValue is the longest campaign code value, in characters. The column (00019) holds the same bound.
+const MaxCodeValue = 200
+
+/*
+codeValue is what a campaign code value may hold: letters, digits and ._~-=%+/. Quotes, angle
+brackets, spaces and & are not in it, so a value can leave neither the attribute it lands in nor
+the query parameter, and : is not in it, so it can start no scheme.
+*/
+var codeValue = regexp.MustCompile(`^[A-Za-z0-9._~=%+/-]+$`)
+
+/*
+placeholderPrefix is what an href or src must hold before its first placeholder: an http or https
+scheme and a whole host ended by / or ?, so the code value lands in the path or the query and never
+in the scheme, the user part or the host.
+*/
+var placeholderPrefix = regexp.MustCompile(`(?i)^https?://[a-z0-9.-]+(:[0-9]{1,5})?[/?]`)
+
+/* trialCodeValue is the made-up value a template is merged with when it is registered. */
+const trialCodeValue = "TRIAL-code_1.0"
+
+/* CheckCodeValue is why v cannot be a campaign code value, empty when it can. */
+func CheckCodeValue(v string) string {
+	if n := utf8.RuneCountInString(v); n == 0 || n > MaxCodeValue || !codeValue.MatchString(v) {
+		return fmt.Sprintf("코드 값은 1자부터 %d자까지 영문, 숫자, ._~-=%%+/ 만 넣을 수 있습니다.", MaxCodeValue)
+	}
+	return ""
+}
+
+/*
+CheckSponsorTemplate is why tmpl cannot be a sponsor template, empty when it can. A template is a
+site's sponsor code HTML with CodePlaceholder where the campaign's code value goes:
+  - at most MaxSponsorCode characters, with the placeholder at least once
+  - every placeholder sits in an href or src value, after the scheme and the whole host (in the path
+    or the query), and in the query only in a parameter's value; none in text, comments or other
+    attributes
+  - merged with a made-up value, blocks.CleanSponsorCode keeps it, a link or an image, and the
+    value in it
+*/
+func CheckSponsorTemplate(tmpl string) string {
+	if utf8.RuneCountInString(tmpl) > MaxSponsorCode {
+		return "협찬 템플릿은 8000자까지 넣을 수 있습니다."
+	}
+	raw := strings.Count(tmpl, CodePlaceholder)
+	if raw == 0 {
+		return "협찬 템플릿에 코드 자리 " + CodePlaceholder + "를 한 번 이상 넣어 주세요."
+	}
+	nodes, err := html.ParseFragment(strings.NewReader(tmpl), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body})
+	if err != nil {
+		return "협찬 템플릿을 HTML로 읽을 수 없습니다."
+	}
+	placed, msg := 0, ""
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if msg != "" {
+			return
+		}
+		if n.Type == html.ElementNode {
+			for _, a := range n.Attr {
+				if !strings.Contains(a.Key, CodePlaceholder) && !strings.Contains(a.Val, CodePlaceholder) {
+					continue
+				}
+				k := strings.ToLower(a.Key)
+				if k != "href" && k != "src" || strings.Contains(a.Key, CodePlaceholder) {
+					msg = "코드 자리 " + CodePlaceholder + "는 href나 src 주소 안에만 둘 수 있습니다."
+					return
+				}
+				if m := placeholderSpot(a.Val); m != "" {
+					msg = m
+					return
+				}
+				placed += strings.Count(a.Val, CodePlaceholder)
+			}
+		} else if strings.Contains(n.Data, CodePlaceholder) {
+			msg = "코드 자리 " + CodePlaceholder + "는 href나 src 주소 안에만 둘 수 있습니다."
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, n := range nodes {
+		walk(n)
+	}
+	switch {
+	case msg != "":
+		return msg
+	case placed != raw:
+		return "코드 자리 " + CodePlaceholder + "를 문자 참조 없이 href나 src 주소 안에 그대로 적어 주세요."
+	}
+	clean, msg := MergeSponsorTemplate(tmpl, trialCodeValue)
+	if msg != "" {
+		return msg
+	}
+	if !strings.Contains(clean, trialCodeValue) {
+		return "코드 자리 " + CodePlaceholder + "가 거른 뒤 남는 링크(a href)나 이미지(img src) 주소 안에 있어야 합니다."
+	}
+	return ""
+}
+
+/* placeholderSpot is why the placeholders in the address v are misplaced, empty when they are not. */
+func placeholderSpot(v string) string {
+	v = strings.TrimSpace(v)
+	at := strings.Index(v, CodePlaceholder)
+	prefix := v[:at]
+	if !placeholderPrefix.MatchString(prefix) || strings.ContainsAny(prefix, "#\\ \t\r\n") {
+		return "코드 자리 " + CodePlaceholder + "는 http·https 주소의 호스트 뒤(경로나 쿼리 값)에만 둘 수 있습니다."
+	}
+	for rest := v; ; {
+		i := strings.Index(rest, CodePlaceholder)
+		if i < 0 {
+			return ""
+		}
+		before := v[:len(v)-len(rest)+i]
+		if q := strings.IndexByte(before, '?'); q >= 0 {
+			param := before[q+1:]
+			if a := strings.LastIndexByte(param, '&'); a >= 0 {
+				param = param[a+1:]
+			}
+			if !strings.Contains(param, "=") {
+				return "쿼리에서는 코드 자리 " + CodePlaceholder + "를 값 자리(이름=" + CodePlaceholder + ")에만 둘 수 있습니다."
+			}
+		}
+		rest = rest[i+len(CodePlaceholder):]
+	}
+}
+
+/*
+MergeSponsorTemplate puts the campaign code value into the template's placeholders and filters
+the result with CleanSponsorCode. msg is why it cannot, empty when it can: a value out of
+CheckCodeValue, or a result CleanSponsorCode refuses (no link and no image left, too long). It
+never fetches anything.
+*/
+func MergeSponsorTemplate(tmpl, value string) (clean string, msg string) {
+	if msg := CheckCodeValue(value); msg != "" {
+		return "", msg
+	}
+	clean, _, msg = CleanSponsorCode(strings.ReplaceAll(tmpl, CodePlaceholder, value))
+	return clean, msg
 }
