@@ -18,11 +18,11 @@ import { Notice } from './Notice.jsx';
 
 const patchQueue = createSerial();
 
-function Thumb({ file, photo, accessToken }) {
+function Thumb({ file, photo, accessToken, alt }) {
   if (!photo) return <span className="plan-thumb plan-thumb-missing" role="img" aria-label={`사진을 찾을 수 없음: ${file}`} title={file}>?</span>;
   return (
     <span className="plan-thumb" title={file}>
-      <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt={file} className="plan-thumb-img" />
+      <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt={alt ?? file} className="plan-thumb-img" />
     </span>
   );
 }
@@ -100,7 +100,7 @@ export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, read
           <ul className="plan-unused-list">
             {view.unused.map((u) => (
               <li key={u.file} className="plan-unused-item">
-                <Thumb file={u.file} photo={u.photo} accessToken={accessToken} />
+                <Thumb file={u.file} photo={u.photo} accessToken={accessToken} alt={[u.kind, u.menu].filter(Boolean).join(' ') || '안 넣은 사진'} />
                 <div className="plan-unused-body">
                   <p className="photo-name" title={u.file}>{u.file}</p>
                   <p className="small">

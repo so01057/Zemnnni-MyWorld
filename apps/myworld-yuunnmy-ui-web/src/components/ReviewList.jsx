@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
-import { LIST_POLL_MS, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, recordDone, saveSeen, seedSeen } from '../lib/draftStatus.js';
+import { LIST_POLL_MS, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, saveSeen, seedSeen } from '../lib/draftStatus.js';
 import { errorText, statusLabel } from '../lib/messages.js';
 import { reviewPath } from '../lib/review.js';
 import { Link } from '../router.jsx';
@@ -25,7 +25,7 @@ export function ReviewList({ reviews }) {
     if (done.length > 0) setAnnounce(`초안 완료: ${done.join(', ')}`);
     last.current = items;
     const before = loadSeen();
-    const next = recordDone(seedSeen(before, items), items);
+    const next = seedSeen(before, items);
     if (next !== before) saveSeen(next);
     setSeen(next);
     setState({ items, error: null, loading: false });
@@ -85,7 +85,7 @@ export function ReviewList({ reviews }) {
       {items && items.length > 0 && (
         <ul className="review-list">
           {items.map((r) => {
-            const badge = draftBadge(r, seen);
+            const badge = draftBadge(r);
             const fresh = seen && isNewDraft(seen, r);
             return (
               <li key={r.reviewId} className="review-item">

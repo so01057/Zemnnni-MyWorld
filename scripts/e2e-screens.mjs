@@ -609,7 +609,7 @@ const REVIEW_LIST_STATUS_FULFILL = [{
       data: [
         FAKE_LIST_REVIEW(1, '지어낸 완료 가게', n === 1
           ? { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:00:00+09:00' }
-          : { status: 'DRAFTED', latestDraftVersion: 1, modifiedAt: '2026-12-21T14:05:00+09:00' }),
+          : { status: 'DRAFTED', latestDraftVersion: 1, latestDraftAt: '2026-12-21T14:05:00+09:00', modifiedAt: '2026-12-21T14:35:00+09:00' }),
         FAKE_LIST_REVIEW(2, '지어낸 만드는 중 가게', { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:10:00+09:00' }),
         FAKE_LIST_REVIEW(3, '지어낸 실패 가게', { draftError: '지어낸 실패 이유' }),
       ],
@@ -1145,7 +1145,7 @@ const APPS = {
       /* 콜라주 3장·슬라이드 5장(T-40bz): 낱장 사진과 라벨, 글 복사, 고쳐 저장해도 블록이 같은 모양으로 남는다 */
       {
         name: 'draft-image-sets', seed: true, expectText: '콜라주 3장', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),
-        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '[data-image-set="imageStrip"] button.blog-set-item' }],
+        actions: [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '[data-image-set="imageStrip"] button.blog-set-item' }, { focusedOn: '.blog-set-open button' }],
       },
       {
         name: 'draft-image-sets-copy', seed: true, only: 'mobile', expectText: '복사했어요. 네이버 글쓰기에 붙여 넣고', fulfill: draftFulfill(FAKE_DRAFT_IMAGE_SETS),

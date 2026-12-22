@@ -5,9 +5,9 @@
  *        "본 초안"은 브라우저 저장소(localStorage)에 리뷰마다 본 마지막 버전으로 남긴다. 처음 목록을 열 때는 지금 있는 초안을
  *        모두 본 것으로 두어, 이 기능 전에 만든 초안이 한꺼번에 "새"로 뜨지 않게 한다.
  *        저장소를 지운 뒤 처음 열 때도 최근(RECENT_DONE_MS 안)에 끝난 초안은 본 것으로 두지 않아 "새"가 남는다(#254 검증 NOTES).
- *        완료 시각은 리뷰의 modifiedAt이다(생성이 끝날 때 서버가 고친다). 서버에 초안 완료 시각 칸이 없어, 목록이 그 버전을 처음 본
- *        때의 modifiedAt을 저장소(doneAt)에 남겨 두고 그 뒤 리뷰를 고쳐도(PATCH) 남긴 시각을 쓴다. 목록이 보기 전에 고친 리뷰는
- *        고친 시각이 된다(서버 칸이 생기면 그것으로 바꾼다).
+ *        완료 시각·완료 표시·"새" 판단은 서버가 주는 latestDraftAt(가장 최근 초안 버전이 만들어진 시각, T-40cg)을 쓴다.
+ *        주인의 PATCH 고치기·확정은 이 값을 바꾸지 않고, 다시 쓰기로 새 버전이 생기면 새 시각이 된다. latestDraftAt이 null이면
+ *        초안이 없는 것이라 완료 표시도 "새"도 없다.
  */
 
 export const LIST_POLL_MS = 20_000;
@@ -30,13 +30,12 @@ export function formatDoneAt(value) {
  *   failed    끝났는데 draftError가 있다
  *   done      초안이 있고 리뷰가 아직 초안 단계(DRAFTED)다. 확정 뒤는 리뷰 상태 칩이 말한다
  */
-export function draftBadge(review, state) {
+export function draftBadge(review) {
   if (!review) return null;
   if (review.draftingYn === 'Y') return { kind: 'drafting', label: '만드는 중' };
   if (review.draftError) return { kind: 'failed', label: '실패' };
-  if (review.latestDraftVersion && review.status === 'DRAFTED') {
-    const kept = state?.doneAt?.[review.reviewId];
-    const at = formatDoneAt(kept && kept.version === Number(review.latestDraftVersion) ? kept.at : review.modifiedAt);
+  if (review.latestDraftAt && review.status === 'DRAFTED') {
+    const at = formatDoneAt(review.latestDraftAt);
     return { kind: 'done', label: at ? `초안 완료 · ${at}` : '초안 완료' };
   }
   return null;
@@ -44,23 +43,23 @@ export function draftBadge(review, state) {
 
 export const anyDrafting = (items) => Array.isArray(items) && items.some((r) => r?.draftingYn === 'Y');
 
-/* 저장소 값 { init, seen: { reviewId: version }, doneAt: { reviewId: { version, at } } }. 못 읽으면 빈 값 */
+/* 저장소 값 { init, seen: { reviewId: version } }. 못 읽으면 빈 값(예전 doneAt 칸은 버린다) */
 export function parseSeen(raw) {
   try {
     const v = JSON.parse(raw ?? '');
     if (v && typeof v === 'object' && v.seen && typeof v.seen === 'object') {
-      return { init: !!v.init, seen: { ...v.seen }, doneAt: v.doneAt && typeof v.doneAt === 'object' ? { ...v.doneAt } : {} };
+      return { init: !!v.init, seen: { ...v.seen } };
     }
   } catch {
     /* 깨진 값은 처음부터 */
   }
-  return { init: false, seen: {}, doneAt: {} };
+  return { init: false, seen: {} };
 }
 
-/* 끝난 지 RECENT_DONE_MS가 안 된 초안(DRAFTED, 시각은 modifiedAt) */
+/* 끝난 지 RECENT_DONE_MS가 안 된 초안(DRAFTED, 시각은 latestDraftAt) */
 const recentlyDone = (r, now) => {
-  if (r?.draftingYn === 'Y' || r?.status !== 'DRAFTED' || !r?.latestDraftVersion) return false;
-  const t = new Date(r.modifiedAt ?? '').getTime();
+  if (r?.draftingYn === 'Y' || r?.status !== 'DRAFTED' || !r?.latestDraftVersion || !r?.latestDraftAt) return false;
+  const t = new Date(r.latestDraftAt).getTime();
   return Number.isFinite(t) && now - t >= 0 && now - t < RECENT_DONE_MS;
 };
 
@@ -79,22 +78,6 @@ export function seedSeen(state, items, now = Date.now()) {
   return { ...state, init: true, seen };
 }
 
-/*
- * 초안 완료 시각을 남긴다: 끝난 초안(DRAFTED)의 버전을 처음 볼 때 modifiedAt. 같은 버전이면 그대로 둬서
- * 그 뒤 리뷰를 고쳐 modifiedAt이 바뀌어도 완료 시각은 그대로다. 바뀐 것이 없으면 같은 state
- */
-export function recordDone(state, items) {
-  let doneAt = null;
-  for (const r of items ?? []) {
-    const v = Number(r?.latestDraftVersion ?? 0);
-    if (!r?.reviewId || !v || r.draftingYn === 'Y' || r.status !== 'DRAFTED' || !r.modifiedAt) continue;
-    if (state.doneAt?.[r.reviewId]?.version === v) continue;
-    doneAt = doneAt ?? { ...(state.doneAt ?? {}) };
-    doneAt[r.reviewId] = { version: v, at: r.modifiedAt };
-  }
-  return doneAt ? { ...state, doneAt } : state;
-}
-
 /* 초안을 열었을 때: 그 리뷰의 본 버전을 올린다 */
 export function markSeen(state, reviewId, version) {
   const v = Number(version ?? 0);
@@ -102,9 +85,9 @@ export function markSeen(state, reviewId, version) {
   return { ...state, seen: { ...state.seen, [reviewId]: v } };
 }
 
-/* "새" 표시: 만드는 중이 아니고 마지막 초안이 본 버전보다 새것 */
+/* "새" 표시: 만드는 중이 아니고, 초안 완료 시각(latestDraftAt)이 있으며, 마지막 초안이 본 버전보다 새것 */
 export function isNewDraft(state, review) {
-  if (!review || review.draftingYn === 'Y') return false;
+  if (!review || review.draftingYn === 'Y' || !review.latestDraftAt) return false;
   return Number(review.latestDraftVersion ?? 0) > (state.seen[review.reviewId] ?? 0);
 }
 
