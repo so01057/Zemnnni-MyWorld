@@ -474,7 +474,7 @@ func unused(cands []*candidate) []Unused {
 
 /*
 MenuBoardBlock is the text block the server puts right after the menu board: one line per name,
-"이름 12,000원" or the name alone, no markdown. It is already as Normalize leaves a text block, so a
+"이름 12,000원" or the name alone, no markdown, centered like the body. It is already as Normalize leaves a text block, so a
 draft that keeps it keeps it word for word. ok is false when there is no line.
 */
 func (p *Plan) MenuBoardBlock() (Block, bool) {
@@ -489,7 +489,7 @@ func (p *Plan) MenuBoardBlock() (Block, bool) {
 		}
 		lines = append(lines, l)
 	}
-	clean, _ := Sanitize("<p>" + strings.Join(lines, "<br>") + "</p>")
+	clean, _ := Sanitize(`<p style="text-align:center">` + strings.Join(lines, "<br>") + "</p>")
 	if u, ok := Unmark(clean); ok {
 		clean = u
 	}

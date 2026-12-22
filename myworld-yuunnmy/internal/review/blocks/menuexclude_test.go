@@ -28,7 +28,7 @@ func TestWithoutMenusTakesTheNamedLinesOut(t *testing.T) {
 	if len(again.MenuBoard) != 2 || len(again.MenuBoardExcluded) != 1 || !slices.Equal(applied, []string{"지어낸 술"}) || len(unknown) != 0 {
 		t.Fatalf("a line already out counts as applied: %+v, %v, %v", again, applied, unknown)
 	}
-	if list, ok := out.MenuBoardBlock(); !ok || list.HTML != "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>" {
+	if list, ok := out.MenuBoardBlock(); !ok || list.HTML != "<p style=\"text-align:center\">지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>" {
 		t.Fatalf("list = %q", list.HTML)
 	}
 	if none, _, unknown := (*Plan)(nil).WithoutMenus([]string{"지어낸 술"}); none != nil || !slices.Equal(unknown, []string{"지어낸 술"}) {

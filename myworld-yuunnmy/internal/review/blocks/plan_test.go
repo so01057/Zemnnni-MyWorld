@@ -191,7 +191,7 @@ func TestMenuBoardListMergesPagesInOrder(t *testing.T) {
 		page("02.jpg", 4, true, MenuLine{Name: "지어낸  국수", Price: wonp(9500)}, MenuLine{Name: "지어낸 볶음 <특>"}, MenuLine{Name: "- 지어낸 차", Price: wonp(1500000)}),
 	}, planMenus)
 	b, ok := p.MenuBoardBlock()
-	want := "<p>지어낸 국수 9,000원<br>지어낸 만두 12,000원<br>지어낸 볶음 &lt;특&gt;<br>지어낸 차 1,500,000원</p>"
+	want := "<p style=\"text-align:center\">지어낸 국수 9,000원<br>지어낸 만두 12,000원<br>지어낸 볶음 &lt;특&gt;<br>지어낸 차 1,500,000원</p>"
 	if !ok || b.Type != TypeText || b.HTML != want {
 		t.Fatalf("block = %+v, %v\nwant %s", b, ok, want)
 	}
@@ -459,7 +459,7 @@ func TestArrangeKeepsTheWritersLinesThatStartWithADishOfAOneLineMenuBoard(t *tes
 	c := planned()
 	c.Plan.MenuBoard = c.Plan.MenuBoard[:1]
 	list, _ := c.Plan.MenuBoardBlock()
-	if list.HTML != "<p>지어낸 국수 9,000원</p>" {
+	if list.HTML != "<p style=\"text-align:center\">지어낸 국수 9,000원</p>" {
 		t.Fatalf("list = %q", list.HTML)
 	}
 	noodles := txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요")
@@ -501,7 +501,7 @@ func TestArrangeKeepsTheWritersLinesThatStartWithADishOfAOneLineMenuBoard(t *tes
 func TestArrangeRestoresAListCopyOfATwoLineMenuBoard(t *testing.T) {
 	c := planned()
 	list, _ := c.Plan.MenuBoardBlock()
-	if list.HTML != "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>" {
+	if list.HTML != "<p style=\"text-align:center\">지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>" {
 		t.Fatalf("list = %q", list.HTML)
 	}
 	want := []Block{
@@ -775,5 +775,41 @@ func TestSplitListCopyKeepsSentencesOnBiggerMenuBoards(t *testing.T) {
 		if copied != tc.copied || !reflect.DeepEqual(rest, tc.rest) {
 			t.Errorf("%d dishes, %q: copied = %v rest = %q, want %v %q", tc.dishes, tc.html, copied, rest, tc.copied, tc.rest)
 		}
+	}
+}
+
+/* T-40cx: the list is centered like the body; a draft saved with the old left-aligned list is still read as the list. */
+func TestMenuBoardListIsCenteredAndOldLeftAlignedCopyIsReplacedOnce(t *testing.T) {
+	c := planned()
+	list, _ := c.Plan.MenuBoardBlock()
+	if !strings.HasPrefix(list.HTML, `<p style="text-align:center">`) {
+		t.Fatalf("list not centered: %q", list.HTML)
+	}
+	if again, _ := Normalize(Document{Title: "t", Blocks: []Block{list}}, Context{}); again.Blocks[0].HTML != list.HTML {
+		t.Fatalf("Normalize changed the list: %q", again.Blocks[0].HTML)
+	}
+	want := []Block{
+		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
+		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
+		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
+		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
+	}
+	blocks := append([]Block{}, want...)
+	blocks[4] = Block{Type: TypeText, HTML: "<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>"}
+	got, _ := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
+	if !reflect.DeepEqual(got.Blocks, want) {
+		t.Fatalf("old left-aligned list: blocks = %+v", got.Blocks)
+	}
+	n := 0
+	for _, b := range got.Blocks {
+		if strings.Contains(b.HTML, "9,000원") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("list appears %d times", n)
+	}
+	if f := menuBoardText(got, c); !f.Pass {
+		t.Fatalf("MENUBOARD_TEXT: %+v", f)
 	}
 }
