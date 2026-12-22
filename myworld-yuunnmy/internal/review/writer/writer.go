@@ -863,7 +863,11 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
 	if len(b.OwnerFeedback) > 0 {
-		s.WriteString("\n" + ReviseFeedbackRule + "\n")
+		s.WriteString("\n" + ReviseFeedbackRule)
+		if len(b.OwnerFeedback) > 1 {
+			s.WriteString(" " + ChainFeedbackFacts)
+		}
+		s.WriteString("\n")
 	}
 	s.WriteString("\n" + ReviseKeepLength)
 	if b.MinChars > 0 {
@@ -931,7 +935,22 @@ wrote in their feedback: as good a source as a point, the way ExtraRequestRules 
 request's, and over the photo analysis where the two differ (T-40cs: a dish named in the feedback was
 judged unsourced by the editor and put back to the analysis by a fix).
 */
-const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다. 의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 인정하고 일반 표현으로 되돌리지 않는다."
+const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다."
+
+/*
+ChainFeedbackFacts follows OwnerFeedbackFacts only when the run carries earlier feedbacks (a chain,
+FeedbackFacts): the facts of old feedbacks left out for length still stand (T-40cv). A run of one
+feedback has nothing left out, so it does not get the line (T-40cw, #279 verifier note).
+*/
+const ChainFeedbackFacts = "의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 인정하고 일반 표현으로 되돌리지 않는다."
+
+/* FeedbackFacts is OwnerFeedbackFacts, with ChainFeedbackFacts when b carries earlier feedbacks. */
+func FeedbackFacts(b blocks.Brief) string {
+	if len(b.OwnerFeedback) > 1 {
+		return OwnerFeedbackFacts + " " + ChainFeedbackFacts
+	}
+	return OwnerFeedbackFacts
+}
 
 /*
 ReviseFeedbackRule is the fix round's line on the owner's feedback: an issue that would undo it is
@@ -1001,7 +1020,7 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
 	if b.Searchable() {
 		search = fmt.Sprintf(FeedbackSearch, WebSearches)
 	}
-	s.WriteString(fmt.Sprintf(FeedbackRules, search) + " " + OwnerFeedbackFacts)
+	s.WriteString(fmt.Sprintf(FeedbackRules, search) + " " + FeedbackFacts(b))
 	if _, ok := b.Plan.MenuBoardBlock(); (ok || (b.Plan != nil && len(b.Plan.MenuBoardExcluded) > 0)) && !b.KeepPhotos {
 		s.WriteString(" " + FeedbackMenuBoard)
 	}
@@ -1082,7 +1101,7 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	fmt.Fprintf(&s, "\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 글 블록을 %d개 이상, 합쳐 %d자 이상 더한다. ", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
 	s.WriteString("메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
 	if len(b.OwnerFeedback) > 0 {
-		s.WriteString(" 더하는 문단도 위 주인 의견을 따른다. " + OwnerFeedbackFacts)
+		s.WriteString(" 더하는 문단도 위 주인 의견을 따른다. " + FeedbackFacts(b))
 	}
 	return s.String(), nil
 }
