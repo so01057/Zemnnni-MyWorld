@@ -8,6 +8,7 @@
  *        imageGroup(콜라주)은 한 줄 2~3칸 격자, imageStrip(슬라이드)은 가로로 넘겨 보는 줄로 보인다(T-40bm). 둘 다 썸네일(?size=thumb)이라
  *        36장 슬라이드도 가볍고, 사진을 누르면 그 아래에 미리보기 크기(?size=preview)로 크게 보이고 포커스가 "크게 보기 닫기"로 가며, 닫으면 그 썸네일로 돌아온다. 위에 작은 라벨("콜라주 n장"),
  *        묶음 상자는 role="group"에 라벨과 같은 aria-label.
+ *        coverFile(대표사진의 fileName, T-40db)과 같은 사진에는 낱장·콜라주·슬라이드 모두 "대표" 표시를 단다.
  *        사진에 메뉴를 지정했으면(T-40be) 사진 아래 작은 표시 "메뉴: 이름(지정)"·"메뉴 아님(지정)", 지정이 없으면 표시 없음.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -27,11 +28,15 @@ function SponsorCode({ block }) {
 }
 
 /* 한 장 사진. 이 리뷰의 사진을 fileName으로 찾아 미리보기 크기로 보이고, 없으면 "사진을 찾을 수 없음" 자리를 보인다 */
-function PhotoFigure({ file, photos, accessToken }) {
+/* 대표사진 표시. 글자로 보이므로 화면 읽기도 "대표"를 읽는다 */
+const CoverBadge = () => <span className="cover-badge" data-cover="badge">대표</span>;
+
+function PhotoFigure({ file, photos, accessToken, coverFile }) {
   const photo = (photos ?? []).find((p) => p.fileName === file);
   if (!photo) return <div className="blog-image-missing" role="img" aria-label={`사진을 찾을 수 없음: ${file}`}>사진을 찾을 수 없음<br /><span className="small">{file}</span></div>;
   return (
     <figure className="blog-image">
+      {coverFile === file && <CoverBadge />}
       <AuthorizedImage url={photoUrl(absolute(photo.url), 'preview')} accessToken={accessToken} alt={photo.caption || file} className="blog-image-img" />
       {photoMenuTag(photo) && <p className="blog-photo-menu" data-photo-menu="tag">{photoMenuTag(photo)}</p>}
       {photo.caption && <figcaption>{photo.caption}</figcaption>}
@@ -40,18 +45,19 @@ function PhotoFigure({ file, photos, accessToken }) {
 }
 
 /* 묶음 안 사진 한 칸(썸네일). 누르면 아래에 크게 */
-function SetThumb({ file, index, photos, accessToken, open, onOpen, btnRef }) {
+function SetThumb({ file, index, photos, accessToken, open, onOpen, btnRef, cover }) {
   const photo = (photos ?? []).find((p) => p.fileName === file);
   if (!photo) return <span className="blog-set-item blog-set-missing" role="img" aria-label={`사진을 찾을 수 없음: ${file}`} title={file}>사진 없음</span>;
   return (
-    <button type="button" ref={btnRef} className="blog-set-item" aria-pressed={open} aria-label={`${index + 1}번째 사진 크게 보기 (${file})`} title={file} onClick={onOpen}>
+    <button type="button" ref={btnRef} className="blog-set-item" aria-pressed={open} aria-label={`${index + 1}번째 사진${cover ? '(대표)' : ''} 크게 보기 (${file})`} title={file} onClick={onOpen}>
       <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt="" className="blog-set-img" />
+      {cover && <span className="cover-badge" data-cover="badge" aria-hidden="true">대표</span>}
     </button>
   );
 }
 
 /* 콜라주(한 줄 격자)·슬라이드(가로로 넘기는 줄) 묶음 블록. 사진을 누르면 그 사진을 미리보기 크기로 아래에 보인다 */
-function ImageSet({ block, photos, accessToken }) {
+function ImageSet({ block, photos, accessToken, coverFile }) {
   const files = imageFiles(block);
   const [open, setOpen] = useState(null);
   const thumbRefs = useRef([]);
@@ -71,12 +77,12 @@ function ImageSet({ block, photos, accessToken }) {
 >
         {files.map((file, i) => (
           <SetThumb key={`${i}-${file}`} file={file} index={i} photos={photos} accessToken={accessToken}
-                    open={open === i} btnRef={(el) => { thumbRefs.current[i] = el; }} onOpen={() => setOpen((o) => (o === i ? null : i))} />
+                    cover={coverFile === file} open={open === i} btnRef={(el) => { thumbRefs.current[i] = el; }} onOpen={() => setOpen((o) => (o === i ? null : i))} />
         ))}
       </div>
       {open !== null && files[open] && (
         <div className="blog-set-open">
-          <PhotoFigure file={files[open]} photos={photos} accessToken={accessToken} />
+          <PhotoFigure file={files[open]} photos={photos} accessToken={accessToken} coverFile={coverFile} />
           <button type="button" ref={closeRef} className="btn btn-secondary btn-small" onClick={closeOpen}>크게 보기 닫기</button>
         </div>
       )}
@@ -84,18 +90,18 @@ function ImageSet({ block, photos, accessToken }) {
   );
 }
 
-export function BlockView({ block, photos, accessToken }) {
+export function BlockView({ block, photos, accessToken, coverFile = null }) {
   switch (block.type) {
     case 'imageGroup':
     case 'imageStrip':
-      return <ImageSet block={block} photos={photos} accessToken={accessToken} />;
+      return <ImageSet block={block} photos={photos} accessToken={accessToken} coverFile={coverFile} />;
     case 'sponsorBanner':
       return hasSponsorCode(block) ? <SponsorCode block={block} /> : null;
     case 'text':
       /* sanitizeHtml이 p·b·strong·br·span과 text-align·color만 남긴다(sanitize.test.js) */
       return <div className="blog-text" dangerouslySetInnerHTML={{ __html: sanitizeHtml(block.html) }} />;
     case 'image':
-      return <PhotoFigure file={block.file} photos={photos} accessToken={accessToken} />;
+      return <PhotoFigure file={block.file} photos={photos} accessToken={accessToken} coverFile={coverFile} />;
     case 'quote':
       return <blockquote className="blog-quote">{block.text}</blockquote>;
     case 'heading':
