@@ -27,8 +27,10 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
 
-// MaxRounds is how many times the writer fixes the editor's issues.
-const MaxRounds = 2
+// MaxRounds is how many times the writer fixes the editor's issues: 3 since T-40cu (2 before),
+// once the daily call limit was lifted (T-40cp). A draft whose issues went 8, 12, 6 over two fixes
+// ended with most of the 6 on the edge of the guide, one more fix short of passing.
+const MaxRounds = 3
 
 // MaxCalls is the most Claude calls one generation makes: one draft (or one feedback rewrite),
 // MaxRounds fixes, a review after each of the MaxRounds+1 drafts and the last fix for missing
@@ -501,10 +503,10 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 	doc, notes := blocks.Normalize(out.Doc, c)
 	doc = arrange(doc, c, 1, &rep)
 	var checks []blocks.Finding
-	var others []string
+	var others, asked []string
 	for round := 0; ; round++ {
 		checks = blocks.Check(doc, c, notes)
-		review, err := e.Check(ctx, b, doc, checks)
+		review, err := e.Check(ctx, b, doc, checks, asked)
 		if err != nil {
 			return Result{}, fmt.Errorf("편집장 %d번째 검수: %w", round+1, err)
 		}
@@ -527,6 +529,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		if rep.Passed || round == MaxRounds {
 			break
 		}
+		asked = issues
 		fixed, retried, err := revise(ctx, w, b, doc, issues, round+1)
 		if errors.As(err, &cut) {
 			slog.WarnContext(ctx, "[compose] 작가 고침 답을 쓰지 못해 직전 초안을 둠", "round", round+1, "reason", cut.Reason,

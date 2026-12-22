@@ -500,7 +500,7 @@ var rules = []string{
 	"협찬 문구(대가성 문구)는 쓰지 않는다. 협찬 글이면 서버가 본문 맨 위에 협찬 코드를 넣고, 그 이미지에 문구가 들어 있다.",
 	"말투, 구성, 이모지, 줄바꿈, 정렬·강조는 말투 가이드를 따른다. 포스팅 컨셉은 글의 분위기만 정한다. 말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다.",
 	"비슷한 과거 글은 말투 참고용이고, 그 글의 사실(가게, 메뉴, 맛, 가격)을 가져오지 않는다.",
-	`"총평하자면", "결론적으로", "~의 정석", "입안 가득 퍼지는" 같은 AI식 상투 표현을 쓰지 않는다.`,
+	ClicheRule,
 	"위치는 가까운 역·동네에서 걸어서 몇 분 정도로만 한 번 쓴다. 걸어서 몇 분인지가 자료나 출처 있는 웹 정보에 없으면 역·동네 이름만 쓴다. 미터·킬로미터 거리, 출구 번호 뒤 몇 미터, 상세 주소(도로명·지번·번지·건물·층·호)는 쓰지 않는다. 주소는 서버가 맨 끝 지도 카드에 넣는다. 웹에서 찾은 주소도 본문에 쓰지 않고 webFacts에도 넣지 않는다.",
 	"마크다운 기호(*, #, -, 백틱)를 쓰지 않는다. 목록·제목 표시도 쓰지 않는다. 강조는 블록 포맷의 굵게 서식으로만 한다.",
 	"사진은 그 사진이 보여 주는 메뉴나 장면을 말하는 문단 바로 곁에 둔다. 메뉴 사진은 그 메뉴 문단에 둔다. 남는 사진을 글 맨 뒤에 몰아 두지 않는다. \"사진 한 장 놓을게요\", \"사진 넣어 둘게요\"처럼 글쓴이의 작업을 말하는 문장을 쓰지 않는다.",
@@ -508,7 +508,26 @@ var rules = []string{
 	"사진 블록을 연달아 두지 않는다. 사진마다 바로 앞이나 뒤에 그 사진에 보이는 것(메뉴 모양, 담음새, 매장 분위기 등)이나 그 장면의 이야기를 한두 문장 이상 글 블록으로 쓴다. 여러 장을 묶어 보여 줄 때도 묶음 바로 앞과 뒤에 글을 둔다. 콜라주(imageGroup)·슬라이드(imageStrip)는 블록 하나이니 그 안 사진 사이에는 글을 끼우지 않는다.",
 	minLength,
 	"웹 검색 도구가 있을 때만 검색한다. 검색어는 가게 이름과 위치(또는 지도 장소의 주소)로만 만든다(영업시간, 주차, 가까운 역 정도). 가격과 주소는 찾지 않는다. 블로그, 블로그 주인, 말투 가이드, 과거 글에 관한 말은 검색어에 넣지 않는다. 초안에 쓴 웹 사실은 webFacts에 사실 한 줄과 그 사실이 실린 검색 결과 페이지 URL로 모두 적는다. 출처 URL을 댈 수 없는 웹 사실은 쓰지 않는다. 검색하지 않았으면 webFacts는 빈 배열이다.",
+	SelfCheckRule,
 }
+
+/*
+ClicheKinds are the kinds of AI-like stock writing (T-40cu): kinds only, never a guide's or a post's
+words. The writer avoids them and the editor's item 4 looks for the same list.
+*/
+const ClicheKinds = "과장된 감탄을 연달아 쓰기(문장마다 \"정말 최고\", \"미쳤다\" 같은 감탄), \"~의 끝판왕\", \"~의 정석\", \"입안 가득 퍼지는\" 같은 상투 수식, 모든 문단을 같은 틀로 시작하거나 같은 말로 끝맺기, 이웃한 블록을 같은 말머리(같은 메뉴 이름 + 같은 조사)로 연달아 시작하기, \"총평하자면\", \"결론적으로\"처럼 뜻 없는 정리·마무리 문장, 같은 형용사나 앞 블록에서 한 묘사를 거의 그대로 되풀이하기, 수식어를 붙인 같은 틀의 줄을 나열하기"
+
+/*
+ClicheRule is the writer's rule on stock writing: the kinds in ClicheKinds, and what to write instead.
+*/
+const ClicheRule = "AI식 상투 표현을 쓰지 않는다. 다음 종류를 모두 피한다: " + ClicheKinds + ". 대신 그 사진·메뉴에만 맞는 구체적인 말(보이는 것, 포인트에 있는 것)로 쓰고, 한 번 한 묘사는 다른 블록에서 되풀이하지 않는다."
+
+/*
+SelfCheckRule asks the writer to read its own draft once before answering (T-40cu): the guide's
+voice and the concept, then the stock-writing kinds. Guide limits on line and paragraph length are
+checked together, since splitting lines to fit one made paragraphs break the other (v7 diagnosis).
+*/
+const SelfCheckRule = "답하기 전에 쓴 초안을 스스로 한 번 점검하고 고친 뒤 답한다: (가) 말투 가이드의 종결어미·줄 끝 습관·이모지·줄바꿈·줄 길이·문단 길이와 포스팅 컨셉의 분위기에 블록마다 맞는지(줄 길이와 문단 길이 기준이 함께 있으면 둘을 같이 맞춘다), (나) 위 AI식 상투 표현 종류가 하나라도 있는지, (다) 글쓴이의 작업을 말하는 문장이 있는지. 점검 결과는 답에 쓰지 않는다."
 
 /*
 MenuBoardRule is the writer's rule on the menu board (T-40bl, the owner's 2026-12-20 call, over
@@ -740,7 +759,8 @@ func where(b blocks.Brief) string {
 	return strings.Join(parts, " / ")
 }
 
-// RevisePrompt asks for a fix of the listed issues only.
+// RevisePrompt asks for a fix of the listed issues only; items 3 and 4 may rewrite the blocks they
+// point at (ReviseStyleRule).
 func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string, error) {
 	cur, err := blocks.PromptJSON(doc)
 	if err != nil {
@@ -762,9 +782,18 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	if len(b.OwnerFeedback) > 0 {
 		s.WriteString("\n" + ReviseFeedbackRule + "\n")
 	}
-	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
+	s.WriteString("\n" + ReviseStyleRule + " 그 밖의 지적은 지적된 부분만 고치고, 지적이 없는 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
 	return s.String(), nil
 }
+
+/*
+ReviseStyleRule is how a fix treats the editor's items 3 (voice, concept, structure) and 4 (stock
+writing), T-40cu: a voice problem is the whole block's, so the fix may rewrite the block it points
+at, not just the quoted line, and must not make new stock writing where it fixed (v7 diagnosis: most
+issues of a later round were new ones in the blocks the fix touched). Photo blocks, their order and
+the facts stay as they are.
+*/
+const ReviseStyleRule = "3번(말투 가이드·컨셉·글 구성)·4번(AI식 상투 표현) 지적은 짚은 문장만 고치지 말고 지적된 블록 전체를 말투 가이드와 컨셉에 맞게 다시 써도 된다. 여러 블록을 묶어 말투를 짚었으면 그 블록들을 모두 다시 써도 된다. 다시 쓸 때도 그 블록의 사실·메뉴 이름·가격은 그대로 두고 새 사실을 더하지 않으며, 사진 블록과 블록 순서는 바꾸지 않는다. 고친 자리에서 다른 AI식 상투 표현(" + ClicheKinds + ")을 새로 만들지 않고, 다른 블록에서 한 묘사를 되풀이하지 않으며, 줄을 끊어 줄 길이를 맞추면 문단 길이도 함께 말투 가이드에 맞춘다. 다시 쓴 블록은 답하기 전에 말투 가이드와 상투 표현 종류로 한 번 더 점검한다."
 
 /*
 ReviseAnswer is how a fix round answers: only the blocks it changes, by their number in the draft

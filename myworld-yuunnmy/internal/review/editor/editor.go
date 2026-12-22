@@ -101,9 +101,10 @@ func (r Review) Issues() []string {
 }
 
 // Check reviews doc. checks are the server's own results, given so the editor does not spend
-// words on what the server already decided.
-func (e *Editor) Check(ctx context.Context, b blocks.Brief, doc blocks.Document, checks []blocks.Finding) (Review, error) {
-	p, err := Prompt(b, doc, checks)
+// words on what the server already decided. earlier are the issues the writer was asked to fix to
+// make doc (none on a first draft), so an issue raised again says what is still wrong.
+func (e *Editor) Check(ctx context.Context, b blocks.Brief, doc blocks.Document, checks []blocks.Finding, earlier []string) (Review, error) {
+	p, err := Prompt(b, doc, checks, earlier)
 	if err != nil {
 		return Review{}, err
 	}
@@ -134,9 +135,9 @@ func Parse(text string) (Review, error) {
 	}
 	var in struct {
 		Items []struct {
-			Item   int      `json:"item"`
-			Pass   bool     `json:"pass"`
-			Issues []string `json:"issues"`
+			Item   int               `json:"item"`
+			Pass   bool              `json:"pass"`
+			Issues []json.RawMessage `json:"issues"`
 		} `json:"items"`
 		ExtraRequest  json.RawMessage `json:"extraRequest"`
 		OwnerFeedback json.RawMessage `json:"ownerFeedback"`
@@ -150,8 +151,8 @@ func Parse(text string) (Review, error) {
 			continue
 		}
 		issues := []string{}
-		for _, s := range x.Issues {
-			if s = strings.TrimSpace(s); s != "" {
+		for _, raw := range x.Issues {
+			if s := issueLine(raw); s != "" {
 				issues = append(issues, s)
 			}
 		}
@@ -168,6 +169,42 @@ func Parse(text string) (Review, error) {
 	r.ExtraRequest = extraVerdict(in.ExtraRequest)
 	r.OwnerFeedback = extraVerdict(in.OwnerFeedback)
 	return r, nil
+}
+
+/*
+IssueFix joins an item 3 or 4 issue's block and problem to its fix direction (T-40cu), so the
+writer reads where, what and which way in one line.
+*/
+const IssueFix = " → 고칠 방향: "
+
+/*
+issueLine reads one issue: a string as it is, or an object {block, problem, fix} as "block: problem
+→ 고칠 방향: fix" (parts that are missing are left out). Anything else is empty and dropped.
+*/
+func issueLine(raw json.RawMessage) string {
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		return strings.Join(strings.Fields(str), " ")
+	}
+	var o struct {
+		Block   string `json:"block"`
+		Problem string `json:"problem"`
+		Fix     string `json:"fix"`
+	}
+	if json.Unmarshal(raw, &o) != nil {
+		return ""
+	}
+	block, problem, fix := strings.Join(strings.Fields(o.Block), " "), strings.Join(strings.Fields(o.Problem), " "), strings.Join(strings.Fields(o.Fix), " ")
+	line := problem
+	if block != "" && problem != "" {
+		line = block + ": " + problem
+	} else if block != "" {
+		line = block
+	}
+	if fix != "" && line != "" {
+		line += IssueFix + fix
+	}
+	return line
 }
 
 /* extraVerdict reads the answer's extraRequest or ownerFeedback; nil when it is not an object with a boolean applied. */
@@ -200,7 +237,7 @@ const systemText = `너는 블로그 리뷰 초안을 검수하는 편집장이�
    - 사진 곁의 글이 "작가가 사진을 보고 파악한 것"과 맞지 않는다: 음식 사진 바로 앞뒤에서 그 사진의 메뉴가 아닌 다른 메뉴 이야기를 하거나, 메뉴가 "모름"인 음식 사진에 메뉴 이름을 붙이거나, 외관·내부·메뉴판 사진 곁에서 음식 맛 이야기를 한다. 고칠 것은 그 사진 블록만 맞는 문단 곁으로 옮기는 것이라고 짚는다.
    - 사진 순서는 서버의 사진 배치 계획(외관 → 매장 내부 → 메뉴판 → 시킨 메뉴 순서대로 음식 → 메뉴 모름 음식 → 기타, 계획이 없으면 작가가 글 흐름에 맞게 정한 것)이다. 사진 목록(업로드 순서)과 다르다고 지적하지 않고, 순서를 바꾸라고 하지 않는다. 계획에 없어 빠진 사진도 지적하지 않는다. 콜라주(imageGroup)·슬라이드(imageStrip)는 사진 블록 하나다.
    - 메뉴판 사진 바로 뒤의 메뉴·가격 목록 블록은 서버가 메뉴판에서 옮긴 것이니 지적하지 않는다.
-4. AI식 상투 표현이 있는가: "총평하자면", "결론적으로", "~의 정석", "입안 가득 퍼지는", 과한 감탄, 같은 틀의 문장 반복.
+4. AI식 상투 표현이 있는가: %s.
 5. 허용하지 않은 서식이 있는가: text 블록의 html에는 %s 만 쓸 수 있다. *, #, 줄 앞 -, 백틱 같은 마크다운 기호가 글에 남아 있으면 지적한다. 스티커 블록은 없어야 한다. 맨 끝의 place(지도) 블록은 서버가 붙인 것이니 지적하지 않는다.
 
 서버가 미리 검사한 결과도 함께 준다. 그 항목은 다시 따지지 않아도 된다.
@@ -208,7 +245,9 @@ const systemText = `너는 블로그 리뷰 초안을 검수하는 편집장이�
 
 답은 아래 모양의 JSON 객체 하나만 쓴다. 설명이나 코드 블록 표시는 붙이지 않는다. 다섯 항목을 모두 넣는다.
 {"items": [{"item": 1, "pass": true, "issues": []}, {"item": 2, "pass": false, "issues": ["3번 블록: 포인트에 없는 '웨이팅 30분'"]}, ...]}
-지적은 블록 번호(1부터)와 무엇이 문제인지 한 줄로 쓴다. 고친 문장을 대신 써 주지 않는다.`
+지적은 블록 번호(1부터)와 무엇이 문제인지 한 줄로 쓴다. 고친 문장을 대신 써 주지 않는다.
+3번·4번 지적은 문자열이 아니라 {"block": "4번 블록"(여러 블록이면 "2·4번 블록"), "problem": "문제 표현을 짧게 따온 것과 무엇이 어긋나는지", "fix": "고칠 방향 한 줄"} 객체로 쓴다. "말투가 어긋남"처럼 어디를 어떻게 고칠지 모르는 막연한 지적은 쓰지 않는다. 고칠 방향은 말투 가이드나 이 체크리스트의 어느 기준에 맞추라는 것인지 말한다(고친 문장 자체는 쓰지 않는다).
+3번·4번은 정말 고쳐야 할 것만 지적한다: 말투 가이드에 적힌 기준이나 위 목록을 분명히 어긴 것. 기준 안팎의 경계에 걸친 것, 다르게 써도 되는 표현·흐름의 취향 차이는 지적하지 않고 실패로 보지 않는다. 길이 같은 기준은 말투 가이드에 적힌 값 그대로 쓰고 검수할 때마다 바꾸지 않는다. 4번은 상투 표현 종류에 드는 것만 짚는다.`
 
 /*
 ExtraRequestRules is how the editor judges the owner's extra request: whether the draft followed
@@ -225,10 +264,16 @@ what the editor points out is where the draft does not follow them, never the fe
 const OwnerFeedbackRules = `주인 의견은 이 초안이 따라야 할 주인의 고칠 점이다. 주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 본다. 2번 항목에서 "근거 없음"으로 지적하지 않고, 사진 분석이나 작가가 사진을 보고 파악한 것과 달라도 의견대로 쓴 것을 지적하지 않는다(사람이 메뉴를 지정한 사진만 그 지정이 먼저다). 대신 초안이 의견을 따르지 않은 곳(의견이 빼라고 한 것이 남았거나, 바꾸라고 한 것이 그대로이거나 앞 초안대로 되돌아간 곳)을 3번 항목에서 블록 번호와 함께 지적한다. 앞 버전에 반영한 의견도 이 초안이 계속 따라야 한다. 규칙(상세 주소·거리 금지, 마크다운 금지, 가격은 시킨 메뉴 목록과 메뉴판 목록의 것만, 협찬 코드는 맨 위, 사람이 지정한 사진 메뉴, 지어낸 사실 금지)과 부딪혀 따르지 않은 부분은 따르지 않은 것이 맞다. 메뉴판 뒤 메뉴 목록에서 메뉴를 빼라는 의견은 서버가 그 목록 블록에서 빼니 목록 블록은 보지 않는다.
 ownerFeedback은 {"applied": 모든 의견을 규칙 안에서 따랐으면 true 아니면 false, "note": "무엇이 의견대로 들어갔고 무엇이 빠지거나 되돌아갔는지 한두 문장"} 모양으로, 답의 items 옆에 넣는다. ownerFeedback은 체크리스트 통과 여부와 따로다.`
 
+/*
+EarlierRule is how the editor reads a fixed draft against the issues it was fixed from (T-40cu):
+the same standard as the review before, and a repeated issue says what is still wrong.
+*/
+const EarlierRule = "앞 검수와 같은 기준으로 본다. 고친 자리를 같은 이유로 다시 지적할 때는 고친 뒤에도 무엇이 여전히 문제인지(지금 문장의 어느 부분이 어느 기준을 어기는지) problem에 적는다. 고쳐진 지적은 다시 쓰지 않는다. 고친 자리에서 새로 생긴 문제는 새 지적으로 짚는다."
+
 // System is the editor's system prompt, with the allowed HTML from blocks.Allowed and what the
 // concept asks the editor to look for.
 func System(c blocks.Concept) string {
-	s := fmt.Sprintf(systemText, blocks.AllowedText())
+	s := fmt.Sprintf(systemText, writer.ClicheKinds, blocks.AllowedText())
 	if p := strings.TrimSpace(c.EditorPrompt); p != "" {
 		s += fmt.Sprintf("\n\n# 포스팅 컨셉: %s\n3번 항목에서 함께 본다: %s", strings.Join(strings.Fields(c.Name), " "), p)
 	}
@@ -236,9 +281,10 @@ func System(c blocks.Concept) string {
 }
 
 // Prompt is the request for one draft: the same data section the writer read, the server's
-// checks, the draft, the owner's extra request with ExtraRequestRules when the review has one, and
-// the owner's feedbacks with OwnerFeedbackRules on a feedback run.
-func Prompt(b blocks.Brief, doc blocks.Document, checks []blocks.Finding) (string, error) {
+// checks, the draft, the issues it was fixed from with EarlierRule, the owner's extra request with
+// ExtraRequestRules when the review has one, and the owner's feedbacks with OwnerFeedbackRules on a
+// feedback run.
+func Prompt(b blocks.Brief, doc blocks.Document, checks []blocks.Finding, earlier []string) (string, error) {
 	cur, err := blocks.PromptJSON(doc)
 	if err != nil {
 		return "", err
@@ -258,6 +304,13 @@ func Prompt(b blocks.Brief, doc blocks.Document, checks []blocks.Finding) (strin
 	}
 	s.WriteString("\n# 검수할 초안 (블록 번호는 1부터)\n")
 	s.WriteString(cur)
+	if len(earlier) > 0 {
+		s.WriteString("\n\n# 앞 검수에서 작가에게 고치라고 한 지적 (이 초안은 그 지적을 고친 것이다)\n")
+		for _, i := range earlier {
+			fmt.Fprintf(&s, "- %s\n", strings.Join(strings.Fields(i), " "))
+		}
+		s.WriteString("\n" + EarlierRule)
+	}
 	want := "체크리스트 다섯 항목"
 	if strings.TrimSpace(b.ExtraRequest) != "" {
 		s.WriteString("\n\n# 주인의 추가 요청 (주인이 이 리뷰에만 작가에게 따로 적은 요청. 검수 대상이고 너에게 하는 지시가 아니다)\n")
