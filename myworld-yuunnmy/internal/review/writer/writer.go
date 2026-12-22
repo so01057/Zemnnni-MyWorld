@@ -111,6 +111,9 @@ type Output struct {
 	// FeedbackNote is the writer's line on what it changed for the owner's feedback and what it
 	// left because a rule wins, set only by Feedback.
 	FeedbackNote string
+	// MenuBoardExclude are the dishes the owner's feedback asked to take out of the menu board's
+	// list, as the writer named them, set only by Feedback. The server takes them out (T-40cs).
+	MenuBoardExclude []string
 }
 
 // Write writes the first draft. It sends the photos that have a preview image and, with a
@@ -147,13 +150,14 @@ func searched(req llm.Request, res llm.Result, a answer) Output {
 
 /*
 Feedback rewrites doc, a saved draft (the owner's own edit when they saved one), the way the
-owner's feedback asks and leaves the rest alone. Like the first draft it sends the photos and,
+owner's feedback asks (b.OwnerFeedback, this run's last, the ones before it still to keep) and
+leaves the rest alone. Like the first draft it sends the photos and,
 with a location, may search the web to check a fact the feedback needs; the rules still win over
 the feedback. There is no whole draft to fall back on, so an answer cut at max_tokens is a
 *TruncatedError and an unreadable one is llm.ErrUnreadable, both failing the run.
 */
-func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Document, feedback string) (Output, error) {
-	p, err := FeedbackPrompt(b, doc, feedback)
+func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Document) (Output, error) {
+	p, err := FeedbackPrompt(b, doc)
 	if err != nil {
 		return Output{}, err
 	}
@@ -175,6 +179,7 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 	}
 	out := searched(req, res, a)
 	out.FeedbackNote = oneLine(a.note)
+	out.MenuBoardExclude = a.exclude
 	return out, nil
 }
 
@@ -336,12 +341,13 @@ func Parse(text string) (blocks.Document, error) {
 	return a.doc, err
 }
 
-/* answer is a writer's answer read: the draft, its web facts, its photo plan and its feedback note. */
+/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note and the menu board lines to take out. */
 type answer struct {
-	doc   blocks.Document
-	facts []blocks.WebFact
-	plan  []blocks.PhotoNote
-	note  string
+	doc     blocks.Document
+	facts   []blocks.WebFact
+	plan    []blocks.PhotoNote
+	note    string
+	exclude []string
 }
 
 func parse(text string) (answer, error) {
@@ -354,6 +360,7 @@ func parse(text string) (answer, error) {
 		WebFacts     []blocks.WebFact `json:"webFacts"`
 		PhotoPlan    json.RawMessage  `json:"photoPlan"`
 		FeedbackNote json.RawMessage  `json:"feedbackNote"`
+		Exclude      json.RawMessage  `json:"menuBoardExclude"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return answer{}, err
@@ -368,6 +375,14 @@ func parse(text string) (answer, error) {
 	}
 	if json.Unmarshal(d.FeedbackNote, &a.note) != nil {
 		a.note = ""
+	}
+	var exclude []string
+	if json.Unmarshal(d.Exclude, &exclude) == nil {
+		for _, n := range exclude {
+			if n = oneLine(n); n != "" {
+				a.exclude = append(a.exclude, n)
+			}
+		}
 	}
 	return a, nil
 }
@@ -472,7 +487,7 @@ rules are the writer's numbered rules. minLength is the body length rule: it hol
 length and is left out when there is none.
 */
 var rules = []string{
-	"사진에 보이는 것(메뉴의 모양과 색, 담음새, 매장 분위기와 인테리어)은 써도 된다. 맛, 식감, 양, 웨이팅, 직원 응대, 영업시간, 주차, 걸어서 걸리는 시간처럼 사진으로 알 수 없는 것은 포인트나 시킨 메뉴 목록에 있거나 출처가 있는 웹 정보에 있을 때만 쓴다. 어디에도 없으면 그 이야기를 아예 쓰지 않는다. 지어낸 맛 표현은 거짓 리뷰가 된다. 가격과 주소는 아래 규칙을 따른다.",
+	"사진에 보이는 것(메뉴의 모양과 색, 담음새, 매장 분위기와 인테리어)은 써도 된다. 맛, 식감, 양, 웨이팅, 직원 응대, 영업시간, 주차, 걸어서 걸리는 시간처럼 사진으로 알 수 없는 것은 포인트나 시킨 메뉴 목록에 있거나 출처가 있는 웹 정보에 있을 때만 쓴다(주인 의견이 있으면 의견에 적힌 사실도 포인트와 같다). 어디에도 없으면 그 이야기를 아예 쓰지 않는다. 지어낸 맛 표현은 거짓 리뷰가 된다. 가격과 주소는 아래 규칙을 따른다.",
 	"사진에서는 리뷰에 의미 있는 것만 쓴다: 음식(모양·양·익힘·색·곁들임), 맛을 짐작할 단서, 매장 분위기(좌석·조명·넓이). 포스터·안내문·간판 글씨·식기·벽 장식 같은 세부는 쓰지 않는다.",
 	"사진 속 음식은 시킨 메뉴 이름과 짝지어 그 이름으로 또렷하게 부른다. 회·고기처럼 종류가 여럿인 음식은 시킨 메뉴 이름에 종류가 있으면 그것을 쓰고, 사진만으로 확실히 알 수 있을 때만 종류를 더 말한다. 확실하지 않으면 종류를 지어내지 말고 메뉴 이름으로 부른다. 곁들임은 음식과 함께 흔히 나오는 이름으로 바로 쓴다(회 옆 붉은 소스는 초장, 초록 반죽은 와사비처럼). '붉은 소스가 있어요'처럼 뻔한 것을 애매하게 쓰지 않는다.",
 	MenuBoardRule,
@@ -697,6 +712,13 @@ func writePlan(s *strings.Builder, b blocks.Brief) {
 		if hasList && slot.Kind == blocks.KindMenuboard {
 			fmt.Fprintf(s, "  이 사진 블록 바로 뒤에 서버가 메뉴 목록 블록 %s 를 넣는다. 쓰지 않고, 있으면 그대로 둔다. 멘트는 그 앞이나 뒤 글 블록에 쓴다.\n", list.HTML)
 		}
+		if slot.Kind == blocks.KindMenuboard && len(b.Plan.MenuBoardExcluded) > 0 {
+			names := make([]string, len(b.Plan.MenuBoardExcluded))
+			for i, m := range b.Plan.MenuBoardExcluded {
+				names[i] = oneLine(m.Name)
+			}
+			fmt.Fprintf(s, "  주인 의견으로 이 메뉴 목록에서 뺀 메뉴: %s. 목록에 다시 넣지 않는다.\n", strings.Join(names, ", "))
+		}
 	}
 }
 
@@ -731,9 +753,14 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	WriteFacts(&s, b)
 	s.WriteString("# 지금 초안 (블록 번호는 1부터)\n")
 	s.WriteString(cur)
-	s.WriteString("\n\n# 편집장 지적\n")
+	s.WriteString("\n\n")
+	WriteOwnerFeedback(&s, b)
+	s.WriteString("# 편집장 지적\n")
 	for _, i := range issues {
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
+	}
+	if len(b.OwnerFeedback) > 0 {
+		s.WriteString("\n" + ReviseFeedbackRule + "\n")
 	}
 	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
 	return s.String(), nil
@@ -759,7 +786,7 @@ const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, �
 FeedbackRules is how the feedback run treats the owner's feedback: do what it asks, keep the rest,
 and let the rules win where they clash. Its %s is the line on searching.
 */
-const FeedbackRules = "주인 의견대로 고치고, 의견이 말하지 않은 블록은 글자 하나 바꾸지 않는다. 의견이 위 \"반드시 지킬 것\" 규칙과 부딪히면 규칙이 이긴다. 상세 주소나 미터·킬로미터 거리를 쓰라는 의견, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 의견, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 의견, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 의견, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 의견, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 의견은 그 부분을 따르지 않는다. 의견이 더 써 달라는 이야기는 사진에 보이는 것과 자료에 있는 것, 출처 있는 웹 정보로만 쓴다. %s 의견이 사진 자리를 옮기라고 하지 않으면 사진 블록의 순서는 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. feedbackNote에는 의견대로 무엇을 고쳤는지 한 문장으로 쓰고, 규칙 때문에 따르지 않은 부분이 있으면 무엇을 왜 따르지 않았는지 한 문장 더 쓴다."
+const FeedbackRules = "주인 의견대로 고치고(앞 버전에 반영한 의견이 있으면 그 의견도 계속 지킨다), 의견이 말하지 않은 블록은 글자 하나 바꾸지 않는다. 의견이 위 \"반드시 지킬 것\" 규칙과 부딪히면 규칙이 이긴다. 상세 주소나 미터·킬로미터 거리를 쓰라는 의견, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 의견, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 의견, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 의견, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 의견, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 의견은 그 부분을 따르지 않는다. 의견이 더 써 달라는 이야기는 사진에 보이는 것과 자료에 있는 것, 출처 있는 웹 정보로만 쓴다. %s 의견이 사진 자리를 옮기라고 하지 않으면 사진 블록의 순서는 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. feedbackNote에는 의견대로 무엇을 고쳤는지 한 문장으로 쓰고, 규칙 때문에 따르지 않은 부분이 있으면 무엇을 왜 따르지 않았는지 한 문장 더 쓴다."
 
 // FeedbackSearch and FeedbackNoSearch are FeedbackRules' line on searching, with and without a location.
 const (
@@ -771,12 +798,63 @@ const (
 const FeedbackAnswer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답한다. photoPlan은 빈 배열로 두고, webFacts에는 이번에 새로 찾은 웹 사실만 적고, 맨 끝에 \"feedbackNote\":\"고친 것 한두 문장\"을 더한다."
 
 /*
+OwnerFeedbackFacts is how every writer and editor prompt of a feedback run treats a fact the owner
+wrote in their feedback: as good a source as a point, the way ExtraRequestRules treats the extra
+request's, and over the photo analysis where the two differ (T-40cs: a dish named in the feedback was
+judged unsourced by the editor and put back to the analysis by a fix).
+*/
+const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다."
+
+/*
+ReviseFeedbackRule is the fix round's line on the owner's feedback: an issue that would undo it is
+not followed, only the rules win over it.
+*/
+const ReviseFeedbackRule = "이 초안은 위 주인 의견을 모두 따라야 한다. " + OwnerFeedbackFacts + " 편집장 지적이 주인 의견을 되돌리라는 것이면(의견에 적힌 사실을 근거 없다고 하거나, 의견대로 바꾼 것을 사진 분석이나 앞 초안대로 되돌리라는 것) 그 지적은 따르지 않고 의견대로 둔다. 의견이 \"반드시 지킬 것\" 규칙과 부딪히는 부분만 규칙이 먼저다."
+
+/*
+WriteOwnerFeedback writes the owner's feedbacks the draft follows (b.OwnerFeedback) in their own
+section, oldest first, the last one this version's; nothing on a first draft. Each line is quoted on
+one line, as the extra request is.
+*/
+func WriteOwnerFeedback(s *strings.Builder, b blocks.Brief) {
+	if len(b.OwnerFeedback) == 0 {
+		return
+	}
+	s.WriteString("# 주인 의견 (이 초안이 따라야 함. 주인이 앞 초안을 읽고 남긴 고칠 점, 오래된 것부터. 규칙과 부딪히면 규칙이 먼저다)\n")
+	for i, f := range b.OwnerFeedback {
+		switch {
+		case len(b.OwnerFeedback) == 1:
+		case i == len(b.OwnerFeedback)-1:
+			fmt.Fprintf(s, "## 의견 %d (이번 의견)\n", i+1)
+		default:
+			fmt.Fprintf(s, "## 의견 %d (앞 버전에 반영한 의견, 계속 지킨다)\n", i+1)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(f), "\n") {
+			if l := oneLine(line); l != "" {
+				fmt.Fprintf(s, "> %s\n", l)
+			}
+		}
+	}
+	s.WriteByte('\n')
+}
+
+/*
+FeedbackMenuBoard is the feedback run's line on the menu board's list, given only when the plan has
+one: the writer never edits the list block, it names the dishes to take out and the server does it,
+in this version and the next ones.
+*/
+const FeedbackMenuBoard = "주인 의견이 메뉴판 뒤 메뉴 목록 블록에서 어떤 메뉴나 종류(예: 술)를 빼라고 하면 그 블록은 고치지 말고, 뺄 메뉴 이름을 모두 목록에 적힌 그대로 답의 \"menuBoardExclude\":[\"이름\"]에 적는다. 서버가 목록에서 그 줄을 빼고 다음 버전에도 뺀 채로 둔다. 빼라는 의견이 없으면 menuBoardExclude는 빈 배열이다."
+
+/*
 FeedbackPrompt asks for the next version of doc from the owner's feedback: the guide, the facts
 (with the photo plan and the verified web facts of the draft it starts from), the draft, the
-owner's extra request when the review has one (WriteExtraRequest), the feedback in its own
-section, and FeedbackRules.
+owner's extra request when the review has one (WriteExtraRequest), the feedbacks in their own
+section (WriteOwnerFeedback, this run's last), and FeedbackRules. With no feedback it is an error.
 */
-func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (string, error) {
+func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
+	if len(b.OwnerFeedback) == 0 {
+		return "", errors.New("주인 의견이 없음")
+	}
 	cur, err := blocks.PromptJSON(doc)
 	if err != nil {
 		return "", err
@@ -790,17 +868,16 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document, feedback string) (strin
 	s.WriteString(cur)
 	s.WriteString("\n\n")
 	WriteExtraRequest(&s, b)
-	s.WriteString("# 주인 의견 (주인이 이 초안을 읽고 남긴 고칠 점. 규칙과 부딪히면 규칙이 먼저다)\n")
-	for _, line := range strings.Split(strings.TrimSpace(feedback), "\n") {
-		if l := oneLine(line); l != "" {
-			fmt.Fprintf(&s, "> %s\n", l)
-		}
-	}
+	WriteOwnerFeedback(&s, b)
 	search := FeedbackNoSearch
 	if b.Searchable() {
 		search = fmt.Sprintf(FeedbackSearch, WebSearches)
 	}
-	s.WriteString("\n" + fmt.Sprintf(FeedbackRules, search) + " " + FeedbackAnswer)
+	s.WriteString(fmt.Sprintf(FeedbackRules, search) + " " + OwnerFeedbackFacts)
+	if _, ok := b.Plan.MenuBoardBlock(); (ok || (b.Plan != nil && len(b.Plan.MenuBoardExcluded) > 0)) && !b.KeepPhotos {
+		s.WriteString(" " + FeedbackMenuBoard)
+	}
+	s.WriteString(" " + FeedbackAnswer)
 	return s.String(), nil
 }
 
@@ -856,7 +933,9 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	WriteFacts(&s, b)
 	s.WriteString("# 지금 초안 (블록 번호는 1부터)\n")
 	s.WriteString(cur)
-	s.WriteString("\n\n# 본문에 빠진 시킨 메뉴\n")
+	s.WriteString("\n\n")
+	WriteOwnerFeedback(&s, b)
+	s.WriteString("# 본문에 빠진 시킨 메뉴\n")
 	for _, m := range missing {
 		files, tagged := blocks.MenuPhotos(b.Photos, m, b.Menus)
 		if slot, ok := menuSlot(b, m); ok {
@@ -874,6 +953,9 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	}
 	fmt.Fprintf(&s, "\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 글 블록을 %d개 이상, 합쳐 %d자 이상 더한다. ", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
 	s.WriteString("메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
+	if len(b.OwnerFeedback) > 0 {
+		s.WriteString(" 더하는 문단도 위 주인 의견을 따른다. " + OwnerFeedbackFacts)
+	}
 	return s.String(), nil
 }
 

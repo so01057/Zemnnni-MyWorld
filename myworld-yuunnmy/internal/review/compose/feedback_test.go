@@ -21,8 +21,8 @@ const feedbackDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"ima
 	`"webFacts":[{"fact":"지어낸 주차 안내","url":"https://example.com/b"}],"feedbackNote":"국물 이야기를 늘렸고 주소는 규칙대로 쓰지 않았어요."}`
 
 func runFeedback(s *script, b blocks.Brief, prev Report) (Result, error) {
-	return RunFeedback(context.Background(), writer.New(s, "model-small", 0), editor.New(s, "model-strong", 0), b, ownerEdit, prev, 2,
-		"둘째 문단 너무 길어\n국물 얘기 더 해줘")
+	return RunFeedback(context.Background(), writer.New(s, "model-small", 0), editor.New(s, "model-strong", 0), b, ownerEdit, prev,
+		FeedbackRun{FromVersion: 2, LatestVersion: 2, Feedback: "둘째 문단 너무 길어\n국물 얘기 더 해줘"})
 }
 
 func TestFeedbackRewritesTheGivenDraftAndKeepsTheRecord(t *testing.T) {
@@ -55,7 +55,8 @@ func TestFeedbackRewritesTheGivenDraftAndKeepsTheRecord(t *testing.T) {
 		t.Fatalf("feedback request = model %s, search %d, images %d", w.Model, w.WebSearch, len(w.Images))
 	}
 	of := res.Report.OwnerFeedback
-	if of == nil || of.FromVersion != 2 || of.Feedback != "둘째 문단 너무 길어\n국물 얘기 더 해줘" || of.AppliedNote != "국물 이야기를 늘렸고 주소는 규칙대로 쓰지 않았어요." {
+	if of == nil || of.FromVersion != 2 || of.Feedback != "둘째 문단 너무 길어\n국물 얘기 더 해줘" || of.WriterNote != "국물 이야기를 늘렸고 주소는 규칙대로 쓰지 않았어요." ||
+		of.AppliedNote != of.WriterNote+" "+FeedbackVerdictMissing || of.Applied != nil || of.LatestVersion != 2 || of.Branched {
 		t.Fatalf("ownerFeedback = %+v", of)
 	}
 	r := res.Report
@@ -82,7 +83,7 @@ func TestFeedbackGoesThroughTheSameRounds(t *testing.T) {
 		t.Fatalf("no location, no search: %d", s.reqs[0].WebSearch)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 1 || r.OwnerFeedback.AppliedNote != FeedbackNoteMissing || r.PhotoPlanNote != PhotoPlanMissing || r.PhotoPlan == nil {
+	if !r.Passed || r.Rounds != 1 || r.OwnerFeedback.WriterNote != FeedbackNoteMissing || r.PhotoPlanNote != PhotoPlanMissing || r.PhotoPlan == nil {
 		t.Fatalf("report = %+v", r)
 	}
 }

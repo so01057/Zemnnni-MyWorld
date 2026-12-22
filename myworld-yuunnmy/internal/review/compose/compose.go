@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
@@ -170,15 +171,63 @@ func extraRequest(b blocks.Brief, v *editor.ExtraVerdict, web WebReport) *ExtraR
 	return &x
 }
 
-// OwnerFeedback is the owner's feedback a version was rewritten from.
+/*
+OwnerFeedback is the owner's feedback a version was rewritten from. AppliedNote is whether it held
+to the end, by the editor's last review of the saved draft (Applied), not by the writer's first
+answer (WriterNote), since a fix round may have put it back (T-40cs). Chain are the feedbacks of the
+versions before that this one still follows, oldest first (ChainNote says when old ones were left
+out for length). MenuBoardExclude are the menu board's dishes the feedbacks took out of the list,
+kept for the next versions; MenuBoardIgnored the names that matched no line. LatestVersion is the
+newest version when the run started; Branched marks a run from an older one.
+*/
 type OwnerFeedback struct {
-	FromVersion int    `json:"fromVersion"`
-	Feedback    string `json:"feedback"`
-	AppliedNote string `json:"appliedNote"`
+	FromVersion      int            `json:"fromVersion"`
+	Feedback         string         `json:"feedback"`
+	AppliedNote      string         `json:"appliedNote"`
+	Applied          *bool          `json:"applied,omitempty"`
+	WriterNote       string         `json:"writerNote,omitempty"`
+	Chain            []FeedbackLink `json:"chain"`
+	ChainNote        string         `json:"chainNote,omitempty"`
+	MenuBoardExclude []string       `json:"menuBoardExclude"`
+	MenuBoardIgnored []string       `json:"menuBoardIgnored,omitempty"`
+	MenuBoardNote    string         `json:"menuBoardNote,omitempty"`
+	LatestVersion    int            `json:"latestVersion,omitempty"`
+	Branched         bool           `json:"branched,omitempty"`
+	BranchNote       string         `json:"branchNote,omitempty"`
 }
 
-// FeedbackNoteMissing is appliedNote when the writer's answer had no feedbackNote.
-const FeedbackNoteMissing = "작가 답에 고친 내용 설명(feedbackNote)이 없습니다. 바뀐 부분을 앞 버전과 견주어 읽어 봐 주세요."
+// FeedbackLink is one earlier feedback of a version's chain: the version it made and the feedback.
+type FeedbackLink struct {
+	Version  int    `json:"version"`
+	Feedback string `json:"feedback"`
+}
+
+/*
+FeedbackRun is one feedback run: the version it starts from and the newest version, this run's
+feedback, the chain of feedbacks that led to the base version (oldest first, collected along each
+version's fromVersion) and the menu board dishes that chain took out of the list.
+*/
+type FeedbackRun struct {
+	FromVersion      int
+	LatestVersion    int
+	Feedback         string
+	Earlier          []FeedbackLink
+	MenuBoardExclude []string
+}
+
+// MaxFeedbackChain is the most characters of the feedbacks one run carries; the oldest go first.
+const MaxFeedbackChain = 4000
+
+// Notes on the owner's feedback of a version.
+const (
+	// FeedbackNoteMissing is appliedNote when the writer's answer had no feedbackNote.
+	FeedbackNoteMissing = "작가 답에 고친 내용 설명(feedbackNote)이 없습니다. 바뀐 부분을 앞 버전과 견주어 읽어 봐 주세요."
+	// FeedbackVerdictMissing follows the writer's note when the editor's last review gave no verdict.
+	FeedbackVerdictMissing = "편집장 마지막 검수에 의견 반영 판단(ownerFeedback)이 없어 위 설명은 작가 첫 답 기준입니다. 마지막 초안에 의견이 남았는지 읽어 봐 주세요."
+	FeedbackChainTrimmed   = "이전 의견이 합쳐 %d자를 넘어 오래된 의견 %d개를 빼고 작가와 편집장에게 넘겼습니다."
+	MenuBoardIgnoredNote   = "의견으로 뺄 메뉴(%s)가 메뉴판 목록에 없어 무시했습니다."
+	BranchedNote           = "최신 버전(%d)이 아닌 버전 %d에서 갈라진 버전입니다."
+)
 
 // PhotoOrder marks a draft whose photos kept the upload order.
 type PhotoOrder struct {
@@ -335,23 +384,43 @@ RunFeedback writes the next version of base, a saved draft (the owner's edit whe
 from the owner's feedback, then normalizes, checks, reviews and fixes it like Run. prev is base's
 report: its verified web facts go to the writer as they are, and so does its photo plan, except that
 the photo analysis and the owner's tags of the photos now win over it (blocks.PhotoPlan). The facts
-the rewrite found are added to them. The rewrite has no whole draft to fall back on, so a cut or
-unreadable answer fails like a first draft does and no version is made.
+the rewrite found are added to them. The feedbacks of the chain and this run's (ownerChain) go on
+the brief, so the writer, every fix and every review read them; the menu board dishes the chain and
+this answer took out of the list are taken out of the plan, so Arrange puts the list back without
+them. The rewrite has no whole draft to fall back on, so a cut or unreadable answer fails like a
+first draft does and no version is made.
 */
-func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, base blocks.Document, prev Report, fromVersion int,
-	feedback string) (Result, error) {
+func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, base blocks.Document, prev Report, fb FeedbackRun) (Result, error) {
 	b.PhotoPlan = blocks.PhotoPlan(b.Photos, blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files))
 	b.WebFacts = prev.Web.Facts
 	b.KeepPhotos = prev.EditedByOwner
-	out, err := w.Feedback(ctx, b, base, feedback)
+	of := &OwnerFeedback{FromVersion: fb.FromVersion, Feedback: fb.Feedback, LatestVersion: fb.LatestVersion, MenuBoardExclude: []string{}}
+	if fb.LatestVersion > fb.FromVersion {
+		of.Branched, of.BranchNote = true, fmt.Sprintf(BranchedNote, fb.LatestVersion, fb.FromVersion)
+	}
+	b.OwnerFeedback, of.Chain, of.ChainNote = ownerChain(fb.Earlier, fb.Feedback)
+	var ignored []string
+	if len(fb.MenuBoardExclude) > 0 {
+		b.Plan, _, ignored = b.Plan.WithoutMenus(fb.MenuBoardExclude)
+	}
+	out, err := w.Feedback(ctx, b, base)
 	if err != nil {
 		return Result{}, fmt.Errorf("작가 의견 반영: %w", err)
 	}
-	rep := Report{WriterModel: out.Model, History: []Round{}, Concept: b.Concept.Name, Images: imageReport(b, out.Images), Web: webReport(b, out),
-		PhotoPlan: b.PhotoPlan, OwnerFeedback: &OwnerFeedback{FromVersion: fromVersion, Feedback: feedback, AppliedNote: out.FeedbackNote}}
-	if rep.OwnerFeedback.AppliedNote == "" {
-		rep.OwnerFeedback.AppliedNote = FeedbackNoteMissing
+	var applied, unknown []string
+	if len(out.MenuBoardExclude) > 0 && !b.KeepPhotos {
+		b.Plan, applied, unknown = b.Plan.WithoutMenus(out.MenuBoardExclude)
 	}
+	of.MenuBoardExclude = keepNames(fb.MenuBoardExclude, applied)
+	of.MenuBoardIgnored = keepNames(ignored, unknown)
+	if len(of.MenuBoardIgnored) > 0 {
+		of.MenuBoardNote = fmt.Sprintf(MenuBoardIgnoredNote, strings.Join(of.MenuBoardIgnored, ", "))
+		slog.InfoContext(ctx, "[compose] 의견으로 뺄 메뉴가 메뉴판 목록에 없어 무시함", "names", len(of.MenuBoardIgnored))
+	}
+	of.WriterNote = cmp.Or(out.FeedbackNote, FeedbackNoteMissing)
+	of.AppliedNote = of.WriterNote
+	rep := Report{WriterModel: out.Model, History: []Round{}, Concept: b.Concept.Name, Images: imageReport(b, out.Images), Web: webReport(b, out),
+		PhotoPlan: b.PhotoPlan, OwnerFeedback: of}
 	planReport(&rep, b)
 	if len(rep.PhotoPlan) == 0 {
 		rep.PhotoPlanNote = cmp.Or(prev.PhotoPlanNote, PhotoPlanMissing)
@@ -360,6 +429,66 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	addBackend(&rep, out.Backend)
 	b.WebFacts = rep.Web.Facts
 	return rounds(ctx, w, e, b, out, rep)
+}
+
+/*
+ownerChain is what a run carries of the owner's feedbacks: the earlier ones and this one, oldest
+first, at most MaxFeedbackChain characters together. The oldest earlier ones go first when they are
+too long, and the note says how many went; this run's feedback always stays. kept are the earlier
+ones that stayed.
+*/
+func ownerChain(earlier []FeedbackLink, current string) (all []string, kept []FeedbackLink, note string) {
+	kept = []FeedbackLink{}
+	total := utf8.RuneCountInString(current)
+	start := len(earlier)
+	for start > 0 && total+utf8.RuneCountInString(earlier[start-1].Feedback) <= MaxFeedbackChain {
+		start--
+		total += utf8.RuneCountInString(earlier[start].Feedback)
+	}
+	for _, l := range earlier[start:] {
+		if strings.TrimSpace(l.Feedback) == "" {
+			continue
+		}
+		kept = append(kept, l)
+		all = append(all, l.Feedback)
+	}
+	if start > 0 {
+		note = fmt.Sprintf(FeedbackChainTrimmed, MaxFeedbackChain, start)
+	}
+	return append(all, current), kept, note
+}
+
+/* keepNames are the names of a then b, each once (spaces and case do not count), never nil. */
+func keepNames(a, b []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, n := range append(slices.Clone(a), b...) {
+		k := strings.ToLower(strings.Join(strings.Fields(n), ""))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+/*
+feedbackVerdict puts the editor's verdict on the owner's feedbacks in the report: the note of the
+review of the draft that is kept, so appliedNote says whether the feedback held through the fixes.
+With no verdict it keeps the writer's note and says the editor gave none.
+*/
+func feedbackVerdict(of *OwnerFeedback, v *editor.ExtraVerdict) {
+	if of == nil {
+		return
+	}
+	if v == nil {
+		of.Applied = nil
+		of.AppliedNote = of.WriterNote + " " + FeedbackVerdictMissing
+		return
+	}
+	of.Applied = new(v.Applied)
+	of.AppliedNote = cmp.Or(v.Note, of.WriterNote)
 }
 
 /*
@@ -381,6 +510,7 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		}
 		rep.EditorModel = review.Model
 		rep.ExtraRequest = extraRequest(b, review.ExtraRequest, rep.Web)
+		feedbackVerdict(rep.OwnerFeedback, review.OwnerFeedback)
 		addBackend(&rep, review.Backend)
 		others = review.Issues()
 		if round == 0 {

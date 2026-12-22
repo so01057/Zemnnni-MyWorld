@@ -135,7 +135,7 @@ func TestAFeedbackRewriteOfAnOwnersDraftKeepsItsPhotos(t *testing.T) {
 		`{"type":"image","file":"04_d.jpg"},{"type":"text","html":"<p>지어낸 국수는 국물이 맑았어요 다음에도 오고 싶어요</p>"}],"feedbackNote":"말투만 고침"}`
 	s := &script{answers: map[string][]string{writer.FeatureFeedback: {mine}, writer.FeatureRevise: {mine}, editor.FeatureReview: {pass()}}}
 	base, _ := writer.Parse(mine)
-	res, err := RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), b, base, Report{EditedByOwner: true}, 1, "말투를 부드럽게")
+	res, err := RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), b, base, Report{EditedByOwner: true}, FeedbackRun{FromVersion: 1, Feedback: "말투를 부드럽게"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestThePlanAndTheExtraRequestTogether(t *testing.T) {
 
 	s = &script{answers: map[string][]string{writer.FeatureFeedback: {strings.TrimSuffix(plannedDraft, "}") + `,"feedbackNote":"말투만 고침"}`},
 		editor.FeatureReview: {passWith(false, "지어낸 이유로 뺐어요.")}}}
-	again, err := RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), b, res.Doc, res.Report, 1, "말투를 부드럽게")
+	again, err := RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), b, res.Doc, res.Report, FeedbackRun{FromVersion: 1, Feedback: "말투를 부드럽게"})
 	if err != nil {
 		t.Fatal(err)
 	}
