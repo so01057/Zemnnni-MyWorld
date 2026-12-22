@@ -473,7 +473,8 @@ func newEnv(t *testing.T) env {
 	store := newMemStore()
 	store.guide = &Guide{Version: 2, Content: "## 글 구성 순서\n- 지어낸 가이드"}
 	gen := &fakeLLM{remaining: 50, review: pass,
-		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>가상 국수가 담백했고 그릇이 넓고 하얬어요</p>"}]}`}
+		draft: `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>가상 국수가 담백했고 그릇이 넓고 하얬어요</p>"},` +
+			`{"type":"text","html":"<p>가상 국수는 넓은 하얀 그릇에 담겨 나왔고 위에 올린 고명이 색을 나눠 가지런히 놓여 있어서 사진으로 봐도 정갈했어요. 한 상에 같이 놓으니 담음새가 깔끔해서 처음 받았을 때 기분이 좋았어요. 둘이 나눠 먹기에도 모자라지 않아 보였고 천천히 하나씩 맛보며 끝까지 비웠어요. 다음에 오면 꼭 다시 시키고 싶은 메뉴였어요.</p>"}]}`}
 	fs := objectstore.NewLocal(t.TempDir())
 	thumbs := &countingThumbs{maker: thumb.New(fakeHEIF{})}
 	svc := NewService(context.Background(), store, fs, thumbs, gen, "/api/v1/yuunnmy/review", DraftSettings{}, func(n int, p post.Post) string {

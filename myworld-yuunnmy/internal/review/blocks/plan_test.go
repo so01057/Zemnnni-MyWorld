@@ -69,7 +69,8 @@ func TestBuildPlanPlacesPicksAndShapes(t *testing.T) {
 				{KindExterior, "", TypeImage, []string{"03.jpg"}},
 				{KindInterior, "", TypeImage, []string{"08.jpg"}},
 				{KindMenuboard, "", TypeImageStrip, []string{"06.jpg", "07.jpg"}},
-				{KindFood, "지어낸 국수", TypeImageStrip, []string{"04.jpg", "11.jpg", "10.jpg", "02.jpg"}},
+				{KindFood, "지어낸 국수", TypeImage, []string{"04.jpg"}},
+				{KindFood, "지어낸 국수", TypeImageGroup, []string{"11.jpg", "10.jpg", "02.jpg"}},
 				{KindFood, "지어낸 만두", TypeImage, []string{"01.jpg"}},
 				{KindFood, MenuUnknown, TypeImage, []string{"09.jpg"}},
 				{KindOther, "", TypeImage, []string{"05.jpg"}},
@@ -108,7 +109,8 @@ func TestBuildPlanPlacesPicksAndShapes(t *testing.T) {
 			},
 			slots: []slotWant{
 				{KindInterior, "", TypeImage, []string{"05.jpg"}},
-				{KindFood, "지어낸 국수", TypeImageGroup, []string{"03.jpg", "04.jpg"}},
+				{KindFood, "지어낸 국수", TypeImage, []string{"03.jpg"}},
+				{KindFood, "지어낸 국수", TypeImage, []string{"04.jpg"}},
 			},
 			unused: map[string]string{"01.jpg": ReasonOut, "02.jpg": fmt.Sprintf(ReasonSame, "03.jpg")},
 		},
@@ -118,7 +120,7 @@ func TestBuildPlanPlacesPicksAndShapes(t *testing.T) {
 				at("01.jpg", KindFood, "지어낸 만두", 5, 0.9, "만두 위"),
 				{File: "02.jpg", Menu: "지어낸 만두", Seen: &PhotoInsight{Kind: KindFood, KindByOwner: true, Menu: "지어낸 만두", MenuByOwner: true, Score: 2, Confidence: 0.3}},
 			},
-			slots:  []slotWant{{KindFood, "지어낸 만두", TypeImageGroup, []string{"02.jpg", "01.jpg"}}},
+			slots:  []slotWant{{KindFood, "지어낸 만두", TypeImage, []string{"02.jpg"}}, {KindFood, "지어낸 만두", TypeImage, []string{"01.jpg"}}},
 			unused: map[string]string{},
 		},
 	}
@@ -163,7 +165,7 @@ func TestBuildPlanKeepsFortyBestAndSendsTheBestAsImages(t *testing.T) {
 	if len(img) != 20 || img[0] != "03.jpg" || img[1] != "06.jpg" {
 		t.Fatalf("images = %v", img)
 	}
-	if got := sizesAndShapes(p); got != "[슬10 슬10 슬10 슬9 낱1]" {
+	if got := sizesAndShapes(p); got != "[낱1 슬10 슬10 슬10 슬8 낱1]" {
 		t.Fatalf("slots = %s", got)
 	}
 }
@@ -203,7 +205,7 @@ func TestMenuBoardListMergesPagesInOrder(t *testing.T) {
 	}
 }
 
-/* planned is a made-up review with a plan of four slots: 외관, 메뉴판 (two pages), 지어낸 국수 (two), 지어낸 만두. */
+/* planned is a made-up review with a plan of five slots: 외관, 메뉴판 (two pages), 지어낸 국수 (two photos, so two slots), 지어낸 만두. */
 func planned() Context {
 	photos := []Photo{
 		at("01.jpg", KindExterior, "", 4, 0.9, "간판"),
@@ -230,7 +232,7 @@ func good(c Context) []Block {
 	return []Block{
 		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
-		txt("지어낸 국수는 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+		txt("지어낸 국수는 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 	}
 }
@@ -278,27 +280,26 @@ func TestArrangePutsThePhotosBackInThePlan(t *testing.T) {
 				txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"},
 				txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 				txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}},
-				txt("지어낸 국수는 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+				txt("지어낸 국수는 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 			},
 			first: true,
-			notes: []string{fmt.Sprintf(FixOrder, "4→1→2→3")},
+			notes: []string{fmt.Sprintf(FixOrder, "5→1→2→3→4")},
 			check: func(t *testing.T, got []Block) {
 				if got[0].HTML != "<p>지어낸 만두는 주름이 촘촘했어요</p>" || got[1].File != "01.jpg" || got[3].Type != TypeImageStrip ||
-					got[4].HTML != want.Blocks[4].HTML || got[6].Type != TypeImageGroup || got[8].File != "06.jpg" {
+					got[4].HTML != want.Blocks[4].HTML || got[6].File != "04.jpg" || got[8].File != "05.jpg" || got[10].File != "06.jpg" {
 					t.Fatalf("blocks = %+v", got)
 				}
 			},
 		},
 		{
-			name: "a slot written as single photos, a photo not picked and a missing slot",
+			name: "a dish's slots swapped, a photo not picked and a missing slot",
 			blocks: []Block{
 				txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"}, {Type: TypeImage, File: "07.jpg"},
 				txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, want.Blocks[4],
 				txt("지어낸 국수는 맑은 국물이었어요"), {Type: TypeImage, File: "05.jpg"}, txt("면이 가늘었어요"), {Type: TypeImage, File: "04.jpg"},
 				txt("끝"), {Type: TypePlace},
 			},
-			notes: []string{fmt.Sprintf(FixMissing, "4번째 칸(음식 · 지어낸 만두)"), fmt.Sprintf(FixShape, "3번째 칸(음식 · 지어낸 국수)", "콜라주"),
-				fmt.Sprintf(FixUnused, "07.jpg")},
+			notes: []string{fmt.Sprintf(FixOrder, "1→2→4→3"), fmt.Sprintf(FixMissing, "5번째 칸(음식 · 지어낸 만두)"), fmt.Sprintf(FixUnused, "07.jpg")},
 			check: func(t *testing.T, got []Block) {
 				var photos []string
 				for _, b := range got {
@@ -306,7 +307,7 @@ func TestArrangePutsThePhotosBackInThePlan(t *testing.T) {
 						photos = append(photos, b.Type+":"+strings.Join(PhotoFiles(b), "+"))
 					}
 				}
-				if strings.Join(photos, " ") != "image:01.jpg imageStrip:02.jpg+03.jpg imageGroup:04.jpg+05.jpg image:06.jpg" {
+				if strings.Join(photos, " ") != "image:01.jpg imageStrip:02.jpg+03.jpg image:04.jpg image:05.jpg image:06.jpg" {
 					t.Fatalf("photos = %v", photos)
 				}
 			},
@@ -398,8 +399,8 @@ func TestPhotoPlanTextHoldsEachSlotToItsWords(t *testing.T) {
 				blocks[2] = txt("메뉴판에서 지어낸 만두를 골랐어요")
 			}
 			if tc.at == 5 {
-				blocks[7] = txt("다음은 주름이 촘촘한 지어낸 만두예요")
-				blocks = append(blocks[:7:7], append([]Block{txt("면은 가늘었어요")}, blocks[7:]...)...)
+				blocks[7] = txt("면은 가늘었어요")
+				blocks[9] = txt("다음은 주름이 촘촘한 지어낸 만두예요")
 			}
 			f := finding(Check(Document{Title: "t", Blocks: blocks}, c, nil), CheckPhotoPlanText)
 			if f.Pass || !strings.Contains(strings.Join(f.Issues, "\n"), tc.want) {
@@ -412,7 +413,7 @@ func TestPhotoPlanTextHoldsEachSlotToItsWords(t *testing.T) {
 func TestPlanChecksLeaveDishesToTheirSlotsAndAllowTheBoardsPrices(t *testing.T) {
 	c := planned()
 	blocks := good(c)
-	blocks[7] = txt("주름이 촘촘했어요")
+	blocks[9] = txt("주름이 촘촘했어요")
 	fs := Check(Document{Title: "t", Blocks: blocks}, c, nil)
 	if f := finding(fs, CheckMenus); !f.Pass {
 		t.Fatalf("a dish with a slot is PHOTO_PLAN_TEXT's, not MENUS_MENTIONED's: %+v", f)
@@ -421,7 +422,7 @@ func TestPlanChecksLeaveDishesToTheirSlotsAndAllowTheBoardsPrices(t *testing.T) 
 		t.Fatalf("PHOTO_PLAN_TEXT = %+v", f)
 	}
 	blocks = good(c)
-	blocks[7] = txt("지어낸 만두는 7,000원이었고 지어낸 국수는 9000원이에요. 옆 가게는 8,000원")
+	blocks[9] = txt("지어낸 만두는 7,000원이었고 지어낸 국수는 9000원이에요. 옆 가게는 8,000원")
 	f := finding(Check(Document{Title: "t", Blocks: blocks}, c, nil), CheckPriceSource)
 	if f.Pass || len(f.Issues) != 1 || !strings.Contains(f.Issues[0], `"8,000원"`) || f.Name != "가격은 시킨 메뉴·메뉴판 목록 가격만" {
 		t.Fatalf("PRICE_SOURCE = %+v", f)
@@ -466,13 +467,13 @@ func TestArrangeKeepsTheWritersLinesThatStartWithADishOfAOneLineMenuBoard(t *tes
 		"right before the dish slot": {
 			txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 			txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
-			noodles, {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+			noodles, {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 			txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 		},
 		"right after the list": {
 			txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 			txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
-			noodles, {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+			noodles, {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 			txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("지어낸 국수 또 먹으러 올게요"),
 		},
 	}
@@ -506,7 +507,7 @@ func TestArrangeRestoresAListCopyOfATwoLineMenuBoard(t *testing.T) {
 	want := []Block{
 		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
-		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 	}
 	for _, copied := range []string{
@@ -542,7 +543,7 @@ func TestArrangeKeepsTheWritersShortSentencesAfterAPrice(t *testing.T) {
 				blocks := []Block{
 					txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 					txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
-					txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+					txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 					txt(said),
 					txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 				}
@@ -617,7 +618,7 @@ func TestArrangeRemovesOnlyTheListLinesOfACopyWhateverFollows(t *testing.T) {
 			txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 			txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
 			copied,
-			txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+			txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 			txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 		}
 	}
@@ -670,7 +671,7 @@ func TestArrangeKeepsTheWritersSentencesThatStartWithDishesOfTheList(t *testing.
 				txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 				txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
 				txt(said),
-				txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+				txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 				txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 			}
 			got, notes := Arrange(Document{Title: "t", Blocks: blocks}, c, false)
@@ -727,7 +728,7 @@ func TestArrangeShowsTheListOnceWhenACopyCarriesDescriptions(t *testing.T) {
 		txt("가게 앞 간판이 크고 밝았어요"), {Type: TypeImage, File: "01.jpg"},
 		txt("메뉴판은 두 장이었어요"), {Type: TypeImageStrip, Files: []string{"02.jpg", "03.jpg"}}, list,
 		{Type: TypeText, HTML: "<p>지어낸 국수 9,000원 - 면이 쫄깃함<br>지어낸 만두 7,000원 - 피가 얇음</p>"},
-		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImageGroup, Files: []string{"04.jpg", "05.jpg"}},
+		txt("지어낸 국수는 사진처럼 맑은 국물에 가는 면이었어요"), {Type: TypeImage, File: "04.jpg"}, txt("지어낸 국수 면은 가늘고 국물은 맑았어요"), {Type: TypeImage, File: "05.jpg"},
 		txt("지어낸 만두는 주름이 촘촘했어요"), {Type: TypeImage, File: "06.jpg"}, txt("다음에 또 오고 싶어요"),
 	}
 	got, _ := Arrange(Document{Title: "t", Blocks: blocks}, c, false)

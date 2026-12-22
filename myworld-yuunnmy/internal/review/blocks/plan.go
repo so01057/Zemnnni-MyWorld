@@ -190,7 +190,9 @@ photo the owner did not leave out has no analysis; the writer then places every 
   - slots: 외관, 내부, 메뉴판, then each ordered dish in the owner's order, food of no known dish,
     기타; empty slots go. In a slot the owner's tagged photos come first, then the better ones.
   - shapes: a menu board of two or more pages is a strip; any other slot is an image for one
-    photo, a collage (imageGroup) for two or three and a strip for four or more
+    photo, a collage (imageGroup) for two or three and a strip for four or more. An ordered
+    dish of two or more photos is several slots in a row: its lead photo alone, then the rest
+    (split); a slot of more than MaxGroupPhotos is split in order
 */
 func BuildPlan(photos []Photo, menus []Menu) (*Plan, string) {
 	var cands []*candidate
@@ -377,20 +379,37 @@ func slots(chosen []*candidate, order map[string]int) ([]Slot, []MenuLine, strin
 		if m, ok := strings.CutPrefix(k, KindFood+"\x00"); ok {
 			kind, menu = KindFood, m
 		}
-		for rest := g; len(rest) > 0; {
-			n := min(len(rest), MaxGroupPhotos)
-			s := Slot{Kind: kind, Menu: menu, Shape: shape(kind, n)}
-			for _, c := range rest[:n] {
+		for _, part := range split(g, kind == KindFood && menu != MenuUnknown) {
+			s := Slot{Kind: kind, Menu: menu, Shape: shape(kind, len(part))}
+			for _, c := range part {
 				s.Files = append(s.Files, c.file)
 			}
 			out = append(out, s)
-			rest = rest[n:]
 		}
 		if kind == KindMenuboard {
 			lines, note = boardLines(g)
 		}
 	}
 	return out, lines, note
+}
+
+/*
+split cuts one slot's photos, best first, into the slots they become: at most MaxGroupPhotos each,
+in order. An ordered dish's slot of two or more (dish) first gives its lead photo a slot of its own,
+so the writer writes about the dish before and after more than one photo block (the owner's call
+of 2026-12-22): 2 photos are 1+1, 3 are 1+2, 5 are 1+4, 12 are 1+10+1.
+*/
+func split(g []*candidate, dish bool) [][]*candidate {
+	var out [][]*candidate
+	rest := g
+	if dish && len(g) >= 2 {
+		out, rest = append(out, g[:1]), g[1:]
+	}
+	for len(rest) > 0 {
+		n := min(len(rest), MaxGroupPhotos)
+		out, rest = append(out, rest[:n]), rest[n:]
+	}
+	return out
 }
 
 /* shape is the photo block of a slot of n photos of kind. */

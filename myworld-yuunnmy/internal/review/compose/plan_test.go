@@ -39,7 +39,9 @@ const listHTML = `<p>지어낸 국수 9,000원<br>지어낸 만두 7,000원</p>`
 var plannedDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"text","html":"<p>가게 앞 간판이 밝아서 멀리서도 보였어요</p>"},{"type":"image","file":"02_b.jpg"},` +
 	`{"type":"text","html":"<p>메뉴판은 벽에 크게 붙어 있었어요</p>"},{"type":"image","file":"05_e.jpg"},{"type":"text","html":"` + strings.ReplaceAll(listHTML, `"`, `\"`) + `"},` +
 	`{"type":"text","html":"<p>지어낸 국수는 9,000원이고 국물이 맑았어요</p>"},{"type":"image","file":"03_c.jpg"},` +
+	`{"type":"text","html":"<p>` + deep("지어낸 국수") + `</p>"},` +
 	`{"type":"text","html":"<p>지어낸 만두는 7,000원, 주름이 촘촘했어요</p>"},{"type":"image","file":"01_a.jpg"},` +
+	`{"type":"text","html":"<p>` + deep("지어낸 만두") + `</p>"},` +
 	`{"type":"text","html":"<p>다음에도 또 오고 싶은 곳이었어요 정말 좋았어요</p>"}]}`
 
 /*
@@ -54,7 +56,7 @@ func TestTheServerHoldsTheDraftToThePhotoPlan(t *testing.T) {
 		`{"type":"text","html":"<p>지어낸 만두는 주름이 촘촘했어요</p>"},{"type":"image","file":"01_a.jpg"},` +
 		`{"type":"text","html":"<p>지어낸 국수는 9,000원이고 국물이 맑았어요</p>"},{"type":"image","file":"03_c.jpg"},{"type":"image","file":"04_d.jpg"},` +
 		`{"type":"text","html":"<p>다음에도 또 오고 싶은 곳이었어요 정말 좋았어요</p>"}]}`
-	s := &script{answers: map[string][]string{writer.FeatureWrite: {swapped}, writer.FeatureRevise: {plannedDraft}, editor.FeatureReview: {pass()}}}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {withDepth(swapped, "지어낸 국수", "지어낸 만두")}, writer.FeatureRevise: {plannedDraft}, editor.FeatureReview: {pass()}}}
 	res := run(t, s, b)
 
 	write := s.reqs[0]

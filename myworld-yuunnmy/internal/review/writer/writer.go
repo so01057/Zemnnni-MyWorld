@@ -477,6 +477,7 @@ var rules = []string{
 	"사진 속 음식은 시킨 메뉴 이름과 짝지어 그 이름으로 또렷하게 부른다. 회·고기처럼 종류가 여럿인 음식은 시킨 메뉴 이름에 종류가 있으면 그것을 쓰고, 사진만으로 확실히 알 수 있을 때만 종류를 더 말한다. 확실하지 않으면 종류를 지어내지 말고 메뉴 이름으로 부른다. 곁들임은 음식과 함께 흔히 나오는 이름으로 바로 쓴다(회 옆 붉은 소스는 초장, 초록 반죽은 와사비처럼). '붉은 소스가 있어요'처럼 뻔한 것을 애매하게 쓰지 않는다.",
 	MenuBoardRule,
 	"시킨 메뉴 목록의 메뉴 이름은 목록에 적힌 그대로 쓰고, 메뉴마다 본문에 한 번 이상 쓴다. 사진 속 음식이 어느 메뉴인지는 이 목록에서 짝지어 쓴다. 목록에 없는 메뉴 이름을 지어내지 않는다. 어느 메뉴인지 알 수 없는 음식은 메뉴 이름 없이 보이는 대로만 쓴다.",
+	MenuDepthRule,
 	"사진 목록에 \"메뉴: 이름(사람이 지정)\"이 붙은 사진은 사람이 고른 것이니 사진을 보고 짐작하지 말고 반드시 그 메뉴 이름 그대로 소개하고, 그 메뉴 문단 바로 곁에 둔다. \"메뉴: 메뉴 아님(사람이 지정)\"이 붙은 사진은 메뉴로 소개하지 않고 보이는 장면(매장, 메뉴판 등)대로 쓴다. 지정이 없는 사진만 시킨 메뉴 목록에서 짝짓는다.",
 	"쓰기 전에 세 단계로 일한다. (가) 사진마다 종류(외관·내부·메뉴판·음식·기타)를 정하고, 음식이면 시킨 메뉴 중 무엇인지(알 수 없으면 \"모름\"), 그리고 눈에 띄는 것 한 줄을 정한다. 사람이 메뉴를 지정한 사진은 그 지정이 이긴다. (나) 그 결과로 사진의 배치 순서를 정한다. (다) 각 사진 바로 앞뒤 글은 그 사진에 실제로 보이는 것만 말한다. 다른 메뉴 이야기를 그 사진 곁에 쓰지 않는다. \"모름\"인 음식 사진에는 메뉴 이름을 지어 붙이지 않는다. 사진 목록에 \"분석:\"이 붙은 사진은 서버가 미리 살펴본 결과(종류 · 메뉴 · 점수 · 눈에 띄는 것, 사람이 지정한 것은 이미 반영됨)이니 (가)를 다시 하지 말고 그 종류와 메뉴를 그대로 쓴다. \"메뉴 모름\"은 \"모름\"과 같다. (가)의 결과는 답의 photoPlan에 \"분석:\"이 없는 사진마다 하나씩 적는다(모두 있으면 빈 배열). 자료에 \"사진 배치 계획\"이 있으면 (가)와 (나)는 서버가 이미 했으니 (다)만 한다.",
 	PlanRule,
@@ -501,10 +502,20 @@ T-40ap's "introduce it in a line"): the server writes the board's names and pric
 const MenuBoardRule = "메뉴판 사진 뒤에는 서버가 옮긴 메뉴·가격 목록 블록이 들어간다. 그 블록은 쓰지 않고, 있으면 글자 하나 바꾸지 않고 그대로 두며, 멘트만 그 앞이나 뒤 글 블록에 쓴다. 가격은 시킨 메뉴 목록과 그 메뉴판 목록에 적힌 가격만 쓴다. 가격이 없는 메뉴는 가격을 쓰지 않는다. 웹에서 찾은 가격은 쓰지 않는다."
 
 /*
-PlanRule is the writer's rule on the photo plan (T-40bl): the server picked the photos and their
-order, and the writer only writes around them.
+MenuDepthRule is the writer's rule on the ordered dishes (the owner's call of 2026-12-22: they
+matter most): MENU_DEPTH's blocks and characters, with what each block is for. It holds the task
+only, never a guide's words.
 */
-const PlanRule = "자료에 \"사진 배치 계획\"이 있으면 사진은 서버가 고르고 배치했다. 사진 블록은 계획의 칸 순서대로, 칸마다 적힌 사진 블록을 글자 그대로 한 번씩 넣는다(콜라주 imageGroup·슬라이드 imageStrip의 files 순서도 그대로). 칸 순서와 칸 안 사진 순서를 바꾸지 않고, 계획에 없는 사진은 넣지 않는다. 칸마다 바로 앞이나 뒤 글 블록에 그 칸의 사진을 쓴다: 메뉴 칸 곁의 글은 그 메뉴 이름을 목록 그대로 말하고 다른 메뉴 이야기를 하지 않는다. 외관·내부·메뉴판·기타 칸 곁에서는 메뉴 맛 이야기를 하지 않는다. 이미지 없이 분석만 있는 사진은 분석(종류·메뉴·눈에 띄는 것)과 설명만으로 쓴다."
+var MenuDepthRule = fmt.Sprintf("시킨 메뉴는 이 글에서 가장 중요하다. 시킨 메뉴마다 그 메뉴 이름을 목록 그대로 말하는 글 블록을 %d개 이상, 합쳐 %d자 이상 쓰고, 외관·내부·메뉴판 같은 다른 장면보다 넉넉하게 쓴다. "+
+	"첫 블록은 첫인상·생김새·담음새를, 다음 블록은 맛·식감·양·구성·가격·같이 먹기 좋은 것처럼 1번 규칙이 허락하는 것을 쓴다. 메뉴 사진이 한 장이면 그 사진 앞과 뒤에 글 블록을 하나씩 둔다. "+
+	"근거 없는 맛을 지어내 분량을 채우지 않는다. 쓸 것이 모자라면 사진에 보이는 것, 포인트, 사진 분석을 더 자세히 풀어 쓴다.", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
+
+/*
+PlanRule is the writer's rule on the photo plan (T-40bl): the server picked the photos and their
+order, and the writer only writes around them. A dish of several photos is several slots in a row
+(its lead photo alone first), and the words go between them.
+*/
+const PlanRule = "자료에 \"사진 배치 계획\"이 있으면 사진은 서버가 고르고 배치했다. 사진 블록은 계획의 칸 순서대로, 칸마다 적힌 사진 블록을 글자 그대로 한 번씩 넣는다(콜라주 imageGroup·슬라이드 imageStrip의 files 순서도 그대로). 칸 순서와 칸 안 사진 순서를 바꾸지 않고, 계획에 없는 사진은 넣지 않는다. 칸마다 바로 앞이나 뒤 글 블록에 그 칸의 사진을 쓴다: 메뉴 칸 곁의 글은 그 메뉴 이름을 목록 그대로 말하고 다른 메뉴 이야기를 하지 않는다. 외관·내부·메뉴판·기타 칸 곁에서는 메뉴 맛 이야기를 하지 않는다. 같은 메뉴의 칸이 여러 개 이어지면(대표 사진 낱장, 그다음 낱장·콜라주·슬라이드) 칸을 합치지 말고 칸 사이사이에 그 메뉴 글 블록을 두어, 앞 칸 곁에는 첫인상·생김새·담음새를, 뒤 칸 곁에는 맛·식감·양·구성 이야기를 나눠 쓴다. 이미지 없이 분석만 있는 사진은 분석(종류·메뉴·눈에 띄는 것)과 설명만으로 쓴다."
 
 const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 맨 위 협찬 코드 제외)은 %d자 이상 쓴다. 1번 규칙이 먼저다. 맛·가격처럼 사진으로 알 수 없는 사실을 지어내 분량을 채우지 않는다. 분량은 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 쓰기, 컨셉 말투로 채운다."
 
@@ -724,7 +735,7 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	for _, i := range issues {
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
-	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
+	s.WriteString("\n지적된 부분만 고치고 나머지 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
 	return s.String(), nil
 }
 
@@ -861,21 +872,23 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 			fmt.Fprintf(&s, "- %s (설명에 이 메뉴가 적힌 사진 없음. 사진 목록에서 이 메뉴로 보이는 사진이 있으면 그 사진 곁에)\n", oneLine(m))
 		}
 	}
-	s.WriteString("\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 문단을 하나 더한다. 메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
+	fmt.Fprintf(&s, "\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 글 블록을 %d개 이상, 합쳐 %d자 이상 더한다. ", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
+	s.WriteString("메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
 	return s.String(), nil
 }
 
-/* menuSlot are the photos of menu's slot in the brief's photo plan, when it has one. */
+/* menuSlot are the photos of menu's slots in the brief's photo plan, in order, when it has any. */
 func menuSlot(b blocks.Brief, menu string) ([]string, bool) {
 	if b.Plan == nil || b.KeepPhotos {
 		return nil, false
 	}
+	var files []string
 	for _, s := range b.Plan.Slots {
 		if s.Kind == blocks.KindFood && s.Menu == oneLine(menu) {
-			return s.Files, true
+			files = append(files, s.Files...)
 		}
 	}
-	return nil, false
+	return files, len(files) > 0
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

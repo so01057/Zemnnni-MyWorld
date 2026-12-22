@@ -218,6 +218,7 @@ func sponsored(t *testing.T, e env) Review {
 	e.gen.draft = `{"title":"지어낸 후기","blocks":[{"type":"text","html":"<p>가게 앞 풍경을 길게 이야기하는 첫 문단입니다</p>"},
 		{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>가상 국수 그릇이 넓고 하얬어요. 국물 색도 맑았어요</p>"},
 		{"type":"image","file":"02_noodle.png"},{"type":"text","html":"<p>가상 국수 면발이 가지런하고 고명이 가득 올라갔어요</p>"},
+		{"type":"text","html":"<p>가상 국수는 넓은 하얀 그릇에 담겨 나왔고 위에 올린 고명이 색을 나눠 가지런히 놓여 있어서 사진으로 봐도 정갈했어요. 한 상에 같이 놓으니 담음새가 깔끔해서 처음 받았을 때 기분이 좋았어요. 둘이 나눠 먹기에도 모자라지 않아 보였고 천천히 하나씩 맛보며 끝까지 비웠어요. 다음에 오면 꼭 다시 시키고 싶은 메뉴였어요.</p>"},
 		{"type":"sponsorBanner","sponsorId":"x","bannerFile":"00_x.png"}]}`
 	if _, err := e.svc.StartDraft(ctx, owner, r.ReviewID); err != nil {
 		t.Fatal(err)
