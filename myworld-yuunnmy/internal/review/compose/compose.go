@@ -33,16 +33,41 @@ import (
 const MaxRounds = 3
 
 // MaxCalls is the most Claude calls one generation makes: one draft (or one feedback rewrite),
-// MaxRounds fixes, a review after each of the MaxRounds+1 drafts and the last fix for missing
-// dishes. API retries, CLI fallbacks and the one retry of a fix whose call broke (reviseRetryWait)
-// come on top.
-const MaxCalls = 1 + MaxRounds + (MaxRounds + 1) + 1
+// MaxRounds fixes, a review after each of the MaxRounds+1 drafts, the last fix for missing dishes
+// and the one retry of a fix whose answer could not be read (FormatRetries, T-40cw). API retries,
+// CLI fallbacks and the one retry of a fix whose call broke (reviseRetryWait) come on top.
+const MaxCalls = 1 + MaxRounds + (MaxRounds + 1) + 1 + FormatRetries
+
+/*
+FormatRetries is how many times one generation sends a fix again because its answer could not be
+put on the draft (writer.ReasonUnreadable), saying the shape was wrong (writer.ReviseAgain). v9's
+third fix answered in full and was thrown away without one.
+*/
+const FormatRetries = 1
 
 // Round is one review in the report's history.
 type Round struct {
 	Round        int      `json:"round"`
 	FailedChecks []string `json:"failedChecks"`
 	Issues       []string `json:"issues"`
+	// BrokenChecks are the server checks the fix before this review broke: they passed on the draft
+	// it was given and fail now (brokenBy). Their issues lead Issues with BrokenByFixMark.
+	BrokenChecks []string `json:"brokenChecks,omitempty"`
+}
+
+/*
+BrokenByFixMark leads the issue of a server check a fix broke (T-40cw: a fix of items 3 and 4 cut a
+dish under MENU_DEPTH), so the next fix reads first what it undid.
+*/
+const BrokenByFixMark = "[이번 고치기로 새로 깨짐] "
+
+/*
+BrokenByFix is the fix round whose draft was kept with server checks it broke: they passed on the
+draft before it. Set only when the saved draft still fails them (the rounds ended there).
+*/
+type BrokenByFix struct {
+	Round  int      `json:"round"`
+	Checks []string `json:"checks"`
 }
 
 // Report is the draft's editor_report: the server checks and the editor's checklist of the last
@@ -85,6 +110,13 @@ type Report struct {
 	// Interrupted is set instead when a fix's call broke (dropped stream, silence, a 5xx) and
 	// its one retry failed too: no answer came, so nothing was cut or thrown away for its shape.
 	Interrupted *Truncation `json:"interrupted,omitempty"`
+	// BrokenByFix is set when the saved draft fails server checks its last fix broke (Round.BrokenChecks).
+	BrokenByFix *BrokenByFix `json:"brokenByFix,omitempty"`
+	// FormatRetry is the fix round sent once more because its answer could not be read (FormatRetries).
+	FormatRetry *int `json:"formatRetry,omitempty"`
+	// DroppedEdits are the edits of fix answers left out because they did not fit the draft, each
+	// "[n번째 고침] " and the server's reason; the rest of those fixes was applied.
+	DroppedEdits []string `json:"droppedEdits,omitempty"`
 	// MissingMenus are the ordered dishes the saved draft's body never names (blocks.MissingMenus),
 	// empty when none, so a screen can put them first.
 	MissingMenus []string `json:"missingMenus"`
@@ -506,8 +538,9 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 	var cut *writer.TruncatedError
 	doc, notes := blocks.Normalize(out.Doc, c)
 	doc = arrange(doc, c, 1, &rep)
-	var checks []blocks.Finding
+	var checks, before []blocks.Finding
 	var others, asked []string
+	formatRetries := FormatRetries
 	for round := 0; ; round++ {
 		checks = blocks.Check(doc, c, notes)
 		review, err := e.Check(ctx, b, doc, checks, asked)
@@ -524,8 +557,14 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 				others = append(others, fmt.Sprintf("[웹 출처] 검색 결과에서 출처를 찾지 못한 사실이라 쓰면 안 됨: %s", f.Fact))
 			}
 		}
-		issues := append(failedIssues(checks), others...)
-		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues})
+		broken := brokenBy(before, checks)
+		rep.BrokenByFix = nil
+		if len(broken) > 0 {
+			rep.BrokenByFix = &BrokenByFix{Round: round, Checks: broken}
+			slog.WarnContext(ctx, "[compose] 작가 고치기가 통과하던 서버 검사를 새로 깨뜨림", "round", round, "checks", broken)
+		}
+		issues := append(serverIssues(checks, broken), others...)
+		rep.History = append(rep.History, Round{Round: round + 1, FailedChecks: failedCodes(checks), Issues: issues, BrokenChecks: broken})
 		rep.Rounds, rep.Checks, rep.Checklist = round, checks, review.Items
 		rep.Chars = blocks.Chars(doc, c)
 		rep.Remaining = issues
@@ -535,9 +574,23 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		}
 		asked = issues
 		fixed, retried, err := revise(ctx, w, b, doc, issues, round+1)
+		if errors.As(err, &cut) && cut.Reason == writer.ReasonUnreadable && formatRetries > 0 && ctx.Err() == nil {
+			formatRetries--
+			rep.FormatRetry = new(round + 1)
+			slog.WarnContext(ctx, "[compose] 작가 고침 답을 읽지 못해 형식이 틀렸다고 알리고 한 번 더 부름", "round", round+1, "err", cut.Err)
+			again, err2 := w.ReviseAgain(ctx, b, doc, issues, cut.Err.Error())
+			switch {
+			case err2 == nil:
+				fixed, err = again, nil
+			case errors.As(err2, new(*writer.TruncatedError)):
+				err = err2
+			default:
+				slog.WarnContext(ctx, "[compose] 형식을 알린 고치기 호출도 실패함", "round", round+1, "err", err2)
+			}
+		}
 		if errors.As(err, &cut) {
 			slog.WarnContext(ctx, "[compose] 작가 고침 답을 쓰지 못해 직전 초안을 둠", "round", round+1, "reason", cut.Reason,
-				"maxTokens", cut.MaxTokens)
+				"maxTokens", cut.MaxTokens, "err", cut.Err)
 			t := &Truncation{Round: round + 1, Reason: cut.Reason, MaxTokens: cut.MaxTokens}
 			if cut.Reason == writer.ReasonMaxTokens {
 				rep.Truncated = t
@@ -558,7 +611,14 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		if err != nil {
 			return Result{}, fmt.Errorf("작가 %d번째 고침: %w", round+1, err)
 		}
+		if len(fixed.DroppedEdits) > 0 {
+			slog.WarnContext(ctx, "[compose] 작가 고침 중 초안에 맞지 않는 것만 빼고 붙임", "round", round+1, "dropped", fixed.DroppedEdits)
+			for _, d := range fixed.DroppedEdits {
+				rep.DroppedEdits = append(rep.DroppedEdits, fmt.Sprintf("[%d번째 고침] %s", round+1, d))
+			}
+		}
 		addBackend(&rep, fixed.Backend)
+		before = checks
 		doc, notes = blocks.Normalize(fixed.Doc, c)
 		doc = arrange(doc, c, round+2, &rep)
 	}
@@ -829,6 +889,46 @@ func webReport(b blocks.Brief, out writer.Output) WebReport {
 		w.Sources = []llm.Source{}
 	}
 	return w
+}
+
+/*
+brokenBy are the codes of the checks that pass in before and fail in after: what the fix between
+them broke. None when there is no before (the first draft).
+*/
+func brokenBy(before, after []blocks.Finding) []string {
+	passed := map[string]bool{}
+	for _, f := range before {
+		if f.Pass {
+			passed[f.Code] = true
+		}
+	}
+	var out []string
+	for _, f := range after {
+		if !f.Pass && passed[f.Code] {
+			out = append(out, f.Code)
+		}
+	}
+	return out
+}
+
+/*
+serverIssues are the failed checks' issues as failedIssues writes them, the broken ones first with
+BrokenByFixMark, so the next fix reads them before anything else.
+*/
+func serverIssues(fs []blocks.Finding, broken []string) []string {
+	var first, rest []blocks.Finding
+	for _, f := range fs {
+		if slices.Contains(broken, f.Code) {
+			first = append(first, f)
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	out := []string{}
+	for _, x := range failedIssues(first) {
+		out = append(out, BrokenByFixMark+x)
+	}
+	return append(out, failedIssues(rest)...)
 }
 
 func failedIssues(fs []blocks.Finding) []string {

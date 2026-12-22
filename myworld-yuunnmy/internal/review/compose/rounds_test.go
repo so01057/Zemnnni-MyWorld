@@ -24,7 +24,7 @@ func TestThreeFixRoundsPassOnTheLastReview(t *testing.T) {
 	}}
 	res := run(t, s, brief(false))
 	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit"
-	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls-1 {
+	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls-1-FormatRetries {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
@@ -55,7 +55,7 @@ func TestThreeFixRoundsAreCountedAndCosted(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := res.Report
-	if f.served != MaxCalls-1 || r.Passed || r.Rounds != MaxRounds || len(r.History) != MaxRounds+1 || len(r.Remaining) != 1 {
+	if f.served != MaxCalls-1-FormatRetries || r.Passed || r.Rounds != MaxRounds || len(r.History) != MaxRounds+1 || len(r.Remaining) != 1 {
 		t.Fatalf("served %d, report = %+v", f.served, r)
 	}
 	if got := strings.Join(store.statuses, ","); got != "DONE,DONE,DONE,DONE,DONE,DONE,DONE,DONE" {

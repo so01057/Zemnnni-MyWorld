@@ -247,7 +247,16 @@ const systemText = `너는 블로그 리뷰 초안을 검수하는 편집장이�
 {"items": [{"item": 1, "pass": true, "issues": []}, {"item": 2, "pass": false, "issues": ["3번 블록: 포인트에 없는 '웨이팅 30분'"]}, ...]}
 지적은 블록 번호(1부터)와 무엇이 문제인지 한 줄로 쓴다. 고친 문장을 대신 써 주지 않는다.
 3번·4번 지적은 문자열이 아니라 {"block": "4번 블록"(여러 블록이면 "2·4번 블록"), "problem": "문제 표현을 짧게 따온 것과 무엇이 어긋나는지", "fix": "고칠 방향 한 줄"} 객체로 쓴다. "말투가 어긋남"처럼 어디를 어떻게 고칠지 모르는 막연한 지적은 쓰지 않는다. 고칠 방향은 말투 가이드나 이 체크리스트의 어느 기준에 맞추라는 것인지 말한다(고친 문장 자체는 쓰지 않는다).
+%s
 3번·4번은 정말 고쳐야 할 것만 지적한다: 말투 가이드에 적힌 기준이나 위 목록을 분명히 어긴 것. 기준 안팎의 경계에 걸친 것, 다르게 써도 되는 표현·흐름의 취향 차이는 지적하지 않고 실패로 보지 않는다. 길이 같은 기준은 말투 가이드에 적힌 값 그대로 쓰고 검수할 때마다 바꾸지 않는다. 4번은 상투 표현 종류에 드는 것만 짚는다.`
+
+/*
+FixRewriteRule is the fix direction of items 3 and 4 (T-40cw): rewrite, never only delete, since a
+fix that only deleted stock writing took a dish under MENU_DEPTH. It says the same as the writer's
+writer.ReviseKeepLength.
+*/
+var FixRewriteRule = "3번·4번의 fix는 지우기만 하라고 쓰지 않고 무엇으로 바꿔 쓸지(그 사진·메뉴에 맞는 구체적인 묘사로) 쓴다. 고칠 때 글을 줄이지 않으니, 시킨 메뉴 글이 " +
+	fmt.Sprintf("MENU_DEPTH 기준(메뉴마다 글 블록 %d개 이상, 합쳐 %d자 이상)", blocks.MenuDepthBlocks, blocks.MenuDepthChars) + " 아래로 내려가게 하는 고칠 방향은 쓰지 않는다."
 
 /*
 ExtraRequestRules is how the editor judges the owner's extra request: whether the draft followed
@@ -273,7 +282,7 @@ const EarlierRule = "앞 검수와 같은 기준으로 본다. 고친 자리를 
 // System is the editor's system prompt, with the allowed HTML from blocks.Allowed and what the
 // concept asks the editor to look for.
 func System(c blocks.Concept) string {
-	s := fmt.Sprintf(systemText, writer.ClicheKinds, blocks.AllowedText())
+	s := fmt.Sprintf(systemText, writer.ClicheKinds, blocks.AllowedText(), FixRewriteRule)
 	if p := strings.TrimSpace(c.EditorPrompt); p != "" {
 		s += fmt.Sprintf("\n\n# 포스팅 컨셉: %s\n3번 항목에서 함께 본다: %s", strings.Join(strings.Fields(c.Name), " "), p)
 	}
