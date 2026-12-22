@@ -179,7 +179,8 @@ func (s *Service) build(ctx context.Context, id string, guide Guide, rec *llm.Re
 
 /*
 buildFeedback writes the next version of draft version from the owner's feedback. The draft is
-read again here, so an edit the owner saved before the run started is what the writer rewrites.
+read again here, so an edit the owner saved before the run started is what the writer rewrites. The
+feedbacks that led to it (feedbackChain) and the newest version go with the run.
 */
 func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string, rec *llm.Recorder) (int, error) {
 	d, err := s.store.Draft(ctx, id, version)
@@ -198,12 +199,57 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 		prev = *d.Report
 	}
 	base := blocks.Document{ReviewID: id, Title: d.Title, Blocks: d.Blocks}
-	res, err := compose.RunFeedback(ctx, s.writer(), s.editor(), b, base, prev, version, feedback)
+	run, err := s.feedbackRun(ctx, id, d, feedback)
+	if err != nil {
+		return 0, err
+	}
+	if run.LatestVersion > version {
+		slog.InfoContext(ctx, "[Service] 최신이 아닌 버전에서 의견 반영", "reviewId", id, "fromVersion", version, "latestVersion", run.LatestVersion)
+	}
+	res, err := compose.RunFeedback(ctx, s.writer(), s.editor(), b, base, prev, run)
 	if err != nil {
 		return 0, err
 	}
 	res.Report.PhotoAnalysis = &analysis
 	return s.saveDraft(ctx, id, guide, concept, res, rec)
+}
+
+// MaxFeedbackHops is the most versions feedbackChain walks back.
+const MaxFeedbackHops = 50
+
+/*
+feedbackRun is the run of feedback on d: the feedbacks of the versions that led to d, oldest first,
+found by following each version's ownerFeedback.fromVersion back to a version with none, the menu
+board dishes they took out of the list, and the newest version of the review. A version that is
+gone or seen before ends the chain.
+*/
+func (s *Service) feedbackRun(ctx context.Context, id string, d *Draft, feedback string) (compose.FeedbackRun, error) {
+	run := compose.FeedbackRun{FromVersion: d.Version, LatestVersion: d.Version, Feedback: feedback}
+	all, err := s.store.Drafts(ctx, id)
+	if err != nil {
+		return run, err
+	}
+	for _, x := range all {
+		run.LatestVersion = max(run.LatestVersion, x.Version)
+	}
+	var chain [][]string
+	seen := map[int]bool{}
+	for cur := d; cur != nil && cur.Report != nil && cur.Report.OwnerFeedback != nil && !seen[cur.Version] && len(seen) < MaxFeedbackHops; {
+		seen[cur.Version] = true
+		of := cur.Report.OwnerFeedback
+		run.Earlier = append([]compose.FeedbackLink{{Version: cur.Version, Feedback: of.Feedback}}, run.Earlier...)
+		chain = append([][]string{of.MenuBoardExclude}, chain...)
+		if of.FromVersion < 1 {
+			break
+		}
+		if cur, err = s.store.Draft(ctx, id, of.FromVersion); err != nil {
+			return run, err
+		}
+	}
+	for _, names := range chain {
+		run.MenuBoardExclude = append(run.MenuBoardExclude, names...)
+	}
+	return run, nil
 }
 
 func (s *Service) writer() *writer.Writer { return writer.New(s.llm, s.llm.Model(), s.writerTokens) }

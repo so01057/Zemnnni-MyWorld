@@ -34,7 +34,12 @@ type Brief struct {
 	// an instruction the writer follows inside its rules, not data, so prompts write it in its own
 	// section after the data.
 	ExtraRequest string
-	Photos       []Photo
+	// OwnerFeedback are the owner's feedbacks this version follows (T-40cs): the chain of the
+	// version it was rewritten from and the feedback of this run last, oldest first. Empty on a
+	// first draft. Like the extra request they are instructions, and a fact the owner wrote in them
+	// is as good a source as a point, so every prompt of the run carries them.
+	OwnerFeedback []string
+	Photos        []Photo
 	// Examples are similar past posts, already written out as text.
 	Examples []string
 	// WebFacts are the facts from the web the first draft used, each with a page the search

@@ -120,7 +120,10 @@ type Plan struct {
 	Unused        []Unused   `json:"unused"`
 	MenuBoard     []MenuLine `json:"menuBoard"`
 	MenuBoardNote string     `json:"menuBoardNote,omitempty"`
-	Fixes         []string   `json:"fixes"`
+	// MenuBoardExcluded are the board's lines the owner's feedback took out (WithoutMenus): not in
+	// MenuBoard any more, and taken out of a copy of the list a draft still holds.
+	MenuBoardExcluded []MenuLine `json:"menuBoardExcluded,omitempty"`
+	Fixes             []string   `json:"fixes"`
 	/* ranked are the used photos best first, for the images the writer looks at. */
 	ranked []string
 }
@@ -493,6 +496,48 @@ func (p *Plan) MenuBoardBlock() (Block, bool) {
 	return Block{Type: TypeText, HTML: clean}, true
 }
 
+/*
+WithoutMenus is p with the menu board lines named in names taken out of MenuBoard into
+MenuBoardExcluded (T-40cs: the owner's feedback asked to leave them out of the list). Names compare
+without spaces, case and marks, the way the list is read. applied are the names that matched a line,
+as the board has them, a line already taken out included; unknown are the names that matched none.
+p itself is not changed; a nil plan stays nil and every name is unknown.
+*/
+func (p *Plan) WithoutMenus(names []string) (out *Plan, applied, unknown []string) {
+	applied, unknown = []string{}, []string{}
+	if p == nil {
+		for _, n := range names {
+			if n = boardName(n); n != "" {
+				unknown = append(unknown, n)
+			}
+		}
+		return nil, applied, unknown
+	}
+	c := *p
+	c.MenuBoard = slices.Clone(p.MenuBoard)
+	c.MenuBoardExcluded = slices.Clone(p.MenuBoardExcluded)
+	seen := map[string]bool{}
+	for _, n := range names {
+		key := squash(boardName(n))
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if i := slices.IndexFunc(c.MenuBoard, func(m MenuLine) bool { return squash(m.Name) == key }); i >= 0 {
+			applied = append(applied, c.MenuBoard[i].Name)
+			c.MenuBoardExcluded = append(c.MenuBoardExcluded, c.MenuBoard[i])
+			c.MenuBoard = slices.Delete(c.MenuBoard, i, i+1)
+			continue
+		}
+		if i := slices.IndexFunc(c.MenuBoardExcluded, func(m MenuLine) bool { return squash(m.Name) == key }); i >= 0 {
+			applied = append(applied, c.MenuBoardExcluded[i].Name)
+			continue
+		}
+		unknown = append(unknown, boardName(n))
+	}
+	return &c, applied, unknown
+}
+
 /* boardSlot is the index of the last menu board slot (a board of over MaxGroupPhotos pages is several), -1 when none. */
 func (p *Plan) boardSlot() int {
 	at := -1
@@ -523,13 +568,14 @@ func (c Context) Placing() bool {
 
 // Notes Arrange gives when it puts a draft back in the plan.
 const (
-	FixOrder     = "사진 칸 순서가 계획과 달라 계획 순서로 바로잡았습니다(작가 순서 %s)."
-	FixMissing   = "%s 사진이 빠져 계획 자리에 넣었습니다."
-	FixShape     = "%s 사진 블록을 계획한 모양(%s)으로 바로잡았습니다."
-	FixUnused    = "고르지 않은 사진(%s)을 뺐습니다."
-	FixBoardText = "메뉴판 목록 블록의 글이 달라 서버 목록으로 되돌렸습니다."
-	FixBoardGone = "메뉴판 목록 블록이 빠져 서버 목록을 다시 넣었습니다."
-	FixBoardMove = "메뉴판 목록 블록을 메뉴판 사진 바로 뒤로 옮겼습니다."
+	FixOrder          = "사진 칸 순서가 계획과 달라 계획 순서로 바로잡았습니다(작가 순서 %s)."
+	FixMissing        = "%s 사진이 빠져 계획 자리에 넣었습니다."
+	FixShape          = "%s 사진 블록을 계획한 모양(%s)으로 바로잡았습니다."
+	FixUnused         = "고르지 않은 사진(%s)을 뺐습니다."
+	FixBoardText      = "메뉴판 목록 블록의 글이 달라 서버 목록으로 되돌렸습니다."
+	FixBoardGone      = "메뉴판 목록 블록이 빠져 서버 목록을 다시 넣었습니다."
+	FixBoardMove      = "메뉴판 목록 블록을 메뉴판 사진 바로 뒤로 옮겼습니다."
+	FixBoardGoneLines = "주인 의견으로 뺀 메뉴(%s)를 메뉴판 목록 블록에서 뺐습니다."
 )
 
 var shapeNames = map[string]string{TypeImage: "낱장", TypeImageGroup: "콜라주", TypeImageStrip: "슬라이드"}
@@ -570,6 +616,7 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 	placed := map[int]int{}
 	bad := map[int]bool{}
 	listSeen, listOff, listMoved := false, false, false
+	var goneSeen []string
 	prevBoard := false
 	for _, b := range d.Blocks {
 		if IsPhoto(b.Type) {
@@ -601,9 +648,10 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 			prevBoard = slices.Contains(mine, board)
 			continue
 		}
-		if rest, copied := splitListCopy(b, list, p.MenuBoard); hasList && copied {
+		if rest, gone, copied := splitListCopyGone(b, list, p.MenuBoard, p.MenuBoardExcluded); (hasList || len(p.MenuBoardExcluded) > 0) && copied {
 			listSeen = true
-			listOff = listOff || b.HTML != list.HTML
+			goneSeen = append(goneSeen, gone...)
+			listOff = listOff || (len(gone) == 0 && b.HTML != list.HTML)
 			listMoved = listMoved || !prevBoard
 			prevBoard = false
 			if len(rest) > 0 {
@@ -671,6 +719,9 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 		if hasList && it.slot == board {
 			blocks = append(blocks, list)
 		}
+	}
+	if len(goneSeen) > 0 {
+		notes = append(notes, fmt.Sprintf(FixBoardGoneLines, strings.Join(slices.Compact(goneSeen), ", ")))
 	}
 	switch {
 	case !hasList:
@@ -760,30 +811,61 @@ A price a word is glued to is a sentence and its line stays whole ("지어낸 �
 2그릇 시켰는데"), even when every dish of the list starts one.
 */
 func splitListCopy(b, list Block, menu []MenuLine) ([]string, bool) {
+	rest, _, ok := splitListCopyGone(b, list, menu, nil)
+	return rest, ok
+}
+
+/*
+splitListCopyGone is splitListCopy over the list as the board read it, menu and the lines the owner's
+feedback took out (gone) together, so a copy that still holds a line taken out is still a copy. A line
+of a gone dish goes whole, its description too; gone are those dishes' names, in the order found.
+*/
+func splitListCopyGone(b, list Block, menu, gone []MenuLine) ([]string, []string, bool) {
 	if b.Type != TypeText {
-		return nil, false
+		return nil, nil, false
 	}
-	if b.HTML == list.HTML {
-		return nil, true
+	if list.HTML != "" && b.HTML == list.HTML {
+		return nil, nil, true
 	}
-	var rest []string
+	full := append(slices.Clone(menu), gone...)
+	isGone := map[string]bool{}
+	for _, m := range gone {
+		isGone[squash(m.Name)] = true
+	}
+	var rest, out []string
 	names := map[string]bool{}
 	for _, l := range lines(b.HTML) {
-		if name, keep, ok := copiedLine(l, menu); ok {
+		if name, keep, ok := copiedLine(l, full); ok {
 			names[name] = true
-			if keep != "" {
+			if isGone[name] {
+				out = append(out, goneName(name, gone))
+			} else if keep != "" {
 				rest = append(rest, keep)
 			}
 			continue
 		}
-		if !listLine(l, menu) {
-			rest = append(rest, l)
+		if n := listLineName(l, full); n != "" {
+			if isGone[n] {
+				out = append(out, goneName(n, gone))
+			}
+			continue
+		}
+		rest = append(rest, l)
+	}
+	if !listLike(b, list, full) && (len(names) < 2 || len(names)*2 < len(full)) {
+		return nil, nil, false
+	}
+	return rest, out, true
+}
+
+/* goneName is the board's name of the gone dish whose squashed name is key. */
+func goneName(key string, gone []MenuLine) string {
+	for _, m := range gone {
+		if squash(m.Name) == key {
+			return m.Name
 		}
 	}
-	if !listLike(b, list, menu) && (len(names) < 2 || len(names)*2 < len(menu)) {
-		return nil, false
-	}
-	return rest, true
+	return key
 }
 
 /*
@@ -851,6 +933,11 @@ emoji ("9,000 원!", "9,000원 👍"); words go in brackets ("9,000원 (추천)"
 brackets makes the line the writer's sentence ("9,000원이에요", "9,000원이라니!", "9,000원 최고").
 */
 func listLine(l string, menu []MenuLine) bool {
+	return listLineName(l, menu) != ""
+}
+
+/* listLineName is the squashed name of the list line l is (listLine), empty when it is none. */
+func listLineName(l string, menu []MenuLine) string {
 	s := listBullet.ReplaceAllString(squash(l), "")
 	for _, m := range menu {
 		name := squash(m.Name)
@@ -858,10 +945,10 @@ func listLine(l string, menu []MenuLine) bool {
 			continue
 		}
 		if g := listPrice.FindStringSubmatch(s[len(name):]); g != nil && !listWord.MatchString(listAside.ReplaceAllString(g[1], "")) {
-			return true
+			return name
 		}
 	}
-	return false
+	return ""
 }
 
 /*

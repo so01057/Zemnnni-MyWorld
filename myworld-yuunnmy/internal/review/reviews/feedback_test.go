@@ -3,6 +3,7 @@ package reviews
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
@@ -71,7 +73,7 @@ func TestFeedbackRewritesTheOwnerEditIntoTheNextVersion(t *testing.T) {
 	}
 	of := v2.Report.OwnerFeedback
 	if v2.Status != DraftDraft || v2.Title != "다시 쓴 후기" || v2.Report.EditedByOwner || of == nil || of.FromVersion != 1 || of.Feedback != feedback ||
-		of.AppliedNote != "국물 이야기를 늘렸어요." {
+		of.WriterNote != "국물 이야기를 늘렸어요." || len(of.Chain) != 0 || of.LatestVersion != 1 || of.Branched {
 		t.Fatalf("v2 = %+v, ownerFeedback = %+v", v2, of)
 	}
 	if u := v2.Report.Usage; u == nil || len(u.Calls) == 0 || u.Calls[0].Step != writer.FeatureFeedback || u.Total.OutputTokens == 0 ||
@@ -91,6 +93,71 @@ func TestFeedbackRewritesTheOwnerEditIntoTheNextVersion(t *testing.T) {
 	b, _ := json.Marshal(v1)
 	if string(a) != string(b) || again.Report.OwnerFeedback != nil {
 		t.Fatalf("v1 must stay as it was:\n%s\n%s", a, b)
+	}
+}
+
+/*
+A feedback on a version made by feedback carries the feedbacks before it, oldest first, to the
+writer and to the editor (T-40cs), and a feedback on an older version says it branched off and
+carries only that version's chain. Made-up feedbacks only.
+*/
+func TestFeedbackCarriesTheChainAndMarksABranch(t *testing.T) {
+	e := newEnv(t)
+	r := drafted(t, e)
+	ctx := context.Background()
+	revise := func(version int, text string) Draft {
+		t.Helper()
+		e.gen.draft, e.gen.reqs = rewrittenDraft, nil
+		if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, version, FeedbackInput{Feedback: text}); err != nil {
+			t.Fatal(err)
+		}
+		e.svc.Wait()
+		review, _ := e.svc.Get(ctx, owner, r.ReviewID)
+		d, err := e.svc.Draft(ctx, owner, r.ReviewID, *review.LatestDraft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	v2 := revise(1, "지어낸 첫 의견: 생선 이름은 지어낸 도미")
+	v3 := revise(v2.Version, "지어낸 둘째 의견: 마무리를 짧게")
+	var w llm.Request
+	var rest []llm.Request
+	for _, q := range e.gen.reqs {
+		switch q.Feature {
+		case writer.FeatureFeedback:
+			w = q
+		case writer.FeatureRevise, writer.FeatureMenus, editor.FeatureReview:
+			rest = append(rest, q)
+		}
+	}
+	first, second := strings.Index(w.Prompt, "> 지어낸 첫 의견"), strings.Index(w.Prompt, "> 지어낸 둘째 의견")
+	if first < 0 || second < first || !strings.Contains(w.Prompt, "(이번 의견)") || !strings.Contains(w.Prompt, writer.OwnerFeedbackFacts) {
+		t.Fatalf("the writer reads the chain oldest first:\n%s", w.Prompt)
+	}
+	if len(rest) == 0 {
+		t.Fatal("the editor reviewed the rewrite")
+	}
+	for _, q := range rest {
+		if !strings.Contains(q.Prompt, "> 지어낸 첫 의견") || !strings.Contains(q.Prompt, "> 지어낸 둘째 의견") {
+			t.Fatalf("%s reads the chain too:\n%s", q.Feature, q.Prompt)
+		}
+	}
+	of := v3.Report.OwnerFeedback
+	if of.FromVersion != v2.Version || len(of.Chain) != 1 || of.Chain[0].Version != v2.Version || of.Chain[0].Feedback != "지어낸 첫 의견: 생선 이름은 지어낸 도미" ||
+		of.Branched || of.LatestVersion != v2.Version {
+		t.Fatalf("v3 ownerFeedback = %+v", of)
+	}
+	v4 := revise(1, "지어낸 셋째 의견")
+	for _, q := range e.gen.reqs {
+		if strings.Contains(q.Prompt, "지어낸 첫 의견") || strings.Contains(q.Prompt, "지어낸 둘째 의견") {
+			t.Fatalf("a branch from v1 carries only v1's chain:\n%s", q.Prompt)
+		}
+	}
+	of = v4.Report.OwnerFeedback
+	if !of.Branched || of.LatestVersion != v3.Version || of.FromVersion != 1 || len(of.Chain) != 0 ||
+		of.BranchNote != fmt.Sprintf(compose.BranchedNote, v3.Version, 1) {
+		t.Fatalf("v4 ownerFeedback = %+v", of)
 	}
 }
 
