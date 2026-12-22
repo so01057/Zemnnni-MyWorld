@@ -160,6 +160,11 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
     dismiss(id, key) {
       set(id, (s) => ({ queue: dismiss(s.queue, key) }));
     },
+    /* 리뷰를 지웠을 때. 보내기 방법과 줄을 모두 버린다(실패한 장도). 올리는 중인 장이 없을 때만 부른다 */
+    clear(id) {
+      runners.delete(id);
+      set(id, () => ({ queue: [], autoDraft: false, placing: false }));
+    },
     dropWaiting(id) {
       set(id, (s) => ({ queue: dropWaiting(s.queue), autoDraft: false }));
     },

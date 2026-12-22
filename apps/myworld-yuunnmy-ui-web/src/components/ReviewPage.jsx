@@ -11,6 +11,8 @@
  *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
  *        코드는 글자로만 다루고 그리지 않는다(추적 이미지를 부르지 않게). 저장된 코드는 "코드 있음(링크 host, 이미지 n개)"로 요약하고,
  *        서버 400(errors.sponsorCode 등)은 칸 아래 안내로 보이며 그 칸으로 포커스를 옮긴다.
+ *        "리뷰 지우기"(T-40cz): 확정 뒤 읽기 전용이어도 된다. 확인 창(DeleteDialogs)을 거치고, 지우면 목록으로 가서 알림을 보인다.
+ *        만드는 중·사진 올리는 중이면 막고 이유를 보인다. 초안 목록 줄마다 DRAFT 버전이면 "이 초안 지우기"(확인 창, 지우면 목록을 다시 읽는다).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -21,6 +23,9 @@ import {
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
+import { draftDeleteState, draftDeletedText, isUploading, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
+import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
+import { DraftDeleteDialog, ReviewDeleteDialog } from './DeleteDialogs.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
 import { menusFromReview, sameMenus, settleMenusError } from '../lib/menus.js';
 import { clearedPhotoCount, photosAfterMenus } from '../lib/photoMenu.js';
@@ -131,7 +136,7 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
   );
 }
 
-function DraftSection({ review, drafts, poll, error, locked, finished }) {
+function DraftSection({ review, drafts, poll, error, locked, finished, onDelete, deletedText }) {
   const drafting = review.draftingYn === 'Y';
   const doneNow = !drafting && finished && Boolean(review.latestDraftVersion);
   let announce = '';
@@ -146,13 +151,14 @@ function DraftSection({ review, drafts, poll, error, locked, finished }) {
           초안 완료. {review.latestDraftVersion}번째 초안이 생겼어요.
         </Notice>
       )}
-      <h2 className="section-title" id="drafts-title">초안</h2>
+      <h2 className="section-title" id="drafts-title" tabIndex={-1}>초안</h2>
       {drafting && (
         <p className="muted" id="drafting-reason">
           {poll?.outcome === 'timeout' ? TIMEOUT_TEXT : DRAFTING_TEXT}
         </p>
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
+      {deletedText && <Notice tone="info">{deletedText}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
       {drafts && drafts.length === 0 && !drafting && (
         <p className="muted">{locked ? '초안이 없어요.' : '아직 초안이 없어요. 메뉴·포인트와 사진을 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.'}</p>
@@ -161,13 +167,21 @@ function DraftSection({ review, drafts, poll, error, locked, finished }) {
         <ul className="draft-list">
           {drafts.map((d) => {
             const cost = usageTotalLine(d.usageTotal);
+            const del = draftDeleteState({ reviewStatus: review.status, draftStatus: d.status, drafting });
+            const reasonId = `draft-delete-reason-${d.version}`;
             return (
-              <li key={d.version}>
+              <li key={d.version} className="draft-row">
                 <Link to={draftPath(review.reviewId, d.version)} className="draft-link">
                   <span className="draft-version">{d.version}번째 초안</span>
                   <span className="draft-title">{d.title}{cost && <span className="usage-line">{cost}</span>}</span>
                   <span className={`chip chip-${String(d.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[d.status] ?? d.status}</span>
                 </Link>
+                {del.show && (
+                  <button type="button" className="btn btn-secondary btn-danger-text draft-delete"
+                          aria-label={`${d.version}번째 초안 지우기`} aria-disabled={del.reason ? true : undefined}
+                          aria-describedby={del.reason ? 'drafting-reason' : undefined}
+                          onClick={() => { if (!del.reason) onDelete(d); }}>지우기</button>
+                )}
               </li>
             );
           })}
@@ -238,6 +252,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [draftError, setDraftError] = useState(null);
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
   const [message, setMessage] = useState('');
+  const [deletingReview, setDeletingReview] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(null); /* 지울지 묻는 초안 버전 */
+  const [draftDeleted, setDraftDeleted] = useState(() => peekFlash()?.text ?? ''); /* 초안 화면에서 마지막 버전을 지우고 넘어왔으면 그 알림 */
   const concepts = useConcepts(reviews);
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
@@ -450,6 +467,34 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     await startDraft();
   };
 
+  useEffect(() => { clearFlash(); }, []);
+
+  /* 초안을 지운 뒤 창이 닫히면 포커스를 초안 제목으로(지운 줄의 버튼은 없어졌다) */
+  useEffect(() => {
+    if (!deletingDraft && draftDeleted) document.getElementById('drafts-title')?.focus();
+  }, [deletingDraft, draftDeleted, !!review]);
+
+  /* 리뷰를 지웠으면 올리기 줄을 버리고 목록으로. 알림은 목록이 한 번 보인다 */
+  const onReviewDeleted = (result) => {
+    const notice = reviewDeletedNotice(review?.storeName, result);
+    uploads.clear(queueId);
+    setFlash(notice.text, notice.warning);
+    navigate('/', { replace: true, force: true });
+  };
+
+  /* 초안을 지웠으면 응답(지운 뒤 리뷰)으로 상태를 맞추고 목록을 다시 읽는다 */
+  const onDraftDeleted = (version, next) => {
+    setDeletingDraft(null);
+    if (next) setReview(next);
+    const left = (drafts ?? []).filter((d) => d.version !== version);
+    setDrafts(left);
+    setDraftDeleted(draftDeletedText(version, left.length > 0));
+    reviews.drafts(reviewId).then((d) => {
+      setDrafts(d ?? []);
+      setDraftDeleted(draftDeletedText(version, (d ?? []).length > 0));
+    }).catch(() => {});
+  };
+
   if (loadError) {
     return (
       <section className="card">
@@ -465,6 +510,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   }
 
   const waitingDraft = upload.autoDraft && sum.active;
+  const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
   const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
   return (
@@ -476,6 +522,14 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           {!isNew && <span className={`chip chip-${String(review.status).toLowerCase()}`}>{statusLabel(review.status)}</span>}
         </div>
         {readOnly && <Notice tone="info">{lockedNotice(review.status)}</Notice>}
+        {!isNew && (
+          <div className="review-delete-row">
+            <button type="button" className="btn btn-secondary btn-danger-text"
+                    aria-disabled={deleteBlocked ? true : undefined} aria-describedby={deleteBlocked ? 'review-delete-reason' : undefined}
+                    onClick={() => { if (!deleteBlocked) setDeletingReview(true); }}>리뷰 지우기</button>
+            {deleteBlocked && <span className="lock-reason small" id="review-delete-reason">{deleteBlocked}</span>}
+          </div>
+        )}
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
@@ -504,7 +558,16 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
                     setReview={setReview} reload={reloadReview} readOnly={readOnly}
                     menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
-      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished} />}
+      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished}
+                                 onDelete={(d) => { setDraftDeleted(''); setDeletingDraft(d); }} deletedText={draftDeleted} />}
+      {deletingReview && (
+        <ReviewDeleteDialog reviews={reviews} review={review} draftCount={drafts ? drafts.length : undefined}
+                            onClose={() => setDeletingReview(false)} onDeleted={onReviewDeleted} />
+      )}
+      {deletingDraft && (
+        <DraftDeleteDialog reviews={reviews} reviewId={reviewId} version={deletingDraft.version} title={deletingDraft.title}
+                           onClose={() => setDeletingDraft(null)} onDeleted={(next) => onDraftDeleted(deletingDraft.version, next)} />
+      )}
       {!readOnly && (
         <div className="action-bar" role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (

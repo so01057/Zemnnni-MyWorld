@@ -168,6 +168,20 @@ const autopostFulfill = (release, file) => [
   { match: AUTOPOST_FILE, method: 'GET', respond: file },
 ];
 
+/*
+ * 같은 가게 리뷰 구분과 지우기 확인 창(T-40cz)의 지어낸 목록. 서버 순서(최신 먼저) 그대로다.
+ * 맨 위는 확정한 리뷰(확인 창에 "네이버에 이미 저장한 글은 그대로 남아요"), 가운데는 만드는 중(지우기 막힘).
+ * 확인 창은 지우는 요청을 보내지 않고 찍는다
+ */
+const SAME_STORE_LIST = [
+  { reviewId: '01JFAKEREVIEW0000000000003', storeName: '지어낸 국수', status: 'CONFIRMED', draftingYn: 'N', photoCount: 4, latestDraftVersion: 2, latestDraftAt: '2026-12-21T15:10:00+09:00', conceptName: '털털한', createdAt: '2026-12-21T15:00:00+09:00' },
+  { reviewId: '01JFAKEREVIEW0000000000002', storeName: '지어낸 만두', status: 'UPLOADED', draftingYn: 'Y', photoCount: 2, latestDraftVersion: null, latestDraftAt: null, conceptName: '단정한', createdAt: '2026-12-21T11:30:00+09:00' },
+  { reviewId: '01JFAKEREVIEW0000000000001', storeName: '지어낸 국수', status: 'DRAFTED', draftingYn: 'N', photoCount: 3, latestDraftVersion: 1, latestDraftAt: '2026-12-20T10:20:00+09:00', conceptName: '털털한', createdAt: '2026-12-20T10:00:00+09:00' },
+];
+const SAME_STORE_FULFILL = [
+  { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', data: SAME_STORE_LIST },
+  { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
+];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
@@ -768,6 +782,13 @@ const APPS = {
     },
     scenes: [
       { name: 'list-empty' },
+      /* 같은 가게 리뷰가 둘이면 만든 순서로 "1번째 리뷰·2번째 리뷰", 줄마다 만든 때·컨셉과 지우기(만드는 중이면 막힘) */
+      { name: 'list-same-store', expectText: '2번째 리뷰', fulfill: SAME_STORE_FULFILL },
+      /* 지우기 확인 창: 가게·만든 날짜·사진 수·초안 수, 되돌릴 수 없음, 확정한 리뷰라 네이버 글은 남는다는 줄 */
+      {
+        name: 'list-delete-confirm', only: 'mobile', expectText: '네이버에 이미 저장한 글은 그대로 남아요.', fulfill: SAME_STORE_FULFILL,
+        actions: [{ css: '.review-actions button' }, { wait: 500 }],
+      },
       /* 새 입력 화면: 가게 → 시킨 메뉴 → 포인트 → 컨셉 → 사진, 하단 고정 "초안 만들기". 컨셉 목록은 로컬 시드(털털한·단정한·유쾌한) */
       /* 직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다) */
       { name: 'new-review', expectText: '포스팅 컨셉', noText: ['위치 (선택)', '예전에 적은 위치'], noRequest: /\/review\/admin\//, actions: [{ click: '새 리뷰' }, { wait: 400 }] },

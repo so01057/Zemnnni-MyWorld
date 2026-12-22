@@ -2,6 +2,7 @@
  * @파일명 : revise
  * @설명 : 초안 보기의 "작가에게 의견" → "의견대로 다시 쓰기"(T-40br, 서버 T-40bq `POST .../drafts/{version}/revise`)를 위한 순수 함수.
  *        칸을 막는 이유, 보내기 전 검사, 새 버전 보고서의 주인 의견(editorReport.ownerFeedback)을 버전 고르기 한 줄로.
+ *        바탕 버전을 주인이 지웠으면(T-40cy) "지운 n번째"로 쓴다.
  */
 
 /* 서버 reviews.MaxFeedback 과 같은 길이(앞뒤 공백을 뺀 1~1000자) */
@@ -65,18 +66,29 @@ export function ownerFeedbackView(report) {
   };
 }
 
+/*
+ * 버전 이름. versions(지금 남은 버전 번호 목록)를 주면 그 안에 없는 버전은 주인이 지운 버전이라 "지운 n번째"로 쓴다(T-40cz).
+ * 지운 버전으로 가는 링크·버튼은 두지 않는다. versions를 주지 않으면 확인하지 않는다
+ */
+export function isDeletedVersion(version, versions) {
+  if (!Array.isArray(versions)) return false;
+  return !versions.map(Number).includes(Number(version));
+}
+
+export const versionName = (version, versions) => `${isDeletedVersion(version, versions) ? '지운 ' : ''}${version}번째`;
+
 /* 버전 고르기 한 줄: `1번째에 준 의견 "둘째 문단 너무 길어…"`. 의견으로 만든 버전이 아니면 '' */
-export function feedbackLine(report) {
+export function feedbackLine(report, versions) {
   const view = ownerFeedbackView(report);
   if (!view) return '';
   const chars = [...view.feedback];
   const short = chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX).join('')}…` : view.feedback;
-  return view.fromVersion ? `${view.fromVersion}번째에 준 의견 "${short}"` : `의견 "${short}"`;
+  return view.fromVersion ? `${versionName(view.fromVersion, versions)}에 준 의견 "${short}"` : `의견 "${short}"`;
 }
 
 /* 버전 고르기 option 글: `2번째 (확정) · 1번째에 준 의견 "…"` */
-export function versionOptionLabel(draft, report) {
-  const line = feedbackLine(report);
+export function versionOptionLabel(draft, report, versions) {
+  const line = feedbackLine(report, versions);
   return `${draft.version}번째${draft.status === 'CONFIRMED' ? ' (확정)' : ''}${line ? ` · ${line}` : ''}`;
 }
 
@@ -91,12 +103,12 @@ export function baseVersionView(version, latest) {
   return { base: `${version}번째 초안 기준으로 다시 써요.`, stale: latest != null && latest > version, latest };
 }
 
-/* 의견으로 만든 버전이 어느 버전에서 갈라졌는지 한 줄. 아니면 '' */
-export function forkLine(report) {
+/* 의견으로 만든 버전이 어느 버전에서 갈라졌는지 한 줄. 지운 버전이면 "지운 n번째에서 갈라짐". 아니면 '' */
+export function forkLine(report, versions) {
   const view = ownerFeedbackView(report);
   if (!view?.fromVersion) return '';
-  const base = `${view.fromVersion}번째에서 갈라짐`;
-  return view.branched && view.latestVersion ? `${base} · 그때 최신은 ${view.latestVersion}번째였어요` : base;
+  const base = `${versionName(view.fromVersion, versions)}에서 갈라짐`;
+  return view.branched && view.latestVersion ? `${base} · 그때 최신은 ${versionName(view.latestVersion, versions)}였어요` : base;
 }
 
 const draftKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;

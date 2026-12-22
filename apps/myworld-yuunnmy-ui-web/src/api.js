@@ -39,6 +39,8 @@ export const reviewApi = (api) => ({
   get: (reviewId) => api.get(`${BASE}/${id(reviewId)}`).then((r) => r && { ...r, photos: r.photos ?? [] }),
   create: (body) => api.post(BASE, body),
   update: (reviewId, body) => api.patch(`${BASE}/${id(reviewId)}`, body),
+  /* 리뷰 지우기(T-40cy): 사진·초안까지 모두. 200 { reviewId, filesRemovedYn, warning }. 만드는 중이면 409 REVIEW017 */
+  deleteReview: (reviewId) => api.delete(`${BASE}/${id(reviewId)}`),
   uploadPhoto: (reviewId, file) => {
     const form = new FormData();
     form.append('file', file);
@@ -58,6 +60,8 @@ export const reviewApi = (api) => ({
   draft: (reviewId, version) => api.get(`${BASE}/${id(reviewId)}/drafts/${version}`),
   saveDraft: (reviewId, version, body) => api.put(`${BASE}/${id(reviewId)}/drafts/${version}`, body),
   confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
+  /* DRAFT 버전 하나 지우기(T-40cy). 200과 지운 뒤의 리뷰. 확정한 버전·리뷰는 409 REVIEW012 */
+  deleteDraft: (reviewId, version) => api.delete(`${BASE}/${id(reviewId)}/drafts/${version}`),
   /* 주인 의견대로 다음 버전을 백그라운드로(T-40bq). body는 lib/revise.js feedbackBody. 201과 draftingYn: Y 리뷰 */
   reviseDraft: (reviewId, version, body) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/revise`, body),
 });
