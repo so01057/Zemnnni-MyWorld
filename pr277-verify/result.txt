@@ -1,0 +1,128 @@
+✓ pass: 초안 1 생성, editor_report.checks 에 MENU_DEPTH 있음 (pass=true, rounds=0)
+✓ pass: MENU_DEPTH 결과가 의도대로 (true)
+✓ fail: 초안 1 생성, editor_report.checks 에 MENU_DEPTH 있음 (pass=false, rounds=2)
+✓ fail: MENU_DEPTH 결과가 의도대로 (false)
+✓ desktop-light pass: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ desktop-light pass: 가로 넘침 없음 (0px)
+✓ desktop-light pass: 통과한 MENU_DEPTH는 "걸린 것"에 안 보임
+✓ desktop-light pass: 확정 창에 MENU_DEPTH 줄 없음
+✓ desktop-light fail: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ desktop-light fail: 가로 넘침 없음 (0px)
+✓ desktop-light fail: "서버 검사에서 걸린 것"에 "시킨 메뉴 설명 2블록 이상" 보임
+✓ desktop-light fail: 굵은 라벨 글자 그대로 "시킨 메뉴 설명 2블록 이상"
+✓ desktop-light fail: 라벨 대비 15.80:1 (rgb(31, 35, 40) / rgb(255, 255, 255))
+✓ desktop-light fail: 라벨이 화면 안 (right 547 / 1366)
+✓ desktop-light fail: 확정 창 경고에 "시킨 메뉴 설명 2블록 이상:" 줄, 코드 이름 없음
+✓ desktop-light fail: 확정 창 경고 대비 5.81:1 (rgb(138, 92, 0) / rgb(255, 255, 255))
+✓ desktop-light fail: 확정 창 경고 줄이 화면 안
+✓ desktop-light fail: 확정 버튼이 "그래도 확정" (그래도 확정)
+✓ desktop-light fail: 확정 창이 열리면 포커스가 창 안
+✓ desktop-light fail: Tab 6번 동안 포커스가 창 밖으로 안 나감
+✓ desktop-light fail: Escape로 창 닫힘
+✓ desktop-light fail: 닫으면 포커스가 "이 초안으로 확정"으로 돌아옴 (이 초안으로 확정)
+✓ desktop-dark pass: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ desktop-dark pass: 가로 넘침 없음 (0px)
+✓ desktop-dark pass: 통과한 MENU_DEPTH는 "걸린 것"에 안 보임
+✓ desktop-dark pass: 확정 창에 MENU_DEPTH 줄 없음
+✓ desktop-dark fail: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ desktop-dark fail: 가로 넘침 없음 (0px)
+✓ desktop-dark fail: "서버 검사에서 걸린 것"에 "시킨 메뉴 설명 2블록 이상" 보임
+✓ desktop-dark fail: 굵은 라벨 글자 그대로 "시킨 메뉴 설명 2블록 이상"
+✓ desktop-dark fail: 라벨 대비 14.64:1 (rgb(230, 237, 243) / rgb(22, 27, 34))
+✓ desktop-dark fail: 라벨이 화면 안 (right 547 / 1366)
+✓ desktop-dark fail: 확정 창 경고에 "시킨 메뉴 설명 2블록 이상:" 줄, 코드 이름 없음
+✓ desktop-dark fail: 확정 창 경고 대비 6.85:1 (rgb(210, 153, 34) / rgb(22, 27, 34))
+✓ desktop-dark fail: 확정 창 경고 줄이 화면 안
+✓ desktop-dark fail: 확정 버튼이 "그래도 확정" (그래도 확정)
+✓ desktop-dark fail: 확정 창이 열리면 포커스가 창 안
+✓ desktop-dark fail: Tab 6번 동안 포커스가 창 밖으로 안 나감
+✓ desktop-dark fail: Escape로 창 닫힘
+✓ desktop-dark fail: 닫으면 포커스가 "이 초안으로 확정"으로 돌아옴 (이 초안으로 확정)
+✓ mobile-light pass: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ mobile-light pass: 가로 넘침 없음 (0px)
+✓ mobile-light pass: 통과한 MENU_DEPTH는 "걸린 것"에 안 보임
+✓ mobile-light pass: 확정 창에 MENU_DEPTH 줄 없음
+✓ mobile-light fail: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ mobile-light fail: 가로 넘침 없음 (0px)
+✓ mobile-light fail: "서버 검사에서 걸린 것"에 "시킨 메뉴 설명 2블록 이상" 보임
+✓ mobile-light fail: 굵은 라벨 글자 그대로 "시킨 메뉴 설명 2블록 이상"
+✓ mobile-light fail: 라벨 대비 15.80:1 (rgb(31, 35, 40) / rgb(255, 255, 255))
+✓ mobile-light fail: 라벨이 화면 안 (right 236 / 390)
+✓ mobile-light fail: 확정 창 경고에 "시킨 메뉴 설명 2블록 이상:" 줄, 코드 이름 없음
+✓ mobile-light fail: 확정 창 경고 대비 5.81:1 (rgb(138, 92, 0) / rgb(255, 255, 255))
+✓ mobile-light fail: 확정 창 경고 줄이 화면 안
+✓ mobile-light fail: 확정 버튼이 "그래도 확정" (그래도 확정)
+✓ mobile-light fail: 확정 창이 열리면 포커스가 창 안
+✓ mobile-light fail: Escape로 창 닫힘
+✓ mobile-light fail: 닫으면 포커스가 "이 초안으로 확정"으로 돌아옴 (이 초안으로 확정)
+✓ mobile-dark pass: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ mobile-dark pass: 가로 넘침 없음 (0px)
+✓ mobile-dark pass: 통과한 MENU_DEPTH는 "걸린 것"에 안 보임
+✓ mobile-dark pass: 확정 창에 MENU_DEPTH 줄 없음
+✓ mobile-dark fail: 보고서에 코드 이름 MENU_DEPTH 없음
+✓ mobile-dark fail: 가로 넘침 없음 (0px)
+✓ mobile-dark fail: "서버 검사에서 걸린 것"에 "시킨 메뉴 설명 2블록 이상" 보임
+✓ mobile-dark fail: 굵은 라벨 글자 그대로 "시킨 메뉴 설명 2블록 이상"
+✓ mobile-dark fail: 라벨 대비 14.64:1 (rgb(230, 237, 243) / rgb(22, 27, 34))
+✓ mobile-dark fail: 라벨이 화면 안 (right 236 / 390)
+✓ mobile-dark fail: 확정 창 경고에 "시킨 메뉴 설명 2블록 이상:" 줄, 코드 이름 없음
+✓ mobile-dark fail: 확정 창 경고 대비 6.85:1 (rgb(210, 153, 34) / rgb(22, 27, 34))
+✓ mobile-dark fail: 확정 창 경고 줄이 화면 안
+✓ mobile-dark fail: 확정 버튼이 "그래도 확정" (그래도 확정)
+✓ mobile-dark fail: 확정 창이 열리면 포커스가 창 안
+✓ mobile-dark fail: Escape로 창 닫힘
+✓ mobile-dark fail: 닫으면 포커스가 "이 초안으로 확정"으로 돌아옴 (이 초안으로 확정)
+✓ desktop-light 라벨 회귀: SPONSOR_TOP → "협찬 코드 위치" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: ALLOWED_FORMAT → "허용하지 않은 서식" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: IMAGE_FILES → "사진 블록 문제" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: ALL_PHOTOS_USED → "쓰지 않은 사진" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: BLOCK_CONTENT → "제목·블록 길이" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PHOTO_TEXT → "사진 설명 글" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: MIN_LENGTH → "본문 분량" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: MENUS_MENTIONED → "빠진 메뉴" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: NO_ADDRESS → "본문에 상세 주소" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PHOTO_TAIL → "맨 끝에 사진 몰림" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: NO_DISTANCE → "본문에 미터 거리" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PRICE_SOURCE → "시킨 메뉴에 없는 가격" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: MENU_DEPTH → "시킨 메뉴 설명 2블록 이상" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PHOTO_MENU_TAG → "사진에 지정한 메뉴" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PHOTO_PLAN_ORDER → "사진 칸 순서" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: PHOTO_PLAN_TEXT → "사진 칸 곁 글" (name 없는 보고서)
+✓ desktop-light 라벨 회귀: MENUBOARD_TEXT → "메뉴판 목록" (name 없는 보고서)
+✓ desktop-light 라벨 없는 키 NEW_CHECK_X(name 없음)는 코드 그대로 "NEW_CHECK_X"
+✓ desktop-light 라벨 없는 키 NEW_CHECK_Y(name 있음)는 서버 이름 "서버가 준 새 이름"
+✓ desktop-light 라벨 전부 보일 때 가로 넘침 없음 (0px)
+✓ desktop-light 확정 창도 같은 라벨(name 없을 때도 MENU_DEPTH 라벨)
+✓ mobile-light 라벨 회귀: SPONSOR_TOP → "협찬 코드 위치" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: ALLOWED_FORMAT → "허용하지 않은 서식" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: IMAGE_FILES → "사진 블록 문제" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: ALL_PHOTOS_USED → "쓰지 않은 사진" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: BLOCK_CONTENT → "제목·블록 길이" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PHOTO_TEXT → "사진 설명 글" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: MIN_LENGTH → "본문 분량" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: MENUS_MENTIONED → "빠진 메뉴" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: NO_ADDRESS → "본문에 상세 주소" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PHOTO_TAIL → "맨 끝에 사진 몰림" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: NO_DISTANCE → "본문에 미터 거리" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PRICE_SOURCE → "시킨 메뉴에 없는 가격" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: MENU_DEPTH → "시킨 메뉴 설명 2블록 이상" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PHOTO_MENU_TAG → "사진에 지정한 메뉴" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PHOTO_PLAN_ORDER → "사진 칸 순서" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: PHOTO_PLAN_TEXT → "사진 칸 곁 글" (name 없는 보고서)
+✓ mobile-light 라벨 회귀: MENUBOARD_TEXT → "메뉴판 목록" (name 없는 보고서)
+✓ mobile-light 라벨 없는 키 NEW_CHECK_X(name 없음)는 코드 그대로 "NEW_CHECK_X"
+✓ mobile-light 라벨 없는 키 NEW_CHECK_Y(name 있음)는 서버 이름 "서버가 준 새 이름"
+✓ mobile-light 라벨 전부 보일 때 가로 넘침 없음 (0px)
+✓ mobile-light 확정 창도 같은 라벨(name 없을 때도 MENU_DEPTH 라벨)
+✓ 글 복사: 클립보드에 본문과 [사진 1 · 01_v277-1.png]·[사진 2 · …] (1215자)
+✓ 사진 모두 받기: review-01MAEBNWE7BSZWT514R25CAVA7-v1-photos.zip 653바이트 zip
+✓ 의견 보내기: 2번째 초안으로 넘어감 (http://localhost:5179/reviews/01MAEBNWE7BSZWT514R25CAVA7/drafts/2)
+✓ 의견 보내기: 2번째 초안 보고서에 보낸 의견이 보임
+✓ 그래도 확정 뒤 확정·고치기 버튼 없음(읽기 전용)
+✓ 확정 뒤 의견 칸 잠김
+✓ API로 다시 읽은 초안 상태 CONFIRMED
+✓ 운영 도메인 요청: 0건
+✓ naver.com·ntruss.com 요청: 0건
+✓ 페이지 오류·콘솔 오류: 0건 
+
+reviews pass=01MAEBNWE7BSZWT514R25CAVA7 fail=01MAEBNWG2AGNMM5YERYHV85NG owner=v277mxyem6kd1 admin=v277mxyem63z0
