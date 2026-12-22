@@ -448,7 +448,7 @@ func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
 			t.Fatalf("%s: the first whole draft is kept: %+v", cut.reason, res.Doc)
 		}
 		raw, _ := json.Marshal(r)
-		if !strings.Contains(string(raw), `"`+cut.field+`":{"round":1,"reason":"`+cut.reason+`","maxTokens":100000}`) {
+		if !strings.Contains(string(raw), `"`+cut.field+`":{"round":1,"reason":"`+cut.reason+`","maxTokens":128000}`) {
 			t.Fatalf("%s: editor_report = %s", cut.reason, raw)
 		}
 	}
@@ -529,7 +529,7 @@ func TestOutputCapsOnEveryCall(t *testing.T) {
 			editor.FeatureReview: {inventedFact(), pass()},
 		}
 	}
-	caps := map[string]int{writer.FeatureWrite: 100000, writer.FeatureRevise: 100000, editor.FeatureReview: 8000}
+	caps := map[string]int{writer.FeatureWrite: 128000, writer.FeatureRevise: 128000, editor.FeatureReview: 128000}
 	s := &script{answers: answers()}
 	run(t, s, brief(false))
 	for _, r := range s.reqs {

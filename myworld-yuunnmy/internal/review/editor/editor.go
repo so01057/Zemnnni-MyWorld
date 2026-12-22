@@ -20,8 +20,8 @@ import (
 const FeatureReview = "review.draft.edit"
 
 // DefaultMaxTokens is the editor's output cap when the service sets none
-// (YUUNNMY_EDITOR_MAX_TOKENS). Five items with a line per issue fit with room to spare.
-const DefaultMaxTokens = 8000
+// (YUUNNMY_EDITOR_MAX_TOKENS), the same as platform.DefaultEditorMaxTokens: the model maximum.
+const DefaultMaxTokens = llm.MaxOutputTokens
 
 // Checklist is the fixed list, in order. Item numbers start at 1.
 var Checklist = []string{

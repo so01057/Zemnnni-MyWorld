@@ -52,13 +52,14 @@ const (
 const DefaultMaxTokens = 16000
 
 /*
-MaxOutputTokens is the largest cap a setting may ask for. API calls stream, so a long answer is
-bounded by the idle and total time of a stream (apiIdleTimeout, apiTotalTimeout), not by one
-request timeout. The models take up to 128000 output tokens; 100000 leaves room under that and
-still lets a long draft finish well inside apiTotalTimeout. Settings above it fall back to their
-default.
+MaxOutputTokens is the model's own output maximum: claude-sonnet-5-5, claude-opus-5-5 and
+claude-haiku-5-5 all take up to 128000 output tokens. The API needs a max_tokens on every call,
+so "no limit of ours" means this value: our cap never cuts an answer before the model would.
+API calls stream, so a long answer is bounded by the idle and total time of a stream
+(apiIdleTimeout, apiTotalTimeout), not by one request timeout. Settings above it fall back to
+their default. Owner request 2026-12-22: usage is read from the cost record, not limited here.
 */
-const MaxOutputTokens = 100000
+const MaxOutputTokens = 128000
 
 // maxMessage bounds the stored error message, the column's size.
 const maxMessage = 1000
