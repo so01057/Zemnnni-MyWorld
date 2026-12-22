@@ -8,6 +8,7 @@
  */
 import { formatDoneAt } from './draftStatus.js';
 import { LOCKED_STATUSES, draftPath, reviewPath } from './review.js';
+import { summary } from './uploadQueue.js';
 
 export const DRAFTING_BLOCK = '초안을 만드는 중이라 지금은 지울 수 없어요. 끝난 뒤 지워 주세요.';
 export const IRREVERSIBLE = '되돌릴 수 없어요. 사진과 초안이 모두 지워져요.';
@@ -53,11 +54,29 @@ export function createdLine(review) {
 }
 
 export const UPLOADING_BLOCK = '사진을 올리는 중이라 지금은 지울 수 없어요. 다 올린 뒤 지워 주세요.';
+/* 목록 줄에는 짧게 쓴다 */
+export const DRAFTING_BLOCK_SHORT = '초안 만드는 중이라 못 지워요';
+export const UPLOADING_BLOCK_SHORT = '사진 올리는 중이라 못 지워요';
 
-/* 리뷰 지우기를 막는 이유. 지울 수 있으면 null. 확정 뒤 상태도 지울 수 있다. uploading은 이 화면에서 사진을 올리는 중 */
-export function reviewDeleteBlock(review, { uploading = false } = {}) {
-  if (review?.draftingYn === 'Y') return DRAFTING_BLOCK;
-  if (uploading) return UPLOADING_BLOCK;
+/*
+ * 사진 올리기 줄(uploadStore.get(id))이 아직 일하는지. 올리는 중이거나 자리를 옮기는 중(placing)이면 true,
+ * withWaiting이면 기다리는 장도 센다(리뷰 화면: 보내기 방법이 있어 곧 올라간다).
+ * 목록에서는 withWaiting 없이 부른다. 리뷰 화면을 떠나면 다음 장부터 멈추므로 기다리는 장은 멈춰 있고,
+ * 떠나기 전에 보낸 한 장만 화면 밖에서 끝까지 간다. 그 한 장이 끝날 때까지 막는다
+ */
+export function isUploading(state, { withWaiting = false } = {}) {
+  if (state?.placing) return true;
+  const sum = summary(state?.queue ?? []);
+  return sum.uploading > 0 || (withWaiting && sum.waiting > 0);
+}
+
+/*
+ * 리뷰 지우기를 막는 이유. 지울 수 있으면 null. 확정 뒤 상태도 지울 수 있다.
+ * uploading은 그 리뷰의 사진을 올리는 중(isUploading), short면 목록 줄에 맞는 짧은 글
+ */
+export function reviewDeleteBlock(review, { uploading = false, short = false } = {}) {
+  if (review?.draftingYn === 'Y') return short ? DRAFTING_BLOCK_SHORT : DRAFTING_BLOCK;
+  if (uploading) return short ? UPLOADING_BLOCK_SHORT : UPLOADING_BLOCK;
   return null;
 }
 

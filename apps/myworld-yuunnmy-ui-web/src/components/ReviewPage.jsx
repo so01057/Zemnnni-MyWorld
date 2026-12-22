@@ -23,7 +23,7 @@ import {
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
-import { draftDeleteState, draftDeletedText, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
+import { draftDeleteState, draftDeletedText, isUploading, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog, ReviewDeleteDialog } from './DeleteDialogs.jsx';
 import { ConceptPicker } from './ConceptPicker.jsx';
@@ -477,8 +477,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   /* 리뷰를 지웠으면 올리기 줄을 버리고 목록으로. 알림은 목록이 한 번 보인다 */
   const onReviewDeleted = (result) => {
     const notice = reviewDeletedNotice(review?.storeName, result);
-    uploads.dropWaiting(queueId);
-    uploads.stop(queueId);
+    uploads.clear(queueId);
     setFlash(notice.text, notice.warning);
     navigate('/', { replace: true, force: true });
   };
@@ -487,9 +486,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const onDraftDeleted = (version, next) => {
     setDeletingDraft(null);
     if (next) setReview(next);
-    setDrafts((list) => (list ?? []).filter((d) => d.version !== version));
-    reviews.drafts(reviewId).then((d) => setDrafts(d ?? [])).catch(() => {});
-    setDraftDeleted(draftDeletedText(version, (drafts ?? []).some((d) => d.version !== version)));
+    const left = (drafts ?? []).filter((d) => d.version !== version);
+    setDrafts(left);
+    setDraftDeleted(draftDeletedText(version, left.length > 0));
+    reviews.drafts(reviewId).then((d) => {
+      setDrafts(d ?? []);
+      setDraftDeleted(draftDeletedText(version, (d ?? []).length > 0));
+    }).catch(() => {});
   };
 
   if (loadError) {
@@ -507,7 +510,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   }
 
   const waitingDraft = upload.autoDraft && sum.active;
-  const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: sum.active });
+  const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
   const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
   return (

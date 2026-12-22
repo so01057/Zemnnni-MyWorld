@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DRAFTING_BLOCK, IRREVERSIBLE, NAVER_KEPT, UPLOADING_BLOCK, afterDraftDeletePath, createdLine, draftDeleteState, draftDeletedText,
-  ordinalLabel, reviewDeleteBlock, reviewDeleteView, reviewDeletedNotice, storeOrdinals,
+  DRAFTING_BLOCK, DRAFTING_BLOCK_SHORT, IRREVERSIBLE, NAVER_KEPT, UPLOADING_BLOCK, UPLOADING_BLOCK_SHORT, afterDraftDeletePath, createdLine, draftDeleteState, draftDeletedText,
+  isUploading, ordinalLabel, reviewDeleteBlock, reviewDeleteView, reviewDeletedNotice, storeOrdinals,
 } from './reviewDelete.js';
+import { createUploadStore } from './uploadStore.js';
 
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m).toISOString();
 
@@ -47,6 +48,38 @@ test('리뷰 지우기는 확정 뒤 상태에서도 되고, 만드는 중·사�
   assert.equal(reviewDeleteBlock({ status: 'DRAFTED', draftingYn: 'Y' }), DRAFTING_BLOCK);
   assert.equal(reviewDeleteBlock({ status: 'UPLOADED', draftingYn: 'N' }, { uploading: true }), UPLOADING_BLOCK);
   assert.equal(reviewDeleteBlock({ status: 'UPLOADED', draftingYn: 'Y' }, { uploading: true }), DRAFTING_BLOCK);
+});
+
+test('목록 지우기: 리뷰 화면을 떠난 뒤에도 보낸 사진이 올라가는 동안은 막고, 끝나면 풀린다', async () => {
+  const store = createUploadStore();
+  const review = { reviewId: '01A', status: 'UPLOADED', draftingYn: 'N' };
+  const listBlock = () => reviewDeleteBlock(review, { uploading: isUploading(store.get('01A')), short: true });
+  let finish;
+  store.add('01A', [{ name: 'a.jpg', size: 10, type: 'image/jpeg' }, { name: 'b.jpg', size: 10, type: 'image/jpeg' }]);
+  store.start('01A', { upload: () => new Promise((resolve) => { finish = resolve; }) });
+  let redraws = 0;
+  const off = store.subscribe(() => { redraws += 1; });
+  /* 리뷰 화면을 떠났다(다음 장부터 멈춤). 보낸 한 장은 아직 올라가는 중 */
+  store.stop('01A');
+  assert.equal(listBlock(), UPLOADING_BLOCK_SHORT);
+  assert.equal(isUploading(store.get('01A'), { withWaiting: true }), true);
+  finish([{ photoId: 'p1' }]);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(redraws > 0, '끝나면 구독한 목록이 다시 그린다');
+  /* 남은 장은 멈춰 기다린다. 목록은 지울 수 있고, 리뷰 화면(보내기 방법이 있음)은 기다리는 장도 센다 */
+  assert.equal(listBlock(), null);
+  assert.equal(isUploading(store.get('01A'), { withWaiting: true }), true);
+  /* 지우면 줄을 모두 버린다 */
+  store.clear('01A');
+  assert.deepEqual(store.get('01A').queue, []);
+  assert.equal(isUploading(store.get('01A'), { withWaiting: true }), false);
+  off();
+});
+
+test('목록 줄의 막는 이유는 짧게, 자리 옮기는 중(placing)도 올리는 중', () => {
+  assert.equal(reviewDeleteBlock({ draftingYn: 'Y' }, { short: true }), DRAFTING_BLOCK_SHORT);
+  assert.equal(isUploading({ queue: [], placing: true }), true);
+  assert.equal(isUploading(undefined), false);
 });
 
 test('리뷰 지우기 확인 창: 가게·만든 날짜·사진 수·초안 수, 되돌릴 수 없음', () => {
