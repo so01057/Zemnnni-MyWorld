@@ -114,6 +114,9 @@ type Output struct {
 	// MenuBoardExclude are the dishes the owner's feedback asked to take out of the menu board's
 	// list, as the writer named them, set only by Feedback. The server takes them out (T-40cs).
 	MenuBoardExclude []string
+	// DroppedEdits are the edits of a fix answer that did not fit the draft and were left out,
+	// each as the server's reason, set only by Revise and ReviseAgain.
+	DroppedEdits []string
 }
 
 // Write writes the first draft. It sends the photos that have a preview image and, with a
@@ -186,15 +189,33 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 /*
 Revise fixes the issues in doc and leaves the rest alone. It sends no images and never searches:
 the facts it may use are the brief's points, photo captions and verified web facts. The answer
-names only the blocks it changes (ReviseAnswer, applied by ApplyEdits), so a long draft is not
+names only the blocks it changes (ReviseAnswer, applied by ApplyValidEdits), so a long draft is not
 written out again on every round; an answer that is a whole draft is still taken. An answer cut at
-max_tokens, or one that is neither, is a *TruncatedError.
+max_tokens, or one that is neither, is a *TruncatedError. Edits that do not fit the draft are left
+out and named in Output.DroppedEdits; only an answer none of whose edits fit is unreadable.
 */
 func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document, issues []string) (Output, error) {
 	p, err := RevisePrompt(b, doc, issues)
 	if err != nil {
 		return Output{}, err
 	}
+	return w.revise(ctx, b, doc, p)
+}
+
+/*
+ReviseAgain is the one retry of a fix whose answer could not be read (T-40cw): the same prompt with
+ReviseFormatRetry, which says the last answer's shape was wrong and why (problem, the server's own
+words on it, never the answer).
+*/
+func (w *Writer) ReviseAgain(ctx context.Context, b blocks.Brief, doc blocks.Document, issues []string, problem string) (Output, error) {
+	p, err := RevisePrompt(b, doc, issues)
+	if err != nil {
+		return Output{}, err
+	}
+	return w.revise(ctx, b, doc, p+"\n\n"+fmt.Sprintf(ReviseFormatRetry, oneLine(problem)))
+}
+
+func (w *Writer) revise(ctx context.Context, b blocks.Brief, doc blocks.Document, p string) (Output, error) {
 	res, err := w.gen.Generate(ctx, llm.Request{Feature: FeatureRevise, System: System(b.Concept, b.MinChars), Prompt: p, Model: w.model, MaxTokens: w.maxTokens})
 	if stoppedAtCap(err) {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonMaxTokens, Err: err}
@@ -202,12 +223,18 @@ func (w *Writer) Revise(ctx context.Context, b blocks.Brief, doc blocks.Document
 	if err != nil {
 		return Output{}, err
 	}
-	fixed, err := revision(res.Text, doc)
+	fixed, dropped, err := revision(res.Text, doc)
 	if err != nil {
 		return Output{}, &TruncatedError{MaxTokens: w.maxTokens, Reason: ReasonUnreadable, Err: fmt.Errorf("작가 %w: %w", llm.ErrUnreadable, err)}
 	}
-	return Output{Doc: fixed, Model: res.Model, Backend: res.Backend}, nil
+	return Output{Doc: fixed, Model: res.Model, Backend: res.Backend, DroppedEdits: dropped}, nil
 }
+
+/*
+ReviseFormatRetry is what the retry of an unreadable fix adds to the fix prompt; its %s is why the
+server could not read the answer.
+*/
+const ReviseFormatRetry = "# 앞 답의 형식이 틀렸다\n바로 앞 고치기 답은 서버가 읽지 못해 초안에 붙이지 못했다(서버가 본 문제: %s). 같은 지적을 다시 고치고, 설명·코드 블록 표시 없이 위에 적은 {\"edits\":[...]} 모양의 JSON 객체 하나만 한 줄로 답한다. 블록 번호는 위 \"지금 초안\"에 있는 번호만 쓰고, 한 블록은 한 번만 replace나 delete하며, html 안의 큰따옴표는 이스케이프한다."
 
 /*
 Edit is one change of a fix answer. Op is replace (block At by Block), delete (block At) or insert
@@ -230,32 +257,73 @@ const (
 
 /*
 revision reads a fix answer against doc, the draft the prompt showed: {"title"?, "edits":[...]}
-applied by ApplyEdits, or a whole draft in the old shape.
+applied by ApplyValidEdits, or a whole draft in the old shape. The JSON is found by fixJSON, so a
+code fence, words around it or a second object after it do not make it unreadable. dropped are the
+edits left out because they did not fit the draft; when every edit was, the answer is unreadable.
 */
-func revision(text string, doc blocks.Document) (blocks.Document, error) {
-	raw, err := blocks.ExtractJSON(text)
+func revision(text string, doc blocks.Document) (fixed blocks.Document, dropped []string, err error) {
+	raw, err := fixJSON(text)
 	if err != nil {
-		return blocks.Document{}, err
+		return blocks.Document{}, nil, err
 	}
 	var e struct {
-		Title *string `json:"title"`
-		Edits *[]Edit `json:"edits"`
+		Title *string            `json:"title"`
+		Edits *[]json.RawMessage `json:"edits"`
 	}
 	if err := json.Unmarshal(raw, &e); err != nil {
-		return blocks.Document{}, err
+		return blocks.Document{}, nil, err
 	}
 	if e.Edits == nil {
-		a, err := parse(text)
-		return a.doc, err
+		a, err := parse(string(raw))
+		return a.doc, nil, err
 	}
-	out, err := ApplyEdits(doc, *e.Edits)
-	if err != nil {
-		return blocks.Document{}, err
+	edits := make([]Edit, 0, len(*e.Edits))
+	for i, r := range *e.Edits {
+		var x Edit
+		if err := json.Unmarshal(r, &x); err != nil {
+			dropped = append(dropped, fmt.Sprintf("%d번째 고침의 모양이 틀림", i+1))
+			continue
+		}
+		edits = append(edits, x)
+	}
+	out, bad := ApplyValidEdits(doc, edits)
+	dropped = append(dropped, bad...)
+	if len(dropped) > 0 && len(dropped) == len(*e.Edits) {
+		return blocks.Document{}, dropped, fmt.Errorf("초안에 맞는 고침이 없음: %s", strings.Join(dropped, ", "))
+	}
+	if len(out.Blocks) == 0 {
+		return blocks.Document{}, dropped, fmt.Errorf("블록이 없음")
 	}
 	if e.Title != nil && strings.TrimSpace(*e.Title) != "" {
 		out.Title = *e.Title
 	}
-	return out, nil
+	return out, dropped, nil
+}
+
+/*
+fixJSON finds the fix answer's JSON object (T-40cw): blocks.ExtractJSON first, as every answer is
+read; when that fails, the first whole object in the text, trying each "{" in turn, that has edits
+or blocks. So a code fence, a sentence before or after, or a note in braces after the object do
+not throw the fix away.
+*/
+func fixJSON(text string) ([]byte, error) {
+	if raw, err := blocks.ExtractJSON(text); err == nil {
+		return raw, nil
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '{' {
+			continue
+		}
+		var raw json.RawMessage
+		if json.NewDecoder(strings.NewReader(text[i:])).Decode(&raw) != nil {
+			continue
+		}
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(raw, &keys) == nil && (keys["edits"] != nil || keys["blocks"] != nil) {
+			return raw, nil
+		}
+	}
+	return nil, blocks.ErrNoJSON
 }
 
 /*
@@ -265,33 +333,51 @@ position outside the draft, a block replaced or deleted twice, a replace or inse
 block, or an unknown op is an error: a fix the server cannot place is not used.
 */
 func ApplyEdits(doc blocks.Document, edits []Edit) (blocks.Document, error) {
+	out, dropped := ApplyValidEdits(doc, edits)
+	if len(dropped) > 0 {
+		return blocks.Document{}, errors.New(dropped[0])
+	}
+	if len(out.Blocks) == 0 {
+		return blocks.Document{}, fmt.Errorf("블록이 없음")
+	}
+	return out, nil
+}
+
+/*
+ApplyValidEdits is ApplyEdits that leaves out only the edits it cannot place (T-40cw: one wrong
+edit threw a whole fix away) and names each in dropped, the server's reason; of two replaces or
+deletes of one block the second is left out. The result may have no blocks; the caller decides.
+*/
+func ApplyValidEdits(doc blocks.Document, edits []Edit) (blocks.Document, []string) {
 	n := len(doc.Blocks)
 	changed := map[int]*Edit{}
 	inserts := map[int][]blocks.Block{}
+	var dropped []string
 	for i := range edits {
 		e := &edits[i]
 		switch e.Op {
 		case OpReplace, OpDelete:
-			if e.At < 1 || e.At > n {
-				return blocks.Document{}, fmt.Errorf("%d번 블록이 없음(블록 %d개)", e.At, n)
+			switch {
+			case e.At < 1 || e.At > n:
+				dropped = append(dropped, fmt.Sprintf("%d번 블록이 없음(블록 %d개)", e.At, n))
+			case changed[e.At] != nil:
+				dropped = append(dropped, fmt.Sprintf("%d번 블록을 두 번 고침", e.At))
+			case e.Op == OpReplace && (e.Block == nil || e.Block.Type == ""):
+				dropped = append(dropped, fmt.Sprintf("%d번 블록을 바꿀 새 블록이 없음", e.At))
+			default:
+				changed[e.At] = e
 			}
-			if changed[e.At] != nil {
-				return blocks.Document{}, fmt.Errorf("%d번 블록을 두 번 고침", e.At)
-			}
-			if e.Op == OpReplace && (e.Block == nil || e.Block.Type == "") {
-				return blocks.Document{}, fmt.Errorf("%d번 블록을 바꿀 새 블록이 없음", e.At)
-			}
-			changed[e.At] = e
 		case OpInsert:
-			if e.After < 0 || e.After > n {
-				return blocks.Document{}, fmt.Errorf("%d번 블록 뒤에 넣을 수 없음(블록 %d개)", e.After, n)
+			switch {
+			case e.After < 0 || e.After > n:
+				dropped = append(dropped, fmt.Sprintf("%d번 블록 뒤에 넣을 수 없음(블록 %d개)", e.After, n))
+			case e.Block == nil || e.Block.Type == "":
+				dropped = append(dropped, fmt.Sprintf("%d번 블록 뒤에 넣을 블록이 없음", e.After))
+			default:
+				inserts[e.After] = append(inserts[e.After], *e.Block)
 			}
-			if e.Block == nil || e.Block.Type == "" {
-				return blocks.Document{}, fmt.Errorf("%d번 블록 뒤에 넣을 블록이 없음", e.After)
-			}
-			inserts[e.After] = append(inserts[e.After], *e.Block)
 		default:
-			return blocks.Document{}, fmt.Errorf("모르는 고침 %q", e.Op)
+			dropped = append(dropped, fmt.Sprintf("모르는 고침 %q", e.Op))
 		}
 	}
 	out := doc
@@ -305,10 +391,7 @@ func ApplyEdits(doc blocks.Document, edits []Edit) (blocks.Document, error) {
 		}
 		out.Blocks = append(out.Blocks, inserts[i+1]...)
 	}
-	if len(out.Blocks) == 0 {
-		return blocks.Document{}, fmt.Errorf("블록이 없음")
-	}
-	return out, nil
+	return out, dropped
 }
 
 /*
@@ -780,11 +863,31 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 		fmt.Fprintf(&s, "- %s\n", oneLine(i))
 	}
 	if len(b.OwnerFeedback) > 0 {
-		s.WriteString("\n" + ReviseFeedbackRule + "\n")
+		s.WriteString("\n" + ReviseFeedbackRule)
+		if len(b.OwnerFeedback) > 1 {
+			s.WriteString(" " + ChainFeedbackFacts)
+		}
+		s.WriteString("\n")
+	}
+	s.WriteString("\n" + ReviseKeepLength)
+	if b.MinChars > 0 {
+		fmt.Fprintf(&s, " "+ReviseKeepMinChars, b.MinChars)
 	}
 	s.WriteString("\n" + ReviseStyleRule + " 그 밖의 지적은 지적된 부분만 고치고, 지적이 없는 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다. 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + ReviseAnswer)
 	return s.String(), nil
 }
+
+/*
+ReviseKeepLength tells every fix not to shorten the draft (T-40cw: a fix of items 3 and 4 cut a body
+from about 2500 to under 2000 characters and took one dish under MENU_DEPTH): the dishes keep
+MENU_DEPTH's blocks and characters, and stock writing taken out is written over with concrete
+description, not just deleted. ReviseKeepMinChars adds the body's least length when there is one.
+*/
+var ReviseKeepLength = fmt.Sprintf("고칠 때 글을 줄이지 않는다. 특히 시킨 메뉴 글은 MENU_DEPTH 기준(시킨 메뉴마다 그 메뉴를 말하는 글 블록 %d개 이상, 합쳐 %d자 이상) 아래로 내려가지 않게 하고, 상투 표현을 지울 때는 지우기만 하지 말고 그 자리를 그 사진·메뉴에 맞는 구체적인 묘사(사진에 보이는 것, 자료에 있는 것)로 바꿔 쓴다.",
+	blocks.MenuDepthBlocks, blocks.MenuDepthChars)
+
+// ReviseKeepMinChars is ReviseKeepLength's line on the body's least length; its %d is the length.
+const ReviseKeepMinChars = "본문도 %d자 아래로 줄이지 않는다."
 
 /*
 ReviseStyleRule is how a fix treats the editor's items 3 (voice, concept, structure) and 4 (stock
@@ -832,7 +935,22 @@ wrote in their feedback: as good a source as a point, the way ExtraRequestRules 
 request's, and over the photo analysis where the two differ (T-40cs: a dish named in the feedback was
 judged unsourced by the editor and put back to the analysis by a fix).
 */
-const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다. 의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 인정하고 일반 표현으로 되돌리지 않는다."
+const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다."
+
+/*
+ChainFeedbackFacts follows OwnerFeedbackFacts only when the run carries earlier feedbacks (a chain,
+FeedbackFacts): the facts of old feedbacks left out for length still stand (T-40cv). A run of one
+feedback has nothing left out, so it does not get the line (T-40cw, #279 verifier note).
+*/
+const ChainFeedbackFacts = "의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 인정하고 일반 표현으로 되돌리지 않는다."
+
+/* FeedbackFacts is OwnerFeedbackFacts, with ChainFeedbackFacts when b carries earlier feedbacks. */
+func FeedbackFacts(b blocks.Brief) string {
+	if len(b.OwnerFeedback) > 1 {
+		return OwnerFeedbackFacts + " " + ChainFeedbackFacts
+	}
+	return OwnerFeedbackFacts
+}
 
 /*
 ReviseFeedbackRule is the fix round's line on the owner's feedback: an issue that would undo it is
@@ -902,7 +1020,7 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
 	if b.Searchable() {
 		search = fmt.Sprintf(FeedbackSearch, WebSearches)
 	}
-	s.WriteString(fmt.Sprintf(FeedbackRules, search) + " " + OwnerFeedbackFacts)
+	s.WriteString(fmt.Sprintf(FeedbackRules, search) + " " + FeedbackFacts(b))
 	if _, ok := b.Plan.MenuBoardBlock(); (ok || (b.Plan != nil && len(b.Plan.MenuBoardExcluded) > 0)) && !b.KeepPhotos {
 		s.WriteString(" " + FeedbackMenuBoard)
 	}
@@ -983,7 +1101,7 @@ func MenusPrompt(b blocks.Brief, doc blocks.Document, missing []string) (string,
 	fmt.Fprintf(&s, "\n빠진 메뉴마다 목록의 이름 그대로 그 메뉴를 말하는 글 블록을 %d개 이상, 합쳐 %d자 이상 더한다. ", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
 	s.WriteString("메뉴 사진이 있으면 그 사진 블록 바로 곁에 두고, 그 사진이 맨 뒤에 몰려 있으면 새 문단 곁으로 옮긴다. 쓰는 것은 사진에 보이는 것과 자료에 있는 것뿐이다. 가격은 시킨 메뉴 목록에 적힌 것만 쓴다. 주소와 미터 거리는 쓰지 않고, \"사진 한 장 놓을게요\" 같은 글쓴이 작업을 말하는 문장도 쓰지 않는다. 다른 블록은 글자 하나 바꾸지 않는다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder + " " + Answer)
 	if len(b.OwnerFeedback) > 0 {
-		s.WriteString(" 더하는 문단도 위 주인 의견을 따른다. " + OwnerFeedbackFacts)
+		s.WriteString(" 더하는 문단도 위 주인 의견을 따른다. " + FeedbackFacts(b))
 	}
 	return s.String(), nil
 }

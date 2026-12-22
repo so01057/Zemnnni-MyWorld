@@ -52,7 +52,7 @@ func TestALongChainKeepsTheFirstFeedbackFact(t *testing.T) {
 			t.Fatalf("call %d lacks the rule for facts of dropped feedbacks", i)
 		}
 	}
-	if !strings.Contains(s.reqs[1].Prompt, editor.OwnerFeedbackRules) || !strings.Contains(editor.OwnerFeedbackRules, "빠진 앞 의견의 사실") {
+	if !strings.Contains(s.reqs[1].Prompt, editor.OwnerFeedbackRules) || !strings.Contains(s.reqs[1].Prompt, editor.ChainFeedbackRule) || !strings.Contains(editor.ChainFeedbackRule, "빠진 앞 의견의 사실") {
 		t.Fatalf("the editor lacks the rule:\n%s", s.reqs[1].Prompt)
 	}
 	of := res.Report.OwnerFeedback

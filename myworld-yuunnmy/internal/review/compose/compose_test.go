@@ -203,7 +203,7 @@ func TestIssuesLeftAfterTheLastRoundStayInTheReport(t *testing.T) {
 		editor.FeatureReview: {inventedFact()},
 	}}
 	res := run(t, s, brief(false))
-	if len(s.reqs) != MaxCalls-1 || MaxRounds != 3 || MaxCalls != 9 {
+	if len(s.reqs) != MaxCalls-1-FormatRetries || MaxRounds != 3 || MaxCalls != 10 {
 		t.Fatalf("calls = %v", s.features())
 	}
 	r := res.Report
@@ -459,7 +459,11 @@ func TestACutFixKeepsTheLastWholeDraft(t *testing.T) {
 			editor.FeatureReview: {inventedFact()},
 		}}
 		res := run(t, s, brief(false))
-		if got := strings.Join(s.features(), ","); got != "review.draft.write,review.draft.edit,review.draft.revise" {
+		want := "review.draft.write,review.draft.edit,review.draft.revise"
+		if cut.reason == writer.ReasonUnreadable {
+			want += ",review.draft.revise"
+		}
+		if got := strings.Join(s.features(), ","); got != want {
 			t.Fatalf("%s: calls = %s", cut.reason, got)
 		}
 		r := res.Report
@@ -638,7 +642,7 @@ func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
 		writer.FeatureMenus: {both}, editor.FeatureReview: {pass()}}}
 	res := run(t, s, brief())
 	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.menus"
-	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls {
+	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls-FormatRetries {
 		t.Fatalf("calls = %s", got)
 	}
 	m := s.reqs[len(s.reqs)-1]

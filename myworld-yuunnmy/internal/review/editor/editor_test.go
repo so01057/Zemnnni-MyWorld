@@ -62,7 +62,8 @@ func TestStyleIssuesReadAsBlockProblemAndFix(t *testing.T) {
 
 func TestEditorAsksForPinnedStyleIssuesAndSeesTheEarlierOnes(t *testing.T) {
 	s := System(blocks.Concept{})
-	for _, part := range []string{writer.ClicheKinds, `"problem"`, `"fix"`, "막연한 지적은 쓰지 않는다", "취향 차이는 지적하지 않고 실패로 보지 않는다", "검수할 때마다 바꾸지 않는다"} {
+	for _, part := range []string{writer.ClicheKinds, `"problem"`, `"fix"`, "막연한 지적은 쓰지 않는다", "취향 차이는 지적하지 않고 실패로 보지 않는다", "검수할 때마다 바꾸지 않는다",
+		FixRewriteRule, "지우기만 하라고 쓰지 않고", "합쳐 200자 이상"} {
 		if !strings.Contains(s, part) {
 			t.Fatalf("system misses %q:\n%s", part, s)
 		}

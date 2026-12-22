@@ -141,3 +141,58 @@ func TestALongDraftsFixAnswerStaysSmall(t *testing.T) {
 		t.Fatalf("revise = %d blocks, %v", len(out.Doc.Blocks), err)
 	}
 }
+
+/* A fix answer in a code fence, with words before it and a note in braces after it, is still read (T-40cw). */
+func TestAFixAnswerWithWordsAroundItIsRead(t *testing.T) {
+	doc := blocks.Document{Title: "t", Blocks: []blocks.Block{text("가"), photo("01_a.jpg"), text("나")}}
+	edit := `{"edits":[{"op":"replace","at":3,"block":{"type":"text","html":"<p>고친 나</p>"}}]}`
+	for name, answer := range map[string]string{
+		"fence and note": "고친 블록만 보냅니다.\n```json\n" + edit + "\n```\n(참고: {3번 블록} 하나만 고침)",
+		"brace before":   "{지적 하나} 고쳤어요: " + edit,
+		"two objects":    edit + "\n" + `{"edits":[{"op":"delete","at":1}]}`,
+	} {
+		out, err := New(&oneAnswer{text: answer}, "m", 0).Revise(context.Background(), blocks.Brief{}, doc, []string{"x"})
+		if err != nil || htmls(out.Doc) != "가,01_a.jpg,고친 나" {
+			t.Errorf("%s: %s, %v", name, htmls(out.Doc), err)
+		}
+	}
+}
+
+/* Only the edits that fit the draft are applied; the others are named, and none fitting is unreadable. */
+func TestAFixAppliesOnlyTheEditsThatFit(t *testing.T) {
+	doc := blocks.Document{Title: "t", Blocks: []blocks.Block{text("가"), photo("01_a.jpg"), text("나")}}
+	g := &oneAnswer{text: `{"edits":[{"op":"replace","at":1,"block":{"type":"text","html":"<p>고친 가</p>"}},{"op":"delete","at":9},` +
+		`{"op":"replace","at":"셋"},{"op":"delete","at":1}]}`}
+	out, err := New(g, "m", 0).Revise(context.Background(), blocks.Brief{}, doc, []string{"x"})
+	if err != nil || htmls(out.Doc) != "고친 가,01_a.jpg,나" {
+		t.Fatalf("revise = %s, %v", htmls(out.Doc), err)
+	}
+	if strings.Join(out.DroppedEdits, " / ") != "3번째 고침의 모양이 틀림 / 9번 블록이 없음(블록 3개) / 1번 블록을 두 번 고침" {
+		t.Fatalf("dropped = %q", out.DroppedEdits)
+	}
+	g.text = `{"edits":[{"op":"delete","at":9},{"op":"move","at":1}]}`
+	if _, err := New(g, "m", 0).Revise(context.Background(), blocks.Brief{}, doc, []string{"x"}); !errors.Is(err, llm.ErrUnreadable) {
+		t.Fatalf("no edit fits = %v", err)
+	}
+}
+
+/* Every fix is told not to shorten the draft, with MENU_DEPTH's values and the body's least length; the retry says the shape was wrong. */
+func TestReviseKeepsLengthAndRetrySaysTheShapeWasWrong(t *testing.T) {
+	doc := blocks.Document{Title: "t", Blocks: []blocks.Block{text("가")}}
+	p, err := RevisePrompt(blocks.Brief{MinChars: 900}, doc, []string{"x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("글 블록 %d개 이상, 합쳐 %d자 이상", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
+	if !strings.Contains(p, ReviseKeepLength) || !strings.Contains(ReviseKeepLength, want) || !strings.Contains(p, "본문도 900자 아래로 줄이지 않는다") ||
+		strings.Contains(p, "# 앞 답의 형식이 틀렸다") {
+		t.Fatalf("revise prompt:\n%s", p)
+	}
+	g := &oneAnswer{text: `{"edits":[]}`}
+	if _, err := New(g, "m", 0).ReviseAgain(context.Background(), blocks.Brief{}, doc, []string{"x"}, "1번 블록을 두 번 고침"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(g.req.Prompt, fmt.Sprintf(ReviseFormatRetry, "1번 블록을 두 번 고침")) || g.req.Feature != FeatureRevise {
+		t.Fatalf("retry prompt:\n%s", g.req.Prompt)
+	}
+}

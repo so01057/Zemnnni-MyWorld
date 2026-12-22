@@ -247,7 +247,22 @@ const systemText = `너는 블로그 리뷰 초안을 검수하는 편집장이�
 {"items": [{"item": 1, "pass": true, "issues": []}, {"item": 2, "pass": false, "issues": ["3번 블록: 포인트에 없는 '웨이팅 30분'"]}, ...]}
 지적은 블록 번호(1부터)와 무엇이 문제인지 한 줄로 쓴다. 고친 문장을 대신 써 주지 않는다.
 3번·4번 지적은 문자열이 아니라 {"block": "4번 블록"(여러 블록이면 "2·4번 블록"), "problem": "문제 표현을 짧게 따온 것과 무엇이 어긋나는지", "fix": "고칠 방향 한 줄"} 객체로 쓴다. "말투가 어긋남"처럼 어디를 어떻게 고칠지 모르는 막연한 지적은 쓰지 않는다. 고칠 방향은 말투 가이드나 이 체크리스트의 어느 기준에 맞추라는 것인지 말한다(고친 문장 자체는 쓰지 않는다).
+%s
 3번·4번은 정말 고쳐야 할 것만 지적한다: 말투 가이드에 적힌 기준이나 위 목록을 분명히 어긴 것. 기준 안팎의 경계에 걸친 것, 다르게 써도 되는 표현·흐름의 취향 차이는 지적하지 않고 실패로 보지 않는다. 길이 같은 기준은 말투 가이드에 적힌 값 그대로 쓰고 검수할 때마다 바꾸지 않는다. 4번은 상투 표현 종류에 드는 것만 짚는다.`
+
+/*
+ChainFeedbackRule follows OwnerFeedbackRules only when the run carries earlier feedbacks, like the
+writer's writer.ChainFeedbackFacts (T-40cw): the facts of old feedbacks left out for length still stand.
+*/
+const ChainFeedbackRule = "의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 보고, 일반 표현으로 되돌리라고 지적하지 않는다."
+
+/*
+FixRewriteRule is the fix direction of items 3 and 4 (T-40cw): rewrite, never only delete, since a
+fix that only deleted stock writing took a dish under MENU_DEPTH. It says the same as the writer's
+writer.ReviseKeepLength.
+*/
+var FixRewriteRule = "3번·4번의 fix는 지우기만 하라고 쓰지 않고 무엇으로 바꿔 쓸지(그 사진·메뉴에 맞는 구체적인 묘사로) 쓴다. 고칠 때 글을 줄이지 않으니, 시킨 메뉴 글이 " +
+	fmt.Sprintf("MENU_DEPTH 기준(메뉴마다 글 블록 %d개 이상, 합쳐 %d자 이상)", blocks.MenuDepthBlocks, blocks.MenuDepthChars) + " 아래로 내려가게 하는 고칠 방향은 쓰지 않는다."
 
 /*
 ExtraRequestRules is how the editor judges the owner's extra request: whether the draft followed
@@ -261,7 +276,7 @@ OwnerFeedbackRules is how the editor judges a draft of a feedback run against th
 feedbacks (T-40cs): a fact written in them is a source, like the writer's OwnerFeedbackFacts, and
 what the editor points out is where the draft does not follow them, never the feedback itself.
 */
-const OwnerFeedbackRules = `주인 의견은 이 초안이 따라야 할 주인의 고칠 점이다. 주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 본다. 2번 항목에서 "근거 없음"으로 지적하지 않고, 사진 분석이나 작가가 사진을 보고 파악한 것과 달라도 의견대로 쓴 것을 지적하지 않는다(사람이 메뉴를 지정한 사진만 그 지정이 먼저다). 대신 초안이 의견을 따르지 않은 곳(의견이 빼라고 한 것이 남았거나, 바꾸라고 한 것이 그대로이거나 앞 초안대로 되돌아간 곳)을 3번 항목에서 블록 번호와 함께 지적한다. 앞 버전에 반영한 의견도 이 초안이 계속 따라야 한다. 의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 보고, 일반 표현으로 되돌리라고 지적하지 않는다. 규칙(상세 주소·거리 금지, 마크다운 금지, 가격은 시킨 메뉴 목록과 메뉴판 목록의 것만, 협찬 코드는 맨 위, 사람이 지정한 사진 메뉴, 지어낸 사실 금지)과 부딪혀 따르지 않은 부분은 따르지 않은 것이 맞다. 메뉴판 뒤 메뉴 목록에서 메뉴를 빼라는 의견은 서버가 그 목록 블록에서 빼니 목록 블록은 보지 않는다. 그 의견은 목록 블록에만 적용된다. 본문 문단이 그 메뉴를 말하고 있어도 의견과 어긋난 것이 아니니 3번 항목에서 지적하지 않고, ownerFeedback의 applied도 그것 때문에 false로 하지 않는다.
+const OwnerFeedbackRules = `주인 의견은 이 초안이 따라야 할 주인의 고칠 점이다. 주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 본다. 2번 항목에서 "근거 없음"으로 지적하지 않고, 사진 분석이나 작가가 사진을 보고 파악한 것과 달라도 의견대로 쓴 것을 지적하지 않는다(사람이 메뉴를 지정한 사진만 그 지정이 먼저다). 대신 초안이 의견을 따르지 않은 곳(의견이 빼라고 한 것이 남았거나, 바꾸라고 한 것이 그대로이거나 앞 초안대로 되돌아간 곳)을 3번 항목에서 블록 번호와 함께 지적한다. 앞 버전에 반영한 의견도 이 초안이 계속 따라야 한다. 규칙(상세 주소·거리 금지, 마크다운 금지, 가격은 시킨 메뉴 목록과 메뉴판 목록의 것만, 협찬 코드는 맨 위, 사람이 지정한 사진 메뉴, 지어낸 사실 금지)과 부딪혀 따르지 않은 부분은 따르지 않은 것이 맞다. 메뉴판 뒤 메뉴 목록에서 메뉴를 빼라는 의견은 서버가 그 목록 블록에서 빼니 목록 블록은 보지 않는다. 그 의견은 목록 블록에만 적용된다. 본문 문단이 그 메뉴를 말하고 있어도 의견과 어긋난 것이 아니니 3번 항목에서 지적하지 않고, ownerFeedback의 applied도 그것 때문에 false로 하지 않는다. 이 면제는 목록 빼기 의견이 이름을 댄 메뉴의 본문 언급에만 해당한다. 다른 의견이 본문에서도 그 메뉴나 그 종류 이야기를 빼거나 바꾸라고 했으면 그 의견대로 3번 항목에서 짚고 applied도 그 의견대로 판단한다.
 ownerFeedback은 {"applied": 모든 의견을 규칙 안에서 따랐으면 true 아니면 false, "note": "무엇이 의견대로 들어갔고 무엇이 빠지거나 되돌아갔는지 한두 문장"} 모양으로, 답의 items 옆에 넣는다. ownerFeedback은 체크리스트 통과 여부와 따로다.`
 
 /*
@@ -273,7 +288,7 @@ const EarlierRule = "앞 검수와 같은 기준으로 본다. 고친 자리를 
 // System is the editor's system prompt, with the allowed HTML from blocks.Allowed and what the
 // concept asks the editor to look for.
 func System(c blocks.Concept) string {
-	s := fmt.Sprintf(systemText, writer.ClicheKinds, blocks.AllowedText())
+	s := fmt.Sprintf(systemText, writer.ClicheKinds, blocks.AllowedText(), FixRewriteRule)
 	if p := strings.TrimSpace(c.EditorPrompt); p != "" {
 		s += fmt.Sprintf("\n\n# 포스팅 컨셉: %s\n3번 항목에서 함께 본다: %s", strings.Join(strings.Fields(c.Name), " "), p)
 	}
@@ -326,6 +341,9 @@ func Prompt(b blocks.Brief, doc blocks.Document, checks []blocks.Finding, earlie
 		s.WriteString("\n\n")
 		writer.WriteOwnerFeedback(&s, b)
 		s.WriteString(OwnerFeedbackRules)
+		if len(b.OwnerFeedback) > 1 {
+			s.WriteString("\n" + ChainFeedbackRule)
+		}
 		want += "과 ownerFeedback"
 		if strings.Contains(want, "extraRequest") {
 			want = "체크리스트 다섯 항목, extraRequest, ownerFeedback"
