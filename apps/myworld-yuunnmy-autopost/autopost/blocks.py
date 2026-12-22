@@ -39,10 +39,36 @@ _STYLE_COLOR = re.compile(r"(?i)(?<![-\w])color\s*:")
 
 @dataclass
 class Draft:
+    """cover_file은 export draft.coverFile(대표사진의 photos[].fileName, 없으면 None, T-40da). coverZipFile은 zip 안 이름이라
+    앱은 쓰지 않는다. tags는 draft.tags(없으면 빈 목록). 옛 서버는 두 칸이 없다."""
+
     review_id: str
     version: int
     title: str
     blocks: list[dict] = field(default_factory=list)
+    cover_file: str | None = None
+    tags: list[str] = field(default_factory=list)
+
+
+def cover_file_of(draft_info: dict) -> str | None:
+    """export draft.coverFile. 문자열이 아니거나 비었으면 None(대표사진을 고르지 않음)."""
+    value = draft_info.get("coverFile")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def tags_of(draft_info: dict) -> list[str]:
+    value = draft_info.get("tags")
+    return [str(t) for t in value if isinstance(t, str) and t.strip()] if isinstance(value, list) else []
+
+
+def hashtags(block: dict) -> list[str]:
+    """글 블록이 해시태그만 든 문단(서버가 초안 끝에 붙이는 `#태그 #태그`, T-40da)이면 # 뺀 태그 목록, 아니면 빈 목록."""
+    if kind(block) != "text":
+        return []
+    words = plain_text(block).split()
+    if not words or not all(w.startswith("#") and len(w) > 1 for w in words):
+        return []
+    return [w[1:] for w in words]
 
 
 def kind(block: dict) -> str | None:

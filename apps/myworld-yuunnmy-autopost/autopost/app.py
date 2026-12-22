@@ -71,6 +71,8 @@ class ConsoleProgress(Progress):
 
     def result(self, rr: ReviewReport) -> None:
         print(f"  결과: {rr.result}" + (f" ({rr.reason})" if rr.reason else ""), flush=True)
+        for w in rr.warnings:
+            print(f"  !!! 확인 필요: {w}", flush=True)
 
 
 def exit_code(report: RunReport) -> int:

@@ -191,7 +191,7 @@ class FakeServer:
                                             "sponsorText": "업체로부터 무료 식사를 제공받아 작성한 후기입니다.",
                                             "sponsorInDraft": True, "menus": [], "place": None,
                                             "draft": {"version": review["draftVersion"], "title": review["title"],
-                                                      "blocks": review["blocks"]},
+                                                      "blocks": review["blocks"], **review.get("draftExtra", {})},
                                             "photos": photos})
                 if parts[2] == "photos" and len(parts) == 4 and method == "GET":
                     for p in review["photos"]:
