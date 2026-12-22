@@ -218,7 +218,11 @@ type FeedbackRun struct {
 }
 
 // MaxFeedbackChain is the most characters of the feedbacks one run carries; the oldest go first.
-const MaxFeedbackChain = 4000
+// 50000 since T-40cv (4000 before): a chain over 4000 dropped the oldest feedbacks, and the facts
+// they gave went back to generic wording in the editor and the fix, though the owner had lifted the
+// draft's call and output limits (T-40cp, T-40co). Past it, a dropped feedback's facts that the draft
+// still holds stay sources (writer.OwnerFeedbackFacts, editor.OwnerFeedbackRules).
+const MaxFeedbackChain = 50000
 
 // Notes on the owner's feedback of a version.
 const (
