@@ -9,6 +9,7 @@
  *        사진을 올리는 중에 떠나면 묻는다. 확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED, isLocked)의 리뷰는 모두 읽기 전용이고 안내를 보인다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
  *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
+ *        관리자가 사이트 템플릿을 등록했으면 "협찬 없음 / 사이트들 / 직접 붙여 넣기"를 고르고, 사이트면 코드 값만 넣는다(T-40de, SponsorField).
  *        코드는 글자로만 다루고 그리지 않는다(추적 이미지를 부르지 않게). 저장된 코드는 "코드 있음(링크 host, 이미지 n개)"로 요약하고,
  *        서버 400(errors.sponsorCode 등)은 칸 아래 안내로 보이며 그 칸으로 포커스를 옮긴다.
  *        "리뷰 지우기"(T-40cz): 확정 뒤 읽기 전용이어도 된다. 확인 창(DeleteDialogs)을 거치고, 지우면 목록으로 가서 알림을 보인다.
@@ -35,7 +36,9 @@ import { PhotoManager } from './PhotoManager.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
 import { usageTotalLine } from '../lib/usage.js';
-import { SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, codeLength, sponsorCodeSummaryText } from '../lib/sponsors.js';
+import {
+  CODE_VALUE_LIMIT, SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, SPONSOR_PASTE, applySponsorChoice, codeLength, showsSponsorChoice, sponsorChoice, sponsorCodeSummaryText, sponsorOptions,
+} from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
 
@@ -54,18 +57,18 @@ function Field({ label, hint, error, count, limit, children, id }) {
   );
 }
 
-/* 협찬 코드 칸(T-40bb, T-40bo부터 늘 보인다). 저장된 코드와 같으면 요약을 안내 칸에 함께 보인다 */
-function SponsorCodeField({ fid, form, setForm, error, savedCode }) {
+/* 붙여 넣기 칸(T-40bb, 고를 사이트가 없으면 이 칸만 보인다). 저장된 코드와 같으면 요약을 안내 칸에 함께 보인다 */
+function SponsorPasteField({ fid, form, onChange, error, savedCode, label = SPONSOR_CODE_LABEL }) {
   const id = fid('sponsorCode');
   const saved = String(savedCode ?? '').trim();
   const same = saved !== '' && form.sponsorCode.trim() === saved;
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>{SPONSOR_CODE_LABEL}</label>
+      <label className="field-label" htmlFor={id}>{label}</label>
       <textarea id={id} className="input textarea mono sponsor-code-input" rows={4} value={form.sponsorCode} spellCheck={false}
                 autoComplete="off" autoCapitalize="off" placeholder={'<a href="https://…"><img src="https://…"></a>'}
                 aria-invalid={error ? 'true' : undefined} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
-                onChange={(e) => setForm((f) => ({ ...f, sponsorCode: e.target.value }))} />
+                onChange={(e) => onChange(e.target.value)} />
       <div className="field-foot">
         <span className="field-hint" id={`${id}-hint`}>
           {same && <strong className="sponsor-code-summary">{sponsorCodeSummaryText(saved)}. </strong>}
@@ -78,7 +81,83 @@ function SponsorCodeField({ fid, form, setForm, error, savedCode }) {
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, savedCode }) {
+/*
+ * 협찬 칸(T-40de): "협찬 없음 / 사이트들 / 직접 붙여 넣기" 고르기. 사이트를 고르면 코드 값 칸 하나와 그 템플릿 안내(codeHint)만,
+ * 직접 붙여 넣기는 예전 여러 줄 칸. 고를 사이트가 없으면 고르기 없이 붙여 넣기 칸만(예전 화면).
+ * 리뷰가 쓴 템플릿이 꺼졌으면 그 이름(꺼짐)으로 보이고 코드 값은 읽기만 한다(서버가 꺼진 템플릿을 받지 않는다).
+ * 템플릿 HTML은 이 화면에 오지 않고, 코드도 글자로만 다룬다. 내보내는 것은 sponsorTemplateRender.test.js 시험용이다.
+ */
+export function SponsorField({ fid, form, setForm, errors, review, templates, readOnly }) {
+  const options = sponsorOptions(templates.list, review);
+  const pasteOnly = !showsSponsorChoice(options);
+  const choice = sponsorChoice(form);
+  const picked = options.find((o) => o.value === choice);
+  const savedCode = review?.sponsorCode ?? '';
+  const loadNote = templates.error && !readOnly && (
+    <Notice tone="info" action={<button type="button" className="btn btn-secondary btn-small" onClick={templates.reload}>다시 시도</button>}>
+      협찬 사이트 목록을 불러오지 못했어요. 코드를 직접 붙여 넣을 수 있어요.
+    </Notice>
+  );
+  if (templates.list === null && !templates.error && !review?.sponsorTemplateId) return <p className="muted small">협찬 칸을 불러오는 중…</p>;
+  if (pasteOnly) {
+    return (
+      <>
+        {loadNote}
+        <SponsorPasteField fid={fid} form={form} error={errors.sponsorCode} savedCode={savedCode}
+                           onChange={(sponsorCode) => setForm((f) => ({ ...f, sponsorMode: sponsorCode.trim() ? SPONSOR_PASTE : f.sponsorMode, sponsorCode }))} />
+      </>
+    );
+  }
+  const selectId = fid('sponsorTemplateId');
+  const valueId = fid('sponsorCodeValue');
+  const sameSaved = picked?.templateId && picked.templateId === review?.sponsorTemplateId && form.sponsorCodeValue.trim() === (review?.sponsorCodeValue ?? '');
+  return (
+    <>
+      {loadNote}
+      <div className="field">
+        <label className="field-label" htmlFor={selectId}>협찬</label>
+        <select id={selectId} className="input" value={choice}
+                aria-invalid={errors.sponsorTemplateId ? 'true' : undefined}
+                aria-describedby={errors.sponsorTemplateId ? `${selectId}-error` : `${selectId}-hint`}
+                onChange={(e) => setForm((f) => applySponsorChoice(f, e.target.value))}>
+          {options.map((o) => <option key={o.value} value={o.value} disabled={o.off && o.value !== choice}>{o.label}</option>)}
+        </select>
+        <div className="field-foot">
+          {errors.sponsorTemplateId
+            ? <span className="field-error" id={`${selectId}-error`}><span aria-hidden="true">! </span>{errors.sponsorTemplateId}</span>
+            : <span className="field-hint" id={`${selectId}-hint`}>협찬 리뷰면 사이트를 고르고 캠페인 코드 값만 넣어요. 목록에 없는 사이트는 직접 붙여 넣기.</span>}
+        </div>
+      </div>
+      {picked?.templateId && (
+        <div className="field">
+          <label className="field-label" htmlFor={valueId}>{picked.label} 코드 값</label>
+          <input id={valueId} className="input mono" value={form.sponsorCodeValue} maxLength={CODE_VALUE_LIMIT} readOnly={picked.off}
+                 spellCheck={false} autoComplete="off" autoCapitalize="off" inputMode="url" enterKeyHint="done"
+                 aria-invalid={errors.sponsorCodeValue ? 'true' : undefined}
+                 aria-describedby={errors.sponsorCodeValue ? `${valueId}-error` : `${valueId}-hint`}
+                 onChange={(e) => setForm((f) => ({ ...f, sponsorCodeValue: e.target.value }))} />
+          <div className="field-foot">
+            {errors.sponsorCodeValue
+              ? <span className="field-error" id={`${valueId}-error`}><span aria-hidden="true">! </span>{errors.sponsorCodeValue}</span>
+              : (
+                <span className="field-hint" id={`${valueId}-hint`}>
+                  {sameSaved && savedCode && <strong className="sponsor-code-summary">{sponsorCodeSummaryText(savedCode)}. </strong>}
+                  {picked.off ? '꺼진 템플릿이라 코드 값을 바꿀 수 없어요. 바꾸려면 다른 사이트를 고르거나 직접 붙여 넣어 주세요.' : (picked.codeHint || '캠페인 페이지에서 받은 코드 값만 넣어 주세요.')}
+                </span>
+              )}
+            <span className="field-count" aria-hidden="true">{[...form.sponsorCodeValue].length}/{CODE_VALUE_LIMIT}</span>
+          </div>
+        </div>
+      )}
+      {choice === SPONSOR_PASTE && (
+        <SponsorPasteField fid={fid} form={form} error={errors.sponsorCode} savedCode={savedCode} label="협찬 코드 붙여 넣기"
+                           onChange={(sponsorCode) => setForm((f) => ({ ...f, sponsorCode }))} />
+      )}
+    </>
+  );
+}
+
+function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -99,7 +178,7 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
                      onClear={() => setForm((f) => ({ ...f, location: '' }))} />
-        <SponsorCodeField fid={fid} form={form} setForm={setForm} error={errors.sponsorCode} savedCode={savedCode} />
+        <SponsorField fid={fid} form={form} setForm={setForm} errors={errors} review={review} templates={templates} readOnly={readOnly} />
       </fieldset>
     </section>
   );
@@ -232,6 +311,19 @@ function useConcepts(reviews) {
   return { ...state, reload: load };
 }
 
+/* 고를 수 있는 협찬 사이트 템플릿(T-40de). 못 받으면 붙여 넣기 칸으로 둔다(다시 시도) */
+function useSponsorTemplates(reviews) {
+  const [state, setState] = useState({ list: null, error: null });
+  const load = useCallback(() => {
+    setState({ list: null, error: null });
+    reviews.sponsorTemplates()
+      .then((list) => setState({ list: Array.isArray(list) ? list : [], error: null }))
+      .catch((error) => setState({ list: null, error }));
+  }, [reviews]);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load };
+}
+
 const SAVE_MESSAGES = {
   saved: '저장했어요.',
   same: '바뀐 것이 없어요.',
@@ -259,6 +351,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [deletingDraft, setDeletingDraft] = useState(null); /* 지울지 묻는 초안 버전 */
   const [draftDeleted, setDraftDeleted] = useState(() => peekFlash()?.text ?? ''); /* 초안 화면에서 마지막 버전을 지우고 넘어왔으면 그 알림 */
   const concepts = useConcepts(reviews);
+  const sponsorTemplates = useSponsorTemplates(reviews);
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
   const formRef = useRef(null);
@@ -536,7 +629,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} savedCode={review?.sponsorCode ?? ''} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

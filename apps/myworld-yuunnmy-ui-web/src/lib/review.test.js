@@ -175,6 +175,8 @@ test('주소 읽기', () => {
   assert.equal(isAdminRoute('review'), false);
   /* 협찬처 관리 화면은 없앴다(T-40bo): 목록으로 */
   assert.deepEqual(parseRoute('/admin/sponsors'), { name: 'list' });
+  assert.deepEqual(parseRoute('/admin/sponsor-templates'), { name: 'adminSponsorTemplates' });
+  assert.equal(isAdminRoute('adminSponsorTemplates'), true);
   assert.equal(draftPath('a b', 2), '/reviews/a%20b/drafts/2');
 });
 
@@ -244,12 +246,31 @@ test('협찬 코드(T-40bo·T-40bh): 늘 담고, 바뀌면 PATCH(비우면 null)
   assert.equal(patchBody(coded, { ...form, sponsorCode: `${code}\n` }), null);
   assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '<img src="https://sponsor.example.test/2.gif">' }), { sponsorCode: '<img src="https://sponsor.example.test/2.gif">' });
   assert.deepEqual(patchBody(coded, { ...form, sponsorCode: '' }), { sponsorCode: null });
-  assert.deepEqual(patchBody(plain, { ...formFromReview(plain), sponsorCode: code }), { sponsorCode: code });
+  assert.deepEqual(patchBody(plain, { ...formFromReview(plain), sponsorMode: 'paste', sponsorCode: code }), { sponsorCode: code });
   /* 예전 협찬 리뷰(코드 없이 sponsoredYn Y)는 코드를 건드리지 않으면 아무것도 보내지 않는다 */
   assert.equal(patchBody({ ...review, sponsoredYn: 'Y', sponsorId: 's1' }, formFromReview({ ...review, sponsoredYn: 'Y', sponsorId: 's1' })), null);
   assert.equal(validateForm({ ...form, sponsorCode: 'a'.repeat(8000) }).sponsorCode, undefined);
   assert.match(validateForm({ ...form, sponsorCode: 'a'.repeat(8001) }).sponsorCode, /8000자/);
   assert.equal(firstErrorField({ menus: 'x', sponsorCode: 'y' }), 'sponsorCode');
+});
+
+test('협찬 템플릿(T-40de): 폼 ↔ 본문, 확정 전 PATCH는 바뀐 칸만, 코드 값 오류로 포커스', () => {
+  const merged = '<a href="https://sponsor.example.test/c/FAKE1"><img src="https://img.example.test/t.php?code=FAKE1"></a>';
+  const byTemplate = { ...review, sponsorCode: merged, sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1', sponsorTemplateName: '지어낸 체험단' };
+  const form = formFromReview(byTemplate);
+  assert.deepEqual([form.sponsorMode, form.sponsorTemplateId, form.sponsorCodeValue], ['template', 't1', 'FAKE1']);
+  assert.equal(patchBody(byTemplate, form), null);
+  assert.deepEqual(patchBody(byTemplate, { ...form, sponsorCodeValue: 'FAKE2', storeName: form.storeName }), { sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE2' });
+  assert.deepEqual(patchBody(byTemplate, { ...form, sponsorMode: 'none' }), { sponsorCode: null });
+  assert.deepEqual(patchBody(byTemplate, { ...form, category: '바뀐 맛집' }), { category: '바뀐 맛집' });
+  const created = createBody({ ...formFromReview(null), storeName: '지어낸 국수', menus: [{ name: '지어낸 국수', price: '' }], sponsorMode: 'template', sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1' });
+  assert.equal(created.sponsorTemplateId, 't1');
+  assert.equal(created.sponsorCodeValue, 'FAKE1');
+  assert.equal('sponsorCode' in created, false);
+  assert.match(validateForm({ ...form, sponsorCodeValue: '' }).sponsorCodeValue, /코드 값/);
+  assert.equal(firstErrorField({ menus: 'x', sponsorCodeValue: 'y' }), 'sponsorCodeValue');
+  assert.equal(firstErrorField({ sponsorCodeValue: 'y', sponsorTemplateId: 'z' }), 'sponsorTemplateId');
+  assert.equal(firstErrorField({ category: 'x', sponsorCodeValue: 'y' }), 'category');
 });
 
 test('확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED)는 모두 잠기고 안내가 있다', () => {

@@ -32,6 +32,8 @@ export const accessApi = (api) => ({
 export const reviewApi = (api) => ({
   /* 고를 수 있는 포스팅 컨셉(ACTIVE) [{ id, name, description, sort }]. 프롬프트는 오지 않는다 */
   concepts: () => api.get(`${REVIEW}/concepts`),
+  /* 고를 수 있는 협찬 코드 템플릿(켜진 것) [{ templateId, name, codeHint, sortOrder }]. HTML은 오지 않는다(T-40dd) */
+  sponsorTemplates: () => api.get(`${REVIEW}/sponsor-templates`),
   /* 네이버 지역 검색 [{ name, category, address, roadAddress, mapx, mapy, link }] 5개까지. 키가 없으면 503 REVIEW030 */
   places: (query) => api.get(`${REVIEW}/places?query=${id(query)}`),
   list: () => api.get(BASE),
@@ -76,13 +78,18 @@ export const desktopApi = (api) => ({
   latest: () => api.get(`${REVIEW}/desktop-releases/latest`),
 });
 
-/* 관리자(ADMIN만): 컨셉, 말투 가이드, 수집. 관리자 화면 밖에서는 부르지 않는다 */
+/* 관리자(ADMIN만): 컨셉, 협찬 코드 템플릿, 말투 가이드, 수집. 관리자 화면 밖에서는 부르지 않는다 */
 export const adminApi = (api) => ({
   concepts: () => api.get(`${ADMIN}/concepts`),
   createConcept: (body) => api.post(`${ADMIN}/concepts`, body),
   updateConcept: (conceptId, body) => api.put(`${ADMIN}/concepts/${id(conceptId)}`, body),
   archiveConcept: (conceptId) => api.post(`${ADMIN}/concepts/${id(conceptId)}/archive`),
   orderConcepts: (conceptIds) => api.put(`${ADMIN}/concepts/order`, { conceptIds }),
+  /* 협찬 코드 템플릿(T-40dd). 목록은 꺼진 것까지 html 원문 그대로 온다: 화면은 글자로만 보인다 */
+  sponsorTemplates: () => api.get(`${ADMIN}/sponsor-templates`),
+  createSponsorTemplate: (body) => api.post(`${ADMIN}/sponsor-templates`, body),
+  updateSponsorTemplate: (templateId, body) => api.put(`${ADMIN}/sponsor-templates/${id(templateId)}`, body),
+  disableSponsorTemplate: (templateId) => api.post(`${ADMIN}/sponsor-templates/${id(templateId)}/disable`),
   guides: () => api.get(`${ADMIN}/style-guides`),
   guide: (version) => api.get(`${ADMIN}/style-guides/${id(version)}`),
   approveGuide: (version) => api.post(`${ADMIN}/style-guides/${id(version)}/approve`),
