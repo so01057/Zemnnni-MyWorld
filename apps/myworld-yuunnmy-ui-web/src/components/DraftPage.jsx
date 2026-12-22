@@ -376,7 +376,7 @@ function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewh
     }
   };
   const baseView = baseVersionView(version, latest);
-  const describedBy = [`${id}-hint`, `${id}-count`, blocked ? `${id}-lock` : null, localError ? `${id}-error` : null].filter(Boolean).join(' ');
+  const describedBy = [`${id}-hint`, `${id}-base`, baseView.stale ? `${id}-stale` : null, `${id}-count`, blocked ? `${id}-lock` : null, localError ? `${id}-error` : null].filter(Boolean).join(' ');
   return (
     <form className="card feedback-card" onSubmit={submit} aria-labelledby={`${id}-h`} noValidate>
       <h2 className="section-title" id={`${id}-h`}>작가에게 의견</h2>
@@ -385,9 +385,8 @@ function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewh
       <p className="muted small" id={`${id}-hint`}>이 초안을 읽고 고칠 점을 적으면 작가가 의견대로 고친 새 버전을 만들어요. {version}번째 초안은 그대로 남아요.</p>
       <p className="muted small" id={`${id}-base`}>{baseView.base}</p>
       {baseView.stale && (
-        <Notice>
+        <Notice tone="info" quiet id={`${id}-stale`} action={<button type="button" className="btn btn-secondary" onClick={onOpenLatest}>최신 버전 열기</button>}>
           최신은 {baseView.latest}번째예요. 이 의견은 {version}번째 기준이라 {baseView.latest}번째에서 고친 것이 빠질 수 있어요. {baseView.latest}번째 기준으로 하려면 그 초안을 열고 보내세요.
-          <button type="button" className="btn btn-secondary" onClick={onOpenLatest}>최신 버전 열기</button>
         </Notice>
       )}
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
@@ -580,6 +579,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
 
   const { review, drafts, draft } = data;
   const photos = review.photos ?? [];
+  const latestDraft = latestVersion(drafts, review.latestDraftVersion);
   const reviewConfirmed = isLocked(review.status);
   const drafting = review.draftingYn === 'Y';
   const editable = draft.status === 'DRAFT' && !reviewConfirmed;
@@ -624,7 +624,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           )}
         </div>
         {forkLine(draft.editorReport) && <p className="muted small fork-line">{forkLine(draft.editorReport)}</p>}
-        {pickedDraft && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
+        {pickedDraft && !(picked === version && forkLine(draft.editorReport)) && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
         <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
@@ -661,7 +661,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm version={version} latest={latestVersion(drafts, review.latestDraftVersion)} onOpenLatest={() => navigate(draftPath(reviewId, latestVersion(drafts, review.latestDraftVersion)))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {confirming && (
