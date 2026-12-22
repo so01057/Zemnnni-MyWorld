@@ -13,6 +13,7 @@ import { summary } from './uploadQueue.js';
 export const DRAFTING_BLOCK = '초안을 만드는 중이라 지금은 지울 수 없어요. 끝난 뒤 지워 주세요.';
 export const IRREVERSIBLE = '되돌릴 수 없어요. 사진과 초안이 모두 지워져요.';
 export const NAVER_KEPT = '네이버에 이미 저장한 글은 그대로 남아요.';
+export const FILES_WARNING = '사진 파일 일부를 지우지 못했어요. 리뷰는 지워졌고, 남은 파일은 관리자가 정리해요.';
 export const DRAFT_IRREVERSIBLE = '되돌릴 수 없어요. 이 버전의 제목과 본문이 지워져요. 다른 버전과 사진은 그대로예요.';
 
 const storeKey = (name) => String(name ?? '').trim().toLowerCase();
@@ -81,18 +82,19 @@ export function reviewDeleteBlock(review, { uploading = false, short = false } =
 }
 
 /*
- * 리뷰 지우기 확인 창의 글. draftCount는 지금 남은 초안 버전 수(모르면 null → "확인 중").
+ * 리뷰 지우기 확인 창의 글. draftCount는 지금 남은 초안 버전 수(모르면 null → "확인 중"), freshPhotoCount는 창을 열 때 다시 읽은 사진 수(없으면 review의 수).
  * 확정·저장된 리뷰(isLocked)면 네이버 글이 남는다는 줄을 더한다
  */
-export function reviewDeleteView(review, draftCount) {
+export function reviewDeleteView(review, draftCount, freshPhotoCount = null) {
   const created = formatDoneAt(review?.createdAt);
+  const photos = Number.isInteger(freshPhotoCount) && freshPhotoCount >= 0 ? freshPhotoCount : Number(review?.photoCount ?? review?.photos?.length ?? 0);
   const drafts = Number.isInteger(draftCount) && draftCount >= 0 ? `${draftCount}개` : '확인 중';
   return {
     title: '이 리뷰를 지울까요?',
     facts: [
       { label: '가게', value: String(review?.storeName ?? '').trim() || '이름 없음' },
       { label: '만든 날짜', value: created || '알 수 없음' },
-      { label: '사진', value: `${Number(review?.photoCount ?? review?.photos?.length ?? 0)}장` },
+      { label: '사진', value: `${photos}장` },
       { label: '초안', value: drafts },
     ],
     irreversible: IRREVERSIBLE,
@@ -105,8 +107,9 @@ export function reviewDeletedNotice(storeName, result) {
   const name = String(storeName ?? '').trim();
   const done = name ? `"${name}" 리뷰를 지웠어요.` : '리뷰를 지웠어요.';
   if (result?.filesRemovedYn !== 'N') return { text: done, warning: '' };
-  const warning = String(result?.warning ?? '').trim() || '사진 파일 일부를 지우지 못했어요. 리뷰는 지워졌고, 남은 파일은 관리자가 정리해요.';
-  return { text: done, warning };
+  const raw = String(result?.warning ?? '').trim();
+  if (raw) console.warn('[reviewDelete] server warning:', raw);
+  return { text: done, warning: FILES_WARNING };
 }
 
 /*

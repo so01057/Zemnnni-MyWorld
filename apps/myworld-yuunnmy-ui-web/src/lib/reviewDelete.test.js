@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DRAFTING_BLOCK, DRAFTING_BLOCK_SHORT, IRREVERSIBLE, NAVER_KEPT, UPLOADING_BLOCK, UPLOADING_BLOCK_SHORT, afterDraftDeletePath, createdLine, draftDeleteState, draftDeletedText,
+  DRAFTING_BLOCK, DRAFTING_BLOCK_SHORT, FILES_WARNING, IRREVERSIBLE, NAVER_KEPT, UPLOADING_BLOCK, UPLOADING_BLOCK_SHORT, afterDraftDeletePath, createdLine, draftDeleteState, draftDeletedText,
   isUploading, ordinalLabel, reviewDeleteBlock, reviewDeleteView, reviewDeletedNotice, storeOrdinals,
 } from './reviewDelete.js';
 import { createUploadStore } from './uploadStore.js';
@@ -108,7 +108,13 @@ test('확정·저장된 리뷰면 네이버 글이 남는다는 줄을 더한다
 test('지운 뒤 알림: 파일을 다 못 지웠으면(filesRemovedYn = N) 경고', () => {
   assert.deepEqual(reviewDeletedNotice('지어낸 국수', { filesRemovedYn: 'Y', warning: null }), { text: '"지어낸 국수" 리뷰를 지웠어요.', warning: '' });
   assert.deepEqual(reviewDeletedNotice('', {}), { text: '리뷰를 지웠어요.', warning: '' });
-  assert.equal(reviewDeletedNotice('a', { filesRemovedYn: 'N', warning: '서버 경고 문장' }).warning, '서버 경고 문장');
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const n = reviewDeletedNotice('a', { filesRemovedYn: 'N', warning: 'bucket/internal/path 서버 원문' });
+    assert.equal(n.warning, FILES_WARNING);
+    assert.doesNotMatch(n.warning, /bucket/);
+  } finally { console.warn = warn; }
   assert.match(reviewDeletedNotice('a', { filesRemovedYn: 'N' }).warning, /사진 파일 일부를 지우지 못했어요/);
 });
 
@@ -129,4 +135,11 @@ test('초안을 지운 뒤 남은 최신 버전, 없으면 리뷰 화면', () =>
   assert.equal(afterDraftDeletePath('r1', null, 1), '/reviews/r1');
   assert.equal(draftDeletedText(2, true), '2번째 초안을 지웠어요.');
   assert.match(draftDeletedText(1, false), /남은 초안이 없어/);
+});
+
+test('reviewDeleteView: 창을 열 때 다시 읽은 사진 수가 목록의 수보다 앞선다', () => {
+  const r = { storeName: '지어낸 국수', photoCount: 3 };
+  assert.equal(reviewDeleteView(r, 1, 5).facts.find((f) => f.label === '사진').value, '5장');
+  assert.equal(reviewDeleteView(r, 1, null).facts.find((f) => f.label === '사진').value, '3장');
+  assert.equal(reviewDeleteView(r, 1, 0).facts.find((f) => f.label === '사진').value, '0장');
 });
