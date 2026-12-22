@@ -107,7 +107,11 @@ function Report({ report, view }) {
         <>
           <h3 className="sub-title">{owner.fromVersion ? `${owner.fromVersion}번째 초안에 준 의견` : '주인 의견'}</h3>
           <p className="owner-feedback">{owner.text}</p>
-          {owner.appliedNote && <p className="small"><b>작가가 고친 것:</b> {owner.appliedNote}</p>}
+          {owner.appliedNote && <p className="small"><b>편집장 마지막 판단:</b> {owner.appliedNote}</p>}
+          {owner.menuBoardExclude.length > 0 && <p className="small"><b>메뉴판 목록에서 뺀 메뉴:</b> {owner.menuBoardExclude.join(', ')}</p>}
+          {owner.menuBoardIgnored.length > 0 && <p className="small"><b>목록에서 못 찾은 이름:</b> {owner.menuBoardIgnored.join(', ')}</p>}
+          {owner.menuBoardNote && <p className="small muted">{owner.menuBoardNote}</p>}
+          {owner.chainNote && <p className="small muted">{owner.chainNote}</p>}
         </>
       )}
       <WebInfo view={view} />

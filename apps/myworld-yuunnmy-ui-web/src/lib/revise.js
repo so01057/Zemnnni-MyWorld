@@ -36,8 +36,11 @@ export function feedbackError(text) {
 /* 보낼 본문. 앞뒤 공백은 서버도 빼지만 글자 수를 서버와 같게 센다 */
 export const feedbackBody = (text) => ({ feedback: String(text ?? '').trim() });
 
+const names = (v) => (Array.isArray(v) ? v.map((n) => String(n ?? '').trim()).filter(Boolean) : []);
+
 /*
- * 새 버전 보고서의 주인 의견(editorReport.ownerFeedback = { fromVersion, feedback, appliedNote }).
+ * 새 버전 보고서의 주인 의견(editorReport.ownerFeedback = { fromVersion, feedback, appliedNote(편집장이 마지막으로 본 판단), branched, branchNote,
+ * chainNote, menuBoardExclude, menuBoardIgnored, menuBoardNote }).
  * 의견으로 만든 버전이 아니면 null. text는 앞뒤 공백만 뺀 원문(보고서에 줄바꿈 그대로), feedback은 줄바꿈·공백을 한 칸으로 줄인 한 줄
  */
 export function ownerFeedbackView(report) {
@@ -52,6 +55,12 @@ export function ownerFeedbackView(report) {
     text,
     feedback,
     appliedNote: String(of.appliedNote ?? '').trim(),
+    branched: of.branched === true,
+    branchNote: String(of.branchNote ?? '').trim(),
+    chainNote: String(of.chainNote ?? '').trim(),
+    menuBoardNote: String(of.menuBoardNote ?? '').trim(),
+    menuBoardExclude: names(of.menuBoardExclude),
+    menuBoardIgnored: names(of.menuBoardIgnored),
   };
 }
 
@@ -84,5 +93,6 @@ export function baseVersionView(version, latest) {
 /* 의견으로 만든 버전이 어느 버전에서 갈라졌는지 한 줄. 아니면 '' */
 export function forkLine(report) {
   const view = ownerFeedbackView(report);
-  return view?.fromVersion ? `${view.fromVersion}번째에서 갈라짐` : '';
+  if (!view?.fromVersion) return '';
+  return view.branched && view.branchNote ? view.branchNote : `${view.fromVersion}번째에서 갈라짐`;
 }

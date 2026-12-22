@@ -25,7 +25,7 @@ test('주인 의견 보고서: 없거나 빈 의견이면 null', () => {
   assert.equal(ownerFeedbackView({}), null);
   assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: '  ' } }), null);
   assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 2, feedback: '지어낸\n의견', appliedNote: ' 고쳤어요 ' } }),
-    { fromVersion: 2, text: '지어낸\n의견', feedback: '지어낸 의견', appliedNote: '고쳤어요' });
+    { fromVersion: 2, text: '지어낸\n의견', feedback: '지어낸 의견', appliedNote: '고쳤어요', branched: false, branchNote: '', chainNote: '', menuBoardNote: '', menuBoardExclude: [], menuBoardIgnored: [] });
   assert.equal(ownerFeedbackView({ ownerFeedback: { fromVersion: 'x', feedback: '지어낸' } }).fromVersion, null);
 });
 
@@ -59,4 +59,7 @@ test('갈라짐 한 줄: 의견으로 만든 버전만', () => {
   assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: '줄여 줘' } }), '4번째에서 갈라짐');
   assert.equal(forkLine({ ownerFeedback: { feedback: '줄여 줘' } }), '');
   assert.equal(forkLine({}), '');
+  assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: 'x', branched: true, branchNote: '최신 버전(5)이 아닌 버전 4에서 갈라진 버전입니다.' } }),
+    '최신 버전(5)이 아닌 버전 4에서 갈라진 버전입니다.');
+  assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: 'x', menuBoardExclude: [' 가 ', ''], menuBoardIgnored: ['나'] } }).menuBoardExclude, ['가']);
 });
