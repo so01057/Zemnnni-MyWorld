@@ -174,13 +174,15 @@ func (s *Service) build(ctx context.Context, id string, guide Guide, rec *llm.Re
 		return 0, err
 	}
 	res.Report.PhotoAnalysis = &analysis
-	return s.saveDraft(ctx, id, guide, concept, res, rec)
+	return s.saveDraft(ctx, id, guide, concept, res, nil, rec)
 }
 
 /*
 buildFeedback writes the next version of draft version from the owner's feedback. The draft is
 read again here, so an edit the owner saved before the run started is what the writer rewrites. The
-feedbacks that led to it (feedbackChain) and the newest version go with the run.
+feedbacks that led to it (feedbackChain) and the newest version go with the run. The new version
+keeps the draft's tags unless the feedback changes them (compose.RunFeedback), and its cover while
+the new blocks still use that photo.
 */
 func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string, rec *llm.Recorder) (int, error) {
 	d, err := s.store.Draft(ctx, id, version)
@@ -211,7 +213,11 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 		return 0, err
 	}
 	res.Report.PhotoAnalysis = &analysis
-	return s.saveDraft(ctx, id, guide, concept, res, rec)
+	photos, err := s.photos(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	return s.saveDraft(ctx, id, guide, concept, res, keptCover(d.CoverPhotoID, photos, res.Doc.Blocks), rec)
 }
 
 // MaxFeedbackHops is the most versions feedbackChain walks back.
@@ -225,7 +231,7 @@ deleted keeps its ownerFeedback and stays in the chain (ChainDraft); one that is
 before ends it.
 */
 func (s *Service) feedbackRun(ctx context.Context, id string, d *Draft, feedback string) (compose.FeedbackRun, error) {
-	run := compose.FeedbackRun{FromVersion: d.Version, LatestVersion: d.Version, Feedback: feedback}
+	run := compose.FeedbackRun{FromVersion: d.Version, LatestVersion: d.Version, Feedback: feedback, Tags: d.Tags}
 	all, err := s.store.Drafts(ctx, id)
 	if err != nil {
 		return run, err
@@ -314,8 +320,9 @@ func (s *Service) failedUsage(ctx context.Context, id string) *llm.UsageReport {
 	return &u
 }
 
-/* saveDraft stores a finished generation as the review's next DRAFT version. */
-func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept *blocks.Concept, res compose.Result, rec *llm.Recorder) (int, error) {
+/* saveDraft stores a finished generation as the review's next DRAFT version, with its tags and cover (nil on a first draft). */
+func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept *blocks.Concept, res compose.Result, cover *string,
+	rec *llm.Recorder) (int, error) {
 	usage := rec.Usage()
 	res.Report.Usage = &usage
 	slog.InfoContext(ctx, "[Service] 초안 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
@@ -323,7 +330,8 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
-		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID}, generatorActor)
+		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID, Tags: res.Tags,
+		CoverPhotoID: cover}, generatorActor)
 }
 
 /*
@@ -475,17 +483,25 @@ func (s *Service) Draft(ctx context.Context, a Actor, id string, version int) (D
 	return *d, nil
 }
 
-// DraftInput is the PUT body: the whole draft as the owner edited it.
+/*
+DraftInput is the PUT body: the whole draft as the owner edited it. Tags and CoverPhotoID are raw
+so no key (keep it, as an older screen sends) differs from null (clear it); see ownerTags and ownerCover.
+*/
 type DraftInput struct {
-	Title  string         `json:"title"`
-	Blocks []blocks.Block `json:"blocks"`
+	Title        string          `json:"title"`
+	Blocks       []blocks.Block  `json:"blocks"`
+	Tags         json.RawMessage `json:"tags"`
+	CoverPhotoID json.RawMessage `json:"coverPhotoId"`
 }
 
 /*
 UpdateDraft saves the owner's edit of a DRAFT through the same rules as a generated draft: the
 HTML is cleaned, the sponsor code stays first, and an image block must be one of the review's
 photos. A draft that fails those answers REVIEW019 and is not saved; unused photos and removed
-formatting are only reported.
+formatting are only reported. Tags and the cover change only when the body has their key: tags
+that are not 0 to blocks.MaxTags clean ones answer 400 errors.tags, and a cover that is not one of
+the review's photos the edited blocks use 400 errors.coverPhotoId. A kept cover the edit took out
+of the blocks becomes null.
 */
 func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version int, in DraftInput) (Draft, error) {
 	r, err := s.editable(ctx, a, id)
@@ -498,6 +514,14 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	}
 	if d == nil {
 		return Draft{}, ErrDraftNotFound
+	}
+	tags, setTags, err := ownerTags(in.Tags)
+	if err != nil {
+		return Draft{}, err
+	}
+	cover, setCover, err := ownerCover(in.CoverPhotoID)
+	if err != nil {
+		return Draft{}, err
 	}
 	c, err := s.context(ctx, r)
 	if err != nil {
@@ -513,6 +537,20 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	if bad := blocks.Blocking(rep.Checks); len(bad) > 0 {
 		return Draft{}, ErrDraftCheck(bad)
 	}
+	photos, err := s.photos(ctx, id)
+	if err != nil {
+		return Draft{}, err
+	}
+	if setCover && !coverIn(cover, photos, doc.Blocks) {
+		return Draft{}, errCover
+	}
+	if setTags {
+		d.Tags = tags
+	}
+	if setCover {
+		d.CoverPhotoID = cover
+	}
+	d.CoverPhotoID = keptCover(d.CoverPhotoID, photos, doc.Blocks)
 	d.Title, d.Blocks, d.Report = doc.Title, doc.Blocks, &rep
 	if err := s.store.UpdateDraft(ctx, *d, a.ID); err != nil {
 		return Draft{}, err

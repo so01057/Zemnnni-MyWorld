@@ -56,6 +56,9 @@ type Brief struct {
 	PlanNote string
 	// KeepPhotos leaves the photos where the draft has them: a rewrite of a draft the owner placed by hand.
 	KeepPhotos bool
+	// Tags are the tags of the draft a rewrite starts from (T-40da), which the writer changes only
+	// when the feedback is about them. Empty on a first draft.
+	Tags []string
 }
 
 // Concept is the posting concept a draft is written in: a mood, never the owner's tone, which

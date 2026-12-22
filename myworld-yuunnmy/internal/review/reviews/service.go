@@ -181,8 +181,14 @@ type Draft struct {
 	Rounds            int              `json:"rounds"`
 	StyleGuideVersion int              `json:"styleGuideVersion"`
 	ConceptID         *string          `json:"conceptId"`
-	CreatedAt         time.Time        `json:"createdAt"`
-	ModifiedAt        time.Time        `json:"modifiedAt"`
+	// Tags are the post's tags (T-40da), never blocks: suggested by the writer and the server
+	// (blocks.SuggestTags) or the owner's own, [] on a draft made before them.
+	Tags []string `json:"tags"`
+	// CoverPhotoID is the photo the owner picked as the post's cover, one the draft's blocks use;
+	// null leaves it to the blog.
+	CoverPhotoID *string   `json:"coverPhotoId"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ModifiedAt   time.Time `json:"modifiedAt"`
 }
 
 // FeedbackSummaryChars is how much of the owner's feedback a version's summary keeps.

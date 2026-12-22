@@ -225,6 +225,12 @@ func (m *memStore) DeletePhoto(_ context.Context, id, photoID, _ string) (*Photo
 				rest[k].SortOrder = k + 1
 			}
 			m.photos[id] = rest
+			/* The cover's foreign key is ON DELETE SET NULL. */
+			for k, d := range m.drafts[id] {
+				if d.CoverPhotoID != nil && *d.CoverPhotoID == photoID {
+					m.drafts[id][k].CoverPhotoID = nil
+				}
+			}
 			return &p, nil
 		}
 	}

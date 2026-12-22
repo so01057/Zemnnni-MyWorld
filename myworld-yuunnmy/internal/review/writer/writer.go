@@ -114,6 +114,9 @@ type Output struct {
 	// MenuBoardExclude are the dishes the owner's feedback asked to take out of the menu board's
 	// list, as the writer named them, set only by Feedback. The server takes them out (T-40cs).
 	MenuBoardExclude []string
+	// Tags are the blog tags the answer suggests as it wrote them (T-40da), set by Write and
+	// Feedback; blocks.SuggestTags cleans them. Empty when the answer had none or got them wrong.
+	Tags []string
 	// DroppedEdits are the edits of a fix answer that did not fit the draft and were left out,
 	// each as the server's reason, set only by Revise and ReviseAgain.
 	DroppedEdits []string
@@ -140,6 +143,7 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 	}
 	out := searched(req, res, a)
 	out.PhotoPlan = blocks.CleanPhotoPlan(a.plan, b.Context().Files)
+	out.Tags = a.tags
 	return out, nil
 }
 
@@ -183,6 +187,7 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 	out := searched(req, res, a)
 	out.FeedbackNote = oneLine(a.note)
 	out.MenuBoardExclude = a.exclude
+	out.Tags = a.tags
 	return out, nil
 }
 
@@ -424,13 +429,14 @@ func Parse(text string) (blocks.Document, error) {
 	return a.doc, err
 }
 
-/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note and the menu board lines to take out. */
+/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note, the menu board lines to take out and its tags. */
 type answer struct {
 	doc     blocks.Document
 	facts   []blocks.WebFact
 	plan    []blocks.PhotoNote
 	note    string
 	exclude []string
+	tags    []string
 }
 
 func parse(text string) (answer, error) {
@@ -444,6 +450,7 @@ func parse(text string) (answer, error) {
 		PhotoPlan    json.RawMessage  `json:"photoPlan"`
 		FeedbackNote json.RawMessage  `json:"feedbackNote"`
 		Exclude      json.RawMessage  `json:"menuBoardExclude"`
+		Tags         json.RawMessage  `json:"tags"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return answer{}, err
@@ -458,6 +465,9 @@ func parse(text string) (answer, error) {
 	}
 	if json.Unmarshal(d.FeedbackNote, &a.note) != nil {
 		a.note = ""
+	}
+	if json.Unmarshal(d.Tags, &a.tags) != nil {
+		a.tags = nil
 	}
 	var exclude []string
 	if json.Unmarshal(d.Exclude, &exclude) == nil {
@@ -639,7 +649,7 @@ const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 맨 �
 const systemTail = `
 답은 아래 모양의 JSON 객체 하나만 쓴다. 설명이나 코드 블록 표시는 붙이지 않는다.
 JSON은 줄바꿈·들여쓰기·불필요한 공백 없이 한 줄로 쓴다. 답의 길이에는 한도가 있으니 글이 아닌 데 글자를 쓰지 않는다.
-{"title":"글 제목","photoPlan":[{"file":"01_파일이름.jpg","kind":"음식","menu":"시킨 메뉴 이름","note":"눈에 띄는 것 한 줄"}],"blocks":[블록,...],"webFacts":[{"fact":"사실 한 줄","url":"https://..."}]}
+{"title":"글 제목","photoPlan":[{"file":"01_파일이름.jpg","kind":"음식","menu":"시킨 메뉴 이름","note":"눈에 띄는 것 한 줄"}],"blocks":[블록,...],"webFacts":[{"fact":"사실 한 줄","url":"https://..."}],"tags":["태그",...]}
 photoPlan은 "분석:"이 없는 사진마다 하나, 사진 목록의 파일 이름 그대로 쓴다. kind는 외관·내부·메뉴판·음식·기타 중 하나다. menu는 음식이면 시킨 메뉴 목록의 이름 그대로(사람이 지정했으면 그 이름, 알 수 없으면 "모름"), 음식이 아니면 null이다.
 블록 종류(아래에 적힌 칸만 쓰고, 빈 칸은 넣지 않는다):
 - {"type":"text","html":"<p>...</p>"}: 글. html에는 %s 만 쓴다. 다른 태그·속성·스타일은 서버가 지운다.
@@ -649,7 +659,17 @@ photoPlan은 "분석:"이 없는 사진마다 하나, 사진 목록의 파일 �
 - {"type":"heading","text":"..."}: 소제목(짧은 한 줄)
 - {"type":"divider"}: 구분선
 기본값인 서식은 쓰지 않는다. 서버가 기본값으로 채운다: 왼쪽 정렬이면 style 없이 <p>만 쓰고(text-align:left 금지), 기본 글자색이면 <span>을 쓰지 않고, 굵게가 아니면 <b>를 쓰지 않는다. 가운데 정렬·색·굵게처럼 말투 가이드가 바라는 서식만 쓴다.
-지도(장소)와 스티커는 넣지 않는다. 지도는 서버가 맨 끝에 붙이고, 스티커는 주인이 직접 넣는다.`
+지도(장소)와 스티커는 넣지 않는다. 지도는 서버가 맨 끝에 붙이고, 스티커는 주인이 직접 넣는다.
+%s`
+
+/*
+TagsRule is how the writer suggests the post's tags (T-40da): in the answer's tags, never in a
+block. The server cleans them and fills them up from the facts (blocks.SuggestTags).
+*/
+var TagsRule = fmt.Sprintf("tags에는 이 글의 블로그 태그를 %d~%d개 적는다. 태그는 # 없이 한글·영문·숫자로만, 띄어쓰기 없이 하나 %d~%d자로 쓴다. "+
+	"시킨 메뉴, 카테고리, 지역(시·구·동, 역 이름)과 그 조합(지역+맛집, 지역+카테고리, 지역+시킨 메뉴)을 앞에 두고, 가게 이름을 넣는다. "+
+	"시키지 않은 메뉴(메뉴판에만 있는 메뉴), 도로명·번지·층 같은 상세 주소, 근거 없는 최상급(1등, 1위, 최고 같은 말)은 넣지 않는다. 태그는 본문 블록에 쓰지 않는다.",
+	blocks.MinTags, blocks.MaxTags, blocks.TagMinChars, blocks.TagMaxChars)
 
 // System is the writer's system prompt: the rules, with the body's least length when there is one
 // (zero leaves that rule out), the allowed HTML from blocks.Allowed, and the concept's prompt
@@ -668,7 +688,7 @@ func System(c blocks.Concept, minChars int) string {
 		n++
 		fmt.Fprintf(&s, "%d. %s\n", n, r)
 	}
-	fmt.Fprintf(&s, systemTail, blocks.AllowedText())
+	fmt.Fprintf(&s, systemTail, blocks.AllowedText(), TagsRule)
 	if p := strings.TrimSpace(c.WriterPrompt); p != "" {
 		fmt.Fprintf(&s, "\n\n# 포스팅 컨셉: %s\n%s\n이 컨셉은 분위기다. 말투 가이드와 위 규칙이 먼저다.", oneLine(c.Name), p)
 	}
@@ -912,7 +932,7 @@ upload order, and a fix that put the photos back in it would undo the flow.
 const KeepOrder = "사진 블록의 순서는 사진 배치 계획(없으면 첫 초안이 글 흐름에 맞게 정한 것)이니 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. 메뉴와 사진의 짝이 틀렸다는 지적이면, 사진 배치 계획이 있으면 사진 블록은 그대로 두고 글을 그 칸에 맞게 고치거나 옮기고, 없으면 그 사진 블록만 맞는 메뉴 문단 곁으로 옮기고 다른 사진은 움직이지 않는다."
 
 // Answer is how every fix answers: the whole draft in the same shape, without a new photo plan.
-const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 photoPlan과 webFacts는 빈 배열로 둔다."
+const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 photoPlan과 webFacts는 빈 배열로 두며 tags는 쓰지 않는다."
 
 /*
 FeedbackRules is how the feedback run treats the owner's feedback: do what it asks, keep the rest,
@@ -928,6 +948,12 @@ const (
 
 // FeedbackAnswer is how the feedback run answers: the whole draft with its note.
 const FeedbackAnswer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답한다. photoPlan은 빈 배열로 두고, webFacts에는 이번에 새로 찾은 웹 사실만 적고, 맨 끝에 \"feedbackNote\":\"고친 것 한두 문장\"을 더한다."
+
+/*
+FeedbackTags is the feedback run's line on the tags (T-40da): the server keeps the version's tags
+unless the feedback is about them, so the writer gives tags only then.
+*/
+const FeedbackTags = "주인 의견이 태그를 말하면(더하기, 빼기, 바꾸기) 위 \"지금 태그\"를 의견대로 고친 태그 전체를 tags에 적는다. 의견이 태그를 말하지 않으면 tags는 빈 배열로 둔다. 서버가 지금 태그를 그대로 둔다."
 
 /*
 OwnerFeedbackFacts is how every writer and editor prompt of a feedback run treats a fact the owner
@@ -1014,6 +1040,7 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
 	s.WriteString("# 지금 초안 (블록 번호는 1부터)\n")
 	s.WriteString(cur)
 	s.WriteString("\n\n")
+	WriteTags(&s, b)
 	WriteExtraRequest(&s, b)
 	WriteOwnerFeedback(&s, b)
 	search := FeedbackNoSearch
@@ -1024,8 +1051,24 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
 	if _, ok := b.Plan.MenuBoardBlock(); (ok || (b.Plan != nil && len(b.Plan.MenuBoardExcluded) > 0)) && !b.KeepPhotos {
 		s.WriteString(" " + FeedbackMenuBoard)
 	}
-	s.WriteString(" " + FeedbackAnswer)
+	s.WriteString(" " + FeedbackTags + " " + FeedbackAnswer)
 	return s.String(), nil
+}
+
+/* WriteTags writes the tags of the draft a rewrite starts from (b.Tags) on one line, or that it has none. */
+func WriteTags(s *strings.Builder, b blocks.Brief) {
+	s.WriteString("# 지금 태그\n")
+	if len(b.Tags) == 0 {
+		s.WriteString("(없음)\n\n")
+		return
+	}
+	for i, t := range b.Tags {
+		if i > 0 {
+			s.WriteByte(' ')
+		}
+		s.WriteString("#" + t)
+	}
+	s.WriteString("\n\n")
 }
 
 /*
