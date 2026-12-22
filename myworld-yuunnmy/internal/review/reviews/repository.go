@@ -510,6 +510,10 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 	if err != nil {
 		return 0, err
 	}
+	tags, err := tagsJSON(d.Tags)
+	if err != nil {
+		return 0, err
+	}
 	var version int
 	err = r.inTx(ctx, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, d.ReviewID, false); err != nil {
@@ -521,10 +525,10 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 		}
 		at := now()
 		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_draft (draft_id, review_id, version, title, blocks, editor_report, rounds,
-				style_guide_version, concept_id, status, creator, create_dt, modifier, modify_dt)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $10, $11, $10, $11)`,
+				style_guide_version, concept_id, status, tags, cover_photo_id, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $12, $13, $10, $11, $10, $11)`,
 			ids.NewULID(), d.ReviewID, version, truncate(d.Title, blocks.MaxTitle), raw, report, d.Rounds, d.StyleGuideVersion,
-			d.ConceptID, actor, at); err != nil {
+			d.ConceptID, actor, at, tags, d.CoverPhotoID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'DRAFTED', modifier = $2, modify_dt = $3
@@ -535,13 +539,13 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 }
 
 const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt,
-	editor_report->'usage'->'total', editor_report->'ownerFeedback'`
+	editor_report->'usage'->'total', editor_report->'ownerFeedback', tags, cover_photo_id`
 
 func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	var d Draft
-	var raw, report, total, feedback []byte
+	var raw, report, total, feedback, tags []byte
 	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt,
-		&total, &feedback}
+		&total, &feedback, &tags, &d.CoverPhotoID}
 	if full {
 		dest = append(dest, &raw, &report)
 	}
@@ -550,6 +554,10 @@ func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	}
 	d.CreatedAt = *post.InKST(&d.CreatedAt)
 	d.ModifiedAt = *post.InKST(&d.ModifiedAt)
+	d.Tags = []string{}
+	if err := json.Unmarshal(tags, &d.Tags); err != nil || d.Tags == nil {
+		d.Tags = []string{}
+	}
 	if len(total) > 0 && string(total) != "null" {
 		d.UsageTotal = &llm.UsageTotal{}
 		if err := json.Unmarshal(total, d.UsageTotal); err != nil {
@@ -620,6 +628,10 @@ func (r *Repository) UpdateDraft(ctx context.Context, d Draft, actor string) err
 	if err != nil {
 		return err
 	}
+	tags, err := tagsJSON(d.Tags)
+	if err != nil {
+		return err
+	}
 	return r.inTx(ctx, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, d.ReviewID, false); err != nil {
 			return err
@@ -627,10 +639,19 @@ func (r *Repository) UpdateDraft(ctx context.Context, d Draft, actor string) err
 		if err := draftIs(ctx, tx, d.ReviewID, d.Version); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, modifier = $6, modify_dt = $7
-			WHERE review_id = $1 AND version = $2`, d.ReviewID, d.Version, d.Title, raw, report, actor, now())
+		_, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, tags = $8, cover_photo_id = $9,
+				modifier = $6, modify_dt = $7
+			WHERE review_id = $1 AND version = $2`, d.ReviewID, d.Version, d.Title, raw, report, actor, now(), tags, d.CoverPhotoID)
 		return err
 	})
+}
+
+/* tagsJSON is a draft's tags as the tags column keeps them, [] for none. */
+func tagsJSON(tags []string) ([]byte, error) {
+	if tags == nil {
+		tags = []string{}
+	}
+	return json.Marshal(tags)
 }
 
 // ConfirmDraft makes the draft and its review CONFIRMED in one step.
@@ -689,7 +710,8 @@ func (r *Repository) DeleteDraft(ctx context.Context, reviewID string, version i
 			return err
 		}
 		at := now()
-		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET deleted_yn = 'Y', title = '', blocks = '[]'::jsonb,
+		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET deleted_yn = 'Y', title = '', blocks = '[]'::jsonb, tags = '[]'::jsonb,
+				cover_photo_id = NULL,
 				editor_report = CASE WHEN editor_report->'ownerFeedback' IS NULL THEN '{}'::jsonb
 					ELSE jsonb_build_object('ownerFeedback', editor_report->'ownerFeedback') END,
 				modifier = $3, modify_dt = $4

@@ -51,6 +51,19 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 	if err != nil {
 		return nil, err
 	}
+	out := make([]ZipPhoto, 0, len(photos)+1)
+	if c := reviewCode(r); c != "" {
+		out = append(out, ZipPhoto{Photo: Photo{ContentType: blocks.SponsorCodeType}, Name: blocks.SponsorCodeFile, Data: []byte(c)})
+	}
+	return append(out, zipOrder(d, photos)...), nil
+}
+
+/*
+zipOrder is the photos as PhotosZip puts them for draft d (nil for none) and the name each has
+there: first use in d's image blocks, then the unused ones in photo order, numbered from 01. The
+export names its cover with it too (ExportDraft.CoverZipFile), so the two never disagree.
+*/
+func zipOrder(d *Draft, photos []Photo) []ZipPhoto {
 	byName := make(map[string]int, len(photos))
 	for i, p := range photos {
 		byName[p.FileName] = i
@@ -72,14 +85,11 @@ func (s *Service) PhotosZip(ctx context.Context, a Actor, id string, draftVersio
 			order = append(order, p)
 		}
 	}
-	out := make([]ZipPhoto, 0, len(order)+1)
-	if c := reviewCode(r); c != "" {
-		out = append(out, ZipPhoto{Photo: Photo{ContentType: blocks.SponsorCodeType}, Name: blocks.SponsorCodeFile, Data: []byte(c)})
-	}
+	out := make([]ZipPhoto, 0, len(order))
 	for i, p := range order {
 		out = append(out, ZipPhoto{Photo: p, Name: FileName(i+1, p.OriginalName, p.ContentType)})
 	}
-	return out, nil
+	return out
 }
 
 /*

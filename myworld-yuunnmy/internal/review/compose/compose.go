@@ -239,7 +239,8 @@ type FeedbackLink struct {
 /*
 FeedbackRun is one feedback run: the version it starts from and the newest version, this run's
 feedback, the chain of feedbacks that led to the base version (oldest first, collected along each
-version's fromVersion) and the menu board dishes that chain took out of the list.
+version's fromVersion), the menu board dishes that chain took out of the list and the base
+version's tags, which the new version keeps unless the feedback is about them.
 */
 type FeedbackRun struct {
 	FromVersion      int
@@ -247,6 +248,7 @@ type FeedbackRun struct {
 	Feedback         string
 	Earlier          []FeedbackLink
 	MenuBoardExclude []string
+	Tags             []string
 }
 
 // MaxFeedbackChain is the most characters of the feedbacks one run carries; the oldest go first.
@@ -387,10 +389,14 @@ type WebReport struct {
 	Sources  []llm.Source     `json:"sources"`
 }
 
-// Result is a finished generation.
+/*
+Result is a finished generation. Tags are the draft's suggested tags (blocks.SuggestTags), never
+nil; they are not blocks, so no check, length or fix round reads them.
+*/
 type Result struct {
 	Doc    blocks.Document
 	Report Report
+	Tags   []string
 }
 
 // Run writes, reviews and fixes one draft.
@@ -414,7 +420,9 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 		rep.PhotoPlanNote = PhotoPlanMissing
 		slog.WarnContext(ctx, "[compose] 작가 답에 photoPlan이 없음", "photos", len(b.Photos))
 	}
-	return rounds(ctx, w, e, b, out, rep)
+	res, err := rounds(ctx, w, e, b, out, rep)
+	res.Tags = blocks.SuggestTags(out.Tags, b.TagFacts())
+	return res, err
 }
 
 /*
@@ -426,12 +434,14 @@ the rewrite found are added to them. The feedbacks of the chain and this run's (
 the brief, so the writer, every fix and every review read them; the menu board dishes the chain and
 this answer took out of the list are taken out of the plan, so Arrange puts the list back without
 them. The rewrite has no whole draft to fall back on, so a cut or unreadable answer fails like a
-first draft does and no version is made.
+first draft does and no version is made. The new version keeps the base's tags (fb.Tags) unless the
+answer gives tags, which the writer does only for a feedback about them (writer.FeedbackTags).
 */
 func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief, base blocks.Document, prev Report, fb FeedbackRun) (Result, error) {
 	b.PhotoPlan = blocks.PhotoPlan(b.Photos, blocks.CleanPhotoPlan(prev.PhotoPlan, b.Context().Files))
 	b.WebFacts = prev.Web.Facts
 	b.KeepPhotos = prev.EditedByOwner
+	b.Tags = fb.Tags
 	of := &OwnerFeedback{FromVersion: fb.FromVersion, Feedback: fb.Feedback, LatestVersion: fb.LatestVersion, MenuBoardExclude: []string{}}
 	if fb.LatestVersion > fb.FromVersion {
 		of.Branched, of.BranchNote = true, fmt.Sprintf(BranchedNote, fb.LatestVersion, fb.FromVersion)
@@ -466,7 +476,12 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	rep.Web.Facts = append(append([]blocks.WebFact{}, b.WebFacts...), out.WebFacts...)
 	addBackend(&rep, out.Backend)
 	b.WebFacts = rep.Web.Facts
-	return rounds(ctx, w, e, b, out, rep)
+	res, err := rounds(ctx, w, e, b, out, rep)
+	res.Tags = append([]string{}, fb.Tags...)
+	if len(out.Tags) > 0 {
+		res.Tags = blocks.SuggestTags(out.Tags, b.TagFacts())
+	}
+	return res, err
 }
 
 /*

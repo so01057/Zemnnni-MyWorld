@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -74,11 +75,22 @@ func ParseStatuses(raw string) ([]string, error) {
 	return out, nil
 }
 
-// ExportDraft is the confirmed draft as the desktop app pastes it, in the block format.
+/*
+ExportDraft is the confirmed draft as the desktop app pastes it, in the block format. Tags are the
+draft's tags ([] for none) and CoverFile the file name of its cover photo as Photos and the image
+blocks name it, null when the blog picks it. CoverZipFile is the same photo's name inside photos.zip
+of this draft (zipOrder), which numbers photos in the order the draft shows them and so may differ;
+a screen telling the owner which zip file is the cover uses only it. With tags, Blocks ends with one more text block of them as centred hashtags (blocks.TagsBlock):
+the blog editor takes a hashtag in the body as a tag, so an app that knows nothing of Tags still
+puts them in. The saved draft has no such block.
+*/
 type ExportDraft struct {
-	Version int            `json:"version"`
-	Title   string         `json:"title"`
-	Blocks  []blocks.Block `json:"blocks"`
+	Version      int            `json:"version"`
+	Title        string         `json:"title"`
+	Blocks       []blocks.Block `json:"blocks"`
+	Tags         []string       `json:"tags"`
+	CoverFile    *string        `json:"coverFile"`
+	CoverZipFile *string        `json:"coverZipFile"`
 }
 
 // ExportPhoto is one original photo: the name the draft's image blocks point at, its size and
@@ -157,6 +169,15 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if out.Draft.Blocks == nil {
 		out.Draft.Blocks = []blocks.Block{}
 	}
+	out.Draft.Tags = d.Tags
+	if out.Draft.Tags == nil {
+		out.Draft.Tags = []string{}
+	}
+	if tb := blocks.TagsBlock(d.Tags); tb != nil {
+		out.Draft.Blocks = append(slices.Clone(out.Draft.Blocks), *tb)
+	}
+	out.Draft.CoverFile = coverFile(d.CoverPhotoID, photos)
+	out.Draft.CoverZipFile = coverZipFile(d, photos)
 	if c := reviewCode(r); c != "" {
 		out.SponsorInDraft = blocks.TopCount(blocks.Document{Blocks: d.Blocks}, blocks.Context{SponsorCode: c}) > 0
 		out.SponsorCode = &ExportFile{FileName: blocks.SponsorCodeFile, ContentType: blocks.SponsorCodeType, ByteSize: int64(len(c)),
