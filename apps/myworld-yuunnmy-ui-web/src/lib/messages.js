@@ -132,6 +132,7 @@ export const CHECK_LABELS = {
   PHOTO_TAIL: '맨 끝에 사진 몰림',
   NO_DISTANCE: '본문에 미터 거리',
   PRICE_SOURCE: '시킨 메뉴에 없는 가격',
+  MENU_DEPTH: '시킨 메뉴 설명 2블록 이상',
   PHOTO_MENU_TAG: '사진에 지정한 메뉴',
   PHOTO_PLAN_ORDER: '사진 칸 순서',
   PHOTO_PLAN_TEXT: '사진 칸 곁 글',
