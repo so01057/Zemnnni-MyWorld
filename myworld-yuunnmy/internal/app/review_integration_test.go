@@ -44,14 +44,17 @@ func draftAnswer(prompt string) (string, bool) {
 			text = "<p>담백했어요</p>"
 		}
 		if strings.Contains(prompt, "위치: 지어낸동") {
-			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>가상 국수, 열 시에 열어요. 그릇이 넓고 하얬어요</p>"}],` +
+			return `{"title":"지어낸 위치 가게","blocks":[{"type":"image","file":"01_shop.jpg"},{"type":"text","html":"<p>가상 국수, 열 시에 열어요. 그릇이 넓고 하얬어요</p>"},` + itDeep + `],` +
 				`"webFacts":[{"fact":"지어낸 영업시간 오전 10시","url":"` + itWebPage + `"},{"fact":"지어낸 주차","url":"https://example.com/never-returned"}]}`, true
 		}
 		return `{"title":"지어낸 식당 후기","blocks":[{"type":"image","file":"01_c.webp"},` +
-			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>가상 국수 그릇 두 개가 나란히 놓여 있었어요</p>"},{"type":"image","file":"03_b.png"}]}`, true
+			`{"type":"text","html":"` + text + `"},{"type":"image","file":"02_a.jpg"},{"type":"text","html":"<p>가상 국수 그릇 두 개가 나란히 놓여 있었어요</p>"},{"type":"image","file":"03_b.png"},` + itDeep + `]}`, true
 	}
 	return "", false
 }
+
+/* itDeep is a long made-up block about the made-up dish, so each fake draft gives it two blocks and blocks.MenuDepthChars characters (MENU_DEPTH, T-40cq). */
+const itDeep = `{"type":"text","html":"<p>가상 국수는 넓은 하얀 그릇에 담겨 나왔고 위에 올린 고명이 색을 나눠 가지런히 놓여 있어서 사진으로 봐도 정갈했어요. 한 상에 같이 놓으니 담음새가 깔끔해서 처음 받았을 때 기분이 좋았어요. 둘이 나눠 먹기에도 모자라지 않아 보였고 천천히 하나씩 맛보며 끝까지 비웠어요. 다음에 오면 꼭 다시 시키고 싶은 메뉴였어요.</p>"}`
 
 /* itWebPage is the one page the fake web search returns. */
 const itWebPage = "https://example.com/made-up-shop"
@@ -388,7 +391,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	}
 	decode(t, call(owner, "USER", http.MethodGet, r+"/drafts/1", nil, http.StatusOK), &d)
 	if d.Data.Blocks[0].Type != "sponsorBanner" || d.Data.Blocks[0].Code != itSponsorClean || d.Data.Blocks[1].Type == "sponsorBanner" ||
-		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 30 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
+		d.Data.Blocks[2].HTML != "<p>담백했어요</p>" || d.Data.Rounds != 1 || d.Data.Report.Chars != 208 || !d.Data.Report.Passed || len(d.Data.Report.History) != 2 ||
 		!strings.Contains(strings.Join(d.Data.Report.History[0].Issues, " "), "웨이팅 30분") || d.Data.Status != "DRAFT" ||
 		d.Data.ConceptID == nil || *d.Data.ConceptID != itSeedConcept || d.Data.Report.Concept != "털털한" || !d.Data.Report.Web.Searched {
 		t.Fatalf("draft 1 = %+v", d.Data)
