@@ -18,7 +18,7 @@ func fivePhotos() blocks.Brief {
 	return b
 }
 
-/* draftOf is a draft that shows the photos in the given order, each beside words about it. */
+/* draftOf is a draft that shows the photos in the given order, each beside words about it; a dish's photo gets a second, longer block (deep). */
 func draftOf(plan string, files ...string) string {
 	words := map[string]string{
 		"05_e.jpg": "가게 앞 간판이 크고 밝아서 멀리서도 눈에 띄었어요",
@@ -27,9 +27,13 @@ func draftOf(plan string, files ...string) string {
 		"02_b.jpg": "지어낸 만두는 주름이 촘촘하고 노릇하게 구워져 나왔어요",
 		"03_c.jpg": "마지막으로 나온 접시도 깔끔하게 담겨 있었어요",
 	}
+	dish := map[string]string{"01_a.jpg": "지어낸 국수", "02_b.jpg": "지어낸 만두"}
 	var bs []string
 	for _, f := range files {
 		bs = append(bs, `{"type":"image","file":"`+f+`"}`, `{"type":"text","html":"<p>`+words[f]+`</p>"}`)
+		if m, ok := dish[f]; ok {
+			bs = append(bs, `{"type":"text","html":"<p>`+deep(m)+`</p>"}`)
+		}
 	}
 	return `{"title":"지어낸 식당 후기",` + plan + `"blocks":[` + strings.Join(bs, ",") + `],"webFacts":[]}`
 }
@@ -126,7 +130,7 @@ func TestADraftInUploadOrderIsMarkedButNotFailed(t *testing.T) {
 	}
 
 	moved := append([]blocks.Block{}, res.Doc.Blocks...)
-	moved[0], moved[2] = moved[2], moved[0]
+	moved[0], moved[3] = moved[3], moved[0]
 	c := fivePhotos().Context()
 	if r := Recheck(res.Report, blocks.Document{Title: "t", Blocks: moved}, c, nil); r.PhotoOrder != nil || len(r.PhotoPlan) != 0 {
 		t.Fatalf("an owner who reorders the photos clears the mark: %+v", r)

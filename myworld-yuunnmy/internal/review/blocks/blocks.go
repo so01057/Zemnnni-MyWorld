@@ -14,7 +14,8 @@
 // The package also holds the rules the server checks without a model: which HTML survives
 // (Allowed), the sponsor code at the top, image blocks pointing only at the review's photos,
 // every photo used, text next to every photo, no photos piled at the end, the body's length, the
-// ordered dishes named, no address or distance in the body, only the ordered dishes' prices, and
+// ordered dishes named and each written about in two or more blocks, no address or distance in
+// the body, only the ordered dishes' prices, and
 // photos the owner tagged introduced as their dish. Pure functions, no I/O.
 package blocks
 
@@ -170,6 +171,7 @@ const (
 	CheckPhotoPlanOrder = "PHOTO_PLAN_ORDER"
 	CheckPhotoPlanText  = "PHOTO_PLAN_TEXT"
 	CheckMenuBoardText  = "MENUBOARD_TEXT"
+	CheckMenuDepth      = "MENU_DEPTH"
 )
 
 // MarkdownNote is what Normalize reports for a block whose markdown it cleared.
@@ -344,7 +346,7 @@ func Check(d Document, c Context, notes []string) []Finding {
 		}
 	}
 	out := []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
-		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c)}
+		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c), menuDepth(d, c)}
 	if c.Placing() {
 		return append(out, photoPlanOrder(d, c), photoPlanText(d, c), menuBoardText(d, c))
 	}
@@ -460,6 +462,69 @@ func minLength(d Document, c Context) Finding {
 		f.Issues = append(f.Issues, fmt.Sprintf("본문이 %d자입니다(공백 포함). %d자 이상으로 늘려 주세요. 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 써서 채우고 사실을 지어내지 않습니다.", n, c.MinChars))
 	}
 	return f
+}
+
+/*
+Bounds of MENU_DEPTH (the owner's call of 2026-12-22: the dishes they ordered matter most, so each
+gets more than one block of words): MenuDepthBlocks text blocks about each ordered dish, together
+at least MenuDepthChars characters.
+*/
+const (
+	MenuDepthBlocks = 2
+	MenuDepthChars  = 200
+)
+
+/*
+menuDepth fails an ordered dish that has fewer than MenuDepthBlocks text blocks about it, or whose
+blocks together are shorter than MenuDepthChars characters (spaces counted). A text block is about
+a dish when it names it (Mentions) or, while the plan holds the draft, names no ordered dish and
+stands right before or after a photo block of that dish's slots. The server's menu list after the menu board is no one's words.
+A draft with no plan is judged on the names alone. It is for the report and the writer's fixes; it
+never stops a save.
+*/
+func menuDepth(d Document, c Context) Finding {
+	f := Finding{Code: CheckMenuDepth, Name: "시킨 메뉴 설명 2블록 이상", Pass: true, Issues: []string{}}
+	var list Block
+	slotAt := map[int]int{}
+	if c.Placing() {
+		list, _ = c.Plan.MenuBoardBlock()
+		slotAt = slotsByBlock(d, c)
+	}
+	for _, m := range c.Menus {
+		name := oneLine(m.Name)
+		if squash(name) == "" {
+			continue
+		}
+		n, chars := 0, 0
+		for i, b := range d.Blocks {
+			if b.Type != TypeText || !isWords(d, c, i) || (list.HTML != "" && b.HTML == list.HTML) {
+				continue
+			}
+			text := bodyText(b)
+			if !Mentions(text, name, c.Menus) && (len(namedMenus(text, c.Menus)) > 0 || !nextToDish(c, slotAt, i, name)) {
+				continue
+			}
+			n++
+			chars += utf8.RuneCountInString(text)
+		}
+		if n >= MenuDepthBlocks && chars >= MenuDepthChars {
+			continue
+		}
+		f.Pass = false
+		f.Issues = append(f.Issues, fmt.Sprintf("시킨 메뉴 %q 이야기가 글 블록 %d개, %d자입니다. 시킨 메뉴마다 글 블록 %d개 이상, 합쳐 %d자 이상 씁니다. 그 메뉴 사진 블록 앞뒤와 사이사이에 첫인상·생김새·담음새, 맛·식감·양·구성·가격처럼 자료와 사진에 있는 것을 나눠 쓰고, 근거 없는 맛은 지어내지 않습니다.",
+			name, n, chars, MenuDepthBlocks, MenuDepthChars))
+	}
+	return f
+}
+
+/* nextToDish reports whether block i stands right before or after a photo block of menu's slots. */
+func nextToDish(c Context, slotAt map[int]int, i int, menu string) bool {
+	for _, j := range []int{i - 1, i + 1} {
+		if k, ok := slotAt[j]; ok && c.Plan.Slots[k].Kind == KindFood && c.Plan.Slots[k].Menu == menu {
+			return true
+		}
+	}
+	return false
 }
 
 // Passed reports whether every finding passed.

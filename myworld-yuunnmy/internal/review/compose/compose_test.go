@@ -94,6 +94,35 @@ const inventedDraft = `{"title":"지어낸 식당 후기","blocks":[{"type":"ima
 
 const missingPhotoDraft = `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p onclick=\"x\">담백했어요. 국물이 맑고 면이 가늘었어요</p>"}]}`
 
+/*
+deepWords is a long made-up paragraph about a dish, so a test draft that is not about MENU_DEPTH
+gives each ordered dish its two blocks and blocks.MenuDepthChars characters (deep, withDepth).
+*/
+const deepWords = "는 넓은 하얀 그릇에 담겨 나왔고 위에 올린 고명이 색을 나눠 가지런히 놓여 있어서 사진으로 봐도 정갈했어요. " +
+	"한 상에 같이 놓으니 다른 접시와도 잘 어울렸고 담음새가 깔끔해서 처음 받았을 때 기분이 좋았어요. " +
+	"둘이 나눠 먹기에도 모자라지 않아 보였고 천천히 하나씩 맛보며 끝까지 비웠어요. 다음에 오면 또 시키고 싶은 메뉴였어요."
+
+/* deep is deepWords about menu. */
+func deep(menu string) string { return menu + deepWords }
+
+/* withDepth is draft with one text block of deep(menu) after its blocks for each menu. */
+func withDepth(draft string, menus ...string) string {
+	var d map[string]any
+	if err := json.Unmarshal([]byte(draft), &d); err != nil {
+		panic(err)
+	}
+	bs, _ := d["blocks"].([]any)
+	for _, m := range menus {
+		bs = append(bs, map[string]any{"type": "text", "html": "<p>" + deep(m) + "</p>"})
+	}
+	d["blocks"] = bs
+	out, err := json.Marshal(d)
+	if err != nil {
+		panic(err)
+	}
+	return string(out)
+}
+
 func pass() string {
 	return `{"items":[{"item":1,"pass":true,"issues":[]},{"item":2,"pass":true,"issues":[]},{"item":3,"pass":true,"issues":[]},` +
 		`{"item":4,"pass":true,"issues":[]},{"item":5,"pass":true,"issues":[]}]}`
@@ -120,7 +149,7 @@ func TestNoIssuesNeedsNoFix(t *testing.T) {
 		t.Fatalf("calls = %s", got)
 	}
 	r := res.Report
-	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 13 || r.Chars != 22 ||
+	if !r.Passed || r.Rounds != 0 || len(r.Remaining) != 0 || len(r.History) != 1 || len(r.Checklist) != 5 || len(r.Checks) != 14 || r.Chars != 22 ||
 		r.WriterModel != "model-small" || r.EditorModel != "model-strong" || res.Doc.Title != "지어낸 식당 후기" || len(res.Doc.Blocks) != 3 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -218,8 +247,12 @@ func TestPromptsForbidInventedFacts(t *testing.T) {
 		!strings.Contains(writer.System(b.Concept, 1500), "1500자 이상") {
 		t.Fatalf("writer system must ask for words by every photo and the body's length:\n%s", ws)
 	}
-	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "19. 웹 검색 도구가 있을 때만") {
+	if off := writer.System(b.Concept, 0); strings.Contains(off, "자 이상 쓴다") || !strings.Contains(off, "20. 웹 검색 도구가 있을 때만") {
 		t.Fatalf("with no least length the length rule goes and the rules stay numbered in a row:\n%s", off)
+	}
+	if !strings.Contains(ws, writer.MenuDepthRule) || !strings.Contains(ws, "글 블록을 2개 이상, 합쳐 200자 이상") || !strings.Contains(ws, "그 사진 앞과 뒤에 글 블록을 하나씩") ||
+		!strings.Contains(writer.PlanRule, "칸 사이사이에 그 메뉴 글 블록을 두어") {
+		t.Fatalf("writer system must ask for two or more blocks per ordered dish:\n%s", ws)
 	}
 	if !strings.Contains(ws, "# 포스팅 컨셉: 지어낸컨셉\n지어낸 작가 지시") || !strings.Contains(ws, "말투 가이드와 컨셉이 부딪히면 말투 가이드가 먼저다") ||
 		strings.Index(ws, "지어낸 작가 지시") < strings.Index(ws, "반드시 지킬 것") {
@@ -395,7 +428,7 @@ func TestMenusAndPlaceReachTheWriterAndThePlaceGoesLast(t *testing.T) {
 		t.Fatalf("the place goes last: %+v", res.Doc.Blocks)
 	}
 	h := res.Report.History[0]
-	if len(h.FailedChecks) != 1 || h.FailedChecks[0] != blocks.CheckMenus || !strings.Contains(strings.Join(h.Issues, " "), "지어낸 만두") {
+	if strings.Join(h.FailedChecks, ",") != blocks.CheckMenus+","+blocks.CheckMenuDepth || !strings.Contains(strings.Join(h.Issues, " "), "지어낸 만두") {
 		t.Fatalf("an unmentioned dish is pointed out for a fix: %+v", res.Report.History)
 	}
 	places := 0
@@ -574,7 +607,7 @@ func TestAnAddressInTheBodyIsSentBackForAFix(t *testing.T) {
 	if !strings.Contains(s.reqs[2].Prompt, "2번 블록에 장소 주소가 있습니다") || !strings.Contains(s.reqs[2].Prompt, "주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고") {
 		t.Fatalf("revise prompt:\n%s", s.reqs[2].Prompt)
 	}
-	if !res.Report.Passed || len(res.Report.Checks) != 13 || res.Report.MenuFill != nil {
+	if !res.Report.Passed || len(res.Report.Checks) != 14 || res.Report.MenuFill != nil {
 		t.Fatalf("report = %+v", res.Report)
 	}
 	if last := res.Doc.Blocks[len(res.Doc.Blocks)-1]; last.Type != blocks.TypePlace || last.Address != "지어낸시 지어낸로 2" {
@@ -600,8 +633,9 @@ func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
 		b.Photos[1].Caption = "지어낸 만두 접시"
 		return b
 	}
-	s := &script{answers: map[string][]string{writer.FeatureWrite: {noodleOnly}, writer.FeatureRevise: {noodleOnly},
-		writer.FeatureMenus: {bothDishes}, editor.FeatureReview: {pass()}}}
+	noodles, both := withDepth(noodleOnly, "가상 국수"), withDepth(bothDishes, "가상 국수", "지어낸 만두")
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {noodles}, writer.FeatureRevise: {noodles},
+		writer.FeatureMenus: {both}, editor.FeatureReview: {pass()}}}
 	res := run(t, s, brief())
 	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.menus"
 	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls {
@@ -615,7 +649,7 @@ func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
 	r := res.Report
 	if r.MenuFill == nil || !r.MenuFill.Applied || strings.Join(r.MenuFill.Missing, ",") != "지어낸 만두" || len(r.MissingMenus) != 0 ||
 		r.Passed || len(r.Remaining) != 1 || !strings.HasPrefix(r.Remaining[0], "[메뉴 채우기] 빠진 메뉴(지어낸 만두)") ||
-		!blocks.Passed(r.Checks) || len(res.Doc.Blocks) != 4 {
+		!blocks.Passed(r.Checks) || len(res.Doc.Blocks) != 6 {
 		t.Fatalf("report = %+v, doc = %+v", r, res.Doc)
 	}
 
@@ -705,7 +739,7 @@ const qualityFixed = `{"title":"지어낸 식당 후기","blocks":[{"type":"imag
 	`{"type":"text","html":"<p>메뉴판이 벽에 있었어요</p>"}]}`
 
 func TestDistanceMarkdownAndMenuBoardPriceAreSentBackForAFix(t *testing.T) {
-	s := &script{answers: map[string][]string{writer.FeatureWrite: {qualityDraft}, writer.FeatureRevise: {qualityFixed},
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {withDepth(qualityDraft, "가상 국수")}, writer.FeatureRevise: {withDepth(qualityFixed, "가상 국수")},
 		editor.FeatureReview: {pass()}}}
 	b := brief(false)
 	price := "12,000원"
@@ -728,7 +762,7 @@ func TestDistanceMarkdownAndMenuBoardPriceAreSentBackForAFix(t *testing.T) {
 	if !strings.Contains(s.reqs[1].Prompt, "<b>가상 국수</b>") || strings.Contains(s.reqs[1].Prompt, "**") {
 		t.Fatalf("the editor reads the draft with its markdown already cleared:\n%s", s.reqs[1].Prompt)
 	}
-	if !res.Report.Passed || res.Report.Rounds != 1 || len(res.Report.Checks) != 13 {
+	if !res.Report.Passed || res.Report.Rounds != 1 || len(res.Report.Checks) != 14 {
 		t.Fatalf("report = %+v", res.Report)
 	}
 }
@@ -776,8 +810,8 @@ func TestATaggedPhotoIntroducedAsAnotherDishIsSentBackForAFix(t *testing.T) {
 	right := `{"title":"t","blocks":[{"type":"image","file":"01_front.jpg"},{"type":"text","html":"<p>지어낸 짬뽕탕 국물이 붉었어요</p>"},` +
 		`{"type":"text","html":"<p>지어낸 짬뽕은 면이 굵었어요</p>"},{"type":"image","file":"02_noodle.png"},{"type":"text","html":"<p>창가 자리가 밝았고 테이블 사이가 넓어 편했어요</p>"}]}`
 	s := &script{answers: map[string][]string{
-		writer.FeatureWrite:  {wrong},
-		writer.FeatureRevise: {right},
+		writer.FeatureWrite:  {withDepth(wrong, "지어낸 짬뽕", "지어낸 짬뽕탕")},
+		writer.FeatureRevise: {withDepth(right, "지어낸 짬뽕", "지어낸 짬뽕탕")},
 		editor.FeatureReview: {pass()},
 	}}
 	res := run(t, s, b)
