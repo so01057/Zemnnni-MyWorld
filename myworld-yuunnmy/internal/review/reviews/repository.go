@@ -66,8 +66,8 @@ const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.p
 	(SELECT c.name FROM yu_review_concept c WHERE c.concept_id = r.concept_id), r.category, r.sponsor_code_html,
 	r.extra_request, r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
-	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id),
-	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id)`
+	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'),
+	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N')`
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
@@ -318,7 +318,7 @@ func renumber(ctx context.Context, tx pgx.Tx, reviewID string, before []Photo, i
 	if len(rename) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT version, blocks FROM yu_review_draft WHERE review_id = $1 AND status = 'DRAFT'`, reviewID)
+	rows, err := tx.Query(ctx, `SELECT version, blocks FROM yu_review_draft WHERE review_id = $1 AND status = 'DRAFT' AND deleted_yn = 'N'`, reviewID)
 	if err != nil {
 		return err
 	}
@@ -499,7 +499,8 @@ func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
-// SaveDraft stores a new version and moves an UPLOADED review to DRAFTED.
+// SaveDraft stores a new version and moves an UPLOADED review to DRAFTED. Its number is one past
+// every version the review ever had, deleted ones too, so a number is never used twice.
 func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int, error) {
 	raw, err := json.Marshal(d.Blocks)
 	if err != nil {
@@ -578,17 +579,28 @@ func scanDraft(row pgx.Row, full bool) (Draft, error) {
 
 // Drafts lists a review's drafts without blocks, newest first.
 func (r *Repository) Drafts(ctx context.Context, reviewID string) ([]Draft, error) {
-	rows, err := r.pool.Query(ctx, `SELECT `+draftColumns+` FROM yu_review_draft WHERE review_id = $1 ORDER BY version DESC`, reviewID)
+	rows, err := r.pool.Query(ctx, `SELECT `+draftColumns+` FROM yu_review_draft WHERE review_id = $1 AND deleted_yn = 'N'
+		ORDER BY version DESC`, reviewID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Draft, error) { return scanDraft(row, false) })
 }
 
-// Draft returns one version with blocks and report, or nil.
+// Draft returns one version with blocks and report, or nil; a deleted version is nil too.
 func (r *Repository) Draft(ctx context.Context, reviewID string, version int) (*Draft, error) {
+	return r.draft(ctx, reviewID, version, `AND deleted_yn = 'N'`)
+}
+
+// ChainDraft is Draft with the deleted versions too, whose report holds only ownerFeedback: the
+// feedback chain reads it, so deleting a version in the middle does not cut the chain.
+func (r *Repository) ChainDraft(ctx context.Context, reviewID string, version int) (*Draft, error) {
+	return r.draft(ctx, reviewID, version, "")
+}
+
+func (r *Repository) draft(ctx context.Context, reviewID string, version int, and string) (*Draft, error) {
 	d, err := scanDraft(r.pool.QueryRow(ctx, `SELECT `+draftColumns+`, blocks, editor_report FROM yu_review_draft
-		WHERE review_id = $1 AND version = $2`, reviewID, version), true)
+		WHERE review_id = $1 AND version = $2 `+and, reviewID, version), true)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -612,15 +624,12 @@ func (r *Repository) UpdateDraft(ctx context.Context, d Draft, actor string) err
 		if err := lock(ctx, tx, d.ReviewID, false); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, modifier = $6, modify_dt = $7
-			WHERE review_id = $1 AND version = $2 AND status = 'DRAFT'`, d.ReviewID, d.Version, d.Title, raw, report, actor, now())
-		if err != nil {
+		if err := draftIs(ctx, tx, d.ReviewID, d.Version); err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrConfirmed
-		}
-		return nil
+		_, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, modifier = $6, modify_dt = $7
+			WHERE review_id = $1 AND version = $2`, d.ReviewID, d.Version, d.Title, raw, report, actor, now())
+		return err
 	})
 }
 
@@ -630,25 +639,106 @@ func (r *Repository) ConfirmDraft(ctx context.Context, reviewID string, version 
 		if err := lock(ctx, tx, reviewID, true); err != nil {
 			return err
 		}
+		if err := draftIs(ctx, tx, reviewID, version); err != nil {
+			return err
+		}
 		at := now()
-		tag, err := tx.Exec(ctx, `UPDATE yu_review_draft SET status = 'CONFIRMED', modifier = $3, modify_dt = $4
-			WHERE review_id = $1 AND version = $2 AND status = 'DRAFT'`, reviewID, version, actor, at)
+		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET status = 'CONFIRMED', modifier = $3, modify_dt = $4
+			WHERE review_id = $1 AND version = $2`, reviewID, version, actor, at); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'CONFIRMED', modifier = $2, modify_dt = $3 WHERE review_id = $1`,
+			reviewID, actor, at)
+		return err
+	})
+}
+
+/*
+draftIs checks, under the review's lock tx already holds, that the version is a DRAFT that is
+not deleted: REVIEW011 when it is gone or deleted, REVIEW012 when it is confirmed.
+*/
+func draftIs(ctx context.Context, tx pgx.Tx, reviewID string, version int) error {
+	var status, deleted string
+	err := tx.QueryRow(ctx, `SELECT status, deleted_yn FROM yu_review_draft WHERE review_id = $1 AND version = $2 FOR UPDATE`,
+		reviewID, version).Scan(&status, &deleted)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && deleted == "Y") {
+		return ErrDraftNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status != DraftDraft {
+		return ErrConfirmed
+	}
+	return nil
+}
+
+/*
+DeleteDraft deletes a DRAFT version under the review's lock: the review may not be confirmed
+(REVIEW012) or drafting (REVIEW017), and the version must be a DRAFT that is not deleted yet
+(REVIEW011, REVIEW012). The row stays with deleted_yn Y and only its ownerFeedback, so its number
+is not used again and a later version's feedback chain still reads through it. A DRAFTED review
+left with no version goes back to UPLOADED.
+*/
+func (r *Repository) DeleteDraft(ctx context.Context, reviewID string, version int, actor string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, reviewID, true); err != nil {
+			return err
+		}
+		if err := draftIs(ctx, tx, reviewID, version); err != nil {
+			return err
+		}
+		at := now()
+		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET deleted_yn = 'Y', title = '', blocks = '[]'::jsonb,
+				editor_report = CASE WHEN editor_report->'ownerFeedback' IS NULL THEN '{}'::jsonb
+					ELSE jsonb_build_object('ownerFeedback', editor_report->'ownerFeedback') END,
+				modifier = $3, modify_dt = $4
+			WHERE review_id = $1 AND version = $2`, reviewID, version, actor, at); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'UPLOADED', modifier = $2, modify_dt = $3
+			WHERE review_id = $1 AND status = 'DRAFTED'
+				AND NOT EXISTS (SELECT 1 FROM yu_review_draft d WHERE d.review_id = $1 AND d.deleted_yn = 'N')`, reviewID, actor, at)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return errNotDrafty
+		return touch(ctx, tx, reviewID, actor)
+	})
+}
+
+/*
+DeleteReview removes a review and everything under it in one transaction, its row locked first:
+the desktop app's save results, the drafts, the photos, then the review. A review whose draft is
+being made is REVIEW017 and a missing one REVIEW009. Whatever status it is in, it goes; the
+Claude call log (yu_llm_call) and a post already on Naver are not touched. The bucket files are the
+caller's, after the commit.
+*/
+func (r *Repository) DeleteReview(ctx context.Context, reviewID string) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		var drafting string
+		err := tx.QueryRow(ctx, `SELECT drafting_yn FROM yu_review WHERE review_id = $1 FOR UPDATE`, reviewID).Scan(&drafting)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrReviewNotFound
 		}
-		_, err = tx.Exec(ctx, `UPDATE yu_review SET status = 'CONFIRMED', modifier = $2, modify_dt = $3 WHERE review_id = $1`,
-			reviewID, actor, at)
-		return err
+		if err != nil {
+			return err
+		}
+		if drafting == "Y" {
+			return ErrDrafting
+		}
+		for _, table := range []string{"yu_review_save_result", "yu_review_draft", "yu_review_photo", "yu_review"} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE review_id = $1`, reviewID); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
 // ConfirmedDraft is the review's CONFIRMED draft with its blocks, or nil.
 func (r *Repository) ConfirmedDraft(ctx context.Context, reviewID string) (*Draft, error) {
 	d, err := scanDraft(r.pool.QueryRow(ctx, `SELECT `+draftColumns+`, blocks, editor_report FROM yu_review_draft
-		WHERE review_id = $1 AND status = 'CONFIRMED'`, reviewID), true)
+		WHERE review_id = $1 AND status = 'CONFIRMED' AND deleted_yn = 'N'`, reviewID), true)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

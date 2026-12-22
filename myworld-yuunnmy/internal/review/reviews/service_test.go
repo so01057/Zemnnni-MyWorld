@@ -42,12 +42,28 @@ type memStore struct {
 	first *blocks.Concept
 	/* results are the desktop app's save reports in the order they came. */
 	results []SaveResult
+	/* deleted holds the deleted versions, keyed by deletedKey; their drafts keep only ownerFeedback. */
+	deleted map[string]bool
+}
+
+func deletedKey(id string, v int) string { return fmt.Sprintf("%s/%d", id, v) }
+
+/* visible is the review's drafts that are not deleted, oldest first. */
+func (m *memStore) visible(id string) []Draft {
+	var out []Draft
+	for _, d := range m.drafts[id] {
+		if !m.deleted[deletedKey(id, d.Version)] {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
-		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c}
+		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
+		deleted: map[string]bool{}}
 }
 
 func (m *memStore) DefaultConcept(context.Context) (*blocks.Concept, error) {
@@ -101,9 +117,10 @@ func (m *memStore) Review(_ context.Context, id string) (*Review, error) {
 	}
 	c := *r
 	c.PhotoCount = len(m.photos[id])
-	if n := len(m.drafts[id]); n > 0 {
+	if v := m.visible(id); len(v) > 0 {
+		n := v[len(v)-1].Version
 		c.LatestDraft = &n
-		at := m.drafts[id][n-1].CreatedAt
+		at := v[len(v)-1].CreatedAt
 		c.LatestDraftAt = &at
 	}
 	return &c, nil
@@ -253,13 +270,13 @@ func (m *memStore) SaveDraft(_ context.Context, d Draft, _ string) (int, error) 
 func (m *memStore) Drafts(_ context.Context, id string) ([]Draft, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return append([]Draft(nil), m.drafts[id]...), nil
+	return m.visible(id), nil
 }
 
 func (m *memStore) Draft(_ context.Context, id string, v int) (*Draft, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if v < 1 || v > len(m.drafts[id]) {
+	if v < 1 || v > len(m.drafts[id]) || m.deleted[deletedKey(id, v)] {
 		return nil, nil
 	}
 	d := m.drafts[id][v-1]

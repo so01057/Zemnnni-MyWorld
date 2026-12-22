@@ -78,6 +78,8 @@ as it lands, then reads the menu boards among the analysed photos whose names an
 read yet. reserve is how many of today's calls must stay for what comes after (the draft): a call
 is made only while more than reserve remain. A failed call ends the run; the photos it did not
 reach stay without analysis and the report says so. It never fails: the draft goes on regardless.
+A run on a review deleted meanwhile (it runs without drafting_yn, so the delete does not wait for
+it) stops quietly before its next call; the smaller photos it made go with the photo (sized).
 */
 func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, reserve int) compose.PhotoAnalysis {
 	defer s.lockAnalysis(id)()
@@ -100,6 +102,9 @@ func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, r
 	stopped := false
 	for start := 0; start < len(pending) && !stopped; start += vision.BatchSize {
 		batch := pending[start:min(start+vision.BatchSize, len(pending))]
+		if s.gone(ctx, id) {
+			return rep
+		}
 		if !s.callsLeft(ctx, reserve) {
 			rep.Note = fmt.Sprintf(AnalysisNoCalls, len(pending)-start)
 			break
@@ -155,7 +160,7 @@ func (s *Service) readMenus(ctx context.Context, id string, reserve int, rep *co
 	}
 	for start := 0; start < len(boards); start += vision.BatchSize {
 		batch := boards[start:min(start+vision.BatchSize, len(boards))]
-		if !s.callsLeft(ctx, reserve) {
+		if s.gone(ctx, id) || !s.callsLeft(ctx, reserve) {
 			return
 		}
 		in := s.inputs(ctx, id, batch, thumb.Preview)
@@ -182,6 +187,16 @@ func (s *Service) readMenus(ctx context.Context, id string, reserve int, rep *co
 			rep.MenuBoards++
 		}
 	}
+}
+
+/* gone reports whether the review was deleted; when it cannot tell, no, and the run goes on. */
+func (s *Service) gone(ctx context.Context, id string) bool {
+	r, err := s.store.Review(ctx, id)
+	if err == nil && r == nil {
+		slog.InfoContext(ctx, "[Service] 지운 리뷰라 사진 분석을 멈춤", "reviewId", id)
+		return true
+	}
+	return false
 }
 
 /* callsLeft reports whether today's calls hold more than reserve; when it cannot tell, no. */
