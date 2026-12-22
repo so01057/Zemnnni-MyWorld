@@ -84,3 +84,27 @@ func TestThePhotoPlanKeepsOneNotePerKnownPhoto(t *testing.T) {
 		t.Fatalf("a plan that is no list is no plan, a note that is no string is no note, and the draft still reads: %+v, %v", a, err)
 	}
 }
+
+func TestWriterAvoidsStockWritingAndChecksItself(t *testing.T) {
+	s := System(blocks.Concept{}, 0)
+	for _, part := range []string{"AI식 상투 표현을 쓰지 않는다", "~의 끝판왕", "같은 틀로 시작하거나 같은 말로 끝맺기", "뜻 없는 정리·마무리 문장", "같은 형용사",
+		"답하기 전에 쓴 초안을 스스로 한 번 점검", "포스팅 컨셉의 분위기", "AI식 상투 표현 종류가 하나라도 있는지"} {
+		if !strings.Contains(s, part) {
+			t.Fatalf("writer system misses %q", part)
+		}
+	}
+}
+
+func TestStyleFixesMayRewriteTheWholeBlock(t *testing.T) {
+	p, err := RevisePrompt(blocks.Brief{StoreName: "지어낸 식당"}, blocks.Document{Title: "t",
+		Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 글</p>"}}}, []string{"[3. 말투 가이드·컨셉·글 구성과 어긋나는가] 1번 블록: 지어낸 지적 → 고칠 방향: 지어낸 방향"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"지적된 블록 전체를 말투 가이드와 컨셉에 맞게 다시 써도 된다", "다른 AI식 상투 표현(", "새로 만들지 않고",
+		"사진 블록과 블록 순서는 바꾸지 않는다", "새 사실을 더하지 않으며", "문단 길이도 함께", "그 밖의 지적은 지적된 부분만 고치고", KeepOrder} {
+		if !strings.Contains(p, part) {
+			t.Fatalf("revise prompt misses %q", part)
+		}
+	}
+}

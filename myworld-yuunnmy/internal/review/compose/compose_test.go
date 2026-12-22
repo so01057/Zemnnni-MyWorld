@@ -196,18 +196,18 @@ func TestAFixThatSendsOnlyTheChangedBlockKeepsTheRest(t *testing.T) {
 	}
 }
 
-func TestIssuesLeftAfterTwoRoundsStayInTheReport(t *testing.T) {
+func TestIssuesLeftAfterTheLastRoundStayInTheReport(t *testing.T) {
 	s := &script{answers: map[string][]string{
 		writer.FeatureWrite:  {inventedDraft},
 		writer.FeatureRevise: {inventedDraft},
 		editor.FeatureReview: {inventedFact()},
 	}}
 	res := run(t, s, brief(false))
-	if len(s.reqs) != MaxCalls-1 || MaxCalls != 7 {
+	if len(s.reqs) != MaxCalls-1 || MaxRounds != 3 || MaxCalls != 9 {
 		t.Fatalf("calls = %v", s.features())
 	}
 	r := res.Report
-	if r.Passed || r.Rounds != 2 || len(r.History) != 3 || len(r.Remaining) != 1 || !strings.Contains(r.Remaining[0], "웨이팅") ||
+	if r.Passed || r.Rounds != MaxRounds || len(r.History) != MaxRounds+1 || len(r.Remaining) != 1 || !strings.Contains(r.Remaining[0], "웨이팅") ||
 		r.Checklist[1].Pass || r.Checklist[1].Name != editor.Checklist[1] {
 		t.Fatalf("report = %+v", r)
 	}
@@ -637,7 +637,7 @@ func TestDishesStillMissingAfterTheRoundsGetOneLastFix(t *testing.T) {
 	s := &script{answers: map[string][]string{writer.FeatureWrite: {noodles}, writer.FeatureRevise: {noodles},
 		writer.FeatureMenus: {both}, editor.FeatureReview: {pass()}}}
 	res := run(t, s, brief())
-	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.menus"
+	want := "review.draft.write,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.revise,review.draft.edit,review.draft.menus"
 	if got := strings.Join(s.features(), ","); got != want || len(s.reqs) != MaxCalls {
 		t.Fatalf("calls = %s", got)
 	}
