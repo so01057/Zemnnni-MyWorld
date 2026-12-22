@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, latestVersion, baseVersionView, forkLine, loadFeedbackDraft, saveFeedbackDraft, versionOptionLabel } from './revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, latestVersion, baseVersionView, forkLine, isDeletedVersion, loadFeedbackDraft, saveFeedbackDraft, versionName, versionOptionLabel } from './revise.js';
 
 const open = { reviewConfirmed: false, draftStatus: 'DRAFT', drafting: false, dirty: false };
 
@@ -77,4 +77,21 @@ test('쓰던 의견 글은 리뷰 단위로 남고 비우면 지운다', () => {
   const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
   assert.equal(loadFeedbackDraft('r1', broken), '');
   saveFeedbackDraft('r1', 'a', broken);
+});
+
+test('지운 버전을 가리키면 "지운 n번째"로 쓴다(T-40cz, #282 NOTES)', () => {
+  const kept = [3, 1];
+  assert.equal(isDeletedVersion(2, kept), true);
+  assert.equal(isDeletedVersion(3, kept), false);
+  assert.equal(isDeletedVersion(2, undefined), false);
+  assert.equal(versionName(2, kept), '지운 2번째');
+  assert.equal(versionName(1, kept), '1번째');
+  const report = { ownerFeedback: { fromVersion: 2, feedback: '국물 얘기 더' } };
+  assert.equal(forkLine(report, kept), '지운 2번째에서 갈라짐');
+  assert.equal(forkLine(report), '2번째에서 갈라짐');
+  assert.equal(feedbackLine(report, kept), '지운 2번째에 준 의견 "국물 얘기 더"');
+  assert.equal(versionOptionLabel({ version: 3, status: 'DRAFT' }, report, kept), '3번째 · 지운 2번째에 준 의견 "국물 얘기 더"');
+  const branched = { ownerFeedback: { fromVersion: 1, feedback: 'x', branched: true, latestVersion: 2 } };
+  assert.equal(forkLine(branched, kept), '1번째에서 갈라짐 · 그때 최신은 지운 2번째였어요');
+  assert.equal(forkLine(branched, [1, 2, 3]), '1번째에서 갈라짐 · 그때 최신은 2번째였어요');
 });

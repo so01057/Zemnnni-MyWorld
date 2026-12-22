@@ -17,6 +17,8 @@
  *        편집장 보고서에는 작가에게 추가 요청 판단 한 줄(editorReport.extraRequest, T-40bi, 리뷰의 추가 요청이 비었으면 숨김). 이 화면을 열면 그 버전을 "본 초안"으로 남긴다(목록의 "새").
  *        사람이 고친 뒤 편집장이 다시 보지 않았으면 "검수" 칸은 "통과" 대신 그 안내만(#250). 버전 고르기는 한 줄 말줄임이고 전체 글은 title.
  *        보고서 아래 접힌 "사진 배치"(T-40bm, PhotoPlan): 칸별 계획, 메뉴판 목록, 안 넣은 사진과 넣기/빼기.
+ *        "이 초안 지우기"(T-40cz): DRAFT 버전이고 리뷰가 확정 전일 때만 있다. 확인 창을 거쳐 지우면 남은 최신 버전, 없으면 리뷰 화면으로 간다.
+ *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
@@ -28,7 +30,10 @@ import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
+import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
+import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
+import { DraftDeleteDialog } from './DeleteDialogs.jsx';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -68,7 +73,7 @@ function WebInfo({ view }) {
   );
 }
 
-function Report({ report, view }) {
+function Report({ report, view, versions }) {
   if (!report) return null;
   const failedChecks = (report.checks ?? []).filter((c) => !c.pass);
   const remaining = remainingIssues(report);
@@ -105,7 +110,7 @@ function Report({ report, view }) {
       )}
       {owner && (
         <>
-          <h3 className="sub-title">{owner.fromVersion ? `${owner.fromVersion}번째 초안에 준 의견` : '주인 의견'}</h3>
+          <h3 className="sub-title">{owner.fromVersion ? `${versionName(owner.fromVersion, versions)} 초안에 준 의견` : '주인 의견'}</h3>
           <p className="owner-feedback">{owner.text}</p>
           {owner.appliedNote && <p className="small"><b>편집장 마지막 판단:</b> {owner.appliedNote}</p>}
           {owner.menuBoardExclude.length > 0 && <p className="small"><b>메뉴판 목록에서 뺀 메뉴:</b> {owner.menuBoardExclude.join(', ')}</p>}
@@ -437,7 +442,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [confirming, setConfirming] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState(null);
-  const [notice, setNotice] = useState('');
+  const [flashed] = useState(() => peekFlash()); /* 앞 버전을 지우고 넘어왔으면 그 알림 */
+  const [notice, setNotice] = useState(() => flashed?.text ?? '');
+  useEffect(() => { clearFlash(); }, []);
+  const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [reviseBusy, setReviseBusy] = useState(false);
   const [reviseError, setReviseError] = useState(null);
@@ -466,7 +474,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   useEffect(() => { if (arrived) revised.key = null; }, [arrived]);
   /* 의견으로 새 버전이 열렸으면 포커스를 새 버전 제목으로(안 옮기면 화면이 바뀌며 포커스가 body로 간다) */
   const ready = !!data;
-  useEffect(() => { if (arrived && ready) titleRef.current?.focus(); }, [arrived, ready]);
+  useEffect(() => { if ((arrived || flashed) && ready) titleRef.current?.focus(); }, [arrived, flashed, ready]);
   useEffect(() => { if (data?.draft) rememberSeen(reviewId, version); }, [!!data?.draft, reviewId, version]);
 
   const setReview = useCallback((review) => setData((d) => (d ? { ...d, review: { ...d.review, ...review, photos: review?.photos ?? d.review.photos } } : d)), []);
@@ -591,7 +599,17 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const checkErrors = draftCheckErrors(confirmError);
   const view = draftReportView(draft.editorReport, review);
   const warnings = confirmWarningView(draft.editorReport);
-  const optionText = (d) => [versionOptionLabel(d, optionReport(d)), usageTotalLine(d.usageTotal)].filter(Boolean).join(' · ');
+  const kept = drafts.map((d) => d.version); /* 남은 버전. 여기 없는 번호는 지운 버전 */
+  const optionText = (d) => [versionOptionLabel(d, optionReport(d), kept), usageTotalLine(d.usageTotal)].filter(Boolean).join(' · ');
+  const fork = forkLine(draft.editorReport, kept);
+  const del = draftDeleteState({ reviewStatus: review.status, draftStatus: draft.status, drafting });
+  /* 지우면 남은 최신 버전, 없으면 리뷰 화면. 화면이 새로 그려지므로 알림은 flash로 넘긴다 */
+  const onDeleted = () => {
+    const to = afterDraftDeletePath(reviewId, drafts, version);
+    reportCache.delete(`${reviewId}:${version}`);
+    setFlash(draftDeletedText(version, to !== reviewPath(reviewId)));
+    navigate(to, { replace: true, force: true });
+  };
   const pickedDraft = drafts.find((d) => d.version === picked);
   const setPhotos = (change) => setData((d) => (d ? { ...d, review: { ...d.review, photos: change(d.review.photos ?? []) } } : d));
   function optionReport(d) {
@@ -627,10 +645,15 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
                       onClick={() => { if (drafting) return; setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
             </>
           )}
+          {del.show && !editing && (
+            <button type="button" className="btn btn-secondary btn-danger-text" aria-disabled={del.reason ? true : undefined}
+                    aria-describedby={del.reason ? 'confirm-lock' : undefined}
+                    onClick={() => { if (!del.reason) setDeleting(true); }}>이 초안 지우기</button>
+          )}
         </div>
-        {forkLine(draft.editorReport) && <p className="muted small fork-line">{forkLine(draft.editorReport)}</p>}
-        {pickedDraft && !(picked === version && forkLine(draft.editorReport)) && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
-        {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
+        {fork && <p className="muted small fork-line">{fork}</p>}
+        {pickedDraft && !(picked === version && fork) && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
+        {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정하거나 지울 수 있어요.</p>}
         <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
         <MissingMenusWarning menus={view.missingMenus} editable={editable} />
         {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
@@ -649,7 +672,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </Notice>
         )}
       </section>
-      <Report report={draft.editorReport} view={view} />
+      <Report report={draft.editorReport} view={view} versions={kept} />
       <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken}
                  readOnly={reviewConfirmed} setPhotos={setPhotos} />
       <DroppedWarning dropped={view.dropped} />
@@ -669,6 +692,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       <FeedbackForm reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
+      {deleting && (
+        <DraftDeleteDialog reviews={reviews} reviewId={reviewId} version={version} title={draft.title}
+                           onClose={() => setDeleting(false)} onDeleted={onDeleted} />
+      )}
       {confirming && (
         <Modal
           title="이 초안으로 확정할까요?"

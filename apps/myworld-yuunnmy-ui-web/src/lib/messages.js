@@ -106,9 +106,17 @@ const PHOTO_EDIT_MESSAGES = {
   COMMON400: '고를 수 없는 값이에요. 화면을 새로 고친 뒤 다시 골라 주세요.',
 };
 
-const TABLES = { photo: PHOTO_MESSAGES, photoEdit: PHOTO_EDIT_MESSAGES, analyze: ANALYZE_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, revise: REVISE_MESSAGES, admin: ADMIN_MESSAGES };
+/* 리뷰·초안 지우기(T-40cz, 서버 T-40cy DELETE reviews/{id}, drafts/{version}) */
+const DELETE_MESSAGES = {
+  REVIEW009: '이미 지웠거나 찾을 수 없는 리뷰예요. 목록을 다시 불러와 주세요.',
+  REVIEW011: '이미 지웠거나 없는 초안 버전이에요. 화면을 새로 고쳐 주세요.',
+  REVIEW012: '확정한 초안이나 확정한 리뷰의 초안은 지울 수 없어요. 화면을 새로 고쳐 주세요.',
+  REVIEW017: '초안을 만드는 중이라 지금은 지울 수 없어요. 끝난 뒤 지워 주세요.',
+};
 
-/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'photoEdit' | 'analyze' | 'draft' | 'revise' | 'admin' | undefined */
+const TABLES = { photo: PHOTO_MESSAGES, photoEdit: PHOTO_EDIT_MESSAGES, analyze: ANALYZE_MESSAGES, photoMenu: PHOTO_MENU_MESSAGES, draft: DRAFT_MESSAGES, revise: REVISE_MESSAGES, delete: DELETE_MESSAGES, admin: ADMIN_MESSAGES };
+
+/* 오류를 화면 문구로. context는 'photo' | 'photoMenu' | 'photoEdit' | 'analyze' | 'draft' | 'revise' | 'delete' | 'admin' | undefined */
 export function errorText(err, context) {
   const code = err?.code;
   const table = TABLES[context];
