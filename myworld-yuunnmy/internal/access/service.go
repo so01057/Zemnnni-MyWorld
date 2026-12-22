@@ -266,8 +266,11 @@ func (s *Service) Revoke(ctx context.Context, userID, admin string) (*Request, e
 Settle runs after a join went through: if the request stopped being APPROVED meanwhile (a revoke
 landed between the check and the join), the membership the join just made is withdrawn again.
 It reports whether the request is still APPROVED; a failed read counts as not approved.
+It runs detached from the request context: a client that hung up must not turn the cleanup into a "context canceled" ERROR or leave the membership behind.
 */
 func (s *Service) Settle(ctx context.Context, userID string) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	ok, err := s.Approved(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "[access] 가입 뒤 승인 상태를 읽지 못함", "userId", userID, "error", err.Error())
