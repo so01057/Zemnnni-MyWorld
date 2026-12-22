@@ -69,3 +69,20 @@ export function versionOptionLabel(draft, report) {
   const line = feedbackLine(report);
   return `${draft.version}번째${draft.status === 'CONFIRMED' ? ' (확정)' : ''}${line ? ` · ${line}` : ''}`;
 }
+
+/* 가장 큰 버전. 서버가 latestDraftVersion을 주면 그것과 목록 중 큰 값. 모르면 null */
+export function latestVersion(drafts, latestDraftVersion) {
+  const nums = [...(drafts ?? []).map((d) => Number(d.version)), Number(latestDraftVersion)].filter((n) => Number.isInteger(n) && n > 0);
+  return nums.length ? Math.max(...nums) : null;
+}
+
+/* 의견 칸 곁 바탕 버전 안내. 보고 있는 버전이 최신이 아니면 stale = true와 최신 번호 */
+export function baseVersionView(version, latest) {
+  return { base: `${version}번째 초안 기준으로 다시 써요.`, stale: latest != null && latest > version, latest };
+}
+
+/* 의견으로 만든 버전이 어느 버전에서 갈라졌는지 한 줄. 아니면 '' */
+export function forkLine(report) {
+  const view = ownerFeedbackView(report);
+  return view?.fromVersion ? `${view.fromVersion}번째에서 갈라짐` : '';
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, versionOptionLabel } from './revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackLine, ownerFeedbackView, latestVersion, baseVersionView, forkLine, versionOptionLabel } from './revise.js';
 
 const open = { reviewConfirmed: false, draftStatus: 'DRAFT', drafting: false, dirty: false };
 
@@ -41,4 +41,22 @@ test('버전 option 글', () => {
   assert.equal(versionOptionLabel({ version: 1, status: 'DRAFT' }, null), '1번째');
   assert.equal(versionOptionLabel({ version: 2, status: 'CONFIRMED' }, { ownerFeedback: { fromVersion: 1, feedback: '짧게' } }),
     '2번째 (확정) · 1번째에 준 의견 "짧게"');
+});
+
+test('최신 버전: 목록과 서버 값 중 큰 값, 모르면 null', () => {
+  assert.equal(latestVersion([{ version: 1 }, { version: 5 }], 4), 5);
+  assert.equal(latestVersion([{ version: 2 }], 3), 3);
+  assert.equal(latestVersion([], undefined), null);
+});
+
+test('바탕 버전 안내: 최신이 아니면 stale', () => {
+  assert.deepEqual(baseVersionView(4, 5), { base: '4번째 초안 기준으로 다시 써요.', stale: true, latest: 5 });
+  assert.equal(baseVersionView(5, 5).stale, false);
+  assert.equal(baseVersionView(5, null).stale, false);
+});
+
+test('갈라짐 한 줄: 의견으로 만든 버전만', () => {
+  assert.equal(forkLine({ ownerFeedback: { fromVersion: 4, feedback: '줄여 줘' } }), '4번째에서 갈라짐');
+  assert.equal(forkLine({ ownerFeedback: { feedback: '줄여 줘' } }), '');
+  assert.equal(forkLine({}), '');
 });

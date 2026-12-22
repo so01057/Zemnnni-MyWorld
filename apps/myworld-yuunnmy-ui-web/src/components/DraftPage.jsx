@@ -28,7 +28,7 @@ import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, baseVersionView, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -350,7 +350,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ version, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
+function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
   const [text, setText] = useState('');
   const [localError, setLocalError] = useState(null);
   const id = useId();
@@ -375,6 +375,7 @@ function FeedbackForm({ version, blocked, drafting, elsewhere, poll, draftError,
       setAnnounce('초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.');
     }
   };
+  const baseView = baseVersionView(version, latest);
   const describedBy = [`${id}-hint`, `${id}-count`, blocked ? `${id}-lock` : null, localError ? `${id}-error` : null].filter(Boolean).join(' ');
   return (
     <form className="card feedback-card" onSubmit={submit} aria-labelledby={`${id}-h`} noValidate>
@@ -382,6 +383,13 @@ function FeedbackForm({ version, blocked, drafting, elsewhere, poll, draftError,
       {collapsed && <p className="lock-reason" id={`${id}-lock`}>{blocked}</p>}
       <div className="feedback-body" hidden={collapsed}>
       <p className="muted small" id={`${id}-hint`}>이 초안을 읽고 고칠 점을 적으면 작가가 의견대로 고친 새 버전을 만들어요. {version}번째 초안은 그대로 남아요.</p>
+      <p className="muted small" id={`${id}-base`}>{baseView.base}</p>
+      {baseView.stale && (
+        <Notice>
+          최신은 {baseView.latest}번째예요. 이 의견은 {version}번째 기준이라 {baseView.latest}번째에서 고친 것이 빠질 수 있어요. {baseView.latest}번째 기준으로 하려면 그 초안을 열고 보내세요.
+          <button type="button" className="btn btn-secondary" onClick={onOpenLatest}>최신 버전 열기</button>
+        </Notice>
+      )}
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
                 readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
@@ -615,6 +623,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
         </div>
+        {forkLine(draft.editorReport) && <p className="muted small fork-line">{forkLine(draft.editorReport)}</p>}
         {pickedDraft && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
         {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정할 수 있어요.</p>}
         <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
@@ -652,7 +661,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm version={version} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm version={version} latest={latestVersion(drafts, review.latestDraftVersion)} onOpenLatest={() => navigate(draftPath(reviewId, latestVersion(drafts, review.latestDraftVersion)))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {confirming && (
