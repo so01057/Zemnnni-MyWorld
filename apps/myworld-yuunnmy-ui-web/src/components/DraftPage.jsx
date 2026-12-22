@@ -18,6 +18,8 @@
  *        사람이 고친 뒤 편집장이 다시 보지 않았으면 "검수" 칸은 "통과" 대신 그 안내만(#250). 버전 고르기는 한 줄 말줄임이고 전체 글은 title.
  *        보고서 아래 접힌 "사진 배치"(T-40bm, PhotoPlan): 칸별 계획, 메뉴판 목록, 안 넣은 사진과 넣기/빼기.
  *        "이 초안 지우기"(T-40cz): DRAFT 버전이고 리뷰가 확정 전일 때만 있다. 확인 창을 거쳐 지우면 남은 최신 버전, 없으면 리뷰 화면으로 간다.
+ *        태그와 대표사진(T-40db, DraftMeta): 고칠 때 "태그" 칩 칸과 "대표사진" 고르기, 초안 저장(PUT)에 tags·coverPhotoId로 함께 보낸다.
+ *        저장하지 않은 변경 경고에 태그·대표도 든다. 고치지 않을 때·확정 뒤는 읽기 전용 요약, 미리보기의 대표사진에 "대표" 표시.
  *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -26,6 +28,8 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
+import { coverFileName, keptCover, toggleCover } from '../lib/draftCover.js';
+import { draftTags } from '../lib/draftTags.js';
 import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
@@ -37,6 +41,7 @@ import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLin
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
+import { CoverPicker, DraftMetaView, TagsField } from './DraftMeta.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 import { PhotoPlan } from './PhotoPlan.jsx';
@@ -241,6 +246,8 @@ const SPONSOR_CODE_NOTE = '협찬 코드는 맨 위에 고정이라 옮기거나
 function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, saving, saveError }) {
   const [title, setTitle] = useState(draft.title ?? '');
   const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
+  const [tags, setTags] = useState(() => draftTags(draft));
+  const [cover, setCover] = useState(() => draft.coverPhotoId ?? null);
   const [status, setStatus] = useState('');
   const focusKey = useRef(null);
   const titleId = useId();
@@ -259,7 +266,11 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
     focusKey.current = null;
   }, [blocks]);
 
-  const change = (next, message) => { markDirty(); setBlocks(next); if (message) setStatus(message); };
+  /* 블록에서 대표사진이 빠지면 대표도 푼다(서버 keptCover와 같다) */
+  const change = (next, message) => { markDirty(); setBlocks(next); setCover((c) => keptCover(c, next, photos)); if (message) setStatus(message); };
+  const changeTags = (next) => { markDirty(); setTags(next); };
+  const pickCover = (photoId) => { markDirty(); setCover((c) => toggleCover(c, photoId, blocks, photos)); };
+  const coverFile = coverFileName(cover, photos);
   const onBlockChange = (index, patch) => change(updateBlock(blocks, index, patch));
   const move = (index, dir) => {
     const next = moveBlock(blocks, index, dir);
@@ -280,9 +291,10 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
   };
   const submit = (e) => {
     e.preventDefault();
-    onSave({ title, blocks: fromEditBlocks(blocks) }, () => { dirty.current = false; onDirty(false); });
+    onSave({ title, blocks: fromEditBlocks(blocks), tags, coverPhotoId: keptCover(cover, blocks, photos) }, () => { dirty.current = false; onDirty(false); });
   };
   const checkErrors = draftCheckErrors(saveError);
+  const fieldError = (key) => (saveError?.code === 'COMMON400' ? saveError.fields?.[key] ?? null : null);
 
   return (
     <form className="card editor" onSubmit={submit} aria-labelledby={`${titleId}-h`}>
@@ -320,7 +332,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
                 <input className="input" data-focus="content" value={b.text} maxLength={500} aria-label={label}
                        onChange={(e) => onBlockChange(i, { text: e.target.value })} />
               )}
-              {(b.type === 'image' || b.type === 'imageGroup' || b.type === 'imageStrip') && <BlockView block={b} photos={photos} accessToken={accessToken} />}
+              {(b.type === 'image' || b.type === 'imageGroup' || b.type === 'imageStrip') && <BlockView block={b} photos={photos} accessToken={accessToken} coverFile={coverFile} />}
               {(b.type === 'imageGroup' || b.type === 'imageStrip') && <p className="muted small">{IMAGE_SET_NOTE}</p>}
               {b.type === 'divider' && <hr className="blog-divider" />}
               {b.type === 'place' && (
@@ -336,6 +348,8 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
       <div className="add-row" role="group" aria-label="블록 더하기">
         {ADDABLE_TYPES.map((t) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>+ {BLOCK_NAMES[t]}</button>)}
       </div>
+      <TagsField tags={tags} onChange={changeTags} error={fieldError('tags')} />
+      <CoverPicker blocks={blocks} photos={photos} accessToken={accessToken} cover={cover} onToggle={pickCover} error={fieldError('coverPhotoId')} />
       <p className="visually-hidden" role="status">{status}</p>
       {saveError && (
         <Notice>
@@ -681,11 +695,12 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
                      onSave={save} onDirty={setDirty} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
         <>
+          <DraftMetaView tags={draftTags(draft)} cover={draft.coverPhotoId ?? null} photos={photos} editable={editable} />
           <CopyToBlog reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
           <article className="card blog-preview" aria-labelledby="preview-title">
             <p className="muted small">블로그에 보일 모양 미리보기</p>
             <h2 className="blog-title" id="preview-title">{draft.title}</h2>
-            {(draft.blocks ?? []).map((b, i) => <BlockView key={i} block={b} photos={photos} accessToken={accessToken} />)}
+            {(draft.blocks ?? []).map((b, i) => <BlockView key={i} block={b} photos={photos} accessToken={accessToken} coverFile={coverFileName(draft.coverPhotoId, photos)} />)}
           </article>
         </>
       )}

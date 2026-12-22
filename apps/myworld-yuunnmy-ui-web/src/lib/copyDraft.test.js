@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COPIED_TEXT, copiedText, decodeEntities, draftClipboard, escapeHtml, htmlToPlain, photoMarker, photoNumbers, placeMarker, zipName,
+  COPIED_TEXT, copiedText, decodeEntities, draftClipboard, escapeHtml, htmlToPlain, photoMarker, photoNumbers, placeMarker, tagsClipboard, zipName,
 } from './copyDraft.js';
 
 /* 지어낸 사진 세 장(사진 순서 01·02·03). 초안은 03을 먼저, 02는 쓰지 않는다 */
@@ -164,4 +164,15 @@ test('콜라주·슬라이드는 안내 줄 뒤에 files 순서대로 사진 자
   assert.match(out.html, /<p>\[여기 사진 2장은 슬라이드로 묶어 주세요\]<\/p>/);
   assert.equal(out.photoCount, 5);
   assert.equal(draftClipboard({ blocks: [{ type: 'imageGroup', files: [] }] }, photos).plain, '');
+});
+
+test('태그가 있으면 글 끝에 가운데 정렬 해시태그 한 줄, 없으면 붙이지 않는다(T-40db)', () => {
+  const tagged = { blocks: [{ type: 'text', html: '<p>지어낸 글</p>' }], tags: ['지어낸국수', '가상구맛집'] };
+  const out = draftClipboard(tagged, []);
+  assert.equal(out.html, '<p>지어낸 글</p>\n<p style="text-align:center">#지어낸국수 #가상구맛집</p>');
+  assert.equal(out.plain, '지어낸 글\n\n#지어낸국수 #가상구맛집');
+  assert.deepEqual(tagsClipboard(tagged), { html: '<p style="text-align:center">#지어낸국수 #가상구맛집</p>', plain: '#지어낸국수 #가상구맛집' });
+  /* 옛 초안(태그 없음)은 그대로 */
+  assert.equal(draftClipboard({ blocks: tagged.blocks }, []).html, '<p>지어낸 글</p>');
+  assert.equal(tagsClipboard({ tags: [] }), null);
 });

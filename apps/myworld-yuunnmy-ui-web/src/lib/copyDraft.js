@@ -9,7 +9,10 @@
  *        지도 블록은 "[지도: 가게 이름 · 주소]" 한 줄(네이버 에디터의 장소 버튼으로 넣으라는 뜻). 글은 모두 이스케이프해 태그가 살아나지 않는다.
  *        협찬 코드(code, T-40bb)를 담은 맨 위 sponsorBanner 블록은 HTML 맨 위에 서버가 거른 코드를 그대로 넣고, 일반 글에는 "[협찬 코드: HTML 복사로 들어가요]" 한 줄.
  *        예전 초안의 협찬처 배너(코드 없는 sponsorBanner)는 넣지 않는다(T-40bo, 협찬처를 없앴다).
+ *        초안 태그(tags, T-40db)가 있으면 글 끝에 "#태그 #태그" 한 줄을 가운데 정렬 문단으로 붙인다(서버 내보내기 blocks.TagsBlock과 같은 모양).
+ *        "태그 복사"는 그 한 줄만(tagsClipboard).
  */
+import { draftTags, hashtagLine } from './draftTags.js';
 import { sanitizeHtml } from './sanitize.js';
 import { imageFiles, imageSetNotice, isImageSet } from './imageSet.js';
 import { placeView } from './place.js';
@@ -127,6 +130,8 @@ export function draftClipboard(draft, photos) {
   const blocks = Array.isArray(draft?.blocks) ? draft.blocks : [];
   const numbers = photoNumbers(blocks, photos);
   const parts = blocks.map((b) => blockParts(b, numbers)).filter(Boolean);
+  const tags = tagsClipboard(draft);
+  if (tags) parts.push(tags);
   return {
     html: parts.map((p) => p.html).join('\n'),
     plain: parts.map((p) => p.plain).join('\n\n'),
@@ -135,9 +140,16 @@ export function draftClipboard(draft, photos) {
   };
 }
 
+/* 해시태그 한 줄 { html, plain }. 태그가 없으면 null */
+export function tagsClipboard(draft) {
+  const line = hashtagLine(draftTags(draft));
+  return line ? { html: `<p style="text-align:center">${escapeHtml(line)}</p>`, plain: line } : null;
+}
+
 export const COPIED_TEXT = '복사했어요. 네이버 글쓰기에 붙여 넣고 [사진 n] 자리에 사진을 넣어 주세요.';
 export const CODE_COPIED_TEXT = '맨 위 협찬 코드도 HTML로 함께 들어갔어요.';
 export const copiedText = (hasCode = false) => (hasCode ? `${COPIED_TEXT} ${CODE_COPIED_TEXT}` : COPIED_TEXT);
 export const TITLE_COPIED_TEXT = '제목을 복사했어요. 네이버 글쓰기의 제목 칸에 붙여 넣어 주세요.';
+export const TAGS_COPIED_TEXT = '태그를 복사했어요. 글 끝에 붙여 넣으면 네이버가 해시태그를 글 태그로 써요.';
 export const COPY_FAILED_TEXT = '이 브라우저에서는 복사하지 못했어요. 미리보기 글을 직접 골라 복사해 주세요.';
 

@@ -739,3 +739,20 @@ a { color: var(--mw-color-primary-text); }
 .version-select { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex: 1 1 200px; min-width: 0; }
 .version-line { margin: var(--space-xs) 0 0; overflow-wrap: anywhere; }
 .usage-box > summary { flex-wrap: wrap; overflow-wrap: anywhere; }
+
+/* 태그와 대표사진(T-40db). 칩은 폰에서도 줄을 넘겨 감기고, 지우기 버튼은 손가락 크기(44px) */
+.tags-field .field-count { margin: 0 0 var(--space-xs); }
+.tag-chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); list-style: none; margin: 0 0 var(--space-sm); padding: 0; }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--mw-color-border); background: var(--mw-color-bg-raised); color: var(--mw-color-text); font-size: 0.9rem; max-width: 100%; overflow-wrap: anywhere; }
+.draft-meta .tag-chip { padding-right: 10px; }
+.tag-chip-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mw-color-text-secondary); cursor: pointer; }
+.tag-chip-remove:hover { color: var(--mw-color-danger); }
+.cover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--space-sm); list-style: none; margin: var(--space-xs) 0 0; padding: 0; }
+.cover-item { position: relative; display: flex; flex-direction: column; gap: var(--space-xs); padding: 4px; border: 2px solid transparent; border-radius: var(--radius-md); }
+.cover-item-on { border-color: var(--mw-color-primary-text); }
+.cover-img, .cover-item .myworld-photo-placeholder { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); }
+.cover-item .myworld-photo-placeholder-long { display: none; }
+.cover-item .btn { width: 100%; min-height: 44px; }
+.cover-badge { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: var(--mw-color-primary); color: var(--mw-color-on-primary); font-size: 0.78rem; font-weight: 700; }
+.blog-image, .blog-set-item { position: relative; }
+.blog-image .cover-badge { top: 8px; left: 8px; }
