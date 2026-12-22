@@ -82,7 +82,6 @@ var (
 		Detail: fmt.Sprintf("한 번에 사진 %d장, 합쳐 %dMB까지 올릴 수 있습니다. 나눠서 올려 주세요.", MaxUploadPhotos, maxUpload>>20)}
 	ErrMemo = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
 		Fields: map[string]string{"memo": "memo 대신 points를 보내 주세요."}}
-	errNotDrafty = errors.New("draft is not a DRAFT")
 )
 
 // ErrDraftCheck is REVIEW019: the draft points at photos the review does not have, or its title
@@ -225,6 +224,9 @@ type Store interface {
 	SaveDraft(ctx context.Context, d Draft, actor string) (int, error)
 	Drafts(ctx context.Context, reviewID string) ([]Draft, error)
 	Draft(ctx context.Context, reviewID string, version int) (*Draft, error)
+	ChainDraft(ctx context.Context, reviewID string, version int) (*Draft, error)
+	DeleteDraft(ctx context.Context, reviewID string, version int, actor string) error
+	DeleteReview(ctx context.Context, reviewID string) error
 	UpdateDraft(ctx context.Context, d Draft, actor string) error
 	ConfirmDraft(ctx context.Context, reviewID string, version int, actor string) error
 	ConfirmedDraft(ctx context.Context, reviewID string) (*Draft, error)
@@ -273,6 +275,8 @@ type Service struct {
 	wg        sync.WaitGroup
 	/* render writes a past post for the writer; styleguide.RenderPost in production. */
 	render func(n int, p post.Post) string
+	/* retryWait is the pause between tries to clear a deleted review's folder. */
+	retryWait time.Duration
 }
 
 // DraftSettings shape a draft generation. MinChars is the shortest draft body the length check
@@ -291,7 +295,8 @@ type DraftSettings struct {
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
 	draft DraftSettings, render func(int, post.Post) string) *Service {
 	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
-		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base, render: render}
+		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base, render: render,
+		retryWait: 200 * time.Millisecond}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.

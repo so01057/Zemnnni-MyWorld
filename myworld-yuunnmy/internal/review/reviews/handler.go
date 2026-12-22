@@ -50,6 +50,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/", h.list)
 		r.Get("/{id}", h.get)
 		r.Patch("/{id}", h.update)
+		r.Delete("/{id}", h.deleteReview)
 		r.Post("/{id}/photos", h.upload)
 		r.Patch("/{id}/photos/order", h.reorder)
 		r.Post("/{id}/photos/analyze", h.analyze)
@@ -61,6 +62,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/drafts", h.drafts)
 		r.Get("/{id}/drafts/{version}", h.draft)
 		r.Put("/{id}/drafts/{version}", h.updateDraft)
+		r.Delete("/{id}/drafts/{version}", h.deleteDraft)
 		r.Post("/{id}/drafts/{version}/confirm", h.confirm)
 		r.Post("/{id}/drafts/{version}/revise", h.reviseDraft)
 		r.Get("/{id}/export", h.export)
@@ -205,6 +207,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.Update(r.Context(), actor(r), chi.URLParam(r, "id"), in))
+}
+
+/* deleteReview removes the review with its photos, drafts and files; see Service.DeleteReview. */
+func (h *Handler) deleteReview(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.DeleteReview(r.Context(), actor(r), chi.URLParam(r, "id")))
 }
 
 /* multipartParts reads the file parts of a multipart body one at a time; other fields are skipped. */
@@ -399,6 +406,15 @@ func (h *Handler) updateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.UpdateDraft(r.Context(), actor(r), chi.URLParam(r, "id"), v, in))
+}
+
+/* deleteDraft deletes one DRAFT version and answers with the review after it. */
+func (h *Handler) deleteDraft(w http.ResponseWriter, r *http.Request) {
+	v, ok := version(w, r)
+	if !ok {
+		return
+	}
+	reply(w, r)(h.svc.DeleteDraft(r.Context(), actor(r), chi.URLParam(r, "id"), v))
 }
 
 func (h *Handler) reviseDraft(w http.ResponseWriter, r *http.Request) {

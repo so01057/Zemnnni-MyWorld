@@ -220,8 +220,9 @@ const MaxFeedbackHops = 50
 /*
 feedbackRun is the run of feedback on d: the feedbacks of the versions that led to d, oldest first,
 found by following each version's ownerFeedback.fromVersion back to a version with none, the menu
-board dishes they took out of the list, and the newest version of the review. A version that is
-gone or seen before ends the chain.
+board dishes they took out of the list, and the newest version of the review. A version the owner
+deleted keeps its ownerFeedback and stays in the chain (ChainDraft); one that is gone or seen
+before ends it.
 */
 func (s *Service) feedbackRun(ctx context.Context, id string, d *Draft, feedback string) (compose.FeedbackRun, error) {
 	run := compose.FeedbackRun{FromVersion: d.Version, LatestVersion: d.Version, Feedback: feedback}
@@ -242,7 +243,7 @@ func (s *Service) feedbackRun(ctx context.Context, id string, d *Draft, feedback
 		if of.FromVersion < 1 {
 			break
 		}
-		if cur, err = s.store.Draft(ctx, id, of.FromVersion); err != nil {
+		if cur, err = s.store.ChainDraft(ctx, id, of.FromVersion); err != nil {
 			return run, err
 		}
 	}
@@ -569,11 +570,27 @@ func (s *Service) Confirm(ctx context.Context, a Actor, id string, version int) 
 		return Draft{}, ErrDraftCheck(bad)
 	}
 	if err := s.store.ConfirmDraft(ctx, id, version, a.ID); err != nil {
-		if errors.Is(err, errNotDrafty) {
-			return Draft{}, ErrConfirmed
-		}
 		return Draft{}, err
 	}
 	slog.InfoContext(ctx, "[Service] 초안 확정", "reviewId", id, "version", version)
 	return s.Draft(ctx, a, id, version)
+}
+
+/*
+DeleteDraft deletes one DRAFT version of the actor's review and answers with the review after it.
+Someone else's review is REVIEW009, a version that is not there or already deleted REVIEW011, a
+CONFIRMED version or a confirmed review REVIEW012, and a review whose draft is being made REVIEW017.
+The version is gone from every read; its number is not used again and a later version rewritten
+from it keeps its feedback chain. A review left with no version is UPLOADED again, so a new first
+draft can be made.
+*/
+func (s *Service) DeleteDraft(ctx context.Context, a Actor, id string, version int) (Review, error) {
+	if _, err := s.own(ctx, a, id); err != nil {
+		return Review{}, err
+	}
+	if err := s.store.DeleteDraft(ctx, id, version, a.ID); err != nil {
+		return Review{}, err
+	}
+	slog.InfoContext(ctx, "[Service] 초안 버전 지움", "reviewId", id, "version", version)
+	return s.Get(ctx, a, id)
 }
