@@ -832,7 +832,7 @@ wrote in their feedback: as good a source as a point, the way ExtraRequestRules 
 request's, and over the photo analysis where the two differ (T-40cs: a dish named in the feedback was
 judged unsourced by the editor and put back to the analysis by a fix).
 */
-const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다."
+const OwnerFeedbackFacts = "주인이 의견에 직접 적은 사실(메뉴 이름·종류·재료·맛·상황 같은 것)은 포인트처럼 근거로 써도 된다. 의견이 사진 분석이나 사진을 보고 파악한 것과 다르면 주인 의견이 먼저다. 다만 사람이 메뉴를 지정한 사진은 그 지정이 먼저다. 의견이 너무 길어 위 목록에서 빠진 앞 의견의 사실(메뉴 이름·재료·뺄 메뉴판 줄 같은 것)도 지금 초안에 남아 있으면 계속 근거로 인정하고 일반 표현으로 되돌리지 않는다."
 
 /*
 ReviseFeedbackRule is the fix round's line on the owner's feedback: an issue that would undo it is

@@ -97,7 +97,7 @@ func TestAFactFromTheFeedbackHoldsThroughTheRounds(t *testing.T) {
 func TestALongChainDropsTheOldestFeedbacks(t *testing.T) {
 	var earlier []FeedbackLink
 	for i := range 5 {
-		earlier = append(earlier, FeedbackLink{Version: i + 1, Feedback: fmt.Sprintf("지어낸 의견%d ", i+1) + strings.Repeat("가", 990)})
+		earlier = append(earlier, FeedbackLink{Version: i + 1, Feedback: fmt.Sprintf("지어낸 의견%d ", i+1) + strings.Repeat("가", MaxFeedbackChain*3/10)})
 	}
 	all, kept, note := ownerChain(earlier, strings.Repeat("나", 500))
 	if len(all) != 4 || len(kept) != 3 || kept[0].Version != 3 || all[3] != strings.Repeat("나", 500) ||
