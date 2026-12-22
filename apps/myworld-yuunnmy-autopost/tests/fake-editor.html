@@ -80,13 +80,61 @@
   // 1.2초에 진짜 결과로 바꾸고, once면 첫 검색은 무관한 목록만 그리고 다시 검색해야 진짜 결과를 준다.
   // placeReuse: 실제 장소 창(2026-12-22 확인)처럼 창을 열 때 추천 목록을 보이고, 검색하면 새 항목을 만들지 않고
   // 그 항목의 글자만 바꾼다(남는 항목은 지운다).
+  // 대표사진(2026-12-23 실제 네이버 확인): 사진 단위(.se-module-image)마다 "대표" 버튼(.se-set-rep-image-button, 켜지면
+  // se-is-selected)이 있고 하나만 켜진다. 첫 사진이 저절로 대표가 된다. 슬라이드는 보이는 두 장에만 버튼을 그리고, 다음 버튼
+  // (.se-imageGroup-navigation-button-next)을 눌러야 뒤 사진 버튼을 그린다. coverBroken이면 대표 버튼을 눌러도 켜지지 않는다.
+  // hashtags: 실제 네이버처럼 SmartEditor getTags()가 본문의 #낱말을 태그로 돌려준다(all). typedOnly면 붙여 넣은 문단의
+  // 태그는 읽지 않고(키로 고쳐 치면 읽음), none이면 getTags가 없다(옛 에디터).
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
-                                 imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false},
+                                 imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false,
+                                 coverBroken: false, hashtags: 'all'},
                                 /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
   const blank = (el) => el.innerText.replace(/​/g, '').trim() === '';
   const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  let unitSeq = 0;
+  function imageUnit(file, withButton) {
+    const unit = document.createElement('div');
+    unit.className = 'se-module se-module-image';
+    unit.id = 'SE-fake-' + (++unitSeq);
+    const img = new Image();
+    img.alt = file.name;
+    img.src = URL.createObjectURL(file);
+    unit.appendChild(img);
+    if (withButton !== false) addCoverButton(unit);
+    return unit;
+  }
+
+  function addCoverButton(unit) {
+    if (unit.querySelector('.se-set-rep-image-button')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'se-set-rep-image-button';
+    b.textContent = '대표';
+    b.addEventListener('click', () => {
+      window.coverClicks = (window.coverClicks || 0) + 1;
+      if (OPTIONS.coverBroken) return;
+      document.querySelectorAll('.se-set-rep-image-button.se-is-selected').forEach((x) => x.classList.remove('se-is-selected'));
+      b.classList.add('se-is-selected');
+      window.coverFile = unit.querySelector('img').alt;
+    });
+    unit.appendChild(b);
+    if (!window.coverFile) { b.classList.add('se-is-selected'); window.coverFile = unit.querySelector('img').alt; }
+  }
+
+  window.SmartEditor = {_editors: {}};
+  if (OPTIONS.hashtags !== 'none') {
+    window.SmartEditor._editors.fake = {getTags: () => {
+      const out = [];
+      for (const p of content.querySelectorAll('.se-component:not(.se-documentTitle) .se-text-paragraph')) {
+        if (OPTIONS.hashtags === 'typedOnly' && p.hasAttribute('data-pasted')) continue;
+        for (const m of p.innerText.matchAll(/#([^\s#]+)/g)) if (!out.includes(m[1])) out.push(m[1]);
+      }
+      return out;
+    }};
+  }
 
   function comps() { return [...content.querySelectorAll('.se-component:not(.se-documentTitle)')]; }
   function lastComp() { const c = comps(); return c[c.length - 1]; }
@@ -137,10 +185,7 @@
     setTimeout(() => {
       const c = comp('se-image');
       c.contentEditable = 'false';
-      const img = new Image();
-      img.alt = '';
-      img.src = URL.createObjectURL(file);
-      c.appendChild(img);
+      c.appendChild(imageUnit(file));
       appendBlock(c);
       if (OPTIONS.caretOverlay) {
         c.classList.add('se-is-selected');
@@ -193,10 +238,7 @@
     content.appendChild(c);
     getSelection().removeAllRanges();
     setTimeout(() => {
-      const img = new Image();
-      img.alt = '';
-      img.src = URL.createObjectURL(file);
-      loading.replaceWith(img);
+      loading.replaceWith(imageUnit(file));
       selectComponent(c);
     }, OPTIONS.uploadDelayMs);
   }
@@ -336,11 +378,19 @@
     setTimeout(() => {
       const c = comp('se-imageGroup se-l-' + layout);
       c.contentEditable = 'false';
-      for (const file of files.slice(0, files.length - OPTIONS.groupDrop)) {
-        const img = new Image();
-        img.alt = '';
-        img.src = URL.createObjectURL(file);
-        c.appendChild(img);
+      const units = files.slice(0, files.length - OPTIONS.groupDrop).map((file, i) => imageUnit(file, layout !== 'slide' || i < 2));
+      units.forEach((u) => c.appendChild(u));
+      if (layout === 'slide') {
+        let shown = 1;
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'se-imageGroup-navigation-button se-imageGroup-navigation-button-next';
+        next.textContent = '다음 이미지';
+        next.addEventListener('click', () => {
+          shown = Math.min(units.length - 1, shown + 1);
+          addCoverButton(units[shown]);
+        });
+        c.appendChild(next);
       }
       appendBlock(c);
     }, 200);
@@ -391,12 +441,13 @@
     if (dt.files && dt.files.length) { [...dt.files].forEach(addImage); return; }
     const html = dt.getData('text/html');
     const text = dt.getData('text/plain');
-    if (!html) { appendParagraphs(text.split('\n').filter((l) => l.trim()).map((l) => withMarks(para(escapeHtml(l))))); return; }
+    if (!html) { appendParagraphs(text.split('\n').filter((l) => l.trim()).map((l) => pasted(withMarks(para(escapeHtml(l)))))); return; }
     const doc = new DOMParser().parseFromString(html, 'text/html');
     let pending = [];
     let lastPasted = null;
     const flush = () => {
       pending.forEach(withMarks);
+      pending.forEach(pasted);
       if (pending.length) lastPasted = pending[pending.length - 1];
       appendParagraphs(pending);
       pending = [];
@@ -414,6 +465,12 @@
     }
     flush();
     keepMarksFrom(lastPasted);
+  });
+
+  function pasted(p) { p.setAttribute('data-pasted', '1'); return p; }
+  content.addEventListener('input', () => {
+    const p = caretParagraph();
+    if (p) p.removeAttribute('data-pasted');
   });
 
   function pasteLinkedImage(node) {

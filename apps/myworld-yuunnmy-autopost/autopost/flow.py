@@ -14,7 +14,7 @@ from typing import Callable, Protocol
 
 from playwright.sync_api import Error as PlaywrightError
 
-from autopost.blocks import Draft
+from autopost.blocks import Draft, cover_file_of, tags_of
 from autopost.clipboard import Backend, kept_clipboard
 from autopost.editor import EditorError
 from autopost.guard import PublishRefused
@@ -91,7 +91,7 @@ def run_reviews(api: MyWorldApi, driver: Driver, jobs: list[Job], app_version: s
             draft_info = export.get("draft") or {}
             rr.draft_version = int(draft_info.get("version"))
             draft = Draft(job.review_id, rr.draft_version, str(draft_info.get("title") or ""),
-                          list(draft_info.get("blocks") or []))
+                          list(draft_info.get("blocks") or []), cover_file_of(draft_info), tags_of(draft_info))
             tmp = make_temp_dir()
             photos = download_photos(api, export, tmp)
             rr.photos = list(photos)

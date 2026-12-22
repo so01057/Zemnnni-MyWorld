@@ -18,7 +18,7 @@ from autopost.report import ReviewReport
 from autopost.version import VERSION
 
 STATUS_LABELS = {"CONFIRMED": "확정", "SAVED": "임시저장함"}
-RESULT_LABELS = {"SAVED": "임시저장함", "FAILED": "실패"}
+RESULT_LABELS = {"SAVED": "임시저장함", "SAVED_CHECK": "임시저장함(확인 필요)", "FAILED": "실패"}
 WARNING = ("동작하는 동안 마우스·키보드를 건드리지 마세요(클립보드를 덮어씁니다). "
            "발행은 누르지 않고 임시저장만 합니다.")
 
@@ -159,7 +159,8 @@ class QueueProgress(Progress):
         self.events.put(("block", index, total))
 
     def result(self, rr: ReviewReport) -> None:
-        self.events.put(("result", rr.result, rr.reason, rr.reported))
+        result = "SAVED_CHECK" if rr.result == "SAVED" and rr.warnings else rr.result
+        self.events.put(("result", result, rr.shown_reason(), rr.reported))
 
 
 class BrowserThread(threading.Thread):
@@ -361,6 +362,7 @@ class App:
                                    px, height=3)
         box.pack(fill="both", expand=True)
         self.results.bind("<Double-1>", self.show_result)
+        self.results.tag_configure("check", background="#fff3b0", foreground="#5c3d00")
 
         def rewrap(event):
             wrap = max(px(200), event.width - px(30))
@@ -369,6 +371,7 @@ class App:
 
         frame.bind("<Configure>", rewrap, add="+")
         self.current_name = ""
+        self.need_check = False
         self.started = False
         self._set_busy(True)
 
@@ -406,6 +409,7 @@ class App:
 
     def _begin(self) -> None:
         self._set_busy(True)
+        self.need_check = False
         for item in self.results.get_children():
             self.results.delete(item)
         self.review_bar.configure(value=0)
@@ -482,13 +486,18 @@ class App:
             self.block_bar.configure(maximum=total, value=index)
         elif kind == "result":
             _, result, reason, reported = event
+            check = result == "SAVED_CHECK"
             self.results.insert("", "end", values=(self.current_name, RESULT_LABELS.get(result, result),
-                                                   reason or "", reported or ""))
+                                                   reason or "", reported or ""), tags=("check",) if check else ())
+            if check:
+                self.need_check = True
             self.review_bar.configure(value=float(self.review_bar.cget("value")) + 1)
         elif kind == "done":
             self.last_report = event[1]
-            self.message.configure(text="끝났습니다. 네이버 글쓰기의 임시저장 글을 확인하고 직접 마무리·발행하세요."
-                                   if event[1] else self.message.cget("text"))
+            done = "끝났습니다. 네이버 글쓰기의 임시저장 글을 확인하고 직접 마무리·발행하세요."
+            if self.need_check:
+                done = "끝났습니다. 결과의 노란 줄(확인 필요)을 보고 네이버에서 직접 고쳐 주세요. " + done[len("끝났습니다. "):]
+            self.message.configure(text=done if event[1] else self.message.cget("text"))
             self._set_busy(False)
         elif kind == "ask_blog_id":
             answer = simpledialog.askstring(

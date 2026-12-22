@@ -203,6 +203,90 @@ CARET_JS = """
 }
 """
 
+# 대표사진(T-40dc). 네이버 문서 데이터(getDocumentData)의 사진마다 fileName·represent·id가 있고, id가 DOM 사진 단위의 id다
+# (2026-12-23 시험 블로그에서 확인: 낱장·콜라주·슬라이드 모두 같은 모양). 문서 데이터가 없으면(가짜 에디터) img alt가
+# 파일 이름인 사진의 단위를 찾는다. 찾은 단위에 표시(data-autopost-cover)를 달아 Playwright가 누를 수 있게 한다.
+# 협찬 코드 이미지는 파일 이름이 없어(붙여 넣은 외부 이미지) 맞지 않는다. 돌려주는 값: {found, represent, button}.
+COVER_JS = """
+(cfg) => {
+  const MARK = 'data-autopost-cover';
+  document.querySelectorAll('[' + MARK + ']').forEach((e) => e.removeAttribute(MARK));
+  let unit = null, represent = null;
+  try {
+    const editors = (window.SmartEditor && window.SmartEditor._editors) || {};
+    for (const ed of Object.values(editors)) {
+      if (!ed || typeof ed.getDocumentData !== 'function') continue;
+      const data = ed.getDocumentData();
+      const doc = data && (data.document || data);
+      let hit = null;
+      const walk = (n) => {
+        if (hit || !n || typeof n !== 'object') return;
+        if (Array.isArray(n)) { n.forEach(walk); return; }
+        if (n['@ctype'] === 'image' && n.fileName === cfg.file) { hit = n; return; }
+        for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v);
+      };
+      walk(doc && doc.components);
+      if (hit) {
+        represent = hit.represent === true;
+        unit = hit.id ? document.getElementById(hit.id) : null;
+        if (!unit) return {found: true, represent, button: 'none', unit: false};
+      }
+      break;
+    }
+  } catch (err) {
+    console.warn('[autopost] cover document data', err && err.name);
+  }
+  if (!unit) {
+    const img = [...document.querySelectorAll(cfg.component + ' img')].find((i) => i.getAttribute('alt') === cfg.file);
+    unit = img ? (img.closest(cfg.unit) || img.parentElement) : null;
+  }
+  if (!unit) return {found: represent !== null, represent, button: 'none', unit: false};
+  unit.setAttribute(MARK, '1');
+  const button = unit.querySelector(cfg.button);
+  return {found: true, represent, unit: true,
+          button: button ? (button.matches(cfg.active) ? 'on' : 'off') : 'none'};
+}
+"""
+
+COVER_UNIT = "[data-autopost-cover]"
+COVER_TRIES = 3
+
+# 네이버가 본문에서 읽은 해시태그(SmartEditor getTags, 발행 창의 태그가 이것). 2026-12-23 시험 블로그에서 붙여넣기·키 입력
+# 모두 본문 `#낱말`을 태그로 읽는 것을 확인했다. 그 함수가 없는 에디터면 null.
+TAGS_JS = """
+() => {
+  try {
+    const editors = (window.SmartEditor && window.SmartEditor._editors) || {};
+    for (const ed of Object.values(editors)) {
+      if (!ed || typeof ed.getTags !== 'function') continue;
+      const tags = ed.getTags();
+      return Array.isArray(tags) ? tags.map(String) : null;
+    }
+  } catch (err) {
+    console.warn('[autopost] tags', err && err.name);
+  }
+  return null;
+}
+"""
+
+# 본문 마지막 문단의 글을 고른다(다시 칠 때 키 입력이 그 글을 바꾸게). 글이 text와 다르면 고르지 않고 false.
+SELECT_LAST_PARAGRAPH_JS = """
+(cfg) => {
+  const comps = [...document.querySelectorAll(cfg.component)];
+  const last = comps[comps.length - 1];
+  const ps = last ? [...last.querySelectorAll(cfg.paragraph)] : [];
+  const p = ps.filter((x) => x.innerText.replace(/\u200b/g, '').trim()).pop();
+  const norm = (t) => t.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim();
+  if (!p || norm(p.innerText) !== norm(cfg.text)) return false;
+  const range = document.createRange();
+  range.selectNodeContents(p);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  return true;
+}
+"""
+
 VISIBLE_COUNT_JS = """
 (selector) => [...document.querySelectorAll(selector)].filter((e) => e.getClientRects().length > 0).length
 """
@@ -813,6 +897,89 @@ class EditorPage:
         else:
             guard.press(self.page, self.focus_frames(), "Escape")
         self.page.wait_for_timeout(300)
+
+    def cover_state(self, file_name: str) -> dict:
+        return dict(self.frame.evaluate(COVER_JS, {
+            "file": file_name, "component": self.config.component, "unit": ".se-module-image, .se-component",
+            "button": self.config.get("coverButton") or "", "active": self.config.get("coverActive") or "",
+        }) or {})
+
+    @staticmethod
+    def cover_on(state: dict) -> bool:
+        """문서 데이터가 있으면 그 represent, 없으면 대표 버튼의 켜짐 표시."""
+        if state.get("represent") is not None:
+            return bool(state["represent"])
+        return state.get("button") == "on"
+
+    def set_cover(self, file_name: str) -> str | None:
+        """그 파일 이름의 사진(낱장·콜라주·슬라이드 안)의 대표 버튼을 누르고 켜졌는지 본다. 됐으면 None, 아니면 이유.
+
+        네이버는 슬라이드에서 보이지 않는 사진의 대표 버튼을 그리지 않거나 눌러도 받지 않는다(2026-12-23 확인). 그 사진
+        단위를 화면에 보이게 하고, 버튼이 없으면 슬라이드 다음 버튼으로 넘긴 뒤 누른다. 안 켜지면 COVER_TRIES번까지 다시 한다.
+        """
+        if not self.config.get("coverButton"):
+            return "대표 버튼 선택자(coverButton)가 비어 있음"
+        state = self.cover_state(file_name)
+        for _ in range(COVER_TRIES):
+            if not state.get("found"):
+                return "대표로 고를 사진을 본문에서 찾지 못함"
+            if self.cover_on(state):
+                return None
+            if not state.get("unit"):
+                return "대표로 고를 사진의 자리를 화면에서 찾지 못함"
+            unit = self.frame.locator(COVER_UNIT).first
+            unit.scroll_into_view_if_needed()
+            unit.hover()
+            self.page.wait_for_timeout(300)
+            button = unit.locator(self.config.coverButton).first
+            if button.count() == 0:
+                self._show_in_group(file_name)
+                button = unit.locator(self.config.coverButton).first
+            if button.count() > 0:
+                guard.click(button, "대표 버튼")
+                self.settle()
+            state = self.cover_state(file_name)
+        if self.cover_on(state):
+            return None
+        return "대표 버튼을 눌러도 켜지지 않음" if state.get("button") != "none" else "대표 버튼을 찾지 못함"
+
+    def _show_in_group(self, file_name: str) -> None:
+        """슬라이드에서 그 사진의 대표 버튼이 그려질 때까지 다음 버튼을 누른다(묶음 최대 장수만큼)."""
+        selector = self.config.get("imageGroupNext") or ""
+        if not selector:
+            return
+        component = self.frame.locator(self.config.component).filter(has=self.frame.locator(COVER_UNIT))
+        for _ in range(int(self.config.get("imageGroupMax", 10))):
+            nxt = component.locator(selector).first
+            if nxt.count() == 0 or not nxt.is_visible():
+                return
+            guard.click(nxt, "슬라이드 다음 사진")
+            self.page.wait_for_timeout(300)
+            if not self.cover_state(file_name).get("unit"):
+                return
+            unit = self.frame.locator(COVER_UNIT).first
+            unit.scroll_into_view_if_needed()
+            unit.hover()
+            if unit.locator(self.config.coverButton).count() > 0:
+                return
+
+    def tags(self) -> list[str] | None:
+        """네이버가 본문에서 읽은 해시태그. 에디터가 알려 주지 않으면 None."""
+        try:
+            found = self.frame.evaluate(TAGS_JS)
+        except PlaywrightError:
+            return None
+        return [str(t) for t in found] if isinstance(found, list) else None
+
+    def retype_last_paragraph(self, text: str) -> bool:
+        """본문 마지막 문단(글이 text와 같을 때만)을 골라 키 입력으로 다시 친다. Enter를 치지 않아 자동완성 창이 있어도
+        가로챌 키가 없다. 고르지 못했으면 False(아무것도 치지 않음)."""
+        if not self.frame.evaluate(SELECT_LAST_PARAGRAPH_JS, {"component": self.config.component,
+                                                               "paragraph": self.config.paragraph, "text": text}):
+            return False
+        guard.insert_text(self.page, self.focus_frames(), text)
+        self.settle()
+        return True
 
     def click_save(self) -> None:
         """임시저장 버튼을 찾아 누른다. 어느 프레임에도 없으면 EditorError."""

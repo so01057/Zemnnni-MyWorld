@@ -100,6 +100,14 @@ class ReviewReport:
     reported: str | None = None
     photos: list[str] = field(default_factory=list)
     guard_detail: str | None = None
+    cover: str | None = None
+    warnings: list[str] = field(default_factory=list)
+
+    def shown_reason(self) -> str | None:
+        """화면 결과 칸의 이유. 실패면 그 이유, 임시저장했지만 사람이 볼 것이 있으면 그 알림."""
+        if self.reason:
+            return self.reason + ("".join(f" / {w}" for w in self.warnings))
+        return " / ".join(self.warnings) or None
 
 
 @dataclass
@@ -161,8 +169,12 @@ class RunReport:
             if stopped:
                 out.append("멈춘 블록: " + ", ".join(f"{b.index}({b.type})" for b in stopped))
             out.append(f"순서 확인: {_yes_no(r.order_kept)}")
+            if r.cover:
+                out.append(f"대표사진: {r.cover}")
             out.append(f"임시저장 확인: {'됨' if r.saved else '안 됨'}")
             out.append(f"결과: {r.result}" + (f" ({r.reason})" if r.reason else ""))
+            for w in r.warnings:
+                out.append(f"!!! 확인 필요: {w}")
             if r.guard_detail:
                 out.append(f"멈춘 이유: {r.guard_detail}")
             if r.reported:

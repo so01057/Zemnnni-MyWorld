@@ -21,8 +21,13 @@ PLACE_ADDRESS = "서울특별시 용산구 한강대로 405"
 STRIP_FILES = [f"{n:02d}_test_menu_{n - 5:02d}.png" for n in range(6, 20)]
 
 
+# 대표사진은 둘째 슬라이드 묶음(10+4장의 4장 쪽) 안 사진으로 고른다. 보이지 않는 슬라이드 사진을 찾아 누르는지 본다(0.1.13).
+COVER_FILE = STRIP_FILES[12]
+TAGS = ["지어낸국수", "오토포스팅시험"]
+
+
 def sample_draft() -> Draft:
-    return Draft(review_id="TEST-DRAFT", version=1, title=TITLE, blocks=[
+    return Draft(review_id="TEST-DRAFT", version=1, title=TITLE, cover_file=COVER_FILE, tags=list(TAGS), blocks=[
         {"type": "text", "html": "<p style=\"text-align:center\"><b>업체로부터 무료 식사를 제공받아 작성한 후기입니다.</b></p>"},
         {"type": "image", "file": "01_test_front.png"},
         {"type": "heading", "text": "첫인상"},
@@ -38,6 +43,7 @@ def sample_draft() -> Draft:
         {"type": "image", "file": "03_test_table.png"},
         {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},
         {"type": "place", "name": PLACE_NAME, "address": PLACE_ADDRESS},
+        {"type": "text", "html": "<p style=\"text-align:center\">" + " ".join("#" + t for t in TAGS) + "</p>"},
     ])
 
 

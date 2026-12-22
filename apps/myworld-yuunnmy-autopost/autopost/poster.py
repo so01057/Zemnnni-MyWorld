@@ -27,6 +27,8 @@ SPONSOR_CODE_FAILED = "협찬 코드가 들어가지 않았어요"
 SKIP_AFTER_SPONSOR_CODE = "협찬 코드가 안 들어가 멈춤"
 OVERFLOW_CHECK = "서식 넘침 없음"
 OVERFLOW_ERROR = "원본보다 서식이 넘침: "
+COVER_FAILED = "대표사진을 지정하지 못했어요. 네이버에서 직접 골라 주세요"
+HASHTAG_CHECK = "해시태그"
 
 
 def group_failed(k: str) -> str:
@@ -70,6 +72,8 @@ class Poster:
                                  files=B.image_files(block))
             rr.blocks.append(result)
             self.insert_block(editor, block, photos, result)
+            if i == total and B.hashtags(block) and result.inserted:
+                self._check_hashtags(editor, block, result, rr)
             k = B.kind(block)
             if k == "sponsorCode" and not result.inserted:
                 self._stop(draft, i, rr, SKIP_AFTER_SPONSOR_CODE, sponsor_code_reason(i, result))
@@ -78,6 +82,8 @@ class Poster:
                                                                   and result.attempts[-1].success):
                 self._stop(draft, i, rr, skip_after_group(k), group_failed(k))
                 return
+
+        cover_reason = self._set_cover(editor, draft, photos, rr)
 
         try:
             rr.order_kept = editor.outline().collapsed_types() == self.expected_types(draft, rr)
@@ -106,6 +112,68 @@ class Poster:
         else:
             rr.result = "SAVED"
             rr.reason = None
+        if cover_reason:
+            rr.warnings.append(f"{COVER_FAILED}({cover_reason})")
+
+    def _set_cover(self, editor: EditorPage, draft: Draft, photos: dict[str, Path], rr: ReviewReport) -> str | None:
+        """블록을 다 넣은 뒤 draft.cover_file 사진의 대표 버튼을 누른다. 실패해도 임시저장은 한다(이유를 돌려준다).
+        cover_file이 없으면(옛 서버·대표사진을 안 고른 초안) 아무것도 하지 않고 네이버가 정한 대로 둔다."""
+        name = draft.cover_file
+        if not name:
+            return None
+        if name not in photos:
+            rr.cover = f"지정 못 함({name}, 받은 사진에 없음)"
+            return "받은 사진에 없는 파일"
+        if not any(name in b.files and b.inserted for b in rr.blocks):
+            rr.cover = f"지정 못 함({name}, 본문에 넣은 사진이 아님)"
+            return "본문에 넣은 사진이 아님"
+        try:
+            reason = editor.set_cover(photos[name].name)
+        except PublishRefused:
+            raise
+        except (PlaywrightError, EditorError) as e:
+            reason = self._clean(e) or "대표 버튼을 누르지 못함"
+        rr.cover = f"지정함({name})" if reason is None else f"지정 못 함({name}, {reason})"
+        return reason
+
+    def _check_hashtags(self, editor: EditorPage, block: dict, result: BlockResult, rr: ReviewReport) -> None:
+        """마지막 태그 문단이 네이버 해시태그(getTags)로 읽혔는지 본다. 붙여넣기로 안 됐으면 그 문단만 키 입력으로 다시 친다.
+        에디터가 해시태그를 알려 주지 않으면(가짜·옛 에디터) 보지 않는다."""
+        wanted = B.hashtags(block)
+        missing = self._missing_tags(editor, wanted)
+        if missing is None:
+            return
+        attempt = result.attempts[-1]
+        attempt.checks[HASHTAG_CHECK] = not missing
+        if missing and attempt.method != "KEYBOARD":
+            retry = Attempt("KEYBOARD", label("KEYBOARD") + " (태그 문단 다시 치기)")
+            result.attempts.append(retry)
+            start = time.monotonic()
+            try:
+                retry.inserted = editor.retype_last_paragraph(B.plain_text(block))
+                if not retry.inserted:
+                    retry.error = "태그 문단을 고르지 못함"
+                missing = self._missing_tags(editor, wanted) or []
+                retry.checks["글"] = (editor.outline().lines() or [""])[-1] == B.plain_text(block)
+                retry.checks[HASHTAG_CHECK] = not missing
+                retry.success = retry.inserted and all(retry.checks.values())
+            except PublishRefused as e:
+                retry.error = str(e)
+                raise
+            except (PlaywrightError, EditorError) as e:
+                retry.error = self._clean(e)
+            finally:
+                retry.millis = int((time.monotonic() - start) * 1000)
+        if missing:
+            rr.warnings.append(f"해시태그로 들어가지 않은 태그 {len(missing)}개가 있어요. 네이버에서 태그를 확인해 주세요")
+
+    @staticmethod
+    def _missing_tags(editor: EditorPage, wanted: list[str]) -> list[str] | None:
+        found = editor.tags()
+        if found is None:
+            return None
+        have = {t.lower() for t in found}
+        return [t for t in wanted if t.lower() not in have]
 
     @staticmethod
     def _stop(draft: Draft, failed_index: int, rr: ReviewReport, skip_reason: str, reason: str) -> None:
