@@ -28,7 +28,7 @@ import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, baseVersionView, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionOptionLabel } from '../lib/revise.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -109,7 +109,7 @@ function Report({ report, view }) {
           <p className="owner-feedback">{owner.text}</p>
           {owner.appliedNote && <p className="small"><b>편집장 마지막 판단:</b> {owner.appliedNote}</p>}
           {owner.menuBoardExclude.length > 0 && <p className="small"><b>메뉴판 목록에서 뺀 메뉴:</b> {owner.menuBoardExclude.join(', ')}</p>}
-          {owner.menuBoardIgnored.length > 0 && <p className="small"><b>목록에서 못 찾은 이름:</b> {owner.menuBoardIgnored.join(', ')}</p>}
+          {owner.menuBoardIgnored.length > 0 && <p className="small"><b>메뉴판 목록에서 못 찾은 이름:</b> {owner.menuBoardIgnored.join(', ')}</p>}
           {owner.menuBoardNote && <p className="small muted">{owner.menuBoardNote}</p>}
           {owner.chainNote && <p className="small muted">{owner.chainNote}</p>}
         </>
@@ -354,8 +354,8 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
-  const [text, setText] = useState('');
+function FeedbackForm({ reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
+  const [text, setText] = useState(() => loadFeedbackDraft(reviewId));
   const [localError, setLocalError] = useState(null);
   const id = useId();
   const ref = useRef(null);
@@ -376,6 +376,7 @@ function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewh
     if (err) { ref.current?.focus(); return; }
     if (await onSubmit(feedbackBody(text))) {
       setText('');
+      saveFeedbackDraft(reviewId, '');
       setAnnounce('초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.');
     }
   };
@@ -390,14 +391,14 @@ function FeedbackForm({ version, latest, onOpenLatest, blocked, drafting, elsewh
       <p className="muted small" id={`${id}-base`}>{baseView.base}</p>
       {baseView.stale && (
         <Notice tone="info" quiet id={`${id}-stale`} action={<button type="button" className="btn btn-secondary" onClick={onOpenLatest}>최신 버전 열기</button>}>
-          최신은 {baseView.latest}번째예요. 이 의견은 {version}번째 기준이라 {baseView.latest}번째에서 고친 것이 빠질 수 있어요. {baseView.latest}번째 기준으로 하려면 그 초안을 열고 보내세요.
+          최신은 {baseView.latest}번째예요. 이 의견은 {version}번째 기준이라 {baseView.latest}번째에서 고친 것이 빠질 수 있어요. {baseView.latest}번째 기준으로 하려면 그 초안을 열고 보내세요. 적은 의견은 그대로 따라가요.
         </Notice>
       )}
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
                 readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
                 placeholder="예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘"
-                onChange={(e) => { setText(e.target.value); if (localError) setLocalError(null); }} />
+                onChange={(e) => { setText(e.target.value); saveFeedbackDraft(reviewId, e.target.value); if (localError) setLocalError(null); }} />
       <div className="feedback-foot">
         <span className={count > FEEDBACK_MAX ? 'field-error small' : 'field-count small'} id={`${id}-count`}>{count}/{FEEDBACK_MAX}자</span>
       </div>
@@ -665,7 +666,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {confirming && (

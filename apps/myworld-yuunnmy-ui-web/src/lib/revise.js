@@ -55,6 +55,7 @@ export function ownerFeedbackView(report) {
     text,
     feedback,
     appliedNote: String(of.appliedNote ?? '').trim(),
+    latestVersion: Number.isInteger(Number(of.latestVersion)) && Number(of.latestVersion) > 0 ? Number(of.latestVersion) : null,
     branched: of.branched === true,
     branchNote: String(of.branchNote ?? '').trim(),
     chainNote: String(of.chainNote ?? '').trim(),
@@ -94,5 +95,19 @@ export function baseVersionView(version, latest) {
 export function forkLine(report) {
   const view = ownerFeedbackView(report);
   if (!view?.fromVersion) return '';
-  return view.branched && view.branchNote ? view.branchNote : `${view.fromVersion}번째에서 갈라짐`;
+  const base = `${view.fromVersion}번째에서 갈라짐`;
+  return view.branched && view.latestVersion ? `${base} · 그때 최신은 ${view.latestVersion}번째였어요` : base;
+}
+
+const draftKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;
+
+/* 쓰던 의견 글을 리뷰 단위로 sessionStorage에 둔다. 버전을 옮겨 화면이 새로 그려져도 글이 남는다. 저장소를 못 쓰면 조용히 건너뛴다 */
+export function loadFeedbackDraft(reviewId, storage = globalThis.sessionStorage) {
+  try { return storage?.getItem(draftKey(reviewId)) ?? ''; } catch { return ''; }
+}
+
+export function saveFeedbackDraft(reviewId, text, storage = globalThis.sessionStorage) {
+  try {
+    if (text) storage?.setItem(draftKey(reviewId), text); else storage?.removeItem(draftKey(reviewId));
+  } catch { /* 저장소를 못 쓰면 글은 이 화면에만 남는다 */ }
 }
