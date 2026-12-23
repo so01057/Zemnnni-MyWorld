@@ -3,6 +3,7 @@
  * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·지도 장소·시킨 메뉴·포인트·컨셉·협찬 코드·작가에게 추가 요청)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
  *        직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다). 예전 리뷰의 위치는 읽기 글로만 두고 지우기만 할 수 있다(PATCH location: "").
  *        협찬은 협찬 코드 하나다(T-40bo). 코드가 있으면 협찬 리뷰이고, 서버가 거른 값을 돌려준다(비우면 지운다).
+ *        코드는 사이트 템플릿 + 코드 값, 또는 통째로 붙여 넣기 가운데 하나로 넣는다(T-40de, lib/sponsors.js sponsorState).
  *        협찬처(sponsorId)·협찬 문구(sponsorText)·sponsoredYn은 보내지 않는다(서버가 코드 유무로 정한다, T-40bg).
  *        작가에게 추가 요청(extraRequest, T-40bi)은 선택 여러 줄 글이고 비우면 지운다.
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
@@ -10,7 +11,7 @@
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
-import { sponsorCodeError } from './sponsors.js';
+import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
 
 export const LIMITS = { storeName: 100, category: 50, caption: 500, extraRequest: 1000 };
 
@@ -42,7 +43,7 @@ export function formFromReview(review) {
     menus: menusFromReview(review?.menus),
     points: pointsFromReview(review?.points),
     conceptId: review?.conceptId ?? '',
-    sponsorCode: review?.sponsorCode ?? '',
+    ...sponsorFormFromReview(review),
     extraRequest: review?.extraRequest ?? '',
   };
 }
@@ -56,8 +57,7 @@ export function createBody(form) {
     points: cleanPoints(form.points),
   };
   if (form.conceptId) body.conceptId = form.conceptId;
-  const code = (form.sponsorCode ?? '').trim();
-  if (code) body.sponsorCode = code;
+  Object.assign(body, sponsorCreateFields(form));
   const extra = cleanExtraRequest(form.extraRequest);
   if (extra) body.extraRequest = extra;
   const place = cleanPlace(form.place);
@@ -79,9 +79,8 @@ export function patchBody(original, form) {
   if (!sameMenus(form.menus, before.menus)) body.menus = cleanMenus(form.menus);
   if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
-  /* 협찬 코드·추가 요청: 바뀌었으면 앞뒤 공백을 떼고 보내고, 비우면 null로 지운다 */
-  const code = (form.sponsorCode ?? '').trim();
-  if (code !== before.sponsorCode.trim()) body.sponsorCode = code || null;
+  /* 협찬: 방식·값이 바뀌었을 때만 그 방식의 칸을(없음이면 sponsorCode: null). 추가 요청: 바뀌었으면 앞뒤 공백을 떼고 보내고, 비우면 null로 지운다 */
+  Object.assign(body, sponsorPatchFields(before, form));
   const extra = cleanExtraRequest(form.extraRequest);
   if (extra !== cleanExtraRequest(before.extraRequest)) body.extraRequest = extra || null;
   return Object.keys(body).length ? body : null;
@@ -99,17 +98,16 @@ export function validateForm(form, { concepts = [] } = {}) {
   Object.assign(errors, menuErrors(form.menus));
   Object.assign(errors, pointErrors(form.points));
   if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
-  const codeError = sponsorCodeError(form.sponsorCode);
-  if (codeError) errors.sponsorCode = codeError;
+  Object.assign(errors, sponsorErrors(form));
   if (extraRequestLength(form.extraRequest) > LIMITS.extraRequest) errors.extraRequest = `작가에게 추가 요청은 ${LIMITS.extraRequest}자까지예요.`;
   return errors;
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬 코드 → 메뉴 → 포인트 → 컨셉 → 추가 요청.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'category', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
+const FIELD_ORDER = ['storeName', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});
@@ -196,10 +194,10 @@ export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MA
 }
 
 /* 관리자 화면 주소. 정회원 확인과 상관없이 열린다 */
-const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide' };
+const ADMIN_ROUTES = { access: 'adminAccess', concepts: 'adminConcepts', 'style-guide': 'adminStyleGuide', 'sponsor-templates': 'adminSponsorTemplates' };
 export const isAdminRoute = (name) => Object.values(ADMIN_ROUTES).includes(name);
 
-/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide는 관리자 화면, /autopost는 오토 포스팅 내려받기 */
+/* 주소를 화면으로. 모르는 주소는 목록. /admin/access·/admin/concepts·/admin/style-guide·/admin/sponsor-templates는 관리자 화면, /autopost는 오토 포스팅 내려받기 */
 export function parseRoute(path) {
   let parts;
   try {
@@ -221,6 +219,7 @@ export function parseRoute(path) {
 export const ADMIN_ACCESS_PATH = '/admin/access';
 export const ADMIN_CONCEPTS_PATH = '/admin/concepts';
 export const ADMIN_STYLE_GUIDE_PATH = '/admin/style-guide';
+export const ADMIN_SPONSOR_TEMPLATES_PATH = '/admin/sponsor-templates';
 export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 
