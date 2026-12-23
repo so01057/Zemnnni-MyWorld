@@ -1,0 +1,113 @@
+# ==========================================================================
+# [myworld-notify] 알림 Go 서비스 배포 명세 (포트 8087)
+# 기동 때 goose 마이그레이션(nt_ 테이블)을 한다. 클러스터 안(ClusterIP)에서만 열리고
+# 밖에서는 게이트웨이(/api/v1/notify/**, JWT 검사)를 거쳐서만 닿는다. Ingress·NodePort 를 붙이지 않는다.
+# 게이트웨이가 넣는 X-User-Id 를 그대로 믿는 서비스라, 8087 을 밖에 열면 누구나 남의 알림을 읽는다.
+# DB 시크릿(myworld-notify-db-secret)과 Redis 시크릿(myworld-redis-secret)이 없으면 파드가 뜨지 않는다.
+# 레플리카는 1개다. 둘이면 같은 메시지를 둘 다 처리하려 하는 일이 잦다(결과는 맞다).
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-notify
+  namespace: myworld
+  labels:
+    app: myworld-notify
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: myworld-notify
+  template:
+    metadata:
+      labels:
+        app: myworld-notify
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: notify
+          image: REGISTRY/myworld-notify:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8087
+          env:
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-notify-config
+                  key: DB_URL
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-notify-db-secret
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-notify-db-secret
+                  key: DB_PASSWORD
+            # 알림 스트림(myworld:events:notification)과 탈퇴 스트림이 있는 Redis
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-notify-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-notify-config
+                  key: REDIS_PORT
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          # 작은 Go 서버다. 파일을 쓰지 않고, 한 주기에 알림 50개까지만 읽어 DB 로 옮긴다.
+          # blog 백엔드(같은 크기의 Go 서비스)와 같은 값이다.
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "20m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8087
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8087
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8087
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-notify-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-notify
+  ports:
+    - protocol: TCP
+      port: 8087
+      targetPort: 8087
+  type: ClusterIP

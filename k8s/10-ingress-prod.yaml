@@ -10,6 +10,10 @@
 #   plan.zemnnni.com      → 공유 캘린더/TODO UI
 #   blog.zemnnni.com      → 개발 블로그 UI (공개)
 #   yuunnmy.zemnnni.com   → 블로그 리뷰 UI (화면은 공개, API는 로그인한 yuunnmy 정회원만)
+#   notify.zemnnni.com    → 알림 UI (화면은 공개, API는 로그인한 사용자 누구나. 알림 백엔드 8087 은 여기에 넣지 않는다)
+#
+# 호스트를 더할 때는 DNS 가 풀리는 것을 먼저 본 뒤 apply 한다. 인증서는 cert-manager 가 HTTP-01 로 받으므로
+# DNS 가 없는 채로 apply 하면 challenge 가 실패를 되풀이한다.
 # ==========================================================================
 
 apiVersion: networking.k8s.io/v1
@@ -51,6 +55,9 @@ spec:
     - hosts:
         - yuunnmy.zemnnni.com
       secretName: tls-yuunnmy-zemnnni
+    - hosts:
+        - notify.zemnnni.com
+      secretName: tls-notify-zemnnni
   rules:
     - host: zemnnni.com
       http:
@@ -148,5 +155,16 @@ spec:
             backend:
               service:
                 name: myworld-yuunnmy-ui-service
+                port:
+                  number: 80
+
+    - host: notify.zemnnni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myworld-notify-ui-service
                 port:
                   number: 80
