@@ -8,6 +8,8 @@
 export const CODE_PLACEHOLDER = '{{code}}';
 export const TEMPLATE_LIMITS = { name: 50, html: 8000, codeHint: 300 };
 export const SORT_MAX = 9999;
+/* 이보다 짧게 고른 글자는 코드 값이 아닌 자리(태그·주소의 같은 글자)에도 있기 쉽다 */
+export const CODE_PICK_MIN = 4;
 
 const len = (s) => [...String(s ?? '')].length;
 const oneSpace = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).join(' ');
@@ -58,7 +60,8 @@ export function splitTemplates(list) {
 
 /*
  * 고른 부분을 {{code}}로(받은 전체 코드에서 캠페인마다 바뀌는 값). 같은 글자가 여러 군데(링크 주소와 이미지 주소)에 있으면 모두 바꾼다.
- * 결과는 { html, count } 또는 { error }. 고른 것이 없거나 공백뿐이거나 이미 {{code}}가 섞였으면 바꾸지 않는다
+ * 결과는 { html, count, short } 또는 { error }. 고른 것이 없거나 공백뿐이거나 이미 {{code}}가 섞였으면 바꾸지 않는다.
+ * short는 고른 글자가 CODE_PICK_MIN자 미만(막지 않고 알리기만 한다)
  */
 export function replaceWithCode(html, start, end) {
   const s = String(html ?? '');
@@ -68,7 +71,13 @@ export function replaceWithCode(html, start, end) {
   if (!picked.trim()) return { error: '캠페인마다 바뀌는 부분(코드 값)을 먼저 끌어서 골라 주세요.' };
   if (picked.includes('{{') || picked.includes('}}')) return { error: `이미 ${CODE_PLACEHOLDER}가 들어간 부분이에요. 코드 값만 골라 주세요.` };
   const parts = s.split(picked);
-  return { html: parts.join(CODE_PLACEHOLDER), count: parts.length - 1 };
+  return { html: parts.join(CODE_PLACEHOLDER), count: parts.length - 1, short: len(picked) < CODE_PICK_MIN };
+}
+
+/* 바꾼 뒤 안내. 짧게 골랐으면 엉뚱한 자리까지 바뀌었을 수 있다고 한 번 더 알린다 */
+export function replacedText(out) {
+  const done = `고른 글자 ${out.count}군데를 ${CODE_PLACEHOLDER}로 바꿨어요.`;
+  return out.short ? `${done} 고른 글자가 ${CODE_PICK_MIN}자 미만이라 엉뚱한 자리까지 바뀌었을 수 있어요. HTML을 확인하고, 아니면 되돌리기를 눌러요.` : done;
 }
 
 export const placeholderCount = (html) => String(html ?? '').split(CODE_PLACEHOLDER).length - 1;
@@ -79,3 +88,6 @@ export function serverTemplateErrors(err, nameText) {
   if (err?.code === 'REVIEW045') return { name: nameText };
   return {};
 }
+
+/* 폼 아래 일반 안내에 보일 글. 같은 문구를 이미 칸 아래에 붙였으면 ''(두 번 보이지 않게) */
+export const formErrorText = (fieldErrors, text) => (Object.values(fieldErrors ?? {}).includes(text) ? '' : text);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverChoices, coverFileName, keptCover, toggleCover, usedFiles } from './draftCover.js';
+import { COVER_DROPPED_TEXT, coverAfterBlocks, coverChoices, coverFileName, keptCover, toggleCover, usedFiles } from './draftCover.js';
 
 /* 지어낸 사진 네 장. 04는 초안에 쓰지 않는다 */
 const photos = [
@@ -41,4 +41,16 @@ test('대표사진의 파일 이름', () => {
   assert.equal(coverFileName('P1', photos), '01_외관.jpg');
   assert.equal(coverFileName('없음', photos), null);
   assert.equal(coverFileName(null, photos), null);
+});
+
+test('블록을 고쳐 대표가 저절로 풀린 때만 dropped다(T-40df)', () => {
+  assert.equal(COVER_DROPPED_TEXT, '대표사진이 블록에서 빠져 풀렸어요.');
+  /* 대표(P3)가 든 슬라이드 블록을 지움 */
+  assert.deepEqual(coverAfterBlocks('P3', blocks.slice(0, 3), photos), { cover: null, dropped: true });
+  /* 대표가 남아 있음, 다른 블록에 같은 사진이 남아 있음 */
+  assert.deepEqual(coverAfterBlocks('P3', blocks, photos), { cover: 'P3', dropped: false });
+  assert.deepEqual(coverAfterBlocks('P2', blocks.filter((b) => b.type !== 'image'), photos), { cover: 'P2', dropped: false });
+  /* 대표가 없었으면(사람이 직접 푼 뒤 포함) 블록을 지워도 풀림이 아니다 */
+  assert.deepEqual(coverAfterBlocks(null, blocks.slice(0, 1), photos), { cover: null, dropped: false });
+  assert.deepEqual(coverAfterBlocks(toggleCover('P3', 'P3', blocks, photos), blocks.slice(0, 3), photos), { cover: null, dropped: false });
 });

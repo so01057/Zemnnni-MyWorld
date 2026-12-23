@@ -25,7 +25,8 @@ async function bundle() {
         import { renderToStaticMarkup } from 'react-dom/server';
         import { TemplateEditor, TemplateItem } from './AdminSponsorTemplates.jsx';
         import { SponsorField } from './ReviewPage.jsx';
-        export { createElement, renderToStaticMarkup, TemplateEditor, TemplateItem, SponsorField };
+        import { ConfirmActions } from './Modal.jsx';
+        export { createElement, renderToStaticMarkup, TemplateEditor, TemplateItem, SponsorField, ConfirmActions };
       `,
       resolveDir: here,
       loader: 'jsx',
@@ -59,7 +60,7 @@ test('관리 화면은 템플릿 HTML 원문을 글자(<pre>, textarea)로만 �
   const { createElement: h, renderToStaticMarkup: render, TemplateItem, TemplateEditor } = await loadComponents();
   const item = render(h(TemplateItem, { t: template, busy: false, onEdit() {}, onDisable() {} }));
   assertTextOnly(item);
-  assert.match(item, /<pre class="prompt-text sponsor-template-html">&lt;a href=&quot;https:\/\/sponsor\.example\.test\/c\/\{\{code\}\}&quot;/);
+  assert.match(item, /<pre class="prompt-text sponsor-template-html"[^>]*>&lt;a href=&quot;https:\/\/sponsor\.example\.test\/c\/\{\{code\}\}&quot;/);
   assert.match(item, /&lt;img src=&quot;https:\/\/img\.example\.test/);
   const editor = render(h(TemplateEditor, { template, admin: {}, onCancel() {}, onSaved() {} }));
   assertTextOnly(editor);
@@ -90,4 +91,32 @@ test('앱 화면 어디에서도 HTML을 직접 넣는 곳은 걸러 넣는 초�
   const using = files.filter((f) => /dangerouslySetInnerHTML|\.innerHTML\s*=|insertAdjacentHTML/.test(readFileSync(join(here, f), 'utf8')));
   assert.deepEqual(using, ['BlockView.jsx']);
   assert.match(readFileSync(join(here, 'BlockView.jsx'), 'utf8'), /dangerouslySetInnerHTML=\{\{ __html: sanitizeHtml\(/);
+});
+
+test('HTML 보기(T-40df): summary에 숨은 글자로 템플릿 이름이 붙고, HTML 칸은 키보드로 스크롤하도록 포커스를 받는다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, TemplateItem } = await loadComponents();
+  const item = render(h(TemplateItem, { t: template, busy: false, onEdit() {}, onDisable() {} }));
+  assert.match(item, /<summary>HTML 보기<span class="visually-hidden"> \(지어낸 체험단\)<\/span><\/summary>/);
+  assert.match(item, /<pre class="prompt-text sponsor-template-html" tabindex="0" role="region" aria-label="지어낸 체험단 HTML">/);
+  const css = readFileSync(join(here, '..', 'index.css'), 'utf8');
+  assert.match(css, /\.sponsor-template-html \{[^}]*max-height:[^}]*overflow-y: auto;/);
+});
+
+test('확인 창 버튼(T-40df): 처리 중에는 disabled가 아니라 aria-disabled이고 누름을 무시한다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, ConfirmActions } = await loadComponents();
+  const calls = [];
+  const props = { onClose: () => calls.push('close'), onConfirm: () => calls.push('confirm'), label: '끄기', busyLabel: '끄는 중…' };
+  const busy = render(h(ConfirmActions, { ...props, busy: true }));
+  assert.equal(busy.match(/aria-disabled="true"/g)?.length, 2);
+  assert.doesNotMatch(busy, /\sdisabled(=|>|\s)/);
+  assert.match(busy, /끄는 중…/);
+  /* 훅이 없는 컴포넌트라 그대로 불러 버튼의 onClick을 눌러 본다 */
+  const press = (el) => el.props.children.forEach((b) => b.props.onClick());
+  press(ConfirmActions({ ...props, busy: true }));
+  assert.deepEqual(calls, []);
+  const idle = render(h(ConfirmActions, { ...props, busy: false }));
+  assert.doesNotMatch(idle, /aria-disabled|\sdisabled(=|>|\s)/);
+  assert.match(idle, />끄기<\/button>/);
+  press(ConfirmActions({ ...props, busy: false }));
+  assert.deepEqual(calls, ['close', 'confirm']);
 });

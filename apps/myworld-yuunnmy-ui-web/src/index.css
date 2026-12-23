@@ -500,7 +500,7 @@ a { color: var(--mw-color-primary-text); }
 .sponsor-code-summary { color: var(--mw-color-text-primary); font-weight: 600; }
 /* 협찬 템플릿 관리(T-40de): 순서 칸은 짧게, HTML 보기는 긴 주소도 줄바꿈 */
 .sort-input { max-width: 8rem; }
-.sponsor-template-html { word-break: break-all; }
+.sponsor-template-html { word-break: break-all; max-height: 16rem; overflow-x: hidden; overflow-y: auto; }
 .blog-image-missing {
   margin: var(--space-md) auto;
   padding: var(--space-lg) var(--space-md);
