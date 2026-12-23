@@ -81,6 +81,16 @@ func (r *Repository) Insert(ctx context.Context, x Record) error {
 	return err
 }
 
+// InsertTooLarge adds an INVALID row with x.Reason and no body for a comment that was skipped
+// for its size. A row that is already there for the PR stays as it is.
+func (r *Repository) InsertTooLarge(ctx context.Context, x Record) error {
+	_, err := r.pool.Exec(ctx, `INSERT INTO bl_draft_import (draft_import_id, pr_number, comment_id, comment_create_dt,
+		comment_update_dt, comment_body, status_code, reason, creator, create_dt)
+		VALUES ($1, $2, $3, $4, $5, '', $6, $7, $8, now() AT TIME ZONE 'UTC') ON CONFLICT (pr_number) DO NOTHING`,
+		ids.NewULID(), x.PRNumber, x.CommentID, x.CommentCreate.UTC(), x.CommentUpdate.UTC(), StatusInvalid, x.Reason, Actor)
+	return err
+}
+
 // ReplaceDraft keeps a newer comment for a PR that is still WAITING or INVALID and puts it
 // back to WAITING. A PR that already ended (SAVED, EXISTS, CLOSED) is never touched.
 func (r *Repository) ReplaceDraft(ctx context.Context, x Record) error {

@@ -1,10 +1,12 @@
 package draftimport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -34,10 +36,40 @@ type fakeGitHub struct {
 	foreign   bool
 	redirect  string
 	nextID    int64
+	// order is the field order of a comment in the list answer. The default is GitHub's own,
+	// where the body comes after the id, the PR and the author.
+	order []string
+}
+
+var githubOrder = []string{"issue_url", "id", "user", "created_at", "updated_at", "author_association", "body"}
+
+// encode writes the comments with their fields in f.order, as a map would sort them by name.
+func (f *fakeGitHub) encode(list []map[string]any) []byte {
+	var b bytes.Buffer
+	b.WriteByte('[')
+	for i, c := range list {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('{')
+		for j, k := range f.order {
+			if j > 0 {
+				b.WriteByte(',')
+			}
+			key, _ := json.Marshal(k)
+			val, _ := json.Marshal(c[k])
+			b.Write(key)
+			b.WriteByte(':')
+			b.Write(val)
+		}
+		b.WriteByte('}')
+	}
+	b.WriteString("]\n")
+	return b.Bytes()
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	f := &fakeGitHub{pulls: map[int]map[string]any{}, pageSize: 100, nextID: 1000}
+	f := &fakeGitHub{pulls: map[int]map[string]any{}, pageSize: 100, nextID: 1000, order: githubOrder}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -159,7 +191,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		if from > len(list) {
 			from = len(list)
 		}
-		_ = json.NewEncoder(w).Encode(append([]map[string]any{}, list[from:to]...))
+		_, _ = w.Write(f.encode(list[from:to]))
 	case strings.HasPrefix(r.URL.Path, pullsPath):
 		n, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, pullsPath))
 		p, ok := f.pulls[n]
@@ -199,6 +231,14 @@ func (s *memStore) Find(_ context.Context, pr int) (Record, bool, error) {
 func (s *memStore) Insert(_ context.Context, x Record) error {
 	if _, ok := s.rows[x.PRNumber]; !ok {
 		x.Status = StatusWaiting
+		s.rows[x.PRNumber] = x
+	}
+	return nil
+}
+
+func (s *memStore) InsertTooLarge(_ context.Context, x Record) error {
+	if _, ok := s.rows[x.PRNumber]; !ok {
+		x.Status, x.CommentBody = StatusInvalid, ""
 		s.rows[x.PRNumber] = x
 	}
 	return nil
@@ -624,6 +664,119 @@ func TestOversizedCommentIsSkipped(t *testing.T) {
 	res := h.run(t)
 	if !res.Complete || h.status(170) != StatusSaved || h.status(171) != StatusSaved || len(h.store.rows) != 2 {
 		t.Fatalf("one comment over the limit must be skipped: %+v rows=%v", res, h.store.rows)
+	}
+}
+
+// captureLogs returns what the importer logs until the test ends.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func TestOversizedOwnerCommentIsRecordedOnce(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 4 << 10
+	logs := captureLogs(t)
+	h.gh.comment(172, "OWNER", draftBody("before-huge-draft", "go-study"), t0)
+	huge := h.gh.comment(173, "OWNER", Marker+"\n"+strings.Repeat("가", 3000), t0.Add(time.Minute))
+	h.gh.comment(174, "OWNER", draftBody("after-huge-draft", "go-study"), t0.Add(2*time.Minute))
+	for _, pr := range []int{172, 173, 174} {
+		h.gh.pull(pr, "closed", true)
+	}
+	res := h.run(t)
+	row := h.store.rows[173]
+	if !res.Complete || res.Invalid != 1 || row.Status != StatusInvalid || row.CommentID != huge || row.CommentBody != "" ||
+		!row.CommentUpdate.Equal(t0.Add(time.Minute)) || !strings.HasPrefix(row.Reason, reasonTooLarge) || !strings.HasSuffix(row.Reason, "작성자: OWNER") {
+		t.Fatalf("the skipped owner comment must leave one failed row without its body: %+v row=%+v", res, row)
+	}
+	if h.status(172) != StatusSaved || h.status(174) != StatusSaved || len(h.posts.list) != 2 {
+		t.Fatalf("the comments around the skipped one must be saved: %v", h.store.rows)
+	}
+	if out := logs.String(); !strings.Contains(out, "pr=173") || !strings.Contains(out, fmt.Sprintf("commentId=%d", huge)) ||
+		!strings.Contains(out, "author=OWNER") || strings.Contains(out, "가가") {
+		t.Fatalf("the log must name the PR and the comment and hold no body: %s", out)
+	}
+
+	h.now = h.now.Add(time.Hour)
+	res = h.run(t)
+	if !res.Complete || res.Invalid != 0 || len(h.store.rows) != 3 || len(h.posts.list) != 2 || h.store.rows[173] != row {
+		t.Fatalf("a second run must not add or change a row: %+v rows=%v", res, h.store.rows)
+	}
+
+	h.gh.edit(huge, draftBody("huge-made-small", "go-study"), t0.Add(3*time.Minute))
+	h.now = h.now.Add(time.Hour)
+	if h.run(t); h.status(173) != StatusSaved || len(h.posts.list) != 3 {
+		t.Fatalf("the comment cut down to size must be saved: %v", h.store.rows)
+	}
+}
+
+func TestOversizedRowGivesWayToAnyDraft(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 4 << 10
+	h.gh.comment(175, "OWNER", strings.Repeat("가", 3000), t0.Add(time.Minute))
+	h.gh.pull(175, "closed", true)
+	h.run(t)
+	if h.status(175) != StatusInvalid {
+		t.Fatalf("rows = %v", h.store.rows)
+	}
+	older := h.gh.comment(175, "OWNER", draftBody("older-than-huge", "go-study"), t0)
+	h.gh.edit(older, draftBody("older-than-huge", "go-study"), t0.Add(2*time.Minute))
+	h.now = h.now.Add(time.Hour)
+	if h.run(t); h.status(175) != StatusSaved || h.store.rows[175].CommentID != older {
+		t.Fatalf("a draft posted before the skipped comment must still be saved: %v", h.store.rows)
+	}
+}
+
+func TestOversizedCommentOfUnknownAuthor(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 4 << 10
+	logs := captureLogs(t)
+	h.gh.order = []string{"issue_url", "id", "created_at", "updated_at", "body", "author_association", "user"}
+	huge := h.gh.comment(176, "NONE", strings.Repeat("가", 3000), t0)
+	res := h.run(t)
+	row := h.store.rows[176]
+	if !res.Complete || row.Status != StatusInvalid || row.CommentID != huge || !strings.HasSuffix(row.Reason, "모른다") {
+		t.Fatalf("an author that could not be read must be recorded as unknown: %+v row=%+v", res, row)
+	}
+	if out := logs.String(); !strings.Contains(out, "pr=176") || !strings.Contains(out, "author=모름") {
+		t.Fatalf("log: %s", out)
+	}
+
+	h.gh.order = []string{"body", "issue_url", "id", "created_at", "updated_at", "author_association", "user"}
+	h.gh.comment(177, "OWNER", strings.Repeat("가", 3000), t0.Add(time.Minute))
+	h.now = h.now.Add(time.Hour)
+	if res := h.run(t); !res.Complete || len(h.store.rows) != 1 || !strings.Contains(logs.String(), "기록하지 못함") {
+		t.Fatalf("a comment whose id and PR could not be read is only logged: %+v rows=%v logs=%s", res, h.store.rows, logs.String())
+	}
+}
+
+func TestOversizedStrangerCommentLeavesNoRow(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 4 << 10
+	logs := captureLogs(t)
+	huge := h.gh.comment(178, "NONE", Marker+"\n"+strings.Repeat("가", 3000), t0)
+	if res := h.run(t); !res.Complete || len(h.store.rows) != 0 {
+		t.Fatalf("a stranger's comment must not add a row: %+v rows=%v", res, h.store.rows)
+	}
+	if out := logs.String(); !strings.Contains(out, "pr=178") || !strings.Contains(out, fmt.Sprintf("commentId=%d", huge)) || !strings.Contains(out, "author=NONE") {
+		t.Fatalf("log: %s", out)
+	}
+}
+
+func TestPeekCommentStopsAtTheCut(t *testing.T) {
+	full := `[{"issue_url":"u","id":7,"user":{"login":"a","id":1},"created_at":"2026-12-20T00:00:00Z","updated_at":"2026-12-20T00:01:00Z","author_association":"OWNER","body":"가나다`
+	c := peekComment([]byte(full))
+	if c.ID != 7 || c.IssueURL != "u" || c.AuthorAssociation != "OWNER" || c.Body != "" || !c.UpdatedAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("peek = %+v", c)
+	}
+	for _, head := range []string{"", "{", `[`, `[{"id":"x","issue_url":"u"}]`, `[{"id":`, `[[`} {
+		if c := peekComment([]byte(head)); c.ID != 0 || c.IssueURL != "" {
+			t.Fatalf("peek(%q) = %+v", head, c)
+		}
 	}
 }
 
