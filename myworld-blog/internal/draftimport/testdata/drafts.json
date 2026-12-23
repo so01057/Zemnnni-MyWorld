@@ -1,0 +1,228 @@
+[
+  {
+    "name": "기본 글: 따옴표, 주석, 목록, 시리즈, 무시하는 date",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: \"제목: 콜론이 있는 제목\"\nslug: go-http-basics\ndate: 2026-12-08\ncategory: go-study            # 주석은 버린다\ntags: [go, \"http, 기초\", 서버]\nseries: go-intro\nseriesOrder: 2\nsummary: '한두 문장 # 따옴표 안 샵은 남긴다'\npr: 31\n---\n\n# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n```\n",
+    "draft": "---\ntitle: \"제목: 콜론이 있는 제목\"\nslug: go-http-basics\ndate: 2026-12-08\ncategory: go-study            # 주석은 버린다\ntags: [go, \"http, 기초\", 서버]\nseries: go-intro\nseriesOrder: 2\nsummary: '한두 문장 # 따옴표 안 샵은 남긴다'\npr: 31\n---\n\n# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n",
+    "form": {
+      "title": "제목: 콜론이 있는 제목",
+      "slug": "go-http-basics",
+      "summary": "한두 문장 # 따옴표 안 샵은 남긴다",
+      "categoryCode": "go-study",
+      "seriesCode": "go-intro",
+      "seriesOrder": "2",
+      "prNumber": "31",
+      "tags": "go, http, 기초, 서버",
+      "body": "# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n"
+    },
+    "errors": {},
+    "warnings": [
+      "date는 쓰지 않는다(발행일은 주인이 발행할 때 정한다)."
+    ]
+  },
+  {
+    "name": "백틱 네 개 울타리 안의 코드 블록",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n````markdown\n---\ntitle: \"제목: 콜론이 있는 제목\"\nslug: go-http-basics\ndate: 2026-12-08\ncategory: go-study            # 주석은 버린다\ntags: [go, \"http, 기초\", 서버]\nseries: go-intro\nseriesOrder: 2\nsummary: '한두 문장 # 따옴표 안 샵은 남긴다'\npr: 31\n---\n\n# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n````\n",
+    "draft": "---\ntitle: \"제목: 콜론이 있는 제목\"\nslug: go-http-basics\ndate: 2026-12-08\ncategory: go-study            # 주석은 버린다\ntags: [go, \"http, 기초\", 서버]\nseries: go-intro\nseriesOrder: 2\nsummary: '한두 문장 # 따옴표 안 샵은 남긴다'\npr: 31\n---\n\n# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n",
+    "form": {
+      "title": "제목: 콜론이 있는 제목",
+      "slug": "go-http-basics",
+      "summary": "한두 문장 # 따옴표 안 샵은 남긴다",
+      "categoryCode": "go-study",
+      "seriesCode": "go-intro",
+      "seriesOrder": "2",
+      "prNumber": "31",
+      "tags": "go, http, 기초, 서버",
+      "body": "# 본문\n\n```go\nfmt.Println(\"hi\")\n```\n"
+    },
+    "errors": {},
+    "warnings": [
+      "date는 쓰지 않는다(발행일은 주인이 발행할 때 정한다)."
+    ]
+  },
+  {
+    "name": "물결 울타리와 - 목록 태그, 시리즈 없음",
+    "comment": "<!-- myworld-blog-draft -->\n~~~markdown\n---\ntitle: t\nslug: a-b\ncategory: work-log\nseriesOrder: 3\ntags:\n  - one\n  - two\n---\nbody\n~~~\n",
+    "draft": "---\ntitle: t\nslug: a-b\ncategory: work-log\nseriesOrder: 3\ntags:\n  - one\n  - two\n---\nbody\n",
+    "form": {
+      "title": "t",
+      "slug": "a-b",
+      "summary": "",
+      "categoryCode": "work-log",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "",
+      "tags": "one, two",
+      "body": "body\n"
+    },
+    "errors": {},
+    "warnings": []
+  },
+  {
+    "name": "잘못된 slug와 순서 없는 시리즈",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: t\nslug: Bad Slug\ncategory: work-log\nseries: s\n---\nbody\n```\n",
+    "draft": "---\ntitle: t\nslug: Bad Slug\ncategory: work-log\nseries: s\n---\nbody\n",
+    "form": {
+      "title": "t",
+      "slug": "Bad Slug",
+      "summary": "",
+      "categoryCode": "work-log",
+      "seriesCode": "s",
+      "seriesOrder": "",
+      "prNumber": "",
+      "tags": "",
+      "body": "body\n"
+    },
+    "errors": {
+      "slug": "주소는 영문 소문자, 숫자, 하이픈으로 120자 안에서 써 주세요.",
+      "seriesOrder": "시리즈에 넣으려면 순서를 1 이상으로 정해 주세요."
+    },
+    "warnings": []
+  },
+  {
+    "name": "표시 없는 코멘트",
+    "comment": "그냥 코멘트\n```markdown\n---\ntitle: t\n---\nx\n```\n",
+    "draft": null
+  },
+  {
+    "name": "표시 위 빈 줄과 CRLF",
+    "comment": "\r\n  <!-- myworld-blog-draft -->\r\n```markdown\r\n---\r\ntitle: 윈도\r\nslug: crlf-post\r\ncategory: go-study\r\npr: \"#42\"\r\n---\r\n\r\n\r\n본문\r\n```\r\n",
+    "draft": "---\ntitle: 윈도\nslug: crlf-post\ncategory: go-study\npr: \"#42\"\n---\n\n\n본문\n",
+    "form": {
+      "title": "윈도",
+      "slug": "crlf-post",
+      "summary": "",
+      "categoryCode": "go-study",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "42",
+      "tags": "",
+      "body": "본문\n"
+    },
+    "errors": {},
+    "warnings": []
+  },
+  {
+    "name": "markdown 블록 없음",
+    "comment": "<!-- myworld-blog-draft -->\n초안을 깜빡했다\n",
+    "draft": null
+  },
+  {
+    "name": "닫는 울타리 없음",
+    "comment": "<!-- myworld-blog-draft -->\n```markdown\n---\ntitle: t\n---\nbody\n",
+    "draft": null
+  },
+  {
+    "name": "frontmatter 없음",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n# 제목만\n본문\n```\n",
+    "draft": "# 제목만\n본문\n",
+    "parseError": true
+  },
+  {
+    "name": "읽지 못하는 frontmatter 줄",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: t\n이건 키가 아님\n---\nbody\n```\n",
+    "draft": "---\ntitle: t\n이건 키가 아님\n---\nbody\n",
+    "parseError": true
+  },
+  {
+    "name": "모르는 칸, 빈 카테고리, 태그 11개",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: \"  \"\nslug: ok\nauthor: bot\ndate: 2026-12-01\ntags: a, b, c, d, e, f, g, h, i, j, k\n---\nbody\n```\n",
+    "draft": "---\ntitle: \"  \"\nslug: ok\nauthor: bot\ndate: 2026-12-01\ntags: a, b, c, d, e, f, g, h, i, j, k\n---\nbody\n",
+    "form": {
+      "title": "",
+      "slug": "ok",
+      "summary": "",
+      "categoryCode": "",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "",
+      "tags": "a, b, c, d, e, f, g, h, i, j, k",
+      "body": "body\n"
+    },
+    "errors": {
+      "title": "제목은 1~200자로 써 주세요.",
+      "categoryCode": "카테고리를 골라 주세요.",
+      "tags": "태그는 10개까지 붙일 수 있습니다."
+    },
+    "warnings": [
+      "author는 모르는 칸이라 버린다.",
+      "date는 쓰지 않는다(발행일은 주인이 발행할 때 정한다)."
+    ]
+  },
+  {
+    "name": "긴 태그와 작은따옴표 이스케이프, 숫자 아닌 PR",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: 'it''s'\nslug: long-tag\ncategory: go-study\npr: abc\ntags: [\"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\"]\nsummary: \"줄\\n바꿈 \\u00e9\"\n---\nbody\n```\n",
+    "draft": "---\ntitle: 'it''s'\nslug: long-tag\ncategory: go-study\npr: abc\ntags: [\"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\"]\nsummary: \"줄\\n바꿈 \\u00e9\"\n---\nbody\n",
+    "form": {
+      "title": "it's",
+      "slug": "long-tag",
+      "summary": "줄\n바꿈 é",
+      "categoryCode": "go-study",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "abc",
+      "tags": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+      "body": "body\n"
+    },
+    "errors": {
+      "prNumber": "PR 번호는 0 이상의 숫자로 써 주세요.",
+      "tags": "태그는 60자 안에서 써 주세요."
+    },
+    "warnings": []
+  },
+  {
+    "name": "빈 series 목록과 # 붙은 값",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: a#b\nslug: empty-series\ncategory: go-study\nseries:\nseriesOrder: 0\n---\n\n본문 # 그대로\n```\n",
+    "draft": "---\ntitle: a#b\nslug: empty-series\ncategory: go-study\nseries:\nseriesOrder: 0\n---\n\n본문 # 그대로\n",
+    "form": {
+      "title": "a#b",
+      "slug": "empty-series",
+      "summary": "",
+      "categoryCode": "go-study",
+      "seriesCode": "",
+      "seriesOrder": "0",
+      "prNumber": "",
+      "tags": "",
+      "body": "본문 # 그대로\n"
+    },
+    "errors": {},
+    "warnings": []
+  },
+  {
+    "name": "BOM이 붙은 글",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n﻿---\ntitle: 비오엠\nslug: bom\ncategory: go-study\n---\nbody\n```\n",
+    "draft": "﻿---\ntitle: 비오엠\nslug: bom\ncategory: go-study\n---\nbody\n",
+    "form": {
+      "title": "비오엠",
+      "slug": "bom",
+      "summary": "",
+      "categoryCode": "go-study",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "",
+      "tags": "",
+      "body": "body\n"
+    },
+    "errors": {},
+    "warnings": []
+  },
+  {
+    "name": "빈 본문",
+    "comment": "<!-- myworld-blog-draft -->\n블로그 초안\n\n```markdown\n---\ntitle: 빈\nslug: empty-body\ncategory: go-study\n---\n\n   \n```\n",
+    "draft": "---\ntitle: 빈\nslug: empty-body\ncategory: go-study\n---\n\n   \n",
+    "form": {
+      "title": "빈",
+      "slug": "empty-body",
+      "summary": "",
+      "categoryCode": "go-study",
+      "seriesCode": "",
+      "seriesOrder": "",
+      "prNumber": "",
+      "tags": "",
+      "body": "   \n"
+    },
+    "errors": {
+      "body": "본문을 써 주세요."
+    },
+    "warnings": []
+  }
+]

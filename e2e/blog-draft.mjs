@@ -39,6 +39,9 @@ async function loadPlaywright() {
 
 export const DRAFT_MARKER = '<!-- myworld-blog-draft -->';
 
+/* blog 서비스가 머지된 PR의 초안을 자동 저장할 때 쓰는 Go 변환과 함께 쓰는 예문. --self-test가 읽는다 */
+const SHARED_DRAFTS = '../myworld-blog/internal/draftimport/testdata/drafts.json';
+
 export const TARGETS = {
   local: {
     name: 'local',
@@ -505,6 +508,19 @@ async function selfTest() {
   assert.equal(extractDraft(comment.replace('```markdown', '````markdown').replace(/```\n$/, '````\n')), post);
   assert.equal(extractDraft('그냥 코멘트\n```markdown\nx\n```'), null);
   console.log('  ✓ PR 코멘트에서 초안 꺼내기');
+
+  /* blog 서비스의 자동 저장(myworld-blog/internal/draftimport)이 같은 예문으로 같은 결과를 내는지 Go 시험에서도 본다 */
+  const shared = JSON.parse(readFileSync(new URL(SHARED_DRAFTS, import.meta.url), 'utf8'));
+  for (const c of shared) {
+    assert.equal(extractDraft(c.comment), c.draft, `${c.name}: 꺼낸 초안`);
+    if (c.draft === null) continue;
+    if (c.parseError) {
+      assert.throws(() => parsePost(c.draft), undefined, `${c.name}: 읽기 실패여야 한다`);
+      continue;
+    }
+    assert.deepEqual(toForm(parsePost(c.draft)), { form: c.form, errors: c.errors, warnings: c.warnings }, c.name);
+  }
+  console.log(`  ✓ 서비스와 함께 쓰는 예문 ${shared.length}건`);
 
   const table = [
     [prod, 'GET', 'https://blog.zemnnni.com/manage/posts/new', true],

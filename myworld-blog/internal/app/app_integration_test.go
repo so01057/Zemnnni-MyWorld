@@ -22,7 +22,7 @@ import (
 )
 
 // TestIntegration runs against a real Postgres: the migrated posts, the admin post API, the
-// public read API, and comments. It needs BLOG_IT_ADMIN_URL, an admin
+// public read API, comments, and the import of merged PR drafts. It needs BLOG_IT_ADMIN_URL, an admin
 // connection to a throwaway server (verify.sh e2e points it at the local stack's Postgres).
 // Without it the test is skipped, so plain `go test` stays fast and offline.
 func TestIntegration(t *testing.T) {
@@ -104,6 +104,7 @@ func TestIntegration(t *testing.T) {
 	get("/health", 200)
 
 	commentFlow(t, srv.URL)
+	draftImportFlow(t, ctx, pool)
 }
 
 // migratedPosts checks that the post migrations left the posts that used to live in blog/posts,

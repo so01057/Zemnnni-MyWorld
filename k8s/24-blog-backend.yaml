@@ -1,6 +1,8 @@
 # ==========================================================================
 # [myworld-blog] 개발 블로그 Go 서비스 배포 명세 (포트 8085)
-# 기동 때 goose 마이그레이션(bl_ 테이블)과 이미지 안 글(/app/posts) 동기화를 한다.
+# 기동 때 goose 마이그레이션(bl_ 테이블)을 한다. 글 원본은 DB(bl_post)이고 /manage에서 쓴다.
+# 초안 가져오기: 기동 뒤 한 번, 그 뒤 1시간마다 BLOG_DRAFT_REPO의 공개 GitHub API(api.github.com, 토큰 없음)를
+#   읽어 머지된 PR의 블로그 초안 코멘트(저장소 주인 것만)를 bl_post에 DRAFT로 저장한다. 발행은 주인이 /manage에서 한다.
 # 댓글: 회원 탈퇴 이벤트를 Redis Stream에서 받아 그 회원 댓글을 지운다.
 # Go 바이너리라 JVM 서비스보다 메모리와 기동 시간이 훨씬 작다.
 # ==========================================================================
@@ -62,6 +64,9 @@ spec:
                 secretKeyRef:
                   name: myworld-redis-secret
                   key: REDIS_PASSWORD
+            # 머지된 PR의 블로그 초안을 읽어 올 공개 저장소(owner/name). 비밀값이 아니다. 비우면 초안 가져오기가 꺼진다
+            - name: BLOG_DRAFT_REPO
+              value: "so01057/Zemnnni-MyWorld"
             # 댓글 IP 해시용 비밀값. 없으면 기동마다 무작위 값을 써서 재시작 뒤 같은 IP를 다른 사람으로 본다
             - name: IP_HASH_SECRET
               valueFrom:
