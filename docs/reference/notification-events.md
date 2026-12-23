@@ -10,7 +10,8 @@
 
 | 필드 | 필수 | 규칙 | 뜻 |
 |---|---|---|---|
-| `eventId` | 예 | ULID 26자 | 이벤트 하나의 ID. 보내는 쪽이 만든다 |
+| `version` | 예 | `1` | 계약 버전. 아래 "버전" 참고 |
+| `eventId` | 예 | ULID 26자 | 이벤트 하나의 ID. 보내는 쪽이 보낼 때마다 새로 만든다 |
 | `userId` | 예 | 50자까지, 제어 문자 없음 | 알림을 받을 사용자 |
 | `service` | 예 | `plan`, `invest`, `portfolio`, `blog`, `yuunnmy`, `system` 중 하나 | 보낸 서비스. 화면이 이 값으로 도메인을 정한다 |
 | `type` | 예 | `[a-z0-9_.-]` 1~60자 | 무슨 일인지. 보낸 서비스가 정한다 (`calendar.invited`) |
@@ -19,9 +20,25 @@
 | `path` | 아니오 | 빈 값이거나 `/`로 시작, 500자까지 | 눌렀을 때 열 곳. 그 서비스 화면 안의 경로 |
 | `level` | 예 | `info` 또는 `important` | `important`는 놓치면 안 되는 알림 |
 | `dedupeKey` | 예 | 200자까지, 제어 문자 없음 | 같은 일을 가리키는 키 (`calendar.invited:<초대 ID>`) |
-| `occurredAt` | 예 | RFC3339, UTC (`2026-12-23T01:02:03Z`) | 일이 일어난 시각 |
+| `occurredAt` | 예 | RFC3339, UTC (`2026-12-23T01:02:03Z`), UTC로 1년~9999년 | 일이 일어난 시각 |
 
-길이는 글자 수로 센다(한글 한 글자가 1). 모든 값은 올바른 UTF-8이고 NUL 문자를 담지 않는다.
+길이는 글자 수로 센다(한글 한 글자가 1). 모든 값은 올바른 UTF-8이고 NUL 문자와 방향 바꿈 문자(U+202A~U+202E, U+2066~U+2069)를 담지 않는다. 방향 바꿈 문자는 제목이나 경로를 실제와 다르게 보이게 만들 수 있어서 막는다.
+
+### 버전
+
+- 지금 버전은 `1`이다. 보내는 쪽은 `version`을 늘 넣는다. Java(`myworld-common`)에서 보낼 때도 같은 값을 넣는다.
+- 받는 쪽은 `version`이 비었거나 모르는 값인 메시지를 버리고, 로그에 `eventId`, `service`, `type`, `version`만 남긴다. Go에서는 `Parse`가 `ErrUnknownVersion`(`ErrInvalid`이기도 하다)을 돌려주고, 로그에 쓸 네 값은 함께 돌려준 `Event`에 들어 있다.
+- 선택 칸을 더하는 것은 같은 버전이다. 받는 쪽은 모르는 칸을 무시한다.
+- 칸의 뜻을 바꾸거나 칸을 빼면 버전을 올린다. 받는 쪽이 새 버전을 알게 된 뒤에 보내는 쪽을 바꾼다.
+- `service`나 `level`에 값을 더하는 것은 같은 버전이지만, 옛 받는 쪽은 그 메시지를 버린다. 받는 쪽을 먼저 배포한다.
+
+### 넣어도 되는 내용
+
+제목과 본문은 Redis(AOF, 디스크)와 알림 DB에 암호화 없이 남는다. 그래서 이렇게 정한다.
+
+- 절대 넣지 않는다: 토큰, 비밀번호, 인증 코드, API 키. `path`에 비밀값이 든 주소도 넣지 않는다. 어느 칸에도 넣지 않는다.
+- 넣어도 되는 것은 받는 사람이 그 서비스 화면에서 이미 볼 수 있는 내용뿐이다(일정 제목, 댓글 내용, 자기 투자 금액).
+- 다른 사람의 이메일, 전화번호, 사용자 ID는 넣지 않는다.
 
 ### path
 
@@ -41,6 +58,10 @@
 
 전달은 "적어도 한 번"이다. 같은 이벤트가 두 번 올 수 있고, 받는 쪽이 `(userId, service, dedupeKey)`로 하나만 남긴다. 그래서 `dedupeKey`는 같은 일이면 언제나 같은 값이어야 한다. 시각이나 난수를 넣으면 거르지 못한다.
 
+## 순서는 보장하지 않는다
+
+스트림에 들어가는 순서가 outbox에 적은 순서와 다를 수 있다. Relay가 여러 개일 때, 먼저 적고 늦게 커밋한 트랜잭션이 있을 때, 같은 밀리초 안에 여러 줄을 적었을 때 그렇다. 받는 쪽은 도착 순서에 기대지 않고 `occurredAt`으로 보여 준다.
+
 ## Go 서비스에서 보내기 (outbox)
 
 업무 데이터를 바꾸는 트랜잭션 안에서 알림을 outbox 테이블에 한 줄 적고, 뒤에서 도는 Relay가 그 줄을 스트림으로 옮긴다. 업무가 롤백되면 알림도 남지 않고, 커밋되면 알림도 반드시 남는다.
@@ -59,11 +80,15 @@ _, err := notifyevent.Enqueue(ctx, tx, outbox, notifyevent.Event{
 go notifyevent.Relay(ctx, pool, rdb, outbox, 2*time.Second)
 ```
 
-- `Enqueue`는 `eventId`가 비어 있으면 ULID를 만들고, `occurredAt`이 비어 있으면 지금 시각을 넣는다. 검사에 걸리면 DB에 닿기 전에 오류를 돌려주므로 호출한 트랜잭션은 그대로 쓸 수 있다.
+- `Enqueue`가 `eventId`를 부를 때마다 새로 만들고, `version`과 비어 있는 `occurredAt`(지금 시각)을 채운다. `EventID`를 채워서 넘기면 거절한다.
+- 검사에 걸리면(`ErrInvalid`) DB에 닿기 전에 오류를 돌려주므로 호출한 트랜잭션은 그대로 쓸 수 있다.
+- 그 밖의 오류 뒤에는 트랜잭션을 더 쓸 수 없다. PostgreSQL은 오류가 난 트랜잭션을 중단시키고, 커밋해도 롤백으로 끝난다. 같은 `eventId`가 이미 있어 기본 키에 걸린 경우는 `ErrDuplicateEvent`로 알려 준다. `Enqueue`가 ID를 늘 새로 만들므로 평소에는 나지 않는다.
+- 같은 일을 두 번 알리지 않으려면 `eventId`가 아니라 `dedupeKey`를 쓴다.
 - 테이블 이름은 코드에 적은 상수만 넘긴다. 이름은 `<접두>_notify_outbox` 모양인지 검사한 뒤 인용해서 쓴다.
-- `Relay`는 오래된 줄부터 50개씩 `FOR UPDATE SKIP LOCKED`로 잡아 `XADD`하고, 성공한 줄만 지운다. 레플리카 여러 개가 같이 돌아도 한 줄을 둘이 동시에 잡지 않는다.
+- `Relay`는 대체로 오래된 줄부터 50개씩 `FOR UPDATE SKIP LOCKED`로 잡아 `XADD`하고, 성공한 줄만 지운다. 레플리카 여러 개가 같이 돌아도 한 줄을 둘이 동시에 잡지 않는다.
 - Redis가 죽어 있으면 줄이 그대로 남고 다음 주기에 다시 보낸다.
 - `XADD` 뒤, 줄을 지우는 커밋 전에 프로세스가 죽으면 그 이벤트는 다음에 한 번 더 간다. 위의 "두 번 올 수 있다"가 이 경우다.
+- `Relay`는 읽은 줄을 다시 검사하지 않는다. `Enqueue`를 거치지 않고 outbox에 직접 넣은, 검사에 걸릴 줄도 그대로 내보내고 받는 쪽 `Parse`가 거절한다. 그래서 잘못된 줄 하나 때문에 뒤의 줄이 못 나가는 일이 없다. outbox에는 `Enqueue`로만 적는다.
 - 로그에는 `eventId`, `service`, `type`만 남긴다. 제목과 본문은 남기지 않는다.
 
 ### outbox 테이블
@@ -74,6 +99,7 @@ go notifyevent.Relay(ctx, pool, rdb, outbox, 2*time.Second)
 -- +goose Up
 CREATE TABLE pl_notify_outbox (
     event_id    VARCHAR(26)   NOT NULL,
+    version     VARCHAR(10)   NOT NULL,
     user_id     VARCHAR(50)   NOT NULL,
     service     VARCHAR(20)   NOT NULL,
     type        VARCHAR(60)   NOT NULL,
@@ -94,11 +120,12 @@ CREATE TABLE pl_notify_outbox (
 DROP TABLE pl_notify_outbox;
 ```
 
-- 기본 키 `event_id`가 ULID라서 기본 키 순서가 곧 적힌 순서다. 따로 인덱스를 두지 않는다.
+- 기본 키 `event_id`가 ULID라서 기본 키 순서가 대체로 만든 순서다. Relay는 이 순서로 읽으므로 따로 인덱스를 두지 않는다. 정확한 순서는 아니다(위 "순서는 보장하지 않는다").
+- 표는 이 DDL 그대로 만든다. `NOT NULL`을 빼서 `NULL`이 들어가면 Relay가 그 줄을 읽지 못해 그 표의 발행이 멈춘다.
 - 시각 컬럼은 UTC로 넣는다. `creator`에는 보낸 서비스 이름이 들어간다.
 - 줄은 보내면 지워지므로 평소에는 거의 비어 있다. 줄이 쌓여 있으면 Redis에 닿지 못하고 있다는 뜻이다.
 
 ## 운영에서 알아둘 것
 
 - `Relay`는 `XADD`에 `MAXLEN ~ 10000`을 붙인다. 받는 쪽이 오래 멈춰 있어도 스트림이 Redis 메모리를 다 쓰지 않게 하는 상한이고, 넘으면 가장 오래된 메시지부터 사라진다. Java에서 보낼 때도 같은 상한을 붙인다.
-- 스트림에 들어간 뒤의 보존은 Redis 설정에 달려 있다. outbox는 Redis에 넣는 데까지만 책임진다. 운영 Redis(`k8s/23-redis.yaml`)는 `--appendonly no`에 `emptyDir`를 쓰므로, 파드가 새로 뜨면 아직 읽지 않은 메시지와 소비자 그룹이 함께 사라진다.
+- 스트림에 들어간 뒤의 보존은 Redis 설정에 달려 있다. outbox는 Redis에 넣는 데까지만 책임진다. 운영 Redis(`k8s/23-redis.yaml`)는 AOF와 영속 볼륨을 쓰므로 파드가 새로 떠도 스트림과 소비자 그룹이 남는다. 로컬 스택과 e2e의 Redis는 휘발성이라 재시작하면 사라진다. 자세한 것은 [`services/auth-gateway.md`](./services/auth-gateway.md)의 Redis 절에 있다.

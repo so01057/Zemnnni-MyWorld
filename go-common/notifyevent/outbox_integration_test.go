@@ -28,6 +28,7 @@ const (
 	/* The same columns as the DDL in docs/reference/notification-events.md. */
 	itDDL = `CREATE TABLE it_notify_outbox (
     event_id    VARCHAR(26)   NOT NULL,
+    version     VARCHAR(10)   NOT NULL,
     user_id     VARCHAR(50)   NOT NULL,
     service     VARCHAR(20)   NOT NULL,
     type        VARCHAR(60)   NOT NULL,
@@ -180,6 +181,11 @@ func TestIntegrationEnqueueFollowsTheTransaction(t *testing.T) {
 	if _, err := Enqueue(ctx, tx, "it_other", newEvent(2)); err == nil {
 		t.Fatal("a table that is not an outbox must be refused")
 	}
+	preset := newEvent(2)
+	preset.EventID = "01JFZZZZZZZZZZZZZZZZZZZZZZ"
+	if _, err := Enqueue(ctx, tx, itTable, preset); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an event that brings its own eventId: want ErrInvalid, got %v", err)
+	}
 	/* A refused event never reached the database, so the caller's transaction still works. */
 	stored, err := Enqueue(ctx, tx, itTable, newEvent(3))
 	if err != nil {
@@ -191,7 +197,7 @@ func TestIntegrationEnqueueFollowsTheTransaction(t *testing.T) {
 	if n := rowCount(t, ctx, pool); n != 1 {
 		t.Fatalf("committed one event, found %d rows", n)
 	}
-	if stored.EventID == "" || stored.OccurredAt.IsZero() || stored.Validate() != nil {
+	if stored.EventID == "" || stored.Version != Version || stored.OccurredAt.IsZero() || stored.Validate() != nil {
 		t.Fatalf("stored event is not filled in: %+v", stored)
 	}
 
@@ -211,6 +217,99 @@ func TestIntegrationEnqueueFollowsTheTransaction(t *testing.T) {
 	got.OccurredAt = stored.OccurredAt
 	if got != stored {
 		t.Fatalf("read back %+v, want %+v", got, stored)
+	}
+}
+
+// Enqueue never repeats an eventId, so the primary key can only be hit by a ULID collision or
+// by code that writes the row itself. When it is, the caller gets a named error, and
+// PostgreSQL has already aborted its transaction.
+func TestIntegrationDuplicateEventIDIsNamedAndAbortsTheTransaction(t *testing.T) {
+	ctx := context.Background()
+	pool := itPool(t, ctx)
+	quoted, _ := itTable.quoted()
+	e := newEvent(1)
+	e.Version, e.EventID, e.OccurredAt = Version, "01JFZZZZZZZZZZZZZZZZZZZZZZ", time.Now().UTC()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := insert(ctx, tx, quoted, e, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	err = insert(ctx, tx, quoted, e, time.Now().UTC())
+	if !errors.Is(err, ErrDuplicateEvent) {
+		t.Fatalf("second insert of the same eventId: want ErrDuplicateEvent, got %v", err)
+	}
+	if errors.Is(err, ErrInvalid) {
+		t.Fatal("a duplicate is not an invalid event: the transaction is no longer usable")
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1`); err == nil {
+		t.Fatal("the transaction should be aborted after the duplicate")
+	}
+	if err := tx.Commit(ctx); err == nil {
+		t.Fatal("commit after the duplicate must not succeed")
+	}
+	if n := rowCount(t, ctx, pool); n != 0 {
+		t.Fatalf("the aborted transaction left %d rows", n)
+	}
+}
+
+// A row that did not come through Enqueue and fails Validate is sent as it is: the relay does
+// not check rows, so it cannot get stuck on one. The receiver's Parse refuses it.
+func TestIntegrationBadRowDoesNotBlockTheRowsBehindIt(t *testing.T) {
+	ctx := context.Background()
+	pool := itPool(t, ctx)
+	/* The lowest event_id, so the bad rows are first in line. */
+	for i, bad := range []struct{ id, version, service, path string }{
+		{"00000000000000000000000001", "1", "plan", "//evil.example"},
+		{"00000000000000000000000002", "1", "nobody", "/x"},
+		{"00000000000000000000000003", "9", "plan", "/x"},
+	} {
+		if _, err := pool.Exec(ctx, `INSERT INTO it_notify_outbox
+			(event_id, version, user_id, service, type, title, path, level, dedupe_key, occurred_at)
+			VALUES ($1, $2, 'u', $3, 'it.bad', 'bad', $4, 'info', $5, now())`,
+			bad.id, bad.version, bad.service, bad.path, fmt.Sprintf("bad:%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	good := enqueue(t, ctx, pool, 4)
+
+	var sent []Event
+	n, _, err := relayOnce(ctx, pool, itTable, func(_ context.Context, e Event) error {
+		sent = append(sent, e)
+		return nil
+	})
+	if err != nil || n != 7 {
+		t.Fatalf("relayOnce = %d, %v, want all 7 rows sent", n, err)
+	}
+	if left := rowCount(t, ctx, pool); left != 0 {
+		t.Fatalf("%d rows left behind the bad ones", left)
+	}
+	refused, accepted := 0, map[string]bool{}
+	for _, e := range sent {
+		msg := map[string]any{}
+		vals := e.Values()
+		for i := 0; i < len(vals); i += 2 {
+			msg[vals[i].(string)] = vals[i+1]
+		}
+		if got, err := Parse(msg); err != nil {
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("a bad row must be refused as ErrInvalid, got %v", err)
+			}
+			refused++
+		} else {
+			accepted[got.EventID] = true
+		}
+	}
+	if refused != 3 || len(accepted) != 4 {
+		t.Fatalf("receiver refused %d and accepted %d, want 3 and 4", refused, len(accepted))
+	}
+	for _, id := range good {
+		if !accepted[id] {
+			t.Fatalf("%s was held back by a bad row", id)
+		}
 	}
 }
 

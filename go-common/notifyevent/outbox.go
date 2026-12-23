@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -41,17 +42,36 @@ func (t OutboxTable) quoted() (string, error) {
 	return pgx.Identifier{string(t)}.Sanitize(), nil
 }
 
+// ErrDuplicateEvent reports that the outbox already holds a row with the same eventId.
+// PostgreSQL does not let a transaction go on after an error, so by the time the caller sees
+// this its transaction can only be rolled back.
+var ErrDuplicateEvent = errors.New("notifyevent: duplicate eventId")
+
+const uniqueViolation = "23505"
+
 // Enqueue stores e in the outbox inside the caller's transaction, so it is published only when
-// that transaction commits. An empty EventID and a zero OccurredAt are filled in. It returns
-// the event as stored.
+// that transaction commits. It returns the event as stored.
+//
+// Enqueue makes the eventId, a new one on every call, and fills an empty Version and a zero
+// OccurredAt. An event that already carries an EventID is refused: a repeated eventId would
+// break the primary key, and PostgreSQL then aborts the caller's whole transaction. To keep
+// the same thing from being notified twice, use DedupeKey, not the eventId.
+//
+// A refused event (ErrInvalid) never reaches the database, so the caller's transaction is
+// still usable. After any other error, ErrDuplicateEvent included, the transaction is aborted
+// and must be rolled back.
 func Enqueue(ctx context.Context, tx pgx.Tx, table OutboxTable, e Event) (Event, error) {
 	name, err := table.quoted()
 	if err != nil {
 		return Event{}, err
 	}
+	if e.EventID != "" {
+		return Event{}, invalid(FieldEventID, "Enqueue가 만든다. 비워서 넘긴다")
+	}
 	now := time.Now().UTC()
-	if e.EventID == "" {
-		e.EventID = ids.NewULID()
+	e.EventID = ids.NewULID()
+	if e.Version == "" {
+		e.Version = Version
 	}
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = now
@@ -60,17 +80,28 @@ func Enqueue(ctx context.Context, tx pgx.Tx, table OutboxTable, e Event) (Event,
 	if err := e.Validate(); err != nil {
 		return Event{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO `+name+`
-		(event_id, user_id, service, type, title, body, path, level, dedupe_key, occurred_at, creator, create_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $3, $11)`,
-		e.EventID, e.UserID, e.Service, e.Type, e.Title, e.Body, e.Path, e.Level, e.DedupeKey, e.OccurredAt, now)
-	if err != nil {
-		return Event{}, fmt.Errorf("notifyevent: outbox 저장: %w", err)
+	if err := insert(ctx, tx, name, e, now); err != nil {
+		return Event{}, err
 	}
 	return e, nil
 }
 
-// Relay moves outbox rows to the stream until ctx ends, oldest first, one round every `every`.
+func insert(ctx context.Context, tx pgx.Tx, quotedTable string, e Event, now time.Time) error {
+	_, err := tx.Exec(ctx, `INSERT INTO `+quotedTable+`
+		(event_id, version, user_id, service, type, title, body, path, level, dedupe_key, occurred_at, creator, create_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $4, $12)`,
+		e.EventID, e.Version, e.UserID, e.Service, e.Type, e.Title, e.Body, e.Path, e.Level, e.DedupeKey, e.OccurredAt, now)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return fmt.Errorf("%w: %s", ErrDuplicateEvent, e.EventID)
+	}
+	if err != nil {
+		return fmt.Errorf("notifyevent: outbox 저장: %w", err)
+	}
+	return nil
+}
+
+// Relay moves outbox rows to the stream until ctx ends, roughly oldest first, one round every `every`.
 // Several replicas may run it on the same table: a row one of them holds is skipped by the
 // others. See the package comment for what happens when Redis or the process fails.
 func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table OutboxTable, every time.Duration) {
@@ -146,16 +177,18 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send 
 }
 
 // claim locks and returns the oldest rows that no other transaction holds. The locks last
-// until tx ends. event_id is a ULID, so its order is the order the events were stored in.
+// until tx ends. event_id is a ULID, so its order is roughly the order the events were made
+// in: oldest first, but not an order the receiver can rely on (see the package comment).
+// Rows are not validated here, so a bad row goes out and never blocks the ones behind it.
 func claim(ctx context.Context, tx pgx.Tx, quotedTable string) ([]Event, error) {
-	rows, err := tx.Query(ctx, `SELECT event_id, user_id, service, type, title, body, path, level, dedupe_key, occurred_at
+	rows, err := tx.Query(ctx, `SELECT event_id, version, user_id, service, type, title, body, path, level, dedupe_key, occurred_at
 		FROM `+quotedTable+` ORDER BY event_id LIMIT $1 FOR UPDATE SKIP LOCKED`, batch)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
 		var e Event
-		err := row.Scan(&e.EventID, &e.UserID, &e.Service, &e.Type, &e.Title, &e.Body, &e.Path, &e.Level, &e.DedupeKey, &e.OccurredAt)
+		err := row.Scan(&e.EventID, &e.Version, &e.UserID, &e.Service, &e.Type, &e.Title, &e.Body, &e.Path, &e.Level, &e.DedupeKey, &e.OccurredAt)
 		return e, err
 	})
 }
