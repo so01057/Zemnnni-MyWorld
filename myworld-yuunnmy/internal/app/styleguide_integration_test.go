@@ -423,7 +423,7 @@ func styleGuideFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc S
 		VALUES ('01JTESTLLMINTERRUPTED00000', 'it', 'CLI', 'm', 'RUNNING', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Prepare(ctx, pool); err != nil {
+	if err := Prepare(ctx, pool, false); err != nil {
 		t.Fatal(err)
 	}
 	var status string

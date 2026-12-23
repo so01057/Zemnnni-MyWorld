@@ -9,15 +9,18 @@ package app
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/health"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/membership"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 
@@ -44,8 +47,9 @@ const BasePath = "/api/v1/yuunnmy"
 var Tables = membership.Tables{Member: "yu_service_member", Policy: "yu_access_policy", Grade: "yu_grade_master"}
 
 // Prepare migrates the database and closes the collection runs, style guide runs, draft
-// generations and Claude calls a stopped process left running.
-func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
+// generations and Claude calls a stopped process left running. With notify (cfg.Notify.Enabled),
+// the owners of the interrupted drafts are told they failed.
+func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) error {
 	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
 		return err
 	}
@@ -55,7 +59,7 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
 	}{
 		{"수집 실행", admin.NewRepository(pool).FailInterrupted},
 		{"스타일 가이드 생성", styleguide.NewRepository(pool).FailInterrupted},
-		{"리뷰 초안 생성", reviews.NewRepository(pool).FailInterrupted},
+		{"리뷰 초안 생성", reviews.NewRepository(pool).Notifying(notify).FailInterrupted},
 		{"Claude 호출", llm.NewRepository(pool).FailInterrupted},
 	} {
 		n, err := c.close(ctx)
@@ -85,6 +89,29 @@ func (s Service) Wait() {
 	s.Reviews.Wait()
 }
 
+/*
+Background starts the notification relay, which moves yu_notify_outbox rows to the Redis stream
+until ctx ends. It does nothing when notifications are off, and only warns when they are on but
+Redis is not configured: the rows then wait in the outbox. It reports whether the relay started.
+*/
+func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) bool {
+	n := cfg.Notify
+	if !n.Enabled {
+		slog.InfoContext(ctx, "[app] YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라 알림을 보내지 않는다")
+		return false
+	}
+	if n.RedisHost == "" {
+		slog.WarnContext(ctx, "[app] REDIS_HOST 가 비어 있어 알림 발행(Relay)을 돌리지 않는다. 알림은 yu_notify_outbox 에 쌓인다")
+		return false
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(n.RedisHost, n.RedisPort), Password: n.RedisPassword})
+	go func() {
+		defer func() { _ = rdb.Close() }()
+		notifyevent.Relay(ctx, pool, rdb, reviews.NotifyOutbox, n.RelayEvery)
+	}()
+	return true
+}
+
 // New builds the router. ctx is the server's lifetime: background collection stops with it.
 func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	repo := admin.NewRepository(pool)
@@ -94,7 +121,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	claude := llm.New(cfg.LLM, llm.NewRepository(pool))
 	guides := styleguide.NewService(ctx, styleguide.NewRepository(pool), claude)
 	files := objectstore.New(cfg.Storage)
-	owner := reviews.NewService(ctx, reviews.NewRepository(pool), files, thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
+	owner := reviews.NewService(ctx, reviews.NewRepository(pool).Notifying(cfg.Notify.Enabled), files, thumb.New(thumb.NewHeifConvert("")), claude, BasePath+"/review",
 		reviews.DraftSettings{MinChars: cfg.DraftMinChars, WriterMaxTokens: cfg.WriterMaxTokens, EditorMaxTokens: cfg.EditorMaxTokens,
 			PhotoAnalysisModel: cfg.PhotoAnalysisModel},
 		styleguide.RenderPost)

@@ -366,6 +366,22 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 
 확정(`POST .../drafts/{version}/confirm`): 생성 중이 아니고 초안이 `DRAFT`일 때, 지금 사진 기준으로 다시 검사한 뒤(사진이 그사이 바뀌었을 수 있다) 초안과 리뷰를 함께 `CONFIRMED`로 바꾼다. 리뷰당 확정 초안은 하나(부분 고유 인덱스).
 
+#### 초안 알림 (T-57f)
+
+초안 만들기(첫 초안, 의견 반영 다시 쓰기)가 끝나거나 실패하면 그 리뷰 주인(`yu_review.owner_user_id`)에게 알림 이벤트를 보낸다. 계약은 [`notification-events.md`](../notification-events.md), 보내는 코드는 go-common `notifyevent`다. yuunnmy는 "무슨 일이 있었나"만 보내고, 모아서 보여 주는 것은 알림 서비스다. 화면은 바뀌지 않는다.
+
+| type | 언제 | level | title | path | dedupeKey |
+|---|---|---|---|---|---|
+| `review.draft.done` | 새 초안 버전을 저장할 때(`Repository.SaveDraft`). 첫 초안과 의견 반영 모두 | `info` | 초안이 완성됐어요 | `/reviews/<리뷰 id>/drafts/<버전>` (초안 보기 화면) | `review.draft.done:<리뷰 id>:<버전>` |
+| `review.draft.failed` | 생성이 실패해 `draftError`를 적을 때(`Repository.FinishDrafting`), 서버가 멈춰 끊긴 생성을 다음 시작 때 닫을 때(`Repository.FailInterrupted`) | `important` | 초안을 만들지 못했어요 | `/reviews/<리뷰 id>` (리뷰 화면) | `review.draft.failed:<리뷰 id>:<그 시도의 draft_started_at, 20261223T100000.123456 꼴>` |
+
+- `service`는 `yuunnmy`, `body`는 가게 이름(`store_name`) 하나다. 받는 사람이 화면에서 이미 보는 값이다. 오류 원문·`draftError`·프롬프트·주인 의견·초안 내용은 어느 칸에도 넣지 않는다. 가게 이름이 계약에 걸리면(방향 바꿈 문자 등) 본문 없이 보내고, 그래도 걸리면 로그만 남기고 보내지 않는다(초안 결과는 그대로 저장된다).
+- 초안 결과를 DB에 적는 그 트랜잭션에서 `notifyevent.Enqueue`로 `yu_notify_outbox`에 한 줄 적는다(`internal/review/reviews/notify.go`). 초안 저장이 롤백되면 알림 줄도 남지 않는다. 버전 번호는 한 번만 쓰이므로 같은 완료가 두 번 적히지 않는다. 실패는 그 리뷰가 아직 `drafting_yn = Y`일 때만 적으므로 같은 시도의 실패가 두 번 적히지 않고, `draft_started_at`은 시도마다 `StartDrafting`이 새로 적으므로 다음 시도의 실패는 따로 간다.
+- 서버가 뜰 때 `app.Background`가 `notifyevent.Relay`를 돌려 outbox 줄을 Redis 스트림 `myworld:events:notification`으로 옮기고 지운다. 주기는 `YUUNNMY_NOTIFY_RELAY_INTERVAL_MS`(기본 2초).
+- `YUUNNMY_NOTIFY_ENABLED`가 `Y`가 아니면(기본 `N`) outbox에 적지도 않고 Relay도 돌지 않는다. 알림 서비스가 운영에 올라간 뒤 배포 spec(T-57i)에서 켠다. `Y`인데 `REDIS_HOST`가 비어 있으면 outbox에는 적고 Relay는 돌지 않으며 시작할 때 경고 한 줄(`[app] REDIS_HOST 가 비어 있어 ...`)만 남긴다. 줄은 outbox에 쌓여 있다가 Redis를 붙여 다시 뜨면 나간다.
+- 로컬 스택(`scripts/dev-stack.sh`)은 이미 `REDIS_HOST`·`REDIS_PORT`를 넘기므로 `YUUNNMY_NOTIFY_ENABLED=Y`만 더하면 켜진다(ops, T-57c). k8s에는 `YUUNNMY_NOTIFY_ENABLED`와 Redis 주소·비밀번호 연결이 아직 없다(T-57i).
+- 시험: 이벤트 모양은 `reviews/notify_test.go`, outbox 한 줄·롤백·중복·꺼짐은 `app/notify_integration_test.go`(`YUUNNMY_IT_ADMIN_URL` 없으면 skip), 가짜 Claude로 만든 첫 초안 뒤 outbox 한 줄은 `reviewFlow`가 본다. Relay 자체의 시험은 go-common에 있다.
+
 #### 지우기 (T-40cy, 주인 요청 2026-12-22 "시험용 리뷰와 초안이 쌓여 헷갈린다")
 
 주인이 화면에서 직접 지운다. 운영 데이터를 서버 쪽에서 지우지 않는다.
@@ -396,10 +412,11 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 | (없어짐) `yu_review_sponsor` | 협찬처(00010·00011, T-40ao). 00014가 `yu_review.sponsor_id`·`fk_yu_review_sponsor_id`·협찬처 정책 행과 함께 지웠다(T-40bg). down은 00011 상태(제약 그대로, 시드 "데일리뷰"·"강남맛집" 이름만, 모든 리뷰의 `sponsor_id` NULL)로 되돌린다 |
 | `yu_access_request` | 사용 신청. `request_id` ULID, `user_id`(고유, 한 사람에 한 줄), `note` VARCHAR(100)(신청자가 쓴 한 줄, 이 PR 전 정회원을 취소해 생긴 행은 NULL), `status`(`PENDING`/`APPROVED`/`REJECTED`/`REVOKED` CHECK), `decided_by`, `decided_at`(KST 벽시계), 기본 컬럼. 인덱스 `(status, modify_dt DESC)` |
 | `yu_service_member`, `yu_access_policy`, `yu_grade_master` | go-common `membership`이 읽는 정회원·접근 정책·등급. 다른 서비스와 같은 컬럼, 이름 규칙은 `pk_`·`fk_`·`ck_` |
+| `yu_notify_outbox` | 알림 outbox(00020, T-57f). 계약 문서의 DDL 그대로: `event_id` ULID(PK), `version`, `user_id`(받는 사람), `service`, `type`, `title`, `body`, `path`, `level`, `dedupe_key`, `occurred_at`(UTC), 기본 컬럼. 보낸 줄은 Relay가 지우므로 평소에는 거의 비어 있고, 쌓여 있으면 Redis에 닿지 못하거나 Relay가 돌지 않는 것이다. `Enqueue`로만 적는다 |
 
 Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·`source`·`status`·`backend`는 이 서비스만 읽는 짧은 고정 목록이라 코드 테이블 대신 CHECK 제약으로 둔다. 관리 화면에서 늘리거나 고칠 목록이 되면 코드 테이블로 옮긴다. 서버가 멈춰 `RUNNING`으로 남은 실행은 다음 시작 때 `FAILED`로 닫는다.
 
-마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). `00010_review_sponsor.sql`(협찬처 테이블·시드 두 줄, `yu_review.sponsor_id` FK, 협찬처 목록·배너 정책 한 줄. down은 정책 행, 컬럼, 테이블을 지운다). `00011_review_sponsor_banner_size.sql`(`ck_yu_review_sponsor_banner`를 다시 만들어 배너 키가 있으면 `banner_size`도 NOT NULL이게 한다. 크기 없는 배너 행이 있으면 up이 멈춘다. down은 00010의 제약으로 되돌린다). `00012_review_sponsor_code.sql`(`yu_review.sponsor_code_html`과 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00013_review_photo_menu_tag.sql`(`yu_review_photo.menu_tag`와 길이 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00014_drop_review_sponsor.sql`(T-40bg: 협찬처 정책 행, `yu_review.sponsor_id`와 FK, `yu_review_sponsor`를 지운다. `sponsored_yn`·`sponsor_text`·`sponsor_code_html`은 남는다. 버킷의 `sponsors/` 파일은 건드리지 않는다. down은 테이블·시드 이름 두 줄·열과 FK·정책 행을 00011 상태로 다시 만든다). `00015_review_photo_analysis.sql`(T-40bk, `yu_review_photo.analysis`·`analysis_at`·`kind_override`·`use_override`와 두 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00016_review_extra_request.sql`(T-40bi: `yu_review.extra_request`와 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00017_review_draft_deleted.sql`(T-40cy: `yu_review_draft.deleted_yn`과 Y/N·`DRAFT`만 CHECK, 기존 초안은 N. down은 이미 지운 버전 행을 지우고 제약과 열을 지운다. 그 전 코드는 지운 버전을 숨기지 못해 빈 버전으로 보이기 때문이다). `00018_review_draft_tags_cover.sql`(T-40da: `yu_review_draft.tags`(기본 `[]`, 배열 20개까지 CHECK)와 `cover_photo_id`(사진 FK, 사진을 지우면 NULL), 기존 초안은 `[]`·NULL. 지운 버전(00017)은 태그·대표사진도 비운다. down은 FK·제약과 두 열을 지운다). `00019_review_sponsor_template.sql`(T-40dd: `yu_review_sponsor_template`과 켜진 이름 고유 인덱스, `yu_review.sponsor_template_id`(FK)·`sponsor_code_value`와 짝 CHECK, 템플릿 목록 정책 한 줄. 기존 리뷰는 NULL. down은 정책 행, 제약, 두 열, 테이블을 지운다. 리뷰의 `sponsor_code_html`은 남는다). 다음 마이그레이션 번호는 `00020`이다.
+마이그레이션: `00001_review.sql`(글·수집 실행), `00002_llm_style_guide.sql`(호출 기록·가이드·가이드 생성 실행), `00003_review_draft.sql`(정회원·정책·등급과 seed, 리뷰·사진·초안), `00004_access_request.sql`(사용 신청, access 정책 두 줄), `00005_review_points_concept.sql`(컨셉 테이블·시드, 리뷰 `location`·`points`·`concept_id`와 memo → points 옮기기, 초안 `concept_id`, 호출 기록 `web_search_requests`, 컨셉 목록 정책 한 줄), `00006_review_save_result.sql`(사진 `sha256`, 임시저장 결과 테이블, 정책 행 없음), `00007_drop_review_memo.sql`(`yu_review.memo` 지움, 남은 값은 버림. down은 빈 NULL 허용 컬럼만 되살린다), `00008_review_menus_place.sql`(`yu_review.menus`·`place`, 기존 리뷰는 빈 메뉴·장소 없음, 가게 검색 정책 한 줄. down은 두 컬럼과 정책 행을 지운다), `00009_review_desktop_release.sql`(데스크톱 앱 배포본 테이블, 최신본·내려받기 정책 한 줄. down은 테이블과 정책 행을 지운다). `00010_review_sponsor.sql`(협찬처 테이블·시드 두 줄, `yu_review.sponsor_id` FK, 협찬처 목록·배너 정책 한 줄. down은 정책 행, 컬럼, 테이블을 지운다). `00011_review_sponsor_banner_size.sql`(`ck_yu_review_sponsor_banner`를 다시 만들어 배너 키가 있으면 `banner_size`도 NOT NULL이게 한다. 크기 없는 배너 행이 있으면 up이 멈춘다. down은 00010의 제약으로 되돌린다). `00012_review_sponsor_code.sql`(`yu_review.sponsor_code_html`과 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00013_review_photo_menu_tag.sql`(`yu_review_photo.menu_tag`와 길이 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00014_drop_review_sponsor.sql`(T-40bg: 협찬처 정책 행, `yu_review.sponsor_id`와 FK, `yu_review_sponsor`를 지운다. `sponsored_yn`·`sponsor_text`·`sponsor_code_html`은 남는다. 버킷의 `sponsors/` 파일은 건드리지 않는다. down은 테이블·시드 이름 두 줄·열과 FK·정책 행을 00011 상태로 다시 만든다). `00015_review_photo_analysis.sql`(T-40bk, `yu_review_photo.analysis`·`analysis_at`·`kind_override`·`use_override`와 두 CHECK, 기존 사진은 NULL. down은 제약과 열을 지운다). `00016_review_extra_request.sql`(T-40bi: `yu_review.extra_request`와 길이 CHECK, 기존 리뷰는 NULL. down은 제약과 열을 지운다). `00017_review_draft_deleted.sql`(T-40cy: `yu_review_draft.deleted_yn`과 Y/N·`DRAFT`만 CHECK, 기존 초안은 N. down은 이미 지운 버전 행을 지우고 제약과 열을 지운다. 그 전 코드는 지운 버전을 숨기지 못해 빈 버전으로 보이기 때문이다). `00018_review_draft_tags_cover.sql`(T-40da: `yu_review_draft.tags`(기본 `[]`, 배열 20개까지 CHECK)와 `cover_photo_id`(사진 FK, 사진을 지우면 NULL), 기존 초안은 `[]`·NULL. 지운 버전(00017)은 태그·대표사진도 비운다. down은 FK·제약과 두 열을 지운다). `00019_review_sponsor_template.sql`(T-40dd: `yu_review_sponsor_template`과 켜진 이름 고유 인덱스, `yu_review.sponsor_template_id`(FK)·`sponsor_code_value`와 짝 CHECK, 템플릿 목록 정책 한 줄. 기존 리뷰는 NULL. down은 정책 행, 제약, 두 열, 테이블을 지운다. 리뷰의 `sponsor_code_html`은 남는다). `00020_notify_outbox.sql`(T-57f: `yu_notify_outbox`, 알림 계약 문서의 DDL 그대로. down은 테이블을 지운다). 다음 마이그레이션 번호는 `00021`이다.
 
 ### 환경변수
 
@@ -435,6 +452,11 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `STORAGE_BUCKET` | `yuunnmy-review` | 리뷰 사진과 데스크톱 앱 zip을 두는 버킷. 비공개로 둔다 |
 | `STORAGE_REGION` | `us-east-1` | SigV4 서명 지역 |
 | `STORAGE_LOCAL_DIR` | 시스템 임시 폴더의 `myworld-yuunnmy-storage` | `STORAGE_ENDPOINT`가 없을 때 사진을 둘 폴더 |
+| `YUUNNMY_NOTIFY_ENABLED` | `N` | `Y`일 때만 초안 완료·실패 알림을 outbox에 적고 Relay를 돌린다(위 "초안 알림"). `Y`가 아닌 값은 모두 꺼짐 |
+| `YUUNNMY_NOTIFY_RELAY_INTERVAL_MS` | `2000` | Relay가 outbox를 읽는 주기. 0 이하나 숫자가 아닌 값은 기본값 |
+| `REDIS_HOST` | (없음) | 알림 스트림을 둘 Redis. 비어 있으면 Relay가 돌지 않고 경고 한 줄만 남긴다 |
+| `REDIS_PORT` | `6379` | 로컬 스택은 `56379`를 넘긴다 |
+| `REDIS_PASSWORD` | (없음) | 비밀. 기본값을 두지 않는다 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 통합 테스트(`-run Integration`)는 건너뛴다 |
 
 ### 관리자 API
@@ -830,7 +852,7 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - CLI 이미지 읽기(`--tools Read --allowedTools "Read(./**)"`)를 실제 claude 2.1.347로 한 번 확인(테스트는 가짜 claude가 받은 인자만 본다).
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
-- 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식).
+- 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식). 탈퇴 소비자를 만들 때 `yu_notify_outbox`의 그 사용자 줄도 지운다(T-57f에서는 넣지 않음, planner 확인).
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱 오토 포스팅(T-40p, 위 "데스크톱 앱 오토 포스팅"): 블로그 주인 PC에서 시험 글로 실제 네이버 첫 시험(특히 장소 선택자), Python 테스트를 `npm run verify`·CI에 넣기(ops), 내려받기 연결(T-40ad·T-40ae). 붙여넣기 시험 도구(T-40w, `apps/myworld-yuunnmy-desktop/`)는 오토 포스팅의 시험 모드가 대신하므로 지웠다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).

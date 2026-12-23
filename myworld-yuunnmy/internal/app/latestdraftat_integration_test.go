@@ -20,7 +20,7 @@ func TestIntegrationLatestDraftAt(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_latestdraft_it")
-	if err := Prepare(ctx, pool); err != nil {
+	if err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := reviews.NewRepository(pool)

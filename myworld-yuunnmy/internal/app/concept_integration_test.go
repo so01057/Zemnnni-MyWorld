@@ -227,7 +227,7 @@ func TestIntegrationDropMemo(t *testing.T) {
 		}
 		return exists, nullable
 	}
-	if err := Prepare(ctx, pool); err != nil {
+	if err := Prepare(ctx, pool, false); err != nil {
 		t.Fatal(err)
 	}
 	if exists, _ := memo(); exists {
@@ -243,7 +243,7 @@ func TestIntegrationDropMemo(t *testing.T) {
 	if exists, nullable := memo(); !exists || nullable != "YES" {
 		t.Fatalf("down must bring back a nullable memo: %v %s", exists, nullable)
 	}
-	if err := Prepare(ctx, pool); err != nil {
+	if err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("00007 must go up again: %v", err)
 	}
 	if exists, _ := memo(); exists {

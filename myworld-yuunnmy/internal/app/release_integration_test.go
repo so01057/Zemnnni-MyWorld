@@ -162,7 +162,7 @@ func TestIntegrationDesktopRelease(t *testing.T) {
 		VALUES ($1, $2, 'f', $3, 1, $4, $5)`
 	sum := strings.Repeat("a", 64)
 	for round := 1; round <= 2; round++ {
-		if err := Prepare(ctx, pool); err != nil {
+		if err := Prepare(ctx, pool, false); err != nil {
 			t.Fatalf("up %d: %v", round, err)
 		}
 		if tb, n := state(); tb != 1 || n != 1 {

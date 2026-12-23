@@ -134,3 +134,31 @@ func TestDraftOutputCaps(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigNotify(t *testing.T) {
+	for _, k := range []string{"YUUNNMY_NOTIFY_ENABLED", "YUUNNMY_NOTIFY_RELAY_INTERVAL_MS", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD"} {
+		t.Setenv(k, "")
+	}
+	if n := LoadConfig().Notify; n.Enabled || n.RelayEvery != 2*time.Second || n.RedisHost != "" || n.RedisPort != "6379" || n.RedisPassword != "" {
+		t.Fatalf("defaults = %+v", n)
+	}
+	for _, v := range []string{"N", "y", "true", "1"} {
+		t.Setenv("YUUNNMY_NOTIFY_ENABLED", v)
+		if LoadConfig().Notify.Enabled {
+			t.Fatalf("%q must not turn notifications on, only Y does", v)
+		}
+	}
+	t.Setenv("YUUNNMY_NOTIFY_ENABLED", "Y")
+	t.Setenv("YUUNNMY_NOTIFY_RELAY_INTERVAL_MS", "500")
+	t.Setenv("REDIS_HOST", "redis.example")
+	t.Setenv("REDIS_PORT", "6380")
+	if n := LoadConfig().Notify; !n.Enabled || n.RelayEvery != 500*time.Millisecond || n.RedisHost != "redis.example" || n.RedisPort != "6380" {
+		t.Fatalf("set = %+v", n)
+	}
+	for _, v := range []string{"0", "-5", "soon"} {
+		t.Setenv("YUUNNMY_NOTIFY_RELAY_INTERVAL_MS", v)
+		if n := LoadConfig().Notify; n.RelayEvery != DefaultNotifyRelayEvery {
+			t.Fatalf("%q must fall back to the default, got %v", v, n.RelayEvery)
+		}
+	}
+}
