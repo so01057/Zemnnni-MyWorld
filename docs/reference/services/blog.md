@@ -31,7 +31,7 @@
 - 머지 확인: `GET /repos/{repo}/pulls/{n}`의 `merged_at`. 머지 전이면 `WAITING`으로 두고 다음 차례에 다시 본다. 머지 없이 닫혔거나 PR이 아닌 이슈면 `CLOSED`로 두고 그만 본다.
 - 기록(`bl_draft_import`, PR 하나에 한 줄): `WAITING` 머지 기다림, `SAVED` 초안 저장(`post_id`), `EXISTS` 같은 slug나 PR 번호의 글이 이미 있음, `INVALID` 검사 걸림(`reason`), `CLOSED`. `SAVED`·`EXISTS`·`CLOSED`는 끝이라 코멘트가 바뀌거나 주인이 글을 고치거나 숨겨도 다시 쓰지 않는다. `INVALID`는 코멘트가 고쳐졌을 때만 다시 해 본다. 글 저장과 기록 사이에 멈추면 다음 차례가 slug·PR 번호로 그 글을 찾아 `SAVED`로 적고 새로 만들지 않는다.
 - 읽기 규칙: `draft.go`의 `ExtractDraft`·`ParsePost`·`ToForm`·`Validate`는 `e2e/blog-draft.mjs`(`extractDraft`·`parsePost`·`toForm`)와 편집기 `validate`를 옮긴 것이다. 예문 `myworld-blog/internal/draftimport/testdata/drafts.json`을 Go 시험과 `node e2e/blog-draft.mjs --self-test`가 함께 돌린다. 한쪽을 고치면 다른 쪽과 예문도 고친다. frontmatter에 `pr`이 없으면 코멘트가 달린 PR 번호를 넣는다.
-- 요청 한도: 토큰 없는 한도는 시간당 60회다. 한 차례에 40회까지 쓰고(코멘트 목록은 그 절반까지), 남은 것은 다음 차례로 넘긴다. 403(남은 횟수 0)·429면 `Retry-After`나 `X-RateLimit-Reset`까지 쉰다. 요청마다 15초 제한, 응답은 8MB 상한.
+- 요청 한도: 토큰 없는 한도는 시간당 60회다. 한 차례에 40회까지 쓰고(코멘트 목록은 그 절반까지), 남은 것은 다음 차례로 넘긴다. 403(남은 횟수 0)·429면 `Retry-After`나 `X-RateLimit-Reset`까지 쉰다. 요청마다 15초 제한, 응답은 8MB 상한. 한 쪽이 8MB를 넘으면 `per_page`를 절반씩 줄여 마지막으로 읽은 코멘트부터 다시 읽고, 코멘트 하나가 상한을 넘으면 그 하나만 건너뛴다(누가 긴 코멘트를 많이 달아도 가져오기가 멈추지 않는다). 리다이렉트(3xx)는 따라가지 않고 오류로 본다. 호스트는 `api.github.com` 하나뿐이다.
 - GitHub가 안 돼도 기동과 읽기 API는 영향이 없다. 실패는 `[Importer]` 로그만 남기고 다음 차례에 다시 한다.
 - 확인: 운영에서 `SELECT pr_number, status_code, reason FROM bl_draft_import ORDER BY pr_number`로 각 PR이 어떻게 됐는지 본다.
 

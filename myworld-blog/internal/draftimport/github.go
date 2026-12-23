@@ -26,7 +26,12 @@ const (
 var (
 	errBudget   = errors.New("이번 차례에 부를 수 있는 GitHub 요청 수를 다 썼다")
 	errNotFound = errors.New("GitHub 404")
+	errTooLarge = errors.New("GitHub 응답이 크기 상한을 넘는다")
 )
+
+// noRedirect keeps the client on the host it called: a 3xx answer is returned as it is and
+// get reports it as an error, so no Location header can send a request to another host.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // rateLimited means GitHub said to stop (403 with no requests left, or 429) until Until.
 type rateLimited struct{ Until time.Time }
@@ -42,7 +47,9 @@ type client struct {
 	http   *http.Client
 	budget int
 	calls  int
-	now    func() time.Time
+	// maxBody is the largest response body get reads. Zero means maxBodyBytes.
+	maxBody int
+	now     func() time.Time
 }
 
 type ghComment struct {
@@ -62,7 +69,8 @@ type ghPull struct {
 var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 
 // get reads one JSON response into v and returns the next page's URL from the Link header.
-// A next URL outside base is ignored, so the client never leaves the GitHub host.
+// A next URL outside base is ignored, so the client never leaves the GitHub host. A body over
+// the size limit is errTooLarge, and the next page's URL is still returned with it.
 func (c *client) get(ctx context.Context, url string, v any) (string, error) {
 	if !strings.HasPrefix(url, c.base+"/") {
 		return "", fmt.Errorf("GitHub 밖 주소는 부르지 않는다: %s", url)
@@ -94,19 +102,23 @@ func (c *client) get(ctx context.Context, url string, v any) (string, error) {
 	case resp.StatusCode != http.StatusOK:
 		return "", fmt.Errorf("GitHub %d", resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if len(b) > maxBodyBytes {
-		return "", fmt.Errorf("GitHub 응답이 %d바이트를 넘는다", maxBodyBytes)
-	}
-	if err := json.Unmarshal(b, v); err != nil {
-		return "", fmt.Errorf("GitHub 응답을 읽지 못했다: %w", err)
-	}
 	next := ""
 	if m := nextLink.FindStringSubmatch(resp.Header.Get("Link")); m != nil && strings.HasPrefix(m[1], c.base+"/") {
 		next = m[1]
+	}
+	limit := c.maxBody
+	if limit <= 0 {
+		limit = maxBodyBytes
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > limit {
+		return next, fmt.Errorf("%w (%d바이트)", errTooLarge, limit)
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return "", fmt.Errorf("GitHub 응답을 읽지 못했다: %w", err)
 	}
 	return next, nil
 }

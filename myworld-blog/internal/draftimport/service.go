@@ -48,6 +48,8 @@ const (
 	// without a token. What is left over waits for the next run.
 	DefaultBudget = 40
 	maxReason     = 1000
+	// maxPerPage is the page size the comment list starts with, the largest GitHub allows.
+	maxPerPage = 100
 )
 
 // Store is what the importer keeps between runs. Repository is the database one.
@@ -75,7 +77,12 @@ type Importer struct {
 	posts  Poster
 	http   *http.Client
 	budget int
-	now    func() time.Time
+	// maxBody overrides the response size limit. Only tests set it.
+	maxBody int
+	// perPage is the comment page size the next run starts with. A run that had to shrink it
+	// and then ran out of requests leaves it small, so the next one does not shrink it again.
+	perPage int
+	now     func() time.Time
 }
 
 // Options changes what New sets up. Tests use it to point at a fake GitHub server; the
@@ -94,8 +101,8 @@ func ValidRepo(repo string) bool { return repoPattern.MatchString(repo) }
 
 // New builds an importer for repo (owner/name) that reads GitHubAPI.
 func New(repo string, store Store, posts Poster, opt Options) *Importer {
-	im := &Importer{repo: repo, base: GitHubAPI, store: store, posts: posts, budget: DefaultBudget, now: time.Now,
-		http: &http.Client{Timeout: requestTimeout}}
+	im := &Importer{repo: repo, base: GitHubAPI, store: store, posts: posts, budget: DefaultBudget, perPage: maxPerPage, now: time.Now,
+		http: &http.Client{Timeout: requestTimeout, CheckRedirect: noRedirect}}
 	if opt.BaseURL != "" {
 		im.base = strings.TrimRight(opt.BaseURL, "/")
 	}
@@ -103,7 +110,9 @@ func New(repo string, store Store, posts Poster, opt Options) *Importer {
 		im.budget = opt.Budget
 	}
 	if opt.HTTP != nil {
-		im.http = opt.HTTP
+		c := *opt.HTTP
+		c.CheckRedirect = noRedirect
+		im.http = &c
 	}
 	if opt.Now != nil {
 		im.now = opt.Now
@@ -155,7 +164,7 @@ func (im *Importer) RunOnce(ctx context.Context) (Result, error) {
 	var res Result
 	start := im.now()
 	// The comment list may spend half the budget, so the merge checks always get the rest.
-	gh := &client{base: im.base, http: im.http, budget: (im.budget + 1) / 2, now: im.now}
+	gh := &client{base: im.base, http: im.http, budget: (im.budget + 1) / 2, maxBody: im.maxBody, now: im.now}
 	since, ok, err := im.store.Since(ctx)
 	if err != nil {
 		return res, err
@@ -196,14 +205,27 @@ func stop(err error, res *Result) bool {
 
 // readComments reads every page of issue comments updated since, oldest change first, and
 // records the draft ones. It returns the latest updated_at it got through.
+//
+// Anyone can comment on a public repository, so a page of long comments can pass the response
+// size limit. Such a page is read again in smaller pages, starting at the last comment that
+// was read. A single comment over the limit is skipped, so it cannot hold the import up.
 func (im *Importer) readComments(ctx context.Context, gh *client, since time.Time, res *Result) (time.Time, error) {
-	q := url.Values{"since": {since.UTC().Format(time.RFC3339)}, "sort": {"updated"}, "direction": {"asc"}, "per_page": {"100"}}
-	next := im.base + "/repos/" + im.repo + "/issues/comments?" + q.Encode()
 	lastSeen := since
+	next := im.commentsURL(lastSeen, im.perPage)
 	for next != "" {
 		var page []ghComment
 		n, err := gh.get(ctx, next, &page)
-		if err != nil {
+		switch {
+		case errors.Is(err, errTooLarge) && im.perPage > 1:
+			im.perPage /= 2
+			slog.Warn("[Importer] 코멘트 쪽이 크기 상한을 넘어 더 작게 나눠 다시 읽는다", "perPage", im.perPage)
+			next = im.commentsURL(lastSeen, im.perPage)
+			continue
+		case errors.Is(err, errTooLarge):
+			slog.Warn("[Importer] 코멘트 하나가 크기 상한을 넘어 건너뜀", "url", next)
+			next = n
+			continue
+		case err != nil:
 			return lastSeen, err
 		}
 		for _, c := range page {
@@ -216,7 +238,14 @@ func (im *Importer) readComments(ctx context.Context, gh *client, since time.Tim
 		}
 		next = n
 	}
+	im.perPage = maxPerPage
 	return lastSeen, nil
+}
+
+func (im *Importer) commentsURL(since time.Time, perPage int) string {
+	q := url.Values{"since": {since.UTC().Format(time.RFC3339)}, "sort": {"updated"}, "direction": {"asc"},
+		"per_page": {strconv.Itoa(perPage)}}
+	return im.base + "/repos/" + im.repo + "/issues/comments?" + q.Encode()
 }
 
 // record keeps a draft comment by the owner as its PR's draft. Anyone can comment on a public

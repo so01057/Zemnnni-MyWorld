@@ -32,6 +32,7 @@ type fakeGitHub struct {
 	limitNext int
 	broken    bool
 	foreign   bool
+	redirect  string
 	nextID    int64
 }
 
@@ -111,6 +112,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
+	if f.redirect != "" {
+		http.Redirect(w, r, f.redirect+r.URL.RequestURI(), http.StatusFound)
+		return
+	}
 	if f.broken {
 		_, _ = w.Write([]byte(`[{"id": 1, "body": `))
 		return
@@ -135,7 +140,11 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		if page < 1 {
 			page = 1
 		}
-		from, to := (page-1)*f.pageSize, page*f.pageSize
+		size := f.pageSize
+		if n, _ := strconv.Atoi(r.URL.Query().Get("per_page")); n > 0 && n < size {
+			size = n
+		}
+		from, to := (page-1)*size, page*size
 		if to < len(list) {
 			q := r.URL.Query()
 			q.Set("page", strconv.Itoa(page+1))
@@ -544,6 +553,106 @@ func TestNeverLeavesTheHost(t *testing.T) {
 	}
 }
 
+func TestRedirectIsNotFollowed(t *testing.T) {
+	var mu sync.Mutex
+	hits := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer other.Close()
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return hits
+	}
+	h := newHarness(t, 0)
+	h.gh.comment(150, "OWNER", draftBody("redirected", "go-study"), t0)
+	h.gh.pull(150, "closed", true)
+	h.gh.redirect = other.URL
+	res, err := h.im.RunOnce(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "GitHub 302") || res.Complete || h.store.since != nil || len(h.store.rows) != 0 {
+		t.Fatalf("302: res=%+v err=%v since=%v", res, err, h.store.since)
+	}
+	if count() != 0 {
+		t.Fatalf("a redirect must not be followed to another host, hits=%d", count())
+	}
+	withClient := New(testRepo, h.store, h.posts, Options{BaseURL: h.gh.srv.URL, HTTP: &http.Client{}, Now: func() time.Time { return h.now }})
+	if _, err := withClient.RunOnce(context.Background()); err == nil || count() != 0 {
+		t.Fatalf("a client passed in must not follow redirects either: err=%v hits=%d", err, count())
+	}
+	h.gh.redirect = ""
+	h.gh.redirect = h.gh.srv.URL + "/elsewhere"
+	if _, err := h.im.RunOnce(context.Background()); err == nil || h.gh.callCount("/elsewhere") != 0 {
+		t.Fatalf("a redirect on the same host is an error too: err=%v", err)
+	}
+	h.gh.redirect = ""
+	h.run(t)
+	if h.status(150) != StatusSaved {
+		t.Fatalf("after the redirect is gone: %v", h.store.rows)
+	}
+}
+
+func TestLargePageIsReadInSmallerPages(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 64 << 10
+	big := strings.Repeat("가", 3000)
+	for i := 0; i < 45; i++ {
+		h.gh.comment(900+i, "NONE", big, t0.Add(time.Duration(i)*time.Second))
+	}
+	h.gh.comment(160, "OWNER", draftBody("after-big-comments", "go-study"), t0.Add(time.Minute))
+	h.gh.pull(160, "closed", true)
+	res := h.run(t)
+	if !res.Complete || h.status(160) != StatusSaved || len(h.posts.list) != 1 {
+		t.Fatalf("big comments by others must not stop the import: %+v rows=%v", res, h.store.rows)
+	}
+	if want := h.now.Add(-Overlap); !h.store.since.Equal(want) {
+		t.Fatalf("since = %v, want %v", h.store.since, want)
+	}
+}
+
+func TestOversizedCommentIsSkipped(t *testing.T) {
+	h := newHarness(t, 0)
+	h.im.maxBody = 4 << 10
+	h.gh.comment(170, "OWNER", draftBody("before-huge", "go-study"), t0)
+	h.gh.comment(999, "NONE", strings.Repeat("가", 3000), t0.Add(time.Minute))
+	h.gh.comment(171, "OWNER", draftBody("after-huge", "go-study"), t0.Add(2*time.Minute))
+	h.gh.pull(170, "closed", true)
+	h.gh.pull(171, "closed", true)
+	res := h.run(t)
+	if !res.Complete || h.status(170) != StatusSaved || h.status(171) != StatusSaved || len(h.store.rows) != 2 {
+		t.Fatalf("one comment over the limit must be skipped: %+v rows=%v", res, h.store.rows)
+	}
+}
+
+func TestLargePagesKeepTheCursorMoving(t *testing.T) {
+	h := newHarness(t, 8)
+	h.im.maxBody = 64 << 10
+	big := strings.Repeat("가", 3000)
+	for i := 0; i < 45; i++ {
+		h.gh.comment(900+i, "NONE", big, t0.Add(time.Duration(i)*time.Second))
+	}
+	h.gh.comment(180, "OWNER", draftBody("far-behind", "go-study"), t0.Add(time.Minute))
+	h.gh.pull(180, "closed", true)
+	h.run(t)
+	if h.store.since != nil || h.im.perPage != 6 {
+		t.Fatalf("the first run spends its requests on shrinking the page: since=%v perPage=%d", h.store.since, h.im.perPage)
+	}
+	h.now = h.now.Add(time.Hour)
+	if res := h.run(t); res.Complete || !h.store.since.Equal(t0.Add(23*time.Second)) {
+		t.Fatalf("the second run must move the cursor: %+v since=%v", res, h.store.since)
+	}
+	h.now = h.now.Add(time.Hour)
+	if res := h.run(t); !res.Complete || h.im.perPage != maxPerPage {
+		t.Fatalf("the third run must reach the end: %+v perPage=%d", res, h.im.perPage)
+	}
+	if h.status(180) != StatusSaved {
+		t.Fatalf("the owner draft must be saved in the end: %v", h.store.rows)
+	}
+}
+
 func TestTooLargeResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("["))
@@ -552,7 +661,7 @@ func TestTooLargeResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &client{base: srv.URL, http: http.DefaultClient, budget: 1, now: time.Now}
-	if _, err := c.get(context.Background(), srv.URL+"/x", &[]ghComment{}); err == nil || !strings.Contains(err.Error(), "넘는다") {
+	if _, err := c.get(context.Background(), srv.URL+"/x", &[]ghComment{}); err == nil || !errors.Is(err, errTooLarge) {
 		t.Fatalf("err = %v", err)
 	}
 }
