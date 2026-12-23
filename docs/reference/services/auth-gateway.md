@@ -84,6 +84,30 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 메모리 한도는 192Mi다. `maxmemory`는 두지 않았고, 스트림 크기는 보내는 쪽의 `MAXLEN`이 막는다.
 - 로컬 스택(`scripts/dev-stack.sh`)과 e2e의 Redis는 운영과 다르게 휘발성(`--appendonly no`, 볼륨 없음)이다. 재시작 뒤 스트림이 남는지는 로컬에서 확인할 수 없다.
 
+## 앱 아이콘 정리 배치 (`UserAppIconCleanupScheduler`)
+
+사용자가 올린 앱 아이콘(`auth_user_app_icons`)은 새로 올리거나, 직접 지우거나, 탈퇴하면 바로 지워지지 않고 `ORPHANED`가 된다(`orphaned_dt`에 그 시각). 파일과 줄은 이 배치가 지운다. 탈퇴한 사용자의 아이콘 파일이 저장소에 남지 않게 하는 유일한 길이다.
+
+- 도는 시각: 매일 한국 시각 03:30(`cron = "0 30 3 * * *"`, `zone = "Asia/Seoul"`). 운영 컨테이너 시간대는 UTC지만 cron 시간대를 고정해 한국 새벽에 돈다.
+- 유예 기간: `ORPHANED`가 된 지 3일. `orphaned_dt`가 없는 `ORPHANED` 줄은 `modify_dt`, 그것도 없으면 `create_dt`로 잰다. 날짜가 하나도 없으면 바로 지운다(`ORPHANED`는 `ACTIVE`로 돌아가지 않고 어디에도 내려 주지 않는다).
+- 지우는 것: 아이콘마다 파일 세 개(`icon-192.png`, `icon-512.png`, `icon-180.png`)와 줄. `ACTIVE` 아이콘과 관리자가 올린 기본 아이콘(`auth_app_default_icons`)은 건드리지 않는다.
+- 파일이 이미 없으면 줄만 지운다. 저장소에 닿지 못하거나 저장소가 거절하면 그 아이콘의 줄을 남기고 다음 날 다시 한다. 아이콘 하나가 실패해도 나머지는 계속한다.
+- 등록: 배치 빈은 `IconConfig`가 늘 등록하고, 저장소(`StorageClient`)가 있는지는 돌 때 본다. `IconConfig`에 `@ConditionalOnBean(StorageClient.class)`를 걸지 않는다. `StorageClient`는 common의 자동 설정이 만들고 자동 설정은 서비스 설정보다 뒤에 처리되어, 조건을 볼 때 빈이 없어 배치가 조용히 빠진다(T-64 이전에 운영에서 한 번도 돌지 않은 원인). `IconConfigRegistrationTest`가 이 순서 그대로 띄워 잡는다.
+- 확인하는 로그(사용자 ID와 객체 이름은 남기지 않고 아이콘 id만 남긴다):
+
+  | 때 | 줄 |
+  |---|---|
+  | auth가 뜰 때 한 번 | `[IconConfig] 아이콘 정리 배치 등록 - cron: 0 30 3 * * *, 시간대: Asia/Seoul, 유예: 3일, 저장소: 있음` |
+  | 배치가 돌 때마다 한 번 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 끝 - 대상: N건, 지움: N건, 실패: N건` |
+  | 지운 아이콘마다 | `[UserAppIconCleanupScheduler] 아이콘 정리 완료 - Id: <아이콘 id>` |
+  | 실패한 아이콘마다(ERROR, 한 줄) | `[UserAppIconCleanupScheduler] 아이콘 파일 삭제 실패, 줄을 남기고 다음 배치에서 다시 함 - Id: <아이콘 id>, 원인: <예외 종류>` |
+  | 저장소 설정이 없을 때 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 건너뜀 - 저장소 설정 없음` |
+
+  ```bash
+  kubectl logs deploy/myworld-auth --since=24h | grep -E '\[IconConfig\]|아이콘 정리 배치'
+  ```
+- 알아 둘 것: 로컬 디스크 저장소(`LocalDiskStorageClient`, `STORAGE_ENDPOINT`가 비었을 때)는 파일 삭제가 입출력 오류로 실패해도 예외를 던지지 않고 경고 로그만 남긴다. 그때는 배치가 줄을 지우므로 파일이 남을 수 있다. S3 호환 저장소(`S3StorageClient`)는 닿지 못하면 예외를 던져 줄이 남는다.
+
 ## 이력
 
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.
