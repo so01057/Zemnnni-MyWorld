@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:88a6624a1944 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:053b10d3a72a -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -34,6 +34,8 @@ disable-model-invocation: true
    ```
 
    전체를 한 번에 할 때는 `./k8s/deploy.sh --remote myworld-srv --apply`다. JVM 서비스를 하나씩, 앞 서비스가 준비될 때까지 기다리며 띄운다. `k8s/01-secrets.local.yaml`이 없으면 시크릿은 건드리지 않는다.
+
+   두 파일은 적용 목록에 없고 `docs/reference/services/notify.md`("운영 배포")의 순서로 손으로 적용한다: `k8s/32-yuunnmy-redis.yaml`(yuunnmy를 Redis에 붙이고 알림을 켠다. 탈퇴 정리가 함께 시작되고 되돌릴 수 없다)과 `k8s/33-notify-ingress.yaml`(`notify.zemnnni.com` Ingress. DNS가 풀린 뒤에만 적용한다).
 5. **여기서 멈추고 사용자에게 확인받는다.** 무엇을 어떤 이미지로 재시작하는지 적는다.
 6. 롤아웃하고 끝날 때까지 기다린다.
 
@@ -69,11 +71,12 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 | `invest.zemnnni.com` | 투자 UI |
 | `plan.zemnnni.com` | 일정 UI |
 | `blog.zemnnni.com` | 블로그 UI |
+| `notify.zemnnni.com` | 알림 UI (`k8s/33-notify-ingress.yaml`, 손으로 적용) |
 | `zemnnni.com` | 홈 |
 
 `api.zemnnni.com/myworld-files/icons/`는 게이트웨이가 아니라 MinIO로 간다(`k8s/27-minio-public-ingress.yaml`). 브라우저가 앱 아이콘을 여기서 받는다.
 
-정확한 목록은 `k8s/10-ingress-prod.yaml`과 `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`가 원본이다.
+정확한 목록은 `k8s/10-ingress-prod.yaml`, `k8s/33-notify-ingress.yaml`과 `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`가 원본이다.
 
 ## 도메인을 바꿀 때
 

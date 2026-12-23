@@ -1,6 +1,6 @@
 # ==========================================================================
 # [myworld-notify-ui-web] 알림 화면 웹 배포 명세 (Nginx 포트 80)
-# notify.zemnnni.com 이 이 화면으로 온다(k8s/10-ingress-prod.yaml). API 는 api.zemnnni.com 의 게이트웨이로 부른다.
+# notify.zemnnni.com 이 이 화면으로 온다(k8s/33-notify-ingress.yaml, 손으로 적용). 도메인이 없어도 떠 있는 것만으로는 밖에서 닿지 않는다. API 는 api.zemnnni.com 의 게이트웨이로 부른다.
 # ==========================================================================
 
 apiVersion: apps/v1

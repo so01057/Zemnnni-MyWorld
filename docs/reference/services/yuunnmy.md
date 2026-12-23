@@ -879,10 +879,12 @@ ops가 새 버전을 내는 순서:
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
 - 배포 순서: 허용 목록 시크릿 `myworld-yuunnmy-allowed-secret`을 먼저 넣고, 그 뒤 ConfigMap `myworld-gateway-config`와 gateway를 배포한다. 검사가 켜진 채 시크릿이 비면 주인도 404로 막힌다([auth-gateway.md](auth-gateway.md)).
 - Redis 연결과 초안 알림(T-57i): `k8s/28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서, `REDIS_PASSWORD`를 기존 시크릿 `myworld-redis-secret`에서 모두 optional로 읽는다. 그 ConfigMap은 `k8s/32-yuunnmy-redis.yaml`에만 있고 `k8s/deploy.sh`는 그 파일을 적용하지 않는다. 그래서 `deploy.sh --apply`로는 켜지지 않고, ConfigMap이 없는 동안 yuunnmy는 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
-  - 켜기: `kubectl apply -f k8s/32-yuunnmy-redis.yaml` 뒤 `rollout restart deploy/myworld-yuunnmy`. 끄기: `kubectl -n myworld delete configmap myworld-yuunnmy-redis-config` 뒤 `rollout restart`.
+  - `32`를 apply하는 순간 켠 것으로 본다. env는 컨테이너를 만들 때마다 읽히므로, apply 뒤 `rollout restart` 전이라도 컨테이너가 죽었다 살아나면 그때 켜진다. 사전 확인을 모두 끝낸 뒤 `kubectl apply -f k8s/32-yuunnmy-redis.yaml`, 곧바로 `rollout restart deploy/myworld-yuunnmy`. 끌 때는 `kubectl -n myworld delete configmap myworld-yuunnmy-redis-config`, 곧바로 `rollout restart`. ConfigMap을 지워도 `rollout restart`가 끝나기 전에는 아직 켜져 있다.
   - 켜는 순간 초안 알림 발행과 탈퇴 정리가 함께 시작된다. 탈퇴 소비자는 그룹 `yuunnmy`를 `0`부터 만들어 탈퇴 스트림에 쌓인 탈퇴를 처음부터 한꺼번에 처리한다(스트림에 `MAXLEN`이 없다). 되돌릴 수 없고 남는 기록은 로그의 `userId`와 개수뿐이다.
-  - 켜기 전 확인과 켠 뒤 볼 로그는 [notify.md](notify.md) "운영 배포" 6번에 있다: 알림 서비스가 스트림을 받는 것, T-57j가 든 이미지, goose 20과 `yu_notify_outbox`, 탈퇴 스트림 `XLEN`과 지금 회원·리뷰 주인과의 겹침(겹치면 켜지 않고 주인에게 묻는다), yuunnmy DB 백업.
-  - 사진 버킷에 버전 보관이 켜져 있으면 탈퇴 정리로 지운 사진의 내용은 버킷의 지난 버전으로 그 보관 기간만큼 남는다. 버전 보관을 켤지와 기간은 따로 정한다(#308).
+  - 켜기 전 확인과 켠 뒤 볼 로그는 [notify.md](notify.md) "운영 배포"에 있다: 알림 서비스가 스트림을 받는 것, T-57j가 든 이미지, goose 20과 `yu_notify_outbox`, 탈퇴 스트림 `XLEN`과 겹침.
+  - 겹침은 탈퇴 정리가 지우는 네 칸 모두와 견준다: `yu_access_request.user_id`, `yu_service_member.user_id`, `yu_review.owner_user_id`(그 리뷰의 저장 결과·초안·사진 줄과 버킷 폴더가 함께 지워진다), `yu_notify_outbox.user_id`. 세는 SQL은 notify.md "탈퇴 스트림과 yuunnmy 데이터의 겹침"에 있다.
+  - 백업: 붙이기 직전에 yuunnmy DB 백업은 늘 받는다. 네 칸 모두 겹침이 0이면(또는 `XLEN`이 0이면) 첫 실행이 버킷에서 지울 것이 없으므로 버킷 백업 없이 붙인다. 겹침이 0이 아니면 붙이지 않고 주인에게 묻고, 그때 버킷의 버전 보관(T-61a)이 켜져 있는지 또는 버킷 백업(T-61b)이 있는지를 함께 알린다. (전에는 "붙이기 전에 DB와 버킷 백업을 확인한다"였다. 버킷 백업은 아직 없고, 겹침이 0이면 버킷에서 지워질 것이 없어서 조건을 나눴다.)
+  - 붙인 뒤의 탈퇴 정리로 지운 사진의 내용은 버킷의 지난 버전으로 최대 30일 남는다(T-61a, 위 "사진 저장"과 "탈퇴 정리"의 "버킷의 지난 버전"). 운영 버킷에 버전 보관이 실제로 걸려 있는지는 `k8s/minio-buckets.sh`로 확인한다.
 - 사진 버킷은 공개 ingress(`k8s/27-minio-public-ingress.yaml`, `/myworld-files/icons/`만)에 걸리지 않는다. `api.zemnnni.com/yuunnmy-review/...`는 게이트웨이로 가서 맞는 라우트가 없다. 버킷에 익명 정책도 두지 않는다.
 - 본문 크기: 운영 Traefik에는 본문 크기를 제한하는 미들웨어가 없고, 게이트웨이도 흘려 보낸다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
 

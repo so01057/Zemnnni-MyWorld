@@ -154,6 +154,7 @@ kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-trae
 # 30-notify-backend 는 myworld-notify-db-secret 이 클러스터에 있어야 뜬다.
 # 32-yuunnmy-redis.yaml(yuunnmy 를 Redis 에 붙이고 알림을 켜는 ConfigMap)은 여기서 적용하지 않는다. 탈퇴 정리가 함께 시작되므로
 # 확인을 마친 뒤 손으로만 적용한다(docs/reference/services/notify.md "운영 배포").
+# 33-notify-ingress.yaml(notify.zemnnni.com Ingress)도 여기서 적용하지 않는다. DNS 가 풀리기 전에 적용하면 인증서 challenge 가 실패를 되풀이한다.
 for pair in 03-gateway.yaml:myworld-gateway 04-auth-backend.yaml:myworld-auth 05-portfolio-backend.yaml:myworld-portfolio \
             17-invest-backend.yaml:myworld-invest 21-plan-backend.yaml:myworld-plan 24-blog-backend.yaml:myworld-blog \
             28-yuunnmy-backend.yaml:myworld-yuunnmy 30-notify-backend.yaml:myworld-notify; do
