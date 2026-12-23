@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,12 @@ import (
 
 // reviewTimeout is how long one review may take: its bucket folder and its rows.
 const reviewTimeout = time.Minute
+
+/*
+userIDPattern is the shape of a MyWorld user id: a ULID, 26 letters and digits (myworld-common
+UlidUtils.isValidUlid, in either case). The stream is trusted for who withdrew, not for the shape.
+*/
+var userIDPattern = regexp.MustCompile(`^[0-9A-Za-z]{26}$`)
 
 // Service removes one user's data from the database and the bucket.
 type Service struct {
@@ -62,8 +69,15 @@ RemoveUser is the withdrawal.Handler of the "yuunnmy" consumer group. In order:
 
 Any failure returns an error, so the message is not acknowledged and the next round goes on from
 what is left. The log has the user id and the counts, never a store name or a text.
+
+A userID that is not a user id (userIDPattern) names nobody: nothing is removed and nil is returned,
+so the message is acknowledged and not read again. Its log has the length only, never the value.
 */
 func (s *Service) RemoveUser(ctx context.Context, userID string) error {
+	if !userIDPattern.MatchString(userID) {
+		slog.WarnContext(ctx, "[Service] userId 모양이 아닌 탈퇴 이벤트를 지우지 않고 넘김", "length", len(userID))
+		return nil
+	}
 	var n Removed
 	err := s.remove(ctx, userID, &n)
 	attrs := []any{"userId", userID, "members", n.Members, "requests", n.Requests, "reviews", n.Reviews, "photos", n.Photos,

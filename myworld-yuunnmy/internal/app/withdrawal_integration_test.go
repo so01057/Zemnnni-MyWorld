@@ -20,10 +20,10 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
 )
 
-/* Made-up users. The second id starts with the first, so a match that is not exact would show. */
+/* Made-up users. The ids differ in the last letter only, so a match that is not exact would show. */
 const (
-	itLeaving = "01JITLEAVINGUSER000000001"
-	itStaying = "01JITLEAVINGUSER0000000012"
+	itLeaving = "01JITLEAVINGUSER0000000001"
+	itStaying = "01JITLEAVINGUSER0000000002"
 )
 
 /* itStoreName and itDraftText are what a log must never carry. */
@@ -217,11 +217,11 @@ func seedWithdrawal(w withdrawalWorld, leaving, staying []string) {
 
 /*
 TestIntegrationWithdrawalCleanup removes a made-up withdrawn user on a real Postgres and a local
-bucket: only that user's rows and bucket folders go, a second user (whose id starts the same) and
+bucket: only that user's rows and bucket folders go, a second user (whose id differs in one letter) and
 the tables that belong to no user stay, a bucket that fails halfway leaves the rest for the next
 call, a second call changes nothing, a review whose draft was being made goes and its generation
-then brings nothing back, and the log has the user id and counts but no store name or text.
-No Claude call, no Redis.
+then brings nothing back, a value that is not a user id removes nothing and is no error, and the
+log has the user id and counts but no store name or text. No Claude call, no Redis.
 */
 func TestIntegrationWithdrawalCleanup(t *testing.T) {
 	adminURL := itAdminURL(t)
@@ -269,6 +269,24 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 	untouched("nobody")
 	if got := w.rowsOf(itLeaving, leaving...); total(got) != 12 {
 		t.Fatalf("nobody: the leaving user's rows changed: %+v", got)
+	}
+
+	/* Not a user id: a success that removes nothing, so the message is acknowledged, and a log with the length only. */
+	notIDs := []string{"", " ", itStaying[:25], itStaying + "1", itStaying[:25] + "%", strings.Repeat("_", 26), " " + itStaying[:25],
+		itStaying[:25] + "\n", "bad\x00user", "\xff\xfe", "'; DROP TABLE yu_review; --", "한글" + itStaying[:24], strings.Repeat("a", 5000)}
+	for _, bad := range notIDs {
+		if err := svc.RemoveUser(ctx, bad); err != nil {
+			t.Fatalf("not a user id (%d bytes) must be no error: %v", len(bad), err)
+		}
+	}
+	untouched("not a user id")
+	if got := w.rowsOf(itLeaving, leaving...); total(got) != 12 {
+		t.Fatalf("not a user id: the leaving user's rows changed: %+v", got)
+	}
+	if got := logs(); strings.Count(got, "userId 모양이 아닌 탈퇴 이벤트") != len(notIDs) || strings.Count(got, `"level":"WARN"`) != len(notIDs) ||
+		strings.Contains(got, `"level":"ERROR"`) || !containsOnce(got, `"length":5000`) || strings.Contains(got, "DROP TABLE") ||
+		strings.Contains(got, itStaying[:25]) || strings.Contains(got, "aaaaaaaa") {
+		t.Fatalf("not a user id must warn once each with the length only: %.2000s", got)
 	}
 
 	/* The bucket fails on the second review: an error, the first review is gone, the second keeps its rows and so its folder's name. */
@@ -352,7 +370,7 @@ const itWithdrawalRedisDB = 13
 /*
 TestIntegrationWithdrawalStream puts a withdrawal event on a real Redis stream and reads it with
 the group and consumer name the service uses: the named user's data goes, the other user's stays,
-and the message is acknowledged. It also needs YUUNNMY_IT_REDIS_ADDR (host:port of a throwaway
+and both messages (one is not a user id) are acknowledged. It also needs YUUNNMY_IT_REDIS_ADDR (host:port of a throwaway
 Redis without a password); without it the test is skipped.
 */
 func TestIntegrationWithdrawalStream(t *testing.T) {
@@ -381,8 +399,11 @@ func TestIntegrationWithdrawalStream(t *testing.T) {
 	seedWithdrawal(w, leaving, staying)
 	stayRows, shared := w.rowsOf(itStaying, staying...), w.shared()
 
-	if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: withdrawal.Stream, Values: map[string]any{withdrawal.FieldUserID: itLeaving}}).Err(); err != nil {
-		t.Fatal(err)
+	/* A value that is not a user id comes first: it must be acknowledged too, not read again every round. */
+	for _, id := range []string{"bad\x00user", itLeaving} {
+		if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: withdrawal.Stream, Values: map[string]any{withdrawal.FieldUserID: id}}).Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	done := make(chan struct{})
 	go func() {
@@ -402,6 +423,8 @@ func TestIntegrationWithdrawalStream(t *testing.T) {
 	}
 	stop()
 	<-done
+	/* The consumer's context is over; the checks below read with their own. */
+	w.ctx = context.Background()
 	if got := w.objects(leaving...); got != 0 {
 		t.Fatalf("%d bucket objects left", got)
 	}
