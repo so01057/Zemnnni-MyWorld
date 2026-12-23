@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-blog-post/SKILL.md sha256:df7bd8eb660f -->
+<!-- source: .claude/skills/myworld-blog-post/SKILL.md sha256:9e3e6060868c -->
 ---
 name: myworld-blog-post
 description: 작업에서 배운 것(Go, Spring과 Go의 차이, 결정, 문제 해결)을 myworld 개발 블로그 글로 쓴다. PR을 열거나 긴 작업을 마칠 때, 그리고 사용자가 블로그 글로 정리해 달라고 할 때 쓴다.
@@ -16,12 +16,14 @@ owner는 Go가 처음이고 이 글들로 공부한다. 글은 공개되고, 에
 
 ## 어디에
 
-글은 저장소에 커밋하지 않는다. 일을 한 워커가 글(frontmatter + 본문)을 자기 PR 코멘트로 남긴다: 첫 줄은 `<!-- myworld-blog-draft -->`, 그 아래 ```` ```markdown ```` 블록 하나. 본문에 코드 블록이 있으면 바깥 울타리는 백틱 네 개(```` ````markdown ````)로 쓴다. 이 코멘트가 늘 남는 초안이고, 등록이 안 될 때의 대체 수단이다.
+글은 저장소에 커밋하지 않는다. 일을 한 워커가 글(frontmatter + 본문)을 자기 PR 코멘트로 남긴다: 첫 줄은 `<!-- myworld-blog-draft -->`, 그 아래 ```` ```markdown ```` 블록 하나. 본문에 코드 블록이 있으면 바깥 울타리는 백틱 네 개(```` ````markdown ````)로 쓴다. 이 코멘트가 늘 남는 초안이다.
 
-- 운영 등록은 주인 세션에서만 한다: `node e2e/blog-draft.mjs --prod --pr <번호>`. 주인이 뜬 창에서 로그인하면 `/manage`에 초안으로 저장된다. 워커와 verifier는 `--prod`를 쓰지 않는다. 글을 시험해 보려면 로컬 스택에 `--local`로 올린다.
-- 처음 돌리기 전에 체크아웃마다 한 번 준비한다: `cd e2e && npm ci && npx playwright install chromium`. 스크립트가 쓰는 `@playwright/test`는 `e2e/package.json`에만 있어서 루트 `npm ci`로는 깔리지 않는다. 없으면 스크립트가 이 준비 단계를 안내하고 끝난다.
-- 등록이 실패하면 주인이 `/manage/posts/new`에 코멘트 내용을 붙여 넣는다. 발행은 주인이 `/manage`에서 한다.
-- 카테고리와 시리즈는 `/manage` 편집기 목록(`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`)에서 고른다. 새 카테고리나 시리즈가 필요하면 주인에게 묻는다. 스크립트는 만들지 않는다.
+- PR이 머지되면 myworld-blog가 한 시간 안쪽에 그 초안을 `/manage`에 초안(DRAFT)으로 저절로 저장한다(공개 GitHub API를 읽는 `draftimport` 패키지). 손으로 등록하지 않고, 저절로 발행되지도 않는다. 발행은 주인이 `/manage`에서 한다.
+- 저장소 주인 계정의 코멘트(`author_association` `OWNER`)만 받는다. 이 저장소에 로그인된 `gh`로 코멘트를 단다. 다른 사람이 단 초안 코멘트는 건너뛴다.
+- 한 PR에 초안 코멘트가 여럿이면 마지막에 단 것을 쓴다. 머지 전에는 코멘트를 고쳐 초안을 바로잡는다. 초안이 저장된 뒤에는 코멘트를 고쳐도 바뀌지 않는다. 그때는 주인이 `/manage`에서 글을 고친다.
+- 검사에 걸린 초안(없는 카테고리, 잘못된 slug, 블록 없음)은 사유와 함께 `bl_draft_import`에 남고, 코멘트를 고쳤을 때만 다시 해 본다. 같은 slug나 같은 PR 번호의 글이 이미 있으면 새로 만들지 않는다.
+- 자동 저장이 안 됐을 때의 대체 수단: 주인 세션에서 `node e2e/blog-draft.mjs --prod --pr <번호>`(주인이 뜬 창에서 로그인), 또는 주인이 `/manage/posts/new`에 코멘트 내용을 붙여 넣는다. 워커와 verifier는 `--prod`를 쓰지 않는다. 글을 시험해 보려면 로컬 스택에 `--local`로 올린다. 스크립트를 처음 돌리기 전에 체크아웃마다 한 번 `cd e2e && npm ci && npx playwright install chromium`을 한다(`@playwright/test`는 `e2e/package.json`에만 있다).
+- 카테고리와 시리즈는 `/manage` 편집기 목록(`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`)에서 고른다. 새 카테고리나 시리즈가 필요하면 머지 전에 주인에게 묻는다. 서비스도 스크립트도 만들지 않는다.
 
 ```markdown
 ---
