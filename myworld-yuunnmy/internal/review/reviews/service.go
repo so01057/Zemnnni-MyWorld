@@ -347,7 +347,7 @@ func (in Input) apply(r *Review, create bool) error {
 	if in.StoreName != nil || create {
 		name := ""
 		if in.StoreName != nil {
-			name = strings.TrimSpace(*in.StoreName)
+			name = StoreName(*in.StoreName)
 		}
 		if name == "" || utf8.RuneCountInString(name) > MaxStoreName {
 			fields["storeName"] = fmt.Sprintf("1자부터 %d자 사이로 넣어 주세요.", MaxStoreName)
@@ -486,6 +486,21 @@ func placeOf(raw json.RawMessage) (*blocks.Place, string) {
 		return nil, strings.Join(bad, " ")
 	}
 	return &clean, ""
+}
+
+/*
+StoreName is the store name as a review keeps it: the direction marks (U+202A to U+202E, U+2066 to
+U+2069) are taken out, then the spaces around it. They can turn the text around on the screen and
+in a notification, and the notification contract refuses them. What is left may be empty, which
+is a missing name.
+*/
+func StoreName(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
+			return -1
+		}
+		return r
+	}, s))
 }
 
 /* oneLine reports whether s has no line break, tab or other control character. */

@@ -61,7 +61,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - 블로그 주인용 리뷰 API는 핸들러도 정회원인지 한 번 더 본다(정책 행을 고쳐도 열리지 않게). 로그인 안 했으면 401 `COMMON401`, 정회원이 아니면 403 `COMMON109`.
 - 관리자도 SERVICE_MEMBER 경로는 정회원이어야 지나간다(guard 규칙, 다른 서비스와 같다). 정회원인 관리자는 모든 리뷰를 본다. 정회원은 자기 리뷰만 보고, 남의 리뷰는 있는지도 알 수 없게 404 `REVIEW009`로 답한다(작성자 `owner_user_id`로 거름).
 - 게이트웨이 허용 목록 검사(`YUUNNMY_ALLOWED_USER_IDS`, 쉼표 구분 ULID)를 켜면 목록 밖 사용자는 ADMIN이라도 404 `COMMON404`다(서비스가 있는지도 드러내지 않는다). 기본값(`application.yml`)과 운영 ConfigMap은 켜짐, 로컬 프로필은 끈다. 그래서 운영에서는 목록 안이면서 정회원이 아닌 사용자를 yuunnmy가 403 `COMMON109`로 막고, 로컬에서는 정회원이 아니면 바로 `COMMON109`다. 자세한 것은 [auth-gateway.md](auth-gateway.md).
-- 탈퇴 사용자 정리(Redis `user-withdrawn` 소비)는 아직 없다. 열린 과제에 있다.
+- MyWorld를 탈퇴한 사용자의 정회원 행·사용 신청·리뷰·사진은 탈퇴 이벤트를 받아 지운다. 아래 "탈퇴 정리".
 
 ## Claude 호출 층 (`internal/llm`)
 
@@ -375,10 +375,10 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 | `review.draft.done` | 새 초안 버전을 저장할 때(`Repository.SaveDraft`). 첫 초안과 의견 반영 모두 | `info` | 초안이 완성됐어요 | `/reviews/<리뷰 id>/drafts/<버전>` (초안 보기 화면) | `review.draft.done:<리뷰 id>:<버전>` |
 | `review.draft.failed` | 생성이 실패해 `draftError`를 적을 때(`Repository.FinishDrafting`), 서버가 멈춰 끊긴 생성을 다음 시작 때 닫을 때(`Repository.FailInterrupted`) | `important` | 초안을 만들지 못했어요 | `/reviews/<리뷰 id>` (리뷰 화면) | `review.draft.failed:<리뷰 id>:<그 시도의 draft_started_at, 20261223T100000.123456 꼴>` |
 
-- `service`는 `yuunnmy`, `body`는 가게 이름(`store_name`) 하나다. 받는 사람이 화면에서 이미 보는 값이다. 오류 원문·`draftError`·프롬프트·주인 의견·초안 내용은 어느 칸에도 넣지 않는다. 가게 이름에 든 방향 바꿈 문자(U+202A~202E, U+2066~2069)와 제어 문자는 그 문자만 빼고 넣는다(`storeBody`. 줄바꿈·탭은 빈칸으로 바꾼다). 빼고 나서 비면 본문 없이 보낸다(T-57j).
+- `service`는 `yuunnmy`, `body`는 가게 이름(`store_name`) 하나다. 받는 사람이 화면에서 이미 보는 값이다. 오류 원문·`draftError`·프롬프트·주인 의견·초안 내용은 어느 칸에도 넣지 않는다. 가게 이름에 든 방향 바꿈 문자(U+202A~202E, U+2066~2069)와 제어 문자는 그 문자만 빼고 넣는다(`storeBody`. 줄바꿈·탭은 빈칸으로 바꾼다). 빼고 나서 비면 본문 없이 보낸다(T-57j). T-40dg부터는 리뷰를 저장할 때(만들기·고치기) 가게 이름에서 방향 바꿈 문자를 빼고 앞뒤 빈칸을 다듬어 `store_name`에 넣는다(`reviews.StoreName`). 빼고 나서 비면 이름이 없는 것과 같이 400 `COMMON400`(`fields.storeName`)으로 거절한다. 그 전에 저장된 이름은 그대로라 `storeBody`의 정리는 남겨 둔다.
 - 초안 결과를 DB에 적는 그 트랜잭션에서 `notifyevent.Enqueue`로 `yu_notify_outbox`에 한 줄 적는다(`internal/review/reviews/notify.go`). 초안 저장이 롤백되면 알림 줄도 남지 않는다. 거꾸로는 아니다: **알림을 적지 못하면 초안은 저장되고 알림만 빠진다**(T-57j). 알림 적기는 그 트랜잭션 안의 SAVEPOINT(pgx 중첩 트랜잭션)에서 하고, 실패하면(계약 검사 실패든 outbox 표의 DB 오류든) 그 지점까지만 되돌린 뒤 WARN 한 줄(`[Repository] 알림을 적지 못해 건너뜀`: `reviewId`, `type`, `kind`. `kind`는 `invalid`·`sqlstate <코드>`·`context` 또는 오류 타입 이름이고, 제목·가게 이름·오류 원문은 없다)을 남기고 초안 결과(새 버전, `draftError`, 끊긴 생성 닫기)는 그대로 커밋한다. 완료·실패·끊김 세 곳 모두 같다. 빠진 알림은 다시 보내지 않는다. 버전 번호는 한 번만 쓰이므로 같은 완료가 두 번 적히지 않는다. 실패는 그 리뷰가 아직 `drafting_yn = Y`일 때만 적으므로 같은 시도의 실패가 두 번 적히지 않고, `draft_started_at`은 시도마다 `StartDrafting`이 새로 적으므로 다음 시도의 실패는 따로 간다.
 - 서버가 뜰 때 `app.Background`가 `notifyevent.Relay`를 돌려 outbox 줄을 Redis 스트림 `myworld:events:notification`으로 옮기고 지운다. 주기는 `YUUNNMY_NOTIFY_RELAY_INTERVAL_MS`(기본 2초).
-- `YUUNNMY_NOTIFY_ENABLED`가 `Y`가 아니면(기본 `N`) outbox에 적지도 않고 Relay도 돌지 않는다. 알림 서비스가 운영에 올라간 뒤 배포 spec(T-57i)에서 켠다. `Y`인데 서버가 뜰 때 `yu_notify_outbox` 표가 없거나 모양이 다르면(`reviews.CheckNotifyOutbox`. 마이그레이션 00020이 만들므로 손으로 건드렸을 때만 생긴다) 서비스는 그대로 뜨고 꺼진 것처럼 돈다: ERROR 한 줄(`[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다`)을 남기고 outbox에 적지도 Relay를 돌리지도 않는다. 표를 고친 뒤 다시 띄워야 켜진다(`app.Prepare`가 켜짐 여부를 돌려주고 `main`이 그 값으로 `New`·`Background`를 부른다, T-57j). `Y`인데 `REDIS_HOST`가 비어 있으면 outbox에는 적고 Relay는 돌지 않으며 시작할 때 경고 한 줄(`[app] REDIS_HOST 가 비어 있어 ...`)만 남긴다. 줄은 outbox에 쌓여 있다가 Redis를 붙여 다시 뜨면 나간다.
+- `YUUNNMY_NOTIFY_ENABLED`가 `Y`가 아니면(기본 `N`) outbox에 적지도 않고 Relay도 돌지 않는다. 알림 서비스가 운영에 올라간 뒤 배포 spec(T-57i)에서 켠다. `Y`인데 서버가 뜰 때 `yu_notify_outbox` 표가 없거나 모양이 다르면(`reviews.CheckNotifyOutbox`. 마이그레이션 00020이 만들므로 손으로 건드렸을 때만 생긴다) 서비스는 그대로 뜨고 꺼진 것처럼 돈다: ERROR 한 줄(`[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다`)을 남기고 outbox에 적지도 Relay를 돌리지도 않는다. 표를 고친 뒤 다시 띄워야 켜진다(`app.Prepare`가 켜짐 여부를 돌려주고 `main`이 그 값으로 `New`·`Background`를 부른다, T-57j). 꺼진 까닭마다 로그 문구가 따로다(T-40dg): 설정이 `Y`가 아니면 `app.Prepare`가 INFO `[app] YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라 알림을 보내지 않는다`, 표가 깨졌으면 위 ERROR 한 줄만 남긴다. `app.Background`는 꺼져 있을 때 아무 로그도 남기지 않으므로, 설정은 `Y`인데 표가 깨진 경우에 "Y가 아니라"는 줄이 함께 찍히지 않는다. `Y`인데 `REDIS_HOST`가 비어 있으면 outbox에는 적고 Relay는 돌지 않으며 시작할 때 경고 한 줄(`[app] REDIS_HOST 가 비어 있어 ...`)만 남긴다. 줄은 outbox에 쌓여 있다가 Redis를 붙여 다시 뜨면 나간다.
 - 로컬 스택(`scripts/dev-stack.sh`)은 이미 `REDIS_HOST`·`REDIS_PORT`를 넘기므로 `YUUNNMY_NOTIFY_ENABLED=Y`만 더하면 켜진다(ops, T-57c). k8s에는 `YUUNNMY_NOTIFY_ENABLED`와 Redis 주소·비밀번호 연결이 아직 없다(T-57i).
 - 시험: 이벤트 모양은 `reviews/notify_test.go`, 가게 이름 정리(`storeBody`)와 로그의 `kind`도 `reviews/notify_test.go`, outbox 한 줄·롤백·중복·꺼짐과 outbox 표를 깨뜨린 상태(표 없음, 컬럼 없음)의 완료·실패·끊김·시작은 `app/notify_integration_test.go`(`YUUNNMY_IT_ADMIN_URL` 없으면 skip), 가짜 Claude로 만든 첫 초안 뒤 outbox 한 줄은 `reviewFlow`가 본다. Relay 자체의 시험은 go-common에 있다.
 
@@ -391,6 +391,46 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 - 초안 버전(`DELETE /reviews/{id}/drafts/{version}`, `Repository.DeleteDraft`): 리뷰 잠금 안에서 확정한 리뷰면 409 `REVIEW012`, 만드는 중이면 409 `REVIEW017`, 버전이 없거나 이미 지웠으면 404 `REVIEW011`, `CONFIRMED` 버전이면 409 `REVIEW012`. 의견 사슬(`feedbackRun`)은 `ownerFeedback.fromVersion`을 거슬러 읽고 새 번호는 `max(version) + 1`이라 행을 없애면 뒤 버전의 사슬이 끊기고 번호가 다시 쓰인다. 그래서 행은 두고 `deleted_yn = Y`로 바꾸며 제목은 빈 글, 블록은 `[]`, `editor_report`는 `ownerFeedback`(사슬에 쓰는 칸, 메뉴판에서 뺀 메뉴 포함)만 남긴다.
 - 지운 버전은 목록·보기·고치기·의견·확정·zip·`latestDraftVersion`·`latestDraftAt`와 화면이 읽는 모든 조회에서 없는 것(404 `REVIEW011`)이다. 사슬 읽기(`Repository.ChainDraft`)와 다음 번호 계산만 지운 행을 본다. 남은 버전이 하나도 없으면 `DRAFTED` 리뷰를 `UPLOADED`로 되돌려 첫 초안을 다시 만들 수 있다(번호는 이어서 붙는다).
 - 새 두 경로는 `/api/v1/yuunnmy/review/reviews/**` `ANY` `SERVICE_MEMBER` 정책 행과 `RequireMember`에 그대로 걸린다(정회원이 아니면 403 `COMMON109`). 정책 행은 더하지 않았다.
+
+#### 탈퇴 정리 (`internal/cleanup`, T-40dg)
+
+MyWorld를 탈퇴하면 auth가 Redis 스트림 `myworld:events:user-withdrawn`에 `userId`를 적는다(go-common `withdrawal`). yuunnmy는 소비자 그룹 `yuunnmy`, 소비자 이름 `main`(고정)으로 읽어 그 사용자의 데이터를 지운다(`cleanup.Service.RemoveUser`). plan·invest·blog·portfolio와 같은 방식이다.
+
+- 켜기: `main`이 `Service.ConsumeWithdrawals`를 부른다. `YUUNNMY_NOTIFY_ENABLED`와는 상관없이 돈다. `REDIS_HOST`가 비어 있으면 돌지 않고 WARN 한 줄(`[app] REDIS_HOST 가 비어 있어 탈퇴 이벤트를 읽지 않는다`)만 남긴다. 이벤트는 스트림에 남아 있다가, Redis를 붙여 다시 뜨면 그룹을 `0`부터 만들므로 그동안 쌓인 탈퇴도 처리한다. 주기는 `WITHDRAWAL_CONSUME_INTERVAL_MS`(기본 30초, 다른 서비스와 같은 이름). 로컬 스택은 `REDIS_HOST`를 넘기므로 돈다. **운영 k8s 매니페스트에는 yuunnmy의 Redis 연결이 아직 없어 운영에서는 돌지 않는다**(T-57i가 붙인다. 열린 과제).
+- 지우는 순서:
+  1. `yu_access_request`와 `yu_service_member`의 그 사용자 행. 먼저 지워 새로 쓰기를 막는다.
+  2. 그 사용자가 주인(`owner_user_id`)인 리뷰를 하나씩, 리뷰마다 트랜잭션 하나로: 리뷰 행을 잠그고(`FOR UPDATE`) → 버킷 `reviews/{reviewId}/`를 `DeletePrefix`로 지우고 → `yu_review_save_result`·`yu_review_draft`·`yu_review_photo`·`yu_review` 순서로 행을 지운 뒤 커밋. 객체 키는 리뷰 id에서 나오므로(`reviews.Prefix`) 행을 지우기 전에 객체부터 지운다. 버킷 지우기가 실패하면 그 트랜잭션은 롤백되어 행(=폴더 이름)이 남는다.
+  3. `yu_notify_outbox`의 그 사용자 줄. 리뷰가 없어진 뒤에는 새 알림이 적히지 않으므로 마지막에 지운다.
+- 두 번 불러도 같다: 모든 문장이 "그 사용자의 것을 지운다"라 두 번째는 0건을 지우고 성공한다. 중간에 실패하면 오류를 돌려주어 메시지를 ACK하지 않고, 다음 주기에 남은 것부터 이어서 끝낸다(이미 지운 리뷰와 객체는 그대로 지워진 채다). 리뷰 하나에 1분 시간 제한.
+- 만드는 중인 초안(`drafting_yn = Y`): 주인이 지울 때(409 `REVIEW017`)와 달리 탈퇴 정리는 기다리지 않고 지운다. 그 뒤에 끝난 초안 작업은 `SaveDraft`가 리뷰 잠금에서 `REVIEW009`를 받아 버전을 저장하지 않고, `FinishDrafting`은 0행을 고치고 끝나며(알림도 적지 않는다) 행을 되살리지 않는다. 작업이 도는 동안 버킷에 다시 쓴 것(미리보기 작은 사진, 실패한 생성 비용 파일)은 작업 끝에서 리뷰가 없으면 폴더를 다시 비운다(`reviews.Service.dropGone`, INFO `[Service] 리뷰가 지워져 초안 작업의 결과를 버림`). `FinishDrafting`은 정리 트랜잭션이 잡은 행 잠금을 기다리므로, 그 뒤의 "리뷰가 있는가"는 정리가 끝난 뒤의 상태다. 사진 올리기·작은 사진 만들기는 위 "지우기"의 겹치는 작업 규칙 그대로 자기가 쓴 파일을 지운다.
+- 로그: `[Service] 탈퇴 회원 데이터 삭제`에 `userId`와 지운 개수(`members`·`requests`·`reviews`·`photos`·`drafts`·`saveResults`·`notifications`)만. 가게 이름·글 내용·신청 한 줄은 남기지 않는다. 실패하면 WARN `[Service] 탈퇴 회원 데이터를 다 지우지 못함, 다음 주기에 이어서 지움`(그때까지 지운 개수와 오류).
+- 마이그레이션은 없다. FK에 `ON DELETE`가 없어도 자식 테이블부터 지우는 순서로 푼다(`yu_review_draft.cover_photo_id`만 `ON DELETE SET NULL`이고, 초안을 사진보다 먼저 지운다).
+
+마이그레이션 00001~00020의 모든 테이블과 탈퇴 때의 처리:
+
+| 테이블·객체 | 사용자에 묶인 칸 | 탈퇴 때 |
+|---|---|---|
+| `yu_service_member` | `user_id` | 그 사용자 행을 지운다 |
+| `yu_access_request` | `user_id` | 그 사용자 행을 지운다(신청 한 줄 `note` 포함) |
+| `yu_review` | `owner_user_id` | 그 사용자가 주인인 리뷰를 모두 지운다(가게 이름·메뉴·장소·협찬 코드·추가 요청) |
+| `yu_review_photo` | `review_id` → 리뷰 | 그 리뷰들의 사진 행(설명·분석 결과 포함)을 지운다 |
+| `yu_review_draft` | `review_id` → 리뷰 | 그 리뷰들의 초안 버전을 모두 지운다. 지운 표시(`deleted_yn = Y`) 행, 주인 의견(`editor_report.ownerFeedback`), 초안마다의 호출·비용 기록(`editor_report.usage`)이 이 행 안에 있어 함께 없어진다 |
+| `yu_review_save_result` | `review_id` → 리뷰 | 그 리뷰들의 임시저장 결과를 지운다 |
+| `yu_notify_outbox` | `user_id`(받는 사람) | 아직 보내지 않은 그 사용자 줄을 지운다 |
+| 버킷 `reviews/{reviewId}/` | 리뷰 id | 사진 원본, 작은 사진(`.thumb.jpg` 등), 실패한 생성 비용 파일(`failed-generation-usage.json`)을 폴더째 지운다. 사진 zip(`photos.zip`)은 내려줄 때 만들어 흘려보내고 버킷에 두지 않는다 |
+| `yu_llm_call` | 없음 | 남긴다. 기능 이름·모델·토큰 수만 있고 사용자·리뷰 칸이 없다(하루 호출 제한 계산에 쓴다) |
+| `yu_review_post`, `yu_review_collect_run` | 없음 | 남긴다(수집한 글과 수집 실행) |
+| `yu_review_style_guide`, `yu_review_style_guide_run` | 없음 | 남긴다(스타일 가이드) |
+| `yu_review_concept` | 없음 | 남긴다(컨셉) |
+| `yu_review_sponsor_template` | 없음 | 남긴다(협찬 코드 템플릿) |
+| `yu_review_desktop_release`, 버킷 `desktop/autopost/` | 없음 | 남긴다(앱 배포본) |
+| `yu_grade_master`, `yu_access_policy` | 없음 | 남긴다(등급·접근 정책) |
+
+남는 식별자: 위 "남긴다" 테이블의 기본 컬럼 `creator`·`modifier`와 다른 사람의 `yu_access_request.decided_by`·`yu_service_member.modifier`에는 그 일을 한 관리자의 사용자 id가 남는다. 탈퇴한 사람이 관리자였다면 그 id(다른 정보 없는 ULID)는 공용 데이터의 이력으로 남고, plan이 공유 달력의 글쓴이를 남기는 것과 같다. 알림 서비스로 이미 넘어간 알림(Redis 스트림, `nt_` 테이블)은 yuunnmy가 아니라 알림 서비스의 탈퇴 정리 몫이다.
+
+알려진 틈: 정회원 확인은 30초 캐시(`membership.Guard`)라, 탈퇴 직후 아직 살아 있는 토큰으로 그 30초 안에 정리가 끝난 뒤 리뷰를 새로 만들면 그 리뷰는 남는다. 게이트웨이가 탈퇴한 계정의 토큰을 막는 한 생기지 않는다.
+
+- 시험: 두 사용자(id가 같은 글자로 시작) 가운데 한 명만 지워지는지, 버킷 객체, 공용 테이블과 배포본 파일이 그대로인지, 버킷이 중간에 실패한 뒤 다시 하기, 두 번 호출, 만드는 중이던 리뷰의 늦은 초안 저장·종료, 로그에 가게 이름·글이 없는지는 `app/withdrawal_integration_test.go`의 `TestIntegrationWithdrawalCleanup`(`YUUNNMY_IT_ADMIN_URL` 없으면 skip). 실제 Redis 스트림에 이벤트를 넣어 그룹 `yuunnmy`로 읽고 ACK까지 보는 것은 `TestIntegrationWithdrawalStream`(`YUUNNMY_IT_REDIS_ADDR`도 있어야 하고 없으면 skip. Redis DB 13을 써서 떠 있는 스택과 섞이지 않는다). 지워진 리뷰의 초안 작업이 끝날 때 버킷에 아무것도 남기지 않는 것은 `reviews/withdrawn_test.go`.
 
 ### 테이블
 
@@ -454,10 +494,12 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `STORAGE_LOCAL_DIR` | 시스템 임시 폴더의 `myworld-yuunnmy-storage` | `STORAGE_ENDPOINT`가 없을 때 사진을 둘 폴더 |
 | `YUUNNMY_NOTIFY_ENABLED` | `N` | `Y`일 때만 초안 완료·실패 알림을 outbox에 적고 Relay를 돌린다(위 "초안 알림"). `Y`가 아닌 값은 모두 꺼짐 |
 | `YUUNNMY_NOTIFY_RELAY_INTERVAL_MS` | `2000` | Relay가 outbox를 읽는 주기. 0 이하나 숫자가 아닌 값은 기본값 |
-| `REDIS_HOST` | (없음) | 알림 스트림을 둘 Redis. 비어 있으면 Relay가 돌지 않고 경고 한 줄만 남긴다 |
+| `REDIS_HOST` | (없음) | 알림 스트림과 탈퇴 스트림이 있는 Redis. 비어 있으면 Relay와 탈퇴 소비자가 돌지 않고 경고를 한 줄씩 남긴다 |
 | `REDIS_PORT` | `6379` | 로컬 스택은 `56379`를 넘긴다 |
 | `REDIS_PASSWORD` | (없음) | 비밀. 기본값을 두지 않는다 |
+| `WITHDRAWAL_CONSUME_INTERVAL_MS` | `30000` | 탈퇴 스트림을 읽는 주기(위 "탈퇴 정리"). 0 이하나 숫자가 아닌 값은 기본값 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 통합 테스트(`-run Integration`)는 건너뛴다 |
+| `YUUNNMY_IT_REDIS_ADDR` | (없음) | 탈퇴 스트림 통합 테스트용 Redis(`host:port`, 비밀번호 없음). 없으면 `TestIntegrationWithdrawalStream`만 건너뛴다 |
 
 ### 관리자 API
 
@@ -852,7 +894,8 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - CLI 이미지 읽기(`--tools Read --allowedTools "Read(./**)"`)를 실제 claude 2.1.347로 한 번 확인(테스트는 가짜 claude가 받은 인자만 본다).
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
-- 탈퇴 사용자의 리뷰·사진 정리(Redis `user-withdrawn` 소비, 다른 서비스와 같은 방식). 탈퇴 소비자를 만들 때 `yu_notify_outbox`의 그 사용자 줄도 지운다(T-57f에서는 넣지 않음, planner 확인).
+- 탈퇴 정리(T-40dg) 운영 연결: k8s 매니페스트에 yuunnmy의 `REDIS_HOST`·`REDIS_PORT`·`REDIS_PASSWORD`가 없어 운영에서는 탈퇴 소비자가 돌지 않는다(T-57i에서 알림과 함께 붙인다). 붙이면 그동안 스트림에 쌓인 탈퇴도 처리한다.
+- `scripts/verify.sh`의 yuunnmy 통합 테스트 단계에 `YUUNNMY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}"` 넘기기(ops). 그 전에는 `TestIntegrationWithdrawalStream`이 `verify:e2e`에서 건너뛰어진다.
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱 오토 포스팅(T-40p, 위 "데스크톱 앱 오토 포스팅"): 블로그 주인 PC에서 시험 글로 실제 네이버 첫 시험(특히 장소 선택자), Python 테스트를 `npm run verify`·CI에 넣기(ops), 내려받기 연결(T-40ad·T-40ae). 붙여넣기 시험 도구(T-40w, `apps/myworld-yuunnmy-desktop/`)는 오토 포스팅의 시험 모드가 대신하므로 지웠다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
