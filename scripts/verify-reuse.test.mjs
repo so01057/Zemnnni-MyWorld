@@ -1,8 +1,9 @@
-/* node --test scripts/verify-reuse.test.mjs — 라벨 이벤트에서 앞선 검증을 다시 쓸지 정하는 판정. git·네트워크를 쓰지 않는다 */
+/* node --test scripts/verify-reuse.test.mjs — 라벨 이벤트에서 앞선 검증을 다시 쓸지 정하는 판정. 네트워크를 쓰지 않는다. 맨 아래 시험은 임시 저장소에서 실제 git 을 거친다 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, findVerified, markerName, overlap } from './verify-reuse.mjs';
-import { selectScope } from './verify-scope.mjs';
+import { changedSince, repoLayout, selectScope } from './verify-scope.mjs';
+import { makeRepo } from './verify-testrepo.mjs';
 
 /* 지어낸 SHA 와 저장소 모양 */
 const HEAD = 'a'.repeat(40);
@@ -22,7 +23,7 @@ const run = (over = {}) => ({ id: 100, event: 'pull_request', headSha: HEAD, ver
 /* PR은 yuunnmy 서비스를 고쳤다. mainFiles 는 앞선 검증 뒤 main 에 들어온 파일 */
 const input = (over = {}, mainFiles = []) => ({
   eventName: 'pull_request', action: 'labeled', headSha: HEAD, currentRunId: 200,
-  runs: [run()], mergeHead: HEAD, currentBase: NEW_MAIN,
+  runs: [run()], mergeHead: HEAD, currentBase: NEW_MAIN, isAncestor: (base) => base === OLD_MAIN,
   scopes: (verifiedBase) => {
     assert.equal(verifiedBase, OLD_MAIN, '앞선 실행이 검증한 main 부터 본다');
     return { pr: scope('myworld-yuunnmy/internal/app/review.go'), main: scope(...mainFiles) };
@@ -88,6 +89,13 @@ test('검증한 main 을 남기지 않은 success(검증을 다시 쓴 실행)�
   assert.deepEqual(found, { runId: 100, base: OLD_MAIN }, '그 앞의 실제 검증 실행을 찾는다');
 });
 
+test('검증한 main 이 지금 main 의 조상이 아니면(다른 base 브랜치로 검증) 다시 돈다', () => {
+  const r = decide(input({ isAncestor: () => false }));
+  assert.equal(r.reuse, false);
+  assert.match(r.reason, /조상이 아니다/);
+  assert.equal(decide(input({ isAncestor: undefined })).reuse, false, '확인할 수 없으면 다시 돈다');
+});
+
 test('라벨 이벤트가 아니면 늘 처음부터', () => {
   for (const action of ['opened', 'synchronize', 'reopened']) assert.equal(decide(input({ action })).reuse, false, action);
   for (const eventName of ['push', 'schedule', 'workflow_dispatch']) assert.equal(decide(input({ eventName, action: undefined })).reuse, false, eventName);
@@ -109,4 +117,44 @@ test('PR이 전부를 고른 경우: main 의 어떤 단위 변경에도 다시 
 
 test('문서만 고친 PR: main 의 서비스 변경과 겹치지 않는다', () => {
   assert.equal(overlap(scope('docs/README.md'), scope('myworld-blog/a.go', 'apps/myworld-yuunnmy-autopost/autopost/app.py')), null);
+});
+
+/* 임시 저장소에서 main 에 커밋을 더하고, 그 사이 변경을 verify-reuse.mjs 와 같은 방법(changedSince 두 커밋 비교)으로 읽는다 */
+function mainMoved(change) {
+  const repo = makeRepo();
+  try {
+    repo.git('checkout', '-q', 'main');
+    const verifiedBase = repo.git('rev-parse', 'HEAD');
+    change(repo);
+    const currentBase = repo.commit('main 에 들어온 변경');
+    const layout = repoLayout(repo.dir);
+    const main = changedSince({ base: verifiedBase, head: currentBase, cwd: repo.dir }, {});
+    return decide({
+      eventName: 'pull_request', action: 'labeled', headSha: HEAD, currentRunId: 200,
+      runs: [run({ artifacts: [markerName(verifiedBase)] })], mergeHead: HEAD, currentBase,
+      isAncestor: (base) => { repo.git('merge-base', '--is-ancestor', base, currentBase); return true; },
+      scopes: () => ({ pr: selectScope(['myworld-yuunnmy/internal/review.go'], layout), main: selectScope(main.files, layout) }),
+    });
+  } finally {
+    repo.cleanup();
+  }
+}
+
+test('git: main 에 PR 단위의 파일을 밖으로 옮기는 이동이 들어오면 다시 돈다', () => {
+  const r = mainMoved((repo) => repo.git('mv', 'myworld-yuunnmy/internal/review.go', 'docs/review.md'));
+  assert.equal(r.reuse, false, r.reason);
+  assert.match(r.reason, /myworld-yuunnmy/);
+});
+
+test('git: main 에 PR 단위의 파일을 다른 서비스로 옮기는 이동이 들어오면 다시 돈다', () => {
+  assert.equal(mainMoved((repo) => repo.git('mv', 'myworld-yuunnmy/internal/review.go', 'myworld-blog/internal/review.go')).reuse, false);
+});
+
+test('git: main 에서 PR 단위의 파일이 지워지면 다시 돈다', () => {
+  assert.equal(mainMoved((repo) => repo.git('rm', '-q', 'myworld-yuunnmy/internal/review.go')).reuse, false);
+});
+
+test('git: main 에 관련 없는 단위 안의 이동만 들어오면 다시 쓴다', () => {
+  const r = mainMoved((repo) => repo.git('mv', 'myworld-blog/internal/draft.go', 'docs/draft.md'));
+  assert.equal(r.reuse, true, r.reason);
 });

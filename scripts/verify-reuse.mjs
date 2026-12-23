@@ -9,7 +9,9 @@
  *   2. 이 워크플로의 다른 실행 가운데, 같은 head SHA 로 verify job 이 success 로 끝났고
  *      'verified-base-<main SHA 40자>' 아티팩트를 남긴 실행이 있다. 그 아티팩트는 verify:full 이 통과한 실행만 남긴다.
  *      취소됨·실패·진행 중인 실행, 검증을 건너뛴(재사용한) 실행은 근거가 되지 못한다.
- *   3. 그때 검증한 main 부터 지금 main 까지 들어온 변경이 이 PR이 고른 단위나 공통에 닿지 않는다(scripts/verify-scope.mjs 규칙).
+ *   3. 그때 검증한 main 이 지금 main 의 조상이다(다른 base 브랜치로 검증한 실행은 근거가 아니다).
+ *   4. 그때 검증한 main 부터 지금 main 까지 들어온 변경이 이 PR이 고른 단위나 공통에 닿지 않는다(scripts/verify-scope.mjs 규칙).
+ *      옮기거나 지운 파일은 옛 경로의 단위도 바뀐 것으로 본다.
  * job 을 건너뛰지 않고 이 판정으로 뒤 단계만 줄인다. GitHub 는 건너뛴 필수 check 를 통과로 치기 때문이다.
  * reuse=true 여도 lint 는 지금 merge 결과로 다시 돈다.
  *
@@ -52,8 +54,9 @@ export function overlap(pr, main) {
 
 /*
  * 판정 → { reuse, reason }.
- * input: { eventName, action, headSha, currentRunId, runs, mergeHead, currentBase, scopes }
+ * input: { eventName, action, headSha, currentRunId, runs, mergeHead, currentBase, isAncestor, scopes }
  *   runs 가 null 이면 조회 실패. mergeHead·currentBase 는 지금 checkout 한 merge 커밋의 둘째·첫째 부모.
+ *   isAncestor(verifiedBase) → 그 커밋이 currentBase 의 조상(또는 같은 커밋)이면 true
  *   scopes(verifiedBase) → { pr, main } 또는 null(계산 실패)
  */
 export function decide(input) {
@@ -64,6 +67,7 @@ export function decide(input) {
   const found = findVerified(input.runs, input);
   if (!found) return no('같은 head SHA 로 verify 가 통과한 앞선 실행이 없다(없음·취소됨·실패·진행 중)');
   if (!input.currentBase || input.mergeHead !== input.headSha) return no('checkout 한 커밋이 이 PR head 의 merge 커밋이 아니다');
+  if (!input.isAncestor?.(found.base)) return no(`앞선 실행 ${found.runId} 이 검증한 ${found.base.slice(0, 9)} 가 지금 main 의 조상이 아니다`);
   const scopes = input.scopes(found.base);
   if (!scopes) return no('그 뒤 main 에 들어온 변경을 읽지 못했다');
   const why = overlap(scopes.pr, scopes.main);
@@ -105,13 +109,16 @@ async function main() {
   let event = {};
   try { event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')); } catch { /* 이벤트 내용 없음 */ }
   const headSha = event.pull_request?.head?.sha;
-  const input = { eventName, action: event.action, headSha, currentRunId: process.env.GITHUB_RUN_ID, runs: null, scopes: () => null };
+  const input = { eventName, action: event.action, headSha, currentRunId: process.env.GITHUB_RUN_ID, runs: null, isAncestor: () => false, scopes: () => null };
   if (eventName === 'pull_request' && event.action === 'labeled' && headSha) {
     try { input.runs = await fetchRuns(headSha); } catch (e) { console.log(`  조회 오류: ${e.message}`); }
     try {
       input.currentBase = git('rev-parse', 'HEAD^1');
       input.mergeHead = git('rev-parse', 'HEAD^2');
     } catch { /* merge 커밋이 아니다 */ }
+    input.isAncestor = (verifiedBase) => {
+      try { git('merge-base', '--is-ancestor', verifiedBase, input.currentBase); return true; } catch { return false; }
+    };
     input.scopes = (verifiedBase) => {
       const layout = repoLayout();
       const pr = changedSince({ base: input.currentBase, head: 'HEAD' }, {});

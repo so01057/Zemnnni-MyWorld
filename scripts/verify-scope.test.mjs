@@ -1,10 +1,11 @@
-/* node --test scripts/verify-scope.test.mjs — 바뀐 파일로 검증 단위를 고르는 규칙. git·네트워크를 쓰지 않는다 */
+/* node --test scripts/verify-scope.test.mjs — 바뀐 파일로 검증 단위를 고르는 규칙. 네트워크를 쓰지 않는다. 아래쪽 시험은 임시 저장소에서 실제 git 을 거친다 */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { classify, forcedAllReason, repoLayout, report, selectScope, shellVars } from './verify-scope.mjs';
+import { changedSince, classify, currentScope, forcedAllReason, repoLayout, report, selectScope, shellVars } from './verify-scope.mjs';
+import { makeRepo } from './verify-testrepo.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -34,16 +35,15 @@ test('plan 화면만: 그 앱과 스택', () => {
 });
 
 test('go-common 과 go.work: Go 전부', () => {
-  for (const f of ['go-common/notifyevent/publish.go', 'go.work']) {
+  for (const f of ['go-common/notifyevent/publish.go', 'go.work', 'go.work.sum']) {
     const s = pick(f);
     assert.deepEqual(brief(s), { ...NONE, go: 'all', e2e: true }, f);
     assert.deepEqual(s.go.names, LAYOUT.goModules, f);
   }
 });
 
-test('setup 이 만드는 go.work.sum 은 보지 않는다', () => {
-  assert.deepEqual(brief(pick('go.work.sum')), NONE);
-  assert.deepEqual(brief(pick('go.work.sum', 'myworld-blog/a.go')).go, ['myworld-blog']);
+test('커밋된 go.work.sum 이 바뀌면 Go 전부', () => {
+  assert.deepEqual(brief(pick('go.work.sum')), { ...NONE, go: 'all', e2e: true });
 });
 
 test('myworld-common 과 루트 Gradle 파일: Java 전부', () => {
@@ -168,3 +168,120 @@ test('통합 테스트가 있는 Go 모듈은 verify.sh 의 e2e 단계에 줄이
     assert.ok(verify.includes(`if in_scope "$SCOPE_GO" ${mod}; then`), `${mod} 통합 테스트 줄이 scripts/verify.sh run_e2e 에 없다`);
   }
 });
+
+/*
+ * 여기부터는 임시 저장소에서 실제 git 을 거친다. 파일 목록을 직접 넣는 위 시험은 git 이 무엇을 찍는지를 보지 못한다.
+ * 저장소 모양은 verify-testrepo.mjs 의 SEED: Go(go-common, myworld-blog, myworld-yuunnmy), Gradle(myworld-common, myworld-gateway),
+ * 웹앱(myworld-home-web, myworld-plan-ui-web). main 에 SEED 한 커밋, 작업은 pr 브랜치
+ */
+function inRepo(fn) {
+  const repo = makeRepo();
+  try {
+    const scope = (opts = {}) => {
+      const changed = changedSince({ cwd: repo.dir, ...opts }, {});
+      return changed && { ...brief(selectScope(changed.files, repoLayout(repo.dir))), files: changed.files.sort() };
+    };
+    return fn(repo, scope);
+  } finally {
+    repo.cleanup();
+  }
+}
+const units = ({ java, go, web, e2e }) => ({ java, go, web, e2e });
+
+test('git: 서비스 → docs 로 옮기면 옛 서비스도 고른다', () => inRepo((repo, scope) => {
+  repo.git('mv', 'myworld-gateway/src/main/java/JwtFilter.java', 'docs/Moved.java.md');
+  repo.commit('mv');
+  const s = scope();
+  assert.deepEqual(s.files, ['docs/Moved.java.md', 'myworld-gateway/src/main/java/JwtFilter.java']);
+  assert.deepEqual(units(s), { java: ['myworld-gateway'], go: [], web: [], e2e: true });
+}));
+
+test('git: 서비스 → 다른 서비스로 옮기면 둘 다 고른다 (고쳐서 옮겨도)', () => inRepo((repo, scope) => {
+  repo.git('mv', 'myworld-blog/internal/draft.go', 'myworld-yuunnmy/internal/moved_draft.go');
+  repo.write('myworld-yuunnmy/internal/moved_draft.go', `${readFileSync(join(repo.dir, 'myworld-yuunnmy/internal/moved_draft.go'), 'utf8')}// 한 줄 더함\n`);
+  repo.commit('mv');
+  assert.deepEqual(units(scope()), { java: [], go: ['myworld-blog', 'myworld-yuunnmy'], web: [], e2e: true });
+}));
+
+test('git: 앱 → 다른 앱으로 옮기면 둘 다 고른다', () => inRepo((repo, scope) => {
+  repo.git('mv', 'apps/myworld-plan-ui-web/src/date.js', 'apps/myworld-home-web/src/date.js');
+  repo.commit('mv');
+  assert.deepEqual(units(scope()), { java: [], go: [], web: ['myworld-home-web', 'myworld-plan-ui-web'], e2e: true });
+}));
+
+test('git: 커밋 안 한 git mv (스테이징만 한 이동)도 옛 단위를 고른다', () => inRepo((repo, scope) => {
+  repo.git('mv', 'myworld-gateway/src/main/java/JwtFilter.java', 'docs/Moved.java.md');
+  assert.match(repo.git('status', '--short'), /^R /, 'git 은 이름 바꾸기로 본다');
+  assert.deepEqual(units(scope()), { java: ['myworld-gateway'], go: [], web: [], e2e: true });
+}));
+
+test('git: 스테이징하지 않은 이동(옛 파일 지움 + 새 파일 추적 안 됨)도 둘 다 고른다', () => inRepo((repo, scope) => {
+  repo.write('myworld-yuunnmy/internal/moved_draft.go', readFileSync(join(repo.dir, 'myworld-blog/internal/draft.go'), 'utf8'));
+  rmSync(join(repo.dir, 'myworld-blog/internal/draft.go'));
+  assert.deepEqual(units(scope()), { java: [], go: ['myworld-blog', 'myworld-yuunnmy'], web: [], e2e: true });
+}));
+
+test('git: 커밋한 이동 위에 커밋 안 한 이동을 더해도 모두 고른다', () => inRepo((repo, scope) => {
+  repo.git('mv', 'myworld-blog/internal/draft.go', 'docs/draft.md');
+  repo.commit('mv 1');
+  repo.git('mv', 'apps/myworld-plan-ui-web/src/date.js', 'docs/date.md');
+  assert.deepEqual(units(scope()), { java: [], go: ['myworld-blog'], web: ['myworld-plan-ui-web'], e2e: true });
+}));
+
+test('git: 지우기만 해도 그 단위를 고른다', () => inRepo((repo, scope) => {
+  repo.git('rm', '-q', 'myworld-blog/internal/post.go');
+  repo.commit('rm');
+  assert.deepEqual(units(scope()), { java: [], go: ['myworld-blog'], web: [], e2e: true });
+  rmSync(join(repo.dir, 'myworld-common/src/main/java/Dates.java'));
+  assert.deepEqual(units(scope()).java, 'all', '커밋 안 한 삭제');
+}));
+
+test('git: 복사 감지를 켠 설정(diff.renames=copies)에서도 옛 경로가 나온다', () => inRepo((repo, scope) => {
+  repo.git('config', 'diff.renames', 'copies');
+  repo.git('mv', 'myworld-gateway/src/main/java/JwtFilter.java', 'docs/Moved.java.md');
+  repo.commit('mv');
+  assert.deepEqual(units(scope()).java, ['myworld-gateway']);
+}));
+
+test('git: VERIFY_HEAD 로 커밋 범위만 볼 때도 옛 경로가 나온다', () => inRepo((repo, scope) => {
+  const base = repo.git('rev-parse', 'HEAD');
+  repo.git('mv', 'myworld-blog/internal/draft.go', 'docs/draft.md');
+  const head = repo.commit('mv');
+  assert.deepEqual(units(scope({ base, head })).go, ['myworld-blog']);
+}));
+
+test('git: 추적 안 된 go.work.sum 은 세지 않고, 커밋된 go.work.sum 은 Go 전부', () => inRepo((repo, scope) => {
+  repo.write('go.work.sum', 'x\n');
+  assert.deepEqual(scope().files, []);
+  repo.commit('sum');
+  assert.equal(scope().go, 'all');
+}));
+
+test('git: merge-base 가 둘 이상인 교차 merge 는 고르지 않고 전부', () => inRepo((repo, scope) => {
+  /* main 의 조상 P 와 Hb 는 서로 조상이 아니다. main 은 둘을 합친 커밋, pr 도 둘을 따로 합친 커밋 */
+  repo.git('checkout', '-q', '-b', 'p', 'main');
+  repo.write('docs/p.md', 'p\n');
+  const p = repo.commit('P');
+  repo.git('checkout', '-q', '-b', 'hb', 'main');
+  repo.write('myworld-gateway/src/main/java/JwtFilter.java', 'changed\n');
+  const hb = repo.commit('Hb');
+  repo.git('checkout', '-q', 'main');
+  repo.git('merge', '-q', '--no-ff', '-m', 'main: P + Hb', p, hb);
+  repo.git('checkout', '-q', '-B', 'pr', p);
+  repo.git('merge', '-q', '--no-ff', '-m', 'pr: P + Hb', hb);
+  /* pr 쪽 merge 가 Hb 의 변경을 되돌린다 */
+  repo.git('checkout', '-q', p, '--', 'myworld-gateway/src/main/java/JwtFilter.java');
+  repo.commit('revert Hb');
+  assert.equal(repo.git('merge-base', '--all', 'HEAD', 'main').split('\n').length, 2);
+  assert.equal(scope(), null, 'changedSince 가 null 을 준다');
+  const cur = currentScope({}, repoLayout(repo.dir), repo.dir);
+  assert.equal(cur.scope.all, true);
+  assert.match(cur.note, /merge-base 가 둘 이상/);
+}));
+
+test('git: 기준 브랜치가 없으면 전부', () => inRepo((repo) => {
+  repo.git('checkout', '-q', '--detach');
+  repo.git('branch', '-q', '-D', 'main', 'pr');
+  assert.equal(changedSince({ cwd: repo.dir }, {}), null);
+  assert.equal(currentScope({}, repoLayout(repo.dir), repo.dir).scope.all, true);
+}));

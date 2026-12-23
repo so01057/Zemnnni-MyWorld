@@ -1901,7 +1901,7 @@ function changedFiles() {
     let screensOwners = null;
     if (files.includes('scripts/e2e-screens.mjs')) {
       const source = head ? git('show', `${head}:scripts/e2e-screens.mjs`) : readFileSync(fileURLToPath(import.meta.url), 'utf8');
-      const hunks = git('diff', '-U0', ...range, '--', 'scripts/e2e-screens.mjs');
+      const hunks = git('diff', '--no-renames', '-U0', ...range, '--', 'scripts/e2e-screens.mjs');
       const changedLines = [];
       for (const m of hunks.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
         const start = Number(m[1]);
@@ -1921,7 +1921,7 @@ function pickChanged() {
   const forced = forcedAllReason(process.env, { screens: true });
   if (forced) return { all: true, apps: Object.keys(APPS), reason: forced };
   const changed = changedFiles();
-  if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 찾지 못했다(얕은 clone 등)' };
+  if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 하나로 정하지 못했다(얕은 clone, 기준 없음, 교차 merge)' };
   const picked = selectApps(changed.files, changed.screensOwners);
   return { ...picked, reason: `${picked.reason} (기준 ${changed.base.slice(0, 9)}, 바뀐 파일 ${changed.files.length}개)` };
 }

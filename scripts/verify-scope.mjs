@@ -8,10 +8,12 @@
  *
  * 기준: VERIFY_BASE(없으면 E2E_SCREENS_BASE), 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지
  * (커밋 안 한 것, 추적 안 된 새 파일 포함). VERIFY_HEAD(없으면 E2E_SCREENS_HEAD)가 있으면 기준..HEAD 커밋만 본다.
+ * 바뀐 파일은 이름 바꾸기 감지를 끄고(--no-renames) 읽는다. 켜 두면 옮긴 파일의 옛 경로가 빠져, 파일을 잃은 단위가 검증에서 빠진다.
+ * merge-base 가 둘 이상이면(교차 merge) 어느 쪽으로 봐도 빠지는 파일이 생길 수 있어 고르지 않고 전부 돈다.
  *
  * 규칙(classify). 서비스·앱 목록은 저장소에서 읽는다(go.work, settings.gradle, apps/ 아래 폴더).
  *   go.work 의 Go 서비스 폴더              → 그 모듈의 gofmt·vet·test 와 통합 테스트
- *   go-common/, go.work                    → Go 전부 (go.work.sum 은 setup 이 만들고 커밋하지 않는 파일이라 보지 않는다)
+ *   go-common/, go.work, go.work.sum       → Go 전부 (setup 이 만든 추적 안 된 go.work.sum 은 바뀐 파일로 세지 않는다)
  *   settings.gradle 의 Gradle 모듈 폴더    → 그 모듈. myworld-common/ 과 루트 Gradle 파일은 Java 전부
  *   apps/<Vite 앱>/                        → 그 앱 빌드와 그 앱의 *.test.js
  *   apps/myworld-ui-common/, 루트 npm 파일 → 웹 전부
@@ -34,9 +36,9 @@ export const SCREENS_SCRIPT = 'scripts/e2e-screens.mjs';
 const SMOKE_SCRIPT = 'scripts/e2e-smoke.mjs';
 const GO_COMMON = 'go-common';
 const JAVA_COMMON = 'myworld-common';
-const ROOT_GO_FILES = ['go.work'];
-/* setup(go mod download)이 만들고 커밋하지 않는 파일. 워크트리마다 추적 안 된 채로 있어, 보면 로컬에서는 늘 Go 전부가 된다 */
-const GENERATED_FILES = ['go.work.sum'];
+const ROOT_GO_FILES = ['go.work', 'go.work.sum'];
+/* setup(go mod download)이 만들고 커밋하지 않는 파일. 워크트리마다 추적 안 된 채로 있어, 세면 로컬에서는 늘 Go 전부가 된다. 추적 안 된 것만 뺀다 */
+const UNTRACKED_GENERATED = ['go.work.sum'];
 const ROOT_GRADLE_FILES = ['build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat'];
 const ROOT_NPM_FILES = ['package.json', 'package-lock.json', '.npmrc'];
 /* 전부 도는 경로 가운데 화면 e2e 도 모든 앱을 도는 것. 스택 기동과 실행기가 달라질 수 있다 */
@@ -46,9 +48,14 @@ const SCREENS_ALL_PATHS = [
 const FULL_EVENTS = ['push', 'schedule', 'workflow_dispatch'];
 const SAFE_NAME = /^[A-Za-z0-9_-]+$/;
 
-export function git(...args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
+/* dir 저장소에서 git 을 돈다 */
+export function gitIn(dir, ...args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
 }
+export const git = (...args) => gitIn(root, ...args);
+
+/* 바뀐 파일을 읽는 git diff 는 늘 이 옵션으로: 이름 바꾸기·복사 감지를 꺼서 옮긴 파일의 옛 경로와 새 경로가 다 나오게 한다 */
+export const DIFF_NAMES = ['diff', '--no-renames', '--name-only'];
 
 /* 저장소에서 읽은 단위 목록: { goModules, javaModules, webApps, webCommon, pythonApps } */
 export function repoLayout(dir = root) {
@@ -70,7 +77,7 @@ export function repoLayout(dir = root) {
 
 /*
  * 파일 하나 → { unit, name?, screensAll?, why }.
- * unit: all | go | goAll | java | javaAll | web | webAll | python | k8s | docs | smoke | screens | generated
+ * unit: all | go | goAll | java | javaAll | web | webAll | python | k8s | docs | smoke | screens
  */
 export function classify(file, layout) {
   const f = file.replace(/\\/g, '/');
@@ -83,7 +90,6 @@ export function classify(file, layout) {
   if (f === SMOKE_SCRIPT) return { unit: 'smoke', why: '게이트웨이 스모크 스크립트' };
   if (top === 'scripts') return all('scripts/ 의 검증·스택 스크립트는 전부');
   if (!nested && ROOT_NPM_FILES.includes(f)) return { unit: 'webAll', screensAll: true, why: '루트 npm 파일은 웹 전부' };
-  if (!nested && GENERATED_FILES.includes(f)) return { unit: 'generated', why: 'setup 이 만드는 파일이라 보지 않는다' };
   if (!nested && ROOT_GO_FILES.includes(f)) return { unit: 'goAll', why: 'go.work 는 Go 전부' };
   if ((!nested && ROOT_GRADLE_FILES.includes(f)) || top === 'gradle') return { unit: 'javaAll', why: '루트 Gradle 파일은 Java 전부' };
   if (nested && top === GO_COMMON && layout.goModules.includes(top)) return { unit: 'goAll', why: `${GO_COMMON} 은 Go 전부` };
@@ -170,23 +176,28 @@ export function forcedAllReason(env = process.env, { screens = false } = {}) {
 }
 
 /*
- * main과 갈라진 뒤 바뀐 파일 → { base, head, range, files }. head 가 없으면 작업 트리까지(커밋 안 한 것, 추적 안 된 새 파일 포함),
- * 있으면 기준..head 커밋만 본다(지난 PR로 규칙을 시험할 때). 기준을 못 찾으면 null
+ * main과 갈라진 뒤 바뀐 파일 → { base, head, range, files }. head 가 없으면 작업 트리까지(커밋 안 한 것, 스테이징한 것,
+ * 추적 안 된 새 파일 포함), 있으면 기준..head 커밋만 본다(지난 PR로 규칙을 시험할 때).
+ * 옮기거나 지운 파일은 옛 경로도 나온다. 기준을 못 찾거나 merge-base 가 둘 이상이면 null(전부 돈다). cwd 는 시험용
  */
-export function changedSince({ base, head } = {}, env = process.env) {
+export function changedSince({ base, head, cwd = root } = {}, env = process.env) {
   base ??= env.VERIFY_BASE || env.E2E_SCREENS_BASE || undefined;
   head ??= env.VERIFY_HEAD || env.E2E_SCREENS_HEAD || undefined;
   try {
     if (!base) {
       for (const ref of ['origin/main', 'main']) {
-        try { base = git('merge-base', head || 'HEAD', ref); break; } catch { /* 다음 기준 */ }
+        let bases;
+        try { bases = gitIn(cwd, 'merge-base', '--all', head || 'HEAD', ref).split('\n').filter(Boolean); } catch { continue; }
+        if (bases.length !== 1) return null;
+        [base] = bases;
+        break;
       }
     }
     if (!base) return null;
     const range = head ? [base, head] : [base];
-    const diff = git('diff', '--name-only', ...range);
-    const untracked = head ? '' : git('ls-files', '--others', '--exclude-standard');
-    const files = [...new Set([diff, untracked].join('\n').split('\n').filter(Boolean))];
+    const diff = gitIn(cwd, ...DIFF_NAMES, ...range, '--');
+    const untracked = head ? [] : gitIn(cwd, 'ls-files', '--others', '--exclude-standard').split('\n').filter((f) => !UNTRACKED_GENERATED.includes(f));
+    const files = [...new Set([...diff.split('\n'), ...untracked].filter(Boolean))];
     return { base, head, range, files };
   } catch {
     return null;
@@ -194,12 +205,12 @@ export function changedSince({ base, head } = {}, env = process.env) {
 }
 
 /* 환경과 git 으로 지금 검증 범위를 정한다 → { scope, note } */
-export function currentScope(env = process.env, layout = repoLayout()) {
+export function currentScope(env = process.env, layout = repoLayout(), cwd = root) {
   const forced = forcedAllReason(env);
   if (forced) return { scope: allScope(forced, layout), note: forced };
-  const changed = changedSince({}, env);
+  const changed = changedSince({ cwd }, env);
   if (!changed) {
-    const reason = 'main과의 기준 커밋을 찾지 못했다(얕은 clone 등)';
+    const reason = 'main과의 기준 커밋을 하나로 정하지 못했다(얕은 clone, 기준 없음, merge-base 가 둘 이상인 교차 merge)';
     return { scope: allScope(reason, layout), note: reason };
   }
   return { scope: selectScope(changed.files, layout), note: `기준 ${changed.base.slice(0, 9)}, 바뀐 파일 ${changed.files.length}개` };

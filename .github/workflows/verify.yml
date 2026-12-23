@@ -35,10 +35,11 @@ on:
 permissions:
   contents: read
 
-# 새 커밋(opened·synchronize·reopened)과 main 실행은 같은 묶음의 앞선 실행을 취소한다.
+# 새 커밋(opened·synchronize·reopened)은 같은 PR의 앞선 실행을 취소한다.
 # 라벨 이벤트는 취소하지 않고 앞선 실행이 끝나기를 기다린다. 끝난 뒤 verify job 이 그 결과를 다시 쓸지 정한다.
+# PR이 아닌 실행은 이벤트마다 묶음이 다르다(…-push, …-schedule, …-workflow_dispatch). main push 가 매일 전체 검증을 취소하지 않는다.
 concurrency:
-  group: verify-${{ github.event.pull_request.number || github.ref }}
+  group: verify-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.event_name) }}
   cancel-in-progress: ${{ github.event.action != 'labeled' }}
 
 jobs:
