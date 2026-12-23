@@ -88,7 +88,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 
 1. 브라우저가 access token(JWT)을 화면 메모리에, refresh token을 HttpOnly 쿠키에 둔다.
 2. 요청마다 `Authorization: Bearer <JWT>`를 게이트웨이로 보낸다.
-3. 게이트웨이가 외부에서 온 `X-User-Id`, `X-User-Role`을 먼저 지우고(`HeaderSanitizerFilter`), JWT 서명·만료·로그아웃 시각을 검증한 뒤(`JwtAuthorizationFilter`) 두 헤더를 토큰 값으로 다시 붙인다.
+3. 게이트웨이가 외부에서 온 `X-User-Id`, `X-User-Role`, `X-User-Token-Iat`, `X-User-Token-Exp`를 먼저 지우고(`HeaderSanitizerFilter`), JWT 서명·만료·로그아웃 시각을 검증한 뒤(`JwtAuthorizationFilter`) 네 헤더를 토큰 값으로 다시 붙인다. 뒤의 둘은 토큰의 발급 시각(`iat`)과 만료 시각(`exp`)이고 초 단위 유닉스 시각이다.
 4. 서비스는 JWT를 보지 않고 헤더만 믿는다. 서비스 언어(Java, Go)와 무관하다.
 5. access token이 만료되면 refresh 쿠키로 새 토큰을 받는다(silent).
 
@@ -100,6 +100,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | refresh 쿠키 `HttpOnly`, `Secure`, `SameSite=Strict` | `AuthCookieWriter` |
 | refresh token 회전과 재사용 감지(30초 유예) | `RefreshTokenService` |
 | 로그아웃 시각 이전 토큰 일괄 무효화(Redis) | `JwtAuthorizationFilter`, `AuthConstants.logoutKey` |
+| 토큰의 발급·만료 시각을 서비스에 헤더로 넘김(`X-User-Token-Iat`, `X-User-Token-Exp`) | `JwtAuthorizationFilter`, `go-common/authheader`의 `TokenIssuedAt`·`TokenExpiresAt` |
 | 서명 키는 auth와 게이트웨이에만 있다 | `JwtUtils`, lint `jwt-verify-only-in-gateway` |
 | 백엔드 서비스는 `ClusterIP`, 외부에는 게이트웨이와 UI만 열린다 | `k8s/*.yaml` |
 
@@ -113,3 +114,4 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 4 | 탈취된 access token의 유효 시간 | 기본 60분(`JWT_ACCESS_TOKEN_MINUTES`) | 15~30분으로 줄임. silent refresh가 있어 사용자 영향 없음 |
 | 5 | refresh 쿠키가 모든 경로에 전송됨 | `path=/` | `/api/v1/auth`로 좁힘 |
 | 6 | `JWT_SECRET` 유출 시 임의 토큰 위조 | 단일 대칭 키 | 운영 서버 이전 때 키 교체 검토(전 사용자 재로그인), 장기적으로 2.4의 비대칭 키 |
+| 7 | 만료되거나 로그아웃된 토큰으로 연 실시간 연결(SSE)이 열린 채 남음 | 게이트웨이는 연결을 열 때 한 번만 검사한다. 서비스에 발급·만료 시각 헤더는 넘긴다(T-57m) | 연결을 받는 서비스가 만료 시각에 끊고 로그아웃 시각과 비교(T-57n) |

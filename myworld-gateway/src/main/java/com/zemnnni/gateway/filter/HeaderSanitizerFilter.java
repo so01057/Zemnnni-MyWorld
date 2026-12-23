@@ -22,11 +22,14 @@ public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
 
-        /* 1. 외부 클라이언트가 직접 심어 보낸 X-User-Id, X-User-Role 위조 헤더 강제 제거 (세척) */
+        /* 1. 외부 클라이언트가 직접 심어 보낸 X-User-Id, X-User-Role, X-User-Token-Iat, X-User-Token-Exp 위조 헤더 강제 제거 (세척).
+           HttpHeaders는 이름의 대소문자를 가리지 않고, remove는 같은 이름으로 여러 번 온 값을 모두 지운다 */
         ServerHttpRequest sanitizedRequest = request.mutate()
                 .headers(headers -> {
                     headers.remove(AuthConstants.HEADER_USER_ID);
                     headers.remove(AuthConstants.HEADER_USER_ROLE);
+                    headers.remove(JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT);
+                    headers.remove(JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP);
                 })
                 .build();
 

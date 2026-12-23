@@ -8,16 +8,24 @@ package authheader
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 )
 
-// Header names shared with the gateway (AuthConstants on the Java side).
+// Header names shared with the gateway (AuthConstants and JwtAuthorizationFilter on the Java side).
 const (
 	HeaderUserID   = "X-User-Id"
 	HeaderUserRole = "X-User-Role"
+	// HeaderUserTokenIat and HeaderUserTokenExp carry the token's iat and exp claims as Unix seconds.
+	HeaderUserTokenIat = "X-User-Token-Iat"
+	HeaderUserTokenExp = "X-User-Token-Exp"
 )
+
+// maxTokenUnixSeconds is 9999-12-31T23:59:59Z. A larger value is not a real token time.
+const maxTokenUnixSeconds = 253402300799
 
 // Roles match RoleCode in myworld-common.
 const (
@@ -84,4 +92,42 @@ func RequireAdmin(next http.Handler) http.Handler {
 func From(ctx context.Context) User {
 	u, _ := ctx.Value(key{}).(User)
 	return u
+}
+
+// TokenIssuedAt returns when the token that authenticated the request was issued (its iat
+// claim). ok is false when the gateway sent no usable value: treat the time as unknown.
+// A service holding a long-lived connection compares it with the user's logout time.
+func TokenIssuedAt(r *http.Request) (issuedAt time.Time, ok bool) {
+	return tokenTime(r, HeaderUserTokenIat)
+}
+
+// TokenExpiresAt returns when the token that authenticated the request expires (its exp
+// claim). ok is false when the gateway sent no usable value: treat the time as unknown.
+// A service holding a long-lived connection closes it at this time.
+func TokenExpiresAt(r *http.Request) (expiresAt time.Time, ok bool) {
+	return tokenTime(r, HeaderUserTokenExp)
+}
+
+// tokenTime reads one Unix-seconds header. The gateway sets exactly one value of plain
+// digits, so anything else (missing, repeated, signed, spaced, fractional, zero, out of
+// range) is unknown rather than an error.
+func tokenTime(r *http.Request, header string) (time.Time, bool) {
+	values := r.Header.Values(header)
+	if len(values) != 1 {
+		return time.Time{}, false
+	}
+	raw := values[0]
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, c := range raw {
+		if c < '0' || c > '9' {
+			return time.Time{}, false
+		}
+	}
+	seconds, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || seconds <= 0 || seconds > maxTokenUnixSeconds {
+		return time.Time{}, false
+	}
+	return time.Unix(seconds, 0), true
 }
