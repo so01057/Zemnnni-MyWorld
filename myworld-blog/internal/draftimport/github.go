@@ -139,7 +139,8 @@ func (c *client) get(ctx context.Context, url string, v any) (string, error) {
 
 // peekComment reads what it can about the first comment of a cut-off comment list: the fields
 // that come before the cut. It never decodes a field it does not name, so the body is not
-// read. A field it could not reach stays zero.
+// read. A field it could not reach stays zero. GitHub sends body before author_association,
+// so on a real response the author is one of those fields.
 func peekComment(head []byte) ghComment {
 	var c ghComment
 	dec := json.NewDecoder(bytes.NewReader(head))
