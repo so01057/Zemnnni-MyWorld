@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/withdrawal"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-notify/internal/inbox"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-notify/internal/live"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-notify/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-notify/migrations"
 )
@@ -41,7 +43,7 @@ const (
 
 // TestIntegration runs against a real Postgres and a real Redis: migrations up and down, the
 // consumer (repeats, bad messages, a database failure, a lost consumer group), the inbox API,
-// withdrawal and retention. It needs NOTIFY_IT_ADMIN_URL, an admin connection to a throwaway
+// the realtime connection over Redis Pub/Sub, withdrawal and retention. It needs NOTIFY_IT_ADMIN_URL, an admin connection to a throwaway
 // Postgres, and without it the test is skipped so plain `go test` stays fast and offline. Redis is
 // NOTIFY_IT_REDIS_ADDR, by default the local stack's 127.0.0.1:56379, without a password.
 //
@@ -62,12 +64,12 @@ func TestIntegration(t *testing.T) {
 	}
 	rdb := itRedis(t, ctx)
 
-	svc := New(pool)
+	cfg := platform.Config{ConsumeEvery: 100 * time.Millisecond, WithdrawalEvery: 100 * time.Millisecond, RetentionDays: 90}
+	svc := New(pool, rdb, cfg)
 	srv := httptest.NewServer(svc.Handler)
 	defer srv.Close()
 	call := caller(t, srv.URL)
-	background := Background(ctx, svc, rdb, platform.Config{
-		ConsumeEvery: 100 * time.Millisecond, WithdrawalEvery: 100 * time.Millisecond, RetentionDays: 90})
+	background := Background(ctx, svc, rdb, cfg)
 	/* Registered after the pool's and Redis's cleanups, so the readers stop before those close. */
 	t.Cleanup(func() {
 		cancel()
@@ -137,6 +139,12 @@ func TestIntegration(t *testing.T) {
 	}
 	call(http.MethodGet, "/rooms/plan/notifications?limit=0", userA, nil, http.StatusBadRequest)
 	call(http.MethodGet, "/rooms/plan/notifications?before=nope", userA, nil, http.StatusBadRequest)
+	/* A lower-case id is the same id: the second page again, not the first. */
+	var lowered pageBody
+	decode(t, call(http.MethodGet, "/rooms/plan/notifications?limit=2&before="+strings.ToLower(*first.Data.NextBefore), userA, nil, http.StatusOK), &lowered)
+	if len(lowered.Data.Items) != 1 || lowered.Data.Items[0].ID != second.Data.Items[0].ID {
+		t.Fatalf("page before a lower-case id = %+v", lowered.Data)
+	}
 	var none pageBody
 	decode(t, call(http.MethodGet, "/rooms/blog/notifications", userA, nil, http.StatusOK), &none)
 	if none.Data.Items == nil || len(none.Data.Items) != 0 {
@@ -228,16 +236,109 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("stored %d after the group was lost, want 1", n)
 	}
 
-	/* Retention: older than 90 days goes, the rest stays. */
+	/* The realtime connection. Two windows of A and one of B; each starts with the counts. */
+	call(http.MethodGet, "/stream", "", nil, http.StatusUnauthorized)
+	call(http.MethodGet, "/stream?access_token=made-up", "", nil, http.StatusUnauthorized)
+	a1, a2, b1 := openStream(t, srv.URL, userA, ""), openStream(t, srv.URL, userA, ""), openStream(t, srv.URL, userB, "")
+	for _, s := range []*stream{a1, a2, b1} {
+		if e := s.next(t); e.name != inbox.KindUnread {
+			t.Fatalf("a connection must start with the counts: %+v", e)
+		}
+	}
+	publish(t, ctx, rdb, event(userA, "plan", "실시간 알림", "plan:live-1", time.Now().UTC()))
+	var liveID string
+	for _, s := range []*stream{a1, a2} {
+		e := s.next(t)
+		var n inbox.Pushed
+		decode(t, e.data, &n)
+		if e.name != inbox.KindNotification || e.id == "" || n.ID != e.id || n.Service != "plan" || n.Title != "실시간 알림" ||
+			n.Body != "지어낸 본문" || n.Path != "/it/plan:live-1" || n.Level != "info" {
+			t.Fatalf("pushed notification = %+v", e)
+		}
+		liveID = e.id
+		var u inbox.Unread
+		if e = s.next(t); e.name != inbox.KindUnread {
+			t.Fatalf("the counts must follow the notification: %+v", e)
+		}
+		decode(t, e.data, &u)
+		if u.UnreadCount != 4 || len(u.Rooms) != 2 || u.Rooms[1].Service != "plan" || u.Rooms[1].UnreadCount != 3 {
+			t.Fatalf("pushed counts = %+v", u)
+		}
+	}
+	/* B hears nothing of A's. */
+	b1.quiet(t, 500*time.Millisecond)
+	b1.close()
+
+	/* Reading in one window changes the counts in the others. */
+	call(http.MethodPost, "/rooms/plan/read", userA, map[string]string{"upTo": liveID}, http.StatusOK)
+	for _, s := range []*stream{a1, a2} {
+		var u inbox.Unread
+		e := s.next(t)
+		decode(t, e.data, &u)
+		if e.name != inbox.KindUnread || u.UnreadCount != 1 {
+			t.Fatalf("counts after a read = %+v", e)
+		}
+	}
+
+	/* A window that was away continues after the last event it got. The first of the two it missed
+	   happened long ago, so its id sorts before liveID: it is still sent, because it was received after. */
+	a2.close()
+	publish(t, ctx, rdb, event(userA, "plan", "늦게 온 옛 알림", "plan:live-2", base.Add(-2*time.Hour)))
+	if e := a1.next(t); e.name != inbox.KindNotification || e.id >= liveID {
+		t.Fatalf("a late notification = %+v", e)
+	}
+	a1.next(t)
+	publish(t, ctx, rdb, event(userA, "invest", "자리를 비운 사이의 알림", "invest:live-3", time.Now().UTC()))
+	a1.next(t)
+	a1.next(t)
+	a2 = openStream(t, srv.URL, userA, strings.ToLower(liveID))
+	for _, want := range []string{"늦게 온 옛 알림", "자리를 비운 사이의 알림"} {
+		var n inbox.Pushed
+		e := a2.next(t)
+		decode(t, e.data, &n)
+		if e.name != inbox.KindNotification || n.Title != want {
+			t.Fatalf("replayed = %+v, want %s", e, want)
+		}
+	}
+	if e := a2.next(t); e.name != inbox.KindUnread {
+		t.Fatalf("the counts must follow the replay: %+v", e)
+	}
+	/* An id the user does not have: read the lists again. */
+	gone := openStream(t, srv.URL, userA, ids.NewULID())
+	if e := gone.next(t); e.name != live.EventReset {
+		t.Fatalf("an unknown Last-Event-ID = %+v, want reset", e)
+	}
+	gone.close()
+	a2.close()
+	failed, err := http.NewRequest(http.MethodGet, srv.URL+BasePath+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed.Header.Set(authheader.HeaderUserID, userA)
+	failed.Header.Set(live.HeaderLastEventID, "nope")
+	if res, err := http.DefaultClient.Do(failed); err != nil || res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a Last-Event-ID that is no ULID = %v, %v, want 400", res, err)
+	} else {
+		_ = res.Body.Close()
+	}
+
+	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
+	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
 	publish(t, ctx, rdb, event(userB, "plan", "오래된 알림", "plan:old", time.Now().UTC().AddDate(0, 0, -91)))
 	publish(t, ctx, rdb, event(userB, "plan", "아직 남는 알림", "plan:89", time.Now().UTC().AddDate(0, 0, -89)))
+	publish(t, ctx, rdb, event(userB, "plan", "오래전에 받은 먼 미래의 알림", "plan:future-old", time.Now().UTC().AddDate(50, 0, 0)))
+	publish(t, ctx, rdb, event(userB, "plan", "방금 받은 먼 미래의 알림", "plan:future-new", time.Now().UTC().AddDate(50, 0, 0)))
 	waitDrained(t, ctx, rdb)
+	exec(t, ctx, pool, `UPDATE nt_notification SET create_dt = create_dt - interval '91 days' WHERE dedupe_key = 'plan:future-old'`)
 	purged, err := svc.Inbox.Purge(ctx, 90)
-	if err != nil || purged != 1 {
-		t.Fatalf("purge = %d, %v, want 1", purged, err)
+	if err != nil || purged != 2 {
+		t.Fatalf("purge = %d, %v, want 2", purged, err)
 	}
-	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userB); n != 3 {
-		t.Fatalf("B has %d notifications after the purge, want 3", n)
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1 AND dedupe_key IN ('plan:old', 'plan:future-old')`, userB); n != 0 {
+		t.Fatalf("%d notifications past the retention are left", n)
+	}
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userB); n != 4 {
+		t.Fatalf("B has %d notifications after the purge, want 4", n)
 	}
 
 	/* Withdrawal: A's notifications go, B's stay. */
@@ -247,9 +348,11 @@ func TestIntegration(t *testing.T) {
 	waitFor(t, "the withdrawn user's notifications to be deleted", func() bool {
 		return count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userA) == 0
 	})
-	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userB); n != 3 {
-		t.Fatalf("B has %d notifications after A withdrew, want 3", n)
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userB); n != 4 {
+		t.Fatalf("B has %d notifications after A withdrew, want 4", n)
 	}
+	/* The withdrawn user's open connection is ended. */
+	a1.ended(t)
 	decode(t, call(http.MethodGet, "/rooms", userA, nil, http.StatusOK), &empty)
 	if empty.Data.UnreadCount != 0 || len(empty.Data.Rooms) != 0 {
 		t.Fatalf("a withdrawn user's rooms = %+v", empty.Data)
@@ -311,6 +414,101 @@ type pageBody struct {
 		HasNext    bool    `json:"hasNext"`
 		NextBefore *string `json:"nextBefore"`
 	} `json:"data"`
+}
+
+/* stream is one open realtime connection, read event by event. */
+type stream struct {
+	res    *http.Response
+	events chan streamEvent
+}
+
+type streamEvent struct {
+	name, id, data string
+}
+
+func openStream(t *testing.T, base, userID, lastID string) *stream {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, base+BasePath+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(authheader.HeaderUserID, userID)
+	req.Header.Set(authheader.HeaderUserRole, authheader.RoleUser)
+	if lastID != "" {
+		req.Header.Set(live.HeaderLastEventID, lastID)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream as %q = %d %s", userID, res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	s := &stream{res: res, events: make(chan streamEvent, 256)}
+	go func() {
+		defer close(s.events)
+		sc := bufio.NewScanner(res.Body)
+		var e streamEvent
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case line == "":
+				/* A block of comment lines only (the heartbeat) is not an event. */
+				if e.name != "" {
+					s.events <- e
+				}
+				e = streamEvent{}
+			case strings.HasPrefix(line, "event: "):
+				e.name = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "id: "):
+				e.id = strings.TrimPrefix(line, "id: ")
+			case strings.HasPrefix(line, "data: "):
+				e.data = strings.TrimPrefix(line, "data: ")
+			}
+		}
+	}()
+	t.Cleanup(s.close)
+	return s
+}
+
+func (s *stream) close() { _ = s.res.Body.Close() }
+
+func (s *stream) next(t *testing.T) streamEvent {
+	t.Helper()
+	select {
+	case e, ok := <-s.events:
+		if !ok {
+			t.Fatal("the stream ended")
+		}
+		return e
+	case <-time.After(15 * time.Second):
+		t.Fatal("no event in time")
+	}
+	return streamEvent{}
+}
+
+func (s *stream) quiet(t *testing.T, d time.Duration) {
+	t.Helper()
+	select {
+	case e, ok := <-s.events:
+		t.Fatalf("unexpected event (open %v): %+v", ok, e)
+	case <-time.After(d):
+	}
+}
+
+func (s *stream) ended(t *testing.T) {
+	t.Helper()
+	deadline := time.After(15 * time.Second)
+	for {
+		select {
+		case _, ok := <-s.events:
+			if !ok {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the stream did not end")
+		}
+	}
 }
 
 func event(userID, service, title, dedupe string, at time.Time) notifyevent.Event {
