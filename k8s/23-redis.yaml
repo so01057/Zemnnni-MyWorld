@@ -1,11 +1,36 @@
 # ==========================================================================
-# [myworld] 통합 로그아웃 전파용 Redis (게이트웨이/auth 서비스 공유)
-# 용도: 로그아웃 시각(auth:logout:{userId})을 기록해, 게이트웨이가 매 요청마다
-#      "이 JWT가 마지막 로그아웃 이후에 발급된 것인지"를 검사해 즉시 무효화한다.
+# [myworld] 공용 Redis (게이트웨이·auth·서비스 공유)
+# 용도: 1) 로그아웃 시각(auth:logout:{userId}) — 게이트웨이가 매 요청마다 "이 JWT가 마지막
+#         로그아웃 이후에 발급된 것인지"를 검사해 즉시 무효화한다.
+#       2) 서비스 간 이벤트 스트림 — myworld:events:user-withdrawn(탈퇴 정리),
+#         myworld:events:notification(알림). 스트림과 소비자 그룹이 여기에 있다.
 # 포트: 6379 | ClusterIP 전용 (외부 미노출)
-# 데이터: emptyDir — pod 재기동 시 로그아웃 기록이 초기화되지만, 어차피 TTL(토큰
-#         만료시간)로 자동 소멸하는 휘발성 데이터라 영속 볼륨이 필요 없음
+# 데이터: PVC myworld-redis-data (local-path, 서버 디스크) + AOF(appendfsync everysec).
+#         파드가 새로 떠도 스트림·소비자 그룹·로그아웃 기록이 남는다. 노드가 갑자기 꺼지면
+#         마지막 1초 안의 쓰기는 잃을 수 있다.
+#         local-path 의 회수 정책은 Delete 다. PVC 를 지우면 데이터도 함께 사라지므로
+#         되돌릴 때도 PVC 는 지우지 않는다.
+# 로컬 스택(scripts/dev-stack.sh)과 e2e 의 Redis 는 휘발성(--appendonly no) 그대로다.
 # ==========================================================================
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myworld-redis-data
+  namespace: myworld
+  labels:
+    app: myworld-redis
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      # local-path 는 크기를 강제하지 않는다. 실제 한도는 서버 디스크다.
+      # AOF 는 64MB 를 넘으면 다시 쓰여 줄어들므로(auto-aof-rewrite 기본값) 1Gi 면 넉넉하다.
+      storage: 1Gi
+
+---
 
 apiVersion: apps/v1
 kind: Deployment
@@ -17,6 +42,9 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 0
+  # 볼륨이 ReadWriteOnce 라 새 파드를 옛 파드와 겹쳐 띄우지 않는다(같은 AOF 를 둘이 쓰면 안 된다).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: myworld-redis
@@ -34,7 +62,9 @@ spec:
             - "--requirepass"
             - "$(REDIS_PASSWORD)"
             - "--appendonly"
-            - "no"
+            - "yes"
+            - "--appendfsync"
+            - "everysec"
           ports:
             - containerPort: 6379
           env:
@@ -65,7 +95,8 @@ spec:
               mountPath: /data
       volumes:
         - name: redis-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: myworld-redis-data
 
 ---
 
