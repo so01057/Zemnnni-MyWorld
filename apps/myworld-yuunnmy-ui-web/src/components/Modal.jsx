@@ -9,6 +9,19 @@
 import { useId } from 'react';
 import { Dialog } from '@myworld/ui-common';
 
+/*
+ * 확인 창의 "닫기"와 위험한 일 버튼 한 쌍(템플릿 끄기, 컨셉 보관). 처리 중(busy)에는 disabled 대신 aria-disabled로 두고 누름을 무시한다:
+ * disabled로 바꾸면 방금 누른 버튼에서 포커스가 빠져 화면 읽기 프로그램이 자리를 잃는다
+ */
+export function ConfirmActions({ busy, onClose, onConfirm, label, busyLabel }) {
+  return (
+    <>
+      <button type="button" className="btn btn-secondary" aria-disabled={busy || undefined} onClick={() => { if (!busy) onClose(); }}>닫기</button>
+      <button type="button" className="btn btn-danger" aria-disabled={busy || undefined} onClick={() => { if (!busy) onConfirm(); }}>{busy ? busyLabel : label}</button>
+    </>
+  );
+}
+
 export function Modal({ title, onClose, busy = false, children, actions }) {
   const id = useId();
   return (

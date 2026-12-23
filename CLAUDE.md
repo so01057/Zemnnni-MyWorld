@@ -101,6 +101,7 @@ List lint rules with `node scripts/lint-conventions.mjs --list`. Existing violat
 | `myworld-plan` | `pl_` |
 | `myworld-blog` | `bl_` |
 | `myworld-yuunnmy` | `yu_` |
+| `myworld-notify` | `nt_` |
 
 Add a new service's prefix here before creating its tables.
 

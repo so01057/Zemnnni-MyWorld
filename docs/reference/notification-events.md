@@ -128,4 +128,7 @@ DROP TABLE pl_notify_outbox;
 ## 운영에서 알아둘 것
 
 - `Relay`는 `XADD`에 `MAXLEN ~ 10000`을 붙인다. 받는 쪽이 오래 멈춰 있어도 스트림이 Redis 메모리를 다 쓰지 않게 하는 상한이고, 넘으면 가장 오래된 메시지부터 사라진다. Java에서 보낼 때도 같은 상한을 붙인다.
-- 스트림에 들어간 뒤의 보존은 Redis 설정에 달려 있다. outbox는 Redis에 넣는 데까지만 책임진다. 운영 Redis(`k8s/23-redis.yaml`)는 AOF와 영속 볼륨을 쓰므로 파드가 새로 떠도 스트림과 소비자 그룹이 남는다. 로컬 스택과 e2e의 Redis는 휘발성이라 재시작하면 사라진다. 자세한 것은 [`services/auth-gateway.md`](./services/auth-gateway.md)의 Redis 절에 있다.
+- 스트림에 들어간 뒤의 보존은 Redis 설정에 달려 있다. outbox는 Redis에 넣는 데까지만 책임진다. 운영 Redis(`k8s/23-redis.yaml`)는 AOF(`--appendonly yes`, `--appendfsync everysec`)와 PVC를 쓰므로, 스트림이 재시작 뒤에도 남는다. 파드가 새로 떠도 아직 읽지 않은 메시지와 소비자 그룹이 그대로다. 노드가 갑자기 꺼지면 마지막 1초 안의 쓰기는 잃을 수 있다. 그래도 받는 쪽이 10000건 넘게 밀리면 `MAXLEN` 때문에 오래된 알림부터 잘린다. 로컬 스택과 e2e의 Redis는 휘발성이라 재시작하면 사라진다.
+- `MAXLEN` 상한은 이 알림 스트림에만 있다. 같은 Redis의 탈퇴 스트림(`myworld:events:user-withdrawn`)에는 상한이 없다.
+- AOF 파일에는 알림 제목과 내용, `userId`가 암호화 없이 노드 디스크에 남는다. 받는 쪽이 처리하고 지운 메시지도 AOF를 다시 쓸 때까지는 파일에 남는다. 보호 수준은 알림 DB와 같고 노드 접근 권한으로 지킨다. 위 "넣어도 되는 내용"을 지키는 까닭이다.
+- 운영 Redis에 영속 볼륨을 처음 적용할 때는 Redis가 한 번 비워진다. 그때 스트림에 남아 있던 읽지 않은 알림은 사라지므로, 적용 직전에 `XINFO GROUPS myworld:events:notification`의 `pending`과 `lag`이 0인지 본다. 절차와 되돌리는 명령은 [`services/auth-gateway.md`](./services/auth-gateway.md)의 Redis 절에 있다.

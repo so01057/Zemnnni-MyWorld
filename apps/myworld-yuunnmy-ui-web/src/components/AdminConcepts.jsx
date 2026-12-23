@@ -12,7 +12,7 @@ import { formatTime } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import { Link, setLeaveGuard } from '../router.jsx';
 import { AdminOnly } from './AdminOnly.jsx';
-import { Modal } from './Modal.jsx';
+import { ConfirmActions, Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
 /* 그사이 다른 관리자가 바꿔 지금 할 수 없는 일. 안내하고 목록을 다시 읽는다 */
@@ -247,12 +247,7 @@ function ConceptsPanel({ api }) {
           title="컨셉 보관"
           busy={busy}
           onClose={() => setArchiving(null)}
-          actions={(
-            <>
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setArchiving(null)}>닫기</button>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={archive}>{busy ? '보관하는 중…' : '보관'}</button>
-            </>
-          )}
+          actions={<ConfirmActions busy={busy} onClose={() => setArchiving(null)} onConfirm={archive} label="보관" busyLabel="보관하는 중…" />}
         >
           <p>{archiving.name}을(를) 보관할까요? 리뷰 화면에서 더 고를 수 없어요. 이미 이 컨셉을 고른 리뷰의 다음 초안은 맨 앞 컨셉으로 써요.</p>
           {actionError && <Notice>{errorText(actionError, 'admin')}</Notice>}

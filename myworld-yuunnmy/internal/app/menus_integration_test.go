@@ -44,7 +44,7 @@ func TestIntegrationMenusPlace(t *testing.T) {
 		return columns, policies
 	}
 	for round := 1; round <= 2; round++ {
-		if err := Prepare(ctx, pool); err != nil {
+		if _, err := Prepare(ctx, pool, false); err != nil {
 			t.Fatalf("up %d: %v", round, err)
 		}
 		if c, n := state(); c != 2 || n != 1 {

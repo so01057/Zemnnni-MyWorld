@@ -23,6 +23,8 @@ const highEditRatio = 0.3
 // Repository is the data layer: SQL in, plain rows out. Times are Korea's wall clock.
 type Repository struct {
 	pool *pgxpool.Pool
+	/* notify: a draft that ends or fails also writes a notification to the outbox (Notifying). */
+	notify bool
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
@@ -487,22 +489,73 @@ func (r *Repository) StartDrafting(ctx context.Context, reviewID, actor string) 
 	})
 }
 
-// FinishDrafting ends a generation, with the reason when it failed.
+/*
+FinishDrafting ends a generation, with the reason when it failed. With notifications on, a failure
+also tells the owner, in the same transaction as the reason. A review that was no longer drafting
+(its failure is already recorded) gets no second notification. A notification that cannot be
+written is skipped (enqueue): the reason is recorded all the same.
+*/
 func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, message *string) error {
-	_, err := r.pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'N', draft_error = $2, modifier = $3, modify_dt = $4
-		WHERE review_id = $1`, reviewID, message, generatorActor, now())
-	return err
+	const finish = `UPDATE yu_review SET drafting_yn = 'N', draft_error = $2, modifier = $3, modify_dt = $4 WHERE review_id = $1`
+	if !r.notify || message == nil {
+		_, err := r.pool.Exec(ctx, finish, reviewID, message, generatorActor, now())
+		return err
+	}
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		s, drafting, err := subject(ctx, tx, reviewID)
+		if err != nil || s == nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, finish, reviewID, message, generatorActor, now()); err != nil {
+			return err
+		}
+		if drafting == "Y" {
+			enqueue(ctx, tx, reviewID, draftFailedEvent(*s))
+		}
+		return nil
+	})
 }
 
-// FailInterrupted ends generations a stopped process left running.
+/*
+FailInterrupted ends generations a stopped process left running. With notifications on, each
+owner is told their draft failed, in the same transaction. A notification that cannot be written
+is skipped (enqueue) and the generation is closed all the same.
+*/
 func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
-		modifier = $1, modify_dt = $2 WHERE drafting_yn = 'Y'`, generatorActor, now())
-	return tag.RowsAffected(), err
+	const fail = `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
+		modifier = $1, modify_dt = $2 WHERE drafting_yn = 'Y'`
+	if !r.notify {
+		tag, err := r.pool.Exec(ctx, fail, generatorActor, now())
+		return tag.RowsAffected(), err
+	}
+	var n int64
+	err := r.inTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, fail+` RETURNING review_id, owner_user_id, store_name, draft_started_at`, generatorActor, now())
+		if err != nil {
+			return err
+		}
+		failed, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (draftSubject, error) {
+			var s draftSubject
+			err := row.Scan(&s.reviewID, &s.owner, &s.storeName, &s.startedAt)
+			return s, err
+		})
+		if err != nil {
+			return err
+		}
+		for _, s := range failed {
+			enqueue(ctx, tx, s.reviewID, draftFailedEvent(s))
+		}
+		n = int64(len(failed))
+		return nil
+	})
+	return n, err
 }
 
 // SaveDraft stores a new version and moves an UPLOADED review to DRAFTED. Its number is one past
-// every version the review ever had, deleted ones too, so a number is never used twice.
+// every version the review ever had, deleted ones too, so a number is never used twice. With
+// notifications on, the owner is told the version is ready in the same transaction: no draft, no
+// notification. The other way round does not hold: a notification that cannot be written is
+// skipped (enqueue) and the version is saved.
 func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int, error) {
 	raw, err := json.Marshal(d.Blocks)
 	if err != nil {
@@ -532,6 +585,15 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 			ids.NewULID(), d.ReviewID, version, truncate(d.Title, blocks.MaxTitle), raw, report, d.Rounds, d.StyleGuideVersion,
 			d.ConceptID, actor, at, tags, d.CoverPhotoID); err != nil {
 			return err
+		}
+		if r.notify {
+			s, _, err := subject(ctx, tx, d.ReviewID)
+			if err != nil {
+				return err
+			}
+			if s != nil {
+				enqueue(ctx, tx, d.ReviewID, draftDoneEvent(*s, version))
+			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'DRAFTED', modifier = $2, modify_dt = $3
 			WHERE review_id = $1 AND status = 'UPLOADED'`, d.ReviewID, actor, at)

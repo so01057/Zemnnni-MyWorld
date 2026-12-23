@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -104,7 +105,9 @@ func newEvent(n int) Event {
 	}
 }
 
-// enqueue commits n events, one transaction each, and returns their IDs in order.
+// enqueue commits n events, one transaction each, and returns their IDs in the order Relay
+// reads them, which is event_id order. That is not always the order they were made in: two
+// ULIDs made in the same millisecond sort by their random part.
 func enqueue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, n int) []string {
 	t.Helper()
 	out := make([]string, 0, n)
@@ -122,6 +125,7 @@ func enqueue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, n int) []str
 		}
 		out = append(out, e.EventID)
 	}
+	sort.Strings(out)
 	return out
 }
 

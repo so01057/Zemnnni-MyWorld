@@ -31,7 +31,17 @@
 | `/api/v1/plan/**` | plan (`localhost:8084`) | `PLAN_SERVICE_URL` | JWT |
 | `/api/v1/blog/**` | blog (`localhost:8085`) | `BLOG_SERVICE_URL` | 공개(토큰이 있으면 헤더를 붙인다) |
 | `/api/v1/yuunnmy/**` | yuunnmy (`localhost:8086`) | `YUUNNMY_SERVICE_URL` | JWT (+ yuunnmy 허용 사용자 검사, 목록 밖은 404. 운영은 켬·로컬은 끔). 정회원 검사는 yuunnmy가 한다 |
+| `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
+
+## notify 라우트와 오래 열린 연결(SSE)
+
+- notify는 게이트웨이가 넣는 `X-User-Id`를 그대로 믿는다. 그래서 `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 로그인 없이 여는 것은 `/notify/health` 하나다. `NotifyRouteTest`가 게이트웨이를 실제로 띄워 토큰 없는 요청 401, 밖에서 보낸 `X-User-Id`·`X-User-Role`이 토큰의 값으로 바뀌는 것, `;x=1`·`%2F`·퍼센트 인코딩·`//`·`..` 변형으로 토큰 없이 notify에 닿지 못하는 것을 본다.
+- `?access_token=` 쿼리 토큰: `JwtAuthorizationFilter`는 `Authorization` 헤더가 없으면 모든 경로에서 쿼리의 토큰을 받는다(invest의 SSE가 쓴다). notify API만 예외로 받지 않는다. 토큰이 주소, 접근 로그, 브라우저 기록에 남기 때문이다. 디코드한 경로와 라우트 술어가 맞추는 경로 중 하나라도 `/api/v1/notify` 자신이거나 그 아래면 쿼리 토큰을 보지 않고, 헤더가 없으면 401이다. 그래서 notify의 실시간 연결은 브라우저 `EventSource`(헤더를 못 붙인다)가 아니라 `fetch`로 스트림을 읽어야 한다.
+- 응답 시간 제한: `spring.cloud.gateway.httpclient.response-timeout`과 라우트별 `response-timeout` 메타데이터를 두지 않았다. 값이 없으면 Spring Cloud Gateway(2023.0.1)는 응답 시간 제한을 걸지 않아, 이벤트가 없는 조용한 연결도 게이트웨이가 끊지 않는다. `NotifyRouteConfigurationTest`가 이 값이 없는지 본다. 이 값을 전체에 넣으면 SSE가 그 시간마다 끊긴다. 넣어야 하면 notify 라우트는 메타데이터 `response-timeout: -1`로 뺀다.
+- 응답 흘려 보내기: `text/event-stream` 응답은 게이트웨이가 모으지 않고 조각마다 바로 보낸다. `NotifyRouteTest`가 2초 간격의 이벤트 둘 중 첫 이벤트가 둘째를 보내기 전에 도착하는지 본다. notify 라우트에는 응답을 읽거나 바꾸는 필터(`ModifyResponseBody` 등)를 붙이지 않는다.
+- 게이트웨이 밖은 확인하지 않았다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 https 리다이렉트 미들웨어뿐이고 시간 제한이나 Buffering 미들웨어가 없다. Traefik 자체의 기본 시간 제한과 중간 프록시가 조용한 연결을 끊는지는 SSE를 배포할 때 운영에서 본다. 서버가 주기적으로 주석 줄(`: ping`)을 보내면 안전하다.
+- 운영 값 `NOTIFY_SERVICE_URL`(ConfigMap `myworld-gateway-config`)과 CORS Origin `https://notify.zemnnni.com`은 배포 spec에서 더한다. 지금 CORS 기본 Origin 목록에는 notify가 없다.
 
 ## invest 주인 검사와 yuunnmy 허용 사용자 검사
 
@@ -61,6 +71,14 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 - 운영은 AOF(`--appendonly yes`, `--appendfsync everysec`)와 PVC `myworld-redis-data`(`local-path`, 1Gi)를 쓴다. 파드가 새로 떠도 스트림, 소비자 그룹, 로그아웃 기록이 남는다. 노드가 갑자기 꺼지면 마지막 1초 안의 쓰기는 잃을 수 있다.
 - 그래도 알림 스트림은 `MAXLEN ~ 10000`으로 잘린다. 받는 쪽이 10000건 넘게 밀리면 오래된 알림부터 사라진다. 재시작과는 상관없는 상한이다.
+- `MAXLEN` 상한은 알림 스트림(`myworld:events:notification`)에만 있다. 탈퇴 스트림(`myworld:events:user-withdrawn`)에는 상한이 없다. 탈퇴 이벤트는 잘리면 안 되고, 받는 서비스가 지우지 않아 탈퇴 건수만큼 계속 남는다.
+- AOF 파일에는 Redis에 쓴 값이 암호화 없이 노드 디스크에 남는다: 사용자 ID와 로그아웃 시각, 탈퇴 스트림의 `userId`, 알림 제목과 내용. 지운 메시지나 TTL이 지난 키도 AOF를 다시 쓸 때(파일이 커지면 Redis가 스스로 다시 쓴다)까지는 파일에 남는다. 보호 수준은 DB와 같다. 따로 암호화하지 않고 노드 접근 권한으로 지킨다. 그래서 알림에 넣어도 되는 내용을 계약([`../notification-events.md`](../notification-events.md) "넣어도 되는 내용")이 정한다.
+- 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다.
+- 되돌릴 때는 옛 매니페스트를 apply한다. Redis가 다시 한 번 비워지고, PVC와 그 안의 AOF는 남아서 새 매니페스트를 다시 apply하면 되돌리기 직전 상태에서 이어진다.
+
+  ```bash
+  git show 92fe79d2^:k8s/23-redis.yaml | ssh myworld-srv 'sudo k3s kubectl apply -f -'
+  ```
 - 볼륨이 ReadWriteOnce라 Deployment 전략은 `Recreate`다. 파드를 바꾸는 동안 수 초~수십 초 Redis가 없다.
 - `local-path`의 회수 정책은 `Delete`다. PVC를 지우면 데이터도 사라진다. 매니페스트를 되돌릴 때도 PVC는 지우지 않는다. PVC는 서버 디스크에 있으므로 그 자체로 백업은 아니다.
 - 메모리 한도는 192Mi다. `maxmemory`는 두지 않았고, 스트림 크기는 보내는 쪽의 `MAXLEN`이 막는다.

@@ -223,7 +223,8 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	api.status.Store(http.StatusOK)
 	cfg := platform.Config{NaverBaseURL: naverURL, Storage: platform.StorageConfig{LocalDir: t.TempDir()},
 		LLM: platform.LLMConfig{Mode: "api-then-cli", APIKey: itKey, APIBaseURL: api.URL, Model: "model-small",
-			ModelStrong: "model-strong", CLIPath: os.Args[0], CLIToken: itToken, DailyLimit: 100}}
+			ModelStrong: "model-strong", CLIPath: os.Args[0], CLIToken: itToken, DailyLimit: 100},
+		Notify: platform.NotifyConfig{Enabled: true}}
 	svc := New(ctx, pool, cfg)
 	srv := httptest.NewServer(svc.Handler)
 	defer srv.Close()
@@ -383,6 +384,16 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	if one.Data.Status != "DRAFTED" || one.Data.DraftingYn != "N" || one.Data.DraftError != nil || one.Data.LatestDraft == nil || *one.Data.LatestDraft != 1 {
 		t.Fatalf("after draft 1 = %+v", one.Data)
 	}
+	/* The finished draft told the owner once, with the store name and the draft's screen path. */
+	var storeName string
+	if err := pool.QueryRow(ctx, `SELECT store_name FROM yu_review WHERE review_id = $1`, one.Data.ReviewID).Scan(&storeName); err != nil {
+		t.Fatal(err)
+	}
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0] != (outboxRow{UserID: owner, Service: "yuunnmy", Type: "review.draft.done",
+		Title: "초안이 완성됐어요", Body: storeName, Path: "/reviews/" + one.Data.ReviewID + "/drafts/1", Level: "info",
+		DedupeKey: "review.draft.done:" + one.Data.ReviewID + ":1", Creator: "yuunnmy"}) {
+		t.Fatalf("outbox after draft 1 = %+v", got)
+	}
 	if got := callTrail(t, ctx, pool); got != "review.draft.write:API:FAILED,review.draft.write:API:DONE,review.draft.edit:API:DONE,"+
 		"review.draft.revise:API:DONE,review.draft.edit:API:DONE" {
 		t.Fatalf("draft 1 calls = %s", got)
@@ -476,7 +487,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	if _, err := pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'Y' WHERE review_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := Prepare(ctx, pool); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatal(err)
 	}
 	var drafting, reason string

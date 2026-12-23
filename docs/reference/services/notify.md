@@ -17,7 +17,8 @@ test -z "$(gofmt -l .)" && go vet ./... && go test ./...
 NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run TestIntegration ./internal/app/
 ```
 
-- `go.work`에 등록되기 전(T-57c 전)에는 위 명령 앞에 `GOWORK=off`를 붙인다. 등록 전에는 `npm run verify`의 go 단계가 이 모듈을 돌지 않는다.
+- `go.work`에 등록돼 있다(T-57c). `npm run verify`의 go 단계가 이 모듈의 gofmt·vet·단위 테스트를 돌리고, `npm run verify:e2e`가 `TestIntegration`과 `go-common/notifyevent`의 통합 테스트를 로컬 스택의 Postgres·Redis로 돌린다.
+- 로컬 스택: `bash scripts/dev-stack.sh up gateway notify`(서비스를 적지 않으면 notify도 같이 뜬다). DB `myworld_notify`를 만들고 8087에 띄운다. 새 알림을 1초 주기로 받는다(`NOTIFY_CONSUME_INTERVAL_MS=1000`). 확인은 `curl http://127.0.0.1:8087/health`.
 - `TestIntegration`은 `NOTIFY_IT_ADMIN_URL`(버려도 되는 Postgres의 관리자 연결)이 없으면 건너뛴다. Redis는 `NOTIFY_IT_REDIS_ADDR`(기본 `127.0.0.1:56379`, 비밀번호 없음)이고 DB 14번을 쓴다. 스트림 이름이 계약으로 고정이라 다른 것과 섞이지 않게 번호를 따로 잡았다(`go-common/notifyevent` 시험은 15번).
 
 ## 테이블
@@ -66,7 +67,7 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - `limit`이 1 이상의 정수가 아니거나 `before`·`upTo`가 ULID가 아니면 400 `COMMON400`.
 - `upTo`는 찾는 값이 아니라 위치다. 남의 알림 id를 넣어도 바뀌는 것은 부른 사용자의 알림뿐이다.
 - 알림이 없는 방을 물으면 빈 목록이 나온다. `service` 값이 계약의 목록에 있는지는 보지 않는다(모양만 본다).
-- 게이트웨이 라우트는 아직 없다(T-57c). 지금은 서비스에 직접 부른다.
+- 게이트웨이 라우트가 있다(T-57d): `/api/v1/notify/**`와 `/notify/health`가 `NOTIFY_SERVICE_URL`(기본 `http://localhost:8087`)로 간다. 로컬은 `http://127.0.0.1:8080/api/v1/notify/rooms`에 `Authorization: Bearer <토큰>`으로 부른다. 토큰은 헤더로만 받는다. `?access_token=` 쿼리는 notify에서 통하지 않는다([auth-gateway.md](auth-gateway.md) "notify 라우트와 오래 열린 연결(SSE)").
 
 ## 웹 화면
 
@@ -121,10 +122,20 @@ node scripts/e2e-screens.mjs notify
 
 ## 열린 과제
 
-- `go.work`, `scripts/verify.sh`(go 단계와 e2e 통합 테스트), 로컬 스택(`scripts/dev-stack.sh`, `stack-clean.sh`의 포트 8087, DB `myworld_notify`) 등록, 게이트웨이 라우트와 smoke 단계: T-57c(ops).
-- 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다.
+- smoke 단계: 게이트웨이 라우트가 생겼으니 `scripts/e2e-smoke.mjs`에 notify 단계를 더한다(`/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, 두 사용자가 각자 자기 알림만 보는지). `scripts/dev-stack.sh`의 "게이트웨이 라우트는 아직 없어" 주석도 그때 고친다.
+- 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다. 게이트웨이는 응답 시간 제한이 없고 `text/event-stream`을 모으지 않고 흘려 보낸다(T-57d에서 확인). 쿼리 토큰을 받지 않으므로 화면은 `EventSource`가 아니라 헤더를 붙일 수 있는 `fetch` 스트림으로 연결한다.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면: 웹 화면은 있다(위 "웹 화면"). 루트 `package.json`의 `workspaces` 등록, 로컬 스택 확인, 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기, 공통 헤더의 제품 이동 메뉴, 운영 배포(도메인·k8s)가 남았다.
 - 운영 배포: k8s 매니페스트, DB·사용자 만들기, 이미지 빌드. Dockerfile은 있다(`docker build -f myworld-notify/Dockerfile -t myworld-notify .`, 빌드 컨텍스트는 저장소 루트).
-- 루트 `CLAUDE.md`의 "Table prefixes" 표에 `myworld-notify` → `nt_`를 더하는 일(공유 파일이라 T-57c에서).
+
+## 게이트웨이와 배포에서 지킬 것
+
+#295 검증에서 정한 조건이다. 라우트와 매니페스트를 만드는 PR이 지킨다.
+
+- `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다(`NotifyRouteTest`가 본다). 이 서비스는 게이트웨이가 넣는 사용자 헤더(`X-User-Id`)를 그대로 믿는다.
+- 서비스 8087은 ClusterIP로 두어 게이트웨이만 닿게 한다. Ingress를 직접 붙이지 않는다.
+- 로그인 없이 여는 것은 health(`/notify/health`) 하나뿐이다.
+- 운영 게이트웨이에 `NOTIFY_SERVICE_URL`(ConfigMap `myworld-gateway-config`)과 CORS Origin `https://notify.zemnnni.com`을 더한다. 둘 다 아직 없다.
+- 화면은 `title`과 `body`를 글자로만 보이고(HTML로 넣지 않는다), `path`는 `service`로 정한 도메인 뒤에만 붙인다. 서버는 받은 글자를 바꾸지 않고 그대로 돌려준다.
+- 레플리카는 1개를 권한다. 둘이면 같은 메시지를 둘 다 처리하려 하는 일이 잦다(결과는 맞다).

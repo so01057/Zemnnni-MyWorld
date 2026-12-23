@@ -2,14 +2,16 @@
  * @파일명 : DraftMeta
  * @설명 : 초안의 태그와 대표사진(T-40db). 둘 다 블록이 아니라 초안 저장(PUT)에 tags·coverPhotoId로 함께 보낸다.
  *        TagsField: 태그를 칩으로 보이고 하나씩 지우기·더하기(Enter·쉼표·여러 개 붙여 넣기). 개수와 "10~20개 추천", 20개를 넘으면 넣지 않는다.
+ *        20개를 채워도 개수 줄은 보통 색이고, 더 넣으려 할 때만 거절 안내를 보인다. 빈 입력 칸의 Backspace는 마지막 태그를 지운다(한글 조합 중은 아니다).
  *        CoverPicker: 초안에 쓴 사진(낱장·콜라주·슬라이드 안)마다 "대표로 설정". 하나만, 다시 누르면 푼다. 안 쓴 사진은 목록에 없다.
+ *        블록을 고쳐 대표가 저절로 풀리면 notice("대표사진이 블록에서 빠져 풀렸어요.")를 보인다(알림은 DraftPage의 알림 칸).
  *        DraftMetaView: 고치지 않을 때(확정 뒤 포함) 읽기 전용 요약. 규칙은 lib/draftTags.js·lib/draftCover.js.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { COVER_NONE_TEXT, coverChoices, coverFileName } from '../lib/draftCover.js';
-import { MAX_TAGS, TAGS_HINT, addTags, rejectedText, removeTag, splitTagInput, tagCountText } from '../lib/draftTags.js';
+import { MAX_TAGS, TAGS_INPUT_HINT, addTags, backspaceTagIndex, rejectedText, removeTag, removedTagText, splitTagInput, tagCountText } from '../lib/draftTags.js';
 import { photoUrl } from '../lib/review.js';
 
 /* 쉼표·줄바꿈 앞까지는 태그로 넣고, 뒤는 칸에 남긴다 */
@@ -50,6 +52,12 @@ export function TagsField({ tags, onChange, error }) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
       commit(text);
+      return;
+    }
+    const last = backspaceTagIndex({ key: e.key, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, text, tags);
+    if (last >= 0) {
+      e.preventDefault();
+      remove(last, true);
     }
   };
   const onPaste = (e) => {
@@ -58,20 +66,21 @@ export function TagsField({ tags, onChange, error }) {
     e.preventDefault();
     commit(`${text}${pasted}`);
   };
-  const remove = (i) => {
-    focusAt.current = i < tags.length - 1 ? i : (i > 0 ? i - 1 : null);
+  /* fromInput: 입력 칸의 Backspace로 지운 때. 포커스를 칩으로 옮기지 않고 칸에 둔다 */
+  const remove = (i, fromInput = false) => {
+    focusAt.current = fromInput ? null : i < tags.length - 1 ? i : (i > 0 ? i - 1 : null);
     if (focusAt.current === null) inputRef.current?.focus();
     const next = removeTag(tags, i);
     onChange(next);
     setMessage('');
-    setStatus(`${tags[i]} 태그를 지웠어요. ${tagCountText(next)}`);
+    setStatus(removedTagText(tags[i], next));
   };
   const describedBy = [`${id}-count`, `${id}-hint`, message ? `${id}-msg` : null, error ? `${id}-err` : null].filter(Boolean).join(' ');
 
   return (
     <div className="field tags-field" role="group" aria-labelledby={`${id}-label`}>
       <span className="field-label" id={`${id}-label`}>태그</span>
-      <p className={`small ${full ? 'field-error' : 'field-count'}`} id={`${id}-count`}>{tagCountText(tags)}</p>
+      <p className="small field-count" id={`${id}-count`}>{tagCountText(tags)}</p>
       {tags.length > 0 ? (
         <ul className="tag-chips" aria-label="지금 태그">
           {tags.map((t, i) => (
@@ -88,7 +97,7 @@ export function TagsField({ tags, onChange, error }) {
              aria-describedby={describedBy} aria-invalid={error ? true : undefined}
              onChange={(e) => onInput(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
              onBlur={() => { if (text.trim()) commit(text); }} />
-      <p className="muted small" id={`${id}-hint`}>Enter나 쉼표로 넣어요. 여러 개를 붙여 넣으면 한 번에 들어가요. 한글·영문·숫자 2~20자, {TAGS_HINT}.</p>
+      <p className="muted small" id={`${id}-hint`}>{TAGS_INPUT_HINT}</p>
       {message && <p className="inline-warning small" id={`${id}-msg`}>{message}</p>}
       {error && <p className="field-error small" id={`${id}-err`}>{error}</p>}
       <p className="visually-hidden" role="status">{status}</p>
@@ -96,12 +105,13 @@ export function TagsField({ tags, onChange, error }) {
   );
 }
 
-export function CoverPicker({ blocks, photos, accessToken, cover, onToggle, error }) {
+export function CoverPicker({ blocks, photos, accessToken, cover, onToggle, error, notice }) {
   const id = useId();
   const choices = coverChoices(blocks, photos);
   const [status, setStatus] = useState('');
+  const describedBy = [`${id}-hint`, notice ? `${id}-notice` : null, error ? `${id}-err` : null].filter(Boolean).join(' ');
   return (
-    <div className="field cover-field" role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`}>
+    <div className="field cover-field" role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>
       <span className="field-label" id={`${id}-label`}>대표사진</span>
       <p className="muted small" id={`${id}-hint`}>
         {cover ? '고른 사진을 다시 누르면 풀어요.' : COVER_NONE_TEXT} 초안에 넣은 사진에서만 골라요.
@@ -124,7 +134,8 @@ export function CoverPicker({ blocks, photos, accessToken, cover, onToggle, erro
           })}
         </ul>
       )}
-      {error && <p className="field-error small">{error}</p>}
+      {notice && <p className="inline-warning small" id={`${id}-notice`}><span aria-hidden="true">! </span>{notice}</p>}
+      {error && <p className="field-error small" id={`${id}-err`}>{error}</p>}
       <p className="visually-hidden" role="status">{status}</p>
     </div>
   );

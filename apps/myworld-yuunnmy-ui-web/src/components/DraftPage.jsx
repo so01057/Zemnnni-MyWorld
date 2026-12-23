@@ -19,6 +19,7 @@
  *        보고서 아래 접힌 "사진 배치"(T-40bm, PhotoPlan): 칸별 계획, 메뉴판 목록, 안 넣은 사진과 넣기/빼기.
  *        "이 초안 지우기"(T-40cz): DRAFT 버전이고 리뷰가 확정 전일 때만 있다. 확인 창을 거쳐 지우면 남은 최신 버전, 없으면 리뷰 화면으로 간다.
  *        태그와 대표사진(T-40db, DraftMeta): 고칠 때 "태그" 칩 칸과 "대표사진" 고르기, 초안 저장(PUT)에 tags·coverPhotoId로 함께 보낸다.
+ *        블록을 고치거나 지워 대표가 저절로 풀리면 "대표사진이 블록에서 빠져 풀렸어요."를 대표사진 칸과 알림 칸에 보인다(직접 풀면 보이지 않는다).
  *        저장하지 않은 변경 경고에 태그·대표도 든다. 고치지 않을 때·확정 뒤는 읽기 전용 요약, 미리보기의 대표사진에 "대표" 표시.
  *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
  */
@@ -28,7 +29,7 @@ import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
-import { coverFileName, keptCover, toggleCover } from '../lib/draftCover.js';
+import { COVER_DROPPED_TEXT, coverAfterBlocks, coverFileName, keptCover, toggleCover } from '../lib/draftCover.js';
 import { draftTags } from '../lib/draftTags.js';
 import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
@@ -249,6 +250,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
   const [tags, setTags] = useState(() => draftTags(draft));
   const [cover, setCover] = useState(() => draft.coverPhotoId ?? null);
   const [status, setStatus] = useState('');
+  const [coverNotice, setCoverNotice] = useState('');
   const focusKey = useRef(null);
   const titleId = useId();
   const dirty = useRef(false);
@@ -267,9 +269,19 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
   }, [blocks]);
 
   /* 블록에서 대표사진이 빠지면 대표도 푼다(서버 keptCover와 같다) */
-  const change = (next, message) => { markDirty(); setBlocks(next); setCover((c) => keptCover(c, next, photos)); if (message) setStatus(message); };
+  const change = (next, message) => {
+    markDirty();
+    setBlocks(next);
+    const after = coverAfterBlocks(cover, next, photos);
+    setCover(after.cover);
+    /* 저절로 풀린 때만 화면(CoverPicker)과 알림 칸에 알린다 */
+    if (after.dropped) setCoverNotice(COVER_DROPPED_TEXT);
+    const said = [message, after.dropped ? COVER_DROPPED_TEXT : null].filter(Boolean).join(' ');
+    if (said) setStatus(said);
+  };
   const changeTags = (next) => { markDirty(); setTags(next); };
-  const pickCover = (photoId) => { markDirty(); setCover((c) => toggleCover(c, photoId, blocks, photos)); };
+  /* 사람이 직접 풀거나 다시 고르면 저절로 풀림 안내는 지운다 */
+  const pickCover = (photoId) => { markDirty(); setCoverNotice(''); setCover((c) => toggleCover(c, photoId, blocks, photos)); };
   const coverFile = coverFileName(cover, photos);
   const onBlockChange = (index, patch) => change(updateBlock(blocks, index, patch));
   const move = (index, dir) => {
@@ -349,7 +361,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
         {ADDABLE_TYPES.map((t) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>+ {BLOCK_NAMES[t]}</button>)}
       </div>
       <TagsField tags={tags} onChange={changeTags} error={fieldError('tags')} />
-      <CoverPicker blocks={blocks} photos={photos} accessToken={accessToken} cover={cover} onToggle={pickCover} error={fieldError('coverPhotoId')} />
+      <CoverPicker blocks={blocks} photos={photos} accessToken={accessToken} cover={cover} onToggle={pickCover} error={fieldError('coverPhotoId')} notice={coverNotice} />
       <p className="visually-hidden" role="status">{status}</p>
       {saveError && (
         <Notice>
