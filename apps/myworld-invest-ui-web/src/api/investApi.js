@@ -4,7 +4,8 @@
  * @작성일 : 2026-10-28
  * @설명 : invest 앱 서버 호출 모음. 공용 API 클라이언트(useAuthSession의 api)를 받아 경로만 정한다.
  *        성공이면 data, 실패면 ApiError(message = 서버 detail)를 던진다.
- *        대시보드 실시간 스트림(SSE)은 EventSource라 여기에 두지 않는다(DASHBOARD_STREAM_PATH만 공유).
+ *        대시보드 실시간 스트림(SSE)은 응답을 끝까지 열어 두고 읽어서 여기에 두지 않는다(DASHBOARD_STREAM_PATH만 공유,
+ *        연결은 dashboard/dashboardStream.js).
  */
 
 const INVEST = '/api/v1/invest';
