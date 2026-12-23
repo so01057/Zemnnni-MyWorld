@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
+import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -2261,7 +2262,10 @@ function NotificationSettingEditor({ investApi, positions, setting, kakaoConnect
 export default function App() {
     /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
        만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-    const { accessToken, checking: ssoChecking, isLoggedIn, api, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+    const { accessToken, checking: ssoChecking, isLoggedIn, api, refresh: refreshSession, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+    /* 스트림이 다시 붙을 때 그때의 최신 토큰을 읽는다 */
+    const accessTokenRef = useRef(accessToken);
+    accessTokenRef.current = accessToken;
     const [showWithdrawal, setShowWithdrawal] = useState(false);
     const investApi = useMemo(() => createInvestApi(api), [api]);
     /* 화면 테마는 계정 설정(themeModeCd)이다. <html>의 data-theme도 이 훅이 붙인다 */
@@ -2396,11 +2400,13 @@ export default function App() {
     }, [accessToken, investApi]);
 
     /* ── SSE 실시간 스트림 연결 ──
+       fetch로 읽고 토큰은 Authorization 헤더로만 보낸다(주소에 싣지 않는다).
        refreshInterval 이 변경되면 기존 연결을 닫고 새 interval로 재연결한다.
-       EventSource 는 네트워크 끊김 시 자동 재연결을 내장하고 있다.
+       끊기면 openDashboardStream이 간격을 늘려 가며 다시 붙고, 그때의 최신 토큰을 쓴다.
+       토큰이 갱신돼도 붙어 있는 연결은 그대로 둔다.
     ── */
     useEffect(() => {
-        if (!isLoggedIn || !accessToken) return;
+        if (!isLoggedIn) return;
 
         setSseStatus('disconnected');
         setLoading(true);
@@ -2408,15 +2414,11 @@ export default function App() {
         setStreamError(null);
         let received = false;
         let fallingBack = false;
+        const controller = new AbortController();
 
-        /* EventSource 는 커스텀 헤더 미지원 → 쿼리 파라미터로 JWT 전달
-           게이트웨이 JwtAuthorizationFilter 에서 access_token 파라미터 폴백 처리 */
-        const url = `${GATEWAY_URL}${DASHBOARD_STREAM_PATH}?interval=${refreshInterval}&access_token=${encodeURIComponent(accessToken)}`;
-        const es  = new EventSource(url);
-
-        es.addEventListener('dashboard', (e) => {
+        const handleDashboard = (raw) => {
             try {
-                const data = JSON.parse(e.data);
+                const data = JSON.parse(raw);
 
                 /* 포지션 구성(종목코드+비중)이 변했을 때만 차트 재애니메이션 */
                 const fp = (data.positions ?? [])
@@ -2434,42 +2436,59 @@ export default function App() {
                 setStreamError(null);
                 setLoading(false);
             } catch { /* JSON 파싱 오류 무시 */ }
-        });
+        };
 
-        es.onopen  = () => setSseStatus('connected');
-        /* 서버가 보낸 event:error와 연결 오류가 모두 'error'로 온다. 서버 오류는 스트림이 살아 있으니
-           스피너를 멈추고 서버 문구를 보이며, 다음 회차의 event:dashboard를 기다린다 */
-        es.onerror = (e) => {
-            const serverError = parseStreamError(e);
-            if (serverError) {
-                setStreamError(serverError);
-                setLoading(false);
-                return;
-            }
+        /* 서버가 보낸 event:error는 스트림이 살아 있으니 스피너를 멈추고 서버 문구를 보이며,
+           다음 회차의 event:dashboard를 기다린다 */
+        const handleServerError = (raw) => {
+            const serverError = parseStreamError({ data: raw });
+            if (!serverError) return;
+            setStreamError(serverError);
+            setLoading(false);
+        };
+
+        /* 연결이 끊겼거나 붙지 못했다. 다시 붙기는 openDashboardStream이 한다. 하지만 첫 데이터를 받기 전에
+           실패했으면 스피너가 끝없이 돌았다. 한 번 REST로 받아 보고, 그것도 실패하면 오류를 보인다 */
+        const handleConnectionLost = () => {
+            if (controller.signal.aborted) return;
             setSseStatus('error');
-            /* 연결이 끊긴 것이면 EventSource가 다시 붙는다. 하지만 첫 데이터를 받기 전에 실패했으면(서버 오류 응답은
-               재연결도 하지 않는다) 스피너가 끝없이 돌았다. 한 번 REST로 받아 보고, 그것도 실패하면 오류를 보인다 */
             if (received || fallingBack) return;
             fallingBack = true;
             investApi.getDashboard()
                 .then((data) => {
+                    if (controller.signal.aborted) return;
                     received = true;
                     setDashboard(data);
                     setLastUpdated(new Date());
                     setChartKey(k => k + 1);
                 })
-                .catch(() => setDashboardFailed(true))
-                .finally(() => setLoading(false));
+                .catch(() => { if (!controller.signal.aborted) setDashboardFailed(true); })
+                .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         };
+
+        openDashboardStream({
+            url: `${GATEWAY_URL}${DASHBOARD_STREAM_PATH}?interval=${refreshInterval}`,
+            signal: controller.signal,
+            getAccessToken: () => accessTokenRef.current,
+            refreshAccessToken: refreshSession,
+            onOpen: () => setSseStatus('connected'),
+            onEvent: ({ event, data }) => {
+                if (event === 'dashboard') handleDashboard(data);
+                else if (event === 'error') handleServerError(data);
+            },
+            onDisconnect: handleConnectionLost,
+            /* 세션을 갱신한 뒤에도 401이거나 요청이 틀렸다. 더 붙지 않고 오류 상태로 둔다 */
+            onStopped: handleConnectionLost,
+        });
 
         /* 키 목록은 SSE와 별도로 한 번만 로드 */
         fetchKeys();
 
         return () => {
-            es.close();
+            controller.abort();
             setSseStatus('disconnected');
         };
-    }, [isLoggedIn, accessToken, refreshInterval, streamAttempt]);
+    }, [isLoggedIn, refreshInterval, streamAttempt]);
 
     const handleDeleteKey = async (id) => {
         try {
