@@ -291,7 +291,9 @@ func (im *Importer) record(ctx context.Context, c ghComment, res *Result) error 
 // written it, leaves an INVALID row for its PR, so the owner can see which PR's draft was not
 // saved. c holds only what peekComment could read; the body is never read or stored. A PR that
 // already has a row keeps it, so the same comment adds a row once. A comment known to be by
-// somebody else is only logged, as record does with their drafts.
+// somebody else is only logged, as record does with their drafts. GitHub sends the author
+// after the body, so on a real response the author is unknown and anybody's comment gets the
+// row; it gives way to any draft read for the PR (tooLargeRow).
 func (im *Importer) recordTooLarge(ctx context.Context, c ghComment, url string, res *Result) error {
 	pr := im.prNumber(c.IssueURL)
 	author := c.AuthorAssociation
