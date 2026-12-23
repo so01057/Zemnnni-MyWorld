@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:5713cdcc935b -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:88a6624a1944 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -88,12 +88,96 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 
 ## 오브젝트 저장소 (MinIO)
 
-`k8s/26-minio.yaml`이 MinIO 하나를 띄운다(StatefulSet `myworld-minio`, Service `myworld-minio:9000`, `local-path` PVC `myworld-minio-data`). plan 날짜 사진(`plan/day-photos/...`)과 auth 앱 아이콘(`icons/...`)이 버킷 `myworld-files`를 함께 쓴다. 두 서비스는 `myworld-storage-secret`으로 path-style 요청을 보낸다. 공개되는 것은 아이콘뿐이다. plan은 멤버십을 확인한 뒤 사진을 직접 내려준다.
+`k8s/26-minio.yaml`이 MinIO 하나를 단일 노드·단일 드라이브로 띄운다(StatefulSet `myworld-minio`, Service `myworld-minio:9000`, `local-path` PVC `myworld-minio-data`). 버킷은 2개다(2026-12-23 운영 확인):
+
+| 버킷 | 들어가는 것 | 접근 | 상태 |
+|---|---|---|---|
+| `yuunnmy-review` | yuunnmy 리뷰 사진(`reviews/...`)과 데스크톱 앱 zip(`desktop/...`) | 비공개. yuunnmy는 전용 앱 키(`myworld-yuunnmy-storage-secret`)를 쓴다 | 데이터가 모두 여기 있다. 버전 보관 켜짐 |
+| `myworld-files` | plan 날짜 사진(`plan/day-photos/...`)과 auth 앱 아이콘(`icons/...`). `myworld-storage-secret`으로 붙는다 | 익명은 `icons/` 아래 `GetObject`만. plan은 멤버십을 확인한 뒤 사진을 직접 내려준다 | 비어 있음: plan과 auth가 가리키지만 아직 올라온 파일이 없다. 버전 보관 꺼짐. 지우지 않고 그대로 둔다 |
+
+서비스는 path-style 요청을 보낸다.
 
 - `myworld-minio-secret`에 루트 사용자(`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`)가 있다. 서버에서 만들고 저장소에는 넣지 않는다. MinIO 파드만 읽는다.
-- 앱은 루트 키를 쓰지 않는다. 정책이 `myworld-files`에만 닿는 접근 키를 쓴다. 버킷 정책은 익명 사용자에게 `icons/*`의 `GetObject`만 허용한다. 끝에 `/`를 붙여 `mc anonymous set download local/myworld-files/icons/`로 건다. `/`가 없으면 리소스가 `myworld-files/icons*`가 되어 `icons-private/...` 같은 키도 공개된다.
-- `mc`는 파드 안에서 돌린다: `ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- mc ...'`. 먼저 같은 `sh -c` 안에서 시크릿의 루트 사용자로 alias를 잡아, 값이 대화에 나오지 않게 한다.
-- 백업은 서버 디스크 밖에 둔다. `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'`을 열고 PC에서 `mc mirror`로 로컬 폴더에 받는다. PVC는 다른 데이터와 같은 디스크에 있어서 그 자체로는 백업이 아니다. PVC를 지우면 데이터도 지워진다(`local-path` 회수 정책이 `Delete`).
+- 앱은 루트 키를 쓰지 않는다. 저마다 정책이 자기 버킷에만 닿는 접근 키를 쓴다. `myworld-files` 버킷 정책은 익명 사용자에게 `icons/*`의 `GetObject`만 허용한다. 끝에 `/`를 붙여 `mc anonymous set download <alias>/myworld-files/icons/`로 건다. `/`가 없으면 리소스가 `myworld-files/icons*`가 되어 `icons-private/...` 같은 키도 공개된다. `yuunnmy-review`에는 익명 정책이 없다.
+- `mc`는 파드 안에서 돌리고(`ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- sh -c "..."'`) 별칭을 파드에 남기지 않는다. `HOME`이 `/tmp`라서 그냥 `mc alias set`을 하면 키가 `/tmp/.mc/config.json`에 적히고 파드가 다시 뜰 때까지 남는다. `sh -c` 하나 안에서: `export MC_CONFIG_DIR=/tmp/mc-$$`, 그 폴더를 만들고, `trap 'rm -rf "$MC_CONFIG_DIR"' EXIT`와 `trap 'exit 1' INT TERM HUP PIPE`를 걸어 출력을 읽는 쪽이 먼저 끝나도 지워지게 하고, 파드에 이미 있는 환경 변수의 키 두 개를 `mc alias set <alias> http://localhost:9000`의 표준 입력으로 넘기고(두 줄. 명령줄 인자가 아니다), 명령을 돌린다. `k8s/minio-buckets.sh`가 꼭 이렇게 하고, 전에 강제로 죽은 실행이 남긴 폴더도 지운다. 키는 출력하지 않는다. 실제 사진의 객체 이름도 출력하지 않는다(개수와 크기만).
+- 데이터는 서버 디스크 한 곳에 있고 서버 밖 백업은 아직 없다(T-61b). PVC는 다른 데이터와 같은 디스크에 있어서 그 자체로는 백업이 아니다. PVC를 지우면 데이터도 지워진다(`local-path` 회수 정책이 `Delete`): 다른 곳에 사본이 없으면 PVC나 네임스페이스를 지우지 않는다. 손으로 받으려면 `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'`을 열고 PC에서 `mc mirror`로 로컬 폴더에 받는다.
+
+### `yuunnmy-review`의 버전 보관
+
+버전 보관은 지우거나 덮어쓸 때 사라질 것을 남겨 둔다. 그래서 실수로 지운 사진을 30일쯤은 되살릴 수 있다. 디스크 고장이나 PVC 삭제는 막지 못한다.
+
+- lifecycle 규칙은 지난 버전과, 뒤에 버전이 하나도 안 남은 삭제 표시만 지운다. **현재 버전을 만료시키는 규칙은 없다.** 규칙은 접두마다 하나라서 두 규칙이 같은 객체에 걸리지 않는다:
+
+  | 규칙 ID | 접두 | 지난 버전을 지우는 때 |
+  |---|---|---|
+  | `reviews-noncurrent` | `reviews/` | 30일 뒤 |
+  | `desktop-noncurrent` | `desktop/` | 7일 뒤(zip이 크다) |
+
+  접두와 날 수는 한 곳, `k8s/minio-buckets.sh` 맨 위의 `RULES`에서 정한다. `apply`, `check`, 규칙이 덮는 접두 목록이 모두 그것을 읽는다. 숫자는 거기서 바꾸고 `apply`를 돌린 뒤 이 표와 `docs/reference/services/yuunnmy.md`를 고친다.
+- 두 규칙이 한 객체에 함께 걸리면 MinIO는 먼저 때가 되는 쪽을 실행한다. 곧 짧은 기간이 이긴다. 이것은 문서에 적힌 것이 아니라 서버 소스(`internal/bucket/lifecycle`)에서 읽은 것이라, 규칙을 접두별로 나눴다. 규칙이 없는 최상위 접두의 지난 버전은 영영 남는다: `check`가 그런 접두를 찾으면 실패한다. 서비스가 새 접두에 쓰기 전에 `RULES`에 규칙을 더한다.
+- 날짜는 그 버전이 최신이 아니게 된 때부터 센다. 규칙은 뒤에서 도는 스캐너가 적용하고 다음 UTC 자정으로 올림하므로, 기간이 끝난 바로 그 시각이 아니라 하루쯤 더 지나서 지워진다.
+- 서비스는 버전을 모른다. 최신만 읽고 쓰고 지운다. 지운 사진의 내용(리뷰와 함께 지운 것, 탈퇴 뒤 yuunnmy 정리가 지운 것도)은 지난 버전으로 최대 30일, 스캐너 때문에 하루쯤 더 남았다가 완전히 사라진다.
+- 설정은 매니페스트가 아니라 버킷에 있다. `k8s/minio-buckets.sh`가 다시 만들고, 키는 파드의 환경 변수에서 읽는다. 저장소 루트에서 돌린다:
+
+  ```bash
+  ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- <명령> [인자]' < k8s/minio-buckets.sh
+  ```
+
+  **출력은 통째로 받는다. `head`, `grep -m`처럼 먼저 읽기를 끝내는 것에 잇지 않는다.** 스크립트는 잡을 수 있는 모든 종료(끊긴 파이프 포함)에서 임시 폴더(키가 들어 있다)를 지우지만, 잘린 출력에서는 그 단계가 통과했는지 말하는 줄도 보이지 않는다.
+
+  | 명령 | 하는 일 |
+  |---|---|
+  | `status` | 두 버킷의 버전 보관, 규칙, 객체 수와 버전 수, 최상위 접두. 아무것도 바꾸지 않는다 |
+  | `check` | 버전 보관 설정과 내보낸 규칙을 값으로 읽어 `RULES`와 정확히 같을 때만 통과한다: 버전 보관이 켜져 있고 제외 접두·폴더가 없고, 규칙 수가 같고, 규칙마다 모든 칸이 같고, 그 밖의 것이 없어야 한다. 규칙이 없는 최상위 접두가 있어도 실패한다. 아무것도 바꾸지 않는다 |
+  | `apply yuunnmy-review` | 적용 전 상태를 찍고, 버킷이 없으면 만들고, 버전 보관을 켜고, lifecycle 규칙을 모두 `RULES`로 바꾼 뒤 `check`를 돌린다. 몇 번 돌려도 결과가 같다 |
+  | `restore-test` | `ops-restore-test/` 아래 지어낸 작은 객체로: 덮어쓰고, 지우고, 지운 객체를 되살리고, 덮어쓰기 전 내용을 되살린 뒤, 그 객체의 모든 버전과 삭제 표시를 지우고 개수를 처음과 견준다 |
+  | `clean-test` | `restore-test`가 중간에 끊겨 `ops-restore-test/`에 남은 것을 지운다 |
+  | `purge-versions yuunnmy-review reviews/<지운 리뷰 id>/ [수]` | 서비스에서 리뷰를 지운 뒤에만, 주인 확인을 받은 뒤에만: 그 리뷰의 남은 지난 버전과 삭제 표시를 완전히 지운다. 접두에 현재 객체가 하나라도 있으면 거절한다. 적용 절차에는 들어 있지 않다(아래) |
+  | `suspend yuunnmy-review`, `remove-lifecycle yuunnmy-review` | 되돌리기(아래) |
+  | `forget-alias` | 파드의 `/tmp/.mc`와 남은 `/tmp/mc-buckets-*`를 지우고, 남은 것이 없는지 확인한다. 다른 명령이 도는 동안에는 돌리지 않는다 |
+
+  버킷을 바꾸는 명령은 버킷 이름을 인자로 다시 적어야만 돈다. 없으면 아무것도 바꾸지 않고 exit 2로 끝난다.
+
+운영에는 이 순서로 건다. 재시작도 매니페스트 변경도 필요 없다. **어느 단계가 실패하거나 출력이 그 단계에 적힌 것과 다르면 거기서 멈춘다. 다음 단계로 가지 않는다.**
+
+`apply`는 객체를 지우지도 다시 쓰지도 않는다. 버전 보관을 켜고 지난 버전만 건드리는 규칙을 걸 뿐이고, 그 순간에는 지난 버전이 하나도 없다. 그래서 버킷의 사본을 다른 곳에 두지 않고 돌린다.
+
+1. `status`를 언제나 먼저. `yuunnmy-review`의 객체 수와 버전 수를 적어 둔다(버전 보관이 꺼져 있는 동안은 같다). 최상위에 `reviews/`와 `desktop/`만 있는지 본다. 다른 것이 있으면 멈춘다.
+2. **멈추고 사용자에게 확인받는다.** `status` 출력을 보여 준다.
+3. `apply yuunnmy-review`. "적용과 확인 통과"로 끝나고 객체 수와 버전 수가 앞뒤로 같아야 한다. 이미 있던 객체는 버전 id `null`을 받는다. 찍혀 나온 규칙 표에서 "Expiration for latest version"의 `DAYS TO EXPIRE`는 `0`이고(이 표는 삭제 표시 때문에만 있다), "Expiration for older versions"는 `30`과 `7`이다. "실패"로 끝나면 멈춘다: `restore-test`를 돌리지 않는다. ✗ 줄을 읽고 `status`를 돌려 보고한다.
+4. `check`. "확인 통과"로 끝나야 한다. 아니면 멈춘다.
+5. `restore-test`. "되살리기 시험 통과"로 끝나고 개수가 처음과 같아야 한다. 중간에 멈추거나 연결이 끊기면 `clean-test`를 돌리고 `status`를 본다. `check`가 다시 통과할 때까지 다음으로 가지 않는다.
+6. 운영 도메인에서 시험 계정으로 서비스를 본다: 리뷰에 사진을 올리고, 열어 보고, 지운다. 셋 다 전과 같다. 지운 시험 사진마다 지난 버전 하나와 삭제 표시 하나가 30일 동안 남으므로, 이제 버전 수가 객체 수보다 그만큼 많다.
+7. `forget-alias`. "확인:"으로 끝나야 한다. 파드에서 `/tmp/.mc`와 `/tmp/mc-buckets-*`가 없어졌다는 말이다. 그리고 배포 보고에 적을 `status`를 한 번 더(개수, 버전 보관 켜짐, 규칙 두 개).
+
+나중에 실제 객체를 되살릴 때는 키를 DB(yuunnmy `yu_review_photo.object_key`)에서 찾는다. 버킷 목록을 대화에 찍어서 찾지 않는다. 위처럼 임시 `MC_CONFIG_DIR`을 쓰고 `EXIT INT TERM HUP PIPE`를 trap으로 잡아 그것을 지우는 `sh -c` 하나 안에서: `mc ls --versions <alias>/yuunnmy-review/<key>`가 버전을 보여 준다. 지운 객체는 삭제 표시를 지운다: `mc rm --version-id <DEL 줄의 id> <alias>/yuunnmy-review/<key>`. 덮어쓴 객체는 지난 버전을 최신 위로 복사한다: `mc cp --version-id <id> <alias>/yuunnmy-review/<key> <alias>/yuunnmy-review/<key>`.
+
+### 지운 리뷰의 지난 버전을 일찍 없애기 (`purge-versions`)
+
+배포나 위 적용 절차에 들어 있지 않다. 평소에는 lifecycle 규칙이 30일 뒤에 이 버전들을 스스로 지운다.
+
+- **언제**: 서비스에서 리뷰를 지운 뒤에만(주인이 지웠거나 탈퇴 정리가 지웠거나), 그 리뷰의 지난 버전을 30일 뒤가 아니라 지금 없애야 할 때. 예: 주인이 사용자 요청으로 바로 지우기로 정했을 때.
+- **누가**: ops가, **그 실행에 대해 주인 확인을 받은 뒤에만**. 둘째 단계 전에 첫 단계의 출력을 주인에게 보여 준다.
+- **되돌릴 수 없다.** 돌린 뒤에는 어떤 방법으로도 그 사진을 되살릴 수 없다.
+- **살아 있는 리뷰는 거절한다.** 접두에 현재 객체(삭제 표시가 아닌 최신 버전)가 하나라도 있으면 아무것도 지우지 않고, 까닭과 현재 객체 수를 한 줄로 찍고, 0이 아닌 코드로 끝난다. 두 단계 모두에서 보고, 지우기 바로 앞에서 다시 본다. 지우기 자체는 `mc rm --non-current`를 쓴다. 이것은 지난 버전과 최신이 삭제 표시인 객체만 가져가므로, 그 사이에 올라온 사진은 남는다.
+
+순서:
+
+1. DB에 그 리뷰 행이 없는 것을 먼저 확인한다(`yu_review`, 그리고 그 리뷰의 `yu_review_photo` 행이 없음). 아직 있으면 멈춘다: 서비스에서 리뷰를 먼저 지운다.
+2. `purge-versions yuunnmy-review reviews/<리뷰 id>/`는 그 접두 아래 지난 버전과 삭제 표시가 몇 개인지 찍고 아무것도 지우지 않는다.
+3. 주인 확인을 받은 뒤, 끝에 그 수를 붙여 같은 명령을 돌린다. 그 수가 여전히 맞고 현재 객체가 여전히 없을 때만 지우고, 접두가 비었는지와 버킷에서 꼭 그만큼의 버전이 줄었는지 확인한다.
+
+**접두는 `/`로 끝나야 한다.** 이 명령은 끝 `/`가 없는 접두, `reviews/<리뷰 id>/` 밖의 것, 그보다 깊거나 넓은 것을 거절한다. 이 일을 손으로 `mc rm`을 쳐서 하지 않는다: 끝 `/` 없이 `reviews/R00A`에 `mc rm --recursive --versions --force`를 하면 `reviews/R00AB/`도 지워지고, 현재 객체도 지워진다.
+
+**3단계 도중 출력이 끊기거나 연결이 끊겨도 지우기는 끝까지 간다. 결과 줄만 보이지 않는다.** 2단계를 다시 돌려 수가 0인지 본다.
+
+확인 못 한 것: 로컬 MinIO에서만 시험했다. 운영 파드의 `sh`와 `mc`가 어떻게 동작하는지, `kubectl exec`가 도중에 끊길 때 어떻게 되는지는 확인하지 못했다. 운영에서 처음 돌릴 때는 더 조심한다: 3단계 전에 2단계의 출력을 통째로 읽는다.
+
+되돌리기:
+
+- 버전 보관은 다시 끌 수 없고 멈출(suspended) 수만 있다. `suspend yuunnmy-review`는 상태를 찍은 뒤 새 버전이 생기지 않게 한다: 그때부터 덮어쓰기나 지우기는 전처럼 최신 내용을 없앤다. 그 전에 생긴 버전은 lifecycle 규칙이 지울 때까지(최대 30일쯤) 남는다. 그래서 `suspend`는 규칙을 그대로 둔다. 돌리기 전에 사용자에게 확인받는다.
+- `remove-lifecycle yuunnmy-review`는 규칙을 모두 지운다. 버전 보관이 켜져 있거나(버전이 끝없이 쌓인다) 지난 버전이나 삭제 표시가 하나라도 남아 있으면(영영 남는다) 거절한다. `status`에서 객체 수와 버전 수가 같아진 뒤에 돌린다.
+- 두 단계 모두 현재 객체는 건드리지 않는다. `apply yuunnmy-review`가 모두 다시 켠다.
 
 ## 비밀 값
 
