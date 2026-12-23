@@ -268,6 +268,9 @@ func (m *memStore) StartDrafting(_ context.Context, id, _ string) error {
 func (m *memStore) FinishDrafting(_ context.Context, id string, msg *string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.reviews[id] == nil {
+		return nil
+	}
 	m.reviews[id].DraftingYn, m.reviews[id].DraftError = "N", msg
 	return nil
 }
@@ -275,6 +278,9 @@ func (m *memStore) FinishDrafting(_ context.Context, id string, msg *string) err
 func (m *memStore) SaveDraft(_ context.Context, d Draft, _ string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.reviews[d.ReviewID] == nil {
+		return 0, ErrReviewNotFound
+	}
 	d.Version = len(m.drafts[d.ReviewID]) + 1
 	d.CreatedAt = time.Now()
 	if d.Report != nil && d.Report.Usage != nil {

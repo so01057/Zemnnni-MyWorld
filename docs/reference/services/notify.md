@@ -9,7 +9,7 @@
 - 서비스: `myworld-notify/` (Go, 모듈 `github.com/so01057/Zemnnni-MyWorld/myworld-notify`). 구성은 yuunnmy와 같다: `cmd/server`, `internal/app`(라우터·백그라운드 조립), `internal/platform`(설정·DB·Redis·마이그레이션), `migrations/`(embed + goose, 버전 테이블 `nt_goose_db_version`).
 - 포트 `8087`, DB `myworld_notify`(사용자 `myworld_notify`). yuunnmy(8086) 다음 빈 값이다.
 - 테이블 접두: `nt_` + 기능. 기능은 `internal/<기능>/`에 둔다. 지금은 `internal/inbox`(받은 알림, `nt_notification`)뿐이고, 대화는 `internal/chat`(`nt_chat_*`)으로 나란히 붙인다. `internal/live`는 기능이 아니라 실시간 연결(SSE) 자체다. 테이블이 없고, 기능이 `live.Feed`를 구현해 자기 이벤트를 싣는다.
-- 받기·저장·목록 API(T-57b)와 실시간 연결(T-57h)까지 있다. 휴대폰 푸시, 대화, 화면, 배포는 아래 "열린 과제".
+- 받기·저장·목록 API(T-57b), 실시간 연결(T-57h), 웹 화면(T-57g)까지 있다. 웹 화면을 실시간 연결에 붙이기, 휴대폰 푸시, 대화, 데스크톱 앱, 배포는 아래 "열린 과제".
 
 ```bash
 cd myworld-notify
@@ -106,6 +106,38 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - 다른 창에서 알림을 지웠을 때는 `unread`만 간다. 지워진 알림을 다른 창 목록에서 빼는 이벤트는 아직 없다.
 - 로컬 확인: `curl -N -H "Authorization: Bearer <토큰>" http://127.0.0.1:8080/api/v1/notify/stream`.
 
+## 웹 화면
+
+- 앱: `apps/myworld-notify-ui-web/` (Vite + React, `@myworld/ui-common`). dev 포트 `5181`(home 5180 다음 빈 값). 구성은 yuunnmy 화면과 같다(env, Dockerfile, manifest·sw·아이콘). 새 npm 의존성은 없다.
+- 로그인만 하면 쓴다(`useAuthSession`, 없으면 `redirectToLogin`). 가입 절차와 정회원 확인이 없다.
+- 주소는 둘이다: `/`(방 목록), `/rooms/<service>`(방 화면). 넓은 화면은 두 칸을 함께 보이고, 720px 이하에서는 한 번에 한 칸만 보인다. 방 화면의 뒤로 가기 버튼은 앱 안에서 들어왔으면 `history.back()`이라 브라우저 뒤로 가기와 같고, 주소로 바로 열었으면 `/`로 바꿔 간다(`src/router.jsx`).
+- 방 목록은 `GET /rooms`가 준 순서와 안 읽은 수 그대로다. 방 이름만 화면이 한글로 바꾼다(`src/lib/rooms.js`: plan 일정, invest 투자, portfolio 포트폴리오, blog 블로그, yuunnmy 노트, system 시스템). 모르는 `service`는 값 그대로 보인다.
+- 방 화면은 새것이 아래다. 위에 닿거나 "이전 알림 더 보기"를 누르면 `before=<nextBefore>`로 더 읽는다. 받은 알림이 칸을 다 채우지 못했는데 `hasNext`면 이어서 읽는다. 합치는 규칙은 `src/lib/timeline.js`(`mergeNewest`, `prependOlder`)에 있다.
+- 읽음: 방을 열거나 열어 둔 방에 새 알림이 오면 가장 새 알림 id로 `POST read`를 부른다. 탭이 가려져 있으면 부르지 않는다. 화면의 "새 알림" 표시는 서버가 준 `readYn` 그대로라 다음에 다시 읽을 때 사라진다.
+- 새 알림 받기: 방 목록과 열어 둔 방의 가장 새 쪽을 30초마다, 그리고 창에 포커스가 돌아오거나 탭이 다시 보일 때 다시 읽는다(`src/useAutoRefresh.js`). 서버에는 실시간 연결(`GET /stream`, 위 "실시간 연결(SSE)")이 있지만 화면은 아직 붙지 않았다. 붙이면 이 주기를 바꾼다. 탭 제목은 전체 안 읽은 수를 붙여 `(3) 알림`이고, 안 읽은 수가 늘면 숨은 `role="status"`가 한 번 읽는다.
+- 시각: 서버는 UTC를 주고 화면이 사용자 시간대로 날짜 구분선과 시각(24시간제)을 만든다. 시간대는 화면만 알기 때문이다.
+- 제목과 본문은 글자로만 그린다(`dangerouslySetInnerHTML`을 쓰지 않는다). 본문 줄바꿈은 CSS `white-space: pre-wrap`으로 보인다.
+- `level`이 `important`면 "! 중요" 글자표와 굵은 테두리로 보인다. 색만으로 가르지 않는다.
+- 지우기: 알림마다 "지우기" 버튼(`DELETE /notifications/{id}`). 확인 창과 되돌리기가 없다. 404는 이미 지운 것으로 본다. 지운 뒤 포커스는 다음 알림의 지우기 버튼으로 간다.
+
+### 누르면 가는 주소
+
+- 주소는 `service`의 화면 주소(env) + `path`다. 화면 주소는 `.env.development`·`.env.production`의 `VITE_PLAN_UI_URL`, `VITE_INVEST_UI_URL`, `VITE_PORTFOLIO_UI_URL`, `VITE_BLOG_UI_URL`, `VITE_YUUNNMY_UI_URL`, `VITE_HOME_URL`(`system`)이다. `system`은 서비스 화면이 따로 없어 홈으로 정했다.
+- `path`는 화면에서도 다시 검사한다(`src/lib/link.js` `safePath`, 시험 `link.test.js`): `/`로 시작, `//`·역슬래시·제어 문자·방향 바꿈 문자 거절, 500자까지. 계약([`../notification-events.md`](../notification-events.md))의 path 규칙과 같다. DB에 직접 들어간 나쁜 값이 있어도 링크를 만들지 않는다.
+- 합친 주소의 origin이 화면 주소의 origin과 다르면 링크를 만들지 않는다.
+- `path`가 비었거나 검사에 걸렸거나 그 `service`의 화면 주소를 모르면 누를 수 없는 알림이다(링크 없이 글만).
+- 링크는 같은 탭에서 연다. myworld 밖으로 나가는 링크는 화면에 없다.
+
+### 화면 확인
+
+```bash
+node --test apps/myworld-notify-ui-web/src
+node scripts/e2e-screens.mjs notify
+```
+
+- e2e 화면(`scripts/e2e-screens.mjs`의 `notify`): `rooms-empty`, `rooms`, `room`, `room-loading-more`, `error`. 알림은 다른 서비스가 스트림에 보내야 생기므로 모두 지어낸 응답으로 찍는다. 로그인은 로컬 스택의 실제 사용자다.
+- 공통 헤더(`AppHeader`)의 제품 이동 메뉴에는 아직 알림이 없다(배포 spec에서 더한다).
+
 ## 받기 규칙
 
 - 소비자 그룹 `myworld-notify`, 소비자 이름 `main`으로 `myworld:events:notification`을 읽는다. 소비자 이름은 호스트 이름이 아니라 고정이다. 파드가 새로 떠도 앞 파드가 가져가고 끝내지 못한 메시지를 이어받는다. 레플리카 둘이 같은 이름을 써서 한 메시지를 둘 다 저장하려 해도 `dedupe_key`가 한 줄만 남긴다.
@@ -129,10 +161,10 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 ## 열린 과제
 
 - smoke 단계: 게이트웨이 라우트가 생겼으니 `scripts/e2e-smoke.mjs`에 notify 단계를 더한다(`/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, 두 사용자가 각자 자기 알림만 보는지). `scripts/dev-stack.sh`의 "게이트웨이 라우트는 아직 없어" 주석도 그때 고친다.
-- 실시간 연결의 남은 일: 게이트웨이가 토큰 만료 시각을 헤더로 넘기면 그 시각에 맞춰 끊기(지금은 최대 수명 15분으로 대신한다), 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
+- 실시간 연결의 남은 일: 웹 화면을 붙이기(지금 화면은 30초마다 다시 읽는다. `fetch` 스트림으로 읽고 위 "화면이 지킬 것"을 따른다), 게이트웨이가 토큰 만료 시각을 헤더로 넘기면 그 시각에 맞춰 끊기(지금은 최대 수명 15분으로 대신한다), 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
-- 화면(메신저형 데스크톱 앱).
+- 화면: 웹 화면은 있고 루트 `package.json`의 `workspaces`에 등록돼 있다(위 "웹 화면", `npm run notify:dev`). 운영 게이트웨이 CORS Origin에 `https://notify.zemnnni.com`이 아직 없어 운영에서는 API를 부르지 못한다(배포 spec). 남은 것: 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기, 공통 헤더의 제품 이동 메뉴, 운영 배포(도메인·k8s)가 남았다.
 - 운영 배포: k8s 매니페스트, DB·사용자 만들기, 이미지 빌드. Dockerfile은 있다(`docker build -f myworld-notify/Dockerfile -t myworld-notify .`, 빌드 컨텍스트는 저장소 루트).
 
 ## 게이트웨이와 배포에서 지킬 것

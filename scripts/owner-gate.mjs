@@ -10,6 +10,8 @@
  * 환경 변수 PR(번호)과 GITHUB_REPOSITORY가 있으면 민감한 PR의 보안 점검 통과를 gh api로 확인한다.
  * 통과 조건은 securityOk()에 있다. EVENT_ACTION=synchronize(새 push)면 통과로 보지 않는다.
  *
+ * 바뀐 파일은 changedFiles()가 읽는다. 옮기거나 이름을 바꾼 파일은 옛 경로와 새 경로를 둘 다 본다.
+ *
  * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, security_ok=true|false,
  * gate=pass|owner, files=<쉼표 목록>을 쓴다.
  * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류나 gh api 오류일 때만이다.
@@ -24,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/* CODEOWNERS 패턴을 정규식으로 바꾼다. 이 저장소가 쓰는 모양만 지원한다. */
+/* CODEOWNERS 패턴을 정규식으로 바꾼다. 이 저장소가 쓰는 모양만 지원한다. 경로에 줄바꿈이 있어도 걸리게 s 플래그를 쓴다. */
 export function toRegex(pattern) {
   const anchored = pattern.startsWith('/');
   const dir = pattern.endsWith('/');
@@ -34,7 +36,7 @@ export function toRegex(pattern) {
     .map((part) => part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]'))
     .join('(?:.*/)?');
   const prefix = anchored || pattern.startsWith('**/') ? '^' : '^(?:.*/)?';
-  return new RegExp(`${prefix}${body}${dir ? '/' : '(?:/|$)'}`);
+  return new RegExp(`${prefix}${body}${dir ? '/' : '(?:/|$)'}`, 's');
 }
 
 export function rules() {
@@ -50,6 +52,26 @@ export function sensitive(files, list = rules()) {
   return files
     .map((file) => ({ file, rule: list.find((r) => r.re.test(file)) }))
     .filter((x) => x.rule);
+}
+
+/*
+ * base...head 사이에 바뀐 파일 경로. 판정에 쓰는 유일한 파일 목록이다.
+ *   --no-renames : 옮기거나 이름을 바꾼 파일을 옛 경로 삭제 + 새 경로 추가로 읽는다. 이름 바꾸기 감지가 켜져 있으면
+ *                  --name-only가 새 경로만 찍어, 민감한 파일을 밖으로 옮긴 PR이 민감하지 않게 보인다.
+ *                  복사 감지도 함께 꺼지고, 사용자 git 설정(diff.renames)보다 앞선다.
+ *   -z           : 경로를 NUL로 끊어 그대로 읽는다. -z가 없으면 git이 한글·따옴표·제어 문자가 든 경로를
+ *                  따옴표로 감싸고 바꿔 적어 패턴에 걸리지 않는다.
+ * git이 실패하면 던진다. 판정을 내지 않고 끝나므로 자동 머지되지 않는다.
+ */
+export function changedFiles(base, head = 'HEAD', cwd = root) {
+  return execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', `${base}...${head}`, '--'], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 })
+    .split('\0')
+    .filter(Boolean);
+}
+
+/* 출력에 쓸 경로. 제어 문자를 \xNN으로 바꿔, 줄바꿈이 든 경로가 GITHUB_OUTPUT이나 PR 코멘트에 줄을 끼워 넣지 못하게 한다. */
+export function printable(file) {
+  return file.replace(/[\x00-\x1f\x7f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
 }
 
 export const SECURITY_OK_LABEL = 'security-ok';
@@ -110,11 +132,8 @@ const args = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let files;
   if (args[0] === '--files') files = args.slice(1);
-  else if (args[0]) {
-    files = execFileSync('git', ['diff', '--name-only', `${args[0]}...${args[1] ?? 'HEAD'}`], { cwd: root, encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean);
-  } else {
+  else if (args[0]) files = changedFiles(args[0], args[1]);
+  else {
     console.error('사용법: node scripts/owner-gate.mjs <base> [head] | --files <파일...>');
     process.exit(2);
   }
@@ -122,7 +141,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let secure = { ok: false, reason: 'PR 번호가 없어 보안 점검 통과를 확인하지 않았다' };
   if (hits.length) {
     console.log(`민감한 경로 ${hits.length}개 (보안 점검 통과 또는 소유자 확인 필요):`);
-    for (const h of hits) console.log(`  ${h.file}  ← ${h.rule.pattern}`);
+    for (const h of hits) console.log(`  ${printable(h.file)}  ← ${h.rule.pattern}`);
     const { PR: pr, GITHUB_REPOSITORY: repo, EVENT_ACTION: action } = process.env;
     if (pr && repo && args[0] !== '--files') {
       const headSha = execFileSync('git', ['rev-parse', args[1] ?? 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -137,7 +156,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.env.GITHUB_OUTPUT) {
     writeFileSync(
       process.env.GITHUB_OUTPUT,
-      `sensitive=${hits.length > 0}\nsecurity_ok=${hits.length > 0 && secure.ok}\ngate=${gate}\nfiles=${hits.map((h) => h.file).join(',')}\n`,
+      `sensitive=${hits.length > 0}\nsecurity_ok=${hits.length > 0 && secure.ok}\ngate=${gate}\nfiles=${hits.map((h) => printable(h.file)).join(',')}\n`,
       { flag: 'a' },
     );
   }

@@ -17,6 +17,8 @@
 - 3과 3'은 동시에 돈다. 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
 - automerge 라벨은 verifier만 붙인다. 조건: verifier `PASS`(또는 `PASS+NOTES`) + 검토 대상이면 reviewer `REVIEW OK`. 개발 워커는 라벨을 붙이지 않는다(PR #63 교훈: 붙이면 검증 전에 머지된다).
 - needs-owner PR은 PASS(화면이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다. 점검 항목: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고(앞뒤 공백만 허용, 짧은 SHA·뒤에 붙은 말은 인정하지 않는다) `security-ok`, 이어서 `automerge`를 붙여 자동 머지로 넘긴다. 라벨을 붙이기 전에 `gh pr view <N> --json headRefOid`가 점검한 SHA와 같은지 본다. `needs-owner`는 떼지 않아도 된다. CI(`owner-gate`)는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 통과로 보고, 새 push가 오면 `security-ok`와 `automerge`를 뗀다. 그러면 새 head로 다시 점검한다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 Needs you로 올린다.
+- `owner-gate`는 `git diff --no-renames --name-only -z`로 바뀐 파일을 읽는다. 옮기거나 이름을 바꾼 파일은 옛 경로(삭제)와 새 경로(추가)를 둘 다 보므로, 민감한 파일을 `docs/` 같은 곳으로 옮기거나 지우기만 한 PR도 needs-owner다. 경로에 한글·공백·따옴표가 있어도 그대로 읽는다. 파일 목록을 읽지 못하면 job이 실패해 자동 머지되지 않는다.
+- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하는 파일이라, 고치는 PR은 보안 점검을 거친다.
 
 ## 넘기는 방법
 

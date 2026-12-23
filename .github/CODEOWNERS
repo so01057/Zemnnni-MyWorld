@@ -21,6 +21,10 @@
 /.github/                                                   @so01057
 /scripts/owner-gate.mjs                                     @so01057
 /scripts/owner-gate.test.mjs                                @so01057
+# 무엇을 검증할지 정하는 스크립트. 여기를 고치면 검증이 빠질 수 있어 머지 게이트의 일부로 본다.
+/scripts/verify.sh                                          @so01057
+/scripts/verify-scope.mjs                                   @so01057
+/scripts/verify-reuse.mjs                                   @so01057
 /.claude/settings.json                                      @so01057
 /.claude/hooks/                                             @so01057
 /.claude/skills/                                            @so01057
