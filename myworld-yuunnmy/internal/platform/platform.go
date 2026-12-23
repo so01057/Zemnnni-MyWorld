@@ -50,7 +50,27 @@ type Config struct {
 	// PhotoAnalysisModel is the cheap multimodal model that reads every photo before the writer
 	// (YUUNNMY_PHOTO_ANALYSIS_MODEL, default claude-haiku-5-5).
 	PhotoAnalysisModel string
+	// Notify is how draft results reach the notification service. See NotifyConfig.
+	Notify NotifyConfig
 }
+
+/*
+NotifyConfig is the notification outbox. Enabled (YUUNNMY_NOTIFY_ENABLED=Y, default N) makes a
+draft that ends or fails write a notification event to yu_notify_outbox, and the relay moves the
+rows to Redis every RelayEvery. Off, nothing is written and nothing is sent. Redis has no default
+host: without REDIS_HOST the rows stay in the outbox and the relay does not run. The password is a
+secret: no default, never logged.
+*/
+type NotifyConfig struct {
+	Enabled       bool
+	RelayEvery    time.Duration
+	RedisHost     string
+	RedisPort     string
+	RedisPassword string
+}
+
+// DefaultNotifyRelayEvery is YUUNNMY_NOTIFY_RELAY_INTERVAL_MS when it is not set or not above 0.
+const DefaultNotifyRelayEvery = 2 * time.Second
 
 // Output caps of the draft calls when YUUNNMY_WRITER_MAX_TOKENS and YUUNNMY_EDITOR_MAX_TOKENS are
 // not set or not a whole number. A number below MinMaxTokens or above MaxMaxTokens becomes that
@@ -150,6 +170,16 @@ func LoadConfig() Config {
 			Region:    env("STORAGE_REGION", "us-east-1"),
 			LocalDir:  strings.TrimSpace(os.Getenv("STORAGE_LOCAL_DIR")),
 		},
+		Notify: NotifyConfig{
+			Enabled:       strings.TrimSpace(os.Getenv("YUUNNMY_NOTIFY_ENABLED")) == "Y",
+			RelayEvery:    millis("YUUNNMY_NOTIFY_RELAY_INTERVAL_MS", int(DefaultNotifyRelayEvery/time.Millisecond)),
+			RedisHost:     strings.TrimSpace(os.Getenv("REDIS_HOST")),
+			RedisPort:     env("REDIS_PORT", "6379"),
+			RedisPassword: os.Getenv("REDIS_PASSWORD"),
+		},
+	}
+	if c.Notify.RelayEvery <= 0 {
+		c.Notify.RelayEvery = DefaultNotifyRelayEvery
 	}
 	if c.RequestDelay < MinRequestDelay {
 		slog.Warn("[platform] 요청 간격은 1초 아래로 내릴 수 없어 1초로 둔다", "requested", c.RequestDelay)

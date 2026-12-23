@@ -36,7 +36,7 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	if err := app.Prepare(ctx, pool); err != nil {
+	if err := app.Prepare(ctx, pool, cfg.Notify.Enabled); err != nil {
 		return err
 	}
 	if cfg.NaverBlogID == "" {
@@ -44,6 +44,7 @@ func run() error {
 	}
 
 	svc := app.New(ctx, pool, cfg)
+	app.Background(ctx, pool, cfg)
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: svc.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() {
