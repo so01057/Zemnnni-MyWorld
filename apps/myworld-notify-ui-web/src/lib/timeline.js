@@ -1,0 +1,101 @@
+/**
+ * @파일명 : timeline
+ * @설명 : 방 안 알림 목록 다루기. 서버는 새것부터 주고(id 순서가 곧 보여 주는 순서), 화면은 메신저처럼 새것을 아래에 둔다.
+ *        시각은 서버가 UTC(RFC3339)로 주고, 사용자의 시간대는 화면만 알기 때문에 날짜 구분선과 시각 글자는 여기서 만든다.
+ */
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/* 서버가 준 한 쪽(새것부터)을 화면 순서(오래된 것부터)로 */
+export const toTimeline = (items) => [...(items ?? [])].sort(byId);
+
+/* 방 하나의 목록 상태. nextBefore는 더 옛 쪽을 읽을 때 쓰는 서버 커서다 */
+export const EMPTY_ROOM = { timeline: [], hasNext: false, nextBefore: null };
+
+/* 위로 올려 더 읽은 옛 쪽을 앞에 붙인다. 겹친 id는 새로 받은 것으로, 커서는 그 쪽의 것으로 */
+export function prependOlder(room, page) {
+  const older = page?.items ?? [];
+  const seen = new Set(older.map((n) => n.id));
+  return {
+    timeline: toTimeline([...older, ...room.timeline.filter((n) => !seen.has(n.id))]),
+    hasNext: !!page?.hasNext,
+    nextBefore: page?.hasNext ? page.nextBefore ?? null : null,
+  };
+}
+
+/*
+ * 가장 새 쪽을 (다시) 읽어 합친다: 처음 열 때, 30초마다, 창에 포커스가 돌아올 때.
+ * - 다음 쪽이 없으면 서버가 준 것이 그 방의 전부다.
+ * - 읽어 둔 목록과 이어지지 않으면(그사이 한 쪽보다 많이 왔다) 새 쪽부터 다시 시작한다. 사이가 빈 목록을 보이지 않는다.
+ * - 이어지면 새 쪽이 덮는 구간(그 쪽의 가장 오래된 id 이상)은 서버 것으로 바꿔 다른 곳에서 지운 알림이 사라지게 하고,
+ *   더 읽어 둔 옛 알림과 그 커서는 그대로 둔다.
+ */
+export function mergeNewest(room, page) {
+  const items = toTimeline(page?.items);
+  if (!page?.hasNext || items.length === 0) return { timeline: items, hasNext: false, nextBefore: null };
+  const oldest = items[0].id;
+  const known = room.timeline;
+  if (known.length === 0 || known[known.length - 1].id < oldest) {
+    return { timeline: items, hasNext: true, nextBefore: page.nextBefore ?? null };
+  }
+  return { timeline: [...known.filter((n) => n.id < oldest), ...items], hasNext: room.hasNext, nextBefore: room.nextBefore };
+}
+
+/*
+ * 읽음으로 바꿀 위치(가장 새 알림의 id). 안 읽은 알림이 없으면 null.
+ * sentUpTo는 이미 읽음으로 보낸 위치다. 화면은 "새 알림" 표시를 남겨 두므로, 그 뒤에 온 안 읽은 알림이 있을 때만 다시 보낸다.
+ */
+export function readUpTo(timeline, sentUpTo = null) {
+  if (!timeline.some((n) => n.readYn !== 'Y' && (!sentUpTo || n.id > sentUpTo))) return null;
+  return timeline[timeline.length - 1].id;
+}
+
+const formatter = (options, timeZone) => new Intl.DateTimeFormat('ko-KR', { ...options, ...(timeZone ? { timeZone } : {}) });
+const valid = (iso) => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+/* 같은 날인지 가르는 키(사용자 시간대의 YYYY-MM-DD). 읽지 못한 시각은 빈 문자열 */
+export function dayKey(iso, timeZone) {
+  const date = valid(iso);
+  if (!date) return '';
+  const parts = formatter({ year: 'numeric', month: '2-digit', day: '2-digit' }, timeZone).formatToParts(date);
+  const pick = (type) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${pick('year')}-${pick('month')}-${pick('day')}`;
+}
+
+/* 날짜 구분선 글자: 2026년 12월 23일 수요일 */
+export function dayLabel(iso, timeZone) {
+  const date = valid(iso);
+  return date ? formatter({ year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }, timeZone).format(date) : '';
+}
+
+/* 알림 하나의 시각: 15:04 (24시간제) */
+export function timeLabel(iso, timeZone) {
+  const date = valid(iso);
+  return date ? formatter({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZone).format(date) : '';
+}
+
+/* 방 목록의 마지막 알림 시각: 오늘이면 시각, 올해면 12월 3일, 그 밖에는 2025년 12월 3일 */
+export function lastLabel(iso, now = new Date(), timeZone) {
+  const date = valid(iso);
+  if (!date) return '';
+  const key = dayKey(iso, timeZone);
+  const today = dayKey(now, timeZone);
+  if (key === today) return timeLabel(iso, timeZone);
+  const sameYear = key.slice(0, 4) === today.slice(0, 4);
+  return formatter({ ...(sameYear ? {} : { year: 'numeric' }), month: 'long', day: 'numeric' }, timeZone).format(date);
+}
+
+/* 화면 순서의 알림을 날짜별 묶음으로: [{ key, label, items }] */
+export function groupByDay(timeline, timeZone) {
+  const groups = [];
+  for (const item of timeline) {
+    const key = dayKey(item.occurredAt, timeZone);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(item);
+    else groups.push({ key, label: dayLabel(item.occurredAt, timeZone), items: [item] });
+  }
+  return groups;
+}
