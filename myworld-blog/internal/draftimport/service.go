@@ -48,6 +48,8 @@ const (
 	// without a token. What is left over waits for the next run.
 	DefaultBudget = 40
 	maxReason     = 1000
+	// reasonTooLarge starts the reason of a row for a comment that was skipped unread.
+	reasonTooLarge = "코멘트가 응답 크기 상한을 넘어 본문을 읽지 않았다. 초안인지는 모른다. "
 	// maxPerPage is the page size the comment list starts with, the largest GitHub allows.
 	maxPerPage = 100
 )
@@ -58,6 +60,7 @@ type Store interface {
 	SaveSince(ctx context.Context, t time.Time) error
 	Find(ctx context.Context, pr int) (Record, bool, error)
 	Insert(ctx context.Context, x Record) error
+	InsertTooLarge(ctx context.Context, x Record) error
 	ReplaceDraft(ctx context.Context, x Record) error
 	Waiting(ctx context.Context) ([]Record, error)
 	Finish(ctx context.Context, pr int, status, reason, postID string) error
@@ -208,7 +211,8 @@ func stop(err error, res *Result) bool {
 //
 // Anyone can comment on a public repository, so a page of long comments can pass the response
 // size limit. Such a page is read again in smaller pages, starting at the last comment that
-// was read. A single comment over the limit is skipped, so it cannot hold the import up.
+// was read. A single comment over the limit is skipped, so it cannot hold the import up; what
+// the cut-off answer still shows of it (id, PR, author) is logged and recorded.
 func (im *Importer) readComments(ctx context.Context, gh *client, since time.Time, res *Result) (time.Time, error) {
 	lastSeen := since
 	next := im.commentsURL(lastSeen, im.perPage)
@@ -222,7 +226,11 @@ func (im *Importer) readComments(ctx context.Context, gh *client, since time.Tim
 			next = im.commentsURL(lastSeen, im.perPage)
 			continue
 		case errors.Is(err, errTooLarge):
-			slog.Warn("[Importer] 코멘트 하나가 크기 상한을 넘어 건너뜀", "url", next)
+			var big *tooLargeError
+			errors.As(err, &big)
+			if err := im.recordTooLarge(ctx, peekComment(big.head), next, res); err != nil {
+				return lastSeen, err
+			}
 			next = n
 			continue
 		case err != nil:
@@ -273,11 +281,48 @@ func (im *Importer) record(ctx context.Context, c ghComment, res *Result) error 
 		return im.store.Insert(ctx, x)
 	case old.Status != StatusWaiting && old.Status != StatusInvalid:
 		return nil
-	case newer(x, old):
+	case tooLargeRow(old) || newer(x, old):
 		return im.store.ReplaceDraft(ctx, x)
 	}
 	return nil
 }
+
+// recordTooLarge logs a comment that was skipped for its size and, when the owner may have
+// written it, leaves an INVALID row for its PR, so the owner can see which PR's draft was not
+// saved. c holds only what peekComment could read; the body is never read or stored. A PR that
+// already has a row keeps it, so the same comment adds a row once. A comment known to be by
+// somebody else is only logged, as record does with their drafts.
+func (im *Importer) recordTooLarge(ctx context.Context, c ghComment, url string, res *Result) error {
+	pr := im.prNumber(c.IssueURL)
+	author := c.AuthorAssociation
+	if author == "" {
+		author = "모름"
+	}
+	if c.ID == 0 || pr == 0 {
+		slog.Warn("[Importer] 코멘트 하나가 크기 상한을 넘어 건너뜀, 코멘트 id나 PR 번호를 읽지 못해 기록하지 못함",
+			"pr", pr, "commentId", c.ID, "author", author, "url", url)
+		return nil
+	}
+	slog.Warn("[Importer] 코멘트 하나가 크기 상한을 넘어 건너뜀", "pr", pr, "commentId", c.ID, "author", author)
+	reason := reasonTooLarge + "작성자: OWNER"
+	switch c.AuthorAssociation {
+	case "OWNER":
+	case "":
+		reason = reasonTooLarge + "작성자가 저장소 주인인지 모른다"
+	default:
+		return nil
+	}
+	if _, ok, err := im.store.Find(ctx, pr); err != nil || ok {
+		return err
+	}
+	res.Invalid++
+	return im.store.InsertTooLarge(ctx, Record{PRNumber: pr, CommentID: c.ID, CommentCreate: c.CreatedAt, CommentUpdate: c.UpdatedAt,
+		Status: StatusInvalid, Reason: reason})
+}
+
+// tooLargeRow reports whether old is the row of a comment skipped for its size. It holds no
+// draft (a draft's body is never empty), so any draft read for the PR replaces it.
+func tooLargeRow(old Record) bool { return old.Status == StatusInvalid && old.CommentBody == "" }
 
 // newer reports whether comment c should replace the stored one: the same comment edited
 // later, or a comment posted after it (the last draft on a PR wins, as in blog-draft.mjs).

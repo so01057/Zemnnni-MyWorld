@@ -100,6 +100,26 @@ func draftImportFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 		t.Fatalf("cursor: %v %v", ok, err)
 	}
 
+	skipped := draftimport.Record{PRNumber: 11, CommentID: 9011, CommentUpdate: time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC), Reason: "크기 상한"}
+	for i := 0; i < 2; i++ {
+		if err := store.InsertTooLarge(ctx, skipped); err != nil {
+			t.Fatalf("too large row %d: %v", i, err)
+		}
+	}
+	if x, ok, err := store.Find(ctx, 11); err != nil || !ok || x.Status != draftimport.StatusInvalid || x.CommentID != 9011 ||
+		x.CommentBody != "" || x.Reason != "크기 상한" {
+		t.Fatalf("a skipped comment's row: %+v %v %v", x, ok, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM bl_draft_import WHERE pr_number = 11`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a skipped comment must have one row: %d %v", n, err)
+	}
+	if err := store.InsertTooLarge(ctx, draftimport.Record{PRNumber: 7, CommentID: 9999, Reason: "크기 상한"}); err != nil {
+		t.Fatal(err)
+	}
+	if x, _, err := store.Find(ctx, 7); err != nil || x.Status != draftimport.StatusSaved {
+		t.Fatalf("a PR that has a row keeps it: %+v %v", x, err)
+	}
+
 	if _, err := pool.Exec(ctx, `DELETE FROM bl_draft_import WHERE pr_number = 7`); err != nil {
 		t.Fatal(err)
 	}

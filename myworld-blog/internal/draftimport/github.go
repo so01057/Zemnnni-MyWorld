@@ -1,6 +1,7 @@
 package draftimport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,19 @@ var (
 	errNotFound = errors.New("GitHub 404")
 	errTooLarge = errors.New("GitHub 응답이 크기 상한을 넘는다")
 )
+
+// tooLargeError is errTooLarge with what was read of the body up to the limit. The importer
+// looks in head for the id and PR of a single comment it has to skip.
+type tooLargeError struct {
+	limit int
+	head  []byte
+}
+
+func (e *tooLargeError) Error() string {
+	return fmt.Sprintf("%s (%d바이트)", errTooLarge.Error(), e.limit)
+}
+
+func (e *tooLargeError) Is(target error) bool { return target == errTooLarge }
 
 // noRedirect keeps the client on the host it called: a 3xx answer is returned as it is and
 // get reports it as an error, so no Location header can send a request to another host.
@@ -115,12 +129,49 @@ func (c *client) get(ctx context.Context, url string, v any) (string, error) {
 		return "", err
 	}
 	if len(b) > limit {
-		return next, fmt.Errorf("%w (%d바이트)", errTooLarge, limit)
+		return next, &tooLargeError{limit: limit, head: b[:limit]}
 	}
 	if err := json.Unmarshal(b, v); err != nil {
 		return "", fmt.Errorf("GitHub 응답을 읽지 못했다: %w", err)
 	}
 	return next, nil
+}
+
+// peekComment reads what it can about the first comment of a cut-off comment list: the fields
+// that come before the cut. It never decodes a field it does not name, so the body is not
+// read. A field it could not reach stays zero.
+func peekComment(head []byte) ghComment {
+	var c ghComment
+	dec := json.NewDecoder(bytes.NewReader(head))
+	for _, open := range []json.Delim{'[', '{'} {
+		if t, err := dec.Token(); err != nil || t != open {
+			return c
+		}
+	}
+	for dec.More() {
+		t, err := dec.Token()
+		key, ok := t.(string)
+		if err != nil || !ok {
+			return c
+		}
+		var dst any = &json.RawMessage{}
+		switch key {
+		case "id":
+			dst = &c.ID
+		case "issue_url":
+			dst = &c.IssueURL
+		case "author_association":
+			dst = &c.AuthorAssociation
+		case "created_at":
+			dst = &c.CreatedAt
+		case "updated_at":
+			dst = &c.UpdatedAt
+		}
+		if err := dec.Decode(dst); err != nil {
+			return c
+		}
+	}
+	return c
 }
 
 // rateLimit reads 403 and 429 answers. With no reset time it waits an hour.
