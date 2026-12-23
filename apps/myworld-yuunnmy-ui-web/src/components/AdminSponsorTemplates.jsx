@@ -13,11 +13,11 @@ import { adminApi } from '../api.js';
 import { formatTime } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import {
-  CODE_PLACEHOLDER, SORT_MAX, TEMPLATE_LIMITS, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
+  CODE_PLACEHOLDER, SORT_MAX, TEMPLATE_LIMITS, emptyTemplateForm, formErrorText, placeholderCount, replaceWithCode, replacedText, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from '../lib/sponsorTemplates.js';
 import { Link, setLeaveGuard } from '../router.jsx';
 import { AdminOnly } from './AdminOnly.jsx';
-import { Modal } from './Modal.jsx';
+import { ConfirmActions, Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 
 /* 그사이 다른 관리자가 지웠거나 바꿔 지금 할 수 없는 일. 안내하고 목록을 다시 읽는다 */
@@ -39,7 +39,7 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [swap, setSwap] = useState({ text: '', undo: null });
+  const [swap, setSwap] = useState({ text: '', undo: null, warn: false });
   const base = useId();
   const fid = (key) => `${base}-${key}`;
   const dirty = useRef(false);
@@ -56,10 +56,10 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
   const toPlaceholder = () => {
     const el = htmlRef.current;
     const out = replaceWithCode(form.html, el?.selectionStart, el?.selectionEnd);
-    if (out.error) { setSwap({ text: out.error, undo: null }); el?.focus(); return; }
+    if (out.error) { setSwap({ text: out.error, undo: null, warn: false }); el?.focus(); return; }
     const before = form.html;
     change('html', out.html);
-    setSwap({ text: `고른 글자 ${out.count}군데를 ${CODE_PLACEHOLDER}로 바꿨어요.`, undo: before });
+    setSwap({ text: replacedText(out), undo: before, warn: out.short });
     setErrors((e) => ({ ...e, html: undefined }));
     requestAnimationFrame(() => el?.focus());
   };
@@ -67,7 +67,7 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
   const undo = () => {
     if (swap.undo === null) return;
     change('html', swap.undo);
-    setSwap({ text: '바꾸기 전으로 되돌렸어요.', undo: null });
+    setSwap({ text: '바꾸기 전으로 되돌렸어요.', undo: null, warn: false });
     htmlRef.current?.focus();
   };
 
@@ -89,8 +89,9 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
       onSaved(template ? `${name} 템플릿을 고쳤어요. 이미 만든 리뷰의 협찬 코드는 그대로예요.` : `${name} 템플릿을 등록했어요. 리뷰 입력에서 고를 수 있어요.`);
     } catch (err) {
       if (STALE.includes(err?.code)) { dirty.current = false; onCancel(errorText(err, 'admin'), true); return; }
-      setError(err);
       const serverErrors = serverTemplateErrors(err, errorText(err, 'admin'));
+      /* 이름 중복(REVIEW045)처럼 같은 문구를 칸 아래에 붙였으면 폼 아래 일반 안내에는 두지 않는다 */
+      setError(formErrorText(serverErrors, errorText(err, 'admin')) ? err : null);
       setErrors(serverErrors);
       const firstServer = ORDER.find((k) => serverErrors[k]);
       if (firstServer) document.getElementById(fid(firstServer))?.focus();
@@ -128,7 +129,7 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
           <button type="button" className="btn btn-secondary btn-small" onMouseDown={(e) => e.preventDefault()} onClick={toPlaceholder}>고른 부분을 {CODE_PLACEHOLDER}로 바꾸기</button>
           {swap.undo !== null && <button type="button" className="btn btn-secondary btn-small" onClick={undo}>되돌리기</button>}
         </div>
-        <p className="muted small" role="status">{swap.text}</p>
+        <p className={swap.warn ? 'inline-warning small' : 'muted small'} role="status">{swap.warn && <span aria-hidden="true">! </span>}{swap.text}</p>
         <FieldFoot id={fid('html')} error={errors.html} hint={marks > 0 ? `${CODE_PLACEHOLDER} ${marks}군데` : `아직 ${CODE_PLACEHOLDER}가 없어요.`} count={count('html')} limit={TEMPLATE_LIMITS.html} />
       </div>
       <div className="field">
@@ -154,12 +155,12 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
   );
 }
 
-/* 템플릿 HTML은 글자로만(<pre>). 그리지 않는다 */
+/* 템플릿 HTML은 글자로만(<pre>). 그리지 않는다. 길면(8000자까지) 칸 안에서 세로로 스크롤하고, 키보드로도 스크롤하도록 포커스를 받는다 */
 function HtmlView({ template }) {
   return (
     <details className="prompt-view">
-      <summary>HTML 보기</summary>
-      <pre className="prompt-text sponsor-template-html">{template.html}</pre>
+      <summary>HTML 보기<span className="visually-hidden"> ({template.name})</span></summary>
+      <pre className="prompt-text sponsor-template-html" tabIndex={0} role="region" aria-label={`${template.name} HTML`}>{template.html}</pre>
     </details>
   );
 }
@@ -279,12 +280,7 @@ function TemplatesPanel({ api }) {
           title="협찬 템플릿 끄기"
           busy={busy}
           onClose={() => setDisabling(null)}
-          actions={(
-            <>
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setDisabling(null)}>닫기</button>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={disable}>{busy ? '끄는 중…' : '끄기'}</button>
-            </>
-          )}
+          actions={<ConfirmActions busy={busy} onClose={() => setDisabling(null)} onConfirm={disable} label="끄기" busyLabel="끄는 중…" />}
         >
           <p>{disabling.name} 템플릿을 끌까요? 리뷰 입력에서 더 고를 수 없어요. 이미 이 템플릿으로 만든 리뷰의 협찬 코드는 그대로이고, 리뷰에는 이 이름(꺼짐)으로 보여요.</p>
           {actionError && <Notice>{errorText(actionError, 'admin')}</Notice>}

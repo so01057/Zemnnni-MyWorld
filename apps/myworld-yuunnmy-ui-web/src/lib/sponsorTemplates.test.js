@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CODE_PLACEHOLDER, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
+  CODE_PLACEHOLDER, emptyTemplateForm, formErrorText, placeholderCount, replaceWithCode, replacedText, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from './sponsorTemplates.js';
 
 const html = '<a href="https://sponsor.example.test/c/{{code}}"><img src="https://img.example.test/t.php?code={{code}}"></a>';
@@ -61,4 +61,28 @@ test('서버 오류 → 칸 오류(T-40de): 빈 fields여도 REVIEW045는 이름
   assert.deepEqual(serverTemplateErrors({ code: 'X', fields: { html: '틀림' } }, text), { html: '틀림' });
   assert.deepEqual(serverTemplateErrors({ code: 'X', fields: {} }, text), {});
   assert.deepEqual(serverTemplateErrors(null, text), {});
+});
+
+test('칸 아래에 붙인 문구는 폼 아래 일반 안내에 다시 두지 않는다(T-40df): 이름 중복이 한 번만 보인다', () => {
+  const text = '같은 이름이 있어요.';
+  const dup = { code: 'REVIEW045', fields: {} };
+  assert.equal(formErrorText(serverTemplateErrors(dup, text), text), '');
+  /* 칸으로 옮기지 못한 오류, 다른 문구의 칸 오류와 함께 온 오류는 일반 안내에 그대로 */
+  assert.equal(formErrorText(serverTemplateErrors({ code: 'X' }, text), text), text);
+  assert.equal(formErrorText(serverTemplateErrors({ code: 'COMMON400', fields: { html: '틀림' } }, text), text), text);
+  assert.equal(formErrorText(undefined, text), text);
+});
+
+test('4자 미만을 골라 바꾸면 엉뚱한 자리까지 바뀔 수 있다고 알린다(T-40df): 바꾸기는 막지 않는다', () => {
+  const raw = '<a href="https://sponsor.example.test/c/ab1"><img src="https://img.example.test/tab1.php?code=ab1"></a>';
+  const at = raw.indexOf('ab1');
+  const out = replaceWithCode(raw, at, at + 3);
+  assert.equal(out.short, true);
+  assert.equal(out.count, 3);
+  assert.equal(out.html, '<a href="https://sponsor.example.test/c/{{code}}"><img src="https://img.example.test/t{{code}}.php?code={{code}}"></a>');
+  assert.match(replacedText(out), /^고른 글자 3군데를 \{\{code\}\}로 바꿨어요\. 고른 글자가 4자 미만이라 엉뚱한 자리까지 바뀌었을 수 있어요\..*되돌리기/);
+  /* 4자부터는 경고 없이 */
+  const four = replaceWithCode(raw, raw.indexOf('/ab1'), raw.indexOf('/ab1') + 4);
+  assert.equal(four.short, false);
+  assert.equal(replacedText(four), '고른 글자 1군데를 {{code}}로 바꿨어요.');
 });

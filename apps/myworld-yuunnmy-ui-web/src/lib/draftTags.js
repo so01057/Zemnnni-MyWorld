@@ -3,6 +3,7 @@
  * @설명 : 초안 태그 칸(T-40db)의 순수 함수. 태그 정리는 서버 blocks.CleanTag·ValidTag와 같다:
  *        한글·영문·숫자 밖의 글자(#·공백·문장부호)를 지우고, 하나 2~20자, 대소문자 빼고 같은 것은 한 번, 20개까지.
  *        입력 칸 글은 Enter·쉼표(여러 개 붙여 넣으면 쉼표·줄바꿈·공백 뒤 #)로 나눈다. 넘치거나 틀린 것은 넣지 않고 이유를 돌려준다.
+ *        빈 입력 칸의 Backspace는 마지막 태그를 지운다(한글 조합 중·키를 누르고 있어 되풀이되는 때는 아니다).
  *        복사 글의 해시태그 줄은 서버 blocks.TagsBlock과 같은 모양("#태그 #태그"를 가운데 정렬 문단으로).
  */
 
@@ -10,6 +11,8 @@ export const TAG_MIN_CHARS = 2;
 export const TAG_MAX_CHARS = 20;
 export const MAX_TAGS = 20;
 export const TAGS_HINT = '10~20개 추천';
+/* 입력 칸 아래 안내. 공백만으로는 나누지 않는다(splitTagInput) */
+export const TAGS_INPUT_HINT = `Enter나 쉼표로 넣어요. 여러 개는 쉼표·줄바꿈이나 #로 나눠 붙여 넣으세요. 한글·영문·숫자 ${TAG_MIN_CHARS}~${TAG_MAX_CHARS}자, ${TAGS_HINT}.`;
 
 /* 서버 CleanTag: 한글(unicode.Hangul)·영문·숫자만 남긴다 */
 export const cleanTag = (s) => String(s ?? '').replace(/[^\p{Script=Hangul}A-Za-z0-9]/gu, '');
@@ -61,6 +64,16 @@ export function addTags(current, text) {
 
 export const removeTag = (tags, index) => tags.filter((_, i) => i !== index);
 
+/*
+ * 입력 칸 keydown이 마지막 태그를 지우는 Backspace인지. → 지울 자리, 아니면 -1.
+ * 칸이 빈 때만이고, 한글 조합 중(isComposing, 옛 브라우저는 keyCode 229)과 누르고 있어 되풀이되는 키(글자를 지우다 태그까지 지움)는 뺀다
+ */
+export function backspaceTagIndex({ key, isComposing, keyCode, repeat }, text, tags) {
+  if (key !== 'Backspace' || isComposing || keyCode === 229 || repeat) return -1;
+  if (text !== '' || tags.length === 0) return -1;
+  return tags.length - 1;
+}
+
 /* 넣지 못한 이유를 한 줄로. 없으면 '' */
 export function rejectedText(rejected) {
   if (!rejected.length) return '';
@@ -75,6 +88,9 @@ export function rejectedText(rejected) {
 
 /* "태그 12/20개 · 10~20개 추천" */
 export const tagCountText = (tags) => `태그 ${tags.length}/${MAX_TAGS}개 · ${TAGS_HINT}`;
+
+/* 지운 뒤 알림 칸 글 */
+export const removedTagText = (tag, rest) => `${tag} 태그를 지웠어요. ${tagCountText(rest)}`;
 
 /* 복사용 해시태그 한 줄 "#가 #나". 태그가 없으면 '' */
 export const hashtagLine = (tags) => (tags ?? []).map((t) => `#${t}`).join(' ');

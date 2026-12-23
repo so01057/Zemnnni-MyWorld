@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_TAGS, addTags, cleanTag, draftTags, hashtagLine, rejectedText, removeTag, sameTags, splitTagInput, tagCountText } from './draftTags.js';
+import { MAX_TAGS, TAGS_INPUT_HINT, addTags, backspaceTagIndex, cleanTag, draftTags, hashtagLine, rejectedText, removeTag, removedTagText, sameTags, splitTagInput, tagCountText } from './draftTags.js';
 
 test('태그 정리는 서버 CleanTag와 같다: 한글·영문·숫자만', () => {
   assert.equal(cleanTag('#지어낸 국수!'), '지어낸국수');
@@ -47,4 +47,29 @@ test('옛 초안은 태그가 없다', () => {
   assert.deepEqual(draftTags({ tags: ['가나', 3, ''] }), ['가나']);
   assert.equal(sameTags(['가나'], ['가나']), true);
   assert.equal(sameTags(['가나'], ['다라']), false);
+});
+
+test('빈 입력 칸의 Backspace는 마지막 태그를 지운다(T-40df)', () => {
+  const tags = ['지어낸국수', '국물맛집'];
+  const key = { key: 'Backspace', isComposing: false, keyCode: 8, repeat: false };
+  assert.equal(backspaceTagIndex(key, '', tags), 1);
+  assert.equal(removedTagText(tags[1], removeTag(tags, 1)), '국물맛집 태그를 지웠어요. 태그 1/20개 · 10~20개 추천');
+  /* 칸에 글자가 있으면(공백뿐이어도) 글자를 지우는 Backspace다 */
+  assert.equal(backspaceTagIndex(key, '국', tags), -1);
+  assert.equal(backspaceTagIndex(key, ' ', tags), -1);
+  assert.equal(backspaceTagIndex(key, '', []), -1);
+  assert.equal(backspaceTagIndex({ ...key, key: 'Delete' }, '', tags), -1);
+});
+
+test('한글 조합 중이거나 누르고 있어 되풀이되는 Backspace는 태그를 지우지 않는다(T-40df)', () => {
+  const tags = ['지어낸국수', '국물맛집'];
+  assert.equal(backspaceTagIndex({ key: 'Backspace', isComposing: true, keyCode: 8, repeat: false }, '', tags), -1);
+  /* 옛 브라우저는 조합 중 keydown을 keyCode 229로 준다 */
+  assert.equal(backspaceTagIndex({ key: 'Backspace', isComposing: false, keyCode: 229, repeat: false }, '', tags), -1);
+  assert.equal(backspaceTagIndex({ key: 'Backspace', isComposing: false, keyCode: 8, repeat: true }, '', tags), -1);
+});
+
+test('안내 문장: 여러 개는 쉼표·줄바꿈이나 #로 나눈다고 알리고, 공백만으로는 나누지 않는다(T-40df)', () => {
+  assert.match(TAGS_INPUT_HINT, /여러 개는 쉼표·줄바꿈이나 #로 나눠 붙여 넣으세요/);
+  assert.deepEqual(splitTagInput('지어낸 국수 국물 맛집'), ['지어낸 국수 국물 맛집']);
 });
