@@ -17,7 +17,8 @@ test -z "$(gofmt -l .)" && go vet ./... && go test ./...
 NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" go test -count=1 -run TestIntegration ./internal/app/
 ```
 
-- `go.work`에 등록되기 전(T-57c 전)에는 위 명령 앞에 `GOWORK=off`를 붙인다. 등록 전에는 `npm run verify`의 go 단계가 이 모듈을 돌지 않는다.
+- `go.work`에 등록돼 있다(T-57c). `npm run verify`의 go 단계가 이 모듈의 gofmt·vet·단위 테스트를 돌리고, `npm run verify:e2e`가 `TestIntegration`과 `go-common/notifyevent`의 통합 테스트를 로컬 스택의 Postgres·Redis로 돌린다.
+- 로컬 스택: `bash scripts/dev-stack.sh up gateway notify`(서비스를 적지 않으면 notify도 같이 뜬다). DB `myworld_notify`를 만들고 8087에 띄운다. 새 알림을 1초 주기로 받는다(`NOTIFY_CONSUME_INTERVAL_MS=1000`). 확인은 `curl http://127.0.0.1:8087/health`.
 - `TestIntegration`은 `NOTIFY_IT_ADMIN_URL`(버려도 되는 Postgres의 관리자 연결)이 없으면 건너뛴다. Redis는 `NOTIFY_IT_REDIS_ADDR`(기본 `127.0.0.1:56379`, 비밀번호 없음)이고 DB 14번을 쓴다. 스트림 이름이 계약으로 고정이라 다른 것과 섞이지 않게 번호를 따로 잡았다(`go-common/notifyevent` 시험은 15번).
 
 ## 테이블
@@ -66,7 +67,7 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - `limit`이 1 이상의 정수가 아니거나 `before`·`upTo`가 ULID가 아니면 400 `COMMON400`.
 - `upTo`는 찾는 값이 아니라 위치다. 남의 알림 id를 넣어도 바뀌는 것은 부른 사용자의 알림뿐이다.
 - 알림이 없는 방을 물으면 빈 목록이 나온다. `service` 값이 계약의 목록에 있는지는 보지 않는다(모양만 본다).
-- 게이트웨이 라우트는 아직 없다(T-57c). 지금은 서비스에 직접 부른다.
+- 게이트웨이 라우트는 아직 없다. 지금은 서비스에 직접 부른다(로컬 `http://127.0.0.1:8087`). 라우트를 더할 때 지킬 것은 아래 "게이트웨이와 배포에서 지킬 것".
 
 ## 받기 규칙
 
@@ -89,10 +90,19 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 
 ## 열린 과제
 
-- `go.work`, `scripts/verify.sh`(go 단계와 e2e 통합 테스트), 로컬 스택(`scripts/dev-stack.sh`, `stack-clean.sh`의 포트 8087, DB `myworld_notify`) 등록, 게이트웨이 라우트와 smoke 단계: T-57c(ops).
+- 게이트웨이 라우트(`/api/v1/notify/**`, `/notify/health`)와 그 뒤의 smoke 단계(`scripts/e2e-smoke.mjs`는 게이트웨이를 거쳐 부른다). 민감 경로라 따로 PR로 한다.
 - 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면(메신저형 데스크톱 앱).
 - 운영 배포: k8s 매니페스트, DB·사용자 만들기, 이미지 빌드. Dockerfile은 있다(`docker build -f myworld-notify/Dockerfile -t myworld-notify .`, 빌드 컨텍스트는 저장소 루트).
-- 루트 `CLAUDE.md`의 "Table prefixes" 표에 `myworld-notify` → `nt_`를 더하는 일(공유 파일이라 T-57c에서).
+
+## 게이트웨이와 배포에서 지킬 것
+
+#295 검증에서 정한 조건이다. 라우트와 매니페스트를 만드는 PR이 지킨다.
+
+- `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 이 서비스는 게이트웨이가 넣는 사용자 헤더(`X-User-Id`)를 그대로 믿는다.
+- 서비스 8087은 ClusterIP로 두어 게이트웨이만 닿게 한다. Ingress를 직접 붙이지 않는다.
+- 로그인 없이 여는 것은 health(`/notify/health`) 하나뿐이다.
+- 화면은 `title`과 `body`를 글자로만 보이고(HTML로 넣지 않는다), `path`는 `service`로 정한 도메인 뒤에만 붙인다. 서버는 받은 글자를 바꾸지 않고 그대로 돌려준다.
+- 레플리카는 1개를 권한다. 둘이면 같은 메시지를 둘 다 처리하려 하는 일이 잦다(결과는 맞다).
