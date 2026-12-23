@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:eb1a4c87a359 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:88a6624a1944 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -132,7 +132,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
   | `apply yuunnmy-review` | 적용 전 상태를 찍고, 버킷이 없으면 만들고, 버전 보관을 켜고, lifecycle 규칙을 모두 `RULES`로 바꾼 뒤 `check`를 돌린다. 몇 번 돌려도 결과가 같다 |
   | `restore-test` | `ops-restore-test/` 아래 지어낸 작은 객체로: 덮어쓰고, 지우고, 지운 객체를 되살리고, 덮어쓰기 전 내용을 되살린 뒤, 그 객체의 모든 버전과 삭제 표시를 지우고 개수를 처음과 견준다 |
   | `clean-test` | `restore-test`가 중간에 끊겨 `ops-restore-test/`에 남은 것을 지운다 |
-  | `purge-versions yuunnmy-review reviews/<리뷰 id>/ [버전 수]` | 리뷰 하나의 사진을 모든 버전까지 완전히 지운다. 버전 수 없이 돌리면 개수만 찍는다 |
+  | `purge-versions yuunnmy-review reviews/<지운 리뷰 id>/ [수]` | 서비스에서 리뷰를 지운 뒤에만, 주인 확인을 받은 뒤에만: 그 리뷰의 남은 지난 버전과 삭제 표시를 완전히 지운다. 접두에 현재 객체가 하나라도 있으면 거절한다. 적용 절차에는 들어 있지 않다(아래) |
   | `suspend yuunnmy-review`, `remove-lifecycle yuunnmy-review` | 되돌리기(아래) |
   | `forget-alias` | 파드의 `/tmp/.mc`와 남은 `/tmp/mc-buckets-*`를 지우고, 남은 것이 없는지 확인한다. 다른 명령이 도는 동안에는 돌리지 않는다 |
 
@@ -152,12 +152,26 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 
 나중에 실제 객체를 되살릴 때는 키를 DB(yuunnmy `yu_review_photo.object_key`)에서 찾는다. 버킷 목록을 대화에 찍어서 찾지 않는다. 위처럼 임시 `MC_CONFIG_DIR`을 쓰고 `EXIT INT TERM HUP PIPE`를 trap으로 잡아 그것을 지우는 `sh -c` 하나 안에서: `mc ls --versions <alias>/yuunnmy-review/<key>`가 버전을 보여 준다. 지운 객체는 삭제 표시를 지운다: `mc rm --version-id <DEL 줄의 id> <alias>/yuunnmy-review/<key>`. 덮어쓴 객체는 지난 버전을 최신 위로 복사한다: `mc cp --version-id <id> <alias>/yuunnmy-review/<key> <alias>/yuunnmy-review/<key>`.
 
-리뷰의 사진을 30일이 되기 전에 없애려면(모든 버전, 되돌릴 수 없다) 손으로 `mc rm`을 치지 않고 `purge-versions`를 쓴다:
+### 지운 리뷰의 지난 버전을 일찍 없애기 (`purge-versions`)
 
-1. `purge-versions yuunnmy-review reviews/<리뷰 id>/`는 그 접두 아래의 객체 수와 버전 수를 찍고 아무것도 지우지 않는다. DB가 말하는 그 리뷰의 사진 수와 견준다.
-2. 끝에 버전 수를 붙여 다시 돌린다. 그 수가 여전히 맞을 때만 지우고, 접두가 비었는지와 버킷에서 꼭 그만큼의 버전이 줄었는지 확인한다.
+배포나 위 적용 절차에 들어 있지 않다. 평소에는 lifecycle 규칙이 30일 뒤에 이 버전들을 스스로 지운다.
 
-**접두는 `/`로 끝나야 한다.** 끝 `/` 없이 `reviews/R00A`에 `mc rm --recursive --versions --force`를 하면 `reviews/R00AB/`도 지워진다. 이 명령은 끝 `/`가 없는 접두, `reviews/<리뷰 id>/` 밖의 것, 그보다 깊거나 넓은 것을 거절한다. 손으로 `mc rm --recursive --versions --force`를 치게 되면 접두를 `/`로 끝내고, 먼저 같은 접두에 `mc ls --recursive --versions`로 개수를 센다. 키 하나에 `mc rm --versions`를 하면 아무것도 지워지지 않는다.
+- **언제**: 서비스에서 리뷰를 지운 뒤에만(주인이 지웠거나 탈퇴 정리가 지웠거나), 그 리뷰의 지난 버전을 30일 뒤가 아니라 지금 없애야 할 때. 예: 주인이 사용자 요청으로 바로 지우기로 정했을 때.
+- **누가**: ops가, **그 실행에 대해 주인 확인을 받은 뒤에만**. 둘째 단계 전에 첫 단계의 출력을 주인에게 보여 준다.
+- **되돌릴 수 없다.** 돌린 뒤에는 어떤 방법으로도 그 사진을 되살릴 수 없다.
+- **살아 있는 리뷰는 거절한다.** 접두에 현재 객체(삭제 표시가 아닌 최신 버전)가 하나라도 있으면 아무것도 지우지 않고, 까닭과 현재 객체 수를 한 줄로 찍고, 0이 아닌 코드로 끝난다. 두 단계 모두에서 보고, 지우기 바로 앞에서 다시 본다. 지우기 자체는 `mc rm --non-current`를 쓴다. 이것은 지난 버전과 최신이 삭제 표시인 객체만 가져가므로, 그 사이에 올라온 사진은 남는다.
+
+순서:
+
+1. DB에 그 리뷰 행이 없는 것을 먼저 확인한다(`yu_review`, 그리고 그 리뷰의 `yu_review_photo` 행이 없음). 아직 있으면 멈춘다: 서비스에서 리뷰를 먼저 지운다.
+2. `purge-versions yuunnmy-review reviews/<리뷰 id>/`는 그 접두 아래 지난 버전과 삭제 표시가 몇 개인지 찍고 아무것도 지우지 않는다.
+3. 주인 확인을 받은 뒤, 끝에 그 수를 붙여 같은 명령을 돌린다. 그 수가 여전히 맞고 현재 객체가 여전히 없을 때만 지우고, 접두가 비었는지와 버킷에서 꼭 그만큼의 버전이 줄었는지 확인한다.
+
+**접두는 `/`로 끝나야 한다.** 이 명령은 끝 `/`가 없는 접두, `reviews/<리뷰 id>/` 밖의 것, 그보다 깊거나 넓은 것을 거절한다. 이 일을 손으로 `mc rm`을 쳐서 하지 않는다: 끝 `/` 없이 `reviews/R00A`에 `mc rm --recursive --versions --force`를 하면 `reviews/R00AB/`도 지워지고, 현재 객체도 지워진다.
+
+**3단계 도중 출력이 끊기거나 연결이 끊겨도 지우기는 끝까지 간다. 결과 줄만 보이지 않는다.** 2단계를 다시 돌려 수가 0인지 본다.
+
+확인 못 한 것: 로컬 MinIO에서만 시험했다. 운영 파드의 `sh`와 `mc`가 어떻게 동작하는지, `kubectl exec`가 도중에 끊길 때 어떻게 되는지는 확인하지 못했다. 운영에서 처음 돌릴 때는 더 조심한다: 3단계 전에 2단계의 출력을 통째로 읽는다.
 
 되돌리기:
 

@@ -131,7 +131,7 @@ Versioning keeps what a delete or an overwrite would destroy, so a photo removed
   | `apply yuunnmy-review` | Prints the state before, creates the bucket if missing, turns versioning on, replaces all lifecycle rules with `RULES`, then runs `check`. Same result however many times it runs |
   | `restore-test` | With a small made-up object under `ops-restore-test/`: overwrite, delete, bring back the deleted object, bring back the overwritten content, then remove every version and delete marker of it and compare the counts with the start |
   | `clean-test` | Removes what an interrupted `restore-test` left under `ops-restore-test/` |
-  | `purge-versions yuunnmy-review reviews/<review id>/ [version count]` | Removes one review's photos with every version, for good. Without the count it only prints the counts |
+  | `purge-versions yuunnmy-review reviews/<deleted review id>/ [count]` | Only after the review was deleted in the service, and only after the owner confirms: removes that review's leftover noncurrent versions and delete markers for good. Refuses when the prefix holds any current object. Not part of the apply procedure (below) |
   | `suspend yuunnmy-review`, `remove-lifecycle yuunnmy-review` | Roll back (below) |
   | `forget-alias` | Removes `/tmp/.mc` and any leftover `/tmp/mc-buckets-*` in the pod, then checks that none is left. Not while another command is running |
 
@@ -151,12 +151,26 @@ Apply it on production in this order. It needs no restart and no manifest change
 
 To bring back a real object later, find its key from the database (yuunnmy `yu_review_photo.object_key`), never by listing the bucket into the chat. Inside one `sh -c` with a temporary `MC_CONFIG_DIR` as above, trapping `EXIT INT TERM HUP PIPE` to remove it: `mc ls --versions <alias>/yuunnmy-review/<key>` shows the versions. For a deleted object, remove its delete marker with `mc rm --version-id <id of the DEL line> <alias>/yuunnmy-review/<key>`. For an overwritten one, copy the old version over the latest with `mc cp --version-id <id> <alias>/yuunnmy-review/<key> <alias>/yuunnmy-review/<key>`.
 
-To remove a review's photos before the 30 days are over (every version, cannot be undone), use `purge-versions`, not `mc rm` by hand:
+### Removing a deleted review's old versions early (`purge-versions`)
 
-1. `purge-versions yuunnmy-review reviews/<review id>/` prints the object and version counts under that prefix and removes nothing. Compare them with what the database says the review had.
-2. Run it again with the version count at the end. It removes only when the count still matches, then checks that the prefix is empty and that the bucket lost exactly that many versions.
+This is not part of a deploy or of the apply procedure above. Normally the lifecycle rule removes these versions by itself after 30 days.
 
-**The prefix must end with `/`.** `mc rm --recursive --versions --force` on `reviews/R00A` without the slash also removes `reviews/R00AB/`. The command refuses a prefix without the trailing slash, anything outside `reviews/<review id>/`, and anything deeper or wider. If you ever run `mc rm --recursive --versions --force` by hand, end the prefix with `/` and count with `mc ls --recursive --versions` on the same prefix first. `mc rm --versions` on a single key removes nothing.
+- **When**: only after the review was deleted in the service (by its owner, or by the cleanup after a withdrawal), and its noncurrent versions must be gone now instead of in 30 days, for example when the owner decided to erase them at once on a user's request.
+- **Who**: ops, and **only after the owner confirms that run**. Show the owner the first step's output before the second.
+- **It cannot be undone.** After it, the photos cannot be brought back by any means.
+- **It refuses a live review.** If the prefix holds even one current object (a latest version that is not a delete marker), it removes nothing, prints the reason and the number of current objects on one line, and exits non-zero. It checks this in both steps, and again right before removing. The removal itself uses `mc rm --non-current`, which takes only noncurrent versions and objects whose latest version is a delete marker, so a photo uploaded in between stays.
+
+Steps:
+
+1. Check in the database that the review's row no longer exists (`yu_review`, and no `yu_review_photo` rows for it). If it still exists, stop: delete the review in the service first.
+2. `purge-versions yuunnmy-review reviews/<review id>/` prints how many noncurrent versions and delete markers are under that prefix and removes nothing.
+3. Get the owner's confirmation, then run the same command with that count at the end. It removes only when the count still matches and there is still no current object, then checks that the prefix is empty and that the bucket lost exactly that many versions.
+
+**The prefix must end with `/`.** The command refuses a prefix without the trailing slash, anything outside `reviews/<review id>/`, and anything deeper or wider. Never do this with `mc rm` by hand: `mc rm --recursive --versions --force` on `reviews/R00A` without the slash also removes `reviews/R00AB/`, and it removes current objects too.
+
+**If the output is cut off or the connection drops during step 3, the removal still runs to the end. Only the result lines are missing.** Run step 2 again and check that the count is 0.
+
+Not verified: this was tested against a local MinIO only. How the production pod's `sh` and `mc` behave, and what happens when `kubectl exec` is cut off mid-run, were not checked. The first production run needs extra care: read the whole output of step 2 before step 3.
 
 Roll back:
 

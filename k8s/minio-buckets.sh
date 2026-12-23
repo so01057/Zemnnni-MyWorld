@@ -21,9 +21,12 @@
 #                                  객체는 지우지도 다시 쓰지도 않는다. 몇 번 돌려도 결과가 같다
 #   restore-test                   지어낸 작은 시험 객체로 덮어쓰기·지우기·되살리기를 해 보고 시험 객체의 모든 버전을 지운다
 #   clean-test                     restore-test 가 중간에 끊겨 남은 시험 객체(접두 ops-restore-test/)를 모든 버전까지 지운다
-#   purge-versions yuunnmy-review reviews/<리뷰 id>/ [버전 수]
-#                                  리뷰 하나의 사진을 지난 버전까지 되돌릴 수 없게 지운다. 접두는 끝에 / 가 있어야 한다.
-#                                  버전 수 없이 돌리면 개수만 보여 주고, 그 수를 끝에 적어 다시 돌려야 지운다
+#   purge-versions yuunnmy-review reviews/<리뷰 id>/ [수]
+#                                  서비스에서 리뷰를 지운 뒤에만, 주인 확인을 받고 쓴다. 평소 적용 절차에 없다.
+#                                  그 리뷰의 남은 지난 버전과 삭제 표시를 30일을 기다리지 않고 되돌릴 수 없게 지운다.
+#                                  그 접두에 현재 객체가 하나라도 있으면(살아 있는 리뷰) 거절하고 아무것도 지우지 않는다.
+#                                  접두는 끝에 / 가 있어야 한다. 수 없이 돌리면 개수만 보여 주고, 그 수를 끝에 적어 다시 돌려야 지운다.
+#                                  출력이 끊겨도 지우기는 끝까지 간다. 끊겼으면 수 없이 다시 돌려 남은 수가 0 인지 본다
 #   suspend yuunnmy-review         되돌리기 1: 버전 보관을 멈춘다. 규칙은 그대로 둔다(이미 생긴 지난 버전을 규칙이 지워야 한다)
 #   remove-lifecycle yuunnmy-review  되돌리기 2: 규칙을 모두 지운다. 지난 버전이나 삭제 표시가 남아 있으면 거절한다
 #   forget-alias                   파드에 남은 접속 별칭을 지운다: 기본 mc 설정 폴더($HOME/.mc)와 남은 mc-buckets-* 폴더.
@@ -613,8 +616,20 @@ cmd_clean_test() {
   say "시험 접두 $TEST_PREFIX 의 버전 $left 개를 지웠다"
 }
 
-# 리뷰 하나의 접두 아래를 지난 버전·삭제 표시까지 지운다. 되돌릴 수 없다.
+# 서비스에서 이미 지운 리뷰 하나의 남은 지난 버전과 삭제 표시를 지운다. 되돌릴 수 없다.
+# 살아 있는 사진은 지우지 않는다. 두 겹으로 막는다:
+#   1) 그 접두에 현재 객체(삭제 표시가 아닌 최신 버전)가 하나라도 있으면 거절한다. 개수만 보는 실행에서도,
+#      지우는 실행에서도 보고, 지우는 실행은 지우기 바로 앞에서 다시 센다.
+#   2) 지울 때 mc rm 에 --non-current 를 준다. 이것은 지난 버전과, 최신이 삭제 표시인 객체만 지우고
+#      살아 있는 현재 버전은 남긴다. 검사와 지우기 사이에 사진이 올라와도 그 사진은 남는다.
 # 접두는 reviews/<리뷰 id>/ 꼴만 받는다. 끝 / 가 없으면 reviews/R00A 가 reviews/R00AB/ 까지 지우므로 거절한다.
+refuse_live() {
+  live=$(count_objects "$BUCKET/reviews/$1/")
+  if [ "$live" != "0" ]; then
+    die "거절: 그 접두에 현재 객체 $live 개가 있다(살아 있는 리뷰). 아무것도 지우지 않았다. 이 명령은 서비스에서 리뷰를 지운 뒤 남은 지난 버전만 지운다."
+  fi
+}
+
 cmd_purge_versions() {
   prefix="$1"
   confirm="$2"
@@ -628,28 +643,33 @@ cmd_purge_versions() {
     '' | *[!A-Za-z0-9_-]*) die "접두는 reviews/<리뷰 id>/ 한 단계만 받는다(리뷰 id 는 글자·숫자·-·_ 만)." ;;
   esac
   connect
-  objects=$(count_objects "$BUCKET/reviews/$seg/")
+  refuse_live "$seg"
   versions=$(count_versions "$BUCKET/reviews/$seg/")
-  say "== 그 리뷰 접두: 현재 객체 $objects 개, 버전(지난 버전·삭제 표시 포함) $versions 개"
+  say "== 그 리뷰 접두: 현재 객체 0 개, 지난 버전·삭제 표시 $versions 개"
   if [ "$versions" = "0" ]; then
     say "지울 것이 없다"
     return 0
   fi
   if [ -z "$confirm" ]; then
-    say "아무것도 지우지 않았다. 이 $versions 개를 되돌릴 수 없게 지우려면 같은 명령 끝에 버전 수 $versions 을 붙여 다시 돌린다."
+    say "아무것도 지우지 않았다. 이 $versions 개를 되돌릴 수 없게 지우려면 같은 명령 끝에 수 $versions 을 붙여 다시 돌린다."
     return 0
   fi
-  [ "$confirm" = "$versions" ] || die "적은 버전 수($confirm)가 지금 버전 수($versions)와 다르다. 아무것도 지우지 않았다."
+  [ "$confirm" = "$versions" ] || die "적은 수($confirm)가 지금 지난 버전·삭제 표시 수($versions)와 다르다. 아무것도 지우지 않았다."
   before_all=$(count_versions "$BUCKET")
-  "$MC" rm --recursive --versions --force "$ALIAS/yuunnmy-review/reviews/$seg/" >/dev/null || die "지우지 못했다."
+  refuse_live "$seg"
+  "$MC" rm --recursive --versions --non-current --force "$ALIAS/yuunnmy-review/reviews/$seg/" >/dev/null || die "지우지 못했다. 같은 명령을 수 없이 다시 돌려 남은 수를 본다."
   left=$(count_versions "$BUCKET/reviews/$seg/")
+  live=$(count_objects "$BUCKET/reviews/$seg/")
   after_all=$(count_versions "$BUCKET")
-  say "  지운 뒤 그 접두의 버전 $left 개. 버킷 전체 버전: $before_all 개 → $after_all 개"
-  [ "$left" = "0" ] || die "그 접두에 버전이 남았다."
+  say "  지운 뒤 그 접두: 현재 객체 $live 개, 버전 $left 개. 버킷 전체 버전: $before_all 개 → $after_all 개"
+  if [ "$live" != "0" ]; then
+    die "지우는 사이에 그 접두에 현재 객체 $live 개가 올라왔다. 그 현재 객체는 지우지 않았다. status 로 다시 본다."
+  fi
+  [ "$left" = "0" ] || die "그 접두에 버전 $left 개가 남았다. 같은 명령을 수 없이 다시 돌려 본다."
   if [ "$after_all" != "$((before_all - versions))" ]; then
     die "버킷 전체 버전 수가 지운 만큼만 줄지 않았다. 그 사이 서비스가 올리거나 지운 것인지 status 로 다시 본다."
   fi
-  say "그 리뷰 접두의 버전 $versions 개를 지웠다"
+  say "그 리뷰 접두의 지난 버전·삭제 표시 $versions 개를 지웠다"
 }
 
 cmd_suspend() {
@@ -708,7 +728,7 @@ usage() {
 쓰는 법: sh -s -- <명령> [인자] < k8s/minio-buckets.sh
   status | check | restore-test | clean-test | forget-alias
   apply $BUCKET | suspend $BUCKET | remove-lifecycle $BUCKET
-  purge-versions $BUCKET reviews/<리뷰 id>/ [버전 수]
+  purge-versions $BUCKET reviews/<이미 지운 리뷰 id>/ [수]
 EOF
   exit 2
 }
