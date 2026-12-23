@@ -38,6 +38,10 @@ export default function App() {
   const [error, setError]             = useState('');
   const [submitting, setSubmitting]   = useState(false);
 
+  /* "돌아가기"가 갈 곳. 주소로 받은 값을 그대로 location에 넣으면 바깥 사이트로 보내는 링크가 되고,
+     javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
+  const backTarget = safeRedirect(redirectUri);
+
   const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
@@ -221,7 +225,7 @@ export default function App() {
             <p className="auth-foot">
               계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); }}>회원가입</button>
             </p>
-            {redirectUri && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => window.location.href = redirectUri}>돌아가기</button></p>}
+            {backTarget && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => { window.location.href = backTarget; }}>돌아가기</button></p>}
           </form>
         )}
 

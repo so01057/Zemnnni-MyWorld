@@ -23,7 +23,7 @@
 
 ## 로그인 뒤 돌려보내기와 refresh 쿠키 (T-58c)
 
-- auth-ui는 로그인 뒤 `redirect_uri`로 돌려보낼 때 주소에 access token을 붙이지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 `POST /api/v1/auth/silent`를 불러 토큰을 받는다. 흐름, silent가 되는 조건, 고리 막기는 [jwt-security.md](../../explanation/jwt-security.md) 4.4에 있다. `redirect_uri` 허용 목록 검사(`apps/myworld-auth-ui-web/src/redirect.js`)는 그대로다. 이제 토큰 유출이 아니라 오픈 리다이렉트를 막는다.
+- auth-ui는 로그인 뒤 `redirect_uri`로 돌려보낼 때 주소에 access token을 붙이지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 `POST /api/v1/auth/silent`를 불러 토큰을 받는다. 흐름, silent가 되는 조건, 고리 막기는 [jwt-security.md](../../explanation/jwt-security.md) 4.4에 있다. `redirect_uri` 허용 목록 검사(`apps/myworld-auth-ui-web/src/redirect.js`)는 그대로다. 이제 토큰 유출이 아니라 오픈 리다이렉트를 막는다. 로그인 화면의 "돌아가기" 버튼도 이 검사를 통과한 주소로만 가고, 통과하지 못하면 버튼이 없다(전에는 검사 없이 `redirect_uri`를 그대로 썼다. `javascript:` 주소가 로그인 화면 출처에서 돌 수 있었다).
 - 그래서 auth-ui에서 gateway로 가는 요청 중 refresh 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버린다.
 - 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 쿠키가 필요 없어 그대로 둔다.
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.

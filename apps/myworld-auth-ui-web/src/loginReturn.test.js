@@ -19,3 +19,21 @@ test('refresh 쿠키를 받는 요청(silent, login, oauth confirm, oauth regist
     for (const call of found) assert.match(call.options, /credentials:\s*'include'/, `${call.path}에 credentials가 없다`);
   }
 });
+
+test('주소로 받은 redirect_uri를 검사 없이 location에 넣지 않는다', () => {
+  assert.doesNotMatch(app, /location\.(href|assign|replace)\s*(=|\()\s*redirectUri/);
+  assert.doesNotMatch(app, /window\.open\(/);
+  assert.match(app, /const backTarget = safeRedirect\(redirectUri\);/);
+});
+
+test('"돌아가기" 버튼은 검사를 통과한 주소가 있을 때만 그리고 그 주소로만 간다', () => {
+  const button = /\{([A-Za-z]+) && <p className="auth-back">[\s\S]*?onClick=\{\(\) => \{ window\.location\.href = ([A-Za-z]+); \}\}>돌아가기/.exec(app);
+  assert.ok(button, '돌아가기 버튼을 찾지 못했다');
+  assert.equal(button[1], 'backTarget');
+  assert.equal(button[2], 'backTarget');
+});
+
+test('location에 넣는 값은 검사한 주소(target, backTarget)와 gateway 주소뿐이다', () => {
+  const assigned = [...app.matchAll(/window\.location\.href = ([^;]+);/g)].map((m) => m[1].trim());
+  assert.deepEqual(assigned.sort(), ['`${AUTH_URL}/oauth2/authorization/${provider}`', 'backTarget', 'target'].sort());
+});

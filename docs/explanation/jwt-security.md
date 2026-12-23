@@ -112,6 +112,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 1 | XSS로 메모리의 토큰을 꺼내거나 사용자 대신 API 호출 | CSP 헤더 없음 | nginx(각 UI) 또는 Traefik 미들웨어로 `Content-Security-Policy` 추가 |
 | 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 화면은 헤더로 바꿈: invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 아직 모든 경로에서 `?access_token=` 쿼리 토큰을 받는다 | 게이트웨이의 쿼리 토큰 폴백 제거(T-58b) |
 | 2-1 | 로그인 뒤 돌려보내는 주소(`?accessToken=<JWT>`)의 토큰이 화면 서버(nginx) 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의 Referer에 남음 | auth-ui는 붙이지 않게 고침(T-58c). 앱은 돌아온 뒤 silent 로그인으로 토큰을 받는다. ui-common은 옛 auth-ui와 섞여 배포되는 동안을 위해 주소의 `accessToken`을 아직 읽고 바로 지운다 | 모든 화면을 배포한 뒤 ui-common의 읽는 코드 제거(4.4 "읽는 코드를 없앨 때 할 일") |
+| 2-2 | 로그인 화면의 "돌아가기" 버튼이 주소의 `redirect_uri`를 검사 없이 `window.location.href`에 넣음. 조작된 링크로 바깥 사이트로 보낼 수 있고, `javascript:` 주소면 로그인 화면 출처에서 스크립트가 돈다 | 고침(T-58c): 버튼은 `redirect.js` 허용 목록을 통과한 주소로만 가고, 통과하지 못하면 버튼을 그리지 않는다. `redirect.test.js`, `loginReturn.test.js`가 본다 | 없음 |
 | 3 | 클러스터 내부에서 헤더를 위조해 서비스를 직접 호출 | NetworkPolicy 없음 | 백엔드 서비스는 게이트웨이 pod에서 오는 요청만 받도록 NetworkPolicy 추가 |
 | 4 | 탈취된 access token의 유효 시간 | 기본 60분(`JWT_ACCESS_TOKEN_MINUTES`) | 15~30분으로 줄임. silent refresh가 있어 사용자 영향 없음 |
 | 5 | refresh 쿠키가 모든 경로에 전송됨 | `path=/` | `/api/v1/auth`로 좁힘 |
@@ -138,6 +139,10 @@ silent 로그인이 되는 조건:
 | 로컬 Safari | `http://localhost`의 `Secure` 쿠키를 받지 않을 수 있다 | 다루지 않는다(확인하지 않음) |
 
 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제: auth-ui가 gateway(다른 출처)로 보내는 `oauth/confirm`, `oauth/register` fetch에 `credentials: 'include'`가 없어, 서버(`OAuthPendingController`)가 보낸 `Set-Cookie`를 브라우저가 버렸다. 그래서 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면 다시 로그인해야 했다. T-58c에서 두 요청에 `credentials: 'include'`를 넣었다. 서버와 gateway는 고치지 않았다(CORS는 전부터 `allowCredentials: true`). `apps/myworld-auth-ui-web/src/loginReturn.test.js`가 쿠키를 받는 요청마다 이 값이 있는지 본다.
+
+로그인 화면이 주소로 받은 값을 `location`에 넣는 곳은 둘이고 모두 `redirect.js`의 허용 목록 검사를 거친다: 로그인 뒤 돌려보내기(`goToService`)와 "돌아가기" 버튼(`backTarget`). "돌아가기"는 전에는 검사가 없었다(4.3 표 2-2). `javascript:`, `data:`, 바깥 origin, `//evil.example`, `user:pass@` 주소로 로그인 화면을 열면 버튼이 없다. 소셜 로그인 버튼은 주소의 값이 아니라 gateway 주소(`VITE_AUTH_URL`)와 정해진 provider 이름으로만 간다.
+
+알림 앱(`notify.zemnnni.com`)의 출처는 아직 gateway CORS 기본 목록에 없다([auth-gateway.md](../reference/services/auth-gateway.md)). 그 전에 운영에서 열면 silent가 실패해 위 4의 안내에서 멈춘다(끝없이 오가지 않는다).
 
 읽는 코드를 없앨 때 할 일(모든 화면이 T-58c 뒤 버전으로 배포된 다음, 따로 하는 작업):
 
