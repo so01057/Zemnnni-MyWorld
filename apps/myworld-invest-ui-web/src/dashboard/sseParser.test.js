@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SSE_INITIAL_STATE, parseSseChunk } from './sseParser.js';
+import { SSE_INITIAL_STATE, SSE_MAX_PENDING_CHARS, parseSseChunk } from './sseParser.js';
 
 /* 조각들을 차례로 넣고 나온 이벤트를 모은다 */
 function parseAll(chunks) {
@@ -90,4 +90,46 @@ test('넘겨받은 상태를 바꾸지 않는다', () => {
     parseSseChunk(before, 'ta:y\n\n');
     assert.deepEqual(before, copy);
     assert.deepEqual(SSE_INITIAL_STATE, { buffer: '', event: '', data: [], started: false });
+});
+
+test('줄바꿈 없이 오는 글자가 상한을 넘으면 버퍼를 버리고 overflow를 알린다', () => {
+    let state = SSE_INITIAL_STATE;
+    let overflowAt = -1;
+    for (let i = 0; i < 20 && overflowAt === -1; i += 1) {
+        const parsed = parseSseChunk(state, 'x'.repeat(10), 64);
+        assert.ok(parsed.state.buffer.length <= 64);
+        state = parsed.state;
+        if (parsed.overflow) overflowAt = i;
+    }
+    assert.equal(overflowAt, 6);
+    assert.deepEqual(state, SSE_INITIAL_STATE);
+});
+
+test('빈 줄 없이 data 줄만 쌓여도 상한을 넘으면 overflow다', () => {
+    let state = SSE_INITIAL_STATE;
+    let overflow = false;
+    for (let i = 0; i < 20 && !overflow; i += 1) {
+        const parsed = parseSseChunk(state, 'data:123456\n', 64);
+        state = parsed.state;
+        overflow = parsed.overflow;
+    }
+    assert.equal(overflow, true);
+    assert.deepEqual(state, SSE_INITIAL_STATE);
+});
+
+test('상한을 넘기 전에 완성된 이벤트는 돌려준다', () => {
+    const parsed = parseSseChunk(SSE_INITIAL_STATE, 'event:dashboard\ndata:1\n\n' + 'y'.repeat(100), 64);
+    assert.deepEqual(parsed.events, [{ event: 'dashboard', data: '1' }]);
+    assert.equal(parsed.overflow, true);
+});
+
+test('상한 안의 이벤트는 overflow가 아니고, 이벤트가 끝나면 다시 처음부터 센다', () => {
+    let state = SSE_INITIAL_STATE;
+    for (let i = 0; i < 50; i += 1) {
+        const parsed = parseSseChunk(state, `data:${'z'.repeat(40)}\n\n`, 64);
+        assert.equal(parsed.overflow, false);
+        assert.equal(parsed.events.length, 1);
+        state = parsed.state;
+    }
+    assert.equal(SSE_MAX_PENDING_CHARS, 1024 * 1024);
 });

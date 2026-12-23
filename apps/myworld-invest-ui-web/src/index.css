@@ -404,6 +404,7 @@ body {
 .sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
+.sse-off   { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
 
 @keyframes chartFadeIn {
     from { opacity: 0.35; }
@@ -1018,7 +1019,7 @@ body {
   /* 헤더의 데스크톱 전용 버튼/⋯ 더보기 메뉴/브랜드 텍스트 숨김은 공통 header.css(myworld-ui-common)에서 처리 —
      여기는 invest 화면 전용 반응형 규칙만 남긴다 */
   /* 모바일에서 LIVE/시간 숨겨서 버튼 공간 확보 */
-  .sse-live, .sse-error, .last-updated { display: none !important; }
+  .sse-live, .sse-error, .sse-off, .last-updated { display: none !important; }
   /* 포지션 테이블 가로 스크롤 */
   .data-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .data-table { min-width: 700px; }

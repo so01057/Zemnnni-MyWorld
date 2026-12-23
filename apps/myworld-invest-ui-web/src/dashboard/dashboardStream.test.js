@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RECONNECT_MAX_MS, openDashboardStream, reconnectDelayMs } from './dashboardStream.js';
+import { SSE_MAX_PENDING_CHARS } from './sseParser.js';
+import { IDLE_TICK_MS } from './streamStatus.js';
 
 const URL_NO_TOKEN = 'http://gateway.test/api/v1/invest/dashboard/stream?interval=5';
 const encoder = new TextEncoder();
@@ -23,6 +25,7 @@ function harness(responses, { tokens = ['token-1'], refresh = async () => null }
     const controller = new AbortController();
     const calls = [];
     const log = [];
+    const statuses = [];
     const delays = [];
     let tokenIndex = 0;
     const fetchImpl = async (url, init) => {
@@ -40,14 +43,16 @@ function harness(responses, { tokens = ['token-1'], refresh = async () => null }
         signal: controller.signal,
         getAccessToken: () => tokens[Math.min(tokenIndex++, tokens.length - 1)],
         refreshAccessToken: refresh,
-        onOpen: () => log.push('open'),
+        onStatus: (s) => { statuses.push(s); if (s === 'connected') log.push('open'); },
         onEvent: (e) => log.push(`${e.event}:${e.data}`),
         onDisconnect: () => log.push('disconnect'),
         onStopped: () => log.push('stopped'),
         fetchImpl,
         setTimer: (fn, ms) => { delays.push(ms); fn(); },
+        setTick: () => 0,
+        clearTick: () => {},
     });
-    return { run, calls, log, delays, controller };
+    return { run, calls, log, statuses, delays, controller };
 }
 
 test('다시 붙는 간격은 두 배씩 늘고 상한에서 멈춘다', () => {
@@ -166,7 +171,7 @@ test('끊으면(abort) 읽기와 다시 붙기를 그만두고 아무것도 더 
         signal: controller.signal,
         getAccessToken: () => 'token-1',
         refreshAccessToken: async () => null,
-        onOpen: () => log.push('open'),
+        onStatus: (s) => { if (s === 'connected') log.push('open'); },
         onEvent: (e) => { log.push(e.event); controller.abort(); },
         onDisconnect: () => log.push('disconnect'),
         onStopped: () => log.push('stopped'),
@@ -186,7 +191,6 @@ test('기다리는 중에 끊으면 바로 끝난다', async () => {
         signal: controller.signal,
         getAccessToken: () => 'token-1',
         refreshAccessToken: async () => null,
-        onOpen: () => {},
         onEvent: () => {},
         onDisconnect: () => controller.abort(),
         onStopped: () => assert.fail('멈춤이 아니다'),
@@ -195,4 +199,266 @@ test('기다리는 중에 끊으면 바로 끝난다', async () => {
     });
     await run;
     assert.equal(fetchCount, 1);
+});
+
+/* ── 표시 상태: 연결됨·재연결 중·끊김 ── */
+
+test('붙는 동안은 재연결 중, 열리면 연결됨, 끊겨서 다시 붙는 동안은 재연결 중이다', async () => {
+    const h = harness([new TypeError('network'), streamResponse(['event:dashboard\ndata:1\n\n'])]);
+    await h.run;
+    assert.deepEqual(h.statuses.slice(0, 3), ['reconnecting', 'connected', 'reconnecting']);
+});
+
+test('갱신한 뒤에도 401이라 멈추면 표시는 재연결 중이 아니라 끊김이다', async () => {
+    const h = harness([status(401), status(401)], { refresh: async () => 'token-new' });
+    await h.run;
+    assert.deepEqual(h.statuses, ['reconnecting', 'disconnected']);
+});
+
+test('갱신이 실패해 멈추면 끊김이다', async () => {
+    const h = harness([status(401)], { refresh: async () => null });
+    await h.run;
+    assert.deepEqual(h.statuses, ['reconnecting', 'disconnected']);
+});
+
+test('붙어 있다가 403으로 멈추면 끊김이다', async () => {
+    const h = harness([streamResponse(['event:dashboard\ndata:1\n\n']), status(403), streamResponse([])]);
+    await h.run;
+    assert.deepEqual(h.statuses, ['reconnecting', 'connected', 'reconnecting', 'disconnected']);
+    assert.equal(h.calls.length, 2);
+});
+
+test('화면이 끊으면(abort) 그 자리에서 끊김이 되고 그 뒤에는 상태를 더 알리지 않는다', async () => {
+    const controller = new AbortController();
+    const statuses = [];
+    let release = null;
+    const fetchImpl = async (url, init) => {
+        const body = new ReadableStream({
+            start(c) {
+                c.enqueue(encoder.encode('event:dashboard\ndata:1\n\n'));
+                release = () => c.error(new DOMException('aborted', 'AbortError'));
+                init.signal.addEventListener('abort', release);
+            },
+        });
+        return new Response(body, { status: 200 });
+    };
+    let seen = null;
+    const received = new Promise((resolve) => { seen = resolve; });
+    const run = openDashboardStream({
+        url: URL_NO_TOKEN,
+        signal: controller.signal,
+        getAccessToken: () => 'token-1',
+        refreshAccessToken: async () => null,
+        onStatus: (s) => statuses.push(s),
+        onEvent: seen,
+        onDisconnect: () => assert.fail('끊은 뒤에는 다시 붙지 않는다'),
+        onStopped: () => assert.fail('멈춤 알림이 아니다'),
+        fetchImpl,
+        setTick: () => 0,
+        clearTick: () => {},
+    });
+    await received;
+    assert.deepEqual(statuses, ['reconnecting', 'connected']);
+    controller.abort();
+    /* 반복이 끝나기를 기다리지 않아도 이미 끊김이다 */
+    assert.deepEqual(statuses, ['reconnecting', 'connected', 'disconnected']);
+    await run;
+    assert.deepEqual(statuses, ['reconnecting', 'connected', 'disconnected']);
+});
+
+test('다시 붙기를 기다리는 중에 끊어도 끊김이다', async () => {
+    const controller = new AbortController();
+    const statuses = [];
+    await openDashboardStream({
+        url: URL_NO_TOKEN,
+        signal: controller.signal,
+        getAccessToken: () => 'token-1',
+        refreshAccessToken: async () => null,
+        onStatus: (s) => statuses.push(s),
+        onEvent: () => {},
+        onDisconnect: () => controller.abort(),
+        onStopped: () => {},
+        fetchImpl: async () => { throw new TypeError('network'); },
+        setTimer: () => {},
+    });
+    assert.deepEqual(statuses, ['reconnecting', 'disconnected']);
+});
+
+/* ── 무응답 시간 제한 ── */
+
+/* 열리기만 하고 아무것도 보내지 않는 응답. 읽기를 취소하면 cancelled가 true가 된다 */
+function silentResponse(first = []) {
+    const probe = { cancelled: false };
+    const body = new ReadableStream({
+        start(c) { first.forEach((chunk) => c.enqueue(encoder.encode(chunk))); },
+        cancel() { probe.cancelled = true; },
+    });
+    return { probe, response: new Response(body, { status: 200 }) };
+}
+
+/* 손으로 돌리는 시계와 살핌 타이머 */
+function clock() {
+    let nowMs = 1_000_000;
+    let pending = null;
+    return {
+        now: () => nowMs,
+        setTick: (fn) => { pending = fn; return 1; },
+        clearTick: () => { pending = null; },
+        hasTick: () => pending !== null,
+        /* ms만큼 지난 뒤 살핌 한 번 */
+        async tick(ms = IDLE_TICK_MS) {
+            nowMs += ms;
+            const fn = pending;
+            pending = null;
+            fn();
+            await new Promise((resolve) => setImmediate(resolve));
+        },
+    };
+}
+
+function idleHarness(responses, time, { idleTimeoutMs = 30000 } = {}) {
+    const controller = new AbortController();
+    const log = [];
+    let fetchCount = 0;
+    const run = openDashboardStream({
+        url: URL_NO_TOKEN,
+        signal: controller.signal,
+        getAccessToken: () => 'token-1',
+        refreshAccessToken: async () => null,
+        onStatus: (s) => log.push(s),
+        onEvent: (e) => log.push(`${e.event}:${e.data}`),
+        onDisconnect: () => log.push('disconnect'),
+        onStopped: () => log.push('stopped'),
+        idleTimeoutMs,
+        fetchImpl: async () => {
+            fetchCount += 1;
+            const next = responses.shift();
+            if (next === undefined) { controller.abort(); throw new DOMException('aborted', 'AbortError'); }
+            return next;
+        },
+        setTimer: (fn) => fn(),
+        setTick: time.setTick,
+        clearTick: time.clearTick,
+        now: time.now,
+    });
+    return { run, log, controller, fetchCount: () => fetchCount };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('열린 연결이 시간 제한 동안 한 바이트도 안 보내면 끊고 다시 붙는다', async () => {
+    const time = clock();
+    const silent = silentResponse(['event:dashboard\ndata:1\n\n']);
+    const h = idleHarness([silent.response], time);
+    await settle();
+    assert.deepEqual(h.log, ['reconnecting', 'connected', 'dashboard:1']);
+
+    /* 25초까지는 그대로 둔다 */
+    for (let i = 0; i < 5; i += 1) await time.tick();
+    assert.equal(silent.probe.cancelled, false);
+    assert.equal(h.fetchCount(), 1);
+
+    /* 30초째 살핌에서 끊고 재연결 길로 간다 */
+    await time.tick();
+    await h.run;
+    assert.equal(silent.probe.cancelled, true);
+    assert.equal(h.fetchCount(), 2);
+    assert.deepEqual(h.log.slice(3, 5), ['reconnecting', 'disconnect']);
+    assert.equal(time.hasTick(), false);
+});
+
+test('바이트가 오면(주석 줄이라도) 시간을 다시 잰다', async () => {
+    const time = clock();
+    let push = null;
+    let fail = null;
+    const probe = { cancelled: false };
+    const body = new ReadableStream({
+        start(c) { push = (t) => c.enqueue(encoder.encode(t)); fail = () => c.error(new DOMException('aborted', 'AbortError')); },
+        cancel() { probe.cancelled = true; },
+    });
+    const h = idleHarness([new Response(body, { status: 200 })], time);
+    await settle();
+    for (let round = 0; round < 4; round += 1) {
+        for (let i = 0; i < 5; i += 1) await time.tick();
+        push(': keep\n');
+        await settle();
+    }
+    assert.equal(probe.cancelled, false);
+    assert.equal(h.fetchCount(), 1);
+    h.controller.abort();
+    fail();
+    await h.run;
+});
+
+test('탭이 숨겨져 살핌이 늦게 돌면 멀쩡한 연결을 끊지 않고 그때부터 다시 잰다', async () => {
+    const time = clock();
+    const silent = silentResponse();
+    const h = idleHarness([silent.response], time);
+    await settle();
+
+    /* 타이머가 10분 밀렸다 돌아왔다. 시간 제한은 훌쩍 넘었지만 끊지 않는다 */
+    await time.tick(10 * 60 * 1000);
+    assert.equal(silent.probe.cancelled, false);
+
+    /* 돌아온 뒤로 25초는 그대로, 30초가 차면 끊는다 */
+    for (let i = 0; i < 5; i += 1) await time.tick();
+    assert.equal(silent.probe.cancelled, false);
+    await time.tick();
+    await h.run;
+    assert.equal(silent.probe.cancelled, true);
+    assert.equal(h.fetchCount(), 2);
+});
+
+test('연결이 끝나면 살핌 타이머를 치운다', async () => {
+    const time = clock();
+    const h = idleHarness([streamResponse(['event:dashboard\ndata:1\n\n'])], time);
+    await h.run;
+    assert.equal(time.hasTick(), false);
+});
+
+/* ── 파서 버퍼 상한 ── */
+
+test('줄바꿈 없이 상한을 넘게 오면 버리고 끊은 뒤 다시 붙고, 내용 없이 한 번만 경고한다', async () => {
+    const warnings = [];
+    const controller = new AbortController();
+    const log = [];
+    let fetchCount = 0;
+    const probes = [];
+    const flood = () => {
+        const probe = { cancelled: false, pulls: 0 };
+        probes.push(probe);
+        const piece = encoder.encode('data:' + 'x'.repeat(256 * 1024));
+        const body = new ReadableStream({
+            pull(c) { probe.pulls += 1; c.enqueue(piece); },
+            cancel() { probe.cancelled = true; },
+        }, { highWaterMark: 0 });
+        return new Response(body, { status: 200 });
+    };
+    await openDashboardStream({
+        url: URL_NO_TOKEN,
+        signal: controller.signal,
+        getAccessToken: () => 'token-1',
+        refreshAccessToken: async () => null,
+        onStatus: (s) => log.push(s),
+        onEvent: () => assert.fail('끝나지 않은 이벤트는 넘기지 않는다'),
+        onDisconnect: () => log.push('disconnect'),
+        onStopped: () => assert.fail('멈춤이 아니다'),
+        fetchImpl: async () => {
+            fetchCount += 1;
+            if (fetchCount > 2) { controller.abort(); throw new DOMException('aborted', 'AbortError'); }
+            return flood();
+        },
+        setTimer: (fn) => fn(),
+        setTick: () => 0,
+        clearTick: () => {},
+        warn: (...args) => warnings.push(args),
+    });
+    assert.equal(fetchCount, 3);
+    assert.deepEqual(probes.map(p => p.cancelled), [true, true]);
+    /* 상한(1MiB)을 넘는 조각까지만 읽고 멈춘다 */
+    probes.forEach((p) => assert.ok(p.pulls * 256 * 1024 <= SSE_MAX_PENDING_CHARS + 2 * 256 * 1024, `pulls=${p.pulls}`));
+    assert.deepEqual(log.slice(0, 5), ['reconnecting', 'connected', 'reconnecting', 'disconnect', 'connected']);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].length, 1);
+    assert.doesNotMatch(warnings[0][0], /xxxx/);
 });
