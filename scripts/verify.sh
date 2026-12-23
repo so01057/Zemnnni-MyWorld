@@ -164,6 +164,15 @@ run_e2e() {
     go test -count=1 -run TestIntegration ./internal/app/) || return 1
   step "e2e: myworld-invest 통합 테스트 (로컬 Postgres)"
   (cd myworld-invest && INVEST_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable"     go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  # notify 와 notifyevent 는 Redis 도 쓴다. 떠 있는 스택과 섞이지 않게 테스트가 DB 14번·15번을 고른다.
+  step "e2e: myworld-notify 통합 테스트 (로컬 Postgres, Redis)"
+  (cd myworld-notify && NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+    NOTIFY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+    go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  step "e2e: go-common/notifyevent 통합 테스트 (로컬 Postgres, Redis)"
+  (cd go-common && NOTIFYEVENT_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+    NOTIFYEVENT_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+    go test -count=1 -run Integration ./notifyevent/) || return 1
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
   step "e2e: 운영 도메인 차단 자체 검사 (scripts/e2e-prod-guard.mjs)"

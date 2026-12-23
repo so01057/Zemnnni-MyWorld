@@ -4,6 +4,7 @@ use (
 	./go-common
 	./myworld-blog
 	./myworld-invest
+	./myworld-notify
 	./myworld-plan
 	./myworld-portfolio
 	./myworld-yuunnmy
