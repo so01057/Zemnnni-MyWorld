@@ -91,12 +91,14 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 3. 게이트웨이가 외부에서 온 `X-User-Id`, `X-User-Role`을 먼저 지우고(`HeaderSanitizerFilter`), JWT 서명·만료·로그아웃 시각을 검증한 뒤(`JwtAuthorizationFilter`) 두 헤더를 토큰 값으로 다시 붙인다.
 4. 서비스는 JWT를 보지 않고 헤더만 믿는다. 서비스 언어(Java, Go)와 무관하다.
 5. access token이 만료되면 refresh 쿠키로 새 토큰을 받는다(silent).
+6. 로그인 화면(auth-ui)은 로그인 뒤 앱으로 돌려보낼 때 주소에 토큰을 붙이지 않는다. 앱은 돌아온 뒤 5와 같은 silent로 첫 토큰을 받는다(4.4).
 
 ### 4.2 이미 되어 있는 것
 
 | 항목 | 위치 |
 |---|---|
 | access token은 메모리에만 둔다(localStorage 미사용) | `useAuthSession` (`@myworld/ui-common`) |
+| 로그인 뒤 돌려보내는 주소에 access token을 붙이지 않는다(T-58c) | auth-ui `App.jsx`의 `goToService`, 4.4 |
 | refresh 쿠키 `HttpOnly`, `Secure`, `SameSite=Strict` | `AuthCookieWriter` |
 | refresh token 회전과 재사용 감지(30초 유예) | `RefreshTokenService` |
 | 로그아웃 시각 이전 토큰 일괄 무효화(Redis) | `JwtAuthorizationFilter`, `AuthConstants.logoutKey` |
@@ -109,7 +111,36 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 |---|---|---|---|
 | 1 | XSS로 메모리의 토큰을 꺼내거나 사용자 대신 API 호출 | CSP 헤더 없음 | nginx(각 UI) 또는 Traefik 미들웨어로 `Content-Security-Policy` 추가 |
 | 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 화면은 헤더로 바꿈: invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 아직 모든 경로에서 `?access_token=` 쿼리 토큰을 받는다 | 게이트웨이의 쿼리 토큰 폴백 제거(T-58b) |
+| 2-1 | 로그인 뒤 돌려보내는 주소(`?accessToken=<JWT>`)의 토큰이 화면 서버(nginx) 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의 Referer에 남음 | auth-ui는 붙이지 않게 고침(T-58c). 앱은 돌아온 뒤 silent 로그인으로 토큰을 받는다. ui-common은 옛 auth-ui와 섞여 배포되는 동안을 위해 주소의 `accessToken`을 아직 읽고 바로 지운다 | 모든 화면을 배포한 뒤 ui-common의 읽는 코드 제거(4.4 "읽는 코드를 없앨 때 할 일") |
 | 3 | 클러스터 내부에서 헤더를 위조해 서비스를 직접 호출 | NetworkPolicy 없음 | 백엔드 서비스는 게이트웨이 pod에서 오는 요청만 받도록 NetworkPolicy 추가 |
 | 4 | 탈취된 access token의 유효 시간 | 기본 60분(`JWT_ACCESS_TOKEN_MINUTES`) | 15~30분으로 줄임. silent refresh가 있어 사용자 영향 없음 |
 | 5 | refresh 쿠키가 모든 경로에 전송됨 | `path=/` | `/api/v1/auth`로 좁힘 |
 | 6 | `JWT_SECRET` 유출 시 임의 토큰 위조 | 단일 대칭 키 | 운영 서버 이전 때 키 교체 검토(전 사용자 재로그인), 장기적으로 2.4의 비대칭 키 |
+
+### 4.4 로그인 뒤 토큰을 주소에 붙이지 않음 (T-58c, 2026-12-23)
+
+예전에는 auth-ui가 로그인 뒤 `redirect_uri?accessToken=<JWT>`로 앱에 돌려보냈다. 앱이 주소에서 토큰을 읽고 바로 지워도, 그 주소는 이미 화면 서버(nginx) 접근 로그와 브라우저 기록에 남고, 첫 JS·CSS 요청의 Referer에 실릴 수 있다. 지금 흐름은 이렇다.
+
+1. 앱(`useAuthSession`)이 토큰이 없으면 `/api/v1/auth/silent`를 한 번 부른다. 실패하면 `redirectToLogin`이 "방금 로그인 화면으로 보냄" 표시를 sessionStorage(`myworld.loginReturn`, 값 `1`)에 남기고 auth-ui로 보낸다. 표시에는 토큰이나 사용자 정보가 없다.
+2. auth-ui는 로그인(아이디·비밀번호, 가입 뒤 로그인, 소셜 로그인 확인·가입, 이미 로그인된 경우의 silent)이 끝나면 `redirect_uri` 그대로 돌려보낸다. 토큰은 붙이지 않는다. 로그인 응답 본문의 access token은 쓰지 않고 버린다.
+3. 앱이 다시 열리면 silent로 토큰을 받는다. 그동안 `LoginRequired`가 "로그인 확인 중…"을 보인다(0.4초 안에 끝나면 보이지 않는다).
+4. 돌아온 직후의 silent가 실패하면 로그인 화면으로 다시 보내지 않는다. `useAuthSession`의 `loginStalled`가 true가 되고 `LoginRequired`가 안내("이 브라우저가 쿠키를 막고 있으면 로그인 상태를 이어 갈 수 없습니다…")와 "다시 로그인" 버튼만 보인다. 표시는 한 번 읽으면 지워지므로 자동으로 오가는 것은 많아야 한 번이다. 주소에 토큰을 다시 붙이는 대체 길은 없다.
+
+silent 로그인이 되는 조건:
+
+| 환경 | 조건 | 되나 |
+|---|---|---|
+| 운영 | refresh 쿠키는 Domain 없이 `api.zemnnni.com`에 붙는다(`HttpOnly; Secure; Path=/; SameSite=Strict`). 앱(`zemnnni.com`, `*.zemnnni.com`)은 같은 사이트라 `credentials: 'include'` fetch에 실린다. 앱의 출처가 gateway CORS 허용 목록에 있어야 한다 | 됨 |
+| 로컬 | `http://localhost`의 포트 사이는 같은 사이트다. Chrome·Firefox는 `http://localhost`의 `Secure` 쿠키를 받는다 | 됨 |
+| 소셜 로그인 직후 | auth-ui의 `oauth/confirm`, `oauth/register` 요청이 `credentials: 'include'`여야 서버가 보낸 refresh 쿠키가 저장된다(아래) | 됨(T-58c에서 고침) |
+| 쿠키를 막은 브라우저 | refresh 쿠키가 저장되지 않는다. sessionStorage도 함께 막히므로, 저장소를 못 쓰면 표시가 있는 것으로 보고 로그인 화면으로 자동으로 보내지 않는다 | 안 됨. 안내만 보인다 |
+| `http://127.0.0.1:*`로 연 앱 | gateway(`localhost`)와 다른 사이트이고 로컬 CORS도 `http://localhost:*`만 허용한다 | 안 됨. 전부터 API가 안 되는 길이라 다루지 않는다 |
+| 로컬 Safari | `http://localhost`의 `Secure` 쿠키를 받지 않을 수 있다 | 다루지 않는다(확인하지 않음) |
+
+소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제: auth-ui가 gateway(다른 출처)로 보내는 `oauth/confirm`, `oauth/register` fetch에 `credentials: 'include'`가 없어, 서버(`OAuthPendingController`)가 보낸 `Set-Cookie`를 브라우저가 버렸다. 그래서 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면 다시 로그인해야 했다. T-58c에서 두 요청에 `credentials: 'include'`를 넣었다. 서버와 gateway는 고치지 않았다(CORS는 전부터 `allowCredentials: true`). `apps/myworld-auth-ui-web/src/loginReturn.test.js`가 쿠키를 받는 요청마다 이 값이 있는지 본다.
+
+읽는 코드를 없앨 때 할 일(모든 화면이 T-58c 뒤 버전으로 배포된 다음, 따로 하는 작업):
+
+- ui-common `session.js`의 `readAccessTokenFromUrl`, `clearAccessTokenFromUrl`과 `useAuthSession`에서 그것을 쓰는 줄, `index.js`의 export를 지운다. 지금은 옛 auth-ui가 새 앱으로, 또는 캐시된 옛 로그인 화면이 돌려보내는 경우를 위해 남겨 두었다(읽고 바로 지운다).
+- `scripts/e2e-screens.mjs`는 auth-ui를 거치지 않고 앱을 `?accessToken=`으로 바로 연다. 읽는 코드와 함께 바꾼다(예: gateway 로그인으로 refresh 쿠키를 브라우저 컨텍스트에 넣고 앱을 연다).
+- `e2e/blog-draft.mjs`의 로그에서 주소의 토큰을 지우는 줄도 그때 필요 없어진다.

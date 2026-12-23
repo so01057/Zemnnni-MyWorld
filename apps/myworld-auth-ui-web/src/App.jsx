@@ -11,7 +11,7 @@ import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5178';
-/* 토큰을 붙여 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
+/* 로그인 뒤 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
 const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 'http://localhost:*,http://127.0.0.1:*');
 const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
@@ -40,11 +40,13 @@ export default function App() {
 
   const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
 
-  const goToService = (token) => {
+  /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
+     Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
+     그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
+  const goToService = () => {
     const target = storedRedirect();
     sessionStorage.removeItem('oauth_redirect_uri');
-    const glue = target.includes('?') ? '&' : '?';
-    window.location.href = `${target}${glue}accessToken=${token}`;
+    window.location.href = target;
   };
 
   /* ── 초기화: oauth_pending 있으면 pending 조회, 없으면 silent 체크 ── */
@@ -73,7 +75,7 @@ export default function App() {
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         if (json?.data?.accessToken) {
-          goToService(json.data.accessToken);
+          goToService();
           return;
         }
         setView('login');
@@ -104,7 +106,7 @@ export default function App() {
       if (res.status === 401) throw new Error('아이디 또는 비밀번호가 올바르지 않습니다.');
       if (!res.ok) throw new Error('로그인 서버에 접속할 수 없습니다.');
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
+      if (res.ok) goToService();
       else throw new Error(json.detail || '로그인에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
@@ -134,7 +136,7 @@ export default function App() {
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
       const loginJson = await loginRes.json();
-      if (loginRes.ok) goToService(loginJson.data.accessToken);
+      if (loginRes.ok) goToService();
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -144,9 +146,9 @@ export default function App() {
     setError('');
     setSubmitting(true);
     try {
-      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${pendingToken}`, { method: 'POST' });
+      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${pendingToken}`, { method: 'POST', credentials: 'include' });
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
+      if (res.ok) goToService();
       else throw new Error(json.detail || '로그인에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
@@ -160,12 +162,12 @@ export default function App() {
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/register`, {
-        method: 'POST',
+        method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: pendingToken, nickname: inputNickname.trim() })
       });
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
+      if (res.ok) goToService();
       else throw new Error(json.detail || '가입에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
