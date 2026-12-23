@@ -222,7 +222,9 @@ SELECT
   (SELECT count(*) FROM yu_notify_outbox o JOIN w ON o.user_id = w.user_id)         AS outbox;
 ```
 
-네 수가 모두 0일 때만 "겹침 0"이다. 그때는 첫 실행이 DB에서도 버킷에서도 아무것도 지우지 않는다(리뷰가 없으면 버킷에서 지울 폴더도 없다). 탈퇴 스트림 `XLEN`이 0이면 견줄 것이 없으므로 겹침 0이다. 하나라도 0이 아니면 그 줄들은 붙이는 순간 지워지고 되돌릴 수 없다.
+네 수가 모두 0일 때만 "겹침 0"이다. 그때는 첫 실행이 DB에서도 버킷에서도 아무것도 지우지 않는다(리뷰가 없으면 버킷에서 지울 폴더도 없다). 하나라도 0이 아니면 그 줄들은 붙이는 순간 지워지고 되돌릴 수 없다.
+
+버킷 백업 없이 붙여도 되는 것은 탈퇴 스트림 `XLEN`이 0이고 네 수도 모두 0일 때뿐이다. 둘 다 확인한다. `XLEN`이 0이 아니면 겹침이 0으로 세어져도 붙이지 않고 주인에게 묻는다. 되돌릴 수 없는 삭제라, 센 결과 하나에만 기대지 않는다.
 
 ### 순서
 
@@ -231,7 +233,7 @@ SELECT
 1. 준비(운영을 바꾸지 않는다)
    - 머지된 `main`에서 `npm run verify`.
    - 되돌릴 때 쓸 것을 서버의 저장소 밖 폴더에 뽑아 둔다: Deployment `myworld-gateway`·`myworld-yuunnmy`, ConfigMap `myworld-gateway-config`의 지금 YAML(`kubectl -n myworld get <종류> <이름> -o yaml`).
-   - 게이트웨이의 지금 이미지 이름을 읽고(myworld-deploy 스킬 2번) 백업 태그를 단다: `sudo k3s ctr -n k8s.io images tag <이미지>:latest <이미지>:backup-t57i-<날짜>`. 태그 이름을 배포 보고에 적는다.
+   - 게이트웨이의 지금 이미지 이름을 읽고(myworld-deploy 스킬 2번) 백업 태그를 단다: `sudo k3s ctr -n k8s.io images tag <이미지>:latest <이미지>:backup-t57i-<날짜>`. 태그 이름을 배포 보고에 적는다. 운영 게이트웨이에는 notify 라우트(#301)와 토큰 시각 헤더(#307)가 이 배포와 따로 먼저 나간다. 백업 태그는 그 배포가 끝난 뒤의 이미지에 달아야 되돌렸을 때 그 둘이 빠지지 않는다. 그 배포가 아직이면 이 배포의 게이트웨이 이미지가 #301·#307도 함께 내보내게 되므로 ops와 순서를 먼저 맞춘다.
    - `kubectl diff`로 바뀔 리소스가 아래 "이 변경이 운영에서 바꾸는 것"과 같은지 본다.
 2. DB와 시크릿
    - 운영 Postgres에 DB `myworld_notify`와 같은 이름의 사용자를 만든다. 서버의 `~/myworld/blog-db-bootstrap.sh`와 같은 방식이다: 관리자 시크릿 계정으로 role과 DB(주인은 그 사용자)를 만들고, 무작위 비밀번호를 클러스터 시크릿 `myworld-notify-db-secret`(`DB_USERNAME`, `DB_PASSWORD`)에만 넣는다. 테이블은 서비스가 goose로 만든다.
@@ -258,10 +260,10 @@ SELECT
    - `32`를 apply하는 순간 켠 것으로 본다(위 "나눠서 켜는 것"). 아래 확인은 모두 `32` apply 전에 끝낸다. 하나라도 아니면 apply하지 않는다.
      - 운영 yuunnmy 이미지가 T-57j(#299)와 탈퇴 정리(#303)를 담고 있다. T-57j 없이는 켜지 않는다.
      - goose 버전이 20 이상이고 `yu_notify_outbox`가 있다.
-     - `XLEN myworld:events:user-withdrawn`을 다시 본다. 0이 아니면 위 "탈퇴 스트림과 yuunnmy 데이터의 겹침"대로 네 칸(`yu_access_request.user_id`, `yu_service_member.user_id`, `yu_review.owner_user_id`, `yu_notify_outbox.user_id`)과의 겹침을 서버에서만 센다(값은 기록에 남기지 않는다).
-     - (가) yuunnmy DB 백업은 겹침과 상관없이 늘, 지금 받는다.
-     - (나) 네 칸 모두 겹침이 0이면(또는 `XLEN`이 0이면) 버킷에서 지워질 것이 없으므로 사진 버킷 백업 없이 붙인다.
-     - (다) 겹침이 하나라도 0이 아니면 붙이지 않고 주인에게 `[확인]`으로 묻는다. 탈퇴 정리는 되돌릴 수 없다. 물을 때 겹친 개수(칸별, 값 없이)와 함께, 버킷 `yuunnmy-review`의 버전 보관(T-61a. 지운 사진이 지난 버전으로 30일 남는다)이 켜져 있는지 또는 버킷 백업(T-61b)이 있는지를 알린다.
+     - `XLEN myworld:events:user-withdrawn`을 다시 본다. 그리고 위 "탈퇴 스트림과 yuunnmy 데이터의 겹침"대로 네 칸(`yu_access_request.user_id`, `yu_service_member.user_id`, `yu_review.owner_user_id`, `yu_notify_outbox.user_id`)과의 겹침을 서버에서만 센다(값은 기록에 남기지 않는다). 둘 다 본다.
+     - (가) yuunnmy DB 백업은 붙이기 직전에 늘 받는다.
+     - (나) 탈퇴 스트림 `XLEN`이 0이고 네 칸의 겹침이 모두 0일 때만 버킷 백업 없이 붙인다(둘 다 확인한다).
+     - (다) 둘 중 하나라도 0이 아니면 붙이지 않고 주인에게 묻는다. `XLEN`이 0이 아닌데 겹침이 0인 경우도 여기에 든다. 그때 버킷 `yuunnmy-review`의 버전 보관(T-61a. 지운 사진이 지난 버전으로 30일 남는다)이 켜져 있는지, 버킷 백업(T-61b)이 있는지를 함께 알린다. 탈퇴 정리는 되돌릴 수 없다. 물을 때는 `[확인]`으로, `XLEN`과 칸별 겹친 개수(값 없이)를 적는다.
    - 켜기: (`28`을 아직 apply하지 않았으면 `28`을 먼저 apply한다.) `32-yuunnmy-redis.yaml` apply, 곧바로 `rollout restart deploy/myworld-yuunnmy` → `rollout status`. apply와 restart 사이에 다른 일을 끼우지 않는다.
    - 켠 뒤 시작 로그: ERROR `[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다`가 없어야 하고, `[notifyevent.Relay] 알림 이벤트 발행 시작`이 있어야 하고, WARN `[app] REDIS_HOST 가 비어 있어 ...` 두 줄이 없어야 한다. outbox 표가 깨져 있으면 설정이 Y여도 알림이 조용히 꺼진다. 표를 고친 뒤에는 다시 띄워야 켜진다.
    - 탈퇴 소비자: `XINFO GROUPS myworld:events:user-withdrawn`에 그룹 `yuunnmy`가 있고 `pending`·`lag`이 0인지, `[Service] 탈퇴 회원 데이터 삭제` 줄의 지운 개수가 0인지(스트림이 비어 있었으면 줄 자체가 없다), WARN `userId 모양이 아닌 탈퇴 이벤트` 수를 한 번 본다(모양이 틀린 이벤트는 지우지 않고 ACK된다).

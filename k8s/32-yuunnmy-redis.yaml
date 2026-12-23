@@ -10,6 +10,8 @@
 #   2. 탈퇴 소비자(그룹 yuunnmy)가 탈퇴 스트림을 처음(0)부터 읽어 탈퇴한 사용자의 데이터를 지운다. 되돌릴 수 없다.
 # 이 파일을 apply 하는 순간 켠 것으로 본다. env 는 컨테이너를 만들 때마다 읽히므로, rollout restart 전이라도
 # yuunnmy 컨테이너가 죽었다 살아나면 그때 켜진다. 모든 사전 확인(탈퇴 스트림 XLEN, 겹침, DB 백업)은 apply 전에 끝낸다.
+# 버킷 백업 없이 붙여도 되는 것은 탈퇴 스트림 XLEN 이 0 이고 네 칸의 겹침이 모두 0 일 때뿐이다(둘 다 확인한다).
+# 둘 중 하나라도 0 이 아니면 apply 하지 않고 주인에게 묻는다.
 # 순서와 확인은 docs/reference/services/notify.md "운영 배포"를 그대로 따른다.
 #
 # 켜기:  kubectl apply -f k8s/32-yuunnmy-redis.yaml 뒤 곧바로 kubectl -n myworld rollout restart deploy/myworld-yuunnmy
