@@ -13,7 +13,7 @@ import { adminApi } from '../api.js';
 import { formatTime } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import {
-  CODE_PLACEHOLDER, SORT_MAX, TEMPLATE_LIMITS, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, splitTemplates, templateBody, templateErrors, templateForm,
+  CODE_PLACEHOLDER, SORT_MAX, TEMPLATE_LIMITS, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from '../lib/sponsorTemplates.js';
 import { Link, setLeaveGuard } from '../router.jsx';
 import { AdminOnly } from './AdminOnly.jsx';
@@ -90,14 +90,10 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
     } catch (err) {
       if (STALE.includes(err?.code)) { dirty.current = false; onCancel(errorText(err, 'admin'), true); return; }
       setError(err);
-      if (err?.fields) {
-        setErrors(err.fields);
-        const firstServer = ORDER.find((k) => err.fields[k]);
-        if (firstServer) document.getElementById(fid(firstServer))?.focus();
-      } else if (err?.code === 'REVIEW045') {
-        setErrors({ name: errorText(err, 'admin') });
-        document.getElementById(fid('name'))?.focus();
-      }
+      const serverErrors = serverTemplateErrors(err, errorText(err, 'admin'));
+      setErrors(serverErrors);
+      const firstServer = ORDER.find((k) => serverErrors[k]);
+      if (firstServer) document.getElementById(fid(firstServer))?.focus();
     } finally {
       setSaving(false);
     }

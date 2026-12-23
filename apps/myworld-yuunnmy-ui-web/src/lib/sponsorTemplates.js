@@ -72,3 +72,10 @@ export function replaceWithCode(html, start, end) {
 }
 
 export const placeholderCount = (html) => String(html ?? '').split(CODE_PLACEHOLDER).length - 1;
+
+export function serverTemplateErrors(err, nameText) {
+  const fields = err?.fields && typeof err.fields === 'object' ? err.fields : {};
+  if (Object.keys(fields).some((k) => fields[k])) return fields;
+  if (err?.code === 'REVIEW045') return { name: nameText };
+  return {};
+}

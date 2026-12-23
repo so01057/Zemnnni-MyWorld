@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CODE_PLACEHOLDER, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, splitTemplates, templateBody, templateErrors, templateForm,
+  CODE_PLACEHOLDER, emptyTemplateForm, placeholderCount, replaceWithCode, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from './sponsorTemplates.js';
 
 const html = '<a href="https://sponsor.example.test/c/{{code}}"><img src="https://img.example.test/t.php?code={{code}}"></a>';
@@ -52,4 +52,13 @@ test('목록을 쓰는 중과 꺼짐으로 나눈다(서버 순서 그대로)', 
   assert.deepEqual(active.map((t) => t.templateId), ['t1', 't2']);
   assert.deepEqual(off.map((t) => t.templateId), ['t3']);
   assert.deepEqual(splitTemplates(null), { active: [], off: [] });
+});
+
+test('서버 오류 → 칸 오류(T-40de): 빈 fields여도 REVIEW045는 이름 칸에 붙는다', () => {
+  const text = '같은 이름이 있어요.';
+  assert.deepEqual(serverTemplateErrors({ code: 'REVIEW045', fields: {} }, text), { name: text });
+  assert.deepEqual(serverTemplateErrors({ code: 'REVIEW045' }, text), { name: text });
+  assert.deepEqual(serverTemplateErrors({ code: 'X', fields: { html: '틀림' } }, text), { html: '틀림' });
+  assert.deepEqual(serverTemplateErrors({ code: 'X', fields: {} }, text), {});
+  assert.deepEqual(serverTemplateErrors(null, text), {});
 });
