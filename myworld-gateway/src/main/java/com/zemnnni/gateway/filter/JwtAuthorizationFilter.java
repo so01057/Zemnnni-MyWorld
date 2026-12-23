@@ -49,6 +49,9 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     /* yuunnmy API 경로. 주인이 정한 허용 사용자만 쓴다(2026-12-17 주인 결정, Claude 하루 호출 한도 보호) */
     private static final String YUUNNMY_API_PATH = "/api/v1/yuunnmy";
 
+    /* notify API 경로. 로그인한 사용자 누구나 쓰지만 토큰은 Authorization 헤더로만 받는다(주소와 로그에 토큰이 남지 않게) */
+    private static final String NOTIFY_API_PATH = "/api/v1/notify";
+
     private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
     private final GatewayProblemWriter problemWriter;
     private final boolean investOwnerCheckEnabled;
@@ -118,8 +121,9 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         /* SSE EventSource 는 커스텀 헤더를 지원하지 않으므로
-           ?access_token=xxx 쿼리 파라미터로 JWT를 전달받을 수 있도록 폴백 처리 */
-        if (authHeader == null || authHeader.isBlank()) {
+           ?access_token=xxx 쿼리 파라미터로 JWT를 전달받을 수 있도록 폴백 처리.
+           notify API는 쿼리 토큰을 받지 않는다(헤더가 없으면 아래에서 401) */
+        if ((authHeader == null || authHeader.isBlank()) && !isNotifyApi(path, routeMatchPath)) {
             String queryToken = request.getQueryParams().getFirst("access_token");
             if (queryToken != null && !queryToken.isBlank()) {
                 authHeader = "Bearer " + queryToken;
@@ -212,6 +216,11 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     private boolean isYuunnmyAllowedOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
         return yuunnmyAllowedCheckEnabled && !isWhitelisted
                 && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
+    }
+
+    /* notify도 두 경로 중 하나라도 notify면 쿼리 토큰을 받지 않는다 */
+    private static boolean isNotifyApi(final String path, final String routeMatchPath) {
+        return isUnder(NOTIFY_API_PATH, path) || isUnder(NOTIFY_API_PATH, routeMatchPath);
     }
 
     private static boolean isUnder(final String apiPath, final String candidate) {
