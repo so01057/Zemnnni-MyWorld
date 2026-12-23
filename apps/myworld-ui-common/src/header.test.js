@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { handleMoreMenuKey } from './moreMenu.js';
+import { ACCENT_COLOR_PRESETS, resolveAccentColor } from './theme.js';
 
 const css = readFileSync(new URL('./header.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -95,4 +96,75 @@ test('header.css의 앱 색 토큰(--color-*)은 모두 공통 토큰(--mw-color
 test('Header는 themeTokens.css를 불러와 --mw-color-* 대체값이 어느 앱에서나 정의되게 한다', () => {
   const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
   assert.match(jsx, /import '\.\/themeTokens\.css';/);
+});
+
+function hexRgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+}
+
+function luminance(rgb) {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function themeToken(block, name) {
+  return block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1];
+}
+
+test('제품 이름표(.brand-tag)는 글자가 본문 보조색이고 바탕은 테마 색을 옅게 섞어, 테마 색이 무엇이든 라이트·다크에서 4.5:1 이상이다', () => {
+  const body = rule('.brand-tag');
+  assert.ok(body, '.brand-tag 규칙이 없다');
+  assert.match(body, /[^-]color:\s*var\(--color-text-2,\s*var\(--mw-color-text-secondary\)\)/);
+  const mix = body.match(/background:\s*color-mix\(in srgb,\s*var\(--color-primary,\s*var\(--mw-color-primary\)\)\s*(\d+)%,\s*transparent\)/);
+  assert.ok(mix, '바탕이 테마 색 토큰을 섞은 값이 아니다');
+  assert.doesNotMatch(body, /rgba?\(|#[0-9a-fA-F]{3,8}\b/);
+  const ratio = Number(mix[1]) / 100;
+
+  const tokens = readFileSync(new URL('./themeTokens.css', import.meta.url), 'utf8');
+  const [light, dark] = tokens.split(/:root\[data-theme="dark"\]/);
+  const accents = [...ACCENT_COLOR_PRESETS, '#000000', '#ffffff', '#ffff00', '#00ffff', '#ff00ff'];
+  for (const [mode, block] of [['light', light], ['dark', dark]]) {
+    const text = hexRgb(themeToken(block, '--mw-color-text-secondary'));
+    const surface = hexRgb(themeToken(block, '--mw-color-bg-surface'));
+    for (const accent of [...accents, themeToken(block, '--mw-color-primary')]) {
+      const primary = hexRgb(resolveAccentColor(accent, mode === 'dark'));
+      const bg = surface.map((v, i) => Math.round(v * (1 - ratio) + primary[i] * ratio));
+      const got = contrast(text, bg);
+      assert.ok(got >= 4.5, `${mode} ${accent}: ${got.toFixed(2)}:1`);
+    }
+  }
+});
+
+test('헤더 아이콘 버튼은 보이는 크기 32px에 누를 곳 44px이고, 이웃 누를 곳이 겹치지 않게 간격을 둔다', () => {
+  const header = rule('.app-header');
+  const btn = Number(header.match(/--header-btn-size:\s*(\d+)px/)?.[1]);
+  const hit = Number(header.match(/--header-hit-size:\s*(\d+)px/)?.[1]);
+  assert.equal(btn, 32);
+  assert.ok(hit >= 44, `누를 곳이 ${hit}px이다`);
+  for (const selector of ['.app-header-icon-btn', '.svc-menu-btn']) {
+    const body = rule(selector);
+    assert.match(body, /position:\s*relative/, selector);
+    assert.match(body, /width:\s*var\(--header-btn-size,/, selector);
+    assert.match(body, /height:\s*var\(--header-btn-size,/, selector);
+  }
+  assert.match(rule('.app-header .myworld-onboarding-trigger'), /position:\s*relative/);
+  const area = rule('.app-header-icon-btn::before,\n.svc-menu-btn::before,\n.app-header .myworld-onboarding-trigger::before');
+  assert.ok(area, '누를 곳 ::before 규칙이 없다');
+  assert.match(area, /width:\s*var\(--header-hit-size,/);
+  assert.match(area, /height:\s*var\(--header-hit-size,/);
+  assert.match(area, /transform:\s*translate\(-50%,\s*-50%\)/);
+  for (const selector of ['.header-controls', '.header-more-children']) {
+    assert.match(rule(selector), /gap:\s*max\(8px,\s*calc\(var\(--header-hit-size\) - var\(--header-btn-size\)\)\)/, selector);
+  }
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.app-header \{ --header-btn-size: var\(--header-hit-size\); \}\s*\}/);
+  assert.match(rule('.app-header-icon-btn:focus-visible,\n.svc-menu-btn:focus-visible,\n.svc-menu-item:focus-visible'), /outline:\s*2px solid/);
 });
