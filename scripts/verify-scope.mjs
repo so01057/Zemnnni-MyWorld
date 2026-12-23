@@ -48,14 +48,18 @@ const SCREENS_ALL_PATHS = [
 const FULL_EVENTS = ['push', 'schedule', 'workflow_dispatch'];
 const SAFE_NAME = /^[A-Za-z0-9_-]+$/;
 
-/* dir 저장소에서 git 을 돈다 */
-export function gitIn(dir, ...args) {
-  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
+/* dir 저장소에서 git 을 돈다. gitRaw 는 출력을 다듬지 않는다(-z 출력용) */
+export function gitRaw(dir, ...args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
 }
+export const gitIn = (dir, ...args) => gitRaw(dir, ...args).trim();
 export const git = (...args) => gitIn(root, ...args);
 
-/* 바뀐 파일을 읽는 git diff 는 늘 이 옵션으로: 이름 바꾸기·복사 감지를 꺼서 옮긴 파일의 옛 경로와 새 경로가 다 나오게 한다 */
-export const DIFF_NAMES = ['diff', '--no-renames', '--name-only'];
+/*
+ * 바뀐 파일을 읽는 git diff 는 늘 이 옵션으로: 이름 바꾸기·복사 감지를 꺼서 옮긴 파일의 옛 경로와 새 경로가 다 나오게 하고,
+ * -z 로 읽어 한글·따옴표가 든 이름을 git 이 따옴표로 감싸 바꿔 찍지 않게 한다(감싸면 어느 단위인지 알 수 없다)
+ */
+export const DIFF_NAMES = ['diff', '--no-renames', '--name-only', '-z'];
 
 /* 저장소에서 읽은 단위 목록: { goModules, javaModules, webApps, webCommon, pythonApps } */
 export function repoLayout(dir = root) {
@@ -195,9 +199,9 @@ export function changedSince({ base, head, cwd = root } = {}, env = process.env)
     }
     if (!base) return null;
     const range = head ? [base, head] : [base];
-    const diff = gitIn(cwd, ...DIFF_NAMES, ...range, '--');
-    const untracked = head ? [] : gitIn(cwd, 'ls-files', '--others', '--exclude-standard').split('\n').filter((f) => !UNTRACKED_GENERATED.includes(f));
-    const files = [...new Set([...diff.split('\n'), ...untracked].filter(Boolean))];
+    const diff = gitRaw(cwd, ...DIFF_NAMES, ...range, '--').split('\0');
+    const untracked = head ? [] : gitRaw(cwd, 'ls-files', '--others', '--exclude-standard', '-z').split('\0').filter((f) => !UNTRACKED_GENERATED.includes(f));
+    const files = [...new Set([...diff, ...untracked].filter(Boolean))];
     return { base, head, range, files };
   } catch {
     return null;
@@ -233,7 +237,8 @@ export function report(scope, note) {
     run.push(`e2e(verify:e2e·verify:full 일 때): 스택과 게이트웨이 스모크는 전체 서비스${it}, 화면은 e2e-screens.mjs 가 고른다`);
   } else skip.push('e2e(스택·스모크·화면)');
   const lines = [`▶ 검증 범위 (scripts/verify-scope.mjs): ${scope.all ? '전부' : '바뀐 단위만'} — ${note}`];
-  for (const r of scope.reasons) lines.push(`  이유  ${r}`);
+  /* 파일 이름에 든 제어 문자(줄바꿈 등)는 찍을 때만 ? 로 바꾼다. 판정은 원래 이름으로 이미 끝났다 */
+  for (const r of scope.reasons) lines.push(`  이유  ${r.replace(/[\u0000-\u001f\u007f]/g, '?')}`);
   if (!scope.reasons.length) lines.push('  이유  바뀐 파일이 없다');
   for (const r of run) lines.push(`  돈다  ${r}`);
   if (skip.length) lines.push(`  건너뜀  ${skip.join(', ')} (바뀐 파일이 없다. 전부 돌리려면 VERIFY_ALL=1)`);

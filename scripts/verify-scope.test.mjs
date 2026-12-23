@@ -228,6 +228,15 @@ test('git: 커밋한 이동 위에 커밋 안 한 이동을 더해도 모두 고
   assert.deepEqual(units(scope()), { java: [], go: ['myworld-blog'], web: ['myworld-plan-ui-web'], e2e: true });
 }));
 
+test('git: 한글·공백·따옴표가 든 파일 이름도 제 단위로 고른다 (git 이 이름을 따옴표로 감싸 바꿔 찍지 않게 읽는다)', () => inRepo((repo, scope) => {
+  repo.write('myworld-blog/internal/한글 이름.go', '커밋한 파일\n');
+  repo.commit('한글 이름');
+  repo.write("apps/myworld-plan-ui-web/src/새 '화면'.jsx", '추적 안 된 파일\n');
+  const s = scope();
+  assert.deepEqual(s.files, ["apps/myworld-plan-ui-web/src/새 '화면'.jsx", 'myworld-blog/internal/한글 이름.go']);
+  assert.deepEqual(units(s), { java: [], go: ['myworld-blog'], web: ['myworld-plan-ui-web'], e2e: true });
+}));
+
 test('git: 지우기만 해도 그 단위를 고른다', () => inRepo((repo, scope) => {
   repo.git('rm', '-q', 'myworld-blog/internal/post.go');
   repo.commit('rm');

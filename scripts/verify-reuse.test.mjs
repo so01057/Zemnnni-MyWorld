@@ -1,7 +1,7 @@
 /* node --test scripts/verify-reuse.test.mjs — 라벨 이벤트에서 앞선 검증을 다시 쓸지 정하는 판정. 네트워크를 쓰지 않는다. 맨 아래 시험은 임시 저장소에서 실제 git 을 거친다 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, findVerified, markerName, overlap } from './verify-reuse.mjs';
+import { decide, findVerified, markerName, overlap, readRepo } from './verify-reuse.mjs';
 import { changedSince, repoLayout, selectScope } from './verify-scope.mjs';
 import { makeRepo } from './verify-testrepo.mjs';
 
@@ -23,7 +23,7 @@ const run = (over = {}) => ({ id: 100, event: 'pull_request', headSha: HEAD, ver
 /* PR은 yuunnmy 서비스를 고쳤다. mainFiles 는 앞선 검증 뒤 main 에 들어온 파일 */
 const input = (over = {}, mainFiles = []) => ({
   eventName: 'pull_request', action: 'labeled', headSha: HEAD, currentRunId: 200,
-  runs: [run()], mergeHead: HEAD, currentBase: NEW_MAIN, isAncestor: (base) => base === OLD_MAIN,
+  runs: [run()], mergeHead: HEAD, mergeBase: NEW_MAIN, currentBase: NEW_MAIN, isAncestor: (base) => base === OLD_MAIN,
   scopes: (verifiedBase) => {
     assert.equal(verifiedBase, OLD_MAIN, '앞선 실행이 검증한 main 부터 본다');
     return { pr: scope('myworld-yuunnmy/internal/app/review.go'), main: scope(...mainFiles) };
@@ -108,6 +108,14 @@ test('checkout 이 이 head 의 merge 커밋이 아니거나 변경을 못 읽�
   assert.equal(decide(input({ headSha: undefined })).reuse, false);
 });
 
+test('checkout 한 merge 커밋의 첫 부모가 지금 main 이 아니면 다시 돈다 (옛 main 에 합친 트리)', () => {
+  const r = decide(input({ mergeBase: OLD_MAIN }));
+  assert.equal(r.reuse, false);
+  assert.match(r.reason, /옛 main/);
+  assert.equal(decide(input({ mergeBase: null })).reuse, false, '부모를 읽지 못했다');
+  assert.equal(decide(input({ currentBase: null, mergeBase: null })).reuse, false, '둘 다 못 읽어 같아 보여도 다시 돈다');
+});
+
 test('PR이 전부를 고른 경우: main 의 어떤 단위 변경에도 다시 돌고, 문서만 바뀌면 다시 쓴다', () => {
   const pr = scope('.github/workflows/verify.yml');
   assert.match(overlap(pr, scope('myworld-blog/a.go')), /myworld-blog/);
@@ -131,7 +139,7 @@ function mainMoved(change) {
     const main = changedSince({ base: verifiedBase, head: currentBase, cwd: repo.dir }, {});
     return decide({
       eventName: 'pull_request', action: 'labeled', headSha: HEAD, currentRunId: 200,
-      runs: [run({ artifacts: [markerName(verifiedBase)] })], mergeHead: HEAD, currentBase,
+      runs: [run({ artifacts: [markerName(verifiedBase)] })], mergeHead: HEAD, mergeBase: currentBase, currentBase,
       isAncestor: (base) => { repo.git('merge-base', '--is-ancestor', base, currentBase); return true; },
       scopes: () => ({ pr: selectScope(['myworld-yuunnmy/internal/review.go'], layout), main: selectScope(main.files, layout) }),
     });
@@ -157,4 +165,116 @@ test('git: main 에서 PR 단위의 파일이 지워지면 다시 돈다', () =>
 test('git: main 에 관련 없는 단위 안의 이동만 들어오면 다시 쓴다', () => {
   const r = mainMoved((repo) => repo.git('mv', 'myworld-blog/internal/draft.go', 'docs/draft.md'));
   assert.equal(r.reuse, true, r.reason);
+});
+
+/*
+ * 워크플로가 보는 모습을 임시 저장소에 그대로 만든다: 앞선 실행은 seed(main) 로 이 PR head 를 검증했고,
+ * 그 뒤 main 에 mainChange 가 들어왔다. origin/main 은 fetch 한 지금 main, HEAD 는 onto 에 PR head 를 합친 커밋이다.
+ *   onto 'old' = 옛 main 에 합친 커밋(GitHub 가 refs/pull/N/merge 를 다시 만들지 않은 경우), 'new' = 지금 main 에 새로 합친 커밋
+ * readRepo 가 git 에서 읽은 값으로 판정한다 → { result, repoState, oldMain, newMain, head }
+ */
+function labeled({ prFile = 'myworld-yuunnmy/internal/review.go', mainChange, onto = 'new', origin = true }) {
+  const repo = makeRepo();
+  try {
+    const oldMain = repo.git('rev-parse', 'main');
+    repo.write(prFile, 'PR 이 고친 내용\n');
+    const head = repo.commit('PR 변경');
+    repo.git('checkout', '-q', 'main');
+    if (mainChange) { mainChange(repo); repo.commit('main 에 들어온 변경'); }
+    const newMain = repo.git('rev-parse', 'main');
+    if (origin) repo.git('update-ref', 'refs/remotes/origin/main', newMain);
+    repo.git('checkout', '-q', '--detach', onto === 'old' ? oldMain : newMain);
+    repo.git('merge', '-q', '--no-ff', '-m', 'merge', head);
+    const repoState = readRepo(repo.dir, 'origin/main');
+    const result = decide({
+      eventName: 'pull_request', action: 'labeled', headSha: head, currentRunId: 200,
+      runs: [run({ headSha: head, artifacts: [markerName(oldMain)] })], ...repoState,
+    });
+    return { result, repoState, oldMain, newMain, head };
+  } finally {
+    repo.cleanup();
+  }
+}
+
+test('git: merge 커밋의 첫 부모가 origin/main 보다 뒤처지면 다시 돌고, 지금 main 은 origin/main 으로 잡힌다', () => {
+  const { result, repoState, oldMain, newMain, head } = labeled({
+    onto: 'old', mainChange: (repo) => repo.write('myworld-yuunnmy/internal/writer.go', 'main 이 같은 서비스를 고쳤다\n'),
+  });
+  assert.notEqual(oldMain, newMain);
+  assert.equal(repoState.currentBase, newMain, '지금 main 은 origin/main 이다');
+  assert.equal(repoState.mergeBase, oldMain, 'checkout 한 커밋의 첫 부모는 옛 main 이다');
+  assert.equal(repoState.mergeHead, head);
+  assert.equal(result.reuse, false, result.reason);
+  assert.match(result.reason, /옛 main/);
+});
+
+test('git: 뒤처진 merge 커밋은 main 에 관련 없는 변경만 들어왔어도 다시 돈다 (검증할 트리가 지금 main 이 아니다)', () => {
+  const { result } = labeled({ onto: 'old', mainChange: (repo) => repo.write('docs/new.md', '# 새 문서\n') });
+  assert.equal(result.reuse, false, result.reason);
+});
+
+test('git: 지금 main 에 새로 합친 커밋이고 main 이 PR 단위를 고쳤으면 다시 돈다', () => {
+  const { result, repoState, newMain } = labeled({ mainChange: (repo) => repo.write('myworld-yuunnmy/internal/writer.go', 'main 이 같은 서비스를 고쳤다\n') });
+  assert.equal(repoState.mergeBase, newMain);
+  assert.equal(result.reuse, false, result.reason);
+  assert.match(result.reason, /myworld-yuunnmy/);
+});
+
+test('git: 전부를 고르는 PR(scripts 변경)에서 main 이 scripts 를 고치면 다시 돈다', () => {
+  for (const onto of ['old', 'new']) {
+    const { result } = labeled({ prFile: 'scripts/verify.sh', onto, mainChange: (repo) => repo.write('scripts/dev-stack.sh', 'main 이 고친 스크립트\n') });
+    assert.equal(result.reuse, false, `${onto}: ${result.reason}`);
+  }
+});
+
+test('git: 전부를 고르는 PR(scripts 변경)에서 main 에 새 단위가 생기면 다시 돈다', () => {
+  for (const onto of ['old', 'new']) {
+    const { result } = labeled({
+      prFile: 'scripts/verify.sh', onto,
+      mainChange: (repo) => {
+        repo.write('apps/myworld-notify-ui-web/package.json', '{ "devDependencies": { "vite": "1" } }\n');
+        repo.write('apps/myworld-notify-ui-web/src/App.jsx', '새 앱\n');
+      },
+    });
+    assert.equal(result.reuse, false, `${onto}: ${result.reason}`);
+  }
+  const { result } = labeled({ prFile: 'scripts/verify.sh', mainChange: (repo) => repo.write('myworld-blog/internal/post.go', 'main 이 다른 서비스를 고쳤다\n') });
+  assert.equal(result.reuse, false, result.reason);
+  assert.match(result.reason, /myworld-blog/);
+});
+
+test('git: origin/main 을 읽지 못하면 다시 돈다', () => {
+  const { result, repoState } = labeled({ origin: false });
+  assert.equal(repoState.currentBase, null);
+  assert.equal(result.reuse, false, result.reason);
+  assert.match(result.reason, /읽지 못했다/);
+  assert.equal(repoState.isAncestor('0'.repeat(40)), false);
+  assert.equal(repoState.scopes('0'.repeat(40)), null);
+});
+
+test('git: main 이 그대로면 다시 쓴다', () => {
+  const { result, repoState, oldMain } = labeled({});
+  assert.equal(repoState.currentBase, oldMain);
+  assert.equal(repoState.mergeBase, oldMain);
+  assert.equal(result.reuse, true, result.reason);
+});
+
+test('git: 지금 main 에 새로 합친 커밋이고 main 에 관련 없는 변경만 들어왔으면 다시 쓴다', () => {
+  const { result } = labeled({ mainChange: (repo) => { repo.write('myworld-blog/internal/post.go', '다른 서비스\n'); repo.write('docs/new.md', '# 새 문서\n'); } });
+  assert.equal(result.reuse, true, result.reason);
+  const all = labeled({ prFile: 'scripts/verify.sh', mainChange: (repo) => repo.write('docs/new.md', '# 새 문서\n') });
+  assert.equal(all.result.reuse, true, all.result.reason);
+});
+
+test('git: 앞선 실행이 검증한 main 을 저장소에서 찾지 못하면 다시 돈다', () => {
+  const repo = makeRepo();
+  try {
+    repo.git('update-ref', 'refs/remotes/origin/main', repo.git('rev-parse', 'main'));
+    const state = readRepo(repo.dir, 'origin/main');
+    assert.equal(state.isAncestor('0'.repeat(40)), false);
+    assert.equal(state.scopes('0'.repeat(40)), null);
+    assert.equal(state.mergeHead, null, 'merge 커밋이 아니다');
+  } finally {
+    repo.cleanup();
+  }
 });
