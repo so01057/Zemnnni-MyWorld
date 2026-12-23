@@ -1,0 +1,112 @@
+/* node --test scripts/verify-reuse.test.mjs — 라벨 이벤트에서 앞선 검증을 다시 쓸지 정하는 판정. git·네트워크를 쓰지 않는다 */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { decide, findVerified, markerName, overlap } from './verify-reuse.mjs';
+import { selectScope } from './verify-scope.mjs';
+
+/* 지어낸 SHA 와 저장소 모양 */
+const HEAD = 'a'.repeat(40);
+const OTHER_HEAD = 'b'.repeat(40);
+const OLD_MAIN = 'c'.repeat(40);
+const NEW_MAIN = 'd'.repeat(40);
+const LAYOUT = {
+  goModules: ['go-common', 'myworld-blog', 'myworld-yuunnmy'],
+  javaModules: ['myworld-common', 'myworld-gateway', 'myworld-auth'],
+  webApps: ['myworld-plan-ui-web', 'myworld-yuunnmy-ui-web'],
+  webCommon: ['myworld-ui-common'],
+  pythonApps: ['myworld-yuunnmy-autopost'],
+};
+const scope = (...files) => selectScope(files, LAYOUT);
+const run = (over = {}) => ({ id: 100, event: 'pull_request', headSha: HEAD, verify: 'success', artifacts: ['verify-evidence', markerName(OLD_MAIN)], ...over });
+
+/* PR은 yuunnmy 서비스를 고쳤다. mainFiles 는 앞선 검증 뒤 main 에 들어온 파일 */
+const input = (over = {}, mainFiles = []) => ({
+  eventName: 'pull_request', action: 'labeled', headSha: HEAD, currentRunId: 200,
+  runs: [run()], mergeHead: HEAD, currentBase: NEW_MAIN,
+  scopes: (verifiedBase) => {
+    assert.equal(verifiedBase, OLD_MAIN, '앞선 실행이 검증한 main 부터 본다');
+    return { pr: scope('myworld-yuunnmy/internal/app/review.go'), main: scope(...mainFiles) };
+  },
+  ...over,
+});
+
+test('이미 success: 다시 쓴다', () => {
+  const r = decide(input());
+  assert.equal(r.reuse, true, r.reason);
+  assert.match(r.reason, /실행 100/);
+});
+
+test('취소됨: 다시 돈다 (라벨 이벤트가 진행 중인 실행을 취소한 경우)', () => {
+  assert.equal(decide(input({ runs: [run({ verify: 'cancelled' })] })).reuse, false);
+  assert.equal(decide(input({ runs: [run({ verify: 'cancelled', artifacts: [markerName(OLD_MAIN)] })] })).reuse, false, '아티팩트가 있어도 job 이 success 가 아니면 안 쓴다');
+});
+
+test('실패: 다시 돈다', () => {
+  assert.equal(decide(input({ runs: [run({ verify: 'failure' })] })).reuse, false);
+});
+
+test('건너뜀·진행 중(결과 없음): 다시 돈다', () => {
+  assert.equal(decide(input({ runs: [run({ verify: 'skipped' })] })).reuse, false);
+  assert.equal(decide(input({ runs: [run({ verify: null })] })).reuse, false);
+  assert.equal(decide(input({ runs: [] })).reuse, false, '앞선 실행이 없다');
+});
+
+test('조회 오류: 다시 돈다', () => {
+  const r = decide(input({ runs: null }));
+  assert.equal(r.reuse, false);
+  assert.match(r.reason, /조회하지 못했다/);
+});
+
+test('main 이 관련 단위를 바꿈: 다시 돈다', () => {
+  const r = decide(input({}, ['myworld-yuunnmy/internal/review/writer/writer.go']));
+  assert.equal(r.reuse, false);
+  assert.match(r.reason, /myworld-yuunnmy/);
+});
+
+test('main 이 관련 없는 단위를 바꿈: 다시 쓴다', () => {
+  assert.equal(decide(input({}, ['myworld-blog/internal/app/posts.go', 'apps/myworld-plan-ui-web/src/App.jsx', 'docs/README.md', 'myworld-auth/src/main/java/A.java'])).reuse, true);
+  assert.equal(decide(input({}, [])).reuse, true, 'main 이 그대로다');
+});
+
+test('main 이 공통을 바꿈: 다시 돈다', () => {
+  for (const f of ['go-common/pgdb/pgdb.go', 'go.work', 'myworld-common/src/main/java/A.java', 'apps/myworld-ui-common/src/index.js', 'package-lock.json',
+    '.github/workflows/verify.yml', 'scripts/verify.sh', 'scripts/dev-stack.sh', 'scripts/e2e-smoke.mjs', 'scripts/e2e-screens.mjs', 'orca.yaml']) {
+    assert.equal(decide(input({}, [f])).reuse, false, f);
+  }
+});
+
+test('다른 커밋의 success 는 쓰지 않는다', () => {
+  assert.equal(decide(input({ runs: [run({ headSha: OTHER_HEAD })] })).reuse, false);
+  assert.equal(decide(input({ runs: [run({ event: 'schedule' })] })).reuse, false, 'PR 실행만 근거가 된다');
+  assert.equal(decide(input({ runs: [run({ id: 200 })] })).reuse, false, '지금 실행 자신은 근거가 아니다');
+});
+
+test('검증한 main 을 남기지 않은 success(검증을 다시 쓴 실행)는 근거가 아니다', () => {
+  assert.equal(decide(input({ runs: [run({ artifacts: ['verify-evidence'] })] })).reuse, false);
+  assert.equal(decide(input({ runs: [run({ artifacts: ['verified-base-zzzz', 'verified-base-'] })] })).reuse, false, '모양이 다른 이름');
+  const found = findVerified([run({ id: 300, artifacts: [] }), run({ id: 100 })], { headSha: HEAD, currentRunId: 200 });
+  assert.deepEqual(found, { runId: 100, base: OLD_MAIN }, '그 앞의 실제 검증 실행을 찾는다');
+});
+
+test('라벨 이벤트가 아니면 늘 처음부터', () => {
+  for (const action of ['opened', 'synchronize', 'reopened']) assert.equal(decide(input({ action })).reuse, false, action);
+  for (const eventName of ['push', 'schedule', 'workflow_dispatch']) assert.equal(decide(input({ eventName, action: undefined })).reuse, false, eventName);
+});
+
+test('checkout 이 이 head 의 merge 커밋이 아니거나 변경을 못 읽으면 다시 돈다', () => {
+  assert.equal(decide(input({ mergeHead: OTHER_HEAD })).reuse, false);
+  assert.equal(decide(input({ currentBase: undefined })).reuse, false);
+  assert.equal(decide(input({ scopes: () => null })).reuse, false);
+  assert.equal(decide(input({ headSha: undefined })).reuse, false);
+});
+
+test('PR이 전부를 고른 경우: main 의 어떤 단위 변경에도 다시 돌고, 문서만 바뀌면 다시 쓴다', () => {
+  const pr = scope('.github/workflows/verify.yml');
+  assert.match(overlap(pr, scope('myworld-blog/a.go')), /myworld-blog/);
+  assert.match(overlap(pr, scope('apps/myworld-yuunnmy-autopost/autopost/app.py')), /오토 포스팅/);
+  assert.equal(overlap(pr, scope('docs/README.md', 'k8s/03-gateway.yaml')), null);
+});
+
+test('문서만 고친 PR: main 의 서비스 변경과 겹치지 않는다', () => {
+  assert.equal(overlap(scope('docs/README.md'), scope('myworld-blog/a.go', 'apps/myworld-yuunnmy-autopost/autopost/app.py')), null);
+});

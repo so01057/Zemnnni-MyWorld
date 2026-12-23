@@ -27,9 +27,10 @@
  * 바뀐 앱 고르기(--changed): E2E_SCREENS_BASE, 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지의
  * 바뀐 파일(추적 안 된 새 파일 포함)을 본다.
  *   apps/myworld-<앱>-ui-web/, apps/myworld-<앱>-web/   → 그 앱만
- *   FULL_RUN_PATHS(공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트, 스택 기동)와 APPS에 없는 apps/ 아래 경로 → 전체
+ *   공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트의 실행기, 스택 기동(verify-scope.mjs 의 screensAll)과 APPS에 없는 apps/ 아래 경로 → 전체
  *   apps/myworld-yuunnmy-autopost/, 서비스, 문서         → 화면 없음. 이유를 찍고 종료 코드 0
- * E2E_SCREENS_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ * E2E_SCREENS_ALL=1·VERIFY_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ * 바뀐 파일을 읽는 법과 경로 규칙은 verify.sh 와 같이 scripts/verify-scope.mjs 의 것을 쓴다.
  *
  * 장면 나누기: 예상 장 수가 SPLIT_OVER 를 넘는 앱은 장면을 순서대로 2~3묶음으로 나눠 큐에 넣는다.
  * 큐는 예상 장 수가 큰 순서, worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트, 나머지는 SPLIT_PORT_BASE 부터 차례로 쓴다.
@@ -44,6 +45,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProdUrl, newGuardedContext } from './e2e-prod-guard.mjs';
+import { changedSince, classify, forcedAllReason, git, repoLayout } from './verify-scope.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -1798,15 +1800,6 @@ const budgetMin = Number(process.env.E2E_SCREENS_BUDGET_MIN) || 15;
 const startedAt = Date.now();
 const overBudget = () => Date.now() - startedAt > budgetMin * 60000;
 
-/* 이 경로가 바뀌면 어느 앱 화면이 달라질지 하나로 정할 수 없어 전체를 돈다. '/'로 끝나면 폴더 */
-const FULL_RUN_PATHS = [
-  'apps/myworld-ui-common/',
-  'package.json', 'package-lock.json', '.npmrc',
-  'scripts/e2e-prod-guard.mjs', 'scripts/verify.sh', 'scripts/dev-stack.sh', '.github/workflows/verify.yml',
-];
-/* apps/ 아래이지만 화면 e2e가 없는 것 */
-const NO_SCREEN_APPS = ['apps/myworld-yuunnmy-autopost/'];
-
 /*
  * 이 스크립트에서 바뀐 줄(새 파일 기준 줄 번호) → 그 줄이 영향을 주는 앱 집합. 정할 수 없으면 null(전체).
  * APPS.<앱> 안의 줄은 그 앱, 맨 위 상수·함수는 그것을 쓰는 곳을 따라가 APPS 의 한 앱 안에서만 쓰이면 그 앱이다.
@@ -1876,19 +1869,20 @@ export function screensScriptOwners(source, changedLines) {
  * 바뀐 파일 목록 → { all, apps, reason }. apps 는 APPS 순서.
  * screensOwners 는 scripts/e2e-screens.mjs 가 바뀌었을 때 그 변경이 닿는 앱 집합(null 이면 전체)
  */
-export function selectApps(files, screensOwners = null) {
+export function selectApps(files, screensOwners = null, layout = repoLayout()) {
   const apps = new Set();
   const all = (reason) => ({ all: true, apps: Object.keys(APPS), reason });
   for (const f of files.map((x) => x.replace(/\\/g, '/'))) {
-    if (f === 'scripts/e2e-screens.mjs') {
+    const c = classify(f, layout);
+    if (c.unit === 'screens') {
       if (!screensOwners) return all(`${f} 의 실행기·공통 부분이 바뀌었다`);
       for (const a of screensOwners) apps.add(a);
       continue;
     }
-    const full = FULL_RUN_PATHS.find((p) => (p.endsWith('/') ? f.startsWith(p) : f === p));
-    if (full) return all(`${f} 가 바뀌었다(전체를 도는 경로 ${full})`);
-    if (!f.startsWith('apps/') || NO_SCREEN_APPS.some((p) => f.startsWith(p))) continue;
-    const app = f.match(/^apps\/myworld-([a-z0-9]+)-(?:ui-)?web\//)?.[1];
+    if (c.screensAll) return all(`${f} 가 바뀌었다(${c.why})`);
+    if (c.unit === 'all' && f.startsWith('apps/')) return all(`${f} 는 화면 목록(APPS)의 어느 앱인지 정할 수 없다`);
+    if (c.unit !== 'web') continue;
+    const app = c.name.match(/^myworld-([a-z0-9]+)-(?:ui-)?web$/)?.[1];
     if (!app || !APPS[app]) return all(`${f} 는 화면 목록(APPS)의 어느 앱인지 정할 수 없다`);
     apps.add(app);
   }
@@ -1898,28 +1892,12 @@ export function selectApps(files, screensOwners = null) {
     : { all: false, apps: [], reason: '화면을 그리는 파일(apps/<앱>/, 공통 UI, 루트 npm 파일, 화면 e2e 스크립트)이 바뀌지 않았다' };
 }
 
-function git(...args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
-}
-
-/*
- * main과 갈라진 뒤 바뀐 파일. E2E_SCREENS_HEAD 가 없으면 작업 트리까지(커밋 안 한 것, 추적 안 된 새 파일 포함),
- * 있으면 기준..HEAD 커밋만 본다(지난 PR로 규칙을 시험할 때). 기준을 못 찾으면 null
- */
+/* 바뀐 파일(verify-scope.mjs 의 changedSince)에, 이 스크립트가 바뀌었으면 그 변경이 닿는 앱 집합을 더한다. 기준을 못 찾으면 null */
 function changedFiles() {
-  let base = process.env.E2E_SCREENS_BASE;
-  const head = process.env.E2E_SCREENS_HEAD;
+  const changed = changedSince();
+  if (!changed) return null;
+  const { base, head, range, files } = changed;
   try {
-    if (!base) {
-      for (const ref of ['origin/main', 'main']) {
-        try { base = git('merge-base', head || 'HEAD', ref); break; } catch { /* 다음 기준 */ }
-      }
-    }
-    if (!base) return null;
-    const range = head ? [base, head] : [base];
-    const diff = git('diff', '--name-only', ...range);
-    const untracked = head ? '' : git('ls-files', '--others', '--exclude-standard');
-    const files = [...new Set([diff, untracked].join('\n').split('\n').filter(Boolean))];
     let screensOwners = null;
     if (files.includes('scripts/e2e-screens.mjs')) {
       const source = head ? git('show', `${head}:scripts/e2e-screens.mjs`) : readFileSync(fileURLToPath(import.meta.url), 'utf8');
@@ -1940,9 +1918,8 @@ function changedFiles() {
 }
 
 function pickChanged() {
-  const event = process.env.GITHUB_EVENT_NAME;
-  if (process.env.E2E_SCREENS_ALL === '1') return { all: true, apps: Object.keys(APPS), reason: 'E2E_SCREENS_ALL=1' };
-  if (['push', 'schedule', 'workflow_dispatch'].includes(event)) return { all: true, apps: Object.keys(APPS), reason: `CI ${event} 실행은 전체를 돈다` };
+  const forced = forcedAllReason(process.env, { screens: true });
+  if (forced) return { all: true, apps: Object.keys(APPS), reason: forced };
   const changed = changedFiles();
   if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 찾지 못했다(얕은 clone 등)' };
   const picked = selectApps(changed.files, changed.screensOwners);

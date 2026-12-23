@@ -1,7 +1,9 @@
 name: verify
 
 # PR마다 npm run verify:full 을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
-#   - verify      : lint, 모든 모듈 테스트(Java, Go), 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
+#   - verify      : lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
+#                   무엇을 돌지는 scripts/verify-scope.mjs 가 바뀐 파일로 고른다. 공통이 바뀌면 전부 돈다.
+#                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다(scripts/verify-reuse.mjs).
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정
@@ -18,57 +20,109 @@ name: verify
 # 포크 PR은 pull_request 토큰이 읽기 전용이라 라벨을 바꾸거나 머지할 수 없다. owner-gate 나 automerge 가
 # 실패하므로 자동 머지되지 않고, 포크 쪽에서 붙인 라벨도 권한 확인에서 무시된다. 소유자가 직접 머지한다.
 # main 브랜치 보호가 verify·secret-scan 통과를 요구하고, 어떤 PR을 머지할지는 이 워크플로가 정한다.
+# PR 실행은 바뀐 단위만 보므로, 매일 새벽(KST) 예약 실행과 workflow_dispatch 가 main 전체를 VERIFY_ALL=1 로 돈다.
+# 그 실행에서는 오토 포스팅 pytest(autopost job)도 돌고, owner-gate 와 automerge 는 PR 이벤트가 아니라 돌지 않는다.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  schedule:
+    # 18:30 UTC = 03:30 KST
+    - cron: '30 18 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# 새 커밋(opened·synchronize·reopened)과 main 실행은 같은 묶음의 앞선 실행을 취소한다.
+# 라벨 이벤트는 취소하지 않고 앞선 실행이 끝나기를 기다린다. 끝난 뒤 verify job 이 그 결과를 다시 쓸지 정한다.
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'labeled' }}
 
 jobs:
   verify:
-    if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
+    # 이 job 은 if 로 건너뛰지 않는다. GitHub 는 건너뛴 필수 check 를 통과로 친다.
+    # 어떤 라벨이든 라벨 이벤트면 'Reuse earlier verify' 단계가 같은 head SHA 의 앞선 통과를 확인하고,
+    # 확인되지 않으면(없음·취소됨·실패·조회 오류·main 이 관련 단위를 바꿈) 아래 단계가 처음부터 다시 돈다.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
-      # 화면 e2e(scripts/e2e-screens.mjs --changed)가 origin/main 과의 merge-base 로 바뀐 앱을 고른다.
-      # 이력이 없으면 전체를 돈다. main push 는 GITHUB_EVENT_NAME=push 라 늘 전체다.
+      # scripts/verify-scope.mjs 가 origin/main 과의 merge-base 로 바뀐 단위를 고른다.
+      # 이력이 없으면 전부 돈다. push·schedule·workflow_dispatch 는 늘 전부다.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Reuse earlier verify of this commit
+        # 읽기 전용 조회(actions: read)다. 결과는 reuse=true|false 뿐이고, 판정하지 못하면 false 다.
+        id: reuse
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_FILE: verify.yml
+        run: node scripts/verify-reuse.mjs
       - uses: actions/setup-java@v4
+        if: steps.reuse.outputs.reuse != 'true'
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
       - uses: actions/setup-go@v5
+        if: steps.reuse.outputs.reuse != 'true'
         with:
           go-version-file: myworld-blog/go.mod
           cache-dependency-path: '**/go.sum'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
       - name: Install
+        if: steps.reuse.outputs.reuse != 'true'
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: owner-gate test
         # PR 쪽 게이트 코드의 시험은 쓰기 토큰이 없는 이 job에서 돌린다.
         run: node --test scripts/owner-gate.test.mjs
+      - name: verify:lint (earlier verify reused)
+        # 앞선 검증을 다시 쓸 때도 lint 는 지금 main 과 합친 결과로 다시 본다(의존성 설치 없이 돈다).
+        if: steps.reuse.outputs.reuse == 'true'
+        run: bash scripts/verify.sh lint
       - name: verify:full
-        # 오토 포스팅 pytest 는 앱 폴더를 바꾼 PR 에서만 autopost job 이 돌린다.
+        # 오토 포스팅 pytest 는 앱 폴더를 바꾼 PR 과 전체 검증에서 autopost job 이 돌린다.
+        # PR 이벤트가 아니면(push·schedule·workflow_dispatch) 전부 돈다.
+        if: steps.reuse.outputs.reuse != 'true'
         env:
           MYWORLD_VERIFY_SKIP_PYTHON: '1'
+          VERIFY_ALL: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: npm run verify:full
+      - name: Record verified main
+        # verify:full 이 통과한 PR 실행만, 검증한 main(merge 커밋의 첫 부모)을 아티팩트 이름으로 남긴다.
+        # 뒤에 오는 라벨 실행이 이 이름으로 "같은 head SHA 를 어느 main 으로 검증했는지"를 읽는다.
+        id: verified
+        if: github.event_name == 'pull_request' && steps.reuse.outputs.reuse != 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD^2 2>/dev/null)" != "$HEAD_SHA" ]; then
+            echo "checkout 이 이 head 의 merge 커밋이 아니라 남기지 않는다."
+            exit 0
+          fi
+          base="$(git rev-parse HEAD^1)"
+          printf 'head %s\nmain %s\n' "$HEAD_SHA" "$base" | tee "$RUNNER_TEMP/verified.txt"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Upload verified main marker
+        if: steps.verified.outputs.base != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-base-${{ steps.verified.outputs.base }}
+          path: ${{ runner.temp }}/verified.txt
+          retention-days: 14
       - name: Evidence
-        if: always()
+        if: always() && steps.reuse.outputs.reuse != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: verify-evidence
@@ -118,6 +172,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: pytest
+        # 돌지 말지는 autopost-changes 가 이미 정했다. 얕은 checkout 이라 verify.sh 가 범위를 다시 고르지 않게 한다.
+        env:
+          VERIFY_ALL: '1'
         run: bash scripts/verify.sh python
 
   secret-scan:
