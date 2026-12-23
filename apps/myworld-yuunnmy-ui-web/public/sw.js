@@ -12,8 +12,20 @@ self.addEventListener('activate', e => {
   );
 });
 
-/* 네트워크만 쓴다. 메모·사진은 로그인한 사람만 보는 것이라 캐시에 남기지 않고, 오프라인이면 앱 껍데기만 캐시에서 찾는다 */
+/* 서비스 워커가 대신 받는 것은 같은 출처 GET뿐이다. 다른 출처(API 게이트웨이)와 GET이 아닌 요청은 브라우저에 그대로 맡긴다(스트림 포함) */
+function relays(request) {
+  return request.method === 'GET' && new URL(request.url).origin === self.location.origin;
+}
+
+/* 네트워크 우선. 실패하거나 중단되면 캐시를 찾고, 캐시에도 없으면 예외 대신 네트워크 오류 응답을 준다 */
+function respond(request) {
+  return fetch(request)
+    .catch(() => caches.match(request))
+    .then(res => res || Response.error())
+    .catch(() => Response.error());
+}
+
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  if (!relays(e.request)) return;
+  e.respondWith(respond(e.request));
 });

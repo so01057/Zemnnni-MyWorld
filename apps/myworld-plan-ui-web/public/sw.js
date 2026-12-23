@@ -12,10 +12,22 @@ self.addEventListener('activate', e => {
   );
 });
 
+/* 서비스 워커가 대신 받는 것은 같은 출처 GET뿐이다. 다른 출처(API 게이트웨이)와 GET이 아닌 요청은 브라우저에 그대로 맡긴다(스트림 포함) */
+function relays(request) {
+  return request.method === 'GET' && new URL(request.url).origin === self.location.origin;
+}
+
+/* 네트워크 우선. 실패하거나 중단되면 캐시를 찾고, 캐시에도 없으면 예외 대신 네트워크 오류 응답을 준다 */
+function respond(request) {
+  return fetch(request)
+    .catch(() => caches.match(request))
+    .then(res => res || Response.error())
+    .catch(() => Response.error());
+}
+
 self.addEventListener('fetch', e => {
-  e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request))
-  );
+  if (!relays(e.request)) return;
+  e.respondWith(respond(e.request));
 });
 
 /* 마감일 웹 푸시 수신 - 서버(NotificationService.notify)가 { title, body, url } JSON을 보낸다 */

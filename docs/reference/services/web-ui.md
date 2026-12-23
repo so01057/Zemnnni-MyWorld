@@ -20,6 +20,17 @@
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
 - 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). `Authorization`이 필요한 이미지는 ui-common `AuthorizedImage`(자리 표시 포함)나 `useAuthorizedImage`를 쓴다. 401에서 재발급하지 않고, 바뀌거나 사라지면 요청을 중단하고 blob URL을 revoke한다. 그 밖의 파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다.
 
+## 서비스 워커 (`public/sw.js`)
+
+- 앱마다 `public/sw.js`가 하나 있고 번들되지 않는다. 9개가 같은 모양이라 하나를 고치면 나머지도 같이 고친다. `apps/myworld-home-web/src/serviceWorker.test.js`가 9개를 가짜 서비스 워커 환경에서 돌려 아래 규칙을 확인한다.
+- 서비스 워커가 대신 받는(`respondWith`) 것은 같은 출처 GET뿐이다. GET이 아닌 요청과 다른 출처(API 게이트웨이) 요청은 `respondWith` 없이 return해 브라우저에 그대로 맡긴다. 로그인 응답, POST, SSE 스트림이 서비스 워커를 거치지 않는다.
+- 대신 받은 요청은 네트워크 우선이다. 실패하거나 중단되면 캐시를 찾고, 캐시에도 없으면 `Response.error()`를 준다. `respondWith`에 `undefined`가 넘어가면 "Failed to convert value to Response" 예외가 난다.
+- blog만 응답을 캐시에 남긴다(읽은 글을 오프라인에서 다시 열기). 남기는 것은 같은 출처 정적 자산과 공개 글 읽기(`/api/v1/blog/posts`, `/posts/{slug}`, `/posts/{slug}/comments`, `/categories`, `/tags`, `/series`의 GET)의 200 응답뿐이다. 공개 글 API는 다른 출처(게이트웨이)라서 blog만 이 경로를 허용 목록으로 둔다. sw.js는 `VITE_*`를 읽지 못해 출처가 아니라 경로로 가린다.
+- blog는 `Authorization` 헤더나 `access_token` 쿼리가 있는 요청, `credentials: include` 요청, `/api/v1/blog/admin/...`을 대신 받지 않는다. 그래서 초안·관리 응답은 캐시에 들어가지도 캐시에서 나오지도 않는다. 공개 읽기 경로를 더하거나 로그인한 사람에게 다른 내용을 주는 공개 경로가 생기면 허용 목록(`PUBLIC_READ`)과 시험을 같이 고친다.
+- 나머지 8개 앱은 캐시에 아무것도 넣지 않는다. 오프라인에서 열리는 껍데기는 없다.
+- 캐시에 넣는 범위를 바꾸면 `CACHE` 이름을 올린다. activate가 이름이 다른 캐시를 지운다. install의 `skipWaiting`과 activate의 `clients.claim`으로 새 배포 뒤 새 sw.js가 바로 넘겨받는다.
+- plan의 sw.js에는 웹 푸시(`push`, `notificationclick`) 핸들러가 더 있다.
+
 ## 앱 색 규칙
 
 - admin 다크 팔레트도 공통 `--mw-color-*` 토큰에 잇는다(앱별 slate 다크 금지).
