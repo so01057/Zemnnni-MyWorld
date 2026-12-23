@@ -1,6 +1,7 @@
 package com.zemnnni.gateway;
 
 import com.zemnnni.common.util.JwtUtils;
+import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +23,11 @@ import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -50,6 +55,8 @@ class NotifyRouteTest {
     private static final List<String> RECEIVED_PATHS = new CopyOnWriteArrayList<>();
     private static final List<String> RECEIVED_USERS = new CopyOnWriteArrayList<>();
     private static final List<String> RECEIVED_ROLES = new CopyOnWriteArrayList<>();
+    private static final List<List<String>> RECEIVED_TOKEN_IATS = new CopyOnWriteArrayList<>();
+    private static final List<List<String>> RECEIVED_TOKEN_EXPS = new CopyOnWriteArrayList<>();
     private static final AtomicLong SECOND_EVENT_SENT_AT = new AtomicLong();
 
     /* 가짜 notify: 받은 경로와 사용자 헤더를 적어 둔다. /stream으로 끝나면 SSE 이벤트 둘을 SSE_GAP_MS 간격으로 보낸다 */
@@ -60,6 +67,8 @@ class NotifyRouteTest {
                 RECEIVED_PATHS.add(request.uri());
                 RECEIVED_USERS.add(String.valueOf(request.requestHeaders().get("X-User-Id")));
                 RECEIVED_ROLES.add(String.valueOf(request.requestHeaders().get("X-User-Role")));
+                RECEIVED_TOKEN_IATS.add(List.copyOf(request.requestHeaders().getAll("X-User-Token-Iat")));
+                RECEIVED_TOKEN_EXPS.add(List.copyOf(request.requestHeaders().getAll("X-User-Token-Exp")));
                 if (request.uri().endsWith("/stream")) {
                     Flux<String> events = Flux.concat(
                             Mono.just("data: first\n\n"),
@@ -104,6 +113,8 @@ class NotifyRouteTest {
         RECEIVED_PATHS.clear();
         RECEIVED_USERS.clear();
         RECEIVED_ROLES.clear();
+        RECEIVED_TOKEN_IATS.clear();
+        RECEIVED_TOKEN_EXPS.clear();
         SECOND_EVENT_SENT_AT.set(0);
         client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(30)).build();
@@ -177,6 +188,90 @@ class NotifyRouteTest {
                 .expectStatus().isUnauthorized();
 
         assertThat(RECEIVED_PATHS).isEmpty();
+    }
+
+    @Test
+    @DisplayName("토큰의 발급·만료 시각이 초 단위 유닉스 시각으로 notify에 하나씩 닿는다")
+    void tokenTimesReachNotify() {
+        String token = JwtUtils.generateToken(USER_A, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+
+        client.get().uri("/api/v1/notify/rooms").header("Authorization", "Bearer " + token).exchange().expectStatus().isOk();
+
+        assertThat(RECEIVED_TOKEN_IATS).containsExactly(List.of(String.valueOf(claims.getIssuedAt().getTime() / 1000L)));
+        assertThat(RECEIVED_TOKEN_EXPS).containsExactly(List.of(String.valueOf(claims.getExpiration().getTime() / 1000L)));
+    }
+
+    @Test
+    @DisplayName("밖에서 대소문자를 바꿔 여러 번 보낸 발급·만료 시각 헤더는 지워지고 토큰의 값 하나만 notify에 닿는다")
+    void forgedTokenTimesAreReplacedByTokenClaims() throws IOException {
+        String token = JwtUtils.generateToken(USER_A, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+
+        String statusLine = sendRaw("GET /api/v1/notify/rooms HTTP/1.1",
+                "Authorization: Bearer " + token,
+                "x-user-token-iat: 1",
+                "X-USER-TOKEN-IAT: 2",
+                "X-User-Token-Iat: 3, 4",
+                "x-user-token-exp: 9999999999",
+                "X-USER-TOKEN-EXP: 9999999998",
+                "X-User-Token-Exp: 9999999997");
+
+        assertThat(statusLine).startsWith("HTTP/1.1 200");
+        assertThat(RECEIVED_USERS).containsExactly(USER_A);
+        assertThat(RECEIVED_TOKEN_IATS).containsExactly(List.of(String.valueOf(claims.getIssuedAt().getTime() / 1000L)));
+        assertThat(RECEIVED_TOKEN_EXPS).containsExactly(List.of(String.valueOf(claims.getExpiration().getTime() / 1000L)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "Authorization: Bearer not-a-jwt"})
+    @DisplayName("공개 경로(/notify/health)에서는 토큰이 없거나 틀려도 밖에서 보낸 사용자·발급·만료 시각 헤더가 notify에 닿지 않는다")
+    void forgedTokenTimesNeverReachNotifyOnPublicPath(final String authorizationLine) throws IOException {
+        String statusLine = sendRaw("GET /notify/health HTTP/1.1",
+                authorizationLine,
+                "x-user-id: " + USER_B,
+                "x-user-token-iat: 1",
+                "X-USER-TOKEN-IAT: 2",
+                "x-user-token-exp: 9999999999",
+                "X-User-Token-Exp: 9999999998");
+
+        assertThat(statusLine).startsWith("HTTP/1.1 200");
+        assertThat(RECEIVED_PATHS).containsExactly("/health");
+        assertThat(RECEIVED_USERS).containsExactly("null");
+        assertThat(RECEIVED_TOKEN_IATS).containsExactly(List.of());
+        assertThat(RECEIVED_TOKEN_EXPS).containsExactly(List.of());
+    }
+
+    @Test
+    @DisplayName("토큰 없이 발급·만료 시각 헤더만 보내면 401이고 notify에 닿지 않는다")
+    void forgedTokenTimesWithoutTokenIsUnauthorized() throws IOException {
+        String statusLine = sendRaw("GET /api/v1/notify/stream HTTP/1.1",
+                "X-User-Token-Iat: 1",
+                "X-User-Token-Exp: 9999999999");
+
+        assertThat(statusLine).startsWith("HTTP/1.1 401");
+        assertThat(RECEIVED_PATHS).isEmpty();
+    }
+
+    /* HTTP 클라이언트가 같은 이름의 헤더를 합치지 않게 소켓에 요청 줄을 그대로 쓴다. 응답의 첫 줄을 돌려준다 */
+    private String sendRaw(final String requestLine, final String... headerLines) throws IOException {
+        StringBuilder request = new StringBuilder(requestLine).append("\r\n")
+                .append("Host: localhost:").append(port).append("\r\n")
+                .append("Connection: close\r\n");
+        for (String headerLine : headerLines) {
+            if (!headerLine.isEmpty()) {
+                request.append(headerLine).append("\r\n");
+            }
+        }
+        request.append("\r\n");
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(30_000);
+            OutputStream out = socket.getOutputStream();
+            out.write(request.toString().getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+            return response.lines().findFirst().orElse("");
+        }
     }
 
     @ParameterizedTest
