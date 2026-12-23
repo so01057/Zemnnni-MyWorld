@@ -52,7 +52,14 @@ type Config struct {
 	PhotoAnalysisModel string
 	// Notify is how draft results reach the notification service. See NotifyConfig.
 	Notify NotifyConfig
+	// WithdrawalEvery is how often the user-withdrawn stream is read (WITHDRAWAL_CONSUME_INTERVAL_MS,
+	// the same name as the other services). It reads from the Redis in Notify, whether or not
+	// notifications are on.
+	WithdrawalEvery time.Duration
 }
+
+// DefaultWithdrawalEvery is WITHDRAWAL_CONSUME_INTERVAL_MS when it is not set or not above 0.
+const DefaultWithdrawalEvery = 30 * time.Second
 
 /*
 NotifyConfig is the notification outbox. Enabled (YUUNNMY_NOTIFY_ENABLED=Y, default N) makes a
@@ -177,6 +184,10 @@ func LoadConfig() Config {
 			RedisPort:     env("REDIS_PORT", "6379"),
 			RedisPassword: os.Getenv("REDIS_PASSWORD"),
 		},
+		WithdrawalEvery: millis("WITHDRAWAL_CONSUME_INTERVAL_MS", int(DefaultWithdrawalEvery/time.Millisecond)),
+	}
+	if c.WithdrawalEvery <= 0 {
+		c.WithdrawalEvery = DefaultWithdrawalEvery
 	}
 	if c.Notify.RelayEvery <= 0 {
 		c.Notify.RelayEvery = DefaultNotifyRelayEvery

@@ -162,3 +162,13 @@ func TestLoadConfigNotify(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigWithdrawalEvery(t *testing.T) {
+	for v, want := range map[string]time.Duration{"": DefaultWithdrawalEvery, "0": DefaultWithdrawalEvery, "-1": DefaultWithdrawalEvery,
+		"soon": DefaultWithdrawalEvery, "500": 500 * time.Millisecond} {
+		t.Setenv("WITHDRAWAL_CONSUME_INTERVAL_MS", v)
+		if got := LoadConfig().WithdrawalEvery; got != want {
+			t.Fatalf("WITHDRAWAL_CONSUME_INTERVAL_MS=%q: %v, want %v", v, got, want)
+		}
+	}
+}
