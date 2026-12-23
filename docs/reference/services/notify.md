@@ -126,7 +126,7 @@ node scripts/e2e-screens.mjs notify
 - 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다. 게이트웨이는 응답 시간 제한이 없고 `text/event-stream`을 모으지 않고 흘려 보낸다(T-57d에서 확인). 쿼리 토큰을 받지 않으므로 화면은 `EventSource`가 아니라 헤더를 붙일 수 있는 `fetch` 스트림으로 연결한다.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
-- 화면: 웹 화면은 있다(위 "웹 화면"). 루트 `package.json`의 `workspaces` 등록, 로컬 스택 확인, 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기, 공통 헤더의 제품 이동 메뉴, 운영 배포(도메인·k8s)가 남았다.
+- 화면: 웹 화면은 있고 루트 `package.json`의 `workspaces`에 등록돼 있다(위 "웹 화면", `npm run notify:dev`). 운영 게이트웨이 CORS Origin에 `https://notify.zemnnni.com`이 아직 없어 운영에서는 API를 부르지 못한다(배포 spec). 남은 것: 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기, 공통 헤더의 제품 이동 메뉴, 운영 배포(도메인·k8s)가 남았다.
 - 운영 배포: k8s 매니페스트, DB·사용자 만들기, 이미지 빌드. Dockerfile은 있다(`docker build -f myworld-notify/Dockerfile -t myworld-notify .`, 빌드 컨텍스트는 저장소 루트).
 
 ## 게이트웨이와 배포에서 지킬 것
