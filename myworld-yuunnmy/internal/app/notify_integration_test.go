@@ -32,11 +32,18 @@ func outboxRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []outboxR
 	return out
 }
 
-/* The relay does not start when notifications are off or Redis is not configured; neither touches the pool. */
+/*
+The relay does not start when notifications are off or Redis is not configured; neither touches the
+pool. Off is silent here: Prepare already said why, so a broken outbox is never reported as a
+setting that is not Y.
+*/
 func TestBackgroundNeedsNotifyAndRedis(t *testing.T) {
 	logs := captureLogs(t)
 	if Background(context.Background(), nil, platform.Config{Notify: platform.NotifyConfig{RedisHost: "127.0.0.1", RedisPort: "1"}}) {
 		t.Fatal("off: the relay must not start")
+	}
+	if got := logs(); got != "" {
+		t.Fatalf("off must log nothing: %s", got)
 	}
 	if Background(context.Background(), nil, platform.Config{Notify: platform.NotifyConfig{Enabled: true}}) {
 		t.Fatal("no REDIS_HOST: the relay must not start")
@@ -296,9 +303,12 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError == "" {
 			t.Fatalf("%s: prepare left drafting %s, error %q", broken.what, drafting, draftError)
 		}
+		if Background(ctx, pool, platform.Config{Notify: platform.NotifyConfig{Enabled: false, RedisHost: "127.0.0.1", RedisPort: "1"}}) {
+			t.Fatalf("%s: the relay must not start on a broken outbox", broken.what)
+		}
 		if got := logs(); strings.Count(got, `"level":"ERROR"`) != 1 || !containsOnce(got, "yu_notify_outbox 를 쓸 수 없어") ||
-			strings.Contains(got, "알림을 적지 못해") {
-			t.Fatalf("%s: prepare must log one error and skip nothing: %s", broken.what, got)
+			strings.Contains(got, "알림을 적지 못해") || strings.Contains(got, "YUUNNMY_NOTIFY_ENABLED") {
+			t.Fatalf("%s: prepare must log one error, skip nothing and not blame the setting: %s", broken.what, got)
 		}
 
 		exec(broken.mend)
@@ -310,6 +320,15 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 	/* Mended: Prepare answers on again and a saved version writes its one row. */
 	if on, err := Prepare(ctx, pool, true); err != nil || !on {
 		t.Fatalf("mended prepare = %v, %v", on, err)
+	}
+
+	/* Turned off by the setting: that reason has its own line, and the outbox is not blamed. */
+	offLogs := captureLogs(t)
+	if on, err := Prepare(ctx, pool, false); err != nil || on {
+		t.Fatalf("off prepare = %v, %v", on, err)
+	}
+	if got := offLogs(); !containsOnce(got, "YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라") || strings.Contains(got, "yu_notify_outbox") {
+		t.Fatalf("off must say the setting is not Y, once: %s", got)
 	}
 	start(id)
 	if _, err := repo.SaveDraft(ctx, draft, "it"); err != nil {

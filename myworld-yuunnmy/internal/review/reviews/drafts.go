@@ -155,13 +155,39 @@ func (s *Service) generate(id string, build func(context.Context, *llm.Recorder)
 	s.keepFailedUsage(ctx, id, rec, err != nil)
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := s.store.FinishDrafting(closeCtx, id, message); err != nil {
-		slog.ErrorContext(ctx, "[Service] 초안 생성 종료 기록 실패", "reviewId", id, "err", err)
+	finishErr := s.store.FinishDrafting(closeCtx, id, message)
+	if s.dropGone(closeCtx, id) {
+		return
+	}
+	if finishErr != nil {
+		slog.ErrorContext(ctx, "[Service] 초안 생성 종료 기록 실패", "reviewId", id, "err", finishErr)
 		return
 	}
 	if err == nil {
 		slog.InfoContext(ctx, "[Service] 초안 생성 끝", "reviewId", id, "version", version)
 	}
+}
+
+/*
+dropGone reports whether the review was removed while its generation ran (its owner left MyWorld),
+and then clears the bucket folder again: the run may have put previews and the failed run's usage
+there after the folder was emptied. It runs after FinishDrafting, which waits for a removal that
+holds the row, so the answer is the state after that removal. Nothing is written to the database
+for a review that is gone, so no row comes back.
+*/
+func (s *Service) dropGone(ctx context.Context, id string) bool {
+	r, err := s.store.Review(ctx, id)
+	if err != nil || r != nil {
+		return false
+	}
+	s.analyzing.Delete(id)
+	if err := s.removeFiles(ctx, id); err != nil {
+		slog.ErrorContext(ctx, "[Service] 지워진 리뷰의 초안 작업이 남긴 버킷 파일을 지우지 못함", "reviewId", id, "prefix", Prefix(id),
+			"result", "FILES_LEFT", "err", err)
+		return true
+	}
+	slog.InfoContext(ctx, "[Service] 리뷰가 지워져 초안 작업의 결과를 버림", "reviewId", id)
+	return true
 }
 
 func (s *Service) build(ctx context.Context, id string, guide Guide, rec *llm.Recorder) (int, error) {
