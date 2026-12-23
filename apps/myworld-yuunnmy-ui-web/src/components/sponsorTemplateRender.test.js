@@ -99,7 +99,12 @@ test('HTML 보기(T-40df): summary에 숨은 글자로 템플릿 이름이 붙�
   assert.match(item, /<summary>HTML 보기<span class="visually-hidden"> \(지어낸 체험단\)<\/span><\/summary>/);
   assert.match(item, /<pre class="prompt-text sponsor-template-html" tabindex="0" role="region" aria-label="지어낸 체험단 HTML">/);
   const css = readFileSync(join(here, '..', 'index.css'), 'utf8');
-  assert.match(css, /\.sponsor-template-html \{[^}]*max-height:[^}]*overflow-y: auto;/);
+  /* 뒤에 오는 .prompt-text(60vh, overflow: auto)를 이기려면 두 클래스를 함께 쓴 선택자여야 한다 */
+  assert.match(css, /\.prompt-text\.sponsor-template-html \{[^}]*max-height: 16rem;[^}]*overflow-x: hidden;[^}]*overflow-y: auto;/);
+  assert.doesNotMatch(css, /(^|[\s,}])\.sponsor-template-html\s*[,{]/);
+  const base = css.match(/\.prompt-text, \.guide-content \{[^}]*\}/)?.[0] ?? '';
+  assert.match(base, /max-height: 60vh;/);
+  assert.doesNotMatch(base, /!important/);
 });
 
 test('확인 창 버튼(T-40df): 처리 중에는 disabled가 아니라 aria-disabled이고 누름을 무시한다', async () => {
