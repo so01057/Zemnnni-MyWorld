@@ -492,7 +492,8 @@ func (r *Repository) StartDrafting(ctx context.Context, reviewID, actor string) 
 /*
 FinishDrafting ends a generation, with the reason when it failed. With notifications on, a failure
 also tells the owner, in the same transaction as the reason. A review that was no longer drafting
-(its failure is already recorded) gets no second notification.
+(its failure is already recorded) gets no second notification. A notification that cannot be
+written is skipped (enqueue): the reason is recorded all the same.
 */
 func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, message *string) error {
 	const finish = `UPDATE yu_review SET drafting_yn = 'N', draft_error = $2, modifier = $3, modify_dt = $4 WHERE review_id = $1`
@@ -508,16 +509,17 @@ func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, messag
 		if _, err := tx.Exec(ctx, finish, reviewID, message, generatorActor, now()); err != nil {
 			return err
 		}
-		if drafting != "Y" {
-			return nil
+		if drafting == "Y" {
+			enqueue(ctx, tx, reviewID, draftFailedEvent(*s))
 		}
-		return enqueue(ctx, tx, draftFailedEvent(*s))
+		return nil
 	})
 }
 
 /*
 FailInterrupted ends generations a stopped process left running. With notifications on, each
-owner is told their draft failed, in the same transaction.
+owner is told their draft failed, in the same transaction. A notification that cannot be written
+is skipped (enqueue) and the generation is closed all the same.
 */
 func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
 	const fail = `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
@@ -541,9 +543,7 @@ func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
 			return err
 		}
 		for _, s := range failed {
-			if err := enqueue(ctx, tx, draftFailedEvent(s)); err != nil {
-				return err
-			}
+			enqueue(ctx, tx, s.reviewID, draftFailedEvent(s))
 		}
 		n = int64(len(failed))
 		return nil
@@ -554,7 +554,8 @@ func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
 // SaveDraft stores a new version and moves an UPLOADED review to DRAFTED. Its number is one past
 // every version the review ever had, deleted ones too, so a number is never used twice. With
 // notifications on, the owner is told the version is ready in the same transaction: no draft, no
-// notification.
+// notification. The other way round does not hold: a notification that cannot be written is
+// skipped (enqueue) and the version is saved.
 func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int, error) {
 	raw, err := json.Marshal(d.Blocks)
 	if err != nil {
@@ -591,9 +592,7 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 				return err
 			}
 			if s != nil {
-				if err := enqueue(ctx, tx, draftDoneEvent(*s, version)); err != nil {
-					return err
-				}
+				enqueue(ctx, tx, d.ReviewID, draftDoneEvent(*s, version))
 			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET status = 'DRAFTED', modifier = $2, modify_dt = $3

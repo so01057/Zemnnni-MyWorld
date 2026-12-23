@@ -50,7 +50,7 @@ func TestIntegrationReviewDelete(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_reviewdelete_it")
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := reviews.NewRepository(pool)
@@ -161,7 +161,7 @@ func TestIntegrationDraftDelete(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_draftdelete_it")
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := reviews.NewRepository(pool)

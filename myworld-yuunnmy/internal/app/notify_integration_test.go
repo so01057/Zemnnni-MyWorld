@@ -57,7 +57,7 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_notify_it")
-	if err := Prepare(ctx, pool, true); err != nil {
+	if _, err := Prepare(ctx, pool, true); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	const id, owner, store = "01JTESTREVIEWNOTIFY0000001", "user-notify-test", "지어낸 가게"
@@ -174,5 +174,191 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	}
 	if got := outboxRows(t, ctx, pool); drafts != 0 || len(got) != 0 {
 		t.Fatalf("rolled back save left %d drafts and %+v", drafts, got)
+	}
+}
+
+/*
+TestNotifyOutboxBrokenIntegration breaks the outbox table on a real Postgres (gone, then a column
+gone) and writes a saved version, a failure and an interrupted draft: each must leave the review
+as it would with notifications off, never stuck drafting, with one warning that names the review
+and the type and not the store. Prepare on the broken table answers off with one error line. An
+event the contract refuses takes the same path, and a store name with direction marks and control
+characters goes out without them. Made-up reviews and store names, no Claude call, no Redis.
+*/
+func TestNotifyOutboxBrokenIntegration(t *testing.T) {
+	adminURL := itAdminURL(t)
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_notify_broken_it")
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("prepare = %v, %v", on, err)
+	}
+	const id, owner, store, title = "01JTESTREVIEWNOTIFY0000011", "user-notify-test", "지어낸 가게", "지어낸 초안"
+	repo := reviews.NewRepository(pool).Notifying(true)
+	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	draft := reviews.Draft{ReviewID: id, Title: title, Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}},
+		Report: &compose.Report{}}
+	message := "지어낸 실패 안내"
+	exec := func(q string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(reviewID string) {
+		t.Helper()
+		if err := repo.StartDrafting(ctx, reviewID, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	/* state is the review's status, drafting flag and error, and how many versions it has. */
+	state := func(reviewID string) (status, drafting, draftError string, drafts int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT status, drafting_yn, coalesce(draft_error, ''),
+			(SELECT count(*) FROM yu_review_draft d WHERE d.review_id = r.review_id) FROM yu_review r WHERE review_id = $1`,
+			reviewID).Scan(&status, &drafting, &draftError, &drafts); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	skipped := func(logs string, n int, kind string) {
+		t.Helper()
+		if strings.Count(logs, `"level":"WARN"`) != n || strings.Count(logs, "알림을 적지 못해 건너뜀") != n ||
+			strings.Count(logs, `"kind":"`+kind) != n {
+			t.Fatalf("want %d skipped notifications of kind %s: %s", n, kind, logs)
+		}
+		if strings.Contains(logs, store) || strings.Contains(logs, title) || strings.Contains(logs, message) || strings.Contains(logs, owner) {
+			t.Fatalf("the log must not name the store, the title, the failure or the owner: %s", logs)
+		}
+	}
+
+	versions := 0
+	for _, broken := range []struct{ what, breakIt, mend, kind string }{
+		{"the table is gone", `ALTER TABLE yu_notify_outbox RENAME TO it_notify_outbox_gone`,
+			`ALTER TABLE it_notify_outbox_gone RENAME TO yu_notify_outbox`, "sqlstate 42P01"},
+		{"a column is gone", `ALTER TABLE yu_notify_outbox RENAME COLUMN dedupe_key TO it_gone`,
+			`ALTER TABLE yu_notify_outbox RENAME COLUMN it_gone TO dedupe_key`, "sqlstate 42703"},
+	} {
+		exec(broken.breakIt)
+
+		/* Done: the version is saved and the run ends. */
+		logs := captureLogs(t)
+		start(id)
+		version, err := repo.SaveDraft(ctx, draft, "it")
+		versions++
+		if err != nil || version != versions {
+			t.Fatalf("%s: version = %d, %v", broken.what, version, err)
+		}
+		if err := repo.FinishDrafting(ctx, id, nil); err != nil {
+			t.Fatal(err)
+		}
+		if status, drafting, draftError, drafts := state(id); status != reviews.StatusDrafted || drafting != "N" || draftError != "" || drafts != versions {
+			t.Fatalf("%s: done left %s, drafting %s, error %q, %d drafts", broken.what, status, drafting, draftError, drafts)
+		}
+		skipped(logs(), 1, broken.kind)
+		if got := logs(); !strings.Contains(got, id) || !strings.Contains(got, "review.draft.done") {
+			t.Fatalf("%s: the warning must name the review and the type: %s", broken.what, got)
+		}
+
+		/* Failed: the reason is recorded. */
+		logs = captureLogs(t)
+		start(id)
+		if err := repo.FinishDrafting(ctx, id, &message); err != nil {
+			t.Fatalf("%s: failed: %v", broken.what, err)
+		}
+		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError != message {
+			t.Fatalf("%s: failed left drafting %s, error %q", broken.what, drafting, draftError)
+		}
+		if got := logs(); strings.Count(got, `"level":"WARN"`) != 1 || strings.Count(got, `"kind":"`+broken.kind) != 1 ||
+			!strings.Contains(got, id) || !strings.Contains(got, "review.draft.failed") || strings.Contains(got, store) {
+			t.Fatalf("%s: failed must warn once: %s", broken.what, got)
+		}
+
+		/* Interrupted: the generation is closed. */
+		logs = captureLogs(t)
+		start(id)
+		if n, err := repo.FailInterrupted(ctx); err != nil || n != 1 {
+			t.Fatalf("%s: interrupted = %d, %v", broken.what, n, err)
+		}
+		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError == "" || draftError == message {
+			t.Fatalf("%s: interrupted left drafting %s, error %q", broken.what, drafting, draftError)
+		}
+		skipped(logs(), 1, broken.kind)
+
+		/* Starting on the broken table: the service comes up with notifications off and says so once. */
+		logs = captureLogs(t)
+		start(id)
+		if on, err := Prepare(ctx, pool, true); err != nil || on {
+			t.Fatalf("%s: prepare = %v, %v", broken.what, on, err)
+		}
+		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError == "" {
+			t.Fatalf("%s: prepare left drafting %s, error %q", broken.what, drafting, draftError)
+		}
+		if got := logs(); strings.Count(got, `"level":"ERROR"`) != 1 || !containsOnce(got, "yu_notify_outbox 를 쓸 수 없어") ||
+			strings.Contains(got, "알림을 적지 못해") {
+			t.Fatalf("%s: prepare must log one error and skip nothing: %s", broken.what, got)
+		}
+
+		exec(broken.mend)
+		if got := outboxRows(t, ctx, pool); len(got) != 0 {
+			t.Fatalf("%s: nothing must have been written: %+v", broken.what, got)
+		}
+	}
+
+	/* Mended: Prepare answers on again and a saved version writes its one row. */
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("mended prepare = %v, %v", on, err)
+	}
+	start(id)
+	if _, err := repo.SaveDraft(ctx, draft, "it"); err != nil {
+		t.Fatal(err)
+	}
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.done" || got[0].Body != store {
+		t.Fatalf("mended = %+v", got)
+	}
+	exec(`DELETE FROM yu_notify_outbox`)
+
+	/* A store name with direction marks and control characters goes out without them, in the body. */
+	const marked = "01JTESTREVIEWNOTIFY0000012"
+	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: marked, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "\u202e지어낸\u0007 \u2067가게\u2069", SponsoredYn: "N"}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	start(marked)
+	if err := repo.FinishDrafting(ctx, marked, &message); err != nil {
+		t.Fatal(err)
+	}
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Body != store {
+		t.Fatalf("marked store name = %+v", got)
+	}
+	exec(`DELETE FROM yu_notify_outbox`)
+
+	/* An event the contract refuses (an owner id with a control character) is skipped the same way. */
+	const refused = "01JTESTREVIEWNOTIFY0000013"
+	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: refused, OwnerUserID: "user-notify\u0007test", Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	logs := captureLogs(t)
+	start(refused)
+	draft.ReviewID = refused
+	if version, err := repo.SaveDraft(ctx, draft, "it"); err != nil || version != 1 {
+		t.Fatalf("refused: version = %d, %v", version, err)
+	}
+	if err := repo.FinishDrafting(ctx, refused, nil); err != nil {
+		t.Fatal(err)
+	}
+	start(refused)
+	if err := repo.FinishDrafting(ctx, refused, &message); err != nil {
+		t.Fatal(err)
+	}
+	if status, drafting, draftError, drafts := state(refused); status != reviews.StatusDrafted || drafting != "N" || draftError != message || drafts != 1 {
+		t.Fatalf("refused left %s, drafting %s, error %q, %d drafts", status, drafting, draftError, drafts)
+	}
+	skipped(logs(), 2, "invalid")
+	if got := outboxRows(t, ctx, pool); len(got) != 0 {
+		t.Fatalf("a refused event must not be written: %+v", got)
 	}
 }

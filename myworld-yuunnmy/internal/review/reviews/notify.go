@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 )
 
@@ -40,11 +44,11 @@ type draftSubject struct {
 
 /*
 draftDoneEvent tells the owner that version of the review is ready and opens it. The body is the
-store name alone, which the owner already sees on the review; nothing of the draft goes in.
+store name alone (storeBody), which the owner already sees on the review; nothing of the draft goes in.
 */
 func draftDoneEvent(s draftSubject, version int) notifyevent.Event {
 	return notifyevent.Event{UserID: s.owner, Service: notifyevent.ServiceYuunnmy, Type: NotifyDraftDone, Level: notifyevent.LevelInfo,
-		Title: "초안이 완성됐어요", Body: s.storeName,
+		Title: "초안이 완성됐어요", Body: storeBody(s.storeName),
 		Path:      fmt.Sprintf("/reviews/%s/drafts/%d", url.PathEscape(s.reviewID), version),
 		DedupeKey: fmt.Sprintf("%s:%s:%d", NotifyDraftDone, s.reviewID, version)}
 }
@@ -60,27 +64,70 @@ func draftFailedEvent(s draftSubject) notifyevent.Event {
 		attempt = s.startedAt.Format("20060102T150405.000000")
 	}
 	return notifyevent.Event{UserID: s.owner, Service: notifyevent.ServiceYuunnmy, Type: NotifyDraftFailed, Level: notifyevent.LevelImportant,
-		Title: "초안을 만들지 못했어요", Body: s.storeName,
+		Title: "초안을 만들지 못했어요", Body: storeBody(s.storeName),
 		Path:      "/reviews/" + url.PathEscape(s.reviewID),
 		DedupeKey: fmt.Sprintf("%s:%s:%s", NotifyDraftFailed, s.reviewID, attempt)}
 }
 
 /*
-enqueue writes e to the outbox in tx, so it is sent only if tx commits. A store name the contract
-refuses (a direction override character, say) is left out and the notification goes without a
-body; an event still refused is logged and skipped, since the draft result matters more than its
-notification. Any other error has aborted tx and is returned.
+storeBody is the store name as a notification body: the direction marks the contract refuses
+(U+202A to U+202E, U+2066 to U+2069) and control characters are taken out, a line break or tab
+becoming a space. What is left may be empty, and the notification then goes without a body.
 */
-func enqueue(ctx context.Context, tx pgx.Tx, e notifyevent.Event) error {
-	_, err := notifyevent.Enqueue(ctx, tx, NotifyOutbox, e)
-	if errors.Is(err, notifyevent.ErrInvalid) && e.Body != "" {
-		e.Body = ""
-		_, err = notifyevent.Enqueue(ctx, tx, NotifyOutbox, e)
+func storeBody(name string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			return ' '
+		case unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069):
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(name, "")))
+}
+
+/*
+enqueue writes e to the outbox inside a savepoint of tx, so it is sent only if tx commits and a
+failed write undoes nothing else. The notification is a side effect of the draft result: when it
+cannot be written, because the contract refuses it or the outbox table does, the failure is
+logged without the title or the store name and tx goes on to commit the result.
+*/
+func enqueue(ctx context.Context, tx pgx.Tx, reviewID string, e notifyevent.Event) {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+		_, err := notifyevent.Enqueue(ctx, sp, NotifyOutbox, e)
+		if errors.Is(err, notifyevent.ErrInvalid) && e.Body != "" {
+			e.Body = ""
+			_, err = notifyevent.Enqueue(ctx, sp, NotifyOutbox, e)
+		}
+		return err
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "[Repository] 알림을 적지 못해 건너뜀. 초안 결과는 그대로 저장", "reviewId", reviewID, "type", e.Type, "kind", errorKind(err))
 	}
-	if errors.Is(err, notifyevent.ErrInvalid) {
-		slog.WarnContext(ctx, "[Repository] 알림 이벤트가 계약에 맞지 않아 보내지 않음", "type", e.Type, "dedupeKey", e.DedupeKey, "err", err)
-		return nil
+}
+
+/* errorKind names why a notification was not written without repeating any value of the event. */
+func errorKind(err error) string {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, notifyevent.ErrInvalid):
+		return "invalid"
+	case errors.As(err, &pgErr):
+		return "sqlstate " + pgErr.Code
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "context"
 	}
+	return fmt.Sprintf("%T", err)
+}
+
+/*
+CheckNotifyOutbox reports whether the outbox table can take a notification: it is there and has
+the columns Enqueue writes. Migration 00020 makes it so, so an error means the table was changed
+by hand.
+*/
+func CheckNotifyOutbox(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, `SELECT event_id, version, user_id, service, type, title, body, path, level, dedupe_key, occurred_at,
+		creator, create_dt FROM `+pgx.Identifier{string(NotifyOutbox)}.Sanitize()+` LIMIT 0`)
 	return err
 }
 

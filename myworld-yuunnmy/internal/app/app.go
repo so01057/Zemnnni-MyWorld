@@ -46,12 +46,24 @@ const BasePath = "/api/v1/yuunnmy"
 // Tables are the yuunnmy membership tables (go-common membership, like every member service).
 var Tables = membership.Tables{Member: "yu_service_member", Policy: "yu_access_policy", Grade: "yu_grade_master"}
 
-// Prepare migrates the database and closes the collection runs, style guide runs, draft
-// generations and Claude calls a stopped process left running. With notify (cfg.Notify.Enabled),
-// the owners of the interrupted drafts are told they failed.
-func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) error {
+/*
+Prepare migrates the database and closes the collection runs, style guide runs, draft generations
+and Claude calls a stopped process left running. With notify (cfg.Notify.Enabled), the owners of
+the interrupted drafts are told they failed.
+
+It returns whether notifications are on from here: notify, unless the outbox table is missing or
+not the shape migration 00020 gave it. The service then starts as if notifications were off and
+says so once. Pass the answer on to New and Background.
+*/
+func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) (bool, error) {
 	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
-		return err
+		return false, err
+	}
+	if notify {
+		if err := reviews.CheckNotifyOutbox(ctx, pool); err != nil {
+			slog.ErrorContext(ctx, "[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다. 초안은 그대로 만들어진다", "err", err)
+			notify = false
+		}
 	}
 	for _, c := range []struct {
 		what  string
@@ -64,13 +76,13 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) error {
 	} {
 		n, err := c.close(ctx)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if n > 0 {
 			slog.WarnContext(ctx, "[app] 중단된 작업을 FAILED로 닫음", "what", c.what, "count", n)
 		}
 	}
-	return nil
+	return notify, nil
 }
 
 // Service is the assembled HTTP handler and the background work it starts.

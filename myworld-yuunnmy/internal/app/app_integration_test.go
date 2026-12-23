@@ -38,10 +38,10 @@ func TestIntegration(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_it")
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("second migrate must be a no-op: %v", err)
 	}
 
@@ -180,7 +180,7 @@ func TestIntegration(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO yu_review_collect_run (run_id, started_at, status) VALUES ('01JTESTINTERRUPTED00000000', now(), 'RUNNING')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatal(err)
 	}
 	var status string
