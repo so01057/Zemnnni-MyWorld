@@ -1,10 +1,14 @@
 package reviews
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 )
@@ -70,6 +74,49 @@ func TestDraftEventsCarryOnlyTheStoreName(t *testing.T) {
 		}
 		if strings.Contains(e.Title+e.Path+e.DedupeKey, s.storeName) || strings.Contains(e.Path+e.DedupeKey, s.owner) {
 			t.Fatalf("%s leaks into title, path or key: %+v", e.Type, e)
+		}
+	}
+}
+
+/* The body is the store name without direction marks and control characters; the contract takes what is left. */
+func TestStoreBody(t *testing.T) {
+	for name, want := range map[string]string{
+		"지어낸 가게":                         "지어낸 가게",
+		"\u202e지어낸 가게":                   "지어낸 가게",
+		"지어낸\u202a\u202b\u202c\u202d 가게": "지어낸 가게",
+		"\u2066지어낸\u2067 \u2068가게\u2069": "지어낸 가게",
+		"지어낸\u0007 가게\u0000\u009f":       "지어낸 가게",
+		"지어낸\n가게\t본점\r":                  "지어낸 가게 본점",
+		"지어낸\xff 가게":                     "지어낸 가게",
+		"\u202e\u2066\u0007":             "",
+		" \n\t ":                         "",
+		"":                               "",
+	} {
+		got := storeBody(name)
+		if got != want {
+			t.Errorf("storeBody(%q) = %q, want %q", name, got, want)
+		}
+		s := draftSubject{reviewID: "01JTESTREVIEWNOTIFY0000001", owner: "user-test", storeName: name}
+		for _, e := range []notifyevent.Event{draftDoneEvent(s, 1), draftFailedEvent(s)} {
+			if e.Body != want {
+				t.Errorf("%s body for %q = %q, want %q", e.Type, name, e.Body, want)
+			}
+			if err := sendable(e).Validate(); err != nil {
+				t.Errorf("the contract refuses %s for %q: %v", e.Type, name, err)
+			}
+		}
+	}
+}
+
+func TestErrorKind(t *testing.T) {
+	for want, err := range map[string]error{
+		"invalid":             fmt.Errorf("wrapped: %w", notifyevent.ErrInvalid),
+		"sqlstate 42P01":      fmt.Errorf("wrapped: %w", &pgconn.PgError{Code: "42P01", Message: "made-up message"}),
+		"context":             context.DeadlineExceeded,
+		"*errors.errorString": errors.New("made-up error"),
+	} {
+		if got := errorKind(err); got != want {
+			t.Errorf("errorKind(%v) = %q, want %q", err, got, want)
 		}
 	}
 }

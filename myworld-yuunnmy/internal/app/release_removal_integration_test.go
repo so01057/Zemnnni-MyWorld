@@ -50,7 +50,7 @@ func TestIntegrationDesktopReleaseRemoval(t *testing.T) {
 	adminURL := itAdminURL(t)
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_it_desktop_removal")
-	if err := Prepare(ctx, pool, false); err != nil {
+	if _, err := Prepare(ctx, pool, false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	dir := t.TempDir()

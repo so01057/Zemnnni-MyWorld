@@ -36,7 +36,8 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	if err := app.Prepare(ctx, pool, cfg.Notify.Enabled); err != nil {
+	cfg.Notify.Enabled, err = app.Prepare(ctx, pool, cfg.Notify.Enabled)
+	if err != nil {
 		return err
 	}
 	if cfg.NaverBlogID == "" {
