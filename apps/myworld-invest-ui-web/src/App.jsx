@@ -8,7 +8,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
-import { STREAM_STATUS, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
+import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -2288,7 +2288,11 @@ export default function App() {
     const [activeTab, setActiveTab]       = useState('positions');
     const [lastUpdated, setLastUpdated]   = useState(null);
     /* 실시간 연결 표시: 연결됨 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
-    const [sseStatus, setSseStatus]       = useState(STREAM_STATUS.DISCONNECTED);
+    const [sseStatus, setSseStatus]       = useState(STREAM_STATUS.RECONNECTING);
+    /* 화면 읽기 프로그램에 알릴 글. 상태가 바뀔 때만 바뀐다 */
+    const [streamAnnouncement, setStreamAnnouncement] = useState('');
+    const announcedStatusRef = useRef(STREAM_STATUS.RECONNECTING);
+    const mainRef = useRef(null);
     const [chartKey, setChartKey]         = useState(0);
     const [stealthMode, setStealthMode]   = useState(() => localStorage.getItem('investStealth') === 'Y');
     const [stealthTab, setStealthTab]     = useState('assets');
@@ -2489,6 +2493,19 @@ export default function App() {
         return () => controller.abort();
     }, [isLoggedIn, refreshInterval, streamAttempt]);
 
+    useEffect(() => {
+        const previous = announcedStatusRef.current;
+        announcedStatusRef.current = sseStatus;
+        if (!isLoggedIn) { setStreamAnnouncement(''); return; }
+        setStreamAnnouncement(message => nextStreamAnnouncement(message, previous, sseStatus));
+    }, [sseStatus, isLoggedIn]);
+
+    /* 누르면 끊김 안내와 버튼이 사라지므로 포커스를 본문으로 옮겨 자리를 잃지 않게 한다 */
+    const reconnectStream = () => {
+        mainRef.current?.focus({ preventScroll: true });
+        setStreamAttempt(n => n + 1);
+    };
+
     const handleDeleteKey = async (id) => {
         try {
             await investApi.deleteBrokerKey(id);
@@ -2589,10 +2606,7 @@ export default function App() {
                     <span className="sse-error">재연결 중...</span>
                 )}
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
-                    <span className="sse-off" role="status">
-                        끊김
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => setStreamAttempt(n => n + 1)}>다시 연결</button>
-                    </span>
+                    <span className="sse-off">끊김</span>
                 )}
                 {lastUpdated && (
                     <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
@@ -2605,7 +2619,15 @@ export default function App() {
                                 onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
             )}
 
-            <main className="dash-main">
+            <main className="dash-main" ref={mainRef} tabIndex={-1}>
+                <p className="stream-status-live" role="status">{streamAnnouncement}</p>
+                {sseStatus === STREAM_STATUS.DISCONNECTED && (
+                    <div className="stream-off-notice">
+                        <p>실시간 연결이 끊겼어요. 지금 보이는 값은 마지막으로 받은 값이에요.</p>
+                        <button type="button" className="btn-secondary stream-off-action" onClick={reconnectStream}>다시 연결</button>
+                    </div>
+                )}
+
                 {/* 종목 상세 풀페이지 */}
                 {stockDetailCtx && (
                     <StockDetailPage

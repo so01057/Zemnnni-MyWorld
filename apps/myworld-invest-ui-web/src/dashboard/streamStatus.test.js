@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    IDLE_MIN_MS, IDLE_TICK_MS, IDLE_VERDICT, STREAM_SIGNAL, STREAM_STATUS,
-    idleVerdict, nextStreamStatus, streamIdleTimeoutMs,
+    IDLE_MIN_MS, IDLE_TICK_MS, IDLE_VERDICT, STREAM_ANNOUNCEMENT, STREAM_SIGNAL, STREAM_STATUS,
+    idleVerdict, nextStreamAnnouncement, nextStreamStatus, streamIdleTimeoutMs,
 } from './streamStatus.js';
 
 const { CONNECTED, RECONNECTING, DISCONNECTED } = STREAM_STATUS;
@@ -29,6 +29,36 @@ test('끊김 뒤에 온 일은 표시를 되살리지 않는다', () => {
 
 test('모르는 일은 상태를 바꾸지 않는다', () => {
     assert.equal(nextStreamStatus(CONNECTED, 'unknown'), CONNECTED);
+});
+
+test('처음 붙는 동안과 처음 연결됐을 때는 알리지 않는다', () => {
+    assert.equal(nextStreamAnnouncement('', RECONNECTING, RECONNECTING), '');
+    assert.equal(nextStreamAnnouncement('', RECONNECTING, CONNECTED), '');
+    /* 다시 로그인해 새로 붙는 길(알림 칸은 비어 있다) */
+    assert.equal(nextStreamAnnouncement('', DISCONNECTED, RECONNECTING), '');
+});
+
+test('끊기면 끊겼다고, 그 뒤 다시 붙는 동안과 붙었을 때 이어서 알린다', () => {
+    const off = nextStreamAnnouncement('', CONNECTED, DISCONNECTED);
+    assert.equal(off, STREAM_ANNOUNCEMENT.DISCONNECTED);
+    assert.equal(nextStreamAnnouncement('', RECONNECTING, DISCONNECTED), STREAM_ANNOUNCEMENT.DISCONNECTED);
+    const retrying = nextStreamAnnouncement(off, DISCONNECTED, RECONNECTING);
+    assert.equal(retrying, STREAM_ANNOUNCEMENT.RECONNECTING);
+    assert.equal(nextStreamAnnouncement(retrying, RECONNECTING, CONNECTED), STREAM_ANNOUNCEMENT.RECONNECTED);
+});
+
+test('연결돼 있다가 끊겨 다시 붙는 중이면 알리고, 붙으면 다시 연결됐다고 알린다', () => {
+    const retrying = nextStreamAnnouncement('', CONNECTED, RECONNECTING);
+    assert.equal(retrying, STREAM_ANNOUNCEMENT.RECONNECTING);
+    const back = nextStreamAnnouncement(retrying, RECONNECTING, CONNECTED);
+    assert.equal(back, STREAM_ANNOUNCEMENT.RECONNECTED);
+    assert.equal(nextStreamAnnouncement(back, CONNECTED, RECONNECTING), STREAM_ANNOUNCEMENT.RECONNECTING);
+});
+
+test('상태가 그대로면 알림 글도 그대로라 되풀이해 읽히지 않는다', () => {
+    [CONNECTED, RECONNECTING, DISCONNECTED].forEach((status) => {
+        assert.equal(nextStreamAnnouncement('앞의 글', status, status), '앞의 글');
+    });
 });
 
 test('무응답 시간 제한은 갱신 주기의 3배이고 30초보다 짧지 않다', () => {

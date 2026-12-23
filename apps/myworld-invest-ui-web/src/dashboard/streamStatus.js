@@ -4,6 +4,7 @@
  * @작성일 : 2026-12-23
  * @설명 : 대시보드 실시간 연결의 표시 상태와 무응답 판정. 둘 다 순수 함수다.
  *        상태는 연결됨·재연결 중·끊김 셋뿐이고, 바뀌는 길은 nextStreamStatus 하나다.
+ *        화면 읽기 프로그램에 알릴 글은 nextStreamAnnouncement가 상태가 바뀔 때만 정한다.
  */
 
 export const STREAM_STATUS = Object.freeze({
@@ -25,6 +26,27 @@ export function nextStreamStatus(current, signal) {
     if (signal === STREAM_SIGNAL.LOST) return STREAM_STATUS.RECONNECTING;
     if (signal === STREAM_SIGNAL.STOP) return STREAM_STATUS.DISCONNECTED;
     return current;
+}
+
+export const STREAM_ANNOUNCEMENT = Object.freeze({
+    DISCONNECTED: '실시간 연결이 끊겼어요',
+    RECONNECTING: '실시간으로 다시 연결하는 중이에요',
+    RECONNECTED: '다시 연결됐어요',
+});
+
+/**
+ * @설명 : 늘 있는 알림 칸(role="status")에 넣을 글을 정한다. message는 지금 칸에 있는 글이다.
+ *         상태가 그대로면 글도 그대로라 되풀이해 읽히지 않는다. 처음 붙는 동안과 처음 연결됐을 때는 알리지 않고,
+ *         연결이 끊긴 일과 그 뒤에 이어지는 일(다시 연결하는 중, 다시 연결됨)만 알린다.
+ */
+export function nextStreamAnnouncement(message, previous, next) {
+    if (previous === next) return message;
+    if (next === STREAM_STATUS.DISCONNECTED) return STREAM_ANNOUNCEMENT.DISCONNECTED;
+    if (next === STREAM_STATUS.RECONNECTING) {
+        return previous === STREAM_STATUS.CONNECTED || message ? STREAM_ANNOUNCEMENT.RECONNECTING : '';
+    }
+    if (next === STREAM_STATUS.CONNECTED) return message ? STREAM_ANNOUNCEMENT.RECONNECTED : '';
+    return message;
 }
 
 /* 서버가 받는 interval 범위(초). myworld-invest internal/dashboard/handler.go의 Interval과 같다 */
