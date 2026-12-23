@@ -1,0 +1,252 @@
+// Package inbox is the notification inbox: it receives the notification events other services
+// publish (go-common/notifyevent), keeps one row per user and event, and serves them grouped by
+// the publishing service. A group is a "room": the screen shows one room per service, like a
+// messenger shows one per sender.
+//
+// Titles and bodies are personal. They are never logged: logs carry ids, service and type only.
+package inbox
+
+import (
+	"context"
+	"crypto/rand"
+	"log/slog"
+	"regexp"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+)
+
+// Page size of a room's notification list.
+const (
+	DefaultLimit = 30
+	MaxLimit     = 100
+)
+
+// Notification is one row of a room. ReadAt is nil until the user reads it.
+type Notification struct {
+	ID         string     `json:"id"`
+	Service    string     `json:"service"`
+	Type       string     `json:"type"`
+	Title      string     `json:"title"`
+	Body       string     `json:"body"`
+	Path       string     `json:"path"`
+	Level      string     `json:"level"`
+	OccurredAt time.Time  `json:"occurredAt"`
+	ReadYn     string     `json:"readYn"`
+	ReadAt     *time.Time `json:"readAt"`
+}
+
+// Last is the newest notification of a room, enough for the room list.
+type Last struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	OccurredAt time.Time `json:"occurredAt"`
+}
+
+// Room is one service the user has notifications from.
+type Room struct {
+	Service     string `json:"service"`
+	UnreadCount int64  `json:"unreadCount"`
+	Last        Last   `json:"last"`
+}
+
+// Rooms is the room list, newest room first, with the unread count over all rooms.
+type Rooms struct {
+	UnreadCount int64  `json:"unreadCount"`
+	Rooms       []Room `json:"rooms"`
+}
+
+// Page is one page of a room. NextBefore is the before value of the next page, nil on the last.
+type Page struct {
+	Items      []Notification `json:"items"`
+	HasNext    bool           `json:"hasNext"`
+	NextBefore *string        `json:"nextBefore"`
+}
+
+// ReadResult is the room's unread count after a read.
+type ReadResult struct {
+	Service     string `json:"service"`
+	UnreadCount int64  `json:"unreadCount"`
+}
+
+/* store is what the service needs from the data layer (Repository). */
+type store interface {
+	Insert(ctx context.Context, id string, e notifyevent.Event, at time.Time) (bool, error)
+	Rooms(ctx context.Context, userID string) ([]Room, error)
+	List(ctx context.Context, userID, service, before string, limit int) ([]Notification, error)
+	MarkRead(ctx context.Context, userID, service, upTo string, at time.Time) error
+	Unread(ctx context.Context, userID, service string) (int64, error)
+	Delete(ctx context.Context, userID, id string) (bool, error)
+	DeleteUser(ctx context.Context, userID string) (int64, error)
+	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
+// Service holds the inbox rules. Every read and change is scoped to the user it is given.
+type Service struct {
+	repo store
+	now  func() time.Time
+}
+
+func NewService(repo store) *Service {
+	return &Service{repo: repo, now: func() time.Time { return time.Now().UTC() }}
+}
+
+var servicePattern = regexp.MustCompile(`^[a-z0-9_-]{1,20}$`)
+
+/*
+Save stores a received event. A repeat of one the user already has (same service and dedupe key)
+is not an error: it reports false and the caller treats the message as done.
+*/
+func (s *Service) Save(ctx context.Context, e notifyevent.Event) (bool, error) {
+	now := s.now()
+	return s.repo.Insert(ctx, newID(e.OccurredAt, now), e, now)
+}
+
+/*
+newID makes a ULID whose time part is when the event happened. The contract says arrival order is
+not the order to show, so the id carries occurredAt and sorting by id is sorting by it. A time
+ahead of this server's clock is cut to now: a publisher with a fast clock must not pin its
+notification above everything that arrives later. Times before 1970 become 0.
+*/
+func newID(occurred, now time.Time) string {
+	t := occurred
+	if t.After(now) {
+		t = now
+	}
+	ms := t.UnixMilli()
+	if ms < 0 {
+		ms = 0
+	}
+	return ulid.MustNew(uint64(ms), rand.Reader).String()
+}
+
+func (s *Service) Rooms(ctx context.Context, userID string) (*Rooms, error) {
+	rooms, err := s.repo.Rooms(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(rooms, func(i, j int) bool { return rooms[i].Last.ID > rooms[j].Last.ID })
+	out := &Rooms{Rooms: rooms}
+	if out.Rooms == nil {
+		out.Rooms = []Room{}
+	}
+	for _, r := range rooms {
+		out.UnreadCount += r.UnreadCount
+	}
+	return out, nil
+}
+
+/* List is one page of a room, newest first. limit is the raw query value: empty means DefaultLimit, above MaxLimit means MaxLimit. */
+func (s *Service) List(ctx context.Context, userID, service, before, limit string) (*Page, error) {
+	if !servicePattern.MatchString(service) || (before != "" && !isID(before)) {
+		return nil, response.ErrInvalidRequest
+	}
+	size := DefaultLimit
+	if limit != "" {
+		n, err := strconv.Atoi(limit)
+		if err != nil || n < 1 {
+			return nil, response.ErrInvalidRequest
+		}
+		size = min(n, MaxLimit)
+	}
+	/* One more than asked tells whether another page follows. */
+	items, err := s.repo.List(ctx, userID, service, before, size+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &Page{Items: items}
+	if len(items) > size {
+		page.Items = items[:size]
+		page.HasNext = true
+		page.NextBefore = &page.Items[size-1].ID
+	}
+	if page.Items == nil {
+		page.Items = []Notification{}
+	}
+	for i := range page.Items {
+		page.Items[i].ReadYn = "N"
+		if page.Items[i].ReadAt != nil {
+			page.Items[i].ReadYn = "Y"
+		}
+	}
+	return page, nil
+}
+
+/*
+Read marks the room read up to and including upTo. Calling it again changes nothing. upTo is a
+position, not a lookup: an id that is not the user's still only ever touches the user's own rows.
+*/
+func (s *Service) Read(ctx context.Context, userID, service, upTo string) (*ReadResult, error) {
+	if !servicePattern.MatchString(service) || !isID(upTo) {
+		return nil, response.ErrInvalidRequest
+	}
+	if err := s.repo.MarkRead(ctx, userID, service, upTo, s.now()); err != nil {
+		return nil, err
+	}
+	unread, err := s.repo.Unread(ctx, userID, service)
+	if err != nil {
+		return nil, err
+	}
+	return &ReadResult{Service: service, UnreadCount: unread}, nil
+}
+
+/* Delete removes one of the user's notifications. Someone else's and a missing one both answer 404, so an id cannot be probed. */
+func (s *Service) Delete(ctx context.Context, userID, id string) error {
+	if !isID(id) {
+		return response.ErrNotFound
+	}
+	ok, err := s.repo.Delete(ctx, userID, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return response.ErrNotFound
+	}
+	return nil
+}
+
+// RemoveUser is the withdrawal.Handler: it deletes everything the withdrawn user had.
+func (s *Service) RemoveUser(ctx context.Context, userID string) error {
+	n, err := s.repo.DeleteUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "[inbox] 탈퇴 회원 알림 삭제", "userId", userID, "count", n)
+	return nil
+}
+
+// Purge deletes notifications that happened more than days ago.
+func (s *Service) Purge(ctx context.Context, days int) (int64, error) {
+	return s.repo.DeleteBefore(ctx, s.now().AddDate(0, 0, -days))
+}
+
+// RunRetention purges once now and then once a day until ctx ends. A failed sweep is logged
+// and tried again the next day.
+func (s *Service) RunRetention(ctx context.Context, days int) {
+	slog.Info("[inbox] 보관 기간 정리 시작", "days", days)
+	tick := time.NewTicker(24 * time.Hour)
+	defer tick.Stop()
+	for {
+		n, err := s.Purge(ctx, days)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			slog.Error("[inbox] 오래된 알림 삭제 실패, 다음 주기에 다시 시도", "error", err.Error())
+		case n > 0:
+			slog.Info("[inbox] 오래된 알림 삭제", "count", n, "days", days)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func isID(s string) bool {
+	_, err := ulid.ParseStrict(s)
+	return err == nil
+}
