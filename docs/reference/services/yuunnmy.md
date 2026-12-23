@@ -504,7 +504,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `REDIS_PASSWORD` | (없음) | 비밀. 기본값을 두지 않는다 |
 | `WITHDRAWAL_CONSUME_INTERVAL_MS` | `30000` | 탈퇴 스트림을 읽는 주기(위 "탈퇴 정리"). 0 이하나 숫자가 아닌 값은 기본값 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 통합 테스트(`-run Integration`)는 건너뛴다 |
-| `YUUNNMY_IT_REDIS_ADDR` | (없음) | 탈퇴 스트림 통합 테스트용 Redis(`host:port`, 비밀번호 없음). 없으면 `TestIntegrationWithdrawalStream`만 건너뛴다 |
+| `YUUNNMY_IT_REDIS_ADDR` | (없음) | 탈퇴 스트림 통합 테스트용 Redis(`host:port`, 비밀번호 없음). 없으면 `TestIntegrationWithdrawalStream`만 건너뛴다. `verify:e2e`는 로컬 스택의 Redis 주소를 넘긴다 |
 
 ### 관리자 API
 
@@ -907,7 +907,6 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
 - 탈퇴 정리(T-40dg)와 초안 알림의 운영 연결: 매니페스트는 있고(위 "운영 배포"의 Redis 연결) 운영에서 켜는 일이 남았다. ops의 배포 워커가 [notify.md](notify.md) "운영 배포" 순서대로 켠다.
-- `scripts/verify.sh`의 yuunnmy 통합 테스트 단계에 `YUUNNMY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}"` 넘기기(ops). 그 전에는 `TestIntegrationWithdrawalStream`이 `verify:e2e`에서 건너뛰어진다.
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱 오토 포스팅(T-40p, 위 "데스크톱 앱 오토 포스팅"): 블로그 주인 PC에서 시험 글로 실제 네이버 첫 시험(특히 장소 선택자), Python 테스트를 `npm run verify`·CI에 넣기(ops), 내려받기 연결(T-40ad·T-40ae). 붙여넣기 시험 도구(T-40w, `apps/myworld-yuunnmy-desktop/`)는 오토 포스팅의 시험 모드가 대신하므로 지웠다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).
