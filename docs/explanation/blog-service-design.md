@@ -6,6 +6,7 @@
 > 2026-12-14 바뀜: 글 원본이 파일(`blog/posts`)에서 DB(`bl_post`)로 옮겨 갔다(PR #65). 글은 관리 화면 `/manage`와 관리자 API로 쓴다.
 > 2026-12-15 바뀜: 파일 원본과 파일 이미지 제공을 걷어냄(T-7b). `blog/posts`, `cmd/postsql`, lint `blog-post-frontmatter`, `/api/v1/blog/assets`가 없어졌다.
 > 2026-12-16 바뀜: 에이전트 글은 PR 코멘트 초안으로 남기고 주인 세션이 등록한다(#137, #158).
+> 2026-12-23 바뀜: PR이 머지되면 blog 서비스가 그 초안을 `/manage`에 초안(DRAFT)으로 저절로 저장한다(T-56, `internal/draftimport`). 주인 세션 등록(`blog-draft.mjs --prod`)은 자동 저장이 안 됐을 때의 대체 수단이다.
 
 ---
 
@@ -85,6 +86,7 @@ flowchart LR
 | 구성 | 역할 |
 |---|---|
 | `bl_post`, `bl_category`, `bl_series` | 글·카테고리·시리즈 원본. 관리 화면 `/manage`와 관리자 API `/api/v1/blog/admin/*`로 쓴다 |
+| `bl_draft_import` | 머지된 PR 초안을 가져온 기록. PR 하나에 한 줄, 다시 쓰지 않게 막는다 |
 | `myworld-blog` (Go) | 글 저장 때 순수 md 생성, 글·묶음·댓글·관리자 API |
 | `apps/myworld-blog-ui-web` | 블로그 화면. 도메인 `blog.zemnnni.com` |
 | `myworld-gateway` | 기존 그대로. 블로그 경로를 공개 경로에 추가 |
@@ -305,15 +307,17 @@ flowchart TD
     f -- 예 --> c[배운 점과 결정을 추린다]
     c --> d["글 본문<br/>(콜아웃, 탭, 흐름도 포함)"]
     d --> e["초안을 PR 코멘트로 남김<br/>(myworld-blog-draft 표시)"]
-    e --> g["주인 세션이 blog-draft.mjs --prod로 등록"]
+    e --> m{PR 머지?}
+    m -- 예 --> g["blog 서비스가 /manage에 초안으로 저장<br/>(1시간마다 GitHub 공개 API)"]
+    g --> p["주인이 /manage에서 발행"]
 ```
 
 - **언제**: PR을 열 때, 또는 긴 작업을 마칠 때. 배운 게 없으면 쓰지 않는다. 짧은 수정, 이름 바꾸기, 의존성 올리기에는 쓰지 않는다.
 - **어디에**: 글 파일을 저장소에 커밋하지 않는다. 일을 한 워커가 글(frontmatter + 본문)을 PR 코멘트로 남긴다. 첫 줄은 `<!-- myworld-blog-draft -->`, 그 아래 `markdown` 코드 블록 하나다. 이 코멘트가 늘 남는 초안이다.
-- **등록**: 주인이 자기 세션에서 `node e2e/blog-draft.mjs --prod --pr <번호>`로 운영 `/manage`에 초안을 올리고, 발행은 `/manage`에서 한다. 워커와 verifier는 `--prod`를 쓰지 않는다. 글을 시험할 때는 `--local`(로컬 스택)만 쓴다.
+- **등록**: PR이 머지되면 blog 서비스가 공개 GitHub API를 1시간마다 읽어, 저장소 주인이 단 초안 코멘트를 `/manage`에 초안(DRAFT)으로 저장한다. 저절로 발행하지 않는다. 발행은 주인이 `/manage`에서 한다. 동작과 기록 규칙은 [blog 서비스 참고](../reference/services/blog.md#머지되면-자동-저장-internaldraftimport)에 있다. 자동 저장이 안 됐을 때만 주인이 자기 세션에서 `node e2e/blog-draft.mjs --prod --pr <번호>`로 올린다. 워커와 verifier는 `--prod`를 쓰지 않는다. 글을 시험할 때는 `--local`(로컬 스택)만 쓴다.
 - **무엇을**: 무엇을 왜 했는지, 막힌 곳과 푼 방법, 처음 쓴 Go 문법과 Java와의 차이(`java-vs-go` 콜아웃, Java/Go 탭), 흐름도 하나 이상.
 - **읽기 좋게**: 한 글에 한 주제, 문단은 짧게, 소제목·표·콜아웃을 섞는다. 긴 줄글로 채우지 않는다.
-- **규칙 위치**: 프로젝트 스킬 `myworld-blog-post`(템플릿, 컴포넌트 사용법, 체크리스트), 등록 스크립트 `e2e/blog-draft.mjs`(허용 목록과 운영 예외는 `e2e/README.md`), `CLAUDE.md` 규칙 표 한 줄.
+- **규칙 위치**: 프로젝트 스킬 `myworld-blog-post`(템플릿, 컴포넌트 사용법, 체크리스트), 자동 저장 `myworld-blog/internal/draftimport`, 대체 등록 스크립트 `e2e/blog-draft.mjs`(허용 목록과 운영 예외는 `e2e/README.md`), `CLAUDE.md` 규칙 표 한 줄.
 - **첫 글 후보** (이미 대화에서 정리한 내용):
   1. 게이트웨이는 Spring, 서비스는 Go: 헤더 기반 인증 흐름
   2. JWT 보안 점검: 브라우저 토큰, refresh 회전, 남은 위험

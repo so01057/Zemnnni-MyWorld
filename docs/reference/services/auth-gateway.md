@@ -55,6 +55,17 @@
 - 배포 순서: 허용 목록 secret `myworld-yuunnmy-allowed-secret`에 값을 먼저 넣고, 그 뒤 ConfigMap `myworld-gateway-config`를 apply하고 gateway를 다시 띄운다. 검사가 켜진 채 secret이 비면 주인도 yuunnmy API에서 404로 막힌다. gateway는 시작할 때 목록을 읽으므로 secret을 바꾼 뒤에도 gateway를 다시 띄운다.
 - 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 본문 크기를 제한하는 미들웨어(Buffering)가 없어 따로 한도가 없다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
 
+## Redis (`k8s/23-redis.yaml`)
+
+auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최대 수명)을 두는 Redis다. 서비스 간 이벤트 스트림(`myworld:events:user-withdrawn`, `myworld:events:notification`)과 소비자 그룹도 같은 Redis에 있다.
+
+- 운영은 AOF(`--appendonly yes`, `--appendfsync everysec`)와 PVC `myworld-redis-data`(`local-path`, 1Gi)를 쓴다. 파드가 새로 떠도 스트림, 소비자 그룹, 로그아웃 기록이 남는다. 노드가 갑자기 꺼지면 마지막 1초 안의 쓰기는 잃을 수 있다.
+- 그래도 알림 스트림은 `MAXLEN ~ 10000`으로 잘린다. 받는 쪽이 10000건 넘게 밀리면 오래된 알림부터 사라진다. 재시작과는 상관없는 상한이다.
+- 볼륨이 ReadWriteOnce라 Deployment 전략은 `Recreate`다. 파드를 바꾸는 동안 수 초~수십 초 Redis가 없다.
+- `local-path`의 회수 정책은 `Delete`다. PVC를 지우면 데이터도 사라진다. 매니페스트를 되돌릴 때도 PVC는 지우지 않는다. PVC는 서버 디스크에 있으므로 그 자체로 백업은 아니다.
+- 메모리 한도는 192Mi다. `maxmemory`는 두지 않았고, 스트림 크기는 보내는 쪽의 `MAXLEN`이 막는다.
+- 로컬 스택(`scripts/dev-stack.sh`)과 e2e의 Redis는 운영과 다르게 휘발성(`--appendonly no`, 볼륨 없음)이다. 재시작 뒤 스트림이 남는지는 로컬에서 확인할 수 없다.
+
 ## 이력
 
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.

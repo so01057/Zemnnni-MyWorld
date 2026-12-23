@@ -20,6 +20,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/comment"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/draftimport"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/post"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-blog/internal/postadmin"
@@ -56,7 +57,8 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 }
 
 // Background starts the jobs that run beside the server until ctx ends: the user-withdrawn
-// consumer and the daily IP hash cleanup.
+// consumer, the daily IP hash cleanup, and, when BLOG_DRAFT_REPO is set, the hourly import of
+// merged PRs' blog drafts.
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) {
 	comments := comment.NewService(comment.NewRepository(pool), setting.NewService(setting.NewRepository(pool)), "")
 	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.RedisHost, cfg.RedisPort), Password: cfg.RedisPassword})
@@ -66,6 +68,24 @@ func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) {
 	}()
 	go comment.ConsumeWithdrawals(ctx, rdb, comments, 30*time.Second)
 	go comment.ForgetOldIPsDaily(ctx, comments)
+	startDraftImport(ctx, pool, cfg)
+}
+
+// draftImportEvery is how often the draft import reads GitHub after its first run at startup.
+const draftImportEvery = time.Hour
+
+func startDraftImport(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) {
+	if cfg.BlogDraftRepo == "" {
+		slog.Info("[app] BLOG_DRAFT_REPO 가 없어 블로그 초안 가져오기를 끈다")
+		return
+	}
+	if !draftimport.ValidRepo(cfg.BlogDraftRepo) {
+		slog.Warn("[app] BLOG_DRAFT_REPO 가 owner/name 꼴이 아니라 블로그 초안 가져오기를 끈다", "repo", cfg.BlogDraftRepo)
+		return
+	}
+	posts := postadmin.NewService(postadmin.NewRepository(pool), cfg.BlogWebURL)
+	im := draftimport.New(cfg.BlogDraftRepo, draftimport.NewRepository(pool), posts, draftimport.Options{})
+	go im.Run(ctx, draftImportEvery)
 }
 
 // ipHashSecret is IP_HASH_SECRET, or a random value when it is unset. A random value still

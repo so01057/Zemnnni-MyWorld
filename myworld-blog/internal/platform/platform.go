@@ -32,6 +32,9 @@ type Config struct {
 	// BlogWebURL is the origin of the public blog web app, where readers open /posts/<slug>.
 	// The admin API links each published post there.
 	BlogWebURL string
+	// BlogDraftRepo is the GitHub repository (owner/name) whose merged PRs' blog draft comments
+	// the service saves as DRAFT posts. Empty turns the import off: local stack, CI and tests.
+	BlogDraftRepo string
 }
 
 // LoadConfig reads the environment, with local defaults for everything that is not secret.
@@ -46,6 +49,7 @@ func LoadConfig() Config {
 		RedisPassword: os.Getenv("REDIS_PASSWORD"),
 		IPHashSecret:  os.Getenv("IP_HASH_SECRET"),
 		BlogWebURL:    env("BLOG_WEB_URL", "https://blog.zemnnni.com"),
+		BlogDraftRepo: os.Getenv("BLOG_DRAFT_REPO"),
 	}
 }
 

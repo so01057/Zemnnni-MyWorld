@@ -15,12 +15,14 @@ The owner is new to Go and studies from these posts. Posts are public, written b
 
 ## Where
 
-Posts are not committed to the repository. The worker that did the work leaves the post (frontmatter + body) as a comment on its PR: the first line is `<!-- myworld-blog-draft -->`, and below it one ```` ```markdown ```` block. Use a four-backtick fence (```` ````markdown ````) when the body has code blocks of its own. That comment is the draft that always stays, and the fallback when registering fails.
+Posts are not committed to the repository. The worker that did the work leaves the post (frontmatter + body) as a comment on its PR: the first line is `<!-- myworld-blog-draft -->`, and below it one ```` ```markdown ```` block. Use a four-backtick fence (```` ````markdown ````) when the body has code blocks of its own. That comment is the draft that always stays.
 
-- Registering on production happens only in the owner's session: `node e2e/blog-draft.mjs --prod --pr <number>`. The owner logs in in the window it opens. It saves the post as a draft in `/manage`. Workers and the verifier never use `--prod`; to try a post, run `--local` against the local stack.
-- Prepare once per checkout before the first run: `cd e2e && npm ci && npx playwright install chromium`. The script imports `@playwright/test`, which is only in `e2e/package.json`, so the root `npm ci` does not install it. Without it the script stops and prints this step.
-- If registering fails, the owner pastes the comment into `/manage/posts/new`. Publishing is the owner's, in `/manage`.
-- Pick the category and series from the `/manage` editor lists (`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`). If the post needs a new category or series, ask the owner. The script does not create them.
+- When the PR is merged, myworld-blog saves the draft to `/manage` as a DRAFT by itself, within about an hour (package `draftimport`, which reads the public GitHub API). Nobody registers it by hand, and it is never published on its own. Publishing is the owner's, in `/manage`.
+- Only comments by the repository owner's account count (`author_association` `OWNER`). Post the comment with the `gh` signed in to this repository. A draft comment by anyone else is skipped.
+- If a PR has several draft comments, the last one posted wins. Fix a draft before the merge by editing the comment. After the draft is saved, editing the comment changes nothing; the owner edits the post in `/manage`.
+- A draft that fails the checks (unknown category, bad slug, missing block) is recorded with its reason in `bl_draft_import` and tried again only when the comment is edited. A post with the same slug or PR number that already exists is not created again.
+- Fallback when the automatic save did not happen: in the owner's session, `node e2e/blog-draft.mjs --prod --pr <number>` (the owner logs in in the window it opens), or the owner pastes the comment into `/manage/posts/new`. Workers and the verifier never use `--prod`; to try a post, run `--local` against the local stack. Prepare once per checkout before the first script run: `cd e2e && npm ci && npx playwright install chromium` (`@playwright/test` is only in `e2e/package.json`).
+- Pick the category and series from the `/manage` editor lists (`GET /api/v1/blog/admin/categories`, `GET /api/v1/blog/admin/series`). If the post needs a new category or series, ask the owner before the merge. Neither the service nor the script creates them.
 
 ```markdown
 ---

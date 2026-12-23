@@ -31,7 +31,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
     *   **기록 시점:** `POST /api/v1/auth/logout` 호출 시 요청의 `Authorization: Bearer <token>`을 파싱해 `userId`를 추출하고, `AuthService.logout()`이 Redis에 현재 시각을 기록 (`myworld-auth/.../auth/service/AuthService.java`, `myworld-auth/.../auth/controller/AuthController.java`).
     *   **만료 시간(TTL):** Access Token의 최대 수명(`JwtUtils.getExpirationTimeMs()`, 1시간)과 동일하게 설정 — 그 이후에는 어차피 모든 토큰이 자연 만료되므로 마커를 계속 들고 있을 필요가 없다.
     *   **검증 시점:** API 게이트웨이의 `JwtAuthorizationFilter`가 서명/만료 검증에 성공한 직후, `ReactiveStringRedisTemplate`로 `auth:logout:{userId}` 마커를 조회해 토큰의 `iat`(발급시각)이 마커 시각보다 이르면(= 로그아웃 이전에 발급된 토큰이면) 만료 전이라도 즉시 401로 차단한다.
-    *   **인프라:** 이 마커 전용 Redis는 `k8s/23-redis.yaml`에 ClusterIP 전용 파드로 신규 배포했으며(비영속 `emptyDir` — TTL로 자동 소멸하는 데이터라 영속화 불필요), auth·gateway 양쪽 모두 `REDIS_HOST/PORT/PASSWORD` 환경변수로 접속한다.
+    *   **인프라:** 이 마커 전용 Redis는 `k8s/23-redis.yaml`에 ClusterIP 전용 파드로 신규 배포했으며(AOF와 PVC `myworld-redis-data`를 써서 파드가 새로 떠도 로그아웃 기록이 남는다. 기록은 TTL이 지나면 스스로 사라진다), auth·gateway 양쪽 모두 `REDIS_HOST/PORT/PASSWORD` 환경변수로 접속한다.
 
 ### 2.2 [위협 2] Refresh Token 탈취에 따른 반영구적 토큰 재발급 피해
 *   **문제점:** 탈취당한 Refresh Token을 해커가 사용해 지속적으로 새로운 Access Token을 갱신받아 유저 계정을 도용할 수 있습니다.
