@@ -34,6 +34,23 @@
 | `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
 
+## 게이트웨이가 서비스에 넘기는 헤더
+
+인증된 요청(서명·만료·로그아웃 검사를 지난 토큰)에 `JwtAuthorizationFilter`가 넷을 붙인다. 서비스는 JWT를 보지 않고 이 헤더만 믿는다.
+
+| 헤더 | 값 | 이름을 둔 곳 |
+|---|---|---|
+| `X-User-Id` | 토큰의 `sub`(사용자 ULID) | `AuthConstants.HEADER_USER_ID` |
+| `X-User-Role` | 토큰의 `role` | `AuthConstants.HEADER_USER_ROLE` |
+| `X-User-Token-Iat` | 토큰 발급 시각 `iat`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT` |
+| `X-User-Token-Exp` | 토큰 만료 시각 `exp`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP` |
+
+- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다.
+- 발급·만료 시각은 오래 열려 있는 연결(SSE)을 받는 서비스가 쓴다. 게이트웨이는 연결을 열 때 한 번만 토큰을 검사하므로, 서비스가 만료 시각에 맞춰 연결을 끊고 발급 시각을 로그아웃 시각과 비교해야 만료되거나 로그아웃된 토큰으로 연 연결이 남지 않는다(T-57n). 단위에 주의한다: 헤더는 초, Redis의 로그아웃 시각(`auth:logout:{userId}`)은 밀리초다. JJWT가 `iat`를 초로 적어서 게이트웨이의 비교(`iat` 밀리초 값 <= 로그아웃 시각)는 초 아래를 버린 값으로 한다. 서비스도 `헤더 값 * 1000 <= 로그아웃 시각`이면 끊는다.
+- Go 서비스는 `go-common/authheader`의 `TokenIssuedAt(r)`, `TokenExpiresAt(r)`로 읽는다. 둘 다 `(time.Time, bool)`을 돌려주고, 헤더가 없거나 여러 번 왔거나 숫자만으로 된 양수가 아니면 `false`("모름")다. 오류를 내지 않는다. 모를 때 어떻게 할지(예: 연결을 받지 않거나 짧게만 연다)는 읽는 서비스가 정한다. 게이트웨이를 거친 로그인 요청이면 늘 값이 있다.
+- 값은 비밀이 아니지만 로그에 남기지 않는다.
+- 테스트: `JwtAuthorizationFilterTest`(토큰의 값과 같은지, 위조 값이 바뀌는지, 공개 경로에서 지워지는지), `NotifyRouteTest`(게이트웨이를 실제로 띄우고 소켓에 헤더 줄을 그대로 써서 대소문자·중복 변형이 notify에 닿지 않는지).
+
 ## notify 라우트와 오래 열린 연결(SSE)
 
 - notify는 게이트웨이가 넣는 `X-User-Id`를 그대로 믿는다. 그래서 `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 로그인 없이 여는 것은 `/notify/health` 하나다. `NotifyRouteTest`가 게이트웨이를 실제로 띄워 토큰 없는 요청 401, 밖에서 보낸 `X-User-Id`·`X-User-Role`이 토큰의 값으로 바뀌는 것, `;x=1`·`%2F`·퍼센트 인코딩·`//`·`..` 변형으로 토큰 없이 notify에 닿지 못하는 것을 본다.
