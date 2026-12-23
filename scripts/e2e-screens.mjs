@@ -59,6 +59,7 @@ const DATA = {
   home: /\/api\/v1\/portal\/services/,
   admin: /\/api\/v1\/users(\?|$)/,
   yuunnmy: /\/api\/v1\/yuunnmy\/review\/reviews/,
+  notify: /\/api\/v1\/notify\//,
 };
 
 /* yuunnmy 관리자 화면의 지어낸 목록. 사용자 ID는 ULID 모양의 가짜 값, note에는 화면이 텍스트로만 넣는지 볼 태그를 하나 넣는다 */
@@ -656,6 +657,37 @@ const PICKED_PHOTOS = () => [
 ];
 
 /*
+ * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
+ * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
+ */
+const NOTIFY_ID = (n) => `01JFAKENOTIFY${String(n).padStart(13, '0')}`;
+const FAKE_NOTIFICATION = (n, occurredAt, title, extra = {}) => ({
+  id: NOTIFY_ID(n), service: 'plan', type: 'calendar.fake', title, body: '', path: '', level: 'info', occurredAt, readYn: 'Y', readAt: '2026-12-23T03:00:00Z', ...extra,
+});
+const NOTIFY_ROOMS = (planUnread, more = []) => ({
+  unreadCount: planUnread + 12,
+  rooms: [
+    { service: 'plan', unreadCount: planUnread, last: { id: NOTIFY_ID(6), title: '지어낸 송년 모임이 내일 19:00에 있어요', occurredAt: '2026-12-23T01:30:00Z' } },
+    { service: 'invest', unreadCount: 12, last: { id: NOTIFY_ID(40), title: '지어낸 종목이 목표가에 닿았다는 아주 긴 제목으로 한 줄 말줄임을 확인한다 지어낸 종목이 목표가에 닿았다', occurredAt: '2026-12-22T06:10:00Z' } },
+    { service: 'blog', unreadCount: 0, last: { id: NOTIFY_ID(30), title: '지어낸 글에 댓글이 달렸어요', occurredAt: '2026-12-03T02:00:00Z' } },
+    { service: 'system', unreadCount: 0, last: { id: NOTIFY_ID(20), title: '지어낸 점검 안내', occurredAt: '2025-12-30T02:00:00Z' } },
+    ...more,
+  ],
+});
+const NOTIFY_ROOM_ITEMS = [
+  FAKE_NOTIFICATION(6, '2026-12-23T01:30:00Z', '지어낸 송년 모임이 내일 19:00에 있어요', { path: '/?eventId=FAKE-EVENT', level: 'important', readYn: 'N', readAt: null, body: '장소: 지어낸 식당 2층\n준비물: 없음' }),
+  FAKE_NOTIFICATION(5, '2026-12-23T00:10:00Z', '누를 수 없는 지어낸 알림', { path: '//evil.example.test/x', readYn: 'N', readAt: null, body: '<b>굵게</b> <img src=x onerror="window.__xss=5"> 는 글자로 보여야 한다' }),
+  FAKE_NOTIFICATION(4, '2026-12-22T09:00:00Z', '지어낸 달력에 초대받았어요', { path: '/calendars/FAKE-CALENDAR' }),
+  FAKE_NOTIFICATION(3, '2026-12-22T03:00:00Z', '아주 긴 지어낸 본문', { body: `${'줄바꿈 없이 길게 이어지는 지어낸 본문입니다. '.repeat(12)}\n\n둘째 문단: ${'verylongwordwithoutanyspaces'.repeat(6)}` }),
+  FAKE_NOTIFICATION(2, '2026-12-21T12:00:00Z', '지어낸 일정이 바뀌었어요', { path: '/?eventId=FAKE-EVENT-2', body: '14:00 → 15:30' }),
+  FAKE_NOTIFICATION(1, '2026-12-21T01:00:00Z', '본문 없는 지어낸 알림'),
+];
+const NOTIFY_ROOMS_MATCH = /\/api\/v1\/notify\/rooms$/;
+const NOTIFY_LIST_MATCH = /\/api\/v1\/notify\/rooms\/[^/]+\/notifications$/;
+const NOTIFY_READ = { match: /\/api\/v1\/notify\/rooms\/[^/]+\/read$/, method: 'POST', data: { service: 'plan', unreadCount: 0 } };
+const notifyJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+
+/*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
@@ -758,6 +790,42 @@ const APPS = {
       { name: 'policies', actions: [{ click: '등급·접근 정책' }] },
       { name: 'settings', actions: [{ click: '시스템 설정' }] },
       { name: 'error', mock: 'error' },
+    ],
+  },
+  notify: {
+    port: 5181,
+    /* 가입 절차가 없다. 로그인한 사용자면 바로 쓴다 */
+    scenes: [
+      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
+      /* 여러 방: 한글 이름, 마지막 알림 제목 한 줄, 시각(오늘·올해·다른 해), 안 읽은 수 */
+      {
+        name: 'rooms', expectText: '포트폴리오', noText: ['undefined'],
+        fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
+      },
+      /* 방 하나: 날짜 구분선, important, 긴 본문, 태그가 글자로 보이는 본문, 링크가 없는 알림. 읽음 요청이 나가야 한다 */
+      {
+        name: 'room', path: '/rooms/plan', expectText: '<b>굵게</b>', noText: ['undefined'], expectRequest: [/\/api\/v1\/notify\/rooms\/plan\/read$/],
+        fulfill: [
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+          NOTIFY_READ,
+        ],
+      },
+      /* 위로 올려 더 읽는 중: 첫 쪽은 주고 before가 붙은 요청은 보류한다 */
+      {
+        name: 'room-loading-more', path: '/rooms/plan', expectText: '이전 알림을 불러오는 중', expectRequest: [/\/notifications\?before=/],
+        fulfill: [
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          {
+            match: NOTIFY_LIST_MATCH, method: 'GET',
+            respond: (route) => (new URL(route.request().url()).searchParams.has('before')
+              ? undefined
+              : notifyJson(route, { items: NOTIFY_ROOM_ITEMS.slice(0, 2), hasNext: true, nextBefore: NOTIFY_ID(5) })),
+          },
+          NOTIFY_READ,
+        ],
+      },
+      { name: 'error', mock: 'error', expectText: '방 목록을 불러오지 못했어요' },
     ],
   },
   yuunnmy: {
