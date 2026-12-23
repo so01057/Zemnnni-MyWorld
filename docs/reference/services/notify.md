@@ -67,7 +67,7 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - `limit`이 1 이상의 정수가 아니거나 `before`·`upTo`가 ULID가 아니면 400 `COMMON400`.
 - `upTo`는 찾는 값이 아니라 위치다. 남의 알림 id를 넣어도 바뀌는 것은 부른 사용자의 알림뿐이다.
 - 알림이 없는 방을 물으면 빈 목록이 나온다. `service` 값이 계약의 목록에 있는지는 보지 않는다(모양만 본다).
-- 게이트웨이 라우트는 아직 없다. 지금은 서비스에 직접 부른다(로컬 `http://127.0.0.1:8087`). 라우트를 더할 때 지킬 것은 아래 "게이트웨이와 배포에서 지킬 것".
+- 게이트웨이 라우트가 있다(T-57d): `/api/v1/notify/**`와 `/notify/health`가 `NOTIFY_SERVICE_URL`(기본 `http://localhost:8087`)로 간다. 로컬은 `http://127.0.0.1:8080/api/v1/notify/rooms`에 `Authorization: Bearer <토큰>`으로 부른다. 토큰은 헤더로만 받는다. `?access_token=` 쿼리는 notify에서 통하지 않는다([auth-gateway.md](auth-gateway.md) "notify 라우트와 오래 열린 연결(SSE)").
 
 ## 받기 규칙
 
@@ -90,8 +90,8 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 
 ## 열린 과제
 
-- 게이트웨이 라우트(`/api/v1/notify/**`, `/notify/health`)와 그 뒤의 smoke 단계(`scripts/e2e-smoke.mjs`는 게이트웨이를 거쳐 부른다). 민감 경로라 따로 PR로 한다.
-- 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다.
+- smoke 단계: 게이트웨이 라우트가 생겼으니 `scripts/e2e-smoke.mjs`에 notify 단계를 더한다(`/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, 두 사용자가 각자 자기 알림만 보는지). `scripts/dev-stack.sh`의 "게이트웨이 라우트는 아직 없어" 주석도 그때 고친다.
+- 실시간 연결(SSE): 새 알림을 화면에 바로 밀어 준다. 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 지연의 상한이다. 게이트웨이는 응답 시간 제한이 없고 `text/event-stream`을 모으지 않고 흘려 보낸다(T-57d에서 확인). 쿼리 토큰을 받지 않으므로 화면은 `EventSource`가 아니라 헤더를 붙일 수 있는 `fetch` 스트림으로 연결한다.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면(메신저형 데스크톱 앱).
@@ -101,8 +101,9 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 
 #295 검증에서 정한 조건이다. 라우트와 매니페스트를 만드는 PR이 지킨다.
 
-- `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 이 서비스는 게이트웨이가 넣는 사용자 헤더(`X-User-Id`)를 그대로 믿는다.
+- `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다(`NotifyRouteTest`가 본다). 이 서비스는 게이트웨이가 넣는 사용자 헤더(`X-User-Id`)를 그대로 믿는다.
 - 서비스 8087은 ClusterIP로 두어 게이트웨이만 닿게 한다. Ingress를 직접 붙이지 않는다.
 - 로그인 없이 여는 것은 health(`/notify/health`) 하나뿐이다.
+- 운영 게이트웨이에 `NOTIFY_SERVICE_URL`(ConfigMap `myworld-gateway-config`)과 CORS Origin `https://notify.zemnnni.com`을 더한다. 둘 다 아직 없다.
 - 화면은 `title`과 `body`를 글자로만 보이고(HTML로 넣지 않는다), `path`는 `service`로 정한 도메인 뒤에만 붙인다. 서버는 받은 글자를 바꾸지 않고 그대로 돌려준다.
 - 레플리카는 1개를 권한다. 둘이면 같은 메시지를 둘 다 처리하려 하는 일이 잦다(결과는 맞다).
