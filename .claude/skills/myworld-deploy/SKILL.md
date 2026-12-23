@@ -87,12 +87,65 @@ Never edit app source for this. URLs arrive through `import.meta.env.*`. Local d
 
 ## Object storage (MinIO)
 
-`k8s/26-minio.yaml` runs one MinIO (StatefulSet `myworld-minio`, Service `myworld-minio:9000`, PVC `myworld-minio-data` on `local-path`). plan day photos (`plan/day-photos/...`) and auth app icons (`icons/...`) share the bucket `myworld-files`. Both services reach it through `myworld-storage-secret` with path-style requests. Only icons are public: plan serves photos itself after a membership check.
+`k8s/26-minio.yaml` runs one MinIO, single node and single drive (StatefulSet `myworld-minio`, Service `myworld-minio:9000`, PVC `myworld-minio-data` on `local-path`). It has two buckets (checked on production 2026-12-23):
+
+| Bucket | What goes in | Access | State |
+|---|---|---|---|
+| `yuunnmy-review` | yuunnmy review photos (`reviews/...`) and desktop app zips (`desktop/...`) | Private. yuunnmy uses its own app key (`myworld-yuunnmy-storage-secret`) | Holds all the data. Versioning on |
+| `myworld-files` | plan day photos (`plan/day-photos/...`) and auth app icons (`icons/...`), through `myworld-storage-secret` | Anonymous `GetObject` under `icons/` only. plan serves photos itself after a membership check | Empty: plan and auth point at it, nothing has been uploaded yet. Versioning off. Leave it in place |
+
+Services send path-style requests.
 
 - `myworld-minio-secret` holds the root user (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`). Generate it on the server, never in the repository. Only the MinIO pod reads it.
-- Apps never use the root key. They use an access key whose policy covers only `myworld-files`. The bucket policy lets anonymous users `GetObject` under `icons/*` and nothing else. Set it with a trailing slash, `mc anonymous set download local/myworld-files/icons/`: without the slash the resource becomes `myworld-files/icons*` and keys such as `icons-private/...` turn public too.
-- Run `mc` inside the pod: `ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- mc ...'`. Set the alias first with the root user from the secret, inside the same `sh -c` so values never reach the chat.
-- Back up off the server disk: open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder. The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`).
+- Apps never use the root key. Each uses an access key whose policy covers only its own bucket. The `myworld-files` bucket policy lets anonymous users `GetObject` under `icons/*` and nothing else. Set it with a trailing slash, `mc anonymous set download <alias>/myworld-files/icons/`: without the slash the resource becomes `myworld-files/icons*` and keys such as `icons-private/...` turn public too. `yuunnmy-review` has no anonymous policy.
+- Run `mc` inside the pod (`ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- sh -c "..."'`) and never leave an alias there. `HOME` is `/tmp`, so a plain `mc alias set` writes the keys to `/tmp/.mc/config.json`, which stays until the pod restarts. Inside one `sh -c`: `export MC_CONFIG_DIR=/tmp/mc-$$`, make that folder, pass the two keys from the pod's own environment to `mc alias set <alias> http://localhost:9000` on standard input (two lines, so they are not command arguments), run the commands, then `rm -rf "$MC_CONFIG_DIR"`. `k8s/minio-buckets.sh` does exactly this. Never print a key, and never print object names of real photos: counts and sizes only.
+- The data is on one server disk and there is no backup off the server yet (T-61b). The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`): never delete the PVC or the namespace without a copy elsewhere. To copy by hand, open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder.
+
+### Versioning on `yuunnmy-review`
+
+Versioning keeps what a delete or an overwrite would destroy, so a photo removed by mistake can be brought back for about 30 days. It does not protect against a disk failure or a deleted PVC.
+
+- Lifecycle rules remove only noncurrent versions and delete markers left with no version behind them. **No rule expires a current version.** There is one rule per prefix, so no two rules match the same object:
+
+  | Rule ID | Prefix | Noncurrent versions removed after |
+  |---|---|---|
+  | `reviews-noncurrent-30d` | `reviews/` | 30 days |
+  | `desktop-noncurrent-7d` | `desktop/` | 7 days (the zips are large) |
+
+- When two rules do match one object, MinIO acts on whichever comes due first, so the shorter period wins. That is read from the server source (`internal/bucket/lifecycle`), not stated in the documentation, which is why the rules are split by prefix. A top-level prefix without a rule keeps its noncurrent versions forever: `check` fails when it finds one. Add a rule to `lifecycle_json` and `COVERED_PREFIXES` in the script before a service starts writing under a new prefix.
+- The days count from when a version stopped being the latest. The background scanner applies the rules and rounds up to the next UTC midnight, so removal comes a day or more after the period ends, not at the exact hour.
+- Services do not know about versions. They read, write, and delete the latest only. A deleted photo (also one deleted by yuunnmy's cleanup after a withdrawal) stays as a noncurrent version for up to about 30 days, then is gone for good.
+- The settings live in the bucket, not in a manifest. `k8s/minio-buckets.sh` recreates them and reads the keys from the pod's environment. Run it from the repository root:
+
+  ```bash
+  ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- <command>' < k8s/minio-buckets.sh
+  ```
+
+  | Command | What it does |
+  |---|---|
+  | `status` | Versioning, rules, object and version counts, top-level prefixes of both buckets. Changes nothing |
+  | `apply` | Creates the bucket if missing, turns versioning on, replaces all lifecycle rules with the two above, then runs `check`. Same result however many times it runs |
+  | `check` | Fails unless versioning is on, the rules are exactly those two with no expiry or transition of current versions, and every top-level prefix has a rule |
+  | `restore-test` | With a small made-up object under `ops-restore-test/`: overwrite, delete, bring back the deleted object, bring back the overwritten content, then remove every version and delete marker of it and compare the counts with the start |
+  | `clean-test` | Removes what an interrupted `restore-test` left under `ops-restore-test/` |
+  | `suspend`, `remove-lifecycle` | Roll back (below) |
+  | `forget-alias` | Removes `/tmp/.mc` in the pod, where an alias saved earlier keeps the keys |
+
+Apply it on production in this order. It needs no restart and no manifest change. Stop and confirm with the user before `apply`.
+
+1. `status`. Write down the object and version counts of `yuunnmy-review` (equal while versioning is off) and check that the top level holds only `reviews/` and `desktop/`.
+2. `apply`. Objects already there are not rewritten: they get the version id `null`, and the object count before and after is the same. Read the rule table it prints: under "Expiration for latest version" `DAYS TO EXPIRE` must be `0` (that table is there only for the delete markers), and under "Expiration for older versions" it must be `30` and `7`.
+3. `restore-test`. It must end with "되살리기 시험 통과" and the same counts as at the start. If it stops halfway, run `clean-test`, then `status`.
+4. Check the service on the production domain with a test account: upload a photo to a review, open it, delete it. All three behave as before. Each deleted test photo leaves one noncurrent version and one delete marker for 30 days, so the version count is now higher than the object count by that much.
+5. `forget-alias`, then `status` once more for the deploy report (counts, versioning on, two rules).
+
+To bring back a real object later, find its key from the database (yuunnmy `yu_review_photo.object_key`), never by listing the bucket into the chat. Inside one `sh -c` with a temporary `MC_CONFIG_DIR` as above: `mc ls --versions <alias>/yuunnmy-review/<key>` shows the versions. For a deleted object, remove its delete marker with `mc rm --version-id <id of the DEL line> <alias>/yuunnmy-review/<key>`. For an overwritten one, copy the old version over the latest with `mc cp --version-id <id> <alias>/yuunnmy-review/<key> <alias>/yuunnmy-review/<key>`. `mc rm --versions` on a single key removes nothing: to remove every version of something use `mc rm --recursive --versions --force` on its prefix, and check the prefix twice, because that cannot be undone.
+
+Roll back:
+
+- Versioning cannot be turned off again, only suspended. `suspend` stops new versions: from then on an overwrite or a delete destroys the latest content as it did before. Versions made earlier stay until the lifecycle rules remove them (up to about 30 days), so `suspend` leaves the rules in place.
+- `remove-lifecycle` removes all rules. It refuses while versioning is on (versions would pile up without end) or while any noncurrent version or delete marker is left (they would stay forever). Run it once `status` shows equal object and version counts.
+- Neither step touches current objects. `apply` turns everything back on.
 
 ## Secrets
 

@@ -194,6 +194,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 #### 사진 저장
 
 - MinIO(S3 호환) 버킷에 비공개로 둔다. 코드는 plan의 `objectstore`와 같다(SDK 없이 SigV4 직접 서명, `STORAGE_ENDPOINT`가 비면 로컬 디스크). T-40ad에서 `Open`(바이트를 메모리에 올리지 않고 흘려 읽기, 크기 함께)을 더했다. S3의 `Open`은 전체 시간 제한 없이 응답 헤더만 60초 기다리는 따로 된 클라이언트를 쓴다(큰 파일을 1분 넘게 읽어도 끊기지 않게). 버킷 이름은 `STORAGE_BUCKET`, 기본 `yuunnmy-review`. 키는 `reviews/{reviewId}/{photoId}`.
+- 버전 보관(T-61a): 운영 버킷 `yuunnmy-review`는 버전 보관을 켠다. 서비스는 버전을 모르고 최신만 읽고 쓰고 지운다. 그래서 사진을 지우거나 덮어써도 버킷에는 지난 버전이 남고, lifecycle 규칙이 `reviews/` 아래는 30일, 데스크톱 앱 zip(`desktop/`)은 7일 뒤에 지난 버전과 혼자 남은 삭제 표시를 지운다(스캐너가 하루쯤 늦게 지울 수 있다). 현재 버전을 만료시키는 규칙은 없다. 그 안에는 ops가 지운 사진을 되살릴 수 있다. 리뷰 삭제나 탈퇴 정리로 지운 사진도 같아서, 지운 뒤에도 지난 버전이 최대 30일쯤 버킷에 남았다가 완전히 사라진다(더 빨리 없애야 하면 ops가 그 리뷰 접두의 모든 버전을 손으로 지운다). 버전 보관은 실수로 지우거나 덮어쓴 것만 막는다. 사진은 서버 디스크 한 곳(PVC, 회수 정책 `Delete`)에만 있고 서버 밖 백업은 아직 없다(T-61b). 설정을 거는 명령·되살리기·되돌리기는 `k8s/minio-buckets.sh`와 myworld-deploy 스킬의 MinIO 절에 있다. 로컬 스택과 `STORAGE_ENDPOINT`가 빈 로컬 디스크에는 버전 보관이 없다.
 - 올리기: `multipart/form-data`의 파일 칸을 한 장씩 흘려 읽는다(요청 전체를 메모리에 올리지 않는다). 형식은 파일 앞 바이트로 판별해 JPEG·PNG·WebP·HEIC(ftyp 상표 `heic`·`heix`·`mif1` 등)만, 장당 20MB, 리뷰당 200장(`reviews.MaxPhotos`, T-40bk 전에는 40장. 주인 결정 2026-12-20 "사진 갯수 제한 없애기": 사실상 제한 없이 서버·저장소를 지키는 상한만 둔다. 장당 20MB와 작은 사진 동시 변환 2장 한도는 그대로). 한 장이라도 어긋나면 그 요청에서 올린 파일을 버킷에서 지우고 아무것도 더하지 않는다. 개수는 리뷰 행을 잠근 트랜잭션에서 다시 센다.
 - 순서: `sort_order`는 1부터 빈틈없이. 순서 바꾸기는 리뷰의 사진 id를 모두 한 번씩 넣어야 한다. 지우면 뒤 사진이 한 칸씩 당겨진다. `(review_id, sort_order)` 고유 제약은 DEFERRABLE이라 한 트랜잭션 안에서 맞바꿀 수 있다.
 - 내보내기 이름(`fileName`): `{순서 두 자리}_{원래 이름에서 글자·숫자·-·_만}.{실제 형식 확장자}`, 예 `01_외관.jpg`. 초안의 사진 블록은 이 이름을 가리킨다. 올릴 때 원래 이름이 이미 1~3자리 번호와 구분자(`_`·`-`·`.`·공백)로 시작하면(`01_외관.jpg`, `3-음식.jpg`, `007 메뉴.png`) 그 번호와 구분자를 떼어 `original_name`에 저장한다(T-40bu, `reviews.dropOrder`). 그래서 내보내기 이름은 `01_01_외관.jpg`가 아니라 `01_외관.jpg`다. 번호만 있는 이름(`01.jpg`)은 비지 않게 그대로 두고, 4자리 이상 숫자(`20241201_120000.jpg` 같은 날짜·카메라 이름)와 구분자 없이 붙은 숫자(`1인분.jpg`)와 `.` 뒤로 숫자가 이어지는 소수(`3.5배.jpg`)는 번호로 보지 않는다(T-40cd). 이미 저장된 사진의 `original_name`과 내보내기 이름은 바꾸지 않는다: `FileName`은 그대로이고 떼기는 새로 올리는 사진에만 한다. 저장된 이름을 바꾸면 기존 초안의 사진 블록이 가리키는 이름과 어긋나기 때문이다. 순서가 바뀌거나 사진을 지우면 그 리뷰의 `DRAFT` 초안들의 사진 블록 이름도 같은 트랜잭션에서 새 이름으로 바꾼다. 지운 사진을 가리키던 블록은 그대로 남아 검사에서 걸린다.
@@ -881,7 +882,7 @@ ops가 새 버전을 내는 순서:
 ### 운영에서 처음 쓰기
 
 1. 운영 Postgres에 DB `myworld_yuunnmy`와 사용자 `myworld_yuunnmy`를 만든다(다른 서비스와 같은 방식).
-2. MinIO에 비공개 버킷 `yuunnmy-review`와 그 버킷에만 권한이 있는 앱 키를 만든다(myworld-deploy 스킬 절차). 공개 정책이 없는지 확인한다.
+2. MinIO에 비공개 버킷 `yuunnmy-review`와 그 버킷에만 권한이 있는 앱 키를 만든다(myworld-deploy 스킬 절차). 공개 정책이 없는지 확인한다. 버킷의 버전 보관과 지난 버전 정리 규칙은 `k8s/minio-buckets.sh`의 `apply`로 건다(스킬의 MinIO 절).
 3. 시크릿을 넣는다: DB 계정, 스토리지 앱 키, `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`(주인이 `claude setup-token`으로 만들어 서버에서 직접 넣는다), 가게 검색 키 시크릿 `myworld-yuunnmy-naver-search-secret`. 게이트웨이 허용 검사가 켜져 있으므로 허용 목록 시크릿(`myworld-yuunnmy-allowed-secret`)의 `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함, 값은 서버에만). 비어 있으면 주인도 404이므로 이 시크릿을 넣은 뒤에 5번(ConfigMap·gateway 배포)으로 간다.
 4. DNS `yuunnmy.zemnnni.com` A 레코드를 만들고 cert-manager 인증서 발급을 확인한다.
 5. `k8s/deploy.sh --remote <호스트> --apply`로 배포하고 `/yuunnmy/health`와 화면 접속을 확인한다.
