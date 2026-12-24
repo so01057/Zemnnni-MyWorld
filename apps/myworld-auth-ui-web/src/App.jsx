@@ -7,6 +7,7 @@
 import { useState, useEffect } from 'react';
 import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
+import { COOKIE_BLOCKED, LoginError, clearOauthRedirect, cookiesBlocked, messageOf, readOauthRedirect, saveOauthRedirect } from './cookieNotice.js';
 import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
@@ -17,9 +18,6 @@ const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
 
-/* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
-const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
-const messageOf = (err, fallback) => (err instanceof TypeError ? NETWORK_ERROR : err.message || fallback);
 
 export default function App() {
   /* 로그인 전 화면이라 토큰이 없다. 훅은 서버를 부르지 않고 이 기기의 마지막 값(없으면 시스템 설정)으로 칠한다 */
@@ -42,14 +40,22 @@ export default function App() {
      javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
   const backTarget = safeRedirect(redirectUri);
 
-  const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
+  /* 쿠키가 막혀 있으면 로그인해도 refresh 쿠키가 저장되지 않아 앱이 들어가지 못한다(앱과 끝없이 오가지는 않지만
+     누를 때마다 헛걸음이다). 요청을 보내지 않고 처음부터 쿠키 안내를 보인다 */
+  const cookieBlocked = cookiesBlocked();
+  const stopIfCookieBlocked = () => {
+    if (cookieBlocked) setError(COOKIE_BLOCKED);
+    return cookieBlocked;
+  };
+
+  const storedRedirect = () => safeRedirect(readOauthRedirect()) || safeRedirect(redirectUri) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
      Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
      그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
   const goToService = () => {
     const target = storedRedirect();
-    sessionStorage.removeItem('oauth_redirect_uri');
+    clearOauthRedirect();
     window.location.href = target;
   };
 
@@ -91,7 +97,8 @@ export default function App() {
 
   /* ── OAuth 버튼 클릭 ── */
   const handleOAuthLogin = (provider) => {
-    if (safeRedirect(redirectUri)) sessionStorage.setItem('oauth_redirect_uri', redirectUri);
+    if (stopIfCookieBlocked()) return;
+    if (safeRedirect(redirectUri)) saveOauthRedirect(redirectUri);
     window.location.href = `${AUTH_URL}/oauth2/authorization/${provider}`;
   };
 
@@ -99,6 +106,7 @@ export default function App() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    if (stopIfCookieBlocked()) return;
     if (!inputLoginId.trim() || !inputPassword) { setError('아이디와 비밀번호를 입력해 주세요.'); return; }
     setSubmitting(true);
     try {
@@ -107,11 +115,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
-      if (res.status === 401) throw new Error('아이디 또는 비밀번호가 올바르지 않습니다.');
-      if (!res.ok) throw new Error('로그인 서버에 접속할 수 없습니다.');
+      if (res.status === 401) throw new LoginError('아이디 또는 비밀번호가 올바르지 않습니다.');
+      if (!res.ok) throw new LoginError('로그인 서버에 접속할 수 없습니다.');
       const json = await res.json();
       if (res.ok) goToService();
-      else throw new Error(json.detail || '로그인에 실패했습니다.');
+      else throw new LoginError(json.detail || '로그인에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -120,6 +128,7 @@ export default function App() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
+    if (stopIfCookieBlocked()) return;
     if (!inputLoginId.trim() || !inputPassword || !inputNickname.trim()) {
       setError('모든 항목을 입력해 주세요.'); return;
     }
@@ -130,9 +139,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword, nickname: inputNickname.trim() })
       });
-      if (!regRes.ok) throw new Error('가입 도중 서버 오류가 발생했습니다.');
+      if (!regRes.ok) throw new LoginError('가입 도중 서버 오류가 발생했습니다.');
       const regJson = await regRes.json();
-      if (!regRes.ok) throw new Error(regJson.detail || '가입에 실패했습니다.');
+      if (!regRes.ok) throw new LoginError(regJson.detail || '가입에 실패했습니다.');
 
       const loginRes = await fetch(`${AUTH_URL}/api/v1/auth/login`, {
         method: 'POST', credentials: 'include',
@@ -148,12 +157,13 @@ export default function App() {
   /* ── OAuth 기존 계정 로그인 확인 ── */
   const handleOAuthConfirm = async () => {
     setError('');
+    if (stopIfCookieBlocked()) return;
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${pendingToken}`, { method: 'POST', credentials: 'include' });
       const json = await res.json();
       if (res.ok) goToService();
-      else throw new Error(json.detail || '로그인에 실패했습니다.');
+      else throw new LoginError(json.detail || '로그인에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -162,6 +172,7 @@ export default function App() {
   const handleOAuthRegister = async (e) => {
     e.preventDefault();
     setError('');
+    if (stopIfCookieBlocked()) return;
     if (!inputNickname.trim()) { setError('닉네임을 입력해 주세요.'); return; }
     setSubmitting(true);
     try {
@@ -172,7 +183,7 @@ export default function App() {
       });
       const json = await res.json();
       if (res.ok) goToService();
-      else throw new Error(json.detail || '가입에 실패했습니다.');
+      else throw new LoginError(json.detail || '가입에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -190,7 +201,9 @@ export default function App() {
     </div>
   );
 
-  const ErrorMsg = () => error ? <p className="auth-error">⚠️ {error}</p> : null;
+  /* 쿠키가 막혀 있으면 다른 오류가 없을 때도 안내가 보인다 */
+  const shownError = error || (cookieBlocked ? COOKIE_BLOCKED : '');
+  const ErrorMsg = () => shownError ? <p className="auth-error">⚠️ {shownError}</p> : null;
 
   if (view === 'checking') return null;
 
