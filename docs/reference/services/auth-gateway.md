@@ -19,7 +19,8 @@
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
 - yuunnmy API(`/api/v1/yuunnmy/**`)는 yuunnmy 정회원만 쓴다(Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 정회원은 사용 신청과 관리자 승인으로만 된다([yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). 운영은 그 앞에서 gateway 허용 사용자 검사도 켠다(허용 목록 두 명, 2026-12-19 주인 요청). 목록 밖 사용자는 404를 받는다. 아래 "yuunnmy 허용 사용자 검사"를 본다.
 - 운영 gateway의 yuunnmy 값: `YUUNNMY_SERVICE_URL`(`http://myworld-yuunnmy-service:8086`)과 `YUUNNMY_ALLOWED_CHECK_ENABLED`(`true`)는 ConfigMap `myworld-gateway-config`, `YUUNNMY_ALLOWED_USER_IDS`는 시크릿 `myworld-yuunnmy-allowed-secret`(optional)에서 읽는다(`k8s/03-gateway.yaml`). 이 시크릿에 쓸 계정의 user ID를 넣는다(주인 ID 포함). 시크릿이 없거나 비면 yuunnmy API는 모든 사용자에게 404다. 사용자 ID라 값은 서버에만 두고 저장소에 올리지 않는다.
-- CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`이 있다(`CorsConfigurationTest`).
+- CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`과 `https://notify.zemnnni.com`이 있다(`CorsConfigurationTest`). 이 목록은 ConfigMap이 아니라 이미지 안 `application.yml`의 기본값이다(운영에 `CORS_ALLOWED_ORIGINS` 값이 없다). Origin을 더하면 gateway 이미지를 새로 빌드해 내보내야 운영에 반영된다.
+- 운영 gateway Deployment는 `revisionHistoryLimit`이 0이라 `rollout undo`가 안 된다. 되돌릴 때는 배포 전에 단 이미지 백업 태그를 되살리고, 배포 전에 뽑아 둔 옛 매니페스트를 apply한다.
 
 ## 로그인 뒤 돌려보내기와 refresh 쿠키 (T-58c)
 
@@ -65,7 +66,8 @@
 - 응답 시간 제한: `spring.cloud.gateway.httpclient.response-timeout`과 라우트별 `response-timeout` 메타데이터를 두지 않았다. 값이 없으면 Spring Cloud Gateway(2023.0.1)는 응답 시간 제한을 걸지 않아, 이벤트가 없는 조용한 연결도 게이트웨이가 끊지 않는다. `NotifyRouteConfigurationTest`가 이 값이 없는지 본다. 이 값을 전체에 넣으면 SSE가 그 시간마다 끊긴다. 넣어야 하면 notify 라우트는 메타데이터 `response-timeout: -1`로 뺀다.
 - 응답 흘려 보내기: `text/event-stream` 응답은 게이트웨이가 모으지 않고 조각마다 바로 보낸다. `NotifyRouteTest`가 2초 간격의 이벤트 둘 중 첫 이벤트가 둘째를 보내기 전에 도착하는지 본다. notify 라우트에는 응답을 읽거나 바꾸는 필터(`ModifyResponseBody` 등)를 붙이지 않는다.
 - 게이트웨이 밖은 확인하지 않았다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 https 리다이렉트 미들웨어뿐이고 시간 제한이나 Buffering 미들웨어가 없다. Traefik 자체의 기본 시간 제한과 중간 프록시가 조용한 연결을 끊는지는 SSE를 배포할 때 운영에서 본다. 서버가 주기적으로 주석 줄(`: ping`)을 보내면 안전하다.
-- 운영 값 `NOTIFY_SERVICE_URL`(ConfigMap `myworld-gateway-config`)과 CORS Origin `https://notify.zemnnni.com`은 배포 spec에서 더한다. 지금 CORS 기본 Origin 목록에는 notify가 없다.
+- 운영 값(T-57i): `NOTIFY_SERVICE_URL`은 `http://myworld-notify-service:8087`이고 ConfigMap `myworld-gateway-config`에서 읽는다(`k8s/03-gateway.yaml`). ConfigMap을 먼저 apply하고 gateway를 내보낸다. 키가 없으면 새 gateway 파드가 뜨지 못하고, 값이 비면 notify 라우트가 `localhost:8087`로 가서 500이다(다른 라우트는 영향이 없고 토큰 없는 요청은 그대로 401). notify 서비스 8087은 ClusterIP뿐이고 ingress에 없다. CORS 기본 Origin 목록에 `https://notify.zemnnni.com`이 있다. 운영에 올리는 순서와 확인은 [notify.md](notify.md) "운영 배포"에 있다.
+- 조용한 SSE 연결이 운영 Traefik에서 끊기는지는 재지 않았다(Traefik에 시간 제한·Buffering 미들웨어가 없다. 로컬에서는 3초 간격 이벤트가 하나씩 흘러가는 것만 봤다). 실시간 연결을 운영에 내보낸 뒤 잰다.
 
 ## invest 주인 검사와 yuunnmy 허용 사용자 검사
 
@@ -97,7 +99,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 그래도 알림 스트림은 `MAXLEN ~ 10000`으로 잘린다. 받는 쪽이 10000건 넘게 밀리면 오래된 알림부터 사라진다. 재시작과는 상관없는 상한이다.
 - `MAXLEN` 상한은 알림 스트림(`myworld:events:notification`)에만 있다. 탈퇴 스트림(`myworld:events:user-withdrawn`)에는 상한이 없다. 탈퇴 이벤트는 잘리면 안 되고, 받는 서비스가 지우지 않아 탈퇴 건수만큼 계속 남는다.
 - AOF 파일에는 Redis에 쓴 값이 암호화 없이 노드 디스크에 남는다: 사용자 ID와 로그아웃 시각, 탈퇴 스트림의 `userId`, 알림 제목과 내용. 지운 메시지나 TTL이 지난 키도 AOF를 다시 쓸 때(파일이 커지면 Redis가 스스로 다시 쓴다)까지는 파일에 남는다. 보호 수준은 DB와 같다. 따로 암호화하지 않고 노드 접근 권한으로 지킨다. 그래서 알림에 넣어도 되는 내용을 계약([`../notification-events.md`](../notification-events.md) "넣어도 되는 내용")이 정한다.
-- 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다.
+- 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다. 이것은 Go 쪽(go-common `withdrawal`, notify의 알림 소비자) 이야기다. Java `UserWithdrawalConsumer`(`myworld-common`)는 처음 한 번만 그룹을 만들고(`groupReady`) `NOGROUP`을 봐도 다시 만들지 않아, 서비스를 다시 띄워야 한다. 지금은 이 클래스를 쓰는 서비스가 없다.
 - 되돌릴 때는 옛 매니페스트를 apply한다. Redis가 다시 한 번 비워지고, PVC와 그 안의 AOF는 남아서 새 매니페스트를 다시 apply하면 되돌리기 직전 상태에서 이어진다.
 
   ```bash

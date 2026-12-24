@@ -1,0 +1,30 @@
+# ==========================================================================
+# [myworld-yuunnmy] yuunnmy 를 Redis 에 붙이고 초안 알림을 켜는 스위치 (ConfigMap 하나)
+#
+# deploy.sh 는 이 파일을 적용하지 않는다. 손으로만 적용한다.
+# k8s/28-yuunnmy-backend.yaml 이 이 ConfigMap 의 세 값을 optional 로 읽으므로, 이 ConfigMap 이 없으면
+# yuunnmy 는 지금처럼 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
+#
+# 적용하면 yuunnmy 가 다시 뜰 때 두 가지가 함께 시작된다:
+#   1. 초안 완료·실패 알림을 Redis 스트림 myworld:events:notification 으로 보낸다.
+#   2. 탈퇴 소비자(그룹 yuunnmy)가 탈퇴 스트림을 처음(0)부터 읽어 탈퇴한 사용자의 데이터를 지운다. 되돌릴 수 없다.
+# 이 파일을 apply 하는 순간 켠 것으로 본다. env 는 컨테이너를 만들 때마다 읽히므로, rollout restart 전이라도
+# yuunnmy 컨테이너가 죽었다 살아나면 그때 켜진다. 모든 사전 확인(탈퇴 스트림 XLEN, 겹침, DB 백업)은 apply 전에 끝낸다.
+# 버킷 백업 없이 붙여도 되는 것은 탈퇴 스트림 XLEN 이 0 이고 네 칸의 겹침이 모두 0 일 때뿐이다(둘 다 확인한다).
+# 둘 중 하나라도 0 이 아니면 apply 하지 않고 주인에게 묻는다.
+# 순서와 확인은 docs/reference/services/notify.md "운영 배포"를 그대로 따른다.
+#
+# 켜기:  kubectl apply -f k8s/32-yuunnmy-redis.yaml 뒤 곧바로 kubectl -n myworld rollout restart deploy/myworld-yuunnmy
+# 끄기:  kubectl -n myworld delete configmap myworld-yuunnmy-redis-config 뒤 곧바로 kubectl -n myworld rollout restart deploy/myworld-yuunnmy
+#        ConfigMap 을 지워도 rollout restart 가 끝나기 전에는 아직 켜져 있다.
+# ==========================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myworld-yuunnmy-redis-config
+  namespace: myworld
+data:
+  YUUNNMY_NOTIFY_ENABLED: "Y"
+  REDIS_HOST: "myworld-redis-service"
+  REDIS_PORT: "6379"

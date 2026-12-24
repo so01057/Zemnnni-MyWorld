@@ -65,12 +65,14 @@ IMAGES=(
   "myworld-plan:myworld-plan/Dockerfile"
   "myworld-blog:myworld-blog/Dockerfile"
   "myworld-yuunnmy:myworld-yuunnmy/Dockerfile"
+  "myworld-notify:myworld-notify/Dockerfile"
   "myworld-auth-ui-web:apps/myworld-auth-ui-web/Dockerfile"
   "myworld-portfolio-ui-web:apps/myworld-portfolio-ui-web/Dockerfile"
   "myworld-invest-ui-web:apps/myworld-invest-ui-web/Dockerfile"
   "myworld-plan-ui-web:apps/myworld-plan-ui-web/Dockerfile"
   "myworld-blog-ui-web:apps/myworld-blog-ui-web/Dockerfile"
   "myworld-yuunnmy-ui-web:apps/myworld-yuunnmy-ui-web/Dockerfile"
+  "myworld-notify-ui-web:apps/myworld-notify-ui-web/Dockerfile"
   "myworld-admin-ui-web:apps/myworld-admin-ui-web/Dockerfile"
   "myworld-home-web:apps/myworld-home-web/Dockerfile"
 )
@@ -145,13 +147,17 @@ echo "  myworld-minio 준비 대기..."
 kctl -n myworld rollout status statefulset/myworld-minio --timeout=180s
 
 # 화면과 ingress 는 CPU 를 많이 쓰지 않아 한꺼번에 적용한다. 08-ingress 는 .local 개발용이라 원격 운영에는 넣지 않는다.
-kapply 06-auth-ui.yaml 07-portfolio-ui.yaml 16-invest-ui.yaml 19-admin-ui.yaml 20-home-web.yaml 22-plan-ui.yaml 25-blog-ui.yaml 29-yuunnmy-ui.yaml
+kapply 06-auth-ui.yaml 07-portfolio-ui.yaml 16-invest-ui.yaml 19-admin-ui.yaml 20-home-web.yaml 22-plan-ui.yaml 25-blog-ui.yaml 29-yuunnmy-ui.yaml 31-notify-ui.yaml
 [ -z "$REMOTE" ] && kapply 08-ingress.yaml
 kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml
 
+# 30-notify-backend 는 myworld-notify-db-secret 이 클러스터에 있어야 뜬다.
+# 32-yuunnmy-redis.yaml(yuunnmy 를 Redis 에 붙이고 알림을 켜는 ConfigMap)은 여기서 적용하지 않는다. 탈퇴 정리가 함께 시작되므로
+# 확인을 마친 뒤 손으로만 적용한다(docs/reference/services/notify.md "운영 배포").
+# 33-notify-ingress.yaml(notify.zemnnni.com Ingress)도 여기서 적용하지 않는다. DNS 가 풀리기 전에 적용하면 인증서 challenge 가 실패를 되풀이한다.
 for pair in 03-gateway.yaml:myworld-gateway 04-auth-backend.yaml:myworld-auth 05-portfolio-backend.yaml:myworld-portfolio \
             17-invest-backend.yaml:myworld-invest 21-plan-backend.yaml:myworld-plan 24-blog-backend.yaml:myworld-blog \
-            28-yuunnmy-backend.yaml:myworld-yuunnmy; do
+            28-yuunnmy-backend.yaml:myworld-yuunnmy 30-notify-backend.yaml:myworld-notify; do
   kapply "${pair%%:*}"
   wait_ready "${pair#*:}"
 done
