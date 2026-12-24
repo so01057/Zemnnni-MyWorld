@@ -1,6 +1,6 @@
 /**
  * @파일명 : main
- * @설명 : MyWorld 알림 Windows 앱. 알림 화면 주소를 창에 띄우고, 트레이에 남아 안 읽은 수를 배지·토스트로 알린다.
+ * @설명 : myworld 알림 Windows 앱. 알림 화면 주소를 창에 띄우고, 트레이에 남아 안 읽은 수를 배지·토스트로 알린다.
  *         화면 코드를 담지 않고, 토큰·쿠키를 읽거나 저장하지 않는다(Electron 세션 저장소가 쿠키를 지닌다).
  *         원격 화면에는 Node·IPC 를 주지 않는다: preload 가 없고 contextIsolation·sandbox 를 켠다.
  */

@@ -13,7 +13,7 @@ test('parseUnreadTitle: 화면이 지금 쓰는 제목(documentTitle)을 그대�
 });
 
 test('parseUnreadTitle: 형식이 맞지 않으면 null', () => {
-  for (const title of ['', 'MyWorld 알림', '로그인', '(3)알림', '(0) 알림', '(03) 알림', '(-1) 알림', '(3) 알림 ', ' (3) 알림', '(3) 알림 - x', '(1e3) 알림', '(1234567890) 알림', undefined, null, 3]) {
+  for (const title of ['', 'myworld 알림', '로그인', '(3)알림', '(0) 알림', '(03) 알림', '(-1) 알림', '(3) 알림 ', ' (3) 알림', '(3) 알림 - x', '(1e3) 알림', '(1234567890) 알림', undefined, null, 3]) {
     assert.equal(parseUnreadTitle(title), null, String(title));
   }
 });
@@ -29,10 +29,10 @@ test('badgeLabel: 1~99, 넘으면 99+, 0 이거나 모르면 없음', () => {
 });
 
 test('trayTooltip: 안 읽은 수가 있을 때만 붙인다', () => {
-  assert.equal(trayTooltip(0), 'MyWorld 알림');
-  assert.equal(trayTooltip(null), 'MyWorld 알림');
-  assert.equal(trayTooltip(3), 'MyWorld 알림 · 안 읽은 알림 3개');
-  assert.equal(trayTooltip(250), 'MyWorld 알림 · 안 읽은 알림 99+개');
+  assert.equal(trayTooltip(0), 'myworld 알림');
+  assert.equal(trayTooltip(null), 'myworld 알림');
+  assert.equal(trayTooltip(3), 'myworld 알림 · 안 읽은 알림 3개');
+  assert.equal(trayTooltip(250), 'myworld 알림 · 안 읽은 알림 99+개');
 });
 
 test('isAllowedInApp: zemnnni.com 과 소셜 로그인 주소의 https 만', () => {

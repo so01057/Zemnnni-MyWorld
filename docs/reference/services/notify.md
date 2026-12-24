@@ -160,7 +160,7 @@ node scripts/e2e-screens.mjs notify
 
 ## 데스크톱 앱(Windows)
 
-`apps/myworld-notify-desktop/`(Electron, T-57q). Windows에서 "MyWorld 알림"을 켜면 알림 화면이 앱 창에 뜨고, 창을 닫아도 트레이에 남아 안 읽은 수를 작업 표시줄 배지와 Windows 토스트로 알린다.
+`apps/myworld-notify-desktop/`(Electron, T-57q). Windows에서 "myworld 알림"을 켜면 알림 화면이 앱 창에 뜨고, 창을 닫아도 트레이에 남아 안 읽은 수를 작업 표시줄 배지와 Windows 토스트로 알린다.
 
 ### 하는 일과 안 하는 일
 
@@ -178,7 +178,7 @@ node scripts/e2e-screens.mjs notify
 - 화면이 문서 제목에 넣는 안 읽은 수(`(3) 알림`, 위 "웹 화면")를 `page-title-updated`로 읽는다. 화면과 앱 사이에 다른 통로(preload, IPC)는 없다.
 - 읽는 함수는 `src/lib/unread.js`의 `parseUnreadTitle`이다. `알림`은 0, `(n) 알림`은 n, 그 밖은 null이다. null이면(로그인 화면, 안내 페이지, 형식이 바뀐 제목) 배지를 지운다. 틀린 수를 보이지 않기 위해서다. 창이 알림 화면 출처가 아닌 곳에 있을 때의 제목도 null로 본다.
 - 제목 형식은 화면과 앱이 따로 갖고 있다. 앱의 테스트가 화면의 `documentTitle`을 불러 `parseUnreadTitle`로 되읽으므로, 화면에서 형식을 바꾸면 `npm run verify`의 web 단계가 실패한다. 그때 `unread.js`를 같이 고친다.
-- 작업 표시줄 겹침 아이콘은 1~99, 넘으면 `99+`, 0이면 없다. 트레이 툴팁은 `MyWorld 알림 · 안 읽은 알림 3개`고, 안 읽은 알림이 있으면 트레이 아이콘에 빨간 점이 붙는다. 겹침 아이콘은 창이 보일 때만 붙으므로(숨긴 창은 작업 표시줄에 없다) 숨겨져 있는 동안은 트레이가 알린다.
+- 작업 표시줄 겹침 아이콘은 1~99, 넘으면 `99+`, 0이면 없다. 트레이 툴팁은 `myworld 알림 · 안 읽은 알림 3개`고, 안 읽은 알림이 있으면 트레이 아이콘에 빨간 점이 붙는다. 겹침 아이콘은 창이 보일 때만 붙으므로(숨긴 창은 작업 표시줄에 없다) 숨겨져 있는 동안은 트레이가 알린다.
 - 토스트 "새 알림 n개"(n은 늘어난 수)는 안 읽은 수가 늘었고 창이 보이지 않거나 포커스가 없을 때 띄운다(`src/lib/toast.js`의 `toastCount`). 누르면 창이 앞으로 온다. 새 토스트를 띄울 때 앞의 것은 닫는다. 알림 제목·본문은 넣지 않는다.
 - 토스트를 띄우지 않는 때: 앞의 수를 모를 때(앱 시작 직후, 로그인 화면에서 돌아온 직후)와 화면이 뜬 지 10초(`SETTLE_MS`)가 안 됐을 때. 화면은 처음에 `알림`(0)을 보였다가 서버에서 받은 수로 바꾸는데 제목만으로는 "아직 모름"과 0을 가를 수 없어서 시간으로 가른다. 한계: 화면이 뜨고 10초가 넘어서야 첫 수가 오면(느린 네트워크) 이미 있던 알림 수로 토스트가 한 번 뜬다. 화면이 앱에 직접 알려 주게 되면(T-57r) 없앤다.
 - Windows가 방해 금지 상태면 토스트는 배너 없이 알림 센터로만 간다.
@@ -207,11 +207,11 @@ npm test                                             # 순수 함수 테스트(n
 npm run dist                                         # dist/MyWorld-Notify-Setup-<버전>.exe (NSIS, Windows x64)와 dist/win-unpacked/
 ```
 
-- `npm start`는 Node 22.12 이상에서 된다(npm의 `electron` 45 패키지가 요구한다. Node 20.14에서는 바이너리를 받는 단계에서 실패한다). `npm test`와 `npm run dist`는 Node 20에서 된다. Node 20에서는 `npm run dist`가 만든 `dist/win-unpacked/MyWorld 알림.exe`를 `MYWORLD_NOTIFY_URL`과 함께 실행해 로컬 화면을 본다.
+- `npm start`는 Node 22.12 이상에서 된다(npm의 `electron` 45 패키지가 요구한다. Node 20.14에서는 바이너리를 받는 단계에서 실패한다). `npm test`와 `npm run dist`는 Node 20에서 된다. Node 20에서는 `npm run dist`가 만든 `dist/win-unpacked/myworld 알림.exe`를 `MYWORLD_NOTIFY_URL`과 함께 실행해 로컬 화면을 본다.
 - 개발 실행은 설정·쿠키·실행 잠금을 `%APPDATA%\myworld-notify-desktop-dev`에 따로 둔다. 설치한 앱과 같이 띄울 수 있다.
 - 산출물(`dist/`, `build/`)은 커밋하지 않는다. 설치 파일은 약 120MB다.
 - `npm run verify`는 이 앱을 web 단계에서 본다. `apps/` 아래에서 Vite 앱이 아닌 폴더가 바뀌면 `scripts/verify-scope.mjs`가 웹 전부로 보므로 `apps/*/src`의 `*.test.js`가 다 돌고, 이 앱의 `src/lib/desktop.test.js`도 거기에 든다. Electron을 설치하지 않아도 도는 테스트다(순수 함수만 부른다). 이 앱만 고쳐도 화면 앱 전체 빌드와 화면 e2e 전체가 도는 것은 그 규칙 때문이고, 줄이려면 `verify-scope.mjs`에 데스크톱 앱 규칙을 더해야 한다(민감한 경로라 따로 한다).
-- 시험으로 켠 앱은 트레이의 "끝내기"로 끈다. 패키징한 앱(설치한 것이든 `win-unpacked`의 실행 파일이든)을 한 번 켜면 자동 실행이 등록되고, 토스트를 처음 띄울 때 시작 메뉴에 "MyWorld 알림" 바로 가기가 생긴다. 시험 뒤에는 Run 값, 바로 가기(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\MyWorld 알림.lnk`), `%APPDATA%\myworld-notify-desktop`을 지운다.
+- 시험으로 켠 앱은 트레이의 "끝내기"로 끈다. 패키징한 앱(설치한 것이든 `win-unpacked`의 실행 파일이든)을 한 번 켜면 자동 실행이 등록되고, 토스트를 처음 띄울 때 시작 메뉴에 "myworld 알림" 바로 가기가 생긴다. 시험 뒤에는 Run 값, 바로 가기(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\myworld 알림.lnk`), `%APPDATA%\myworld-notify-desktop`을 지운다.
 
 ### 한계와 남은 일
 

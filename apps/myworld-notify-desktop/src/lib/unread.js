@@ -2,7 +2,7 @@
  * @파일명 : unread
  * @설명 : 알림 화면의 문서 제목에서 안 읽은 수를 읽고, 배지와 트레이 문구로 바꾼다.
  */
-export const APP_TITLE = 'MyWorld 알림';
+export const APP_TITLE = 'myworld 알림';
 
 /* 화면(apps/myworld-notify-ui-web/src/lib/rooms.js 의 documentTitle)이 쓰는 제목: "알림" 또는 "(3) 알림" */
 const SCREEN_TITLE = '알림';

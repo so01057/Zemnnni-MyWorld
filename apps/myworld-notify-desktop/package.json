@@ -2,7 +2,7 @@
   "name": "myworld-notify-desktop",
   "private": true,
   "version": "0.1.0",
-  "description": "MyWorld 알림 Windows 앱",
+  "description": "myworld 알림 Windows 앱",
   "author": "zemnnni",
   "type": "module",
   "main": "src/main.js",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.zemnnni.myworld.notify",
-    "productName": "MyWorld 알림",
+    "productName": "myworld 알림",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -43,7 +43,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "MyWorld 알림",
+      "shortcutName": "myworld 알림",
       "deleteAppDataOnUninstall": false
     },
     "publish": null
