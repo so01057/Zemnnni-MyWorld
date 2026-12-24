@@ -16,6 +16,8 @@ const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 
 const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
+/* 소셜 계정의 이메일로 이미 가입된 통합계정이 있을 때의 서버 코드. 문구는 서버 응답(detail)을 그대로 보인다 */
+const EMAIL_IN_USE_CODE = 'AUTH044';
 
 /* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
 const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
@@ -57,15 +59,17 @@ export default function App() {
   useEffect(() => {
     if (oauthPending) {
       setPendingToken(oauthPending);
-      fetch(`${AUTH_URL}/api/v1/auth/oauth/pending/${oauthPending}`)
-        .then(r => r.ok ? r.json() : null)
-        .then(json => {
-          if (json) {
+      /* 소셜 로그인 콜백이 이 브라우저에 내린 쿠키가 함께 가야 조회된다(주소의 토큰만으로는 안 된다) */
+      fetch(`${AUTH_URL}/api/v1/auth/oauth/pending/${encodeURIComponent(oauthPending)}`, { credentials: 'include' })
+        .then(async r => ({ ok: r.ok, json: await r.json().catch(() => null) }))
+        .then(({ ok, json }) => {
+          if (ok && json?.data) {
             setPendingInfo(json.data);
             setInputNickname(json.data.nickname || '');
             setView(json.data.status === 'existing' ? 'oauth-confirm' : 'oauth-register');
           } else {
-            setError('인증 세션이 만료되었습니다. 다시 시도해 주세요.');
+            /* 같은 이메일의 계정이 이미 있으면 서버가 안내 문구를 준다. 그 밖은 만료로 본다 */
+            setError(json?.code === EMAIL_IN_USE_CODE && json.detail ? json.detail : '인증 세션이 만료되었습니다. 다시 시도해 주세요.');
             setView('login');
           }
         })
@@ -150,7 +154,7 @@ export default function App() {
     setError('');
     setSubmitting(true);
     try {
-      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${pendingToken}`, { method: 'POST', credentials: 'include' });
+      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
       const json = await res.json();
       if (res.ok) goToService();
       else throw new Error(json.detail || '로그인에 실패했습니다.');

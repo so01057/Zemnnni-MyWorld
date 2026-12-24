@@ -248,14 +248,22 @@ def test_asks_blog_id_when_write_url_fails_and_keeps_it_out_of_report(make_worke
 
 
 def test_next_method_when_first_inserts_nothing(make_worker, server):
-    worker = make_worker(quoteButton="button.not-there", actionTimeoutMs=1500)
+    """없는 인용구 버튼은 actionTimeoutMs가 다 지나야 실패하고, 그 뒤 다음 방법으로 넣는다.
+
+    actionTimeoutMs는 줄이지 않는다. 이 값은 그 창의 모든 동작에 걸려서(EditorPage.open의 set_default_timeout),
+    줄이면 성공해야 하는 동작도 가끔 걸린다: 글쓰기 창을 연 직후 첫 클릭(팝업 닫기)은 이 PC에서 0.4~3.5초 걸렸고,
+    1500ms일 때 50번에 2~8번 그 클릭이 시간 초과해 블록을 하나도 넣지 못했다(T-40di).
+    """
+    worker = make_worker(quoteButton="button.not-there")
     report = worker.run_test()
     rr = report.reviews[0]
-    quote = [b for b in rr.blocks if b.type == "quote"][0]
-    assert [a.method for a in quote.attempts] == ["TOOLBAR", "CLIPBOARD_PASTE"]
-    assert quote.attempts[0].error and not quote.attempts[0].inserted
-    assert quote.status == "넣음"
-    assert rr.result == "SAVED"
+    quotes = [b for b in rr.blocks if b.type == "quote"]
+    assert quotes, report.render()
+    quote = quotes[0]
+    assert [a.method for a in quote.attempts] == ["TOOLBAR", "CLIPBOARD_PASTE"], report.render()
+    assert quote.attempts[0].error and not quote.attempts[0].inserted, report.render()
+    assert quote.status == "넣음", report.render()
+    assert rr.result == "SAVED", report.render()
 
 
 @pytest.mark.parametrize("origin", ["same", "cross"])
@@ -323,11 +331,12 @@ def test_text_after_photo_when_editor_selects_uploaded_photo(make_worker, server
 def test_text_after_photo_when_caret_svg_covers_empty_paragraph(make_worker, server):
     """실제 네이버처럼 사진 아래 가운데 정렬 빈 문단에 캐럿 SVG가 덮여 있어도, 그 뒤 블록이 순서대로 들어간다.
 
-    0.1.1은 그 문단 한가운데를 누르려다 SVG가 클릭을 가로채 actionTimeoutMs 동안 멈췄다.
+    0.1.1은 그 문단 한가운데를 누르려다 SVG가 클릭을 가로채 actionTimeoutMs 동안 멈췄다. 지금은 누르지 않으므로
+    기다리는 동작이 없다. actionTimeoutMs는 줄이지 않는다(test_next_method_when_first_inserts_nothing 참고).
     """
     server.editor_options = {"caretOverlay": True}
     server.add(sample_review("R1"))
-    worker = make_worker(actionTimeoutMs=3000)
+    worker = make_worker()
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
     rr = report.reviews[0]

@@ -25,9 +25,42 @@
 ## 로그인 뒤 돌려보내기와 refresh 쿠키 (T-58c)
 
 - auth-ui는 로그인 뒤 `redirect_uri`로 돌려보낼 때 주소에 access token을 붙이지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 `POST /api/v1/auth/silent`를 불러 토큰을 받는다. 흐름, silent가 되는 조건, 고리 막기는 [jwt-security.md](../../explanation/jwt-security.md) 4.4에 있다. `redirect_uri` 허용 목록 검사(`apps/myworld-auth-ui-web/src/redirect.js`)는 그대로다. 이제 토큰 유출이 아니라 오픈 리다이렉트를 막는다. 로그인 화면의 "돌아가기" 버튼도 이 검사를 통과한 주소로만 가고, 통과하지 못하면 버튼이 없다(전에는 검사 없이 `redirect_uri`를 그대로 썼다. `javascript:` 주소가 로그인 화면 출처에서 돌 수 있었다).
-- 그래서 auth-ui에서 gateway로 가는 요청 중 refresh 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버린다.
-- 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 쿠키가 필요 없어 그대로 둔다.
+- 그래서 auth-ui에서 gateway로 가는 요청 중 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/pending/{token}`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버리고 쿠키도 싣지 않는다.
+- 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 그때 쿠키가 필요 없었고, T-66a부터 대기 쿠키를 실어야 해서 같은 값을 넣었다(아래 "소셜 로그인 확인 단계").
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
+
+## 소셜 로그인 확인 단계 (T-66a)
+
+흐름: 로그인 화면의 소셜 버튼 → `GET /oauth2/authorization/{provider}` → 소셜 사이트 → `GET /login/oauth2/code/{provider}`(콜백) → auth가 대기 정보(pending)를 만들고 auth-ui로 돌려보냄(`?oauth_pending=<토큰>&status=<상태>`) → auth-ui가 `GET /api/v1/auth/oauth/pending/{token}`으로 조회 → `POST .../confirm/{token}`(로그인) 또는 `POST .../register`(가입).
+
+- gateway는 `oauth/pending`, `oauth/confirm`, `oauth/register`를 공개 목록(`JwtAuthorizationFilter`)에 두지 않아 지금 운영에서는 이 셋이 401이다. 이 경로를 여는 일은 T-66이고, 이 절은 열어도 되게 auth 쪽을 맞춘 내용이다. auth의 `SecurityConfig`는 셋을 `permitAll`로 둔다.
+- 대기 정보의 상태(`CustomOAuth2UserService`):
+
+  | 상태 | 조건 | 할 수 있는 것 |
+  |---|---|---|
+  | `existing` | 이 소셜 계정(provider + provider의 사용자 id)이 `auth_user_oauth`에 저장된 연동과 같다 | confirm으로 그 통합계정에 로그인 |
+  | `email_in_use` | 이어져 있지 않은데, 소셜 계정의 이메일과 같은 이메일의 통합계정이 있다(소셜 쪽이 이메일을 확인했든 아니든) | 없음. 조회·confirm·register 모두 409 `AUTH044` |
+  | `new` | 둘 다 아니다 | register로 새 통합계정 가입 |
+
+- 같은 이메일의 기존 계정에 자동으로 잇지 않는다(임시 기본값, 이메일로 잇는 길을 열지는 주인 결정 대기). confirm은 연동을 새로 만들지 않고, 저장된 연동이 그 계정의 것인지 한 번 더 본 뒤에만 로그인시킨다. 화면은 서버가 준 문구 "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."를 로그인 화면에 보인다. 어떤 방법으로 가입됐는지는 알리지 않는다.
+- 소셜 쪽이 이메일을 확인했는지: 구글은 `email_verified`, 카카오는 `kakao_account.is_email_valid`와 `is_email_verified`가 모두 참일 때 확인된 것으로 본다. 대기 정보(`PendingEntry.emailVerified`)에 들고 있다. 가입(register)은 확인된 이메일만 `auth_users.email`과 `auth_user_oauth.email`에 저장하고, 확인되지 않은 이메일은 저장하지 않는다(가입은 받는다). 이유: `auth_users.email`은 NULL을 허용하고 `uq_auth_users_email`은 NULL끼리 부딪히지 않아 마이그레이션 없이 되고, 카카오는 이메일이 없거나 확인되지 않은 계정이 흔해 가입을 거절하면 쓸 수 없는 사용자가 생긴다. 그래서 T-66a 배포 뒤에 소셜 가입으로 저장된 이메일은 "소셜 쪽이 확인한 이메일"이다. 그 전에 저장된 행은 확인 여부를 알 수 없다(확인 여부를 행마다 남기려면 컬럼을 더하는 마이그레이션이 필요하다).
+- 대기 정보는 소셜 로그인을 한 브라우저에 묶인다. 콜백이 추측할 수 없는 값(256비트 난수)을 쿠키 `oauthPending`으로 내리고(`HttpOnly; Secure; Path=/api/v1/auth/oauth; Max-Age=600; SameSite=Strict`, Domain 없음) 같은 값을 대기 정보와 함께 둔다. 조회·confirm·register는 주소의 토큰과 이 쿠키가 함께 맞을 때만 된다. 쿠키가 없거나 틀리면 없는 토큰·만료된 토큰과 같은 410 `AUTH018`이다. confirm·register가 성공하면 쿠키를 지운다.
+- `SameSite=Strict`인 이유: 이 쿠키를 싣는 요청은 auth-ui(`auth.zemnnni.com`)가 gateway(`api.zemnnni.com`)로 보내는 fetch뿐이고 둘은 같은 사이트다. 쿠키는 소셜 사이트에서 돌아오는 콜백 응답이 내리는데, 최상위 이동의 응답이라 Strict여도 저장된다. 확인(2026-12-24, Chromium 153, 로컬 흉내 서버 셋: 다른 사이트 역할 `127.0.0.1`, 콜백·API 역할 `localhost`의 한 포트, 화면 역할 `localhost`의 다른 포트): 다른 사이트에서 302로 돌아올 때와 그 사이트의 문서가 이동시킬 때 모두, 화면의 `credentials: 'include'` GET·POST에 쿠키가 실렸다. 경로 밖(`/api/v1/auth/silent`) 요청, `credentials` 없는 요청, 다른 사이트 문서가 보낸 요청에는 실리지 않았다. Lax도 같은 결과여서 더 좁은 Strict를 골랐다. Firefox·Safari와 운영 도메인(https)에서는 확인하지 않았다.
+- 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
+- 저장소(`OAuthPendingStore`)는 auth 프로세스의 메모리다. 수명 10분, 만료는 읽을 때 검사하고 1분마다 청소한다(Spring 공유 스케줄러. 토큰마다 스레드를 만들지 않는다). 상한은 10,000건이고, 차면 만료된 것을 치운 뒤 가장 오래된 것부터 지운다. 운영 auth는 `replicas: 1`(`k8s/04-auth-backend.yaml`)이라 맞는다. 인스턴스를 둘 이상으로 늘리려면 저장소를 먼저 Redis 같은 공유 저장소로 옮겨야 한다(콜백을 받은 인스턴스와 조회를 받은 인스턴스가 다르면 410이 된다). auth를 다시 띄우면 진행 중이던 소셜 로그인은 처음부터 다시 해야 한다.
+- 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
+- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 다만 거절된 요청(410, 409)의 주소가 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)에 남아, 주소에 든 대기 토큰이 찍힐 수 있다. 이 토큰은 쿠키 없이는 쓸 수 없고 10분 뒤 죽는다. 가리기는 T-69에서 한다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
+- 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
+- 콜백 성공 처리(`OAuth2AuthenticationSuccessHandler`)는 T-66a 전에는 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
+- 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 같은 이메일은 잇지 않음, 확인된 이메일만 저장, 동시 confirm·register, 같은 이메일의 동시 가입), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
+
+## 포털 서비스 목록 (`portal_services`)
+
+- 홈 화면(`apps/myworld-home-web`)은 `GET /api/v1/portal/services`(공개)로 보이는 줄(`visible_yn` 'Y')을 `sort_order`, `name` 순서로 받아 카드로 그린다. 고정 카드는 없다. 목록에 있는 줄만 보인다.
+- 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
+- 시드는 `ON CONFLICT (service_key) DO NOTHING`이다. 이미 있는 줄은 고치지 않는다. 그래서 이름·설명·순서 같은 글은 관리자 화면(`apps/myworld-admin-ui-web`)의 서비스 탭에서 고치고, 그렇게 고친 값은 뒤의 마이그레이션이 덮어쓰지 않는다. 새 서비스를 목록에 더할 때는 새 마이그레이션 파일로 넣는다. 이미 적용된 파일은 고치지 않는다.
+- 홈 화면은 줄을 `category`로 묶어 보인다. 묶음 순서는 정하는 코드가 따로 없고, 목록에서 그 값이 처음 나온 순서다. 시드 그대로면 금융 · 투자(Invest) / 커리어(Portfolio, Blog) / 시스템(ID, Admin, 알림) / 생활(Plan)이고, 묶음 안은 `sort_order` 순서다.
+- 묶음 이름표는 화면의 `CATEGORY_LABEL`에 있다(`finance`, `career`, `dev`, `system`, `life`). 여기 없는 `category` 값은 그 글자 그대로 묶음 제목이 된다. 새 값을 쓰려면 이름표를 먼저(또는 함께) 내보낸다. `PortalServiceSeedMigrationTest`가 시드의 `category`가 이 목록 안에 있는지 본다.
 
 ## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
 
@@ -62,7 +95,11 @@
 ## notify 라우트와 오래 열린 연결(SSE)
 
 - notify는 게이트웨이가 넣는 `X-User-Id`를 그대로 믿는다. 그래서 `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 로그인 없이 여는 것은 `/notify/health` 하나다. `NotifyRouteTest`가 게이트웨이를 실제로 띄워 토큰 없는 요청 401, 밖에서 보낸 `X-User-Id`·`X-User-Role`이 토큰의 값으로 바뀌는 것, `;x=1`·`%2F`·퍼센트 인코딩·`//`·`..` 변형으로 토큰 없이 notify에 닿지 못하는 것을 본다.
-- `?access_token=` 쿼리 토큰: `JwtAuthorizationFilter`는 `Authorization` 헤더가 없으면 모든 경로에서 쿼리의 토큰을 받는다(invest의 SSE가 쓴다). notify API만 예외로 받지 않는다. 토큰이 주소, 접근 로그, 브라우저 기록에 남기 때문이다. 디코드한 경로와 라우트 술어가 맞추는 경로 중 하나라도 `/api/v1/notify` 자신이거나 그 아래면 쿼리 토큰을 보지 않고, 헤더가 없으면 401이다. 그래서 notify의 실시간 연결은 브라우저 `EventSource`(헤더를 못 붙인다)가 아니라 `fetch`로 스트림을 읽어야 한다.
+- 토큰은 `Authorization` 헤더로만 받는다(T-58b). `JwtAuthorizationFilter`는 주소의 `?access_token=` 쿼리를 읽지 않는다. 주소는 접근 로그, 브라우저 기록, Referer에 남기 때문이다. notify만이 아니라 invest, yuunnmy, plan을 포함한 모든 경로가 같다(전에는 notify만 예외로 쿼리 토큰을 받지 않았다).
+  - 헤더 없이 쿼리 토큰만 온 요청은 보호 경로에서 401이고, 공개 경로에서는 토큰 없는 요청으로 지나간다(`X-User-*` 헤더가 붙지 않는다). 헤더와 쿼리가 함께 오면 헤더의 토큰만 본다. 쿼리 값은 게이트웨이 로그에 남지 않는다(로그의 `path`는 쿼리를 뺀 경로다).
+  - 그래서 실시간 연결(SSE)은 브라우저 `EventSource`(헤더를 못 붙인다)가 아니라 `fetch`로 스트림을 읽는다. invest 대시보드 스트림은 T-58a에서 바꿨다.
+  - 이 배포 전에 열어 둔 옛 invest 화면 탭(`EventSource`에 쿼리 토큰을 쓰던 화면)은 실시간 갱신이 401로 멈춘다. 자료는 보통 요청(헤더 토큰)으로 계속 보이고, 새로 고침하면 새 화면이 된다.
+  - 테스트: `JwtAuthorizationFilterTest`(쿼리 토큰만으로는 invest·yuunnmy·notify·plan·portfolio 어디도 401, 공개 경로는 사용자 헤더 없이 통과, 헤더가 있으면 헤더로 판단), `NotifyRouteTest`(게이트웨이를 띄워 경로 변형까지).
 - 응답 시간 제한: `spring.cloud.gateway.httpclient.response-timeout`과 라우트별 `response-timeout` 메타데이터를 두지 않았다. 값이 없으면 Spring Cloud Gateway(2023.0.1)는 응답 시간 제한을 걸지 않아, 이벤트가 없는 조용한 연결도 게이트웨이가 끊지 않는다. `NotifyRouteConfigurationTest`가 이 값이 없는지 본다. 이 값을 전체에 넣으면 SSE가 그 시간마다 끊긴다. 넣어야 하면 notify 라우트는 메타데이터 `response-timeout: -1`로 뺀다.
 - 응답 흘려 보내기: `text/event-stream` 응답은 게이트웨이가 모으지 않고 조각마다 바로 보낸다. `NotifyRouteTest`가 2초 간격의 이벤트 둘 중 첫 이벤트가 둘째를 보내기 전에 도착하는지 본다. notify 라우트에는 응답을 읽거나 바꾸는 필터(`ModifyResponseBody` 등)를 붙이지 않는다.
 - 게이트웨이 밖은 확인하지 않았다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 https 리다이렉트 미들웨어뿐이고 시간 제한이나 Buffering 미들웨어가 없다. Traefik 자체의 기본 시간 제한과 중간 프록시가 조용한 연결을 끊는지는 SSE를 배포할 때 운영에서 본다. 서버가 주기적으로 주석 줄(`: ping`)을 보내면 안전하다.
@@ -112,5 +149,6 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-24 T-66a: 소셜 로그인 확인 단계를 고쳤다(auth와 auth-ui만, gateway는 그대로). 같은 이메일의 기존 계정에 자동으로 잇지 않는다. 대기 정보를 로그인한 브라우저의 쿠키에 묶었다. 같은 토큰은 한 번만 쓰인다. 저장소가 토큰마다 스레드를 만들지 않는다. 소셜 로그인 흐름이 스스로 남기는 로그에 토큰·이메일을 남기지 않는다(거절된 요청의 주소는 T-69). 새 에러 코드 `AUTH044`.
 - 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.

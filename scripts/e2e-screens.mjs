@@ -21,6 +21,11 @@
  * 같은 폴더의 summary.json 에 화면마다 가로 넘침과 24px 미만 터치 영역(WCAG 2.5.8)을 적는다.
  * 페이지 오류(콘솔 error, 처리 안 된 예외, 로컬 요청 실패, 5xx)나 찾지 못한 조작이 있으면 종료 코드 1.
  * 일부러 오류를 만든 화면은 그 화면의 오류를 세지 않는다.
+ * 실패 기록: 장면이 실패하면 같은 폴더의 failures.json 에 일어난 순서로 남긴다(장면, 그때의 주소, 오류 처음 몇 줄, 콘솔 오류와
+ * 실패한 요청 처음 몇 줄과 건수, 스크린샷). 화면에는 묶음마다 첫 실패 하나만 풀어 찍고 뒤따른 실패는 수만 찍는다.
+ * 기록의 주소는 출처와 경로만 남기고 쿼리와 토큰 모양 글자는 지운다(scrubUrl, scrubText).
+ * 장면은 저마다 새 컨텍스트에서 시작하고 실패하거나 예외가 나도 닫은 뒤 다음 장면으로 간다.
+ * 앱의 dev 서버는 scripts/e2e-vite-server.mjs 로 띄운다. 의존성 캐시는 서버마다 <앱>/node_modules/.vite-e2e/<포트> 로 따로 쓴다.
  * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  *
@@ -609,9 +614,12 @@ const DRAFT_USAGE_FULFILL = [
 ];
 
 /*
- * 리뷰 목록의 초안 상태(T-40bh)를 보이는 지어낸 목록. 첫 요청에서 "지어낸 완료 가게"는 만드는 중이고, 다음 요청(새 리뷰에 갔다 돌아옴)에서
- * 초안이 끝나 "초안 완료 · 시각"과 "새" 표시가 붙는다. 나머지 둘은 계속 만드는 중·실패다. 링크는 누르지 않는다
+ * 리뷰 목록의 초안 상태(T-40bh)를 보이는 지어낸 목록. 처음에는 "지어낸 완료 가게"가 만드는 중이고, 새 리뷰 화면에 갔다 돌아오면
+ * 초안이 끝나 "초안 완료 · 시각"과 "새" 표시가 붙는다. 나머지 둘은 계속 만드는 중·실패다. 링크는 누르지 않는다.
+ * 답은 요청 횟수가 아니라 그 페이지가 새 리뷰 화면(컨셉 목록 요청)에 다녀왔는지로 정한다(T-65). dev(StrictMode)는 첫 화면에서
+ * 목록을 두 번 읽는데, 횟수로 정하면 두 번째 답(완료)이 먼저 그려질 때 화면이 그 초안을 이미 본 것으로 적어 "새"가 끝내 안 생긴다
  */
+const listLeftOnce = new WeakSet(); /* 새 리뷰 화면에 다녀온 page */
 const FAKE_LIST_REVIEW = (id, storeName, extra) => ({
   reviewId: `01JFAKELISTREVIEW00000000${id}`, ownerUserId: '01JFAKEOWNER00000000000001', status: 'UPLOADED', storeName,
   photoCount: 3, latestDraftVersion: null, draftingYn: 'N', draftError: null, sponsoredYn: 'N',
@@ -619,12 +627,12 @@ const FAKE_LIST_REVIEW = (id, storeName, extra) => ({
 });
 const REVIEW_LIST_STATUS_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET',
-  respond: (route, n) => route.fulfill({
+  respond: (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({
       success: true,
       data: [
-        FAKE_LIST_REVIEW(1, '지어낸 완료 가게', n === 1
+        FAKE_LIST_REVIEW(1, '지어낸 완료 가게', !listLeftOnce.has(pageOf(route))
           ? { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:00:00+09:00' }
           : { status: 'DRAFTED', latestDraftVersion: 1, latestDraftAt: '2026-12-21T14:05:00+09:00', modifiedAt: '2026-12-21T14:35:00+09:00' }),
         FAKE_LIST_REVIEW(2, '지어낸 만드는 중 가게', { draftingYn: 'Y', draftStartedAt: '2026-12-21T14:10:00+09:00' }),
@@ -632,6 +640,9 @@ const REVIEW_LIST_STATUS_FULFILL = [{
       ],
     }),
   }),
+}, {
+  match: /\/api\/v1\/yuunnmy\/review\/concepts$/, method: 'GET',
+  respond: (route) => { listLeftOnce.add(pageOf(route)); return route.fallback(); },
 }];
 
 /* 관리자 말투 가이드 화면의 지어낸 응답. 가이드 내용은 지어낸 마크다운 */
@@ -688,6 +699,49 @@ const NOTIFY_ROOMS_MATCH = /\/api\/v1\/notify\/rooms$/;
 const NOTIFY_LIST_MATCH = /\/api\/v1\/notify\/rooms\/[^/]+\/notifications$/;
 const NOTIFY_READ = { match: /\/api\/v1\/notify\/rooms\/[^/]+\/read$/, method: 'POST', data: { service: 'plan', unreadCount: 0 } };
 const notifyJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+/*
+ * notify 실시간 연결(GET /stream). 지어낸 방 목록을 실제 서버의 unread 이벤트가 덮어쓰지 않게 모든 notify 화면에서 지어낸다.
+ * 보통은 응답을 보류한다(붙는 중: 화면에 아무 표시도 없고 30초 주기 읽기가 돈다).
+ * route.fulfill 은 본문을 한 번에 주고 닫으므로, 이벤트를 넣는 화면은 "이벤트를 주고 닫는 연결"을 이어서 쓴다(화면은 조용히 다시 붙는다).
+ */
+const NOTIFY_STREAM_MATCH = /\/api\/v1\/notify\/stream$/;
+const NOTIFY_STREAM_IDLE = { match: NOTIFY_STREAM_MATCH, method: 'GET', respond: () => new Promise(() => {}) };
+const notifySse = (route, events) => route.fulfill({
+  status: 200, contentType: 'text/event-stream',
+  body: events.map(([event, data, id]) => `${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+});
+/* 위를 읽는 중에 새 알림이 오는 화면: 맨 위 알림의 "지우기"를 누르면(목록이 맨 위로 올라간다) 그 요청을 신호로 둘째 연결이 새 알림을 보낸다 */
+const NOTIFY_TALL_ROOM = Array.from({ length: 12 }, (_, i) => FAKE_NOTIFICATION(12 - i, `2026-12-${i < 6 ? 23 : 22}T0${(11 - i) % 9}:00:00Z`, `지어낸 알림 ${12 - i}`, { body: '지어낸 본문\n둘째 줄' }));
+const NOTIFY_LIVE = { id: NOTIFY_ID(13), service: 'plan', title: '위를 읽는 중에 온 지어낸 알림', body: '', path: '', level: 'info', occurredAt: '2026-12-23T09:30:00Z' };
+const notifyGates = new WeakMap();
+const notifyGate = (page) => {
+  if (!notifyGates.has(page)) {
+    let open;
+    const opened = new Promise((resolve) => { open = resolve; });
+    notifyGates.set(page, { opened, open });
+  }
+  return notifyGates.get(page);
+};
+const NOTIFY_NEW_BELOW_FULFILL = [
+  { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+  { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_TALL_ROOM, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+  NOTIFY_READ,
+  {
+    match: /\/api\/v1\/notify\/notifications\/[^/]+$/, method: 'DELETE',
+    respond: (route) => { notifyGate(pageOf(route)).open(); return notifyJson(route, null); },
+  },
+  {
+    match: NOTIFY_STREAM_MATCH, method: 'GET',
+    respond: async (route, n) => {
+      const unread = ['unread', { unreadCount: 13, rooms: [{ service: 'blog', unreadCount: 0 }, { service: 'invest', unreadCount: 12 }, { service: 'plan', unreadCount: 1 }, { service: 'system', unreadCount: 0 }] }];
+      if (n === 1) return notifySse(route, [['unread', { ...unread[1], unreadCount: 12, rooms: unread[1].rooms.map((r) => (r.service === 'plan' ? { ...r, unreadCount: 0 } : r)) }]]);
+      if (n > 2) return undefined;
+      await notifyGate(pageOf(route)).opened;
+      /* 같은 알림을 두 번 보낸다: 화면에는 한 번만 보이고 "새 알림 1개"여야 한다 */
+      return notifySse(route, [['notification', NOTIFY_LIVE, NOTIFY_LIVE.id], unread, ['notification', NOTIFY_LIVE, NOTIFY_LIVE.id], unread]);
+    },
+  },
+];
 
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
@@ -798,16 +852,17 @@ const APPS = {
     port: 5181,
     /* 가입 절차가 없다. 로그인한 사용자면 바로 쓴다 */
     scenes: [
-      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
+      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [NOTIFY_STREAM_IDLE, { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
       /* 여러 방: 한글 이름, 마지막 알림 제목 한 줄, 시각(오늘·올해·다른 해), 안 읽은 수 */
       {
         name: 'rooms', expectText: '포트폴리오', noText: ['undefined'],
-        fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
+        fulfill: [NOTIFY_STREAM_IDLE, { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
       },
       /* 방 하나: 날짜 구분선, important, 긴 본문, 태그가 글자로 보이는 본문, 링크가 없는 알림. 읽음 요청이 나가야 한다 */
       {
         name: 'room', path: '/rooms/plan', expectText: '<b>굵게</b>', noText: ['undefined'], expectRequest: [/\/api\/v1\/notify\/rooms\/plan\/read$/],
         fulfill: [
+          NOTIFY_STREAM_IDLE,
           { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
           { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
           NOTIFY_READ,
@@ -817,6 +872,7 @@ const APPS = {
       {
         name: 'room-loading-more', path: '/rooms/plan', expectText: '이전 알림을 불러오는 중', expectRequest: [/\/notifications\?before=/],
         fulfill: [
+          NOTIFY_STREAM_IDLE,
           { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
           {
             match: NOTIFY_LIST_MATCH, method: 'GET',
@@ -825,6 +881,29 @@ const APPS = {
               : notifyJson(route, { items: NOTIFY_ROOM_ITEMS.slice(0, 2), hasNext: true, nextBefore: NOTIFY_ID(5) })),
           },
           NOTIFY_READ,
+        ],
+      },
+      /* 위를 읽는 중에 온 새 알림: 목록은 자리를 지키고 "새 알림 1개" 버튼만 뜬다. 방 목록의 마지막 알림과 안 읽은 수도 바뀐다 */
+      {
+        name: 'room-new-below', path: '/rooms/plan', expectText: '새 알림 1개', noText: ['undefined', '실시간 연결이 끊'],
+        fulfill: NOTIFY_NEW_BELOW_FULFILL, actions: [{ css: '.noti-delete' }, { wait: 2500 }],
+      },
+      /* 실시간 연결이 끊겨 다시 붙는 중(503): 머리 아래에 작게 보이고, 목록은 30초 주기 읽기로 그대로 쓴다 */
+      {
+        name: 'stream-reconnecting', path: '/rooms/plan', expectText: '실시간 연결이 끊겨 다시 연결하는 중이에요', noText: ['undefined'],
+        fulfill: [
+          { match: NOTIFY_STREAM_MATCH, method: 'GET', status: 503, problem: { code: 'COMMON503', detail: '지어낸 점검 중' } },
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+          NOTIFY_READ,
+        ],
+      },
+      /* 다시 붙기를 그만둔 뒤(요청이 틀렸다는 400): "다시 연결하는 중"이 아니라 "끊겼어요"와 "다시 연결" 버튼 */
+      {
+        name: 'stream-stopped', expectText: '실시간 연결이 끊겼어요', noText: ['다시 연결하는 중'],
+        fulfill: [
+          { match: NOTIFY_STREAM_MATCH, method: 'GET', status: 400, problem: { code: 'COMMON400', detail: '지어낸 잘못된 요청' } },
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2) },
         ],
       },
       { name: 'error', mock: 'error', expectText: '방 목록을 불러오지 못했어요' },
@@ -1633,12 +1712,87 @@ async function act(page, a, variant) {
   await page.waitForTimeout(500);
 }
 
+/* 기록에 남기는 주소는 출처와 경로만이다. 쿼리(토큰·검색어)와 # 뒤는 지우고, 쿼리가 있었다는 것만 ?… 로 남긴다 */
+export function scrubUrl(url) {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}${u.search ? '?…' : ''}`;
+  } catch {
+    return String(url).split(/[?#]/)[0];
+  }
+}
+
+/* 페이지에서 온 글(콘솔, 예외, Playwright 오류 문구)에 섞인 주소의 쿼리와 토큰 모양 글자를 지운다 */
+export function scrubText(text) {
+  return String(text)
+    .replace(/\bhttps?:\/\/[^\s"'<>)\]]+/g, (m) => scrubUrl(m))
+    .replace(/(\/[\w\-./%~]*)\?[^\s"'<>)\]]+/g, '$1?…')
+    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '<token>')
+    .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1<token>')
+    .replace(/\b((?:access|refresh)_?token|token)=[^&\s"'<>)\]]+/gi, '$1=<token>');
+}
+
+/* 실패한 장면 하나에 남기는 콘솔 오류·실패한 요청 줄 수. 그 뒤는 건수만 센다 */
+const KEEP_CONSOLE = 5;
+const KEEP_NETWORK = 8;
+const KEEP_MESSAGES = 5;
+const keeper = (keep) => ({ total: 0, lines: [], keep });
+const keepLine = (k, line) => {
+  k.total += 1;
+  if (k.lines.length < k.keep) k.lines.push(line.length > 300 ? `${line.slice(0, 300)}…` : line);
+};
+const isLocalHost = (url) => {
+  try {
+    const { hostname } = new URL(url);
+    return hostname === 'localhost' || hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+};
+
+/*
+ * 실패 기록(일어난 순서) → 찍을 줄. 묶음마다 첫 실패 하나만 주소·콘솔·요청·스크린샷까지 풀어 쓰고,
+ * 그 묶음에서 뒤따른 실패는 장면 수와 오류 건수, 이름 몇 개만 남긴다(전부는 failures.json)
+ */
+const sceneName = (f) => (f.scene ? `${f.scene}${f.variant ? `/${f.variant}` : ''}` : '(장면 밖)');
+export function failureReport(failures) {
+  const lines = [];
+  const byLabel = new Map();
+  for (const f of [...failures].sort((a, b) => a.at - b.at)) byLabel.set(f.label, [...(byLabel.get(f.label) ?? []), f]);
+  let head = '첫 오류';
+  for (const [label, list] of byLabel) {
+    const [first, ...rest] = list;
+    lines.push(`  ${head} [${label}]${first.scene ? ` ${sceneName(first)}` : ''} (시작 뒤 ${first.at}초)`);
+    lines.push(`    오류: ${first.messages[0]}`);
+    if (first.url) lines.push(`    주소: ${first.url}`);
+    for (const [name, k] of [['콘솔 오류', first.console], ['실패한 요청', first.network]]) {
+      if (!k?.total) continue;
+      lines.push(`    ${name} ${k.total}건${k.total > k.lines.length ? `, 처음 ${k.lines.length}줄` : ''}:`);
+      for (const l of k.lines) lines.push(`      ${l}`);
+    }
+    if (first.screenshot) lines.push(`    스크린샷: ${first.screenshot}`);
+    const more = first.errors - 1;
+    if (more > 0) lines.push(`    같은 장면의 오류 ${more}건 더`);
+    if (rest.length) {
+      const names = rest.map(sceneName);
+      lines.push(`    뒤따른 실패 ${rest.length}개 장면, 오류 ${rest.reduce((n, f) => n + f.errors, 0)}건: ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` 외 ${names.length - 6}개` : ''}`);
+    }
+    head = '다른 묶음의 첫 오류';
+  }
+  return lines;
+}
+
+const sinceStart = () => Math.round((Date.now() - startedAt) / 1000);
+/* 장면 밖에서 난 오류(서버가 안 뜸, 예산 초과, 시드 실패)도 같은 모양의 기록으로 남긴다 */
+const jobFailure = (label, message, scene = null) => ({ label, scene, variant: null, at: sinceStart(), url: null, errors: 1, messages: [message], console: null, network: null, screenshot: null });
+
 async function runApp(browser, job, outDir, onlyPath, summary) {
   const { app, port } = job;
   const conf = APPS[app];
   const appDir = [`apps/myworld-${app}-ui-web`, `apps/myworld-${app}-web`].find((d) => existsSync(join(root, d)));
   if (!appDir || !conf) throw new Error(`앱을 찾을 수 없다: ${app}`);
-  const vite = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
+  /* 의존성 캐시는 서버(포트)마다 따로 둔다. 같은 앱의 묶음들이 한 폴더를 같이 쓰면 서로의 묶음을 바꿔 놓는다(e2e-vite-server.mjs) */
+  const vite = spawn(process.execPath, [join(root, 'scripts', 'e2e-vite-server.mjs'), join(root, appDir), String(port), join(root, appDir, 'node_modules', '.vite-e2e', String(port))], {
     cwd: join(root, appDir),
     env: { ...process.env, ...(conf.env ?? {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -1648,140 +1802,197 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
   vite.stderr.on('data', (d) => { viteLog += d; });
 
   const errors = [];
+  const failures = [];
   const external = new Set();
   const shots = [];
   const scenes = onlyPath ? [{ name: onlyPath.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root', path: onlyPath }] : job.scenes;
+  /* 실패 하나를 기록한다. 이 묶음의 첫 실패는 끝까지 기다리지 않고 바로 한 줄 찍는다 */
+  const record = (failure) => {
+    if (!failures.length) console.log(`  ✗ ${job.label} 첫 오류 (시작 뒤 ${failure.at}초): ${failure.messages[0]}`);
+    failures.push(failure);
+  };
   try {
     const base = `http://localhost:${port}`;
     await waitFor(base, 60).catch((e) => { throw new Error(`${e.message}\n${viteLog}`); });
     const users = {};
+    /* 사용자는 시드까지 끝난 뒤에만 기억한다. 시드가 실패한 사용자를 뒤 장면이 그대로 쓰면 그 실패가 장면마다 되풀이된다 */
     const tokenFor = async (scene) => {
       if (conf.anonymousOnly || scene.anonymous) return null;
       const seedName = typeof scene.seed === 'string' ? scene.seed : app;
       const key = scene.user ? `user:${scene.user}` : `${scene.admin || conf.admin ? 'admin' : 'user'}${scene.seed ? `-seed-${seedName}` : ''}`;
       if (!users[key]) {
-        users[key] = scene.user ? await conf.users[scene.user]() : await newUser(app, { admin: !!(scene.admin || conf.admin) });
-        if (scene.seed) await SEED[seedName](users[key]);
+        const created = scene.user ? await conf.users[scene.user]() : await newUser(app, { admin: !!(scene.admin || conf.admin) });
+        if (scene.seed) await SEED[seedName](created);
+        users[key] = created;
       }
       return users[key];
     };
     scenesLoop: for (const scene of scenes) {
-      const token = await tokenFor(scene);
+      let token;
+      try {
+        token = await tokenFor(scene);
+      } catch (e) {
+        const message = `[${app} ${scene.name}] 사용자·시드를 만들지 못해 이 장면을 건너뛰었다: ${scrubText(e.message.split('\n')[0])}`;
+        errors.push(message);
+        record(jobFailure(job.label, message, scene.name));
+        continue;
+      }
       const path = scene.path ?? '/';
       const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
       const mocked = !!(scene.mock || scene.mockAll || scene.fulfill);
       for (const v of VARIANTS) {
         if (scene.only === 'mobile' && !v.mobile) continue;
         const tag = `${scene.name}/${v.name}`;
-        const sceneErrors = [];
         if (overBudget()) {
-          errors.push(`[${job.label}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`);
+          const message = `[${job.label}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`;
+          errors.push(message);
+          record(jobFailure(job.label, message));
           break scenesLoop;
         }
-        const context = await newGuardedContext(browser, {
-          viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
-          isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
-        }, prodRequests);
-        /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */
-        await context.route((u) => u.hostname === 'developers.kakao.com', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
-        /* 테마는 모든 앱이 @myworld/ui-common THEME_STORAGE_KEY('mwThemeMode') 하나로 캐시하고, 로그인하면 서버 값(themeModeCd)으로 덮어쓴다. 둘 다 맞춘다 */
-        const themeMode = v.dark ? 'DARK' : 'LIGHT';
-        if (token) await api('PUT', '/api/v1/users/me/preferences', { themeModeCd: themeMode }, token);
-        await context.addInitScript((mode) => { try { localStorage.setItem('mwThemeMode', mode); } catch { /* 저장소 없음 */ } }, themeMode);
-        const page = await context.newPage();
-        if (scene.mock) {
-          await context.route(DATA[app], (route) => (scene.mock === 'error'
-            ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: '일시적인 서버 오류', code: 'E2E500' }) })
-            : new Promise(() => {})));
-        }
-        for (const f of scene.fulfill ?? []) {
-          let calls = 0;
-          await context.route((u) => f.match.test(u.pathname), (route) => {
-            if (f.method && route.request().method() !== f.method) return route.fallback();
-            if (f.respond) return f.respond(route, ++calls);
-            const data = typeof f.data === 'function' ? f.data() : f.data;
-            return f.problem
-              ? route.fulfill({ status: f.status ?? 400, contentType: 'application/problem+json', body: JSON.stringify({ status: f.status ?? 400, ...f.problem }) })
-              : route.fulfill({ status: f.status ?? 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
-          });
-        }
-        if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
-        page.on('pageerror', (e) => sceneErrors.push(`[${tag}] ${e.message}`));
-        if (scene.noRequest) {
-          page.on('request', (r) => {
-            if (scene.noRequest.test(new URL(r.url()).pathname)) errors.push(`[${app} ${tag}] 나가면 안 되는 요청: ${r.method()} ${r.url().split('?')[0]}`);
-          });
-        }
-        const seenRequests = [];
-        if (scene.expectRequest) page.on('request', (r) => { const u = new URL(r.url()); seenRequests.push(u.pathname + u.search); });
-        /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
-        page.on('console', (m) => {
-          if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) sceneErrors.push(`[${tag}] console: ${m.text()}`);
-        });
-        page.on('requestfailed', (r) => {
-          const where = new URL(r.url()).hostname;
-          if (where === 'localhost' || where === '127.0.0.1') {
-            if (r.failure()?.errorText !== 'net::ERR_ABORTED') sceneErrors.push(`[${tag}] ${r.failure()?.errorText} ${r.url()}`);
-          } else if (!isProdUrl(r.url())) external.add(r.url());
-        });
-        page.on('response', (r) => {
-          const u = new URL(r.url());
-          if (r.status() >= 500 && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) sceneErrors.push(`[${tag}] ${r.status()} ${r.url()}`);
-        });
-        /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
-        let loaded = false;
-        for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
-          try {
-            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-            loaded = true;
-          } catch (e) {
-            if (attempt === 2) errors.push(`[${app} ${tag}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name}). 이 앱의 남은 화면은 건너뛴다`);
-          }
-        }
-        if (!loaded) {
-          await context.close();
-          break scenesLoop;
-        }
-        if (scene.mock === 'loading') {
-          await page.waitForTimeout(1500);
-        } else {
-          await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
-          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-          await page.waitForTimeout(600);
-        }
-        for (const a of scene.actions ?? []) {
-          try {
-            await act(page, a, v);
-          } catch (e) {
-            errors.push(`[${app} ${tag}] 조작 실패 ${JSON.stringify(a)}: ${e.message.split('\n')[0]}`);
-            break;
-          }
-        }
-        if (scene.expectRequest) {
-          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-          for (const want of scene.expectRequest) {
-            if (!seenRequests.some((u) => want.test(u))) errors.push(`[${app} ${tag}] 나가야 할 요청이 없다: ${want}`);
-          }
-        }
-        if (scene.expectText || scene.noText) {
-          const text = await page.locator('body').innerText().catch(() => '');
-          const title = await page.title().catch(() => '');
-          if (scene.expectText && !text.includes(scene.expectText)) errors.push(`[${app} ${tag}] 보여야 할 글이 없다: ${scene.expectText}`);
-          for (const no of scene.noText ?? []) {
-            if (text.includes(no) || title.includes(no)) errors.push(`[${app} ${tag}] 보이면 안 되는 글: ${no}`);
-          }
-        }
-        const metrics = await Promise.race([
-          page.evaluate(measurePage),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('measurePage 10초 초과')), 10000).unref()),
-        ]).catch(() => ({ overflowX: 0, smallTargets: [] }));
+        /*
+         * 이 장면의 오류(일어난 순서). 장면마다 새 컨텍스트에서 시작하고, 무슨 일이 있어도(예외 포함) 닫고 다음 장면으로 간다.
+         * 콘솔 오류와 실패한 요청은 오류로 세지 않는 장면(일부러 오류를 만든 화면)에서도 모아 두었다가, 그 장면이 실패하면 기록에 붙인다
+         */
+        const fail = [];
+        const seen = { console: keeper(KEEP_CONSOLE), network: keeper(KEEP_NETWORK) };
         const file = join(outDir, `${app}-${scene.name}-${v.name}.png`);
-        const scrolled = (scene.actions ?? []).some((a) => a.scroll !== undefined);
-        await page.screenshot({ path: file, fullPage: !scrolled, timeout: 20000 });
-        shots.push(file);
-        summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
-        if (!mocked) errors.push(...sceneErrors.map((e) => `[${app} ${e.slice(1)}`));
-        await context.close();
+        let context = null;
+        let page = null;
+        let shot = false;
+        let stop = false;
+        try {
+          context = await newGuardedContext(browser, {
+            viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
+            isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
+          }, prodRequests);
+          /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */
+          await context.route((u) => u.hostname === 'developers.kakao.com', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+          /* 테마는 모든 앱이 @myworld/ui-common THEME_STORAGE_KEY('mwThemeMode') 하나로 캐시하고, 로그인하면 서버 값(themeModeCd)으로 덮어쓴다. 둘 다 맞춘다 */
+          const themeMode = v.dark ? 'DARK' : 'LIGHT';
+          if (token) await api('PUT', '/api/v1/users/me/preferences', { themeModeCd: themeMode }, token);
+          await context.addInitScript((mode) => { try { localStorage.setItem('mwThemeMode', mode); } catch { /* 저장소 없음 */ } }, themeMode);
+          page = await context.newPage();
+          if (scene.mock) {
+            await context.route(DATA[app], (route) => (scene.mock === 'error'
+              ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: '일시적인 서버 오류', code: 'E2E500' }) })
+              : new Promise(() => {})));
+          }
+          for (const f of scene.fulfill ?? []) {
+            let calls = 0;
+            await context.route((u) => f.match.test(u.pathname), (route) => {
+              if (f.method && route.request().method() !== f.method) return route.fallback();
+              if (f.respond) return f.respond(route, ++calls);
+              const data = typeof f.data === 'function' ? f.data() : f.data;
+              return f.problem
+                ? route.fulfill({ status: f.status ?? 400, contentType: 'application/problem+json', body: JSON.stringify({ status: f.status ?? 400, ...f.problem }) })
+                : route.fulfill({ status: f.status ?? 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+            });
+          }
+          if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
+          /* 페이지 오류는 일부러 오류를 만든 장면(mocked)에서는 세지 않는다 */
+          const pageError = (message) => { if (!mocked) fail.push(`[${app} ${tag}] ${message}`); };
+          page.on('pageerror', (e) => {
+            const text = scrubText(e.message);
+            keepLine(seen.console, `예외: ${text}`);
+            pageError(text);
+          });
+          if (scene.noRequest) {
+            page.on('request', (r) => {
+              if (scene.noRequest.test(new URL(r.url()).pathname)) fail.push(`[${app} ${tag}] 나가면 안 되는 요청: ${r.method()} ${r.url().split('?')[0]}`);
+            });
+          }
+          const seenRequests = [];
+          if (scene.expectRequest) page.on('request', (r) => { const u = new URL(r.url()); seenRequests.push(u.pathname + u.search); });
+          /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
+          page.on('console', (m) => {
+            if (m.type() !== 'error' || m.text().startsWith('Failed to load resource')) return;
+            const text = scrubText(m.text());
+            keepLine(seen.console, text);
+            pageError(`console: ${text}`);
+          });
+          page.on('requestfailed', (r) => {
+            const why = r.failure()?.errorText;
+            const where = scrubUrl(r.url());
+            if (why !== 'net::ERR_ABORTED') keepLine(seen.network, `${r.method()} ${where} ${why}`);
+            if (isLocalHost(r.url())) {
+              if (why !== 'net::ERR_ABORTED') pageError(`${why} ${where}`);
+            } else if (!isProdUrl(r.url())) external.add(where);
+          });
+          page.on('response', (r) => {
+            if (r.status() < 400) return;
+            const where = scrubUrl(r.url());
+            keepLine(seen.network, `${r.request().method()} ${where} → ${r.status()}`);
+            if (r.status() >= 500 && isLocalHost(r.url())) pageError(`${r.status()} ${where}`);
+          });
+          /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
+          let loaded = false;
+          for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
+            try {
+              await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+              loaded = true;
+            } catch (e) {
+              if (attempt === 2) fail.push(`[${app} ${tag}] 페이지가 두 번 모두 45초 안에 열리지 않았다 (${e.name}). 이 앱의 남은 화면은 건너뛴다`);
+            }
+          }
+          if (!loaded) {
+            stop = true;
+          } else {
+            if (scene.mock === 'loading') {
+              await page.waitForTimeout(1500);
+            } else {
+              await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+              await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+              await page.waitForTimeout(600);
+            }
+            for (const a of scene.actions ?? []) {
+              try {
+                await act(page, a, v);
+              } catch (e) {
+                fail.push(`[${app} ${tag}] 조작 실패 ${JSON.stringify(a)}: ${scrubText(e.message.split('\n')[0])}`);
+                break;
+              }
+            }
+            if (scene.expectRequest) {
+              await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+              for (const want of scene.expectRequest) {
+                if (!seenRequests.some((u) => want.test(u))) fail.push(`[${app} ${tag}] 나가야 할 요청이 없다: ${want}`);
+              }
+            }
+            if (scene.expectText || scene.noText) {
+              const text = await page.locator('body').innerText().catch(() => '');
+              const title = await page.title().catch(() => '');
+              if (scene.expectText && !text.includes(scene.expectText)) fail.push(`[${app} ${tag}] 보여야 할 글이 없다: ${scene.expectText}`);
+              for (const no of scene.noText ?? []) {
+                if (text.includes(no) || title.includes(no)) fail.push(`[${app} ${tag}] 보이면 안 되는 글: ${no}`);
+              }
+            }
+            const metrics = await Promise.race([
+              page.evaluate(measurePage),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('measurePage 10초 초과')), 10000).unref()),
+            ]).catch(() => ({ overflowX: 0, smallTargets: [] }));
+            const scrolled = (scene.actions ?? []).some((a) => a.scroll !== undefined);
+            await page.screenshot({ path: file, fullPage: !scrolled, timeout: 20000 });
+            shot = true;
+            shots.push(file);
+            summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
+          }
+        } catch (e) {
+          fail.push(`[${app} ${tag}] 장면을 끝내지 못했다: ${scrubText(String(e?.message ?? e).split('\n')[0])}`);
+        } finally {
+          if (fail.length) {
+            /* 스크린샷을 찍기 전에 멈췄으면 보이는 화면만이라도 남긴다 */
+            if (!shot && page) shot = await page.screenshot({ path: file, timeout: 5000 }).then(() => true, () => false);
+            record({
+              label: job.label, scene: scene.name, variant: v.name, at: sinceStart(),
+              url: page ? scrubUrl(page.url()) : null, errors: fail.length, messages: fail.slice(0, KEEP_MESSAGES),
+              console: seen.console, network: seen.network,
+              screenshot: shot ? file.slice(root.length + 1).replace(/\\/g, '/') : null,
+            });
+            errors.push(...fail);
+          }
+          await context?.close().catch(() => {});
+        }
+        if (stop) break scenesLoop;
       }
     }
   } finally {
@@ -1792,7 +2003,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
     vite.unref();
     vite.kill();
   }
-  return { app, shots, errors, external };
+  return { app, shots, errors, external, failures };
 }
 
 /* 전체 예산. 넘기면 남은 앱·화면을 건너뛰고 그때까지 찍은 것과 오류를 남긴 채 종료 코드 1 */
@@ -1865,6 +2076,9 @@ export function screensScriptOwners(source, changedLines) {
   return owners;
 }
 
+/* 화면 e2e가 앱마다 띄우는 dev 서버. verify-scope.mjs 는 이 파일을 화면 스크립트로 알지 못하므로 여기서 전체로 고른다 */
+const VITE_SERVER_SCRIPT = 'scripts/e2e-vite-server.mjs';
+
 /*
  * 바뀐 파일 목록 → { all, apps, reason }. apps 는 APPS 순서.
  * screensOwners 는 scripts/e2e-screens.mjs 가 바뀌었을 때 그 변경이 닿는 앱 집합(null 이면 전체)
@@ -1874,6 +2088,7 @@ export function selectApps(files, screensOwners = null, layout = repoLayout()) {
   const all = (reason) => ({ all: true, apps: Object.keys(APPS), reason });
   for (const f of files.map((x) => x.replace(/\\/g, '/'))) {
     const c = classify(f, layout);
+    if (f === VITE_SERVER_SCRIPT) return all(`${f} 가 바뀌었다(화면 e2e가 앱마다 띄우는 dev 서버)`);
     if (c.unit === 'screens') {
       if (!screensOwners) return all(`${f} 의 실행기·공통 부분이 바뀌었다`);
       for (const a of screensOwners) apps.add(a);
@@ -1991,6 +2206,7 @@ function selfTest() {
   assert.equal(pick(['apps/myworld-ui-common/src/tokens.css', 'apps/myworld-plan-ui-web/a.jsx']).all, true, '공통 UI는 전체');
   assert.equal(pick(['package-lock.json']).all, true, '루트 lock은 전체');
   assert.equal(pick(['scripts/e2e-screens.mjs']).all, true, '이 스크립트는 전체');
+  assert.equal(pick(['scripts/e2e-vite-server.mjs', 'docs/README.md']).all, true, 'dev 서버 보조 파일은 전체');
   assert.equal(pick(['apps/myworld-new-ui-web/src/x.jsx']).all, true, 'APPS에 없는 앱은 전체');
   assert.equal(pick(['apps/README.md']).all, true, 'apps/ 아래 애매한 경로는 전체');
   const none = pick(['myworld-yuunnmy/internal/app/review.go', 'docs/README.md', 'apps/myworld-yuunnmy-autopost/app.py', 'scripts/e2e-smoke.mjs']);
@@ -2021,6 +2237,37 @@ function selfTest() {
   for (let i = 1; i < jobs.length; i++) assert.ok(jobs[i - 1].expected >= jobs[i].expected, '큐는 예상 장 수가 큰 순서');
   const totalShots = Object.values(APPS).reduce((n, c) => n + c.scenes.reduce((m, s) => m + shotsOf(s), 0), 0);
   assert.equal(jobs.reduce((n, j) => n + j.expected, 0), totalShots, '묶음 예상 장 수 합계');
+  /* 기록에는 토큰·쿼리 값이 남지 않는다. 값은 모두 지어낸 것이고, 토큰 모양 글자는 여기서 조립한다(저장소에 토큰처럼 보이는 글자를 두지 않는다) */
+  const fakeJwt = [`eyJ${'a'.repeat(12)}`, 'b'.repeat(16), 'c'.repeat(12)].join('.');
+  assert.equal(scrubUrl(`http://localhost:5179/reviews/01JFAKE?accessToken=${fakeJwt}&q=지어낸#frag`), 'http://localhost:5179/reviews/01JFAKE?…', '주소는 출처와 경로만');
+  assert.equal(scrubUrl('http://localhost:8080/api/v1/x'), 'http://localhost:8080/api/v1/x', '쿼리 없는 주소는 그대로');
+  assert.equal(scrubUrl('/api/v1/x?token=abc'), '/api/v1/x', '읽을 수 없는 주소도 쿼리를 뗀다');
+  const noisy = scrubText(`GET http://localhost:8080/api/v1/places?query=지어낸 failed, /?accessToken=${fakeJwt} Authorization: Bearer ${fakeJwt} raw ${fakeJwt} token=abcdef123`);
+  for (const secret of [fakeJwt, '지어낸', 'abcdef123', 'query=']) assert.ok(!noisy.includes(secret), `기록에 남으면 안 되는 값: ${secret} ← ${noisy}`);
+  assert.ok(noisy.includes('http://localhost:8080/api/v1/places?…'), '경로는 남는다');
+  assert.equal(scrubText('locator.click: Timeout 5000ms exceeded.'), 'locator.click: Timeout 5000ms exceeded.', '주소가 없는 글은 그대로');
+
+  /* 첫 오류 하나만 풀어 쓰고 뒤따른 실패는 수만 남긴다 */
+  const failed = (label, scene, at, extra = {}) => ({
+    label, scene, variant: 'mobile-light', at, url: 'http://localhost:5191/', errors: 2, messages: [`[${scene}] 조작 실패`, `[${scene}] 보여야 할 글이 없다`],
+    console: { total: 0, lines: [], keep: 5 }, network: { total: 0, lines: [], keep: 8 }, screenshot: `shots/${scene}.png`, ...extra,
+  });
+  const report = failureReport([
+    ...Array.from({ length: 40 }, (_, i) => failed('가짜 묶음 2/2', `late-${i}`, 300 + i)),
+    failed('가짜 묶음 2/2', 'first-scene', 120, {
+      console: { total: 12, lines: ['Warning: Invalid hook call.'], keep: 5 }, network: { total: 1, lines: ['GET http://localhost:5191/x.js → 504'], keep: 8 },
+    }),
+    failed('가짜 묶음 1/2', 'other-job', 200),
+    { label: '가짜 앱', scene: null, variant: null, at: 400, url: null, errors: 1, messages: ['[가짜 앱] 서버가 뜨지 않았다'], console: null, network: null, screenshot: null },
+  ]);
+  assert.equal(report[0], '  첫 오류 [가짜 묶음 2/2] first-scene/mobile-light (시작 뒤 120초)', '가장 먼저 난 실패가 맨 위');
+  assert.ok(report.includes('    콘솔 오류 12건, 처음 1줄:') && report.includes('      GET http://localhost:5191/x.js → 504') && report.includes('    스크린샷: shots/first-scene.png'), '첫 오류의 콘솔·요청·스크린샷');
+  assert.ok(report.includes('    뒤따른 실패 40개 장면, 오류 80건: late-0/mobile-light, late-1/mobile-light, late-2/mobile-light, late-3/mobile-light, late-4/mobile-light, late-5/mobile-light 외 34개'), '뒤따른 실패는 수와 이름 몇 개만');
+  assert.equal(report.filter((l) => l.includes('조작 실패')).length, 2, '오류 문구는 묶음마다 첫 실패의 한 줄뿐');
+  assert.ok(report.includes('  다른 묶음의 첫 오류 [가짜 앱] (시작 뒤 400초)'), '장면 밖 오류도 남는다');
+  assert.ok(report.length < 30, `실패 41개 장면의 보고가 ${report.length}줄`);
+  console.log(`  실패 보고: 실패 43개 장면 → ${report.length}줄`);
+
   console.log(`  큐: ${jobs.map((j) => `${j.label}(${j.expected}장, :${j.port})`).join(' ')} = ${totalShots}장`);
   console.log('✓ e2e-screens 자체 검사 통과');
 }
@@ -2068,7 +2315,8 @@ async function main(args) {
       const job = queue.shift();
       const { app, label } = job;
       if (overBudget()) {
-        results.push({ app, shots: [], errors: [`[${label}] 전체 예산 ${budgetMin}분을 넘겨 건너뛰었다`], external: new Set() });
+        const message = `[${label}] 전체 예산 ${budgetMin}분을 넘겨 건너뛰었다`;
+        results.push({ app, shots: [], errors: [message], external: new Set(), failures: [jobFailure(label, message)] });
         continue;
       }
       const t0 = Date.now();
@@ -2077,7 +2325,8 @@ async function main(args) {
       try {
         r = await runApp(browser, job, outDir, pathArg, summary);
       } catch (e) {
-        r = { app, shots: [], errors: [`[${label}] ${e.message}`], external: new Set() };
+        const message = `[${label}] ${scrubText(e.message)}`;
+        r = { app, shots: [], errors: [message], external: new Set(), failures: [jobFailure(label, message)] };
       }
       results.push(r);
       console.log(`  ■ ${label} 끝: ${r.shots.length}장, ${Math.round((Date.now() - t0) / 1000)}초${r.errors.length ? `, 오류 ${r.errors.length}건` : ''}`);
@@ -2090,6 +2339,8 @@ async function main(args) {
   writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 
   const errors = results.flatMap((r) => r.errors);
+  const failures = results.flatMap((r) => r.failures).sort((a, b) => a.at - b.at);
+  if (failures.length) writeFileSync(join(outDir, 'failures.json'), JSON.stringify(failures, null, 2));
   const external = new Set(results.flatMap((r) => [...r.external]));
   const perApp = new Map();
   for (const r of results) perApp.set(r.app, (perApp.get(r.app) ?? 0) + r.shots.length);
@@ -2112,8 +2363,8 @@ async function main(args) {
     process.exitCode = 1;
   }
   if (errors.length) {
-    console.log(`✗ 페이지 오류 ${errors.length}건`);
-    for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
+    console.log(`✗ 페이지 오류 ${errors.length}건, 실패한 장면 ${failures.length}개 (전부는 ${join(outDir, 'failures.json')})`);
+    for (const line of failureReport(failures)) console.log(line);
     process.exitCode = 1;
   } else {
     console.log(`✓ 화면 ${summary.length}장, 페이지 오류 없음`);
