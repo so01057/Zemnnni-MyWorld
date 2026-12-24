@@ -79,6 +79,7 @@ class UserWithdrawalServiceTest {
         assertThat(user.getLoginId()).isNull();
         assertThat(user.getPassword()).isNull();
         assertThat(user.getEmail()).isNull();
+        assertThat(user.getEmailVerifiedYn()).isEqualTo("N");
         assertThat(user.getOauth2Id()).isNull();
         assertThat(user.getNickname()).isEqualTo("탈퇴한 회원");
         assertThat(user.getIdentityVerified()).isEqualTo("N");

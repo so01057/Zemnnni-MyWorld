@@ -5,7 +5,8 @@
  * @설명 : OAuth 인증 완료 후 사용자 확인/가입 전까지 임시 상태 저장 (인메모리, 10분 TTL)
  *         "existing"     — 이 소셜 계정이 이미 통합계정에 이어져 있음 → 로그인 확인 대기
  *         "new"          — 이어진 계정 없음 → 신규 가입 안내 대기
- *         "email_in_use" — 이어진 계정은 없는데 같은 이메일의 통합계정이 있음 → 로그인도 가입도 안 됨
+ *         "link"         — 이어진 계정은 없는데 같은 이메일의 통합계정이 있고, 양쪽 다 확인된 이메일임 → 잇기 확인 대기
+ *         "email_in_use" — 이어진 계정은 없는데 같은 이메일의 통합계정이 있고, 이을 조건이 안 됨 → 로그인도 가입도 안 됨
  *         대기 정보는 소셜 로그인을 한 브라우저에 묶인다: 콜백이 내려 준 쿠키 값(browserKey)이 맞아야 읽고 쓸 수 있다.
  *         만료는 읽을 때 검사하고, 주기 청소와 상한으로 메모리에 쌓이지 않게 한다. 토큰마다 스레드를 만들지 않는다.
  *         메모리 저장소라 auth 인스턴스가 하나일 때만 맞다.
@@ -34,6 +35,7 @@ public class OAuthPendingStore {
 
     public static final String STATUS_EXISTING = "existing";
     public static final String STATUS_NEW = "new";
+    public static final String STATUS_LINK = "link";
     public static final String STATUS_EMAIL_IN_USE = "email_in_use";
 
     public static final Duration TTL = Duration.ofMinutes(10);
@@ -57,7 +59,7 @@ public class OAuthPendingStore {
 
     public record PendingEntry(
         String status,
-        String userId,          /* 이어진 통합계정 ID (existing 일 때만) */
+        String userId,          /* existing: 이어진 통합계정 ID, link: 이을 통합계정 ID. 그 밖은 null */
         String provider,        /* KAKAO | GOOGLE */
         String providerUid,
         String email,           /* 소셜 쪽이 준 이메일 */
@@ -117,6 +119,10 @@ public class OAuthPendingStore {
 
     public PendingEntry buildNew(String provider, String providerUid, String email, boolean emailVerified, String nickname) {
         return new PendingEntry(STATUS_NEW, null, provider, providerUid, email, emailVerified, nickname, clock.instant().plus(TTL));
+    }
+
+    public PendingEntry buildLink(String userId, String provider, String providerUid, String email, String nickname) {
+        return new PendingEntry(STATUS_LINK, userId, provider, providerUid, email, true, nickname, clock.instant().plus(TTL));
     }
 
     public PendingEntry buildEmailInUse(String provider, String providerUid, String email, boolean emailVerified, String nickname) {
