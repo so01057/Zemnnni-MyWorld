@@ -104,7 +104,7 @@ Services send path-style requests.
 - `myworld-minio-secret` holds the root user (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`). Generate it on the server, never in the repository. Only the MinIO pod reads it.
 - Apps never use the root key. Each uses an access key whose policy covers only its own bucket. The `myworld-files` bucket policy lets anonymous users `GetObject` under `icons/*` and nothing else. Set it with a trailing slash, `mc anonymous set download <alias>/myworld-files/icons/`: without the slash the resource becomes `myworld-files/icons*` and keys such as `icons-private/...` turn public too. `yuunnmy-review` has no anonymous policy.
 - Run `mc` inside the pod (`ssh myworld-srv 'sudo k3s kubectl -n myworld exec statefulset/myworld-minio -- sh -c "..."'`) and never leave an alias there. `HOME` is `/tmp`, so a plain `mc alias set` writes the keys to `/tmp/.mc/config.json`, which stays until the pod restarts. Inside one `sh -c`: `export MC_CONFIG_DIR=/tmp/mc-$$`, make that folder, set `trap 'rm -rf "$MC_CONFIG_DIR"' EXIT` and `trap 'exit 1' INT TERM HUP PIPE` so it is removed even when the reader of the output goes away first, pass the two keys from the pod's own environment to `mc alias set <alias> http://localhost:9000` on standard input (two lines, so they are not command arguments), run the commands. `k8s/minio-buckets.sh` does exactly this, and removes a folder that an earlier killed run left behind. Never print a key, and never print object names of real photos: counts and sizes only.
-- The data is on one server disk and there is no backup off the server yet (T-61b). The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`): never delete the PVC or the namespace without a copy elsewhere. To copy by hand, open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder.
+- The data is on the server's main disk. A CronJob copies every bucket to the server's second disk each day ("Daily backup to the second disk" below). There is no backup off the server yet. The PVC lives on the same disk as everything else, so it is not a backup by itself. Deleting the PVC deletes the data (`local-path` reclaim policy is `Delete`): never delete the PVC or the namespace without checking that the last backup succeeded. To copy by hand to the PC, open `ssh -L 9000:localhost:9000 myworld-srv 'sudo k3s kubectl -n myworld port-forward svc/myworld-minio 9000:9000'` and run `mc mirror` from the PC into a local folder.
 
 ### Versioning on `yuunnmy-review`
 
@@ -182,6 +182,165 @@ Roll back:
 - Versioning cannot be turned off again, only suspended. `suspend yuunnmy-review` prints the state, then stops new versions: from then on an overwrite or a delete destroys the latest content as it did before. Versions made earlier stay until the lifecycle rules remove them (up to about 30 days), so `suspend` leaves the rules in place. Confirm with the user before it.
 - `remove-lifecycle yuunnmy-review` removes all rules. It refuses while versioning is on (versions would pile up without end) or while any noncurrent version or delete marker is left (they would stay forever). Run it once `status` shows equal object and version counts.
 - Neither step touches current objects. `apply yuunnmy-review` turns everything back on.
+
+### Daily backup to the second disk (T-61b)
+
+CronJob `myworld-minio-backup` copies every bucket and the server's DB dumps to the server's second disk once a day. It protects against a failed main disk and a deleted MinIO volume. It does not protect against losing the server (below).
+
+| | |
+|---|---|
+| When | Every day 04:30 KST (`k8s/34-minio-backup.yaml`). Clear of the 03:30 jobs (auth icon cleanup, the nightly CI run), MinIO's lifecycle scan at 09:00 KST, and deploy hours |
+| What | Every bucket MinIO lists, current objects only, plus `~/backups` on the server (DB dumps, manifest copies) |
+| Where | The folder `myworld-backup` on the second disk, mounted at `/mnt/myworld-disk2`. Nothing else on that disk is read or written |
+| Logic | `k8s/minio-backup.sh`, carried in ConfigMap `myworld-minio-backup-script`. `k8s/minio-backup.test.sh` tests it with a fake `mc` (`bash k8s/minio-backup.test.sh`, no network; slow on Windows, about 20 minutes) |
+| Key | `myworld-minio-backup-secret`: MinIO user `myworld-backup` with policy `myworld-backup-read` (get and list on all buckets, no write, no delete, no admin) |
+| Tool | `mc` from the MinIO image already on the server, driven by the script. No new image, nothing installed on the server |
+
+Inside `myworld-backup`:
+
+| Path | Holds |
+|---|---|
+| `.myworld-backup-disk` | Marker file the owner made when mounting. Without it the script writes nothing and fails |
+| `buckets/<bucket>/data/<key>` | The same objects as the bucket's current ones |
+| `buckets/<bucket>/deleted/<key>` | Objects that disappeared from the bucket, waiting 30 days to be removed |
+| `buckets/<bucket>/state/` | `etags.tsv` (what was copied), `deleted.tsv` (when each object was moved to `deleted/`) |
+| `db-dumps/` | Copy of the server's `~/backups`. Nothing is ever removed from this copy: the repository defines no retention rule for dumps |
+| `state/` | `last-success`, `last-failure`, `history.log` (one line a run: time, object count and bytes of source and copy per bucket), `lock/` |
+
+What a run does and how it fails:
+
+- **All buckets.** The bucket list is read from MinIO each run and the key's policy covers `arn:aws:s3:::*`, so a new bucket is backed up without a change here.
+- **Current versions only.** `yuunnmy-review` is versioned, but noncurrent versions are not copied. An object whose latest version is a delete marker counts as deleted. When an object is overwritten, the copy is overwritten too and the old content is not kept on the second disk (MinIO's versioning keeps it for 30 days on the main disk).
+- **Deleted objects stay 30 days.** An object missing from the bucket is moved from `data/` to `deleted/` on the first run that sees it missing, and removed from `deleted/` on the first run 30 days after that move (`RETAIN_DAYS` in the script; the script does this, not a feature of `mc`). The clock starts at that run, not at the moment of the delete, and stops while the backup is not running. If the same key comes back within the 30 days, `data/` gets the new content and the old content stays in `deleted/` until its own date. If it is deleted again, the newer content replaces the older one in `deleted/` and the 30 days start again. **So a photo deleted by a user, or by the cleanup after a withdrawal, is gone from the copy too about 30 days later, and until then it exists on the second disk.**
+- **Keys are checked before a path is built.** A key with an empty segment, a `.` or `..` segment, a leading or trailing `/`, a backslash, a control character, a segment over 255 bytes, or a JSON escape the script cannot decode is never written, and the run fails. A listing line that does not match the exact field order `mc ls --json` prints fails the bucket before anything is moved.
+- **NTFS.** The disk is mounted with ntfs-3g without `windows_names`, so a key with a character Windows forbids (`: * ? " < > |`, a trailing dot or space, a reserved name such as `NUL`) is stored as it is, readable from Linux and not from Windows. Keys that differ only in case are both stored (ntfs-3g is case-sensitive). The log counts both kinds. A key that is a file and also a folder of other keys cannot be stored and fails the run. The script relies on no owner, mode, or link inside the disk. On 2026-12-25 production had none of these keys.
+- **Partial failure is failure.** If a listing, a read, a write, or the final count and byte comparison of any bucket or of the dumps fails, the run still does the rest, then exits non-zero and writes no success record. A bucket that lists as empty while its copy holds 10 or more objects (`EMPTY_GUARD_MIN`) is not touched and fails the run: a bucket that was lost and recreated empty must not empty the copy. If the bucket was emptied on purpose, what happens to its copy is the owner's decision.
+- **No names in the log.** Counts and bytes only. Object and dump file names never appear in pod logs.
+
+Why two containers, and why root: the disk is mounted root-only (`uid=0,gid=0,umask=077`; NTFS has no owners, so one folder cannot be opened to another user and `fsGroup` does nothing on `hostPath`), so the `backup` container runs as uid 0 with every capability dropped, no privilege escalation, a read-only root file system, no host network or PID, and no service account token. Its only host path is the backup folder. A root without capabilities cannot read another user's `600` files, and the dumps are exactly that, so the init container `stage-dumps` runs as the server account's uid, reads `~/backups` read-only, and copies it into an `emptyDir` with mode `644`. `DAC_READ_SEARCH` would have let root read them directly, but it also opens `open_by_handle_at`, a known way out of a container, so it is not given. The account's home, uid, and gid are read from the server when the manifest is applied and are not in the repository.
+
+When the disk is missing: it is mounted `nofail`, so a boot without it is silent. The only signals are the `hostPath` type `Directory` (the pod stays in `ContainerCreating` with a `FailedMount` event and the Job fails after 2 hours) and the marker file check. The empty mount point is locked with `chattr +i`, so nothing can be written to the main disk in its place. The disk's SATA link reset 14 times in the 15 days before 2026-12-25, recovering within a second each time: a run that hits one fails and is retried once (`backoffLimit: 1`). If failures repeat, tell the owner. Never create the folder or the marker by hand.
+
+A missing Secret shows as `CreateContainerConfigError` and fails the same way after 2 hours.
+
+What this does not protect against:
+
+- **Losing the server**: fire, theft, a power surge that takes both disks, the machine itself failing. Both copies are in one machine. A copy off the server is later work.
+- A compromised server or cluster: anything that can run a root pod can reach the copy.
+- Content overwritten in place (kept only by versioning on the main disk), and anything uploaded after the last run.
+- MinIO's own users, policies, and bucket settings. They are not in the copy: recreate them with `k8s/minio-buckets.sh` and the app-key procedure.
+- The databases. They are not on this server, and `db-dumps/` only holds the dumps someone took by hand before deploys.
+
+Deleting the PVC still deletes MinIO's data at once (`local-path` reclaim policy `Delete`). The copy makes that recoverable up to the last run, not harmless.
+
+#### Check that the backup is running
+
+Part of every deploy check. The last success must be less than two days old:
+
+```bash
+last=$(ssh myworld-srv "sudo k3s kubectl -n myworld get cronjob myworld-minio-backup -o jsonpath='{.status.lastSuccessfulTime}'")
+if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 172800 ]; then echo "backup ok: last success $last"; else echo "BACKUP NEEDS A LOOK: last success ${last:-never}"; fi
+ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-minio-backup'
+ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-containers --tail=40'
+```
+
+A good run ends with a line starting `백업 성공:` in which every bucket has the same count and bytes for `원본` (source) and `사본` (copy). A failed run prints `✗` lines that say what failed, without names. Sending a failure to the notify service as a system notification is later work: until then this check is the alarm.
+
+#### Install (once), and rotate the key
+
+The owner mounts the disk as root first (`/mnt/myworld-disk2`, the folder `myworld-backup`, the marker file). **If a step fails or its output is not what the step says, stop there.**
+
+1. Read the state: `findmnt` shows the mount, and `status` gives the object counts to compare later.
+
+   ```bash
+   ssh myworld-srv 'findmnt -no FSTYPE,OPTIONS /mnt/myworld-disk2'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- status' < k8s/minio-buckets.sh
+   ```
+
+2. **Stop and confirm with the user**: what will be created (a MinIO user, a Secret, a ConfigMap, a CronJob) and that the first run copies every object to the second disk.
+3. Make the key. `backup-key` creates the user and the policy, checks with the new key that listing and reading work and that a write, a delete, and admin commands are refused, then prints the two `KEY=value` lines on standard output only. They go straight into the Secret on the server and never reach the PC's screen. Take the whole standard error output: it says which checks passed.
+
+   ```bash
+   ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-secret --ignore-not-found'
+   ssh myworld-srv 'keys=$(sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key) && printf "%s\n" "$keys" | sudo k3s kubectl -n myworld create secret generic myworld-minio-backup-secret --from-env-file=/dev/stdin' < k8s/minio-buckets.sh
+   ssh myworld-srv 'sudo k3s kubectl -n myworld describe secret myworld-minio-backup-secret'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key-status' < k8s/minio-buckets.sh
+   ```
+
+   The first command must end with "백업 전용 키 확인 통과" and `secret/myworld-minio-backup-secret created`. `describe` must show `BACKUP_ACCESS_KEY: 14 bytes` and `BACKUP_SECRET_KEY: 40 bytes` (it prints sizes, not values). Never run `backup-key` without the pipe into `kubectl create secret`, and never print the Secret's data. Running these four commands again rotates the key: `backup-key` sets a new secret key each time, so the old Secret must be deleted first, as the first line does.
+4. Preview, then apply the ConfigMap and the CronJob. `kubectl diff` exits 1 when there is a difference, which is expected the first time.
+
+   ```bash
+   ./k8s/minio-backup-apply.sh --remote myworld-srv --render | ssh myworld-srv 'sudo k3s kubectl diff -f -'
+   ./k8s/minio-backup-apply.sh --remote myworld-srv
+   ssh myworld-srv 'sudo k3s kubectl -n myworld get cronjob myworld-minio-backup'
+   ```
+
+   From then on `./k8s/deploy.sh --remote myworld-srv --apply` runs the same apply as its last step, so a changed script reaches the cluster with the next full deploy. Without the Secret it skips with one line.
+5. Run the first backup by hand and read its whole log.
+
+   ```bash
+   ssh myworld-srv 'sudo k3s kubectl -n myworld create job --from=cronjob/myworld-minio-backup myworld-minio-backup-first'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld wait --for=condition=complete job/myworld-minio-backup-first --timeout=3600s'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-minio-backup-first --all-containers'
+   ```
+
+   It must end with `백업 성공:`. For each bucket `원본` and `사본` must be equal, and the counts must match step 1's `status` (unless a user uploaded or deleted in between). `stage-dumps` must say how many dump files it staged and `db-dumps` must show the same number. This first run is also the first time these two things are checked on production, so look for them: the init container can read the `600` dumps as the server account, and the root container without capabilities can write to the FUSE mount as its owner. If `wait` times out, `kubectl -n myworld describe job` and `describe pod` say why (a missing disk or Secret shows there).
+6. Restore test (below).
+7. The next day, run the check above: the scheduled run must have succeeded. Put the three results (first backup, restore test, next day's run) in the deploy report.
+
+#### Restore test
+
+A made-up object goes through the whole path: upload, backup with the backup key, restore from the copy, compare, clean up. No real photo is read. It runs as a Job with the MinIO root credentials, because the backup key cannot write.
+
+```bash
+./k8s/minio-backup-apply.sh --remote myworld-srv --restore-job restore-test | ssh myworld-srv 'sudo k3s kubectl apply -f -'
+ssh myworld-srv 'sudo k3s kubectl -n myworld wait --for=condition=complete job/myworld-minio-restore --timeout=3600s'
+ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-minio-restore'
+ssh myworld-srv 'sudo k3s kubectl -n myworld delete job myworld-minio-restore'
+```
+
+It uploads `ops-restore-test/backup-probe-<n>.txt` to `yuunnmy-review`, runs the bucket backup, checks the copy's sha256, uploads the copy to `ops-restore-test/restored-<n>.txt`, reads it back and checks the sha256 again, then removes every version and delete marker under `ops-restore-test/` and the test files in the copy. It must end with "복구 시험 통과: 개수가 시작과 같다", with the same object, version, and copy counts at the start and the end. `purge-versions` is never part of this. If the Job was killed halfway, run `clean-test` from `k8s/minio-buckets.sh`, then run the restore test again: it removes what the earlier test left in the copy. Always delete the Job after reading its log.
+
+#### Restore after a loss
+
+For a lost or emptied bucket. The copy is as old as the last successful run.
+
+1. **Suspend the CronJob first**, so no run sees the damaged bucket:
+
+   ```bash
+   ssh myworld-srv "sudo k3s kubectl -n myworld patch cronjob myworld-minio-backup -p '{\"spec\":{\"suspend\":true}}'"
+   ```
+
+2. **Stop and confirm with the user.** Say which bucket, how old the copy is (`history.log`'s last line is in the last Job's log), and that objects uploaded after it are lost.
+3. Bring MinIO back if the volume was lost (apply `k8s/26-minio.yaml`), then recreate what the copy does not hold: the bucket with versioning and rules (`apply yuunnmy-review` of `k8s/minio-buckets.sh`; for `myworld-files`, `mc mb` and the `icons/` anonymous policy above), the app keys, and the backup key (Install step 3).
+4. Count, then restore. The first run prints how many objects are in the copy and not in the bucket and changes nothing. The second, with that number at the end, uploads exactly those. It never overwrites an object the bucket already has, and it does not take anything from `deleted/`.
+
+   ```bash
+   ./k8s/minio-backup-apply.sh --remote myworld-srv --restore-job restore yuunnmy-review | ssh myworld-srv 'sudo k3s kubectl apply -f -'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld wait --for=condition=complete job/myworld-minio-restore --timeout=3600s'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-minio-restore'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld delete job myworld-minio-restore'
+   ./k8s/minio-backup-apply.sh --remote myworld-srv --restore-job restore yuunnmy-review <count> | ssh myworld-srv 'sudo k3s kubectl apply -f -'
+   ```
+
+   Wait, read the log, and delete the Job again. It must end with "사본에서 <count> 개를 버킷 yuunnmy-review 에 올렸다".
+5. Check the service with a test account (open a photo), compare `status` with the copy's counts, then resume the CronJob (`"suspend":false`) and run one backup by hand. That run reads every restored object again (a restored object gets a different ETag), which is expected.
+
+An object deleted less than 30 days ago is in `deleted/`, not `data/`. Putting one back is the owner's decision (it may be a photo a user deleted on purpose) and needs root on the server to move the file from `deleted/` to `data/` before a restore. Dumps in `db-dumps/` are read the same way, by root on the server.
+
+#### Remove
+
+```bash
+ssh myworld-srv 'sudo k3s kubectl -n myworld delete cronjob myworld-minio-backup'
+ssh myworld-srv 'sudo k3s kubectl -n myworld delete configmap myworld-minio-backup-script'
+ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key-remove' < k8s/minio-buckets.sh
+ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-secret'
+```
+
+With the Secret gone, `deploy.sh --apply` skips the backup again. The copy stays on the disk until the owner removes the folder as root. Confirm with the user before any of this.
+
+Verified on a local MinIO from the production image (one container, every capability dropped, read-only root file system): `run`, the 30-day removal with shifted dates, `restore-test`, `restore`, the empty-bucket guard, a refused key, a missing marker as uid 0, `stage-dumps` as another uid reading `600` files that root without capabilities could not read, and `backup-key`, `backup-key-status`, `backup-key-remove`, and a key rotation. Not verified, because production was not touched: the `hostPath` on ntfs-3g, the init container reading the dumps as the server account, `kubectl create secret --from-env-file=/dev/stdin`, and whether a Job made with `kubectl create job --from=cronjob` updates `lastSuccessfulTime`. The first production run needs extra care at Install steps 3 and 5.
 
 ## Secrets
 

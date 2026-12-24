@@ -15,6 +15,9 @@
 #   --registry <레지스트리>  이미지 이름 앞부분 (기본: ghcr.io/so01057)
 #   --skip-push              레지스트리 푸시 생략 (--local, --remote 는 자동으로 생략)
 #
+# --remote 와 --apply 를 함께 주면 맨 끝에 둘째 디스크 백업(34-minio-backup.yaml, k8s/minio-backup-apply.sh)도 적용한다.
+# 시크릿 myworld-minio-backup-secret 이 없으면 한 줄로 알리고 건너뛴다. 이 PC 의 k3s(--remote 없음)에는 적용하지 않는다.
+#
 # 운영 배포: ./k8s/deploy.sh --remote myworld-srv --apply
 #   원격 서버에는 `sudo k3s` 를 비밀번호 없이 쓸 수 있는 sudoers 설정이 있어야 한다.
 #   시크릿은 이 스크립트가 만들지 않는다. 운영 서버의 클러스터에 있는 값을 그대로 쓴다.
@@ -213,6 +216,18 @@ else
     echo "  [끄려면: kubectl -n myworld delete configmap myworld-yuunnmy-redis-config 뒤 곧바로 kubectl -n myworld rollout restart deploy/myworld-yuunnmy]"
     exit 1
   fi
+fi
+
+# 둘째 디스크 백업(34-minio-backup.yaml, CronJob 과 스크립트 ConfigMap)은 운영 서버에만 있다: 둘째 디스크와 백업 전용 키가 있어야 한다.
+# 서비스가 아니므로 맨 끝에 적용하고, 적용하지 못해도 위의 서비스 배포는 그대로 둔 채 끝에 실패로 끝낸다.
+# 시크릿이 없으면 minio-backup-apply.sh 가 한 줄로 알리고 건너뛴다(0). 저장소의 스크립트가 바뀌면 다음 --apply 가 ConfigMap 을 맞춘다.
+if [ -n "$REMOTE" ]; then
+  if ! bash "${SCRIPT_DIR}/minio-backup-apply.sh" --remote "$REMOTE"; then
+    FAILED="${FAILED:+${FAILED}. }34-minio-backup.yaml(둘째 디스크 백업)을 적용하지 못했다"
+    echo "  [경고: 34-minio-backup.yaml(둘째 디스크 백업)을 적용하지 못했다. 서비스 배포는 끝났고, 맨 끝에 실패로 끝낸다]"
+  fi
+else
+  echo "  [34-minio-backup.yaml 건너뜀: 운영 서버의 둘째 디스크와 백업 전용 키가 있어야 한다. --remote 일 때만 적용한다]"
 fi
 
 echo ""

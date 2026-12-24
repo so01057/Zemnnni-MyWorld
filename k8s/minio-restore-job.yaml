@@ -1,0 +1,103 @@
+# ==========================================================================
+# [myworld] 둘째 디스크의 사본으로 하는 복구 시험과 되살리기 (T-61b). 손으로만 띄우는 Job 이다.
+# deploy.sh 의 적용 목록에 없다. k8s/minio-backup-apply.sh --restore-job 이 RESTORE_ARGS 를 명령으로 바꿔 출력하고,
+# 그것을 kubectl apply 로 넣는다. 이 파일을 그대로 apply 하지 않는다. 절차는 myworld-deploy 스킬의 "둘째 디스크 백업" 절.
+# 스크립트는 ConfigMap myworld-minio-backup-script 에서 읽으므로 34-minio-backup.yaml 을 먼저 적용해 둔다.
+#
+# 매일 도는 백업(34-minio-backup.yaml)과 다른 점: MinIO 관리자 자격(myworld-minio-secret)을 쓴다.
+#   백업 전용 키는 읽기만 되어 버킷에 올릴 수 없기 때문이다. 그래서 평소에는 클러스터에 두지 않고,
+#   끝나면 로그를 읽은 뒤 바로 지운다(kubectl -n myworld delete job myworld-minio-restore).
+# 왜 root 인지와 그 밖의 제한은 34-minio-backup.yaml 머리말과 같다. 호스트 경로는 백업 폴더 하나만 본다.
+# 복구 시험의 백업 단계는 버킷만 담고 DB 덤프는 건드리지 않는다(그래서 덤프 폴더와 initContainer 가 없다).
+# ==========================================================================
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: myworld-minio-restore
+  namespace: myworld
+  labels:
+    app: myworld-minio-restore
+spec:
+  # 다시 해 보지 않는다. 실패하면 로그를 읽고 사람이 정한다.
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  template:
+    metadata:
+      labels:
+        app: myworld-minio-restore
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: restore
+          image: cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/scripts/minio-backup.sh"]
+          args: [RESTORE_ARGS]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-secret
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-secret
+                  key: MINIO_ROOT_PASSWORD
+            # 복구 시험은 백업 전용 키로 백업을 한 번 돌린다. 되살리기(restore)는 이 키를 쓰지 않는다.
+            - name: BACKUP_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-backup-secret
+                  key: BACKUP_ACCESS_KEY
+            - name: BACKUP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-minio-backup-secret
+                  key: BACKUP_SECRET_KEY
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: backup
+              mountPath: /backup
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: backup
+          hostPath:
+            path: /mnt/myworld-disk2/myworld-backup
+            type: Directory
+        - name: script
+          configMap:
+            name: myworld-minio-backup-script
+            defaultMode: 0444
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi

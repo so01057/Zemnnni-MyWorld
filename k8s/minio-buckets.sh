@@ -31,6 +31,14 @@
 #   remove-lifecycle yuunnmy-review  되돌리기 2: 규칙을 모두 지운다. 지난 버전이나 삭제 표시가 남아 있으면 거절한다
 #   forget-alias                   파드에 남은 접속 별칭을 지운다: 기본 mc 설정 폴더($HOME/.mc)와 남은 mc-buckets-* 폴더.
 #                                  다른 명령이 돌고 있을 때는 돌리지 않는다
+#   backup-key                     둘째 디스크 백업(T-61b)이 쓰는 백업 전용 계정 myworld-backup 을 만든다. 이미 있으면 비밀 키를 새로 바꾼다.
+#                                  정책 myworld-backup-read(모든 버킷의 읽기와 목록만)를 붙이고, 그 키로 목록·읽기는 되고
+#                                  쓰기·삭제·관리 명령은 거절되는지 확인한 뒤, 표준 출력에 BACKUP_ACCESS_KEY=..., BACKUP_SECRET_KEY=...
+#                                  두 줄만 낸다. 안내와 확인 결과는 표준 오류로 나온다. 표준 출력은 화면에 받지 않고 서버에서
+#                                  kubectl create secret 으로만 넘긴다(명령은 myworld-deploy 스킬의 "둘째 디스크 백업").
+#                                  확인에서 걸리면 계정을 꺼 두고 키를 내지 않는다
+#   backup-key-status              그 계정이 켜져 있는지, 정책이 기대와 정확히 같은지 본다. 키 값은 내지 않는다. 바꾸지 않는다
+#   backup-key-remove              되돌리기: 그 계정과 정책을 지운다
 #
 # 절차와 조심할 점은 myworld-deploy 스킬의 "오브젝트 저장소 (MinIO)" 절에 있다.
 # MC_BIN, MINIO_ENDPOINT 는 로컬에서 시험할 때만 바꾼다.
@@ -41,6 +49,9 @@ BUCKET="yuunnmy-review"
 OTHER_BUCKET="myworld-files"
 ALIAS="protect"
 TEST_PREFIX="ops-restore-test/"
+BACKUP_USER="myworld-backup"
+BACKUP_POLICY="myworld-backup-read"
+CHECK_ALIAS="backupcheck"
 
 # 규칙은 여기 한 곳에서만 정한다. 한 칸이 규칙 하나: "최상위 접두:규칙 ID:지난 버전을 지우는 날 수".
 # apply 가 거는 규칙, check 가 기대하는 규칙, 규칙이 덮는 접두 목록이 모두 여기서 나온다.
@@ -58,6 +69,7 @@ NL='
 CR=$(printf '\r')
 
 say() { printf '%s\n' "$*"; }
+note() { printf '%s\n' "$*" >&2; }
 die() { printf '실패: %s\n' "$*" >&2; exit 1; }
 
 rule_prefix() { say "${1%%:*}"; }
@@ -699,6 +711,156 @@ cmd_remove_lifecycle() {
   say "== $BUCKET lifecycle 규칙을 모두 지웠다"
 }
 
+# 백업 전용 계정의 정책. 모든 버킷의 읽기와 목록만 준다(버킷이 늘어도 백업에서 빠지지 않게). 쓰기·삭제·설정·관리는 없다.
+backup_policy_json() {
+  printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:GetObject","s3:ListAllMyBuckets","s3:ListBucket"],"Resource":["arn:aws:s3:::*"]}]}\n'
+}
+
+# 정책이 가져야 하는 칸 전부(flatten 모양). MinIO 는 Action 의 순서를 부를 때마다 다르게 돌려주므로 Action 은 자리 번호를 떼고 견준다.
+expected_backup_policy() {
+  printf 'Version="2012-10-17"\nStatement.0.Effect="Allow"\nStatement.0.Action="s3:GetBucketLocation"\nStatement.0.Action="s3:GetObject"\nStatement.0.Action="s3:ListAllMyBuckets"\nStatement.0.Action="s3:ListBucket"\nStatement.0.Resource.0="arn:aws:s3:::*"'
+}
+
+# 줄 묶음 $1 에서 Statement.0.Action.<자리>= 의 자리 번호를 뗀다.
+without_action_index() {
+  [ -n "$1" ] || return 0
+  printf '%s\n' "$1" | while IFS= read -r l; do
+    case "$l" in
+      Statement.0.Action.[0-9]=*) printf 'Statement.0.Action=%s\n' "${l#*=}" ;;
+      *) printf '%s\n' "$l" ;;
+    esac
+  done
+}
+
+# 계정이 켜져 있고 정책 하나만 붙어 있으며 그 정책이 기대와 정확히 같은가. 결과 줄은 표준 오류로 낸다.
+check_backup_account() {
+  ok=0
+  info=$("$MC" admin user info --json "$ALIAS" "$BACKUP_USER" 2>/dev/null) || info=""
+  flat=$(flatten "$info") || flat=""
+  if has_line "$flat" 'userStatus="enabled"'; then
+    note "  ✓ 계정 $BACKUP_USER 이 켜져 있다"
+  else
+    note "  ✗ 계정 $BACKUP_USER 이 없거나 꺼져 있다"
+    ok=1
+  fi
+  if has_line "$flat" "policyName=\"$BACKUP_POLICY\"" && [ -z "$(lines_under "$flat" "memberOf")" ]; then
+    note "  ✓ 붙은 정책은 $BACKUP_POLICY 하나다(그룹 없음)"
+  else
+    note "  ✗ 붙은 정책이 $BACKUP_POLICY 하나가 아니다"
+    ok=1
+  fi
+  raw=$("$MC" admin policy info --json "$ALIAS" "$BACKUP_POLICY" 2>/dev/null) || raw=""
+  flat=$(flatten "$raw") || flat=""
+  if same_lines "$(without_action_index "$(lines_under "$flat" "policyInfo.Policy.")")" "$(expected_backup_policy)"; then
+    note "  ✓ 정책이 기대와 정확히 같다: 모든 버킷의 GetObject, ListBucket, GetBucketLocation, ListAllMyBuckets 뿐"
+  else
+    note "  ✗ 정책 $BACKUP_POLICY 가 없거나 기대와 다르다"
+    ok=1
+  fi
+  return "$ok"
+}
+
+# 확인에서 걸리면 계정을 꺼 두고 끝낸다. 키는 내지 않는다.
+refuse_backup_key() {
+  "$MC" admin user disable "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || true
+  die "$* 계정 $BACKUP_USER 을 꺼 두었고 키는 내지 않았다."
+}
+
+cmd_backup_key() {
+  connect
+  for tool in od tr; do
+    command -v "$tool" >/dev/null 2>&1 || die "필요한 도구가 없다: $tool"
+  done
+  bucket_exists "$BUCKET" || die "버킷 $BUCKET 이 없다."
+  [ "$(count_versions "$BUCKET/$TEST_PREFIX")" = "0" ] || die "시험 접두 $TEST_PREFIX 에 남은 것이 있다. 먼저 clean-test."
+  before_objects=$(count_objects "$BUCKET")
+  before_versions=$(count_versions "$BUCKET")
+  note "== 백업 전용 계정 $BACKUP_USER (정책 $BACKUP_POLICY)"
+
+  backup_policy_json > "$MC_CONFIG_DIR/backup-policy.json"
+  "$MC" admin policy create "$ALIAS" "$BACKUP_POLICY" "$MC_CONFIG_DIR/backup-policy.json" >/dev/null 2>&1 || die "정책을 만들지 못했다."
+  secret=$(od -An -N20 -tx1 /dev/urandom | tr -d ' \n')
+  [ "${#secret}" = 40 ] || die "비밀 키를 만들지 못했다."
+  "$MC" admin user add "$ALIAS" >/dev/null 2>&1 <<EOF || die "계정을 만들지 못했다."
+$BACKUP_USER
+$secret
+EOF
+  "$MC" admin policy attach "$ALIAS" "$BACKUP_POLICY" --user "$BACKUP_USER" >/dev/null 2>&1 || true
+  "$MC" admin user enable "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || die "계정을 켜지 못했다."
+  check_backup_account || refuse_backup_key "계정이나 정책이 기대와 다르다."
+
+  "$MC" alias set "$CHECK_ALIAS" "$ENDPOINT" >/dev/null 2>&1 <<EOF || refuse_backup_key "새 키로 접속하지 못했다."
+$BACKUP_USER
+$secret
+EOF
+  TEST_KEY="${TEST_PREFIX}backup-key-probe-$$.txt"
+  put_text "$TEST_KEY" "backup-key probe"
+
+  listed=$("$MC" ls --json "$CHECK_ALIAS/" 2>/dev/null) || refuse_backup_key "새 키로 버킷 목록을 읽지 못했다."
+  [ "$(lines_in "$listed")" != "0" ] || refuse_backup_key "새 키에 버킷이 하나도 보이지 않는다."
+  body=$("$MC" cat "$CHECK_ALIAS/$BUCKET/$TEST_KEY" 2>/dev/null) || refuse_backup_key "새 키로 객체를 읽지 못했다."
+  [ "$body" = "backup-key probe" ] || refuse_backup_key "새 키로 읽은 내용이 다르다."
+  note "  ✓ 새 키로 버킷 목록($(lines_in "$listed")개)과 객체를 읽는다"
+
+  if printf 'x' | "$MC" pipe "$CHECK_ALIAS/$BUCKET/${TEST_PREFIX}backup-key-denied-$$.txt" >/dev/null 2>&1; then
+    refuse_backup_key "새 키로 $BUCKET 에 쓰기가 됐다."
+  fi
+  if bucket_exists "$OTHER_BUCKET"; then
+    if printf 'x' | "$MC" pipe "$CHECK_ALIAS/$OTHER_BUCKET/${TEST_PREFIX}backup-key-denied-$$.txt" >/dev/null 2>&1; then
+      "$MC" rm --recursive --versions --force "$ALIAS/myworld-files/ops-restore-test/" >/dev/null 2>&1 || true
+      refuse_backup_key "새 키로 $OTHER_BUCKET 에 쓰기가 됐다."
+    fi
+  fi
+  note "  ✓ 새 키의 쓰기는 거절된다"
+  if "$MC" rm "$CHECK_ALIAS/$BUCKET/$TEST_KEY" >/dev/null 2>&1; then
+    refuse_backup_key "새 키로 삭제가 됐다."
+  fi
+  body=$("$MC" cat "$ALIAS/$BUCKET/$TEST_KEY" 2>/dev/null) || body=""
+  [ "$body" = "backup-key probe" ] || refuse_backup_key "새 키의 삭제 시도 뒤 시험 객체가 달라졌다."
+  note "  ✓ 새 키의 삭제는 거절된다"
+  if "$MC" admin info "$CHECK_ALIAS" >/dev/null 2>&1; then
+    refuse_backup_key "새 키로 관리 명령이 됐다."
+  fi
+  if "$MC" admin user list "$CHECK_ALIAS" >/dev/null 2>&1; then
+    refuse_backup_key "새 키로 계정 목록이 보였다."
+  fi
+  note "  ✓ 새 키의 관리 명령은 거절된다"
+
+  purge_test || die "시험 객체의 버전을 지우지 못했다. clean-test 를 돌린다. 키는 내지 않았다."
+  TEST_KEY=""
+  after_objects=$(count_objects "$BUCKET")
+  after_versions=$(count_versions "$BUCKET")
+  note "  현재 객체: 시작 $before_objects 개, 끝 $after_objects 개. 버전: 시작 $before_versions 개, 끝 $after_versions 개"
+  if [ "$after_objects" != "$before_objects" ] || [ "$after_versions" != "$before_versions" ]; then
+    die "개수가 시작과 다르다. 그 사이 서비스가 올리거나 지운 것인지 status 로 다시 본다. 키는 내지 않았다(다시 돌리면 새 키가 나온다)."
+  fi
+  note "백업 전용 키 확인 통과. 표준 출력의 두 줄을 시크릿 myworld-minio-backup-secret 으로 넘긴다."
+  printf 'BACKUP_ACCESS_KEY=%s\nBACKUP_SECRET_KEY=%s\n' "$BACKUP_USER" "$secret"
+}
+
+cmd_backup_key_status() {
+  connect
+  note "== 백업 전용 계정 $BACKUP_USER"
+  if check_backup_account; then
+    say "확인 통과"
+  else
+    die "확인에서 걸렸다. 위 ✗ 줄을 본다."
+  fi
+}
+
+cmd_backup_key_remove() {
+  connect
+  "$MC" admin user remove "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || say "계정 $BACKUP_USER 이 없거나 지우지 못했다"
+  "$MC" admin policy remove "$ALIAS" "$BACKUP_POLICY" >/dev/null 2>&1 || say "정책 $BACKUP_POLICY 가 없거나 지우지 못했다"
+  if "$MC" admin user info "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1; then
+    die "계정 $BACKUP_USER 이 아직 있다."
+  fi
+  if "$MC" admin policy info "$ALIAS" "$BACKUP_POLICY" >/dev/null 2>&1; then
+    die "정책 $BACKUP_POLICY 가 아직 있다."
+  fi
+  say "계정 $BACKUP_USER 과 정책 $BACKUP_POLICY 가 없다. 시크릿 myworld-minio-backup-secret 은 kubectl 로 따로 지운다."
+}
+
 # 파드에 남은 접속 별칭을 모두 지우고, 남은 것이 없는지 본다. MinIO 에 접속하지 않는다.
 cmd_forget_alias() {
   dir="${HOME:-/tmp}/.mc"
@@ -727,6 +889,7 @@ usage() {
   cat >&2 <<EOF
 쓰는 법: sh -s -- <명령> [인자] < k8s/minio-buckets.sh
   status | check | restore-test | clean-test | forget-alias
+  backup-key | backup-key-status | backup-key-remove
   apply $BUCKET | suspend $BUCKET | remove-lifecycle $BUCKET
   purge-versions $BUCKET reviews/<이미 지운 리뷰 id>/ [수]
 EOF
@@ -750,6 +913,9 @@ main() {
     restore-test) [ "$#" = 1 ] || usage; cmd_restore_test ;;
     clean-test) [ "$#" = 1 ] || usage; cmd_clean_test ;;
     forget-alias) [ "$#" = 1 ] || usage; cmd_forget_alias ;;
+    backup-key) [ "$#" = 1 ] || usage; cmd_backup_key ;;
+    backup-key-status) [ "$#" = 1 ] || usage; cmd_backup_key_status ;;
+    backup-key-remove) [ "$#" = 1 ] || usage; cmd_backup_key_remove ;;
     apply) need_bucket "${2:-}" apply; [ "$#" = 2 ] || usage; cmd_apply ;;
     suspend) need_bucket "${2:-}" suspend; [ "$#" = 2 ] || usage; cmd_suspend ;;
     remove-lifecycle) need_bucket "${2:-}" remove-lifecycle; [ "$#" = 2 ] || usage; cmd_remove_lifecycle ;;
