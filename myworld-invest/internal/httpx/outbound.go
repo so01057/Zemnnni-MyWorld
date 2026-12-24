@@ -13,10 +13,15 @@ import (
 // response timeout; this one gives up after a minute so a stuck upstream cannot pin a request.
 var Outbound = &http.Client{Timeout: 60 * time.Second}
 
-// StatusError is a non-2xx answer (WebClientResponseException in Java). Body is kept for logs.
+// UserAgent names this service on broker calls. It never imitates a browser.
+const UserAgent = "myworld-invest/1.0"
+
+// StatusError is a non-2xx answer (WebClientResponseException in Java). Body is kept so a caller
+// can read an error code out of it; Error() carries it, so never log a StatusError as it is.
 type StatusError struct {
-	Status int
-	Body   string
+	Status      int
+	ContentType string
+	Body        string
 }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
@@ -44,7 +49,7 @@ func Call(ctx context.Context, method, url string, body []byte, headers ...strin
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, &StatusError{Status: resp.StatusCode, Body: string(raw)}
+		return nil, &StatusError{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: string(raw)}
 	}
 	return raw, nil
 }

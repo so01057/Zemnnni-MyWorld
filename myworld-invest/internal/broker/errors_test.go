@@ -242,12 +242,12 @@ func TestTossExchangeRateFailureLogsNoBody(t *testing.T) {
 	buf := captureLog(t)
 	acct := fullAcct
 	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken,
-		"/api/v1/exchange-rate": {401, `{"error":"BODY-SECRET-4"}`}, "/api/v1/accounts": tossAccount,
+		"/api/v1/exchange-rate": {401, `{"error":{"code":"invalid-token","message":"BODY-SECRET-4"}}`}, "/api/v1/accounts": tossAccount,
 		"/api/v1/holdings": {200, `{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`}}), tossPaths())
 	if _, err := c.FetchBalance(context.Background(), probeOne, probeTwo, &acct); err != nil {
 		t.Fatalf("a rate failure must not fail the balance: %v", err)
 	}
-	wantLog(t, buf.String(), []string{"환율 조회 실패", "HTTP 401"},
+	wantLog(t, buf.String(), []string{"환율 조회 실패", "HTTP 401", `"code":"invalid-token"`},
 		[]string{"BODY-SECRET-4", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
 }
 

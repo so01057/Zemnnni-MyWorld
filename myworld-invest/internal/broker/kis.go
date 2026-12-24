@@ -113,7 +113,7 @@ func (c *KISClient) fail(ctx context.Context, step string, err error) *APIError 
 	if e == nil {
 		e = classify(KIS, step, err)
 	}
-	slog.ErrorContext(ctx, "[KisInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	slog.ErrorContext(ctx, "[KisInvestClient] 증권사 호출 실패", append([]any{"step", step}, failAttrs(e, err)...)...)
 	return e
 }
 
