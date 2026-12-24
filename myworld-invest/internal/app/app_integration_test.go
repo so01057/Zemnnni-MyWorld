@@ -597,8 +597,8 @@ func streamRound(t *testing.T, base string, u authheader.User, n int) string {
 TestIntegrationAdoptFlyway builds a database the way the Java service left it (Flyway at V5,
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
-	without rerunning them, runs 00006 over a state table that is already there, drops the
-	constraint and keeps the data.
+	without rerunning them, runs 00006 over a state table that is already there and 00007 after
+	it, drops the constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -617,6 +617,8 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		`DROP TABLE inv_kakao_oauth_state`,
 		`CREATE TABLE inv_kakao_oauth_state (state varchar(100) PRIMARY KEY, user_id varchar(26) NOT NULL, expires_at timestamp NOT NULL, create_dt timestamp NOT NULL)`,
 		`INSERT INTO inv_kakao_oauth_state VALUES ('keepstate', '01U', now() + interval '1 day', now())`,
+		// the Java service never had the hand-written holdings; 00007 makes them
+		`DROP TABLE inv_manual_holding`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -627,7 +629,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway+1 || versions[len(versions)-1] != 6 {
+	if err != nil || len(versions) != migrations.LastFlyway+2 || versions[len(versions)-1] != 7 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
@@ -639,6 +641,9 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	if constraintLeft || !kept {
 		t.Fatalf("constraint left=%v, data kept=%v", constraintLeft, kept)
+	}
+	if _, err := pool.Exec(ctx, `SELECT 1 FROM inv_manual_holding`); err != nil {
+		t.Fatalf("00007 after the Flyway versions: %v", err)
 	}
 	if _, err := Prepare(ctx, pool); err != nil {
 		t.Fatalf("second Prepare: %v", err)
