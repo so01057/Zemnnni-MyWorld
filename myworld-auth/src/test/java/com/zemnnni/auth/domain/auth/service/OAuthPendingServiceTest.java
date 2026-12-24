@@ -4,6 +4,7 @@ import com.zemnnni.auth.domain.auth.dto.OAuthPendingResponse;
 import com.zemnnni.auth.domain.auth.dto.OAuthRegisterRequest;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore.PendingEntry;
+import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.Role;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.entity.UserOauth;
@@ -54,7 +55,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * @작성일 : 2026-10-24
  * @설명 : 소셜 로그인 확인·가입 로직 — 브라우저에 묶인 대기 정보만 통함, 이미 이어진 계정만 로그인, 같은 이메일은 잇지 않음,
  *         확인된 이메일만 저장, 같은 토큰은 한 번만 쓰임 (A-5d, T-66a),
- *         양쪽 다 확인된 이메일이면 확인 뒤에만 이음, 같은 소셜 계정의 동시 가입은 409 (T-66b)
+ *         양쪽 다 확인된 이메일이면 확인 뒤에만 이음, 같은 소셜 계정의 동시 가입은 409,
+ *         이어진 소셜 계정 로그인 때 확인된 같은 이메일이면 표식을 올림 (T-66b)
  */
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class OAuthPendingServiceTest {
@@ -710,5 +712,68 @@ class OAuthPendingServiceTest {
 
         assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
         verify(userOauthRepository, never()).saveAndFlush(any());
+    }
+
+    /* ── 이미 이어진 소셜 계정으로 로그인할 때 이메일 확인 표식 올리기 (T-66b) ── */
+
+    /* V7 전에 소셜로 가입해 표식이 N으로 남은 계정 */
+    private static User.UserBuilder<?, ?> oldSocialAccount() {
+        return verifiedAccount().emailVerifiedYn("N").authProvider(AuthProvider.KAKAO);
+    }
+
+    private Pending existingWith(final User user, final String socialEmail, final boolean emailVerified) {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1"))
+                .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("KAKAO").providerUid("kakao-1").build()));
+        lenient().when(userRoleResolver.resolvePrimaryRole(USER_ID)).thenReturn("USER");
+        lenient().when(refreshTokenService.issue(USER_ID)).thenReturn("refresh-raw");
+        return pending(store.buildExisting(USER_ID, "KAKAO", "kakao-1", socialEmail, emailVerified, "홍길동"));
+    }
+
+    @Test
+    @DisplayName("이어진 소셜 계정 로그인: 소셜 쪽이 확인한 이메일이 저장된 이메일과 같으면(공백·대소문자만 달라도) 표식을 올린다. 로그에 이메일이 없다")
+    void existingLoginMarksEmailVerified(final CapturedOutput output) {
+        Pending p = existingWith(oldSocialAccount().build(), " Hong@Example.COM ", true);
+        given(userRepository.markEmailVerified(USER_ID, EMAIL, AuthProvider.LOCAL)).willReturn(1);
+
+        OAuthPendingService.OAuthLoginResult result = service.confirm(p.token(), p.browserKey());
+
+        verify(userRepository).markEmailVerified(USER_ID, EMAIL, AuthProvider.LOCAL);
+        assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
+        assertThat(output.getAll()).contains("확인 표식을 올림 - userId: " + USER_ID).doesNotContainIgnoringCase(EMAIL);
+    }
+
+    @Test
+    @DisplayName("이어진 소셜 계정 로그인: 소셜 쪽이 확인됨을 주지 않으면 표식은 그대로이고 로그인은 된다")
+    void existingLoginKeepsMarkWhenProviderDidNotVerify() {
+        Pending p = existingWith(oldSocialAccount().build(), EMAIL, false);
+
+        OAuthPendingService.OAuthLoginResult result = service.confirm(p.token(), p.browserKey());
+
+        verify(userRepository, never()).markEmailVerified(any(), any(), any());
+        assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    @DisplayName("이어진 소셜 계정 로그인: 이메일이 다르거나, 저장된 이메일이 없거나, 아이디·비밀번호 계정이거나, 이미 Y이면 표식을 건드리지 않는다")
+    void existingLoginKeepsMarkOtherwise() {
+        User[] accounts = {
+                oldSocialAccount().email("other@example.com").build(),
+                oldSocialAccount().email("ho.ng@example.com").build(),
+                oldSocialAccount().email(null).build(),
+                oldSocialAccount().authProvider(AuthProvider.LOCAL).loginId("hong").build(),
+                oldSocialAccount().emailVerifiedYn("Y").build(),
+        };
+        for (User account : accounts) {
+            Pending p = existingWith(account, EMAIL, true);
+
+            OAuthPendingService.OAuthLoginResult result = service.confirm(p.token(), p.browserKey());
+
+            assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
+        }
+        assertThat(accounts[2].getEmail()).isNull();
+        assertThat(accounts[4].getEmailVerifiedYn()).isEqualTo("Y");
+        verify(userRepository, never()).markEmailVerified(any(), any(), any());
+        verify(userRepository, never()).saveAndFlush(any());
     }
 }

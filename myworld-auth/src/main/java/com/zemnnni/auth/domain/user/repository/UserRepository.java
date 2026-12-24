@@ -12,6 +12,7 @@ import com.zemnnni.auth.domain.user.entity.User;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,6 +39,17 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") String id);
+
+    /* 이미 이어진 소셜 계정으로 로그인할 때, 소셜 쪽이 확인했다고 알려 준 이메일이 저장된 이메일과 같으면 표식을 Y로 올린다.
+       조건을 DB에서 한 번 더 본다: 아직 N이고, 쓰는 계정이고, 아이디·비밀번호 계정이 아니고, 저장된 이메일이 지금도 그 이메일이다.
+       이메일은 건드리지 않는다. 바뀐 행 수를 돌려준다 */
+    @Modifying
+    @Query("update User u set u.emailVerifiedYn = 'Y' "
+            + "where u.id = :id and u.emailVerifiedYn = 'N' and u.useYn = 'Y' and u.status <> 'DELETED' "
+            + "and u.authProvider <> :localProvider and lower(trim(u.email)) = :normalizedEmail")
+    int markEmailVerified(@Param("id") String id, @Param("normalizedEmail") String normalizedEmail,
+                          @Param("localProvider") com.zemnnni.auth.domain.user.entity.AuthProvider localProvider);
+
     Optional<User> findByAuthProviderAndOauth2Id(com.zemnnni.auth.domain.user.entity.AuthProvider authProvider, String oauth2Id);
 
     /* 탈퇴 이벤트를 아직 보내지 못한 회원(오래된 탈퇴부터) */
