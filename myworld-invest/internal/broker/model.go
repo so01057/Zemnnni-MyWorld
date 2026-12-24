@@ -40,6 +40,9 @@ type Balance struct {
 	ForeignPurchaseKrw    *jv.Decimal
 	UsdKrwRate            *jv.Decimal
 	Positions             []Position
+	// Stale says this is the last balance the broker gave, not a new one: its calls are being
+	// rate limited right now (Toss only).
+	Stale bool
 }
 
 // Position is BrokerPosition. Amounts are in the stock's own currency; EvaluationAmountKrw is

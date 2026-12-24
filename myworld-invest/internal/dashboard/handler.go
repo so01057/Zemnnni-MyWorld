@@ -149,7 +149,7 @@ func (h *Handler) push(ctx context.Context, w http.ResponseWriter, flusher http.
 // The "all accounts failed" line is logged once a minute per user while it lasts, with the
 // count of the rounds held back as "repeated".
 func (h *Handler) round(ctx context.Context, userID string) []byte {
-	data, target, err := h.svc.Snapshot(ctx, userID, h.quotes.Broker())
+	data, target, err := h.svc.Shared(ctx, userID, h.quotes.Broker())
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil

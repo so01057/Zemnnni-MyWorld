@@ -239,7 +239,23 @@ func TestKISExpiredTokenOn500WithinAMinute(t *testing.T) {
 	}
 }
 
+/*
+noGaps takes the gaps between Toss calls away for a test that sends many at once over a real
+
+	connection and is not about them
+*/
+func noGaps(t *testing.T) {
+	t.Helper()
+	old := tossEvery
+	tossEvery = map[tossGroup]time.Duration{}
+	for g := range old {
+		tossEvery[g] = 0
+	}
+	t.Cleanup(func() { tossEvery = old })
+}
+
 func TestConcurrentRequestsShareOneIssue(t *testing.T) {
+	noGaps(t)
 	s := &tokenServer{delay: 50 * time.Millisecond}
 	c := tossTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
 	c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))

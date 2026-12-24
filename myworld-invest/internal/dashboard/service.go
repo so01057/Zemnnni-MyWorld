@@ -45,6 +45,9 @@ type Response struct {
 	// Realtime is true on a stream round sent while the user's realtime quote connection is
 	// up, so "event:quote" may follow. The one-off GET always says false.
 	Realtime bool `json:"realtime"`
+	// Stale is true when an account in this dashboard shows the last values its broker gave
+	// because the broker's calls are being rate limited; new values follow on a later round.
+	Stale bool `json:"stale"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
@@ -158,6 +161,8 @@ type Service struct {
 	manual Manual
 	// failLog keeps a failing account from writing a line every round.
 	failLog logGate
+	// shared is the collection the streams of one user share (see Shared).
+	shared rounds
 }
 
 // logFailure writes the failure line of one account: once a minute while the account keeps
@@ -270,6 +275,7 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	var positions []Position
 	var txs []Transaction
 	var assets []BrokerAsset
+	stale := false
 	totalEval, totalPurchase, totalProfit := jv.Zero(), jv.Zero(), jv.Zero()
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 
@@ -305,6 +311,7 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 			rate = *bal.UsdKrwRate
 		}
 		s.failLog.ok(key.ID)
+		stale = stale || bal.Stale
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
@@ -368,7 +375,7 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	domProfit := domEval.Sub(domPurchase)
 	forProfit := forEvalKrw.Sub(forPurchase)
 	return Response{
-		HasKeys: len(keys)+len(skipped) > 0, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing,
+		HasKeys: len(keys)+len(skipped) > 0, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing, Stale: stale,
 		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
