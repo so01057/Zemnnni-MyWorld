@@ -14,6 +14,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+
 @Component
 public class AuthCookieWriter {
 
@@ -21,6 +23,9 @@ public class AuthCookieWriter {
        브라우저에 남은 것을 로그아웃 때 지우려고 이름만 둔다. */
     public static final String LEGACY_ACCESS_COOKIE_NAME = "accessToken";
     public static final String REFRESH_COOKIE_NAME = "refreshToken";
+    /* 소셜 로그인 대기 정보를 로그인한 브라우저에 묶는 쿠키. 확인·가입 경로에만 실린다 */
+    public static final String OAUTH_PENDING_COOKIE_NAME = "oauthPending";
+    public static final String OAUTH_PENDING_COOKIE_PATH = "/api/v1/auth/oauth";
 
     private final RefreshTokenService refreshTokenService;
 
@@ -41,6 +46,26 @@ public class AuthCookieWriter {
                 .sameSite("Strict")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    /* 소셜 사이트에서 돌아오는 콜백 응답이 내린다. 이 쿠키를 싣는 요청은 auth-ui(같은 사이트)의 fetch뿐이라
+       SameSite=Strict로 둔다. 소셜 사이트에서 시작된 이동의 응답이어도 브라우저는 최상위 이동의 Strict 쿠키를 저장한다 */
+    public void setOauthPendingCookie(final HttpServletResponse response, final String value, final Duration maxAge) {
+        response.addHeader(HttpHeaders.SET_COOKIE, oauthPendingCookie(value, maxAge).toString());
+    }
+
+    public void clearOauthPendingCookie(final HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, oauthPendingCookie("", Duration.ZERO).toString());
+    }
+
+    private ResponseCookie oauthPendingCookie(final String value, final Duration maxAge) {
+        return ResponseCookie.from(OAUTH_PENDING_COOKIE_NAME, value)
+                .httpOnly(true)
+                .secure(true)
+                .path(OAUTH_PENDING_COOKIE_PATH)
+                .maxAge(maxAge)
+                .sameSite("Strict")
+                .build();
     }
 
     public void clearAuthCookies(final HttpServletResponse response) {
