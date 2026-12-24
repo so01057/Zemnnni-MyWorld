@@ -47,11 +47,11 @@ var tossErrors = map[string]bool{
 // kst is Korea time, which has no daylight saving.
 var kst = time.FixedZone("KST", 9*60*60)
 
-// Tokens gives the Toss access token of an app key (broker.TossClient: the same cache the REST
+// Tokens gives the Toss access token of a pair of app key and secret (broker.TossClient: the same cache the REST
 // calls use) and forgets one Toss refused.
 type Tokens interface {
 	Token(ctx context.Context, appKey, appSecret string) (string, error)
-	DropToken(appKey, token string)
+	DropToken(appKey, appSecret, token string)
 }
 
 // TossFeed connects to the Toss realtime WebSocket.
@@ -74,7 +74,7 @@ func (f *TossFeed) Connect(ctx context.Context, cred Credential) (Conn, error) {
 	ws, token, err := f.dial(ctx, cred)
 	if kind := failure(err, "").Kind; err != nil && kind == kindUnauthorized {
 		slog.WarnContext(ctx, "[TossQuoteFeed] 토큰 거부, 다시 발급해 한 번 재시도")
-		f.tokens.DropToken(cred.AppKey, token)
+		f.tokens.DropToken(cred.AppKey, cred.AppSecret, token)
 		if ws, token, err = f.dial(ctx, cred); err != nil && failure(err, "").Kind == kindUnauthorized {
 			return nil, &Failure{Kind: kindUnauthorized, Hold: true}
 		}
@@ -83,7 +83,7 @@ func (f *TossFeed) Connect(ctx context.Context, cred Credential) (Conn, error) {
 		return nil, err
 	}
 	ws.SetReadLimit(tossReadLimit)
-	return &tossConn{feed: f, ws: ws, appKey: cred.AppKey, token: token, rejected: map[string]bool{}}, nil
+	return &tossConn{feed: f, ws: ws, cred: cred, token: token, rejected: map[string]bool{}}, nil
 }
 
 func (f *TossFeed) dial(ctx context.Context, cred Credential) (*websocket.Conn, string, error) {
@@ -137,7 +137,7 @@ func secure(raw string) bool {
 type tossConn struct {
 	feed   *TossFeed
 	ws     *websocket.Conn
-	appKey string
+	cred   Credential
 	token  string
 
 	mu sync.Mutex
@@ -210,7 +210,7 @@ func (c *tossConn) Recv(ctx context.Context) (Frame, error) {
 		e, _ := m["error"].(map[string]any)
 		code := jv.Text(e["code"])
 		if code == "auth-revoked" {
-			c.feed.tokens.DropToken(c.appKey, c.token)
+			c.feed.tokens.DropToken(c.cred.AppKey, c.cred.AppSecret, c.token)
 		}
 		if !tossErrors[code] {
 			code = kindServerError

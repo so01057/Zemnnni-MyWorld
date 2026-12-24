@@ -84,6 +84,10 @@ toss:
   secret-key: ${TOSS_SECRET_KEY:}
 
 logging:
+  level:
+    # DB 제약 위반을 Hibernate가 따로 남기는 줄에는 넣으려던 값(예: 이메일)이 그대로 들어간다. 이 로거만 끈다.
+    # 예외는 그대로 던져져, 처리되지 않은 것은 공통 오류 로그(GlobalExceptionHandler)에 남는다
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
   pattern:
     # 로그 줄마다 요청·스케줄 작업의 추적 ID(MDC traceId). 에러 응답의 traceId와 같은 값
     level: "%5p [%X{traceId:-}]"

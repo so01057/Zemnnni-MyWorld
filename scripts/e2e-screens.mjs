@@ -699,6 +699,49 @@ const NOTIFY_ROOMS_MATCH = /\/api\/v1\/notify\/rooms$/;
 const NOTIFY_LIST_MATCH = /\/api\/v1\/notify\/rooms\/[^/]+\/notifications$/;
 const NOTIFY_READ = { match: /\/api\/v1\/notify\/rooms\/[^/]+\/read$/, method: 'POST', data: { service: 'plan', unreadCount: 0 } };
 const notifyJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+/*
+ * notify 실시간 연결(GET /stream). 지어낸 방 목록을 실제 서버의 unread 이벤트가 덮어쓰지 않게 모든 notify 화면에서 지어낸다.
+ * 보통은 응답을 보류한다(붙는 중: 화면에 아무 표시도 없고 30초 주기 읽기가 돈다).
+ * route.fulfill 은 본문을 한 번에 주고 닫으므로, 이벤트를 넣는 화면은 "이벤트를 주고 닫는 연결"을 이어서 쓴다(화면은 조용히 다시 붙는다).
+ */
+const NOTIFY_STREAM_MATCH = /\/api\/v1\/notify\/stream$/;
+const NOTIFY_STREAM_IDLE = { match: NOTIFY_STREAM_MATCH, method: 'GET', respond: () => new Promise(() => {}) };
+const notifySse = (route, events) => route.fulfill({
+  status: 200, contentType: 'text/event-stream',
+  body: events.map(([event, data, id]) => `${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+});
+/* 위를 읽는 중에 새 알림이 오는 화면: 맨 위 알림의 "지우기"를 누르면(목록이 맨 위로 올라간다) 그 요청을 신호로 둘째 연결이 새 알림을 보낸다 */
+const NOTIFY_TALL_ROOM = Array.from({ length: 12 }, (_, i) => FAKE_NOTIFICATION(12 - i, `2026-12-${i < 6 ? 23 : 22}T0${(11 - i) % 9}:00:00Z`, `지어낸 알림 ${12 - i}`, { body: '지어낸 본문\n둘째 줄' }));
+const NOTIFY_LIVE = { id: NOTIFY_ID(13), service: 'plan', title: '위를 읽는 중에 온 지어낸 알림', body: '', path: '', level: 'info', occurredAt: '2026-12-23T09:30:00Z' };
+const notifyGates = new WeakMap();
+const notifyGate = (page) => {
+  if (!notifyGates.has(page)) {
+    let open;
+    const opened = new Promise((resolve) => { open = resolve; });
+    notifyGates.set(page, { opened, open });
+  }
+  return notifyGates.get(page);
+};
+const NOTIFY_NEW_BELOW_FULFILL = [
+  { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+  { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_TALL_ROOM, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+  NOTIFY_READ,
+  {
+    match: /\/api\/v1\/notify\/notifications\/[^/]+$/, method: 'DELETE',
+    respond: (route) => { notifyGate(pageOf(route)).open(); return notifyJson(route, null); },
+  },
+  {
+    match: NOTIFY_STREAM_MATCH, method: 'GET',
+    respond: async (route, n) => {
+      const unread = ['unread', { unreadCount: 13, rooms: [{ service: 'blog', unreadCount: 0 }, { service: 'invest', unreadCount: 12 }, { service: 'plan', unreadCount: 1 }, { service: 'system', unreadCount: 0 }] }];
+      if (n === 1) return notifySse(route, [['unread', { ...unread[1], unreadCount: 12, rooms: unread[1].rooms.map((r) => (r.service === 'plan' ? { ...r, unreadCount: 0 } : r)) }]]);
+      if (n > 2) return undefined;
+      await notifyGate(pageOf(route)).opened;
+      /* 같은 알림을 두 번 보낸다: 화면에는 한 번만 보이고 "새 알림 1개"여야 한다 */
+      return notifySse(route, [['notification', NOTIFY_LIVE, NOTIFY_LIVE.id], unread, ['notification', NOTIFY_LIVE, NOTIFY_LIVE.id], unread]);
+    },
+  },
+];
 
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
@@ -809,16 +852,17 @@ const APPS = {
     port: 5181,
     /* 가입 절차가 없다. 로그인한 사용자면 바로 쓴다 */
     scenes: [
-      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
+      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [NOTIFY_STREAM_IDLE, { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
       /* 여러 방: 한글 이름, 마지막 알림 제목 한 줄, 시각(오늘·올해·다른 해), 안 읽은 수 */
       {
         name: 'rooms', expectText: '포트폴리오', noText: ['undefined'],
-        fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
+        fulfill: [NOTIFY_STREAM_IDLE, { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
       },
       /* 방 하나: 날짜 구분선, important, 긴 본문, 태그가 글자로 보이는 본문, 링크가 없는 알림. 읽음 요청이 나가야 한다 */
       {
         name: 'room', path: '/rooms/plan', expectText: '<b>굵게</b>', noText: ['undefined'], expectRequest: [/\/api\/v1\/notify\/rooms\/plan\/read$/],
         fulfill: [
+          NOTIFY_STREAM_IDLE,
           { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
           { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
           NOTIFY_READ,
@@ -828,6 +872,7 @@ const APPS = {
       {
         name: 'room-loading-more', path: '/rooms/plan', expectText: '이전 알림을 불러오는 중', expectRequest: [/\/notifications\?before=/],
         fulfill: [
+          NOTIFY_STREAM_IDLE,
           { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
           {
             match: NOTIFY_LIST_MATCH, method: 'GET',
@@ -836,6 +881,29 @@ const APPS = {
               : notifyJson(route, { items: NOTIFY_ROOM_ITEMS.slice(0, 2), hasNext: true, nextBefore: NOTIFY_ID(5) })),
           },
           NOTIFY_READ,
+        ],
+      },
+      /* 위를 읽는 중에 온 새 알림: 목록은 자리를 지키고 "새 알림 1개" 버튼만 뜬다. 방 목록의 마지막 알림과 안 읽은 수도 바뀐다 */
+      {
+        name: 'room-new-below', path: '/rooms/plan', expectText: '새 알림 1개', noText: ['undefined', '실시간 연결이 끊'],
+        fulfill: NOTIFY_NEW_BELOW_FULFILL, actions: [{ css: '.noti-delete' }, { wait: 2500 }],
+      },
+      /* 실시간 연결이 끊겨 다시 붙는 중(503): 머리 아래에 작게 보이고, 목록은 30초 주기 읽기로 그대로 쓴다 */
+      {
+        name: 'stream-reconnecting', path: '/rooms/plan', expectText: '실시간 연결이 끊겨 다시 연결하는 중이에요', noText: ['undefined'],
+        fulfill: [
+          { match: NOTIFY_STREAM_MATCH, method: 'GET', status: 503, problem: { code: 'COMMON503', detail: '지어낸 점검 중' } },
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+          NOTIFY_READ,
+        ],
+      },
+      /* 다시 붙기를 그만둔 뒤(요청이 틀렸다는 400): "다시 연결하는 중"이 아니라 "끊겼어요"와 "다시 연결" 버튼 */
+      {
+        name: 'stream-stopped', expectText: '실시간 연결이 끊겼어요', noText: ['다시 연결하는 중'],
+        fulfill: [
+          { match: NOTIFY_STREAM_MATCH, method: 'GET', status: 400, problem: { code: 'COMMON400', detail: '지어낸 잘못된 요청' } },
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2) },
         ],
       },
       { name: 'error', mock: 'error', expectText: '방 목록을 불러오지 못했어요' },

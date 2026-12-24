@@ -158,7 +158,7 @@ func (f *fakeTokens) Token(context.Context, string, string) (string, error) {
 	return f.current, nil
 }
 
-func (f *fakeTokens) DropToken(_, token string) {
+func (f *fakeTokens) DropToken(_, _, token string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dropped = append(f.dropped, token)
