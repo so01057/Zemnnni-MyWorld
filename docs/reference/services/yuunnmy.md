@@ -380,7 +380,7 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 - 초안 결과를 DB에 적는 그 트랜잭션에서 `notifyevent.Enqueue`로 `yu_notify_outbox`에 한 줄 적는다(`internal/review/reviews/notify.go`). 초안 저장이 롤백되면 알림 줄도 남지 않는다. 거꾸로는 아니다: **알림을 적지 못하면 초안은 저장되고 알림만 빠진다**(T-57j). 알림 적기는 그 트랜잭션 안의 SAVEPOINT(pgx 중첩 트랜잭션)에서 하고, 실패하면(계약 검사 실패든 outbox 표의 DB 오류든) 그 지점까지만 되돌린 뒤 WARN 한 줄(`[Repository] 알림을 적지 못해 건너뜀`: `reviewId`, `type`, `kind`. `kind`는 `invalid`·`sqlstate <코드>`·`context` 또는 오류 타입 이름이고, 제목·가게 이름·오류 원문은 없다)을 남기고 초안 결과(새 버전, `draftError`, 끊긴 생성 닫기)는 그대로 커밋한다. 완료·실패·끊김 세 곳 모두 같다. 빠진 알림은 다시 보내지 않는다. 버전 번호는 한 번만 쓰이므로 같은 완료가 두 번 적히지 않는다. 실패는 그 리뷰가 아직 `drafting_yn = Y`일 때만 적으므로 같은 시도의 실패가 두 번 적히지 않고, `draft_started_at`은 시도마다 `StartDrafting`이 새로 적으므로 다음 시도의 실패는 따로 간다.
 - 서버가 뜰 때 `app.Background`가 `notifyevent.Relay`를 돌려 outbox 줄을 Redis 스트림 `myworld:events:notification`으로 옮기고 지운다. 주기는 `YUUNNMY_NOTIFY_RELAY_INTERVAL_MS`(기본 2초).
 - `YUUNNMY_NOTIFY_ENABLED`가 `Y`가 아니면(기본 `N`) outbox에 적지도 않고 Relay도 돌지 않는다. 알림 서비스가 운영에 올라간 뒤 배포 spec(T-57i)에서 켠다. `Y`인데 서버가 뜰 때 `yu_notify_outbox` 표가 없거나 모양이 다르면(`reviews.CheckNotifyOutbox`. 마이그레이션 00020이 만들므로 손으로 건드렸을 때만 생긴다) 서비스는 그대로 뜨고 꺼진 것처럼 돈다: ERROR 한 줄(`[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다`)을 남기고 outbox에 적지도 Relay를 돌리지도 않는다. 표를 고친 뒤 다시 띄워야 켜진다(`app.Prepare`가 켜짐 여부를 돌려주고 `main`이 그 값으로 `New`·`Background`를 부른다, T-57j). 꺼진 까닭마다 로그 문구가 따로다(T-40dg): 설정이 `Y`가 아니면 `app.Prepare`가 INFO `[app] YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라 알림을 보내지 않는다`, 표가 깨졌으면 위 ERROR 한 줄만 남긴다. `app.Background`는 꺼져 있을 때 아무 로그도 남기지 않으므로, 설정은 `Y`인데 표가 깨진 경우에 "Y가 아니라"는 줄이 함께 찍히지 않는다. `Y`인데 `REDIS_HOST`가 비어 있으면 outbox에는 적고 Relay는 돌지 않으며 시작할 때 경고 한 줄(`[app] REDIS_HOST 가 비어 있어 ...`)만 남긴다. 줄은 outbox에 쌓여 있다가 Redis를 붙여 다시 뜨면 나간다.
-- 로컬 스택(`scripts/dev-stack.sh`)은 이미 `REDIS_HOST`·`REDIS_PORT`를 넘기므로 `YUUNNMY_NOTIFY_ENABLED=Y`만 더하면 켜진다(ops, T-57c). k8s에는 `YUUNNMY_NOTIFY_ENABLED`와 Redis 주소·비밀번호 연결이 아직 없다(T-57i).
+- 로컬 스택(`scripts/dev-stack.sh`)은 `REDIS_HOST`·`REDIS_PORT`와 `YUUNNMY_NOTIFY_ENABLED=Y`를 넘겨 켠 채로 띄운다(T-57i). 로컬에서 만든 초안의 알림이 notify까지 간다. 운영은 따로 켠다: `k8s/28-yuunnmy-backend.yaml`이 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서 optional로 읽고, 그 ConfigMap은 손으로만 적용하는 `k8s/32-yuunnmy-redis.yaml`에 있다(아래 "운영 배포").
 - 시험: 이벤트 모양은 `reviews/notify_test.go`, 가게 이름 정리(`storeBody`)와 로그의 `kind`도 `reviews/notify_test.go`, outbox 한 줄·롤백·중복·꺼짐과 outbox 표를 깨뜨린 상태(표 없음, 컬럼 없음)의 완료·실패·끊김·시작은 `app/notify_integration_test.go`(`YUUNNMY_IT_ADMIN_URL` 없으면 skip), 가짜 Claude로 만든 첫 초안 뒤 outbox 한 줄은 `reviewFlow`가 본다. Relay 자체의 시험은 go-common에 있다.
 
 #### 지우기 (T-40cy, 주인 요청 2026-12-22 "시험용 리뷰와 초안이 쌓여 헷갈린다")
@@ -397,8 +397,9 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 
 MyWorld를 탈퇴하면 auth가 Redis 스트림 `myworld:events:user-withdrawn`에 `userId`를 적는다(go-common `withdrawal`). yuunnmy는 소비자 그룹 `yuunnmy`, 소비자 이름 `main`(고정)으로 읽어 그 사용자의 데이터를 지운다(`cleanup.Service.RemoveUser`). plan·invest·blog·portfolio와 같은 방식이다.
 
-- 켜기: `main`이 `Service.ConsumeWithdrawals`를 부른다. `YUUNNMY_NOTIFY_ENABLED`와는 상관없이 돈다. `REDIS_HOST`가 비어 있으면 돌지 않고 WARN 한 줄(`[app] REDIS_HOST 가 비어 있어 탈퇴 이벤트를 읽지 않는다`)만 남긴다. 이벤트는 스트림에 남아 있다가, Redis를 붙여 다시 뜨면 그룹을 `0`부터 만들므로 그동안 쌓인 탈퇴도 처리한다. 주기는 `WITHDRAWAL_CONSUME_INTERVAL_MS`(기본 30초, 다른 서비스와 같은 이름). 로컬 스택은 `REDIS_HOST`를 넘기므로 돈다. **운영 k8s 매니페스트에는 yuunnmy의 Redis 연결이 아직 없어 운영에서는 돌지 않는다**(T-57i가 붙인다. 열린 과제).
+- 켜기: `main`이 `Service.ConsumeWithdrawals`를 부른다. `YUUNNMY_NOTIFY_ENABLED`와는 상관없이 돈다. `REDIS_HOST`가 비어 있으면 돌지 않고 WARN 한 줄(`[app] REDIS_HOST 가 비어 있어 탈퇴 이벤트를 읽지 않는다`)만 남긴다. 이벤트는 스트림에 남아 있다가, Redis를 붙여 다시 뜨면 그룹을 `0`부터 만들므로 그동안 쌓인 탈퇴도 처리한다. 주기는 `WITHDRAWAL_CONSUME_INTERVAL_MS`(기본 30초, 다른 서비스와 같은 이름). 로컬 스택은 `REDIS_HOST`를 넘기므로 돈다. **운영에서는 스위치 ConfigMap `myworld-yuunnmy-redis-config`(`k8s/32-yuunnmy-redis.yaml`)를 적용하기 전까지 돌지 않는다**(아래 "운영 배포"). 적용하면 알림과 함께 시작된다.
 - 이벤트 계약: 탈퇴 스트림에는 종류·버전 칸이 없다. 소비자는 스트림 이름과 `userId` 칸만 보고, 다른 칸이 붙어 있어도 `userId`가 있으면 탈퇴로 다룬다. 모든 서비스가 같은 계약이고, 그 Redis에 쓸 수 있는 쪽(auth, 게이트웨이, 각 서비스)을 믿는다.
+- 손으로 탈퇴 이벤트를 넣을 일이 있으면 `userId`를 소문자로 넣는다(사용자 id는 소문자 ULID로 만들어진다). 모양 검사도 지우는 DB 조건도 대소문자를 가린다. 대문자나 대소문자가 섞인 값은 모양이 틀린 값으로 다뤄, 아무것도 지워지지 않은 채 WARN 한 줄 뒤 ACK된다(아래 "`userId` 모양").
 - `userId` 모양: `RemoveUser`는 지우기 전에 값이 사용자 id 모양(ULID, 영문 소문자·숫자 26자 `^[0-9a-z]{26}$`. myworld-common `UlidUtils.isValidUlid`와 같은 규칙이다)인지 본다. auth는 id를 소문자로만 만들고(`UlidUtils.generate`) 지우는 조건은 대소문자까지 정확히 맞는 값만 찾으므로, 대문자나 대소문자가 섞인 26자는 누구의 id도 아니다. `UlidUtils`는 검사 전에 앞뒤 공백을 다듬지만 yuunnmy는 다듬지 않는다: 공백이 붙은 값은 DB의 어느 줄과도 맞지 않아 모양이 틀린 값으로 다룬다. 아니면(대문자·대소문자가 섞인 값, 공백, 길이가 다른 값, `%`·`_`·NUL·깨진 UTF-8이 든 값 등) 아무것도 지우지 않고 WARN 한 줄 `[Service] userId 모양이 아닌 탈퇴 이벤트를 지우지 않고 넘김`(`length`만, 값은 남기지 않는다)을 남긴 뒤 성공으로 돌려 ACK되게 한다. 그런 메시지가 주기마다 ERROR를 남기며 되풀이되지 않는다. `userId`가 아예 없는 메시지는 go-common `withdrawal`이 먼저 건너뛴다.
 - 지우는 순서:
   1. `yu_access_request`와 `yu_service_member`의 그 사용자 행. 먼저 지워 새로 쓰기를 막는다.
@@ -503,7 +504,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `REDIS_PASSWORD` | (없음) | 비밀. 기본값을 두지 않는다 |
 | `WITHDRAWAL_CONSUME_INTERVAL_MS` | `30000` | 탈퇴 스트림을 읽는 주기(위 "탈퇴 정리"). 0 이하나 숫자가 아닌 값은 기본값 |
 | `YUUNNMY_IT_ADMIN_URL` | (없음) | 통합 테스트용 Postgres 관리자 연결. 없으면 통합 테스트(`-run Integration`)는 건너뛴다 |
-| `YUUNNMY_IT_REDIS_ADDR` | (없음) | 탈퇴 스트림 통합 테스트용 Redis(`host:port`, 비밀번호 없음). 없으면 `TestIntegrationWithdrawalStream`만 건너뛴다 |
+| `YUUNNMY_IT_REDIS_ADDR` | (없음) | 탈퇴 스트림 통합 테스트용 Redis(`host:port`, 비밀번호 없음). 없으면 `TestIntegrationWithdrawalStream`만 건너뛴다. `verify:e2e`는 로컬 스택의 Redis 주소를 넘긴다 |
 
 ### 관리자 API
 
@@ -877,6 +878,13 @@ ops가 새 버전을 내는 순서:
 
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
 - 배포 순서: 허용 목록 시크릿 `myworld-yuunnmy-allowed-secret`을 먼저 넣고, 그 뒤 ConfigMap `myworld-gateway-config`와 gateway를 배포한다. 검사가 켜진 채 시크릿이 비면 주인도 404로 막힌다([auth-gateway.md](auth-gateway.md)).
+- Redis 연결과 초안 알림(T-57i): `k8s/28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서, `REDIS_PASSWORD`를 기존 시크릿 `myworld-redis-secret`에서 모두 optional로 읽는다. 그 ConfigMap은 `k8s/32-yuunnmy-redis.yaml`에만 있고 `k8s/deploy.sh`는 그 파일을 적용하지 않는다. 그래서 `deploy.sh --apply`로는 켜지지 않고, ConfigMap이 없는 동안 yuunnmy는 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
+  - `32`를 apply하는 순간 켠 것으로 본다. env는 컨테이너를 만들 때마다 읽히므로, apply 뒤 `rollout restart` 전이라도 컨테이너가 죽었다 살아나면 그때 켜진다. 사전 확인을 모두 끝낸 뒤 `kubectl apply -f k8s/32-yuunnmy-redis.yaml`, 곧바로 `rollout restart deploy/myworld-yuunnmy`. 끌 때는 `kubectl -n myworld delete configmap myworld-yuunnmy-redis-config`, 곧바로 `rollout restart`. ConfigMap을 지워도 `rollout restart`가 끝나기 전에는 아직 켜져 있다.
+  - 켜는 순간 초안 알림 발행과 탈퇴 정리가 함께 시작된다. 탈퇴 소비자는 그룹 `yuunnmy`를 `0`부터 만들어 탈퇴 스트림에 쌓인 탈퇴를 처음부터 한꺼번에 처리한다(스트림에 `MAXLEN`이 없다). 되돌릴 수 없고 남는 기록은 로그의 `userId`와 개수뿐이다.
+  - 켜기 전 확인과 켠 뒤 볼 로그는 [notify.md](notify.md) "운영 배포"에 있다: 알림 서비스가 스트림을 받는 것, T-57j가 든 이미지, goose 20과 `yu_notify_outbox`, 탈퇴 스트림 `XLEN`과 겹침.
+  - 겹침은 탈퇴 정리가 지우는 네 칸 모두와 견준다: `yu_access_request.user_id`, `yu_service_member.user_id`, `yu_review.owner_user_id`(그 리뷰의 저장 결과·초안·사진 줄과 버킷 폴더가 함께 지워진다), `yu_notify_outbox.user_id`. 세는 SQL은 notify.md "탈퇴 스트림과 yuunnmy 데이터의 겹침"에 있다.
+  - 백업: (가) yuunnmy DB 백업은 붙이기 직전에 늘 받는다. (나) 탈퇴 스트림 `XLEN`이 0이고 네 칸의 겹침이 모두 0일 때만 버킷 백업 없이 붙인다(둘 다 확인한다). (다) 둘 중 하나라도 0이 아니면 붙이지 않고 주인에게 묻는다. `XLEN`이 0이 아닌데 겹침이 0인 경우도 여기에 든다. 그때 버킷 `yuunnmy-review`의 버전 보관(T-61a. 지운 사진이 지난 버전으로 30일 남는다)이 켜져 있는지, 버킷 백업(T-61b)이 있는지를 함께 알린다. (전에는 "붙이기 전에 DB와 버킷 백업을 확인한다"였다. 버킷 백업은 아직 없고, 탈퇴 스트림이 비어 있고 겹침도 0이면 버킷에서 지워질 것이 없어서 조건을 나눴다.)
+  - 붙인 뒤의 탈퇴 정리로 지운 사진의 내용은 버킷의 지난 버전으로 최대 30일 남는다(T-61a, 위 "사진 저장"과 "탈퇴 정리"의 "버킷의 지난 버전"). 운영 버킷에 버전 보관이 실제로 걸려 있는지는 `k8s/minio-buckets.sh`로 확인한다.
 - 사진 버킷은 공개 ingress(`k8s/27-minio-public-ingress.yaml`, `/myworld-files/icons/`만)에 걸리지 않는다. `api.zemnnni.com/yuunnmy-review/...`는 게이트웨이로 가서 맞는 라우트가 없다. 버킷에 익명 정책도 두지 않는다.
 - 본문 크기: 운영 Traefik에는 본문 크기를 제한하는 미들웨어가 없고, 게이트웨이도 흘려 보낸다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
 
@@ -898,8 +906,7 @@ HEIC 썸네일을 위해 Debian bookworm의 `libheif-examples`(libheif 1.15, `he
 - CLI 이미지 읽기(`--tools Read --allowedTools "Read(./**)"`)를 실제 claude 2.1.347로 한 번 확인(테스트는 가짜 claude가 받은 인자만 본다).
 - 발행본 수집과 리뷰 연결, 수정 비율(`edit_ratio`) 채우기, `PUBLISHED`.
 - 붙여넣기 테스트 뒤 허용 서식 목록(`blocks.Allowed`) 확정.
-- 탈퇴 정리(T-40dg) 운영 연결: k8s 매니페스트에 yuunnmy의 `REDIS_HOST`·`REDIS_PORT`·`REDIS_PASSWORD`가 없어 운영에서는 탈퇴 소비자가 돌지 않는다(T-57i에서 알림과 함께 붙인다). 붙이면 그동안 스트림에 쌓인 탈퇴도 처리한다. 탈퇴 스트림은 `MAXLEN`이 없어 지금까지의 탈퇴가 모두 남아 있고, 그룹을 `0`부터 만들므로 붙이는 순간 한꺼번에 지운다. 되돌릴 길은 백업뿐이니 붙이기 전에 yuunnmy DB와 버킷 백업을 확인한다.
-- `scripts/verify.sh`의 yuunnmy 통합 테스트 단계에 `YUUNNMY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}"` 넘기기(ops). 그 전에는 `TestIntegrationWithdrawalStream`이 `verify:e2e`에서 건너뛰어진다.
+- 탈퇴 정리(T-40dg)와 초안 알림의 운영 연결: 매니페스트는 있고(위 "운영 배포"의 Redis 연결) 운영에서 켜는 일이 남았다. ops의 배포 워커가 [notify.md](notify.md) "운영 배포" 순서대로 켠다.
 - 기존 글의 사진 파일 받기(지금은 주소만 저장).
 - 데스크톱 앱 오토 포스팅(T-40p, 위 "데스크톱 앱 오토 포스팅"): 블로그 주인 PC에서 시험 글로 실제 네이버 첫 시험(특히 장소 선택자), Python 테스트를 `npm run verify`·CI에 넣기(ops), 내려받기 연결(T-40ad·T-40ae). 붙여넣기 시험 도구(T-40w, `apps/myworld-yuunnmy-desktop/`)는 오토 포스팅의 시험 모드가 대신하므로 지웠다.
 - 로컬 실행 포트 표(`myworld-local-run` 스킬)에 5179 더하기. 공통 헤더 제품 목록(ui-common `SERVICES`)에는 yuunnmy를 넣지 않는다(주인 결정).

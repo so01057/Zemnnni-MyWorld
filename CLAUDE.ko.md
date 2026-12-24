@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:5c1d19c07443 -->
+<!-- source: CLAUDE.md sha256:841af2e434ff -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -20,17 +20,18 @@ myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를
 ## 끝내기 전에
 
 ```bash
-npm run verify          # lint + 모든 모듈 Java 컴파일·테스트 + Vite 앱 빌드, 약 20초
+npm run verify          # lint + main 이후 바뀐 단위의 Java·Go·웹·오토 포스팅 검사(전부는 VERIFY_ALL=1)
 npm run verify:lint     # 컨벤션 + 로컬 운영 DB 가드 자기 점검, 네트워크·Docker 안 씀, 몇 초
-npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + main 이후 바뀐 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면(모든 앱은 E2E_SCREENS_ALL=1), 스택이 떠 있으면 몇 분
+npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 바뀐 Go 모듈의 통합 테스트 + main 이후 바뀐 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면(모든 앱은 E2E_SCREENS_ALL=1), 스택이 떠 있으면 몇 분
 npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 ```
 
 - verify 출력 없이 "완료"라고 하지 않는다. API, 인증, 데이터, 화면 동작이 바뀌었으면 머지 전에 `npm run verify:e2e` 증거(`verify-myworld` 스킬)가 있어야 한다. 혼자 일할 때는 직접 돌린다. Orca 팀으로 돌 때([`docs/how-to/orca-bot-team.md`](docs/how-to/orca-bot-team.md))는 개발 워커가 `npm run verify`까지만 하고 Docker를 쓰지 않으며, 별도 검증 워커가 `verify:e2e`를 돌려 PR에 증거를 남긴다. 새 엔드포인트에는 스모크 단계를 더한다.
+- verify는 `origin/main`과의 merge-base 뒤로 바뀐 것만 검사하고, 무엇을 골랐고 무엇을 건너뛰었으며 왜인지를 첫머리에 찍는다. 옮기거나 지운 파일은 떠난 단위에도 바뀐 것으로 세고, merge-base가 둘 이상인 브랜치(교차 merge)는 전부 돈다. CI의 PR 실행은 GitHub가 주는 merge 커밋을 믿지 않는다. 그 커밋은 옛 `main`에 합친 것일 수 있다. `verify` job이 `origin/main`을 fetch해 그 위에 PR head를 합치고 그 트리를 검사한다. 충돌하면 job이 실패한다. 고르는 것은 `scripts/verify-scope.mjs`다: Go 서비스나 Gradle 모듈 폴더는 그 모듈, 앱 폴더는 그 앱, 공통 코드(`go-common`, `go.work`, `myworld-common`, 루트 Gradle 파일, `apps/myworld-ui-common`, 루트 npm 파일)는 그 언어 전부를 돈다. `.github/`, `scripts/`(스모크·화면 스크립트 제외), 규칙이 모르는 경로는 전부 돈다. 문서와 `k8s/`만 바뀌면 lint만 돈다. lint는 늘 저장소 전체를 본다. 스택과 게이트웨이 스모크는 서비스·화면·스모크 스크립트 가운데 하나라도 바뀌면 전체 서비스로 돈다. 전부 돌리려면 `VERIFY_ALL=1 npm run verify`(또는 `verify:full`), 고른 결과만 보려면 `node scripts/verify-scope.mjs`.
 - 로컬 스택(`npm run stack:up`)은 모든 것을 로컬 DB로 돌린다. 원격 DB나 운영 도메인에 닿지 않는다.
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
 - Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
-- `npm run verify`는 오토 포스팅 앱(`apps/myworld-yuunnmy-autopost`)의 pytest도 임시 venv에서 돌리고, Python 3이 없으면 한 줄 안내 후 건너뛴다. CI는 그 앱 폴더가 바뀐 PR에서만 `autopost` job으로 돌린다.
+- 오토 포스팅 앱(`apps/myworld-yuunnmy-autopost`)이 바뀌었으면 `npm run verify`는 그 pytest도 임시 venv에서 돌리고, Python 3이 없으면 한 줄 안내 후 건너뛴다. CI는 그 앱 폴더가 바뀐 PR에서만 `autopost` job으로 돌린다.
 - 빌드 결과물(`apps/*/dist`)은 커밋하지 않는다. 앱 Dockerfile이 소스에서 빌드하고, verify는 임시 폴더로 빌드한다.
 
 ## 확인이 끝나면 정리한다
@@ -54,8 +55,10 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 머지는 코드를 쓴 에이전트가 아니라 CI가 정한다. 이 저장소는 공개 저장소다. `main`의 브랜치 보호는 PR과 `verify`·`secret-scan` 통과를 요구하고 관리자에게도 적용되므로, 소유자 토큰으로도 `main`에 푸시할 수 없다. 어떤 PR을 머지할지는 아래 규칙이 정한다.
 
 - PR을 직접 머지하지 않고 `main`에 푸시하지 않는다. 작업 브랜치에서 PR을 연다.
-- 머지를 요청하려면 `automerge` 라벨을 붙인다. `verify` 워크플로가 `npm run verify:full`을 돌리고, 통과하고 PR이 `.github/CODEOWNERS`에 적힌 경로를 건드리지 않았거나 유효한 `security-ok`가 있을 때만 머지한다.
-- 적힌 경로(인증, 게이트웨이, SQL과 `db/`, `application*.yml`, `k8s/`, `.github/`, 머지 게이트 `scripts/owner-gate*.mjs`, 에이전트 설정)를 건드린 PR은 `needs-owner` 라벨이 붙는다. `PASS`(화면 PR이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과하면 verifier가 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙이고, CI가 머지한다. 걸리거나 애매하면 머지하지 않고 verifier가 주인에게 `[확인]`을 Needs you로 올린다. CI는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 믿는다. 새 push가 오면 `security-ok`와 `automerge`가 떨어진다. 포크 PR은 자동 머지되지 않는다. CI는 PR 쪽이 아니라 base 브랜치 쪽 게이트 스크립트와 경로 목록으로 판정한다. 경로는 `node scripts/owner-gate.mjs origin/main`으로 직접 확인한다.
+- 머지를 요청하려면 `automerge` 라벨을 붙인다. `verify` 워크플로가 바뀐 단위로 `npm run verify:full`을 돌리고, 통과하고 PR이 `.github/CODEOWNERS`에 적힌 경로를 건드리지 않았거나 유효한 `security-ok`가 있을 때만 머지한다.
+- 적힌 경로(인증, 게이트웨이, SQL과 `db/`, `application*.yml`, `k8s/`, `.github/`, 머지 게이트 `scripts/owner-gate*.mjs`, 검증 스크립트 `scripts/verify.sh`·`scripts/verify-scope.mjs`·`scripts/verify-reuse.mjs`, 에이전트 설정)를 건드린 PR은 `needs-owner` 라벨이 붙는다. `PASS`(화면 PR이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과하면 verifier가 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙이고, CI가 머지한다. 걸리거나 애매하면 머지하지 않고 verifier가 주인에게 `[확인]`을 Needs you로 올린다. CI는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 믿는다. 새 push가 오면 `security-ok`와 `automerge`가 떨어진다. 포크 PR은 자동 머지되지 않는다. CI는 PR 쪽이 아니라 base 브랜치 쪽 게이트 스크립트와 경로 목록으로 판정한다. 경로는 `node scripts/owner-gate.mjs origin/main`으로 직접 확인한다.
+- 라벨을 붙였다고 같은 커밋을 두 번 검증하지 않는다. 라벨 이벤트로 워크플로가 뜨면 `verify` job이 같은 head SHA로 `verify` job이 통과한 앞선 실행을 찾아 그 결과를 다시 쓴다(lint만 다시 돈다). 그 뒤 `main`이 이 PR이 고른 단위나 공통 코드를 바꿨거나, 앞선 실행이 검증한 커밋이 `main`의 조상이 아니면 다시 쓰지 않는다. 여기서 "`main`"은 job이 방금 fetch한 `origin/main` 커밋이고, checkout한 merge 커밋의 첫 부모가 아니다. 전체 검증을 한 실행은 자기가 검사한 `origin/main`을 남긴다. 앞선 실행이 취소됐거나 실패했거나 없거나, 조회에 실패하거나, `origin/main`을 읽지 못하거나, 트리가 `origin/main`에 PR head를 합친 것이 아니면 처음부터 돈다. job을 건너뛰는 일은 없다. GitHub가 건너뛴 필수 check를 통과로 치기 때문이다. 라벨 이벤트는 진행 중인 실행을 취소하지 않고 끝나기를 기다린다.
+- PR 실행은 바뀐 단위만 보므로, `main` 전체는 매일 새벽(03:30 KST, `schedule`)과 `workflow_dispatch`에서 `VERIFY_ALL=1`로 검사한다. 오토 포스팅 pytest도 돈다. 이 실행은 아무것도 머지하지 않는다.
 - 민감한 변경은 따로 PR로 나눠서, 나머지가 기다리지 않고 머지되게 한다.
 - PR 열기, 라벨 붙이기, CI 확인은 이 저장소에 로그인한 GitHub CLI(`gh`)로 한다. 클라우드 세션에는 이미 있다. 로컬에서는 첫 PR 전에 `gh auth status`로 확인하고, `gh`가 없으면 설치한 뒤(Windows: `winget install --id GitHub.cli`) 소유자에게 `gh auth login`을 부탁한다. `git push`만으로는 PR이 열리지 않는다.
 
@@ -82,13 +85,14 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | 번역은 원본과 일치 | lint `doc-translation-in-sync` (zstack 엔진) |
 | 코드, 설정, 기본값, 히스토리에 비밀 금지 | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack 엔진) + CI `secret-scan` |
 | 머지는 CI만, 민감한 경로는 verifier 보안 점검(`security-ok`)이나 소유자를 거쳐야 머지 | `main` 브랜치 보호 + CI `verify` 워크플로 + `owner-gate` (`.github/CODEOWNERS`) |
+| verify는 바뀐 단위를 돌고, 라벨은 같은 커밋을 다시 검증하지도 건너뛰지도 않는다 | `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`와 그 시험(lint가 돌린다) + 매일 전체 실행 |
 | 로직 위치, 객체 전달 방식 | 판단: zstack `principle-three-layer-flow` |
 | JWT는 게이트웨이만 검증 | lint `jwt-verify-only-in-gateway` (프로젝트), zstack `principle-gateway-trust` |
 | 포맷과 계산은 응답에서 | 판단: zstack `principle-thin-client` |
 | 코드성 값은 code 테이블 | 판단: zstack `principle-codes-in-tables` |
 | ULID 키, Y/N, 테이블 접두사, 제약 이름 | 판단: zstack `principle-data-identity` |
 | 공통 UI는 `@myworld/ui-common`에서 | 판단: [`apps/myworld-ui-common/README.md`](apps/myworld-ui-common/README.md) |
-| 배운 것이 있는 PR은 블로그 초안을 PR 코멘트로 남기고, 주인 세션이 `e2e/blog-draft.mjs`로 등록한다 | 판단: `myworld-blog-post` 스킬 |
+| 배운 것이 있는 PR은 블로그 초안을 PR 코멘트로 남기고, 머지되면 blog 서비스가 초안으로 저장하며 발행은 주인이 `/manage`에서 한다 | 판단: `myworld-blog-post` 스킬 |
 
 lint 규칙은 `node scripts/lint-conventions.mjs --list`로 본다. 기존 위반은 `scripts/lint-baseline.json`에 있다. 고친 파일이 baseline에 남으면 lint가 실패하므로 목록은 줄어들기만 한다. `scripts/lint/` 아래 엔진과 팩 규칙은 사본이다. 손으로 고치지 말고 `/zstack:sync`로 갱신한다. 저장소 전용 규칙은 `scripts/lint/project-rules.mjs`에 둔다.
 

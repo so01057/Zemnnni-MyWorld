@@ -1,0 +1,72 @@
+/* 로그인 확인 중·로그인 실패 안내. 앱 CSS 없이 --mw-color 토큰만으로 그린다. */
+.mw-login-required {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  background: var(--mw-color-bg-base);
+  color: var(--mw-color-text-primary);
+}
+
+/* silent 로그인은 보통 금방 끝난다. 그동안 글자가 깜빡이지 않게 0.4초 뒤에 나타난다 */
+.mw-login-required-checking {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--mw-color-text-secondary);
+  animation: mw-login-required-appear 0.2s ease-out 0.4s both;
+}
+
+@keyframes mw-login-required-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.mw-login-required-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--mw-color-border);
+  border-radius: 12px;
+  background: var(--mw-color-bg-surface);
+  text-align: center;
+}
+
+.mw-login-required-title {
+  margin: 0 0 10px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--mw-color-text-primary);
+}
+
+.mw-login-required-body {
+  margin: 0 0 20px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--mw-color-text-secondary);
+  word-break: keep-all;
+}
+
+.mw-login-required-button {
+  min-height: 44px;
+  padding: 9px 20px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--mw-color-primary);
+  color: var(--mw-color-on-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mw-login-required-button:hover { background: var(--mw-color-primary-hover); }
+.mw-login-required-button:active { background: var(--mw-color-primary-active); }
+
+.mw-login-required-button:focus-visible {
+  outline: 2px solid var(--mw-color-primary-text);
+  outline-offset: 2px;
+}

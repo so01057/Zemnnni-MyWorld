@@ -13,11 +13,14 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-notify/internal/live"
 )
 
 // Page size of a room's notification list.
@@ -83,27 +86,41 @@ type store interface {
 	Delete(ctx context.Context, userID, id string) (bool, error)
 	DeleteUser(ctx context.Context, userID string) (int64, error)
 	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
+	One(ctx context.Context, userID, id string) (Notification, bool, error)
+	Since(ctx context.Context, userID, lastID string, limit int) ([]Notification, bool, error)
+	UnreadByRoom(ctx context.Context, userID string) ([]RoomUnread, error)
 }
 
 // Service holds the inbox rules. Every read and change is scoped to the user it is given.
 type Service struct {
 	repo store
+	out  Announcer
 	now  func() time.Time
 }
 
-func NewService(repo store) *Service {
-	return &Service{repo: repo, now: func() time.Time { return time.Now().UTC() }}
+// NewService builds the inbox. out is told about every stored change; nil tells no one.
+func NewService(repo store, out Announcer) *Service {
+	return &Service{repo: repo, out: out, now: func() time.Time { return time.Now().UTC() }}
 }
 
 var servicePattern = regexp.MustCompile(`^[a-z0-9_-]{1,20}$`)
 
 /*
 Save stores a received event. A repeat of one the user already has (same service and dedupe key)
-is not an error: it reports false and the caller treats the message as done.
+is not an error: it reports false and the caller treats the message as done. Open connections
+are told only after the row is stored, and only about a new row.
 */
 func (s *Service) Save(ctx context.Context, e notifyevent.Event) (bool, error) {
 	now := s.now()
-	return s.repo.Insert(ctx, newID(e.OccurredAt, now), e, now)
+	id := newID(e.OccurredAt, now)
+	stored, err := s.repo.Insert(ctx, id, e, now)
+	if err != nil {
+		return false, err
+	}
+	if stored {
+		s.announce(ctx, KindNotification, e.UserID, id)
+	}
+	return stored, nil
 }
 
 /*
@@ -142,8 +159,15 @@ func (s *Service) Rooms(ctx context.Context, userID string) (*Rooms, error) {
 
 /* List is one page of a room, newest first. limit is the raw query value: empty means DefaultLimit, above MaxLimit means MaxLimit. */
 func (s *Service) List(ctx context.Context, userID, service, before, limit string) (*Page, error) {
-	if !servicePattern.MatchString(service) || (before != "" && !isID(before)) {
+	if !servicePattern.MatchString(service) {
 		return nil, response.ErrInvalidRequest
+	}
+	if before != "" {
+		id, ok := canonID(before)
+		if !ok {
+			return nil, response.ErrInvalidRequest
+		}
+		before = id
 	}
 	size := DefaultLimit
 	if limit != "" {
@@ -181,12 +205,14 @@ Read marks the room read up to and including upTo. Calling it again changes noth
 position, not a lookup: an id that is not the user's still only ever touches the user's own rows.
 */
 func (s *Service) Read(ctx context.Context, userID, service, upTo string) (*ReadResult, error) {
-	if !servicePattern.MatchString(service) || !isID(upTo) {
+	upTo, ok := canonID(upTo)
+	if !servicePattern.MatchString(service) || !ok {
 		return nil, response.ErrInvalidRequest
 	}
 	if err := s.repo.MarkRead(ctx, userID, service, upTo, s.now()); err != nil {
 		return nil, err
 	}
+	s.announce(ctx, KindUnread, userID, "")
 	unread, err := s.repo.Unread(ctx, userID, service)
 	if err != nil {
 		return nil, err
@@ -196,7 +222,8 @@ func (s *Service) Read(ctx context.Context, userID, service, upTo string) (*Read
 
 /* Delete removes one of the user's notifications. Someone else's and a missing one both answer 404, so an id cannot be probed. */
 func (s *Service) Delete(ctx context.Context, userID, id string) error {
-	if !isID(id) {
+	id, ok := canonID(id)
+	if !ok {
 		return response.ErrNotFound
 	}
 	ok, err := s.repo.Delete(ctx, userID, id)
@@ -206,20 +233,25 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	if !ok {
 		return response.ErrNotFound
 	}
+	s.announce(ctx, KindUnread, userID, "")
 	return nil
 }
 
-// RemoveUser is the withdrawal.Handler: it deletes everything the withdrawn user had.
+// RemoveUser is the withdrawal.Handler: it deletes everything the withdrawn user had and ends
+// that user's open connections on every pod.
 func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	n, err := s.repo.DeleteUser(ctx, userID)
 	if err != nil {
 		return err
 	}
+	s.announce(ctx, live.KindKick, userID, "")
 	slog.InfoContext(ctx, "[inbox] 탈퇴 회원 알림 삭제", "userId", userID, "count", n)
 	return nil
 }
 
-// Purge deletes notifications that happened more than days ago.
+// Purge deletes notifications that happened more than days ago. One whose occurredAt is ahead of
+// the time it was received counts from the time it was received, so a far future occurredAt does
+// not keep it for ever.
 func (s *Service) Purge(ctx context.Context, days int) (int64, error) {
 	return s.repo.DeleteBefore(ctx, s.now().AddDate(0, 0, -days))
 }
@@ -249,4 +281,16 @@ func (s *Service) RunRetention(ctx context.Context, days int) {
 func isID(s string) bool {
 	_, err := ulid.ParseStrict(s)
 	return err == nil
+}
+
+/*
+canonID checks an id from a request and returns it the way ids are stored. A ULID reads the same
+in either case, but the id column compares bytes: a lower-case id would sort above every stored
+one and quietly match the wrong rows.
+*/
+func canonID(s string) (string, bool) {
+	if !isID(s) {
+		return "", false
+	}
+	return strings.ToUpper(s), true
 }

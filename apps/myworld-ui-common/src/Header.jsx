@@ -10,6 +10,7 @@ const SERVICES = [
   { key: 'invest',    mark: 'I', name: 'Invest',    href: 'https://invest.zemnnni.com' },
   { key: 'plan',      mark: 'P', name: 'Plan',      href: 'https://plan.zemnnni.com' },
   { key: 'blog',      mark: 'B', name: 'Blog',      href: 'https://blog.zemnnni.com' },
+  { key: 'notify',    mark: 'N', name: '알림',      href: 'https://notify.zemnnni.com' },
 ];
 
 function GridIcon() {
@@ -40,7 +41,7 @@ function CheckIcon() {
  *   logoIconUrl      — 사용자/관리자가 업로드한 커스텀 앱 아이콘 URL (선택). 있으면 로고 자리에
  *                      이 이미지를 대신 표시하고, 로드 실패 시 자동으로 logo 글자로 되돌아간다.
  *   serviceName      — 서비스 태그 텍스트 (예: 'Invest', 'Portfolio', 'Admin')
- *   activeService    — 현재 활성 서비스 키 ('admin' | 'portfolio' | 'invest' | 'plan' | 'blog')
+ *   activeService    — 현재 활성 서비스 키 ('admin' | 'portfolio' | 'invest' | 'plan' | 'blog' | 'notify')
  *   onBrandClick     — 브랜드 클릭 핸들러 (선택)
  *   darkMode         — 다크모드 여부 (선택, 제공 시 "⋯ 더보기" 안에 토글 항목 자동 추가)
  *   onToggleDarkMode — 다크모드 토글 핸들러 (선택)

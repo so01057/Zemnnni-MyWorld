@@ -5,7 +5,7 @@
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
 import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
-import { AppHeader, DatePicker, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 
 
@@ -688,7 +688,7 @@ export default function App() {
 
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-  const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, api, logout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking: ssoChecking, isLoggedIn: isAuthenticated, loginStalled, api, logout, expire: expireSession } = useAuthSession(GATEWAY_URL);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
   const portfolioApi = useMemo(() => createPortfolioApi(api), [api]);
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
@@ -798,11 +798,9 @@ export default function App() {
     setPortfolios([]);
   };
 
-  if (ssoChecking) return null;
-
-  if (!isAuthenticated) {
-    redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);
-    return null;
+  if (ssoChecking || !isAuthenticated) {
+    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);
+    return <LoginRequired checking={ssoChecking} stalled={loginStalled} onLogin={goLogin} />;
   }
 
   const filtered = portfolios
