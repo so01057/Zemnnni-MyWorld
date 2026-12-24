@@ -34,6 +34,9 @@ type Config struct {
 	URLs URLs
 	// StockSyncOnStart fills an empty stock master from KIND and Nasdaq at startup.
 	StockSyncOnStart bool
+	// QuoteRealtime pushes Toss realtime trade prices into the dashboard stream
+	// (INVEST_QUOTE_REALTIME, on unless "false"). Off: the stream runs on its periodic round only.
+	QuoteRealtime bool
 }
 
 // Kakao is the Kakao Developers app (invest.kakao.*).
@@ -55,7 +58,9 @@ type Mail struct {
 
 // URLs are the base URLs of every outside API the Java service called.
 type URLs struct {
-	Toss, KIS, Kiwoom   string
+	Toss, KIS, Kiwoom string
+	// TossWS is the Toss realtime WebSocket endpoint.
+	TossWS              string
 	Yahoo, Naver        string
 	KIND, Nasdaq        string
 	KakaoAuth, KakaoAPI string
@@ -67,6 +72,7 @@ func DefaultURLs() URLs {
 		Toss:      "https://openapi.tossinvest.com",
 		KIS:       "https://openapi.koreainvestment.com:9443",
 		Kiwoom:    "https://api.kiwoom.com",
+		TossWS:    "wss://openapi-ws.tossinvest.com/ws/v1",
 		Yahoo:     "https://query1.finance.yahoo.com",
 		Naver:     "https://polling.finance.naver.com",
 		KIND:      "https://kind.krx.co.kr",
@@ -74,6 +80,15 @@ func DefaultURLs() URLs {
 		KakaoAuth: "https://kauth.kakao.com",
 		KakaoAPI:  "https://kapi.kakao.com",
 	}
+}
+
+// urls are the production endpoints, except the two Toss ones a local check points at a fake
+// server: TOSS_API_URL (token and account calls) and TOSS_WS_URL (realtime quotes).
+func urls() URLs {
+	u := DefaultURLs()
+	u.Toss = env("TOSS_API_URL", u.Toss)
+	u.TossWS = env("TOSS_WS_URL", u.TossWS)
+	return u
 }
 
 // Load reads the environment, with local-stack defaults for everything that is not secret.
@@ -102,8 +117,9 @@ func Load() Config {
 			Password: os.Getenv("MAIL_PASSWORD"),
 			From:     env("MAIL_FROM", "noreply@zemnnni.com"),
 		},
-		URLs:             DefaultURLs(),
+		URLs:             urls(),
 		StockSyncOnStart: !strings.EqualFold(os.Getenv("STOCK_SYNC_ON_START"), "false"),
+		QuoteRealtime:    !strings.EqualFold(os.Getenv("INVEST_QUOTE_REALTIME"), "false"),
 	}
 }
 

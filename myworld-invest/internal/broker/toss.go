@@ -45,6 +45,15 @@ func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (strin
 	return c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
 }
 
+// Token is the access token the realtime quote connection opens with: the same cached token the
+// REST calls use, issued when there is none.
+func (c *TossClient) Token(ctx context.Context, appKey, appSecret string) (string, error) {
+	return c.token(ctx, appKey, appSecret)
+}
+
+// DropToken forgets token after Toss refused it, so the next Token issues a new one.
+func (c *TossClient) DropToken(appKey, token string) { c.tokens.invalidate(appKey, token) }
+
 func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
 	path, err := c.path("TOKEN")
 	if err != nil {
