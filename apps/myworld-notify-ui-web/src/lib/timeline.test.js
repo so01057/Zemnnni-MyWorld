@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_ROOM, dayKey, dayLabel, groupByDay, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel, toTimeline } from './timeline.js';
+import { EMPTY_ROOM, appendLive, countAdded, dayKey, dayLabel, groupByDay, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel, toTimeline } from './timeline.js';
 
 const TZ = 'Asia/Seoul';
 const n = (id, extra = {}) => ({ id, readYn: 'Y', occurredAt: '2026-12-23T01:00:00Z', ...extra });
@@ -95,4 +95,35 @@ test('groupByDay: 날짜가 바뀌는 곳에서 묶음을 나눈다', () => {
     ['2026-12-22', '2026년 12월 22일 화요일', ['01', '02']],
     ['2026-12-23', '2026년 12월 23일 수요일', ['03']],
   ]);
+});
+
+test('appendLive: 새 알림을 끝에 더한다', () => {
+  const next = appendLive(room([n('01'), n('02')]), n('03', { readYn: 'N' }));
+  assert.deepEqual(ids(next.timeline), ['01', '02', '03']);
+});
+
+test('appendLive: 같은 id가 두 번 와도 한 번만 보인다(받은 room 그대로)', () => {
+  const before = room([n('01'), n('02')]);
+  const once = appendLive(before, n('03'));
+  assert.equal(appendLive(once, n('03')), once);
+  assert.equal(appendLive(before, n('02')), before);
+});
+
+test('appendLive: 늦게 도착한 옛 알림은 id 순서 자리에, 아직 읽지 않은 옛 쪽의 것은 더하지 않는다', () => {
+  assert.deepEqual(ids(appendLive(room([n('01'), n('03')]), n('02')).timeline), ['01', '02', '03']);
+  const paged = room([n('05'), n('06')], { hasNext: true, nextBefore: '05' });
+  assert.equal(appendLive(paged, n('02')), paged);
+  assert.deepEqual(ids(appendLive(room([n('05')]), n('02')).timeline), ['02', '05']);
+  const added = appendLive(paged, n('07'));
+  assert.deepEqual([ids(added.timeline), added.hasNext, added.nextBefore], [['05', '06', '07'], true, '05']);
+});
+
+test('appendLive: 빈 방에도 더한다', () => {
+  assert.deepEqual(ids(appendLive(EMPTY_ROOM, n('01')).timeline), ['01']);
+});
+
+test('countAdded: 보던 목록의 가장 새 알림보다 뒤에 생긴 것만 센다', () => {
+  assert.equal(countAdded([n('02'), n('03')], [n('01'), n('02'), n('03'), n('04'), n('05')]), 2);
+  assert.equal(countAdded([n('02'), n('03')], [n('02'), n('03')]), 0);
+  assert.equal(countAdded([], [n('01')]), 0);
 });

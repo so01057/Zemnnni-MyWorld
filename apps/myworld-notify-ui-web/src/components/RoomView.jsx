@@ -1,15 +1,19 @@
 /**
  * @파일명 : RoomView
  * @설명 : 방 하나의 알림 목록. 메신저처럼 새것이 아래에 있고, 위로 올리면(또는 "이전 알림 더 보기") before로 더 읽는다.
- *        방을 열거나 새 알림을 받으면 가장 새 알림까지 읽음으로 바꾼다(POST read, 탭이 보일 때만).
+ *        새 알림은 실시간 연결(stream)로 받아 목록 끝에 더한다. 맨 아래를 보고 있을 때만 따라 내려가고,
+ *        위를 읽는 중이면 자리를 지키고 "새 알림 n개" 버튼만 띄운다. 연결이 끊겨 있는 동안은 30초마다 가장 새 쪽을 다시 읽는다.
+ *        맨 아래를 보고 있을 때 가장 새 알림까지 읽음으로 바꾼다(POST read, 탭이 보일 때만).
  *        제목·본문은 글자로만 그린다(HTML로 넣지 않는다). 본문은 줄바꿈을 지킨다(CSS white-space).
  *        알림을 누르면 그 서비스 화면으로 간다. 주소를 만들 수 없는 알림(lib/link.js)은 링크 없이 글만 보인다.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
 import { notificationHref } from '../lib/link.js';
+import { olderAnnouncement } from '../lib/live.js';
 import { roomLabel } from '../lib/rooms.js';
-import { EMPTY_ROOM, groupByDay, mergeNewest, prependOlder, readUpTo, timeLabel } from '../lib/timeline.js';
+import { needsPolling } from '../lib/stream.js';
+import { EMPTY_ROOM, appendLive, countAdded, groupByDay, mergeNewest, prependOlder, readUpTo, timeLabel } from '../lib/timeline.js';
 import { errorText } from '../lib/messages.js';
 import { Link, cameFromApp, goBack } from '../router.jsx';
 import { useAutoRefresh } from '../useAutoRefresh.js';
@@ -17,6 +21,7 @@ import { Notice } from './Notice.jsx';
 
 /* 이만큼 가까우면 "맨 아래에 있다", "맨 위에 닿았다"로 본다 */
 const EDGE_PX = 80;
+const nearBottom = (el) => !el || el.scrollHeight - el.scrollTop - el.clientHeight < EDGE_PX;
 
 function Notification({ item, href, deleting, onDelete }) {
   const important = item.level === 'important';
@@ -36,7 +41,7 @@ function Notification({ item, href, deleting, onDelete }) {
   );
   return (
     <li className={`noti${important ? ' noti-important' : ''}`}>
-      {href ? <a className="noti-content noti-link" href={href}>{content}</a> : <div className="noti-content">{content}</div>}
+      {href ? <a className="noti-content noti-link" href={href}>{content}</a> : <div className="noti-content" tabIndex={-1}>{content}</div>}
       <button type="button" className="btn btn-secondary btn-small noti-delete" aria-label={`${item.title} 알림 지우기`}
               aria-disabled={deleting ? 'true' : undefined} onClick={() => { if (!deleting) onDelete(item); }}>
         지우기
@@ -45,13 +50,15 @@ function Notification({ item, href, deleting, onDelete }) {
   );
 }
 
-export function RoomView({ notify, service, serviceUrls, onChanged }) {
+export function RoomView({ notify, service, serviceUrls, stream, announce, onChanged }) {
   const [room, setRoom] = useState(EMPTY_ROOM);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(null);
   const [older, setOlder] = useState({ status: 'idle', error: null });
   const [deletingId, setDeletingId] = useState(null);
   const [actionError, setActionError] = useState(null);
+  /* 위를 읽는 동안 아래에 쌓인 새 알림 수 */
+  const [newBelow, setNewBelow] = useState(0);
 
   const scroller = useRef(null);
   const titleRef = useRef(null);
@@ -64,6 +71,11 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
   const seq = useRef(0);
   /* 읽음으로 보낸 마지막 위치 */
   const sentUpTo = useRef(null);
+  const reading = useRef(false);
+  const readAgain = useRef(false);
+  /* 가장 새 쪽을 읽는 중인 요청 수와, 그동안 스트림으로 온 알림(응답이 그 알림보다 옛 것일 수 있어 합친 뒤 다시 더한다) */
+  const loadingNewest = useRef(0);
+  const arrivedWhileLoading = useRef([]);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -75,58 +87,113 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
     if (cameFromApp()) titleRef.current?.focus();
   }, []);
 
-  const markRead = useCallback(async (timeline) => {
-    const upTo = readUpTo(timeline, sentUpTo.current);
+  /* 한 번에 하나만 보낸다. 보내는 중에 새 알림이 더 오면 끝난 뒤 그때의 목록으로 한 번 더 본다 */
+  const markRead = useCallback(async () => {
+    if (reading.current) {
+      readAgain.current = true;
+      return;
+    }
+    const upTo = readUpTo(roomRef.current.timeline, sentUpTo.current);
     if (!upTo || document.visibilityState !== 'visible') return;
+    reading.current = true;
     try {
       await notify.read(service, upTo);
       sentUpTo.current = upTo;
       onChanged();
     } catch {
-      /* 읽음 처리 실패는 화면을 막지 않는다. 다음에 다시 읽을 때 한 번 더 한다 */
+      /* 읽음 처리 실패는 화면을 막지 않는다. 다음에 맨 아래를 볼 때 한 번 더 한다 */
+    } finally {
+      reading.current = false;
+      if (readAgain.current && alive.current) {
+        readAgain.current = false;
+        markRead();
+      }
     }
   }, [notify, service, onChanged]);
 
+  /* 새 목록을 화면에 올린다. 맨 아래를 보고 있었으면(또는 처음이면) 따라 내려가 읽음으로 바꾸고, 아니면 자리를 지키고 새 알림 수만 센다 */
+  const show = useCallback((next) => {
+    const before = roomRef.current.timeline;
+    const follow = before.length === 0 || nearBottom(scroller.current);
+    roomRef.current = next;
+    setRoom(next);
+    if (follow) {
+      pendingScroll.current = { to: 'bottom' };
+      setNewBelow(0);
+      markRead();
+    } else {
+      const added = countAdded(before, next.timeline);
+      if (added > 0) setNewBelow((n) => n + added);
+    }
+  }, [markRead]);
+
   const loadNewest = useCallback(async () => {
     const mine = ++seq.current;
+    if (loadingNewest.current === 0) arrivedWhileLoading.current = [];
+    loadingNewest.current += 1;
     try {
       const page = await notify.notifications(service);
       if (!alive.current || mine !== seq.current) return;
-      const el = scroller.current;
-      const first = roomRef.current.timeline.length === 0;
-      const atBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < EDGE_PX;
-      const next = mergeNewest(roomRef.current, page);
-      if (first || atBottom) pendingScroll.current = { to: 'bottom' };
-      setRoom(next);
+      show(arrivedWhileLoading.current.reduce(appendLive, mergeNewest(roomRef.current, page)));
       setStatus('ready');
       setError(null);
-      markRead(next.timeline);
     } catch (e) {
       if (!alive.current || mine !== seq.current) return;
       setError(e);
       setStatus((prev) => (prev === 'ready' ? 'ready' : 'error'));
+    } finally {
+      loadingNewest.current -= 1;
     }
-  }, [notify, service, markRead]);
+  }, [notify, service, show]);
 
-  useAutoRefresh(loadNewest);
+  useAutoRefresh(loadNewest, { polling: needsPolling(stream.status) });
+
+  /* 실시간 연결: 이 방의 새 알림은 목록에 더하고, 붙었을 때와 reset에는 가장 새 쪽을 다시 읽는다 */
+  const { subscribe } = stream;
+  const loaded = status === 'ready';
+  useEffect(() => subscribe((message) => {
+    if (message.type === 'open' || message.type === 'reset') {
+      loadNewest();
+      return;
+    }
+    if (message.type !== 'notification' || message.item.service !== service) return;
+    if (loadingNewest.current > 0) arrivedWhileLoading.current.push(message.item);
+    /* 처음 읽기가 끝나기 전에 온 알림은 그 읽기가 끝날 때 합쳐진다 */
+    if (!loaded) return;
+    const next = appendLive(roomRef.current, message.item);
+    if (next !== roomRef.current) show(next);
+  }), [subscribe, service, loaded, loadNewest, show]);
+
+  /* 탭이 가려진 동안 온 알림은 읽음으로 바꾸지 않았다. 다시 보이면 맨 아래를 보고 있을 때 바꾼다 */
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && nearBottom(scroller.current)) markRead();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [markRead]);
 
   const loadOlder = useCallback(async () => {
     const { hasNext, nextBefore } = roomRef.current;
     if (!hasNext || !nextBefore || olderBusy.current) return;
     olderBusy.current = true;
     setOlder({ status: 'loading', error: null });
+    announce('이전 알림을 불러오는 중이에요.');
     try {
       const page = await notify.notifications(service, nextBefore);
       if (!alive.current) return;
       pendingScroll.current = { keepFrom: scroller.current?.scrollHeight ?? 0 };
-      setRoom(prependOlder(roomRef.current, page));
+      const next = prependOlder(roomRef.current, page);
+      announce(olderAnnouncement(next.timeline.length - roomRef.current.timeline.length, next.hasNext));
+      roomRef.current = next;
+      setRoom(next);
       setOlder({ status: 'idle', error: null });
     } catch (e) {
       if (alive.current) setOlder({ status: 'error', error: e });
     } finally {
       olderBusy.current = false;
     }
-  }, [notify, service]);
+  }, [notify, service, announce]);
 
   /* 위에 닿으면 더 읽는다. 실패한 뒤에는 저절로 다시 하지 않고 버튼으로만 한다 */
   const olderFailed = older.status === 'error';
@@ -135,6 +202,24 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
     if (!el || olderFailed) return;
     if (el.scrollTop < EDGE_PX) loadOlder();
   }, [loadOlder, olderFailed]);
+
+  /* 맨 아래에 닿으면 "새 알림" 버튼을 거두고 읽음으로 바꾼다 */
+  const onScroll = () => {
+    maybeLoadOlder();
+    if (nearBottom(scroller.current)) {
+      setNewBelow(0);
+      markRead();
+    }
+  };
+  const jumpToNewest = () => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    /* 버튼이 사라지므로 포커스를 가장 새 알림으로 옮긴다 */
+    const all = el?.querySelectorAll('.noti-content');
+    all?.[all.length - 1]?.focus({ preventScroll: true });
+    setNewBelow(0);
+    markRead();
+  };
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -171,8 +256,11 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
     if (!alive.current) return;
     const index = roomRef.current.timeline.findIndex((n) => n.id === item.id);
     pendingFocus.current = Math.max(index, 0);
-    setRoom((prev) => ({ ...prev, timeline: prev.timeline.filter((n) => n.id !== item.id) }));
+    const next = { ...roomRef.current, timeline: roomRef.current.timeline.filter((n) => n.id !== item.id) };
+    roomRef.current = next;
+    setRoom(next);
     setDeletingId(null);
+    announce('알림을 지웠어요.');
     onChanged();
   };
 
@@ -211,7 +299,7 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
         {room.hasNext && (
           <div className="older">
             {older.status === 'loading' ? (
-              <div className="older-loading" role="status">
+              <div className="older-loading">
                 <ProgressBar label="이전 알림 불러오는 중" placement="inline" />
                 <span className="muted small">이전 알림을 불러오는 중…</span>
               </div>
@@ -226,7 +314,7 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
           </div>
         )}
         {groups.map((group) => (
-          <section key={group.key} className="day" aria-label={group.label}>
+          <section key={group.key} className="day">
             <h3 className="day-divider"><span>{group.label}</span></h3>
             <ul className="noti-list">
               {group.items.map((item) => (
@@ -248,11 +336,16 @@ export function RoomView({ notify, service, serviceUrls, onChanged }) {
         </a>
         <h2 className="room-title" id="room-title" tabIndex={-1} ref={titleRef}>{label}</h2>
       </header>
-      {status === 'ready' && error && <Notice>새 알림을 확인하지 못했어요. {errorText(error)}</Notice>}
+      {status === 'ready' && error && <Notice tone="info">새 알림을 확인하지 못했어요. {errorText(error)}</Notice>}
       {actionError && <Notice>알림을 지우지 못했어요. {errorText(actionError)}</Notice>}
-      <div className="timeline" ref={scroller} onScroll={maybeLoadOlder}>
+      <div className="timeline" ref={scroller} onScroll={onScroll}>
         {body}
       </div>
+      {newBelow > 0 && (
+        <button type="button" className="btn new-below" onClick={jumpToNewest}>
+          새 알림 {newBelow}개 <span aria-hidden="true">↓</span>
+        </button>
+      )}
     </section>
   );
 }
