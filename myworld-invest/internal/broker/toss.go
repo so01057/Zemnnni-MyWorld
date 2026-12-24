@@ -2,7 +2,6 @@ package broker
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,6 +30,9 @@ func NewTossClient(baseURL string, paths *Paths) *TossClient {
 
 func (c *TossClient) Code() string { return Toss }
 
+// Forget drops the token cached for this pair of app key and secret.
+func (c *TossClient) Forget(appKey, appSecret string) { c.tokens.forget(pairOf(appKey, appSecret)) }
+
 var tossJSON = []string{"Content-Type", "application/json"}
 
 func bearer(token string) []string { return []string{"Authorization", "Bearer " + token} }
@@ -49,8 +51,8 @@ func headers(parts ...[]string) []string {
 // tossRefusalPause without another call: the dashboard asks every few seconds, and asking Toss
 // each time fills the log and risks a lockout. A changed secret is asked right away.
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	return c.tokens.obtain(appKey, func() (string, time.Time, error) {
-		id := refusalID(appKey, appSecret)
+	id := pairOf(appKey, appSecret)
+	return c.tokens.obtain(id, func() (string, time.Time, error) {
 		if e := c.refused.get(id); e != nil {
 			return "", time.Time{}, e
 		}
@@ -71,18 +73,13 @@ const tossRefusalPause = 60 * time.Second
 // refusals remembers the token failures of refused credentials until their pause ends.
 type refusals struct {
 	mu  sync.Mutex
-	m   map[[sha256.Size]byte]refusal
+	m   map[pairID]refusal
 	now func() time.Time
 }
 
 type refusal struct {
 	err   *APIError
 	until time.Time
-}
-
-// refusalID tells one key and secret pair from another without keeping either.
-func refusalID(appKey, appSecret string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(appKey + "\x00" + appSecret))
 }
 
 func (r *refusals) clock() time.Time {
@@ -92,7 +89,7 @@ func (r *refusals) clock() time.Time {
 	return time.Now()
 }
 
-func (r *refusals) get(id [sha256.Size]byte) *APIError {
+func (r *refusals) get(id pairID) *APIError {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f, ok := r.m[id]
@@ -106,7 +103,7 @@ func (r *refusals) get(id [sha256.Size]byte) *APIError {
 	return f.err
 }
 
-func (r *refusals) put(id [sha256.Size]byte, err *APIError) {
+func (r *refusals) put(id pairID, err *APIError) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.clock()
@@ -116,7 +113,7 @@ func (r *refusals) put(id [sha256.Size]byte, err *APIError) {
 		}
 	}
 	if r.m == nil {
-		r.m = map[[sha256.Size]byte]refusal{}
+		r.m = map[pairID]refusal{}
 	}
 	r.m[id] = refusal{err: err, until: now.Add(tossRefusalPause)}
 }
@@ -151,7 +148,7 @@ func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (strin
 
 // tossWithToken runs a call that uses this key's token, once more with a fresh token if Toss rejects it.
 func tossWithToken[T any](ctx context.Context, c *TossClient, appKey, appSecret string, call func(token string) (T, error)) (T, error) {
-	return withToken(ctx, &c.tokens, appKey, "[TossInvestClient]",
+	return withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[TossInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) }, call)
 }
 

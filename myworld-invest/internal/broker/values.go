@@ -2,6 +2,7 @@ package broker
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -97,15 +98,25 @@ func splitAccount(accountNo string) (string, string) {
 	return accountNo, "01"
 }
 
-// tokenCache is the per-app-key token cache Toss and Kiwoom kept in a ConcurrentHashMap. Issuing
-// is serialized per app key, so concurrent requests with an empty cache share one issue. A token
-// the broker rejects is dropped with invalidate. minReissue is the shortest gap between two
-// issues for one key (KIS allows one a minute); a token asked for sooner is errReissueTooSoon.
+// pairID names one registered pair of app key and secret: sha256(appKey NUL appSecret). Caches
+// are keyed by it, so neither value is kept as a map key.
+type pairID [sha256.Size]byte
+
+func pairOf(appKey, appSecret string) pairID {
+	return sha256.Sum256([]byte(appKey + "\x00" + appSecret))
+}
+
+// tokenCache keeps one token per registered pair of app key and secret: a token is given only to
+// a request that carries the pair it was issued for. Issuing is serialized per pair, so
+// concurrent requests with an empty cache share one issue. A token the broker rejects is dropped
+// with invalidate, and forget drops a pair that was changed or deleted. minReissue is the
+// shortest gap between two issues for one pair (KIS allows one a minute); a token asked for
+// sooner is errReissueTooSoon.
 type tokenCache struct {
 	mu         sync.Mutex
-	m          map[string]cachedToken
-	issuing    map[string]*sync.Mutex
-	issuedAt   map[string]time.Time
+	m          map[pairID]cachedToken
+	issuing    map[pairID]*sync.Mutex
+	issuedAt   map[pairID]time.Time
 	minReissue time.Duration
 }
 
@@ -117,63 +128,70 @@ type cachedToken struct {
 // errReissueTooSoon is a new token asked for before minReissue passed since the last one.
 var errReissueTooSoon = errors.New("토큰 재발급 최소 간격 전")
 
-func (c *tokenCache) get(appKey string) (string, bool) {
+func (c *tokenCache) get(id pairID) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	t, ok := c.m[appKey]
+	t, ok := c.m[id]
 	if !ok || !time.Now().Before(t.expiresAt) {
 		return "", false
 	}
 	return t.value, true
 }
 
-func (c *tokenCache) put(appKey, value string, expiresAt time.Time) {
+func (c *tokenCache) put(id pairID, value string, expiresAt time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
-		c.m = map[string]cachedToken{}
+		c.m = map[pairID]cachedToken{}
 	}
-	c.m[appKey] = cachedToken{value: value, expiresAt: expiresAt}
+	c.m[id] = cachedToken{value: value, expiresAt: expiresAt}
 }
 
 // invalidate drops the cached token only while it is still token, so a request that saw an old
 // token does not drop the new one another request just got.
-func (c *tokenCache) invalidate(appKey, token string) {
+func (c *tokenCache) invalidate(id pairID, token string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if t, ok := c.m[appKey]; ok && t.value == token {
-		delete(c.m, appKey)
+	if t, ok := c.m[id]; ok && t.value == token {
+		delete(c.m, id)
 	}
 }
 
-func (c *tokenCache) keyLock(appKey string) *sync.Mutex {
+// forget drops the pair's token. The time of its last issue stays, so minReissue still holds.
+func (c *tokenCache) forget(id pairID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, id)
+}
+
+func (c *tokenCache) keyLock(id pairID) *sync.Mutex {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.issuing == nil {
-		c.issuing = map[string]*sync.Mutex{}
+		c.issuing = map[pairID]*sync.Mutex{}
 	}
-	l, ok := c.issuing[appKey]
+	l, ok := c.issuing[id]
 	if !ok {
 		l = &sync.Mutex{}
-		c.issuing[appKey] = l
+		c.issuing[id] = l
 	}
 	return l
 }
 
-// obtain answers the cached token, or calls issue once for all requests waiting on this key.
-// issue returns the token and when the cache should stop using it.
-func (c *tokenCache) obtain(appKey string, issue func() (string, time.Time, error)) (string, error) {
-	if t, ok := c.get(appKey); ok {
+// obtain answers the pair's cached token, or calls issue once for all requests waiting on this
+// pair. issue returns the token and when the cache should stop using it.
+func (c *tokenCache) obtain(id pairID, issue func() (string, time.Time, error)) (string, error) {
+	if t, ok := c.get(id); ok {
 		return t, nil
 	}
-	l := c.keyLock(appKey)
+	l := c.keyLock(id)
 	l.Lock()
 	defer l.Unlock()
-	if t, ok := c.get(appKey); ok {
+	if t, ok := c.get(id); ok {
 		return t, nil
 	}
 	c.mu.Lock()
-	last := c.issuedAt[appKey]
+	last := c.issuedAt[id]
 	c.mu.Unlock()
 	if c.minReissue > 0 && !last.IsZero() && time.Since(last) < c.minReissue {
 		return "", errReissueTooSoon
@@ -184,11 +202,11 @@ func (c *tokenCache) obtain(appKey string, issue func() (string, time.Time, erro
 	}
 	c.mu.Lock()
 	if c.issuedAt == nil {
-		c.issuedAt = map[string]time.Time{}
+		c.issuedAt = map[pairID]time.Time{}
 	}
-	c.issuedAt[appKey] = time.Now()
+	c.issuedAt[id] = time.Now()
 	c.mu.Unlock()
-	c.put(appKey, t, expiresAt)
+	c.put(id, t, expiresAt)
 	return t, nil
 }
 
@@ -199,9 +217,9 @@ func rejected(err error) bool {
 }
 
 // withToken runs call with the cached token. When the broker rejects that token (someone else
-// got a new one with the same key, which voids the old one at Toss), the token is dropped and
+// got a new one with the same pair, which voids the old one at Toss), the token is dropped and
 // call runs once more with a fresh one. A second rejection is returned as it is.
-func withToken[T any](ctx context.Context, cache *tokenCache, appKey, logPrefix string,
+func withToken[T any](ctx context.Context, cache *tokenCache, id pairID, logPrefix string,
 	token func() (string, error), call func(token string) (T, error)) (T, error) {
 	t, err := token()
 	if err != nil {
@@ -213,7 +231,7 @@ func withToken[T any](ctx context.Context, cache *tokenCache, appKey, logPrefix 
 		return out, err
 	}
 	slog.WarnContext(ctx, logPrefix+" 토큰 거부, 다시 발급해 한 번 재시도")
-	cache.invalidate(appKey, t)
+	cache.invalidate(id, t)
 	if t, err = token(); err != nil {
 		var zero T
 		return zero, err

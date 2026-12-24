@@ -78,6 +78,7 @@ html, body {
   padding: var(--space-md) var(--space-sm);
 }
 .room-pane {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -135,6 +136,15 @@ html, body {
   font-size: 0.8rem;
   font-weight: 700;
 }
+
+/* ── 실시간 연결 상태: 끊겼을 때만 머리 아래에 한 줄로 보인다. 알림 칸(role="status")은 늘 있고 글만 바뀐다 ── */
+.stream-status { display: flex; align-items: center; gap: var(--space-sm); }
+.stream-status-on {
+  padding: var(--space-xs) var(--space-md);
+  background: var(--mw-color-bg-raised);
+  border-bottom: var(--line) solid var(--mw-color-border);
+}
+.stream-status-text { flex: 1; min-width: 0; margin: 0; color: var(--mw-color-text-secondary); font-size: 0.85rem; overflow-wrap: anywhere; }
 
 /* ── 방 목록 ── */
 .room-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
@@ -265,6 +275,19 @@ html, body {
 .noti-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); color: var(--mw-color-text-muted); font-size: 0.8rem; }
 .noti-go { color: var(--mw-color-primary-text); font-weight: 600; }
 .noti-delete { flex: none; }
+
+/* 위를 읽는 동안 온 새 알림: 목록은 그대로 두고 아래 가운데에 버튼만 띄운다 */
+.new-below {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-md);
+  transform: translateX(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--mw-color-primary);
+  color: var(--mw-color-on-primary);
+  border-color: var(--mw-color-primary);
+}
+.new-below:hover { background: var(--color-primary-hover); }
 
 @media (max-width: 720px) {
   .messenger { grid-template-columns: minmax(0, 1fr); }
