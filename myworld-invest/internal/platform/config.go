@@ -3,6 +3,9 @@
 package platform
 
 import (
+	"errors"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -121,6 +124,29 @@ func Load() Config {
 		StockSyncOnStart: !strings.EqualFold(os.Getenv("STOCK_SYNC_ON_START"), "false"),
 		QuoteRealtime:    !strings.EqualFold(os.Getenv("INVEST_QUOTE_REALTIME"), "false"),
 	}
+}
+
+// Check refuses a TOSS_API_URL the broker token must not be sent to: only https, or http to
+// this machine (a local fake). An address with user info, another scheme or no host is refused.
+// The error names the setting only, never its value.
+func (c Config) Check() error {
+	u, err := url.Parse(c.URLs.Toss)
+	if err != nil || u.User != nil || u.Hostname() == "" {
+		return errTossAPIURL
+	}
+	if u.Scheme == "https" || (u.Scheme == "http" && Loopback(u.Hostname())) {
+		return nil
+	}
+	return errTossAPIURL
+}
+
+var errTossAPIURL = errors.New("TOSS_API_URL must be https, or http to localhost or a loopback address, without user info")
+
+// Loopback reports a host that is this machine: localhost or a loopback IP. TOSS_API_URL and
+// TOSS_WS_URL share it.
+func Loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 func env(key, fallback string) string {
