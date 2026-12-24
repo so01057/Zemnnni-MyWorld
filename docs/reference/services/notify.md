@@ -174,7 +174,7 @@ node scripts/e2e-screens.mjs notify
 
 | 무엇 | 어디 |
 |---|---|
-| 백엔드 Deployment·Service | `k8s/30-notify-backend.yaml`. ClusterIP `myworld-notify-service:8087`만 연다(NodePort·Ingress 없음). `runAsNonRoot`, 루트 파일시스템 읽기 전용(파일을 쓰지 않아 볼륨이 없다), probe `/health`, 레플리카 1, requests 32Mi/20m, limits 128Mi/200m(blog 백엔드와 같은 값) |
+| 백엔드 Deployment·Service | `k8s/30-notify-backend.yaml`. ClusterIP `myworld-notify-service:8087`만 연다(NodePort·Ingress 없음). `runAsNonRoot`, 루트 파일시스템 읽기 전용(파일을 쓰지 않아 볼륨이 없다), probe `/health`, 레플리카 1(소비자 이름이 고정이고 실시간 연결의 사용자당 상한이 파드별이라 하나로 둔다. 아래 "게이트웨이와 배포에서 지킬 것"), 실시간 연결 설정은 기본값이라 매니페스트에 없다(`NOTIFY_STREAM_MAX_AGE_MS` 15분, `NOTIFY_STREAM_MAX_PER_USER` 5, heartbeat 25초), requests 32Mi/20m, limits 128Mi/200m(blog 백엔드와 같은 값) |
 | 화면 Deployment·Service | `k8s/31-notify-ui.yaml` (`myworld-notify-ui-service:80`), 이미지 `myworld-notify-ui-web` |
 | 도메인 | `k8s/33-notify-ingress.yaml`: Ingress `myworld-ingress-notify`, `notify.zemnnni.com` → 화면, TLS 시크릿 `tls-notify-zemnnni`(cert-manager, HTTP-01). 다른 도메인의 `k8s/10-ingress-prod.yaml`에는 넣지 않았다. 백엔드는 어떤 ingress에도 없다 |
 | 설정 | ConfigMap `myworld-notify-config`: `DB_URL`(`myworld_notify`), `REDIS_HOST`, `REDIS_PORT` |
@@ -255,6 +255,7 @@ SELECT
 5. 알림 서비스가 스트림을 받는지 확인(시험 알림)
    - 운영 스트림에 주인 계정 앞으로 `system` 서비스의 시험 알림 한 건을 넣는다. 사용자 ID는 서버에서만 읽어 셸 변수로 쓰고, 명령 기록·보고·PR에 남기지 않는다. 칸은 [계약](../notification-events.md) 그대로다: `version 1`, `eventId <새 ULID>`, `userId`, `service system`, `type deploy.test`, `title`, `level info`, `dedupeKey deploy.test:<날짜>`, `occurredAt <UTC RFC3339>`. Redis 비밀번호는 `redis-cli`에 인자로 주지 않고 파드 안 환경 변수(`REDISCLI_AUTH`)로 넘긴다.
    - `XLEN myworld:events:notification`이 0으로 돌아오는지(받고 지웠는지), 로그에 `[inbox.Consumer] 알림 이벤트 처리`가 있는지, 화면의 "시스템" 방에 뜨는지 본다. 본 뒤 화면에서 지운다.
+   - 실시간 연결(T-57h)이 운영의 게이트웨이와 Traefik을 지나는지 잰다: 주인 토큰으로 `curl -N -H "Authorization: Bearer <토큰>" https://api.zemnnni.com/api/v1/notify/stream`(토큰은 셸 변수로만 쓰고 기록에 남기지 않는다). 첫 덩어리 `unread`가 오고, `: ping`이 25초마다 오며, 5분 넘게 끊기지 않는지 본다. 15분(900초)에 서버가 끊는 것은 정상이다(로그 `reason=max-age`). 그 전에 끊기면 어디서 몇 초에 끊겼는지 적고, 시간 제한 설정은 후속 PR로 한다(게이트웨이에는 `response-timeout`이 없고 Traefik에는 시간 제한·Buffering 미들웨어가 없다. Traefik v3 문서의 기본값은 `readTimeout` 60초, `writeTimeout` 0, `idleTimeout` 180초다). 이 매니페스트에는 시간 제한 설정을 넣지 않았다.
    - 이 확인만을 위해 실제 Claude를 불러 초안을 만들지 않는다. 주인이 시험용 리뷰로 초안을 만들 일이 있을 때 "노트" 방에 알림이 뜨는지 본다.
 6. yuunnmy를 Redis에 붙이고 알림 켜기(5까지 끝난 뒤)
    - `32`를 apply하는 순간 켠 것으로 본다(위 "나눠서 켜는 것"). 아래 확인은 모두 `32` apply 전에 끝낸다. 하나라도 아니면 apply하지 않는다.
@@ -273,6 +274,8 @@ SELECT
 ### 켠 뒤 알아둘 것
 
 - 알림이 켜진 채 yuunnmy가 다시 뜨면 끊긴 초안마다 실패 알림이 하나씩 나간다(의도된 동작).
+- 로그아웃한 뒤에도 이미 열려 있던 실시간 연결은 최대 15분(`NOTIFY_STREAM_MAX_AGE_MS`) 동안 알림(제목·본문 포함)을 계속 받는다. 같은 토큰으로 새 연결과 다른 API는 401이다. 끊는 일은 T-57n에서 고친다(#305 검증에서 확인).
+- 응답을 읽지 않고 멈춘 실시간 연결이 끊길 때 로그의 이유는 `slow`가 아니라 `write-failed`로 찍힌다(쓰기 10초 제한에 먼저 걸린다). 그 연결만 끊기는 동작은 맞다. 로그에서 느린 연결을 찾을 때 `write-failed`를 본다.
 - 알림 스트림 항목(받는 사람 id, 가게 이름, 리뷰 id)과 탈퇴 스트림의 `userId`가 운영 Redis AOF에 남는다([auth-gateway.md](auth-gateway.md) "Redis").
 - 붙인 뒤부터 탈퇴 정리는 다른 서비스와 같은 의도된 동작이다. 소비자는 이벤트를 하나씩 처리하고, 버킷이나 DB가 멈추면 리뷰 하나에 최대 1분쯤 기다린다([yuunnmy.md](yuunnmy.md) "탈퇴 정리").
 - 알림 서비스가 오래 멈춰 스트림이 10000건을 넘으면 오래된 알림부터 잘린다(위 "받기 규칙").
