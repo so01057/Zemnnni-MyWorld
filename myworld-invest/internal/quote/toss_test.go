@@ -443,15 +443,17 @@ func TestTossForbiddenAddressIsHeld(t *testing.T) {
 
 func TestTossTokenNeverGoesOutInTheClear(t *testing.T) {
 	for url, ok := range map[string]bool{
-		"wss://openapi-ws.tossinvest.com/ws/v1": true,
-		"ws://localhost:9000/ws/v1":             true,
-		"ws://127.0.0.1:9000/ws/v1":             true,
-		"ws://[::1]:9000/ws/v1":                 true,
-		"ws://openapi-ws.tossinvest.com/ws/v1":  false,
-		"ws://10.0.0.7:9000/ws/v1":              false,
-		"http://localhost:9000/ws/v1":           false,
-		"":                                      false,
-		"::":                                    false,
+		"wss://openapi-ws.tossinvest.com/ws/v1":         true,
+		"ws://localhost:9000/ws/v1":                     true,
+		"ws://127.0.0.1:9000/ws/v1":                     true,
+		"ws://[::1]:9000/ws/v1":                         true,
+		"ws://openapi-ws.tossinvest.com/ws/v1":          false,
+		"ws://10.0.0.7:9000/ws/v1":                      false,
+		"wss://someone@openapi-ws.tossinvest.com/ws/v1": false,
+		"ws://someone:word@localhost:9000/ws/v1":        false,
+		"http://localhost:9000/ws/v1":                   false,
+		"":                                              false,
+		"::":                                            false,
 	} {
 		if secure(url) != ok {
 			t.Errorf("secure(%q) = %v", url, !ok)

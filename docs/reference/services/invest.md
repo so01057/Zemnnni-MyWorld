@@ -75,7 +75,7 @@ data:{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,
 | 환경 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `INVEST_QUOTE_REALTIME` | 켬 | `false`면 시세 연결을 만들지 않는다(끄는 법). 다시 켜려면 지우거나 다른 값을 넣고 재시작한다 |
-| `TOSS_WS_URL` | `wss://openapi-ws.tossinvest.com/ws/v1` | 시세 WebSocket 주소. `wss`만 받고, `ws`는 `localhost`·루프백 주소일 때만 받는다(토큰이 평문으로 나가지 않게) |
+| `TOSS_WS_URL` | `wss://openapi-ws.tossinvest.com/ws/v1` | 시세 WebSocket 주소. `wss`만 받고, `ws`는 `localhost`·루프백 주소일 때만 받는다(토큰이 평문으로 나가지 않게). 사용자 정보가 든 주소와 빈 호스트도 거절한다(`TOSS_API_URL`과 같은 판정). 거절되면 서비스는 뜨고 시세 연결만 60초 간격으로 보류한다 |
 | `TOSS_API_URL` | `https://openapi.tossinvest.com` | 토스 REST 주소(토큰·계좌). 로컬 확인에서 가짜 서버를 가리킬 때만 바꾼다. `TOSS_WS_URL`과 같은 규칙으로 검사한다: `https`만 받고, `http`는 `localhost`·루프백 주소일 때만 받는다. 사용자 정보가 든 주소, 다른 스킴, 빈 호스트는 거절하고 서비스가 시작하지 않는다 |
 
 k8s에는 값이 없으므로 운영은 기본값(켬, 운영 주소)으로 돈다.

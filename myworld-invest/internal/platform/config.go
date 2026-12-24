@@ -130,20 +130,26 @@ func Load() Config {
 // this machine (a local fake). An address with user info, another scheme or no host is refused.
 // The error names the setting only, never its value.
 func (c Config) Check() error {
-	u, err := url.Parse(c.URLs.Toss)
-	if err != nil || u.User != nil || u.Hostname() == "" {
-		return errTossAPIURL
-	}
-	if u.Scheme == "https" || (u.Scheme == "http" && Loopback(u.Hostname())) {
+	if TokenURL(c.URLs.Toss, "https", "http") {
 		return nil
 	}
 	return errTossAPIURL
 }
 
+// TokenURL reports an address the broker token may be sent to: the encrypted scheme, or the
+// plain one to this machine (a local fake), with a host and without user info. TOSS_API_URL and
+// TOSS_WS_URL share it.
+func TokenURL(raw, encrypted, plain string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	return u.Scheme == encrypted || (u.Scheme == plain && Loopback(u.Hostname()))
+}
+
 var errTossAPIURL = errors.New("TOSS_API_URL must be https, or http to localhost or a loopback address, without user info")
 
-// Loopback reports a host that is this machine: localhost or a loopback IP. TOSS_API_URL and
-// TOSS_WS_URL share it.
+// Loopback reports a host that is this machine: localhost or a loopback IP.
 func Loopback(host string) bool {
 	ip := net.ParseIP(host)
 	return host == "localhost" || (ip != nil && ip.IsLoopback())

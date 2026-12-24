@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -118,27 +117,15 @@ var noRedirect = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// secure reports a wss URL, or a ws one to this machine (a local fake). The token never goes
-// out in the clear.
-func secure(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	if u.Scheme == "wss" {
-		return true
-	}
-	if u.Scheme != "ws" {
-		return false
-	}
-	return platform.Loopback(u.Hostname())
-}
+// secure reports a wss URL, or a ws one to this machine (a local fake), without user info: the
+// same rule as TOSS_API_URL. The token never goes out in the clear.
+func secure(raw string) bool { return platform.TokenURL(raw, "wss", "ws") }
 
 type tossConn struct {
-	feed   *TossFeed
-	ws     *websocket.Conn
-	cred   Credential
-	token  string
+	feed  *TossFeed
+	ws    *websocket.Conn
+	cred  Credential
+	token string
 
 	mu sync.Mutex
 	// rejected are the topics Toss refused on this connection. Declaring them again would be
