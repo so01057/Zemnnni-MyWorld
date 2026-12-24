@@ -6,11 +6,13 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sort"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
 // Response is DashboardResponse. Amounts are KRW unless the name says USD.
@@ -40,6 +42,9 @@ type Response struct {
 	ManualFxMissing bool `json:"manualFxMissing"`
 	// FailedBrokers lists the accounts left out of this dashboard and why.
 	FailedBrokers []FailedBroker `json:"failedBrokers"`
+	// Realtime is true on a stream round sent while the user's realtime quote connection is
+	// up, so "event:quote" may follow. The one-off GET always says false.
+	Realtime bool `json:"realtime"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
@@ -151,17 +156,103 @@ type Service struct {
 	clients ClientFor
 	// manual is the hand-written holdings; nil leaves them out.
 	manual Manual
+	// failLog keeps a failing account from writing a line every round.
+	failLog logGate
+}
+
+// logFailure writes the failure line of one account: once a minute while the account keeps
+// failing the same way (the kind of a broker.APIError, OTHER for anything else), with the count
+// of the lines held back since the last one as "repeated".
+func (s *Service) logFailure(ctx context.Context, key broker.Key, err error) {
+	kind := "OTHER"
+	var api *broker.APIError
+	if errors.As(err, &api) {
+		kind = string(api.Kind)
+	}
+	log, repeated := s.failLog.fail(key.ID, kind)
+	if !log {
+		return
+	}
+	attrs := []any{"keyId", key.ID, "broker", key.BrokerCode, "kind", kind, "err", err}
+	if repeated > 0 {
+		attrs = append(attrs, "repeated", repeated)
+	}
+	slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", attrs...)
 }
 
 func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: keys, clients: clients} }
 
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
-// logged, left out, and listed in FailedBrokers; the others still count. Hand-written holdings
-// (see sumManual) join the positions, sums, weights and BrokerAssets, with or without keys.
+// logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
+// Hand-written holdings (see sumManual) join the positions, sums, weights and BrokerAssets, with
+// or without keys.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
+	res, _, err := s.build(ctx, userID)
+	return res, err
+}
+
+// Snapshot is Build plus what the realtime quote hub follows for this user after the round:
+// the first key of feedBroker that decrypts and the stocks held in any account. Prices do not
+// depend on the broker holding the stock, so one connection covers every account.
+func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Response, quote.Target, error) {
+	res, keys, err := s.build(ctx, userID)
+	if err != nil {
+		return Response{}, quote.Target{}, err
+	}
+	/* a hand-written group (ManualBroker) is a BrokerAsset without a key, so it is not counted */
+	fromKeys := 0
+	for _, a := range res.BrokerAssets {
+		if a.BrokerCode != ManualBroker {
+			fromKeys++
+		}
+	}
+	t := quote.Target{Complete: fromKeys == len(keys)}
+	for _, k := range keys {
+		if k.BrokerCode == feedBroker {
+			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
+			break
+		}
+	}
+	seen := map[quote.Stock]bool{}
+	for _, p := range res.Positions {
+		st, ok := stockOf(p)
+		if ok && !seen[st] {
+			seen[st] = true
+			t.Stocks = append(t.Stocks, st)
+		}
+	}
+	return res, t, nil
+}
+
+// stockOf says where a position's price comes from: a KRW position with a Korean code is
+// domestic, a USD one is a US ticker. Anything else is left to the periodic round.
+func stockOf(p Position) (quote.Stock, bool) {
+	switch {
+	case p.Currency == broker.KRW && domestic(p.StockCode):
+		return quote.Stock{Market: quote.KR, Code: p.StockCode}, true
+	case p.Currency == broker.USD && p.StockCode != "":
+		return quote.Stock{Market: quote.US, Code: p.StockCode}, true
+	}
+	return quote.Stock{}, false
+}
+
+// domestic reports a Korean stock code: six digits or capital letters ("005930", "0001A0").
+func domestic(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range code {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	fails := make([]FailedBroker, 0, len(skipped))
 	for _, k := range skipped {
@@ -169,12 +260,12 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 	}
 	manual, err := s.manualPositions(ctx, userID)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	if len(keys) == 0 && len(manual) == 0 {
 		out := empty(len(skipped) > 0)
 		out.FailedBrokers = fails
-		return out, nil
+		return out, keys, nil
 	}
 	var positions []Position
 	var txs []Transaction
@@ -186,19 +277,19 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		code := key.BrokerCode
 		client, err := s.clients.Get(&code)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
@@ -213,6 +304,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		if bal.UsdKrwRate != nil && bal.UsdKrwRate.Sign() > 0 {
 			rate = *bal.UsdKrwRate
 		}
+		s.failLog.ok(key.ID)
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
@@ -283,7 +375,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
 		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
 		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: fails,
-	}, nil
+	}, keys, nil
 }
 
 func nonNil[T any](s []T) []T {

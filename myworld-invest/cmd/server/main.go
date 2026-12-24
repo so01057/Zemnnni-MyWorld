@@ -35,6 +35,9 @@ func run() error {
 	defer stop()
 
 	cfg := platform.Load()
+	if err := cfg.Check(); err != nil {
+		return err
+	}
 	cipher, err := crypto.New(cfg.EncryptionKey)
 	if err != nil {
 		return err

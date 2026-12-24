@@ -12,16 +12,23 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
 // Handler serves /api/v1/invest/dashboard (DashboardController).
 type Handler struct {
 	svc *Service
+	// quotes pushes realtime trade prices into open streams. Nil or disabled: rounds only.
+	quotes *quote.Hub
 	// done ends open streams when the service shuts down (http.Server.Shutdown waits for them).
 	done <-chan struct{}
+	// allFailedLog keeps a user whose accounts all fail from writing a line every round.
+	allFailedLog logGate
 }
 
-func NewHandler(svc *Service, done <-chan struct{}) *Handler { return &Handler{svc: svc, done: done} }
+func NewHandler(svc *Service, quotes *quote.Hub, done <-chan struct{}) *Handler {
+	return &Handler{svc: svc, quotes: quotes, done: done}
+}
 
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/api/v1/invest/dashboard", func(r chi.Router) {
@@ -46,6 +53,8 @@ func Interval(n int) time.Duration {
 // stream pushes "event:dashboard" with the dashboard JSON right away and then after each
 // interval, until the client goes away. A round that fails sends "event:error" (see StreamError)
 // and the stream stays open, so the next round can recover.
+// Between rounds it pushes "event:quote" (quote.Quote) whenever a stock the user holds trades,
+// while the user's realtime quote connection is up; each round tells the hub what is held now.
 // The gateway authenticates this path by the Authorization header only, so the web app reads it
 // with fetch (EventSource cannot send headers). A token in the query string is not accepted.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
@@ -67,19 +76,48 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	defer slog.Info("[DashboardController] SSE 스트림 정리 완료", "userId", userID)
+	sub := h.quotes.Open(userID)
+	defer sub.Close()
+	round := time.NewTimer(0)
+	defer round.Stop()
+	held := time.NewTimer(time.Hour)
+	defer held.Stop()
 	for {
-		if !h.push(ctx, w, flusher, userID) {
-			slog.Info("[DashboardController] SSE 클라이언트 연결 종료", "userId", userID)
-			return
-		}
+		ok := true
 		select {
 		case <-ctx.Done():
 			return
 		case <-h.done:
 			return
-		case <-time.After(every):
+		case <-round.C:
+			ok = h.push(ctx, w, flusher, userID)
+			round.Reset(every)
+		case <-sub.Ready():
+			ok = pushQuotes(w, flusher, sub, held)
+		case <-held.C:
+			ok = pushQuotes(w, flusher, sub, held)
+		}
+		if !ok {
+			slog.Info("[DashboardController] SSE 클라이언트 연결 종료", "userId", userID)
+			return
 		}
 	}
+}
+
+// pushQuotes sends the quotes that are due and sets held for the ones sent too recently.
+func pushQuotes(w http.ResponseWriter, flusher http.Flusher, sub *quote.Subscription, held *time.Timer) bool {
+	quotes, wait := sub.Take()
+	if wait > 0 {
+		held.Reset(wait)
+	}
+	if len(quotes) == 0 {
+		return true
+	}
+	var out []byte
+	for _, q := range quotes {
+		out = append(out, Event("quote", q)...)
+	}
+	return write(w, flusher, out)
 }
 
 // StreamError is the data of an "event:error". Code is DASHBOARD_FAILED (the dashboard could not
@@ -108,8 +146,10 @@ func (h *Handler) push(ctx context.Context, w http.ResponseWriter, flusher http.
 
 // round builds the events of one round: the dashboard, then an error when no account made it
 // in, or only an error when the dashboard could not be built. Nil means the client is gone.
+// The "all accounts failed" line is logged once a minute per user while it lasts, with the
+// count of the rounds held back as "repeated".
 func (h *Handler) round(ctx context.Context, userID string) []byte {
-	data, err := h.svc.Build(ctx, userID)
+	data, target, err := h.svc.Snapshot(ctx, userID, h.quotes.Broker())
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
@@ -117,10 +157,20 @@ func (h *Handler) round(ctx context.Context, userID string) []byte {
 		slog.WarnContext(ctx, "[DashboardController] SSE 데이터 생성 실패", "userId", userID, "err", err)
 		return Event("error", dashboardFailed)
 	}
+	h.quotes.Sync(userID, target)
+	data.Realtime = h.quotes.Live(userID)
 	out := Event("dashboard", data)
 	if data.AllFailed() {
-		slog.WarnContext(ctx, "[DashboardController] SSE 모든 계좌 실패", "userId", userID, "failed", len(data.FailedBrokers))
+		if log, repeated := h.allFailedLog.fail(userID, ErrAllBrokersFailed); log {
+			attrs := []any{"userId", userID, "failed", len(data.FailedBrokers)}
+			if repeated > 0 {
+				attrs = append(attrs, "repeated", repeated)
+			}
+			slog.WarnContext(ctx, "[DashboardController] SSE 모든 계좌 실패", attrs...)
+		}
 		out = append(out, Event("error", allBrokersFailed)...)
+	} else {
+		h.allFailedLog.ok(userID)
 	}
 	return out
 }

@@ -234,14 +234,14 @@ func TestManualHoldingsKeepAllBrokersFailedAway(t *testing.T) {
 		t.Fatalf("hasKeys=%v allFailed=%v failedBrokers=%+v", res.HasKeys, res.AllFailed(), res.FailedBrokers)
 	}
 	amount(t, "totalEvaluation", "15000", res.TotalEvaluation)
-	got := string(NewHandler(svc, nil).round(ctx, "u1"))
+	got := string(NewHandler(svc, nil, nil).round(ctx, "u1"))
 	if !strings.HasPrefix(got, "event:dashboard\n") || strings.Contains(got, "event:error") ||
 		!strings.Contains(got, `"reason":"DECRYPT_FAILED"`) || !strings.Contains(got, `"reason":"API_FAILED"`) {
 		t.Fatalf("round = %q", got)
 	}
 
 	/* the same accounts without a hand-written holding do send it */
-	got = string(NewHandler(NewService(keys, clients).WithManual(fakeManual{}), nil).round(ctx, "u1"))
+	got = string(NewHandler(NewService(keys, clients).WithManual(fakeManual{}), nil, nil).round(ctx, "u1"))
 	if !strings.Contains(got, `"code":"ALL_BROKERS_FAILED"`) {
 		t.Fatalf("round without manual = %q", got)
 	}
@@ -257,5 +257,37 @@ func TestManualHoldingsThatCannotBeReadFailTheDashboard(t *testing.T) {
 	_, err := NewService(fakeKeys{}, broker.NewClients()).WithManual(fakeManual{err: errors.New("db down")}).Build(context.Background(), "u1")
 	if err == nil {
 		t.Fatal("want the error")
+	}
+}
+
+func TestSnapshotCountsAccountsWithoutManualGroups(t *testing.T) {
+	ctx := context.Background()
+	toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("100"), Positions: []broker.Position{
+		{StockCode: "000001", Currency: s("KRW"), Quantity: 1, EvaluationAmount: n("100")},
+	}}}
+	manual := fakeManual{list: []ManualPosition{
+		hand("키움", "000002", "KRW", 10, "1000", n("1500")),
+		hand("연금", "000003", "KRW", 5, "1000", n("1500")),
+	}}
+
+	/* one account and two hand-written groups: three BrokerAssets, yet every account is in */
+	keys := fakeKeys{key("k1", "TOSS", "토스", true)}
+	res, target, err := NewService(keys, broker.NewClients(toss)).WithManual(manual).Snapshot(ctx, "u1", broker.Toss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.BrokerAssets) != 3 || !target.Complete || target.AppKey != keys[0].AppKey {
+		t.Fatalf("assets=%d complete=%v credential=%+v", len(res.BrokerAssets), target.Complete, target.Credential)
+	}
+
+	/* a failed account is not made up for by a hand-written group */
+	down := &fakeClient{code: "TOSS", err: errors.New("timeout")}
+	one := fakeManual{list: manual.list[:1]}
+	res, target, err = NewService(keys, broker.NewClients(down)).WithManual(one).Snapshot(ctx, "u1", broker.Toss)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.BrokerAssets) != 1 || target.Complete {
+		t.Fatalf("assets=%d complete=%v, want an incomplete round", len(res.BrokerAssets), target.Complete)
 	}
 }

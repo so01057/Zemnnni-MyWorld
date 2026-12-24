@@ -141,6 +141,18 @@ func (c *Clients) Get(code *string) (Client, error) {
 	return x, nil
 }
 
+// forgetter is a client that caches per pair of app key and secret.
+type forgetter interface {
+	Forget(appKey, appSecret string)
+}
+
+// Forget drops what the broker's client cached for this pair of app key and secret.
+func (c *Clients) Forget(code, appKey, appSecret string) {
+	if x, ok := c.byCode[strings.ToUpper(code)].(forgetter); ok {
+		x.Forget(appKey, appSecret)
+	}
+}
+
 // Supported lists the broker codes with a client.
 func (c *Clients) Supported() []string { return append([]string{}, c.order...) }
 
