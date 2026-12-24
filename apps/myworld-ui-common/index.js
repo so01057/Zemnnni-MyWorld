@@ -9,6 +9,7 @@ export { ACCENT_COLOR_PRESETS, DEFAULT_ACCENT_COLOR, darkenHex, hexToRgba, resol
 export { createApiClient, ApiError, errorMessage } from './src/api/client.js';
 export { useAuthSession } from './src/auth/useAuthSession.js';
 export { readAccessTokenFromUrl, clearAccessTokenFromUrl, loginPageUrl, redirectToLogin, serverLogout } from './src/auth/session.js';
+export { default as LoginRequired } from './src/LoginRequired.jsx';
 export { decodeJwtPayload, getRole, hasRole, getExpiresAt } from './src/auth/jwt.js';
 export { pad2, formatDateTime } from './src/format/date.js';
 export { default as WithdrawalDialog } from './src/WithdrawalDialog.jsx';

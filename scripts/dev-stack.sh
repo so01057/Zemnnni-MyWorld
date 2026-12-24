@@ -142,12 +142,14 @@ service_env() {
     if [ "$svc" = invest ]; then
       echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
     fi
-    # notify 는 새 알림을 1초 안에 받는다(운영 기본은 2초). 게이트웨이 라우트는 아직 없어 8087 로 직접 부른다
+    # notify 는 새 알림을 1초 안에 받는다(운영 기본은 2초). 게이트웨이가 /api/v1/notify/** 와 /notify/health 를 8087 로 넘긴다(기본값 localhost:8087)
     if [ "$svc" = notify ]; then
       echo "NOTIFY_CONSUME_INTERVAL_MS=1000"
     fi
     # yuunnmy 는 로컬에서 실제 네이버를 부르지 않는다. 셸에 블로그 아이디가 있어도 비워서 넘긴다(수집 API는 400 REVIEW001)
     if [ "$svc" = yuunnmy ]; then
+      # 초안 완료·실패 알림을 로컬 Redis 스트림으로 보내 notify 까지 가게 한다(운영은 k8s/32-yuunnmy-redis.yaml 로 따로 켠다)
+      echo "YUUNNMY_NOTIFY_ENABLED=Y"
       echo "YUUNNMY_NAVER_BLOG_ID="
       # 네이버 검색 API 키도 운영 주소로 가면 비운다(검색은 503). 가짜 서버(로컬 호스트·컨테이너 이름)를 가리킬 때만 셸 값을 넘긴다
       if ! naver_search_is_local "${YUUNNMY_NAVER_SEARCH_BASE_URL:-}"; then
