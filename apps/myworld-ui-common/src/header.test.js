@@ -7,9 +7,14 @@ import { ACCENT_COLOR_PRESETS, resolveAccentColor } from './theme.js';
 const css = readFileSync(new URL('./header.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
+function oneSpace(text) {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
 function rule(selector) {
+  const wanted = oneSpace(selector);
   for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (match[1].trim() === selector) return match[2];
+    if (oneSpace(match[1]) === wanted) return match[2];
   }
   return null;
 }
