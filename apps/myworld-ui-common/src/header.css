@@ -3,6 +3,9 @@
    yuunnmy처럼 --mw-color-*만 쓰는 앱에서는 --color-bg-surface가 없어 sticky 머리 배경이 투명해졌고,
    스크롤하면 앱 아이콘·서비스 버튼이 본문 글 위에 겹쳐 보였다 */
 .app-header {
+  /* 아이콘 버튼의 보이는 크기와 누를 곳 크기. 720px 이하에서는 보이는 크기도 누를 곳 크기와 같아진다 */
+  --header-btn-size: 32px;
+  --header-hit-size: 44px;
   background: var(--color-bg-surface, var(--mw-color-bg-surface));
   border-bottom: 1px solid var(--color-border, var(--mw-color-border));
   position: sticky;
@@ -57,19 +60,22 @@
   color: var(--color-text-1, var(--mw-color-text-primary));
   letter-spacing: -0.02em;
 }
+/* 제품 이름표. 테마 색을 작은 글자에 쓰면 색에 따라 대비가 모자라므로(주황 2.8:1 등) 글자는 본문 보조색,
+   바탕만 테마 색을 옅게 섞는다. 테마 색이 무엇이든 라이트·다크 모두 4.5:1 이상이다(header.test.js) */
 .brand-tag {
   font-size: 0.7rem;
   font-weight: 600;
-  color: var(--color-primary, var(--mw-color-primary));
-  background: rgba(49, 130, 246, 0.1);
+  color: var(--color-text-2, var(--mw-color-text-secondary));
+  background: color-mix(in srgb, var(--color-primary, var(--mw-color-primary)) 10%, transparent);
   padding: 2px 8px;
   border-radius: 10px;
   margin-left: 4px;
 }
+/* 이웃한 아이콘 버튼의 누를 곳(44px)이 겹치지 않게, 간격은 누를 곳이 보이는 크기보다 넓은 만큼 이상으로 둔다 */
 .header-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: max(8px, calc(var(--header-hit-size) - var(--header-btn-size)));
   flex-shrink: 0;
 }
 
@@ -77,11 +83,12 @@
    항상 같은 모양(32x32, 흰 배경, 옅은 테두리)을 쓰도록 공통 클래스로 제공.
    글자/선 아이콘이라 배경색으로는 포인트 컬러가 안 드러나서 색 자체를 accentColor로 맞춤 ── */
 .app-header-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--header-btn-size, 32px);
+  height: var(--header-btn-size, 32px);
   border: 1px solid var(--color-border, var(--mw-color-border));
   border-radius: 6px;
   background: var(--color-bg-surface, var(--mw-color-bg-surface));
@@ -105,8 +112,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--header-btn-size, 32px);
+  height: var(--header-btn-size, 32px);
   padding: 0;
   background: var(--color-bg-surface, var(--mw-color-bg-surface));
   border: 1px solid var(--color-border, var(--mw-color-border));
@@ -115,17 +122,28 @@
   color: var(--color-text-2, var(--mw-color-text-secondary));
   font-family: inherit;
 }
-/* 보이는 크기는 32px 그대로 두고, 누를 수 있는 영역만 사방 6px 넓혀 44px로 맞춘다 */
-.svc-menu-btn::before {
+/* 보이는 크기는 32px 그대로 두고, 누를 수 있는 영역만 가운데 기준 44px로 넓힌다.
+   포커스 윤곽선은 보이는 버튼에 그린다. 앱이 헤더에 넣는 온보딩 가이드 버튼(32px)도 같이 넓힌다 */
+.app-header .myworld-onboarding-trigger {
+  position: relative;
+}
+.app-header-icon-btn::before,
+.svc-menu-btn::before,
+.app-header .myworld-onboarding-trigger::before {
   content: '';
   position: absolute;
-  inset: -7px;
+  top: 50%;
+  left: 50%;
+  width: var(--header-hit-size, 44px);
+  height: var(--header-hit-size, 44px);
+  transform: translate(-50%, -50%);
 }
 .svc-menu-btn:hover,
 .svc-menu-btn[aria-expanded="true"] {
   background: var(--color-bg-alt, var(--mw-color-bg-raised));
   color: var(--color-text-1, var(--mw-color-text-primary));
 }
+.app-header-icon-btn:focus-visible,
 .svc-menu-btn:focus-visible,
 .svc-menu-item:focus-visible {
   outline: 2px solid var(--color-primary, var(--mw-color-primary));
@@ -268,7 +286,7 @@
 .header-more-children {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: max(8px, calc(var(--header-hit-size) - var(--header-btn-size)));
   padding: 6px 18px;
 }
 /* 설정 묶음과 계정 동작(moreActions) 사이 구분선 */
@@ -326,10 +344,5 @@
    좁은 화면에서 터치 타겟 44px로 커지는데, 여기 공통 헤더 버튼은 그대로 32px라
    같은 줄에서 크기가 안 맞아 보였다 - 동일한 720px 기준으로 같이 키워 맞춘다 */
 @media (max-width: 720px) {
-  .app-header-icon-btn,
-  .svc-menu-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .svc-menu-btn::before { inset: 0; }
+  .app-header { --header-btn-size: var(--header-hit-size); }
 }
