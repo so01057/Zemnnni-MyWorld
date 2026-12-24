@@ -1,0 +1,4 @@
+# electron-builder 산출물과 scripts/make-icon.mjs 가 만드는 아이콘
+dist/
+build/
+node_modules/

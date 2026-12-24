@@ -1,0 +1,36 @@
+/**
+ * @파일명 : config
+ * @설명 : 창에 띄울 알림 화면 주소. 설정 값은 이것 하나다.
+ */
+export const DEFAULT_APP_URL = 'https://notify.zemnnni.com';
+export const APP_URL_ENV = 'MYWORLD_NOTIFY_URL';
+
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+export const isLoopbackHost = (hostname) => LOOPBACK_HOSTS.includes(String(hostname ?? '').toLowerCase());
+
+export function parseUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    return new URL(value.trim());
+  } catch {
+    return null;
+  }
+}
+
+/*
+ * 환경 변수 값 → { url, origin, local }.
+ * https 주소, 또는 이 PC(loopback)의 http 주소만 받는다. 그 밖의 값과 계정 정보가 든 주소는 버리고 기본 주소를 쓴다.
+ * local 은 개발용 로컬 주소라는 뜻이고, 이때만 창 안에서 다른 loopback 포트(로컬 로그인 화면·게이트웨이)로 갈 수 있다.
+ */
+export function resolveAppUrl(value) {
+  const parsed = parseUrl(value);
+  if (parsed && !parsed.username && !parsed.password) {
+    const local = isLoopbackHost(parsed.hostname);
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && local)) {
+      return { url: parsed.href, origin: parsed.origin, local };
+    }
+  }
+  const fallback = new URL(DEFAULT_APP_URL);
+  return { url: fallback.href, origin: fallback.origin, local: false };
+}
