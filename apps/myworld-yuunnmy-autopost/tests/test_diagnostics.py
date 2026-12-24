@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 from conftest import needs_chrome
 from diagnostics import exit_text, scrub
 from test_browser import make_worker  # noqa: F401  (fixture)
@@ -42,3 +48,43 @@ def test_reports_exit_code_and_driver_log_when_chrome_dies(make_worker, server, 
     assert str(tmp_path) not in text
     worker.close()
     assert f"Chrome pid {chrome.pid}: {died} (앱이 끝내기 직전)" in browser_diagnostics.render()
+
+
+FAILING_TEST = """
+from pathlib import Path
+
+from diagnostics import BrowserDiagnostics
+
+
+def test_falls(browser_diagnostics, monkeypatch):
+    def broken(self):
+        raise RuntimeError("깨진 진단\\n" + str(Path.home() / "secret.log"))
+
+    monkeypatch.setattr(BrowserDiagnostics, "render", broken)
+    assert 1 == 2, "원래 실패 글"
+"""
+
+
+def test_broken_diagnostics_keep_the_test_failure_output(tmp_path):
+    """render가 예외를 내도 하위 pytest가 INTERNALERROR(종료 코드 3)로 멈추지 않고 원래 실패가 보인다."""
+    tests = Path(__file__).resolve().parent
+    project = tmp_path / "project"
+    project.mkdir()
+    shutil.copy(tests / "conftest.py", project / "conftest.py")
+    (project / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    (project / "test_falls.py").write_text(FAILING_TEST, encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(tests.parent), str(tests)]), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    env.pop("PYTEST_ADDOPTS", None)
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--basetemp", str(tmp_path / "base"), "test_falls.py"],
+        cwd=project, env=env, capture_output=True, timeout=120,
+    )
+    out = run.stdout.decode("utf-8", "replace") + run.stderr.decode("utf-8", "replace")
+    assert run.returncode == 1, out
+    assert "INTERNALERROR" not in out
+    assert "원래 실패 글" in out and "assert 1 == 2" in out
+    assert "autopost 브라우저 상태 (call)" in out
+    lines = [line for line in out.splitlines() if "진단 수집 실패" in line]
+    assert len(lines) == 1, out
+    assert lines[0].startswith("진단 수집 실패: RuntimeError: 깨진 진단 ")
+    assert "secret.log" in lines[0] and str(Path.home()) not in lines[0]
