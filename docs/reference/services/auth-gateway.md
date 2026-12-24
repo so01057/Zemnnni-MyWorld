@@ -29,7 +29,7 @@
 - 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 그때 쿠키가 필요 없었고, T-66a부터 대기 쿠키를 실어야 해서 같은 값을 넣었다(아래 "소셜 로그인 확인 단계").
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
 
-## 소셜 로그인 확인 단계 (T-66a)
+## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
 흐름: 로그인 화면의 소셜 버튼 → `GET /oauth2/authorization/{provider}` → 소셜 사이트 → `GET /login/oauth2/code/{provider}`(콜백) → auth가 대기 정보(pending)를 만들고 auth-ui로 돌려보냄(`?oauth_pending=<토큰>&status=<상태>`) → auth-ui가 `GET /api/v1/auth/oauth/pending/{token}`으로 조회 → `POST .../confirm/{token}`(로그인) 또는 `POST .../register`(가입).
 
@@ -38,12 +38,25 @@
 
   | 상태 | 조건 | 할 수 있는 것 |
   |---|---|---|
-  | `existing` | 이 소셜 계정(provider + provider의 사용자 id)이 `auth_user_oauth`에 저장된 연동과 같다 | confirm으로 그 통합계정에 로그인 |
-  | `email_in_use` | 이어져 있지 않은데, 소셜 계정의 이메일과 같은 이메일의 통합계정이 있다(소셜 쪽이 이메일을 확인했든 아니든) | 없음. 조회·confirm·register 모두 409 `AUTH044` |
-  | `new` | 둘 다 아니다 | register로 새 통합계정 가입 |
+  | `existing` (이미 이어진 계정 로그인) | 이 소셜 계정(provider + provider의 사용자 id)이 `auth_user_oauth`에 저장된 연동과 같다. 이메일은 보지 않는다 | confirm으로 그 통합계정에 로그인 |
+  | `link` (같은 이메일 잇기, T-66b) | 이어져 있지 않은데, 소셜 계정의 이메일과 같은 이메일의 통합계정이 있고 아래 "잇는 조건"이 모두 참이다 | 확인 화면에서 "이 계정으로 잇기"를 누르면 confirm이 연동을 만들고 그 통합계정에 로그인 |
+  | `email_in_use` (거절) | 이어져 있지 않은데, 같은 이메일의 통합계정이 있고 잇는 조건 가운데 하나라도 아니다 | 없음. 조회·confirm·register 모두 409 `AUTH044` |
+  | `new` (새 가입) | 이어져 있지 않고 같은 이메일의 통합계정도 없다(이메일이 없는 소셜 계정 포함) | register로 새 통합계정 가입 |
 
-- 같은 이메일의 기존 계정에 자동으로 잇지 않는다(임시 기본값, 이메일로 잇는 길을 열지는 주인 결정 대기). confirm은 연동을 새로 만들지 않고, 저장된 연동이 그 계정의 것인지 한 번 더 본 뒤에만 로그인시킨다. 화면은 서버가 준 문구 "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."를 로그인 화면에 보인다. 어떤 방법으로 가입됐는지는 알리지 않는다.
-- 소셜 쪽이 이메일을 확인했는지: 구글은 `email_verified`, 카카오는 `kakao_account.is_email_valid`와 `is_email_verified`가 모두 참일 때 확인된 것으로 본다. 대기 정보(`PendingEntry.emailVerified`)에 들고 있다. 가입(register)은 확인된 이메일만 `auth_users.email`과 `auth_user_oauth.email`에 저장하고, 확인되지 않은 이메일은 저장하지 않는다(가입은 받는다). 이유: `auth_users.email`은 NULL을 허용하고 `uq_auth_users_email`은 NULL끼리 부딪히지 않아 마이그레이션 없이 되고, 카카오는 이메일이 없거나 확인되지 않은 계정이 흔해 가입을 거절하면 쓸 수 없는 사용자가 생긴다. 그래서 T-66a 배포 뒤에 소셜 가입으로 저장된 이메일은 "소셜 쪽이 확인한 이메일"이다. 그 전에 저장된 행은 확인 여부를 알 수 없다(확인 여부를 행마다 남기려면 컬럼을 더하는 마이그레이션이 필요하다).
+- 같은 이메일 잇기(T-66b, 주인 결정 2026-12-24): 같은 이메일의 다른 소셜 계정은 양쪽 다 확인된 이메일일 때만, 확인 화면을 거쳐 같은 통합계정에 잇는다. 잇는 조건(모두 참이어야 한다. `CustomOAuth2UserService.linkTarget`, `OAuthEmailLink`):
+  1. 지금 로그인하는 소셜 쪽이 그 이메일을 확인했다고 알려 준다(아래 "소셜 쪽이 이메일을 확인했는지").
+  2. 통합계정의 이메일이 "확인된 소셜 이메일"로 저장된 것이다: `auth_users.email_verified_yn = 'Y'`(V7). 이메일 칸이 채워져 있다는 것만으로는 확인된 것으로 치지 않는다. 그래서 V7 전에 만들어진 계정과 아이디·비밀번호 계정은 대상이 아니다.
+  3. 그 통합계정이 쓰는 계정이다(`use_yn = 'Y'`, 탈퇴 아님). 탈퇴한 계정은 이메일이 비워져 있어 찾아지지도 않는다.
+  4. 그 통합계정에 같은 provider의 다른 소셜 계정이 이어져 있지 않다(한 통합계정에 provider마다 하나).
+  5. 같은 이메일로 보이는 통합계정이 하나뿐이다.
+- 잇기는 사용자가 확인 화면에서 누른 뒤에만 한다. 대기 정보를 만들 때와 조회할 때는 연동을 만들지 않고, 잇기 전에는 로그인되지 않는다. 확인 화면에는 가린 이메일과 어느 소셜을 잇는지만 보인다(닉네임은 응답에 싣지 않는다). 확인 요청은 기존 `POST .../confirm/{token}`을 그대로 쓴다(새 경로 없음, gateway와 `SecurityConfig`는 그대로). 그래서 브라우저 묶음(쿠키)과 "찾고 지우기"를 그대로 탄다. confirm은 `link` 대기 정보를 받으면 그 계정 행을 잠그고(`SELECT ... FOR UPDATE`) 위 조건을 모두 다시 본 뒤 연동을 만든다. 그 사이 계정이 정지됐으면 403 `AUTH013`, 조건이 깨졌으면 409 `AUTH044`, 이 소셜 계정이 다른 곳에서 먼저 이어졌으면 410 `AUTH018`(다시 소셜 로그인부터)이다.
+- 거절되는 경우는 모두 409 `AUTH044`이고 문구가 같다: 지금 소셜 쪽이 이메일을 확인하지 않음, 계정 쪽 표식 없음(옛 계정, 아이디·비밀번호 계정), 정지된 계정, 같은 provider의 다른 계정이 이미 이어짐, 같은 이메일로 보이는 계정이 둘 이상. 어느 이유인지와 어떤 방법으로 가입됐는지는 알리지 않는다.
+- 이은 뒤에는 그 소셜 계정(provider + provider의 사용자 id)으로 `existing`이 되어 로그인된다. 소셜 쪽 이메일이 나중에 바뀌어도 연동은 provider의 사용자 id로 유지된다.
+- 이메일 비교(같은 이메일의 계정 찾기, 이미 가입된 이메일 판정)는 앞뒤 공백을 떼고 소문자로 맞춘 값으로 한다(`UserRepository.findAllByNormalizedEmail`, `OAuthEmailLink.normalize`). 저장된 값은 바꾸지 않는다. 구글의 점·더하기 주소 같은 변형은 다른 이메일이다. `uq_auth_users_email`은 저장된 글자 그대로 보므로 대소문자만 다른 행이 둘 있을 수 있고, 그때는 잇지 않는다(조건 5).
+- `email_verified_yn`(V7): 소셜 가입(register)이 확인된 이메일을 저장할 때만 `Y`로 쓴다. 기본값은 `N`이고 V7 전에 있던 행은 모두 `N`으로 남는다. 탈퇴는 이메일을 비우면서 `N`으로 되돌린다. 지금 auth에는 계정의 이메일을 바꾸는 기능이 없다. 만들 때는 이 값을 함께 `N`으로 되돌려야 한다. 한계: 이 표식은 가입 때 소셜 쪽이 확인했다는 뜻이고, 그 뒤에도 그 이메일을 쓰고 있는지는 다시 확인하지 않는다. 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
+- 감사 로그: 연동을 만들면 `[OAuthPendingService] 감사: 소셜 계정 연동 - userId: <내부 계정 id>, provider: <provider>, at: <시각>` 한 줄을 남긴다. 이메일과 소셜 쪽 사용자 id는 남기지 않는다.
+- 이미 이어진 계정의 confirm은 연동을 새로 만들지 않고, 저장된 연동이 그 계정의 것인지 한 번 더 본 뒤에만 로그인시킨다. 거절 때 화면은 서버가 준 문구 "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."를 로그인 화면에 보인다. 어떤 방법으로 가입됐는지는 알리지 않는다.
+- 소셜 쪽이 이메일을 확인했는지: 구글은 `email_verified`, 카카오는 `kakao_account.is_email_valid`와 `is_email_verified`가 모두 참일 때 확인된 것으로 본다. 대기 정보(`PendingEntry.emailVerified`)에 들고 있다. 가입(register)은 확인된 이메일만 `auth_users.email`과 `auth_user_oauth.email`에 저장하고, 확인되지 않은 이메일은 저장하지 않는다(가입은 받는다). 확인된 이메일을 저장한 계정에는 `auth_users.email_verified_yn = 'Y'`를 함께 남긴다(T-66b, V7). 이유: `auth_users.email`은 NULL을 허용하고 `uq_auth_users_email`은 NULL끼리 부딪히지 않아 마이그레이션 없이 되고, 카카오는 이메일이 없거나 확인되지 않은 계정이 흔해 가입을 거절하면 쓸 수 없는 사용자가 생긴다. 그래서 T-66a 배포 뒤에 소셜 가입으로 저장된 이메일은 "소셜 쪽이 확인한 이메일"이다. 그 전에 저장된 행은 확인 여부를 알 수 없어 V7이 모두 `N`으로 둔다.
 - 대기 정보는 소셜 로그인을 한 브라우저에 묶인다. 콜백이 추측할 수 없는 값(256비트 난수)을 쿠키 `oauthPending`으로 내리고(`HttpOnly; Secure; Path=/api/v1/auth/oauth; Max-Age=600; SameSite=Strict`, Domain 없음) 같은 값을 대기 정보와 함께 둔다. 조회·confirm·register는 주소의 토큰과 이 쿠키가 함께 맞을 때만 된다. 쿠키가 없거나 틀리면 없는 토큰·만료된 토큰과 같은 410 `AUTH018`이다. confirm·register가 성공하면 쿠키를 지운다.
 - `SameSite=Strict`인 이유: 이 쿠키를 싣는 요청은 auth-ui(`auth.zemnnni.com`)가 gateway(`api.zemnnni.com`)로 보내는 fetch뿐이고 둘은 같은 사이트다. 쿠키는 소셜 사이트에서 돌아오는 콜백 응답이 내리는데, 최상위 이동의 응답이라 Strict여도 저장된다. 확인(2026-12-24, Chromium 153, 로컬 흉내 서버 셋: 다른 사이트 역할 `127.0.0.1`, 콜백·API 역할 `localhost`의 한 포트, 화면 역할 `localhost`의 다른 포트): 다른 사이트에서 302로 돌아올 때와 그 사이트의 문서가 이동시킬 때 모두, 화면의 `credentials: 'include'` GET·POST에 쿠키가 실렸다. 경로 밖(`/api/v1/auth/silent`) 요청, `credentials` 없는 요청, 다른 사이트 문서가 보낸 요청에는 실리지 않았다. Lax도 같은 결과여서 더 좁은 Strict를 골랐다. Firefox·Safari와 운영 도메인(https)에서는 확인하지 않았다.
 - 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
@@ -51,8 +64,10 @@
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
 - 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 다만 거절된 요청(410, 409)의 주소가 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)에 남아, 주소에 든 대기 토큰이 찍힐 수 있다. 이 토큰은 쿠키 없이는 쓸 수 없고 10분 뒤 죽는다. 가리기는 T-69에서 한다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
+- 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409 `AUTH045`("이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.")로 답하고, 트랜잭션이 되돌려져 계정도 남지 않는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
+- 동시 가입에서 진 쪽의 대기 토큰은 쓰인 것으로 처리된다(제약 위반 전에 "찾고 지우기"가 끝났다). 그 뒤에는 쿠키가 있어도 410 `AUTH018`이고, 소셜 로그인부터 다시 해야 한다. 이메일 동시 가입(`AUTH044`)에서 진 쪽도 같다.
 - 콜백 성공 처리(`OAuth2AuthenticationSuccessHandler`)는 T-66a 전에는 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
-- 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 같은 이메일은 잇지 않음, 확인된 이메일만 저장, 동시 confirm·register, 같은 이메일의 동시 가입), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
+- 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 잇는 조건, 이메일 비교, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 조건이 아니면 잇지 않음, 눌러야 이어짐과 다시 보기, 감사 로그, 확인된 이메일만 저장과 표식, 동시 confirm·register, 같은 이메일·같은 소셜 계정의 동시 가입), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), auth-ui의 `oauthLink.test.js`(잇기 화면, 눌렀을 때만 요청), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
 
 ## 포털 서비스 목록 (`portal_services`)
 
@@ -149,6 +164,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-25 T-66b: 같은 이메일의 다른 소셜 계정을, 양쪽 다 확인된 이메일일 때만 확인 화면을 거쳐 같은 통합계정에 잇는다(대기 상태 `link`, 경로는 기존 confirm). `auth_users.email_verified_yn`(V7, 기존 행은 모두 `N`). 이메일 비교는 앞뒤 공백을 떼고 소문자로. 같은 소셜 계정의 동시 가입은 500 대신 409 `AUTH045`. 연동 감사 로그. 로그인 확인 화면의 "연결된 계정"에 닉네임을 함께 보인다. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-24 T-66a: 소셜 로그인 확인 단계를 고쳤다(auth와 auth-ui만, gateway는 그대로). 같은 이메일의 기존 계정에 자동으로 잇지 않는다. 대기 정보를 로그인한 브라우저의 쿠키에 묶었다. 같은 토큰은 한 번만 쓰인다. 저장소가 토큰마다 스레드를 만들지 않는다. 소셜 로그인 흐름이 스스로 남기는 로그에 토큰·이메일을 남기지 않는다(거절된 요청의 주소는 T-69). 새 에러 코드 `AUTH044`.
 - 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.
