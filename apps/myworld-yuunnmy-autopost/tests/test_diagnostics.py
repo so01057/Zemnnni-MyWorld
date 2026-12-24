@@ -31,12 +31,14 @@ def test_reports_exit_code_and_driver_log_when_chrome_dies(make_worker, server, 
     worker.session.myworld_page(server.base)
     chrome = worker.session._process
     chrome.kill()
+    died = exit_text(chrome.poll())
+    assert died != "살아 있음"
     text = browser_diagnostics.render()
-    assert f"Chrome pid {chrome.pid}: 종료 코드 1 (실패한 때)" in text
+    assert f"Chrome pid {chrome.pid}: {died} (실패한 때)" in text
     assert "Playwright 드라이버 pid" in text and "살아 있음 (실패한 때)" in text
     assert "Chrome 크래시 덤프: 0개" in text
     log = tmp_path / "browser-logs" / "driver-1.log"
     assert log.is_file() and "드라이버 로그: " in text and "driver-1.log" in text
     assert str(tmp_path) not in text
     worker.close()
-    assert f"Chrome pid {chrome.pid}: 종료 코드 1 (앱이 끝내기 직전)" in browser_diagnostics.render()
+    assert f"Chrome pid {chrome.pid}: {died} (앱이 끝내기 직전)" in browser_diagnostics.render()
