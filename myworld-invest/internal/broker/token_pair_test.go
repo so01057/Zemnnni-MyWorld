@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 )
@@ -126,9 +127,15 @@ func TestTossPairWithoutATokenAsksToss(t *testing.T) {
 	if got := s.issues(); len(got) != 2 || got[1] != "wrong" {
 		t.Fatalf("token requests = %v, want the second pair to ask for its own", got)
 	}
+	// A refused pair is not sent to Toss again for tossRefusalPause, so each later call here
+	// starts after that pause has ended.
+	now := time.Now()
+	c.refused.now = func() time.Time { return now }
+	now = now.Add(tossRefusalPause)
 	if got := c.FetchCandles(ctx, "ak", "wrong", "005930", "1d", 10, false, "KR"); len(got) != 0 {
 		t.Fatalf("candles = %+v", got)
 	}
+	now = now.Add(tossRefusalPause)
 	if res, err := c.PlaceOrder(ctx, "ak", "wrong", &acct, nil, nil, nil, 1, nil); err != nil || res.Status != "FAILED" {
 		t.Fatalf("order = %+v, %v", res, err)
 	}

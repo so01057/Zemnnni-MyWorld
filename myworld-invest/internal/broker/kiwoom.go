@@ -71,7 +71,7 @@ func kiwoomResult(step string, resp map[string]any) error {
 
 func (c *KiwoomClient) fail(ctx context.Context, step string, err error) *APIError {
 	e := classify(Kiwoom, step, err)
-	slog.ErrorContext(ctx, "[KiwoomInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	slog.ErrorContext(ctx, "[KiwoomInvestClient] 증권사 호출 실패", append([]any{"step", step}, failAttrs(e, err)...)...)
 	return e
 }
 

@@ -2,11 +2,13 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
@@ -16,9 +18,10 @@ import (
 // Toss splits every Price into krw (domestic sum) and usd (foreign sum) without converting, so
 // the KRW totals are krw + usd × rate. profitLoss.rate is a fraction (0.1516 = 15.16%).
 type TossClient struct {
-	base   string
-	paths  *Paths
-	tokens tokenCache
+	base    string
+	paths   *Paths
+	tokens  tokenCache
+	refused refusals
 }
 
 func NewTossClient(baseURL string, paths *Paths) *TossClient {
@@ -44,8 +47,75 @@ func headers(parts ...[]string) []string {
 
 // token is POST TOKEN with the client credentials as a form. A cached token is reused until 60
 // seconds before it expires (at least 30 seconds after it was issued). A failure is an APIError.
+// After Toss refuses the credentials (AUTH), the same key and secret get that failure back for
+// tossRefusalPause without another call: the dashboard asks every few seconds, and asking Toss
+// each time fills the log and risks a lockout. A changed secret is asked right away.
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	return c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	id := pairOf(appKey, appSecret)
+	return c.tokens.obtain(id, func() (string, time.Time, error) {
+		if e := c.refused.get(id); e != nil {
+			return "", time.Time{}, e
+		}
+		token, expiresAt, err := c.issue(ctx, appKey, appSecret)
+		var api *APIError
+		if errors.As(err, &api) && api.Kind == FailAuth {
+			c.refused.put(id, api)
+			slog.WarnContext(ctx, "[TossInvestClient] 토큰 발급 거절, 같은 키로는 잠시 다시 시도하지 않음",
+				"pauseSeconds", int(tossRefusalPause.Seconds()))
+		}
+		return token, expiresAt, err
+	})
+}
+
+// tossRefusalPause is how long a refused key and secret are not sent to Toss again.
+const tossRefusalPause = 60 * time.Second
+
+// refusals remembers the token failures of refused credentials until their pause ends.
+type refusals struct {
+	mu  sync.Mutex
+	m   map[pairID]refusal
+	now func() time.Time
+}
+
+type refusal struct {
+	err   *APIError
+	until time.Time
+}
+
+func (r *refusals) clock() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
+}
+
+func (r *refusals) get(id pairID) *APIError {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f, ok := r.m[id]
+	if !ok {
+		return nil
+	}
+	if !r.clock().Before(f.until) {
+		delete(r.m, id)
+		return nil
+	}
+	return f.err
+}
+
+func (r *refusals) put(id pairID, err *APIError) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.clock()
+	for k, f := range r.m {
+		if !now.Before(f.until) {
+			delete(r.m, k)
+		}
+	}
+	if r.m == nil {
+		r.m = map[pairID]refusal{}
+	}
+	r.m[id] = refusal{err: err, until: now.Add(tossRefusalPause)}
 }
 
 // Token is the access token the realtime quote connection opens with: the same cached token the
@@ -104,7 +174,7 @@ func (c *TossClient) path(apiType string) (string, error) {
 // fail classifies and logs a failed step. Only the kind and the status reach the log.
 func (c *TossClient) fail(ctx context.Context, step string, err error) *APIError {
 	e := classify(Toss, step, err)
-	slog.ErrorContext(ctx, "[TossInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	slog.ErrorContext(ctx, "[TossInvestClient] 증권사 호출 실패", append([]any{"step", step}, failAttrs(e, err)...)...)
 	return e
 }
 
@@ -131,7 +201,7 @@ func (c *TossClient) exchangeRate(ctx context.Context, token string) jv.Decimal 
 	}()
 	if err != nil {
 		e := classify(Toss, stepExchangeRate, err)
-		slog.ErrorContext(ctx, "[TossInvestClient] 환율 조회 실패", "kind", e.Kind, "detail", e.Detail)
+		slog.ErrorContext(ctx, "[TossInvestClient] 환율 조회 실패", failAttrs(e, err)...)
 		return jv.Zero()
 	}
 	slog.Info("[TossInvestClient] 환율 조회 성공", "usdKrw", rate.String())
@@ -534,8 +604,8 @@ func (c *TossClient) candles(ctx context.Context, token, symbol, interval string
 			if len(acc) == 0 && rejected(e) {
 				return nil, e
 			}
-			slog.WarnContext(ctx, "[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval,
-				"kind", e.Kind, "detail", e.Detail)
+			slog.WarnContext(ctx, "[TossInvestClient] 캔들 조회 실패",
+				append([]any{"symbol", symbol, "interval", interval}, failAttrs(e, err)...)...)
 			break
 		}
 		page, next, ok := tossCandles(resp, zone, layout)

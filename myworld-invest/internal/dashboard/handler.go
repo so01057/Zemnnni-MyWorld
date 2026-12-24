@@ -22,6 +22,8 @@ type Handler struct {
 	quotes *quote.Hub
 	// done ends open streams when the service shuts down (http.Server.Shutdown waits for them).
 	done <-chan struct{}
+	// allFailedLog keeps a user whose accounts all fail from writing a line every round.
+	allFailedLog logGate
 }
 
 func NewHandler(svc *Service, quotes *quote.Hub, done <-chan struct{}) *Handler {
@@ -144,6 +146,8 @@ func (h *Handler) push(ctx context.Context, w http.ResponseWriter, flusher http.
 
 // round builds the events of one round: the dashboard, then an error when no account made it
 // in, or only an error when the dashboard could not be built. Nil means the client is gone.
+// The "all accounts failed" line is logged once a minute per user while it lasts, with the
+// count of the rounds held back as "repeated".
 func (h *Handler) round(ctx context.Context, userID string) []byte {
 	data, target, err := h.svc.Snapshot(ctx, userID, h.quotes.Broker())
 	if err != nil {
@@ -157,8 +161,16 @@ func (h *Handler) round(ctx context.Context, userID string) []byte {
 	data.Realtime = h.quotes.Live(userID)
 	out := Event("dashboard", data)
 	if data.AllFailed() {
-		slog.WarnContext(ctx, "[DashboardController] SSE 모든 계좌 실패", "userId", userID, "failed", len(data.FailedBrokers))
+		if log, repeated := h.allFailedLog.fail(userID, ErrAllBrokersFailed); log {
+			attrs := []any{"userId", userID, "failed", len(data.FailedBrokers)}
+			if repeated > 0 {
+				attrs = append(attrs, "repeated", repeated)
+			}
+			slog.WarnContext(ctx, "[DashboardController] SSE 모든 계좌 실패", attrs...)
+		}
 		out = append(out, Event("error", allBrokersFailed)...)
+	} else {
+		h.allFailedLog.ok(userID)
 	}
 	return out
 }
