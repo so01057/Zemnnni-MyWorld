@@ -16,6 +16,9 @@
 - 날짜 칸은 `<label id>`와 DatePicker `aria-labelledby`(또는 `aria-label`)로 이름을 붙인다. 조각 input은 ui-common이 연도·월·일·시·분으로 이름 붙인다.
 - 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
 - 로그인이 필요한 앱은 `useAuthSession`의 `checking`, `isLoggedIn`, `loginStalled`를 ui-common `LoginRequired`에 넘겨 "로그인 확인 중", 로그인 화면으로 보내기, 실패 안내를 그린다. 토큰을 주소에서 읽거나 `loginStalled`를 보지 않고 `redirectToLogin`을 부르지 않는다(로그인 화면과 끝없이 오간다). 흐름은 [jwt-security.md](../../explanation/jwt-security.md) 4.4.
+- 브라우저 저장소(`localStorage`, `sessionStorage`)는 `try` 안에서 꺼낸다. 쿠키를 전부 막은 Chromium은 `window.localStorage`를 읽는 것만으로 `SecurityError`를 던지고, 첫 렌더(`useState` 초기값)에서 맞으면 화면이 통째로 빈 화면이 된다(invest, blog 글 화면이 그랬다). 기본 인자 `storage = globalThis.localStorage`도 함수 안의 `try`에 닿기 전에 던진다. 못 쓰면 값이 없는 것으로 보고 계속 그린다. 도우미: ui-common `getSafeLocalStorage`(테마·강조색), invest `src/safeStorage.js`, blog `src/lib/commentName.js`, yuunnmy `src/lib/browserStorage.js`, auth-ui `src/cookieNotice.js`. 앱마다 `App.jsx` 등이 저장소를 직접 부르지 않는지 보는 테스트가 있다.
+- 쿠키가 막혔는지는 `navigator.cookieEnabled`로 알 수 없다. Chromium은 쿠키를 전부 막아도 `true`를 준다(2026-12-24 확인). 저장소 게터의 `SecurityError`가 신호다. 로그인 화면(auth-ui)은 이때 요청을 보내지 않고 "이 브라우저가 쿠키를 막고 있어 로그인할 수 없습니다…"를 보인다. 저장소가 그냥 없는 문맥(`null`, DOM storage를 끈 웹뷰)은 쿠키가 될 수 있어 막지 않는다.
+- 잡은 예외의 `message`를 사용자에게 그대로 보이지 않는다(브라우저의 영어 원문이다). 화면이 쓴 한글 문구만 보인다. auth-ui는 `LoginError`로 던진 문구만 그대로 쓰고 나머지는 `messageOf`가 쿠키 안내·네트워크 안내·기본 문구로 바꾼다.
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
