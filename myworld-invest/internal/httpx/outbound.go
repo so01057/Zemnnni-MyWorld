@@ -9,9 +9,17 @@ import (
 	"time"
 )
 
-// Outbound is the HTTP client for broker, market data and Kakao calls. Java's WebClient had no
+// Outbound is the HTTP client for market data and Kakao calls. Java's WebClient had no
 // response timeout; this one gives up after a minute so a stuck upstream cannot pin a request.
 var Outbound = &http.Client{Timeout: 60 * time.Second}
+
+// Broker is the HTTP client for calls to a broker (token issue and REST). It follows no
+// redirect: a 3xx answer comes back as it is, and BrokerCall reports it as a StatusError like
+// any other answer that is not 2xx.
+var Broker = &http.Client{
+	Timeout:       60 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // UserAgent names this service on broker calls. It never imitates a browser.
 const UserAgent = "myworld-invest/1.0"
@@ -33,6 +41,15 @@ func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Statu
 
 // Call sends one request and returns the body of a 2xx answer. headers are set in order.
 func Call(ctx context.Context, method, url string, body []byte, headers ...string) ([]byte, error) {
+	return call(ctx, Outbound, method, url, body, headers)
+}
+
+// BrokerCall is Call for a request to a broker: it goes out through Broker.
+func BrokerCall(ctx context.Context, method, url string, body []byte, headers ...string) ([]byte, error) {
+	return call(ctx, Broker, method, url, body, headers)
+}
+
+func call(ctx context.Context, client *http.Client, method, url string, body []byte, headers []string) ([]byte, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -44,7 +61,7 @@ func Call(ctx context.Context, method, url string, body []byte, headers ...strin
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
-	resp, err := Outbound.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
