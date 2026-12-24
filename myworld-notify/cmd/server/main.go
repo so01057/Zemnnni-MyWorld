@@ -42,7 +42,7 @@ func run() error {
 	rdb := platform.OpenRedis(cfg)
 	defer func() { _ = rdb.Close() }()
 
-	svc := app.New(pool)
+	svc := app.New(pool, rdb, cfg)
 	background := app.Background(ctx, svc, rdb, cfg)
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: svc.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)

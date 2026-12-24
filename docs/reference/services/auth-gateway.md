@@ -19,7 +19,15 @@
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
 - yuunnmy API(`/api/v1/yuunnmy/**`)는 yuunnmy 정회원만 쓴다(Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 정회원은 사용 신청과 관리자 승인으로만 된다([yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). 운영은 그 앞에서 gateway 허용 사용자 검사도 켠다(허용 목록 두 명, 2026-12-19 주인 요청). 목록 밖 사용자는 404를 받는다. 아래 "yuunnmy 허용 사용자 검사"를 본다.
 - 운영 gateway의 yuunnmy 값: `YUUNNMY_SERVICE_URL`(`http://myworld-yuunnmy-service:8086`)과 `YUUNNMY_ALLOWED_CHECK_ENABLED`(`true`)는 ConfigMap `myworld-gateway-config`, `YUUNNMY_ALLOWED_USER_IDS`는 시크릿 `myworld-yuunnmy-allowed-secret`(optional)에서 읽는다(`k8s/03-gateway.yaml`). 이 시크릿에 쓸 계정의 user ID를 넣는다(주인 ID 포함). 시크릿이 없거나 비면 yuunnmy API는 모든 사용자에게 404다. 사용자 ID라 값은 서버에만 두고 저장소에 올리지 않는다.
-- CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`이 있다(`CorsConfigurationTest`).
+- CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`과 `https://notify.zemnnni.com`이 있다(`CorsConfigurationTest`). 이 목록은 ConfigMap이 아니라 이미지 안 `application.yml`의 기본값이다(운영에 `CORS_ALLOWED_ORIGINS` 값이 없다). Origin을 더하면 gateway 이미지를 새로 빌드해 내보내야 운영에 반영된다.
+- 운영 gateway Deployment는 `revisionHistoryLimit`이 0이라 `rollout undo`가 안 된다. 되돌릴 때는 배포 전에 단 이미지 백업 태그를 되살리고, 배포 전에 뽑아 둔 옛 매니페스트를 apply한다.
+
+## 로그인 뒤 돌려보내기와 refresh 쿠키 (T-58c)
+
+- auth-ui는 로그인 뒤 `redirect_uri`로 돌려보낼 때 주소에 access token을 붙이지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 `POST /api/v1/auth/silent`를 불러 토큰을 받는다. 흐름, silent가 되는 조건, 고리 막기는 [jwt-security.md](../../explanation/jwt-security.md) 4.4에 있다. `redirect_uri` 허용 목록 검사(`apps/myworld-auth-ui-web/src/redirect.js`)는 그대로다. 이제 토큰 유출이 아니라 오픈 리다이렉트를 막는다. 로그인 화면의 "돌아가기" 버튼도 이 검사를 통과한 주소로만 가고, 통과하지 못하면 버튼이 없다(전에는 검사 없이 `redirect_uri`를 그대로 썼다. `javascript:` 주소가 로그인 화면 출처에서 돌 수 있었다).
+- 그래서 auth-ui에서 gateway로 가는 요청 중 refresh 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버린다.
+- 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 쿠키가 필요 없어 그대로 둔다.
+- 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
 
 ## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
 
@@ -34,14 +42,36 @@
 | `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
 
+## 게이트웨이가 서비스에 넘기는 헤더
+
+인증된 요청(서명·만료·로그아웃 검사를 지난 토큰)에 `JwtAuthorizationFilter`가 넷을 붙인다. 서비스는 JWT를 보지 않고 이 헤더만 믿는다.
+
+| 헤더 | 값 | 이름을 둔 곳 |
+|---|---|---|
+| `X-User-Id` | 토큰의 `sub`(사용자 ULID) | `AuthConstants.HEADER_USER_ID` |
+| `X-User-Role` | 토큰의 `role` | `AuthConstants.HEADER_USER_ROLE` |
+| `X-User-Token-Iat` | 토큰 발급 시각 `iat`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT` |
+| `X-User-Token-Exp` | 토큰 만료 시각 `exp`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP` |
+
+- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다.
+- 발급·만료 시각은 오래 열려 있는 연결(SSE)을 받는 서비스가 쓴다. 게이트웨이는 연결을 열 때 한 번만 토큰을 검사하므로, 서비스가 만료 시각에 맞춰 연결을 끊고 발급 시각을 로그아웃 시각과 비교해야 만료되거나 로그아웃된 토큰으로 연 연결이 남지 않는다(T-57n). 단위에 주의한다: 헤더는 초, Redis의 로그아웃 시각(`auth:logout:{userId}`)은 밀리초다. JJWT가 `iat`를 초로 적어서 게이트웨이의 비교(`iat` 밀리초 값 <= 로그아웃 시각)는 초 아래를 버린 값으로 한다. 서비스도 `헤더 값 * 1000 <= 로그아웃 시각`이면 끊는다.
+- Go 서비스는 `go-common/authheader`의 `TokenIssuedAt(r)`, `TokenExpiresAt(r)`로 읽는다. 둘 다 `(time.Time, bool)`을 돌려주고, 헤더가 없거나 여러 번 왔거나 숫자만으로 된 양수가 아니면 `false`("모름")다. 오류를 내지 않는다. 모를 때 어떻게 할지(예: 연결을 받지 않거나 짧게만 연다)는 읽는 서비스가 정한다. 게이트웨이를 거친 로그인 요청이면 늘 값이 있다.
+- 값은 비밀이 아니지만 로그에 남기지 않는다.
+- 테스트: `JwtAuthorizationFilterTest`(토큰의 값과 같은지, 위조 값이 바뀌는지, 공개 경로에서 지워지는지), `NotifyRouteTest`(게이트웨이를 실제로 띄우고 소켓에 헤더 줄을 그대로 써서 대소문자·중복 변형이 notify에 닿지 않는지).
+
 ## notify 라우트와 오래 열린 연결(SSE)
 
 - notify는 게이트웨이가 넣는 `X-User-Id`를 그대로 믿는다. 그래서 `/api/v1/notify/**`를 `JwtAuthorizationFilter`의 공개 경로에 넣지 않는다. 로그인 없이 여는 것은 `/notify/health` 하나다. `NotifyRouteTest`가 게이트웨이를 실제로 띄워 토큰 없는 요청 401, 밖에서 보낸 `X-User-Id`·`X-User-Role`이 토큰의 값으로 바뀌는 것, `;x=1`·`%2F`·퍼센트 인코딩·`//`·`..` 변형으로 토큰 없이 notify에 닿지 못하는 것을 본다.
-- `?access_token=` 쿼리 토큰: `JwtAuthorizationFilter`는 `Authorization` 헤더가 없으면 모든 경로에서 쿼리의 토큰을 받는다(invest의 SSE가 쓴다). notify API만 예외로 받지 않는다. 토큰이 주소, 접근 로그, 브라우저 기록에 남기 때문이다. 디코드한 경로와 라우트 술어가 맞추는 경로 중 하나라도 `/api/v1/notify` 자신이거나 그 아래면 쿼리 토큰을 보지 않고, 헤더가 없으면 401이다. 그래서 notify의 실시간 연결은 브라우저 `EventSource`(헤더를 못 붙인다)가 아니라 `fetch`로 스트림을 읽어야 한다.
+- 토큰은 `Authorization` 헤더로만 받는다(T-58b). `JwtAuthorizationFilter`는 주소의 `?access_token=` 쿼리를 읽지 않는다. 주소는 접근 로그, 브라우저 기록, Referer에 남기 때문이다. notify만이 아니라 invest, yuunnmy, plan을 포함한 모든 경로가 같다(전에는 notify만 예외로 쿼리 토큰을 받지 않았다).
+  - 헤더 없이 쿼리 토큰만 온 요청은 보호 경로에서 401이고, 공개 경로에서는 토큰 없는 요청으로 지나간다(`X-User-*` 헤더가 붙지 않는다). 헤더와 쿼리가 함께 오면 헤더의 토큰만 본다. 쿼리 값은 게이트웨이 로그에 남지 않는다(로그의 `path`는 쿼리를 뺀 경로다).
+  - 그래서 실시간 연결(SSE)은 브라우저 `EventSource`(헤더를 못 붙인다)가 아니라 `fetch`로 스트림을 읽는다. invest 대시보드 스트림은 T-58a에서 바꿨다.
+  - 이 배포 전에 열어 둔 옛 invest 화면 탭(`EventSource`에 쿼리 토큰을 쓰던 화면)은 실시간 갱신이 401로 멈춘다. 자료는 보통 요청(헤더 토큰)으로 계속 보이고, 새로 고침하면 새 화면이 된다.
+  - 테스트: `JwtAuthorizationFilterTest`(쿼리 토큰만으로는 invest·yuunnmy·notify·plan·portfolio 어디도 401, 공개 경로는 사용자 헤더 없이 통과, 헤더가 있으면 헤더로 판단), `NotifyRouteTest`(게이트웨이를 띄워 경로 변형까지).
 - 응답 시간 제한: `spring.cloud.gateway.httpclient.response-timeout`과 라우트별 `response-timeout` 메타데이터를 두지 않았다. 값이 없으면 Spring Cloud Gateway(2023.0.1)는 응답 시간 제한을 걸지 않아, 이벤트가 없는 조용한 연결도 게이트웨이가 끊지 않는다. `NotifyRouteConfigurationTest`가 이 값이 없는지 본다. 이 값을 전체에 넣으면 SSE가 그 시간마다 끊긴다. 넣어야 하면 notify 라우트는 메타데이터 `response-timeout: -1`로 뺀다.
 - 응답 흘려 보내기: `text/event-stream` 응답은 게이트웨이가 모으지 않고 조각마다 바로 보낸다. `NotifyRouteTest`가 2초 간격의 이벤트 둘 중 첫 이벤트가 둘째를 보내기 전에 도착하는지 본다. notify 라우트에는 응답을 읽거나 바꾸는 필터(`ModifyResponseBody` 등)를 붙이지 않는다.
 - 게이트웨이 밖은 확인하지 않았다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 https 리다이렉트 미들웨어뿐이고 시간 제한이나 Buffering 미들웨어가 없다. Traefik 자체의 기본 시간 제한과 중간 프록시가 조용한 연결을 끊는지는 SSE를 배포할 때 운영에서 본다. 서버가 주기적으로 주석 줄(`: ping`)을 보내면 안전하다.
-- 운영 값 `NOTIFY_SERVICE_URL`(ConfigMap `myworld-gateway-config`)과 CORS Origin `https://notify.zemnnni.com`은 배포 spec에서 더한다. 지금 CORS 기본 Origin 목록에는 notify가 없다.
+- 운영 값(T-57i): `NOTIFY_SERVICE_URL`은 `http://myworld-notify-service:8087`이고 ConfigMap `myworld-gateway-config`에서 읽는다(`k8s/03-gateway.yaml`). ConfigMap을 먼저 apply하고 gateway를 내보낸다. 키가 없으면 새 gateway 파드가 뜨지 못하고, 값이 비면 notify 라우트가 `localhost:8087`로 가서 500이다(다른 라우트는 영향이 없고 토큰 없는 요청은 그대로 401). notify 서비스 8087은 ClusterIP뿐이고 ingress에 없다. CORS 기본 Origin 목록에 `https://notify.zemnnni.com`이 있다. 운영에 올리는 순서와 확인은 [notify.md](notify.md) "운영 배포"에 있다.
+- 조용한 SSE 연결이 운영 Traefik에서 끊기는지는 재지 않았다(Traefik에 시간 제한·Buffering 미들웨어가 없다. 로컬에서는 3초 간격 이벤트가 하나씩 흘러가는 것만 봤다). 실시간 연결을 운영에 내보낸 뒤 잰다.
 
 ## invest 주인 검사와 yuunnmy 허용 사용자 검사
 
@@ -73,7 +103,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 그래도 알림 스트림은 `MAXLEN ~ 10000`으로 잘린다. 받는 쪽이 10000건 넘게 밀리면 오래된 알림부터 사라진다. 재시작과는 상관없는 상한이다.
 - `MAXLEN` 상한은 알림 스트림(`myworld:events:notification`)에만 있다. 탈퇴 스트림(`myworld:events:user-withdrawn`)에는 상한이 없다. 탈퇴 이벤트는 잘리면 안 되고, 받는 서비스가 지우지 않아 탈퇴 건수만큼 계속 남는다.
 - AOF 파일에는 Redis에 쓴 값이 암호화 없이 노드 디스크에 남는다: 사용자 ID와 로그아웃 시각, 탈퇴 스트림의 `userId`, 알림 제목과 내용. 지운 메시지나 TTL이 지난 키도 AOF를 다시 쓸 때(파일이 커지면 Redis가 스스로 다시 쓴다)까지는 파일에 남는다. 보호 수준은 DB와 같다. 따로 암호화하지 않고 노드 접근 권한으로 지킨다. 그래서 알림에 넣어도 되는 내용을 계약([`../notification-events.md`](../notification-events.md) "넣어도 되는 내용")이 정한다.
-- 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다.
+- 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다. 이것은 Go 쪽(go-common `withdrawal`, notify의 알림 소비자) 이야기다. Java `UserWithdrawalConsumer`(`myworld-common`)는 처음 한 번만 그룹을 만들고(`groupReady`) `NOGROUP`을 봐도 다시 만들지 않아, 서비스를 다시 띄워야 한다. 지금은 이 클래스를 쓰는 서비스가 없다.
 - 되돌릴 때는 옛 매니페스트를 apply한다. Redis가 다시 한 번 비워지고, PVC와 그 안의 AOF는 남아서 새 매니페스트를 다시 apply하면 되돌리기 직전 상태에서 이어진다.
 
   ```bash
@@ -86,4 +116,5 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.

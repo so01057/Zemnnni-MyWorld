@@ -27,9 +27,10 @@
  * 바뀐 앱 고르기(--changed): E2E_SCREENS_BASE, 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지의
  * 바뀐 파일(추적 안 된 새 파일 포함)을 본다.
  *   apps/myworld-<앱>-ui-web/, apps/myworld-<앱>-web/   → 그 앱만
- *   FULL_RUN_PATHS(공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트, 스택 기동)와 APPS에 없는 apps/ 아래 경로 → 전체
+ *   공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트의 실행기, 스택 기동(verify-scope.mjs 의 screensAll)과 APPS에 없는 apps/ 아래 경로 → 전체
  *   apps/myworld-yuunnmy-autopost/, 서비스, 문서         → 화면 없음. 이유를 찍고 종료 코드 0
- * E2E_SCREENS_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ * E2E_SCREENS_ALL=1·VERIFY_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ * 바뀐 파일을 읽는 법과 경로 규칙은 verify.sh 와 같이 scripts/verify-scope.mjs 의 것을 쓴다.
  *
  * 장면 나누기: 예상 장 수가 SPLIT_OVER 를 넘는 앱은 장면을 순서대로 2~3묶음으로 나눠 큐에 넣는다.
  * 큐는 예상 장 수가 큰 순서, worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트, 나머지는 SPLIT_PORT_BASE 부터 차례로 쓴다.
@@ -44,6 +45,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProdUrl, newGuardedContext } from './e2e-prod-guard.mjs';
+import { changedSince, classify, forcedAllReason, git, repoLayout } from './verify-scope.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -59,6 +61,7 @@ const DATA = {
   home: /\/api\/v1\/portal\/services/,
   admin: /\/api\/v1\/users(\?|$)/,
   yuunnmy: /\/api\/v1\/yuunnmy\/review\/reviews/,
+  notify: /\/api\/v1\/notify\//,
 };
 
 /* yuunnmy 관리자 화면의 지어낸 목록. 사용자 ID는 ULID 모양의 가짜 값, note에는 화면이 텍스트로만 넣는지 볼 태그를 하나 넣는다 */
@@ -656,6 +659,37 @@ const PICKED_PHOTOS = () => [
 ];
 
 /*
+ * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
+ * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
+ */
+const NOTIFY_ID = (n) => `01JFAKENOTIFY${String(n).padStart(13, '0')}`;
+const FAKE_NOTIFICATION = (n, occurredAt, title, extra = {}) => ({
+  id: NOTIFY_ID(n), service: 'plan', type: 'calendar.fake', title, body: '', path: '', level: 'info', occurredAt, readYn: 'Y', readAt: '2026-12-23T03:00:00Z', ...extra,
+});
+const NOTIFY_ROOMS = (planUnread, more = []) => ({
+  unreadCount: planUnread + 12,
+  rooms: [
+    { service: 'plan', unreadCount: planUnread, last: { id: NOTIFY_ID(6), title: '지어낸 송년 모임이 내일 19:00에 있어요', occurredAt: '2026-12-23T01:30:00Z' } },
+    { service: 'invest', unreadCount: 12, last: { id: NOTIFY_ID(40), title: '지어낸 종목이 목표가에 닿았다는 아주 긴 제목으로 한 줄 말줄임을 확인한다 지어낸 종목이 목표가에 닿았다', occurredAt: '2026-12-22T06:10:00Z' } },
+    { service: 'blog', unreadCount: 0, last: { id: NOTIFY_ID(30), title: '지어낸 글에 댓글이 달렸어요', occurredAt: '2026-12-03T02:00:00Z' } },
+    { service: 'system', unreadCount: 0, last: { id: NOTIFY_ID(20), title: '지어낸 점검 안내', occurredAt: '2025-12-30T02:00:00Z' } },
+    ...more,
+  ],
+});
+const NOTIFY_ROOM_ITEMS = [
+  FAKE_NOTIFICATION(6, '2026-12-23T01:30:00Z', '지어낸 송년 모임이 내일 19:00에 있어요', { path: '/?eventId=FAKE-EVENT', level: 'important', readYn: 'N', readAt: null, body: '장소: 지어낸 식당 2층\n준비물: 없음' }),
+  FAKE_NOTIFICATION(5, '2026-12-23T00:10:00Z', '누를 수 없는 지어낸 알림', { path: '//evil.example.test/x', readYn: 'N', readAt: null, body: '<b>굵게</b> <img src=x onerror="window.__xss=5"> 는 글자로 보여야 한다' }),
+  FAKE_NOTIFICATION(4, '2026-12-22T09:00:00Z', '지어낸 달력에 초대받았어요', { path: '/calendars/FAKE-CALENDAR' }),
+  FAKE_NOTIFICATION(3, '2026-12-22T03:00:00Z', '아주 긴 지어낸 본문', { body: `${'줄바꿈 없이 길게 이어지는 지어낸 본문입니다. '.repeat(12)}\n\n둘째 문단: ${'verylongwordwithoutanyspaces'.repeat(6)}` }),
+  FAKE_NOTIFICATION(2, '2026-12-21T12:00:00Z', '지어낸 일정이 바뀌었어요', { path: '/?eventId=FAKE-EVENT-2', body: '14:00 → 15:30' }),
+  FAKE_NOTIFICATION(1, '2026-12-21T01:00:00Z', '본문 없는 지어낸 알림'),
+];
+const NOTIFY_ROOMS_MATCH = /\/api\/v1\/notify\/rooms$/;
+const NOTIFY_LIST_MATCH = /\/api\/v1\/notify\/rooms\/[^/]+\/notifications$/;
+const NOTIFY_READ = { match: /\/api\/v1\/notify\/rooms\/[^/]+\/read$/, method: 'POST', data: { service: 'plan', unreadCount: 0 } };
+const notifyJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+
+/*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
@@ -758,6 +792,42 @@ const APPS = {
       { name: 'policies', actions: [{ click: '등급·접근 정책' }] },
       { name: 'settings', actions: [{ click: '시스템 설정' }] },
       { name: 'error', mock: 'error' },
+    ],
+  },
+  notify: {
+    port: 5181,
+    /* 가입 절차가 없다. 로그인한 사용자면 바로 쓴다 */
+    scenes: [
+      { name: 'rooms-empty', expectText: '아직 알림이 없어요', fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: { unreadCount: 0, rooms: [] } }] },
+      /* 여러 방: 한글 이름, 마지막 알림 제목 한 줄, 시각(오늘·올해·다른 해), 안 읽은 수 */
+      {
+        name: 'rooms', expectText: '포트폴리오', noText: ['undefined'],
+        fulfill: [{ match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(2, [{ service: 'portfolio', unreadCount: 0, last: { id: NOTIFY_ID(10), title: '지어낸 포트폴리오 알림', occurredAt: '2025-11-02T02:00:00Z' } }]) }],
+      },
+      /* 방 하나: 날짜 구분선, important, 긴 본문, 태그가 글자로 보이는 본문, 링크가 없는 알림. 읽음 요청이 나가야 한다 */
+      {
+        name: 'room', path: '/rooms/plan', expectText: '<b>굵게</b>', noText: ['undefined'], expectRequest: [/\/api\/v1\/notify\/rooms\/plan\/read$/],
+        fulfill: [
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          { match: NOTIFY_LIST_MATCH, method: 'GET', data: { items: NOTIFY_ROOM_ITEMS, hasNext: false, nextBefore: NOTIFY_ID(1) } },
+          NOTIFY_READ,
+        ],
+      },
+      /* 위로 올려 더 읽는 중: 첫 쪽은 주고 before가 붙은 요청은 보류한다 */
+      {
+        name: 'room-loading-more', path: '/rooms/plan', expectText: '이전 알림을 불러오는 중', expectRequest: [/\/notifications\?before=/],
+        fulfill: [
+          { match: NOTIFY_ROOMS_MATCH, method: 'GET', data: NOTIFY_ROOMS(0) },
+          {
+            match: NOTIFY_LIST_MATCH, method: 'GET',
+            respond: (route) => (new URL(route.request().url()).searchParams.has('before')
+              ? undefined
+              : notifyJson(route, { items: NOTIFY_ROOM_ITEMS.slice(0, 2), hasNext: true, nextBefore: NOTIFY_ID(5) })),
+          },
+          NOTIFY_READ,
+        ],
+      },
+      { name: 'error', mock: 'error', expectText: '방 목록을 불러오지 못했어요' },
     ],
   },
   yuunnmy: {
@@ -1730,15 +1800,6 @@ const budgetMin = Number(process.env.E2E_SCREENS_BUDGET_MIN) || 15;
 const startedAt = Date.now();
 const overBudget = () => Date.now() - startedAt > budgetMin * 60000;
 
-/* 이 경로가 바뀌면 어느 앱 화면이 달라질지 하나로 정할 수 없어 전체를 돈다. '/'로 끝나면 폴더 */
-const FULL_RUN_PATHS = [
-  'apps/myworld-ui-common/',
-  'package.json', 'package-lock.json', '.npmrc',
-  'scripts/e2e-prod-guard.mjs', 'scripts/verify.sh', 'scripts/dev-stack.sh', '.github/workflows/verify.yml',
-];
-/* apps/ 아래이지만 화면 e2e가 없는 것 */
-const NO_SCREEN_APPS = ['apps/myworld-yuunnmy-autopost/'];
-
 /*
  * 이 스크립트에서 바뀐 줄(새 파일 기준 줄 번호) → 그 줄이 영향을 주는 앱 집합. 정할 수 없으면 null(전체).
  * APPS.<앱> 안의 줄은 그 앱, 맨 위 상수·함수는 그것을 쓰는 곳을 따라가 APPS 의 한 앱 안에서만 쓰이면 그 앱이다.
@@ -1808,19 +1869,20 @@ export function screensScriptOwners(source, changedLines) {
  * 바뀐 파일 목록 → { all, apps, reason }. apps 는 APPS 순서.
  * screensOwners 는 scripts/e2e-screens.mjs 가 바뀌었을 때 그 변경이 닿는 앱 집합(null 이면 전체)
  */
-export function selectApps(files, screensOwners = null) {
+export function selectApps(files, screensOwners = null, layout = repoLayout()) {
   const apps = new Set();
   const all = (reason) => ({ all: true, apps: Object.keys(APPS), reason });
   for (const f of files.map((x) => x.replace(/\\/g, '/'))) {
-    if (f === 'scripts/e2e-screens.mjs') {
+    const c = classify(f, layout);
+    if (c.unit === 'screens') {
       if (!screensOwners) return all(`${f} 의 실행기·공통 부분이 바뀌었다`);
       for (const a of screensOwners) apps.add(a);
       continue;
     }
-    const full = FULL_RUN_PATHS.find((p) => (p.endsWith('/') ? f.startsWith(p) : f === p));
-    if (full) return all(`${f} 가 바뀌었다(전체를 도는 경로 ${full})`);
-    if (!f.startsWith('apps/') || NO_SCREEN_APPS.some((p) => f.startsWith(p))) continue;
-    const app = f.match(/^apps\/myworld-([a-z0-9]+)-(?:ui-)?web\//)?.[1];
+    if (c.screensAll) return all(`${f} 가 바뀌었다(${c.why})`);
+    if (c.unit === 'all' && f.startsWith('apps/')) return all(`${f} 는 화면 목록(APPS)의 어느 앱인지 정할 수 없다`);
+    if (c.unit !== 'web') continue;
+    const app = c.name.match(/^myworld-([a-z0-9]+)-(?:ui-)?web$/)?.[1];
     if (!app || !APPS[app]) return all(`${f} 는 화면 목록(APPS)의 어느 앱인지 정할 수 없다`);
     apps.add(app);
   }
@@ -1830,32 +1892,16 @@ export function selectApps(files, screensOwners = null) {
     : { all: false, apps: [], reason: '화면을 그리는 파일(apps/<앱>/, 공통 UI, 루트 npm 파일, 화면 e2e 스크립트)이 바뀌지 않았다' };
 }
 
-function git(...args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).trim();
-}
-
-/*
- * main과 갈라진 뒤 바뀐 파일. E2E_SCREENS_HEAD 가 없으면 작업 트리까지(커밋 안 한 것, 추적 안 된 새 파일 포함),
- * 있으면 기준..HEAD 커밋만 본다(지난 PR로 규칙을 시험할 때). 기준을 못 찾으면 null
- */
+/* 바뀐 파일(verify-scope.mjs 의 changedSince)에, 이 스크립트가 바뀌었으면 그 변경이 닿는 앱 집합을 더한다. 기준을 못 찾으면 null */
 function changedFiles() {
-  let base = process.env.E2E_SCREENS_BASE;
-  const head = process.env.E2E_SCREENS_HEAD;
+  const changed = changedSince();
+  if (!changed) return null;
+  const { base, head, range, files } = changed;
   try {
-    if (!base) {
-      for (const ref of ['origin/main', 'main']) {
-        try { base = git('merge-base', head || 'HEAD', ref); break; } catch { /* 다음 기준 */ }
-      }
-    }
-    if (!base) return null;
-    const range = head ? [base, head] : [base];
-    const diff = git('diff', '--name-only', ...range);
-    const untracked = head ? '' : git('ls-files', '--others', '--exclude-standard');
-    const files = [...new Set([diff, untracked].join('\n').split('\n').filter(Boolean))];
     let screensOwners = null;
     if (files.includes('scripts/e2e-screens.mjs')) {
       const source = head ? git('show', `${head}:scripts/e2e-screens.mjs`) : readFileSync(fileURLToPath(import.meta.url), 'utf8');
-      const hunks = git('diff', '-U0', ...range, '--', 'scripts/e2e-screens.mjs');
+      const hunks = git('diff', '--no-renames', '-U0', ...range, '--', 'scripts/e2e-screens.mjs');
       const changedLines = [];
       for (const m of hunks.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
         const start = Number(m[1]);
@@ -1872,11 +1918,10 @@ function changedFiles() {
 }
 
 function pickChanged() {
-  const event = process.env.GITHUB_EVENT_NAME;
-  if (process.env.E2E_SCREENS_ALL === '1') return { all: true, apps: Object.keys(APPS), reason: 'E2E_SCREENS_ALL=1' };
-  if (['push', 'schedule', 'workflow_dispatch'].includes(event)) return { all: true, apps: Object.keys(APPS), reason: `CI ${event} 실행은 전체를 돈다` };
+  const forced = forcedAllReason(process.env, { screens: true });
+  if (forced) return { all: true, apps: Object.keys(APPS), reason: forced };
   const changed = changedFiles();
-  if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 찾지 못했다(얕은 clone 등)' };
+  if (!changed) return { all: true, apps: Object.keys(APPS), reason: 'main과의 기준 커밋을 하나로 정하지 못했다(얕은 clone, 기준 없음, 교차 merge)' };
   const picked = selectApps(changed.files, changed.screensOwners);
   return { ...picked, reason: `${picked.reason} (기준 ${changed.base.slice(0, 9)}, 바뀐 파일 ${changed.files.length}개)` };
 }

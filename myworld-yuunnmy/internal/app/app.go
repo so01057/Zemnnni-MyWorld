@@ -23,8 +23,10 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/withdrawal"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/access"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/cleanup"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/platform"
@@ -43,6 +45,13 @@ import (
 // BasePath is where the gateway will route yuunnmy traffic.
 const BasePath = "/api/v1/yuunnmy"
 
+// The consumer group and the fixed consumer name yuunnmy reads the user-withdrawn stream with. One
+// name, so a restarted process picks up the messages it took and never acknowledged.
+const (
+	withdrawalGroup    = "yuunnmy"
+	withdrawalConsumer = "main"
+)
+
 // Tables are the yuunnmy membership tables (go-common membership, like every member service).
 var Tables = membership.Tables{Member: "yu_service_member", Policy: "yu_access_policy", Grade: "yu_grade_master"}
 
@@ -52,18 +61,19 @@ and Claude calls a stopped process left running. With notify (cfg.Notify.Enabled
 the interrupted drafts are told they failed.
 
 It returns whether notifications are on from here: notify, unless the outbox table is missing or
-not the shape migration 00020 gave it. The service then starts as if notifications were off and
-says so once. Pass the answer on to New and Background.
+not the shape migration 00020 gave it. The service then starts as if notifications were off. Why
+they are off is logged here, once, in its own words for each reason: the setting is not Y, or the
+outbox cannot be used. Pass the answer on to New and Background.
 */
 func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) (bool, error) {
 	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
 		return false, err
 	}
-	if notify {
-		if err := reviews.CheckNotifyOutbox(ctx, pool); err != nil {
-			slog.ErrorContext(ctx, "[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다. 초안은 그대로 만들어진다", "err", err)
-			notify = false
-		}
+	if !notify {
+		slog.InfoContext(ctx, "[app] YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라 알림을 보내지 않는다")
+	} else if err := reviews.CheckNotifyOutbox(ctx, pool); err != nil {
+		slog.ErrorContext(ctx, "[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다. 초안은 그대로 만들어진다", "err", err)
+		notify = false
 	}
 	for _, c := range []struct {
 		what  string
@@ -92,6 +102,7 @@ type Service struct {
 	StyleGuide *styleguide.Service
 	Reviews    *reviews.Service
 	LLM        *llm.Client
+	Cleanup    *cleanup.Service
 }
 
 // Wait blocks until every background job (collection, style guide, draft) has ended.
@@ -103,13 +114,13 @@ func (s Service) Wait() {
 
 /*
 Background starts the notification relay, which moves yu_notify_outbox rows to the Redis stream
-until ctx ends. It does nothing when notifications are off, and only warns when they are on but
-Redis is not configured: the rows then wait in the outbox. It reports whether the relay started.
+until ctx ends. It does nothing and says nothing when notifications are off (Prepare said why),
+and only warns when they are on but Redis is not configured: the rows then wait in the outbox. It
+reports whether the relay started.
 */
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) bool {
 	n := cfg.Notify
 	if !n.Enabled {
-		slog.InfoContext(ctx, "[app] YUUNNMY_NOTIFY_ENABLED 가 Y가 아니라 알림을 보내지 않는다")
 		return false
 	}
 	if n.RedisHost == "" {
@@ -120,6 +131,26 @@ func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) bo
 	go func() {
 		defer func() { _ = rdb.Close() }()
 		notifyevent.Relay(ctx, pool, rdb, reviews.NotifyOutbox, n.RelayEvery)
+	}()
+	return true
+}
+
+/*
+ConsumeWithdrawals starts reading the user-withdrawn stream (consumer group "yuunnmy") until ctx
+ends: each withdrawn user's yuunnmy data is removed by Cleanup.RemoveUser. It does not depend on
+the notification setting. Without REDIS_HOST it only warns and nothing is read; the events stay in
+the stream for the day Redis is configured. It reports whether the consumer started.
+*/
+func (s Service) ConsumeWithdrawals(ctx context.Context, cfg platform.Config) bool {
+	n := cfg.Notify
+	if n.RedisHost == "" {
+		slog.WarnContext(ctx, "[app] REDIS_HOST 가 비어 있어 탈퇴 이벤트를 읽지 않는다. 탈퇴한 사용자의 데이터가 지워지지 않는다")
+		return false
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(n.RedisHost, n.RedisPort), Password: n.RedisPassword})
+	go func() {
+		defer func() { _ = rdb.Close() }()
+		withdrawal.Consume(ctx, rdb, withdrawalGroup, withdrawalConsumer, cfg.WithdrawalEvery, s.Cleanup.RemoveUser)
 	}()
 	return true
 }
@@ -169,5 +200,5 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 		})
 	})
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, response.ErrNotFound) })
-	return Service{Handler: r, Review: review, StyleGuide: guides, Reviews: owner, LLM: claude}
+	return Service{Handler: r, Review: review, StyleGuide: guides, Reviews: owner, LLM: claude, Cleanup: cleanup.NewService(pool, files)}
 }

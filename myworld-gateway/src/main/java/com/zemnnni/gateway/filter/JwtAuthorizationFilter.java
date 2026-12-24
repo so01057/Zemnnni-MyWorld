@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 /**
  * Custom Global Filter responsible for verifying JWT signatures using JwtUtils,
  * enforcing authorization rules on non-whitelisted paths, and propagating
- * secure 'X-User-Id' and 'X-User-Role' headers to downstream microservices.
+ * secure 'X-User-Id', 'X-User-Role', 'X-User-Token-Iat' and 'X-User-Token-Exp' headers to downstream microservices.
  */
 @Slf4j
 @Component
@@ -49,8 +49,11 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     /* yuunnmy API 경로. 주인이 정한 허용 사용자만 쓴다(2026-12-17 주인 결정, Claude 하루 호출 한도 보호) */
     private static final String YUUNNMY_API_PATH = "/api/v1/yuunnmy";
 
-    /* notify API 경로. 로그인한 사용자 누구나 쓰지만 토큰은 Authorization 헤더로만 받는다(주소와 로그에 토큰이 남지 않게) */
-    private static final String NOTIFY_API_PATH = "/api/v1/notify";
+    /* 토큰의 발급 시각(iat)과 만료 시각(exp). 초 단위 유닉스 시각을 숫자 문자열로 넣는다.
+       오래 열려 있는 연결(SSE)을 받는 서비스가 만료 시각에 맞춰 끊고 로그아웃 기록과 비교하는 데 쓴다.
+       밖에서 이 이름으로 온 헤더는 HeaderSanitizerFilter가 지운다 */
+    public static final String HEADER_USER_TOKEN_IAT = "X-User-Token-Iat";
+    public static final String HEADER_USER_TOKEN_EXP = "X-User-Token-Exp";
 
     private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
     private final GatewayProblemWriter problemWriter;
@@ -120,15 +123,8 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
-        /* SSE EventSource 는 커스텀 헤더를 지원하지 않으므로
-           ?access_token=xxx 쿼리 파라미터로 JWT를 전달받을 수 있도록 폴백 처리.
-           notify API는 쿼리 토큰을 받지 않는다(헤더가 없으면 아래에서 401) */
-        if ((authHeader == null || authHeader.isBlank()) && !isNotifyApi(path, routeMatchPath)) {
-            String queryToken = request.getQueryParams().getFirst("access_token");
-            if (queryToken != null && !queryToken.isBlank()) {
-                authHeader = "Bearer " + queryToken;
-            }
-        }
+        /* 토큰은 Authorization 헤더로만 받는다. 주소의 access_token 쿼리는 읽지 않는다
+           (주소는 접근 로그, 브라우저 기록, Referer에 남는다). 모든 경로가 같다 */
 
         /* 2. Authorization Bearer JWT 헤더 존재 여부 식별 */
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -149,6 +145,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             String userId = claims.getSubject();
             String userRole = claims.get("role", String.class);
             Date issuedAt = claims.getIssuedAt();
+            Date expiresAt = claims.getExpiration();
 
             if (userId != null && !userId.isEmpty()) {
                 /* 3-1. 통합 로그아웃 여부 확인 - 이 토큰이 마지막 로그아웃 이전에 발급된 것이면
@@ -180,6 +177,10 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                             ServerHttpRequest mutatedRequest = request.mutate()
                                     .header(AuthConstants.HEADER_USER_ID, userId)
                                     .header(AuthConstants.HEADER_USER_ROLE, userRole)
+                                    .headers(headers -> {
+                                        setEpochSeconds(headers, HEADER_USER_TOKEN_IAT, issuedAt);
+                                        setEpochSeconds(headers, HEADER_USER_TOKEN_EXP, expiresAt);
+                                    })
                                     .build();
 
                             log.debug("[JwtAuthorizationFilter] 인증 성공 userId={} role={}", userId, userRole);
@@ -218,9 +219,13 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                 && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
     }
 
-    /* notify도 두 경로 중 하나라도 notify면 쿼리 토큰을 받지 않는다 */
-    private static boolean isNotifyApi(final String path, final String routeMatchPath) {
-        return isUnder(NOTIFY_API_PATH, path) || isUnder(NOTIFY_API_PATH, routeMatchPath);
+    /* 시각이 있으면 그 값 하나로 바꾸고, 토큰에 없으면 헤더를 지운다(서비스는 없는 값을 "모름"으로 읽는다) */
+    private static void setEpochSeconds(final HttpHeaders headers, final String name, final Date instant) {
+        if (instant == null) {
+            headers.remove(name);
+            return;
+        }
+        headers.set(name, String.valueOf(instant.getTime() / 1000L));
     }
 
     private static boolean isUnder(final String apiPath, final String candidate) {

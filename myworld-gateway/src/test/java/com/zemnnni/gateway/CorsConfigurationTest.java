@@ -39,19 +39,20 @@ class CorsConfigurationTest {
     }
 
     @Test
-    @DisplayName("운영(기본 프로필)은 API를 호출하는 UI 8개 Origin만 허용하고 자격증명을 보낸다")
+    @DisplayName("운영(기본 프로필)은 API를 호출하는 UI 9개 Origin만 허용하고 자격증명을 보낸다")
     void productionAllowsExplicitOriginsOnly() throws Exception {
         CorsConfiguration cors = bind("application.yml");
 
         assertThat(cors.getAllowedOrigins()).containsExactlyInAnyOrder(
                 "https://zemnnni.com", "https://auth.zemnnni.com", "https://admin.zemnnni.com",
                 "https://portfolio.zemnnni.com", "https://invest.zemnnni.com", "https://plan.zemnnni.com",
-                "https://blog.zemnnni.com", "https://yuunnmy.zemnnni.com");
+                "https://blog.zemnnni.com", "https://yuunnmy.zemnnni.com", "https://notify.zemnnni.com");
         assertThat(cors.getAllowedOriginPatterns()).isNullOrEmpty();
         assertThat(cors.getAllowCredentials()).isTrue();
         assertThat(cors.checkOrigin("http://localhost:5173")).isNull();
         assertThat(cors.checkOrigin("https://evil.zemnnni.com")).isNull();
         assertThat(cors.checkOrigin("https://plan.zemnnni.com")).isEqualTo("https://plan.zemnnni.com");
+        assertThat(cors.checkOrigin("https://notify.zemnnni.com")).isEqualTo("https://notify.zemnnni.com");
     }
 
     @Test

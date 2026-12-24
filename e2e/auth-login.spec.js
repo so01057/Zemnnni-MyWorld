@@ -24,16 +24,24 @@ async function loadLoginPage(page) {
 }
 
 /* ─── 1. 올바른 계정 로그인 → 리다이렉트 ─── */
-test('올바른 계정으로 로그인 시 accessToken 쿼리와 함께 리다이렉트', async ({ page }) => {
+/* 주소에 토큰이 붙지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 silent 로그인을 해 스스로 토큰을 받는다.
+   여기서 silent를 401로 막는 것은 로그인 화면(auth-ui)에서만이고, 로그인 요청을 보내기 전에 푼다 */
+test('올바른 계정으로 로그인 시 주소에 토큰 없이 앱으로 돌아와 로그인된 화면이 보인다', async ({ page }) => {
     test.skip(!LOGIN_ID || !LOGIN_PASSWORD, 'E2E_LOGIN_ID, E2E_LOGIN_PASSWORD 환경 변수가 없어 건너뜀');
+    const visited = [];
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) visited.push(frame.url()); });
     await loadLoginPage(page);
 
     await page.fill('input[placeholder="아이디"]', LOGIN_ID);
     await page.fill('input[placeholder="비밀번호"]', LOGIN_PASSWORD);
+    await page.unroute(`${AUTH_API}/api/v1/auth/silent`);
     await page.click('button:has-text("로그인")');
 
-    await page.waitForURL(/accessToken=/, { timeout: 15000 });
-    expect(page.url()).toMatch(/accessToken=/);
+    await page.waitForURL(url => url.origin !== AUTH_UI, { timeout: 15000 });
+    /* redirect_uri가 없으면 관리자 화면으로 간다. ADMIN이면 머리글이, 아니면 "접근 권한이 없습니다"가 보인다. 둘 다 로그인된 뒤에만 나온다 */
+    await expect(page.locator('.app-header').or(page.getByText('접근 권한이 없습니다'))).toBeVisible({ timeout: 15000 });
+    expect(new URL(page.url()).origin).not.toBe(AUTH_UI);
+    expect(visited.filter(url => /accessToken/i.test(url))).toEqual([]);
 });
 
 /* ─── 2. 잘못된 비밀번호 → 에러 ─── */

@@ -57,8 +57,8 @@ let userId = null;
 
 console.log(`▶ 스모크 테스트 (${gateway}, 사용자 ${loginId})`);
 
-await step('헬스 체크: gateway, auth, portfolio, invest, plan, blog, yuunnmy', async () => {
-  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health', '/blog/health', '/yuunnmy/health']) {
+await step('헬스 체크: gateway, auth, portfolio, invest, plan, blog, yuunnmy, notify', async () => {
+  for (const p of ['/health', '/auth/health', '/portfolio/health', '/invest/health', '/plan/health', '/blog/health', '/yuunnmy/health', '/notify/health']) {
     const r = await call('GET', p, undefined, { auth: false });
     expect(r.status === 200, `${p} → ${r.status}`);
   }
@@ -303,6 +303,23 @@ await step('yuunnmy: 정회원이 아닌 사용자의 협찬 템플릿 목록은
   const admin = await call('POST', '/api/v1/yuunnmy/review/admin/sponsor-templates', { name: '지어낸 사이트', html: '<a href="https://sponsor.example.test/{{code}}">x</a>' });
   expect(admin.status === 403, `관리자 등록 status ${admin.status}`);
   return `${list.json?.code ?? ''} / ${admin.status}`;
+});
+
+/* 알림(notify)은 로그인한 사용자 누구나 쓴다. 토큰은 Authorization 헤더로만 받고 ?access_token= 쿼리는 통하지 않는다.
+ * 알림은 다른 서비스가 Redis 스트림에 보내야 생기므로 여기서는 새 사용자의 빈 방 목록까지만 본다 */
+await step('notify: 토큰 없이 401, 쿼리 토큰만으로도 401, 로그인하면 빈 방 목록', async () => {
+  const path = '/api/v1/notify/rooms';
+  const anonymous = await call('GET', path, undefined, { auth: false });
+  expect(anonymous.status === 401, `토큰 없이 status ${anonymous.status}`);
+  /* 토큰이 증거 파일에 남지 않게 주소를 가려서 적는다 */
+  const res = await fetch(`${gateway}${path}?access_token=${encodeURIComponent(token)}`, { headers: { Accept: 'application/json' } });
+  await res.text();
+  evidence.push({ method: 'GET', path: `${path}?access_token=<가림>`, request: null, status: res.status, response: null });
+  expect(res.status === 401, `쿼리 토큰만으로 status ${res.status}`);
+  const mine = await call('GET', path);
+  expect(ok(mine) && mine.json.data.unreadCount === 0 && Array.isArray(mine.json.data.rooms) && mine.json.data.rooms.length === 0,
+    `내 방 목록 status ${mine.status} ${JSON.stringify(mine.json?.data ?? null)}`);
+  return `${anonymous.status} / ${res.status} / 방 ${mine.json.data.rooms.length}개`;
 });
 
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */

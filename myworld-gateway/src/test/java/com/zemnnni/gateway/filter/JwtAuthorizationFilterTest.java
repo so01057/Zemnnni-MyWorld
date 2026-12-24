@@ -2,28 +2,35 @@ package com.zemnnni.gateway.filter;
 
 import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.util.JwtUtils;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +39,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class JwtAuthorizationFilterTest {
@@ -246,12 +254,10 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("SSE의 ?access_token= 토큰도 주인이 아니면 invest에서 403이다")
-    void blocksInvestSse_forNonOwnerQueryToken() {
+    @DisplayName("invest 실시간 스트림(SSE)도 헤더 토큰이 주인이 아니면 403이다")
+    void blocksInvestSse_forNonOwnerHeaderToken() {
         /* given */
-        String token = JwtUtils.generateToken(USER_ID, "USER");
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/invest/stream?access_token=" + token).build());
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/dashboard/stream?interval=5", USER_ID, "USER");
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
         stubNoLogout(USER_ID);
 
@@ -263,12 +269,10 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("SSE의 ?access_token= 주인 토큰은 invest에서 통과한다")
-    void allowsInvestSse_forOwnerQueryToken() {
+    @DisplayName("invest 실시간 스트림(SSE)은 헤더의 주인 토큰이면 통과하고 X-User-Id를 붙인다")
+    void allowsInvestSse_forOwnerHeaderToken() {
         /* given */
-        String token = JwtUtils.generateToken(OWNER_ID, "USER");
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/invest/stream?access_token=" + token).build());
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/dashboard/stream?interval=5", OWNER_ID, "USER");
         GatewayFilterChain chain = passingChain(OWNER_ID);
 
         /* when */
@@ -276,7 +280,93 @@ class JwtAuthorizationFilterTest {
 
         /* then */
         assertThat(exchange.getResponse().getStatusCode()).isNull();
-        verify(chain).filter(any());
+        assertThat(forwardedHeaders(chain).getFirst("X-User-Id")).isEqualTo(OWNER_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/v1/invest/dashboard/stream",
+            "/api/v1/invest/dashboard",
+            "/api/v1/invest;x=1/dashboard/stream",
+            "/api/v1/yuunnmy/review/reviews",
+            "/api/v1/notify/stream",
+            "/api/v1/notify/rooms",
+            "/api/v1/plan/events",
+            "/api/v1/portfolios"})
+    @DisplayName("주소의 access_token만으로는 어떤 보호 경로도 인증되지 않고 401이다(검사를 모두 꺼도 같다)")
+    void rejectsQueryTokenOnly_onProtectedPaths(final String path) {
+        /* given: 쿼리 토큰을 받는다면 그대로 통과할 조건(유효한 토큰, 주인·허용 목록 검사 끔) */
+        JwtAuthorizationFilter openFilter = newFilter(false, "", false, "");
+        String token = JwtUtils.generateToken(OWNER_ID, "ADMIN");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(HttpMethod.GET, URI.create(path + "?access_token=" + token)).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        openFilter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+        assertProblemBody(exchange);
+        verifyNoInteractions(reactiveStringRedisTemplate);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "Basic abc", "bearer"})
+    @DisplayName("Authorization 헤더가 비었거나 Bearer가 아니면 주소의 access_token이 있어도 401이다")
+    void rejectsQueryToken_whenHeaderIsNotBearer(final String authorization) {
+        /* given */
+        String token = JwtUtils.generateToken(OWNER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/invest/dashboard/stream?access_token=" + token)
+                        .header("Authorization", authorization).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+        verifyNoInteractions(reactiveStringRedisTemplate);
+    }
+
+    @Test
+    @DisplayName("주소에 주인 토큰을 붙여도 헤더의 비주인 토큰으로 판단해 invest에서 403이다")
+    void ignoresQueryToken_whenHeaderTokenIsPresent() {
+        /* given */
+        String ownerToken = JwtUtils.generateToken(OWNER_ID, "USER");
+        MockServerWebExchange exchange = exchangeWithToken(
+                "/api/v1/invest/dashboard/stream?access_token=" + ownerToken, USER_ID, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/blog/posts", "/api/v1/codes", "/notify/health", "/invest/health"})
+    @DisplayName("공개 경로는 주소의 access_token을 읽지 않고 토큰 없는 요청으로 통과시킨다(사용자 헤더 없음)")
+    void passesPublicPathWithQueryTokenOnly_asAnonymous(final String path) {
+        /* given */
+        String token = JwtUtils.generateToken(OWNER_ID, "ADMIN");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(path + "?access_token=" + token).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertNoUserHeaders(forwardedHeaders(chain));
+        verifyNoInteractions(reactiveStringRedisTemplate);
     }
 
     @Test
@@ -456,12 +546,10 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("경로 매개변수를 붙인 invest SSE도 ?access_token= 비주인 토큰이면 403이다")
-    void blocksInvestMatrixParamSse_forNonOwnerQueryToken() {
+    @DisplayName("경로 매개변수를 붙인 invest SSE도 헤더 토큰이 주인이 아니면 403이다")
+    void blocksInvestMatrixParamSse_forNonOwnerHeaderToken() {
         /* given */
-        String token = JwtUtils.generateToken(USER_ID, "USER");
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.method(HttpMethod.GET, URI.create("/api/v1/invest;x=1/stream?access_token=" + token)).build());
+        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/dashboard/stream?interval=5", USER_ID, "USER");
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
         stubNoLogout(USER_ID);
 
@@ -639,12 +727,12 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("SSE의 ?access_token= 토큰도 허용 목록에 없으면 yuunnmy에서 404다")
-    void blocksYuunnmy_forNotAllowedQueryToken() {
+    @DisplayName("주소에 허용 사용자의 토큰을 붙여도 헤더 토큰이 허용 목록에 없으면 yuunnmy에서 404다")
+    void blocksYuunnmy_forNotAllowedHeaderToken_evenWithAllowedQueryToken() {
         /* given */
-        String token = JwtUtils.generateToken(USER_ID, "USER");
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/yuunnmy/review/reviews?access_token=" + token).build());
+        String allowedToken = JwtUtils.generateToken(YUUNNMY_ID, "USER");
+        MockServerWebExchange exchange = exchangeWithToken(
+                "/api/v1/yuunnmy/review/reviews?access_token=" + allowedToken, USER_ID, "USER");
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
         stubNoLogout(USER_ID);
 
@@ -753,6 +841,173 @@ class JwtAuthorizationFilterTest {
         /* then */
         assertThat(exchange.getResponse().getStatusCode()).isNull();
         verify(chain).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/portfolios", "/api/v1/notify/stream", "/api/v1/blog/posts"})
+    @DisplayName("인증된 요청에 토큰의 발급·만료 시각을 초 단위 유닉스 시각으로 하나씩 붙인다(보호 경로와 공개 경로 모두)")
+    void addsTokenTimes_fromTokenClaims(final String path) {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(path).header("Authorization", "Bearer " + token).build());
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertThat(forwarded.get("X-User-Token-Iat")).containsExactly(String.valueOf(claims.getIssuedAt().getTime() / 1000L));
+        assertThat(forwarded.get("X-User-Token-Exp")).containsExactly(String.valueOf(claims.getExpiration().getTime() / 1000L));
+        assertThat(claims.getExpiration().getTime() - claims.getIssuedAt().getTime()).isEqualTo(JwtUtils.getExpirationTimeMs());
+    }
+
+    @Test
+    @DisplayName("밖에서 보낸 발급·만료 시각 헤더는 대소문자가 다르거나 여러 번 와도 토큰의 값 하나로 바뀐다")
+    void replacesForgedTokenTimes_withTokenClaims() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/notify/stream")
+                .header("Authorization", "Bearer " + token)
+                .header("x-user-token-iat", "1")
+                .header("X-USER-TOKEN-IAT", "2")
+                .header("X-User-Token-Exp", "9999999999", "9999999998")
+                .header("x-USER-token-EXP", "9999999997")
+                .build());
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertThat(forwarded.get("X-User-Token-Iat")).containsExactly(String.valueOf(claims.getIssuedAt().getTime() / 1000L));
+        assertThat(forwarded.get("X-User-Token-Exp")).containsExactly(String.valueOf(claims.getExpiration().getTime() / 1000L));
+    }
+
+    @Test
+    @DisplayName("헤더 세척 필터 없이도 인증된 요청의 발급·만료 시각 헤더는 토큰의 값 하나로 덮인다")
+    void overwritesForgedTokenTimes_withoutSanitizer() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/notify/stream")
+                .header("Authorization", "Bearer " + token)
+                .header("x-user-token-iat", "1", "2")
+                .header("X-USER-TOKEN-EXP", "9999999999", "9999999998")
+                .build());
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertThat(forwarded.get("X-User-Token-Iat")).containsExactly(String.valueOf(claims.getIssuedAt().getTime() / 1000L));
+        assertThat(forwarded.get("X-User-Token-Exp")).containsExactly(String.valueOf(claims.getExpiration().getTime() / 1000L));
+    }
+
+    @Test
+    @DisplayName("토큰에 발급·만료 시각이 없으면 밖에서 보낸 값을 지우고 헤더를 붙이지 않는다")
+    void removesForgedTokenTimes_whenTokenHasNoTimes() {
+        /* given */
+        String token = Jwts.builder().subject(USER_ID).claim("role", "USER")
+                .signWith(Keys.hmacShaKeyFor(System.getenv("JWT_SECRET").getBytes(StandardCharsets.UTF_8))).compact();
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/portfolios")
+                .header("Authorization", "Bearer " + token)
+                .header("X-User-Token-Iat", "1")
+                .header("x-user-token-exp", "9999999999")
+                .build());
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertThat(forwarded.getFirst("X-User-Id")).isEqualTo(USER_ID);
+        assertThat(forwarded.containsKey("X-User-Token-Iat")).isFalse();
+        assertThat(forwarded.containsKey("X-User-Token-Exp")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/blog/posts", "/notify/health", "/health", "/api/v1/codes", "/oauth2/authorization/kakao"})
+    @DisplayName("공개 경로를 토큰 없이 부르면 밖에서 보낸 발급·만료 시각 헤더가 대소문자·중복과 상관없이 지워진다")
+    void stripsForgedTokenTimes_onPublicPathWithoutToken(final String path) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path)
+                .header("X-User-Token-Iat", "1")
+                .header("x-user-token-iat", "2")
+                .header("X-USER-TOKEN-EXP", "9999999999", "9999999998")
+                .header("x-User-Token-Exp", "9999999997")
+                .build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertNoUserHeaders(forwardedHeaders(chain));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-jwt", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0."})
+    @DisplayName("공개 경로를 틀린 토큰으로 부르면 통과하지만 밖에서 보낸 발급·만료 시각 헤더는 지워진다")
+    void stripsForgedTokenTimes_onPublicPathWithInvalidToken(final String token) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/blog/posts")
+                .header("Authorization", "Bearer " + token)
+                .header("X-User-Id", OWNER_ID)
+                .header("X-User-Token-Iat", "1")
+                .header("x-user-token-exp", "9999999999", "9999999998")
+                .build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertNoUserHeaders(forwardedHeaders(chain));
+    }
+
+    @Test
+    @DisplayName("토큰 없이 발급·만료 시각 헤더만 보내면 보호 경로는 지금처럼 401이다")
+    void blocksForgedTokenTimesWithoutToken() {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/notify/stream")
+                .header("X-User-Token-Iat", "1")
+                .header("X-User-Token-Exp", "9999999999")
+                .build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+    }
+
+    /* 실제 순서대로 HeaderSanitizerFilter 다음에 JwtAuthorizationFilter를 돌린다 */
+    private void runThroughSanitizer(final MockServerWebExchange exchange, final GatewayFilterChain downstream) {
+        GatewayFilterChain sanitizedChain = mock(GatewayFilterChain.class);
+        given(sanitizedChain.filter(any())).willAnswer(invocation -> filter.filter(invocation.getArgument(0), downstream));
+        new HeaderSanitizerFilter().filter(exchange, sanitizedChain).block();
+    }
+
+    private HttpHeaders forwardedHeaders(final GatewayFilterChain chain) {
+        ArgumentCaptor<ServerWebExchange> forwarded = ArgumentCaptor.forClass(ServerWebExchange.class);
+        verify(chain).filter(forwarded.capture());
+        return forwarded.getValue().getRequest().getHeaders();
+    }
+
+    private void assertNoUserHeaders(final HttpHeaders headers) {
+        assertThat(headers.keySet()).noneMatch(name -> name.toLowerCase().startsWith("x-user-"));
     }
 
     private MockServerWebExchange rawExchangeWithToken(final String path, final String userId, final String role) {

@@ -15,6 +15,7 @@
 - 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
 - 날짜 칸은 `<label id>`와 DatePicker `aria-labelledby`(또는 `aria-label`)로 이름을 붙인다. 조각 input은 ui-common이 연도·월·일·시·분으로 이름 붙인다.
 - 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
+- 로그인이 필요한 앱은 `useAuthSession`의 `checking`, `isLoggedIn`, `loginStalled`를 ui-common `LoginRequired`에 넘겨 "로그인 확인 중", 로그인 화면으로 보내기, 실패 안내를 그린다. 토큰을 주소에서 읽거나 `loginStalled`를 보지 않고 `redirectToLogin`을 부르지 않는다(로그인 화면과 끝없이 오간다). 흐름은 [jwt-security.md](../../explanation/jwt-security.md) 4.4.
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
@@ -26,6 +27,12 @@
 - 상태색(green·amber·red·purple)을 글자로 쓸 때는 글자 전용 토큰(`--color-*-text`)을 쓴다. 앱 팔레트의 `#23C96E`·`#F2AB28`·`#12B76A`는 흰 바탕 글자로 AA 미달이다. admin은 `src/contrast.test.js`가 확인한다.
 - ui-common CSS가 앱 토큰(`--color-bg-surface` 등)을 읽을 때는 공통 토큰을 대체값으로 둔다(`var(--color-bg-surface, var(--mw-color-bg-surface))`). yuunnmy처럼 `--mw-color-*`만 쓰는 앱에서 앱 토큰이 비면 화면을 내릴 때 공통 머리(`AppHeader`) 바탕이 투명해져 본문 글과 겹쳐 보였다. `header.test.js`와 e2e 화면의 `headerOpaque` 확인이 이를 막는다.
 - 사용자 강조색(accent)은 작은 글자에 쓰지 않는다. 테두리·옅은 바탕·막대·큰 숫자에만 쓴다.
+
+## 공통 헤더 (`AppHeader`, `header.css`)
+
+- 제품 이름표(`.brand-tag`)는 글자가 `--color-text-2`, 바탕이 `--color-primary`를 10% 섞은 값이다. 테마 색이 무엇이든 라이트·다크에서 4.5:1 이상이고, `header.test.js`가 고를 수 있는 색 전부로 계산해 확인한다.
+- 헤더 아이콘 버튼(`.svc-menu-btn`, `.app-header-icon-btn`, 헤더 안의 `.myworld-onboarding-trigger`)은 보이는 크기 32px에 `::before`로 누를 곳만 44px로 넓힌다. 크기는 `.app-header`의 `--header-btn-size`(32px)와 `--header-hit-size`(44px)로 정하고, 720px 이하에서는 보이는 크기도 44px이다(온보딩 가이드 버튼은 32px 그대로, 누를 곳만 44px).
+- 누를 곳이 겹치지 않게 `.header-controls`와 `.header-more-children`의 간격은 두 크기의 차(12px) 이상이다. 앱이 헤더나 더보기 메뉴에 이 버튼들을 직접 나란히 놓을 때는 좌우·위아래로 6px 이상 띄운다. `::before`는 `position: relative`인 버튼 위에 놓이므로 더 가까이 붙이면 이웃 컨트롤의 가장자리를 가린다.
 
 ## 디자인 기준
 

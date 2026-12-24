@@ -40,7 +40,23 @@ type Config struct {
 	WithdrawalEvery time.Duration
 	// RetentionDays is how long a notification is kept, counted from occurred_at.
 	RetentionDays int
+	// StreamHeartbeat is how often a realtime connection gets a comment line, so a proxy does
+	// not cut it while nothing happens.
+	StreamHeartbeat time.Duration
+	// StreamMaxAge is how long a realtime connection may stay open. The gateway checks the token
+	// only when the connection starts and does not pass on when it expires, so this is what
+	// keeps a connection from living on long after its token.
+	StreamMaxAge time.Duration
+	// StreamMaxPerUser is how many realtime connections one user may hold on one pod.
+	StreamMaxPerUser int
 }
+
+// Defaults of the realtime connection.
+const (
+	DefaultStreamHeartbeat  = 25 * time.Second
+	DefaultStreamMaxAge     = 15 * time.Minute
+	DefaultStreamMaxPerUser = 5
+)
 
 // LoadConfig reads the environment, with local-stack defaults for everything that is not secret.
 func LoadConfig() Config {
@@ -54,7 +70,11 @@ func LoadConfig() Config {
 		RedisPassword:   os.Getenv("REDIS_PASSWORD"),
 		ConsumeEvery:    millis("NOTIFY_CONSUME_INTERVAL_MS", 2*time.Second),
 		WithdrawalEvery: millis("WITHDRAWAL_CONSUME_INTERVAL_MS", 30*time.Second),
-		RetentionDays:   days("NOTIFY_RETENTION_DAYS", DefaultRetentionDays),
+		RetentionDays:   whole("NOTIFY_RETENTION_DAYS", DefaultRetentionDays),
+
+		StreamHeartbeat:  millis("NOTIFY_STREAM_HEARTBEAT_MS", DefaultStreamHeartbeat),
+		StreamMaxAge:     millis("NOTIFY_STREAM_MAX_AGE_MS", DefaultStreamMaxAge),
+		StreamMaxPerUser: whole("NOTIFY_STREAM_MAX_PER_USER", DefaultStreamMaxPerUser),
 	}
 }
 
@@ -79,8 +99,8 @@ func millis(key string, fallback time.Duration) time.Duration {
 	return time.Duration(n) * time.Millisecond
 }
 
-/* days reads a whole number of days from 1. Zero would delete every notification on the first sweep, so it is refused too. */
-func days(key string, fallback int) int {
+/* whole reads a whole number from 1. Zero is refused too: as retention days it would delete every notification on the first sweep. */
+func whole(key string, fallback int) int {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
 		return fallback
