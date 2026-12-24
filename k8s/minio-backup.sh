@@ -23,7 +23,7 @@
 #   buckets/<버킷>/state/             etags.tsv(키·크기·etag), deleted.tsv(키·옮긴 시각)
 #   buckets/<버킷>/tmp/               받는 중인 객체 하나. 다 받아 크기가 맞으면 data/ 로 이름을 바꾼다
 #   db-dumps/                         서버 ~/backups 의 사본. 사본에서는 지우지 않는다
-#   state/                            last-success, last-failure, history.log, lock/
+#   state/                            last-success, last-failure, history.log, lock/, clock(마지막으로 믿은 실행 시각), clock.pending
 #
 # DB 덤프가 두 단계인 까닭: 덤프는 서버 계정 소유의 600 이고, 둘째 디스크는 root 만 쓸 수 있다. 백업 컨테이너는 uid 0 이지만
 #   capability 를 모두 내려서 남의 600 파일을 읽지 못한다. 그래서 서버 계정의 uid 로 도는 initContainer 가 덤프를
@@ -40,6 +40,14 @@
 #   - 원본에서 사라진 객체(삭제 표시가 붙은 것 포함)는 바로 지우지 않고 deleted/ 로 옮긴 뒤 RETAIN_DAYS 일 뒤에 지운다.
 #     그 안에 같은 키가 원본에 다시 생기면 data/ 에 새 내용을 담고, deleted/ 의 옛 내용은 제 날짜에 지운다.
 #   - 원본 버킷이 비어 보이는데 사본에 EMPTY_GUARD_MIN 개 이상 있으면 그 버킷의 사본은 건드리지 않고 실패한다.
+#   - 버킷 목록은 두 번 읽어 둘이 같을 때만 믿는다(다르면 한 번 더 읽어 앞의 것과 견준다). 끝내 맞지 않으면 그 버킷의 사본은
+#     건드리지 않고 실패한다. 종료 코드 0 으로 끊긴 목록 때문에 멀쩡한 객체를 deleted/ 로 옮기지 않게 하는 것이다.
+#     매번 같은 자리에서 끊기는 목록은 이것으로 잡지 못한다.
+#   - 시계가 이상하면 지우지 않는다. 지금 시각이 state/clock(마지막으로 믿은 실행 시각)보다 이르면 그 실행은 deleted/ 를
+#     지우지 않고, 새로 옮긴 것의 시각은 state/clock 으로 적는다. 지금 시각이 state/clock 보다 CLOCK_JUMP_DAYS 일 넘게 앞서면
+#     그 실행도 지우지 않고 시각만 clock.pending 에 적어 두며, 다음 실행이 그 시각과 이어질 때 비로소 믿는다.
+#     이미 적힌 옮긴 시각은 더 이른 값으로 바꾸지 않는다. 틀린 앞선 시각으로 두 번 이어 돌면 막지 못한다.
+#   - 사본 폴더 안에 미리 놓인 심볼릭 링크는 따라가지 않는다. 쓸 자리나 그 위 폴더가 링크면 쓰지 않고 실패한다.
 #   - 하나라도 실패하면(목록 읽기, 객체 읽기, 디스크 쓰기, 개수·크기 불일치) 0 이 아닌 코드로 끝나고 성공 기록을 남기지 않는다.
 #   - 출력에는 객체 이름과 파일 이름이 없다(개수와 크기만). 접속 값은 mc 에 표준 입력으로 넘기고,
 #     별칭은 임시 폴더(minio-backup-<pid>)에만 저장하고 끝나면 지운다.
@@ -54,6 +62,8 @@ shopt -s globstar dotglob nullglob
 RETAIN_DAYS=30
 # 원본 버킷이 비어 보이는데 사본에 이 수 이상 있으면 사본을 건드리지 않고 실패한다(잃었다가 새로 만든 빈 버킷이 사본을 비우지 않게).
 EMPTY_GUARD_MIN=10
+# 지금 시각이 마지막으로 믿은 실행 시각보다 이 날수 넘게 앞서면 그 실행은 deleted/ 를 지우지 않는다(틀린 앞선 시각 한 번으로 지우지 않게).
+CLOCK_JUMP_DAYS=3
 LOCK_STALE_SECONDS=21600
 MARKER=".myworld-backup-disk"
 BACKUP_ALIAS="backup"
@@ -72,6 +82,10 @@ LOCKED=""
 PROBE=""
 ADMIN_CONNECTED=""
 NOW=""
+REC_NOW=""
+PURGE_OK=""
+CLOCK_NOTE=""
+SCAN_SKIPPED=0
 TAB=$'\t'
 
 say() { printf '%s\n' "$*"; }
@@ -150,6 +164,28 @@ safe_key() {
   return 0
 }
 
+# 폴더 $1 아래의 상대 경로 $2 까지 가는 길(그 자신 포함)에 심볼릭 링크가 없으면 0.
+link_free() {
+  local p=$1 rest=$2
+  if [ -L "$p" ]; then return 1; fi
+  while :; do
+    p="$p/${rest%%/*}"
+    if [ -L "$p" ]; then return 1; fi
+    if [[ $rest != */* ]]; then break; fi
+    rest=${rest#*/}
+  done
+  return 0
+}
+
+# 버킷 $1 의 사본 폴더들이 링크가 아니면 0.
+bucket_dirs_plain() {
+  local d
+  for d in "$ROOT/buckets" "$ROOT/buckets/$1" "$ROOT/buckets/$1/data" "$ROOT/buckets/$1/deleted" "$ROOT/buckets/$1/state" "$ROOT/buckets/$1/tmp"; do
+    if [ -L "$d" ]; then return 1; fi
+  done
+  return 0
+}
+
 need_tools() {
   local tool
   for tool in stat sort comm join cut tr uniq wc mv rm mkdir rmdir date cp cat sha256sum "$@"; do
@@ -168,6 +204,10 @@ preflight() {
   if [ ! -f "$ROOT/$MARKER" ] || [ -L "$ROOT/$MARKER" ]; then
     die "표식 파일 $MARKER 이 백업 폴더에 없다. 둘째 디스크가 아닌 곳일 수 있다. 아무것도 쓰지 않았다."
   fi
+  local d
+  for d in "$ROOT/state" "$ROOT/buckets" "$ROOT/db-dumps"; do
+    if [ -L "$d" ]; then die "백업 폴더의 ${d##*/} 자리에 심볼릭 링크가 있다. 아무것도 쓰지 않았다."; fi
+  done
 }
 
 cleanup() {
@@ -252,13 +292,16 @@ scan_batch() {
 
 # 폴더 $1 아래의 파일(심볼릭 링크 제외)을 "상대 경로<TAB>크기" 줄로 $2 에 적는다. 폴더가 없으면 빈 파일. find 없이 돈다.
 # 들어가 볼 수 없는 폴더가 있으면 1 (** 는 그런 폴더를 말없이 건너뛰므로 직접 본다).
+# 이름에 줄바꿈·탭 같은 제어 글자가 든 것은 적지 않고 SCAN_SKIPPED 에 센다(한 줄에 하나인 목록을 깨뜨리므로).
 scan() {
   local dir=$1 out=$2 path
   local -a batch=()
+  SCAN_SKIPPED=0
   : > "$out"
   [ -d "$dir" ] || return 0
   if [ ! -r "$dir" ] || [ ! -x "$dir" ]; then return 1; fi
   for path in "$dir"/**; do
+    if [[ ${path#"$dir"/} == *[[:cntrl:]]* ]]; then SCAN_SKIPPED=$((SCAN_SKIPPED + 1)); continue; fi
     if [ -L "$path" ]; then continue; fi
     if [ -d "$path" ]; then
       if [ ! -r "$path" ] || [ ! -x "$path" ]; then return 1; fi
@@ -277,14 +320,22 @@ scan() {
   return 0
 }
 
-# "키<TAB>크기..." 줄들의 수와 크기 합을 TOTAL_N, TOTAL_BYTES 에 담는다.
+# 사본 쪽 폴더를 훑는다. 제어 글자가 든 이름이 하나라도 있으면 실패로 친다(이 스크립트가 쓴 것이 아니다).
+scan_clean() {
+  scan "$1" "$2" || return 1
+  [ "$SCAN_SKIPPED" = 0 ]
+}
+
+# "키<TAB>크기..." 줄들의 수와 크기 합을 TOTAL_N, TOTAL_BYTES 에 담는다. 크기 칸이 숫자만이 아닌 줄은 세지 않고 TOTAL_BAD 에 센다.
 totals() {
   local key size rest
   TOTAL_N=0
   TOTAL_BYTES=0
+  TOTAL_BAD=0
   while IFS="$TAB" read -r key size rest; do
+    if [[ ! $size =~ ^[0-9]{1,18}$ ]]; then TOTAL_BAD=$((TOTAL_BAD + 1)); continue; fi
     TOTAL_N=$((TOTAL_N + 1))
-    TOTAL_BYTES=$((TOTAL_BYTES + size))
+    TOTAL_BYTES=$((TOTAL_BYTES + 10#$size))
   done < "$1"
 }
 
@@ -321,7 +372,8 @@ read_listing() {
     [ -n "$line" ] || continue
     if ! parse_entry "$line"; then LIST_ERR=$((LIST_ERR + 1)); continue; fi
     LIST_N=$((LIST_N + 1))
-    LIST_BYTES=$((LIST_BYTES + P_SIZE))
+    if [ "${#P_SIZE}" -gt 18 ]; then LIST_ERR=$((LIST_ERR + 1)); continue; fi
+    LIST_BYTES=$((LIST_BYTES + 10#$P_SIZE))
     key_class "$P_KEY"
     if [ -n "$P_BAD" ] || [ "$KC" = 2 ]; then LIST_BAD=$((LIST_BAD + 1)); continue; fi
     if [ "$KC" = 1 ]; then LIST_UNSAFE=$((LIST_UNSAFE + 1)); fi
@@ -336,18 +388,34 @@ backup_bucket() {
   local data="$bdir/data" deleted="$bdir/deleted" state="$bdir/state" w="$WORK/$bucket"
   local bad_bucket=0 unique dup case_dup key size etag dest tmp from to when line
   local copied=0 copy_failed=0 moved=0 purged=0 pending=0
+  local attempt sig prev_sig="" agreed="" future=0
+  if ! bucket_dirs_plain "$bucket"; then
+    problem "$bucket: 사본 폴더 자리에 심볼릭 링크가 있다. 이 버킷의 사본은 건드리지 않았다"
+    return 1
+  fi
   mkdir -p "$data" "$deleted" "$state" "$bdir/tmp" "$w" || { problem "$bucket: 백업 폴더에 쓰지 못했다"; return 1; }
 
-  if ! "$MC" ls --recursive --json "$BACKUP_ALIAS/$bucket/" > "$w/listing.json" 2>/dev/null </dev/null; then
-    problem "$bucket: 목록을 읽지 못했다. 이 버킷의 사본은 건드리지 않았다"
+  # 목록은 두 번 읽어 같을 때만 믿는다. 다르면 한 번 더 읽어 바로 앞의 것과 견준다.
+  for attempt in 1 2 3; do
+    if ! "$MC" ls --recursive --json "$BACKUP_ALIAS/$bucket/" > "$w/listing.json" 2>/dev/null </dev/null; then
+      problem "$bucket: 목록을 읽지 못했다. 이 버킷의 사본은 건드리지 않았다"
+      return 1
+    fi
+    read_listing "$w/listing.json" "$w/listed"
+    if [ "$LIST_ERR" != 0 ]; then
+      problem "$bucket: 목록에서 읽지 못한 줄이 $LIST_ERR 개다. 이 버킷의 사본은 건드리지 않았다"
+      return 1
+    fi
+    sort "$w/listed" > "$w/listed.sorted" || { problem "$bucket: 목록을 정리하지 못했다"; return 1; }
+    sig="$LIST_N $LIST_BYTES $LIST_BAD $LIST_UNSAFE $(sha_of "$w/listed.sorted")"
+    if [ "$sig" = "$prev_sig" ]; then agreed="y"; break; fi
+    prev_sig=$sig
+  done
+  if [ -z "$agreed" ]; then
+    problem "$bucket: 목록을 세 번 읽었는데 잇달아 같은 것이 없다(끊긴 목록이거나 그사이 원본이 바뀌고 있다). 이 버킷의 사본은 건드리지 않았다"
     return 1
   fi
-  read_listing "$w/listing.json" "$w/listed"
   local src_n=$LIST_N src_bytes=$LIST_BYTES key_bad=$LIST_BAD key_unsafe=$LIST_UNSAFE
-  if [ "$LIST_ERR" != 0 ]; then
-    problem "$bucket: 목록에서 읽지 못한 줄이 $LIST_ERR 개다. 이 버킷의 사본은 건드리지 않았다"
-    return 1
-  fi
   # 같은 키가 두 번 나오면 첫 줄만 담고 나머지는 담지 않는 키로 센다.
   sort -t "$TAB" -k1,1 -u -s "$w/listed" > "$w/new.bykey" || { problem "$bucket: 목록을 정리하지 못했다"; return 1; }
   unique=$(count_lines "$w/new.bykey")
@@ -360,7 +428,7 @@ backup_bucket() {
   case_dup=$(cut -f1 "$w/new.bykey" | tr 'A-Z' 'a-z' | sort | uniq -d | wc -l)
   case_dup=$((case_dup))
 
-  scan "$data" "$w/disk" || { problem "$bucket: 사본 폴더를 읽지 못했다"; return 1; }
+  scan_clean "$data" "$w/disk" || { problem "$bucket: 사본 폴더를 읽지 못했다(들어갈 수 없는 폴더나 제어 글자가 든 이름이 있다)"; return 1; }
   if [ -f "$state/etags.tsv" ]; then cp "$state/etags.tsv" "$w/index"; else : > "$w/index"; fi
   # have = 사본에 그 크기로 있고 기록의 etag 도 아는 것. new 에 있고 have 에 똑같은 줄이 없으면 받는다.
   sort -t "$TAB" -k1,1 "$w/disk" > "$w/disk.bykey" \
@@ -387,7 +455,7 @@ backup_bucket() {
     rm -f "$tmp"
     if "$MC" cat "$BACKUP_ALIAS/$bucket/$key" > "$tmp" 2>/dev/null </dev/null \
       && [ "$(file_size "$tmp")" = "$size" ] \
-      && [ ! -d "$dest" ] && mkdir -p "${dest%/*}" 2>/dev/null && mv -f "$tmp" "$dest" 2>/dev/null; then
+      && link_free "$data" "$key" && [ ! -d "$dest" ] && mkdir -p "${dest%/*}" 2>/dev/null && mv -f "$tmp" "$dest" 2>/dev/null; then
       printf '%s\t%s\t%s\n' "$key" "$size" "$etag" >> "$w/done"
       copied=$((copied + 1))
     else
@@ -396,7 +464,7 @@ backup_bucket() {
   done < "$w/copy"
   rm -f "$bdir/tmp/incoming"
   if [ "$copy_failed" != 0 ]; then
-    problem "$bucket: 객체 $copy_failed 개를 받지 못했다(원본 읽기 실패, 크기 불일치, 디스크 쓰기 실패)"
+    problem "$bucket: 객체 $copy_failed 개를 받지 못했다(원본 읽기 실패, 크기 불일치, 디스크 쓰기 실패, 쓸 자리의 링크)"
     bad_bucket=1
   fi
 
@@ -405,8 +473,8 @@ backup_bucket() {
     from="$data/$key"
     to="$deleted/$key"
     [ -f "$from" ] || continue
-    if [ ! -d "$to" ] && mkdir -p "${to%/*}" 2>/dev/null && mv -f "$from" "$to" 2>/dev/null; then
-      printf '%s\t%s\n' "$key" "$NOW" >> "$w/moved"
+    if link_free "$deleted" "$key" && [ ! -d "$to" ] && mkdir -p "${to%/*}" 2>/dev/null && mv -f "$from" "$to" 2>/dev/null; then
+      printf '%s\t%s\n' "$key" "$REC_NOW" >> "$w/moved"
       moved=$((moved + 1))
       prune_up "${from%/*}" "$data"
     else
@@ -415,21 +483,21 @@ backup_bucket() {
     fi
   done < "$w/gone"
 
-  # deleted/ 에 실제로 있는 파일마다 옮긴 시각을 붙인다. 이번에 옮긴 것이 옛 기록을 덮고, 기록이 없는 파일은 지금 옮긴 것으로 친다.
-  scan "$deleted" "$w/deldisk" || { problem "$bucket: deleted/ 를 읽지 못했다"; return 1; }
+  # deleted/ 에 실제로 있는 파일마다 옮긴 시각을 붙인다. 한 키에 기록이 둘이면 더 늦은 시각을 쓴다(적힌 시각을 더 이른 값으로
+  # 바꾸지 않는다). 기록이 없는 파일은 지금 옮긴 것으로 친다. 옮긴 시각 REC_NOW 는 지금 시각과 state/clock 가운데 늦은 쪽이다.
+  scan_clean "$deleted" "$w/deldisk" || { problem "$bucket: deleted/ 를 읽지 못했다(들어갈 수 없는 폴더나 제어 글자가 든 이름이 있다)"; return 1; }
   if [ -f "$state/deleted.tsv" ]; then cp "$state/deleted.tsv" "$w/deleted.old"; else : > "$w/deleted.old"; fi
-  cat "$w/moved" "$w/deleted.old" | sort -t "$TAB" -k1,1 -u -s > "$w/when" \
+  cat "$w/moved" "$w/deleted.old" | sort -t "$TAB" -k1,1 -k2,2nr | sort -t "$TAB" -k1,1 -u -s > "$w/when" \
     && cut -f1 "$w/deldisk" | sort -t "$TAB" -k1,1 > "$w/deldisk.keys" \
     && join -t "$TAB" -a 1 -e none -o 0,2.2 "$w/deldisk.keys" "$w/when" > "$w/aged" \
     || { problem "$bucket: 삭제 대기 목록을 풀지 못했다"; return 1; }
   : > "$w/keep"
   while IFS="$TAB" read -r key when; do
     safe_key "$key" || continue
-    case "$when" in
-      '' | *[!0-9]*) when=$NOW ;;
-    esac
-    if [ "$when" -gt "$NOW" ]; then when=$NOW; fi
-    if [ $((NOW - when)) -lt $((RETAIN_DAYS * 86400)) ]; then
+    if [[ ! $when =~ ^[1-9][0-9]{0,11}$ ]]; then when=$REC_NOW; fi
+    if [ -n "$PURGE_OK" ] && [ "$when" -gt "$NOW" ]; then future=$((future + 1)); fi
+    # 시계가 이상한 실행(PURGE_OK 가 빈 값)은 아무것도 지우지 않는다. 옮긴 시각이 지금보다 뒤인 것도 지우지 않는다.
+    if [ -z "$PURGE_OK" ] || [ $((NOW - when)) -lt $((RETAIN_DAYS * 86400)) ]; then
       printf '%s\t%s\n' "$key" "$when" >> "$w/keep"
       pending=$((pending + 1))
     elif rm -f "$deleted/$key" 2>/dev/null && [ ! -e "$deleted/$key" ]; then
@@ -442,14 +510,18 @@ backup_bucket() {
       bad_bucket=1
     fi
   done < "$w/aged"
+  if [ "$future" != 0 ]; then
+    say "  주의: $bucket: 옮긴 시각이 지금보다 뒤인 삭제 대기가 $future 개다(시계가 앞서 있던 실행이 적은 것). 그 시각에서 $RETAIN_DAYS 일 뒤에 지운다."
+  fi
 
   # 다음 etags.tsv: 이번에 받지 않아도 됐던 것 + 받는 데 성공한 것.
   comm -23 "$w/new" "$w/copy" > "$w/etags" && cat "$w/done" >> "$w/etags" \
+    && rm -f "$state/etags.tsv.tmp" "$state/deleted.tsv.tmp" \
     && cp "$w/etags" "$state/etags.tsv.tmp" && mv -f "$state/etags.tsv.tmp" "$state/etags.tsv" \
     && cp "$w/keep" "$state/deleted.tsv.tmp" && mv -f "$state/deleted.tsv.tmp" "$state/deleted.tsv" \
     || { problem "$bucket: 상태 파일을 쓰지 못했다"; return 1; }
 
-  scan "$data" "$w/disk" || { problem "$bucket: 사본 폴더를 다시 읽지 못했다"; return 1; }
+  scan_clean "$data" "$w/disk" || { problem "$bucket: 사본 폴더를 다시 읽지 못했다"; return 1; }
   totals "$w/disk"
   if [ "$TOTAL_N" != "$src_n" ] || [ "$TOTAL_BYTES" != "$src_bytes" ]; then
     problem "$bucket: 사본이 원본과 다르다(원본 $src_n 개 $src_bytes 바이트, 사본 $TOTAL_N 개 $TOTAL_BYTES 바이트)"
@@ -475,11 +547,12 @@ backup_dumps() {
     *) problem "db-dumps: 덤프를 옮기는 단계(stage-dumps)의 결과가 없다"; return 1 ;;
   esac
   [ -d "$DUMPS" ] || { problem "db-dumps: 옮겨 둔 덤프 폴더가 없다"; return 1; }
+  if [ -L "$dst" ]; then problem "db-dumps: 사본 폴더 자리에 심볼릭 링크가 있다"; return 1; fi
   mkdir -p "$dst" "$w" || { problem "db-dumps: 백업 폴더에 쓰지 못했다"; return 1; }
-  if ! scan "$DUMPS" "$w/src.raw" || ! scan "$dst" "$w/dst.raw"; then problem "db-dumps: 폴더를 읽지 못했다"; return 1; fi
+  if ! scan_clean "$DUMPS" "$w/src.raw" || ! scan_clean "$dst" "$w/dst.raw"; then problem "db-dumps: 폴더를 읽지 못했다(들어갈 수 없는 폴더나 제어 글자가 든 이름이 있다)"; return 1; fi
   totals "$w/src.raw"
   src_n=$TOTAL_N src_bytes=$TOTAL_BYTES
-  if [ "$staged" != "ok $src_n $src_bytes" ]; then
+  if [ "$TOTAL_BAD" != 0 ] || [ "$staged" != "ok $src_n $src_bytes" ]; then
     problem "db-dumps: 옮겨 둔 덤프가 stage-dumps 가 적은 것과 다르다"
     bad_dumps=1
   fi
@@ -492,7 +565,7 @@ backup_dumps() {
     tmp="$dst/.incoming"
     rm -f "$tmp"
     if cp -- "$DUMPS/$key" "$tmp" 2>/dev/null && [ "$(file_size "$tmp")" = "$size" ] \
-      && [ ! -d "$dest" ] && mkdir -p "${dest%/*}" 2>/dev/null && mv -f "$tmp" "$dest" 2>/dev/null; then
+      && link_free "$dst" "$key" && [ ! -d "$dest" ] && mkdir -p "${dest%/*}" 2>/dev/null && mv -f "$tmp" "$dest" 2>/dev/null; then
       copied=$((copied + 1))
     else
       copy_failed=$((copy_failed + 1))
@@ -503,7 +576,7 @@ backup_dumps() {
     problem "db-dumps: 파일 $copy_failed 개를 복사하지 못했다"
     bad_dumps=1
   fi
-  scan "$dst" "$w/dst.raw" && sort "$w/dst.raw" > "$w/dst" && comm -23 "$w/src" "$w/dst" > "$w/missing" \
+  scan_clean "$dst" "$w/dst.raw" && sort "$w/dst.raw" > "$w/dst" && comm -23 "$w/src" "$w/dst" > "$w/missing" \
     || { problem "db-dumps: 사본 폴더를 다시 읽지 못했다"; return 1; }
   missing=$(count_lines "$w/missing")
   if [ "$missing" != 0 ]; then
@@ -517,6 +590,56 @@ backup_dumps() {
   return "$bad_dumps"
 }
 
+# 시계를 본다. PURGE_OK(이번 실행에서 deleted/ 를 지워도 되는가), REC_NOW(새로 옮긴 것에 적을 시각), CLOCK_NOTE(이상하면 까닭)를 채운다.
+#   state/clock         마지막으로 믿은 실행 시각. 뒤로 가지 않는다.
+#   state/clock.pending 믿은 시각보다 CLOCK_JUMP_DAYS 일 넘게 앞선 시각을 처음 본 값. 다음 실행이 여기서 이어지면 믿는다.
+check_clock() {
+  local t="" p="" f has_pending="" jump=$((CLOCK_JUMP_DAYS * 86400))
+  local clock="$ROOT/state/clock" pend="$ROOT/state/clock.pending"
+  PURGE_OK="y"
+  REC_NOW=$NOW
+  CLOCK_NOTE=""
+  if [ -L "$clock" ] || [ -L "$pend" ]; then
+    PURGE_OK=""
+    CLOCK_NOTE="state/clock 자리에 심볼릭 링크가 있다"
+    return 0
+  fi
+  if [ -f "$clock" ]; then IFS= read -r t < "$clock" || true; fi
+  if [ -f "$pend" ]; then IFS= read -r p < "$pend" || true; fi
+  if [[ ! $t =~ ^[1-9][0-9]{0,11}$ ]]; then t=""; fi
+  if [[ ! $p =~ ^[1-9][0-9]{0,11}$ ]]; then p=""; fi
+  if [ -z "$t" ]; then
+    # 믿은 시각이 없다. 삭제 대기 기록도 없으면 첫 실행이니 지금 시각을 믿는다. 기록이 있으면 견줄 것이 없으므로 앞선 시각처럼 다룬다.
+    for f in "$ROOT"/buckets/*/state/deleted.tsv; do
+      if [ -s "$f" ]; then has_pending="y"; fi
+    done
+    if [ -n "$has_pending" ]; then t=0; fi
+  fi
+  if [ -n "$t" ] && [ "$NOW" -lt "$t" ]; then
+    PURGE_OK=""
+    REC_NOW=$t
+    CLOCK_NOTE="지금 시각이 마지막으로 믿은 실행 시각보다 이르다"
+    return 0
+  fi
+  if [ -n "$t" ] && [ $((NOW - t)) -gt "$jump" ]; then
+    if [ -z "$p" ] || [ "$NOW" -lt "$p" ] || [ $((NOW - p)) -gt "$jump" ]; then
+      PURGE_OK=""
+      CLOCK_NOTE="지금 시각이 마지막으로 믿은 실행 시각보다 $CLOCK_JUMP_DAYS 일 넘게 앞선다(오래 쉬었거나 시계가 틀렸다). 다음 실행이 이 시각에서 이어지면 믿는다"
+      rm -f "$pend.tmp"
+      say "$NOW" > "$pend.tmp" && mv -f "$pend.tmp" "$pend" || CLOCK_NOTE="$CLOCK_NOTE. clock.pending 을 쓰지 못했다"
+      return 0
+    fi
+  fi
+  rm -f "$clock.tmp"
+  if say "$NOW" > "$clock.tmp" && mv -f "$clock.tmp" "$clock"; then
+    rm -f "$pend"
+  else
+    PURGE_OK=""
+    CLOCK_NOTE="state/clock 을 쓰지 못했다"
+  fi
+  return 0
+}
+
 stamp() { date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || say "epoch-$NOW"; }
 
 # $1 = full 이면 모든 버킷과 DB 덤프를 담고 성공 기록을 남긴다. buckets 면 버킷만 담고 기록은 남기지 않는다(복구 시험).
@@ -526,6 +649,10 @@ run_backup() {
   local -a buckets=()
   SUMMARY=""
   PROBLEMS=""
+  check_clock
+  if [ -n "$CLOCK_NOTE" ]; then
+    say "  주의: $CLOCK_NOTE. 이번 실행에서는 deleted/ 를 지우지 않는다(삭제 대기 건수는 버킷 줄에 있다)."
+  fi
   if ! "$MC" ls --json "$BACKUP_ALIAS/" > "$WORK/buckets.json" 2>/dev/null </dev/null; then
     problem "버킷 목록을 읽지 못했다"
     return 1
@@ -560,7 +687,9 @@ run_backup() {
     SUMMARY="$SUMMARY | 사본에만있는버킷=$orphans"
   fi
   if [ "$mode" = full ]; then backup_dumps || failed=1; fi
+  if [ -n "$CLOCK_NOTE" ]; then SUMMARY="$SUMMARY | 지우기건너뜀=시계"; fi
   if [ "$failed" != 0 ]; then
+    rm -f "$ROOT/state/last-failure" 2>/dev/null || true
     printf '%s 실패 %s\n' "$(stamp)" "$PROBLEMS" > "$ROOT/state/last-failure" 2>/dev/null || true
     return 1
   fi
@@ -569,9 +698,11 @@ run_backup() {
     return 0
   fi
   record="$(stamp) 성공 버킷=$count | $SUMMARY"
-  say "$record" > "$ROOT/state/last-success.tmp" \
-    && mv -f "$ROOT/state/last-success.tmp" "$ROOT/state/last-success" \
+  # last-success 를 맨 마지막에 적는다: history.log 를 쓰지 못한 실행이 last-success 만 바꾸고 실패로 끝나지 않게.
+  [ ! -L "$ROOT/state/history.log" ] && rm -f "$ROOT/state/last-success.tmp" \
     && say "$record" >> "$ROOT/state/history.log" \
+    && say "$record" > "$ROOT/state/last-success.tmp" \
+    && mv -f "$ROOT/state/last-success.tmp" "$ROOT/state/last-success" \
     || { problem "성공 기록을 쓰지 못했다"; return 1; }
   say "백업 성공: $record"
 }
@@ -602,9 +733,13 @@ cmd_stage_dumps() {
   mkdir "$STAGE/files" || die "임시 폴더에 쓰지 못했다."
   [ -d "$DUMPS_SOURCE" ] || stage_fail "덤프 폴더가 없다"
   scan "$DUMPS_SOURCE" "$STAGE/scan" 2>/dev/null || stage_fail "덤프 폴더를 읽지 못했다"
+  # 이름에 줄바꿈 같은 제어 글자가 든 파일은 scan 이 적지 않고 센다. 옮기지 않고 실패로 센다.
+  name_bad=$SCAN_SKIPPED
   totals "$STAGE/scan"
   src_n=$TOTAL_N src_bytes=$TOTAL_BYTES
+  name_bad=$((name_bad + TOTAL_BAD))
   while IFS="$TAB" read -r key size; do
+    if [[ ! $size =~ ^[0-9]{1,18}$ ]]; then continue; fi
     key_class "$key"
     if [ "$KC" = 2 ] || ! safe_key "$key"; then name_bad=$((name_bad + 1)); continue; fi
     dest="$DUMPS/$key"
@@ -653,7 +788,7 @@ count_remote() {
 }
 
 count_copy() {
-  scan "$ROOT/buckets/$TEST_BUCKET/data" "$WORK/count-copy" || die "사본 폴더를 읽지 못했다."
+  scan_clean "$ROOT/buckets/$TEST_BUCKET/data" "$WORK/count-copy" || die "사본 폴더를 읽지 못했다."
   count_lines "$WORK/count-copy"
 }
 
@@ -670,6 +805,7 @@ cmd_restore_test() {
   take_lock
   connect_backup
   connect_admin
+  bucket_dirs_plain "$TEST_BUCKET" || die "사본 폴더 자리에 심볼릭 링크가 있다. 아무것도 하지 않았다."
   [ "$(count_remote "$TEST_BUCKET/$prefix" --versions)" = 0 ] || die "버킷의 시험 접두 $prefix 에 남은 것이 있다. 먼저 k8s/minio-buckets.sh clean-test."
   if [ -e "$ROOT/buckets/$TEST_BUCKET/data/ops-restore-test" ] || [ -e "$ROOT/buckets/$TEST_BUCKET/deleted/ops-restore-test" ]; then
     # 버킷의 시험 접두가 비어 있는 것을 방금 보았으므로, 사본에 남은 것은 끊긴 전 시험의 시험 파일뿐이다.
@@ -723,7 +859,7 @@ restore_plan() {
   "$MC" ls --recursive --json "$ADMIN_ALIAS/$1/" > "$WORK/listing.json" 2>/dev/null </dev/null || die "버킷 목록을 읽지 못했다."
   read_listing "$WORK/listing.json" "$WORK/remote.raw"
   [ "$LIST_ERR" = 0 ] || die "버킷 목록에서 읽지 못한 줄이 $LIST_ERR 개다. 아무것도 올리지 않았다."
-  scan "$2" "$WORK/disk" || die "사본 폴더를 읽지 못했다."
+  scan_clean "$2" "$WORK/disk" || die "사본 폴더를 읽지 못했다."
   cut -f1,2 "$WORK/remote.raw" | sort > "$WORK/remote" && sort "$WORK/disk" > "$WORK/disk.sorted" \
     && cut -f1 "$WORK/remote" | sort > "$WORK/remote.keys" && cut -f1 "$WORK/disk" | sort > "$WORK/disk.keys" \
     && comm -23 "$WORK/disk.keys" "$WORK/remote.keys" > "$WORK/missing" \
@@ -740,6 +876,7 @@ cmd_restore() {
   if [[ ! $bucket =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || [[ $bucket == *..* ]]; then die "버킷 이름이 아니다."; fi
   preflight
   data="$ROOT/buckets/$bucket/data"
+  bucket_dirs_plain "$bucket" || die "사본 폴더 자리에 심볼릭 링크가 있다. 아무것도 올리지 않았다."
   [ -d "$data" ] || die "사본에 그 버킷이 없다(buckets/$bucket/data)."
   start_work
   take_lock

@@ -85,7 +85,19 @@ case "$cmd" in
       *--recursive*)
         [ -f "$file" ] || exit 1
         if [ "${FAKE_FAIL_LS:-}" = "$bucket" ]; then exit 1; fi
-        listing
+        # FAKE_TRUNC_LS=<버킷> 이면 그 버킷의 목록을 FAKE_TRUNC_KEEP 줄에서 끊고 0 으로 끝난다.
+        # FAKE_TRUNC_CALLS 는 끊을 호출 번호들(한 실행 안에서 그 버킷의 몇 번째 목록 읽기인가) 또는 all.
+        n=0
+        if [ -f "$S3/ls-n.$bucket" ]; then IFS= read -r n < "$S3/ls-n.$bucket"; fi
+        n=$((n + 1))
+        printf '%s\n' "$n" > "$S3/ls-n.$bucket"
+        cut_here=""
+        if [ "${FAKE_TRUNC_LS:-}" = "$bucket" ]; then
+          case " ${FAKE_TRUNC_CALLS:-all} " in
+            *" all "* | *" $n "*) cut_here="y" ;;
+          esac
+        fi
+        if [ -n "$cut_here" ]; then listing | head -n "${FAKE_TRUNC_KEEP:-1}"; else listing; fi
         if [ "${FAKE_BAD_LINE:-}" = "$bucket" ]; then printf '{"status":"error","error":{"message":"x"}}\n'; fi
         ;;
       *)
@@ -143,8 +155,14 @@ drop() {
 
 # $1 = 날(T0 에서 며칠 뒤), 나머지 = 명령. 출력은 $ENV/out, 종료 코드는 CODE.
 # run 이면 CronJob 처럼 먼저 stage-dumps(initContainer)를 돌린다. 그 출력은 $ENV/stage-out, 종료 코드는 STAGE_CODE.
+# 매일 도는 CronJob 을 흉내 낸다: state/clock 이 있으면 어제도 돌았던 것으로 맞춘다. 시계 시험은 CLOCK_AS_IS=y 로 이것을 끈다.
 run_at() {
   day="$1"; shift
+  rm -f "$ENV/s3"/ls-n.*
+  if [ -z "${CLOCK_AS_IS:-}" ] && [ -f "$ROOT/state/clock" ]; then
+    printf '%s\n' $((T0 + (day - 1) * DAY)) > "$ROOT/state/clock"
+    rm -f "$ROOT/state/clock.pending"
+  fi
   if [ "$1" = run ] && [ "$#" = 1 ]; then
     BACKUP_DUMPS_DIR="$ENV/dumps" BACKUP_STAGE_DIR="$ENV/stage" bash "$SCRIPT" stage-dumps > "$ENV/stage-out" 2>&1
     STAGE_CODE=$?
@@ -164,6 +182,16 @@ is() { [ "$1" = "$2" ]; }
 has_text() { grep -q -- "$1" "$2"; }
 content_is() { [ -f "$1" ] && [ "$(cat "$1")" = "$2" ]; }
 exists() { [ -e "$1" ]; }
+# 폴더 $1 을 가리키는 링크 $2 를 만든다. 심볼릭 링크를 못 만드는 Windows 에서는 junction 을 쓴다(bash 는 그것도 링크로 본다).
+link_dir() {
+  ln -s "$1" "$2" 2>/dev/null
+  if [ -L "$2" ]; then return 0; fi
+  rm -rf "$2" 2>/dev/null
+  if command -v cygpath >/dev/null 2>&1 && command -v cmd >/dev/null 2>&1; then
+    cmd //c "mklink /J $(cygpath -w "$2") $(cygpath -w "$1")" >/dev/null 2>&1
+  fi
+  [ -L "$2" ]
+}
 # 폴더 아래의 파일 수
 files_in() { find "$1" -type f 2>/dev/null | LC_ALL=C awk 'END { print NR }'; }
 
@@ -392,6 +420,228 @@ run_at 7 run
 check_not is "$CODE" 0
 check has_text "버킷이 하나도 보이지 않는다" "$ENV/out"
 check content_is "$ROOT/buckets/photos/data/a/one.txt" "one"
+
+# -------------------------------------------------------------------------
+fresh "시계가 뒤로 갔다가 돌아와도 30일 전에는 지우지 않는다" clockback
+CLOCK_AS_IS=y
+bucket photos
+put photos "a/gone.jpg" "gone"; put photos "a/later.jpg" "later"; put photos "a/stay.jpg" "stay"
+run_at 0 run
+check is "$CODE" 0
+check content_is "$ROOT/state/clock" "$T0"
+drop photos "a/gone.jpg"
+run_at 1 run
+check is "$CODE" 0
+check content_is "$ROOT/buckets/photos/state/deleted.tsv" "a/gone.jpg$TAB$((T0 + DAY))"
+cp "$ROOT/buckets/photos/state/deleted.tsv" "$ENV/moved-before"
+# 시계가 400일 뒤로 간 채 한 번 돈다. 지우지 않고, 적힌 옮긴 시각을 바꾸지 않고, 새로 옮긴 것에는 믿은 시각을 적는다.
+drop photos "a/later.jpg"
+run_at -400 run
+check is "$CODE" 0
+check has_text "마지막으로 믿은 실행 시각보다 이르다" "$ENV/out"
+check has_text "지우기건너뜀=시계" "$ROOT/state/last-success"
+check has_text "삭제대기로옮김=1 삭제대기=2 지움=0" "$ENV/out"
+check content_is "$ROOT/state/clock" "$((T0 + DAY))"
+check grep -q -x "a/gone.jpg$TAB$((T0 + DAY))" "$ROOT/buckets/photos/state/deleted.tsv"
+check grep -q -x "a/later.jpg$TAB$((T0 + DAY))" "$ROOT/buckets/photos/state/deleted.tsv"
+check_not has_text "gone" "$ENV/out"
+# 시계가 돌아온 뒤: 옮긴 지 30일이 되기 전에는 그대로 있다.
+run_at 2 run
+check is "$CODE" 0
+check_not has_text "지우기건너뜀" "$ROOT/state/last-success"
+check content_is "$ROOT/buckets/photos/deleted/a/gone.jpg" "gone"
+check content_is "$ROOT/buckets/photos/deleted/a/later.jpg" "later"
+unset CLOCK_AS_IS
+run_at 30 run
+check is "$CODE" 0
+check content_is "$ROOT/buckets/photos/deleted/a/gone.jpg" "gone"
+check has_text "삭제대기=2 지움=0" "$ENV/out"
+run_at 31 run
+check is "$CODE" 0
+check_not exists "$ROOT/buckets/photos/deleted/a/gone.jpg"
+check_not exists "$ROOT/buckets/photos/deleted/a/later.jpg"
+check content_is "$ROOT/buckets/photos/data/a/stay.jpg" "stay"
+
+fresh "시계가 한 번 크게 앞서 돌아도 지우지 않는다" clockahead
+CLOCK_AS_IS=y
+bucket photos
+put photos "a/gone.jpg" "gone"; put photos "a/later.jpg" "later"; put photos "a/stay.jpg" "stay"
+run_at 0 run
+drop photos "a/gone.jpg"
+run_at 1 run
+check is "$CODE" 0
+# 500일 앞선 시각으로 한 번 돈다. 지우지 않고, 그 시각을 아직 믿지 않는다.
+drop photos "a/later.jpg"
+run_at 500 run
+check is "$CODE" 0
+check has_text "3 일 넘게 앞선다" "$ENV/out"
+check has_text "삭제대기로옮김=1 삭제대기=2 지움=0" "$ENV/out"
+check content_is "$ROOT/buckets/photos/deleted/a/gone.jpg" "gone"
+check content_is "$ROOT/state/clock" "$((T0 + DAY))"
+check content_is "$ROOT/state/clock.pending" "$((T0 + 500 * DAY))"
+# 시계가 돌아오면 평소대로 간다. 앞선 시각으로 적힌 것은 그 시각에서 30일을 센다(더 이른 값으로 바꾸지 않는다).
+run_at 2 run
+check is "$CODE" 0
+check_not exists "$ROOT/state/clock.pending"
+check has_text "옮긴 시각이 지금보다 뒤인 삭제 대기가 1 개" "$ENV/out"
+check grep -q -x "a/later.jpg$TAB$((T0 + 500 * DAY))" "$ROOT/buckets/photos/state/deleted.tsv"
+unset CLOCK_AS_IS
+run_at 31 run
+check is "$CODE" 0
+check_not exists "$ROOT/buckets/photos/deleted/a/gone.jpg"
+check content_is "$ROOT/buckets/photos/deleted/a/later.jpg" "later"
+# 오래 쉬었다가 다시 도는 것도 같은 길이다: 첫 실행은 지우지 않고 다음 날부터 지운다.
+CLOCK_AS_IS=y
+drop photos "a/stay.jpg"; put photos "a/new.jpg" "new"
+run_at 32 run
+run_at 80 run
+check is "$CODE" 0
+check has_text "3 일 넘게 앞선다" "$ENV/out"
+check content_is "$ROOT/buckets/photos/deleted/a/stay.jpg" "stay"
+run_at 81 run
+check is "$CODE" 0
+check_not exists "$ROOT/buckets/photos/deleted/a/stay.jpg"
+check content_is "$ROOT/buckets/photos/deleted/a/later.jpg" "later"
+# 알려진 한계: 틀린 앞선 시각으로 두 번 이어 돌면 그 시각을 믿는다.
+drop photos "a/new.jpg"
+run_at 82 run
+run_at 300 run
+check content_is "$ROOT/buckets/photos/deleted/a/new.jpg" "new"
+run_at 301 run
+check is "$CODE" 0
+check_not exists "$ROOT/buckets/photos/deleted/a/new.jpg"
+# state/clock 을 잃었는데 삭제 대기가 있으면 견줄 것이 없으므로 그 실행은 지우지 않는다.
+drop photos "a/new.jpg" 2>/dev/null; put photos "b/one.jpg" "one"; put photos "b/two.jpg" "two"
+run_at 302 run
+drop photos "b/one.jpg"
+run_at 303 run
+rm "$ROOT/state/clock"
+run_at 400 run
+check is "$CODE" 0
+check has_text "지우기건너뜀=시계" "$ROOT/state/last-success"
+check content_is "$ROOT/buckets/photos/deleted/b/one.jpg" "one"
+run_at 401 run
+check is "$CODE" 0
+check_not exists "$ROOT/buckets/photos/deleted/b/one.jpg"
+unset CLOCK_AS_IS
+
+# -------------------------------------------------------------------------
+fresh "종료 코드 0 으로 끊긴 목록을 믿지 않는다" listing
+bucket photos; bucket files
+for i in 1 2 3 4 5 6; do put photos "p/$i.jpg" "photo$i"; done
+put files "f/one.txt" "one"
+run_at 0 run
+check is "$CODE" 0
+cp "$ROOT/state/last-success" "$ENV/before"
+# 한 번만 끊기면 다시 읽어 맞춘 뒤 평소대로 간다.
+: > "$ENV/s3/calls"
+FAKE_TRUNC_LS=photos FAKE_TRUNC_KEEP=2 FAKE_TRUNC_CALLS="1"; export FAKE_TRUNC_LS FAKE_TRUNC_KEEP FAKE_TRUNC_CALLS
+run_at 1 run
+check is "$CODE" 0
+check is "$(files_in "$ROOT/buckets/photos/data")" 6
+check is "$(files_in "$ROOT/buckets/photos/deleted")" 0
+check is "$(cat "$ENV/s3/ls-n.photos")" 3
+check is "$(cat "$ENV/s3/ls-n.files")" 2
+# 읽을 때마다 다르면 아무것도 옮기지 않고 실패하며 성공 기록을 바꾸지 않는다. 다른 버킷은 끝까지 간다.
+cp "$ROOT/state/last-success" "$ENV/before"
+put files "f/two.txt" "two"
+FAKE_TRUNC_CALLS="1 3"
+run_at 2 run
+check_not is "$CODE" 0
+check has_text "목록을 세 번 읽었는데 잇달아 같은 것이 없다" "$ENV/out"
+check is "$(files_in "$ROOT/buckets/photos/data")" 6
+check is "$(files_in "$ROOT/buckets/photos/deleted")" 0
+check content_is "$ROOT/buckets/files/data/f/two.txt" "two"
+check cmp -s "$ROOT/state/last-success" "$ENV/before"
+check has_text "실패" "$ROOT/state/last-failure"
+check_not has_text "백업 성공" "$ENV/out"
+# 알려진 한계: 매번 같은 자리에서 끊기면 잡지 못한다. 그래도 지우지 않고 deleted/ 로 옮긴다.
+FAKE_TRUNC_CALLS="all"
+run_at 3 run
+check is "$(files_in "$ROOT/buckets/photos/data")" 2
+check is "$(files_in "$ROOT/buckets/photos/deleted")" 4
+unset FAKE_TRUNC_LS FAKE_TRUNC_KEEP FAKE_TRUNC_CALLS
+# 목록이 돌아오면 다시 받는다.
+run_at 4 run
+check is "$CODE" 0
+check is "$(files_in "$ROOT/buckets/photos/data")" 6
+
+# -------------------------------------------------------------------------
+fresh "history.log 를 쓰지 못하면 last-success 도 바꾸지 않는다" history
+bucket photos; put photos "a/one.txt" "one"
+run_at 0 run
+check is "$CODE" 0
+cp "$ROOT/state/last-success" "$ENV/before"
+mv "$ROOT/state/history.log" "$ENV/history.keep"; mkdir "$ROOT/state/history.log"
+put photos "a/two.txt" "two"
+run_at 1 run
+check_not is "$CODE" 0
+check has_text "성공 기록을 쓰지 못했다" "$ENV/out"
+check cmp -s "$ROOT/state/last-success" "$ENV/before"
+check_not has_text "백업 성공" "$ENV/out"
+rmdir "$ROOT/state/history.log"; mv "$ENV/history.keep" "$ROOT/state/history.log"
+run_at 2 run
+check is "$CODE" 0
+check_not cmp -s "$ROOT/state/last-success" "$ENV/before"
+
+# -------------------------------------------------------------------------
+fresh "덤프 폴더의 줄바꿈 든 이름은 옮기지 않고 실패로 센다" dumpname
+bucket photos; put photos "a/one.txt" "one"
+printf 'good' > "$ENV/dumps/good.sql"
+NLNAME="$ENV/dumps/bad
+7 x[\$(touch INJECTED)]"
+if : > "$NLNAME" 2>/dev/null && [ -f "$NLNAME" ]; then
+  run_at 0 run
+  check is "$STAGE_CODE" 0
+  check has_text "담을 수 없는 이름 1 개" "$ENV/stage/result"
+  check_not is "$CODE" 0
+  check has_text "stage-dumps)가 실패했다" "$ENV/out"
+  check content_is "$ROOT/buckets/photos/data/a/one.txt" "one"
+  check_not exists "$ROOT/state/last-success"
+  check is "$(find "$BASE" "$PWD" -maxdepth 3 -name INJECTED 2>/dev/null | LC_ALL=C awk 'END { print NR }')" 0
+  rm -f "$NLNAME"
+  run_at 1 run
+  check is "$CODE" 0
+  check content_is "$ROOT/db-dumps/good.sql" "good"
+else
+  echo "  (건너뜀: 이 파일 시스템은 줄바꿈 든 이름을 만들지 못한다)"
+fi
+
+# -------------------------------------------------------------------------
+fresh "사본 폴더에 미리 놓인 링크는 따라가지 않는다" links
+bucket photos; put photos "a/one.txt" "one"
+run_at 0 run
+check is "$CODE" 0
+mkdir -p "$ENV/outside"
+if link_dir "$ENV/outside" "$ROOT/buckets/photos/data/evil"; then
+  # 쓸 자리의 위 폴더가 링크다.
+  put photos "evil/in.txt" "through the link"
+  run_at 1 run
+  check_not is "$CODE" 0
+  check has_text "객체 1 개를 받지 못했다" "$ENV/out"
+  check is "$(files_in "$ENV/outside")" 0
+  drop photos "evil/in.txt"; rm "$ROOT/buckets/photos/data/evil"
+  # 버킷의 사본 폴더 자체가 링크다.
+  mv "$ROOT/buckets/photos/deleted" "$ENV/deleted.keep"; link_dir "$ENV/outside" "$ROOT/buckets/photos/deleted"
+  drop photos "a/one.txt"; put photos "a/two.txt" "two"
+  run_at 2 run
+  check_not is "$CODE" 0
+  check has_text "사본 폴더 자리에 심볼릭 링크가 있다" "$ENV/out"
+  check is "$(files_in "$ENV/outside")" 0
+  check content_is "$ROOT/buckets/photos/data/a/one.txt" "one"
+  rm "$ROOT/buckets/photos/deleted"; mv "$ENV/deleted.keep" "$ROOT/buckets/photos/deleted"
+  # state 자리가 링크면 시작하지 않는다.
+  mv "$ROOT/state" "$ENV/state.keep"; link_dir "$ENV/outside" "$ROOT/state"
+  run_at 3 run
+  check_not is "$CODE" 0
+  check has_text "심볼릭 링크가 있다. 아무것도 쓰지 않았다" "$ENV/out"
+  check is "$(files_in "$ENV/outside")" 0
+  rm "$ROOT/state"; mv "$ENV/state.keep" "$ROOT/state"
+  run_at 4 run
+  check is "$CODE" 0
+else
+  echo "  (건너뜀: 이 파일 시스템은 링크를 만들지 못한다)"
+fi
 
 fresh "원본 버킷이 비어 보이면 사본을 비우지 않는다" emptyguard
 bucket photos

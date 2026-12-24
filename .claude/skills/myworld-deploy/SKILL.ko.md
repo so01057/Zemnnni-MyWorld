@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:154cf26c7640 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:1e894041d5c4 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -193,8 +193,8 @@ CronJob `myworld-minio-backup`이 하루에 한 번 모든 버킷과 서버의 D
 | 언제 | 매일 04:30 KST (`k8s/34-minio-backup.yaml`). 03:30의 작업(auth 아이콘 정리, CI의 밤 전체 검증), MinIO의 lifecycle 정리(09:00 KST), 배포 시간대를 피했다 |
 | 무엇을 | MinIO가 보여 주는 모든 버킷의 현재 객체와 서버의 `~/backups`(DB 덤프, 매니페스트 복사본) |
 | 어디로 | 둘째 디스크(`/mnt/myworld-disk2`)의 폴더 `myworld-backup`. 그 디스크의 다른 것은 읽지도 쓰지도 않는다 |
-| 논리 | `k8s/minio-backup.sh`. ConfigMap `myworld-minio-backup-script`로 실린다. `k8s/minio-backup.test.sh`가 가짜 `mc`로 시험한다(`bash k8s/minio-backup.test.sh`, 네트워크 없음. Windows에서는 느리다: 20분쯤) |
-| 키 | `myworld-minio-backup-secret`: MinIO 계정 `myworld-backup`, 정책 `myworld-backup-read`(모든 버킷의 읽기와 목록. 쓰기·삭제·관리 없음) |
+| 논리 | `k8s/minio-backup.sh`. ConfigMap `myworld-minio-backup-script`로 실린다. `k8s/minio-backup.test.sh`가 가짜 `mc`로 시험한다(`bash k8s/minio-backup.test.sh`, 네트워크 없음. Windows에서는 느리다: 35분쯤) |
+| 키 | `myworld-minio-backup-secret`: MinIO 계정 `myworld-backup`, 정책 `myworld-backup-read`(모든 버킷의 읽기와 목록. 쓰기·삭제·관리 없음. 서비스 계정 액션은 Deny라서 이 키로 자기 접속 키를 더 만들지 못한다) |
 | 도구 | 서버에 이미 있는 MinIO 이미지의 `mc`를 스크립트가 부른다. 새 이미지도, 서버에 까는 것도 없다 |
 
 `myworld-backup` 안:
@@ -206,15 +206,17 @@ CronJob `myworld-minio-backup`이 하루에 한 번 모든 버킷과 서버의 D
 | `buckets/<버킷>/deleted/<키>` | 버킷에서 사라진 객체. 30일 뒤 지워지기를 기다린다 |
 | `buckets/<버킷>/state/` | `etags.tsv`(받은 것), `deleted.tsv`(객체마다 `deleted/`로 옮긴 시각) |
 | `db-dumps/` | 서버 `~/backups`의 사본. 이 사본에서는 아무것도 지우지 않는다: 저장소에 덤프 보관 규칙이 없다 |
-| `state/` | `last-success`, `last-failure`, `history.log`(실행마다 한 줄: 시각, 버킷별 원본과 사본의 객체 수·바이트), `lock/` |
+| `state/` | `last-success`, `last-failure`, `history.log`(실행마다 한 줄: 시각, 버킷별 원본과 사본의 객체 수·바이트), `lock/`, `clock`(시계를 믿은 마지막 실행의 시각), `clock.pending` |
 
 한 번의 실행이 하는 일과 실패하는 모양:
 
 - **모든 버킷.** 버킷 목록을 실행마다 MinIO에서 읽고 키의 정책이 `arn:aws:s3:::*`를 덮으므로, 버킷이 새로 생겨도 여기를 고치지 않고 백업된다.
 - **현재 버전만.** `yuunnmy-review`는 버전 보관이 켜져 있지만 지난 버전은 복사하지 않는다. 최신 버전이 삭제 표시인 객체는 지워진 것으로 본다. 객체를 덮어쓰면 사본도 덮어쓰고 옛 내용은 둘째 디스크에 남지 않는다(MinIO의 버전 보관이 주 디스크에 30일 둔다).
-- **지워진 객체는 30일 남는다.** 버킷에서 사라진 객체는 그것을 처음 본 실행에서 `data/`에서 `deleted/`로 옮기고, 옮긴 지 30일이 지난 뒤의 첫 실행에서 `deleted/`에서 지운다(스크립트의 `RETAIN_DAYS`. `mc`의 기능이 아니라 스크립트가 한다). 30일은 지운 순간이 아니라 그 실행부터 세고, 백업이 돌지 않는 동안은 멈춘다. 30일 안에 같은 키가 다시 생기면 `data/`에 새 내용을 담고 옛 내용은 제 날짜까지 `deleted/`에 둔다. 또 지워지면 더 새 내용이 `deleted/`의 옛 내용을 덮고 30일을 다시 센다. **그래서 사용자가 지운 사진이나 탈퇴 뒤 정리로 지워진 사진은 30일쯤 뒤 사본에서도 사라지고, 그때까지는 둘째 디스크에 있다.**
+- **지워진 객체는 30일 남는다.** 버킷에서 사라진 객체는 그것을 처음 본 실행에서 `data/`에서 `deleted/`로 옮기고, 옮긴 지 30일이 지난 뒤의 첫 실행에서 `deleted/`에서 지운다(스크립트의 `RETAIN_DAYS`. `mc`의 기능이 아니라 스크립트가 한다). 30일은 지운 순간이 아니라 그 실행부터 세고, 그사이 백업이 돌았든 아니든 벽시계로 센다. 30일 안에 같은 키가 다시 생기면 `data/`에 새 내용을 담고 옛 내용은 제 날짜까지 `deleted/`에 둔다. 또 지워지면 더 새 내용이 `deleted/`의 옛 내용을 덮고 30일을 다시 센다. **그래서 사용자가 지운 사진이나 탈퇴 뒤 정리로 지워진 사진은 30일쯤 뒤 사본에서도 사라지고, 그때까지는 둘째 디스크에 있다.**
+- **시계가 틀리면 지우지 않는다.** `state/clock`은 시계를 믿은 마지막 실행의 시각이고 뒤로 가지 않는다. 시계가 그보다 이른 실행은 `deleted/`에서 아무것도 지우지 않고, 새로 옮긴 것에는 `state/clock`의 시각을 적는다. 시계가 그보다 3일 넘게 앞선 실행(`CLOCK_JUMP_DAYS`: 오래 쉬었거나 시계가 틀렸다)도 아무것도 지우지 않고 그 시각만 `clock.pending`에 적어 둔다. 다음 실행이 거기서 이어지면 시계를 다시 믿으므로, 오래 쉰 뒤에는 지우기가 한 번 늦게 시작한다. 적힌 옮긴 시각은 더 이른 값으로 바꾸지 않는다. 그런 실행도 성공으로 끝나고 `주의:` 줄을 찍으며 성공 줄에 `지우기건너뜀=시계`가 붙는다: 두 번 이어 보이면 서버 시계를 확인하고 주인에게 알린다. 알려진 한계: 같은 틀린 앞선 시각으로 두 번 이어 돌면 그 시각을 믿고, 앞선 시각으로 돈 실행이 옮긴 객체는 그 앞선 시각에서 30일 뒤까지 기다린다.
+- **목록은 두 번 읽는다.** 버킷의 목록은 잇달아 두 번 읽은 것이 같을 때만 믿는다(셋째를 한 번 더 읽어 본다). 아니면 그 버킷의 사본에서 아무것도 옮기지 않고 실행이 실패한다. 종료 코드 0으로 끊긴 목록이 멀쩡한 객체를 `deleted/`로 보내지 않게 하는 것이다. 알려진 한계: 매번 같은 자리에서 끊기는 목록은 잡지 못한다. 그 객체들은 사라지지 않고 `deleted/`로 가며, 다음 멀쩡한 실행에서 `data/`로 돌아온다.
 - **경로를 만들기 전에 키를 검사한다.** 빈 마디, `.`이나 `..` 마디, `/`로 시작하거나 끝나는 키, 역슬래시, 제어 글자, 255바이트를 넘는 마디, 스크립트가 풀 수 없는 JSON escape가 든 키는 쓰지 않고 실행이 실패한다. `mc ls --json`이 찍는 칸 순서와 정확히 맞지 않는 줄이 있으면 아무것도 옮기기 전에 그 버킷이 실패한다.
-- **NTFS.** 디스크는 `windows_names` 없이 ntfs-3g로 마운트하므로, Windows가 금지하는 글자(`: * ? " < > |`, 끝의 점이나 공백, `NUL` 같은 예약 이름)가 든 키는 그대로 저장되고 Linux에서는 읽히지만 Windows에서는 읽히지 않는다. 대소문자만 다른 키는 둘 다 저장된다(ntfs-3g는 대소문자를 가린다). 로그가 두 종류의 수를 센다. 파일이면서 다른 키의 폴더이기도 한 키는 저장할 수 없어 실행이 실패한다. 스크립트는 디스크 안의 소유자, 모드, 링크에 기대지 않는다. 2026-12-25 운영에는 이런 키가 하나도 없었다.
+- **NTFS.** 디스크는 `windows_names` 없이 ntfs-3g로 마운트하므로, Windows가 금지하는 글자(`: * ? " < > |`, 끝의 점이나 공백, `NUL` 같은 예약 이름)가 든 키는 그대로 저장되고 Linux에서는 읽히지만 Windows에서는 읽히지 않는다. 대소문자만 다른 키는 둘 다 저장된다(ntfs-3g는 대소문자를 가린다). 로그가 두 종류의 수를 센다. 파일이면서 다른 키의 폴더이기도 한 키는 저장할 수 없어 실행이 실패한다. 스크립트는 디스크 안의 소유자, 모드, 링크에 기대지 않고, 사본 안에 놓인 심볼릭 링크를 거쳐 쓰지 않는다: 쓸 자리나 그 위 폴더가 링크면 그 쓰기를 거절하고 실행이 실패한다. 2026-12-25 운영에는 이런 키가 하나도 없었다.
 - **부분 실패는 실패다.** 어느 버킷이든 덤프든 목록 읽기, 읽기, 쓰기, 마지막의 개수·바이트 비교 가운데 하나라도 실패하면, 나머지는 끝까지 하고 0이 아닌 코드로 끝나며 성공 기록을 남기지 않는다. 비어 보이는 버킷의 사본에 객체가 10개 이상(`EMPTY_GUARD_MIN`) 있으면 그 사본은 건드리지 않고 실행이 실패한다: 잃었다가 비어 있게 새로 만든 버킷이 사본을 비우면 안 된다. 버킷을 일부러 비운 것이면 그 사본을 어떻게 할지는 주인이 정한다.
 - **로그에 이름이 없다.** 개수와 바이트만 남는다. 객체 이름과 덤프 파일 이름은 파드 로그에 나오지 않는다.
 
@@ -259,7 +261,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-container
    ```
 
 2. **멈추고 사용자에게 확인받는다**: 무엇이 만들어지는지(MinIO 계정, Secret, ConfigMap, CronJob)와 첫 실행이 모든 객체를 둘째 디스크로 복사한다는 것.
-3. 키를 만든다. `backup-key`는 계정과 정책을 만들고, 새 키로 목록과 읽기가 되고 쓰기·삭제·관리 명령이 거절되는지 확인한 뒤, `KEY=value` 두 줄을 표준 출력에만 낸다. 그 두 줄은 서버에서 곧바로 Secret으로 들어가고 PC 화면에는 오지 않는다. 표준 오류 출력은 통째로 받는다: 어느 확인이 통과했는지 거기 나온다.
+3. 키를 만든다. `backup-key`는 계정과 정책을 만들고, 새 키로 목록과 읽기가 되고 쓰기·삭제·관리 명령·서비스 계정 만들기와 보기가 거절되는지 확인한 뒤, `KEY=value` 두 줄을 표준 출력에만 낸다. 그 두 줄은 서버에서 곧바로 Secret으로 들어가고 PC 화면에는 오지 않는다. 표준 오류 출력은 통째로 받는다: 어느 확인이 통과했는지 거기 나온다.
 
    ```bash
    ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-secret --ignore-not-found'
@@ -268,7 +270,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-container
    ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key-status' < k8s/minio-buckets.sh
    ```
 
-   첫 명령은 "백업 전용 키 확인 통과"와 `secret/myworld-minio-backup-secret created`로 끝나야 한다. `describe`는 `BACKUP_ACCESS_KEY: 14 bytes`와 `BACKUP_SECRET_KEY: 40 bytes`를 보여야 한다(값이 아니라 크기를 찍는다). `backup-key`를 `kubectl create secret`으로 넘기는 파이프 없이 돌리지 않고, Secret의 data를 출력하지 않는다. 이 네 명령을 다시 돌리면 키가 바뀐다: `backup-key`는 돌릴 때마다 비밀 키를 새로 정하므로 첫 줄처럼 옛 Secret을 먼저 지워야 한다.
+   첫 명령은 "백업 전용 키 확인 통과"와 `secret/myworld-minio-backup-secret created`로 끝나야 한다. `describe`는 `BACKUP_ACCESS_KEY: 14 bytes`와 `BACKUP_SECRET_KEY: 40 bytes`를 보여야 한다(값이 아니라 크기를 찍는다). `backup-key`를 `kubectl create secret`으로 넘기는 파이프 없이 돌리지 않고, Secret의 data를 출력하지 않는다. 이 네 명령을 다시 돌리면 키가 바뀐다: `backup-key`는 돌릴 때마다 비밀 키를 새로 정하므로 첫 줄처럼 옛 Secret을 먼저 지워야 한다. `backup-key-status`는 계정에 딸린 서비스 계정이나 임시 키가 있어도 실패한다(하나도 없어야 한다: 그런 키는 키를 바꿔도 살아남는다). 그러면 멈추고 주인에게 알린 뒤 `backup-key-remove`(계정과 그에 딸린 키를 모두 지운다)를 돌리고 키를 다시 만든다.
 4. 미리 보고, ConfigMap과 CronJob을 적용한다. `kubectl diff`는 차이가 있으면 1로 끝나는데 처음에는 그것이 정상이다.
 
    ```bash
@@ -277,7 +279,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-container
    ssh myworld-srv 'sudo k3s kubectl -n myworld get cronjob myworld-minio-backup'
    ```
 
-   그 뒤로는 `./k8s/deploy.sh --remote myworld-srv --apply`가 맨 끝 단계로 같은 적용을 하므로, 바뀐 스크립트는 다음 전체 배포 때 클러스터에 들어간다. Secret이 없으면 한 줄로 알리고 건너뛴다.
+   `--render` 출력은 PR·문서·보고에 붙이지 않는다: 서버 계정의 홈 경로와 uid가 들어 있다. 그 뒤로는 `./k8s/deploy.sh --remote myworld-srv --apply`가 맨 끝 단계로 같은 적용을 하므로, 바뀐 스크립트는 다음 전체 배포 때 클러스터에 들어간다. Secret이 없으면 한 줄로 알리고 건너뛴다.
 5. 첫 백업을 손으로 돌리고 로그를 통째로 읽는다.
 
    ```bash
@@ -301,7 +303,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-minio-restore'
 ssh myworld-srv 'sudo k3s kubectl -n myworld delete job myworld-minio-restore'
 ```
 
-`yuunnmy-review`에 `ops-restore-test/backup-probe-<n>.txt`를 올리고, 버킷 백업을 돌리고, 사본의 sha256을 확인하고, 그 사본을 `ops-restore-test/restored-<n>.txt`로 올리고, 다시 읽어 sha256을 한 번 더 확인한 뒤, `ops-restore-test/` 아래의 모든 버전과 삭제 표시, 사본의 시험 파일을 지운다. "복구 시험 통과: 개수가 시작과 같다"로 끝나야 하고 객체, 버전, 사본의 수가 시작과 끝에 같아야 한다. `purge-versions`는 여기에 쓰지 않는다. Job이 중간에 죽었으면 `k8s/minio-buckets.sh`의 `clean-test`를 돌린 뒤 복구 시험을 다시 돌린다: 전 시험이 사본에 남긴 것은 다음 시험이 지운다. 로그를 읽은 뒤에는 늘 Job을 지운다.
+`yuunnmy-review`에 `ops-restore-test/backup-probe-<n>.txt`를 올리고, 버킷 백업을 돌리고, 사본의 sha256을 확인하고, 그 사본을 `ops-restore-test/restored-<n>.txt`로 올리고, 다시 읽어 sha256을 한 번 더 확인한 뒤, `ops-restore-test/` 아래의 모든 버전과 삭제 표시, 사본의 시험 파일을 지운다. "복구 시험 통과: 개수가 시작과 같다"로 끝나야 하고 객체, 버전, 사본의 수가 시작과 끝에 같아야 한다. `purge-versions`는 여기에 쓰지 않는다. Job이 중간에 죽었으면 `k8s/minio-buckets.sh`의 `clean-test`를 돌린 뒤 복구 시험을 다시 돌린다: 전 시험이 사본에 남긴 것은 다음 시험이 지운다. 로그를 읽은 뒤에는 늘 Job을 지운다(잊은 Job은 7일 뒤 스스로 지워진다, `ttlSecondsAfterFinished`).
 
 #### 잃은 뒤 되살리기
 
@@ -341,7 +343,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-
 
 Secret이 없으면 `deploy.sh --apply`가 백업을 다시 건너뛴다. 사본은 주인이 root로 폴더를 지울 때까지 디스크에 남는다. 이 가운데 무엇이든 하기 전에 사용자에게 확인받는다.
 
-운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기. 운영을 건드리지 않아 확인하지 못한 것: ntfs-3g 위의 `hostPath`, init 컨테이너가 서버 계정으로 덤프를 읽는 것, `kubectl create secret --from-env-file=/dev/stdin`, `kubectl create job --from=cronjob`으로 만든 Job이 `lastSuccessfulTime`을 바꾸는지. 첫 운영 실행은 설치 3단계와 5단계에서 특히 조심한다.
+운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기, 그리고 그 키로 서비스 계정을 만들지 못하는 것(Deny가 없으면 만들 수 있었다). 알려진 한계: 받은 객체는 목록과 크기로만 견주고 해시로는 견주지 않는다. 운영을 건드리지 않아 확인하지 못한 것: ntfs-3g가 대소문자만 다른 키와 Windows 금지 글자가 든 이름을 저장하는지(컨테이너 시험은 NTFS가 아니었다. 저장하지 못하면 개수 비교에 걸려 실행이 실패한다), 이 k3s가 CronJob의 `timeZone`을 따르는지, 덤프가 4Gi `emptyDir`에 들어가는지, ntfs-3g 위의 `hostPath`, init 컨테이너가 서버 계정으로 덤프를 읽는 것, `kubectl create secret --from-env-file=/dev/stdin`, `kubectl create job --from=cronjob`으로 만든 Job이 `lastSuccessfulTime`을 바꾸는지. 첫 운영 실행은 설치 3단계와 5단계에서 특히 조심한다.
 
 ## 비밀 값
 

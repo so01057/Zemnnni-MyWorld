@@ -32,13 +32,14 @@
 #   forget-alias                   파드에 남은 접속 별칭을 지운다: 기본 mc 설정 폴더($HOME/.mc)와 남은 mc-buckets-* 폴더.
 #                                  다른 명령이 돌고 있을 때는 돌리지 않는다
 #   backup-key                     둘째 디스크 백업(T-61b)이 쓰는 백업 전용 계정 myworld-backup 을 만든다. 이미 있으면 비밀 키를 새로 바꾼다.
-#                                  정책 myworld-backup-read(모든 버킷의 읽기와 목록만)를 붙이고, 그 키로 목록·읽기는 되고
-#                                  쓰기·삭제·관리 명령은 거절되는지 확인한 뒤, 표준 출력에 BACKUP_ACCESS_KEY=..., BACKUP_SECRET_KEY=...
+#                                  정책 myworld-backup-read(모든 버킷의 읽기와 목록만, 서비스 계정 액션은 Deny)를 붙이고, 그 키로
+#                                  목록·읽기는 되고 쓰기·삭제·관리 명령·자기 서비스 계정 만들기는 거절되는지 확인한 뒤, 표준 출력에 BACKUP_ACCESS_KEY=..., BACKUP_SECRET_KEY=...
 #                                  두 줄만 낸다. 안내와 확인 결과는 표준 오류로 나온다. 표준 출력은 화면에 받지 않고 서버에서
 #                                  kubectl create secret 으로만 넘긴다(명령은 myworld-deploy 스킬의 "둘째 디스크 백업").
 #                                  확인에서 걸리면 계정을 꺼 두고 키를 내지 않는다
-#   backup-key-status              그 계정이 켜져 있는지, 정책이 기대와 정확히 같은지 본다. 키 값은 내지 않는다. 바꾸지 않는다
-#   backup-key-remove              되돌리기: 그 계정과 정책을 지운다
+#   backup-key-status              그 계정이 켜져 있는지, 정책이 기대와 정확히 같은지, 계정에 딸린 서비스 계정·임시 키가 0개인지 본다.
+#                                  키 값은 내지 않는다. 바꾸지 않는다
+#   backup-key-remove              되돌리기: 그 계정(딸린 서비스 계정 포함)과 정책을 지운다
 #
 # 절차와 조심할 점은 myworld-deploy 스킬의 "오브젝트 저장소 (MinIO)" 절에 있다.
 # MC_BIN, MINIO_ENDPOINT 는 로컬에서 시험할 때만 바꾼다.
@@ -712,24 +713,44 @@ cmd_remove_lifecycle() {
 }
 
 # 백업 전용 계정의 정책. 모든 버킷의 읽기와 목록만 준다(버킷이 늘어도 백업에서 빠지지 않게). 쓰기·삭제·설정·관리는 없다.
+# 둘째 문장(Deny)이 없으면 MinIO 는 사용자가 자기 서비스 계정(접속 키)을 스스로 만들게 둔다. 그런 키는 backup-key 로
+# 비밀 키를 바꿔도 살아남으므로, 한 번 샌 키가 바꾼 뒤에도 읽을 길을 남긴다. 그래서 서비스 계정 액션을 Deny 한다.
 backup_policy_json() {
-  printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:GetObject","s3:ListAllMyBuckets","s3:ListBucket"],"Resource":["arn:aws:s3:::*"]}]}\n'
+  printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:GetObject","s3:ListAllMyBuckets","s3:ListBucket"],"Resource":["arn:aws:s3:::*"]},{"Effect":"Deny","Action":["admin:CreateServiceAccount","admin:ListServiceAccounts","admin:RemoveServiceAccount","admin:UpdateServiceAccount"]}]}\n'
 }
 
 # 정책이 가져야 하는 칸 전부(flatten 모양). MinIO 는 Action 의 순서를 부를 때마다 다르게 돌려주므로 Action 은 자리 번호를 떼고 견준다.
 expected_backup_policy() {
-  printf 'Version="2012-10-17"\nStatement.0.Effect="Allow"\nStatement.0.Action="s3:GetBucketLocation"\nStatement.0.Action="s3:GetObject"\nStatement.0.Action="s3:ListAllMyBuckets"\nStatement.0.Action="s3:ListBucket"\nStatement.0.Resource.0="arn:aws:s3:::*"'
+  printf 'Version="2012-10-17"\nStatement.0.Effect="Allow"\nStatement.0.Action="s3:GetBucketLocation"\nStatement.0.Action="s3:GetObject"\nStatement.0.Action="s3:ListAllMyBuckets"\nStatement.0.Action="s3:ListBucket"\nStatement.0.Resource.0="arn:aws:s3:::*"\nStatement.1.Effect="Deny"\nStatement.1.Action="admin:CreateServiceAccount"\nStatement.1.Action="admin:ListServiceAccounts"\nStatement.1.Action="admin:RemoveServiceAccount"\nStatement.1.Action="admin:UpdateServiceAccount"'
 }
 
-# 줄 묶음 $1 에서 Statement.0.Action.<자리>= 의 자리 번호를 뗀다.
+# 줄 묶음 $1 에서 Statement.<문장>.Action.<자리>= 의 자리 번호를 뗀다(문장 번호는 둔다).
 without_action_index() {
   [ -n "$1" ] || return 0
   printf '%s\n' "$1" | while IFS= read -r l; do
     case "$l" in
-      Statement.0.Action.[0-9]=*) printf 'Statement.0.Action=%s\n' "${l#*=}" ;;
+      Statement.[0-9].Action.[0-9]=*) printf '%s=%s\n' "${l%%.[0-9]=*}" "${l#*=}" ;;
       *) printf '%s\n' "$l" ;;
     esac
   done
+}
+
+# 백업 계정에 딸린 서비스 계정(접속 키)과 임시 키가 하나도 없으면 0. 읽지 못했거나 모양이 뜻밖이어도 1.
+no_extra_keys() {
+  keys=$("$MC" admin accesskey ls --json "$ALIAS" "$BACKUP_USER" 2>/dev/null) || return 1
+  case "$keys" in
+    *'"status":"success"'*) ;;
+    *) return 1 ;;
+  esac
+  case "$keys" in
+    *'"svcaccs":null'*) ;;
+    *) return 1 ;;
+  esac
+  case "$keys" in
+    *'"stsKeys":null'*) ;;
+    *) return 1 ;;
+  esac
+  return 0
 }
 
 # 계정이 켜져 있고 정책 하나만 붙어 있으며 그 정책이 기대와 정확히 같은가. 결과 줄은 표준 오류로 낸다.
@@ -752,9 +773,15 @@ check_backup_account() {
   raw=$("$MC" admin policy info --json "$ALIAS" "$BACKUP_POLICY" 2>/dev/null) || raw=""
   flat=$(flatten "$raw") || flat=""
   if same_lines "$(without_action_index "$(lines_under "$flat" "policyInfo.Policy.")")" "$(expected_backup_policy)"; then
-    note "  ✓ 정책이 기대와 정확히 같다: 모든 버킷의 GetObject, ListBucket, GetBucketLocation, ListAllMyBuckets 뿐"
+    note "  ✓ 정책이 기대와 정확히 같다: 모든 버킷의 GetObject, ListBucket, GetBucketLocation, ListAllMyBuckets 허용과 서비스 계정 액션 Deny 뿐"
   else
     note "  ✗ 정책 $BACKUP_POLICY 가 없거나 기대와 다르다"
+    ok=1
+  fi
+  if no_extra_keys; then
+    note "  ✓ 계정에 딸린 서비스 계정·임시 키가 0개다"
+  else
+    note "  ✗ 계정에 딸린 서비스 계정이나 임시 키가 있다(또는 목록을 읽지 못했다). 주인 확인 뒤 backup-key-remove 로 계정째 지우고 backup-key 로 다시 만든다"
     ok=1
   fi
   return "$ok"
@@ -825,6 +852,18 @@ EOF
     refuse_backup_key "새 키로 계정 목록이 보였다."
   fi
   note "  ✓ 새 키의 관리 명령은 거절된다"
+  made=0
+  if "$MC" admin accesskey create "$CHECK_ALIAS" >/dev/null 2>&1; then made=1; fi
+  if "$MC" admin user svcacct add "$CHECK_ALIAS" "$BACKUP_USER" >/dev/null 2>&1; then made=1; fi
+  if "$MC" admin accesskey ls "$CHECK_ALIAS" >/dev/null 2>&1; then made=1; fi
+  if [ "$made" != 0 ] || ! no_extra_keys; then
+    # 만들어진 키가 남지 않게 계정째 지운다(딸린 서비스 계정도 함께 지워진다).
+    "$MC" admin user remove "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || true
+    purge_test || true
+    TEST_KEY=""
+    die "새 키로 자기 서비스 계정을 만들거나 볼 수 있었다. 계정 $BACKUP_USER 을 지웠고 키는 내지 않았다."
+  fi
+  note "  ✓ 새 키로 자기 서비스 계정을 만들거나 볼 수 없다(딸린 키 0개)"
 
   purge_test || die "시험 객체의 버전을 지우지 못했다. clean-test 를 돌린다. 키는 내지 않았다."
   TEST_KEY=""

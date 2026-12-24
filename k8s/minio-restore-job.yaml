@@ -22,6 +22,8 @@ spec:
   # 다시 해 보지 않는다. 실패하면 로그를 읽고 사람이 정한다.
   backoffLimit: 0
   activeDeadlineSeconds: 7200
+  # 로그를 읽은 뒤 지우는 것을 잊어도 7일 뒤 스스로 지워진다(MinIO 루트 자격을 쓰는 Job 이 남아 있지 않게).
+  ttlSecondsAfterFinished: 604800
   template:
     metadata:
       labels:
