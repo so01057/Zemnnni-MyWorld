@@ -8,7 +8,8 @@
  *
  * 기준: origin/main(또는 main)의 끝. 바뀐 파일은 "main 에 HEAD 를 머지하면 main 에서 실제로 바뀌는 파일"(main 끝과 머지 결과 트리의 차이)에
  * 작업 트리의 커밋 안 한 것과 추적 안 된 새 파일을 더한 것이다. merge-base 부터 읽지 않으므로 merge-base 가 둘 이상인 교차 merge 도,
- * main 보다 뒤처진 브랜치도 같은 방식으로 고른다(scripts/owner-gate.mjs 와 같은 기준). main 과 충돌하면 고르지 않고 전부 돈다.
+ * main 보다 뒤처진 브랜치도 같은 방식으로 고른다. main 과 충돌하면 고르지 않고 전부 돈다.
+ * (scripts/owner-gate.mjs 는 이 머지 결과에 merge-base 부터 head 까지 바뀐 파일을 더해 판정한다. 여기서는 머지 결과만 본다.)
  * VERIFY_BASE(없으면 E2E_SCREENS_BASE)를 주면 머지하지 않고 그 커밋부터 작업 트리까지를 그대로 견준다.
  * VERIFY_HEAD(없으면 E2E_SCREENS_HEAD)가 있으면 작업 트리 대신 그 커밋을 본다.
  * 바뀐 파일은 이름 바꾸기 감지를 끄고(--no-renames) 읽는다. 켜 두면 옮긴 파일의 옛 경로가 빠져, 파일을 잃은 단위가 검증에서 빠진다.

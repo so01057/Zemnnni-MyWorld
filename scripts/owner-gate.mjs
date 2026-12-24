@@ -10,7 +10,9 @@
  * 환경 변수 PR(번호)과 GITHUB_REPOSITORY가 있으면 민감한 PR의 보안 점검 통과를 gh api로 확인한다.
  * 통과 조건은 securityOk()에 있다. EVENT_ACTION=synchronize(새 push)면 통과로 보지 않는다.
  *
- * 바뀐 파일은 "base에 head를 머지하면 base에서 실제로 바뀌는 파일"이다(mergeResult()). 머지가 충돌하면 판정하지 않고 실패한다.
+ * 바뀐 파일은 두 기준의 합집합이다(mergeResult()). 하나는 "base에 head를 머지하면 base에서 실제로 바뀌는 파일",
+ * 다른 하나는 "merge base부터 head까지 바뀐 파일"(merge base가 여럿이면 모두)이다. 둘 중 하나라도 민감한 경로를 내면 민감이다.
+ * 머지가 충돌하거나, 저장소가 얕은 clone이거나, merge base를 읽지 못하면 판정하지 않고 실패한다.
  * 옮기거나 이름을 바꾼 파일은 옛 경로와 새 경로를 둘 다 본다. 경로는 대소문자를 가리지 않고 패턴과 견준다.
  *
  * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, security_ok=true|false,
@@ -65,37 +67,51 @@ function gitOut(cwd, args) {
 }
 
 /*
- * base에 head를 머지한 결과 → { base, head, tree, files }. files가 판정에 쓰는 유일한 파일 목록이다:
- * base 커밋과 머지 결과 트리의 차이, 곧 이 PR을 머지하면 base 브랜치에서 실제로 바뀌는 파일이다.
- * merge base부터 head까지(git diff base...head)로 읽지 않는 까닭: head가 base의 조상 둘을 합친 교차 merge면 merge base가
- * 둘이고 git이 하나만 골라, base의 민감한 파일을 옛 내용으로 되돌리는 변경이 목록에서 빠질 수 있다.
- * 머지 결과로 읽으면 base가 head보다 앞서 있어도(뒤처진 브랜치) base 쪽 변경은 목록에 들어오지 않는다.
+ * 판정에 쓰는 유일한 파일 목록 → { base, head, tree, bases, files, merged, ranged }. files는 아래 둘의 합집합이다.
+ *   merged : base 커밋과 "base에 head를 머지한 결과 트리"의 차이. 이 PR을 머지하면 base 브랜치에서 실제로 바뀌는 파일이다.
+ *            head가 base의 조상 둘을 합친 교차 merge면 merge base가 둘이고, git diff base...head는 그중 하나만 골라
+ *            base의 민감한 파일을 옛 내용으로 되돌리는 변경을 놓칠 수 있다. 머지 결과로 읽으면 놓치지 않는다.
+ *   ranged : merge base부터 head까지 바뀐 파일. merge base가 여럿이면 하나를 고르지 않고 모두에 대해 읽어 합친다.
+ *            머지 결과만 보면 "base에 이미 들어 있는 것과 똑같은 변경"을 담은 head가 목록에서 빠진다. 판정 뒤 base가 그 변경을
+ *            되돌리면, head를 머지할 때 그 변경이 판정 없이 다시 들어간다. 그래서 head가 스스로 고친 파일도 함께 본다.
+ * 합집합이라 git diff base...head 하나로 읽던 때보다 느슨해지는 경우가 없다. 대신 과하게 잡는 경우가 있다:
+ * 교차 merge인 head는 다른 merge base 쪽에서 온(base에 이미 들어 있는) 변경도 제 변경으로 잡힌다.
  *   merge-tree --write-tree : 작업 폴더와 인덱스를 건드리지 않고 머지 결과 트리만 만든다(git 2.38 이상).
  *   --no-renames            : 옮기거나 이름을 바꾼 파일을 옛 경로 삭제 + 새 경로 추가로 읽는다. 이름 바꾸기 감지가 켜져 있으면
  *                             --name-only가 새 경로만 찍어, 민감한 파일을 밖으로 옮긴 PR이 민감하지 않게 보인다.
  *                             복사 감지도 함께 꺼지고, 사용자 git 설정(diff.renames)보다 앞선다.
  *   -z                      : 경로를 NUL로 끊어 그대로 읽는다. -z가 없으면 git이 한글·따옴표·제어 문자가 든 경로를
  *                             따옴표로 감싸고 바꿔 적어 패턴에 걸리지 않는다.
- * 머지가 충돌하거나(공통 조상이 없는 경우 포함) git이 실패하면 던진다. 판정을 내지 않고 끝나므로 자동 머지되지 않는다.
+ * 아래는 모두 던진다. 판정을 내지 않고 끝나므로 자동 머지되지 않는다.
+ *   - 얕은 clone(이력이 잘려 merge base와 머지 결과가 실제와 다를 수 있다)
+ *   - 머지 충돌, 공통 조상 없음, merge base를 하나도 읽지 못함, git 실패
  */
 export function mergeResult(base, head = 'HEAD', cwd = root) {
+  if (gitOut(cwd, ['rev-parse', '--is-shallow-repository']).trim() !== 'false') {
+    throw new Error('얕은 clone이라 판정하지 않는다. 이력을 모두 받은 저장소에서 돌린다(git fetch --unshallow, CI는 fetch-depth: 0)');
+  }
   const commit = (rev) => {
     const sha = gitOut(cwd, ['rev-parse', '--verify', '--end-of-options', `${rev}^{commit}`]).trim();
     if (!OID.test(sha)) throw new Error(`커밋을 읽지 못했다: ${rev}`);
     return sha;
   };
+  const names = (from, to) => gitOut(cwd, ['diff', '--no-renames', '--name-only', '-z', from, to, '--']).split('\0').filter(Boolean);
   const baseSha = commit(base);
   const headSha = commit(head);
-  const merged = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', baseSha, headSha], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
-  const [tree, ...conflicts] = (merged.stdout ?? '').split('\0').filter(Boolean);
-  if (merged.status === 1) {
+  const run = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', baseSha, headSha], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const [tree, ...conflicts] = (run.stdout ?? '').split('\0').filter(Boolean);
+  if (run.status === 1) {
     throw new Error(`head ${headSha}를 base ${baseSha}에 머지하면 충돌한다: ${[...new Set(conflicts)].map(printable).join(', ') || '충돌 파일을 읽지 못했다'}`);
   }
-  if (merged.status !== 0 || conflicts.length || !OID.test(tree ?? '')) {
-    throw new Error(`머지 결과를 만들지 못했다(git merge-tree, 종료 코드 ${merged.status}): ${(merged.stderr || merged.error?.message || '').trim()}`);
+  if (run.status !== 0 || conflicts.length || !OID.test(tree ?? '')) {
+    throw new Error(`머지 결과를 만들지 못했다(git merge-tree, 종료 코드 ${run.status}): ${(run.stderr || run.error?.message || '').trim()}`);
   }
-  const files = gitOut(cwd, ['diff', '--no-renames', '--name-only', '-z', baseSha, tree, '--']).split('\0').filter(Boolean);
-  return { base: baseSha, head: headSha, tree, files };
+  /* merge-base는 공통 조상이 없으면 종료 코드 1로 던진다. 출력이 비었거나 커밋 SHA가 아닌 줄이 섞여도 빈 목록으로 넘어가지 않는다. */
+  const bases = gitOut(cwd, ['merge-base', '--all', baseSha, headSha]).split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!bases.length || !bases.every((b) => OID.test(b))) throw new Error(`merge base를 읽지 못했다: base ${baseSha}, head ${headSha}`);
+  const merged = names(baseSha, tree);
+  const ranged = [...new Set(bases.flatMap((b) => names(b, headSha)))];
+  return { base: baseSha, head: headSha, tree, bases, merged, ranged, files: [...new Set([...merged, ...ranged])] };
 }
 
 export function changedFiles(base, head = 'HEAD', cwd = root) {
@@ -170,7 +186,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     try {
       const merged = mergeResult(args[0], args[1]);
       ({ files, head: headSha } = merged);
-      console.log(`판정 기준: base ${merged.base}에 head ${merged.head}를 머지한 결과(트리 ${merged.tree})`);
+      console.log(`판정 기준: base ${merged.base}에 head ${merged.head}를 머지한 결과(트리 ${merged.tree})에서 바뀌는 파일 ${merged.merged.length}개 + merge base ${merged.bases.length}개(${merged.bases.map((b) => b.slice(0, 9)).join(', ')})부터 head까지 바뀐 파일 ${merged.ranged.length}개`);
     } catch (e) {
       console.error(`판정 실패: ${e.message}`);
       console.error('판정을 내지 않았다. 자동 머지하지 않는다.');

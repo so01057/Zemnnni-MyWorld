@@ -3,13 +3,17 @@ name: verify
 # PR마다 bash scripts/verify.sh full(로컬의 npm run verify:full 과 같은 것)을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
 # 검증은 package.json 의 스크립트를 거치지 않고 scripts/verify.sh 를 직접 부른다. package.json 은 민감한 경로가 아니라서,
 # npm run 으로 부르면 PR이 "verify" 줄만 바꿔 검증을 비울 수 있다. scripts/verify.sh 는 민감한 경로다.
+# 이것으로 닫히는 것은 그 한 길뿐이다. verify job 은 PR 코드를 돌리므로 검증을 비우는 길이 남아 있다:
+# Install 단계의 npm ci 가 PR의 package.json lifecycle 스크립트(prepare 등)를 돌리고, 그 스크립트가 scripts/verify.sh 를
+# 덮어쓸 수 있다. 이 길은 T-59c 에서 정리한다.
 #   - verify      : lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
 #                   무엇을 돌지는 scripts/verify-scope.mjs 가 바뀐 파일로 고른다. 공통이 바뀌면 전부 돈다.
 #                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다(scripts/verify-reuse.mjs).
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정
-#                   바뀐 파일은 "지금 base 끝에 PR head 를 머지하면 base 에서 바뀌는 파일"이다. 충돌하면 판정하지 않고 실패한다.
+#                   바뀐 파일은 "지금 base 끝에 PR head 를 머지하면 base 에서 바뀌는 파일"과 "merge base 부터 PR head 까지 바뀐 파일"의
+#                   합집합이다. 충돌하거나 얕은 clone 이면 판정하지 않고 실패한다.
 # verify·autopost·owner-gate 는 모두 GitHub 가 준 merge 커밋(옛 main 에 합친 것일 수 있다)이 아니라
 # job 이 방금 fetch 한 origin/<base> 와 PR head 의 머지 결과를 본다.
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
@@ -308,7 +312,8 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" "$base"
           echo "sha=$base" >> "$GITHUB_OUTPUT"
       - id: gate
-        # 바뀐 파일은 base 쪽 게이트가 git merge-tree 로 만든 머지 결과(작업 폴더를 건드리지 않는다)와 base 끝의 차이다.
+        # 바뀐 파일은 base 쪽 게이트가 git merge-tree 로 만든 머지 결과(작업 폴더를 건드리지 않는다)와 base 끝의 차이에,
+        # merge base 부터 PR head 까지 바뀐 파일을 더한 것이다.
         # 머지가 충돌하면 게이트가 판정 없이 실패하고(exit 1), gate 출력이 비어 아래 단계가 소유자 확인으로 본다.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -322,7 +327,10 @@ jobs:
       - name: Reset security check after push
         # 점검한 뒤 바뀐 코드가 머지되지 않도록, 민감한 PR에 새 커밋이 오면 보안 점검 통과와 머지 요청을 뗀다.
         # 민감하지 않은 PR은 예전처럼 automerge 를 그대로 두고 새 커밋으로 다시 verify 한다.
-        if: github.event.action == 'synchronize' && steps.gate.outputs.sensitive == 'true'
+        # gate 나 그 앞 단계가 실패해 판정이 없을 때도(충돌하는 커밋을 push 한 경우 등) 새 커밋이면 뗀다.
+        # 민감한지 알 수 없으므로 닫힌 쪽으로 본다. always() 가 없으면 앞 단계가 실패했을 때 이 단계가 돌지 않아
+        # 옛 커밋의 security-ok 와 automerge 가 남는다. 새 커밋(synchronize)일 때만 도는 것과 권한은 그대로다.
+        if: always() && github.event.action == 'synchronize' && (steps.gate.outputs.sensitive == 'true' || steps.gate.outcome != 'success')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
