@@ -198,9 +198,9 @@ node scripts/e2e-screens.mjs notify
 
 1. `00`, (파일이 있을 때만) 시크릿, `02-configmaps`, Redis(`23`), MinIO(`26`).
 2. 화면 묶음(`31-notify-ui` 포함)과 ingress 묶음. `33-notify-ingress`는 ingress 묶음의 끝에 있다. Ingress가 클러스터와 같고 인증서가 이미 Ready면 cert-manager는 다시 발급하지 않는다(2026-12-24 운영에서 `33`의 `kubectl diff` 0줄, `apply --dry-run=server`는 `unchanged`).
-3. `30-notify-backend` → 준비 대기. 게이트웨이가 `NOTIFY_SERVICE_URL`로 부르므로 게이트웨이보다 먼저다. 시크릿 `myworld-notify-db-secret`이 없으면 건너뛴다.
+3. `30-notify-backend` → 준비 대기. 게이트웨이가 `NOTIFY_SERVICE_URL`로 부르므로 게이트웨이보다 먼저다. 시크릿 `myworld-notify-db-secret`이 없으면 건너뛴다. `30`을 적용했는데 준비되지 못하면(`rollout status` 실패) 경고 한 줄을 찍고 4번의 서비스들을 이어서 적용한 뒤, 맨 끝에 무엇이 안 됐는지 찍고 실패로 끝난다(종료 코드 1). 알림 백엔드 하나 때문에 다른 서비스의 배포가 막히지 않는다. 게이트웨이는 알림 백엔드가 없어도 뜬다(2026-12-24 운영에서 본 것: 알림 백엔드가 없을 때 `/notify/health`만 500이고 다른 경로는 정상이었다).
 4. `03-gateway`부터 `28-yuunnmy-backend`까지 하나씩, 앞 서비스가 준비된 뒤.
-5. `32-yuunnmy-redis`: `--enable-yuunnmy-notify`를 줬을 때만 적용하고 곧바로 `rollout restart deploy/myworld-yuunnmy` → 준비 대기까지 한다. ConfigMap이 클러스터와 같아도 인자를 줄 때마다 yuunnmy가 다시 뜬다. 다시 뜨면 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 하나씩 나간다. 그래서 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다. 인자가 없으면 건너뛰고 까닭과 켜는 인자를 한 줄 찍는다. 건너뛸 때 클러스터의 ConfigMap은 지우지도 바꾸지도 않으므로, 이미 켜진 운영은 켜진 그대로다. 인자를 줬는데 `30`을 건너뛴 경우에는 `32`를 적용하지 않고 실패로 끝난다. 인자는 `--apply`와 함께만 쓸 수 있다.
+5. `32-yuunnmy-redis`: `--enable-yuunnmy-notify`를 줬을 때만 적용하고 곧바로 `rollout restart deploy/myworld-yuunnmy` → 준비 대기까지 한다. ConfigMap이 클러스터와 같아도 인자를 줄 때마다 yuunnmy가 다시 뜬다. 다시 뜨면 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 하나씩 나간다. 그래서 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다. 인자가 없으면 건너뛰고 까닭과 켜는 인자를 한 줄 찍는다. 건너뛸 때 클러스터의 ConfigMap은 지우지도 바꾸지도 않으므로, 이미 켜진 운영은 켜진 그대로다. 인자를 줬는데 `30`을 건너뛰었거나 알림 백엔드가 준비되지 못한 경우에는 `32`를 적용하지 않고(클러스터의 ConfigMap은 그대로) 실패로 끝난다. `32`를 apply한 뒤 `rollout restart`나 준비 대기가 실패하면 ConfigMap은 이미 들어간 상태다. yuunnmy 컨테이너가 다시 뜨는 순간 켜지므로, 스크립트가 그 사실과 켜는 방법(`rollout restart`를 다시), 끄는 방법(ConfigMap을 지우고 곧바로 `rollout restart`)을 찍고 실패로 끝난다. 인자는 `--apply`와 함께만 쓸 수 있다.
 
 - 화면과 ingress가 알림 백엔드보다 먼저 적용되는 것은 손으로 한 순서와 다르지만 해가 없다(위 `31` 설명). 기존 서비스끼리의 순서는 바뀌지 않았다.
 - `--enable-yuunnmy-notify`는 확인을 대신하지 않는다. 아래 "순서" 6번의 확인(탈퇴 스트림 `XLEN`, 겹침, DB 백업)을 마친 뒤에만 준다.

@@ -4,6 +4,8 @@
 # deploy.sh --apply 만으로는 이 파일을 건너뛴다(클러스터에 이미 있는 ConfigMap 은 그대로 둔다).
 # --enable-yuunnmy-notify 를 줄 때만 맨 끝에 적용하고 곧바로 yuunnmy 를 다시 띄운다. 적용하는 순간 알림과 탈퇴 정리가 켜지므로
 # 그 인자는 겹침 확인과 DB 백업을 마친 뒤에만 준다. 손으로 적용할 때도 같다.
+# ConfigMap 이 같아도 그 인자를 줄 때마다 yuunnmy 를 다시 띄운다. 만들던 초안이 끊기고, 알림이 켜져 있으면
+# 끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영의 평소 배포에는 그 인자를 주지 않는다.
 # k8s/28-yuunnmy-backend.yaml 이 이 ConfigMap 의 세 값을 optional 로 읽으므로, 이 ConfigMap 이 없으면
 # yuunnmy 는 지금처럼 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
 #

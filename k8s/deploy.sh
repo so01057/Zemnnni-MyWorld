@@ -6,7 +6,10 @@
 #   --local                  이 PC 의 k3s 에 이미지를 직접 넣는다
 #   --apply                  매니페스트를 적용한다 (없으면 빌드·주입만)
 #   --enable-yuunnmy-notify  --apply 의 맨 끝에 32-yuunnmy-redis.yaml 을 적용하고 yuunnmy 를 다시 띄운다 (없으면 32 는 건너뛴다)
-#                            탈퇴 정리가 함께 시작되고 되돌릴 수 없다. docs/reference/services/notify.md "운영 배포" 6번의 확인을 마친 뒤에만 쓴다.
+#                            탈퇴 정리가 함께 시작되고 되돌릴 수 없다. docs/reference/services/notify.md "운영 배포"의
+#                            "yuunnmy를 Redis에 붙이고 알림 켜기" 확인(탈퇴 스트림 겹침, DB 백업)을 마친 뒤에만 쓴다.
+#                            ConfigMap 이 같아도 줄 때마다 yuunnmy 를 다시 띄운다. 만들던 초안이 끊기고, 알림이 켜져 있으면
+#                            끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영의 평소 배포에는 주지 않는다.
 #   --only <이름,...>        이 이미지들만 빌드·주입한다 (예: --only myworld-auth,myworld-auth-ui-web)
 #   --skip-build             이미지 빌드 생략 (이미 빌드된 이미지 사용)
 #   --registry <레지스트리>  이미지 이름 앞부분 (기본: ghcr.io/so01057)
@@ -163,17 +166,24 @@ kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-trae
 # 없으면 420초를 기다리다 실패하는 대신 건너뛴다. 이름만 묻는다(값은 읽지 않는다).
 # 건너뛰는 것은 "없음"이 분명할 때뿐이다: --ignore-not-found 로 물어 성공했는데 출력이 비었을 때.
 # ssh 가 끊기거나 kubectl 이 다른 오류를 내면 건너뛰지 않고 실패로 끝낸다.
+# 알림 백엔드가 준비되지 못해도 다른 서비스 배포는 막지 않는다(gateway 는 알림 백엔드 없이도 뜬다).
+# 경고를 찍고 나머지를 적용한 뒤 맨 끝에 실패로 끝낸다.
 NOTIFY_READY=false
+FAILED=""
 if ! notify_secret=$(kctl -n myworld get secret myworld-notify-db-secret --ignore-not-found -o name); then
   echo "  [실패: 시크릿 myworld-notify-db-secret 이 있는지 확인하지 못했다. 30-notify-backend.yaml 부터 적용하지 않고 멈춘다]"
   exit 1
 fi
 if [ "$notify_secret" = "secret/myworld-notify-db-secret" ]; then
   kapply 30-notify-backend.yaml
-  wait_ready myworld-notify
-  NOTIFY_READY=true
+  if wait_ready myworld-notify; then
+    NOTIFY_READY=true
+  else
+    FAILED="30-notify-backend.yaml 은 적용했지만 myworld-notify 가 준비되지 못했다"
+    echo "  [경고: ${FAILED}. 다른 서비스(03~28)는 이어서 적용하고, 맨 끝에 실패로 끝낸다]"
+  fi
 elif [ -z "$notify_secret" ]; then
-  echo "  [30-notify-backend.yaml 건너뜀: 시크릿 myworld-notify-db-secret 없음. 만든 뒤 다시 --apply (docs/reference/services/notify.md \"운영 배포\" 2번)]"
+  echo "  [30-notify-backend.yaml 건너뜀: 시크릿 myworld-notify-db-secret 없음. 그 시크릿을 만든 뒤 다시 --apply (docs/reference/services/notify.md \"운영 배포\"의 \"DB와 시크릿\")]"
 else
   echo "  [실패: 시크릿 확인의 출력이 뜻밖이다. 30-notify-backend.yaml 부터 적용하지 않고 멈춘다]"
   exit 1
@@ -191,18 +201,28 @@ done
 if [ "$YUUNNMY_NOTIFY" = false ]; then
   echo "  [32-yuunnmy-redis.yaml 건너뜀: 탈퇴 정리가 함께 켜져 확인(탈퇴 스트림 겹침, DB 백업) 뒤에만 적용한다. 클러스터에 이미 있으면 그대로 둔다. 켜려면 --enable-yuunnmy-notify]"
 elif [ "$NOTIFY_READY" = false ]; then
-  echo "  [32-yuunnmy-redis.yaml 적용 안 함: 알림 백엔드가 준비되지 않았다]"
-  exit 1
+  echo "  [32-yuunnmy-redis.yaml 적용 안 함 (--enable-yuunnmy-notify): 알림 백엔드 myworld-notify 가 준비되지 않았다. 클러스터의 ConfigMap 은 건드리지 않았다]"
+  FAILED="${FAILED:+${FAILED}. }32-yuunnmy-redis.yaml 은 적용하지 않았다(알림 백엔드가 준비되지 않음)"
 else
   echo "  [32-yuunnmy-redis.yaml 적용 (--enable-yuunnmy-notify): yuunnmy 알림과 탈퇴 정리를 켠다]"
+  echo "  [알림: ConfigMap 이 같아도 이 인자를 줄 때마다 yuunnmy 를 다시 띄운다. 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영의 평소 배포에는 주지 않는다]"
   kapply 32-yuunnmy-redis.yaml
-  kctl -n myworld rollout restart deploy/myworld-yuunnmy
-  wait_ready myworld-yuunnmy
+  if ! { kctl -n myworld rollout restart deploy/myworld-yuunnmy && wait_ready myworld-yuunnmy; }; then
+    echo "  [실패: ConfigMap myworld-yuunnmy-redis-config 는 이미 들어갔는데 yuunnmy 를 다시 띄우지 못했다. yuunnmy 컨테이너가 다시 뜨는 순간 알림과 탈퇴 정리가 켜진다]"
+    echo "  [켜려면: kubectl -n myworld rollout restart deploy/myworld-yuunnmy 를 다시 한다]"
+    echo "  [끄려면: kubectl -n myworld delete configmap myworld-yuunnmy-redis-config 뒤 곧바로 kubectl -n myworld rollout restart deploy/myworld-yuunnmy]"
+    exit 1
+  fi
 fi
 
 echo ""
 kctl -n myworld get pods
 echo ""
 echo "=========================================="
+if [ -n "$FAILED" ]; then
+  echo "  실패: ${FAILED}. 그 밖의 매니페스트는 적용됐다."
+  echo "=========================================="
+  exit 1
+fi
 echo "  완료! 이미지만 새로 넣은 서비스는 kubectl -n myworld rollout restart deploy/<이름> 으로 다시 띄우세요."
 echo "=========================================="
