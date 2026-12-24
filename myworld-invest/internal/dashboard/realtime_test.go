@@ -177,7 +177,7 @@ func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 	if d := within(t, conn.declared, "the declaration"); len(d) != 3 {
 		t.Fatalf("declared %v", d)
 	}
-	conn.frames <- quote.Frame{Quotes: []quote.Quote{{StockCode: "005930", CurrentPrice: jv.ToDecimal("72000"), Currency: "KRW", Time: "09:30:42"}}}
+	conn.frames <- quote.Frame{Quotes: []quote.Quote{{Market: quote.KR, StockCode: "005930", CurrentPrice: jv.ToDecimal("72000"), Currency: "KRW", Time: "09:30:42"}}}
 	if e := within(t, events, "the quote"); e != "event:quote\ndata:"+
 		`{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,"currency":"KRW","time":"09:30:42"}` {
 		t.Fatalf("quote event = %q", e)

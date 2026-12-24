@@ -30,6 +30,27 @@ const (
 	US = "us"
 )
 
+// maxPrice is the highest price of one share a quote may carry, in the market's own currency
+// (won, dollars). It sits far above any listed share; a quote over it is dropped.
+var maxPrice = map[string]jv.Decimal{
+	KR: jv.FromInt(100_000_000),
+	US: jv.FromInt(10_000_000),
+}
+
+// maxPriceScale bounds the exponent of a price either way, so a number written to be huge or
+// endlessly fine is refused before anything is computed with it.
+const maxPriceScale = 9
+
+// plausible reports a price a share of that market can have: above zero, at most maxPrice.
+func plausible(q Quote) bool {
+	top, ok := maxPrice[q.Market]
+	p := q.CurrentPrice
+	if !ok || p.Scale() > maxPriceScale || p.Scale() < -maxPriceScale {
+		return false
+	}
+	return p.Sign() > 0 && p.Cmp(top) <= 0
+}
+
 // Stock is a stock to follow: its market and the code the dashboard shows for it.
 type Stock struct {
 	Market string
@@ -40,6 +61,8 @@ type Stock struct {
 // (percent, against the previous close) are null when the feed does not send them, as Toss does
 // not. Time is the trade time in Korea as HH:mm:ss ("" when unreadable).
 type Quote struct {
+	// Market is where the stock trades (KR, US). The hub reads it; it is not sent.
+	Market       string      `json:"-"`
 	StockCode    string      `json:"stockCode"`
 	CurrentPrice jv.Decimal  `json:"currentPrice"`
 	Change       *jv.Decimal `json:"change"`
@@ -116,6 +139,9 @@ type Options struct {
 	Handshake time.Duration
 	// Every is the shortest gap between two quotes of one stock on one stream.
 	Every time.Duration
+	// Declare is the shortest gap between two Declares on one connection. Changes that come
+	// sooner wait and go out as one, with the stocks wanted at that moment.
+	Declare time.Duration
 }
 
 func (o Options) withDefaults() Options {
@@ -131,6 +157,7 @@ func (o Options) withDefaults() Options {
 	def(&o.Idle, 150*time.Second)
 	def(&o.Handshake, 10*time.Second)
 	def(&o.Every, time.Second)
+	def(&o.Declare, time.Second)
 	return o
 }
 

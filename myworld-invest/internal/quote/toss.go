@@ -93,6 +93,7 @@ func (f *TossFeed) dial(ctx context.Context, cred Credential) (*websocket.Conn, 
 		return nil, "", &Failure{Kind: kindToken, Hold: errors.As(err, &api) && api.Kind == broker.FailAuth}
 	}
 	ws, resp, err := websocket.Dial(ctx, f.url, &websocket.DialOptions{
+		HTTPClient: noRedirect,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
 	})
 	if err == nil {
@@ -109,6 +110,12 @@ func (f *TossFeed) dial(ctx context.Context, cred Credential) (*websocket.Conn, 
 		return nil, token, &Failure{Kind: kindForbidden, Hold: true}
 	}
 	return nil, token, &Failure{Kind: kindDial}
+}
+
+// noRedirect makes the handshake request and follows no redirect: a redirect answer is a failed
+// connection like any other, retried by the hub.
+var noRedirect = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 // secure reports a wss URL, or a ws one to this machine (a local fake). The token never goes
@@ -225,7 +232,7 @@ func tossTradeQuote(m map[string]any) (Quote, bool) {
 	if price.Sign() <= 0 {
 		return Quote{}, false
 	}
-	q := Quote{StockCode: parts[2], CurrentPrice: price, Currency: jv.Text(data["currency"])}
+	q := Quote{Market: parts[1], StockCode: parts[2], CurrentPrice: price, Currency: jv.Text(data["currency"])}
 	if t, err := time.Parse(time.RFC3339Nano, jv.Text(data["timestamp"])); err == nil {
 		q.Time = t.In(kst).Format(time.TimeOnly)
 	}

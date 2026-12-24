@@ -100,7 +100,7 @@ const wait = 3 * time.Second
 /* fast are hub settings short enough for tests. */
 func fast() Options {
 	return Options{Enabled: true, MinBackoff: 20 * time.Millisecond, MaxBackoff: 80 * time.Millisecond, Stable: time.Hour,
-		Ping: time.Hour, Idle: time.Hour, Handshake: 2 * time.Second, Every: time.Millisecond}
+		Ping: time.Hour, Idle: time.Hour, Handshake: 2 * time.Second, Every: time.Millisecond, Declare: time.Millisecond}
 }
 
 func got[T any](t *testing.T, ch <-chan T, what string) T {
@@ -149,7 +149,7 @@ func target(stocks ...Stock) Target {
 }
 
 func price(code, p string) Quote {
-	return Quote{StockCode: code, CurrentPrice: jv.ToDecimal(p), Currency: "KRW", Time: "09:00:00"}
+	return Quote{Market: KR, StockCode: code, CurrentPrice: jv.ToDecimal(p), Currency: "KRW", Time: "09:00:00"}
 }
 
 /* take waits for the stream to have quotes ready and returns them. */

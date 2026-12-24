@@ -99,6 +99,8 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 	}()
 
 	var declared []Stock
+	following := map[Stock]struct{}{}
+	var declaredAt time.Time
 	declare := func() bool {
 		want := s.wanted()
 		if slices.Equal(want, declared) {
@@ -109,7 +111,11 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 		if conn.Declare(wctx, want) != nil {
 			return false
 		}
-		declared = want
+		declared, declaredAt = want, time.Now()
+		following = make(map[Stock]struct{}, len(want))
+		for _, c := range want {
+			following[c] = struct{}{}
+		}
 		slog.Info("[QuoteHub] 실시간 시세 구독", "userId", s.userID, "stocks", len(want))
 		return true
 	}
@@ -123,6 +129,11 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 	defer ping.Stop()
 	idle := time.NewTimer(opt.Idle)
 	defer idle.Stop()
+	/* later fires when a change that came too soon after the last Declare may go out. */
+	later := time.NewTimer(opt.Declare)
+	later.Stop()
+	defer later.Stop()
+	waiting := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -142,6 +153,18 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 			if s.credential() != cred {
 				return &Failure{Kind: kindKeyChanged}, since
 			}
+			if left := opt.Declare - time.Since(declaredAt); left > 0 {
+				if !waiting {
+					later.Reset(left)
+					waiting = true
+				}
+				continue
+			}
+			if !declare() {
+				return &Failure{Kind: kindDropped}, since
+			}
+		case <-later.C:
+			waiting = false
 			if !declare() {
 				return &Failure{Kind: kindDropped}, since
 			}
@@ -151,7 +174,9 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 				slog.Warn("[QuoteHub] 증권사가 구독을 거부한 종목은 주기 조회에 맡김", "userId", s.userID, "rejected", f.Rejected)
 			}
 			for _, q := range f.Quotes {
-				s.publish(q)
+				if _, ok := following[Stock{Market: q.Market, Code: q.StockCode}]; ok && plausible(q) {
+					s.publish(q)
+				}
 			}
 		}
 	}
