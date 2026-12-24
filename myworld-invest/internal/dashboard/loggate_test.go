@@ -201,7 +201,7 @@ func TestStreamAllFailedLineIsLoggedOnceAMinute(t *testing.T) {
 	c := newClock()
 	auth := &broker.APIError{Broker: "TOSS", Step: "토큰 발급", Kind: broker.FailAuth, Detail: "HTTP 403", Status: 403}
 	toss := &switchClient{fakeClient: fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}, fail: auth}
-	h := NewHandler(NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss)), nil)
+	h := NewHandler(NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss)), nil, nil)
 	h.allFailedLog.now = c.now
 	round := func(user string) {
 		t.Helper()

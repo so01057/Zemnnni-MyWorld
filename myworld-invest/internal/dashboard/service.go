@@ -12,6 +12,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
 // Response is DashboardResponse. Amounts are KRW unless the name says USD.
@@ -36,6 +37,9 @@ type Response struct {
 	HasKeys               bool          `json:"hasKeys"`
 	// FailedBrokers lists the accounts left out of this dashboard and why.
 	FailedBrokers []FailedBroker `json:"failedBrokers"`
+	// Realtime is true on a stream round sent while the user's realtime quote connection is
+	// up, so "event:quote" may follow. The one-off GET always says false.
+	Realtime bool `json:"realtime"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
@@ -173,9 +177,65 @@ func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: k
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
 // logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
+	res, _, err := s.build(ctx, userID)
+	return res, err
+}
+
+// Snapshot is Build plus what the realtime quote hub follows for this user after the round:
+// the first key of feedBroker that decrypts and the stocks held in any account. Prices do not
+// depend on the broker holding the stock, so one connection covers every account.
+func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Response, quote.Target, error) {
+	res, keys, err := s.build(ctx, userID)
+	if err != nil {
+		return Response{}, quote.Target{}, err
+	}
+	t := quote.Target{Complete: len(res.BrokerAssets) == len(keys)}
+	for _, k := range keys {
+		if k.BrokerCode == feedBroker {
+			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
+			break
+		}
+	}
+	seen := map[quote.Stock]bool{}
+	for _, p := range res.Positions {
+		st, ok := stockOf(p)
+		if ok && !seen[st] {
+			seen[st] = true
+			t.Stocks = append(t.Stocks, st)
+		}
+	}
+	return res, t, nil
+}
+
+// stockOf says where a position's price comes from: a KRW position with a Korean code is
+// domestic, a USD one is a US ticker. Anything else is left to the periodic round.
+func stockOf(p Position) (quote.Stock, bool) {
+	switch {
+	case p.Currency == broker.KRW && domestic(p.StockCode):
+		return quote.Stock{Market: quote.KR, Code: p.StockCode}, true
+	case p.Currency == broker.USD && p.StockCode != "":
+		return quote.Stock{Market: quote.US, Code: p.StockCode}, true
+	}
+	return quote.Stock{}, false
+}
+
+// domestic reports a Korean stock code: six digits or capital letters ("005930", "0001A0").
+func domestic(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range code {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	fails := make([]FailedBroker, 0, len(skipped))
 	for _, k := range skipped {
@@ -184,7 +244,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 	if len(keys) == 0 {
 		out := empty(len(skipped) > 0)
 		out.FailedBrokers = fails
-		return out, nil
+		return out, keys, nil
 	}
 	var positions []Position
 	var txs []Transaction
@@ -288,7 +348,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
 		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
 		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: fails,
-	}, nil
+	}, keys, nil
 }
 
 func nonNil[T any](s []T) []T {

@@ -29,6 +29,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/order"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/migrations"
 )
@@ -82,6 +83,7 @@ type Services struct {
 	Keys      *broker.KeyService
 	Clients   *broker.Clients
 	Dashboard *dashboard.Service
+	Quotes    *quote.Hub
 	Orders    *order.Service
 	Syncer    *stock.Syncer
 	Chart     *stock.ChartService
@@ -109,6 +111,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	brief := notification.NewBriefBuilder(dash, detail)
 	return &Services{
 		Keys: keys, Clients: clients, Dashboard: dash,
+		Quotes:    quote.NewHub(quote.NewTossFeed(toss, u.TossWS), quote.Options{Enabled: cfg.QuoteRealtime}),
 		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
 		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
 		Chart:     stock.NewChartService(stocks, keys, toss, u.Yahoo),
@@ -149,7 +152,7 @@ func Public(r chi.Router, s *Services) {
 // membership API).
 func Mount(r chi.Router, bg context.Context, s *Services) {
 	broker.NewHandler(s.Keys).Routes(r)
-	dashboard.NewHandler(s.Dashboard, bg.Done()).Routes(r)
+	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
 	s.notifications().Routes(r)
@@ -163,11 +166,16 @@ var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMM
 
 // Background starts the work that runs beside the API until ctx ends: the stock master fill
 // at startup, the weekly stock sync, the per-minute morning brief and the withdrawal consumer.
+// When ctx ends it closes the realtime quote connections.
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s *Services) {
 	if cfg.StockSyncOnStart {
 		go s.Syncer.InitOnStartup(ctx)
 	}
 	go weekly(ctx, time.Monday, 1, s.Syncer.SyncAll)
+	go func() {
+		<-ctx.Done()
+		s.Quotes.Close()
+	}()
 	go s.Scheduler.Run(ctx)
 
 	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.RedisHost, cfg.RedisPort), Password: cfg.RedisPassword})

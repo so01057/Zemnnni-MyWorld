@@ -118,6 +118,17 @@ func (r *refusals) put(id pairID, err *APIError) {
 	r.m[id] = refusal{err: err, until: now.Add(tossRefusalPause)}
 }
 
+// Token is the access token the realtime quote connection opens with: the same cached token the
+// REST calls use, issued when there is none.
+func (c *TossClient) Token(ctx context.Context, appKey, appSecret string) (string, error) {
+	return c.token(ctx, appKey, appSecret)
+}
+
+// DropToken forgets token after Toss refused it, so the next Token issues a new one.
+func (c *TossClient) DropToken(appKey, appSecret, token string) {
+	c.tokens.invalidate(pairOf(appKey, appSecret), token)
+}
+
 func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
 	path, err := c.path("TOKEN")
 	if err != nil {
