@@ -338,10 +338,10 @@ func (s *Service) Create(ctx context.Context, in CreateRequest, userID string) (
 		}
 		now := platform.Now()
 		e := Event{ID: platform.NewID(), CalendarID: *in.CalendarID, Memo: in.Memo, StartDt: *start, EndDt: *end,
-			AllDayYn: allDay(in.AllDayYn), Color: in.Color, Status: StatusTodo, Creator: &userID, CreateDt: &now}
-		if _, err := tx.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color, status,
-			creator, create_dt, modifier, modify_dt) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11)`,
-			e.ID, e.CalendarID, in.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, e.Status, userID, now); err != nil {
+			AllDayYn: allDay(in.AllDayYn), Color: in.Color, Creator: &userID, CreateDt: &now}
+		if _, err := tx.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
+			creator, create_dt, modifier, modify_dt) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
+			e.ID, e.CalendarID, in.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, userID, now); err != nil {
 			return err
 		}
 		e.Title = platform.Deref(in.Title)
@@ -460,8 +460,8 @@ func (s *Service) CreateRule(ctx context.Context, in RuleRequest, userID string)
 	return out, nil
 }
 
-// DeleteRule deletes the whole series: stored occurrences with their comments, assignees and
-// to-dos, the exclusions, the assignee template and the rule.
+// DeleteRule deletes the whole series: stored occurrences with their comments and assignees,
+// the exclusions, the assignee template and the rule.
 func (s *Service) DeleteRule(ctx context.Context, ruleID, userID string) error {
 	return platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		x, err := findRule(ctx, tx, ruleID)
@@ -489,13 +489,12 @@ func (s *Service) DeleteRule(ctx context.Context, ruleID, userID string) error {
 	})
 }
 
-/* Deletes the events matching where, with their comments, assignees and to-dos. */
+/* Deletes the events matching where, with their comments and assignees. */
 func deleteEventsWhere(ctx context.Context, db platform.DB, where string, arg any) (int64, error) {
 	sub := `SELECT id FROM pl_events WHERE ` + where
 	for _, q := range []string{
 		`DELETE FROM pl_event_comments WHERE event_id IN (` + sub + `)`,
 		`DELETE FROM pl_event_assignees WHERE event_id IN (` + sub + `)`,
-		`DELETE FROM pl_event_todos WHERE event_id IN (` + sub + `)`,
 	} {
 		if _, err := db.Exec(ctx, q, arg); err != nil {
 			return 0, err
@@ -504,8 +503,8 @@ func deleteEventsWhere(ctx context.Context, db platform.DB, where string, arg an
 	return platform.Affected(ctx, db, `DELETE FROM pl_events WHERE `+where, arg)
 }
 
-// Get reads one stored event (notification deep links). Events with a checklist are always
-// stored rows, so virtual IDs are not looked up here.
+// Get reads one stored event (notification deep links). Reminders are sent for stored rows
+// only, so virtual IDs are not looked up here.
 func (s *Service) Get(ctx context.Context, id, userID string) (Response, error) {
 	e, err := findEvent(ctx, s.pool, id)
 	if err != nil {
@@ -518,8 +517,8 @@ func (s *Service) Get(ctx context.Context, id, userID string) (Response, error) 
 }
 
 // Resolve returns the stored event for id, storing a virtual occurrence first when needed
-// (copy on write: editing, commenting or adding a to-do). It checks that the user is a member
-// of the event's calendar; comments and to-dos rely on that check.
+// (copy on write: editing or commenting). It checks that the user is a member of the event's
+// calendar; comments rely on that check.
 func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string) (Event, error) {
 	if !IsVirtual(id) {
 		e, err := findEvent(ctx, db, id)
@@ -588,11 +587,11 @@ func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date 
 	ruleID, original := x.ID, date
 	e := Event{ID: platform.NewID(), CalendarID: x.CalendarID, Title: x.Title, Memo: x.Memo, StartDt: start,
 		EndDt: start.Add(time.Duration(x.DurationMinutes) * time.Minute), AllDayYn: x.AllDayYn, Color: x.Color,
-		RecurrenceRuleID: &ruleID, OriginalLocdate: &original, Status: StatusTodo, Creator: &userID, CreateDt: &now}
+		RecurrenceRuleID: &ruleID, OriginalLocdate: &original, Creator: &userID, CreateDt: &now}
 	if _, err := db.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
-		recurrence_rule_id, original_locdate, status, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $12, $13)`,
-		e.ID, e.CalendarID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, ruleID, original, e.Status, userID, now); err != nil {
+		recurrence_rule_id, original_locdate, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)`,
+		e.ID, e.CalendarID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, ruleID, original, userID, now); err != nil {
 		return Event{}, err
 	}
 	users, err := platform.Strings(db.Query(ctx, `SELECT user_id FROM pl_recurrence_rule_assignees WHERE rule_id = $1 ORDER BY create_dt, id`, x.ID))
@@ -604,14 +603,6 @@ func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date 
 	}
 	slog.InfoContext(ctx, "[EventService] 반복 회차 실체화 완료", "ruleId", x.ID, "patternDate", jtime.FormatDate(date), "eventId", e.ID, "user", userID)
 	return e, nil
-}
-
-func parseStatus(v string) (string, error) {
-	switch v {
-	case StatusTodo, StatusInProgress, StatusDone:
-		return v, nil
-	}
-	return "", planerr.New(planerr.EventStatusInvalid)
 }
 
 // Update edits one event; a virtual occurrence is stored first.
@@ -640,11 +631,6 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateRequest, userI
 		if in.Color != nil {
 			e.Color = in.Color
 		}
-		if in.Status != nil {
-			if e.Status, err = parseStatus(*in.Status); err != nil {
-				return err
-			}
-		}
 		if err := validateRange(&e.StartDt, &e.EndDt); err != nil {
 			return err
 		}
@@ -661,8 +647,8 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateRequest, userI
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE pl_events SET title = $2, memo = $3, start_dt = $4, end_dt = $5, all_day_yn = $6,
-			color = $7, status = $8, modifier = $9, modify_dt = $10 WHERE id = $1`,
-			e.ID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, e.Status, userID, platform.Now()); err != nil {
+			color = $7, modifier = $8, modify_dt = $9 WHERE id = $1`,
+			e.ID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, userID, platform.Now()); err != nil {
 			return err
 		}
 		slog.InfoContext(ctx, "[EventService] 일정 수정 완료", "id", e.ID, "user", userID)

@@ -48,36 +48,30 @@ type Setting struct {
 	DefaultCycleLength  *int
 	HistoryCycleCount   *int
 	NotificationTime    *jtime.Clock
-	DueDateYn           *string
 }
 
 // Response matches the Java UserSettingResponse.
 type Response struct {
-	ShowHolidaysYn        string      `json:"showHolidaysYn"`
-	ShowAnniversariesYn   string      `json:"showAnniversariesYn"`
-	ShowPeriodYn          string      `json:"showPeriodYn"`
-	DefaultCycleLength    *int        `json:"defaultCycleLength"`
-	HistoryCycleCount     *int        `json:"historyCycleCount"`
-	NotificationTime      jtime.Clock `json:"notificationTime"`
-	DueDateNotificationYn string      `json:"dueDateNotificationYn"`
+	ShowHolidaysYn      string      `json:"showHolidaysYn"`
+	ShowAnniversariesYn string      `json:"showAnniversariesYn"`
+	ShowPeriodYn        string      `json:"showPeriodYn"`
+	DefaultCycleLength  *int        `json:"defaultCycleLength"`
+	HistoryCycleCount   *int        `json:"historyCycleCount"`
+	NotificationTime    jtime.Clock `json:"notificationTime"`
 }
 
 func toResponse(s Setting) Response {
 	out := Response{ShowHolidaysYn: s.ShowHolidaysYn, ShowAnniversariesYn: s.ShowAnniversariesYn, ShowPeriodYn: s.ShowPeriodYn,
-		DefaultCycleLength: s.DefaultCycleLength, HistoryCycleCount: s.HistoryCycleCount, NotificationTime: reminder.DefaultTime,
-		DueDateNotificationYn: "Y"}
+		DefaultCycleLength: s.DefaultCycleLength, HistoryCycleCount: s.HistoryCycleCount, NotificationTime: reminder.DefaultTime}
 	if s.NotificationTime != nil {
 		out.NotificationTime = *s.NotificationTime
-	}
-	if s.DueDateYn != nil && *s.DueDateYn == "N" {
-		out.DueDateNotificationYn = "N"
 	}
 	return out
 }
 
 // Defaults are what a user without a row sees: every layer on, automatic cycle, 09:00 reminders.
 func Defaults() Response {
-	return Response{ShowHolidaysYn: "Y", ShowAnniversariesYn: "Y", ShowPeriodYn: "Y", NotificationTime: reminder.DefaultTime, DueDateNotificationYn: "Y"}
+	return Response{ShowHolidaysYn: "Y", ShowAnniversariesYn: "Y", ShowPeriodYn: "Y", NotificationTime: reminder.DefaultTime}
 }
 
 // Find reads the user's row; nil when there is none.
@@ -85,8 +79,8 @@ func Find(ctx context.Context, db platform.DB, userID string) (*Setting, error) 
 	var s Setting
 	var t pgtype.Time
 	err := db.QueryRow(ctx, `SELECT id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn, default_cycle_length,
-		history_cycle_count, notification_time, due_date_notification_yn FROM pl_user_settings WHERE user_id = $1`, userID).
-		Scan(&s.ID, &s.UserID, &s.ShowHolidaysYn, &s.ShowAnniversariesYn, &s.ShowPeriodYn, &s.DefaultCycleLength, &s.HistoryCycleCount, &t, &s.DueDateYn)
+		history_cycle_count, notification_time FROM pl_user_settings WHERE user_id = $1`, userID).
+		Scan(&s.ID, &s.UserID, &s.ShowHolidaysYn, &s.ShowAnniversariesYn, &s.ShowPeriodYn, &s.DefaultCycleLength, &s.HistoryCycleCount, &t)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -115,15 +109,15 @@ func (s *Service) Get(ctx context.Context, userID string) (Response, error) {
 }
 
 // UpdateRequest replaces every field. A null cycle length goes back to automatic, a null
-// history count to six cycles, a null time to 09:00, a null reminder flag to on.
+// history count to six cycles, a null time to 09:00. A "dueDateNotificationYn" an older screen
+// still sends is an unknown field and is ignored.
 type UpdateRequest struct {
-	ShowHolidaysYn        *string `json:"showHolidaysYn"`
-	ShowAnniversariesYn   *string `json:"showAnniversariesYn"`
-	ShowPeriodYn          *string `json:"showPeriodYn"`
-	DefaultCycleLength    *int    `json:"defaultCycleLength"`
-	HistoryCycleCount     *int    `json:"historyCycleCount"`
-	NotificationTime      *string `json:"notificationTime"`
-	DueDateNotificationYn *string `json:"dueDateNotificationYn"`
+	ShowHolidaysYn      *string `json:"showHolidaysYn"`
+	ShowAnniversariesYn *string `json:"showAnniversariesYn"`
+	ShowPeriodYn        *string `json:"showPeriodYn"`
+	DefaultCycleLength  *int    `json:"defaultCycleLength"`
+	HistoryCycleCount   *int    `json:"historyCycleCount"`
+	NotificationTime    *string `json:"notificationTime"`
 }
 
 /* Only an explicit "N" turns something off. */
@@ -143,8 +137,7 @@ func (s *Service) Update(ctx context.Context, in UpdateRequest, userID string) (
 		return Response{}, planerr.New(planerr.HistoryCycleCountOutOfRange, MinHistoryCount, MaxHistoryCount)
 	}
 	x := Setting{UserID: userID, ShowHolidaysYn: yn(in.ShowHolidaysYn), ShowAnniversariesYn: yn(in.ShowAnniversariesYn),
-		ShowPeriodYn: yn(in.ShowPeriodYn), DefaultCycleLength: in.DefaultCycleLength, HistoryCycleCount: in.HistoryCycleCount,
-		DueDateYn: platform.Ptr(yn(in.DueDateNotificationYn))}
+		ShowPeriodYn: yn(in.ShowPeriodYn), DefaultCycleLength: in.DefaultCycleLength, HistoryCycleCount: in.HistoryCycleCount}
 	var t pgtype.Time
 	if in.NotificationTime != nil && strings.TrimSpace(*in.NotificationTime) != "" {
 		c, err := jtime.ParseClock(*in.NotificationTime)
@@ -156,14 +149,14 @@ func (s *Service) Update(ctx context.Context, in UpdateRequest, userID string) (
 	}
 	now := platform.Now()
 	_, err := s.pool.Exec(ctx, `INSERT INTO pl_user_settings (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn,
-		default_cycle_length, history_cycle_count, notification_time, due_date_notification_yn, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $2, $10, $2, $10)
+		default_cycle_length, history_cycle_count, notification_time, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $2, $9, $2, $9)
 		ON CONFLICT (user_id) DO UPDATE SET show_holidays_yn = EXCLUDED.show_holidays_yn, show_anniversaries_yn = EXCLUDED.show_anniversaries_yn,
 			show_period_yn = EXCLUDED.show_period_yn, default_cycle_length = EXCLUDED.default_cycle_length,
 			history_cycle_count = EXCLUDED.history_cycle_count, notification_time = EXCLUDED.notification_time,
-			due_date_notification_yn = EXCLUDED.due_date_notification_yn, modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
+			modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
 		platform.NewID(), userID, x.ShowHolidaysYn, x.ShowAnniversariesYn, x.ShowPeriodYn, x.DefaultCycleLength, x.HistoryCycleCount,
-		t, x.DueDateYn, now)
+		t, now)
 	if err != nil {
 		return Response{}, err
 	}

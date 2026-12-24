@@ -1,6 +1,6 @@
 // Package event is calendar events and recurring rules. A rule is stored once and its
 // occurrences are computed per query ("virtual" occurrences with the ID "{ruleId}~{date}").
-// The first time someone edits, comments on or adds a to-do to an occurrence it is stored as a
+// The first time someone edits or comments on an occurrence it is stored as a
 // real row (copy on write); deleting one occurrence records an exclusion.
 //
 // Java counterpart: com.zemnnni.plan.domain.event (EventService, EventController).
@@ -14,13 +14,6 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/recurrence"
-)
-
-// Event statuses on the kanban board, separate from the checklist.
-const (
-	StatusTodo       = "TODO"
-	StatusInProgress = "IN_PROGRESS"
-	StatusDone       = "DONE"
 )
 
 // VirtualDelimiter joins a rule ID and a pattern date. ULIDs never contain '~'.
@@ -41,19 +34,18 @@ type Event struct {
 	RecurrenceGroupID *string
 	RecurrenceRuleID  *string
 	OriginalLocdate   *time.Time
-	Status            string
 	AvoidWeekendYn    *string
 	AvoidHolidayYn    *string
 	AdjustDirection   *string
 }
 
 const eventColumns = `id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color, creator, create_dt,
-	recurrence_group_id, recurrence_rule_id, original_locdate, status, avoid_weekend_yn, avoid_holiday_yn, adjust_direction`
+	recurrence_group_id, recurrence_rule_id, original_locdate, avoid_weekend_yn, avoid_holiday_yn, adjust_direction`
 
 func scanEvent(r pgx.CollectableRow) (Event, error) {
 	var e Event
 	err := r.Scan(&e.ID, &e.CalendarID, &e.Title, &e.Memo, &e.StartDt, &e.EndDt, &e.AllDayYn, &e.Color, &e.Creator, &e.CreateDt,
-		&e.RecurrenceGroupID, &e.RecurrenceRuleID, &e.OriginalLocdate, &e.Status, &e.AvoidWeekendYn, &e.AvoidHolidayYn, &e.AdjustDirection)
+		&e.RecurrenceGroupID, &e.RecurrenceRuleID, &e.OriginalLocdate, &e.AvoidWeekendYn, &e.AvoidHolidayYn, &e.AdjustDirection)
 	return e, err
 }
 
@@ -150,7 +142,6 @@ type Response struct {
 	RecurrenceGroupID *string            `json:"recurrenceGroupId"`
 	RecurrenceRuleID  *string            `json:"recurrenceRuleId"`
 	Virtual           bool               `json:"virtual"`
-	Status            string             `json:"status"`
 	Assignees         []AssigneeResponse `json:"assignees"`
 }
 
@@ -160,10 +151,10 @@ func eventResponse(e Event, assignees []AssigneeResponse) Response {
 	}
 	return Response{ID: e.ID, CalendarID: e.CalendarID, Title: e.Title, Memo: e.Memo, StartDt: jtime.DateTime(e.StartDt),
 		EndDt: jtime.DateTime(e.EndDt), AllDayYn: e.AllDayYn, Color: e.Color, Creator: e.Creator, CreateDt: jtime.DateTimePtr(e.CreateDt),
-		RecurrenceGroupID: e.RecurrenceGroupID, RecurrenceRuleID: e.RecurrenceRuleID, Status: e.Status, Assignees: assignees}
+		RecurrenceGroupID: e.RecurrenceGroupID, RecurrenceRuleID: e.RecurrenceRuleID, Assignees: assignees}
 }
 
-/* An occurrence not stored yet: always TODO, since nobody has touched it. */
+/* An occurrence not stored yet. */
 func virtualResponse(x Rule, id string, start, end time.Time, assignees []AssigneeResponse) Response {
 	if assignees == nil {
 		assignees = []AssigneeResponse{}
@@ -171,7 +162,7 @@ func virtualResponse(x Rule, id string, start, end time.Time, assignees []Assign
 	ruleID := x.ID
 	return Response{ID: id, CalendarID: x.CalendarID, Title: x.Title, Memo: x.Memo, StartDt: jtime.DateTime(start), EndDt: jtime.DateTime(end),
 		AllDayYn: x.AllDayYn, Color: x.Color, Creator: x.Creator, CreateDt: jtime.DateTimePtr(x.CreateDt), RecurrenceRuleID: &ruleID,
-		Virtual: true, Status: StatusTodo, Assignees: assignees}
+		Virtual: true, Assignees: assignees}
 }
 
 // RuleResponse matches the Java RecurrenceRuleResponse.
@@ -209,7 +200,8 @@ type CreateRequest struct {
 }
 
 // UpdateRequest matches the Java EventUpdateRequest: a nil field stays as it is; an empty
-// assignee list clears the assignees, a missing one keeps them.
+// assignee list clears the assignees, a missing one keeps them. A "status" an older screen still
+// sends is an unknown field and is ignored.
 type UpdateRequest struct {
 	Title           *string         `json:"title"`
 	Memo            *string         `json:"memo"`
@@ -218,7 +210,6 @@ type UpdateRequest struct {
 	AllDayYn        *string         `json:"allDayYn"`
 	Color           *string         `json:"color"`
 	AssigneeUserIDs []*string       `json:"assigneeUserIds"`
-	Status          *string         `json:"status"`
 }
 
 // RuleRequest matches the Java RecurrenceRuleCreateRequest.

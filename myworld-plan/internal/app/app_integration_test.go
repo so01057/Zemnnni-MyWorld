@@ -23,9 +23,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/event"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
@@ -113,7 +116,13 @@ func (c client) code(u authheader.User, method, path string, body any, want int,
 }
 
 func data(m map[string]any) map[string]any { return m["data"].(map[string]any) }
-func list(m map[string]any) []any          { return m["data"].([]any) }
+
+/* has reports whether the JSON object carries key at all (null counts). */
+func has(m map[string]any, key string) bool {
+	_, ok := m[key]
+	return ok
+}
+func list(m map[string]any) []any { return m["data"].([]any) }
 
 func TestIntegrationAPI(t *testing.T) {
 	ctx := context.Background()
@@ -210,7 +219,7 @@ func TestIntegrationAPI(t *testing.T) {
 		"startDt": iso(tomorrow.Add(9 * time.Hour)), "endDt": strings.TrimSuffix(iso(tomorrow.Add(10*time.Hour)), ":00"),
 		"assigneeUserIds": []string{member.ID, member.ID, " "}}, 200))
 	evID := ev["id"].(string)
-	if ev["virtual"] != false || ev["status"] != "TODO" || ev["creator"] != owner.ID || ev["allDayYn"] != "N" ||
+	if ev["virtual"] != false || has(ev, "status") || ev["creator"] != owner.ID || ev["allDayYn"] != "N" ||
 		ev["startDt"] != iso(tomorrow.Add(9*time.Hour)) || len(ev["assignees"].([]any)) != 1 {
 		t.Fatalf("event %v", ev)
 	}
@@ -222,10 +231,15 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatal("the author is not notified")
 	}
 	c.code(outsider, "GET", "/api/v1/plan/events/"+evID, nil, 403, "PLAN002")
-	c.code(owner, "PUT", "/api/v1/plan/events/"+evID, map[string]any{"status": "LATER"}, 400, "PLAN014")
+	/* The event status is gone. A screen from before still sends it, with any value: it is
+	   ignored, not refused, and the rest of the request is applied. */
+	c.call(owner, "PUT", "/api/v1/plan/events/"+evID, map[string]any{"status": "LATER"}, 200)
 	moved := data(c.call(owner, "PUT", "/api/v1/plan/events/"+evID, map[string]any{"status": "IN_PROGRESS", "assigneeUserIds": []string{}}, 200))
-	if moved["status"] != "IN_PROGRESS" || len(moved["assignees"].([]any)) != 0 || moved["title"] != "장보기" {
+	if has(moved, "status") || len(moved["assignees"].([]any)) != 0 || moved["title"] != "장보기" {
 		t.Fatalf("moved %v", moved)
+	}
+	if got := data(c.call(owner, "GET", "/api/v1/plan/events/"+evID, nil, 200)); has(got, "status") || got["title"] != "장보기" {
+		t.Fatalf("read back %v", got)
 	}
 
 	/* A weekly rule from tomorrow: virtual occurrences, copy on write, exclusions. */
@@ -265,7 +279,7 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("1 event + 3 weekly occurrences, got %v", all)
 	}
 	firstOcc := ruleID + "~" + jtime.FormatDate(tomorrow)
-	if virtual[0]["id"] != firstOcc || virtual[0]["startDt"] != iso(tomorrow.Add(7*time.Hour)) || virtual[0]["status"] != "TODO" ||
+	if virtual[0]["id"] != firstOcc || virtual[0]["startDt"] != iso(tomorrow.Add(7*time.Hour)) || has(virtual[0], "status") ||
 		virtual[0]["assignees"].([]any)[0].(map[string]any)["nickname"] != "둘째" {
 		t.Fatalf("first occurrence %v", virtual[0])
 	}
@@ -276,15 +290,14 @@ func TestIntegrationAPI(t *testing.T) {
 	}
 
 	/* EventServiceTest: outsiders are refused before anything is stored; a virtual occurrence
-	   with no row yet has no comments and to-dos, and reading them stores nothing. */
+	   with no row yet has no comments, and reading them stores nothing. The to-do routes are gone. */
 	c.code(outsider, "PUT", "/api/v1/plan/events/"+firstOcc, map[string]any{"title": "x"}, 403, "PLAN002")
 	c.code(outsider, "GET", "/api/v1/plan/events/"+firstOcc+"/comments", nil, 403, "PLAN002")
 	if got := list(c.call(member, "GET", "/api/v1/plan/events/"+firstOcc+"/comments", nil, 200)); len(got) != 0 {
 		t.Fatalf("comments of a virtual occurrence %v", got)
 	}
-	if got := list(c.call(member, "GET", "/api/v1/plan/events/"+firstOcc+"/todos", nil, 200)); len(got) != 0 {
-		t.Fatalf("todos of a virtual occurrence %v", got)
-	}
+	c.code(member, "GET", "/api/v1/plan/events/"+firstOcc+"/todos", nil, 404, "COMMON404")
+	c.code(member, "POST", "/api/v1/plan/events/"+evID+"/todos", map[string]any{"content": "물"}, 404, "COMMON404")
 	countRows := func(sql string, args ...any) int {
 		t.Helper()
 		var n int
@@ -332,23 +345,16 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("comments %d, first %v", len(comments), comments[0])
 	}
 
-	/* To-dos on the second occurrence store it too. */
+	/* Editing the second occurrence stores it too, with the rule's assignee. */
 	secondOcc := ruleID + "~" + jtime.FormatDate(tomorrow.AddDate(0, 0, 7))
-	td := data(c.call(owner, "POST", "/api/v1/plan/events/"+secondOcc+"/todos", map[string]any{"content": "물", "dueDate": jtime.FormatDate(tomorrow)}, 200))
-	if td["sortOrder"] != float64(0) || td["doneYn"] != "N" || td["dueDate"] != jtime.FormatDate(tomorrow) {
-		t.Fatalf("todo %v", td)
+	edited := data(c.call(owner, "PUT", "/api/v1/plan/events/"+secondOcc, map[string]any{"title": "운동(실내)", "status": "DONE"}, 200))
+	if edited["id"] == secondOcc || edited["virtual"] != false || edited["title"] != "운동(실내)" || has(edited, "status") ||
+		len(edited["assignees"].([]any)) != 1 {
+		t.Fatalf("edited occurrence %v", edited)
 	}
-	todoEvent := td["eventId"].(string)
-	c.call(owner, "POST", "/api/v1/plan/events/"+todoEvent+"/todos", map[string]any{"content": "수건"}, 200)
-	done := data(c.call(member, "PUT", "/api/v1/plan/events/"+todoEvent+"/todos/"+td["id"].(string), map[string]any{"doneYn": "Y"}, 200))
-	if done["doneYn"] != "Y" || done["content"] != "물" {
-		t.Fatalf("done %v", done)
+	if n := countRows(`SELECT count(*) FROM pl_events WHERE recurrence_rule_id = $1`, ruleID); n != 2 {
+		t.Fatalf("stored occurrences %d", n)
 	}
-	if todos := list(c.call(member, "GET", "/api/v1/plan/events/"+todoEvent+"/todos", nil, 200)); len(todos) != 2 ||
-		todos[1].(map[string]any)["sortOrder"] != float64(1) {
-		t.Fatalf("todos %v", todos)
-	}
-	c.code(owner, "PUT", "/api/v1/plan/events/"+todoEvent+"/todos/nope", map[string]any{"doneYn": "Y"}, 404, "PLAN024")
 
 	/* Deleting the third occurrence (still virtual) excludes it; deleting the stored first one
 	   excludes its date too, so the virtual default does not come back. */
@@ -375,18 +381,21 @@ func TestIntegrationAPI(t *testing.T) {
 
 	/* Settings */
 	def := data(c.call(owner, "GET", "/api/v1/plan/settings", nil, 200))
-	if def["notificationTime"] != "09:00:00" || def["dueDateNotificationYn"] != "Y" || def["defaultCycleLength"] != nil {
+	if def["notificationTime"] != "09:00:00" || has(def, "dueDateNotificationYn") || def["defaultCycleLength"] != nil {
 		t.Fatalf("defaults %v", def)
 	}
 	bad := c.code(owner, "PUT", "/api/v1/plan/settings", map[string]any{"defaultCycleLength": 70}, 400, "PLAN041")
 	if bad["detail"] != "주기 길이는 15~60일 사이로 입력해주세요." {
 		t.Fatalf("detail %v", bad["detail"])
 	}
-	saved := data(c.call(member, "PUT", "/api/v1/plan/settings", map[string]any{"showHolidaysYn": "N", "notificationTime": "07:30", "historyCycleCount": 3}, 200))
-	if saved["showHolidaysYn"] != "N" || saved["showPeriodYn"] != "Y" || saved["notificationTime"] != "07:30:00" || saved["historyCycleCount"] != float64(3) {
+	/* A screen from before still sends the due-date switch: ignored, the rest is saved. */
+	saved := data(c.call(member, "PUT", "/api/v1/plan/settings", map[string]any{"showHolidaysYn": "N", "notificationTime": "07:30", "historyCycleCount": 3,
+		"dueDateNotificationYn": "N"}, 200))
+	if saved["showHolidaysYn"] != "N" || saved["showPeriodYn"] != "Y" || saved["notificationTime"] != "07:30:00" || saved["historyCycleCount"] != float64(3) ||
+		has(saved, "dueDateNotificationYn") {
 		t.Fatalf("saved %v", saved)
 	}
-	if got := data(c.call(member, "GET", "/api/v1/plan/settings", nil, 200)); got["notificationTime"] != "07:30:00" {
+	if got := data(c.call(member, "GET", "/api/v1/plan/settings", nil, 200)); got["notificationTime"] != "07:30:00" || has(got, "dueDateNotificationYn") {
 		t.Fatalf("read back %v", got)
 	}
 
@@ -486,25 +495,42 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("subscriptions %v", subs)
 	}
 
-	/* Reminders: a to-do due tomorrow reaches its event's assignee inside their window, once. */
-	if _, err := pool.Exec(ctx, `INSERT INTO pl_event_assignees (id, event_id, user_id) VALUES ('01itasg0000000000000000000', $1, $2)`, todoEvent, member.ID); err != nil {
-		t.Fatal(err)
-	}
+	/* Reminders: an event starting tomorrow (Korean date) reaches the calendar members inside
+	   their own window, once. The member's window is 07:30, the owner's the default 09:00. */
 	kstNow := time.Now().In(reminder.KST)
-	dueDay := jtime.Day(kstNow.Year(), kstNow.Month(), kstNow.Day()).AddDate(0, 0, 1)
-	if _, err := pool.Exec(ctx, `UPDATE pl_event_todos SET due_date = $2, done_yn = 'N' WHERE id = $1`, td["id"], dueDay); err != nil {
+	startDay := jtime.Day(kstNow.Year(), kstNow.Month(), kstNow.Day()).AddDate(0, 0, 1)
+	if _, err := pool.Exec(ctx, `UPDATE pl_events SET start_dt = $2, end_dt = $3 WHERE id = $1`, evID, startDay.Add(10*time.Hour), startDay.Add(11*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	at730 := func() time.Time {
+	at732 := func() time.Time {
 		return time.Date(kstNow.Year(), kstNow.Month(), kstNow.Day(), 7, 32, 0, 0, reminder.KST)
 	}
-	sched := reminder.New(services.Notification.Reminders(), at730)
+	sched := reminder.New(services.Notification.Reminders(), at732)
 	for i, want := range []int{1, 0} {
-		sent, err := sched.DueDates(ctx)
+		sent, err := sched.TomorrowEvents(ctx)
 		if err != nil || sent != want {
 			t.Fatalf("round %d: sent %d err %v", i, sent, err)
 		}
 	}
+	if n := countRows(`SELECT count(*) FROM pl_notifications WHERE user_id = $1 AND title = '내일 일정' AND body = '내일 일정: 장보기' AND event_id = $2`, member.ID, evID); n != 1 {
+		t.Fatalf("tomorrow notifications of the member: %d", n)
+	}
+	if n := countRows(`SELECT count(*) FROM pl_notifications WHERE user_id = $1 AND title = '내일 일정'`, owner.ID); n != 0 {
+		t.Fatalf("the owner's window is not open, got %d", n)
+	}
+	if n := countRows(`SELECT count(*) FROM pl_event_notification_logs WHERE event_id = $1 AND user_id = $2`, evID, member.ID); n != 1 {
+		t.Fatalf("sent records %d", n)
+	}
+	if first := list(c.call(member, "GET", "/api/v1/plan/notifications", nil, 200))[0].(map[string]any); first["title"] != "내일 일정" {
+		t.Fatalf("newest notification %v", first)
+	}
+
+	/* Deleting a whole rule removes its stored occurrence (the edited second one) without error. */
+	c.call(owner, "DELETE", "/api/v1/plan/events/recurrence-rules/"+ruleID, nil, 200)
+	if n := countRows(`SELECT count(*) FROM pl_events WHERE recurrence_rule_id = $1`, ruleID); n != 0 {
+		t.Fatalf("occurrences left after deleting the rule: %d", n)
+	}
+	c.code(owner, "DELETE", "/api/v1/plan/events/recurrence-rules/"+ruleID, nil, 404, "PLAN010")
 
 	/* CalendarServiceReleaseTest and the withdrawal cleanup: the shared calendar goes to the
 	   member, the owner's solo calendar is deleted, personal data is gone, twice is harmless. */
@@ -538,6 +564,12 @@ func TestIntegrationAPI(t *testing.T) {
 		if n := countRows(q, owner.ID); n != 0 {
 			t.Fatalf("%s = %d after withdrawal", q, n)
 		}
+	}
+	/* Deleting a calendar removes its events, comments and rules without error. */
+	c.call(member, "DELETE", "/api/v1/plan/calendars/"+calID, nil, 200)
+	if n := countRows(`SELECT (SELECT count(*) FROM pl_events WHERE calendar_id = $1) + (SELECT count(*) FROM pl_recurrence_rules WHERE calendar_id = $1)
+		+ (SELECT count(*) FROM pl_event_comments WHERE event_id = $2)`, calID, evID); n != 0 {
+		t.Fatalf("rows left after deleting the calendar: %d", n)
 	}
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 200)
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 404)
@@ -822,15 +854,7 @@ func TestIntegrationPushWaitsForCommit(t *testing.T) {
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
 	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_flyway")
-	flywayEra := fstest.MapFS{}
-	for v := 1; v <= migrations.LastFlyway; v++ {
-		names, _ := fs.Glob(migrations.FS, fmt.Sprintf("%05d_*.sql", v))
-		body, err := fs.ReadFile(migrations.FS, names[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		flywayEra[names[0]] = &fstest.MapFile{Data: body}
-	}
+	flywayEra := migrationsUpTo(t, migrations.LastFlyway)
 	if err := pgdb.Migrate(ctx, pool, flywayEra, VersionTable); err != nil {
 		t.Fatal(err)
 	}
@@ -849,7 +873,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 5 || versions[3] != 4 || versions[4] != 5 {
+	if err != nil || len(versions) != 6 || versions[3] != 4 || versions[4] != 5 || versions[5] != 6 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
@@ -859,6 +883,24 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	if err := Prepare(ctx, pool); err != nil {
 		t.Fatalf("second Prepare: %v", err)
 	}
+}
+
+/* migrationsUpTo is the migration files 1..last, a database as it was before the later ones. */
+func migrationsUpTo(t *testing.T, last int) fstest.MapFS {
+	t.Helper()
+	out := fstest.MapFS{}
+	for v := 1; v <= last; v++ {
+		names, _ := fs.Glob(migrations.FS, fmt.Sprintf("%05d_*.sql", v))
+		if len(names) != 1 {
+			t.Fatalf("migration %d: files %v", v, names)
+		}
+		body, err := fs.ReadFile(migrations.FS, names[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[names[0]] = &fstest.MapFile{Data: body}
+	}
+	return out
 }
 
 func waitFor(t *testing.T, ok func() bool, what string) {
@@ -895,4 +937,150 @@ func freshDatabase(t *testing.T, ctx context.Context, adminURL, name string) *pg
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// TestIntegrationTodoRemovalMigration runs 00006 up, down and up again, on an empty database and
+// on one that holds the data it deletes. Up drops the to-do tables, the event status, the
+// due-date switch and the "due soon" notifications and leaves everything else; down brings the
+// shapes back, without the data.
+func TestIntegrationTodoRemovalMigration(t *testing.T) {
+	ctx := context.Background()
+	const before = 5
+	for _, tc := range []struct {
+		name     string
+		withData bool
+	}{{"myworld_plan_it_todo_empty", false}, {"myworld_plan_it_todo_data", true}} {
+		pool := freshDatabase(t, ctx, adminURL(t), tc.name)
+		count := func(q string, args ...any) int {
+			t.Helper()
+			var n int
+			if err := pool.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+				t.Fatalf("%s: %s: %v", tc.name, q, err)
+			}
+			return n
+		}
+		/* tables + columns + indexes + constraints of the removed shape that exist right now */
+		shape := func() int {
+			return count(`SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()
+					AND table_name IN ('pl_event_todos', 'pl_todo_notification_logs'))
+				+ (SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()
+					AND (table_name::text, column_name::text) IN (('pl_events', 'status'), ('pl_user_settings', 'due_date_notification_yn')))
+				+ (SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema()
+					AND indexname IN ('idx_pl_event_todos_event_id_sort_order', 'idx_pl_event_todos_due_date'))
+				+ (SELECT count(*) FROM pg_constraint WHERE conname IN ('pl_event_todos_pkey', 'pl_todo_notification_logs_pkey',
+					'uq_pl_todo_notification_logs_todo_user_date'))`)
+		}
+		const fullShape = 2 + 2 + 2 + 3
+		kept := func(when string) {
+			t.Helper()
+			if !tc.withData {
+				return
+			}
+			if n := count(`SELECT (SELECT count(*) FROM pl_calendars) + (SELECT count(*) FROM pl_events WHERE title = '지어낸 일정')
+				+ (SELECT count(*) FROM pl_event_comments) + (SELECT count(*) FROM pl_user_settings WHERE show_holidays_yn = 'N')
+				+ (SELECT count(*) FROM pl_notifications WHERE title = '내일 일정') + (SELECT count(*) FROM pl_event_notification_logs)`); n != 6 {
+				t.Fatalf("%s: %s: rows that must stay = %d, want 6", tc.name, when, n)
+			}
+			if n := count(`SELECT count(*) FROM pl_notifications WHERE title = '마감 임박'`); n != 0 {
+				t.Fatalf("%s: %s: due-soon notifications left: %d", tc.name, when, n)
+			}
+		}
+
+		if err := pgdb.Migrate(ctx, pool, migrationsUpTo(t, before), VersionTable); err != nil {
+			t.Fatal(err)
+		}
+		if n := shape(); n != fullShape {
+			t.Fatalf("%s: shape before = %d", tc.name, n)
+		}
+		if tc.withData {
+			for _, q := range []string{
+				`INSERT INTO pl_calendars (id, calendar_name, color, owner_id, invite_code, use_yn) VALUES ('01mgcal0000000000000000000', '지어낸 캘린더', '#000', '01mgusr0000000000000000000', 'MIGRTEST', 'Y')`,
+				`INSERT INTO pl_events (id, calendar_id, title, start_dt, end_dt, all_day_yn, status) VALUES ('01mgevt0000000000000000000', '01mgcal0000000000000000000', '지어낸 일정', '2026-12-26 10:00:00', '2026-12-26 11:00:00', 'N', 'IN_PROGRESS')`,
+				`INSERT INTO pl_event_comments (id, event_id, content) VALUES ('01mgcmt0000000000000000000', '01mgevt0000000000000000000', '지어낸 댓글')`,
+				`INSERT INTO pl_event_todos (id, event_id, content, done_yn, due_date, sort_order) VALUES ('01mgtod0000000000000000000', '01mgevt0000000000000000000', '지어낸 할 일', 'N', '2026-12-26', 0)`,
+				`INSERT INTO pl_todo_notification_logs (id, todo_id, user_id, notified_date) VALUES ('01mgtlg0000000000000000000', '01mgtod0000000000000000000', '01mgusr0000000000000000000', '2026-12-25')`,
+				`INSERT INTO pl_event_notification_logs (id, event_id, user_id, notified_date) VALUES ('01mgelg0000000000000000000', '01mgevt0000000000000000000', '01mgusr0000000000000000000', '2026-12-25')`,
+				`INSERT INTO pl_user_settings (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn, due_date_notification_yn) VALUES ('01mgset0000000000000000000', '01mgusr0000000000000000000', 'N', 'Y', 'Y', 'N')`,
+				`INSERT INTO pl_notifications (id, user_id, title, body, event_id, read_yn) VALUES ('01mgnt10000000000000000000', '01mgusr0000000000000000000', '마감 임박', '내일 마감: 지어낸 할 일', '01mgevt0000000000000000000', 'N')`,
+				`INSERT INTO pl_notifications (id, user_id, title, body, event_id, read_yn) VALUES ('01mgnt20000000000000000000', '01mgusr0000000000000000000', '내일 일정', '내일 일정: 지어낸 일정', '01mgevt0000000000000000000', 'N')`,
+			} {
+				if _, err := pool.Exec(ctx, q); err != nil {
+					t.Fatalf("%s: %v", q, err)
+				}
+			}
+		}
+
+		/* up */
+		if err := Prepare(ctx, pool); err != nil {
+			t.Fatalf("%s: up: %v", tc.name, err)
+		}
+		if n := shape(); n != 0 {
+			t.Fatalf("%s: shape after up = %d", tc.name, n)
+		}
+		kept("after up")
+
+		/* down: the shapes are back, the data is not */
+		db := stdlib.OpenDBFromPool(pool)
+		provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithTableName(VersionTable))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := provider.DownTo(ctx, before); err != nil {
+			t.Fatalf("%s: down: %v", tc.name, err)
+		}
+		_ = db.Close()
+		if n := shape(); n != fullShape {
+			t.Fatalf("%s: shape after down = %d", tc.name, n)
+		}
+		kept("after down")
+		if n := count(`SELECT (SELECT count(*) FROM pl_event_todos) + (SELECT count(*) FROM pl_todo_notification_logs)
+			+ (SELECT count(*) FROM pl_events WHERE status <> 'TODO') + (SELECT count(*) FROM pl_user_settings WHERE due_date_notification_yn IS NOT NULL)`); n != 0 {
+			t.Fatalf("%s: down must not bring data back: %d", tc.name, n)
+		}
+		/* the restored tables take rows of the old shape */
+		for _, q := range []string{
+			`INSERT INTO pl_event_todos (id, event_id, content, done_yn, due_date, sort_order) VALUES ('01mgtod0000000000000000001', '01mgevt0000000000000000000', '지어낸 할 일', 'N', '2026-12-26', 0)`,
+			`INSERT INTO pl_todo_notification_logs (id, todo_id, user_id, notified_date) VALUES ('01mgtlg0000000000000000001', '01mgtod0000000000000000001', '01mgusr0000000000000000000', '2026-12-25')`,
+		} {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %s: %v", tc.name, q, err)
+			}
+		}
+
+		/* up again */
+		if err := Prepare(ctx, pool); err != nil {
+			t.Fatalf("%s: second up: %v", tc.name, err)
+		}
+		if n := shape(); n != 0 {
+			t.Fatalf("%s: shape after the second up = %d", tc.name, n)
+		}
+		kept("after the second up")
+		if n := count(`SELECT max(version_id) FROM ` + VersionTable); n != before+1 {
+			t.Fatalf("%s: version %d", tc.name, n)
+		}
+		if tc.withData {
+			/* the service reads and edits the migrated event */
+			services := Build(pool, platform.Config{StorageLocalDir: t.TempDir()})
+			e, err := services.Event.Get(ctx, "01mgevt0000000000000000000", "01mgusr0000000000000000000")
+			if err == nil {
+				t.Fatalf("%s: a non-member read the event %v", tc.name, e)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO pl_calendar_members (id, calendar_id, user_id, member_role) VALUES ('01mgmem0000000000000000000', '01mgcal0000000000000000000', '01mgusr0000000000000000000', 'OWNER')`); err != nil {
+				t.Fatal(err)
+			}
+			if e, err = services.Event.Get(ctx, "01mgevt0000000000000000000", "01mgusr0000000000000000000"); err != nil || e.Title != "지어낸 일정" {
+				t.Fatalf("%s: migrated event %v, %v", tc.name, e, err)
+			}
+			title := "고친 일정"
+			if e, err = services.Event.Update(ctx, "01mgevt0000000000000000000", event.UpdateRequest{Title: &title}, "01mgusr0000000000000000000"); err != nil || e.Title != title {
+				t.Fatalf("%s: editing the migrated event %v, %v", tc.name, e, err)
+			}
+			if err := services.Event.Delete(ctx, "01mgevt0000000000000000000", "01mgusr0000000000000000000"); err != nil {
+				t.Fatalf("%s: deleting the migrated event: %v", tc.name, err)
+			}
+			if n := count(`SELECT (SELECT count(*) FROM pl_events) + (SELECT count(*) FROM pl_event_comments)`); n != 0 {
+				t.Fatalf("%s: rows left after deleting the event: %d", tc.name, n)
+			}
+		}
+	}
 }

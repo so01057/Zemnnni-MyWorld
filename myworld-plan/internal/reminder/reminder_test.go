@@ -9,14 +9,11 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 )
 
-/* Ported from DueDateNotificationSchedulerTest and the NotificationWindow case of InviteCodesTest. */
-
-const user = "01hqp15user000000000000000"
+/* Ported from the NotificationWindow case of InviteCodesTest and EventDueNotificationSchedulerTest. */
 
 var kstToday = jtime.Day(2026, 10, 24)
 
 type fake struct {
-	todos     []Todo
 	events    []Event
 	assignees map[string][]string
 	members   map[string][]string
@@ -27,10 +24,6 @@ type fake struct {
 	asked     []time.Time
 }
 
-func (f *fake) OpenTodosDue(_ context.Context, days []time.Time) ([]Todo, error) {
-	f.asked = days
-	return f.todos, nil
-}
 func (f *fake) EventsStartingOn(_ context.Context, day time.Time) ([]Event, error) {
 	f.asked = []time.Time{day}
 	return f.events, nil
@@ -42,16 +35,8 @@ func (f *fake) CalendarMembers(_ context.Context, id string) ([]string, error) {
 	return f.members[id], nil
 }
 func (f *fake) Prefs(_ context.Context, id string) (*Prefs, error) { return f.prefs[id], nil }
-func (f *fake) TodoNotified(_ context.Context, todoID, userID string, day time.Time) (bool, error) {
-	return f.logged[todoID+"|"+userID+"|"+jtime.FormatDate(day)], nil
-}
 func (f *fake) EventNotified(_ context.Context, eventID, userID string, day time.Time) (bool, error) {
 	return f.logged[eventID+"|"+userID+"|"+jtime.FormatDate(day)], nil
-}
-func (f *fake) NotifyTodo(_ context.Context, n Note, todoID string, day time.Time) error {
-	f.notes = append(f.notes, n)
-	f.logs = append(f.logs, todoID+"|"+jtime.FormatDate(day))
-	return nil
 }
 func (f *fake) NotifyEvent(_ context.Context, n Note, eventID string, day time.Time) error {
 	f.notes = append(f.notes, n)
@@ -65,15 +50,6 @@ func at(utc string) func() time.Time {
 		panic(err)
 	}
 	return func() time.Time { return t }
-}
-
-func todoDue(day time.Time) *fake {
-	return &fake{
-		todos:     []Todo{{ID: "todo1", EventID: "event1", Content: "보고서 제출", DueDate: day}},
-		assignees: map[string][]string{"event1": {user}},
-		prefs:     map[string]*Prefs{},
-		logged:    map[string]bool{},
-	}
 }
 
 func TestWindow(t *testing.T) {
@@ -97,50 +73,36 @@ func TestWindow(t *testing.T) {
 	}
 }
 
-func TestDueTodayInsideDefaultWindow(t *testing.T) {
-	f := todoDue(kstToday)
-	/* UTC 00:05 is 09:05 in Korea */
-	sent, err := New(f, at("2026-10-24T00:05:00Z")).DueDates(context.Background())
-	if err != nil || sent != 1 {
-		t.Fatalf("sent %d err %v", sent, err)
+func TestTomorrowEventsUseKoreanDateAndWaitForWindow(t *testing.T) {
+	f := &fake{
+		events:  []Event{{ID: "e1", CalendarID: "c1", Title: "회의"}},
+		members: map[string][]string{"c1": {"u1"}},
+		prefs:   map[string]*Prefs{},
+		logged:  map[string]bool{},
 	}
-	if !reflect.DeepEqual(f.asked, []time.Time{kstToday, kstToday.AddDate(0, 0, 1)}) {
-		t.Fatalf("asked for %v", f.asked)
+	/* UTC 23:55 on the 23rd is 08:55 on the 24th in Korea: tomorrow is the 25th, the window is not open. */
+	sent, err := New(f, at("2026-10-23T23:55:00Z")).TomorrowEvents(context.Background())
+	if err != nil || sent != 0 || !reflect.DeepEqual(f.asked, []time.Time{kstToday.AddDate(0, 0, 1)}) {
+		t.Fatalf("sent %d err %v asked %v", sent, err, f.asked)
 	}
-	want := Note{UserID: user, Title: "마감 임박", Body: "오늘 마감: 보고서 제출", EventID: "event1"}
-	if !reflect.DeepEqual(f.notes, []Note{want}) || !reflect.DeepEqual(f.logs, []string{"todo1|2026-10-24"}) {
-		t.Fatalf("notes %v logs %v", f.notes, f.logs)
-	}
-}
-
-func TestUsesKoreanDateAndWaitsForWindow(t *testing.T) {
-	f := todoDue(kstToday.AddDate(0, 0, 1))
-	/* UTC 23:55 on the 23rd is 08:55 on the 24th in Korea */
-	sent, _ := New(f, at("2026-10-23T23:55:00Z")).DueDates(context.Background())
-	if sent != 0 || !reflect.DeepEqual(f.asked, []time.Time{kstToday, kstToday.AddDate(0, 0, 1)}) {
-		t.Fatalf("sent %d asked %v", sent, f.asked)
+	/* 09:05 in Korea */
+	sent, err = New(f, at("2026-10-24T00:05:00Z")).TomorrowEvents(context.Background())
+	want := Note{UserID: "u1", Title: "내일 일정", Body: "내일 일정: 회의", EventID: "e1"}
+	if err != nil || sent != 1 || !reflect.DeepEqual(f.notes, []Note{want}) || !reflect.DeepEqual(f.logs, []string{"e1|2026-10-24"}) {
+		t.Fatalf("sent %d err %v notes %v logs %v", sent, err, f.notes, f.logs)
 	}
 }
 
-func TestCustomTimeSaysTomorrow(t *testing.T) {
-	f := todoDue(kstToday.AddDate(0, 0, 1))
-	f.prefs[user] = &Prefs{NotificationTime: ptr(jtime.ClockOf(7, 30))}
-	/* 07:35 in Korea */
-	if sent, _ := New(f, at("2026-10-23T22:35:00Z")).DueDates(context.Background()); sent != 1 || f.notes[0].Body != "내일 마감: 보고서 제출" {
-		t.Fatalf("sent %d notes %v", sent, f.notes)
+func TestTomorrowEventsSkipAlreadySent(t *testing.T) {
+	f := &fake{
+		events:  []Event{{ID: "e1", CalendarID: "c1", Title: "회의"}},
+		members: map[string][]string{"c1": {"u1", "u2"}},
+		prefs:   map[string]*Prefs{},
+		logged:  map[string]bool{"e1|u1|2026-10-24": true},
 	}
-}
-
-func TestSkipsAlreadySentAndTurnedOff(t *testing.T) {
-	f := todoDue(kstToday)
-	f.logged["todo1|"+user+"|2026-10-24"] = true
-	if sent, _ := New(f, at("2026-10-24T00:05:00Z")).DueDates(context.Background()); sent != 0 || len(f.logs) != 0 {
-		t.Fatalf("already sent: %d %v", sent, f.logs)
-	}
-	f = todoDue(kstToday)
-	f.prefs[user] = &Prefs{DueDateYn: ptr("N")}
-	if sent, _ := New(f, at("2026-10-24T00:05:00Z")).DueDates(context.Background()); sent != 0 {
-		t.Fatalf("turned off: %d", sent)
+	sent, err := New(f, at("2026-10-24T00:05:00Z")).TomorrowEvents(context.Background())
+	if err != nil || sent != 1 || f.notes[0].UserID != "u2" {
+		t.Fatalf("sent %d err %v notes %v", sent, err, f.notes)
 	}
 }
 
