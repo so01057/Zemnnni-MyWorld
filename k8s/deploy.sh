@@ -5,6 +5,8 @@
 #   --remote <ssh 호스트>    운영 서버 k3s 에 SSH 로 이미지를 넣고 배포한다 (예: --remote myworld-srv)
 #   --local                  이 PC 의 k3s 에 이미지를 직접 넣는다
 #   --apply                  매니페스트를 적용한다 (없으면 빌드·주입만)
+#   --enable-yuunnmy-notify  --apply 의 맨 끝에 32-yuunnmy-redis.yaml 을 적용하고 yuunnmy 를 다시 띄운다 (없으면 32 는 건너뛴다)
+#                            탈퇴 정리가 함께 시작되고 되돌릴 수 없다. docs/reference/services/notify.md "운영 배포" 6번의 확인을 마친 뒤에만 쓴다.
 #   --only <이름,...>        이 이미지들만 빌드·주입한다 (예: --only myworld-auth,myworld-auth-ui-web)
 #   --skip-build             이미지 빌드 생략 (이미 빌드된 이미지 사용)
 #   --registry <레지스트리>  이미지 이름 앞부분 (기본: ghcr.io/so01057)
@@ -24,6 +26,7 @@ REGISTRY="ghcr.io/so01057"
 SKIP_BUILD=false
 SKIP_PUSH=false
 DO_APPLY=false
+YUUNNMY_NOTIFY=false
 LOCAL_MODE=false
 REMOTE=""
 ONLY=""
@@ -34,6 +37,7 @@ while [[ "$#" -gt 0 ]]; do
     --skip-build) SKIP_BUILD=true ;;
     --skip-push) SKIP_PUSH=true ;;
     --apply) DO_APPLY=true ;;
+    --enable-yuunnmy-notify) YUUNNMY_NOTIFY=true ;;
     --local) LOCAL_MODE=true; SKIP_PUSH=true ;;
     --remote) REMOTE="$2"; SKIP_PUSH=true; shift ;;
     --only) ONLY=",$2,"; shift ;;
@@ -41,6 +45,9 @@ while [[ "$#" -gt 0 ]]; do
   esac
   shift
 done
+if [ "$YUUNNMY_NOTIFY" = true ] && [ "$DO_APPLY" = false ]; then
+  echo "--enable-yuunnmy-notify 는 --apply 와 함께만 쓴다"; exit 1
+fi
 
 # kubectl 과 이미지 주입은 원격이면 SSH 로, 아니면 이 PC 에서 한다. 매니페스트는 표준 입력으로 넘긴다.
 if [ -n "$REMOTE" ]; then
@@ -149,18 +156,40 @@ kctl -n myworld rollout status statefulset/myworld-minio --timeout=180s
 # 화면과 ingress 는 CPU 를 많이 쓰지 않아 한꺼번에 적용한다. 08-ingress 는 .local 개발용이라 원격 운영에는 넣지 않는다.
 kapply 06-auth-ui.yaml 07-portfolio-ui.yaml 16-invest-ui.yaml 19-admin-ui.yaml 20-home-web.yaml 22-plan-ui.yaml 25-blog-ui.yaml 29-yuunnmy-ui.yaml 31-notify-ui.yaml
 [ -z "$REMOTE" ] && kapply 08-ingress.yaml
-kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml
+# 33-notify-ingress(notify.zemnnni.com)는 인증서를 HTTP-01 로 받는다. 그 이름이 DNS 에서 풀리는 클러스터에만 맞다(운영은 풀린다).
+kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml 33-notify-ingress.yaml
 
-# 30-notify-backend 는 myworld-notify-db-secret 이 클러스터에 있어야 뜬다.
-# 32-yuunnmy-redis.yaml(yuunnmy 를 Redis 에 붙이고 알림을 켜는 ConfigMap)은 여기서 적용하지 않는다. 탈퇴 정리가 함께 시작되므로
-# 확인을 마친 뒤 손으로만 적용한다(docs/reference/services/notify.md "운영 배포").
-# 33-notify-ingress.yaml(notify.zemnnni.com Ingress)도 여기서 적용하지 않는다. DNS 가 풀리기 전에 적용하면 인증서 challenge 가 실패를 되풀이한다.
+# 알림 백엔드는 gateway(NOTIFY_SERVICE_URL)보다 먼저 준비한다. myworld-notify-db-secret 이 클러스터에 있어야 뜨므로,
+# 없으면 420초를 기다리다 실패하는 대신 건너뛴다.
+NOTIFY_READY=false
+if kctl -n myworld get secret myworld-notify-db-secret -o name > /dev/null 2>&1; then
+  kapply 30-notify-backend.yaml
+  wait_ready myworld-notify
+  NOTIFY_READY=true
+else
+  echo "  [30-notify-backend.yaml 건너뜀: 시크릿 myworld-notify-db-secret 없음. 만든 뒤 다시 --apply (docs/reference/services/notify.md \"운영 배포\" 2번)]"
+fi
+
 for pair in 03-gateway.yaml:myworld-gateway 04-auth-backend.yaml:myworld-auth 05-portfolio-backend.yaml:myworld-portfolio \
             17-invest-backend.yaml:myworld-invest 21-plan-backend.yaml:myworld-plan 24-blog-backend.yaml:myworld-blog \
-            28-yuunnmy-backend.yaml:myworld-yuunnmy 30-notify-backend.yaml:myworld-notify; do
+            28-yuunnmy-backend.yaml:myworld-yuunnmy; do
   kapply "${pair%%:*}"
   wait_ready "${pair#*:}"
 done
+
+# 32-yuunnmy-redis.yaml(yuunnmy 를 Redis 에 붙이고 알림을 켜는 ConfigMap)은 인자를 줬을 때만, 알림 백엔드가 준비된 뒤 맨 끝에 적용한다.
+# 적용하는 순간 탈퇴 정리(되돌릴 수 없다)가 함께 켜지므로 곧바로 yuunnmy 를 다시 띄운다. 건너뛸 때는 클러스터의 ConfigMap 을 건드리지 않는다.
+if [ "$YUUNNMY_NOTIFY" = false ]; then
+  echo "  [32-yuunnmy-redis.yaml 건너뜀: 탈퇴 정리가 함께 켜져 확인(탈퇴 스트림 겹침, DB 백업) 뒤에만 적용한다. 클러스터에 이미 있으면 그대로 둔다. 켜려면 --enable-yuunnmy-notify]"
+elif [ "$NOTIFY_READY" = false ]; then
+  echo "  [32-yuunnmy-redis.yaml 적용 안 함: 알림 백엔드가 준비되지 않았다]"
+  exit 1
+else
+  echo "  [32-yuunnmy-redis.yaml 적용 (--enable-yuunnmy-notify): yuunnmy 알림과 탈퇴 정리를 켠다]"
+  kapply 32-yuunnmy-redis.yaml
+  kctl -n myworld rollout restart deploy/myworld-yuunnmy
+  wait_ready myworld-yuunnmy
+fi
 
 echo ""
 kctl -n myworld get pods

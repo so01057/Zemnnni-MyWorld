@@ -34,7 +34,9 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 
    For everything at once, `./k8s/deploy.sh --remote myworld-srv --apply`. It starts JVM services one at a time and waits until each is ready. It never writes secrets unless `k8s/01-secrets.local.yaml` exists.
 
-   Two files are not in its apply list and are applied by hand, in the order of `docs/reference/services/notify.md` ("운영 배포"): `k8s/32-yuunnmy-redis.yaml` (connects yuunnmy to Redis and turns its notifications on; the withdrawal cleanup starts with it and cannot be undone) and `k8s/33-notify-ingress.yaml` (the `notify.zemnnni.com` Ingress; apply only after DNS resolves).
+   `--apply` applies every manifest in its list whatever `--only` says (`--only` narrows the images only). The notify backend (`k8s/30-notify-backend.yaml`) goes before the gateway and is skipped with one line when `myworld-notify-db-secret` is missing. `k8s/33-notify-ingress.yaml` (the `notify.zemnnni.com` Ingress) is in the list, so `--apply` fits only a cluster where that name resolves.
+
+   `k8s/32-yuunnmy-redis.yaml` (connects yuunnmy to Redis and turns its notifications on; the withdrawal cleanup starts with it and cannot be undone) is skipped with one line unless `--enable-yuunnmy-notify` is given. A skip leaves the ConfigMap in the cluster as it is. With the flag it is applied last, after the notify backend is ready, and yuunnmy restarts right away. Give the flag only after the checks in `docs/reference/services/notify.md` ("운영 배포", step 6).
 5. **Stop and confirm with the user.** Say what restarts with which image.
 6. Roll out and wait.
 
@@ -70,7 +72,7 @@ The owner can also open the cluster in Headlamp on the PC: `powershell -Executio
 | `invest.zemnnni.com` | Invest UI |
 | `plan.zemnnni.com` | Plan UI |
 | `blog.zemnnni.com` | Blog UI |
-| `notify.zemnnni.com` | Notify UI (`k8s/33-notify-ingress.yaml`, applied by hand) |
+| `notify.zemnnni.com` | Notify UI (`k8s/33-notify-ingress.yaml`) |
 | `zemnnni.com` | Home |
 
 `api.zemnnni.com/myworld-files/icons/` goes to MinIO, not the gateway (`k8s/27-minio-public-ingress.yaml`). Browsers load app icons from there.
