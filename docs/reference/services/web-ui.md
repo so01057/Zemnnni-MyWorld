@@ -22,13 +22,20 @@
 
 ## 서비스 워커 (`public/sw.js`)
 
-- 앱마다 `public/sw.js`가 하나 있고 번들되지 않는다. 9개가 같은 모양이라 하나를 고치면 나머지도 같이 고친다. `apps/myworld-home-web/src/serviceWorker.test.js`가 9개를 가짜 서비스 워커 환경에서 돌려 아래 규칙을 확인한다.
-- 서비스 워커가 대신 받는(`respondWith`) 것은 같은 출처 GET뿐이다. GET이 아닌 요청과 다른 출처(API 게이트웨이) 요청은 `respondWith` 없이 return해 브라우저에 그대로 맡긴다. 로그인 응답, POST, SSE 스트림이 서비스 워커를 거치지 않는다.
+- 앱마다 `public/sw.js`가 하나 있고 번들되지 않는다. 9개가 같은 모양이라 하나를 고치면 나머지도 같이 고친다(blog는 공개 글 읽기가, plan은 웹 푸시 핸들러가 더 있다). `apps/myworld-home-web/src/serviceWorker.test.js`가 9개를 가짜 서비스 워커 환경에서 돌려 아래 규칙을 확인한다.
+- 서비스 워커가 대신 받는(`respondWith`) 것은 같은 출처 GET뿐이다. GET이 아닌 요청, 다른 출처(API 게이트웨이) 요청, `Authorization` 헤더가 붙은 요청은 `respondWith` 없이 return해 브라우저에 그대로 맡긴다. 로그인 응답, POST, SSE 스트림이 서비스 워커를 거치지 않는다.
 - 대신 받은 요청은 네트워크 우선이다. 실패하거나 중단되면 캐시를 찾고, 캐시에도 없으면 `Response.error()`를 준다. `respondWith`에 `undefined`가 넘어가면 "Failed to convert value to Response" 예외가 난다.
-- blog만 응답을 캐시에 남긴다(읽은 글을 오프라인에서 다시 열기). 남기는 것은 같은 출처 정적 자산과 공개 글 읽기(`/api/v1/blog/posts`, `/posts/{slug}`, `/posts/{slug}/comments`, `/categories`, `/tags`, `/series`의 GET)의 200 응답뿐이다. 공개 글 API는 다른 출처(게이트웨이)라서 blog만 이 경로를 허용 목록으로 둔다. sw.js는 `VITE_*`를 읽지 못해 출처가 아니라 경로로 가린다.
-- blog는 `Authorization` 헤더나 `access_token` 쿼리가 있는 요청, `credentials: include` 요청, `/api/v1/blog/admin/...`을 대신 받지 않는다. 그래서 초안·관리 응답은 캐시에 들어가지도 캐시에서 나오지도 않는다. 공개 읽기 경로를 더하거나 로그인한 사람에게 다른 내용을 주는 공개 경로가 생기면 허용 목록(`PUBLIC_READ`)과 시험을 같이 고친다.
-- 나머지 8개 앱은 캐시에 아무것도 넣지 않는다. 오프라인에서 열리는 껍데기는 없다.
+- `Response.error()`로 끝난 요청마다 Chromium은 서비스 워커 콘솔에 `The FetchEvent for "…" resulted in a network error response: the promise was resolved with an error response object.` 경고를 한 줄 찍는다. 브라우저가 네트워크 오류 응답에 찍는 줄이고 예외가 아니다. 이 줄을 없애려고 가짜 200이나 빈 응답을 돌려주지 않는다. 볼 것은 처리 안 된 예외(`Uncaught (in promise)`) 0건이다.
+- 화면 껍데기: 화면 이동(navigate) 응답이 200 `text/html`이면 본문만 새 응답에 담아 고정 키 하나(`<출처>/index.html`)로 캐시에 넣는다. 요청 주소를 키로 쓰지 않고 받은 응답을 그대로 넣지도 않는다. 로그인 뒤 돌아오는 주소가 `/…?accessToken=<JWT>` 모양이라, 그대로 넣으면 캐시 키와 캐시된 응답의 주소에 토큰이 남는다. nginx가 `index.html`에 `no-store`를 붙여도 넣는다(누구에게나 같은 공개 파일이고, 넣지 않으면 오프라인에서 화면이 열리지 않는다). 오프라인이거나 화면 서버가 내려갔을 때(연결 실패, 앞단의 5xx) 어떤 화면 이동에도 이 껍데기를 준다. 네트워크가 되면 늘 새 껍데기로 바뀐다.
+- 정적 자산(같은 출처의 그 밖의 GET): 쿼리가 없는 200 응답만 캐시에 넣는다. `Cache-Control`에 `no-store`·`private`가 있으면 넣지 않는다(nginx가 없는 경로에 주는 `index.html`이 여기서 걸러진다). 쿼리가 붙은 요청은 대신 받되 캐시에 넣지도 캐시에서 찾지도 않는다. 80개까지만 남기고 오래된 것부터 지운다. 80은 가장 큰 빌드(blog, 파일 64개)가 통째로 들어가는 크기다. 배포가 거듭돼 옛 해시 파일이 쌓이는 것을 막는다.
+- 캐시에 넣은 것은 화면 껍데기와 정적 자산뿐이라 로그인한 사람의 데이터는 어느 앱의 캐시에도 없다. 오프라인에서 열린 화면은 API를 부르지 못해 앱이 보여 주는 오류나 로그인 화면으로 간다.
+- blog만 다른 출처 응답을 캐시에 남긴다(읽은 글을 오프라인에서 다시 열기). 공개 글 읽기(`/api/v1/blog/posts`, `/posts/{slug}`, `/posts/{slug}/comments`, `/categories`, `/tags`, `/series`의 GET)의 200 응답이다. 공개 글 API는 다른 출처(게이트웨이)라서 blog만 이 경로를 허용 목록(`PUBLIC_READ`)으로 둔다. sw.js는 `VITE_*`를 읽지 못해 출처가 아니라 경로로 가린다.
+- blog의 캐시 키에는 글을 가리키는 데 필요한 것만 쓴다. 글 목록은 아는 쿼리(`category`, `tag`, `series`, `page`, `size`)만 이름순으로 쓰고, 나머지 경로는 쿼리가 없다. 모르는 쿼리(`access_token`, `accessToken` 포함)가 붙었거나 같은 쿼리가 두 번 온 요청은 대신 받지 않는다. `Authorization` 헤더가 있는 요청, `credentials: include` 요청, `/api/v1/blog/admin/...`도 대신 받지 않는다. 그래서 초안·관리 응답은 캐시에 들어가지도 캐시에서 나오지도 않는다. 공개 읽기 경로나 목록 쿼리를 더하거나 로그인한 사람에게 다른 내용을 주는 공개 경로가 생기면 `PUBLIC_READ`·`LIST_QUERY`와 시험을 같이 고친다.
+- blog 공개 글 캐시의 상한은 글(`/posts/{slug}`) 50개, 댓글 50개, 목록류(글 목록 쪽, 카테고리, 태그, 시리즈) 50개다. 넘으면 오래된 것부터 지운다. 글 하나를 읽으면 글과 댓글이 한 쌍으로 들어가므로 종류별로 세어 "최근에 읽은 글 50개"가 남게 했다. 글 하나가 10KB쯤이라 셋을 다 채워도 2MB 안팎이다.
+- 네트워크가 404·403·410을 주면 그 캐시 항목을 지운다(blog의 글이면 그 글의 댓글도 같이). 숨기거나 지운 글은 온라인에서 다시 열 때 캐시에서 사라진다. 오프라인인 동안에는 이미 받은 글이 그대로 보일 수 있다(브라우저 캐시와 같은 성질). 숨긴 글의 제목이 든 목록 쪽도 그 목록을 온라인에서 다시 받을 때까지 남는다. 고친 글도 온라인에서 한 번 읽어야 새 본문으로 바뀐다.
 - 캐시에 넣는 범위를 바꾸면 `CACHE` 이름을 올린다. activate가 이름이 다른 캐시를 지운다. install의 `skipWaiting`과 activate의 `clients.claim`으로 새 배포 뒤 새 sw.js가 바로 넘겨받는다.
+- 브라우저는 그 앱으로 화면 이동을 할 때마다 sw.js를 다시 확인한다. nginx 이미지의 `/sw.js` 응답에는 `Cache-Control`이 없지만(이 문서를 쓸 때의 사실, nginx 설정), 등록의 기본값(`updateViaCache: 'imports'`)에서 브라우저는 sw.js 본문을 받을 때 HTTP 캐시를 쓰지 않는다. HTTP 캐시를 쓰는 설정이나 옛 브라우저에서도 마지막 확인에서 24시간이 지나면 HTTP 캐시를 건너뛴다. 그래서 새 sw.js는 다음 화면 이동 때, 늦어도 24시간 안에 퍼진다.
+- 배포 메모(T-63): 이 변경 전의 invest sw.js는 대시보드 SSE를 중계했다. 그 스트림이 열려 있는 탭에서는 새 sw.js가 waiting에 머무르므로, 배포 뒤 열어 둔 invest 탭은 새로 고침해야 새 서비스 워커가 된다. 새 sw.js는 SSE를 중계하지 않아 이번 한 번만 생기는 일이다.
 - plan의 sw.js에는 웹 푸시(`push`, `notificationclick`) 핸들러가 더 있다.
 
 ## 앱 색 규칙
