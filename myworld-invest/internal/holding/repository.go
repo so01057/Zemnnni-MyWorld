@@ -1,0 +1,132 @@
+// Package holding is the stocks a user wrote down by hand (inv_manual_holding): the CRUD API
+// and the priced positions the dashboard adds next to the broker accounts. No broker key is
+// needed; prices come from the public quote of internal/stock.
+package holding
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+)
+
+// Row is a row of inv_manual_holding with the name, market and country of its stock.
+type Row struct {
+	ID           string
+	UserID       string
+	AccountLabel string
+	StockCode    string
+	Quantity     int64
+	AvgPrice     jv.Decimal
+	Memo         *string
+	UseYn        string
+	CreateDt     time.Time
+	Creator      *string
+	ModifyDt     *time.Time
+	Modifier     *string
+	StockName    *string
+	Market       *string
+	Country      *string
+}
+
+// errDuplicate says a row in use of the same user, label and stock already exists.
+var errDuplicate = errors.New("holding: duplicate user, label and stock")
+
+// Repository reads and writes inv_manual_holding.
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
+
+const selectRows = `SELECT h.id, h.user_id, h.account_label, h.stock_code, h.quantity, h.avg_price::text, h.memo, h.use_yn,
+		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country
+	FROM inv_manual_holding h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code `
+
+func scanRow(row pgx.CollectableRow) (Row, error) {
+	var r Row
+	var price string
+	if err := row.Scan(&r.ID, &r.UserID, &r.AccountLabel, &r.StockCode, &r.Quantity, &price, &r.Memo, &r.UseYn,
+		&r.CreateDt, &r.Creator, &r.ModifyDt, &r.Modifier, &r.StockName, &r.Market, &r.Country); err != nil {
+		return r, err
+	}
+	var err error
+	r.AvgPrice, err = jv.Parse(trimScale(price))
+	return r, err
+}
+
+// trimScale drops the zeros numeric(24,8) pads a fraction with ("70000.50000000" → "70000.5").
+func trimScale(s string) string {
+	if !strings.Contains(s, ".") {
+		return s
+	}
+	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+}
+
+// Active is the user's rows in use, by label and then in the order they were written.
+func (r *Repository) Active(ctx context.Context, userID string) ([]Row, error) {
+	rows, err := r.pool.Query(ctx, selectRows+`WHERE h.user_id = $1 AND h.use_yn = 'Y' ORDER BY h.account_label, h.create_dt, h.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanRow)
+}
+
+// Find is one row by id, in use or not. Nil when there is none.
+func (r *Repository) Find(ctx context.Context, id string) (*Row, error) {
+	rows, err := r.pool.Query(ctx, selectRows+`WHERE h.id = $1`, id)
+	if err != nil {
+		return nil, err
+	}
+	x, err := pgx.CollectOneRow(rows, scanRow)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &x, nil
+}
+
+// Insert writes a new row unless the user already has limit rows in use; it reports whether
+// it wrote. A row in use of the same label and stock is errDuplicate.
+func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `INSERT INTO inv_manual_holding
+			(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator)
+		SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::bigint, $6::text::numeric, $7::varchar, 'Y',
+			$8::timestamp, $9::varchar
+		WHERE (SELECT count(*) FROM inv_manual_holding WHERE user_id = $2::varchar AND use_yn = 'Y') < $10::bigint`,
+		x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
+	if err != nil {
+		return false, duplicate(err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// Update rewrites what the user may change on a row in use.
+func (r *Repository) Update(ctx context.Context, x Row) error {
+	_, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4,
+		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8 WHERE id = $1 AND use_yn = 'Y'`,
+		x.ID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier)
+	return duplicate(err)
+}
+
+// Retire marks a row as no longer in use (use_yn N).
+func (r *Repository) Retire(ctx context.Context, id, modifier string, now time.Time) error {
+	_, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET use_yn = 'N', modify_dt = $2, modifier = $3 WHERE id = $1`, id, now, modifier)
+	return err
+}
+
+func duplicate(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return errDuplicate
+	}
+	return err
+}

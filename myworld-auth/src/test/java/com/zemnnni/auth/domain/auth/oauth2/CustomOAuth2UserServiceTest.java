@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.verify;
  * @작성자 : zemnnni
  * @파일명 : CustomOAuth2UserServiceTest
  * @작성일 : 2026-12-24
- * @설명 : 소셜 쪽 정보로 대기 정보를 만드는 규칙 — 이어진 소셜 계정만 existing, 같은 이메일의 계정은 잇지 않음, 이메일 확인 여부 읽기 (T-66a)
+ * @설명 : 소셜 쪽 정보로 대기 정보를 만드는 규칙 — 이어진 소셜 계정만 existing, 같은 이메일의 계정은 양쪽 다 확인된 이메일일 때만 잇기 대기, 이메일 확인 여부 읽기 (T-66a, T-66b)
  */
 @ExtendWith(MockitoExtension.class)
 class CustomOAuth2UserServiceTest {
@@ -84,27 +85,52 @@ class CustomOAuth2UserServiceTest {
 
         assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EXISTING);
         assertThat(entry.userId()).isEqualTo(USER_ID);
-        verify(userRepository, never()).findByEmail(any());
+        verify(userRepository, never()).findAllByNormalizedEmail(any());
+    }
+
+    /* 확인된 소셜 이메일로 저장된, 쓰는 계정 */
+    private static User.UserBuilder<?, ?> verifiedAccount() {
+        return User.builder().id(USER_ID).email(EMAIL).emailVerifiedYn("Y").useYn("Y").status("ACTIVE");
     }
 
     @Test
-    @DisplayName("이어져 있지 않은데 같은 이메일의 통합계정이 있으면, 이메일이 확인됐어도 그 계정을 가리키지 않는다")
-    void sameEmailVerifiedIsNotLinked() {
+    @DisplayName("양쪽 다 확인된 이메일이면 잇기 확인 대기(link)다. 여기서는 연동을 만들지 않는다")
+    void bothVerifiedIsLinkPending() {
         given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-2")).willReturn(Optional.empty());
-        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.of(User.builder().id(USER_ID).email(EMAIL).build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
+        given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "GOOGLE")).willReturn(false);
 
         PendingEntry entry = pendingOf("GOOGLE", google("g-2", EMAIL, true));
 
-        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
-        assertThat(entry.userId()).isNull();
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_LINK);
+        assertThat(entry.userId()).isEqualTo(USER_ID);
         assertThat(entry.emailVerified()).isTrue();
+        verify(userOauthRepository, never()).save(any());
+        verify(userOauthRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    @DisplayName("확인되지 않은 이메일이 기존 계정과 같아도 그 계정을 가리키지 않는다")
+    @DisplayName("계정 쪽 표식이 없으면(옛 계정, 아이디·비밀번호 계정) 이메일이 확인됐어도 그 계정을 가리키지 않는다")
+    void accountWithoutMarkIsNotLinked() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-2")).willReturn(Optional.empty());
+        User old = verifiedAccount().emailVerifiedYn("N").build();
+        User local = verifiedAccount().emailVerifiedYn("N").loginId("hong").password("{noop}x").build();
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(old)).willReturn(List.of(local));
+
+        for (int i = 0; i < 2; i++) {
+            PendingEntry entry = pendingOf("GOOGLE", google("g-2", EMAIL, true));
+
+            assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+            assertThat(entry.userId()).isNull();
+            assertThat(entry.emailVerified()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("지금 소셜 쪽이 확인하지 않은 이메일이면, 계정 쪽이 확인된 이메일이어도 그 계정을 가리키지 않는다")
     void sameEmailUnverifiedIsNotLinked() {
         given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "77")).willReturn(Optional.empty());
-        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.of(User.builder().id(USER_ID).email(EMAIL).build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
 
         PendingEntry entry = pendingOf("KAKAO", kakao(77L, EMAIL, true, false));
 
@@ -114,10 +140,59 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
+    @DisplayName("그 계정에 같은 provider의 다른 소셜 계정이 이미 이어져 있으면 잇기 대기를 만들지 않는다")
+    void sameProviderAlreadyLinkedIsNotLinked() {
+        given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "78")).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
+        given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "KAKAO")).willReturn(true);
+
+        PendingEntry entry = pendingOf("KAKAO", kakao(78L, EMAIL, true, true));
+
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+        assertThat(entry.userId()).isNull();
+    }
+
+    @Test
+    @DisplayName("정지된 계정, 탈퇴한 계정, 같은 이메일로 보이는 계정이 둘 이상이면 잇기 대기를 만들지 않는다")
+    void unusableOrAmbiguousAccountIsNotLinked() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-2")).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL))
+                .willReturn(List.of(verifiedAccount().useYn("N").build()))
+                .willReturn(List.of(verifiedAccount().status("DELETED").build()))
+                .willReturn(List.of(verifiedAccount().build(), verifiedAccount().id("01hqp15other0000000000000").email("Hong@example.com").build()));
+
+        for (int i = 0; i < 3; i++) {
+            PendingEntry entry = pendingOf("GOOGLE", google("g-2", EMAIL, true));
+
+            assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+            assertThat(entry.userId()).isNull();
+        }
+        verify(userOauthRepository, never()).existsByUserIdAndProvider(any(), any());
+    }
+
+    @Test
+    @DisplayName("이메일은 앞뒤 공백을 떼고 소문자로 맞춰 찾는다. 대소문자만 다른 이메일은 같은 이메일이고, 점·더하기 변형은 다른 이메일이다")
+    void emailIsComparedTrimmedAndLowercased() {
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
+
+        PendingEntry upper = pendingOf("GOOGLE", google("g-2", "  Hong@Example.COM ", true));
+        PendingEntry dotted = pendingOf("GOOGLE", google("g-3", "ho.ng@example.com", true));
+        PendingEntry plus = pendingOf("GOOGLE", google("g-4", "hong+a@example.com", true));
+
+        assertThat(upper.status()).isEqualTo(OAuthPendingStore.STATUS_LINK);
+        assertThat(upper.userId()).isEqualTo(USER_ID);
+        assertThat(dotted.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
+        assertThat(plus.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
+        verify(userRepository).findAllByNormalizedEmail("ho.ng@example.com");
+        verify(userRepository).findAllByNormalizedEmail("hong+a@example.com");
+    }
+
+    @Test
     @DisplayName("구글: email_verified가 참일 때만 확인된 이메일이다")
     void googleEmailVerified() {
         given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
-        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
 
         assertThat(pendingOf("GOOGLE", google("g-1", EMAIL, true)).emailVerified()).isTrue();
         assertThat(pendingOf("GOOGLE", google("g-1", EMAIL, "true")).emailVerified()).isTrue();
@@ -130,7 +205,7 @@ class CustomOAuth2UserServiceTest {
     @DisplayName("카카오: is_email_valid와 is_email_verified가 모두 참일 때만 확인된 이메일이다")
     void kakaoEmailVerified() {
         given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
-        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
 
         PendingEntry both = pendingOf("KAKAO", kakao(77L, EMAIL, true, true));
         assertThat(both.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
@@ -154,7 +229,7 @@ class CustomOAuth2UserServiceTest {
         assertThat(entry.email()).isEmpty();
         assertThat(entry.nickname()).isEmpty();
         assertThat(entry.emailVerified()).isFalse();
-        verify(userRepository, never()).findByEmail(any());
+        verify(userRepository, never()).findAllByNormalizedEmail(any());
     }
 
     @Test

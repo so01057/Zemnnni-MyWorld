@@ -45,6 +45,10 @@ public class User extends BaseEntity {
     @Column(length = 100)
     private String email; /* 통합 이메일 */
 
+    @Column(name = "email_verified_yn", length = 1, nullable = false)
+    @Builder.Default
+    private String emailVerifiedYn = YnUtils.N; /* email이 소셜 쪽이 확인했다고 알려 준 이메일로 저장된 것인지. 이메일을 바꾸거나 비우는 곳은 N으로 되돌린다 */
+
     @Enumerated(EnumType.STRING)
     @Column(name = "auth_provider", length = 20, nullable = false)
     @Builder.Default

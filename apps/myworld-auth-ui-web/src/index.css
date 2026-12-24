@@ -266,4 +266,7 @@ body {
   margin-bottom: 24px;
 }
 .auth-account-label { font-size: 0.78rem; color: var(--color-text-3); margin-bottom: 4px; }
-.auth-account-value { font-weight: 700; font-size: 1rem; color: var(--color-text-1); }
+.auth-account-value { font-weight: 700; font-size: 1rem; color: var(--color-text-1); overflow-wrap: anywhere; }
+/* 긴 닉네임은 한 줄에서 말줄임표로 줄인다 */
+.auth-account-value--clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-account-sub { font-size: 0.85rem; color: var(--color-text-2); margin-top: 2px; overflow-wrap: anywhere; }

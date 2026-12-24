@@ -70,4 +70,21 @@ class SqlErrorLogSettingTest {
         logUniqueViolation();
         assertThat(output.getAll()).contains(EMAIL);
     }
+
+    @Test
+    @DisplayName("소셜 계정 제약 위반 줄(소셜 쪽 사용자 id 포함)도 설정한 수준에서는 남지 않고, 끄지 않으면 남는다 (T-66b)")
+    void providerUidViolationLineIsNotLoggedAtConfiguredLevel(final CapturedOutput output) {
+        String providerUid = "kakao-uid-9081726354";
+        SQLException violation = new SQLException(
+                "ERROR: duplicate key value violates unique constraint \"uq_user_oauth_provider_uid\"\n"
+                        + "  Detail: Key (provider, provider_uid)=(KAKAO, " + providerUid + ") already exists.", "23505");
+
+        logger.setLevel(Level.toLevel(configuredLevel(), Level.DEBUG));
+        new SqlExceptionHelper(false).logExceptions(violation, "could not execute statement");
+        assertThat(output.getAll()).doesNotContain(providerUid).doesNotContain("duplicate key value");
+
+        logger.setLevel(Level.WARN);
+        new SqlExceptionHelper(false).logExceptions(violation, "could not execute statement");
+        assertThat(output.getAll()).contains(providerUid);
+    }
 }

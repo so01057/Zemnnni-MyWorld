@@ -16,6 +16,8 @@ const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 
 const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
+/* 대기 정보의 상태별 화면. existing: 이어진 계정으로 로그인 확인, link: 같은 이메일의 계정에 잇기 확인, 그 밖(new): 가입 */
+const PENDING_VIEW = { existing: 'oauth-confirm', link: 'oauth-link' };
 /* 소셜 계정의 이메일로 이미 가입된 통합계정이 있을 때의 서버 코드. 문구는 서버 응답(detail)을 그대로 보인다 */
 const EMAIL_IN_USE_CODE = 'AUTH044';
 
@@ -31,7 +33,7 @@ export default function App() {
   const redirectUri = urlParams.get('redirect_uri');
   const oauthPending = urlParams.get('oauth_pending');
 
-  const [view, setView]               = useState('checking'); /* checking | login | register | oauth-confirm | oauth-register */
+  const [view, setView]               = useState('checking'); /* checking | login | register | oauth-confirm | oauth-link | oauth-register */
   const [pendingInfo, setPendingInfo] = useState(null);       /* { status, provider, email, nickname } */
   const [pendingToken, setPendingToken] = useState('');
   const [inputLoginId, setInputLoginId]   = useState('');
@@ -66,7 +68,7 @@ export default function App() {
           if (ok && json?.data) {
             setPendingInfo(json.data);
             setInputNickname(json.data.nickname || '');
-            setView(json.data.status === 'existing' ? 'oauth-confirm' : 'oauth-register');
+            setView(PENDING_VIEW[json.data.status] ?? 'oauth-register');
           } else {
             /* 같은 이메일의 계정이 이미 있으면 서버가 안내 문구를 준다. 그 밖은 만료로 본다 */
             setError(json?.code === EMAIL_IN_USE_CODE && json.detail ? json.detail : '인증 세션이 만료되었습니다. 다시 시도해 주세요.');
@@ -149,15 +151,16 @@ export default function App() {
     setSubmitting(false);
   };
 
-  /* ── OAuth 기존 계정 로그인 확인 ── */
-  const handleOAuthConfirm = async () => {
+  /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
+     두 화면 모두 사용자가 버튼을 눌렀을 때만 이 요청을 보낸다. 잇기는 서버가 이 요청을 받은 뒤에만 한다 */
+  const handleOAuthConfirm = async (fallback = '로그인에 실패했습니다.') => {
     setError('');
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
       const json = await res.json();
       if (res.ok) goToService();
-      else throw new Error(json.detail || '로그인에 실패했습니다.');
+      else throw new Error(json.detail || fallback);
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -262,18 +265,50 @@ export default function App() {
 
             <div className="auth-account">
               <div className="auth-account-label">연결된 계정</div>
-              <div className="auth-account-value">{pendingInfo.email || '(이메일 없음)'}</div>
+              {/* 닉네임은 글자 그대로 보인다(React가 텍스트로 넣는다). 길어도 줄이 넘치지 않게 CSS에서 줄인다 */}
+              {pendingInfo.nickname && <div className="auth-account-value auth-account-value--clip" title={pendingInfo.nickname}>{pendingInfo.nickname}</div>}
+              {pendingInfo.email
+                ? <div className={pendingInfo.nickname ? 'auth-account-sub' : 'auth-account-value'}>{pendingInfo.email}</div>
+                : !pendingInfo.nickname && <div className="auth-account-value">(이메일 없음)</div>}
             </div>
 
             <ErrorMsg />
 
-            <button className="auth-btn" disabled={submitting} onClick={handleOAuthConfirm}>
+            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm()}>
               {submitting ? '로그인 중...' : '이 계정으로 로그인'}
             </button>
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
               <button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+            </p>
+          </div>
+        )}
+
+        {/* ── OAuth 같은 이메일의 계정에 잇기 확인 ── */}
+        {view === 'oauth-link' && pendingInfo && (
+          <div>
+            <ProviderAvatar provider={pendingInfo.provider} />
+            <h1 className="auth-title auth-title--sm">같은 이메일의 계정이 있어요</h1>
+            <p className="auth-desc auth-desc--lg">
+              이 이메일로 가입한 myworld 통합 계정에 <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정을 이을까요?
+              이으면 다음부터 {PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider} 계정으로도 이 계정에 로그인됩니다.
+            </p>
+
+            <div className="auth-account">
+              <div className="auth-account-label">이을 계정</div>
+              <div className="auth-account-value">{pendingInfo.email}</div>
+            </div>
+
+            <ErrorMsg />
+
+            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm('계정을 잇지 못했습니다.')}>
+              {submitting ? '잇는 중...' : '이 계정으로 잇기'}
+            </button>
+
+            <p className="auth-foot auth-foot--compact">
+              본인 계정이 아닌가요?{' '}
+              <button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>잇지 않고 돌아가기</button>
             </p>
           </div>
         )}
