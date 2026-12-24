@@ -19,6 +19,7 @@
 - DB가 필요한 테스트는 `internal/app/app_integration_test.go`에 있고 `verify:e2e`에서만 돈다(verifier 단계). 로직을 바꾸면 옆에 단위 테스트를 더한다.
 - 증권사 호출 실패 로그는 kind/detail만 남긴다. `httpx.StatusError`를 `"err"`로 그대로 로그에 넣지 않는다(`Error()`가 응답 본문을 붙인다).
 - KIS는 만료·무효 토큰을 HTTP 200 `rt_cd=1`뿐 아니라 HTTP 5xx + `msg_cd` `EGW00123`/`EGW00121`로도 준다. 둘 다 토큰 거부(AUTH)로 보고 한 번 재발급한다(1분 재발급 간격은 그대로).
+- 증권사 토큰 캐시는 등록한 키 한 벌(앱키+시크릿)마다 따로 둔다(`internal/broker/values.go`의 `tokenCache`, 토스·KIS·키움 공통). 캐시 키는 `sha256(appKey + NUL + appSecret)`이고 앱키·시크릿·토큰 원문을 캐시 키나 로그에 넣지 않는다. 키의 앱키·시크릿을 고치거나 키를 지우면 그 한 벌의 토큰을 버린다. 앱키나 사용자로 묶는 캐시·맵을 새로 만들 때도 같은 규칙을 쓴다.
 
 ## 운영 사실
 

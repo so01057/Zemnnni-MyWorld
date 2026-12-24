@@ -31,13 +31,16 @@ func NewKISClient(baseURL string) *KISClient {
 
 func (c *KISClient) Code() string { return KIS }
 
+// Forget drops the token cached for this pair of app key and secret.
+func (c *KISClient) Forget(appKey, appSecret string) { c.tokens.forget(pairOf(appKey, appSecret)) }
+
 // errNullAccount is a key with no account number.
 var errNullAccount = errors.New("[KisInvestClient] account number is null")
 
 // token reuses the cached token. A token KIS rejected right after issuing it is not asked for
 // again within a minute; that answer is an auth failure.
 func (c *KISClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	t, err := c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	t, err := c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
 	if errors.Is(err, errReissueTooSoon) {
 		return "", c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "재발급 최소 간격(1분) 전"))
 	}
@@ -130,7 +133,7 @@ func (c *KISClient) FetchBalance(ctx context.Context, appKey, appSecret string, 
 		}
 		return Balance{}, c.fail(ctx, stepBalance, errNullAccount)
 	}
-	return withToken(ctx, &c.tokens, appKey, "[KisInvestClient]",
+	return withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[KisInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) },
 		func(token string) (Balance, error) { return c.balance(ctx, token, appKey, appSecret, *accountNo) })
 }
@@ -159,7 +162,7 @@ func (c *KISClient) balance(ctx context.Context, token, appKey, appSecret, accou
 
 // FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KISClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
-	txs, err := withToken(ctx, &c.tokens, appKey, "[KisInvestClient]",
+	txs, err := withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[KisInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) },
 		func(token string) ([]Transaction, error) {
 			return c.transactions(ctx, token, appKey, appSecret, accountNo)

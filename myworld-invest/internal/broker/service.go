@@ -129,13 +129,21 @@ func (s *KeyService) owned(ctx context.Context, userID, id string) (*Key, error)
 	return k, nil
 }
 
+// forget drops what the broker client cached for the pair of app key and secret stored in k.
+func (s *KeyService) forget(k Key) {
+	if plain, ok := s.decrypt(k); ok {
+		s.clients.Forget(plain.BrokerCode, plain.AppKey, plain.AppSecret)
+	}
+}
+
 // Update replaces the app key and secret when they are not blank, and the account number and
-// nickname when they are sent.
+// nickname when they are sent. A replaced pair's cached token is dropped.
 func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput) (KeyResponse, error) {
 	k, err := s.owned(ctx, userID, id)
 	if err != nil {
 		return KeyResponse{}, err
 	}
+	before := *k
 	if !jv.BlankOrNil(in.AppKey) {
 		if k.AppKey, err = s.cipher.Encrypt(*in.AppKey); err != nil {
 			return KeyResponse{}, err
@@ -157,6 +165,9 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	if err := s.store.Save(ctx, *k); err != nil {
 		return KeyResponse{}, err
 	}
+	if !jv.BlankOrNil(in.AppKey) || !jv.BlankOrNil(in.AppSecret) {
+		s.forget(before)
+	}
 	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 수정", "userId", userID, "id", id, "nickname", strOr(in.Nickname))
 	return toResponse(*k), nil
 }
@@ -177,7 +188,7 @@ func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *st
 	return toResponse(*k), nil
 }
 
-// Delete turns the key off (use_yn = 'N'); the row stays.
+// Delete turns the key off (use_yn = 'N'); the row stays. Its cached token is dropped.
 func (s *KeyService) Delete(ctx context.Context, userID, id string) error {
 	k, err := s.owned(ctx, userID, id)
 	if err != nil {
@@ -189,6 +200,7 @@ func (s *KeyService) Delete(ctx context.Context, userID, id string) error {
 	if err := s.store.Save(ctx, *k); err != nil {
 		return err
 	}
+	s.forget(*k)
 	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 삭제", "userId", userID, "id", id)
 	return nil
 }

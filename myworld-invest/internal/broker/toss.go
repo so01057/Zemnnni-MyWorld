@@ -27,6 +27,9 @@ func NewTossClient(baseURL string, paths *Paths) *TossClient {
 
 func (c *TossClient) Code() string { return Toss }
 
+// Forget drops the token cached for this pair of app key and secret.
+func (c *TossClient) Forget(appKey, appSecret string) { c.tokens.forget(pairOf(appKey, appSecret)) }
+
 var tossJSON = []string{"Content-Type", "application/json"}
 
 func bearer(token string) []string { return []string{"Authorization", "Bearer " + token} }
@@ -42,7 +45,7 @@ func headers(parts ...[]string) []string {
 // token is POST TOKEN with the client credentials as a form. A cached token is reused until 60
 // seconds before it expires (at least 30 seconds after it was issued). A failure is an APIError.
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	return c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	return c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
 }
 
 func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
@@ -75,7 +78,7 @@ func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (strin
 
 // tossWithToken runs a call that uses this key's token, once more with a fresh token if Toss rejects it.
 func tossWithToken[T any](ctx context.Context, c *TossClient, appKey, appSecret string, call func(token string) (T, error)) (T, error) {
-	return withToken(ctx, &c.tokens, appKey, "[TossInvestClient]",
+	return withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[TossInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) }, call)
 }
 
