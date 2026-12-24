@@ -6,6 +6,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sort"
 
@@ -143,12 +144,34 @@ type ClientFor interface {
 type Service struct {
 	keys    Keys
 	clients ClientFor
+	// failLog keeps a failing account from writing a line every round.
+	failLog logGate
+}
+
+// logFailure writes the failure line of one account: once a minute while the account keeps
+// failing the same way (the kind of a broker.APIError, OTHER for anything else), with the count
+// of the lines held back since the last one as "repeated".
+func (s *Service) logFailure(ctx context.Context, key broker.Key, err error) {
+	kind := "OTHER"
+	var api *broker.APIError
+	if errors.As(err, &api) {
+		kind = string(api.Kind)
+	}
+	log, repeated := s.failLog.fail(key.ID, kind)
+	if !log {
+		return
+	}
+	attrs := []any{"keyId", key.ID, "broker", key.BrokerCode, "kind", kind, "err", err}
+	if repeated > 0 {
+		attrs = append(attrs, "repeated", repeated)
+	}
+	slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", attrs...)
 }
 
 func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: keys, clients: clients} }
 
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
-// logged, left out, and listed in FailedBrokers; the others still count.
+// logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
@@ -173,19 +196,19 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		code := key.BrokerCode
 		client, err := s.clients.Get(&code)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
@@ -200,6 +223,7 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		if bal.UsdKrwRate != nil && bal.UsdKrwRate.Sign() > 0 {
 			rate = *bal.UsdKrwRate
 		}
+		s.failLog.ok(key.ID)
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
