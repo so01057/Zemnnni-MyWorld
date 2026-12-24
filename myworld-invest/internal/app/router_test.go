@@ -72,6 +72,11 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 		{false, "GET", "/api/v1/invest/notification/kakao/auth-url", "", 401, []string{`"code":"COMMON401"`}},
 		{false, "POST", "/api/v1/invest/notification/kakao/disconnect", "", 401, []string{`"code":"COMMON401"`}},
 		{false, "GET", "/api/v1/invest/notification/settings", "", 401, []string{`"code":"COMMON401"`}},
+		{false, "GET", "/api/v1/invest/manual-holdings", "", 401, []string{`"code":"COMMON401"`}},
+		{false, "POST", "/api/v1/invest/manual-holdings", `{}`, 401, []string{`"code":"COMMON401"`}},
+		{true, "POST", "/api/v1/invest/manual-holdings", `{"accountLabel":"키움","stockCode":"000001","quantity":0,"avgPrice":0}`, 400,
+			[]string{`"code":"COMMON400"`, `"errors":{"avgPrice":"`, `"quantity":"`}},
+		{true, "POST", "/api/v1/invest/manual-holdings", `{"quantity":{}}`, 400, []string{"요청 본문을 읽을 수 없습니다."}},
 	} {
 		status, body := call(c.user, c.method, c.path, c.body)
 		if status != c.status {

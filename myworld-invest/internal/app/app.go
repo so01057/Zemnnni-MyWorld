@@ -25,6 +25,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dashboard"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/order"
@@ -82,6 +83,7 @@ type Services struct {
 	Keys      *broker.KeyService
 	Clients   *broker.Clients
 	Dashboard *dashboard.Service
+	Holdings  *holding.Service
 	Orders    *order.Service
 	Syncer    *stock.Syncer
 	Chart     *stock.ChartService
@@ -102,6 +104,8 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	dash := dashboard.NewService(keys, clients)
 	stocks := stock.NewRepository(pool)
 	detail := stock.NewDetailService(stocks, u.Naver, u.Yahoo)
+	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail)
+	dash.WithManual(holdings)
 	notes := notification.NewRepository(pool)
 	settings := notification.NewSettingService(notes)
 	kakao := notification.NewKakaoClient(notes, cipher, u.KakaoAuth, u.KakaoAPI, cfg.Kakao.AppKey, cfg.Kakao.AppSecret)
@@ -109,6 +113,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	brief := notification.NewBriefBuilder(dash, detail)
 	return &Services{
 		Keys: keys, Clients: clients, Dashboard: dash,
+		Holdings:  holdings,
 		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
 		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
 		Chart:     stock.NewChartService(stocks, keys, toss, u.Yahoo),
@@ -151,6 +156,7 @@ func Mount(r chi.Router, bg context.Context, s *Services) {
 	broker.NewHandler(s.Keys).Routes(r)
 	dashboard.NewHandler(s.Dashboard, bg.Done()).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
+	holding.NewHandler(s.Holdings).Routes(r)
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
 	s.notifications().Routes(r)
 }
@@ -205,16 +211,18 @@ func weekly(ctx context.Context, day time.Weekday, hour int, job func(context.Co
 
 // RemoveUser deletes what a withdrawn user left here, in one transaction and in the Java
 // order: watch stocks of the user's settings, settings, broker keys, the Kakao connection and
-// the membership row. Running it twice gives the same result.
+// the membership row, then the hand-written holdings (in use or not). Running it twice gives
+// the same result.
 func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var counts [5]int64
+		var counts [6]int64
 		for i, sql := range []string{
 			`DELETE FROM inv_watch_stock WHERE setting_id IN (SELECT id FROM inv_notification_setting WHERE user_id = $1)`,
 			`DELETE FROM inv_notification_setting WHERE user_id = $1`,
 			`DELETE FROM inv_user_broker_key WHERE user_id = $1`,
 			`DELETE FROM inv_user_kakao_auth WHERE user_id = $1`,
 			`DELETE FROM inv_service_member WHERE user_id = $1`,
+			`DELETE FROM inv_manual_holding WHERE user_id = $1`,
 		} {
 			tag, err := tx.Exec(ctx, sql, userID)
 			if err != nil {
@@ -223,7 +231,8 @@ func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
 			counts[i] = tag.RowsAffected()
 		}
 		slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", "userId", userID, "watchStocks", counts[0],
-			"settings", counts[1], "brokerKeys", counts[2], "kakaoAuth", counts[3], "members", counts[4])
+			"settings", counts[1], "brokerKeys", counts[2], "kakaoAuth", counts[3], "members", counts[4],
+			"manualHoldings", counts[5])
 		return nil
 	})
 }
