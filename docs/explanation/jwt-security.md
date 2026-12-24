@@ -111,7 +111,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 순위 | 위험 | 지금 상태 | 대응 |
 |---|---|---|---|
 | 1 | XSS로 메모리의 토큰을 꺼내거나 사용자 대신 API 호출 | CSP 헤더 없음 | nginx(각 UI) 또는 Traefik 미들웨어로 `Content-Security-Policy` 추가 |
-| 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 화면은 헤더로 바꿈: invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 아직 모든 경로에서 `?access_token=` 쿼리 토큰을 받는다 | 게이트웨이의 쿼리 토큰 폴백 제거(T-58b) |
+| 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 해결. 화면은 invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 어떤 경로에서도 `?access_token=` 쿼리를 토큰으로 받지 않는다(`JwtAuthorizationFilter`, T-58b) | 없음. 새 실시간 연결도 `EventSource`가 아니라 fetch로 읽고 헤더로 토큰을 보낸다 |
 | 2-1 | 로그인 뒤 돌려보내는 주소(`?accessToken=<JWT>`)의 토큰이 화면 서버(nginx) 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의 Referer에 남음 | auth-ui는 붙이지 않게 고침(T-58c). 앱은 돌아온 뒤 silent 로그인으로 토큰을 받는다. ui-common은 옛 auth-ui와 섞여 배포되는 동안을 위해 주소의 `accessToken`을 아직 읽고 바로 지운다 | 모든 화면을 배포한 뒤 ui-common의 읽는 코드 제거(4.4 "읽는 코드를 없앨 때 할 일") |
 | 2-2 | 로그인 화면의 "돌아가기" 버튼이 주소의 `redirect_uri`를 검사 없이 `window.location.href`에 넣음. 조작된 링크로 바깥 사이트로 보낼 수 있고, `javascript:` 주소면 로그인 화면 출처에서 스크립트가 돈다 | 고침(T-58c): 버튼은 `redirect.js` 허용 목록을 통과한 주소로만 가고, 통과하지 못하면 버튼을 그리지 않는다. `redirect.test.js`, `loginReturn.test.js`가 본다 | 없음 |
 | 3 | 클러스터 내부에서 헤더를 위조해 서비스를 직접 호출 | NetworkPolicy 없음 | 백엔드 서비스는 게이트웨이 pod에서 오는 요청만 받도록 NetworkPolicy 추가 |

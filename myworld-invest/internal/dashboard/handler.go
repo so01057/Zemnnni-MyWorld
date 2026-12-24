@@ -46,7 +46,8 @@ func Interval(n int) time.Duration {
 // stream pushes "event:dashboard" with the dashboard JSON right away and then after each
 // interval, until the client goes away. A round that fails sends "event:error" (see StreamError)
 // and the stream stays open, so the next round can recover.
-// EventSource cannot send headers, so the gateway authenticates ?access_token= for this path.
+// The gateway authenticates this path by the Authorization header only, so the web app reads it
+// with fetch (EventSource cannot send headers). A token in the query string is not accepted.
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	n, err := httpx.IntParam(r, "interval", 5)
 	if err != nil {
