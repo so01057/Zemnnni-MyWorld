@@ -129,12 +129,17 @@ func isDecodeError(err error) bool {
 const (
 	codeNonJSON = "non-json"
 	codeNone    = "none"
-	codeMax     = 64
+	typeOther   = "other"
+	// codeMax is the longest error code kept. From tokenLen on a value could be a token or a
+	// key, and has to read as words to stay.
+	codeMax  = 40
+	tokenLen = 32
+	typeMax  = 64
 )
 
 // failAttrs is what a failed broker call may log: the kind and detail, and for a 4xx or 5xx
-// answer its status, media type, body length, and error code. The body itself, its message
-// texts, keys, tokens, and account numbers never go in.
+// answer its status, media type, body length (of the httpx.FailBodyMax read at most), and error
+// code. The body itself, its message texts, keys, tokens, and account numbers never go in.
 func failAttrs(e *APIError, err error) []any {
 	attrs := []any{"kind", e.Kind, "detail", e.Detail}
 	var st *httpx.StatusError
@@ -145,20 +150,27 @@ func failAttrs(e *APIError, err error) []any {
 		"code", errorCode(st.Body))
 }
 
-// mediaType is a Content-Type without its parameters, "" when it is not a plain type/subtype.
+// mediaType is a Content-Type without its parameters, lower-cased, when it is a plain
+// type/subtype of at most 64 characters. Anything else, a missing header too, is "other".
 func mediaType(contentType string) string {
 	mt, _, _ := strings.Cut(contentType, ";")
 	mt = strings.ToLower(strings.TrimSpace(mt))
-	if len(mt) > codeMax || !identifier(mt, "/+.-") {
-		return ""
+	major, sub, ok := strings.Cut(mt, "/")
+	if !ok || len(mt) > typeMax || !mediaToken(major) || !mediaToken(sub) {
+		return typeOther
 	}
 	return mt
 }
 
+// mediaToken is one side of type/subtype: it starts with a letter and holds letters, digits,
+// and "+.-" only.
+func mediaToken(s string) bool {
+	return s != "" && isLetter(rune(s[0])) && identifier(s, "+.-")
+}
+
 // errorCode reads the one short identifier that says why a broker refused: error (a string, or
 // an object's code), code, errorCode, error_code, or msg_cd. A body that is not a JSON object is
-// "non-json"; one without such a field, or whose value is not an identifier (so it could be
-// message text), is "none". At most 64 characters come back.
+// "non-json"; one without such a field, or whose value does not pass codeLike, is "none".
 func errorCode(body string) string {
 	var m map[string]any
 	if json.Unmarshal([]byte(body), &m) != nil || m == nil {
@@ -170,17 +182,40 @@ func errorCode(body string) string {
 	}
 	candidates = append(candidates, m["code"], m["errorCode"], m["error_code"], m["msg_cd"])
 	for _, v := range candidates {
-		s, ok := v.(string)
-		if !ok || !identifier(s, "_-") {
-			continue
+		if s, ok := v.(string); ok && codeLike(s) {
+			return s
 		}
-		if len(s) > codeMax {
-			s = s[:codeMax]
-		}
-		return s
 	}
 	return codeNone
 }
+
+// codeLike is s being an error code and not message text, a number, or something that could be
+// a token or key: letters, digits, "_" and "-" only, at least one letter, at most 40 characters.
+// From 32 characters on it must also read as words (a "_" or "-" in it, letters of one case, and
+// a letter that is not a hex digit), since a hex or base64url value does not.
+func codeLike(s string) bool {
+	if len(s) > codeMax || !identifier(s, "_-") {
+		return false
+	}
+	var letter, upper, lower, sep, nonHex bool
+	for _, r := range s {
+		switch {
+		case r == '_' || r == '-':
+			sep = true
+		case isLetter(r):
+			letter = true
+			upper = upper || r <= 'Z'
+			lower = lower || r >= 'a'
+			nonHex = nonHex || !strings.ContainsRune("abcdefABCDEF", r)
+		}
+	}
+	if len(s) < tokenLen {
+		return letter
+	}
+	return sep && nonHex && !(upper && lower)
+}
+
+func isLetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
 
 // identifier is s made of ASCII letters, digits, and the extra characters only.
 func identifier(s, extra string) bool {
@@ -188,8 +223,7 @@ func identifier(s, extra string) bool {
 		return false
 	}
 	for _, r := range s {
-		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
-		if !letter && !strings.ContainsRune(extra, r) {
+		if !isLetter(r) && !(r >= '0' && r <= '9') && !strings.ContainsRune(extra, r) {
 			return false
 		}
 	}

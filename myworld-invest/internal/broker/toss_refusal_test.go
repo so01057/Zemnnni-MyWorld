@@ -2,6 +2,7 @@ package broker
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -64,12 +65,12 @@ func TestTossTokenRefusalLogsTheReasonNotTheBody(t *testing.T) {
 		wantMessage string
 	}{
 		{"403 json", 403, "application/json;charset=UTF-8",
-			`{"error":"access_denied","error_description":"BODY-SECRET-4 not allowed"}`,
+			`{"error":"access_denied","error_description":"body secret #4 not allowed"}`,
 			"application/json", "access_denied", failMessages[failForbidden]},
-		{"403 html", 403, "text/html; charset=utf-8", `<html><body>BODY-SECRET-4 Forbidden</body></html>`,
+		{"403 html", 403, "text/html; charset=utf-8", `<html><body>body secret #4 Forbidden</body></html>`,
 			"text/html", "non-json", failMessages[failForbidden]},
 		{"401 json", 401, "application/json",
-			`{"error":"invalid_client","error_description":"Client authentication failed: BODY-SECRET-4"}`,
+			`{"error":"invalid_client","error_description":"Client authentication failed: body secret #4"}`,
 			"application/json", "invalid_client", failMessages[FailAuth]},
 	}
 	for _, tc := range cases {
@@ -90,7 +91,7 @@ func TestTossTokenRefusalLogsTheReasonNotTheBody(t *testing.T) {
 				l["bodyLen"] != float64(len(tc.body)) || l["code"] != tc.wantCode {
 				t.Fatalf("line = %v", l)
 			}
-			wantLog(t, buf.String(), nil, []string{"BODY-SECRET-4", "error_description", "Forbidden", "<html", probeOne, probeTwo})
+			wantLog(t, buf.String(), nil, []string{"body secret #4", "error_description", "Forbidden", "<html", probeOne, probeTwo})
 		})
 	}
 }
@@ -106,7 +107,7 @@ func TestTossDataCallRefusalLogsTheNestedCode(t *testing.T) {
 			_, _ = w.Write([]byte(tossRate.body))
 		default:
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"error":{"requestId":"REQ-SECRET-5","code":"ip-not-allowed","message":"BODY-SECRET-4"}}`))
+			_, _ = w.Write([]byte(`{"error":{"requestId":"REQ-SECRET-5","code":"ip-not-allowed","message":"body secret #4"}}`))
 		}
 	}))
 	defer srv.Close()
@@ -120,11 +121,10 @@ func TestTossDataCallRefusalLogsTheNestedCode(t *testing.T) {
 	if len(lines) == 0 || lines[0]["code"] != "ip-not-allowed" || lines[0]["status"] != float64(403) {
 		t.Fatalf("lines = %v", lines)
 	}
-	wantLog(t, buf.String(), nil, []string{"BODY-SECRET-4", "REQ-SECRET-5", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
+	wantLog(t, buf.String(), nil, []string{"body secret #4", "REQ-SECRET-5", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
 }
 
 func TestErrorCode(t *testing.T) {
-	long := strings.Repeat("a", 80)
 	cases := map[string]string{
 		`{"error":"access_denied"}`:                         "access_denied",
 		`{"error":{"code":"edge-blocked","message":"거절"}}`:  "edge-blocked",
@@ -132,12 +132,14 @@ func TestErrorCode(t *testing.T) {
 		`{"errorCode":"E403"}`:                              "E403",
 		`{"error_code":"EGW00103"}`:                         "EGW00103",
 		`{"msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`: "EGW00123",
-		`{"error":"` + long + `"}`:                          long[:64],
 		`{"error":"요청이 거절되었습니다"}`:                           "none",
 		`{"error":"two words","code":"second"}`:             "second",
 		`{"error":{"message":"no code"},"code":"outer"}`:    "outer",
 		`{"message":"only text"}`:                           "none",
 		`{"code":403}`:                                      "none",
+		`{"code":"403"}`:                                    "none",
+		`{"code":"40300123","errorCode":"E403"}`:            "E403",
+		`{"code":"12-34_56"}`:                               "none",
 		`{}`:                                                "none",
 		`["access_denied"]`:                                 "non-json",
 		`null`:                                              "non-json",
@@ -151,20 +153,118 @@ func TestErrorCode(t *testing.T) {
 	}
 }
 
+/* a code is kept up to 40 characters, and from 32 on only when it reads as words */
+func TestCodeLikeKeepsCodesAndDropsWhatCouldBeAToken(t *testing.T) {
+	keep := []string{
+		"a", "E403", "invalid_client", "ip-not-allowed", "EGW00123", "deadbeef",
+		strings.Repeat("a", 31),
+		"unsupported_grant_type_for_client",
+		"INVALID_CLIENT_CREDENTIALS_REJECTED",
+		"account-" + strings.Repeat("x", 32),
+	}
+	drop := []string{
+		"", "403", "0000", "two words", "line\nbreak", "한글",
+		strings.Repeat("a", 32),
+		strings.Repeat("a", 41),
+		"too_long_" + strings.Repeat("x", 32),
+		"0123456789abcdef0123456789abcdef",
+		"0123456789ABCDEF0123456789ABCDEF01234567",
+		"01234567-89ab-cdef-0123-456789abcdef",
+		"deadbeef_deadbeef_deadbeef_deadbeef",
+		"dGhpcyBpcyBub3QgYSByZWFsIHRva2Vu",
+		"Zm9vYmFy_Zm9vYmFy-Zm9vYmFyZm9vYmFy",
+		"abcdefghijklmnopqrstuvwxyz0123456789",
+		"MiXeD_case_words_that_are_long_enough",
+	}
+	for _, s := range keep {
+		if len(s) > 40 || !codeLike(s) {
+			t.Errorf("codeLike(%q) = false, want true", s)
+		}
+	}
+	for _, s := range drop {
+		if codeLike(s) {
+			t.Errorf("codeLike(%q) = true, want false", s)
+		}
+		body, _ := json.Marshal(map[string]string{"error": s})
+		if got := errorCode(string(body)); got != "none" {
+			t.Errorf("errorCode(%s) = %q, want none", body, got)
+		}
+	}
+}
+
 func TestMediaType(t *testing.T) {
 	cases := map[string]string{
-		"application/json;charset=UTF-8": "application/json",
-		"Text/HTML":                      "text/html",
-		"application/problem+json":       "application/problem+json",
-		"":                               "",
-		"text/plain secret words":        "",
-		strings.Repeat("a", 70):          "",
+		"application/json;charset=UTF-8":         "application/json",
+		"Text/HTML":                              "text/html",
+		" application/problem+json ; q=1":        "application/problem+json",
+		"application/vnd.api-v1.error+json":      "application/vnd.api-v1.error+json",
+		"":                                       "other",
+		"json":                                   "other",
+		"/json":                                  "other",
+		"text/":                                  "other",
+		"text/plain/extra":                       "other",
+		"text/plain secret words":                "other",
+		"1text/plain":                            "other",
+		"text/-plain":                            "other",
+		"text/pl@in":                             "other",
+		"application/" + strings.Repeat("a", 60): "other",
+		strings.Repeat("a", 70):                  "other",
 	}
 	for in, want := range cases {
 		if got := mediaType(in); got != want {
 			t.Errorf("mediaType(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+/* whatever the body holds, a failure line carries no value of it but a code that passes codeLike */
+func TestTossRefusalLogNeverRepeatsBodyValues(t *testing.T) {
+	/* made-up values shaped like a key and a token, built here so that no such literal is in the source */
+	const text, digits = "body secret #4", "5550100200"
+	hexVal := strings.Repeat("0123456789abcdef", 2)
+	b64Val := base64.RawURLEncoding.EncodeToString([]byte("this is not a real token"))
+	bodies := []string{
+		`{"error":"` + text + `","code":"` + hexVal + `","errorCode":"` + b64Val + `","error_code":"` + digits + `","msg_cd":"` + text + `"}`,
+		`{"error":{"code":"` + b64Val + `","message":"` + text + `"},"code":"` + digits + `","requestId":"` + hexVal + `"}`,
+		`{"code":"` + hexVal + `","message":"` + text + `","detail":"` + b64Val + ` ` + digits + `"}`,
+		text + " " + hexVal + " " + b64Val + " " + digits,
+	}
+	for _, body := range bodies {
+		buf := captureLog(t)
+		s := &refusingToss{status: 403, contentType: "application/json; boundary=" + hexVal, body: body}
+		_, err := s.client(t).FetchBalance(context.Background(), probeOne, probeTwo, nil)
+		wantFail(t, err, FailAuth)
+		lines := logLines(t, buf.String(), "증권사 호출 실패")
+		if len(lines) != 1 {
+			t.Fatalf("failure lines = %d:\n%s", len(lines), buf.String())
+		}
+		if code := lines[0]["code"]; code != "none" && code != "non-json" {
+			t.Fatalf("code = %v for body %s", code, body)
+		}
+		if lines[0]["contentType"] != "application/json" || lines[0]["bodyLen"] != float64(len(body)) {
+			t.Fatalf("line = %v", lines[0])
+		}
+		wantLog(t, buf.String()+err.Error()+UserMessage(err), nil,
+			[]string{text, "secret", hexVal, b64Val, digits, "requestId", "boundary", probeOne, probeTwo})
+	}
+}
+
+/* a refusal longer than 64KB is read up to 64KB, so its JSON no longer parses and nothing of it is kept */
+func TestTossLongRefusalBodyIsCutAt64KB(t *testing.T) {
+	buf := captureLog(t)
+	body := `{"error":"access_denied","error_description":"` + strings.Repeat("body secret #4 ", 20000) + `"}`
+	s := &refusingToss{status: 403, contentType: "application/json", body: body}
+	_, err := s.client(t).FetchBalance(context.Background(), probeOne, probeTwo, nil)
+	wantFail(t, err, FailAuth)
+	lines := logLines(t, buf.String(), "증권사 호출 실패")
+	if len(lines) != 1 || lines[0]["bodyLen"] != float64(httpx.FailBodyMax) || lines[0]["code"] != "non-json" ||
+		lines[0]["status"] != float64(403) {
+		t.Fatalf("lines = %v", lines)
+	}
+	if len(buf.String()) > 2000 {
+		t.Fatalf("log grew to %d bytes", len(buf.String()))
+	}
+	wantLog(t, buf.String(), nil, []string{"body secret", "error_description", probeOne, probeTwo})
 }
 
 func TestTossRefusedKeyIsNotAskedAgainForAMinute(t *testing.T) {
