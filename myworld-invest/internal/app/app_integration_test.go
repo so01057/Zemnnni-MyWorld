@@ -79,7 +79,16 @@ func TestIntegrationAPI(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token":"kakao-access","refresh_token":"kakao-refresh","expires_in":21599,"scope":"talk_message"}`))
 	}))
 	defer kakao.Close()
-	cfg := platform.Config{URLs: platform.URLs{Toss: dead.URL, KIS: dead.URL, Kiwoom: dead.URL, Yahoo: dead.URL, Naver: dead.URL,
+	/* a made-up Naver that knows the price of one made-up stock; every other quote fails */
+	naver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/realtime" || r.URL.Query().Get("query") != "SERVICE_ITEM:"+itStockKR {
+			w.WriteHeader(503)
+			return
+		}
+		_, _ = w.Write([]byte(`{"result":{"areas":[{"datas":[{"nv":1500,"sv":1400}]}]}}`))
+	}))
+	defer naver.Close()
+	cfg := platform.Config{URLs: platform.URLs{Toss: dead.URL, KIS: dead.URL, Kiwoom: dead.URL, Yahoo: dead.URL, Naver: naver.URL,
 		KIND: dead.URL, Nasdaq: dead.URL, KakaoAuth: kakao.URL, KakaoAPI: dead.URL},
 		Kakao: platform.Kakao{AppKey: itKakaoClientID, RedirectURI: "http://localhost/cb", FrontendURL: "http://localhost/notify"}}
 	srv := httptest.NewServer(Router(ctx, guard, Build(pool, cfg, cipher, paths)))
@@ -298,6 +307,8 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("expired state -> %s", loc)
 	}
 
+	manualHoldings(t, ctx, pool, srv.URL, call, user, other)
+
 	/* withdrawal removes everything the user left, twice is harmless, the other user stays */
 	for i := 0; i < 2; i++ {
 		if err := RemoveUser(ctx, pool, user.ID); err != nil {
@@ -310,13 +321,248 @@ func TestIntegrationAPI(t *testing.T) {
 		(SELECT count(*) FROM inv_notification_setting WHERE user_id = $1) +
 		(SELECT count(*) FROM inv_watch_stock WHERE setting_id = $2) +
 		(SELECT count(*) FROM inv_user_kakao_auth WHERE user_id = $1) +
-		(SELECT count(*) FROM inv_service_member WHERE user_id = $1)`, user.ID, sid).Scan(&left); err != nil {
+		(SELECT count(*) FROM inv_service_member WHERE user_id = $1) +
+		(SELECT count(*) FROM inv_manual_holding WHERE user_id = $1)`, user.ID, sid).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 0 {
 		t.Fatalf("%d rows left after withdrawal", left)
 	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_manual_holding WHERE user_id = $1`, other.ID).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("the other user's hand-written holdings after the withdrawal: %d %v", left, err)
+	}
 	call(other, "GET", "/api/v1/invest/broker-keys", nil, 200)
+}
+
+// itStockKR and itStockUS are made-up stocks the test puts in the stock master.
+const (
+	itStockKR = "000001"
+	itStockUS = "ITUS"
+)
+
+/*
+manualHoldings writes, changes and deletes hand-written holdings through the API and checks the
+dashboard that comes out. keyless (made here) has no broker key; failing gets a key that does
+not decrypt for one round; owner is the user the withdrawal after this removes.
+*/
+func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base string,
+	call func(authheader.User, string, string, any, int) map[string]any, owner, failing authheader.User) {
+	t.Helper()
+	const path = "/api/v1/invest/manual-holdings"
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, name_kr, name_en, market, country, stock_type, use_yn) VALUES
+		($1, '가짜전자', '', 'KOSPI', 'KR', 'STOCK', 'Y'), ($2, '', 'Made Up Inc', 'NASDAQ', 'US', 'STOCK', 'Y')`, itStockKR, itStockUS); err != nil {
+		t.Fatal(err)
+	}
+	keyless := authheader.User{ID: "01ITMANUAL0000000000000000", Role: authheader.RoleUser}
+	call(keyless, "POST", "/api/v1/invest/membership/join", nil, 200)
+	call(authheader.User{}, "GET", path, nil, 401)
+	if list := call(keyless, "GET", path, nil, 200)["data"].([]any); len(list) != 0 {
+		t.Fatalf("list before any row = %v", list)
+	}
+
+	row := func(label, code string, quantity, avg any) map[string]any {
+		return map[string]any{"accountLabel": label, "stockCode": code, "quantity": quantity, "avgPrice": avg}
+	}
+	kr := call(keyless, "POST", path, row("키움", itStockKR, 10, "1000.50"), 200)["data"].(map[string]any)
+	id := kr["id"].(string)
+	if len(id) != 26 || kr["stockName"] != "가짜전자" || kr["market"] != "KOSPI" || kr["currency"] != "KRW" ||
+		kr["quantity"] != float64(10) || kr["avgPrice"] != 1000.5 || kr["memo"] != nil {
+		t.Fatalf("created = %v", kr)
+	}
+	us := call(keyless, "POST", path, map[string]any{"accountLabel": "해외", "stockCode": itStockUS, "quantity": 3, "avgPrice": 100,
+		"memo": "메모"}, 200)["data"].(map[string]any)
+	if us["stockName"] != "Made Up Inc" || us["currency"] != "USD" || us["memo"] != "메모" {
+		t.Fatalf("created = %v", us)
+	}
+	if dup := call(keyless, "POST", path, row("키움", itStockKR, 1, 1), 409); dup["code"] != "INV013" {
+		t.Fatalf("duplicate = %v", dup)
+	}
+	bad := call(keyless, "POST", path, row("", itStockKR, 1.5, 0), 400)
+	if errs, _ := bad["errors"].(map[string]any); len(errs) != 3 || errs["accountLabel"] == nil || errs["quantity"] == nil || errs["avgPrice"] == nil {
+		t.Fatalf("field errors = %v", bad)
+	}
+	unknown := call(keyless, "POST", path, row("키움", "999999", 1, 1), 400)
+	if errs, _ := unknown["errors"].(map[string]any); errs["stockCode"] == nil {
+		t.Fatalf("unknown stock = %v", unknown)
+	}
+
+	/* someone else's row is 403, a missing one 404, and neither changes anything */
+	if denied := call(failing, "PUT", path+"/"+id, row("키움", itStockKR, 99, 1), 403); denied["code"] != "INV012" {
+		t.Fatalf("put by another user = %v", denied)
+	}
+	call(failing, "DELETE", path+"/"+id, nil, 403)
+	if missing := call(keyless, "PUT", path+"/01ITNOSUCHROW0000000000000", row("키움", itStockKR, 1, 1), 404); missing["code"] != "INV011" {
+		t.Fatalf("put of a missing row = %v", missing)
+	}
+	call(keyless, "DELETE", path+"/01ITNOSUCHROW0000000000000", nil, 404)
+	if list := call(failing, "GET", path, nil, 200)["data"].([]any); len(list) != 0 {
+		t.Fatalf("another user's list = %v", list)
+	}
+
+	changed := call(keyless, "PUT", path+"/"+id, row("키움", itStockKR, 20, 1000), 200)["data"].(map[string]any)
+	if changed["id"] != id || changed["quantity"] != float64(20) || changed["avgPrice"] != float64(1000) {
+		t.Fatalf("updated = %v", changed)
+	}
+	var quantity int64
+	var price, useYn, creator, modifier string
+	if err := pool.QueryRow(ctx, `SELECT quantity, avg_price::text, use_yn, creator, modifier FROM inv_manual_holding
+		WHERE id = $1 AND user_id = $2 AND modify_dt >= create_dt`, id, keyless.ID).Scan(&quantity, &price, &useYn, &creator, &modifier); err != nil {
+		t.Fatal(err)
+	}
+	if quantity != 20 || price != "1000.00000000" || useYn != "Y" || creator != keyless.ID || modifier != keyless.ID {
+		t.Fatalf("stored row = %d %s %s %s %s", quantity, price, useYn, creator, modifier)
+	}
+	if list := call(keyless, "GET", path, nil, 200)["data"].([]any); len(list) != 2 || list[0].(map[string]any)["id"] != id {
+		t.Fatalf("list = %v", list)
+	}
+
+	/* no broker key: a normal dashboard of 20 × 1500, the foreign row shown without a price
+	   and flagged because nothing gave an exchange rate */
+	dash := call(keyless, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	if dash["hasKeys"] != false || dash["hasManual"] != true || dash["manualFxMissing"] != true ||
+		dash["totalEvaluation"] != float64(30000) || dash["totalPurchase"] != float64(20000) || dash["totalProfit"] != float64(10000) ||
+		dash["totalProfitRate"] != float64(50) || dash["domesticEvaluationKrw"] != float64(30000) ||
+		len(dash["failedBrokers"].([]any)) != 0 {
+		t.Fatalf("dashboard of hand-written holdings = %v", dash)
+	}
+	positions, assets := dash["positions"].([]any), dash["brokerAssets"].([]any)
+	if len(positions) != 2 || len(assets) != 2 {
+		t.Fatalf("positions = %v assets = %v", positions, assets)
+	}
+	top, last := positions[0].(map[string]any), positions[1].(map[string]any)
+	if top["stockCode"] != itStockKR || top["brokerCode"] != "MANUAL" || top["accountNickname"] != "키움" || top["keyId"] != "MANUAL:키움" ||
+		top["currentPrice"] != float64(1500) || top["evaluationAmountKrw"] != float64(30000) || top["weight"] != float64(100) ||
+		top["stockName"] != "가짜전자" {
+		t.Fatalf("top position = %v", top)
+	}
+	if last["stockCode"] != itStockUS || last["currency"] != "USD" || last["currentPrice"] != nil || last["evaluationAmountKrw"] != nil ||
+		last["quantity"] != float64(3) {
+		t.Fatalf("foreign position = %v", last)
+	}
+	if events := streamRound(t, base, keyless, 1); !strings.HasPrefix(events, "event:dashboard\n") || strings.Contains(events, "event:error") {
+		t.Fatalf("stream of hand-written holdings = %q", events)
+	}
+
+	/* every broker key failing no longer sends ALL_BROKERS_FAILED once a holding is written;
+	   the failure list stays */
+	const brokenKey = "01ITBROKENKEY0000000000000"
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, nickname, use_yn, create_dt)
+		VALUES ($1, $2, 'KIS', 'not a cipher text', 'not a cipher text', '옛 키', 'Y', now())`, brokenKey, failing.ID); err != nil {
+		t.Fatal(err)
+	}
+	if events := streamRound(t, base, failing, 2); !strings.Contains(events, "ALL_BROKERS_FAILED") {
+		t.Fatalf("stream with only a failing key = %q", events)
+	}
+	call(failing, "POST", path, row("손으로", itStockKR, 1, 1400), 200)
+	events := streamRound(t, base, failing, 1)
+	if !strings.HasPrefix(events, "event:dashboard\n") || strings.Contains(events, "ALL_BROKERS_FAILED") ||
+		!strings.Contains(events, `"reason":"DECRYPT_FAILED"`) || !strings.Contains(events, `"brokerCode":"MANUAL"`) {
+		t.Fatalf("stream with a failing key and a holding = %q", events)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM inv_user_broker_key WHERE id = $1`, brokenKey); err != nil {
+		t.Fatal(err)
+	}
+
+	/* delete keeps the row with use_yn N, and the same label and stock can be written again */
+	call(keyless, "DELETE", path+"/"+id, nil, 200)
+	call(keyless, "DELETE", path+"/"+id, nil, 404)
+	call(keyless, "PUT", path+"/"+id, row("키움", itStockKR, 1, 1), 404)
+	if err := pool.QueryRow(ctx, `SELECT use_yn FROM inv_manual_holding WHERE id = $1`, id).Scan(&useYn); err != nil || useYn != "N" {
+		t.Fatalf("deleted row use_yn = %q %v", useYn, err)
+	}
+	again := call(keyless, "POST", path, row("키움", itStockKR, 7, 900), 200)["data"].(map[string]any)
+	if again["id"] == id {
+		t.Fatalf("re-created row reused the id: %v", again)
+	}
+	if list := call(keyless, "GET", path, nil, 200)["data"].([]any); len(list) != 2 {
+		t.Fatalf("list after delete and re-create = %v", list)
+	}
+	/* a row in use and a deleted one for the user the withdrawal removes */
+	gone := call(owner, "POST", path, row("키움", itStockKR, 1, 1), 200)["data"].(map[string]any)
+	call(owner, "DELETE", path+"/"+gone["id"].(string), nil, 200)
+	call(owner, "POST", path, row("키움", itStockKR, 2, 2), 200)
+}
+
+/*
+TestIntegrationManualHoldingDown runs the Down of 00007 and then its Up again: only
+inv_manual_holding goes and comes back, and the tables that were there stay.
+*/
+func TestIntegrationManualHoldingDown(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_manual")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := migrations.FS.ReadFile("00007_manual_holding.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok {
+		t.Fatal("00007 has no Down")
+	}
+	tables := func() (n int, manual bool) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE tablename = 'inv_manual_holding') = 1
+			FROM pg_tables WHERE schemaname = 'public'`).Scan(&n, &manual); err != nil {
+			t.Fatal(err)
+		}
+		return n, manual
+	}
+	run := func(sql string) {
+		t.Helper()
+		for _, stmt := range strings.Split(sql, ";") {
+			if strings.TrimSpace(stmt) == "" {
+				continue
+			}
+			if _, err := pool.Exec(ctx, stmt); err != nil {
+				t.Fatalf("%s: %v", stmt, err)
+			}
+		}
+	}
+	before, there := tables()
+	if !there {
+		t.Fatal("Prepare did not create inv_manual_holding")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, use_yn) VALUES ($1, 'Y')`, itStockKR); err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO inv_manual_holding (id, user_id, account_label, stock_code, quantity, avg_price, use_yn, create_dt)
+		VALUES ($1, '01ITUSER000000000000000000', '키움', $2, $3, $4, $5, now())`
+	if _, err := pool.Exec(ctx, insert, "01ITROW0000000000000000001", itStockKR, 1, 1, "Y"); err != nil {
+		t.Fatal(err)
+	}
+	/* what the table itself refuses: the same label and stock twice in use, a quantity or price
+	   of zero, a stock the master does not have. A deleted twin is fine. */
+	for name, args := range map[string][]any{
+		"duplicate":     {"01ITROW0000000000000000002", itStockKR, 1, 1, "Y"},
+		"zero quantity": {"01ITROW0000000000000000003", itStockKR, 0, 1, "N"},
+		"zero price":    {"01ITROW0000000000000000004", itStockKR, 1, 0, "N"},
+		"unknown stock": {"01ITROW0000000000000000005", "NOSUCH", 1, 1, "Y"},
+	} {
+		if _, err := pool.Exec(ctx, insert, args...); err == nil {
+			t.Fatalf("%s was accepted", name)
+		}
+	}
+	if _, err := pool.Exec(ctx, insert, "01ITROW0000000000000000006", itStockKR, 1, 1, "N"); err != nil {
+		t.Fatalf("a deleted twin: %v", err)
+	}
+
+	run(down)
+	if n, there := tables(); there || n != before-1 {
+		t.Fatalf("after Down: %d tables (was %d), inv_manual_holding there = %v", n, before, there)
+	}
+	var masters int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_stock_master`).Scan(&masters); err != nil || masters != 1 {
+		t.Fatalf("the stock master after Down: %d %v", masters, err)
+	}
+	run(strings.TrimPrefix(up, "-- +goose Up"))
+	if n, there := tables(); !there || n != before {
+		t.Fatalf("after Up again: %d tables (was %d), inv_manual_holding there = %v", n, before, there)
+	}
+	if _, err := pool.Exec(ctx, insert, "01ITROW0000000000000000001", itStockKR, 1, 1, "Y"); err != nil {
+		t.Fatalf("insert after Up again: %v", err)
+	}
 }
 
 /* streamRound opens the dashboard stream as u and returns its first n events. */
@@ -351,8 +597,8 @@ func streamRound(t *testing.T, base string, u authheader.User, n int) string {
 TestIntegrationAdoptFlyway builds a database the way the Java service left it (Flyway at V5,
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
-	without rerunning them, runs 00006 over a state table that is already there, drops the
-	constraint and keeps the data.
+	without rerunning them, runs 00006 over a state table that is already there and 00007 after
+	it, drops the constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -371,6 +617,8 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		`DROP TABLE inv_kakao_oauth_state`,
 		`CREATE TABLE inv_kakao_oauth_state (state varchar(100) PRIMARY KEY, user_id varchar(26) NOT NULL, expires_at timestamp NOT NULL, create_dt timestamp NOT NULL)`,
 		`INSERT INTO inv_kakao_oauth_state VALUES ('keepstate', '01U', now() + interval '1 day', now())`,
+		// the Java service never had the hand-written holdings; 00007 makes them
+		`DROP TABLE inv_manual_holding`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -381,7 +629,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway+1 || versions[len(versions)-1] != 6 {
+	if err != nil || len(versions) != migrations.LastFlyway+2 || versions[len(versions)-1] != 7 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
@@ -393,6 +641,9 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	if constraintLeft || !kept {
 		t.Fatalf("constraint left=%v, data kept=%v", constraintLeft, kept)
+	}
+	if _, err := pool.Exec(ctx, `SELECT 1 FROM inv_manual_holding`); err != nil {
+		t.Fatalf("00007 after the Flyway versions: %v", err)
 	}
 	if _, err := Prepare(ctx, pool); err != nil {
 		t.Fatalf("second Prepare: %v", err)

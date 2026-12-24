@@ -35,6 +35,11 @@ type Response struct {
 	Transactions          []Transaction `json:"transactions"`
 	BrokerAssets          []BrokerAsset `json:"brokerAssets"`
 	HasKeys               bool          `json:"hasKeys"`
+	// HasManual says the user has hand-written holdings (brokerCode MANUAL) in this dashboard.
+	HasManual bool `json:"hasManual"`
+	// ManualFxMissing says a hand-written holding in another currency is left out of the KRW
+	// sums because no exchange rate was at hand.
+	ManualFxMissing bool `json:"manualFxMissing"`
 	// FailedBrokers lists the accounts left out of this dashboard and why.
 	FailedBrokers []FailedBroker `json:"failedBrokers"`
 	// Realtime is true on a stream round sent while the user's realtime quote connection is
@@ -43,6 +48,7 @@ type Response struct {
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
+// Hand-written holdings count as an account, so a user who has any never gets this.
 func (r Response) AllFailed() bool {
 	return r.HasKeys && len(r.BrokerAssets) == 0 && len(r.FailedBrokers) > 0
 }
@@ -148,6 +154,8 @@ type ClientFor interface {
 type Service struct {
 	keys    Keys
 	clients ClientFor
+	// manual is the hand-written holdings; nil leaves them out.
+	manual Manual
 	// failLog keeps a failing account from writing a line every round.
 	failLog logGate
 }
@@ -176,6 +184,8 @@ func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: k
 
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
 // logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
+// Hand-written holdings (see sumManual) join the positions, sums, weights and BrokerAssets, with
+// or without keys.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 	res, _, err := s.build(ctx, userID)
 	return res, err
@@ -189,7 +199,14 @@ func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Resp
 	if err != nil {
 		return Response{}, quote.Target{}, err
 	}
-	t := quote.Target{Complete: len(res.BrokerAssets) == len(keys)}
+	/* a hand-written group (ManualBroker) is a BrokerAsset without a key, so it is not counted */
+	fromKeys := 0
+	for _, a := range res.BrokerAssets {
+		if a.BrokerCode != ManualBroker {
+			fromKeys++
+		}
+	}
+	t := quote.Target{Complete: fromKeys == len(keys)}
 	for _, k := range keys {
 		if k.BrokerCode == feedBroker {
 			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
@@ -241,7 +258,11 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	for _, k := range skipped {
 		fails = append(fails, failed(k, ReasonDecryptFailed))
 	}
-	if len(keys) == 0 {
+	manual, err := s.manualPositions(ctx, userID)
+	if err != nil {
+		return Response{}, nil, err
+	}
+	if len(keys) == 0 && len(manual) == 0 {
 		out := empty(len(skipped) > 0)
 		out.FailedBrokers = fails
 		return out, keys, nil
@@ -312,6 +333,11 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 		}
 		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
 	}
+	byHand := sumManual(manual, rate)
+	totalEval, totalPurchase, totalProfit = totalEval.Add(byHand.eval), totalPurchase.Add(byHand.purchase), totalProfit.Add(byHand.profit)
+	domEval, domPurchase = domEval.Add(byHand.domEval), domPurchase.Add(byHand.domPurchase)
+	forEvalUsd, forEvalKrw, forPurchase = forEvalUsd.Add(byHand.forEvalUsd), forEvalKrw.Add(byHand.forEvalKrw), forPurchase.Add(byHand.forPurch)
+	positions, assets = append(positions, byHand.positions...), append(assets, byHand.assets...)
 
 	hundred := jv.FromInt(100)
 	share := func(part jv.Decimal) jv.Decimal {
@@ -342,7 +368,8 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	domProfit := domEval.Sub(domPurchase)
 	forProfit := forEvalKrw.Sub(forPurchase)
 	return Response{
-		HasKeys: true, TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
+		HasKeys: len(keys)+len(skipped) > 0, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing,
+		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
