@@ -64,14 +64,26 @@ test('저장소를 쓸 수 있으면 전과 같이 돌아갈 주소를 남기고
   assert.equal(readOauthRedirect(win), null);
 });
 
-test('쿠키가 막혔는지는 navigator.cookieEnabled가 false일 때만 그렇다고 본다', () => {
-  assert.equal(cookiesBlocked({ cookieEnabled: false }), true);
-  assert.equal(cookiesBlocked({ cookieEnabled: true }), false);
-  assert.equal(cookiesBlocked({}), false);
-  assert.equal(cookiesBlocked(undefined), false);
-  const throwing = {};
-  Object.defineProperty(throwing, 'cookieEnabled', { get() { throw securityError(); } });
-  assert.equal(cookiesBlocked(throwing), false);
+test('sessionStorage 게터가 SecurityError를 던지면 쿠키가 막힌 것으로 본다(Chromium은 이때도 cookieEnabled가 true다)', () => {
+  assert.equal(cookiesBlocked(blockedWindow(), { cookieEnabled: true }), true);
+  assert.equal(cookiesBlocked(blockedWindow(), undefined), true);
+});
+
+test('navigator.cookieEnabled가 false면 쿠키가 막힌 것으로 본다', () => {
+  assert.equal(cookiesBlocked(workingWindow(), { cookieEnabled: false }), true);
+});
+
+test('쿠키가 될 수 있는 문맥은 막힌 것으로 보지 않는다', () => {
+  assert.equal(cookiesBlocked(workingWindow(), { cookieEnabled: true }), false);
+  assert.equal(cookiesBlocked(workingWindow(), {}), false);
+  assert.equal(cookiesBlocked({ sessionStorage: null }, { cookieEnabled: true }), false);
+  assert.equal(cookiesBlocked(undefined, undefined), false);
+  const otherError = {};
+  Object.defineProperty(otherError, 'sessionStorage', { get() { throw new TypeError('not supported'); } });
+  assert.equal(cookiesBlocked(otherError, { cookieEnabled: true }), false);
+  const throwingNav = {};
+  Object.defineProperty(throwingNav, 'cookieEnabled', { get() { throw securityError(); } });
+  assert.equal(cookiesBlocked(workingWindow(), throwingNav), false);
 });
 
 test('저장소·쿠키 접근 거부는 "서버에 연결할 수 없습니다"가 아니라 쿠키 안내로 보인다', () => {

@@ -22,12 +22,20 @@ export class LoginError extends Error {
   }
 }
 
-/* 브라우저가 이 사이트의 쿠키를 막았는지. 알 수 없으면(값이 없으면) 막지 않은 것으로 본다 */
-export function cookiesBlocked(nav = globalThis.navigator) {
+/* 브라우저가 이 사이트의 쿠키를 막았는지.
+   Chromium은 쿠키를 전부 막아도 navigator.cookieEnabled가 true다(2026-12-24 Playwright Chromium으로 확인). 대신
+   sessionStorage 게터가 SecurityError를 던지고, 그 예외는 그 사이트의 쿠키를 막았을 때만 난다(#310 검증).
+   그래서 둘 중 하나면 막힌 것으로 본다. 저장소가 그냥 없거나(null, DOM storage를 끈 웹뷰) 다른 예외면 쿠키는
+   될 수 있으므로 막지 않은 것으로 본다 */
+export function cookiesBlocked(win = globalThis.window, nav = globalThis.navigator) {
   try {
-    return nav?.cookieEnabled === false;
-  } catch {
+    if (nav?.cookieEnabled === false) return true;
+  } catch { /* 알 수 없으면 저장소로 판단한다 */ }
+  try {
+    void win?.sessionStorage;
     return false;
+  } catch (err) {
+    return err?.name === 'SecurityError';
   }
 }
 
