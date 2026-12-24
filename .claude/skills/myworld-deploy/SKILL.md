@@ -33,6 +33,8 @@ Production deploys are hard to undo. Build and check the image, then stop right 
    ```
 
    For everything at once, `./k8s/deploy.sh --remote myworld-srv --apply`. It starts JVM services one at a time and waits until each is ready. It never writes secrets unless `k8s/01-secrets.local.yaml` exists.
+
+   Two files are not in its apply list and are applied by hand, in the order of `docs/reference/services/notify.md` ("운영 배포"): `k8s/32-yuunnmy-redis.yaml` (connects yuunnmy to Redis and turns its notifications on; the withdrawal cleanup starts with it and cannot be undone) and `k8s/33-notify-ingress.yaml` (the `notify.zemnnni.com` Ingress; apply only after DNS resolves).
 5. **Stop and confirm with the user.** Say what restarts with which image.
 6. Roll out and wait.
 
@@ -68,11 +70,12 @@ The owner can also open the cluster in Headlamp on the PC: `powershell -Executio
 | `invest.zemnnni.com` | Invest UI |
 | `plan.zemnnni.com` | Plan UI |
 | `blog.zemnnni.com` | Blog UI |
+| `notify.zemnnni.com` | Notify UI (`k8s/33-notify-ingress.yaml`, applied by hand) |
 | `zemnnni.com` | Home |
 
 `api.zemnnni.com/myworld-files/icons/` goes to MinIO, not the gateway (`k8s/27-minio-public-ingress.yaml`). Browsers load app icons from there.
 
-The sources of truth are `k8s/10-ingress-prod.yaml` and `SERVICES` in `apps/myworld-ui-common/src/Header.jsx`.
+The sources of truth are `k8s/10-ingress-prod.yaml`, `k8s/33-notify-ingress.yaml` and `SERVICES` in `apps/myworld-ui-common/src/Header.jsx`.
 
 ## Changing a domain
 
