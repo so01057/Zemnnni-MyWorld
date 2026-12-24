@@ -2,6 +2,7 @@ package inbox
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,23 +52,80 @@ func (r *Repository) Rooms(ctx context.Context, userID string) ([]Room, error) {
 	})
 }
 
+const notificationColumns = `id, service, type, title, body, path, level, occurred_at, read_at`
+
+func scanNotification(row pgx.CollectableRow) (Notification, error) {
+	var x Notification
+	err := row.Scan(&x.ID, &x.Service, &x.Type, &x.Title, &x.Body, &x.Path, &x.Level, &x.OccurredAt, &x.ReadAt)
+	x.OccurredAt = x.OccurredAt.UTC()
+	if x.ReadAt != nil {
+		at := x.ReadAt.UTC()
+		x.ReadAt = &at
+	}
+	return x, err
+}
+
 /* List is the user's notifications of one service, newest first, below before when it is given. */
 func (r *Repository) List(ctx context.Context, userID, service, before string, limit int) ([]Notification, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id, service, type, title, body, path, level, occurred_at, read_at
+	rows, err := r.pool.Query(ctx, `SELECT `+notificationColumns+`
 		FROM nt_notification
 		WHERE user_id = $1 AND service = $2 AND ($3 = '' OR id < $3)
 		ORDER BY id DESC LIMIT $4`, userID, service, before, limit)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notification, error) {
-		var x Notification
-		err := row.Scan(&x.ID, &x.Service, &x.Type, &x.Title, &x.Body, &x.Path, &x.Level, &x.OccurredAt, &x.ReadAt)
-		x.OccurredAt = x.OccurredAt.UTC()
-		if x.ReadAt != nil {
-			at := x.ReadAt.UTC()
-			x.ReadAt = &at
-		}
+	return pgx.CollectRows(rows, scanNotification)
+}
+
+/* One is a notification of the user. It reports false when the user has none with that id. */
+func (r *Repository) One(ctx context.Context, userID, id string) (Notification, bool, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+notificationColumns+`
+		FROM nt_notification WHERE id = $1 AND user_id = $2`, id, userID)
+	if err != nil {
+		return Notification{}, false, err
+	}
+	n, err := pgx.CollectExactlyOneRow(rows, scanNotification)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Notification{}, false, nil
+	}
+	return n, err == nil, err
+}
+
+/*
+Since is the user's notifications received at or after the one with lastID, without that one,
+oldest first. Ones received in the same microsecond as lastID come again: twice is safe, missing
+one is not. It reports false when the user has no notification with lastID.
+*/
+func (r *Repository) Since(ctx context.Context, userID, lastID string, limit int) ([]Notification, bool, error) {
+	var at time.Time
+	err := r.pool.QueryRow(ctx, `SELECT create_dt FROM nt_notification WHERE id = $1 AND user_id = $2`, lastID, userID).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err := r.pool.Query(ctx, `SELECT `+notificationColumns+`
+		FROM nt_notification
+		WHERE user_id = $1 AND create_dt >= $2 AND id <> $3
+		ORDER BY create_dt, id LIMIT $4`, userID, at, lastID, limit)
+	if err != nil {
+		return nil, false, err
+	}
+	out, err := pgx.CollectRows(rows, scanNotification)
+	return out, err == nil, err
+}
+
+/* UnreadByRoom is the unread count of every service the user has notifications from. */
+func (r *Repository) UnreadByRoom(ctx context.Context, userID string) ([]RoomUnread, error) {
+	rows, err := r.pool.Query(ctx, `SELECT service, count(*) FILTER (WHERE read_at IS NULL)
+		FROM nt_notification WHERE user_id = $1 GROUP BY service ORDER BY service`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RoomUnread, error) {
+		var x RoomUnread
+		err := row.Scan(&x.Service, &x.UnreadCount)
 		return x, err
 	})
 }
@@ -103,8 +161,13 @@ func (r *Repository) DeleteUser(ctx context.Context, userID string) (int64, erro
 	return tag.RowsAffected(), nil
 }
 
+/*
+DeleteBefore removes what is older than cutoff. The age counts from occurred_at, or from the time
+of receipt (create_dt) when occurred_at is ahead of it: the contract accepts any occurredAt, and
+one in the far future would otherwise never be removed.
+*/
 func (r *Repository) DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM nt_notification WHERE occurred_at < $1`, cutoff)
+	tag, err := r.pool.Exec(ctx, `DELETE FROM nt_notification WHERE LEAST(occurred_at, create_dt) < $1`, cutoff)
 	if err != nil {
 		return 0, err
 	}

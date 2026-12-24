@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AppHeader, ProgressBar, ThemeModeControl, WithdrawalDialog, hasRole, redirectToLogin, useAuthSession, useThemePreference,
+  AppHeader, ProgressBar, ThemeModeControl, WithdrawalDialog, LoginRequired, hasRole, redirectToLogin, useAuthSession, useThemePreference,
 } from '@myworld/ui-common';
 import { AUTH_UI_URL, GATEWAY_URL, accessApi, desktopApi, membershipApi, reviewApi } from './api.js';
 import { accessView, isGatewayBlocked } from './lib/access.js';
@@ -90,7 +90,7 @@ function useMembership(api, accessToken) {
 }
 
 export function App() {
-  const { accessToken, checking, isLoggedIn, api, logout, expire } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking, isLoggedIn, loginStalled, api, logout, expire } = useAuthSession(GATEWAY_URL);
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const membership = useMembership(api, accessToken);
   const { path } = useLocation();
@@ -124,10 +124,9 @@ export function App() {
     return () => { document.title = before; };
   }, [revealed]);
 
-  if (checking) return null;
-  if (!isLoggedIn) {
-    redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
-    return null;
+  if (checking || !isLoggedIn) {
+    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
+    return <LoginRequired checking={checking} stalled={loginStalled} onLogin={goLogin} />;
   }
 
   /* 허용 목록 밖 사용자: 서비스 이름·관리 메뉴·다른 API 없이 없는 페이지만. 관리자 주소에서도 같다 */

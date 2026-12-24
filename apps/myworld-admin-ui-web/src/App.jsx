@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import {
   AppHeader, OnboardingGuide, ScrollFade, ThemeColorPicker, ThemeModeControl, useAccentColor, useAuthSession, useThemePreference,
-  darkenHex, hasRole, redirectToLogin, resolveAccentColor,
+  darkenHex, hasRole, LoginRequired, redirectToLogin, resolveAccentColor,
 } from '@myworld/ui-common';
 import { ADMIN_TABS, ADMIN_TOUR_STEPS, AUTH_UI_URL, GATEWAY_URL } from './constants.js';
 import { createAdminApi } from './api/adminApi.js';
@@ -20,7 +20,7 @@ import SettingsTab from './features/settings/SettingsTab.jsx';
 import PoliciesTab from './features/policies/PoliciesTab.jsx';
 
 export default function App() {
-  const { accessToken, checking, isLoggedIn, api, logout } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking, isLoggedIn, loginStalled, api, logout } = useAuthSession(GATEWAY_URL);
   const adminApi = useMemo(() => createAdminApi(api), [api]);
   const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'adminAccentColor');
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme과 color-scheme을 붙인다.
@@ -30,11 +30,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('accounts');
   const [accountsReloadKey, setAccountsReloadKey] = useState(0);
 
-  if (checking) return null;
-
-  if (!isLoggedIn) {
-    redirectToLogin(AUTH_UI_URL);
-    return null;
+  if (checking || !isLoggedIn) {
+    return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL)} />;
   }
 
   if (!hasRole(accessToken, 'ADMIN')) {

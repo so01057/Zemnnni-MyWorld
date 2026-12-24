@@ -19,30 +19,62 @@ type fakeStore struct {
 	deleted   bool
 	cutoff    time.Time
 	calls     int
+	/* What the store was last asked with. */
+	before, upTo, deletedID string
+	sinceID                 string
+	sinceLimit              int
+	/* Insert answers with stored; Since with missed, or "not found" when lastGone. */
+	notStored bool
+	insertErr error
+	missed    []Notification
+	lastGone  bool
+	unread    []RoomUnread
+	unreadErr error
 }
 
 func (f *fakeStore) Insert(context.Context, string, notifyevent.Event, time.Time) (bool, error) {
-	return true, nil
+	return !f.notStored, f.insertErr
 }
 func (f *fakeStore) Rooms(context.Context, string) ([]Room, error) { return f.rooms, nil }
-func (f *fakeStore) List(_ context.Context, _, _, _ string, limit int) ([]Notification, error) {
+func (f *fakeStore) List(_ context.Context, _, _, before string, limit int) ([]Notification, error) {
 	f.calls++
+	f.before = before
 	f.listLimit = limit
 	if len(f.items) > limit {
 		return f.items[:limit], nil
 	}
 	return f.items, nil
 }
-func (f *fakeStore) MarkRead(context.Context, string, string, string, time.Time) error {
+func (f *fakeStore) MarkRead(_ context.Context, _, _, upTo string, _ time.Time) error {
 	f.calls++
+	f.upTo = upTo
 	return nil
 }
 func (f *fakeStore) Unread(context.Context, string, string) (int64, error) { return 0, nil }
-func (f *fakeStore) Delete(context.Context, string, string) (bool, error) {
+func (f *fakeStore) Delete(_ context.Context, _, id string) (bool, error) {
 	f.calls++
+	f.deletedID = id
 	return f.deleted, nil
 }
 func (f *fakeStore) DeleteUser(context.Context, string) (int64, error) { return 0, nil }
+func (f *fakeStore) One(_ context.Context, _, id string) (Notification, bool, error) {
+	for _, n := range f.items {
+		if n.ID == id {
+			return n, true, nil
+		}
+	}
+	return Notification{}, false, nil
+}
+func (f *fakeStore) Since(_ context.Context, _, lastID string, limit int) ([]Notification, bool, error) {
+	f.sinceID, f.sinceLimit = lastID, limit
+	if len(f.missed) > limit {
+		return f.missed[:limit], !f.lastGone, nil
+	}
+	return f.missed, !f.lastGone, nil
+}
+func (f *fakeStore) UnreadByRoom(context.Context, string) ([]RoomUnread, error) {
+	return f.unread, f.unreadErr
+}
 func (f *fakeStore) DeleteBefore(_ context.Context, cutoff time.Time) (int64, error) {
 	f.cutoff = cutoff
 	return 0, nil
@@ -72,7 +104,7 @@ func TestNewIDFollowsOccurredAt(t *testing.T) {
 func TestListPaging(t *testing.T) {
 	read := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
 	fs := &fakeStore{items: []Notification{{ID: "03"}, {ID: "02", ReadAt: &read}, {ID: "01"}}}
-	s := NewService(fs)
+	s := NewService(fs, nil)
 	page, err := s.List(context.Background(), "u", "plan", "", "2")
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +133,7 @@ func TestListPaging(t *testing.T) {
 
 func TestBadInputNeverReachesTheStore(t *testing.T) {
 	fs := &fakeStore{deleted: true}
-	s := NewService(fs)
+	s := NewService(fs, nil)
 	ctx := context.Background()
 	id := newID(time.Now(), time.Now())
 	for name, err := range map[string]error{
@@ -135,21 +167,21 @@ func TestRoomsNewestFirstAndTotal(t *testing.T) {
 		{Service: "plan", UnreadCount: 2, Last: Last{ID: "03"}},
 		{Service: "blog", UnreadCount: 0, Last: Last{ID: "02"}},
 	}}
-	out, err := NewService(fs).Rooms(context.Background(), "u")
+	out, err := NewService(fs, nil).Rooms(context.Background(), "u")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.UnreadCount != 3 || out.Rooms[0].Service != "plan" || out.Rooms[1].Service != "blog" || out.Rooms[2].Service != "invest" {
 		t.Fatalf("rooms = %+v", out)
 	}
-	if out, _ = NewService(&fakeStore{}).Rooms(context.Background(), "u"); out.Rooms == nil || out.UnreadCount != 0 {
+	if out, _ = NewService(&fakeStore{}, nil).Rooms(context.Background(), "u"); out.Rooms == nil || out.UnreadCount != 0 {
 		t.Fatalf("no rooms must answer [] and 0: %+v", out)
 	}
 }
 
 func TestPurgeCutoff(t *testing.T) {
 	fs := &fakeStore{}
-	s := NewService(fs)
+	s := NewService(fs, nil)
 	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	if _, err := s.Purge(context.Background(), 90); err != nil {

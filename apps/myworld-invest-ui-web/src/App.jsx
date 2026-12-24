@@ -5,7 +5,7 @@
  * @설명 : myworld 투자 관리 대시보드 — SSE 실시간 스트림 + 애니메이션
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
@@ -2262,7 +2262,7 @@ function NotificationSettingEditor({ investApi, positions, setting, kakaoConnect
 export default function App() {
     /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
        만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-    const { accessToken, checking: ssoChecking, isLoggedIn, api, refresh: refreshSession, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+    const { accessToken, checking: ssoChecking, isLoggedIn, loginStalled, api, refresh: refreshSession, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
     /* 스트림이 다시 붙을 때 그때의 최신 토큰을 읽는다 */
     const accessTokenRef = useRef(accessToken);
     accessTokenRef.current = accessToken;
@@ -2523,13 +2523,11 @@ export default function App() {
         return { evalKrw, profitKrw, purchaseKrw, profitRate, count: filteredPositions.length };
     }, [filteredPositions, filterMarket, filterAccount, dashboard]);
 
-    /* SSO 확인 중에는 아무것도 그리지 않는다 (auth-ui로 화면이 갔다오는 깜빡임 방지) */
-    if (ssoChecking) return null;
-
-    /* ── 비로그인 → auth 로그인 페이지로 즉시 리다이렉트 ── */
-    if (!isLoggedIn) {
-        redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);
-        return null;
+    /* SSO 확인 중에는 "로그인 확인 중"만, 비로그인이면 auth 로그인 페이지로 보낸다.
+       로그인에서 막 돌아왔는데도 토큰을 받지 못했으면 다시 보내지 않고 안내를 보인다(LoginRequired) */
+    if (ssoChecking || !isLoggedIn) {
+        const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);
+        return <LoginRequired checking={ssoChecking} stalled={loginStalled} onLogin={goLogin} />;
     }
 
     /* ── 대시보드 ── */
