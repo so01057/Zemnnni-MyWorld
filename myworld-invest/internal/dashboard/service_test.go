@@ -33,10 +33,13 @@ type fakeClient struct {
 	bal  broker.Balance
 	txs  []broker.Transaction
 	err  error
+	// balanceCalls counts FetchBalance.
+	balanceCalls int
 }
 
 func (c *fakeClient) Code() string { return c.code }
 func (c *fakeClient) FetchBalance(context.Context, string, string, *string) (broker.Balance, error) {
+	c.balanceCalls++
 	return c.bal, c.err
 }
 func (c *fakeClient) FetchTransactions(context.Context, string, string, *string) ([]broker.Transaction, error) {
@@ -226,7 +229,7 @@ func TestKeyThatDoesNotDecryptIsListedAndOthersStillCount(t *testing.T) {
 
 func TestEveryKeyFailingGivesEmptyDashboardWithFailures(t *testing.T) {
 	clients := &countingClients{Clients: broker.NewClients()}
-	keys := splitKeys{skipped: []broker.Key{key("k1", "KIS", "", false), key("k2", "TOSS", "토스", true)}}
+	keys := splitKeys{skipped: []broker.Key{key("k1", "TOSS", "", false), key("k2", "TOSS", "토스", true)}}
 
 	res, err := NewService(keys, clients).Build(context.Background(), "u1")
 	if err != nil {
@@ -235,7 +238,7 @@ func TestEveryKeyFailingGivesEmptyDashboardWithFailures(t *testing.T) {
 	if !res.HasKeys || !res.AllFailed() || clients.calls != 0 {
 		t.Fatalf("hasKeys=%v allFailed=%v calls=%d", res.HasKeys, res.AllFailed(), clients.calls)
 	}
-	if len(res.FailedBrokers) != 2 || res.FailedBrokers[0].AccountNickname != "KIS" || res.FailedBrokers[1].Reason != ReasonDecryptFailed {
+	if len(res.FailedBrokers) != 2 || res.FailedBrokers[0].AccountNickname != "TOSS" || res.FailedBrokers[1].Reason != ReasonDecryptFailed {
 		t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
 	}
 	amount(t, "totalEvaluation", "0", res.TotalEvaluation)
@@ -255,7 +258,7 @@ func TestStreamRoundSendsErrorEvents(t *testing.T) {
 		t.Fatalf("ok round = %q", got)
 	}
 
-	allFailed := splitKeys{skipped: []broker.Key{key("k1", "KIS", "", false)}}
+	allFailed := splitKeys{skipped: []broker.Key{key("k1", "TOSS", "", false)}}
 	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil, nil).round(ctx, "u1"))
 	parts := strings.SplitAfter(got, "\n\n")
 	if len(parts) != 3 || !strings.HasPrefix(parts[0], "event:dashboard\n") || !strings.Contains(parts[0], `"reason":"DECRYPT_FAILED"`) ||

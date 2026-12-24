@@ -21,6 +21,11 @@ const (
 	Kiwoom = "KIWOOM"
 )
 
+// Registrable reports a broker whose keys are still registered and called: Toss only (decided
+// 2026-12-25). The KIS and Kiwoom clients stay in the code, but a key of theirs is neither
+// decrypted nor sent anywhere; the dashboard lists it as unsupported.
+func Registrable(code string) bool { return strings.ToUpper(code) == Toss }
+
 // Currencies and countries the clients put on positions.
 const (
 	KRW = "KRW"
@@ -100,7 +105,7 @@ type Clients struct {
 var errNullBroker = errors.New("[broker] broker code is null")
 
 // NewClients registers the clients. supported lists them in the order Java's HashMap gave
-// (KIS, TOSS, KIWOOM); the web app shows that order.
+// (KIS, TOSS, KIWOOM). The key API no longer lists them: it offers Toss only (see Registrable).
 func NewClients(clients ...Client) *Clients {
 	c := &Clients{byCode: map[string]Client{}}
 	for _, x := range clients {
@@ -153,7 +158,7 @@ func (c *Clients) Forget(code, appKey, appSecret string) {
 	}
 }
 
-// Supported lists the broker codes with a client.
+// Supported lists the broker codes with a client, which is not what a key can be registered for.
 func (c *Clients) Supported() []string { return append([]string{}, c.order...) }
 
 // emptyBalance is the zero balance Toss and Kiwoom return on failure: every amount ZERO.

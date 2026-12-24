@@ -77,7 +77,7 @@ func TestTossClientFlow(t *testing.T) {
 		"GET /api/v1/accounts auth=Bearer T1 acct= ct=application/json body=",
 		"GET /api/v1/holdings auth=Bearer T1 acct=7 ct=application/json body=",
 		"GET /api/v1/orders?status=CLOSED&from=" + now.AddDate(0, 0, -30).Format(time.DateOnly) + "&to=" + now.Format(time.DateOnly) +
-			"&limit=100 auth=Bearer T1 acct=99 ct=application/json body=",
+			"&limit=100 auth=Bearer T1 acct=7 ct=application/json body=",
 		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true auth=Bearer T1 acct= ct=application/json body=",
 		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true&before=2026-12-10T15:30:00+09:00 auth=Bearer T1 acct= ct=application/json body=",
 	}

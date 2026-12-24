@@ -56,10 +56,13 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 		status       int
 		contains     []string
 	}{
-		{true, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 200, []string{`"data":["KIS","TOSS","KIWOOM"]`}},
+		{true, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 200, []string{`"data":["TOSS"]`}},
 		{false, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 401, []string{`"code":"COMMON401"`}},
 		{true, "POST", "/api/v1/invest/broker-keys", `{"brokerCode":"EBEST","appKey":"k","appSecret":"s"}`, 400,
-			[]string{`"code":"INV003"`, "지원하지 않는 증권사입니다: EBEST"}},
+			[]string{`"code":"INV015"`, "지금은 토스증권 키만 등록할 수 있습니다. 다른 증권사 종목은 직접 입력해 주세요."}},
+		{true, "POST", "/api/v1/invest/broker-keys", `{"brokerCode":"KIWOOM","appKey":"k","appSecret":"s"}`, 400, []string{`"code":"INV015"`}},
+		{true, "POST", "/api/v1/invest/broker-keys", `{"appKey":"k","appSecret":"s"}`, 400, []string{`"code":"INV015"`}},
+		{false, "GET", "/api/v1/invest/broker-keys/01TESTKEY00000000000000000/accounts", "", 401, []string{`"code":"COMMON401"`}},
 		{true, "POST", "/api/v1/invest/broker-keys", `{"brokerCode":{}}`, 400, []string{"요청 본문을 읽을 수 없습니다."}},
 		{true, "GET", "/api/v1/invest/stocks/search", "", 400, []string{`"code":"COMMON400"`, "필수 요청 값이 없습니다: q"}},
 		{true, "GET", "/api/v1/invest/stocks/search?q=%20", "", 200, []string{`"data":[]`}},
@@ -77,6 +80,10 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 		{true, "POST", "/api/v1/invest/manual-holdings", `{"accountLabel":"키움","stockCode":"000001","quantity":0,"avgPrice":0}`, 400,
 			[]string{`"code":"COMMON400"`, `"errors":{"avgPrice":"`, `"quantity":"`}},
 		{true, "POST", "/api/v1/invest/manual-holdings", `{"quantity":{}}`, 400, []string{"요청 본문을 읽을 수 없습니다."}},
+		{true, "POST", "/api/v1/invest/manual-holdings", `{"accountLabel":"키\u0000움","stockCode":"000001","quantity":1,"avgPrice":1,"memo":"a\u0007"}`, 400,
+			[]string{`"accountLabel":"계좌 묶음 이름에는 제어 문자를 쓸 수 없습니다."`, `"memo":"메모에는 줄바꿈 말고 다른 제어 문자를 쓸 수 없습니다."`}},
+		{true, "PUT", "/api/v1/invest/manual-holdings/01TESTROW%00", `{}`, 400, []string{`"code":"COMMON400"`, `"id":`}},
+		{true, "DELETE", "/api/v1/invest/manual-holdings/%0A", "", 400, []string{`"code":"COMMON400"`, `"id":`}},
 	} {
 		status, body := call(c.user, c.method, c.path, c.body)
 		if status != c.status {

@@ -18,10 +18,11 @@ import (
 // Toss splits every Price into krw (domestic sum) and usd (foreign sum) without converting, so
 // the KRW totals are krw + usd × rate. profitLoss.rate is a fraction (0.1516 = 15.16%).
 type TossClient struct {
-	base    string
-	paths   *Paths
-	tokens  tokenCache
-	refused refusals
+	base     string
+	paths    *Paths
+	tokens   tokenCache
+	refused  refusals
+	accounts accountCache
 }
 
 func NewTossClient(baseURL string, paths *Paths) *TossClient {
@@ -30,8 +31,12 @@ func NewTossClient(baseURL string, paths *Paths) *TossClient {
 
 func (c *TossClient) Code() string { return Toss }
 
-// Forget drops the token cached for this pair of app key and secret.
-func (c *TossClient) Forget(appKey, appSecret string) { c.tokens.forget(pairOf(appKey, appSecret)) }
+// Forget drops the token and the account list cached for this pair of app key and secret.
+func (c *TossClient) Forget(appKey, appSecret string) {
+	id := pairOf(appKey, appSecret)
+	c.tokens.forget(id)
+	c.accounts.forget(id)
+}
 
 var tossJSON = []string{"Content-Type", "application/json"}
 
@@ -208,48 +213,183 @@ func (c *TossClient) exchangeRate(ctx context.Context, token string) jv.Decimal 
 	return rate
 }
 
-// accountSeq is the stored account number, or the first account's accountSeq. No account is
-// a FailAccount error.
-func (c *TossClient) accountSeq(ctx context.Context, token string, stored *string) (string, error) {
-	if !jv.BlankOrNil(stored) {
-		return *stored, nil
+// tossAcct is one account of GET ACCOUNTS: its accountSeq (an integer, the value of the
+// X-Tossinvest-Account header), its accountType, and the last four characters of its number.
+// The full account number is not kept.
+type tossAcct struct {
+	seq, kind, tail string
+}
+
+// tossAccountsTTL is how long the account list of one key is reused.
+const tossAccountsTTL = 10 * time.Minute
+
+// accountCache keeps the account list per registered pair of app key and secret.
+type accountCache struct {
+	mu  sync.Mutex
+	m   map[pairID]cachedAccounts
+	now func() time.Time
+}
+
+type cachedAccounts struct {
+	list  []tossAcct
+	until time.Time
+}
+
+func (a *accountCache) clock() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
+func (a *accountCache) get(id pairID) ([]tossAcct, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c, ok := a.m[id]
+	if !ok || !a.clock().Before(c.until) {
+		return nil, false
+	}
+	return c.list, true
+}
+
+func (a *accountCache) put(id pairID, list []tossAcct) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.clock()
+	for k, c := range a.m {
+		if !now.Before(c.until) {
+			delete(a.m, k)
+		}
+	}
+	if a.m == nil {
+		a.m = map[pairID]cachedAccounts{}
+	}
+	a.m[id] = cachedAccounts{list: list, until: now.Add(tossAccountsTTL)}
+}
+
+func (a *accountCache) forget(id pairID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.m, id)
+}
+
+// accountList is the key's accounts, from the cache or from GET ACCOUNTS. fresh says Toss was
+// asked just now. No account with an accountSeq is a FailAccount error, which is not cached.
+func (c *TossClient) accountList(ctx context.Context, token string, id pairID) (list []tossAcct, fresh bool, err error) {
+	if list, ok := c.accounts.get(id); ok {
+		return list, false, nil
 	}
 	path, err := c.path("ACCOUNTS")
 	if err != nil {
-		return "", c.fail(ctx, stepAccounts, err)
+		return nil, false, c.fail(ctx, stepAccounts, err)
 	}
 	resp, err := callMap(ctx, get, c.base+jv.PathTemplate(path), nil, headers(tossJSON, bearer(token))...)
 	if err != nil {
-		return "", c.fail(ctx, stepAccounts, err)
+		return nil, false, c.fail(ctx, stepAccounts, err)
 	}
 	accounts, err := array(resp["result"])
 	if err != nil {
-		return "", c.fail(ctx, stepAccounts, err)
+		return nil, false, c.fail(ctx, stepAccounts, err)
 	}
 	if len(accounts) == 0 {
-		return "", c.fail(ctx, stepAccounts, apiError(Toss, stepAccounts, FailAccount, "계좌 없음"))
+		return nil, false, c.fail(ctx, stepAccounts, apiError(Toss, stepAccounts, FailAccount, "계좌 없음"))
 	}
-	first, err := entry(accounts[0])
+	for _, x := range accounts {
+		m, err := entry(x)
+		if err != nil {
+			return nil, false, c.fail(ctx, stepAccounts, err)
+		}
+		v := m["accountSeq"]
+		if v == nil || jv.IsBlank(jv.ToString(v)) {
+			continue
+		}
+		list = append(list, tossAcct{seq: jv.Trim(jv.ToString(v)), kind: jv.Text(m["accountType"]), tail: tail4(jv.Text(m["accountNo"]))})
+	}
+	if len(list) == 0 {
+		return nil, false, c.fail(ctx, stepAccounts, apiError(Toss, stepAccounts, FailAccount, "accountSeq 없음"))
+	}
+	c.accounts.put(id, list)
+	return list, true, nil
+}
+
+// tail4 is the last four characters of an account number longer than that, or "".
+func tail4(no string) string {
+	r := []rune(no)
+	if len(r) <= 4 {
+		return ""
+	}
+	return string(r[len(r)-4:])
+}
+
+// sameSeq reports that the stored account value is the integer accountSeq.
+func sameSeq(stored, seq string) bool {
+	a, errA := strconv.ParseInt(jv.Trim(stored), 10, 64)
+	b, errB := strconv.ParseInt(seq, 10, 64)
+	return errA == nil && errB == nil && a == b
+}
+
+// accountSeq picks the account of a key from what Toss lists, never from the stored value alone:
+// the account whose accountSeq equals the stored value, or the first account when the stored
+// value is blank or matches none (an old key may hold an account number there). Falling back is
+// logged with its kind only, once per fetched list.
+func (c *TossClient) accountSeq(ctx context.Context, token string, id pairID, stored *string) (string, error) {
+	list, fresh, err := c.accountList(ctx, token, id)
 	if err != nil {
-		return "", c.fail(ctx, stepAccounts, err)
+		return "", err
 	}
-	if v := first["accountSeq"]; v != nil && !jv.IsBlank(jv.ToString(v)) {
-		return jv.ToString(v), nil
+	kind := "blank"
+	if !jv.BlankOrNil(stored) {
+		for _, a := range list {
+			if sameSeq(*stored, a.seq) {
+				return a.seq, nil
+			}
+		}
+		kind = "no-match"
 	}
-	return "", c.fail(ctx, stepAccounts, apiError(Toss, stepAccounts, FailAccount, "accountSeq 없음"))
+	if fresh {
+		slog.InfoContext(ctx, "[TossInvestClient] 저장된 계좌 값으로 고르지 못해 첫 계좌 사용", "kind", kind, "accounts", len(list))
+	}
+	return list[0].seq, nil
+}
+
+var tossAccountNames = map[string]string{
+	"BROKERAGE":            "종합매매",
+	"OVERSEAS_DERIVATIVES": "해외파생",
+	"PENSION_SAVINGS":      "연금저축",
+	"RESHORING_INVESTMENT": "RIA",
+}
+
+// Accounts lists the key's accounts for the screen: accountSeq, a name for the account type
+// ("계좌" for a type this code does not know) and the last four characters of the number.
+func (c *TossClient) Accounts(ctx context.Context, appKey, appSecret string) ([]Account, error) {
+	return tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Account, error) {
+		list, _, err := c.accountList(ctx, token, pairOf(appKey, appSecret))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Account, 0, len(list))
+		for _, a := range list {
+			name := tossAccountNames[a.kind]
+			if name == "" {
+				name = "계좌"
+			}
+			out = append(out, Account{AccountSeq: a.seq, Name: name, Tail: a.tail})
+		}
+		return out, nil
+	})
 }
 
 // FetchBalance fails on a token, account, or holdings failure. Only an answer that reads as a
 // holdings overview gives a balance, so an account with no stocks is a real zero.
 func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
 	return tossWithToken(ctx, c, appKey, appSecret, func(token string) (Balance, error) {
-		return c.balance(ctx, token, accountNo)
+		return c.balance(ctx, token, pairOf(appKey, appSecret), accountNo)
 	})
 }
 
-func (c *TossClient) balance(ctx context.Context, token string, accountNo *string) (Balance, error) {
+func (c *TossClient) balance(ctx context.Context, token string, id pairID, accountNo *string) (Balance, error) {
 	rate := c.exchangeRate(ctx, token)
-	seq, err := c.accountSeq(ctx, token, accountNo)
+	seq, err := c.accountSeq(ctx, token, id, accountNo)
 	if err != nil {
 		return Balance{}, err
 	}
@@ -276,7 +416,7 @@ func (c *TossClient) balance(ctx context.Context, token string, accountNo *strin
 // came back still shows on the dashboard.
 func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
 	txs, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Transaction, error) {
-		return c.transactions(ctx, token, accountNo)
+		return c.transactions(ctx, token, pairOf(appKey, appSecret), accountNo)
 	})
 	if err != nil {
 		return []Transaction{}, nil
@@ -284,8 +424,8 @@ func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret st
 	return txs, nil
 }
 
-func (c *TossClient) transactions(ctx context.Context, token string, accountNo *string) ([]Transaction, error) {
-	seq, err := c.accountSeq(ctx, token, accountNo)
+func (c *TossClient) transactions(ctx context.Context, token string, id pairID, accountNo *string) ([]Transaction, error) {
+	seq, err := c.accountSeq(ctx, token, id, accountNo)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +457,7 @@ func (c *TossClient) PlaceOrder(ctx context.Context, appKey, appSecret string, a
 	if err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
-	if _, err := c.accountSeq(ctx, token, accountNo); err != nil {
+	if _, err := c.accountSeq(ctx, token, pairOf(appKey, appSecret), accountNo); err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
 	slog.InfoContext(ctx, "[TossInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
