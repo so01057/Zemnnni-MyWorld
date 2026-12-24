@@ -7,6 +7,9 @@ const SHELL = self.location.origin + '/index.html';
    80: 가장 큰 빌드(blog, 파일 64개)가 통째로 들어가는 크기. 배포가 거듭돼 옛 해시 파일이 쌓이는 것을 막는다 */
 const LIMITS = { static: 80 };
 
+/* 파일 모양 경로(확장자로 끝남: /50x.html, /icon-192.svg). 이런 주소로 화면 이동을 해도 그 응답은 앱 껍데기가 아니다 */
+const FILE_PATH = /\.[A-Za-z0-9]+$/;
+
 /* 네트워크가 이 상태를 주면 지운 파일이므로 캐시에서도 지운다 */
 const GONE = [403, 404, 410];
 
@@ -29,13 +32,16 @@ function kindOf(url) {
 
 /* 서비스 워커가 대신 받는 것은 같은 출처 GET뿐이다. 다른 출처(API 게이트웨이), GET이 아닌 요청,
    Authorization 헤더가 붙은 요청은 브라우저에 그대로 맡긴다(null, 스트림 포함). 로그인한 사람만 보는 응답은 캐시에 들어가지 않는다.
-   돌려주는 key는 캐시 키다. 화면 이동은 늘 SHELL 하나이고, 쿼리가 붙은 정적 자산은 캐시에 넣지 않는다(key 없음) */
+   돌려주는 key는 캐시 키다. 화면 이동은 늘 SHELL 하나이고, 쿼리가 붙은 정적 자산은 캐시에 넣지 않는다(key 없음).
+   파일 모양 경로로 간 화면 이동은 정적 자산으로 다뤄 SHELL을 바꾸지 못한다. 오프라인에서 그 파일이 캐시에 없을 때만 SHELL을 읽는다(fallback) */
 function target(request) {
   if (request.method !== 'GET' || request.headers.has('Authorization')) return null;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return null;
-  if (request.mode === 'navigate') return { kind: 'shell', key: SHELL };
-  return { kind: 'static', key: url.search ? null : url.href };
+  const key = url.search ? null : url.href;
+  if (request.mode !== 'navigate') return { kind: 'static', key };
+  if (url.pathname === '/index.html' || !FILE_PATH.test(url.pathname)) return { kind: 'shell', key: SHELL };
+  return { kind: 'static', key, fallback: SHELL };
 }
 
 /* 캐시에 남겨도 되는 응답인지. 온전한 200이고 서버가 남기지 말라고 하지 않은 것만 남긴다 */
@@ -78,16 +84,16 @@ function remember(t, res) {
 }
 
 function cached(t) {
-  return t.key ? caches.open(CACHE).then(c => c.match(t.key)) : Promise.resolve(undefined);
+  const keys = [t.key, t.fallback].filter(Boolean);
+  return caches.open(CACHE).then(c => keys.reduce((found, k) => found.then(hit => hit || c.match(k)), Promise.resolve(undefined)));
 }
 
 /* 네트워크 우선. 껍데기와 정적 자산은 캐시에 남겨 오프라인에서도 화면이 열리게 한다.
-   실패하거나 중단되면 캐시를 찾고, 캐시에도 없으면 예외 대신 네트워크 오류 응답을 준다.
-   화면 서버가 내려가 앞단이 5xx를 줄 때도 화면 이동에는 캐시의 껍데기를 준다 */
+   캐시를 찾는 것은 네트워크가 실패하거나 중단됐을 때뿐이고, 캐시에도 없으면 예외 대신 네트워크 오류 응답을 준다.
+   서버가 응답을 줬으면(5xx 포함) 껍데기든 자산이든 그 응답을 그대로 돌려준다 */
 function respond(e, t) {
   return fetch(e.request)
     .then(res => {
-      if (t.kind === 'shell' && res.status >= 500) return cached(t).then(hit => hit || res, () => res);
       e.waitUntil(remember(t, res));
       return res;
     }, () => cached(t))

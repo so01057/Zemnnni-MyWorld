@@ -174,17 +174,64 @@ for (const app of APPS) {
     assert.deepEqual(sw.keys(), [`${name} ${SHELL}`]);
   });
 
-  test(`${app}: 화면 서버가 내려가 5xx가 오면 화면 이동에 캐시의 껍데기를 주고, 캐시에 없으면 받은 응답을 준다`, async () => {
-    const down = async () => new Response('bad gateway', { status: 502, headers: { 'Content-Type': 'text/html' } });
-    const cold = load(app, { fetch: down });
-    assert.equal((await cold.send(navigation(`${WEB}/`))).response.status, 502);
-    assert.deepEqual(cold.keys(), []);
+  test(`${app}: 서버가 5xx를 주면 껍데기든 자산이든 캐시가 있어도 그 응답을 그대로 돌려준다`, async () => {
+    const sw = load(app, { fetch: shellServer() });
+    await sw.send(navigation(`${WEB}/`));
+    sw.env.fetch = async (req) => served(req.url, 'net');
+    await sw.send(request(`${WEB}/assets/index-abc.js`));
+    const before = await sw.dump();
 
-    const warm = load(app, { fetch: shellServer() });
-    await warm.send(navigation(`${WEB}/`));
-    warm.env.fetch = down;
-    assert.equal(await (await warm.send(navigation(`${WEB}/plan`))).response.text(), 'shell');
-    assert.equal(await (await warm.send(navigation(`${WEB}/`))).response.text(), 'shell');
+    for (const status of [500, 502, 503, 504]) {
+      const down = new Response('bad gateway', { status, headers: { 'Content-Type': 'text/html' } });
+      sw.env.fetch = async () => down;
+      for (const req of [navigation(`${WEB}/`), navigation(`${WEB}/plan`), navigation(`${WEB}/50x.html`), request(`${WEB}/assets/index-abc.js`)]) {
+        assert.equal((await sw.send(req)).response, down, `${status} ${req.url}`);
+      }
+    }
+    assert.equal(await sw.dump(), before);
+
+    sw.env.fetch = offline;
+    assert.equal(await (await sw.send(navigation(`${WEB}/plan`))).response.text(), 'shell');
+    assert.equal(await (await sw.send(request(`${WEB}/assets/index-abc.js`))).response.text(), 'net');
+  });
+
+  test(`${app}: 파일 모양 경로(/50x.html 등)로 화면 이동을 해도 껍데기 키는 바뀌지 않는다`, async () => {
+    const sw = load(app, { fetch: shellServer('real shell') });
+    await sw.send(navigation(`${WEB}/`));
+    sw.env.fetch = async (req) => served(req.url, 'nginx error page', { headers: { 'Content-Type': 'text/html' } });
+    const files = [
+      `${WEB}/50x.html`,
+      `${WEB}/50x.html?accessToken=${TOKEN}`,
+      `${WEB}/other.html`,
+      `${WEB}/deep/path/page.htm`,
+      `${WEB}/icon-192.svg`,
+      `${WEB}/manifest.json`,
+      `${WEB}/sw.js`,
+      `${WEB}/assets/index-abc.js`,
+    ];
+    for (const url of files) {
+      assert.equal(await (await sw.send(navigation(url))).response.text(), 'nginx error page', url);
+    }
+    const dump = await sw.dump();
+    assert.match(dump, new RegExp(`^${name} \\| ${SHELL} \\| .*\\| real shell$`, 'm'));
+    assert.equal(dump.split('\n').filter((line) => line.includes(` | ${SHELL} | `)).length, 1);
+    assert.doesNotMatch(dump, /accessToken|made-up-token-value/);
+
+    sw.env.fetch = offline;
+    assert.equal(await (await sw.send(navigation(`${WEB}/`))).response.text(), 'real shell');
+    assert.equal(await (await sw.send(navigation(`${WEB}/50x.html`))).response.text(), 'nginx error page');
+    assert.equal(await (await sw.send(navigation(`${WEB}/never-loaded.html`))).response.text(), 'real shell');
+  });
+
+  test(`${app}: /index.html과 점이 든 화면 주소로 들어와도 껍데기는 고정 키 하나에 들어간다`, async () => {
+    const sw = load(app, { fetch: shellServer('shell one') });
+    await sw.send(navigation(`${WEB}/index.html`));
+    assert.deepEqual(sw.keys(), [`${name} ${SHELL}`]);
+    sw.env.fetch = shellServer('shell two');
+    await sw.send(navigation(`${WEB}/posts/made-up-1.22-notes`));
+    sw.env.fetch = offline;
+    assert.equal(await (await sw.send(navigation(`${WEB}/index.html`))).response.text(), 'shell two');
+    assert.deepEqual(sw.keys(), [`${name} ${SHELL}`]);
   });
 
   test(`${app}: html이 아니거나 200이 아닌 화면 이동 응답은 껍데기로 넣지 않는다`, async () => {
@@ -195,7 +242,7 @@ for (const app of APPS) {
     ];
     for (const res of responses) {
       const sw = load(app, { fetch: async () => res });
-      assert.equal((await sw.send(navigation(`${WEB}/icon-192.svg`))).response, res);
+      assert.equal((await sw.send(navigation(`${WEB}/some/page`))).response, res);
       assert.deepEqual(sw.keys(), []);
     }
   });
