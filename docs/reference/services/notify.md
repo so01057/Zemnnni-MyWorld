@@ -166,7 +166,7 @@ node scripts/e2e-screens.mjs notify
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면: 남은 것은 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
 - 운영 반영: 매니페스트와 절차는 저장소에 있다(아래 "운영 배포"). 운영에 실제로 올리는 일은 ops의 배포 워커가 그 절차대로 한다.
-- 홈 포털의 서비스 목록(`/api/v1/portal/services`, auth DB)에 알림을 넣을지는 정하지 않았다. 넣는다면 관리자 화면에서 등록한다.
+- 홈 포털의 서비스 목록(`/api/v1/portal/services`, auth DB)에는 알림이 auth 마이그레이션 V6 시드로 들어간다(T-57p). 이름·설명 같은 글은 관리자 화면의 서비스 탭에서 고칠 수 있다. [auth-gateway.md](auth-gateway.md) "포털 서비스 목록"을 본다.
 
 ## 운영 배포
 

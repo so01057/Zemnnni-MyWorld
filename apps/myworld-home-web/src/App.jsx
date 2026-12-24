@@ -15,6 +15,7 @@ const CATEGORY_LABEL = {
   career:  '커리어',
   dev:     '개발',
   system:  '시스템',
+  life:    '생활',
 };
 
 /* 상태 글자색은 index.css의 --status-* 토큰이 라이트·다크마다 4.5:1 이상으로 정한다 */
