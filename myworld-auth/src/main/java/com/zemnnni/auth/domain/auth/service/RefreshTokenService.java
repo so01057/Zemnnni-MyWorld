@@ -4,14 +4,13 @@
  * @작성일 : 2026-07-31
  * @설명 : 장수명 리프레시 토큰 발급/로테이션/무효화. 원문은 저장하지 않고 SHA-256 해시만 DB에 둔다.
  *
- * 로테이션: 쓸 때마다 새 토큰으로 교체하고 이전 토큰은 revoked 처리. 이미 revoked된 토큰이
- * 다시 들어오면 도난 후 재사용 시도로 간주해 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ * 로테이션: 쓸 때마다 새 토큰으로 교체하고 이전 토큰은 revoked 처리하며 바뀐 시각(rotatedDt)을 남긴다.
  *
- * 다만 이 서비스는 plan/invest/portfolio/admin 4개 앱이 같은 SSO 쿠키를 공유하는 구조라,
- * 사용자가 여러 앱을 거의 동시에 열면(각 앱이 독립적으로 /silent를 호출) 같은 리프레시 토큰으로
- * 정상적인 동시 로테이션 요청이 경합할 수 있다 - 이걸 도난으로 오탐하면 정상 사용자가 전체
- * 로그아웃당하는 억울한 상황이 생긴다. 그래서 방금(REUSE_GRACE_PERIOD_SECONDS 이내) 로테이션된
- * 토큰의 재사용은 눈감아주고, 그 유예 기간이 지난 뒤의 재사용만 진짜 도난으로 취급한다.
+ * 끊긴 토큰이 다시 들어왔을 때:
+ *  - 갱신으로 바뀐 지 REUSE_GRACE_PERIOD_SECONDS 이내: plan/invest/portfolio/admin 앱이 같은 SSO 쿠키를 공유해
+ *    거의 동시에 /silent를 부른 것으로 보고 새 토큰을 내준다.
+ *  - 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
  */
 package com.zemnnni.auth.domain.auth.service;
 
@@ -41,7 +40,7 @@ import java.util.Optional;
 public class RefreshTokenService {
 
     /* 동시에 여러 앱이 같은 리프레시 토큰으로 로테이션을 시도하는 정상적인 경합을
-       도난 재사용과 구분하기 위한 유예 시간 */
+       재사용과 구분하기 위한 유예 시간. 갱신으로 바뀐 토큰에만 준다 */
     private static final long REUSE_GRACE_PERIOD_SECONDS = 30;
     /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다.
        관리자가 고르는 만료일(refresh.token.expiry.days)의 상한도 이 값이다 */
@@ -98,9 +97,11 @@ public class RefreshTokenService {
         }
 
         if (YnUtils.isY(token.getRevokedYn())) {
-            final boolean withinGrace = token.getModifyDt() != null
-                    && token.getModifyDt().isAfter(LocalDateTime.now(clock).minusSeconds(REUSE_GRACE_PERIOD_SECONDS));
-            if (!withinGrace) {
+            if (token.getRotatedDt() == null) {
+                log.debug("[RefreshTokenService] 로그아웃·전체 끊기로 끊긴 토큰 - 거절. userId: {}", token.getUserId());
+                throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
+            }
+            if (!token.getRotatedDt().isAfter(graceCutoff(now))) {
                 revokeAllForUser(token.getUserId());
                 log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", token.getUserId());
                 throw new ZemnnniException(AuthErrorCode.REFRESH_TOKEN_REUSED);
@@ -112,6 +113,7 @@ public class RefreshTokenService {
         if (!YnUtils.isY(token.getRevokedYn())) {
             token.setRevokedYn(YnUtils.Y);
             token.setReplacedById(next.entity().getId());
+            token.setRotatedDt(now);
             refreshTokenRepository.save(token);
         }
         return new RotationResult(token.getUserId(), next.rawToken());
@@ -120,6 +122,7 @@ public class RefreshTokenService {
     /**
      * 로그아웃 시 해당 사용자의 살아있는 리프레시 토큰을 전부 무효화합니다
      * (기존 Redis 로그아웃 마커와 동일하게 "전체 기기 로그아웃" 철학을 따름).
+     * 방금 갱신으로 바뀌어 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
      */
     @Transactional
     public void revokeAllForUser(final String userId) {
@@ -128,6 +131,17 @@ public class RefreshTokenService {
             token.setRevokedYn(YnUtils.Y);
         }
         refreshTokenRepository.saveAll(active);
+
+        final List<RefreshToken> inGrace = refreshTokenRepository
+                .findAllByUserIdAndRotatedDtAfter(userId, graceCutoff(LocalDateTime.now(clock)));
+        for (RefreshToken token : inGrace) {
+            token.setRotatedDt(null);
+        }
+        refreshTokenRepository.saveAll(inGrace);
+    }
+
+    private static LocalDateTime graceCutoff(final LocalDateTime now) {
+        return now.minusSeconds(REUSE_GRACE_PERIOD_SECONDS);
     }
 
     /**
