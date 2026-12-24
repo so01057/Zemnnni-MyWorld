@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,10 +33,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -250,10 +253,84 @@ class OAuthPendingServiceTest {
                 if (result.get()) succeeded++;
             }
             assertThat(succeeded).isEqualTo(1);
-            verify(userRepository, times(1)).save(any(User.class));
+            verify(userRepository, times(1)).saveAndFlush(any(User.class));
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /* DB의 unique 제약을 흉내 낸다: 같은 이메일의 첫 insert만 되고 나머지는 제약 위반이다 */
+    private static DataIntegrityViolationException uniqueViolation(final String constraintName) {
+        return new DataIntegrityViolationException("could not execute statement",
+                new org.hibernate.exception.ConstraintViolationException("duplicate key",
+                        new java.sql.SQLException("duplicate key value violates unique constraint", "23505"), constraintName));
+    }
+
+    @Test
+    @DisplayName("같은 확인된 이메일의 가입이 동시에 와서 unique 제약에 걸리면 하나만 가입되고 나머지는 OAUTH_EMAIL_IN_USE다")
+    void concurrentRegisterWithSameEmailRejectsLoser() throws Exception {
+        int threads = 8;
+        given(userOauthRepository.findByProviderAndProviderUid(anyString(), anyString())).willReturn(Optional.empty());
+        given(roleRepository.findByRoleName(any())).willReturn(Optional.of(Role.builder().id("role-user").roleName("ROLE_USER").build()));
+        given(refreshTokenService.issue(any())).willReturn("refresh-raw");
+        /* 모두가 "같은 이메일 없음"을 본 뒤 insert로 간다 */
+        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
+        AtomicInteger inserts = new AtomicInteger();
+        given(userRepository.saveAndFlush(any(User.class))).willAnswer(invocation -> {
+            if (inserts.getAndIncrement() > 0) {
+                throw uniqueViolation("uq_auth_users_email");
+            }
+            return invocation.getArgument(0);
+        });
+        List<Pending> pendings = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            pendings.add(pending(store.buildNew("KAKAO", "kakao-" + i, EMAIL, true, "홍길동")));
+        }
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (Pending p : pendings) {
+                Callable<Boolean> task = () -> {
+                    start.await();
+                    try {
+                        service.register(registerRequest(p.token(), "닉네임"), p.browserKey());
+                        return true;
+                    } catch (ZemnnniException e) {
+                        assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+                        assertThat(e).hasNoCause();
+                        assertThat(String.valueOf(e.getMessage())).doesNotContain(EMAIL);
+                        return false;
+                    }
+                };
+                results.add(pool.submit(task));
+            }
+            start.countDown();
+
+            int succeeded = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get()) succeeded++;
+            }
+            assertThat(succeeded).isEqualTo(1);
+            verify(userOauthRepository, times(1)).save(any(UserOauth.class));
+            verify(refreshTokenService, times(1)).issue(any());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("이메일 제약이 아닌 제약 위반은 OAUTH_EMAIL_IN_USE로 바꾸지 않는다")
+    void otherConstraintViolationIsNotEmailInUse() {
+        given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1")).willReturn(Optional.empty());
+        given(userRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
+        given(userRepository.saveAndFlush(any(User.class))).willThrow(uniqueViolation("uq_auth_users_login_id"));
+        Pending p = fresh(EMAIL, true);
+
+        assertThatThrownBy(() -> service.register(registerRequest(p.token(), "새사용자"), p.browserKey()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        verifyNoInteractions(refreshTokenService);
     }
 
     @Test
@@ -306,7 +383,7 @@ class OAuthPendingServiceTest {
         assertCode(() -> service.register(registerRequest(linked.token(), "  "), linked.browserKey()), AuthErrorCode.NICKNAME_REQUIRED);
         assertCode(() -> service.register(registerRequest(linked.token(), "홍길동"), linked.browserKey()), AuthErrorCode.OAUTH_ALREADY_LINKED);
         assertCode(() -> service.confirm(unlinked.token(), unlinked.browserKey()), AuthErrorCode.OAUTH_USE_REGISTER);
-        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -323,7 +400,7 @@ class OAuthPendingServiceTest {
         /* then */
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         ArgumentCaptor<UserOauth> link = ArgumentCaptor.forClass(UserOauth.class);
-        verify(userRepository).save(user.capture());
+        verify(userRepository).saveAndFlush(user.capture());
         verify(userOauthRepository).save(link.capture());
         verify(userRoleRepository).save(any());
         assertThat(user.getValue().getEmail()).isEqualTo(EMAIL);
@@ -347,7 +424,7 @@ class OAuthPendingServiceTest {
         /* then */
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         ArgumentCaptor<UserOauth> link = ArgumentCaptor.forClass(UserOauth.class);
-        verify(userRepository).save(user.capture());
+        verify(userRepository).saveAndFlush(user.capture());
         verify(userOauthRepository).save(link.capture());
         verify(userRepository, never()).findByEmail(any());
         assertThat(user.getValue().getEmail()).isNull();
@@ -367,7 +444,7 @@ class OAuthPendingServiceTest {
         assertCode(() -> service.register(registerRequest(p.token(), "새사용자"), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
         assertCode(() -> service.register(registerRequest(p.token(), "새사용자"), p.browserKey()), AuthErrorCode.OAUTH_ALREADY_LINKED);
 
-        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
         verifyNoInteractions(refreshTokenService);
     }
 }

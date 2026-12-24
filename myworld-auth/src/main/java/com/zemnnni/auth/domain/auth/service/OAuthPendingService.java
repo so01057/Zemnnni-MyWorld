@@ -24,6 +24,8 @@ import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +42,9 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 public class OAuthPendingService {
+
+    /* auth_users.email의 unique 제약 이름 (V3 마이그레이션) */
+    static final String EMAIL_UNIQUE_CONSTRAINT = "uq_auth_users_email";
 
     /**
      * 로그인 결과. 쿠키 발급은 웹 계층(컨트롤러)이 하므로 원문 토큰을 함께 돌려준다.
@@ -140,7 +145,7 @@ public class OAuthPendingService {
                 .useYn(YnUtils.Y)
                 .identityVerified(YnUtils.N)
                 .build();
-        userRepository.save(user);
+        insertUser(user);
         saveOauthLink(user.getId(), entry, email);
 
         Role defaultRole = roleRepository.findByRoleName(RoleCode.USER.dbName())
@@ -173,6 +178,29 @@ public class OAuthPendingService {
     private String verifiedEmail(final PendingEntry entry) {
         boolean usable = entry.emailVerified() && entry.email() != null && !entry.email().isBlank();
         return usable ? entry.email() : null;
+    }
+
+    /* 위에서 같은 이메일이 없는 것을 보았어도, 같은 이메일의 가입이 동시에 오면 unique 제약에서 하나가 막힌다.
+       바로 flush해서 여기서 잡고, 이미 가입된 이메일일 때와 같은 응답으로 바꾼다. 예외 문구에는 이메일이 들어 있어 로그에 남기지 않는다 */
+    private void insertUser(final User user) {
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            if (user.getEmail() != null && isEmailUniqueViolation(e)) {
+                log.info("[OAuthPendingService] 같은 이메일의 가입이 먼저 끝나 가입을 거절 - provider: {}", user.getAuthProvider());
+                throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+            }
+            throw e;
+        }
+    }
+
+    private boolean isEmailUniqueViolation(final DataIntegrityViolationException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(violation.getConstraintName());
+            }
+        }
+        return false;
     }
 
     private void saveOauthLink(final String userId, final PendingEntry entry, final String email) {
