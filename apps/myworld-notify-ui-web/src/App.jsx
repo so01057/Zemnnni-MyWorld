@@ -132,6 +132,15 @@ export function App() {
     (pane?.querySelector(`[data-service="${was}"]`) ?? pane?.querySelector('#room-list-title'))?.focus();
   }, [route.name, route.service]);
 
+  /* "다시 연결"은 누르자마자 사라진다. 그 전에 포커스를 지금 보이는 칸의 제목으로 옮기고 결과를 한 번 알린다 */
+  const { restart } = stream;
+  const inRoom = route.name === 'room';
+  const retryStream = useCallback(() => {
+    document.getElementById(inRoom ? 'room-title' : 'room-list-title')?.focus();
+    announce('다시 연결하는 중이에요.');
+    restart();
+  }, [inRoom, announce, restart]);
+
   if (checking || !isLoggedIn) {
     const returnTo = window.location.origin + window.location.pathname + window.location.search;
     return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
@@ -158,7 +167,7 @@ export function App() {
       )}
       <div className={`stream-status${notice ? ' stream-status-on' : ''}`}>
         <p className="stream-status-text" role="status">{notice?.text}</p>
-        {notice?.canRetry && <button type="button" className="btn btn-secondary btn-small" onClick={stream.restart}>다시 연결</button>}
+        {notice?.canRetry && <button type="button" className="btn btn-secondary btn-small" onClick={retryStream}>다시 연결</button>}
       </div>
       <main className="messenger" data-view={route.name}>
         <h1 className="visually-hidden">{APP_NAME}</h1>
