@@ -51,7 +51,7 @@
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
 - 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 다만 거절된 요청(410, 409)의 주소가 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)에 남아, 주소에 든 대기 토큰이 찍힐 수 있다. 이 토큰은 쿠키 없이는 쓸 수 없고 10분 뒤 죽는다. 가리기는 T-69에서 한다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
-- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 다만 거절된 요청(410, 409)의 주소가 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)에 남아, 주소에 든 대기 토큰이 찍힐 수 있다. 이 토큰은 쿠키 없이는 쓸 수 없고 10분 뒤 죽는다. 가리기는 T-69에서 한다. 화면에 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
+- 콜백 성공 처리(`OAuth2AuthenticationSuccessHandler`)는 T-66a 전에는 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
 - 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 같은 이메일은 잇지 않음, 확인된 이메일만 저장, 동시 confirm·register, 같은 이메일의 동시 가입), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
 
 ## 포털 서비스 목록 (`portal_services`)
