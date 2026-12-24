@@ -57,6 +57,14 @@
 ## 포털 서비스 목록 (`portal_services`)
 
 - 홈 화면(`apps/myworld-home-web`)은 `GET /api/v1/portal/services`(공개)로 보이는 줄(`visible_yn` 'Y')을 `sort_order`, `name` 순서로 받아 카드로 그린다. 고정 카드는 없다. 목록에 있는 줄만 보인다.
+- 목록을 읽는 경로는 둘이다(T-70). 게이트웨이의 공개 경로는 `/api/v1/portal/services`와 정확히 같은 GET뿐이라, 그 아래 경로는 모두 토큰이 있어야 지나간다.
+
+  | 경로 | 권한 | 주는 것 |
+  |---|---|---|
+  | `GET /api/v1/portal/services` | 공개(로그인 없음) | 보이는 줄(`visible_yn` 'Y')만. `all` 같은 쿼리는 무시한다. `?all=true`를 붙여도 400이 아니라 보이는 목록이다 |
+  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED) |
+
+- 등록·수정·삭제(`POST`, `PUT /{id}`, `DELETE /{id}`)는 전과 같이 관리자만 한다.
 - 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
 - 시드는 `ON CONFLICT (service_key) DO NOTHING`이다. 이미 있는 줄은 고치지 않는다. 그래서 이름·설명·순서 같은 글은 관리자 화면(`apps/myworld-admin-ui-web`)의 서비스 탭에서 고치고, 그렇게 고친 값은 뒤의 마이그레이션이 덮어쓰지 않는다. 새 서비스를 목록에 더할 때는 새 마이그레이션 파일로 넣는다. 이미 적용된 파일은 고치지 않는다.
 - 홈 화면은 줄을 `category`로 묶어 보인다. 묶음 순서는 정하는 코드가 따로 없고, 목록에서 그 값이 처음 나온 순서다. 시드 그대로면 금융 · 투자(Invest) / 커리어(Portfolio, Blog) / 시스템(ID, Admin, 알림) / 생활(Plan)이고, 묶음 안은 `sort_order` 순서다.
