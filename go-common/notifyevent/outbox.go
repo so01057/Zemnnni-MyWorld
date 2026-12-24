@@ -104,6 +104,9 @@ func insert(ctx context.Context, tx pgx.Tx, quotedTable string, e Event, now tim
 // Relay moves outbox rows to the stream until ctx ends, roughly oldest first, one round every `every`.
 // Several replicas may run it on the same table: a row one of them holds is skipped by the
 // others. See the package comment for what happens when Redis or the process fails.
+//
+// A round that fails is tried again on the next tick, but not logged every time: while the
+// same failure goes on there is one WARN a minute, and one INFO when it works again.
 func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table OutboxTable, every time.Duration) {
 	if _, err := table.quoted(); err != nil {
 		slog.Error("[notifyevent.Relay] 시작하지 않음", "table", string(table), "error", err.Error())
@@ -113,6 +116,14 @@ func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table Out
 	send := func(ctx context.Context, e Event) error {
 		return rdb.XAdd(ctx, &redis.XAddArgs{Stream: Stream, MaxLen: streamMaxLen, Approx: true, Values: e.Values()}).Err()
 	}
+	round := func(ctx context.Context) (int, bool, error) { return relayOnce(ctx, pool, table, send) }
+	relayLoop(ctx, table, every, round, newFailureLog(table))
+}
+
+// relayLoop runs one round every `every` until ctx ends, and goes on at once while a round
+// sent a full batch. A failed round is left for the next tick. failures decides which of the
+// failures are logged.
+func relayLoop(ctx context.Context, table OutboxTable, every time.Duration, round func(context.Context) (sent int, more bool, err error), failures *failureLog) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -120,12 +131,15 @@ func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table Out
 		case <-time.After(every):
 		}
 		for {
-			sent, more, err := relayOnce(ctx, pool, table, send)
+			sent, more, err := round(ctx)
 			if sent > 0 {
 				slog.Info("[notifyevent.Relay] 알림 이벤트 발행", "table", string(table), "count", sent)
 			}
-			if err != nil && !errors.Is(err, context.Canceled) {
-				slog.Warn("[notifyevent.Relay] 발행 실패, 다음 주기에 다시 시도", "table", string(table), "error", err.Error())
+			switch {
+			case err == nil:
+				failures.succeeded()
+			case !errors.Is(err, context.Canceled):
+				failures.failed(err)
 			}
 			if err != nil || !more {
 				break
@@ -136,7 +150,8 @@ func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table Out
 
 // relayOnce takes up to one batch of rows no other relay holds, sends them in order and
 // deletes the ones that were sent. It stops at the first failed send: the rest stay for a
-// later round. more reports that a full batch went out, so there may be rows left.
+// later round. It does not log a failure: the caller does, through failureLog. more reports
+// that a full batch went out, so there may be rows left.
 func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send func(context.Context, Event) error) (sent int, more bool, err error) {
 	name, err := table.quoted()
 	if err != nil {
@@ -156,8 +171,8 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send 
 	var done []string
 	var sendErr error
 	for _, e := range events {
-		if sendErr = send(ctx, e); sendErr != nil {
-			slog.Warn("[notifyevent.Relay] XADD 실패", "eventId", e.EventID, "service", e.Service, "type", e.Type, "error", sendErr.Error())
+		if err := send(ctx, e); err != nil {
+			sendErr = &roundError{step: stepSend, eventID: e.EventID, service: e.Service, kind: e.Type, err: err}
 			break
 		}
 		done = append(done, e.EventID)
@@ -167,10 +182,10 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send 
 		   shutdown: finishing it here saves the receiver a round of duplicates. */
 		finish := context.WithoutCancel(ctx)
 		if _, err := tx.Exec(finish, `DELETE FROM `+name+` WHERE event_id = ANY($1)`, done); err != nil {
-			return 0, false, fmt.Errorf("notifyevent: 보낸 줄 삭제: %w", err)
+			return 0, false, &roundError{step: stepDelete, err: fmt.Errorf("notifyevent: 보낸 줄 삭제: %w", err)}
 		}
 		if err := tx.Commit(finish); err != nil {
-			return 0, false, fmt.Errorf("notifyevent: 보낸 줄 삭제 커밋: %w", err)
+			return 0, false, &roundError{step: stepDelete, err: fmt.Errorf("notifyevent: 보낸 줄 삭제 커밋: %w", err)}
 		}
 	}
 	return len(done), sendErr == nil && len(events) == batch, sendErr
