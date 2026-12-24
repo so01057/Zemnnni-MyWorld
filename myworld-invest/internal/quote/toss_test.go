@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 )
 
 /*
@@ -35,6 +36,7 @@ type tossServer struct {
 type tossPeer struct {
 	ws   *websocket.Conn
 	auth string
+	ua   string
 	/* texts are the frames the client sent; it is closed when the client is gone. */
 	texts chan string
 }
@@ -57,7 +59,7 @@ func newTossServer(t *testing.T) *tossServer {
 		if err != nil {
 			return
 		}
-		p := &tossPeer{ws: ws, auth: auth, texts: make(chan string, 64)}
+		p := &tossPeer{ws: ws, auth: auth, ua: r.Header.Get("User-Agent"), texts: make(chan string, 64)}
 		s.conns <- p
 		defer close(p.texts)
 		for {
@@ -201,6 +203,9 @@ func TestTossTradeBecomesAQuoteOnTheStream(t *testing.T) {
 	peer := got(t, s.conns, "handshake")
 	if peer.auth != "Bearer T1" {
 		t.Fatalf("handshake Authorization = %q", peer.auth)
+	}
+	if peer.ua != httpx.UserAgent {
+		t.Fatalf("handshake User-Agent = %q", peer.ua)
 	}
 	if d := peer.declared(t); d != declBoth {
 		t.Fatalf("declared %s", d)
@@ -481,5 +486,40 @@ func TestTossFailureKindsCarryNoServerText(t *testing.T) {
 	_, err = conn.Recv(ctx)
 	if err == nil || err.Error() != "quote feed: "+kindServerError {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+/*
+A refused key is held by the token cache for its pause (broker.TossClient). The quote connection
+retries through that same cache, so its retries inside the pause never reach Toss again.
+*/
+func TestTossRefusedKeyRetriesStayInsideTheTokenPause(t *testing.T) {
+	var mu sync.Mutex
+	issues := 0
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		issues++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"access_denied"}`))
+	}))
+	t.Cleanup(api.Close)
+	paths := &broker.Paths{}
+	paths.Load(broker.DefaultConfigs)
+	client := broker.NewTossClient(api.URL, paths)
+
+	s := newTossServer(t)
+	feed := NewTossFeed(client, s.url())
+	for i := 0; i < 3; i++ {
+		_, err := feed.Connect(context.Background(), someKey)
+		if f := failure(err, ""); f.Kind != kindToken || !f.Hold {
+			t.Fatalf("connect %d = %+v, want a held token failure", i, f)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if issues != 1 || len(s.handshakes()) != 0 {
+		t.Fatalf("%d token requests and %d handshakes, want 1 and 0", issues, len(s.handshakes()))
 	}
 }

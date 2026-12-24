@@ -13,12 +13,14 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
 )
 
 // The Toss realtime protocol, from its AsyncAPI document (see the service doc): the handshake
-// carries the REST access token, the client declares its whole subscription as one JSON array,
+// carries the REST access token and the User-Agent of the REST calls, the client declares its
+// whole subscription as one JSON array,
 // trades come as {"type":"message","topic":"trade:kr:005930","data":{...}}, and the client keeps
 // the connection alive with the bare text PING.
 const (
@@ -93,7 +95,7 @@ func (f *TossFeed) dial(ctx context.Context, cred Credential) (*websocket.Conn, 
 	}
 	ws, resp, err := websocket.Dial(ctx, f.url, &websocket.DialOptions{
 		HTTPClient: noRedirect,
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}, "User-Agent": {httpx.UserAgent}},
 	})
 	if err == nil {
 		return ws, token, nil
