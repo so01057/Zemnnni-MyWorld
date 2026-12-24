@@ -190,7 +190,7 @@ node scripts/e2e-screens.mjs notify
 - **`32`를 apply하는 순간 켠 것으로 본다.** env는 컨테이너를 만들 때마다 읽힌다. `32`를 apply한 뒤 `rollout restart` 전이라도 yuunnmy 컨테이너가 죽었다 살아나면(OOM, probe 실패, 노드 재시작) 그때 켜진다. 그래서 모든 사전 확인(탈퇴 스트림 `XLEN`, 겹침, DB 백업)은 `32` apply 전에 끝내고, apply 뒤에는 바로 `rollout restart`한다. 끌 때도 같다: ConfigMap을 지워도 돌고 있는 컨테이너는 계속 켜져 있고, `rollout restart`가 끝나야 꺼진다.
 - **notify 도메인의 ingress는 따로 둔 파일에 있다.** `notify.zemnnni.com`과 `tls-notify-zemnnni`는 `10-ingress-prod.yaml`이 아니라 `33-notify-ingress.yaml`(Ingress `myworld-ingress-notify`)에 있다. 인증서를 HTTP-01로 받으므로 DNS가 풀리기 전에 적용하면 challenge가 실패를 되풀이한다. 그래서 처음 배포할 때는 `deploy.sh` 적용 목록에 넣지 않고 DNS 뒤에 손으로 적용했다. DNS와 인증서가 생긴 뒤(2026-12-24)부터는 적용 목록에 있다(T-57o).
 - 화면 `31-notify-ui.yaml`은 `deploy.sh` 적용 목록에 있다. DNS와 ingress가 없어도 떠 있는 것만으로는 밖에서 닿지 않아 해가 없다. 이미지를 아직 넣지 않았으면 파드가 `ErrImageNeverPull`로 기다리기만 하고, `deploy.sh`는 화면의 준비를 기다리지 않으므로 멈추지 않는다.
-- 백엔드 `30-notify-backend.yaml`은 DB 시크릿 `myworld-notify-db-secret`이 없으면 파드가 뜨지 못한다. `deploy.sh --apply`는 그 시크릿이 클러스터에 없으면 `30`을 건너뛰고 한 줄 알린다(420초를 기다리다 실패하지 않는다). 나머지는 그대로 적용된다.
+- 백엔드 `30-notify-backend.yaml`은 DB 시크릿 `myworld-notify-db-secret`이 없으면 파드가 뜨지 못한다. `deploy.sh --apply`는 그 시크릿이 클러스터에 없으면 `30`을 건너뛰고 한 줄 알린다(420초를 기다리다 실패하지 않는다). 나머지는 그대로 적용된다. 건너뛰는 것은 없다는 것이 분명할 때뿐이다(`kubectl get secret ... --ignore-not-found -o name`이 성공했고 출력이 비었을 때. 이름만 묻고 값은 읽지 않는다). ssh가 끊기거나 kubectl이 다른 오류를 내 확인하지 못하면 `30`과 그 뒤(게이트웨이와 다른 백엔드)를 적용하지 않고 실패로 끝난다.
 
 ### `deploy.sh`의 적용 순서
 
@@ -200,7 +200,7 @@ node scripts/e2e-screens.mjs notify
 2. 화면 묶음(`31-notify-ui` 포함)과 ingress 묶음. `33-notify-ingress`는 ingress 묶음의 끝에 있다. Ingress가 클러스터와 같고 인증서가 이미 Ready면 cert-manager는 다시 발급하지 않는다(2026-12-24 운영에서 `33`의 `kubectl diff` 0줄, `apply --dry-run=server`는 `unchanged`).
 3. `30-notify-backend` → 준비 대기. 게이트웨이가 `NOTIFY_SERVICE_URL`로 부르므로 게이트웨이보다 먼저다. 시크릿 `myworld-notify-db-secret`이 없으면 건너뛴다.
 4. `03-gateway`부터 `28-yuunnmy-backend`까지 하나씩, 앞 서비스가 준비된 뒤.
-5. `32-yuunnmy-redis`: `--enable-yuunnmy-notify`를 줬을 때만 적용하고 곧바로 `rollout restart deploy/myworld-yuunnmy` → 준비 대기까지 한다. 인자를 줄 때마다 yuunnmy가 다시 뜬다. 인자가 없으면 건너뛰고 까닭과 켜는 인자를 한 줄 찍는다. 건너뛸 때 클러스터의 ConfigMap은 지우지도 바꾸지도 않으므로, 이미 켜진 운영은 켜진 그대로다. 인자를 줬는데 `30`을 건너뛴 경우에는 `32`를 적용하지 않고 실패로 끝난다. 인자는 `--apply`와 함께만 쓸 수 있다.
+5. `32-yuunnmy-redis`: `--enable-yuunnmy-notify`를 줬을 때만 적용하고 곧바로 `rollout restart deploy/myworld-yuunnmy` → 준비 대기까지 한다. ConfigMap이 클러스터와 같아도 인자를 줄 때마다 yuunnmy가 다시 뜬다. 다시 뜨면 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 하나씩 나간다. 그래서 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다. 인자가 없으면 건너뛰고 까닭과 켜는 인자를 한 줄 찍는다. 건너뛸 때 클러스터의 ConfigMap은 지우지도 바꾸지도 않으므로, 이미 켜진 운영은 켜진 그대로다. 인자를 줬는데 `30`을 건너뛴 경우에는 `32`를 적용하지 않고 실패로 끝난다. 인자는 `--apply`와 함께만 쓸 수 있다.
 
 - 화면과 ingress가 알림 백엔드보다 먼저 적용되는 것은 손으로 한 순서와 다르지만 해가 없다(위 `31` 설명). 기존 서비스끼리의 순서는 바뀌지 않았다.
 - `--enable-yuunnmy-notify`는 확인을 대신하지 않는다. 아래 "순서" 6번의 확인(탈퇴 스트림 `XLEN`, 겹침, DB 백업)을 마친 뒤에만 준다.

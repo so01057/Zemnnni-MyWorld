@@ -116,7 +116,7 @@ data:
   YUUNNMY_CLAUDE_CLI_PATH: "/usr/local/bin/claude"
   # 리뷰 사진 비공개 버킷. 공개 ingress(27-minio-public-ingress.yaml)는 이 버킷을 열지 않는다
   STORAGE_BUCKET: "yuunnmy-review"
-  # Redis 주소와 YUUNNMY_NOTIFY_ENABLED 는 여기 두지 않는다. 손으로만 적용하는 k8s/32-yuunnmy-redis.yaml 에 있다
+  # Redis 주소와 YUUNNMY_NOTIFY_ENABLED 는 여기 두지 않는다. 따로 켜는 k8s/32-yuunnmy-redis.yaml 에 있다(deploy.sh 는 --enable-yuunnmy-notify 를 줄 때만 적용한다)
 
 ---
 

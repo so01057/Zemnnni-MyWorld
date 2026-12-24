@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:96c61f56c3a7 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:ca8daa014c33 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -35,9 +35,9 @@ disable-model-invocation: true
 
    전체를 한 번에 할 때는 `./k8s/deploy.sh --remote myworld-srv --apply`다. JVM 서비스를 하나씩, 앞 서비스가 준비될 때까지 기다리며 띄운다. `k8s/01-secrets.local.yaml`이 없으면 시크릿은 건드리지 않는다.
 
-   `--apply`는 `--only`와 상관없이 적용 목록의 매니페스트를 모두 적용한다(`--only`는 이미지 범위만 줄인다). 알림 백엔드(`k8s/30-notify-backend.yaml`)는 게이트웨이보다 먼저 적용하고, `myworld-notify-db-secret`이 없으면 한 줄 알리고 건너뛴다. `k8s/33-notify-ingress.yaml`(`notify.zemnnni.com` Ingress)이 목록에 있으므로 `--apply`는 그 이름이 풀리는 클러스터에만 맞다.
+   `--apply`는 `--only`와 상관없이 적용 목록의 매니페스트를 모두 적용한다(`--only`는 이미지 범위만 줄인다). 알림 백엔드(`k8s/30-notify-backend.yaml`)는 게이트웨이보다 먼저 적용하고, `myworld-notify-db-secret`이 없으면 한 줄 알리고 건너뛴다. 그 확인 자체가 실패하면(ssh 끊김, kubectl의 다른 오류) 건너뛰지 않고 거기서 멈춘다. `k8s/33-notify-ingress.yaml`(`notify.zemnnni.com` Ingress)이 목록에 있으므로 `--apply`는 그 이름이 풀리는 클러스터에만 맞다.
 
-   `k8s/32-yuunnmy-redis.yaml`(yuunnmy를 Redis에 붙이고 알림을 켠다. 탈퇴 정리가 함께 시작되고 되돌릴 수 없다)은 `--enable-yuunnmy-notify`를 주지 않으면 한 줄 알리고 건너뛴다. 건너뛸 때 클러스터의 ConfigMap은 그대로 둔다. 인자를 주면 알림 백엔드가 준비된 뒤 맨 끝에 적용하고 곧바로 yuunnmy를 다시 띄운다. 인자는 `docs/reference/services/notify.md`("운영 배포" 6번)의 확인을 마친 뒤에만 준다.
+   `k8s/32-yuunnmy-redis.yaml`(yuunnmy를 Redis에 붙이고 알림을 켠다. 탈퇴 정리가 함께 시작되고 되돌릴 수 없다)은 `--enable-yuunnmy-notify`를 주지 않으면 한 줄 알리고 건너뛴다. 건너뛸 때 클러스터의 ConfigMap은 그대로 둔다. 인자를 주면 알림 백엔드가 준비된 뒤 맨 끝에 적용하고 곧바로 yuunnmy를 다시 띄운다. ConfigMap이 같아도 인자를 줄 때마다 다시 띄운다: 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 나간다. 그래서 이미 켜진 클러스터에서는 평소 배포에 이 인자를 주지 않는다. 인자는 `docs/reference/services/notify.md`("운영 배포" 6번)의 확인을 마친 뒤에만 준다.
 5. **여기서 멈추고 사용자에게 확인받는다.** 무엇을 어떤 이미지로 재시작하는지 적는다.
 6. 롤아웃하고 끝날 때까지 기다린다.
 

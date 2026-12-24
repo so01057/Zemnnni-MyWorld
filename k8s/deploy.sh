@@ -160,14 +160,23 @@ kapply 06-auth-ui.yaml 07-portfolio-ui.yaml 16-invest-ui.yaml 19-admin-ui.yaml 2
 kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml 33-notify-ingress.yaml
 
 # 알림 백엔드는 gateway(NOTIFY_SERVICE_URL)보다 먼저 준비한다. myworld-notify-db-secret 이 클러스터에 있어야 뜨므로,
-# 없으면 420초를 기다리다 실패하는 대신 건너뛴다.
+# 없으면 420초를 기다리다 실패하는 대신 건너뛴다. 이름만 묻는다(값은 읽지 않는다).
+# 건너뛰는 것은 "없음"이 분명할 때뿐이다: --ignore-not-found 로 물어 성공했는데 출력이 비었을 때.
+# ssh 가 끊기거나 kubectl 이 다른 오류를 내면 건너뛰지 않고 실패로 끝낸다.
 NOTIFY_READY=false
-if kctl -n myworld get secret myworld-notify-db-secret -o name > /dev/null 2>&1; then
+if ! notify_secret=$(kctl -n myworld get secret myworld-notify-db-secret --ignore-not-found -o name); then
+  echo "  [실패: 시크릿 myworld-notify-db-secret 이 있는지 확인하지 못했다. 30-notify-backend.yaml 부터 적용하지 않고 멈춘다]"
+  exit 1
+fi
+if [ "$notify_secret" = "secret/myworld-notify-db-secret" ]; then
   kapply 30-notify-backend.yaml
   wait_ready myworld-notify
   NOTIFY_READY=true
-else
+elif [ -z "$notify_secret" ]; then
   echo "  [30-notify-backend.yaml 건너뜀: 시크릿 myworld-notify-db-secret 없음. 만든 뒤 다시 --apply (docs/reference/services/notify.md \"운영 배포\" 2번)]"
+else
+  echo "  [실패: 시크릿 확인의 출력이 뜻밖이다. 30-notify-backend.yaml 부터 적용하지 않고 멈춘다]"
+  exit 1
 fi
 
 for pair in 03-gateway.yaml:myworld-gateway 04-auth-backend.yaml:myworld-auth 05-portfolio-backend.yaml:myworld-portfolio \
