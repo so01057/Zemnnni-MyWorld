@@ -182,16 +182,30 @@ node scripts/e2e-screens.mjs notify
 | Redis 비밀번호 | 기존 시크릿 `myworld-redis-secret`의 `REDIS_PASSWORD`. 새로 만들지 않는다 |
 | 게이트웨이 | ConfigMap `myworld-gateway-config`의 `NOTIFY_SERVICE_URL`(`http://myworld-notify-service:8087`)을 `k8s/03-gateway.yaml`이 읽는다. CORS Origin `https://notify.zemnnni.com`은 ConfigMap이 아니라 이미지 안 `application.yml` 기본값이라, 게이트웨이 이미지를 새로 넣어야 반영된다 |
 | yuunnmy 알림 스위치 | `k8s/32-yuunnmy-redis.yaml`: ConfigMap `myworld-yuunnmy-redis-config`(`YUUNNMY_NOTIFY_ENABLED=Y`, `REDIS_HOST`, `REDIS_PORT`). `k8s/28-yuunnmy-backend.yaml`이 optional로 읽는다 |
-| 배포 스크립트 | `k8s/deploy.sh`: 이미지 `myworld-notify`, `myworld-notify-ui-web`과 `30`·`31` 적용. `32`(yuunnmy 스위치)와 `33`(notify ingress)은 적용하지 않는다 |
+| 배포 스크립트 | `k8s/deploy.sh`: 이미지 `myworld-notify`, `myworld-notify-ui-web`과 `30`·`31`·`33` 적용. `32`(yuunnmy 스위치)는 `--enable-yuunnmy-notify`를 줄 때만 맨 끝에 적용한다(아래 "`deploy.sh`의 적용 순서") |
 
 ### 나눠서 켜는 것 두 가지
 
-- **yuunnmy 알림과 Redis 연결은 `deploy.sh`로 켜지지 않는다.** `28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서 optional로 읽고, 그 ConfigMap은 `deploy.sh`의 적용 목록에 없는 `32-yuunnmy-redis.yaml`에만 있다. ConfigMap이 없으면 세 값이 비어 yuunnmy는 지금처럼 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎). 이렇게 한 까닭: yuunnmy에 Redis를 붙이는 순간 초안 알림 발행과 탈퇴 정리(되돌릴 수 없다)가 함께 시작되는데, 둘 다 운영에서 확인을 마친 뒤에만 시작돼야 한다. 순서를 문서의 약속에만 두면 누군가 `deploy.sh --apply`를 돌릴 때 한꺼번에 켜진다.
+- **yuunnmy 알림과 Redis 연결은 `deploy.sh --apply`만으로는 켜지지 않는다.** `28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서 optional로 읽고, 그 ConfigMap은 `32-yuunnmy-redis.yaml`에만 있다. `deploy.sh`는 `--enable-yuunnmy-notify`를 줄 때만 그 파일을 적용한다. ConfigMap이 없으면 세 값이 비어 yuunnmy는 지금처럼 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎). 이렇게 한 까닭: yuunnmy에 Redis를 붙이는 순간 초안 알림 발행과 탈퇴 정리(되돌릴 수 없다)가 함께 시작되는데, 둘 다 운영에서 확인을 마친 뒤에만 시작돼야 한다. 순서를 문서의 약속에만 두면 누군가 `deploy.sh --apply`를 돌릴 때 한꺼번에 켜진다.
 - **`32`를 apply하는 순간 켠 것으로 본다.** env는 컨테이너를 만들 때마다 읽힌다. `32`를 apply한 뒤 `rollout restart` 전이라도 yuunnmy 컨테이너가 죽었다 살아나면(OOM, probe 실패, 노드 재시작) 그때 켜진다. 그래서 모든 사전 확인(탈퇴 스트림 `XLEN`, 겹침, DB 백업)은 `32` apply 전에 끝내고, apply 뒤에는 바로 `rollout restart`한다. 끌 때도 같다: ConfigMap을 지워도 돌고 있는 컨테이너는 계속 켜져 있고, `rollout restart`가 끝나야 꺼진다.
-- **notify 도메인의 ingress도 `deploy.sh`로 적용되지 않는다.** `notify.zemnnni.com`과 `tls-notify-zemnnni`는 `10-ingress-prod.yaml`이 아니라 따로 둔 `33-notify-ingress.yaml`(Ingress `myworld-ingress-notify`)에 있고, `deploy.sh`의 적용 목록에 없다. 인증서를 HTTP-01로 받으므로 DNS가 풀리기 전에 적용하면 challenge가 실패를 되풀이하는데, `deploy.sh --apply`는 `10-ingress-prod.yaml`을 늘 함께 적용하고 `--only`는 이미지 범위만 줄인다. 같은 파일에 두면 DNS 전에 누가 `--apply`를 돌릴 때 막을 것이 문서뿐이다. `10-ingress-prod.yaml`은 이 변경에서 바뀌지 않는다.
+- **notify 도메인의 ingress는 따로 둔 파일에 있다.** `notify.zemnnni.com`과 `tls-notify-zemnnni`는 `10-ingress-prod.yaml`이 아니라 `33-notify-ingress.yaml`(Ingress `myworld-ingress-notify`)에 있다. 인증서를 HTTP-01로 받으므로 DNS가 풀리기 전에 적용하면 challenge가 실패를 되풀이한다. 그래서 처음 배포할 때는 `deploy.sh` 적용 목록에 넣지 않고 DNS 뒤에 손으로 적용했다. DNS와 인증서가 생긴 뒤(2026-12-24)부터는 적용 목록에 있다(T-57o).
 - 화면 `31-notify-ui.yaml`은 `deploy.sh` 적용 목록에 있다. DNS와 ingress가 없어도 떠 있는 것만으로는 밖에서 닿지 않아 해가 없다. 이미지를 아직 넣지 않았으면 파드가 `ErrImageNeverPull`로 기다리기만 하고, `deploy.sh`는 화면의 준비를 기다리지 않으므로 멈추지 않는다.
-- 백엔드 `30-notify-backend.yaml`은 `deploy.sh` 적용 목록의 마지막에 있다. DB 시크릿 `myworld-notify-db-secret`이 없으면 파드가 뜨지 못해 `deploy.sh --apply`가 다른 것을 모두 적용한 뒤 420초를 기다리다 실패로 끝난다. 이것은 구조로 막지 않았다. 머지 뒤 아래 1~3번(DB, 시크릿, 알림 백엔드, 게이트웨이)을 끝내기 전에는 다른 배포가 `deploy.sh --apply`를 쓰지 않는다(ops가 그동안 다른 배포를 멈춘다). 제안만 적는다: `deploy.sh`가 그 시크릿이 없을 때 `30`을 건너뛰고 한 줄 알리게 하면 이 약속도 필요 없다(넣지 않았다).
-- `32`와 `33`을 `deploy.sh` 적용 목록에 넣는 것은 운영 배포가 끝나 둘 다 켜진 뒤 후속 PR로 한다. 그 전에는 넣지 않는다.
+- 백엔드 `30-notify-backend.yaml`은 DB 시크릿 `myworld-notify-db-secret`이 없으면 파드가 뜨지 못한다. `deploy.sh --apply`는 그 시크릿이 클러스터에 없으면 `30`을 건너뛰고 한 줄 알린다(420초를 기다리다 실패하지 않는다). 나머지는 그대로 적용된다. 건너뛰는 것은 없다는 것이 분명할 때뿐이다(`kubectl get secret ... --ignore-not-found -o name`이 성공했고 출력이 비었을 때. 이름만 묻고 값은 읽지 않는다). ssh가 끊기거나 kubectl이 다른 오류를 내 확인하지 못하면 `30`과 그 뒤(게이트웨이와 다른 백엔드)를 적용하지 않고 실패로 끝난다.
+
+### `deploy.sh`의 적용 순서
+
+2026-12-24 운영에 손으로 적용한 순서는 `02` → `30` → `03` → `28` → `31` → `33` → 다른 화면 → `32`였다. `deploy.sh --apply`는 같은 규칙을 지킨다(T-57o).
+
+1. `00`, (파일이 있을 때만) 시크릿, `02-configmaps`, Redis(`23`), MinIO(`26`).
+2. 화면 묶음(`31-notify-ui` 포함)과 ingress 묶음. `33-notify-ingress`는 ingress 묶음의 끝에 있다. Ingress가 클러스터와 같고 인증서가 이미 Ready면 cert-manager는 다시 발급하지 않는다(2026-12-24 운영에서 `33`의 `kubectl diff` 0줄, `apply --dry-run=server`는 `unchanged`).
+3. `30-notify-backend` → 준비 대기. 게이트웨이가 `NOTIFY_SERVICE_URL`로 부르므로 게이트웨이보다 먼저다. 시크릿 `myworld-notify-db-secret`이 없으면 건너뛴다. `30`을 적용했는데 준비되지 못하면(`rollout status` 실패) 경고 한 줄을 찍고 4번의 서비스들을 이어서 적용한 뒤, 맨 끝에 무엇이 안 됐는지 찍고 실패로 끝난다(종료 코드 1). 알림 백엔드 하나 때문에 다른 서비스의 배포가 막히지 않는다. 게이트웨이는 알림 백엔드가 없어도 뜬다(2026-12-24 운영에서 본 것: 알림 백엔드가 없을 때 `/notify/health`만 500이고 다른 경로는 정상이었다).
+4. `03-gateway`부터 `28-yuunnmy-backend`까지 하나씩, 앞 서비스가 준비된 뒤.
+5. `32-yuunnmy-redis`: `--enable-yuunnmy-notify`를 줬을 때만 적용하고 곧바로 `rollout restart deploy/myworld-yuunnmy` → 준비 대기까지 한다. ConfigMap이 클러스터와 같아도 인자를 줄 때마다 yuunnmy가 다시 뜬다. 다시 뜨면 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 하나씩 나간다. 그래서 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다. 인자가 없으면 건너뛰고 까닭과 켜는 인자를 한 줄 찍는다. 건너뛸 때 클러스터의 ConfigMap은 지우지도 바꾸지도 않으므로, 이미 켜진 운영은 켜진 그대로다. 인자를 줬는데 `30`을 건너뛰었거나 알림 백엔드가 준비되지 못한 경우에는 `32`를 적용하지 않고(클러스터의 ConfigMap은 그대로) 실패로 끝난다. `32`를 apply한 뒤 `rollout restart`나 준비 대기가 실패하면 ConfigMap은 이미 들어간 상태다. yuunnmy 컨테이너가 다시 뜨는 순간 켜지므로, 스크립트가 그 사실과 켜는 방법(`rollout restart`를 다시), 끄는 방법(ConfigMap을 지우고 곧바로 `rollout restart`)을 찍고 실패로 끝난다. 인자는 `--apply`와 함께만 쓸 수 있다.
+
+- 화면과 ingress가 알림 백엔드보다 먼저 적용되는 것은 손으로 한 순서와 다르지만 해가 없다(위 `31` 설명). 기존 서비스끼리의 순서는 바뀌지 않았다.
+- `--enable-yuunnmy-notify`는 확인을 대신하지 않는다. 아래 "순서" 6번의 확인(탈퇴 스트림 `XLEN`, 겹침, DB 백업)을 마친 뒤에만 준다.
+- `--apply`는 `--only`를 줘도 적용 목록을 모두 적용한다(`--only`는 이미지 범위만 줄인다).
+- `kubectl diff`가 0줄이어도 `apply`가 `configured`를 찍을 수 있다. 2026-12-24 `02-configmaps.yaml` apply가 ConfigMap `myworld-yuunnmy-config`를 `configured`로 찍었는데, 값은 같고 `kubectl.kubernetes.io/last-applied-configuration` 주석만 옛 값이어서였다(데이터와 파드는 바뀌지 않았다).
 
 매니페스트의 `REGISTRY`는 `deploy.sh`가 바꿔 넣는 자리다. 파일을 하나씩 적용할 때는 직접 바꾼다.
 
@@ -249,7 +263,7 @@ SELECT
 4. 화면과 도메인(DNS가 풀린 뒤)
    - `notify.zemnnni.com` A 레코드는 주인이 넣는다(와일드카드가 없다). 다른 서브도메인과 같은 주소로 풀리는지 보고, 서버의 `~/myworld/myworld-ddns.sh`가 갱신하는 레코드에 이 이름이 들어 있는지도 본다. 빠져 있으면 공인 IP가 바뀔 때 이 도메인만 끊긴다.
    - 이미지 `--only myworld-notify-ui-web` → `31-notify-ui.yaml` apply → `rollout status deploy/myworld-notify-ui`.
-   - `notify.zemnnni.com`이 풀리는 것을 본 뒤 `33-notify-ingress.yaml` apply → `kubectl -n myworld get certificate`에서 `tls-notify-zemnnni`가 Ready인지 본다. `10-ingress-prod.yaml`은 건드리지 않는다.
+   - `notify.zemnnni.com`이 풀리는 것을 본 뒤 `33-notify-ingress.yaml` apply(`33`이 `deploy.sh` 적용 목록에 있으므로 DNS 전에는 `deploy.sh --apply`를 쓰지 않는다) → `kubectl -n myworld get certificate`에서 `tls-notify-zemnnni`가 Ready인지 본다. `10-ingress-prod.yaml`은 건드리지 않는다.
    - `https://notify.zemnnni.com` 접속, 로그인하고 돌아오기(auth-ui의 `VITE_REDIRECT_ALLOWED`가 `https://*.zemnnni.com`이라 맞는다), 빈 방 목록.
    - 다른 화면의 제품 이동 메뉴에 "알림"이 보이려면 공통 헤더를 쓰는 화면 이미지(admin, portfolio, invest, plan, blog, yuunnmy, home)를 다시 빌드해 내보낸다. 알림 화면이 열린 뒤에 한다. 먼저 내보내면 메뉴가 없는 주소를 가리킨다.
 5. 알림 서비스가 스트림을 받는지 확인(시험 알림)
@@ -265,7 +279,7 @@ SELECT
      - (가) yuunnmy DB 백업은 붙이기 직전에 늘 받는다.
      - (나) 탈퇴 스트림 `XLEN`이 0이고 네 칸의 겹침이 모두 0일 때만 버킷 백업 없이 붙인다(둘 다 확인한다).
      - (다) 둘 중 하나라도 0이 아니면 붙이지 않고 주인에게 묻는다. `XLEN`이 0이 아닌데 겹침이 0인 경우도 여기에 든다. 그때 버킷 `yuunnmy-review`의 버전 보관(T-61a. 지운 사진이 지난 버전으로 30일 남는다)이 켜져 있는지, 버킷 백업(T-61b)이 있는지를 함께 알린다. 탈퇴 정리는 되돌릴 수 없다. 물을 때는 `[확인]`으로, `XLEN`과 칸별 겹친 개수(값 없이)를 적는다.
-   - 켜기: (`28`을 아직 apply하지 않았으면 `28`을 먼저 apply한다.) `32-yuunnmy-redis.yaml` apply, 곧바로 `rollout restart deploy/myworld-yuunnmy` → `rollout status`. apply와 restart 사이에 다른 일을 끼우지 않는다.
+   - 켜기: (`28`을 아직 apply하지 않았으면 `28`을 먼저 apply한다.) `32-yuunnmy-redis.yaml` apply, 곧바로 `rollout restart deploy/myworld-yuunnmy` → `rollout status`. apply와 restart 사이에 다른 일을 끼우지 않는다. `deploy.sh --apply --enable-yuunnmy-notify`도 맨 끝에 같은 두 가지를 하지만, 그 앞에 적용 목록의 다른 매니페스트를 모두 다시 적용한다.
    - 켠 뒤 시작 로그: ERROR `[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다`가 없어야 하고, `[notifyevent.Relay] 알림 이벤트 발행 시작`이 있어야 하고, WARN `[app] REDIS_HOST 가 비어 있어 ...` 두 줄이 없어야 한다. outbox 표가 깨져 있으면 설정이 Y여도 알림이 조용히 꺼진다. 표를 고친 뒤에는 다시 띄워야 켜진다.
    - 탈퇴 소비자: `XINFO GROUPS myworld:events:user-withdrawn`에 그룹 `yuunnmy`가 있고 `pending`·`lag`이 0인지, `[Service] 탈퇴 회원 데이터 삭제` 줄의 지운 개수가 0인지(스트림이 비어 있었으면 줄 자체가 없다), WARN `userId 모양이 아닌 탈퇴 이벤트` 수를 한 번 본다(모양이 틀린 이벤트는 지우지 않고 ACK된다).
    - 그 뒤 지켜볼 것: `yu_notify_outbox` 줄 수가 0 근처인지, WARN `[notifyevent.Relay] 발행 실패`가 이어지지 않는지, WARN `[Repository] 알림을 적지 못해 건너뜀`이 나오는지(나오면 그 알림은 빠진 것이고 다시 보내지 않는다. `kind` 값으로 원인을 본다), `XLEN myworld:events:notification`이 0으로 돌아오는지.
@@ -291,8 +305,8 @@ SELECT
 | `28-yuunnmy-backend.yaml` | Deployment `myworld-yuunnmy` | optional env 네 개 추가(파드가 다시 뜬다, 동작은 그대로) |
 | `30-notify-backend.yaml` | Deployment `myworld-notify`, Service `myworld-notify-service` | 새로 만듦 |
 | `31-notify-ui.yaml` | Deployment `myworld-notify-ui`, Service `myworld-notify-ui-service` | 새로 만듦 |
-| `32-yuunnmy-redis.yaml` | ConfigMap `myworld-yuunnmy-redis-config` | 새로 만듦(손으로 적용할 때만) |
-| `33-notify-ingress.yaml` | Ingress `myworld-ingress-notify` | 새로 만듦(손으로 적용할 때만, DNS 뒤) |
+| `32-yuunnmy-redis.yaml` | ConfigMap `myworld-yuunnmy-redis-config` | 새로 만듦(손으로 적용하거나 `deploy.sh --apply --enable-yuunnmy-notify`일 때만) |
+| `33-notify-ingress.yaml` | Ingress `myworld-ingress-notify` | 새로 만듦(DNS 뒤) |
 
 PVC, Redis, MinIO, 다른 서비스의 Deployment, 기존 Ingress는 바뀌지 않는다. `kubectl diff -f k8s/`처럼 폴더를 통째로 넘기면 `32`와 `33`도 새 리소스로 나온다.
 
