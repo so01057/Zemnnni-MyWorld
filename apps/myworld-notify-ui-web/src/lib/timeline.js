@@ -8,7 +8,10 @@ const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /* 서버가 준 한 쪽(새것부터)을 화면 순서(오래된 것부터)로 */
 export const toTimeline = (items) => [...(items ?? [])].sort(byId);
 
-/* 방 하나의 목록 상태. nextBefore는 더 옛 쪽을 읽을 때 쓰는 서버 커서다 */
+/*
+ * 방 하나의 목록 상태. nextBefore는 더 옛 쪽을 읽을 때 쓰는 서버 커서다.
+ * hasNewer(있을 때만 true)는 안전 상한(capAround)으로 새 쪽을 내려 목록이 가장 새 알림까지 닿지 않는다는 뜻이다.
+ */
 export const EMPTY_ROOM = { timeline: [], hasNext: false, nextBefore: null };
 
 /* 위로 올려 더 읽은 옛 쪽을 앞에 붙인다. 겹친 id는 새로 받은 것으로, 커서는 그 쪽의 것으로 */
@@ -19,6 +22,7 @@ export function prependOlder(room, page) {
     timeline: toTimeline([...older, ...room.timeline.filter((n) => !seen.has(n.id))]),
     hasNext: !!page?.hasNext,
     nextBefore: page?.hasNext ? page.nextBefore ?? null : null,
+    ...(room.hasNewer ? { hasNewer: true } : {}),
   };
 }
 
@@ -28,26 +32,37 @@ export function prependOlder(room, page) {
  * - 읽어 둔 목록과 이어지지 않으면(그사이 한 쪽보다 많이 왔다) 새 쪽부터 다시 시작한다. 사이가 빈 목록을 보이지 않는다.
  * - 이어지면 새 쪽이 덮는 구간(그 쪽의 가장 오래된 id 이상)은 서버 것으로 바꿔 다른 곳에서 지운 알림이 사라지게 하고,
  *   더 읽어 둔 옛 알림과 그 커서는 그대로 둔다.
+ * - 새 쪽을 내린 목록(hasNewer)은 새 쪽과 이어지면 다시 가장 새 알림까지 닿는다. 이어지지 않을 때 keepPlace면(위를 읽는 중)
+ *   받은 room을 그대로 돌려준다. 새 쪽부터 다시 시작하면 읽던 알림이 사라진다.
  */
-export function mergeNewest(room, page) {
+export function mergeNewest(room, page, keepPlace = false) {
   const items = toTimeline(page?.items);
   if (!page?.hasNext || items.length === 0) return { timeline: items, hasNext: false, nextBefore: null };
   const oldest = items[0].id;
   const known = room.timeline;
   if (known.length === 0 || known[known.length - 1].id < oldest) {
+    if (keepPlace && room.hasNewer && known.length > 0) return room;
     return { timeline: items, hasNext: true, nextBefore: page.nextBefore ?? null };
   }
   return { timeline: [...known.filter((n) => n.id < oldest), ...items], hasNext: room.hasNext, nextBefore: room.nextBefore };
+}
+
+/* 새 쪽을 내린 목록(hasNewer)의 끝보다 새 알림인지. 이런 알림은 목록에 더하지 않고 "새 알림 n개"로만 센다 */
+export function isBeyond(room, item) {
+  const known = room.timeline;
+  return !!room.hasNewer && known.length > 0 && item.id > known[known.length - 1].id;
 }
 
 /*
  * 실시간 연결로 받은 알림 하나를 더한다. id 순서 자리에 넣으므로 보통은 맨 끝이다.
  * - 같은 id가 이미 있으면 받은 room을 그대로 돌려준다(같은 알림이 두 번 와도 한 번만 보인다).
  * - 아직 읽지 않은 옛 쪽(hasNext)에 들어갈 늦게 도착한 옛 알림은 더하지 않는다. 위로 올려 읽을 때 나온다.
+ * - 새 쪽을 내린 목록(hasNewer)의 끝보다 새 알림도 더하지 않는다(isBeyond). 더하면 사이가 빈 목록이 된다. 맨 아래로 가면 새 쪽을 다시 읽는다.
  */
 export function appendLive(room, item) {
   const known = room.timeline;
   if (known.some((n) => n.id === item.id)) return room;
+  if (isBeyond(room, item)) return room;
   if (room.hasNext && known.length > 0 && item.id < known[0].id) return room;
   return { ...room, timeline: toTimeline([...known, item]) };
 }
@@ -87,7 +102,32 @@ export function capNewest(room, limit = ROOM_LIMIT) {
   const over = room.timeline.length - limit;
   if (over <= 0) return room;
   const timeline = room.timeline.slice(over);
-  return { timeline, hasNext: true, nextBefore: timeline[0].id };
+  return { ...room, timeline, hasNext: true, nextBefore: timeline[0].id };
+}
+
+/* 위를 읽는 중에도 넘지 않는 안전 상한. 위를 읽는 동안에는 ROOM_LIMIT로 내리지 않으므로 이것이 없으면 목록이 끝없이 커진다 */
+export const ROOM_HARD_LIMIT = 2000;
+
+/*
+ * 위를 읽는 중에 목록이 안전 상한을 넘으면 지금 보는 알림(anchorId, 화면 맨 위에 보이는 것)에서 먼 쪽부터 내린다.
+ * - 보는 자리가 아래쪽 절반이면 오래된 것을 내리고 커서를 남은 것 가운데 가장 오래된 id로 둔다(capNewest와 같다).
+ * - 위쪽 절반이면(위로 올려 옛 알림을 계속 읽는 중) 새것을 내리고 hasNewer를 켠다. 맨 아래로 가면 새 쪽을 다시 읽는다.
+ * 보는 알림과 그 가까운 쪽은 내리지 않는다. anchorId를 모르면 오래된 것을 내린다. 넘지 않으면 받은 room을 그대로 돌려준다.
+ */
+export function capAround(room, anchorId, limit = ROOM_HARD_LIMIT) {
+  const known = room.timeline;
+  const over = known.length - limit;
+  if (over <= 0) return room;
+  const found = anchorId == null ? -1 : known.findIndex((n) => n.id >= anchorId);
+  const at = found < 0 ? known.length - 1 : found;
+  const below = known.length - 1 - at;
+  if (at >= below) {
+    const drop = Math.min(over, at);
+    if (drop <= 0) return room;
+    const timeline = known.slice(drop);
+    return { ...room, timeline, hasNext: true, nextBefore: timeline[0].id };
+  }
+  return { ...room, timeline: known.slice(0, known.length - Math.min(over, below)), hasNewer: true };
 }
 
 const formatter = (options, timeZone) => new Intl.DateTimeFormat('ko-KR', { ...options, ...(timeZone ? { timeZone } : {}) });

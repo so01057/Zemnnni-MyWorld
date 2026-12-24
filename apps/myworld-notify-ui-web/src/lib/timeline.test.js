@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EMPTY_ROOM, ROOM_LIMIT, appendLive, capNewest, countAdded, dayKey, dayLabel, groupByDay, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel,
+  EMPTY_ROOM, ROOM_HARD_LIMIT, ROOM_LIMIT, appendLive, capAround, capNewest, countAdded, dayKey, dayLabel, groupByDay, isBeyond, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel,
   toTimeline, unreadIds,
 } from './timeline.js';
 
@@ -105,6 +105,75 @@ test('capNewest 뒤 prependOlder: 내린 알림을 위로 올려 다시 받는�
   const again = prependOlder(capped, { items: [n('02'), n('01')], hasNext: false });
   assert.deepEqual(ids(again.timeline), ['01', '02', '03', '04']);
   assert.equal(again.hasNext, false);
+});
+
+const seq = (count) => Array.from({ length: count }, (_, i) => n(String(i + 1).padStart(4, '0')));
+
+test('capAround: 상한 안이면 받은 room 그대로, 기본 상한은 2000', () => {
+  const same = room(seq(4), { hasNext: true, nextBefore: '0001' });
+  assert.equal(capAround(same, '0002', 4), same);
+  assert.equal(ROOM_HARD_LIMIT, 2000);
+  assert.ok(ROOM_HARD_LIMIT > ROOM_LIMIT);
+  const capped = capAround(room(seq(ROOM_HARD_LIMIT + 50)), '2000');
+  assert.equal(capped.timeline.length, ROOM_HARD_LIMIT);
+});
+
+test('capAround: 아래쪽을 보고 있으면 오래된 것을 내리고 커서를 남은 것의 가장 오래된 id로 둔다', () => {
+  const capped = capAround(room(seq(10)), '0008', 7);
+  assert.deepEqual(ids(capped.timeline), ['0004', '0005', '0006', '0007', '0008', '0009', '0010']);
+  assert.deepEqual([capped.hasNext, capped.nextBefore, capped.hasNewer], [true, '0004', undefined]);
+  const again = prependOlder(capped, { items: [n('0003'), n('0002'), n('0001')], hasNext: false });
+  assert.deepEqual(ids(again.timeline), ids(seq(10)));
+});
+
+test('capAround: 위쪽을 보고 있으면 새것을 내리고 hasNewer를 켠다. 옛 쪽 커서는 그대로다', () => {
+  const capped = capAround(room(seq(10), { hasNext: true, nextBefore: '0001' }), '0002', 7);
+  assert.deepEqual(ids(capped.timeline), ['0001', '0002', '0003', '0004', '0005', '0006', '0007']);
+  assert.deepEqual([capped.hasNext, capped.nextBefore, capped.hasNewer], [true, '0001', true]);
+});
+
+test('capAround: 보는 알림은 내리지 않는다. 보는 자리를 모르면 오래된 것을 내린다', () => {
+  for (const anchor of ['0001', '0003', '0005', '0006', '0008', '0010']) {
+    const capped = capAround(room(seq(10)), anchor, 6);
+    assert.equal(capped.timeline.length, 6);
+    assert.ok(ids(capped.timeline).includes(anchor), anchor);
+  }
+  assert.deepEqual(ids(capAround(room(seq(5)), null, 3).timeline), ['0003', '0004', '0005']);
+  assert.deepEqual(ids(capAround(room(seq(5)), '9999', 3).timeline), ['0003', '0004', '0005']);
+  /* 지워져 목록에 없는 id면 그 자리의 다음 알림을 본다 */
+  const gone = capAround(room([n('0001'), n('0003'), n('0004'), n('0005'), n('0006')]), '0002', 4);
+  assert.deepEqual(ids(gone.timeline), ['0001', '0003', '0004', '0005']);
+});
+
+test('hasNewer: 끝보다 새 알림은 더하지 않고(isBeyond), 사이에 들어갈 늦게 온 알림은 더한다', () => {
+  const cut = capAround(room(seq(10)), '0002', 7);
+  assert.equal(isBeyond(cut, n('0011')), true);
+  assert.equal(appendLive(cut, n('0011')), cut);
+  assert.equal(isBeyond(cut, n('00055')), false);
+  const late = appendLive(cut, n('00055'));
+  assert.deepEqual([late.timeline.length, late.hasNewer], [8, true]);
+  assert.equal(capNewest(cut, 3).hasNewer, true);
+  assert.equal(isBeyond(room(seq(3)), n('0009')), false);
+  assert.equal(appendLive(room(seq(3)), n('0009')).timeline.length, 4);
+});
+
+test('hasNewer: 위로 더 읽어도 남고, 새 쪽과 이어지면 풀린다', () => {
+  const cut = capAround(room(seq(10).slice(2), { hasNext: true, nextBefore: '0003' }), '0004', 6);
+  assert.deepEqual([ids(cut.timeline).at(-1), cut.hasNewer], ['0008', true]);
+  const older = prependOlder(cut, { items: [n('0002'), n('0001')], hasNext: false });
+  assert.deepEqual([older.timeline.length, older.hasNewer, older.hasNext], [8, true, false]);
+  const joined = mergeNewest(cut, { items: [n('0011'), n('0010'), n('0009'), n('0008')], hasNext: true, nextBefore: '0008' }, true);
+  assert.deepEqual([ids(joined.timeline).at(-1), joined.timeline.length, joined.hasNewer, joined.nextBefore], ['0011', 9, undefined, '0003']);
+});
+
+test('hasNewer: 새 쪽과 이어지지 않으면 위를 읽는 중에는 그대로 두고, 맨 아래에서는 새 쪽부터 다시 시작한다', () => {
+  const cut = capAround(room(seq(10)), '0002', 7);
+  const page = { items: [n('0020'), n('0019')], hasNext: true, nextBefore: '0019' };
+  assert.equal(mergeNewest(cut, page, true), cut);
+  const restarted = mergeNewest(cut, page);
+  assert.deepEqual([ids(restarted.timeline), restarted.hasNext, restarted.nextBefore, restarted.hasNewer], [['0019', '0020'], true, '0019', undefined]);
+  /* 내린 적 없는 목록은 위를 읽는 중이어도 지금처럼 새 쪽부터 다시 시작한다 */
+  assert.deepEqual(ids(mergeNewest(room(seq(3)), page, true).timeline), ['0019', '0020']);
 });
 
 test('dayKey·dayLabel·timeLabel: 사용자 시간대로', () => {

@@ -5,6 +5,8 @@
  *        위를 읽는 중이면 자리를 지키고 "새 알림 n개" 버튼만 띄운다. 연결이 끊겨 있는 동안은 30초마다 가장 새 쪽을 다시 읽는다.
  *        맨 아래를 보고 있을 때 안 읽은 알림이 남아 있으면 가장 새 알림까지 읽음으로 바꾼다(POST read, 탭이 보일 때만, 1초에 한 번).
  *        들고 있는 알림은 500개까지다. 맨 아래를 보고 있을 때 넘으면 오래된 것부터 내리고, 위로 올리면 다시 받는다.
+ *        위를 읽는 중에는 2,000개(안전 상한)를 넘을 때만 보는 자리에서 먼 쪽부터 내리고, 보던 알림이 제자리에 있게 스크롤을 맞춘다.
+ *        새 쪽을 내렸으면(hasNewer) 맨 아래로 갈 때 가장 새 쪽을 다시 읽는다.
  *        제목·본문은 글자로만 그린다(HTML로 넣지 않는다). 본문은 줄바꿈을 지킨다(CSS white-space).
  *        알림을 누르면 그 서비스 화면으로 간다. 주소를 만들 수 없는 알림(lib/link.js)은 링크 없이 글만 보인다.
  */
@@ -15,7 +17,10 @@ import { olderAnnouncement } from '../lib/live.js';
 import { roomLabel } from '../lib/rooms.js';
 import { needsPolling } from '../lib/stream.js';
 import { createThrottle } from '../lib/throttle.js';
-import { EMPTY_ROOM, appendLive, capNewest, countAdded, groupByDay, mergeNewest, prependOlder, readUpTo, timeLabel, unreadIds } from '../lib/timeline.js';
+import {
+  EMPTY_ROOM, ROOM_HARD_LIMIT, appendLive, capAround, capNewest, countAdded, groupByDay, isBeyond, mergeNewest, prependOlder, readUpTo, timeLabel,
+  unreadIds,
+} from '../lib/timeline.js';
 import { errorText } from '../lib/messages.js';
 import { Link, cameFromApp, goBack } from '../router.jsx';
 import { useAutoRefresh } from '../useAutoRefresh.js';
@@ -26,6 +31,23 @@ const EDGE_PX = 80;
 /* 읽음 요청(과 그 뒤의 방 목록 다시 읽기)을 묶는 시간 */
 const READ_EVERY_MS = 1000;
 const nearBottom = (el) => !el || el.scrollHeight - el.scrollTop - el.clientHeight < EDGE_PX;
+/* 화면 맨 위에 보이는 알림과 그 자리: { anchorId, top }. 안전 상한으로 내린 뒤 이 알림을 같은 자리에 둔다 */
+const viewAnchor = (el) => {
+  if (!el) return null;
+  const top = el.getBoundingClientRect().top;
+  for (const node of el.querySelectorAll('.noti')) {
+    const rect = node.getBoundingClientRect();
+    if (rect.bottom > top) return { anchorId: node.dataset.id, top: rect.top - top };
+  }
+  return null;
+};
+/* 위를 읽는 중의 안전 상한. 넘지 않으면 화면을 재지 않는다. 돌려주는 scroll은 내렸을 때 맞출 자리다 */
+const capInPlace = (room, el) => {
+  if (room.timeline.length <= ROOM_HARD_LIMIT) return { room, scroll: null };
+  const anchor = viewAnchor(el);
+  const capped = capAround(room, anchor?.anchorId ?? null);
+  return { room: capped, scroll: capped === room ? null : anchor };
+};
 
 function Notification({ item, href, deleting, onDelete }) {
   const important = item.level === 'important';
@@ -44,7 +66,7 @@ function Notification({ item, href, deleting, onDelete }) {
     </>
   );
   return (
-    <li className={`noti${important ? ' noti-important' : ''}`}>
+    <li className={`noti${important ? ' noti-important' : ''}`} data-id={item.id}>
       {href ? <a className="noti-content noti-link" href={href}>{content}</a> : <div className="noti-content" tabIndex={-1}>{content}</div>}
       <button type="button" className="btn btn-secondary btn-small noti-delete" aria-label={`${item.title} 알림 지우기`}
               aria-disabled={deleting ? 'true' : undefined} onClick={() => { if (!deleting) onDelete(item); }}>
@@ -68,9 +90,11 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
   const titleRef = useRef(null);
   const roomRef = useRef(room);
   roomRef.current = room;
-  /* 다음 그리기 뒤에 맞출 스크롤: { to: 'bottom' } 또는 앞에 붙인 만큼 밀기 { keepFrom: 이전 높이 } */
+  /* 다음 그리기 뒤에 맞출 스크롤: { to: 'bottom' }, 앞에 붙인 만큼 밀기 { keepFrom: 이전 높이 }, 보던 알림을 제자리에 { anchorId, top } */
   const pendingScroll = useRef(null);
   const pendingFocus = useRef(null);
+  /* "새 알림" 버튼으로 내린 새 쪽을 다시 읽는 중: 읽고 나면 포커스를 가장 새 알림으로 옮긴다 */
+  const focusNewest = useRef(false);
   const olderBusy = useRef(false);
   const seq = useRef(0);
   /* 이미 읽음으로 보낸 알림 id들. 화면의 "새 알림" 표시(readYn)는 받은 그대로 두므로 따로 기억한다 */
@@ -118,7 +142,9 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
       readAgain.current = true;
       return false;
     }
-    const { timeline } = roomRef.current;
+    const { timeline, hasNewer } = roomRef.current;
+    /* 새 쪽을 내린 목록의 끝은 가장 새 알림이 아니다. 새 쪽을 다시 읽은 뒤에 보낸다 */
+    if (hasNewer) return false;
     const upTo = readUpTo(timeline, sentRead.current);
     if (!upTo || document.visibilityState !== 'visible') return false;
     reading.current = true;
@@ -144,9 +170,11 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
   const show = useCallback((next) => {
     const before = roomRef.current.timeline;
     const follow = before.length === 0 || nearBottom(scroller.current);
-    const shown = follow ? capNewest(next) : next;
+    const kept = follow ? null : capInPlace(next, scroller.current);
+    const shown = follow ? capNewest(next) : kept.room;
     roomRef.current = shown;
     setRoom(shown);
+    if (kept?.scroll) pendingScroll.current = kept.scroll;
     if (follow) {
       pendingScroll.current = { to: 'bottom' };
       setNewBelow(0);
@@ -164,11 +192,14 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     try {
       const page = await notify.notifications(service);
       if (!alive.current || mine !== seq.current) return;
-      show(arrivedWhileLoading.current.reduce(appendLive, mergeNewest(roomRef.current, page)));
+      /* 위를 읽는 중이면 새 쪽을 내린 목록을 새 쪽부터 다시 시작하지 않는다(읽던 자리가 사라진다) */
+      const keepPlace = roomRef.current.timeline.length > 0 && !nearBottom(scroller.current);
+      show(arrivedWhileLoading.current.reduce(appendLive, mergeNewest(roomRef.current, page, keepPlace)));
       setStatus('ready');
       setError(null);
     } catch (e) {
       if (!alive.current || mine !== seq.current) return;
+      focusNewest.current = false;
       setError(e);
       setStatus((prev) => (prev === 'ready' ? 'ready' : 'error'));
     } finally {
@@ -192,6 +223,8 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     if (!loaded) return;
     const next = appendLive(roomRef.current, message.item);
     if (next !== roomRef.current) show(next);
+    /* 새 쪽을 내린 목록에는 더하지 않고 수만 센다. "새 알림" 버튼이나 맨 아래로 가면 새 쪽을 다시 읽는다 */
+    else if (isBeyond(next, message.item) && message.item.readYn !== 'Y') setNewBelow((n) => n + 1);
   }), [subscribe, service, loaded, loadNewest, show]);
 
   /* 탭이 가려진 동안 온 알림은 읽음으로 바꾸지 않았다. 다시 보이면 맨 아래를 보고 있을 때 바꾼다 */
@@ -217,11 +250,13 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
         setOlder({ status: 'idle', error: null });
         return;
       }
-      pendingScroll.current = { keepFrom: scroller.current?.scrollHeight ?? 0 };
       const next = prependOlder(roomRef.current, page);
       announce(olderAnnouncement(next.timeline.length - roomRef.current.timeline.length, next.hasNext));
-      roomRef.current = next;
-      setRoom(next);
+      /* 위로 계속 올려 안전 상한을 넘으면 보는 자리에서 먼 새 쪽을 내린다 */
+      const kept = capInPlace(next, scroller.current);
+      pendingScroll.current = kept.scroll ?? { keepFrom: scroller.current?.scrollHeight ?? 0 };
+      roomRef.current = kept.room;
+      setRoom(kept.room);
       setOlder({ status: 'idle', error: null });
     } catch (e) {
       if (alive.current) setOlder({ status: 'error', error: e });
@@ -238,10 +273,19 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     if (el.scrollTop < EDGE_PX) loadOlder();
   }, [loadOlder, olderFailed]);
 
+  /* 새 쪽을 내린 목록의 끝에 닿았다: 가장 새 쪽을 다시 읽는다. 읽고 나면 show가 맨 아래로 내리고 읽음으로 바꾼다 */
+  const loadDropped = () => {
+    if (loadingNewest.current === 0) loadNewest();
+  };
+
   /* 맨 아래에 닿으면 "새 알림" 버튼을 거두고 읽음으로 바꾼다 */
   const onScroll = () => {
     maybeLoadOlder();
     if (nearBottom(scroller.current)) {
+      if (roomRef.current.hasNewer) {
+        loadDropped();
+        return;
+      }
       setNewBelow(0);
       trim();
       markRead();
@@ -250,6 +294,11 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
   const jumpToNewest = () => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
+    if (roomRef.current.hasNewer) {
+      focusNewest.current = true;
+      loadDropped();
+      return;
+    }
     /* 버튼이 사라지므로 포커스를 가장 새 알림으로 옮긴다 */
     const all = el?.querySelectorAll('.noti-content');
     all?.[all.length - 1]?.focus({ preventScroll: true });
@@ -265,6 +314,15 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     pendingScroll.current = null;
     if (want?.to === 'bottom') el.scrollTop = el.scrollHeight;
     else if (want?.keepFrom !== undefined) el.scrollTop += el.scrollHeight - want.keepFrom;
+    else if (want?.anchorId !== undefined) {
+      const node = [...el.querySelectorAll('.noti')].find((x) => x.dataset.id === want.anchorId);
+      if (node) el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - want.top;
+    }
+    if (focusNewest.current && !room.hasNewer) {
+      focusNewest.current = false;
+      const all = el.querySelectorAll('.noti-content');
+      all[all.length - 1]?.focus({ preventScroll: true });
+    }
     if (pendingFocus.current !== null) {
       const buttons = el.querySelectorAll('.noti-delete');
       const target = buttons[Math.min(pendingFocus.current, buttons.length - 1)] ?? titleRef.current;
