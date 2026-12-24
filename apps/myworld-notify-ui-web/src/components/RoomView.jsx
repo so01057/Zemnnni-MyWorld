@@ -3,7 +3,8 @@
  * @설명 : 방 하나의 알림 목록. 메신저처럼 새것이 아래에 있고, 위로 올리면(또는 "이전 알림 더 보기") before로 더 읽는다.
  *        새 알림은 실시간 연결(stream)로 받아 목록 끝에 더한다. 맨 아래를 보고 있을 때만 따라 내려가고,
  *        위를 읽는 중이면 자리를 지키고 "새 알림 n개" 버튼만 띄운다. 연결이 끊겨 있는 동안은 30초마다 가장 새 쪽을 다시 읽는다.
- *        맨 아래를 보고 있을 때 가장 새 알림까지 읽음으로 바꾼다(POST read, 탭이 보일 때만).
+ *        맨 아래를 보고 있을 때 안 읽은 알림이 남아 있으면 가장 새 알림까지 읽음으로 바꾼다(POST read, 탭이 보일 때만, 1초에 한 번).
+ *        들고 있는 알림은 500개까지다. 맨 아래를 보고 있을 때 넘으면 오래된 것부터 내리고, 위로 올리면 다시 받는다.
  *        제목·본문은 글자로만 그린다(HTML로 넣지 않는다). 본문은 줄바꿈을 지킨다(CSS white-space).
  *        알림을 누르면 그 서비스 화면으로 간다. 주소를 만들 수 없는 알림(lib/link.js)은 링크 없이 글만 보인다.
  */
@@ -13,7 +14,8 @@ import { notificationHref } from '../lib/link.js';
 import { olderAnnouncement } from '../lib/live.js';
 import { roomLabel } from '../lib/rooms.js';
 import { needsPolling } from '../lib/stream.js';
-import { EMPTY_ROOM, appendLive, countAdded, groupByDay, mergeNewest, prependOlder, readUpTo, timeLabel } from '../lib/timeline.js';
+import { createThrottle } from '../lib/throttle.js';
+import { EMPTY_ROOM, appendLive, capNewest, countAdded, groupByDay, mergeNewest, prependOlder, readUpTo, timeLabel, unreadIds } from '../lib/timeline.js';
 import { errorText } from '../lib/messages.js';
 import { Link, cameFromApp, goBack } from '../router.jsx';
 import { useAutoRefresh } from '../useAutoRefresh.js';
@@ -21,6 +23,8 @@ import { Notice } from './Notice.jsx';
 
 /* 이만큼 가까우면 "맨 아래에 있다", "맨 위에 닿았다"로 본다 */
 const EDGE_PX = 80;
+/* 읽음 요청(과 그 뒤의 방 목록 다시 읽기)을 묶는 시간 */
+const READ_EVERY_MS = 1000;
 const nearBottom = (el) => !el || el.scrollHeight - el.scrollTop - el.clientHeight < EDGE_PX;
 
 function Notification({ item, href, deleting, onDelete }) {
@@ -69,8 +73,8 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
   const pendingFocus = useRef(null);
   const olderBusy = useRef(false);
   const seq = useRef(0);
-  /* 읽음으로 보낸 마지막 위치 */
-  const sentUpTo = useRef(null);
+  /* 이미 읽음으로 보낸 알림 id들. 화면의 "새 알림" 표시(readYn)는 받은 그대로 두므로 따로 기억한다 */
+  const sentRead = useRef(null);
   const reading = useRef(false);
   const readAgain = useRef(false);
   /* 가장 새 쪽을 읽는 중인 요청 수와, 그동안 스트림으로 온 알림(응답이 그 알림보다 옛 것일 수 있어 합친 뒤 다시 더한다) */
@@ -87,18 +91,16 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     if (cameFromApp()) titleRef.current?.focus();
   }, []);
 
-  /* 한 번에 하나만 보낸다. 보내는 중에 새 알림이 더 오면 끝난 뒤 그때의 목록으로 한 번 더 본다 */
-  const markRead = useCallback(async () => {
-    if (reading.current) {
-      readAgain.current = true;
-      return;
-    }
-    const upTo = readUpTo(roomRef.current.timeline, sentUpTo.current);
-    if (!upTo || document.visibilityState !== 'visible') return;
-    reading.current = true;
+  /*
+   * 읽음 요청. 한 번에 하나만 보낸다. 보내는 중에 새 알림이 더 오면 끝난 뒤 그때의 목록으로 한 번 더 본다.
+   * 보내는 위치는 늘 목록의 가장 새 id다. 서버는 그 id까지(포함) 읽음으로 바꾸므로, id가 더 작은 늦게 온 알림도 함께 바뀐다.
+   */
+  const sendRead = useRef(null);
+  const requestRead = async (upTo, timeline) => {
     try {
       await notify.read(service, upTo);
-      sentUpTo.current = upTo;
+      /* 보낼 때의 목록에 있던 것만 보낸 것으로 친다. 기다리는 동안 온 알림은 다음 요청이 본다 */
+      sentRead.current = unreadIds(timeline);
       onChanged();
     } catch {
       /* 읽음 처리 실패는 화면을 막지 않는다. 다음에 맨 아래를 볼 때 한 번 더 한다 */
@@ -106,17 +108,45 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
       reading.current = false;
       if (readAgain.current && alive.current) {
         readAgain.current = false;
-        markRead();
+        readThrottle.current.call();
       }
     }
-  }, [notify, service, onChanged]);
+  };
+  /* 요청을 보냈으면 true. 보내지 않았으면 false라 1초 묶음에 세지 않는다 */
+  sendRead.current = () => {
+    if (reading.current) {
+      readAgain.current = true;
+      return false;
+    }
+    const { timeline } = roomRef.current;
+    const upTo = readUpTo(timeline, sentRead.current);
+    if (!upTo || document.visibilityState !== 'visible') return false;
+    reading.current = true;
+    requestRead(upTo, timeline);
+    return true;
+  };
+  /* 맨 아래에서 알림을 연달아 받아도 읽음 요청과 그 뒤의 방 목록 다시 읽기(onChanged)는 1초에 한 번이다 */
+  const readThrottle = useRef(null);
+  if (!readThrottle.current) readThrottle.current = createThrottle(() => sendRead.current(), READ_EVERY_MS);
+  useEffect(() => () => readThrottle.current.cancel(), []);
+  const markRead = useCallback(() => readThrottle.current.call(), []);
+
+  /* 맨 아래를 보고 있을 때만 상한을 넘은 옛 알림을 내린다. 위를 읽는 중에 내리면 보던 알림이 사라진다 */
+  const trim = useCallback(() => {
+    const capped = capNewest(roomRef.current);
+    if (capped === roomRef.current) return;
+    pendingScroll.current = { to: 'bottom' };
+    roomRef.current = capped;
+    setRoom(capped);
+  }, []);
 
   /* 새 목록을 화면에 올린다. 맨 아래를 보고 있었으면(또는 처음이면) 따라 내려가 읽음으로 바꾸고, 아니면 자리를 지키고 새 알림 수만 센다 */
   const show = useCallback((next) => {
     const before = roomRef.current.timeline;
     const follow = before.length === 0 || nearBottom(scroller.current);
-    roomRef.current = next;
-    setRoom(next);
+    const shown = follow ? capNewest(next) : next;
+    roomRef.current = shown;
+    setRoom(shown);
     if (follow) {
       pendingScroll.current = { to: 'bottom' };
       setNewBelow(0);
@@ -182,6 +212,11 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     try {
       const page = await notify.notifications(service, nextBefore);
       if (!alive.current) return;
+      /* 기다리는 동안 커서가 바뀌었으면(맨 아래로 내려가 옛 알림을 내렸거나 새 쪽부터 다시 시작했다) 이 쪽은 지금 목록과 이어지지 않는다 */
+      if (roomRef.current.nextBefore !== nextBefore) {
+        setOlder({ status: 'idle', error: null });
+        return;
+      }
       pendingScroll.current = { keepFrom: scroller.current?.scrollHeight ?? 0 };
       const next = prependOlder(roomRef.current, page);
       announce(olderAnnouncement(next.timeline.length - roomRef.current.timeline.length, next.hasNext));
@@ -208,6 +243,7 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     maybeLoadOlder();
     if (nearBottom(scroller.current)) {
       setNewBelow(0);
+      trim();
       markRead();
     }
   };
@@ -218,6 +254,7 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     const all = el?.querySelectorAll('.noti-content');
     all?.[all.length - 1]?.focus({ preventScroll: true });
     setNewBelow(0);
+    trim();
     markRead();
   };
 

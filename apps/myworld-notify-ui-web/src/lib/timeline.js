@@ -52,21 +52,42 @@ export function appendLive(room, item) {
   return { ...room, timeline: toTimeline([...known, item]) };
 }
 
-/* before에는 없고 after에는 있는 알림 수: 맨 아래를 보고 있지 않을 때 "새 알림 n개" 표시에 쓴다 */
+/*
+ * before에는 없고 after에는 있는 안 읽은 알림 수: 맨 아래를 보고 있지 않을 때 "새 알림 n개" 표시에 쓴다.
+ * id 크기는 보지 않는다. id는 발생 시각을 따르므로 늦게 도착한 알림과 같은 초의 알림은 보던 목록의 가장 새 id보다 작을 수 있다.
+ */
 export function countAdded(before, after) {
   if (before.length === 0) return 0;
   const seen = new Set(before.map((n) => n.id));
-  const newest = before[before.length - 1].id;
-  return after.filter((n) => !seen.has(n.id) && n.id > newest).length;
+  return after.filter((n) => !seen.has(n.id) && n.readYn !== 'Y').length;
 }
 
 /*
- * 읽음으로 바꿀 위치(가장 새 알림의 id). 안 읽은 알림이 없으면 null.
- * sentUpTo는 이미 읽음으로 보낸 위치다. 화면은 "새 알림" 표시를 남겨 두므로, 그 뒤에 온 안 읽은 알림이 있을 때만 다시 보낸다.
+ * 읽음으로 바꿀 위치(가장 새 알림의 id). 보낼 것이 없으면 null.
+ * 서버는 "이 id까지(포함)"만 받는다. 목록의 가장 새 id를 보내면 그보다 id가 작은 늦게 온 알림도 함께 읽음이 된다.
+ * sent는 이미 읽음으로 보낸 알림 id들이다(unreadIds). 화면은 "새 알림" 표시를 남겨 두므로(readYn은 받은 그대로다),
+ * 아직 보내지 않은 안 읽은 알림이 남아 있을 때만 다시 보낸다. id가 보낸 위치보다 큰지는 보지 않는다.
  */
-export function readUpTo(timeline, sentUpTo = null) {
-  if (!timeline.some((n) => n.readYn !== 'Y' && (!sentUpTo || n.id > sentUpTo))) return null;
+export function readUpTo(timeline, sent = null) {
+  if (!timeline.some((n) => n.readYn !== 'Y' && !sent?.has(n.id))) return null;
   return timeline[timeline.length - 1].id;
+}
+
+/* 목록의 안 읽은 알림 id들. 읽음 요청이 성공하면 그때 보낸 목록의 이것이 "이미 보낸 것"이 된다 */
+export const unreadIds = (timeline) => new Set(timeline.filter((n) => n.readYn !== 'Y').map((n) => n.id));
+
+/* 방 화면이 들고 있는 알림 수의 상한 */
+export const ROOM_LIMIT = 500;
+
+/*
+ * 목록이 상한을 넘으면 오래된 것부터 내린다. 내린 것은 위로 올리면 다시 받도록 커서를 남은 것 가운데 가장 오래된 id로 둔다
+ * (서버의 before는 그 id보다 오래된 쪽을 준다). 넘지 않으면 받은 room을 그대로 돌려준다.
+ */
+export function capNewest(room, limit = ROOM_LIMIT) {
+  const over = room.timeline.length - limit;
+  if (over <= 0) return room;
+  const timeline = room.timeline.slice(over);
+  return { timeline, hasNext: true, nextBefore: timeline[0].id };
 }
 
 const formatter = (options, timeZone) => new Intl.DateTimeFormat('ko-KR', { ...options, ...(timeZone ? { timeZone } : {}) });

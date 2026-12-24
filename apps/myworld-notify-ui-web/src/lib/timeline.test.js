@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_ROOM, appendLive, countAdded, dayKey, dayLabel, groupByDay, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel, toTimeline } from './timeline.js';
+import {
+  EMPTY_ROOM, ROOM_LIMIT, appendLive, capNewest, countAdded, dayKey, dayLabel, groupByDay, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel,
+  toTimeline, unreadIds,
+} from './timeline.js';
 
 const TZ = 'Asia/Seoul';
 const n = (id, extra = {}) => ({ id, readYn: 'Y', occurredAt: '2026-12-23T01:00:00Z', ...extra });
@@ -56,11 +59,52 @@ test('readUpTo: 안 읽은 알림이 있을 때만 가장 새 id', () => {
   assert.equal(readUpTo([]), null);
 });
 
-test('readUpTo: 이미 보낸 위치 뒤에 안 읽은 알림이 있을 때만 다시 보낸다', () => {
+test('readUpTo: 아직 보내지 않은 안 읽은 알림이 남아 있을 때만 다시 보낸다', () => {
   const list = [n('01', { readYn: 'N' }), n('02', { readYn: 'N' })];
-  assert.equal(readUpTo(list, '02'), null);
-  assert.equal(readUpTo(list, '01'), '02');
-  assert.equal(readUpTo([...list, n('03', { readYn: 'N' })], '02'), '03');
+  assert.equal(readUpTo(list, unreadIds(list)), null);
+  assert.equal(readUpTo(list, new Set(['01'])), '02');
+  assert.equal(readUpTo([...list, n('03', { readYn: 'N' })], unreadIds(list)), '03');
+});
+
+test('readUpTo: 늦게 온 알림(발생 시각이 이르거나 같은 초라 id가 보낸 위치보다 작다)도 가장 새 id로 다시 보낸다', () => {
+  const seenList = [n('02', { readYn: 'N' }), n('05', { readYn: 'N' })];
+  const sent = unreadIds(seenList);
+  const late = toTimeline([...seenList, n('01', { readYn: 'N' })]);
+  assert.equal(readUpTo(late, sent), '05');
+  const sameSecond = toTimeline([...seenList, n('04', { readYn: 'N' })]);
+  assert.equal(readUpTo(sameSecond, sent), '05');
+  assert.equal(readUpTo(sameSecond, unreadIds(sameSecond)), null);
+});
+
+test('unreadIds: 안 읽은 알림의 id만', () => {
+  assert.deepEqual([...unreadIds([n('01', { readYn: 'N' }), n('02'), n('03', { readYn: 'N' })])], ['01', '03']);
+  assert.equal(unreadIds([]).size, 0);
+});
+
+test('capNewest: 상한을 넘으면 오래된 것부터 내리고 커서를 남은 것의 가장 오래된 id로 둔다', () => {
+  const list = Array.from({ length: 6 }, (_, i) => n(`0${i + 1}`));
+  const capped = capNewest(room(list), 4);
+  assert.deepEqual(ids(capped.timeline), ['03', '04', '05', '06']);
+  assert.equal(capped.hasNext, true);
+  assert.equal(capped.nextBefore, '03');
+});
+
+test('capNewest: 상한 안이면 받은 room 그대로, 기본 상한은 500', () => {
+  const same = room([n('01'), n('02')], { hasNext: true, nextBefore: '01' });
+  assert.equal(capNewest(same, 2), same);
+  assert.equal(ROOM_LIMIT, 500);
+  const many = room(Array.from({ length: ROOM_LIMIT + 100 }, (_, i) => n(String(i).padStart(4, '0'))));
+  const capped = capNewest(many);
+  assert.equal(capped.timeline.length, ROOM_LIMIT);
+  assert.equal(capped.timeline[0].id, '0100');
+  assert.equal(capped.nextBefore, '0100');
+});
+
+test('capNewest 뒤 prependOlder: 내린 알림을 위로 올려 다시 받는다', () => {
+  const capped = capNewest(room([n('01'), n('02'), n('03'), n('04')]), 2);
+  const again = prependOlder(capped, { items: [n('02'), n('01')], hasNext: false });
+  assert.deepEqual(ids(again.timeline), ['01', '02', '03', '04']);
+  assert.equal(again.hasNext, false);
 });
 
 test('dayKey·dayLabel·timeLabel: 사용자 시간대로', () => {
@@ -122,8 +166,15 @@ test('appendLive: 빈 방에도 더한다', () => {
   assert.deepEqual(ids(appendLive(EMPTY_ROOM, n('01')).timeline), ['01']);
 });
 
-test('countAdded: 보던 목록의 가장 새 알림보다 뒤에 생긴 것만 센다', () => {
-  assert.equal(countAdded([n('02'), n('03')], [n('01'), n('02'), n('03'), n('04'), n('05')]), 2);
+const u = (id) => n(id, { readYn: 'N' });
+
+test('countAdded: 보던 목록에 없던 안 읽은 알림을 센다', () => {
+  assert.equal(countAdded([n('02'), n('03')], [n('02'), n('03'), u('04'), u('05')]), 2);
   assert.equal(countAdded([n('02'), n('03')], [n('02'), n('03')]), 0);
-  assert.equal(countAdded([], [n('01')]), 0);
+  assert.equal(countAdded([], [u('01')]), 0);
+});
+
+test('countAdded: 늦게 온 알림과 같은 초 알림은 id가 작아도 세고, 이미 읽은 것은 세지 않는다', () => {
+  assert.equal(countAdded([n('02'), n('05')], [u('01'), n('02'), u('04'), n('05')]), 2);
+  assert.equal(countAdded([n('02'), n('05')], [n('01'), n('02'), n('05'), n('06')]), 0);
 });

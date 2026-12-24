@@ -11,7 +11,7 @@ import { AppHeader, LoginRequired, ThemeModeControl, WithdrawalDialog, redirectT
 import { AUTH_UI_URL, GATEWAY_URL, SERVICE_URLS, notifyApi } from './api.js';
 import { applyNotification, applyUnread } from './lib/live.js';
 import { APP_NAME, documentTitle, parseRoute, unreadAnnouncement } from './lib/rooms.js';
-import { needsPolling, streamNotice } from './lib/stream.js';
+import { RECONNECTED_TEXT, needsPolling, streamNotice, trackReconnect } from './lib/stream.js';
 import { navigate, useLocation } from './router.jsx';
 import { useAnnouncer } from './useAnnouncer.js';
 import { useAutoRefresh } from './useAutoRefresh.js';
@@ -120,6 +120,14 @@ export function App() {
     if (pollingRef.current) announce(unreadAnnouncement(lastUnread.current, unreadCount));
     lastUnread.current = unreadCount;
   }, [unreadCount, announce]);
+
+  /* 끊겨 보이던 연결이 다시 붙으면 한 번 알린다. 처음 붙은 것과 조용히 다시 붙은 것은 알리지 않는다(lib/stream.js trackReconnect) */
+  const streamDown = useRef(false);
+  useEffect(() => {
+    const next = trackReconnect(streamDown.current, stream.status);
+    streamDown.current = next.down;
+    if (next.announce) announce(RECONNECTED_TEXT);
+  }, [stream.status, announce]);
 
   /* 폰 폭에서 방 화면을 나오면 포커스를 방금 보던 방(없으면 목록 제목)으로 돌린다 */
   const listRef = useRef(null);
