@@ -78,6 +78,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer slog.Info("[DashboardController] SSE 스트림 정리 완료", "userId", userID)
 	sub := h.quotes.Open(userID)
 	defer sub.Close()
+	h.svc.Renew(userID)
 	round := time.NewTimer(0)
 	defer round.Stop()
 	held := time.NewTimer(time.Hour)

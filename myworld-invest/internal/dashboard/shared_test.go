@@ -93,6 +93,46 @@ func TestSharedCollectionOutlivesTheStreamThatStartedIt(t *testing.T) {
 	})
 }
 
+/* a stream that opens starts from a new collection, unless one is running right now */
+func TestRenewMakesTheNextRoundCollectAnew(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		toss := &slowClient{fakeClient: fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}, takes: time.Second}
+		svc := NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss))
+		ctx := context.Background()
+		round := func() {
+			t.Helper()
+			if _, _, err := svc.Shared(ctx, "u1", broker.Toss); err != nil {
+				t.Fatal(err)
+			}
+		}
+		round()
+		round()
+		if got := toss.calls.Load(); got != 1 {
+			t.Fatalf("two rounds collected %d times", got)
+		}
+		svc.Renew("u1")
+		round()
+		if got := toss.calls.Load(); got != 2 {
+			t.Fatalf("after Renew: %d collections", got)
+		}
+		/* three tabs opening together: the first starts a collection, the others join it */
+		time.Sleep(time.Minute)
+		var wg sync.WaitGroup
+		for range 3 {
+			wg.Go(func() {
+				svc.Renew("u1")
+				round()
+			})
+			time.Sleep(100 * time.Millisecond)
+		}
+		wg.Wait()
+		if got := toss.calls.Load(); got != 3 {
+			t.Fatalf("three streams opening together: %d collections", got)
+		}
+	})
+}
+
 func TestFailedCollectionIsNotKept(t *testing.T) {
 	keys := &splitKeys{err: errors.New("db down")}
 	svc := NewService(keys, broker.NewClients())

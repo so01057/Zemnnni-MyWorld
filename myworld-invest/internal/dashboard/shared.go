@@ -88,3 +88,16 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 		return Response{}, quote.Target{}, ctx.Err()
 	}
 }
+
+// Renew makes the user's next Shared collect anew instead of sending a finished collection
+// again. A stream calls it when it opens, so a screen that was just loaded (after the user
+// changed a key or a holding, say) starts from what is true now. A collection still running is
+// kept: streams that open together share it.
+func (s *Service) Renew(userID string) {
+	g := &s.shared
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r := g.m[userID]; r != nil && r.finished() {
+		delete(g.m, userID)
+	}
+}
