@@ -33,6 +33,7 @@
 - 제품 이름표(`.brand-tag`)는 글자가 `--color-text-2`, 바탕이 `--color-primary`를 10% 섞은 값이다. 테마 색이 무엇이든 라이트·다크에서 4.5:1 이상이고, `header.test.js`가 고를 수 있는 색 전부로 계산해 확인한다.
 - 헤더 아이콘 버튼(`.svc-menu-btn`, `.app-header-icon-btn`, 헤더 안의 `.myworld-onboarding-trigger`)은 보이는 크기 32px에 `::before`로 누를 곳만 44px로 넓힌다. 크기는 `.app-header`의 `--header-btn-size`(32px)와 `--header-hit-size`(44px)로 정하고, 720px 이하에서는 보이는 크기도 44px이다(온보딩 가이드 버튼은 32px 그대로, 누를 곳만 44px).
 - 누를 곳이 겹치지 않게 `.header-controls`와 `.header-more-children`의 간격은 두 크기의 차(12px) 이상이다. 앱이 헤더나 더보기 메뉴에 이 버튼들을 직접 나란히 놓을 때는 좌우·위아래로 6px 이상 띄운다. `::before`는 `position: relative`인 버튼 위에 놓이므로 더 가까이 붙이면 이웃 컨트롤의 가장자리를 가린다.
+- 앱이 헤더에 넣는 아이콘 버튼은 `.app-header-icon-btn`을 쓴다(plan의 알림 벨). 글자 버튼(invest 종목검색, portfolio 새 포트폴리오)은 보이는 높이를 두고 앱 CSS에서 `::before`로 누를 곳만 `--header-hit-size` 높이로 넓힌다. 이 변수는 `.app-header` 안에서만 읽힌다.
 
 ## 디자인 기준
 
