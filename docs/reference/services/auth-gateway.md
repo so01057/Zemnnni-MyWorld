@@ -21,6 +21,13 @@
 - 운영 gateway의 yuunnmy 값: `YUUNNMY_SERVICE_URL`(`http://myworld-yuunnmy-service:8086`)과 `YUUNNMY_ALLOWED_CHECK_ENABLED`(`true`)는 ConfigMap `myworld-gateway-config`, `YUUNNMY_ALLOWED_USER_IDS`는 시크릿 `myworld-yuunnmy-allowed-secret`(optional)에서 읽는다(`k8s/03-gateway.yaml`). 이 시크릿에 쓸 계정의 user ID를 넣는다(주인 ID 포함). 시크릿이 없거나 비면 yuunnmy API는 모든 사용자에게 404다. 사용자 ID라 값은 서버에만 두고 저장소에 올리지 않는다.
 - CORS 기본 Origin 목록에 `https://yuunnmy.zemnnni.com`이 있다(`CorsConfigurationTest`).
 
+## 로그인 뒤 돌려보내기와 refresh 쿠키 (T-58c)
+
+- auth-ui는 로그인 뒤 `redirect_uri`로 돌려보낼 때 주소에 access token을 붙이지 않는다. 앱은 돌아온 뒤 refresh 쿠키로 `POST /api/v1/auth/silent`를 불러 토큰을 받는다. 흐름, silent가 되는 조건, 고리 막기는 [jwt-security.md](../../explanation/jwt-security.md) 4.4에 있다. `redirect_uri` 허용 목록 검사(`apps/myworld-auth-ui-web/src/redirect.js`)는 그대로다. 이제 토큰 유출이 아니라 오픈 리다이렉트를 막는다. 로그인 화면의 "돌아가기" 버튼도 이 검사를 통과한 주소로만 가고, 통과하지 못하면 버튼이 없다(전에는 검사 없이 `redirect_uri`를 그대로 썼다. `javascript:` 주소가 로그인 화면 출처에서 돌 수 있었다).
+- 그래서 auth-ui에서 gateway로 가는 요청 중 refresh 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버린다.
+- 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 쿠키가 필요 없어 그대로 둔다.
+- 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
+
 ## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
 
 | 경로 | 서비스(기본 주소) | 환경변수 | 인증 |
@@ -103,4 +110,5 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.
 - 2026-12-14 모바일 앱 `apps/myworld-auth-ui-mobile`은 PR #62로 지웠다. 나중에 다시 설계한다.

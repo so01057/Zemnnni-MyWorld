@@ -14,10 +14,21 @@ import { AdminPostList } from './AdminPostList.jsx';
 import { PostEditor } from './PostEditor.jsx';
 
 export function AdminArea({ session, route, query, dark }) {
-  const { accessToken, checking, isLoggedIn, api } = session;
+  const { accessToken, checking, isLoggedIn, loginStalled, api } = session;
   const posts = useMemo(() => postAdminApi(api), [api]);
 
   if (checking) return <div className="state-page"><p className="state-loading">로그인 확인 중…</p></div>;
+
+  /* 로그인에서 막 돌아왔는데도 토큰을 받지 못했으면 다시 보내지 않는다(끝없이 오가지 않게) */
+  if (!isLoggedIn && loginStalled) {
+    return (
+      <div className="state-page">
+        <StateNotice title="로그인 상태를 이어 가지 못했습니다" body="이 브라우저가 쿠키를 막고 있으면 로그인 상태를 이어 갈 수 없습니다. 쿠키를 허용한 뒤 다시 로그인해 주세요.">
+          <button type="button" className="button-primary" onClick={() => redirectToLogin(AUTH_UI_URL, window.location.href)}>다시 로그인</button>
+        </StateNotice>
+      </div>
+    );
+  }
 
   if (!isLoggedIn) {
     redirectToLogin(AUTH_UI_URL, window.location.href);

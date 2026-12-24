@@ -5,7 +5,7 @@
  *        방 목록은 30초마다와 창에 포커스가 돌아올 때 다시 읽고, 안 읽은 수를 탭 제목에 붙인다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppHeader, ThemeModeControl, WithdrawalDialog, redirectToLogin, useAuthSession, useThemePreference } from '@myworld/ui-common';
+import { AppHeader, LoginRequired, ThemeModeControl, WithdrawalDialog, redirectToLogin, useAuthSession, useThemePreference } from '@myworld/ui-common';
 import { AUTH_UI_URL, GATEWAY_URL, SERVICE_URLS, notifyApi } from './api.js';
 import { APP_NAME, documentTitle, parseRoute, unreadAnnouncement } from './lib/rooms.js';
 import { navigate, useLocation } from './router.jsx';
@@ -39,7 +39,7 @@ function useRooms(notify, enabled) {
 }
 
 export function App() {
-  const { accessToken, checking, isLoggedIn, api, logout, expire } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking, isLoggedIn, loginStalled, api, logout, expire } = useAuthSession(GATEWAY_URL);
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const notify = useMemo(() => notifyApi(api), [api]);
   const rooms = useRooms(notify, isLoggedIn);
@@ -70,10 +70,9 @@ export function App() {
     (pane?.querySelector(`[data-service="${was}"]`) ?? pane?.querySelector('h1'))?.focus();
   }, [route.name, route.service]);
 
-  if (checking) return null;
-  if (!isLoggedIn) {
-    redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
-    return null;
+  if (checking || !isLoggedIn) {
+    const returnTo = window.location.origin + window.location.pathname + window.location.search;
+    return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
   }
 
   return (

@@ -189,10 +189,12 @@ JWT 검증은 게이트웨이만 한다. 어드민 UI를 포함한 모든 클라
 [myworld-auth] AuthController.silent() → AuthService.silentAuth()
     │ 쿠키 JWT 검증 → 유저 활성 여부 재확인 → 새 JWT 재발급 (매번 새로 서명, iat도 갱신)
     ▼
-[auth-ui-web] → redirect_uri?accessToken={새 JWT} 로 브라우저 리다이렉트
+[auth-ui-web] → redirect_uri 로 브라우저 리다이렉트 (주소에 토큰을 붙이지 않는다)
     ▼
-[각 서비스 UI] URL의 accessToken을 자신의 localStorage에 저장 후 URL 파라미터 제거
+[각 서비스 UI] 스스로 POST /api/v1/auth/silent 를 불러 토큰을 받아 메모리에 둔다
 ```
+
+2026-12-23(T-58c)부터 auth-ui는 돌려보내는 주소에 `?accessToken=`을 붙이지 않는다. 주소의 토큰이 화면 서버 접근 로그, 브라우저 기록, Referer에 남기 때문이다. 각 서비스 UI는 먼저 스스로 silent를 부르고, 실패할 때만 auth-ui로 간다. 돌아온 직후의 silent가 또 실패하면 다시 보내지 않고 안내를 보인다. 자세한 흐름과 조건은 [jwt-security.md](jwt-security.md) 4.4에 있다.
 
 **핵심 특성:** 이 흐름을 서비스마다(invest 진입, portfolio 진입 등) 각각 거치기 때문에, 한 유저가 여러 서비스를 열어두면 **서비스별로 서로 다른 JWT 문자열**(서명은 같은 키지만 `iat`/발급 시각이 다름)을 각자 들고 있게 된다. §6.2의 로그아웃 설계는 이 특성을 전제로 한다.
 

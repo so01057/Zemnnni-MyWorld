@@ -109,7 +109,7 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 ## 웹 화면
 
 - 앱: `apps/myworld-notify-ui-web/` (Vite + React, `@myworld/ui-common`). dev 포트 `5181`(home 5180 다음 빈 값). 구성은 yuunnmy 화면과 같다(env, Dockerfile, manifest·sw·아이콘). 새 npm 의존성은 없다.
-- 로그인만 하면 쓴다(`useAuthSession`, 없으면 `redirectToLogin`). 가입 절차와 정회원 확인이 없다.
+- 로그인만 하면 쓴다(`useAuthSession`과 ui-common `LoginRequired`: 확인 중 표시, 없으면 로그인 화면으로, 로그인에서 막 돌아왔는데도 silent가 실패하면 안내에서 멈춤). 가입 절차와 정회원 확인이 없다.
 - 주소는 둘이다: `/`(방 목록), `/rooms/<service>`(방 화면). 넓은 화면은 두 칸을 함께 보이고, 720px 이하에서는 한 번에 한 칸만 보인다. 방 화면의 뒤로 가기 버튼은 앱 안에서 들어왔으면 `history.back()`이라 브라우저 뒤로 가기와 같고, 주소로 바로 열었으면 `/`로 바꿔 간다(`src/router.jsx`).
 - 방 목록은 `GET /rooms`가 준 순서와 안 읽은 수 그대로다. 방 이름만 화면이 한글로 바꾼다(`src/lib/rooms.js`: plan 일정, invest 투자, portfolio 포트폴리오, blog 블로그, yuunnmy 노트, system 시스템). 모르는 `service`는 값 그대로 보인다.
 - 방 화면은 새것이 아래다. 위에 닿거나 "이전 알림 더 보기"를 누르면 `before=<nextBefore>`로 더 읽는다. 받은 알림이 칸을 다 채우지 못했는데 `hasNext`면 이어서 읽는다. 합치는 규칙은 `src/lib/timeline.js`(`mergeNewest`, `prependOlder`)에 있다.
