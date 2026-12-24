@@ -6,10 +6,12 @@
  *   node scripts/verify-scope.mjs --shell    verify.sh 가 eval 할 SCOPE_* 변수와 위 보고를 찍는다
  *   node scripts/verify-scope.mjs --json     고른 결과를 JSON 으로
  *
- * 기준: VERIFY_BASE(없으면 E2E_SCREENS_BASE), 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지
- * (커밋 안 한 것, 추적 안 된 새 파일 포함). VERIFY_HEAD(없으면 E2E_SCREENS_HEAD)가 있으면 기준..HEAD 커밋만 본다.
+ * 기준: origin/main(또는 main)의 끝. 바뀐 파일은 "main 에 HEAD 를 머지하면 main 에서 실제로 바뀌는 파일"(main 끝과 머지 결과 트리의 차이)에
+ * 작업 트리의 커밋 안 한 것과 추적 안 된 새 파일을 더한 것이다. merge-base 부터 읽지 않으므로 merge-base 가 둘 이상인 교차 merge 도,
+ * main 보다 뒤처진 브랜치도 같은 방식으로 고른다(scripts/owner-gate.mjs 와 같은 기준). main 과 충돌하면 고르지 않고 전부 돈다.
+ * VERIFY_BASE(없으면 E2E_SCREENS_BASE)를 주면 머지하지 않고 그 커밋부터 작업 트리까지를 그대로 견준다.
+ * VERIFY_HEAD(없으면 E2E_SCREENS_HEAD)가 있으면 작업 트리 대신 그 커밋을 본다.
  * 바뀐 파일은 이름 바꾸기 감지를 끄고(--no-renames) 읽는다. 켜 두면 옮긴 파일의 옛 경로가 빠져, 파일을 잃은 단위가 검증에서 빠진다.
- * merge-base 가 둘 이상이면(교차 merge) 어느 쪽으로 봐도 빠지는 파일이 생길 수 있어 고르지 않고 전부 돈다.
  *
  * 규칙(classify). 서비스·앱 목록은 저장소에서 읽는다(go.work, settings.gradle, apps/ 아래 폴더).
  *   go.work 의 Go 서비스 폴더              → 그 모듈의 gofmt·vet·test 와 통합 테스트
@@ -180,29 +182,48 @@ export function forcedAllReason(env = process.env, { screens = false } = {}) {
 }
 
 /*
- * main과 갈라진 뒤 바뀐 파일 → { base, head, range, files }. head 가 없으면 작업 트리까지(커밋 안 한 것, 스테이징한 것,
- * 추적 안 된 새 파일 포함), 있으면 기준..head 커밋만 본다(지난 PR로 규칙을 시험할 때).
- * 옮기거나 지운 파일은 옛 경로도 나온다. 기준을 못 찾거나 merge-base 가 둘 이상이면 null(전부 돈다). cwd 는 시험용
+ * base 에 head 를 머지한 결과 트리(작업 폴더와 인덱스를 건드리지 않는다, git 2.38 이상). 충돌하거나 공통 조상이 없거나 git 이 실패하면 null
+ */
+export function mergedTree(dir, base, head) {
+  try {
+    const tree = gitIn(dir, 'merge-tree', '--write-tree', '--no-messages', base, head);
+    return /^[0-9a-f]{40,64}$/.test(tree) ? tree : null;
+  } catch {
+    return null;
+  }
+}
+
+/*
+ * main 에 머지하면 바뀌는 파일 → { base, head, range, files, merged }. base 는 main 끝(origin/main, 없으면 main)이고,
+ * files 는 main 끝과 "main 에 head 를 머지한 결과"의 차이다. head 가 없으면 HEAD 를 머지해 보고, 작업 트리의 커밋 안 한 것
+ * (스테이징한 것 포함)과 추적 안 된 새 파일을 더한다. 옮기거나 지운 파일은 옛 경로도 나온다.
+ * base 를 직접 주면 머지하지 않고 base 부터 head(없으면 작업 트리)까지를 그대로 견준다(verify-reuse.mjs, 지난 PR로 규칙을 시험할 때).
+ * range 는 e2e-screens.mjs 가 제 파일의 바뀐 줄을 읽을 때 git diff 에 넘기는 범위다.
+ * 기준을 못 찾거나 main 과 충돌하면 null(전부 돈다). cwd 는 시험용
  */
 export function changedSince({ base, head, cwd = root } = {}, env = process.env) {
   base ??= env.VERIFY_BASE || env.E2E_SCREENS_BASE || undefined;
   head ??= env.VERIFY_HEAD || env.E2E_SCREENS_HEAD || undefined;
   try {
-    if (!base) {
+    const names = (...range) => gitRaw(cwd, ...DIFF_NAMES, ...range, '--').split('\0');
+    const merged = !base;
+    let diff;
+    if (base) {
+      diff = names(...(head ? [base, head] : [base]));
+    } else {
       for (const ref of ['origin/main', 'main']) {
-        let bases;
-        try { bases = gitIn(cwd, 'merge-base', '--all', head || 'HEAD', ref).split('\n').filter(Boolean); } catch { continue; }
-        if (bases.length !== 1) return null;
-        [base] = bases;
-        break;
+        try { base = gitIn(cwd, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`); } catch { continue; }
+        if (base) break;
       }
+      if (!base) return null;
+      const tree = mergedTree(cwd, base, head || 'HEAD');
+      if (!tree) return null;
+      diff = [...names(base, tree), ...(head ? [] : names('HEAD'))];
     }
-    if (!base) return null;
     const range = head ? [base, head] : [base];
-    const diff = gitRaw(cwd, ...DIFF_NAMES, ...range, '--').split('\0');
     const untracked = head ? [] : gitRaw(cwd, 'ls-files', '--others', '--exclude-standard', '-z').split('\0').filter((f) => !UNTRACKED_GENERATED.includes(f));
     const files = [...new Set([...diff, ...untracked].filter(Boolean))];
-    return { base, head, range, files };
+    return { base, head, range, files, merged };
   } catch {
     return null;
   }
@@ -214,10 +235,10 @@ export function currentScope(env = process.env, layout = repoLayout(), cwd = roo
   if (forced) return { scope: allScope(forced, layout), note: forced };
   const changed = changedSince({ cwd }, env);
   if (!changed) {
-    const reason = 'main과의 기준 커밋을 하나로 정하지 못했다(얕은 clone, 기준 없음, merge-base 가 둘 이상인 교차 merge)';
+    const reason = 'main 에 머지한 결과를 만들지 못했다(얕은 clone, 기준 없음, main 과 충돌)';
     return { scope: allScope(reason, layout), note: reason };
   }
-  return { scope: selectScope(changed.files, layout), note: `기준 ${changed.base.slice(0, 9)}, 바뀐 파일 ${changed.files.length}개` };
+  return { scope: selectScope(changed.files, layout), note: `기준 ${changed.base.slice(0, 9)}${changed.merged ? '(main 끝, 머지 결과와 견줌)' : ''}, 바뀐 파일 ${changed.files.length}개` };
 }
 
 const list = (part) => (part.all ? '전부' : part.names.join(', '));

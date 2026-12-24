@@ -1,12 +1,17 @@
 name: verify
 
-# PR마다 npm run verify:full 을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
+# PR마다 bash scripts/verify.sh full(로컬의 npm run verify:full 과 같은 것)을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
+# 검증은 package.json 의 스크립트를 거치지 않고 scripts/verify.sh 를 직접 부른다. package.json 은 민감한 경로가 아니라서,
+# npm run 으로 부르면 PR이 "verify" 줄만 바꿔 검증을 비울 수 있다. scripts/verify.sh 는 민감한 경로다.
 #   - verify      : lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
 #                   무엇을 돌지는 scripts/verify-scope.mjs 가 바뀐 파일로 고른다. 공통이 바뀌면 전부 돈다.
 #                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다(scripts/verify-reuse.mjs).
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정
+#                   바뀐 파일은 "지금 base 끝에 PR head 를 머지하면 base 에서 바뀌는 파일"이다. 충돌하면 판정하지 않고 실패한다.
+# verify·autopost·owner-gate 는 모두 GitHub 가 준 merge 커밋(옛 main 에 합친 것일 수 있다)이 아니라
+# job 이 방금 fetch 한 origin/<base> 와 PR head 의 머지 결과를 본다.
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
 #                   민감한 경로 없음 또는 보안 점검 통과 → 머지
 # 민감한 경로가 있으면 'needs-owner' 라벨과 댓글을 남긴다. verifier가 Opus로 보안 점검을 하고 통과하면
@@ -53,7 +58,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      # scripts/verify-scope.mjs 가 origin/main 과의 merge-base 로 바뀐 단위를 고른다(PR 실행은 아래에서 합친 커밋의 첫 부모 = 지금 main).
+      # scripts/verify-scope.mjs 가 origin/main 끝과 "origin/main 에 HEAD 를 머지한 결과"의 차이로 바뀐 단위를 고른다(PR 실행은 아래에서 합친 커밋이 HEAD 라 그 차이가 곧 이 PR의 변경이다).
       # 이력이 없으면 전부 돈다. push·schedule·workflow_dispatch 는 늘 전부다.
       - uses: actions/checkout@v4
         with:
@@ -122,7 +127,7 @@ jobs:
         env:
           MYWORLD_VERIFY_SKIP_PYTHON: '1'
           VERIFY_ALL: ${{ github.event_name != 'pull_request' && '1' || '' }}
-        run: npm run verify:full
+        run: bash scripts/verify.sh full
       - name: Record verified main
         # verify:full 이 통과한 PR 실행만, 실제로 검증한 main(위에서 fetch 해 합친 origin/<base>)을 아티팩트 이름으로 남긴다.
         # 뒤에 오는 라벨 실행이 이 이름으로 "같은 head SHA 를 어느 main 으로 검증했는지"를 읽는다.
@@ -171,16 +176,29 @@ jobs:
         with:
           fetch-depth: 0
       - id: diff
+        # PR: 지금 base 끝에 PR head 를 머지한 결과에서 아래 경로가 바뀌는지 본다(verify·owner-gate 와 같은 기준, 작업 폴더는 건드리지 않는다).
+        # push: 밀기 전 커밋과 민 커밋을 그대로 견준다. schedule·workflow_dispatch 는 늘 돈다.
+        # 머지 결과를 못 만들거나(충돌 등) git diff 가 실패하면 changed=true 다(돌리는 쪽으로 떨어진다).
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
-            changed=true
-          elif git diff --name-only "$BASE...$HEAD" -- apps/myworld-yuunnmy-autopost .github/workflows/verify.yml scripts/verify.sh | grep -q .; then
-            changed=true
-          else
-            changed=false
+          set -euo pipefail
+          paths=(apps/myworld-yuunnmy-autopost .github/workflows/verify.yml scripts/verify.sh)
+          changed=true
+          if [ "$EVENT_NAME" = pull_request ]; then
+            git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+            main="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+            git cat-file -e "$HEAD^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD"
+            if tree="$(git merge-tree --write-tree --no-messages "$main" "$HEAD")" \
+              && git diff --no-renames --quiet "$main" "$tree" -- "${paths[@]}"; then
+              changed=false
+            fi
+            echo "지금 $BASE_REF $main + PR head $HEAD 의 머지 결과로 봤다."
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            if git diff --no-renames --quiet "$BEFORE" "$HEAD" -- "${paths[@]}"; then changed=false; fi
           fi
           echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
 
@@ -193,11 +211,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge PR head into current main
+        # verify job 의 같은 이름 단계와 같다. checkout 이 준 refs/pull/N/merge 는 옛 main 에 합친 커밋일 수 있어,
+        # 방금 fetch 한 base 브랜치에 PR head 를 여기서 합치고 pytest 는 이 트리에서 돈다. 충돌하면 job 이 실패한다.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          main="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
+          git checkout --quiet --detach "$main"
+          git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
+            merge --no-ff --no-edit -m "Merge $HEAD_SHA into $main" "$HEAD_SHA" \
+            || { echo "::error::PR head $HEAD_SHA 를 지금 $BASE_REF($main)에 합치지 못했다(충돌). $BASE_REF 에 맞춰 rebase 한 뒤 다시 push 한다."; exit 1; }
+          [ "$(git rev-parse HEAD^1)" = "$main" ] && [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] \
+            || { echo "::error::합친 커밋의 부모가 지금 $BASE_REF 와 PR head 가 아니다."; exit 1; }
+          echo "검증할 커밋: $(git rev-parse HEAD) = 지금 main $main + PR head $HEAD_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: pytest
-        # 돌지 말지는 autopost-changes 가 이미 정했다. 얕은 checkout 이라 verify.sh 가 범위를 다시 고르지 않게 한다.
+        # 돌지 말지는 autopost-changes 가 이미 정했다. verify.sh 가 범위를 다시 고르지 않게 한다.
         env:
           VERIFY_ALL: '1'
         run: bash scripts/verify.sh python
@@ -251,19 +290,35 @@ jobs:
       - name: Check out gate from base
         # 판정은 PR이 고친 게이트가 아니라 base 브랜치의 scripts/owner-gate.mjs 와 .github/CODEOWNERS 로 한다.
         # 이 job은 PR 쪽 코드를 실행하지 않는다(PR 쪽 시험은 verify job에서 돈다).
+        # base 끝은 GitHub 가 준 merge 커밋의 첫 부모가 아니라 여기서 방금 fetch 한 origin/<base> 의 커밋이다.
+        # 옛 main 에 머문 merge 커밋으로 판정하면, 그 사이 main 에 들어온 민감한 변경을 되돌리는 PR을 놓친다.
+        # 게이트 코드도, 판정의 base 도 이 한 커밋(steps.base.outputs.sha)으로 고정한다. fetch 는 자격 없이 한다(공개 저장소).
+        # fetch 나 rev-parse 가 실패하면 이 단계가 실패하고, 판정 없이 job 이 실패해 자동 머지되지 않는다.
+        id: base
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          base="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
+          echo "checkout 이 준 커밋: $(git rev-parse HEAD), 부모: $(git log -1 --format=%P)"
+          echo "판정할 것: 지금 $BASE_REF $base 에 PR head $HEAD_SHA 를 머지한 결과"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
       - id: gate
+        # 바뀐 파일은 base 쪽 게이트가 git merge-tree 로 만든 머지 결과(작업 폴더를 건드리지 않는다)와 base 끝의 차이다.
+        # 머지가 충돌하면 게이트가 판정 없이 실패하고(exit 1), gate 출력이 비어 아래 단계가 소유자 확인으로 본다.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           EVENT_ACTION: ${{ github.event.action }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -o pipefail
-          node "$RUNNER_TEMP/base/scripts/owner-gate.mjs" "origin/$BASE_REF" "$HEAD_SHA" | tee "$RUNNER_TEMP/gate.txt"
+          node "$RUNNER_TEMP/base/scripts/owner-gate.mjs" "$BASE_SHA" "$HEAD_SHA" | tee "$RUNNER_TEMP/gate.txt"
       - name: Reset security check after push
         # 점검한 뒤 바뀐 코드가 머지되지 않도록, 민감한 PR에 새 커밋이 오면 보안 점검 통과와 머지 요청을 뗀다.
         # 민감하지 않은 PR은 예전처럼 automerge 를 그대로 두고 새 커밋으로 다시 verify 한다.

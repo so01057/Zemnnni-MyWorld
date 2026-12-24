@@ -10,23 +10,27 @@
  * 환경 변수 PR(번호)과 GITHUB_REPOSITORY가 있으면 민감한 PR의 보안 점검 통과를 gh api로 확인한다.
  * 통과 조건은 securityOk()에 있다. EVENT_ACTION=synchronize(새 push)면 통과로 보지 않는다.
  *
- * 바뀐 파일은 changedFiles()가 읽는다. 옮기거나 이름을 바꾼 파일은 옛 경로와 새 경로를 둘 다 본다.
+ * 바뀐 파일은 "base에 head를 머지하면 base에서 실제로 바뀌는 파일"이다(mergeResult()). 머지가 충돌하면 판정하지 않고 실패한다.
+ * 옮기거나 이름을 바꾼 파일은 옛 경로와 새 경로를 둘 다 본다. 경로는 대소문자를 가리지 않고 패턴과 견준다.
  *
  * 출력: 걸린 파일과 패턴. GITHUB_OUTPUT이 있으면 sensitive=true|false, security_ok=true|false,
  * gate=pass|owner, files=<쉼표 목록>을 쓴다.
- * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류나 gh api 오류일 때만이다.
+ * 판정 결과와 상관없이 종료 코드는 0이다. 실패는 입력 오류, 머지 충돌, git이나 gh api 오류일 때만이고, 그때는 GITHUB_OUTPUT을 쓰지 않는다.
  *
  * CI는 PR 쪽이 아니라 base 브랜치 쪽 이 파일과 CODEOWNERS로 판정한다(verify.yml owner-gate job).
  * 그래서 이 파일을 고친 PR은 머지된 뒤부터 그 판정이 쓰인다.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/* CODEOWNERS 패턴을 정규식으로 바꾼다. 이 저장소가 쓰는 모양만 지원한다. 경로에 줄바꿈이 있어도 걸리게 s 플래그를 쓴다. */
+/*
+ * CODEOWNERS 패턴을 정규식으로 바꾼다. 이 저장소가 쓰는 모양만 지원한다. 경로에 줄바꿈이 있어도 걸리게 s 플래그를 쓴다.
+ * i 플래그로 대소문자를 가리지 않는다. 대소문자를 가리지 않는 파일 시스템에서는 .GitHub/ 나 K8S/ 가 같은 폴더로 풀린다.
+ */
 export function toRegex(pattern) {
   const anchored = pattern.startsWith('/');
   const dir = pattern.endsWith('/');
@@ -36,7 +40,7 @@ export function toRegex(pattern) {
     .map((part) => part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]'))
     .join('(?:.*/)?');
   const prefix = anchored || pattern.startsWith('**/') ? '^' : '^(?:.*/)?';
-  return new RegExp(`${prefix}${body}${dir ? '/' : '(?:/|$)'}`, 's');
+  return new RegExp(`${prefix}${body}${dir ? '/' : '(?:/|$)'}`, 'is');
 }
 
 export function rules() {
@@ -54,19 +58,48 @@ export function sensitive(files, list = rules()) {
     .filter((x) => x.rule);
 }
 
+const OID = /^[0-9a-f]{40,64}$/;
+
+function gitOut(cwd, args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
+}
+
 /*
- * base...head 사이에 바뀐 파일 경로. 판정에 쓰는 유일한 파일 목록이다.
- *   --no-renames : 옮기거나 이름을 바꾼 파일을 옛 경로 삭제 + 새 경로 추가로 읽는다. 이름 바꾸기 감지가 켜져 있으면
- *                  --name-only가 새 경로만 찍어, 민감한 파일을 밖으로 옮긴 PR이 민감하지 않게 보인다.
- *                  복사 감지도 함께 꺼지고, 사용자 git 설정(diff.renames)보다 앞선다.
- *   -z           : 경로를 NUL로 끊어 그대로 읽는다. -z가 없으면 git이 한글·따옴표·제어 문자가 든 경로를
- *                  따옴표로 감싸고 바꿔 적어 패턴에 걸리지 않는다.
- * git이 실패하면 던진다. 판정을 내지 않고 끝나므로 자동 머지되지 않는다.
+ * base에 head를 머지한 결과 → { base, head, tree, files }. files가 판정에 쓰는 유일한 파일 목록이다:
+ * base 커밋과 머지 결과 트리의 차이, 곧 이 PR을 머지하면 base 브랜치에서 실제로 바뀌는 파일이다.
+ * merge base부터 head까지(git diff base...head)로 읽지 않는 까닭: head가 base의 조상 둘을 합친 교차 merge면 merge base가
+ * 둘이고 git이 하나만 골라, base의 민감한 파일을 옛 내용으로 되돌리는 변경이 목록에서 빠질 수 있다.
+ * 머지 결과로 읽으면 base가 head보다 앞서 있어도(뒤처진 브랜치) base 쪽 변경은 목록에 들어오지 않는다.
+ *   merge-tree --write-tree : 작업 폴더와 인덱스를 건드리지 않고 머지 결과 트리만 만든다(git 2.38 이상).
+ *   --no-renames            : 옮기거나 이름을 바꾼 파일을 옛 경로 삭제 + 새 경로 추가로 읽는다. 이름 바꾸기 감지가 켜져 있으면
+ *                             --name-only가 새 경로만 찍어, 민감한 파일을 밖으로 옮긴 PR이 민감하지 않게 보인다.
+ *                             복사 감지도 함께 꺼지고, 사용자 git 설정(diff.renames)보다 앞선다.
+ *   -z                      : 경로를 NUL로 끊어 그대로 읽는다. -z가 없으면 git이 한글·따옴표·제어 문자가 든 경로를
+ *                             따옴표로 감싸고 바꿔 적어 패턴에 걸리지 않는다.
+ * 머지가 충돌하거나(공통 조상이 없는 경우 포함) git이 실패하면 던진다. 판정을 내지 않고 끝나므로 자동 머지되지 않는다.
  */
+export function mergeResult(base, head = 'HEAD', cwd = root) {
+  const commit = (rev) => {
+    const sha = gitOut(cwd, ['rev-parse', '--verify', '--end-of-options', `${rev}^{commit}`]).trim();
+    if (!OID.test(sha)) throw new Error(`커밋을 읽지 못했다: ${rev}`);
+    return sha;
+  };
+  const baseSha = commit(base);
+  const headSha = commit(head);
+  const merged = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', baseSha, headSha], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const [tree, ...conflicts] = (merged.stdout ?? '').split('\0').filter(Boolean);
+  if (merged.status === 1) {
+    throw new Error(`head ${headSha}를 base ${baseSha}에 머지하면 충돌한다: ${[...new Set(conflicts)].map(printable).join(', ') || '충돌 파일을 읽지 못했다'}`);
+  }
+  if (merged.status !== 0 || conflicts.length || !OID.test(tree ?? '')) {
+    throw new Error(`머지 결과를 만들지 못했다(git merge-tree, 종료 코드 ${merged.status}): ${(merged.stderr || merged.error?.message || '').trim()}`);
+  }
+  const files = gitOut(cwd, ['diff', '--no-renames', '--name-only', '-z', baseSha, tree, '--']).split('\0').filter(Boolean);
+  return { base: baseSha, head: headSha, tree, files };
+}
+
 export function changedFiles(base, head = 'HEAD', cwd = root) {
-  return execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', `${base}...${head}`, '--'], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 })
-    .split('\0')
-    .filter(Boolean);
+  return mergeResult(base, head, cwd).files;
 }
 
 /* 출력에 쓸 경로. 제어 문자를 \xNN으로 바꿔, 줄바꿈이 든 경로가 GITHUB_OUTPUT이나 PR 코멘트에 줄을 끼워 넣지 못하게 한다. */
@@ -131,9 +164,19 @@ function fetchSecurityInputs(repo, pr) {
 const args = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let files;
+  let headSha;
   if (args[0] === '--files') files = args.slice(1);
-  else if (args[0]) files = changedFiles(args[0], args[1]);
-  else {
+  else if (args[0]) {
+    try {
+      const merged = mergeResult(args[0], args[1]);
+      ({ files, head: headSha } = merged);
+      console.log(`판정 기준: base ${merged.base}에 head ${merged.head}를 머지한 결과(트리 ${merged.tree})`);
+    } catch (e) {
+      console.error(`판정 실패: ${e.message}`);
+      console.error('판정을 내지 않았다. 자동 머지하지 않는다.');
+      process.exit(1);
+    }
+  } else {
     console.error('사용법: node scripts/owner-gate.mjs <base> [head] | --files <파일...>');
     process.exit(2);
   }
@@ -143,8 +186,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`민감한 경로 ${hits.length}개 (보안 점검 통과 또는 소유자 확인 필요):`);
     for (const h of hits) console.log(`  ${printable(h.file)}  ← ${h.rule.pattern}`);
     const { PR: pr, GITHUB_REPOSITORY: repo, EVENT_ACTION: action } = process.env;
-    if (pr && repo && args[0] !== '--files') {
-      const headSha = execFileSync('git', ['rev-parse', args[1] ?? 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    if (pr && repo && headSha) {
       secure = securityOk({ ...fetchSecurityInputs(repo, pr), headSha, action });
     }
     console.log(`보안 점검: ${secure.ok ? '통과' : '미통과'} (${secure.reason})`);
