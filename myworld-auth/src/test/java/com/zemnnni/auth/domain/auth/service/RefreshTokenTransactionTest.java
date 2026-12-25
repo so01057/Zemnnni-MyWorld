@@ -1,6 +1,7 @@
 package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
@@ -72,7 +73,8 @@ import static org.mockito.BDDMockito.given;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, RefreshTokenTransactionTest.TestBeans.class})
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRowLock.class,
+        RefreshTokenTransactionTest.TestBeans.class})
 class RefreshTokenTransactionTest {
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 25, 12, 0);

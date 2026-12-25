@@ -31,8 +31,8 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@RequestBody final LoginRequest request,
                                             HttpServletResponse response) {
-        /* 값이 빈 요청은 서비스로 넘기지 않는다. 응답은 로그인 실패와 같다 */
-        if (request.hasBlankField()) {
+        /* 쓸 수 없는 값의 요청은 서비스로 넘기지 않는다. 응답은 로그인 실패와 같다 */
+        if (request.hasUnusableField()) {
             throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
         }
         log.debug("[AuthController] 로그인 API 호출 - loginId: {}", request.getLoginId());

@@ -55,7 +55,10 @@ public enum AuthErrorCode implements ErrorCode {
     WITHDRAWAL_CONFIRM_REQUIRED(HttpStatus.BAD_REQUEST, "AUTH042"),
     THEME_MODE_VALUE_INVALID(HttpStatus.BAD_REQUEST, "AUTH043"),
     OAUTH_EMAIL_IN_USE(HttpStatus.CONFLICT, "AUTH044"),
-    OAUTH_ACCOUNT_IN_USE(HttpStatus.CONFLICT, "AUTH045");
+    OAUTH_ACCOUNT_IN_USE(HttpStatus.CONFLICT, "AUTH045"),
+    FIELD_TOO_LONG(HttpStatus.BAD_REQUEST, "AUTH046"),
+    FIELD_CHARACTER_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "AUTH047"),
+    SESSION_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "AUTH048");
 
     private final HttpStatus status;
     private final String code;

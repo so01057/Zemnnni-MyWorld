@@ -3,6 +3,7 @@ package com.zemnnni.auth.domain.user.service;
 import com.zemnnni.auth.domain.code.ThemeModeCode;
 import com.zemnnni.auth.domain.code.repository.AuthCodeRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.constants.Language;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
@@ -27,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserPreferenceService {
 
     private static final String DEFAULT_ACCENT_COLOR = "#3172E0";
+    private static final int THEME_MODE_MAX_LENGTH = 50;
+    private static final int LANGUAGE_MAX_LENGTH = 10;
     private static final java.util.regex.Pattern HEX_COLOR_PATTERN = java.util.regex.Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     private final UserPreferenceRepository userPreferenceRepository;
@@ -87,6 +90,7 @@ public class UserPreferenceService {
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.PREFERENCE_NOT_FOUND));
 
         /* themeModeCd가 오면 그 값이 이기고, darkModeYn만 오면 Y → DARK, N → LIGHT로 옮긴다 */
+        InputText.check(request.getThemeModeCd(), "themeModeCd", THEME_MODE_MAX_LENGTH);
         if (request.getThemeModeCd() != null) {
             String themeModeCd = request.getThemeModeCd().trim().toUpperCase();
             if (!authCodeRepository.existsByGroupCodeAndCodeAndUseYn(ThemeModeCode.GROUP, themeModeCd, YnUtils.Y)) {
@@ -102,6 +106,7 @@ public class UserPreferenceService {
         }
 
         if (request.getLanguage() != null && !request.getLanguage().isBlank()) {
+            InputText.check(request.getLanguage().trim(), "language", LANGUAGE_MAX_LENGTH);
             pref.setLanguage(request.getLanguage().trim());
         }
 

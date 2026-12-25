@@ -51,7 +51,8 @@ class RefreshTokenServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-        service = new RefreshTokenService(refreshTokenRepository, settingService, clock);
+        service = new RefreshTokenService(refreshTokenRepository, settingService, clock,
+                org.mockito.Mockito.mock(com.zemnnni.auth.domain.auth.support.UserRowLock.class));
     }
 
     private RefreshToken stored(final LocalDateTime expiresDt, final String revokedYn, final LocalDateTime rotatedDt) {

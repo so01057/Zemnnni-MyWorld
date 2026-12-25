@@ -14,6 +14,7 @@ import com.zemnnni.auth.domain.setting.dto.SystemSettingResponse;
 import com.zemnnni.auth.domain.setting.entity.SystemSetting;
 import com.zemnnni.auth.domain.setting.repository.SystemSettingRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.exception.ZemnnniException;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,9 @@ public class SystemSettingService {
     private static final Map<String, String[]> DEFAULTS = Map.of(
             REFRESH_TOKEN_EXPIRY_DAYS, new String[]{"30", "리프레시 토큰(자동 로그인 유지) 만료 기간 - 일 단위, 최대 " + RefreshTokenService.ABSOLUTE_MAX_DAYS + "일"}
     );
+
+    private static final int SETTING_KEY_MAX_LENGTH = 100;
+    private static final int SETTING_VALUE_MAX_LENGTH = 500;
 
     private final SystemSettingRepository settingRepository;
     private final Map<String, String> cache = new ConcurrentHashMap<>();
@@ -96,6 +100,8 @@ public class SystemSettingService {
             throw new ZemnnniException(AuthErrorCode.SETTING_VALUE_REQUIRED);
         }
         final String value = rawValue.trim();
+        InputText.check(key, "key", SETTING_KEY_MAX_LENGTH);
+        InputText.check(value, "value", SETTING_VALUE_MAX_LENGTH);
         final SystemSetting setting = settingRepository.findById(key)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SETTING_KEY_NOT_FOUND, key));
 
