@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
+import { logoutThenClear } from './logoutThenClear.js';
 
 
 /* "YYYY-MM-DD" ↔ 로컬 Date. new Date("YYYY-MM-DD")는 UTC로 읽혀 하루가 밀릴 수 있어 직접 조립한다. */
@@ -793,10 +794,7 @@ export default function App() {
   };
 
   /* 로그아웃 후 토큰이 비면 아래 !isAuthenticated 분기가 로그인 화면으로 보낸다 */
-  const handleLogout = async () => {
-    await logout();
-    setPortfolios([]);
-  };
+  const handleLogout = () => logoutThenClear(logout, () => setPortfolios([]));
 
   if (ssoChecking || !isAuthenticated) {
     const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);

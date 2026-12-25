@@ -25,6 +25,7 @@ import { AdminConcepts } from './components/AdminConcepts.jsx';
 import { AdminSponsorTemplates } from './components/AdminSponsorTemplates.jsx';
 import { AdminStyleGuide } from './components/AdminStyleGuide.jsx';
 import { AutopostPage } from './components/AutopostPage.jsx';
+import { LogoutButton } from './components/LogoutButton.jsx';
 import { NotFoundPage } from './components/NotFoundPage.jsx';
 import { Notice } from './components/Notice.jsx';
 import { ReviewList } from './components/ReviewList.jsx';
@@ -142,7 +143,7 @@ export function App() {
           )}>
             {membership.status === 'joinError' ? '승인은 됐는데 등록에 실패했어요.' : '불러오지 못했어요.'} {errorText(membership.error)}
           </Notice>
-          <button type="button" className="btn btn-secondary" onClick={logout}>로그아웃</button>
+          <LogoutButton onLogout={logout} />
         </main>
       );
     }
