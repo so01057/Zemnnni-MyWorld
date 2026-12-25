@@ -53,7 +53,8 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 | `WITHDRAWAL_CONSUME_INTERVAL_MS` | `30000` | 탈퇴 스트림을 읽는 간격 |
 | `NOTIFY_RETENTION_DAYS` | `90` | 알림 보관 일수 (`occurred_at` 기준, 1 이상) |
 | `NOTIFY_STREAM_HEARTBEAT_MS` | `25000` | 실시간 연결에 주석 줄(`: ping`)을 보내는 주기. 중간 프록시가 조용한 연결을 끊는 시간보다 짧게 둔다 |
-| `NOTIFY_STREAM_MAX_AGE_MS` | `900000` | 실시간 연결 하나의 최대 수명(15분). 지나면 서버가 끊고 화면이 새 토큰으로 다시 붙는다 |
+| `NOTIFY_STREAM_MAX_AGE_MS` | `900000` | 실시간 연결 하나의 최대 수명(15분). 지나면 서버가 끊고 화면이 새 토큰으로 다시 붙는다. 토큰 만료가 더 이르면 그 시각에 끊는다 |
+| `NOTIFY_STREAM_LOGOUT_CHECK_MS` | `10000` | 연결된 사용자의 로그아웃 시각을 Redis에서 읽는 주기. 로그아웃한 사용자의 연결은 이 시간 안에 끊긴다 |
 | `NOTIFY_STREAM_MAX_PER_USER` | `5` | 사용자 한 명이 파드 하나에 동시에 열 수 있는 실시간 연결 수 |
 
 숫자 변수에 1 이상의 정수가 아닌 값을 넣으면 경고 로그를 남기고 기본값을 쓴다. 보관 일수 0은 첫 정리에서 모든 알림을 지우므로 받지 않는다.
@@ -96,12 +97,29 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - Pub/Sub은 쌓아 두지 않는다. Redis가 잠깐 끊기면 그 사이 신호는 사라진다. 채널에 다시 붙으면(go-redis가 알아서 다시 구독한다) 그 파드의 모든 연결에 `reset`을 보낸다. 신호를 받고 DB를 읽지 못했을 때도 그 사용자에게 `reset`을 보낸다. 신호를 내지 못한 경우(저장은 됐는데 `PUBLISH` 실패)는 경고 로그만 남고, 화면은 다음에 목록을 읽을 때 본다.
 - 이어 받기: `Last-Event-ID: <마지막으로 받은 notification의 id>`로 다시 붙으면 그 알림보다 **뒤에 받은** 알림을 오래된 것부터 `notification`으로 다시 보내고 `unread`를 보낸다. 기준은 id 순서가 아니라 받은 시각(`create_dt`)이다. id는 `occurred_at`을 따르므로, 늦게 도착한 옛 알림은 id가 작아 id 순서로 자르면 빠진다. 받은 시각이 같은(마이크로초까지) 알림은 한 번 더 갈 수 있다. 그 id의 알림이 그 사용자에게 없거나(지웠거나 보관 기간이 지났거나 남의 것) 놓친 알림이 100건(`inbox.ReplayLimit`)을 넘으면 다시 보내지 않고 `reset`을 보낸다.
 - 화면이 지킬 것: 같은 알림이 두 번 올 수 있으니 id로 겹침을 거른다. 처음 열 때는 스트림에 먼저 붙고 나서 목록을 읽는다(반대로 하면 그 사이 알림을 놓친다). `Last-Event-ID`에는 목록에서 본 id가 아니라 스트림으로 받은 마지막 `notification`의 id를 넣고, 받은 적이 없으면 넣지 않는다. 연결이 끝나면(서버가 정상 종료로 끊는 경우 포함) 새 토큰으로 다시 붙는다.
-- 연결 수명: 게이트웨이는 연결을 시작할 때만 토큰을 보고, 만료 시각을 헤더로 넘기지 않는다. 그래서 `NOTIFY_STREAM_MAX_AGE_MS`(기본 15분)가 지나면 서버가 끊는다. 토큰이 만료됐거나 로그아웃한 사용자의 연결이 그만큼은 더 열려 있을 수 있다. 만료 시각에 맞춰 끊으려면 게이트웨이가 만료 시각 헤더를 넘겨야 한다(게이트웨이는 Sensitive 경로라 따로 한다).
+- 연결 수명: 연결은 그 연결을 연 토큰이 살아 있는 동안만 열려 있다. 게이트웨이는 연결을 시작할 때만 토큰을 보므로, 그 뒤는 이 서비스가 게이트웨이가 넘긴 헤더로 지킨다([auth-gateway.md](auth-gateway.md) "게이트웨이가 서비스에 넘기는 헤더"). 헤더는 `go-common/authheader`의 `TokenExpiresAt`, `TokenIssuedAt`로 읽는다.
+  - 만료: `X-User-Token-Exp`(초)의 시각과 `NOTIFY_STREAM_MAX_AGE_MS`(기본 15분) 중 이른 쪽에 끊는다(`reason=token-expired` 또는 `max-age`). 헤더가 없거나 읽을 수 없으면 최대 수명만 쓴다. 만료 시각이 이미 지난 값이면 첫 덩어리를 보낸 직후 끊는다.
+  - 로그아웃: auth가 로그아웃(탈퇴 포함) 때 Redis 키 `auth:logout:{userId}`에 그 시각을 밀리초 유닉스 시각 숫자로 적는다(TTL은 토큰 최대 수명. Java 쪽 `AuthConstants.logoutKey`). 파드마다 `NOTIFY_STREAM_LOGOUT_CHECK_MS`(기본 10초)에 한 번, 연결된 사용자의 키를 `MGET`으로 한꺼번에 읽는다(사용자당 키 하나, 500개씩 묶음. 같은 사용자의 연결이 여럿이어도 한 번 읽는다). 연결을 연 토큰의 발급 시각이 로그아웃 시각보다 뒤가 아니면 끊는다(`reason=logged-out`). 규칙은 게이트웨이(`JwtAuthorizationFilter`)와 같다: `X-User-Token-Iat * 1000 <= 로그아웃 시각`이면 끊고, 같은 값도 끊는다. 로그아웃 뒤에 발급된 토큰으로 연 연결은 남는다.
+  - 발급 시각 헤더가 없는 연결은 로그아웃과 비교하지 못해 최대 수명까지 남는다(게이트웨이도 `iat` 없는 토큰은 로그아웃으로 막지 않는다). 그런 연결만 있으면 Redis를 읽지 않는다.
+  - Redis를 읽지 못하면 연결을 그대로 둔다(알림이 끊기지 않게). 그동안은 만료 시각과 최대 수명이 지킨다. 경고 로그는 첫 실패 때와 그 뒤 1분에 한 번만 남기고, 다시 읽히면 한 줄 남긴다. 값이 숫자가 아니면 게이트웨이도 그 사용자의 요청을 통과시키지 못하므로 로그아웃한 것으로 보고 끊는다.
+  - 화면에는 어느 쪽이든 최대 수명 종료와 똑같이 보인다(응답이 정상으로 끝난다). 화면은 새 토큰으로 다시 붙고, 로그아웃했으면 게이트웨이에서 401을 받아 멈춘다.
 - 동시 연결: 사용자당 파드 하나에 `NOTIFY_STREAM_MAX_PER_USER`(기본 5)개. 넘으면 새 연결을 429 `COMMON429`로 거절한다(오래된 연결을 밀어내지 않는다. 밀어내면 창들이 서로 끊고 다시 붙기를 되풀이한다). 상한은 파드별이라 레플리카가 N개면 최대 N배다.
-- 느린 연결: 연결마다 보낼 덩어리 64개까지 쌓아 둔다. 차면 그 연결만 끊는다. 한 번 쓰기가 10초 안에 끝나지 않아도 끊는다. 다른 연결은 기다리지 않는다.
+- 느린 연결: 연결마다 보낼 덩어리 64개까지 쌓아 둔다. 차면 그 연결만 끊는다. 한 번 쓰기가 10초 안에 끝나지 않아도 끊는다. 둘 다 `reason=slow`다. 다른 연결은 기다리지 않는다.
 - 탈퇴: 탈퇴 이벤트를 처리한 파드가 `kick` 신호를 내고, 모든 파드가 그 사용자의 연결을 끊는다. 토큰이 아직 살아 있으면 다시 붙을 수는 있다(알림은 이미 지워졌다).
 - 내려갈 때: `SIGTERM`을 받으면 전달 고루틴이 모든 연결을 끝내고(`reason=shutdown`) 새 연결은 503 `COMMON503`으로 거절한다. 그래서 HTTP 서버 종료가 열린 연결을 기다리지 않는다.
-- 로그: 연결 시작·종료에 `userId`, 끝난 이유(`client-gone`, `max-age`, `slow`, `kicked`, `shutdown`, `write-failed`), 열려 있던 초만 남긴다. 제목·본문은 남기지 않는다(`TestLogsNeverCarryEventData`, `TestAnnounceFailureNeverFailsTheChange`).
+- 로그: 연결 종료에 끝난 이유(`reason`)와 열려 있던 초만 남긴다. 사용자 id, 토큰의 발급·만료 시각, 제목·본문은 남기지 않는다(`TestLogsNeverCarryEventData`, `TestAnnounceFailureNeverFailsTheChange`). 시작과 종료 줄은 trace id로 잇는다. 이유는 `internal/live/hub.go`의 상수 한 곳에서 정하고, 이유마다 시험이 있다(`TestEveryEndHasItsOwnReason`).
+
+| `reason` | 뜻 |
+|---|---|
+| `client-gone` | 화면이 먼저 끊었다 |
+| `max-age` | 최대 수명(`NOTIFY_STREAM_MAX_AGE_MS`)이 지났다 |
+| `token-expired` | 연결을 연 토큰의 만료 시각이 됐다 |
+| `logged-out` | 연결을 연 토큰이 발급된 뒤에 사용자가 로그아웃했다 |
+| `slow` | 화면이 받지 못해 쓰기가 밀렸다: 쌓아 둔 덩어리가 찼거나 한 번 쓰기가 기한 안에 끝나지 않았다. 읽지 않고 멈춘 연결이 여기다 |
+| `kicked` | 탈퇴 |
+| `shutdown` | 파드가 내려간다 |
+| `write-failed` | 기한과 상관없이 쓰기가 실패했다: 상대가 이미 끊었다 |
+
 - 지연: 받기 주기(`NOTIFY_CONSUME_INTERVAL_MS`)가 아니라 스트림 읽기가 막혀 기다리는 방식이라, 발행부터 화면까지는 보통 바로다. 받기가 실패해 쉬는 동안만 그 주기만큼 늦는다.
 - 다른 창에서 알림을 지웠을 때는 `unread`만 간다. 지워진 알림을 다른 창 목록에서 빼는 이벤트는 아직 없다.
 - 로컬 확인: `curl -N -H "Authorization: Bearer <토큰>" http://127.0.0.1:8080/api/v1/notify/stream`.
@@ -181,7 +199,7 @@ node scripts/e2e-screens.mjs notify
 ## 열린 과제
 
 - smoke: `scripts/e2e-smoke.mjs`가 `/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, `?access_token=`만으로 401, 로그인한 새 사용자의 빈 방 목록을 본다(T-57i). 두 사용자가 각자 자기 알림만 보는지는 스모크에 없다. 스모크는 HTTP만 부르고, 알림은 스트림에 넣어야 생기기 때문이다. 그 확인은 `TestIntegration`이 한다.
-- 실시간 연결의 남은 일: 게이트웨이가 토큰 만료 시각을 헤더로 넘기면 그 시각에 맞춰 끊기(지금은 최대 수명 15분으로 대신한다), 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
+- 실시간 연결의 남은 일: 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면: 남은 것은 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
@@ -289,7 +307,7 @@ SELECT
 5. 알림 서비스가 스트림을 받는지 확인(시험 알림)
    - 운영 스트림에 주인 계정 앞으로 `system` 서비스의 시험 알림 한 건을 넣는다. 사용자 ID는 서버에서만 읽어 셸 변수로 쓰고, 명령 기록·보고·PR에 남기지 않는다. 칸은 [계약](../notification-events.md) 그대로다: `version 1`, `eventId <새 ULID>`, `userId`, `service system`, `type deploy.test`, `title`, `level info`, `dedupeKey deploy.test:<날짜>`, `occurredAt <UTC RFC3339>`. Redis 비밀번호는 `redis-cli`에 인자로 주지 않고 파드 안 환경 변수(`REDISCLI_AUTH`)로 넘긴다.
    - `XLEN myworld:events:notification`이 0으로 돌아오는지(받고 지웠는지), 로그에 `[inbox.Consumer] 알림 이벤트 처리`가 있는지, 화면의 "시스템" 방에 뜨는지 본다. 본 뒤 화면에서 지운다.
-   - 실시간 연결(T-57h)이 운영의 게이트웨이와 Traefik을 지나는지 잰다: 주인 토큰으로 `curl -N -H "Authorization: Bearer <토큰>" https://api.zemnnni.com/api/v1/notify/stream`(토큰은 셸 변수로만 쓰고 기록에 남기지 않는다). 첫 덩어리 `unread`가 오고, `: ping`이 25초마다 오며, 5분 넘게 끊기지 않는지 본다. 15분(900초)에 서버가 끊는 것은 정상이다(로그 `reason=max-age`). 그 전에 끊기면 어디서 몇 초에 끊겼는지 적고, 시간 제한 설정은 후속 PR로 한다(게이트웨이에는 `response-timeout`이 없고 Traefik에는 시간 제한·Buffering 미들웨어가 없다. Traefik v3 문서의 기본값은 `readTimeout` 60초, `writeTimeout` 0, `idleTimeout` 180초다). 이 매니페스트에는 시간 제한 설정을 넣지 않았다.
+   - 실시간 연결(T-57h)이 운영의 게이트웨이와 Traefik을 지나는지 잰다: 주인 토큰으로 `curl -N -H "Authorization: Bearer <토큰>" https://api.zemnnni.com/api/v1/notify/stream`(토큰은 셸 변수로만 쓰고 기록에 남기지 않는다). 첫 덩어리 `unread`가 오고, `: ping`이 25초마다 오며, 5분 넘게 끊기지 않는지 본다. 15분(900초)에 서버가 끊는 것은 정상이다(로그 `reason=max-age`). 토큰 만료가 그보다 이르면 그 시각에 끊기는 것도 정상이다(`reason=token-expired`, T-57n). 그 밖의 이유로 그 전에 끊기면 어디서 몇 초에 끊겼는지 적고, 시간 제한 설정은 후속 PR로 한다(게이트웨이에는 `response-timeout`이 없고 Traefik에는 시간 제한·Buffering 미들웨어가 없다. Traefik v3 문서의 기본값은 `readTimeout` 60초, `writeTimeout` 0, `idleTimeout` 180초다). 이 매니페스트에는 시간 제한 설정을 넣지 않았다.
    - 이 확인만을 위해 실제 Claude를 불러 초안을 만들지 않는다. 주인이 시험용 리뷰로 초안을 만들 일이 있을 때 "노트" 방에 알림이 뜨는지 본다.
 6. yuunnmy를 Redis에 붙이고 알림 켜기(5까지 끝난 뒤)
    - `32`를 apply하는 순간 켠 것으로 본다(위 "나눠서 켜는 것"). 아래 확인은 모두 `32` apply 전에 끝낸다. 하나라도 아니면 apply하지 않는다.
@@ -308,8 +326,8 @@ SELECT
 ### 켠 뒤 알아둘 것
 
 - 알림이 켜진 채 yuunnmy가 다시 뜨면 끊긴 초안마다 실패 알림이 하나씩 나간다(의도된 동작).
-- 로그아웃한 뒤에도 이미 열려 있던 실시간 연결은 최대 15분(`NOTIFY_STREAM_MAX_AGE_MS`) 동안 알림(제목·본문 포함)을 계속 받는다. 같은 토큰으로 새 연결과 다른 API는 401이다. 끊는 일은 T-57n에서 고친다(#305 검증에서 확인).
-- 응답을 읽지 않고 멈춘 실시간 연결이 끊길 때 로그의 이유는 `slow`가 아니라 `write-failed`로 찍힌다(쓰기 10초 제한에 먼저 걸린다). 그 연결만 끊기는 동작은 맞다. 로그에서 느린 연결을 찾을 때 `write-failed`를 본다.
+- 로그아웃하면 이미 열려 있던 실시간 연결은 확인 주기(`NOTIFY_STREAM_LOGOUT_CHECK_MS`, 기본 10초) 안에 끊긴다(`reason=logged-out`, T-57n. 위 "실시간 연결"). 그 사이에는 알림(제목·본문 포함)을 받을 수 있다. 같은 토큰으로 새 연결과 다른 API는 401이다. Redis를 읽지 못하는 동안이나 발급 시각 헤더가 없는 연결은 토큰 만료 시각과 최대 15분(`NOTIFY_STREAM_MAX_AGE_MS`)까지 남는다. T-57n 이전 이미지에서는 로그아웃 뒤에도 최대 15분 동안 남았다(#305 검증에서 확인).
+- 응답을 읽지 않고 멈춘 실시간 연결이 끊길 때 로그의 이유는 `slow`다(T-57n. 쓰기 10초 제한에 걸린 것도 `slow`로 적는다). `write-failed`는 상대가 이미 끊어 쓰기가 실패한 것이다. 그 연결만 끊기는 동작은 같다. T-57n 이전 이미지에서는 읽지 않고 멈춘 연결이 `write-failed`로 찍혔다.
 - 알림 스트림 항목(받는 사람 id, 가게 이름, 리뷰 id)과 탈퇴 스트림의 `userId`가 운영 Redis AOF에 남는다([auth-gateway.md](auth-gateway.md) "Redis").
 - 붙인 뒤부터 탈퇴 정리는 다른 서비스와 같은 의도된 동작이다. 소비자는 이벤트를 하나씩 처리하고, 버킷이나 DB가 멈추면 리뷰 하나에 최대 1분쯤 기다린다([yuunnmy.md](yuunnmy.md) "탈퇴 정리").
 - 알림 서비스가 오래 멈춰 스트림이 10000건을 넘으면 오래된 알림부터 잘린다(위 "받기 규칙").

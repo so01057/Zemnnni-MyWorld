@@ -43,19 +43,22 @@ type Config struct {
 	// StreamHeartbeat is how often a realtime connection gets a comment line, so a proxy does
 	// not cut it while nothing happens.
 	StreamHeartbeat time.Duration
-	// StreamMaxAge is how long a realtime connection may stay open. The gateway checks the token
-	// only when the connection starts and does not pass on when it expires, so this is what
-	// keeps a connection from living on long after its token.
+	// StreamMaxAge is how long a realtime connection may stay open. A connection also ends when
+	// the token that opened it expires; this bounds the ones whose expiry is not known.
 	StreamMaxAge time.Duration
+	// StreamLogoutCheck is how often the logout times of the connected users are read, so a
+	// connection ends within this time after its user logged out.
+	StreamLogoutCheck time.Duration
 	// StreamMaxPerUser is how many realtime connections one user may hold on one pod.
 	StreamMaxPerUser int
 }
 
 // Defaults of the realtime connection.
 const (
-	DefaultStreamHeartbeat  = 25 * time.Second
-	DefaultStreamMaxAge     = 15 * time.Minute
-	DefaultStreamMaxPerUser = 5
+	DefaultStreamHeartbeat   = 25 * time.Second
+	DefaultStreamMaxAge      = 15 * time.Minute
+	DefaultStreamLogoutCheck = 10 * time.Second
+	DefaultStreamMaxPerUser  = 5
 )
 
 // LoadConfig reads the environment, with local-stack defaults for everything that is not secret.
@@ -72,9 +75,10 @@ func LoadConfig() Config {
 		WithdrawalEvery: millis("WITHDRAWAL_CONSUME_INTERVAL_MS", 30*time.Second),
 		RetentionDays:   whole("NOTIFY_RETENTION_DAYS", DefaultRetentionDays),
 
-		StreamHeartbeat:  millis("NOTIFY_STREAM_HEARTBEAT_MS", DefaultStreamHeartbeat),
-		StreamMaxAge:     millis("NOTIFY_STREAM_MAX_AGE_MS", DefaultStreamMaxAge),
-		StreamMaxPerUser: whole("NOTIFY_STREAM_MAX_PER_USER", DefaultStreamMaxPerUser),
+		StreamHeartbeat:   millis("NOTIFY_STREAM_HEARTBEAT_MS", DefaultStreamHeartbeat),
+		StreamMaxAge:      millis("NOTIFY_STREAM_MAX_AGE_MS", DefaultStreamMaxAge),
+		StreamLogoutCheck: millis("NOTIFY_STREAM_LOGOUT_CHECK_MS", DefaultStreamLogoutCheck),
+		StreamMaxPerUser:  whole("NOTIFY_STREAM_MAX_PER_USER", DefaultStreamMaxPerUser),
 	}
 }
 

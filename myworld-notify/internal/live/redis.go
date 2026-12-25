@@ -2,6 +2,8 @@ package live
 
 import (
 	"context"
+	"math"
+	"strconv"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -52,4 +54,49 @@ func (t redisTransport) Listen(ctx context.Context, on func(string), lost func()
 			}
 		}
 	}
+}
+
+/*
+The logout time auth writes and the gateway reads (AuthConstants.logoutKey on the Java side):
+key auth:logout:{userId}, value the logout time in Unix milliseconds as digits, kept for as long
+as a token can live.
+*/
+const logoutKeyPrefix = "auth:logout:"
+
+/* One MGET asks for this many users at most. */
+const logoutBatch = 500
+
+type redisLogouts struct {
+	rdb *redis.Client
+}
+
+// NewRedisLogouts reads the logout times auth keeps in Redis.
+func NewRedisLogouts(rdb *redis.Client) Logouts { return redisLogouts{rdb: rdb} }
+
+func (l redisLogouts) LoggedOutAt(ctx context.Context, userIDs []string) (map[string]int64, error) {
+	found := map[string]int64{}
+	for start := 0; start < len(userIDs); start += logoutBatch {
+		batch := userIDs[start:min(start+logoutBatch, len(userIDs))]
+		keys := make([]string, len(batch))
+		for i, id := range batch {
+			keys[i] = logoutKeyPrefix + id
+		}
+		values, err := l.rdb.MGet(ctx, keys...).Result()
+		if err != nil {
+			return nil, err
+		}
+		for i, v := range values {
+			raw, ok := v.(string)
+			if !ok {
+				continue
+			}
+			at, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil {
+				/* The gateway cannot read this value either and lets none of the user's requests through. */
+				at = math.MaxInt64
+			}
+			found[batch[i]] = at
+		}
+	}
+	return found, nil
 }
