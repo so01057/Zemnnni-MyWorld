@@ -167,6 +167,11 @@ func TestOrdersAndTransactionsStayLenient(t *testing.T) {
 				"/oauth2/token": {401, ``}, "/oauth2/tokenP": {401, ``},
 			}))
 			txs, err := c.FetchTransactions(context.Background(), probeOne, probeTwo, &acct)
+			/* Toss says with the error that the (empty) trades are not a new answer */
+			var old *TradesNotNew
+			if code == Toss && errors.As(err, &old) && old.At.IsZero() {
+				err = nil
+			}
 			if err != nil || len(txs) != 0 {
 				t.Fatalf("transactions = %v %v", txs, err)
 			}

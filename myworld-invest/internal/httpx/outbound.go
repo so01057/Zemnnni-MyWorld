@@ -27,6 +27,8 @@ type StatusError struct {
 	Status      int
 	ContentType string
 	Body        string
+	// RetryAfter is the Retry-After header as it came, "" when there was none.
+	RetryAfter string
 }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
@@ -59,7 +61,8 @@ func Call(ctx context.Context, method, url string, body []byte, headers ...strin
 		return nil, err
 	}
 	if failed {
-		return nil, &StatusError{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: string(raw)}
+		return nil, &StatusError{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: string(raw),
+			RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	return raw, nil
 }

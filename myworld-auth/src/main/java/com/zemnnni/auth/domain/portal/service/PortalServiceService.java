@@ -31,12 +31,16 @@ public class PortalServiceService {
         this.portalServiceRepository = portalServiceRepository;
     }
 
-    /* all이면 숨김 포함 전체(관리 화면), 아니면 노출 대상만(홈) */
-    public List<PortalServiceResponse> getServices(final boolean all) {
-        List<PortalService> services = all
-                ? portalServiceRepository.findAllByOrderBySortOrderAscNameAsc()
-                : portalServiceRepository.findAllByVisibleYnOrderBySortOrderAscNameAsc(YnUtils.Y);
-        return services.stream().map(PortalServiceResponse::from).toList();
+    /* 노출 대상만(홈). 로그인 없이 부르는 공개 경로가 쓴다 */
+    public List<PortalServiceResponse> getVisibleServices() {
+        return portalServiceRepository.findAllByVisibleYnOrderBySortOrderAscNameAsc(YnUtils.Y)
+                .stream().map(PortalServiceResponse::from).toList();
+    }
+
+    /* 숨김 포함 전체(관리 화면). 부르는 쪽이 관리자인지 먼저 확인한다 */
+    public List<PortalServiceResponse> getAllServices() {
+        return portalServiceRepository.findAllByOrderBySortOrderAscNameAsc()
+                .stream().map(PortalServiceResponse::from).toList();
     }
 
     @Transactional

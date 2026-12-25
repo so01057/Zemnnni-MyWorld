@@ -82,12 +82,13 @@ func classify(broker, step string, err error) *APIError {
 	if errors.As(err, &st) {
 		kind := FailResponse
 		switch {
+		/* a 429 says nothing about the key, on the token step too: it never starts the refusal pause */
+		case st.Status >= 500 || st.Status == http.StatusTooManyRequests:
+			kind = FailUnavailable
 		case st.Status == http.StatusUnauthorized || st.Status == http.StatusForbidden:
 			kind = FailAuth
 		case step == stepIssue && st.Status >= 400 && st.Status < 500:
 			kind = FailAuth
-		case st.Status >= 500 || st.Status == http.StatusTooManyRequests:
-			kind = FailUnavailable
 		}
 		e := apiError(broker, step, kind, fmt.Sprintf("HTTP %d", st.Status))
 		e.Status = st.Status
@@ -99,6 +100,9 @@ func classify(broker, step string, err error) *APIError {
 			kind = FailAccount
 		}
 		return apiError(broker, step, kind, err.Error())
+	}
+	if errors.Is(err, errTossBusy) {
+		return apiError(broker, step, FailUnavailable, detailBusy)
 	}
 	if errors.Is(err, context.Canceled) {
 		return apiError(broker, step, FailUnavailable, "요청 취소")

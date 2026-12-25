@@ -35,6 +35,8 @@ type fakeClient struct {
 	err  error
 	// balanceCalls counts FetchBalance.
 	balanceCalls int
+	/* txErr is what FetchTransactions answers with */
+	txErr error
 }
 
 func (c *fakeClient) Code() string { return c.code }
@@ -43,7 +45,7 @@ func (c *fakeClient) FetchBalance(context.Context, string, string, *string) (bro
 	return c.bal, c.err
 }
 func (c *fakeClient) FetchTransactions(context.Context, string, string, *string) ([]broker.Transaction, error) {
-	return c.txs, nil
+	return c.txs, c.txErr
 }
 func (c *fakeClient) PlaceOrder(context.Context, string, string, *string, *string, *string, *string, int64, *jv.Decimal) (broker.OrderResult, error) {
 	return broker.OrderResult{}, nil

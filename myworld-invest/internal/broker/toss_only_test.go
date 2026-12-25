@@ -238,7 +238,7 @@ func TestTossAccountIsPickedByAccountSeq(t *testing.T) {
 		t.Fatalf("the account list was asked %d times in ten minutes", listed)
 	}
 
-	now = now.Add(tossAccountsTTL - time.Second)
+	now = now.Add(tossAccountsFor - time.Second)
 	_, _ = c.FetchBalance(ctx, "ak", "as", nil)
 	if listed, _ := s.seen(); listed != 1 {
 		t.Fatalf("asked again before ten minutes: %d", listed)
