@@ -316,7 +316,7 @@ function NotificationBell({ api }) {
 
   return (
     <div className="notif-bell-wrap" ref={rootRef}>
-      <button type="button" ref={bellBtnRef} className="icon-btn notif-bell-btn" onClick={toggleOpen} aria-expanded={open} aria-haspopup="true" aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
+      <button type="button" ref={bellBtnRef} className="app-header-icon-btn notif-bell-btn" onClick={toggleOpen} aria-expanded={open} aria-haspopup="true" aria-label={unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}개` : '알림'} title="알림">
         <BellIcon />
         {unreadCount > 0 && <span className="notif-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
       </button>

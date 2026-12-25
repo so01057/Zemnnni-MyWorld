@@ -15,6 +15,7 @@
 - JWT 검증은 gateway에서만 한다(lint `jwt-verify-only-in-gateway`). 플랫폼 멤버십과 서비스별 멤버십은 다르다(zstack `principle-gateway-trust`).
 - 이 영역 PR은 모두 CODEOWNERS 경로라 `needs-owner`가 붙고, verifier의 보안 점검을 거친다. 통과하면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트와 `security-ok`, `automerge`로 자동 머지되고, 걸리면 주인이 확인한다. spec에 `Sensitive: yes`.
 - 비밀번호 없는 계정은 비밀번호 로그인을 할 수 없고, 아이디나 비밀번호 값이 빈 로그인 요청은 조회 전에 거절한다(401 `AUTH001`). auth에서 비밀번호를 견주는 곳은 `PasswordMatcher` 하나다(T-87).
+- 로그인은 비밀번호가 맞은 뒤에만 계정 상태(401 `AUTH002`)를 알려 준다. 그 밖의 로그인 실패는 모두 401 `AUTH001`이다. 요청으로 받는 글자 값은 길이와 문자를 검사한다(아래 "요청 값 검사와 잠금 대기 제한").
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
@@ -42,17 +43,57 @@
 
 - 유예 30초는 갱신으로 바뀐 토큰(`rotated_dt`가 있는 토큰)에만 준다.
 - 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 방금 갱신으로 바뀌어 유예 중이던 옛 토큰의 `rotated_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
-- 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+- 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 잠금을 기다리는 시간은 5초까지이고 넘기면 503 `AUTH048`이다(아래 "요청 값 검사와 잠금 대기 제한"). 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
 - 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃 시각은 로그아웃 요청에 유효한 access token이 실려 왔을 때만 적고, 그 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
 - V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
 - 탈퇴는 그 사용자의 refresh 토큰 행을 지운다(`UserWithdrawalService`). 지워진 토큰은 없는 토큰과 같은 401 `AUTH003`이다.
 - 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
 
+## 요청 값 검사와 잠금 대기 제한 (T-82a)
+
+- 로그인(`AuthService.login`): 아이디로 계정을 찾고 비밀번호를 견준 뒤에 계정 상태를 본다. 비밀번호가 맞지 않으면 계정 상태와 상관없이 401 `AUTH001`이고, 맞았는데 쓰지 않는 계정(`use_yn = 'N'`)이면 401 `AUTH002`다. 견줄 비밀번호가 없는 요청(없는 아이디, 비밀번호 없는 계정)도 견주기를 한 번 하고 `AUTH001`로 답한다. 그때 견주는 값은 auth가 뜰 때 만들어 메모리에만 두는 값이고 어느 계정의 것도 아니다.
+- 본인 확인(`TossVerificationService.confirmVerification`): 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 같지 않으면 없는 인증과 같은 404 `AUTH039`다. 로그인 없이 만든 인증 행(사용자 없음)은 로그인 없는 요청만 확인할 수 있다.
+- 글자 값 검사(`InputText`): 요청으로 받는 글자 값은 칸 길이(글자 수)를 넘으면 400 `AUTH046`, 제어 문자(NUL 포함, U+0000~U+001F·U+007F~U+009F)가 들면 400 `AUTH047`이다. 조회나 저장 전에 본다.
+- 화면에 보이는 값의 새 입력(아래 표의 ◎와 ●)은 보이지 않는 문자도 400 `AUTH047`로 거절한다: 0폭 문자(U+200B, U+2060, U+FEFF), 방향 제어 문자(U+200E, U+200F, U+202A~U+202E, U+2066~U+2069), U+2028, U+2029, 짝 없는 surrogate. 이미 저장된 값은 건드리지 않고, 비밀번호에는 적용하지 않는다.
+- U+200C와 U+200D는 값의 성격에 따라 다르다. 자유 글자 값(◎: 닉네임, 포털 서비스의 `name`·`description`·`category`)은 받는다(이은 이모지와 이 문자를 쓰는 글자가 그대로 들어간다). 아이디 성격의 값(●: 가입의 아이디, 아이디 중복 확인의 아이디, 포털 서비스의 `serviceKey`)은 받지 않는다. `InputText.checkVisible`·`checkVisibleMultiline`이 앞쪽, `checkIdentifier`가 뒤쪽이다.
+- 로그인은 다르다. 아이디는 50자를 넘거나 제어 문자가 들면 다른 로그인 실패와 같은 401 `AUTH001`이다(보이지 않는 문자 검사는 두지 않아 이미 저장된 아이디는 그대로 로그인한다). 비밀번호는 문자를 가리지 않고, 빈 값과 1,024자를 넘는 값만 견주기 전에 401 `AUTH001`로 거절한다. 가입의 비밀번호 검사(200자, 제어 문자)는 로그인에 적용하지 않는다.
+
+  | 요청 | 값(길이) |
+  |---|---|
+  | 가입 `POST /api/v1/users` | 아이디(50) ●, 비밀번호(200), 닉네임(50) ◎ |
+  | 아이디 중복 확인 `GET /api/v1/users/check-exists` | 아이디(50) ● |
+  | 소셜 가입 `POST /api/v1/auth/oauth/register` | 닉네임(50) ◎ |
+  | 회원 목록 검색 `GET /api/v1/users` | 검색어(50) |
+  | 개인 설정 수정 | `themeModeCd`(50), `language`(10) |
+  | 포털 서비스 등록·수정 | `serviceKey`(50) ●, `name`(100) ◎, `description`(500, 줄바꿈·탭은 받음) ◎, `url`(500), `icon`(100), `category`(50) ◎, `visibleYn`(1), `status`(20) |
+  | 시스템 설정 수정 | 키(100), 값(500) |
+  | 본인 확인 | `identityVerificationId`(100), `callbackUrl`(500) |
+
+  ◎와 ●는 보이지 않는 문자 검사도 두는 값이다. ◎는 U+200C와 U+200D를 받고 ●는 받지 않는다. 표시가 없는 값(`url`, `icon` 등)과 로그인의 아이디에는 이 검사를 두지 않는다. 가입의 비밀번호는 저장 칸이 해시라 칸 길이가 아니라 받는 길이의 상한(200자)이다. 비밀번호를 바꾸는 API는 지금 없다. 앞뒤 공백을 떼고 쓰는 값(소셜 가입 닉네임, 설정 값, `language`)은 뗀 값을 검사한다.
+- 사용자 행 잠금의 대기 제한(`UserRowLock`): 갱신·재사용 감지·소셜 계정 잇기 확인(`OAuthPendingService`의 `findByIdForUpdate`)이 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다. 잇기 확인의 대기 정보도 남는다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL lock_timeout = '5000ms'`(로그아웃은 `'4000ms'`), 뒤에 `SET LOCAL lock_timeout TO DEFAULT`를 보내 잠그는 동안에만 제한을 둔다. 다른 문장의 잠금 대기는 전과 같다.
+- 로그아웃(`AuthService.logout`): 잠금을 얻지 못하면 바로 끝내지 않고 다시 시도한다. 시도는 3번까지, 한 번에 4초까지 기다리고 사이에 0.5초 쉰다(합쳐 13초). 시도마다 새 트랜잭션이고, 쉬는 동안에는 잠금도 커넥션도 쥐지 않는다. 요청 하나가 한때에 쥐는 커넥션은 하나다. 끝까지 얻지 못하면 503 `AUTH048`과 `Retry-After: 5`다.
+- 로그아웃의 순서: refresh 토큰을 끊는 트랜잭션 안에서, 끊은 것을 DB에 보낸 뒤 커밋 전에 Redis에 로그아웃 시각을 적는다. 잠금을 얻지 못했으면 로그아웃 시각을 적지 않고, 로그아웃 시각을 적지 못했으면 끊은 것이 되돌려진다. 어느 쪽이든 실패한 로그아웃은 토큰, 로그아웃 시각, 쿠키를 모두 그대로 둔다. 남는 경우는 로그아웃 시각만 남는 쪽뿐이다: 로그아웃 시각을 적은 뒤 DB 커밋이 실패했거나, 아래 제한 시간을 넘겨 그만둔 쓰기가 이미 Redis에 보내져 뒤늦게 적힌 경우다(응답은 5xx이고 다시 로그아웃하면 된다).
+- 로그아웃 시각 쓰기의 제한(`AuthService.LOGOUT_TIME_WRITE_LIMIT_MS`): 이 쓰기는 사용자 행 잠금과 커넥션을 쥔 채 하므로 2초 안에 끝나지 않으면 그만두고 500 `COMMON500`으로 끝낸다. 끊은 것은 되돌려지고 다시 시도하지 않는다. 이 쓰기에만 두는 제한이고 auth의 Redis 설정(`application*.yml`)과 다른 Redis 사용처(탈퇴의 로그아웃 시각, 탈퇴 이벤트 보내기)는 그대로다. 쓰기는 따로 둔 스레드(10개까지)에서 하고 제한을 넘기면 그 스레드를 중단시킨다.
+- 로그아웃 하나의 최악 시간: 잠금 대기만으로는 4초 × 3번 + 쉬는 0.5초 × 2번 = 13초다. 로그아웃 시각 쓰기는 잠금을 얻은 시도에서 한 번만 하므로, 마지막 시도가 4초 끝에 잠금을 얻고 쓰기가 2초를 다 쓰면 13초 + 2초 = 15초다. Redis가 답하지 않을 때 로그아웃 하나가 사용자 행 잠금과 커넥션을 쥐는 시간은 2초까지다.
+- 커넥션 풀 대기 제한(지금 값): auth는 Hikari 설정을 따로 두지 않아 기본값이다. 풀 크기 10(`maximum-pool-size`), 커넥션을 기다리는 시간 30초(`connection-timeout`). 30초 안에 커넥션을 얻지 못한 요청은 500 `COMMON500`이다. 이 값은 이번에 바꾸지 않았다.
+- 테스트: `LoginValueCheckTest`(로그인 응답, 길이·문자 검사), `TossVerificationServiceTest`, `InputTextTest`, `UserServiceValueCheckTest`, `UserRowLockTest`(PostgreSQL에 보내는 문장과 순서), `UserRowLockWaitTest`(H2에서 잠금을 얻지 못한 갱신·로그아웃의 503, 다시 시도해 끝나는 로그아웃, 로그아웃 시각을 적지 못한 로그아웃, 로그아웃 시각 쓰기가 제한 시간 안에 끝나지 않은 로그아웃), `AuthServiceTest`(로그아웃의 다시 시도, 로그아웃 시각 쓰기의 제한), `OAuthPendingServiceTest`(잇기 확인의 잠금 대기 제한). 테스트는 H2로 돈다. 실제 PostgreSQL에서 `lock_timeout`이 걸리는지는 검증 단계에서 본다.
+
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
 흐름: 로그인 화면의 소셜 버튼 → `GET /oauth2/authorization/{provider}` → 소셜 사이트 → `GET /login/oauth2/code/{provider}`(콜백) → auth가 대기 정보(pending)를 만들고 auth-ui로 돌려보냄(`?oauth_pending=<토큰>&status=<상태>`) → auth-ui가 `GET /api/v1/auth/oauth/pending/{token}`으로 조회 → `POST .../confirm/{token}`(로그인) 또는 `POST .../register`(가입).
 
-- gateway는 `oauth/pending`, `oauth/confirm`, `oauth/register`를 공개 목록(`JwtAuthorizationFilter`)에 두지 않아 지금 운영에서는 이 셋이 401이다. 이 경로를 여는 일은 T-66이고, 이 절은 열어도 되게 auth 쪽을 맞춘 내용이다. auth의 `SecurityConfig`는 셋을 `permitAll`로 둔다.
+- gateway는 이 확인 단계의 요청 셋을 토큰 없이 auth로 넘긴다(T-66, `JwtAuthorizationFilter`의 공개 경로). 로그인 전이라 access token이 없는 요청이다. auth의 `SecurityConfig`도 셋을 `permitAll`로 둔다.
+
+  | 메서드 | 경로 | 여는 모양 |
+  |---|---|---|
+  | GET | `/api/v1/auth/oauth/pending/{token}` | `pending/` 아래 한 마디 |
+  | POST | `/api/v1/auth/oauth/confirm/{token}` | `confirm/` 아래 한 마디 |
+  | POST | `/api/v1/auth/oauth/register` | 정확히 이 경로 |
+
+  - 디코드한 경로가 위 모양과 정확히 같을 때만 연다. `{token}` 자리는 영문·숫자·`-`·`_` 1~128자 한 마디다. 다른 메서드, 덧붙은 마디, 끝 슬래시, `;` 매개변수, 확장자가 붙은 경로는 토큰이 없으면 401이다. 점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소").
+  - `/api/v1/auth/oauth/` 전체를 연 것이 아니다. `/api/v1/auth/oauth/connections`는 로그인이 필요하다.
+  - 이 셋에서도 밖에서 보낸 `X-User-*` 헤더는 지워진다. 유효한 토큰이 붙어 오면 다른 공개 경로처럼 토큰의 사용자로 헤더를 붙인다.
+  - 테스트: `JwtAuthorizationFilterTest`(셋의 통과, 다른 메서드, 경로 변형의 401과 400, `connections`, 헤더 지우기).
 - 대기 정보의 상태(`CustomOAuth2UserService`):
 
   | 상태 | 조건 | 할 수 있는 것 |
@@ -81,7 +122,7 @@
 - 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
 - 저장소(`OAuthPendingStore`)는 auth 프로세스의 메모리다. 수명 10분, 만료는 읽을 때 검사하고 1분마다 청소한다(Spring 공유 스케줄러. 토큰마다 스레드를 만들지 않는다). 상한은 10,000건이고, 차면 만료된 것을 치운 뒤 가장 오래된 것부터 지운다. 운영 auth는 `replicas: 1`(`k8s/04-auth-backend.yaml`)이라 맞는다. 인스턴스를 둘 이상으로 늘리려면 저장소를 먼저 Redis 같은 공유 저장소로 옮겨야 한다(콜백을 받은 인스턴스와 조회를 받은 인스턴스가 다르면 410이 된다). auth를 다시 띄우면 진행 중이던 소셜 로그인은 처음부터 다시 해야 한다.
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
-- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. Go 서비스의 공통 오류 로그(`go-common/response`의 `Fail`)도 같은 규칙으로 가린다(T-85): 규칙은 `go-common/redact`의 `Path`·`RequestPath` 한 곳에 있고, Java 테스트와 같은 입력 표로 결과가 같음을 본다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
+- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. gateway가 남기는 로그의 주소도 같은 규칙으로 가린다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. Go 서비스의 공통 오류 로그(`go-common/response`의 `Fail`)도 같은 규칙으로 가린다(T-85): 규칙은 `go-common/redact`의 `Path`·`RequestPath` 한 곳에 있고, Java 테스트와 같은 입력 표로 결과가 같음을 본다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
 - 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
 - 동시 가입에서 진 쪽의 대기 토큰은 쓰인 것으로 처리된다(제약 위반 전에 "찾고 지우기"가 끝났다). 그 뒤에는 쿠키가 있어도 410 `AUTH018`이고, 소셜 로그인부터 다시 해야 한다. 이메일 동시 가입(`AUTH044`)에서 진 쪽도 같다.
@@ -163,8 +204,8 @@
 
 둘 다 `JwtAuthorizationFilter`가 JWT 검증과 로그아웃 확인 뒤에 한다. 모양이 같다.
 
-- 대상 경로: 디코드한 경로(`getURI().getPath()`)와 라우트 술어가 맞추는 경로(`;` 매개변수를 떼고 조각마다 디코드한 값) 중 하나라도 `/api/v1/invest`(또는 `/api/v1/yuunnmy`) 자신이거나 그 아래면 검사한다(fail-closed). `;x=1`, `%2F`, 퍼센트 인코딩된 글자, `//`, 끝 슬래시로 우회되지 않는다. 대소문자가 다른 경로(`/API/...`)는 라우트에 맞지 않아 서비스로 가지 않는다.
-- 막을 때: invest는 403 `COMMON403`, yuunnmy는 서비스가 있는지도 드러나지 않게 404 `COMMON404` ProblemDetail이다(2026-12-19 주인 요청). 이것은 yuunnmy API 응답 기준이다. 공개 경로 `/yuunnmy/health`와 CORS Origin 목록의 `https://yuunnmy.zemnnni.com`은 그대로 있고, 라우트가 없는 경로의 404(Spring 기본 오류)와는 본문 모양이 다르다. 로그는 `[JwtAuthorizationFilter] ... 차단 userId={} path={}`(사용자 ID와 경로만 남긴다). 토큰이 없으면 둘 다 지금처럼 401이다. `sub`가 없는 토큰도 같은 코드(invest 403, yuunnmy 404)다.
+- 대상 경로: 디코드한 경로(`getURI().getPath()`)와 라우트 술어가 맞추는 경로(`;` 매개변수를 떼고 조각마다 디코드한 값) 중 하나라도 `/api/v1/invest`(또는 `/api/v1/yuunnmy`) 자신이거나 그 아래면 검사한다(fail-closed). `;x=1`, 퍼센트 인코딩된 글자, 끝 슬래시로 우회되지 않는다. `%2F`와 `//`가 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 대소문자가 다른 경로(`/API/...`)는 라우트에 맞지 않아 서비스로 가지 않는다.
+- 막을 때: invest는 403 `COMMON403`, yuunnmy는 서비스가 있는지도 드러나지 않게 404 `COMMON404` ProblemDetail이다(2026-12-19 주인 요청). 이것은 yuunnmy API 응답 기준이다. 공개 경로 `/yuunnmy/health`와 CORS Origin 목록의 `https://yuunnmy.zemnnni.com`은 그대로 있고, 라우트가 없는 경로의 404도 API 요청에는 같은 `COMMON404` ProblemDetail이다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 로그는 `[JwtAuthorizationFilter] ... 차단 userId={} path={}`(사용자 ID와 경로만 남긴다). 토큰이 없으면 둘 다 지금처럼 401이다. `sub`가 없는 토큰도 같은 코드(invest 403, yuunnmy 404)다.
 - ADMIN 역할도 예외가 아니다. 공개 경로(`/<서비스>/health`, invest의 카카오 콜백)와 CORS preflight는 검사하지 않는다.
 - 로컬 프로필(`application-local.yml`)은 e2e가 실행마다 새 사용자를 만들므로 두 검사를 모두 끈다. 켜서 확인하려면 아래 환경변수로 gateway를 띄운다.
 
@@ -180,6 +221,17 @@
 - yuunnmy 접근은 사용 신청과 관리자 승인으로 정회원을 막는다(T-40j, [yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). 운영은 그 앞에서 이 허용 검사도 켠다(`YUUNNMY_ALLOWED_CHECK_ENABLED=true`, `k8s/02-configmaps.yaml`, 2026-12-19부터). 목록 밖 사용자는 ADMIN이라도 404 `COMMON404`를 받아 서비스가 있는지도 드러나지 않는다. 토큰이 없으면 지금처럼 401이다. 사용 신청과 관리자 승인은 목록 안 사람의 정회원 관리로만 쓴다. 허용 목록 secret `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함, 값은 서버에만). secretKeyRef는 optional 그대로다. 기본값(`application.yml`의 `true`)도 그대로다.
 - 배포 순서: 허용 목록 secret `myworld-yuunnmy-allowed-secret`에 값을 먼저 넣고, 그 뒤 ConfigMap `myworld-gateway-config`를 apply하고 gateway를 다시 띄운다. 검사가 켜진 채 secret이 비면 주인도 yuunnmy API에서 404로 막힌다. gateway는 시작할 때 목록을 읽으므로 secret을 바꾼 뒤에도 gateway를 다시 띄운다.
 - 사진 업로드(요청 하나에 여러 장, 장당 20MB)는 게이트웨이가 본문을 모으지 않고 흘려 보낸다. yuunnmy 라우트에는 본문을 읽는 필터(`ModifyRequestBody`, `CacheRequestBody` 등)를 붙이지 않는다. `YuunnmyUploadStreamingTest`가 25MB 한 장과 20MB 세 장이 지나가는지 본다. 운영 Traefik ingress(`k8s/10-ingress-prod.yaml`)에는 본문 크기를 제한하는 미들웨어(Buffering)가 없어 따로 한도가 없다. 화면은 사진을 한 장씩(요청 하나에 20MB 이하) 올린다.
+
+## 게이트웨이의 오류 응답과 로그의 주소 (T-66)
+
+- 게이트웨이 자신이 내는 오류(라우트가 없는 경로의 404, 서비스에 닿지 못한 5xx 등)는 `GatewayErrorHandler`가 쓴다. Spring Boot 기본 오류 처리기보다 먼저 돌아 기본 오류 화면(Whitelabel)은 나가지 않는다. `application.yml`은 바꾸지 않았다.
+  - `Accept`에 `text/html`이 `q=0`이 아닌 값으로 있는 요청(브라우저가 주소를 직접 연 경우)에는 짧은 안내 화면("요청을 처리할 수 없어요")을 준다. `text/*`, `*/*` 같은 묶음 값만 있거나 `text/html;q=0`이면 아래 JSON이다. 요청에서 온 값과 오류 내용은 화면에 싣지 않는다.
+  - 그 밖의 요청에는 필터 거절과 같은 ProblemDetail JSON(`application/problem+json`, `code`·`traceId`)을 준다. 상태 코드는 그대로다. 상태별 공통 코드가 없는 상태(502·504 등)는 `COMMON500`의 문구를 쓰고 `status`는 그 상태다.
+- 받지 않는 경로 모양: `JwtAuthorizationFilter`는 라우트에 맞은 요청의 경로를 공개 여부 판정 전에 먼저 본다(`GatewayRequestPaths`). 점 조각(`.`, `..`. `;` 매개변수를 떼고 본다), 겹친 빗금(`//`), 인코딩된 빗금·점·역빗금(`%2f`, `%2e`, `%5c`. 대소문자 모두), 역빗금, NUL(`%00`)이 든 경로는 토큰이 있든 없든 400 `COMMON400` ProblemDetail로 거절한다. 공개 여부는 이 검사를 지난 경로를 디코드한 값으로만 판정한다. 그래서 글자를 인코딩한 경로(`%70ending` 등)는 원래 경로와 같게 본다. `;` 매개변수와 그 밖의 퍼센트 인코딩(한글, 공백 등)은 받는다. 라우트에 맞지 않는 경로는 필터에 오지 않고 404다.
+- 게이트웨이가 직접 쓰는 오류 응답(필터의 400·401·403·404 거절과 위 오류)에는 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`가 실린다(`GatewayProblemWriter`). 서비스가 준 응답은 건드리지 않는다. ProblemDetail의 `instance`는 디코드하지 않은 경로다.
+- 게이트웨이가 직접 쓰는 로그에 남는 주소에서 일회용 값을 가린다(`GatewayLogPaths`). `JwtAuthorizationFilter`의 거절·차단·검증 실패 줄과 `GatewayErrorHandler`의 줄이 이 함수를 거친다. 프레임워크(Netty, Spring)가 스스로 쓰는 경고 줄은 이 함수를 거치지 않는다. 요청 줄을 해석하지 못했을 때 Netty가 남기는 경고(`HttpServerOperations`의 `Decoding failed`)가 그 예다. 규칙은 공통 오류 로그(`GlobalExceptionHandler.redactPath`, T-69)와 같다: 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. gateway는 WebFlux라 서블릿용 공통 핸들러를 쓰지 않으므로 같은 규칙의 함수를 gateway 안에 두었다. 규칙을 바꾸면 두 곳을 함께 바꾼다(`GatewayLogPathsTest`가 공통 쪽과 같은 입력 표를 쓴다).
+- `GatewayErrorHandler`는 예외 객체를 로거에 넘기지 않는다. `ResponseStatusException`이면 예외 종류만 남기고, 그 밖의 5xx는 예외와 원인들의 종류, 스택 프레임만 남긴다(예외 문구와 덧붙은 정보는 남기지 않는다. 원인 5개, 프레임 30줄까지).
+- 테스트: `GatewayErrorHandlerTest`(안내 화면, JSON, `Accept` 판정, 헤더, 로그의 주소와 5xx 로그의 내용), `GatewayErrorPageTest`(게이트웨이를 띄워 라우트 없는 경로의 404를 브라우저·API 요청으로 확인하고, 서비스에 닿지 못한 5xx의 로그 출력에 가린 주소만 있는지 확인), `GatewayLogPathsTest`, `GatewayRequestPathsTest`, `JwtAuthorizationFilterTest`(받지 않는 경로 모양의 400, 차단·검증 실패 로그에 값이 없는지).
 
 ## Redis (`k8s/23-redis.yaml`)
 
@@ -200,8 +252,33 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 메모리 한도는 192Mi다. `maxmemory`는 두지 않았고, 스트림 크기는 보내는 쪽의 `MAXLEN`이 막는다.
 - 로컬 스택(`scripts/dev-stack.sh`)과 e2e의 Redis는 운영과 다르게 휘발성(`--appendonly no`, 볼륨 없음)이다. 재시작 뒤 스트림이 남는지는 로컬에서 확인할 수 없다.
 
+## 앱 아이콘 정리 배치 (`UserAppIconCleanupScheduler`)
+
+사용자가 올린 앱 아이콘(`auth_user_app_icons`)은 새로 올리거나, 직접 지우거나, 탈퇴하면 바로 지워지지 않고 `ORPHANED`가 된다(`orphaned_dt`에 그 시각). 파일과 줄은 이 배치가 지운다. 탈퇴한 사용자의 아이콘 파일이 저장소에 남지 않게 하는 유일한 길이다.
+
+- 도는 시각: 매일 한국 시각 03:30(`cron = "0 30 3 * * *"`, `zone = "Asia/Seoul"`). 운영 컨테이너 시간대는 UTC지만 cron 시간대를 고정해 한국 새벽에 돈다.
+- 유예 기간: `ORPHANED`가 된 지 3일. `orphaned_dt`가 없는 `ORPHANED` 줄은 `modify_dt`, 그것도 없으면 `create_dt`로 잰다. 날짜가 하나도 없으면 바로 지운다(`ORPHANED`는 `ACTIVE`로 돌아가지 않고 어디에도 내려 주지 않는다).
+- 지우는 것: 아이콘마다 파일 세 개(`icon-192.png`, `icon-512.png`, `icon-180.png`)와 줄. `ACTIVE` 아이콘과 관리자가 올린 기본 아이콘(`auth_app_default_icons`)은 건드리지 않는다.
+- 파일이 이미 없으면 줄만 지운다. 저장소에 닿지 못하거나 저장소가 거절하면 그 아이콘의 줄을 남기고 다음 날 다시 한다. 아이콘 하나가 실패해도 나머지는 계속한다.
+- 등록: 배치 빈은 `IconConfig`가 늘 등록하고, 저장소(`StorageClient`)가 있는지는 돌 때 본다. `IconConfig`에 `@ConditionalOnBean(StorageClient.class)`를 걸지 않는다. `StorageClient`는 common의 자동 설정이 만들고 자동 설정은 서비스 설정보다 뒤에 처리되어, 조건을 볼 때 빈이 없어 배치가 조용히 빠진다(T-64 이전에 운영에서 한 번도 돌지 않은 원인). `IconConfigRegistrationTest`가 이 순서 그대로 띄워 잡는다.
+- 확인하는 로그(사용자 ID와 객체 이름은 남기지 않고 아이콘 id만 남긴다):
+
+  | 때 | 줄 |
+  |---|---|
+  | auth가 뜰 때 한 번 | `[IconConfig] 아이콘 정리 배치 등록 - cron: 0 30 3 * * *, 시간대: Asia/Seoul, 유예: 3일, 저장소: 있음` |
+  | 배치가 돌 때마다 한 번 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 끝 - 대상: N건, 지움: N건, 실패: N건` |
+  | 지운 아이콘마다 | `[UserAppIconCleanupScheduler] 아이콘 정리 완료 - Id: <아이콘 id>` |
+  | 실패한 아이콘마다(ERROR, 한 줄) | `[UserAppIconCleanupScheduler] 아이콘 파일 삭제 실패, 줄을 남기고 다음 배치에서 다시 함 - Id: <아이콘 id>, 원인: <예외 종류>` |
+  | 저장소 설정이 없을 때 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 건너뜀 - 저장소 설정 없음` |
+
+  ```bash
+  kubectl logs deploy/myworld-auth --since=24h | grep -E '\[IconConfig\]|아이콘 정리 배치'
+  ```
+- 알아 둘 것: 로컬 디스크 저장소(`LocalDiskStorageClient`, `STORAGE_ENDPOINT`가 비었을 때)는 파일 삭제가 입출력 오류로 실패해도 예외를 던지지 않고 경고 로그만 남긴다. 그때는 배치가 줄을 지우므로 파일이 남을 수 있다. S3 호환 저장소(`S3StorageClient`)는 닿지 못하면 예외를 던져 줄이 남는다.
+
 ## 이력
 
+- 2026-12-25 T-82a: 로그인은 비밀번호가 맞은 뒤에만 계정 상태를 알려 준다. 본인 확인은 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 요청 글자 값의 길이·제어 문자 검사(400 `AUTH046`, `AUTH047`, 로그인은 401 `AUTH001`)와 화면에 보이는 값의 보이지 않는 문자 거절(U+200C와 U+200D는 아이디 성격의 값에서만 거절). 로그인의 비밀번호는 문자를 가리지 않고 1,024자 상한만 둔다. 사용자 행 잠금 대기 5초 제한(503 `AUTH048`, `Retry-After`, 소셜 계정 잇기 확인 포함). 로그아웃은 잠금을 얻지 못하면 다시 시도하고, 로그아웃 시각은 refresh 토큰을 끊은 트랜잭션 안에서 적고 그 쓰기는 2초 제한을 둔다. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-25 T-84b: auth-ui가 켜진 소셜 로그인 버튼만 그린다(`GET /oauth2/providers`). 없거나 읽지 못하면 버튼과 "또는" 구분선이 없다. 로그인 화면이 `error` 쿼리의 코드 셋(`oauth_provider_unavailable`, `oauth_cancelled`, `oauth_failed`)을 안내로 보이고 주소에서 지운다. 화면만 고쳤다.
 - 2026-12-25 T-66b: 같은 이메일의 다른 소셜 계정을, 양쪽 다 확인된 이메일일 때만 확인 화면을 거쳐 같은 통합계정에 잇는다(대기 상태 `link`, 경로는 기존 confirm). `auth_users.email_verified_yn`(V7, 기존 행은 모두 `N`). 이어진 소셜 계정으로 로그인할 때 소셜 쪽이 확인한 이메일이 저장된 이메일과 같으면 `Y`로 올린다. 이메일 비교는 앞뒤 공백을 떼고 소문자로. 같은 소셜 계정의 동시 가입은 500 대신 409 `AUTH045`. 연동 감사 로그. 로그인 확인 화면의 "연결된 계정"에 닉네임을 함께 보인다. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-24 T-66a: 소셜 로그인 확인 단계를 고쳤다(auth와 auth-ui만, gateway는 그대로). 같은 이메일의 기존 계정에 자동으로 잇지 않는다. 대기 정보를 로그인한 브라우저의 쿠키에 묶었다. 같은 토큰은 한 번만 쓰인다. 저장소가 토큰마다 스레드를 만들지 않는다. 소셜 로그인 흐름이 스스로 남기는 로그에 토큰·이메일을 남기지 않는다(거절된 요청의 주소는 T-69). 새 에러 코드 `AUTH044`.

@@ -13,7 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
@@ -58,12 +61,20 @@ type Transport interface {
 	Listen(ctx context.Context, on func(payload string), lost func())
 }
 
+// Logouts reads when users last logged out.
+type Logouts interface {
+	/* LoggedOutAt returns the last logout, in Unix milliseconds, of each of the users that has one. */
+	LoggedOutAt(ctx context.Context, userIDs []string) (map[string]int64, error)
+}
+
 // Options are the limits of a connection. Zero values are replaced by the defaults.
 type Options struct {
 	/* Heartbeat is how often a comment line is written so a proxy does not cut a quiet connection. */
 	Heartbeat time.Duration
-	/* MaxAge ends a connection so the screen comes back with a fresh token. */
+	/* MaxAge ends a connection so the screen comes back with a fresh token. A token that expires sooner ends it sooner. */
 	MaxAge time.Duration
+	/* LogoutCheck is how often the logout times of the connected users are read. */
+	LogoutCheck time.Duration
 	/* MaxPerUser is how many connections one user may hold on this pod. */
 	MaxPerUser int
 	/* Buffer is how many frames may wait for one connection before it is ended as too slow. */
@@ -76,13 +87,17 @@ type Options struct {
 
 // Defaults of Options.
 const (
-	DefaultHeartbeat  = 25 * time.Second
-	DefaultMaxAge     = 15 * time.Minute
-	DefaultMaxPerUser = 5
-	defaultBuffer     = 64
-	defaultWrite      = 10 * time.Second
-	defaultLoad       = 5 * time.Second
+	DefaultHeartbeat   = 25 * time.Second
+	DefaultMaxAge      = 15 * time.Minute
+	DefaultLogoutCheck = 10 * time.Second
+	DefaultMaxPerUser  = 5
+	defaultBuffer      = 64
+	defaultWrite       = 10 * time.Second
+	defaultLoad        = 5 * time.Second
 )
+
+/* While the logout times cannot be read, one warning a minute is enough. */
+const logoutWarnEvery = time.Minute
 
 func (o Options) withDefaults() Options {
 	if o.Heartbeat <= 0 {
@@ -90,6 +105,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.MaxAge <= 0 {
 		o.MaxAge = DefaultMaxAge
+	}
+	if o.LogoutCheck <= 0 {
+		o.LogoutCheck = DefaultLogoutCheck
 	}
 	if o.MaxPerUser <= 0 {
 		o.MaxPerUser = DefaultMaxPerUser
@@ -108,14 +126,16 @@ func (o Options) withDefaults() Options {
 
 // Live holds this pod's connections and the way to the other pods.
 type Live struct {
-	hub  *hub
-	bus  Transport
-	opts Options
+	hub     *hub
+	bus     Transport
+	logouts Logouts
+	opts    Options
 }
 
-func New(bus Transport, opts Options) *Live {
+// New builds the pod's side of the stream. Without logouts (nil) a logout ends no connection.
+func New(bus Transport, logouts Logouts, opts Options) *Live {
 	opts = opts.withDefaults()
-	return &Live{hub: newHub(opts.MaxPerUser, opts.Buffer), bus: bus, opts: opts}
+	return &Live{hub: newHub(opts.MaxPerUser, opts.Buffer), bus: bus, logouts: logouts, opts: opts}
 }
 
 // Publish tells every pod about a change. Call it only after the change is stored.
@@ -131,10 +151,68 @@ func (l *Live) Publish(ctx context.Context, s Signal) error {
 // connection so the HTTP server can stop.
 func (l *Live) Run(ctx context.Context, feed Feed) {
 	slog.Info("[live.Live] 실시간 연결 전달 시작", "heartbeat", l.opts.Heartbeat.String(), "maxAge", l.opts.MaxAge.String(),
-		"maxPerUser", l.opts.MaxPerUser)
+		"logoutCheck", l.opts.LogoutCheck.String(), "maxPerUser", l.opts.MaxPerUser)
+	watchCtx, stop := context.WithCancel(ctx)
+	var watch sync.WaitGroup
+	if l.logouts != nil {
+		watch.Go(func() { l.watchLogouts(watchCtx) })
+	}
 	l.bus.Listen(ctx, func(payload string) { l.deliver(ctx, feed, payload) }, l.lost)
+	stop()
+	watch.Wait()
 	l.hub.close()
 	slog.Info("[live.Live] 실시간 연결 정리 완료")
+}
+
+/*
+watchLogouts ends the connections of users who logged out. The gateway looks at a token only when
+the connection starts, so every LogoutCheck the logout times of the connected users are read in
+one go and compared the way the gateway does. When they cannot be read the connections stay, so
+notifications keep arriving, and MaxAge and the token's expiry are what still bound them.
+*/
+func (l *Live) watchLogouts(ctx context.Context) {
+	tick := time.NewTicker(l.opts.LogoutCheck)
+	defer tick.Stop()
+	var failures int
+	var warned time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		err := l.checkLogouts(ctx)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			failures++
+			if time.Since(warned) >= logoutWarnEvery {
+				warned = time.Now()
+				slog.Warn("[live.Live] 로그아웃 시각을 읽지 못해 연결을 그대로 둠", "failures", failures, "error", err.Error())
+			}
+		case failures > 0:
+			slog.Info("[live.Live] 로그아웃 시각을 다시 읽음", "failures", failures)
+			failures, warned = 0, time.Time{}
+		}
+	}
+}
+
+func (l *Live) checkLogouts(ctx context.Context) error {
+	users := l.hub.datedUsers()
+	if len(users) == 0 {
+		return nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, l.opts.LoadTimeout)
+	defer cancel()
+	loggedOutAt, err := l.logouts.LoggedOutAt(readCtx, users)
+	if err != nil {
+		return err
+	}
+	for user, at := range loggedOutAt {
+		l.hub.endLoggedOut(user, at)
+	}
+	return nil
 }
 
 func (l *Live) deliver(ctx context.Context, feed Feed, payload string) {
@@ -155,7 +233,7 @@ func (l *Live) deliver(ctx context.Context, feed Feed, payload string) {
 	events, err := feed.Events(loadCtx, s)
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.Error("[live.Live] 신호의 내용을 읽지 못해 다시 읽기를 알림", "kind", s.Kind, "userId", s.UserID, "id", s.ID, "error", err.Error())
+			slog.Error("[live.Live] 신호의 내용을 읽지 못해 다시 읽기를 알림", "kind", s.Kind, "id", s.ID, "error", err.Error())
 			l.hub.send(s.UserID, resetFrame)
 		}
 		return
@@ -201,8 +279,12 @@ func (l *Live) Handler(feed Feed) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		userID := authheader.From(ctx).ID
+		var issuedAt int64
+		if at, ok := authheader.TokenIssuedAt(r); ok {
+			issuedAt = at.UnixMilli()
+		}
 		/* Joined before the opening is read, so nothing stored in between is missed. It may arrive twice instead. */
-		c, err := l.hub.join(userID)
+		c, err := l.hub.join(userID, issuedAt)
 		if err != nil {
 			response.Fail(w, r, err)
 			return
@@ -221,48 +303,66 @@ func (l *Live) Handler(feed Feed) http.HandlerFunc {
 		h.Set("X-Accel-Buffering", "no")
 		w.WriteHeader(http.StatusOK)
 		started := time.Now()
-		slog.InfoContext(ctx, "[live.Live] 실시간 연결 시작", "userId", userID)
-		reason := l.pump(ctx, w, c, encode(opening))
-		slog.InfoContext(ctx, "[live.Live] 실시간 연결 종료", "userId", userID, "reason", reason, "seconds", int(time.Since(started).Seconds()))
+		/* The connection lives no longer than the token that opened it. Without the header only MaxAge bounds it. */
+		ends, endReason := started.Add(l.opts.MaxAge), reasonMaxAge
+		if expiresAt, ok := authheader.TokenExpiresAt(r); ok && expiresAt.Before(ends) {
+			ends, endReason = expiresAt, reasonTokenExpired
+		}
+		/* Neither the user nor the token's times are logged: the trace id is what ties the two lines together. */
+		slog.InfoContext(ctx, "[live.Live] 실시간 연결 시작")
+		reason := l.pump(ctx, w, c, encode(opening), time.Until(ends), endReason)
+		slog.InfoContext(ctx, "[live.Live] 실시간 연결 종료", "reason", reason, "seconds", int(time.Since(started).Seconds()))
 	}
 }
 
-/* pump writes frames until the connection ends, and returns why it ended. */
-func (l *Live) pump(ctx context.Context, w http.ResponseWriter, c *conn, opening []byte) string {
+/* writeEnd names why a connection whose write failed ended: the write ran out of time, or the other side had closed. */
+func writeEnd(err error) string {
+	var timeout net.Error
+	if errors.Is(err, os.ErrDeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+		return reasonSlow
+	}
+	return reasonWriteFailed
+}
+
+/*
+pump writes frames until the connection ends, and returns why it ended. After lifetime it ends
+with endReason. Every server-side end looks the same to the screen: the response ends normally.
+*/
+func (l *Live) pump(ctx context.Context, w http.ResponseWriter, c *conn, opening []byte, lifetime time.Duration, endReason string) string {
 	rc := http.NewResponseController(w)
 	/* The deadline is the connection's, not the request's: clear it for whatever the connection does next. */
 	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
-	write := func(frame []byte) bool {
+	write := func(frame []byte) error {
 		if err := rc.SetWriteDeadline(time.Now().Add(l.opts.WriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return false
+			return err
 		}
 		if _, err := w.Write(frame); err != nil {
-			return false
+			return err
 		}
-		return rc.Flush() == nil
+		return rc.Flush()
 	}
 	/* An empty opening still flushes, so the screen sees the response start. */
-	if !write(opening) {
-		return "write-failed"
+	if err := write(opening); err != nil {
+		return writeEnd(err)
 	}
 	beat := time.NewTicker(l.opts.Heartbeat)
 	defer beat.Stop()
-	end := time.NewTimer(l.opts.MaxAge)
+	end := time.NewTimer(lifetime)
 	defer end.Stop()
 	for {
 		frame := pingFrame
 		select {
 		case <-ctx.Done():
-			return "client-gone"
+			return reasonClientGone
 		case <-c.done:
 			return c.reason
 		case <-end.C:
-			return "max-age"
+			return endReason
 		case <-beat.C:
 		case frame = <-c.out:
 		}
-		if !write(frame) {
-			return "write-failed"
+		if err := write(frame); err != nil {
+			return writeEnd(err)
 		}
 	}
 }

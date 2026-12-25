@@ -5,6 +5,7 @@ import {
   COOKIE_BLOCKED, NETWORK_ERROR, OAUTH_REDIRECT_KEY, LoginError,
   clearOauthRedirect, cookiesBlocked, messageOf, readOauthRedirect, saveOauthRedirect,
 } from './cookieNotice.js';
+import { MSG } from './authFlow.js';
 
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -86,7 +87,7 @@ test('쿠키가 될 수 있는 문맥은 막힌 것으로 보지 않는다', () 
   assert.equal(cookiesBlocked(workingWindow(), throwingNav), false);
 });
 
-test('저장소·쿠키 접근 거부는 "서버에 연결할 수 없습니다"가 아니라 쿠키 안내로 보인다', () => {
+test('저장소·쿠키 접근 거부는 "서버에 연결할 수 없어요"가 아니라 쿠키 안내로 보인다', () => {
   assert.equal(messageOf(securityError(), '요청에 실패했습니다.'), COOKIE_BLOCKED);
   assert.notEqual(COOKIE_BLOCKED, NETWORK_ERROR);
   assert.match(COOKIE_BLOCKED, /쿠키를 막고 있어/);
@@ -133,7 +134,7 @@ test('로그인 화면은 err.message를 그대로 보이지 않고, 던지는 �
   assert.doesNotMatch(app, /throw new Error\(/);
   const caught = [...app.matchAll(/catch \(err\) \{([^}]*)\}/g)].map((m) => m[1].trim());
   assert.ok(caught.length >= 4, '로그인·가입·소셜 확인·소셜 가입의 catch를 찾지 못했다');
-  for (const body of caught) assert.match(body, /^setError\(messageOf\(err, '[^']+'\)\);$/);
+  for (const body of caught) assert.match(body, /^setError\(messageOf\(err, MSG\.\w+\)\);$/);
 });
 
 test('쿠키가 막혀 있으면 로그인·가입·소셜 로그인 요청을 보내기 전에 멈춘다', () => {
@@ -151,5 +152,10 @@ test('쿠키가 막혀 있으면 로그인·가입·소셜 로그인 요청을 �
 });
 
 test('쿠키가 막혀 있으면 다른 오류가 없어도 안내가 보인다', () => {
-  assert.match(app, /const shownError = error \|\| \(cookieBlocked \? COOKIE_BLOCKED : ''\);/);
+  assert.match(app, /const shownError = errorLine\.line\.message \|\| \(cookieBlocked \? COOKIE_BLOCKED : ''\);/);
+  assert.match(app, /const errorMsg = <LiveNotice line=\{\{ \.\.\.errorLine\.line, message: shownError \}\} \/>;/);
+});
+
+test('쿠키가 막혀 멈출 때는 알림 줄의 announce로 다시 알리고 포커스를 옮긴다', () => {
+  assert.match(app, /if \(cookieBlocked\) errorLine\.announce\(COOKIE_BLOCKED\);/);
 });

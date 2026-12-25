@@ -407,8 +407,8 @@ func TestBrokerCallsCarryUserAgentAndAccept(t *testing.T) {
 			_, _ = w.Write([]byte(tossAccount.body))
 		case "/api/v1/holdings":
 			_, _ = w.Write([]byte(`{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`))
-		case "/api/v1/orders":
-			_, _ = w.Write([]byte(`{"result":{"orders":[]}}`))
+		case "/api/v1/transactions":
+			_, _ = w.Write([]byte(`{"result":{"transactions":[],"nextCursor":null,"hasNext":false}}`))
 		case "/api/v1/candles":
 			_, _ = w.Write([]byte(`{"result":{"candles":[]}}`))
 		default:
@@ -428,7 +428,7 @@ func TestBrokerCallsCarryUserAgentAndAccept(t *testing.T) {
 	_, _ = NewKiwoomClient(srv.URL).FetchBalance(ctx, probeOne, probeTwo, &acct)
 
 	for _, call := range []string{"POST /oauth2/token", "GET /api/v1/exchange-rate", "GET /api/v1/accounts", "GET /api/v1/holdings",
-		"GET /api/v1/orders", "GET /api/v1/candles", "POST /oauth2/tokenP"} {
+		"GET /api/v1/transactions", "GET /api/v1/candles", "POST /oauth2/tokenP"} {
 		if _, ok := seen[call]; !ok {
 			t.Errorf("no %s call was made", call)
 		}

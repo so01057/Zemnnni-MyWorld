@@ -296,7 +296,7 @@ func TestCreateListUpdateDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(a.ID) != 26 || a.AccountLabel != "키움" || a.StockCode != "000001" || *a.StockName != "가짜전자1" || *a.Market != "KOSPI" ||
-		a.Currency != "KRW" || a.Quantity != 10 || a.AvgPrice.String() != "70000.5" || *a.Memo != "연금 계좌" {
+		a.Currency != "KRW" || a.Quantity.String() != "10" || a.AvgPrice.String() != "70000.5" || *a.Memo != "연금 계좌" {
 		t.Fatalf("created = %+v", a)
 	}
 	row := store.rows[0]
@@ -328,7 +328,7 @@ func TestCreateListUpdateDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changed.ID != a.ID || changed.AccountLabel != "미래" || changed.StockCode != "000002" || changed.Quantity != 25 ||
+	if changed.ID != a.ID || changed.AccountLabel != "미래" || changed.StockCode != "000002" || changed.Quantity.String() != "25" ||
 		changed.AvgPrice.String() != "1000" || changed.Memo != nil {
 		t.Fatalf("updated = %+v", changed)
 	}
@@ -368,7 +368,7 @@ func TestSomeoneElsesRowIsTheSame404AsAMissingOne(t *testing.T) {
 	if e := problem(t, httpx.ErrManualHoldingNotFound); e.Status != 404 || e.Code != "INV011" {
 		t.Fatalf("problem = %+v", e)
 	}
-	if r := store.rows[0]; r.Quantity != 10 || r.UseYn != "Y" || r.UserID != alice || r.ModifyDt != nil {
+	if r := store.rows[0]; r.Quantity.String() != "10" || r.UseYn != "Y" || r.UserID != alice || r.ModifyDt != nil {
 		t.Fatalf("row changed: %+v", r)
 	}
 	if list, _ := svc.List(ctx, bob); len(list) != 0 {
@@ -377,8 +377,8 @@ func TestSomeoneElsesRowIsTheSame404AsAMissingOne(t *testing.T) {
 
 	/* the store itself refuses a row of another user, whatever the service checked before */
 	other := store.rows[0]
-	other.UserID, other.Quantity = bob, 99
-	if ok, err := store.Update(ctx, other); ok || err != nil || store.rows[0].Quantity != 10 {
+	other.UserID, other.Quantity = bob, jv.FromInt(99)
+	if ok, err := store.Update(ctx, other); ok || err != nil || store.rows[0].Quantity.String() != "10" {
 		t.Fatalf("store update of another user's row: %v %v %+v", ok, err, store.rows[0])
 	}
 	if ok, err := store.Retire(ctx, bob, mine.ID, time.Now(), MaxRetired); ok || err != nil || store.rows[0].UseYn != "Y" {
@@ -449,7 +449,7 @@ func TestControlCharactersAreRefused(t *testing.T) {
 			t.Fatalf("delete with id %q = %+v", id, e)
 		}
 	}
-	if r := store.rows[0]; r.Quantity != 1 || r.UseYn != "Y" {
+	if r := store.rows[0]; r.Quantity.String() != "1" || r.UseYn != "Y" {
 		t.Fatalf("row changed: %+v", r)
 	}
 }
@@ -550,23 +550,24 @@ func TestValidationAnswersFieldByField(t *testing.T) {
 		in    Input
 		field string
 	}{
-		"blank label":        {in("   ", "000001", "1", "1"), "accountLabel"},
-		"label of 21":        {in(long, "000001", "1", "1"), "accountLabel"},
-		"blank stock":        {in("키움", " ", "1", "1"), "stockCode"},
-		"unknown stock":      {in("키움", "999999", "1", "1"), "stockCode"},
-		"stock out of use":   {in("키움", "000009", "1", "1"), "stockCode"},
-		"zero quantity":      {in("키움", "000001", "0", "1"), "quantity"},
-		"negative quantity":  {in("키움", "000001", "-3", "1"), "quantity"},
-		"fraction quantity":  {in("키움", "000001", "1.5", "1"), "quantity"},
-		"huge quantity":      {in("키움", "000001", "1000000001", "1"), "quantity"},
-		"absurd quantity":    {in("키움", "000001", "1e999999999", "1"), "quantity"},
-		"zero price":         {in("키움", "000001", "1", "0"), "avgPrice"},
-		"negative price":     {in("키움", "000001", "1", "-0.01"), "avgPrice"},
-		"nine decimals":      {in("키움", "000001", "1", "1.123456789"), "avgPrice"},
-		"a trillion":         {in("키움", "000001", "1", "1000000000000"), "avgPrice"},
-		"absurd price":       {in("키움", "000001", "1", "1e-999999999"), "avgPrice"},
-		"memo of 101":        {Input{AccountLabel: ptr("키움"), StockCode: ptr("000001"), Quantity: in("", "", "1", "1").Quantity, AvgPrice: in("", "", "1", "1").AvgPrice, Memo: &memo}, "memo"},
-		"both numbers wrong": {in("키움", "000001", "0", "0"), "quantity"},
+		"blank label":              {in("   ", "000001", "1", "1"), "accountLabel"},
+		"label of 21":              {in(long, "000001", "1", "1"), "accountLabel"},
+		"blank stock":              {in("키움", " ", "1", "1"), "stockCode"},
+		"unknown stock":            {in("키움", "999999", "1", "1"), "stockCode"},
+		"stock out of use":         {in("키움", "000009", "1", "1"), "stockCode"},
+		"zero quantity":            {in("키움", "000001", "0", "1"), "quantity"},
+		"negative quantity":        {in("키움", "000001", "-3", "1"), "quantity"},
+		"nine decimals of a share": {in("키움", "000001", "0.123456789", "1"), "quantity"},
+		"just over the most":       {in("키움", "000001", "1000000000.5", "1"), "quantity"},
+		"huge quantity":            {in("키움", "000001", "1000000001", "1"), "quantity"},
+		"absurd quantity":          {in("키움", "000001", "1e999999999", "1"), "quantity"},
+		"zero price":               {in("키움", "000001", "1", "0"), "avgPrice"},
+		"negative price":           {in("키움", "000001", "1", "-0.01"), "avgPrice"},
+		"nine decimals":            {in("키움", "000001", "1", "1.123456789"), "avgPrice"},
+		"a trillion":               {in("키움", "000001", "1", "1000000000000"), "avgPrice"},
+		"absurd price":             {in("키움", "000001", "1", "1e-999999999"), "avgPrice"},
+		"memo of 101":              {Input{AccountLabel: ptr("키움"), StockCode: ptr("000001"), Quantity: in("", "", "1", "1").Quantity, AvgPrice: in("", "", "1", "1").AvgPrice, Memo: &memo}, "memo"},
+		"both numbers wrong":       {in("키움", "000001", "0", "0"), "quantity"},
 	} {
 		_, err := svc.Create(ctx, alice, c.in)
 		e := problem(t, err)
@@ -585,15 +586,25 @@ func TestValidationAnswersFieldByField(t *testing.T) {
 	if _, err := svc.Create(ctx, alice, edge); err != nil {
 		t.Fatalf("edge values: %v", err)
 	}
-	if got, err := svc.Create(ctx, alice, in("키움", "000001", "3.0", "0.00000001")); err != nil || got.Quantity != 3 ||
+	if got, err := svc.Create(ctx, alice, in("키움", "000001", "3.0", "0.00000001")); err != nil || got.Quantity.String() != "3" ||
 		got.AvgPrice.PlainString() != "0.00000001" {
 		t.Fatalf("err=%v got = %+v", err, got)
+	}
+	/* a fraction of a share is kept as it was written, without the zeros at its end */
+	for written, want := range map[string]string{"0.25": "0.25", "1.50": "1.5", "0.00000001": "0.00000001", "2.5e-1": "0.25"} {
+		got, err := svc.Create(ctx, alice, in("소수 "+written, "000002", written, "1"))
+		if err != nil || got.Quantity.PlainString() != want {
+			t.Fatalf("quantity %s: err=%v got = %+v", written, err, got)
+		}
+		if raw, _ := json.Marshal(got); !strings.Contains(string(raw), `"quantity":`+want+`,`) && want != "0.00000001" {
+			t.Fatalf("quantity %s in JSON = %s", written, raw)
+		}
 	}
 
 	/* an update is checked the same way and leaves the row alone */
 	mine, _ := svc.List(ctx, alice)
 	_, err := svc.Update(ctx, alice, mine[0].ID, in("키움", "999999", "0", "1"))
-	if e := problem(t, err); e.Fields["quantity"] == "" || store.rows[0].Quantity != 1000000000 {
+	if e := problem(t, err); e.Fields["quantity"] == "" || store.rows[0].Quantity.String() != "1000000000" {
 		t.Fatalf("update = %+v row = %+v", e, store.rows[0])
 	}
 
@@ -682,7 +693,7 @@ func TestPositionsCarryQuotesAndTheirCurrency(t *testing.T) {
 	}
 	first := out[0]
 	if first.AccountLabel != "키움" || first.StockCode != "000001" || *first.StockName != "가짜전자1" || *first.Market != "KOSPI" ||
-		first.Currency != "KRW" || first.Quantity != 10 || first.AvgPrice.String() != "1000" || first.CurrentPrice.String() != "1500" {
+		first.Currency != "KRW" || first.Quantity.String() != "10" || first.AvgPrice.String() != "1000" || first.CurrentPrice.String() != "1500" {
 		t.Fatalf("first = %+v", first)
 	}
 	if out[1].CurrentPrice != nil || out[1].Currency != "KRW" {
@@ -951,11 +962,11 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 	}
 	id := created.Data.ID
 
-	status, body = call(alice, "POST", base, `{"accountLabel":"","stockCode":"000001","quantity":1.5,"avgPrice":"abc"}`)
+	status, body = call(alice, "POST", base, `{"accountLabel":"","stockCode":"000001","quantity":0,"avgPrice":"abc"}`)
 	if status != 400 || !strings.Contains(body, "요청 본문을 읽을 수 없습니다.") {
 		t.Fatalf("a price that is not a number = %d %s", status, body)
 	}
-	status, body = call(alice, "POST", base, `{"accountLabel":"","stockCode":"000001","quantity":1.5,"avgPrice":-1}`)
+	status, body = call(alice, "POST", base, `{"accountLabel":"","stockCode":"000001","quantity":0,"avgPrice":-1}`)
 	var p struct {
 		Code   string            `json:"code"`
 		Status int               `json:"status"`

@@ -7,10 +7,12 @@
  *          쿠키 안내를 보인다. 글은 ui-common LoginRequired의 안내와 같은 뜻이다.
  *        - 사용자에게 보이는 오류 글은 화면이 직접 쓴 한글 문구(LoginError)뿐이다. 브라우저 예외의 영어 원문은 보이지 않는다.
  */
-export const COOKIE_BLOCKED = '이 브라우저가 쿠키를 막고 있어 로그인할 수 없습니다. 쿠키를 허용한 뒤 다시 로그인해 주세요.';
+import { MSG } from './authFlow.js';
+
+export const COOKIE_BLOCKED = MSG.cookieBlocked;
 
 /* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
-export const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
+export const NETWORK_ERROR = MSG.network;
 
 export const OAUTH_REDIRECT_KEY = 'oauth_redirect_uri';
 
@@ -75,7 +77,7 @@ function isStorageDenied(err) {
 
 /* 잡힌 오류를 사용자에게 보일 한글 문구로 바꾼다.
    - LoginError: 화면이 쓴 문구 그대로
-   - 저장소·쿠키 접근 거부: 쿠키 안내("서버에 연결할 수 없습니다"와 가린다)
+   - 저장소·쿠키 접근 거부: 쿠키 안내("서버에 연결할 수 없어요"와 가린다)
    - fetch 실패(TypeError): 네트워크 안내
    - 그 밖(JSON 해석 실패 등): fallback. err.message(영어 원문)는 쓰지 않는다 */
 export function messageOf(err, fallback) {

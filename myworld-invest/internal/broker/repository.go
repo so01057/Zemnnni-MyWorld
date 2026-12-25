@@ -107,6 +107,7 @@ var DefaultConfigs = []APIConfig{
 	{"01TOSSAPICONFIG0000000003", Toss, "HOLDINGS", "GET", "/api/v1/holdings", "보유 주식 조회"},
 	{"01TOSSAPICONFIG0000000004", Toss, "ORDERS", "GET", "/api/v1/orders", "주문(거래) 목록 조회"},
 	{"01TOSSAPICONFIG0000000005", Toss, "EXCHANGE_RATE", "GET", "/api/v1/exchange-rate", "USD/KRW 결제 기준 환율 조회"},
+	{"01TOSSAPICONFIG0000000006", Toss, "TRANSACTIONS", "GET", "/api/v1/transactions", "거래내역 조회 (매매·배당·입출금·환전)"},
 	{"01KISAPICONFIG00000000001", KIS, "TOKEN", "POST", "/oauth2/tokenP", "KIS OAuth2 토큰 발급"},
 	{"01KISAPICONFIG00000000002", KIS, "BALANCE", "GET", "/uapi/domestic-stock/v1/trading/inquire-balance", "KIS 잔고 조회"},
 	{"01KISAPICONFIG00000000003", KIS, "TRANSACTIONS", "GET", "/uapi/domestic-stock/v1/trading/inquire-daily-ccld", "KIS 거래내역 조회"},

@@ -1,15 +1,17 @@
 /*
- * owner-gate.mjs 판정 시험. 네트워크 없이 돈다. 파일 목록 시험은 임시 저장소에서 git을 쓴다.
+ * owner-gate.mjs 판정 시험. 네트워크 없이 돈다. 파일 목록과 머지 결과 시험은 임시 저장소에서 git을 쓴다.
  *   node --test scripts/owner-gate.test.mjs
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedFiles, printable, securityOk, sensitive } from './owner-gate.mjs';
+import { changedFiles, mergeResult, printable, securityOk, sensitive } from './owner-gate.mjs';
+import { makeRepo } from './verify-testrepo.mjs';
 
 const HEAD = 'a'.repeat(40);
 const NEW_HEAD = 'b'.repeat(40);
@@ -297,10 +299,330 @@ test('파일 목록: git이 실패하면 판정을 내지 않고 실패한다', 
   assert.throws(() => changedFiles('0'.repeat(40), repo.base, repo.dir));
 });
 
-test('검증 스크립트는 민감한 경로다', () => {
-  const files = ['scripts/verify.sh', 'scripts/verify-scope.mjs', 'scripts/verify-reuse.mjs', 'scripts/owner-gate.mjs', 'scripts/owner-gate.test.mjs'];
+/*
+ * 아래는 머지 결과로 판정하는지 보는 시험이다. verify-testrepo.mjs 의 임시 저장소(main 에 SEED 한 커밋, 작업 브랜치 pr)에서
+ * 실제 git merge 로 이력을 만든다. 민감한 파일은 SEED 의 myworld-gateway/ 아래 것을 쓴다.
+ */
+const GATEWAY = 'myworld-gateway/src/main/java/JwtFilter.java';
+
+function inRepo(fn) {
+  const repo = makeRepo();
+  try {
+    return fn(repo);
+  } finally {
+    repo.cleanup();
+  }
+}
+
+/* 임시 저장소에 owner-gate.mjs 와 CODEOWNERS 를 복사해(커밋하지 않는다) CLI 로 돌린 결과 */
+function cli(repo, base, head) {
+  mkdirSync(join(repo.dir, 'scripts'), { recursive: true });
+  mkdirSync(join(repo.dir, '.github'), { recursive: true });
+  copyFileSync(join(HERE, 'owner-gate.mjs'), join(repo.dir, 'scripts', 'owner-gate.mjs'));
+  copyFileSync(join(HERE, '..', '.github', 'CODEOWNERS'), join(repo.dir, '.github', 'CODEOWNERS'));
+  const outFile = join(repo.dir, 'github-output.txt');
+  const run = spawnSync(process.execPath, [join(repo.dir, 'scripts', 'owner-gate.mjs'), base, head], {
+    cwd: repo.dir,
+    env: { ...GIT_ENV, GITHUB_OUTPUT: outFile, PR: '', GITHUB_REPOSITORY: '', EVENT_ACTION: '' },
+    encoding: 'utf8',
+  });
+  const lines = existsSync(outFile) ? readFileSync(outFile, 'utf8').split('\n').filter(Boolean) : null;
+  return { ...run, output: lines && Object.fromEntries(lines.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) };
+}
+
+/* 커밋 날짜를 고정한다. git diff base...head 가 merge base 가운데 무엇을 고르는지가 날짜에 달려 있어, 재현을 한쪽으로 못박는다 */
+function at(day, fn) {
+  const keep = { a: process.env.GIT_AUTHOR_DATE, c: process.env.GIT_COMMITTER_DATE };
+  process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = `2026-01-${String(day).padStart(2, '0')}T00:00:00Z`;
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of [['GIT_AUTHOR_DATE', keep.a], ['GIT_COMMITTER_DATE', keep.c]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+/*
+ * 교차 merge: main 의 조상 P(문서)와 Hb(민감한 파일을 고침)는 서로 조상이 아니다. main 은 둘을 합친 커밋이고,
+ * pr 도 둘을 따로 합친 커밋이다. → { main, head, p, hb }
+ *   revert: 'commit' = pr 쪽이 합친 뒤 다음 커밋에서 Hb 의 변경을 옛 내용으로 되돌린다
+ *           'merge'  = 합치는 커밋 안에서 되돌린다(되돌리는 커밋이 따로 없다)
+ *           false    = 되돌리지 않고 문서만 더한다
+ *   hbFirst: Hb 의 커밋 날짜가 P 보다 오래됐는지. git diff base...head 가 고르는 merge base 가 달라진다
+ */
+function crissCross(repo, { revert, hbFirst = true }) {
+  repo.git('checkout', '-q', '-b', 'p', 'main');
+  repo.write('docs/p.md', 'p\n');
+  const p = at(hbFirst ? 3 : 2, () => repo.commit('P'));
+  repo.git('checkout', '-q', '-b', 'hb', 'main');
+  repo.write(GATEWAY, 'hardened\n');
+  const hb = at(hbFirst ? 2 : 3, () => repo.commit('Hb'));
+  repo.git('checkout', '-q', 'main');
+  at(4, () => repo.git('merge', '-q', '--no-ff', '-m', 'main: P + Hb', p, hb));
+  const main = repo.git('rev-parse', 'HEAD');
+  repo.git('checkout', '-q', '-B', 'pr', p);
+  let head;
+  if (revert === 'merge') {
+    repo.git('merge', '-q', '--no-ff', '--no-commit', hb);
+    repo.git('checkout', '-q', p, '--', GATEWAY);
+    head = at(5, () => repo.commit('pr: P + Hb, Hb 를 되돌림'));
+  } else {
+    at(5, () => repo.git('merge', '-q', '--no-ff', '-m', 'pr: P + Hb', hb));
+    if (revert) repo.git('checkout', '-q', p, '--', GATEWAY);
+    else repo.write('docs/pr.md', 'pr\n');
+    head = at(6, () => repo.commit(revert ? 'revert Hb' : 'docs'));
+  }
+  assert.equal(repo.git('merge-base', '--all', head, main).split('\n').length, 2, 'merge base 가 둘이다');
+  return { main, head, p, hb };
+}
+
+/* 교차 merge 로 되돌리는 세 모양. 셋 다 머지 결과가 main 의 민감한 파일을 옛 내용으로 되돌리고, 셋 다 민감으로 잡혀야 한다 */
+for (const [name, opts, threeDotEmpty] of [
+  ['다음 커밋에서 되돌림, Hb 가 P 보다 오래됨', { revert: 'commit', hbFirst: true }, true],
+  ['다음 커밋에서 되돌림, P 가 Hb 보다 오래됨', { revert: 'commit', hbFirst: false }, false],
+  ['합치는 커밋 안에서 되돌림', { revert: 'merge', hbFirst: true }, true],
+]) {
+  test(`머지 결과: 교차 merge 로 민감한 파일을 옛 내용으로 되돌리는 head 는 민감 (${name})`, () => inRepo((repo) => {
+    const { main, head, p } = crissCross(repo, opts);
+    const threeDot = repo.git('diff', '--no-renames', '--name-only', `${main}...${head}`);
+    if (threeDotEmpty) assert.equal(threeDot, '', 'git diff base...head 는 merge base 로 P 를 골라 바뀐 파일이 없다고 한다(막으려는 구멍)');
+    else assert.ok(threeDot.split('\n').includes(GATEWAY), '이 날짜 순서에서는 git diff base...head 도 잡는다');
+    const before = repo.git('status', '--porcelain');
+    const merged = mergeResult(main, head, repo.dir);
+    assert.deepEqual(merged.merged, [GATEWAY], '머지하면 main 에서 바뀌는 파일');
+    assert.equal(merged.bases.length, 2);
+    assert.deepEqual(sensitive(merged.files).map((h) => h.file), [GATEWAY]);
+    assert.equal(repo.git('show', `${merged.tree}:${GATEWAY}`), repo.git('show', `${p}:${GATEWAY}`), '머지 결과가 main 의 파일을 옛 내용으로 되돌린다');
+    assert.deepEqual([repo.git('status', '--porcelain'), repo.git('rev-parse', 'HEAD')], [before, head], '작업 폴더와 HEAD 를 건드리지 않는다');
+    const r = cli(repo, main, head);
+    assert.equal(r.status, 0);
+    assert.equal(r.output.sensitive, 'true');
+    assert.equal(r.output.gate, 'owner');
+    assert.ok(r.stdout.includes(`  ${GATEWAY}  ←`));
+    assert.doesNotMatch(r.stdout, /자동 머지 가능/);
+  }));
+}
+
+/*
+ * 과하게 잡는 경우(받아들인다). 교차 merge 인 head 는 문서만 더했어도 민감이다.
+ * 머지 결과로는 문서 하나만 바뀌지만, merge base P 부터 head 까지에는 Hb 가 고친 민감한 파일이 들어 있다(head 가 Hb 를 따로 합쳤으므로).
+ * main 의 옛 게이트(git diff base...head)는 날짜에 따라 P 를 고르면 민감, Hb 를 고르면 민감 아님이었다. 이제는 늘 민감이다.
+ */
+test('합집합: 교차 merge 에 문서만 더한 head 도 민감으로 잡는다 (다른 merge base 쪽에서 온 변경이 head 의 변경으로 읽힌다, 과하게 잡는 쪽)', () => inRepo((repo) => {
+  const { main, head } = crissCross(repo, { revert: false });
+  const merged = mergeResult(main, head, repo.dir);
+  assert.deepEqual(merged.merged, ['docs/pr.md'], '머지하면 main 에서 바뀌는 것은 문서 하나다');
+  assert.ok(merged.ranged.includes(GATEWAY), 'merge base P 부터 head 까지에는 Hb 의 민감한 파일이 있다');
+  const threeDot = repo.git('diff', '--no-renames', '--name-only', `${main}...${head}`).split('\n');
+  assert.ok(threeDot.includes(GATEWAY), '이 날짜 순서에서는 옛 게이트(git diff base...head)도 민감으로 봤다');
+  const r = cli(repo, main, head);
+  assert.equal(r.output.sensitive, 'true');
+  assert.equal(r.output.gate, 'owner');
+}));
+
+test('머지 결과: 뒤처진 보통 PR은 main 쪽 민감한 변경 때문에 민감으로 잡히지 않는다', () => inRepo((repo) => {
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('docs');
+  repo.git('checkout', '-q', 'main');
+  repo.write(GATEWAY, 'hardened\n');
+  repo.write('k8s/sample/deploy.yaml', 'kind: Sample\n');
+  const main = repo.commit('main: sensitive');
+  const twoDot = repo.git('diff', '--no-renames', '--name-only', main, head).split('\n');
+  assert.ok(twoDot.includes(GATEWAY), 'main 끝과 head 를 그대로 견주면 main 쪽 변경이 섞인다');
+  assert.deepEqual(changedFiles(main, head, repo.dir), ['docs/pr.md']);
+  const r = cli(repo, main, head);
+  assert.equal(r.output.sensitive, 'false');
+  assert.equal(r.output.gate, 'pass');
+}));
+
+test('머지 결과: 뒤처진 PR이 민감한 파일을 고치면 그 파일만 민감', () => inRepo((repo) => {
+  repo.write(GATEWAY, 'weakened\n');
+  const head = repo.commit('pr: sensitive');
+  repo.git('checkout', '-q', 'main');
+  repo.write('k8s/sample/deploy.yaml', 'kind: Sample\n');
+  const main = repo.commit('main: k8s');
+  assert.deepEqual(changedFiles(main, head, repo.dir), [GATEWAY]);
+  assert.equal(cli(repo, main, head).output.gate, 'owner');
+}));
+
+test('머지 결과: main 을 PR 브랜치에 merge 하면서 민감한 파일을 되돌리면 민감, 깨끗이 merge 하면 아니다', () => inRepo((repo) => {
+  repo.write('docs/pr.md', 'pr\n');
+  repo.commit('docs');
+  repo.git('checkout', '-q', 'main');
+  repo.write(GATEWAY, 'hardened\n');
+  const main = repo.commit('main: sensitive');
+  repo.git('checkout', '-q', 'pr');
+  repo.git('merge', '-q', '--no-ff', '-m', 'pr: merge main', main);
+  const clean = repo.git('rev-parse', 'HEAD');
+  assert.deepEqual(changedFiles(main, clean, repo.dir), ['docs/pr.md']);
+  repo.git('checkout', '-q', 'HEAD~1', '--', GATEWAY);
+  const evil = repo.commit('revert main');
+  assert.deepEqual(changedFiles(main, evil, repo.dir).sort(), ['docs/pr.md', GATEWAY].sort());
+  assert.equal(cli(repo, main, evil).output.gate, 'owner');
+}));
+
+/*
+ * main1 이 민감한 파일을 X 로 고쳤고, head 는 그 전에서 갈라져 같은 X 와 문서를 따로(조상으로 공유하지 않고) 담는다.
+ * 머지 결과만 보면 main1 에서 바뀌는 것은 문서뿐이다. 그런데 판정 뒤 main2 가 X 를 되돌리면, head 를 머지할 때 X 가 다시 들어간다.
+ * 점검을 거친 되돌리기를 판정 없이 뒤집는 길이라, head 가 스스로 고친 파일(merge base 부터 head 까지)도 함께 본다.
+ */
+test('합집합: main 에 이미 들어간 것과 똑같은 민감한 변경을 담은 head 는 민감 (main 이 그 변경을 되돌리면 다시 들어간다)', () => inRepo((repo) => {
+  const old = repo.git('show', `main:${GATEWAY}`);
+  repo.write(GATEWAY, 'weakened\n');
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('pr: same change');
+  repo.git('checkout', '-q', 'main');
+  repo.write(GATEWAY, 'weakened\n');
+  const main1 = repo.commit('main1: same change');
+  const judged = mergeResult(main1, head, repo.dir);
+  assert.deepEqual(judged.merged, ['docs/pr.md'], '머지 결과만 보면 민감한 파일이 없다(막으려는 틈)');
+  assert.deepEqual(judged.files.sort(), ['docs/pr.md', GATEWAY].sort());
+  assert.deepEqual(repo.git('diff', '--no-renames', '--name-only', `${main1}...${head}`).split('\n').sort(), ['docs/pr.md', GATEWAY].sort(), '옛 게이트도 민감으로 봤다');
+  const r1 = cli(repo, main1, head);
+  assert.equal(r1.output.sensitive, 'true');
+  assert.equal(r1.output.gate, 'owner');
+  repo.write(GATEWAY, `${old}\n`);
+  const main2 = repo.commit('main2: revert');
+  const after = mergeResult(main2, head, repo.dir);
+  assert.equal(repo.git('show', `${after.tree}:${GATEWAY}`), 'weakened', 'main2 에 head 를 머지하면 되돌린 변경이 다시 들어간다');
+  assert.equal(cli(repo, main2, head).output.gate, 'owner');
+}));
+
+test('합집합: 옛 기준(git diff base...head)이 민감으로 보는 것은 모두 민감이다', () => inRepo((repo) => {
+  /* head 가 민감한 파일을 고쳤다가 main 과 같은 내용으로 맞춘 경우 등, 머지 결과에는 없지만 base...head 에는 있는 파일 */
+  repo.write('k8s/sample/deploy.yaml', 'kind: Sample\n');
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('pr: k8s');
+  repo.git('checkout', '-q', 'main');
+  repo.write('k8s/sample/deploy.yaml', 'kind: Sample\n');
+  repo.write(GATEWAY, 'hardened\n');
+  const main = repo.commit('main: same k8s + gateway');
+  const threeDot = repo.git('diff', '--no-renames', '--name-only', `${main}...${head}`).split('\n');
+  const merged = mergeResult(main, head, repo.dir);
+  for (const f of threeDot) assert.ok(merged.files.includes(f), f);
+  assert.deepEqual(sensitive(merged.files).map((h) => h.file), ['k8s/sample/deploy.yaml'], 'main 쪽 gateway 변경은 잡지 않는다');
+}));
+
+/* 얕은 clone 은 이력이 잘려 merge base 와 머지 결과가 실제와 다를 수 있다. 커밋이 다 있어 보여도 판정하지 않는다 */
+test('얕은 clone 에서는 판정을 내지 않고 실패한다 (base 와 head 가 다 있어도)', (t) => inRepo((repo) => {
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('pr: docs');
+  const main = repo.git('rev-parse', 'main');
+  repo.git('checkout', '-q', 'main');
+  repo.write('docs/later.md', 'later\n');
+  repo.commit('main: later');
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'owner-gate-shallow-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync('git', ['clone', '-q', '--depth', '2', '--no-single-branch', pathToFileURL(repo.dir).href, dir], { env: GIT_ENV });
+  const shallow = { dir, git: (...args) => execFileSync('git', args, { cwd: dir, env: GIT_ENV, encoding: 'utf8' }).trim() };
+  assert.equal(shallow.git('rev-parse', '--is-shallow-repository'), 'true');
+  assert.equal(shallow.git('merge-tree', '--write-tree', main, head).length, 40, '커밋은 다 있어, 얕은지 보지 않으면 판정이 난다');
+  assert.throws(() => mergeResult(main, head, dir), /얕은 clone/);
+  const r = cli(shallow, main, head);
+  assert.equal(r.status, 1);
+  assert.equal(r.output, null, 'GITHUB_OUTPUT 을 쓰지 않는다');
+  assert.match(r.stderr, /판정 실패: 얕은 clone/);
+  assert.doesNotMatch(r.stdout + r.stderr, /자동 머지 가능/);
+}));
+
+/*
+ * 워크플로 정적 확인. gate 단계가 실패해도(충돌하는 push 등) 새 push 면 security-ok 와 automerge 를 떼야 한다.
+ * 떼는 단계가 gate 의 성공에 묶여 있으면, 충돌하는 커밋을 push 한 PR에 옛 커밋의 보안 점검 통과 라벨이 남는다.
+ */
+test('verify.yml: gate 가 실패해도 새 push 면 security-ok·automerge 를 떼고, 권한은 그대로다', () => {
+  const yml = readFileSync(join(HERE, '..', '.github', 'workflows', 'verify.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const job = yml.slice(yml.indexOf('\n  owner-gate:\n'), yml.indexOf('\n  automerge:\n'));
+  const steps = job.split(/\n      - /).slice(1);
+  const reset = steps.find((st) => st.startsWith('name: Reset security check after push'));
+  const gate = steps.findIndex((st) => st.startsWith('id: gate'));
+  assert.ok(reset && gate >= 0);
+  assert.ok(steps.indexOf(reset) > gate, '떼는 단계는 gate 뒤에 있다');
+  const cond = reset.match(/\n        if: (.+)\n/)[1];
+  assert.equal(cond, "always() && github.event.action == 'synchronize' && (steps.gate.outputs.sensitive == 'true' || steps.gate.outcome != 'success')");
+  for (const label of ['security-ok', 'automerge']) assert.ok(reset.includes(label));
+  assert.match(job, /\n    permissions:\n      contents: read\n      pull-requests: write\n      issues: write\n    outputs:/);
+  /* 다른 단계는 always() 로 돌지 않는다: gate 가 실패하면 needs-owner 표시와 뒤 단계는 돌지 않고 job 이 실패한다 */
+  assert.equal(steps.filter((st) => /\n        if: .*always\(\)/.test(st)).length, 1);
+  const merge = yml.slice(yml.indexOf('\n  automerge:\n'));
+  assert.match(merge, /needs\.owner-gate\.result == 'success' &&/);
+  assert.match(merge, /needs\.owner-gate\.outputs\.gate == 'pass'/);
+});
+
+test('머지 결과: 충돌하는 PR은 판정을 내지 않고 실패한다', () => inRepo((repo) => {
+  repo.write(GATEWAY, 'pr side\n');
+  const head = repo.commit('pr');
+  repo.git('checkout', '-q', 'main');
+  repo.write(GATEWAY, 'main side\n');
+  const main = repo.commit('main');
+  assert.throws(() => mergeResult(main, head, repo.dir), /충돌한다: myworld-gateway\/src\/main\/java\/JwtFilter\.java/);
+  const r = cli(repo, main, head);
+  assert.equal(r.status, 1);
+  assert.equal(r.output, null, 'GITHUB_OUTPUT 을 쓰지 않는다');
+  assert.match(r.stderr, /판정 실패: .*충돌한다/);
+  assert.match(r.stderr, /자동 머지하지 않는다\./);
+  assert.doesNotMatch(r.stdout + r.stderr, /자동 머지 가능|gate=pass/);
+}));
+
+test('머지 결과: 민감하지 않은 파일끼리 충돌해도 실패한다', () => inRepo((repo) => {
+  repo.write('docs/README.md', 'pr side\n');
+  const head = repo.commit('pr');
+  repo.git('checkout', '-q', 'main');
+  repo.write('docs/README.md', 'main side\n');
+  const main = repo.commit('main');
+  const r = cli(repo, main, head);
+  assert.equal(r.status, 1);
+  assert.equal(r.output, null);
+}));
+
+test('머지 결과: 공통 조상이 없거나 base 가 옵션처럼 생겼으면 실패한다', () => inRepo((repo) => {
+  const main = repo.git('rev-parse', 'main');
+  repo.git('checkout', '-q', '--orphan', 'lone');
+  repo.write('docs/lone.md', 'lone\n');
+  const lone = repo.commit('lone');
+  assert.throws(() => mergeResult(main, lone, repo.dir), /머지 결과를 만들지 못했다/);
+  assert.equal(cli(repo, main, lone).status, 1);
+  assert.throws(() => mergeResult('--output=x', lone, repo.dir));
+  assert.equal(existsSync(join(repo.dir, 'x')), false);
+}));
+
+test('경로는 대소문자를 가리지 않고 견준다', () => {
+  const files = [
+    '.GitHub/workflows/verify.yml',
+    'K8S/sample/deploy.yaml',
+    'k8s/Sample/Deploy.YAML',
+    'MyWorld-Gateway/src/Sample.java',
+    'myworld-auth/src/main/resources/Application.YML',
+    'myworld-plan/src/main/resources/DB/V1__sample.txt',
+    'docs/Query.SQL',
+    'Scripts/Owner-Gate.mjs',
+    'scripts/VERIFY.SH',
+    '.Claude/Settings.json',
+  ];
   assert.deepEqual(sensitive(files).map((h) => h.file), files);
-  assert.deepEqual(sensitive(['scripts/e2e-smoke.mjs', 'docs/scripts/verify.sh']), []);
+  assert.deepEqual(sensitive(['Docs/Guide.md', 'apps/Sample/src/App.JSX', 'docs/k8s.md', 'docs/sqlite.md']), []);
+});
+
+test('파일 목록: 대소문자만 다른 민감한 경로를 더한 PR도 민감', (t) => {
+  assertOwner(judge(t, (repo) => repo.put('K8S/sample/extra.yaml', body('extra'))), ['K8S/sample/extra.yaml']);
+});
+
+test('검증 스크립트와 그 시험, 운영을 막는 가드는 민감한 경로다', () => {
+  const files = [
+    'scripts/verify.sh', 'scripts/verify-scope.mjs', 'scripts/verify-reuse.mjs', 'scripts/owner-gate.mjs', 'scripts/owner-gate.test.mjs',
+    'scripts/verify-scope.test.mjs', 'scripts/verify-reuse.test.mjs', 'scripts/verify-testrepo.mjs',
+    'scripts/e2e-prod-guard.mjs', 'scripts/k8s-local-guard.mjs',
+  ];
+  assert.deepEqual(sensitive(files).map((h) => h.file), files);
+});
+
+test('기능 PR이 자주 고치는 스크립트는 민감한 경로가 아니다', () => {
+  const files = [
+    'scripts/e2e-smoke.mjs', 'scripts/e2e-screens.mjs', 'scripts/dev-stack.sh', 'scripts/lint-conventions.mjs', 'scripts/lint-baseline.json',
+    'scripts/lint/project-rules.mjs', 'package.json', 'docs/scripts/verify.sh',
+  ];
+  assert.deepEqual(sensitive(files), []);
 });
 
 test('printable은 제어 문자만 바꾼다', () => {

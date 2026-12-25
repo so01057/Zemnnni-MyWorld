@@ -19,7 +19,7 @@ func TestVersionsAreContiguous(t *testing.T) {
 			t.Fatalf("%s: want version %d", name, i+1)
 		}
 	}
-	if len(names) != 7 || LastFlyway != 5 {
+	if len(names) != 8 || LastFlyway != 5 {
 		t.Fatalf("%d files, LastFlyway %d: goose-only changes start after the Flyway versions", len(names), LastFlyway)
 	}
 }
@@ -96,4 +96,39 @@ func TestManualHoldingTable(t *testing.T) {
 
 func stripComment(sql string) string {
 	return regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(sql, "")
+}
+
+// The quantity of a hand-written holding becomes a decimal in place: one ALTER of that column,
+// with a Down that goes back to whole numbers only when no row holds a fraction.
+func TestManualHoldingFractionalQuantity(t *testing.T) {
+	raw, err := fs.ReadFile(FS, "00008_manual_holding_fractional_quantity.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok || !strings.HasPrefix(up, "-- +goose Up") {
+		t.Fatal("00008 needs an Up and a Down")
+	}
+	if got := strings.TrimSpace(stripComment(strings.TrimPrefix(up, "-- +goose Up"))); got !=
+		"ALTER TABLE inv_manual_holding ALTER COLUMN quantity TYPE numeric(24,8);" {
+		t.Fatalf("up = %q", got)
+	}
+	down = stripComment(down)
+	guard := strings.Index(down, "quantity <> trunc(quantity)")
+	raise := strings.Index(down, "RAISE EXCEPTION")
+	back := strings.Index(down, "ALTER TABLE inv_manual_holding ALTER COLUMN quantity TYPE bigint;")
+	if guard < 0 || raise < guard || back < raise {
+		t.Fatalf("the Down must refuse fractions before it changes the column: %q", down)
+	}
+	if !strings.Contains(down, "-- +goose StatementBegin") || !strings.Contains(down, "-- +goose StatementEnd") {
+		t.Fatal("the DO block of the Down needs goose statement marks")
+	}
+	for _, sql := range []string{up, down} {
+		if regexp.MustCompile(`(?i)\b(DROP|DELETE|UPDATE|TRUNCATE|CREATE)\b`).MatchString(stripComment(sql)) {
+			t.Errorf("00008 must change the type of one column and nothing else: %q", sql)
+		}
+		if strings.Count(sql, "inv_") != strings.Count(sql, "inv_manual_holding") {
+			t.Errorf("00008 names another table: %q", sql)
+		}
+	}
 }

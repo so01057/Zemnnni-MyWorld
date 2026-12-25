@@ -18,6 +18,9 @@ export const IDLE_MS = HEARTBEAT_MS * 3;
    그때 받아 둔 바이트는 아직 읽기 전일 수 있다. 그 바이트가 읽힐 틈을 준다 */
 export const IDLE_GRACE_MS = 5000;
 
+/* 붙는 요청이 응답 머리를 이만큼 안에 받지 못하면 끊고 다음 재시도로 간다. 본문을 읽는 동안의 제한은 위 IDLE_MS다 */
+export const CONNECT_TIMEOUT_MS = 30000;
+
 export const RECONNECT_BASE_MS = 1000;
 export const RECONNECT_MAX_MS = 30000;
 
@@ -55,6 +58,21 @@ export function streamNotice(status) {
   if (status === STREAM_STATUS.STOPPED) return { text: '실시간 연결이 끊겼어요. 30초마다 확인해요.', canRetry: true };
   return null;
 }
+
+/* 끊겨 보이는 상태인가(streamNotice가 글을 보이는 상태) */
+const isDown = (status) => status === STREAM_STATUS.RECONNECTING || status === STREAM_STATUS.STOPPED;
+
+/*
+ * 끊겼다가 다시 붙었을 때 한 번 알릴지 가린다. down은 지금까지 끊겨 보였는지, status는 새 상태. { down, announce }.
+ * 끊겨 보인 적이 있고 이제 붙었을 때만 announce가 true다. 처음 붙은 것과 조용히 다시 붙은 것(resuming)은 알리지 않는다.
+ * "다시 연결"을 눌러 connecting을 거쳐 붙은 것은 알린다(끊겨 보이던 것이 이어진다).
+ */
+export function trackReconnect(down, status) {
+  if (status === STREAM_STATUS.LIVE) return { down: false, announce: down };
+  return { down: down || isDown(status), announce: false };
+}
+
+export const RECONNECTED_TEXT = '다시 연결됐어요.';
 
 function wait(ms, signal, setTimer, clearTimer) {
   return new Promise((resolve) => {
@@ -155,6 +173,8 @@ export async function openNotifyStream({
     let res = null;
     let ended = 'error';
     let gotEvent = false;
+    /* 응답 머리를 기다리는 시간 제한. 받지 못하면 요청을 끊어 아래의 다시 붙기로 간다(네트워크 오류와 같게 센다) */
+    const connectTimer = setTimer(abortConn, CONNECT_TIMEOUT_MS);
     try {
       res = await fetchImpl(url, {
         headers: {
@@ -165,7 +185,8 @@ export async function openNotifyStream({
         cache: 'no-store',
         signal: conn.signal,
       });
-    } catch { /* 네트워크 오류나 끊기. 아래에서 다시 붙을지 정한다 */ }
+    } catch { /* 네트워크 오류나 끊기, 응답 머리 시간 제한. 아래에서 다시 붙을지 정한다 */ }
+    clearTimer(connectTimer);
 
     if (!signal.aborted && res && res.status === 401) {
       res.body?.cancel().catch(() => {});

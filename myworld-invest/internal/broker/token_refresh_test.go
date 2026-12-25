@@ -105,6 +105,12 @@ func TestTossStillRejectedAfterReissueFails(t *testing.T) {
 	if s.issued.Load() != 3 {
 		t.Fatalf("issues = %d after transactions", s.issued.Load())
 	}
+	/* both kinds of call are refused now: for a minute no token is issued for another try */
+	_, _ = c.FetchBalance(context.Background(), "ak", "as", &acct)
+	_, _ = c.FetchTransactions(context.Background(), "ak", "as", &acct)
+	if s.issued.Load() != 3 {
+		t.Fatalf("issues = %d during the pause", s.issued.Load())
+	}
 }
 
 func TestTossCandlesRetryRejectedToken(t *testing.T) {

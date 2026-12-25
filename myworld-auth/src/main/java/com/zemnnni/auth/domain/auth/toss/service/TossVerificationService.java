@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
@@ -16,12 +17,15 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.Base64;
 import java.util.Map;
+import java.util.Objects;
 
 @Slf4j
 @Service
 public class TossVerificationService {
 
     private static final String TOSS_API_BASE = "https://api.tosspayments.com/v1/identity-verifications";
+    private static final int VERIFICATION_ID_MAX_LENGTH = 100;
+    private static final int CALLBACK_URL_MAX_LENGTH = 500;
 
     private final TossVerificationRepository verificationRepository;
     private final UserRepository userRepository;
@@ -43,6 +47,8 @@ public class TossVerificationService {
      */
     @Transactional
     public Map<String, String> requestVerification(String userId, String callbackUrl) {
+        InputText.check(callbackUrl, "callbackUrl", CALLBACK_URL_MAX_LENGTH);
+
         /* Toss API: POST /v1/identity-verifications → { identityVerificationId } */
         HttpHeaders headers = buildAuthHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -82,7 +88,10 @@ public class TossVerificationService {
         if (verificationId == null || verificationId.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.TOSS_VERIFICATION_NOT_FOUND);
         }
+        InputText.check(verificationId, "identityVerificationId", VERIFICATION_ID_MAX_LENGTH);
+        /* 요청한 사용자의 인증 행만 처리한다. 그 밖의 행은 없는 것과 같게 답한다 */
         TossVerification entity = verificationRepository.findByVerificationId(verificationId)
+            .filter(found -> Objects.equals(found.getUserId(), userId))
             .orElseThrow(() -> new ZemnnniException(AuthErrorCode.TOSS_VERIFICATION_NOT_FOUND));
 
         if ("DONE".equals(entity.getStatus())) {

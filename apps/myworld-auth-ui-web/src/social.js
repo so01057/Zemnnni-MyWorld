@@ -53,3 +53,14 @@ export function searchWithoutError(search) {
   const rest = params.toString();
   return rest ? `?${rest}` : '';
 }
+
+/* 정보 톤으로 보일 코드. 사용자가 스스로 취소한 것은 오류가 아니다 */
+const OAUTH_INFO_CODES = ['oauth_cancelled'];
+
+/* 안내 줄에 놓을 값({ message, tone }). 아는 코드가 아니면 undefined */
+export function oauthNotice(search) {
+  const message = oauthErrorMessage(search);
+  if (!message) return undefined;
+  const code = new URLSearchParams(search).get('error');
+  return { message, tone: OAUTH_INFO_CODES.includes(code) ? 'info' : 'warning' };
+}

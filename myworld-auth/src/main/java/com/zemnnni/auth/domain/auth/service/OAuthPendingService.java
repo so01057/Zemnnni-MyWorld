@@ -7,6 +7,7 @@ import com.zemnnni.auth.domain.auth.dto.OAuthRegisterRequest;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthEmailLink;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore.PendingEntry;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.Role;
@@ -19,6 +20,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
@@ -45,6 +47,8 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class OAuthPendingService {
 
+    private static final int NICKNAME_MAX_LENGTH = 50;
+
     /* auth_users.email의 unique 제약 이름 (V3 마이그레이션) */
     static final String EMAIL_UNIQUE_CONSTRAINT = "uq_auth_users_email";
     /* auth_user_oauth의 (provider, provider_uid) unique 제약 이름 (V1 마이그레이션) */
@@ -63,11 +67,12 @@ public class OAuthPendingService {
     private final UserRoleRepository userRoleRepository;
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
+    private final UserRowLock userRowLock;
 
     public OAuthPendingService(final OAuthPendingStore pendingStore, final UserRepository userRepository,
                                final UserOauthRepository userOauthRepository, final RoleRepository roleRepository,
                                final UserRoleRepository userRoleRepository, final RefreshTokenService refreshTokenService,
-                               final UserRoleResolver userRoleResolver) {
+                               final UserRoleResolver userRoleResolver, final UserRowLock userRowLock) {
         this.pendingStore = pendingStore;
         this.userRepository = userRepository;
         this.userOauthRepository = userOauthRepository;
@@ -75,6 +80,7 @@ public class OAuthPendingService {
         this.userRoleRepository = userRoleRepository;
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
+        this.userRowLock = userRowLock;
     }
 
     public OAuthPendingResponse getPending(final String token, final String browserKey) {
@@ -136,9 +142,10 @@ public class OAuthPendingService {
     }
 
     /* 같은 이메일의 통합계정에 이 소셜 계정을 잇고 로그인시킨다. 대기 정보를 만든 뒤 바뀌었을 수 있어 조건을 모두 다시 본다.
-       계정 행을 잠그고 보므로, 같은 계정에 동시에 오는 연동 요청은 차례로 지나간다 */
+       계정 행을 잠그고 보므로, 같은 계정에 동시에 오는 연동 요청은 차례로 지나간다. 잠금을 기다리는 시간에는 제한이 있다(UserRowLock) */
     private OAuthLoginResult linkAndLogin(final PendingEntry entry, final String token, final String browserKey) {
-        User user = userRepository.findByIdForUpdate(requireUserId(entry))
+        String userId = requireUserId(entry);
+        User user = userRowLock.withWaitLimit(() -> userRepository.findByIdForUpdate(userId))
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
         if (!OAuthEmailLink.isUsable(user)) {
             throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
@@ -176,6 +183,7 @@ public class OAuthPendingService {
         if (nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
+        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
 
         PendingEntry entry = requireEntry(token, browserKey);
         rejectEmailInUse(entry);
