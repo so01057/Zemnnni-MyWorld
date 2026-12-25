@@ -162,7 +162,6 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
-      const loginJson = await loginRes.json();
       if (loginRes.ok) goToService();
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
