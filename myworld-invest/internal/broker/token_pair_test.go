@@ -68,6 +68,10 @@ func tossPairClient(t *testing.T, s *pairServer) *TossClient {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Path == "/api/v1/accounts" {
+			_, _ = w.Write([]byte(`{"result":[{"accountNo":"00000000007","accountSeq":7,"accountType":"BROKERAGE"}]}`))
+			return
+		}
 		_, _ = fmt.Fprintf(w, `{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},`+
 			`"items":[{"symbol":"%s","currency":"KRW","quantity":1}]}}`, owner)
 	}))

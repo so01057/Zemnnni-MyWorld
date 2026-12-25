@@ -17,10 +17,14 @@ type fakeFeed struct {
 	conns chan *fakeConn
 	/* fail, when set, decides the n-th Connect (from 0): a non-nil error fails it. */
 	fail func(n int) error
+	/* prepare, when set, sees each new connection before the hub does. */
+	prepare func(*fakeConn)
 
 	mu    sync.Mutex
 	dials []time.Time
 	creds []Credential
+	/* open is how many connections are up now, and peak the most there were at once. */
+	open, peak int
 }
 
 func newFakeFeed() *fakeFeed { return &fakeFeed{conns: make(chan *fakeConn, 64)} }
@@ -38,9 +42,23 @@ func (f *fakeFeed) Connect(_ context.Context, cred Credential) (Conn, error) {
 			return nil, err
 		}
 	}
-	c := &fakeConn{declared: make(chan []Stock, 64), frames: make(chan Frame, 256), drop: make(chan error, 1), closed: make(chan struct{})}
+	c := &fakeConn{feed: f, declared: make(chan []Stock, 64), frames: make(chan Frame, 256), drop: make(chan error, 1), closed: make(chan struct{})}
+	if f.prepare != nil {
+		f.prepare(c)
+	}
+	f.mu.Lock()
+	f.open++
+	f.peak = max(f.peak, f.open)
+	f.mu.Unlock()
 	f.conns <- c
 	return c, nil
+}
+
+/* counts is the connections made so far, how many are up now and the most that were up at once. */
+func (f *fakeFeed) counts() (dials, open, peak int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.dials), f.open, f.peak
 }
 
 func (f *fakeFeed) dialTimes() []time.Time {
@@ -50,21 +68,39 @@ func (f *fakeFeed) dialTimes() []time.Time {
 }
 
 type fakeConn struct {
+	feed     *fakeFeed
 	declared chan []Stock
 	frames   chan Frame
 	drop     chan error
 	closed   chan struct{}
 	once     sync.Once
 	pings    atomic.Int32
+	/* onDeclare and onPing, when set, run inside the call, on the hub's goroutine. */
+	onDeclare, onPing func()
+	/* closeDelay is how long Close takes; the connection counts as up until it is over. */
+	closeDelay time.Duration
+
+	mu sync.Mutex
+	/* declaredAt is when each Declare went out. */
+	declaredAt []time.Time
 }
 
 func (c *fakeConn) Declare(_ context.Context, stocks []Stock) error {
+	c.mu.Lock()
+	c.declaredAt = append(c.declaredAt, time.Now())
+	c.mu.Unlock()
 	c.declared <- append([]Stock{}, stocks...)
+	if c.onDeclare != nil {
+		c.onDeclare()
+	}
 	return nil
 }
 
 func (c *fakeConn) Ping(context.Context) error {
 	c.pings.Add(1)
+	if c.onPing != nil {
+		c.onPing()
+	}
 	return nil
 }
 
@@ -82,7 +118,13 @@ func (c *fakeConn) Recv(ctx context.Context) (Frame, error) {
 }
 
 func (c *fakeConn) Close() error {
-	c.once.Do(func() { close(c.closed) })
+	c.once.Do(func() {
+		time.Sleep(c.closeDelay)
+		c.feed.mu.Lock()
+		c.feed.open--
+		c.feed.mu.Unlock()
+		close(c.closed)
+	})
 	return nil
 }
 
@@ -100,7 +142,8 @@ const wait = 3 * time.Second
 /* fast are hub settings short enough for tests. */
 func fast() Options {
 	return Options{Enabled: true, MinBackoff: 20 * time.Millisecond, MaxBackoff: 80 * time.Millisecond, Stable: time.Hour,
-		Ping: time.Hour, Idle: time.Hour, Handshake: 2 * time.Second, Every: time.Millisecond, Declare: time.Millisecond}
+		Ping: time.Hour, Idle: time.Hour, Handshake: 2 * time.Second, Every: time.Millisecond, Declare: time.Millisecond,
+		Linger: 20 * time.Millisecond}
 }
 
 func got[T any](t *testing.T, ch <-chan T, what string) T {

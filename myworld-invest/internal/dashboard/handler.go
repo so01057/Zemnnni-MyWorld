@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -24,10 +26,25 @@ type Handler struct {
 	done <-chan struct{}
 	// allFailedLog keeps a user whose accounts all fail from writing a line every round.
 	allFailedLog logGate
+	// beat, writeLimit and life are StreamBeat, StreamWriteLimit and StreamLife; tests shorten them.
+	beat, writeLimit, life time.Duration
 }
 
+// How a stream is kept from outliving its screen.
+const (
+	// StreamBeat is how often a comment line goes out on a stream. The screen ignores it; it is
+	// there so that a write is tried, and a client that went away noticed, between rounds too.
+	StreamBeat = 15 * time.Second
+	// StreamWriteLimit is how long one write to a stream may take. A write that fails or is not
+	// done by then ends the stream.
+	StreamWriteLimit = 15 * time.Second
+	// StreamLife is how long one stream lasts. The screen then connects again, as it does after
+	// any other end of the stream.
+	StreamLife = 30 * time.Minute
+)
+
 func NewHandler(svc *Service, quotes *quote.Hub, done <-chan struct{}) *Handler {
-	return &Handler{svc: svc, quotes: quotes, done: done}
+	return &Handler{svc: svc, quotes: quotes, done: done, beat: StreamBeat, writeLimit: StreamWriteLimit, life: StreamLife}
 }
 
 func (h *Handler) Routes(r chi.Router) {
@@ -51,8 +68,10 @@ func Interval(n int) time.Duration {
 }
 
 // stream pushes "event:dashboard" with the dashboard JSON right away and then after each
-// interval, until the client goes away. A round that fails sends "event:error" (see StreamError)
-// and the stream stays open, so the next round can recover.
+// interval, until the client goes away or the stream is StreamLife old. A round that fails sends
+// "event:error" (see StreamError) and the stream stays open, so the next round can recover.
+// Every StreamBeat a comment line goes out, also while a round waits for its collection. Any write that fails or takes longer than
+// StreamWriteLimit ends the stream, which gives its place in the quote hub back.
 // Between rounds it pushes "event:quote" (quote.Quote) whenever a stock the user holds trades,
 // while the user's realtime quote connection is up; each round tells the hub what is held now.
 // The gateway authenticates this path by the Authorization header only, so the web app reads it
@@ -70,9 +89,9 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	flusher, _ := w.(http.Flusher)
-	if flusher != nil {
-		flusher.Flush()
+	out := &eventWriter{w: w, rc: http.NewResponseController(w), limit: h.writeLimit}
+	if !out.send([]byte{}) {
+		return
 	}
 	ctx := r.Context()
 	defer slog.Info("[DashboardController] SSE 스트림 정리 완료", "userId", userID)
@@ -83,6 +102,19 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer round.Stop()
 	held := time.NewTimer(time.Hour)
 	defer held.Stop()
+	beat := time.NewTicker(h.beat)
+	defer beat.Stop()
+	life := time.NewTimer(h.life)
+	defer life.Stop()
+	/* a round is built beside the loop, one at a time, so a round that waits for its
+	   collection holds back neither the comment lines nor the quotes */
+	rctx, stop := context.WithCancel(ctx)
+	built := make(chan []byte, 1)
+	var building sync.WaitGroup
+	defer func() {
+		stop()
+		building.Wait()
+	}()
 	for {
 		ok := true
 		select {
@@ -90,13 +122,20 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-h.done:
 			return
+		case <-life.C:
+			slog.Info("[DashboardController] SSE 스트림 수명 만료", "userId", userID)
+			return
 		case <-round.C:
-			ok = h.push(ctx, w, flusher, userID)
+			building.Go(func() { built <- h.round(rctx, userID) })
+		case events := <-built:
+			ok = out.send(events)
 			round.Reset(every)
 		case <-sub.Ready():
-			ok = pushQuotes(w, flusher, sub, held)
+			ok = pushQuotes(out, sub, held)
 		case <-held.C:
-			ok = pushQuotes(w, flusher, sub, held)
+			ok = pushQuotes(out, sub, held)
+		case <-beat.C:
+			ok = out.send(heartbeat)
 		}
 		if !ok {
 			slog.Info("[DashboardController] SSE 클라이언트 연결 종료", "userId", userID)
@@ -106,7 +145,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 }
 
 // pushQuotes sends the quotes that are due and sets held for the ones sent too recently.
-func pushQuotes(w http.ResponseWriter, flusher http.Flusher, sub *quote.Subscription, held *time.Timer) bool {
+func pushQuotes(out *eventWriter, sub *quote.Subscription, held *time.Timer) bool {
 	quotes, wait := sub.Take()
 	if wait > 0 {
 		held.Reset(wait)
@@ -114,11 +153,11 @@ func pushQuotes(w http.ResponseWriter, flusher http.Flusher, sub *quote.Subscrip
 	if len(quotes) == 0 {
 		return true
 	}
-	var out []byte
+	var events []byte
 	for _, q := range quotes {
-		out = append(out, Event("quote", q)...)
+		events = append(events, Event("quote", q)...)
 	}
-	return write(w, flusher, out)
+	return out.send(events)
 }
 
 // StreamError is the data of an "event:error". Code is DASHBOARD_FAILED (the dashboard could not
@@ -139,11 +178,6 @@ var (
 	dashboardFailed  = StreamError{Code: ErrDashboardFailed, Message: "대시보드를 불러오지 못했습니다. 잠시 후 다시 시도됩니다."}
 	allBrokersFailed = StreamError{Code: ErrAllBrokersFailed, Message: "등록된 증권사 계좌를 하나도 불러오지 못했습니다."}
 )
-
-// push sends one round. It reports false when the connection is gone.
-func (h *Handler) push(ctx context.Context, w http.ResponseWriter, flusher http.Flusher, userID string) bool {
-	return write(w, flusher, h.round(ctx, userID))
-}
 
 // round builds the events of one round: the dashboard, then an error when no account made it
 // in, or only an error when the dashboard could not be built. Nil means the client is gone.
@@ -176,17 +210,31 @@ func (h *Handler) round(ctx context.Context, userID string) []byte {
 	return out
 }
 
-func write(w http.ResponseWriter, flusher http.Flusher, events []byte) bool {
+// heartbeat is an SSE comment line: a client reads it and makes no event of it.
+var heartbeat = []byte(":\n\n")
+
+// eventWriter writes the events of one stream.
+type eventWriter struct {
+	w     http.ResponseWriter
+	rc    *http.ResponseController
+	limit time.Duration
+}
+
+// send writes events and flushes them. It reports false when the stream is over: there was
+// nothing to send (nil, see round), or the write failed or was not done within limit.
+func (e *eventWriter) send(events []byte) bool {
 	if events == nil {
 		return false
 	}
-	if _, err := w.Write(events); err != nil {
+	/* a writer that takes no deadline or cannot flush (a test recorder) is written as it is */
+	if err := e.rc.SetWriteDeadline(time.Now().Add(e.limit)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return false
 	}
-	if flusher != nil {
-		flusher.Flush()
+	if _, err := e.w.Write(events); err != nil {
+		return false
 	}
-	return true
+	err := e.rc.Flush()
+	return err == nil || errors.Is(err, http.ErrNotSupported)
 }
 
 // Event formats one SSE event the way Spring's SseEmitter did: "event:<name>\ndata:<json>\n\n".

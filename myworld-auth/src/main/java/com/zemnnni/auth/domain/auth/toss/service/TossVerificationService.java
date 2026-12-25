@@ -78,6 +78,10 @@ public class TossVerificationService {
      */
     @Transactional
     public Map<String, Object> confirmVerification(String verificationId, String userId) {
+        /* 값이 빈 요청은 조회 전에 거절 */
+        if (verificationId == null || verificationId.isBlank()) {
+            throw new ZemnnniException(AuthErrorCode.TOSS_VERIFICATION_NOT_FOUND);
+        }
         TossVerification entity = verificationRepository.findByVerificationId(verificationId)
             .orElseThrow(() -> new ZemnnniException(AuthErrorCode.TOSS_VERIFICATION_NOT_FOUND));
 

@@ -131,6 +131,7 @@ public class UserService {
      * @return 가입되어 있으면 true, 존재하지 않으면 false
      */
     public boolean checkLoginIdExists(final String loginId) {
+        requireText(loginId, "아이디");
         log.debug("[UserService] 로그인 ID 중복 여부 확인 - loginId: {}", loginId);
         return userRepository.findByLoginId(loginId).isPresent();
     }
@@ -146,6 +147,11 @@ public class UserService {
      */
     @Transactional /* 데이터 변경이 수반되는 개별 메소드에 @Transactional 단독 추가 */
     public UserDetailResponse registerUser(final String loginId, final String password, final String nickname) {
+        requireText(loginId, "아이디");
+        requireText(password, "비밀번호");
+        if (nickname == null || nickname.isBlank()) {
+            throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
+        }
         log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, nickname);
 
         userRepository.findByLoginId(loginId)
@@ -256,5 +262,12 @@ public class UserService {
 
         log.debug("[UserService] 회원 계정 사용여부 반전 성공 - ID: {}, 이전상태: {}, 다음상태: {}", user.getId(), currentYn, nextYn);
         return UserDetailResponse.of(user, roleName);
+    }
+
+    /* 없거나 비었거나 공백뿐인 값은 조회 전에 거절 */
+    private static void requireText(final String value, final String field) {
+        if (value == null || value.isBlank()) {
+            throw new ZemnnniException(AuthErrorCode.REQUIRED_FIELD_MISSING, field);
+        }
     }
 }

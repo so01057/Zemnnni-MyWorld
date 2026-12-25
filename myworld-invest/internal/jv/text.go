@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Trim is String.trim: it drops leading and trailing chars <= ' ' (not Unicode spaces).
@@ -25,6 +26,21 @@ func isJavaWhitespace(r rune) bool {
 		return true
 	}
 	return unicode.In(r, unicode.Zs, unicode.Zl, unicode.Zp)
+}
+
+// HasControl reports a control character in s: NUL, the other C0 and C1 codes, DEL, and bytes
+// that are not UTF-8. Line breaks (LF, CR) pass when newlines is true. Postgres refuses NUL in
+// text, and the rest has no place in a name or a path id.
+func HasControl(s string, newlines bool) bool {
+	for _, r := range s {
+		if newlines && (r == '\n' || r == '\r') {
+			continue
+		}
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			return true
+		}
+	}
+	return false
 }
 
 // IsBlank is String.isBlank.
