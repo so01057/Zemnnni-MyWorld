@@ -83,6 +83,12 @@ body {
 .btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-primary.btn-large { padding: 14px 32px; font-size: 1rem; border-radius: var(--radius-md); }
+/* 헤더의 종목검색: 보이는 높이는 그대로 두고 누를 곳만 위아래로 넓힌다. 크기는 공용 헤더의 --header-hit-size를 따른다 */
+.header-controls > .btn-primary { position: relative; }
+.header-controls > .btn-primary::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%;
+  height: var(--header-hit-size); transform: translateY(-50%);
+}
 
 .btn-secondary {
   background: var(--color-bg-alt); color: var(--color-text-2);
