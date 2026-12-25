@@ -36,6 +36,10 @@
 - 반복 일정: 회차를 실제 행(`pl_events`)으로 만드는 때는 그 회차를 고치거나 댓글을 달 때뿐이다. 지우면 제외 날짜만 남는다.
 - 알림: 스케줄러(10분마다)는 "내일 일정" 하나만 보낸다. 내일(한국 날짜) 시작하는 저장된 일정을 담당자에게, 담당자가 없으면 캘린더 멤버 모두에게, 각자의 알림 시각(기본 09:00)부터 10분 안에 하루 한 번 보낸다(`pl_event_notification_logs`). 새 일정·반복 규칙 등록 알림("새 일정 등록")도 그대로다.
 - 푸시 로그: 구독의 endpoint 주소를 적지 않는다. 구독 행 id(`subscriptionId`)와 푸시 서비스 호스트(`pushHost`)만 적고, 오류 문구에서도 주소를 뺀다.
+- 푸시 구독 값: `POST /push/subscribe`는 `endpoint`가 허용된 푸시 서비스의 https 주소(포트 없음 또는 443, 1000자 이하)이고 `p256dh`(P-256 점 65바이트)와 `auth`(16바이트)가 맞을 때만 받는다. 아니면 400 `COMMON400`.
+- 푸시 허용 목록: `fcm.googleapis.com`(Chrome 정식판)과 `jmt17.google.com`(Chrome Beta·Dev·Canary. 두 호스트의 출처는 Chromium 소스 `components/push_messaging/push_messaging_constants.cc`), `*.push.services.mozilla.com`, `*.notify.windows.com`, `*.push.apple.com`. 새 브라우저는 그 회사 공식 문서에서 호스트를 확인해 `internal/webpush/subscription.go`의 `pushHosts`에 한 줄 더하고 테스트를 더한다.
+- 푸시 구독 수: 사용자당 20개. 넘으면 등록·갱신한 지 가장 오래된 것부터 지운다.
+- 가짜 푸시 서버로 시험할 때만 `WEB_PUSH_EXTRA_ORIGINS`(쉼표로 나눈 `scheme://host:port`)를 켠다. 기본은 비어 있고 `k8s/`에 넣지 않는다. 켜져 있으면 시작할 때 경고 로그가 남는다.
 - 지우기: 일정·반복 규칙·캘린더 지우기와 탈퇴 정리는 일정의 댓글·담당자까지만 지운다(할 일 테이블이 없다).
 
 ## 사진 화면 정책

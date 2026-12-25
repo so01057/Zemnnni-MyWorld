@@ -78,30 +78,45 @@ type Subscription struct {
 
 // Sender posts messages to push services.
 type Sender struct {
-	keys    *Keys
-	subject string
-	client  *http.Client
-	now     func() time.Time
+	keys      *Keys
+	subject   string
+	endpoints Endpoints
+	client    *http.Client
+	now       func() time.Time
 }
 
-// NewSender builds a sender. subject is the VAPID contact, a mailto: or https: URL.
-func NewSender(keys *Keys, subject string, client *http.Client) *Sender {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+// NewSender builds a sender that posts only to endpoints and never follows a redirect. subject
+// is the VAPID contact, a mailto: or https: URL.
+func NewSender(keys *Keys, subject string, endpoints Endpoints) *Sender {
+	client := &http.Client{Timeout: 10 * time.Second, Transport: noRedirect{http.DefaultTransport}}
+	return &Sender{keys: keys, subject: subject, endpoints: endpoints, client: client, now: time.Now}
+}
+
+/* noRedirect drops the Location header, so the client returns a 3xx as it is. CheckRedirect would run only after the client has parsed Location. */
+type noRedirect struct{ next http.RoundTripper }
+
+func (t noRedirect) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.next.RoundTrip(r)
+	if err == nil {
+		resp.Header.Del("Location")
 	}
-	return &Sender{keys: keys, subject: subject, client: client, now: time.Now}
+	return resp, err
 }
 
 // Send encrypts payload for sub and posts it. It returns the push service's status code;
-// 404 and 410 mean the subscription is gone.
+// 404 and 410 mean the subscription is gone. An endpoint that is not allowed is ErrEndpoint and
+// nothing is sent.
 func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte) (int, error) {
+	if err := s.endpoints.Check(sub.Endpoint); err != nil {
+		return 0, err
+	}
 	body, err := Encrypt(sub, payload)
 	if err != nil {
 		return 0, err
 	}
 	u, err := url.Parse(sub.Endpoint)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return 0, fmt.Errorf("endpoint 가 URL 이 아니다: %q", sub.Endpoint)
+	if err != nil {
+		return 0, ErrEndpoint
 	}
 	jwt, err := s.vapidJWT(u.Scheme + "://" + u.Host)
 	if err != nil {

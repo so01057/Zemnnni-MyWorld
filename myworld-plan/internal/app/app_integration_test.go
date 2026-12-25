@@ -3,6 +3,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -488,12 +491,38 @@ func TestIntegrationAPI(t *testing.T) {
 	if got := data(c.call(owner, "GET", "/api/v1/plan/push/public-key", nil, 200)); got["publicKey"] != "" {
 		t.Fatalf("public key %v", got)
 	}
-	sub := map[string]any{"endpoint": "https://push.example.com/abc", "p256dh": "BCVx", "auth": "BTBZ"}
+	browser, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p256dh := base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes())
+	sub := map[string]any{"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": p256dh, "auth": base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 16))}
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
-	if subs := list(c.call(owner, "GET", "/api/v1/plan/push/subscriptions", nil, 200)); len(subs) != 1 || subs[0].(map[string]any)["p256dhLen"] != float64(4) {
+	if subs := list(c.call(owner, "GET", "/api/v1/plan/push/subscriptions", nil, 200)); len(subs) != 1 || subs[0].(map[string]any)["p256dhLen"] != float64(len(p256dh)) {
 		t.Fatalf("subscriptions %v", subs)
 	}
+	/* A user keeps 20 subscriptions: registering again counts as recent, the least recent goes. */
+	refreshed := sub["endpoint"]
+	subscribe := func(endpoint any) {
+		sub["endpoint"] = endpoint
+		c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
+	}
+	device := func(i int) string { return fmt.Sprintf("https://web.push.apple.com/device-%d", i) }
+	for i := 1; i <= 19; i++ {
+		subscribe(device(i))
+	}
+	subscribe(refreshed)
+	subscribe(device(20))
+	kept := map[any]bool{}
+	for _, x := range list(c.call(owner, "GET", "/api/v1/plan/push/subscriptions", nil, 200)) {
+		kept[x.(map[string]any)["endpoint"]] = true
+	}
+	if len(kept) != 20 || kept[device(1)] || !kept[refreshed] || !kept[device(2)] || !kept[device(20)] {
+		t.Fatalf("kept subscriptions %v", kept)
+	}
+	sub["endpoint"] = "https://push.example.com/abc"
+	c.code(owner, "POST", "/api/v1/plan/push/subscribe", sub, 400, "COMMON400")
 
 	/* Reminders: an event starting tomorrow (Korean date) reaches the calendar members inside
 	   their own window, once. The member's window is 07:30, the owner's the default 09:00. */

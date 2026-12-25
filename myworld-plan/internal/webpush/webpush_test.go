@@ -116,7 +116,11 @@ func TestSendSignsWithVapid(t *testing.T) {
 
 	ua, _ := ecdh.P256().GenerateKey(rand.Reader)
 	sub := Subscription{Endpoint: ts.URL + "/push/abc", P256dh: base64.RawURLEncoding.EncodeToString(ua.PublicKey().Bytes()), Auth: rfcAppendixA16}
-	status, err := NewSender(keys, "mailto:admin@example.com", nil).Send(context.Background(), sub, []byte(`{}`))
+	endpoints, err := NewEndpoints(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := NewSender(keys, "mailto:admin@example.com", endpoints).Send(context.Background(), sub, []byte(`{}`))
 	if err != nil || status != http.StatusCreated {
 		t.Fatalf("status %d err %v", status, err)
 	}
