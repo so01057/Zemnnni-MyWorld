@@ -36,7 +36,8 @@
 # 넣지 않는 것: lint 스크립트와 scripts/lint-baseline.json, scripts/dev-stack.sh, scripts/e2e-screens.mjs, scripts/e2e-smoke.mjs, package.json.
 # 기능 PR이 자주 고쳐서다. 이 파일들이 약해져도 owner-gate 는 알리지 않으니, 검증과 검토가 봐야 한다.
 # CI는 package.json 의 스크립트를 거치지 않고 scripts/verify.sh 를 직접 부른다. 다만 npm ci 가 돌리는 package.json 의
-# lifecycle 스크립트(prepare 등)로 scripts/verify.sh 를 덮어써 검증을 비우는 길은 남아 있다(설치 방식을 바꾸는 일이라 따로 다룬다).
+# lifecycle 스크립트(prepare 등)로 scripts/verify.sh 를 덮어써 검증을 비우는 길은 남아 있다.
+# 그 job 은 읽기 권한뿐이고 secret 이 없어 막지 않기로 했다. 쓰기 권한이나 secret 을 넣게 되면 그때 --ignore-scripts 를 함께 넣는다.
 /.claude/settings.json                                      @so01057
 /.claude/hooks/                                             @so01057
 /.claude/skills/                                            @so01057

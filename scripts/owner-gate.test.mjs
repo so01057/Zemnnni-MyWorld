@@ -804,17 +804,181 @@ test('verify.yml: automerge 는 앞 job 의 출력과만 견주고, 권한이 �
   assert.match(merge, /pullRequest\(number:\$pr\)\{state headRefOid baseRefName baseRef\{target\{oid\}\}\}/, 'base 끝은 브랜치가 지금 가리키는 커밋이다');
   for (const [job, line] of [
     ['owner-gate', 'base_ref: ${{ steps.base.outputs.ref }}'], ['owner-gate', 'base: ${{ steps.base.outputs.sha }}'], ['owner-gate', 'head: ${{ steps.base.outputs.head }}'],
-    ['verify', 'base: ${{ steps.merged.outputs.base }}'], ['autopost-changes', 'base: ${{ steps.diff.outputs.base }}'],
+    ['verify-plan', 'base: ${{ steps.merged.outputs.base }}'], ['verify', 'base: ${{ steps.collect.outputs.base }}'], ['autopost-changes', 'base: ${{ steps.diff.outputs.base }}'],
   ]) assert.ok(jobText(job).includes(`\n      ${line}\n`), `${job}: ${line}`);
   const yml = workflow();
   assert.doesNotMatch(yml, /pull_request_target|actions: write|write-all/);
   assert.equal(yml.match(/: write\n/g).length, 4, '쓰기 권한은 owner-gate 둘, automerge 둘뿐이다');
 });
 
+/*
+ * 나뉜 verify. 필수 check 인 verify 는 앞 job 의 결과와 출력을 모으기만 한다. 아래는 그 단계를 bash 로 그대로 돌린다.
+ */
+const SEEN = `${BASE_SHA} ${HEAD}`;
+const SPLIT_OK = {
+  EVENT_NAME: 'pull_request', EVENT_ACTION: 'synchronize', HEAD_SHA: HEAD, GITHUB_SHA: NEW_HEAD, BASE: BASE_SHA,
+  PLAN_RESULT: 'success', UNITS_RESULT: 'success', SCREENS_RESULT: 'success', REUSE: 'false', COUNT: '3', SHOTS: '200', UNITS_SEEN: SEEN,
+  SEEN_1: SEEN, SEEN_2: SEEN, SEEN_3: SEEN, SEEN_4: '', SHOTS_1: '70', SHOTS_2: '66', SHOTS_3: '64', SHOTS_4: '',
+};
+const NO_SCREENS = { SCREENS_RESULT: 'skipped', SEEN_1: '', SEEN_2: '', SEEN_3: '', SHOTS_1: '', SHOTS_2: '', SHOTS_3: '' };
+const REUSED = { ...NO_SCREENS, REUSE: 'true', EVENT_ACTION: 'labeled', COUNT: '', SHOTS: '' };
+const MAIN_SEEN = `none ${NEW_HEAD}`;
+const WHOLE = {
+  EVENT_NAME: 'schedule', EVENT_ACTION: '', HEAD_SHA: '', BASE: '', COUNT: '4', SHOTS: '260', UNITS_SEEN: MAIN_SEEN,
+  SEEN_1: MAIN_SEEN, SEEN_2: MAIN_SEEN, SEEN_3: MAIN_SEEN, SEEN_4: MAIN_SEEN, SHOTS_4: '60',
+};
+
+function collect(over = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'verify-collect-'));
+  try {
+    const run = spawnSync('bash', ['-e', '-c', runBlock('verify', 'Collect split results')], {
+      cwd: dir, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: '.', GITHUB_OUTPUT: 'output', GITHUB_STEP_SUMMARY: 'summary', ...SPLIT_OK, ...over },
+    });
+    const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '');
+    return { status: run.status, output: Object.fromEntries(read('output').split('\n').filter(Boolean).map((l) => l.split('='))), summary: read('summary'), log: run.stdout + run.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const assertFails = (over, why) => {
+  const r = collect(over);
+  assert.equal(r.status, 1, `${JSON.stringify(over)}\n${r.log}`);
+  assert.match(r.log, /::error::verify 실패/);
+  if (why) assert.match(r.log, why);
+  assert.deepEqual(r.output, {}, '검증한 base 와 표시를 남기지 않는다');
+};
+
+test('verify: 나뉜 job 이 모두 통과하면 통과하고, 검증한 base 와 전체 장 수를 남긴다', () => {
+  const r = collect();
+  assert.equal(r.status, 0, r.log);
+  assert.deepEqual(r.output, { base: BASE_SHA, verified: BASE_SHA });
+  assert.match(r.summary, /전체 200장 = 70 \+ 66 \+ 64/);
+});
+
+test('verify: job 하나라도 실패·취소·건너뜀이면 실패한다', () => {
+  for (const result of ['failure', 'cancelled', 'skipped', '']) {
+    for (const key of ['PLAN_RESULT', 'UNITS_RESULT', 'SCREENS_RESULT']) assertFails({ [key]: result });
+  }
+  assertFails({ ...NO_SCREENS }, /200장을 골랐는데 verify-screens 가 skipped/);
+});
+
+test('verify: 나뉜 job 이 다른 base 나 head 를 봤거나 읽지 못하면 실패한다', () => {
+  for (const key of ['UNITS_SEEN', 'SEEN_1', 'SEEN_2', 'SEEN_3']) {
+    for (const seen of [`${NEW_BASE} ${HEAD}`, `${BASE_SHA} ${NEW_HEAD}`, '']) assertFails({ [key]: seen }, /다른 커밋을 봤다/);
+  }
+  assertFails({ BASE: '' }, /읽지 못했다/);
+  assertFails({ COUNT: '4' }, /4\/4 이 다른 커밋을 봤다/);
+});
+
+test('verify: 고른 장 수만큼 찍지 않았거나 개수를 읽지 못하면 실패한다', () => {
+  assertFails({ SHOTS_2: '65' }, /200장을 골랐는데 199장/);
+  assertFails({ SHOTS_2: '' }, /장 수를 읽지 못했다/);
+  for (const COUNT of ['', '5', '-1', '3 ']) assertFails({ COUNT });
+  assertFails({ SHOTS: '' });
+});
+
+test('verify: 화면이 안 바뀐 PR은 화면 job 이 없어도 통과한다', () => {
+  const r = collect({ ...NO_SCREENS, COUNT: '0', SHOTS: '0' });
+  assert.equal(r.status, 0, r.log);
+  assert.deepEqual(r.output, { base: BASE_SHA, verified: BASE_SHA });
+  assertFails({ ...NO_SCREENS, COUNT: '0', SHOTS: '10' });
+  assertFails({ COUNT: '0', SHOTS: '0' }, /고른 화면이 없는데/);
+});
+
+test('verify: 앞선 검증을 다시 쓰면 화면 없이 통과하지만, 처음부터 검증했다는 표시는 남기지 않는다', () => {
+  const r = collect(REUSED);
+  assert.equal(r.status, 0, r.log);
+  assert.deepEqual(r.output, { base: BASE_SHA });
+  assertFails({ ...REUSED, EVENT_ACTION: 'synchronize' }, /라벨 이벤트가 아닌데/);
+  assertFails({ ...REUSED, UNITS_RESULT: 'failure' });
+  assertFails({ ...REUSED, UNITS_SEEN: `${NEW_BASE} ${HEAD}` });
+  assertFails({ ...REUSED, SCREENS_RESULT: 'failure' });
+  assertFails({ ...REUSED, REUSE: '' });
+});
+
+test('verify: 새벽 전체 실행과 직접 띄운 실행은 화면까지 다 돌아야 통과한다', () => {
+  for (const EVENT_NAME of ['schedule', 'workflow_dispatch', 'push']) {
+    const r = collect({ ...WHOLE, EVENT_NAME });
+    assert.equal(r.status, 0, r.log);
+    assert.deepEqual(r.output, {}, 'PR이 아니면 다시 쓸 표시를 남기지 않는다');
+    assertFails({ ...WHOLE, ...NO_SCREENS, SEEN_4: '', SHOTS_4: '', COUNT: '0', SHOTS: '0', EVENT_NAME }, /전체 검증인데/);
+    assertFails({ ...WHOLE, SEEN_4: `none ${HEAD}`, EVENT_NAME }, /다른 커밋을 봤다/);
+    assertFails({ ...WHOLE, ...REUSED, EVENT_NAME, UNITS_SEEN: MAIN_SEEN }, /라벨 이벤트가 아닌데/);
+  }
+});
+
+test('verify.yml: 필수 check 인 verify 는 늘 돌고 앞 job 을 모두 기다리며, 권한이 없고 PR 쪽 코드를 돌리지 않는다', () => {
+  const job = jobText('verify');
+  assert.match(job, /\n    needs: \[verify-plan, verify-units, verify-screens\]\n    if: always\(\)\n/);
+  assert.match(job, /\n    permissions: \{\}\n/);
+  assert.doesNotMatch(job, /\n    name:/, 'check 이름은 verify 다');
+  assert.doesNotMatch(job, /continue-on-error/);
+  assert.deepEqual([...job.matchAll(/uses: (\S+)/g)].map((m) => m[1]), ['actions/upload-artifact@v4']);
+  const env = Object.fromEntries([...job.matchAll(/\n          ([A-Z_0-9]+): \$\{\{ (.+) \}\}/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(env, {
+    EVENT_NAME: 'github.event_name', EVENT_ACTION: 'github.event.action', HEAD_SHA: 'github.event.pull_request.head.sha',
+    PLAN_RESULT: 'needs.verify-plan.result', UNITS_RESULT: 'needs.verify-units.result', SCREENS_RESULT: 'needs.verify-screens.result',
+    BASE: 'needs.verify-plan.outputs.base', REUSE: 'needs.verify-plan.outputs.reuse', COUNT: 'needs.verify-plan.outputs.count', SHOTS: 'needs.verify-plan.outputs.shots',
+    UNITS_SEEN: 'needs.verify-units.outputs.seen',
+    ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`SEEN_${i}`, `needs.verify-screens.outputs.seen_${i}`], [`SHOTS_${i}`, `needs.verify-screens.outputs.shots_${i}`]])),
+  });
+  /* 본 커밋은 PR 코드를 돌리기 전에 끝난 단계가 적는다 */
+  for (const name of ['verify-units', 'verify-screens']) {
+    const steps = jobText(name).split(/\n(?=      - )/).slice(1);
+    const merged = steps.findIndex((st) => st.includes('\n        id: merged\n'));
+    assert.equal(merged, 1, `${name}: checkout 바로 다음이다`);
+    assert.match(steps[0], /uses: actions\/checkout@v4/);
+    assert.match(jobText(name), /\n    permissions:\n      contents: read\n    outputs:/);
+    assert.doesNotMatch(jobText(name), /continue-on-error|secrets\./);
+  }
+  assert.doesNotMatch(jobText('verify-units').split('\n    steps:')[0], /\n    if:/, 'verify-units 는 건너뛰지 않는다');
+});
+
+/* verify-units·verify-screens 가 verify-plan 이 정한 base 에 합치는 단계. main 이 그사이 움직여도 같은 트리를 본다 */
+test('나뉜 job 은 main 이 움직여도 verify-plan 이 정한 base 에 합치고 origin/main 도 그 커밋으로 본다', () => inRepo((repo) => {
+  const planned = repo.git('rev-parse', 'main');
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('pr');
+  repo.git('checkout', '-q', 'main');
+  repo.write('docs/new.md', 'new\n');
+  const moved = repo.commit('main 이 나아감');
+  const step = (job, base) => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-merge-'));
+    try {
+      const clone = join(dir, 'clone');
+      execFileSync('git', ['clone', '-q', repo.dir, clone], { stdio: 'ignore' });
+      const env = { ...process.env, GITHUB_OUTPUT: '../output', EVENT_NAME: 'pull_request', BASE_REF: 'main', HEAD_SHA: head, PLAN_BASE: base, SEEN_NAME: 'seen_2' };
+      const run = spawnSync('bash', ['-e', '-c', runBlock(job, 'Merge PR head into planned main')], { cwd: clone, env, encoding: 'utf8' });
+      const git = (...args) => execFileSync('git', args, { cwd: clone, encoding: 'utf8' }).trim();
+      return {
+        status: run.status, log: run.stdout + run.stderr, output: existsSync(join(dir, 'output')) ? readFileSync(join(dir, 'output'), 'utf8') : '',
+        parents: git('log', '-1', '--format=%P'), main: git('rev-parse', 'refs/remotes/origin/main'),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  for (const job of ['verify-units', 'verify-screens']) {
+    const r = step(job, planned);
+    assert.equal(r.status, 0, r.log);
+    assert.deepEqual([r.output, r.parents, r.main], [`seen_2=${planned} ${head}\n`, `${planned} ${head}`, planned]);
+    assert.notEqual(planned, moved);
+  }
+  for (const bad of ['', 'main', head]) {
+    const r = step('verify-units', bad);
+    assert.equal(r.status, 1, r.log);
+    assert.equal(r.output, '', 'base 의 커밋이 아니면 봤다고 적지 않는다');
+  }
+}));
+
 test('워크플로와 관문 스크립트는 base 를 다 쓴 이름으로 읽는다', () => {
   const code = (text) => text.split('\n').filter((l) => !/^\s*(#|\*|\/\*)/.test(l)).join('\n');
   const reads = [...code(workflow()).matchAll(/rev-parse --verify "([^"]*BASE_REF[^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(reads, Array(5).fill('refs/remotes/origin/$BASE_REF^{commit}'));
+  /* base 를 스스로 정하는 job 넷: verify-plan, autopost-changes, autopost, owner-gate. 나뉜 verify-* job 은 verify-plan 이 정한 커밋을 쓴다 */
+  assert.deepEqual(reads, Array(4).fill('refs/remotes/origin/$BASE_REF^{commit}'));
+  const commands = code(workflow()).split('\n').filter((l) => /\$BASE_REF/.test(l) && !/^\s*(\|\| \{ )?echo /.test(l));
+  assert.ok(commands.length >= 10);
+  for (const l of commands) assert.doesNotMatch(l.replace(/\|\| \{ echo .*/, ''), /(?<!refs\/remotes\/)origin\/\$BASE_REF/, l);
   for (const f of ['owner-gate.mjs', 'verify-scope.mjs', 'verify-reuse.mjs']) {
     assert.doesNotMatch(code(readFileSync(join(HERE, f), 'utf8')), /(?<!refs\/remotes\/)origin\/(main['"`]|\$)/, f);
   }

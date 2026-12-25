@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:fef4aaf4f72f -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:5a83701ba9fa -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -74,7 +74,7 @@ npm run stack:status
 | 화면 | `node scripts/e2e-screens.mjs --changed`, `--all`, `<앱>`, `<앱> <경로>` | 웹앱의 주요 화면과 상태(빈 상태, 데이터 있음, 로딩, 오류, 대화상자)가 데스크톱·휴대폰 폭과 라이트·다크 테마로 뜨고, 페이지 예외, 로컬 요청 실패, 찾지 못한 조작, 운영 도메인 요청이 없음 |
 | 전부 | `npm run verify:e2e` | 기동, Go 통합 테스트, 스모크 흐름, main 이후 바뀐 웹앱 화면(모든 앱은 `E2E_SCREENS_ALL=1`) |
 
-`verify:e2e`는 `--changed`로 돈다: 브랜치를 머지하면 main에서 `apps/<앱>/` 폴더나 `APPS.<앱>` 장면이 바뀌는 앱만(커밋 안 한 파일과 추적 안 된 파일도 센다). `apps/myworld-ui-common/`, 루트 npm 파일, 화면 실행기가 바뀌면 모든 앱을 돌고, 화면 파일이 하나도 안 바뀌면 이유를 찍고 종료 코드 0으로 화면을 건너뛴다. CI는 main 머지 뒤 모든 앱을 돈다. 예상 장 수가 60장을 넘는 앱은 장면 2~3묶음으로 나눠 각자 vite 포트로 돌고, 예산은 15분이다. 규칙과 예시는 [`docs/how-to/screen-e2e.md`](../../../docs/how-to/screen-e2e.md)에 있다.
+`verify:e2e`는 `--changed`로 돈다: 브랜치를 머지하면 main에서 `apps/<앱>/` 폴더나 `APPS.<앱>` 장면이 바뀌는 앱만(커밋 안 한 파일과 추적 안 된 파일도 센다). `apps/myworld-ui-common/`, 루트 npm 파일, 화면 실행기가 바뀌면 모든 앱을 돌고, 화면 파일이 하나도 안 바뀌면 이유를 찍고 종료 코드 0으로 화면을 건너뛴다. CI는 main 머지 뒤 모든 앱을 돈다. CI는 고른 장면을 최대 4개 job으로 나눠 찍는다. 예상 장 수가 30장을 넘는 앱은 장면 2~3묶음으로 나눠 각자 vite 포트로 돌고, 예산은 15분이다. 규칙과 예시는 [`docs/how-to/screen-e2e.md`](../../../docs/how-to/screen-e2e.md)에 있다.
 
 화면 확인은 루트 `devDependencies`의 `playwright`를 쓰므로 새 워크트리는 `npm ci`만 하면 된다. 브라우저는 `npm ci`에 들어 있지 않다. 브라우저가 없는 기기에서는 `npx playwright install chromium`을 한 번 돌린다.
 
