@@ -59,7 +59,8 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
     /* 소셜 쪽이 준 정보로 대기 정보를 만든다. 로그에는 내부 ID와 provider만 남긴다(이메일·토큰·소셜 사용자 id는 남기지 않는다) */
     String createPending(String provider, Map<String, Object> attrs) {
-        OAuthUserInfo info = withoutTooLongEmail(provider, extractUserInfo(provider, attrs));
+        OAuthUserInfo given = extractUserInfo(provider, attrs);
+        OAuthUserInfo info = withoutTooLongEmail(provider, given);
         if (info.providerUid().isBlank()) {
             throw new OAuth2AuthenticationException("OAuth2 사용자 id가 없습니다.");
         }
@@ -69,6 +70,14 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         if (linked.isPresent()) {
             log.info("[CustomOAuth2UserService] 기존 연동 계정 확인 - userId: {}, provider: {}", linked.get().getUserId(), provider);
             return pendingStore.save(pendingStore.buildExisting(linked.get().getUserId(), provider, info.providerUid(),
+                    info.email(), info.emailVerified(), info.nickname()));
+        }
+
+        /* 견줄 수 없는 이메일이면 계정을 찾지도, 잇지도, 새로 가입시키지도 않는다. 소셜 쪽이 준 그대로의 값으로 본다 */
+        if (!OAuthEmailLink.comparable(given.email())) {
+            log.info("[CustomOAuth2UserService] 견줄 수 없는 이메일이어서 잇지 않음 - provider: {}, reason: {}",
+                    provider, OAuthEmailLink.Reject.EMAIL_NOT_COMPARABLE);
+            return pendingStore.save(pendingStore.buildEmailInUse(provider, info.providerUid(),
                     info.email(), info.emailVerified(), info.nickname()));
         }
 

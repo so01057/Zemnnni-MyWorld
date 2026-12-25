@@ -38,6 +38,7 @@ class CustomOAuth2UserServiceTest {
 
     private static final String USER_ID = "01hqp15user000000000000000";
     private static final String EMAIL = "hong@example.com";
+    private static final String NOT_COMPARABLE_EMAIL = "홍길동@example.com";
 
     @Mock private UserRepository userRepository;
     @Mock private UserOauthRepository userOauthRepository;
@@ -188,6 +189,49 @@ class CustomOAuth2UserServiceTest {
         assertThat(plus.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
         verify(userRepository).findAllByNormalizedEmail("ho.ng@example.com");
         verify(userRepository).findAllByNormalizedEmail("hong+a@example.com");
+    }
+
+    @Test
+    @DisplayName("소셜 쪽 이메일이 견줄 수 없는 이메일이면 확인된 이메일이어도 email_in_use다. 계정을 찾지 않고 로그에 이메일이 없다")
+    void notComparableSocialEmailIsNotLinked(final CapturedOutput output) {
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+
+        for (String email : List.of(NOT_COMPARABLE_EMAIL, " " + NOT_COMPARABLE_EMAIL + " ", "가".repeat(100) + "@example.com")) {
+            for (boolean verified : new boolean[] {true, false}) {
+                PendingEntry entry = pendingOf("GOOGLE", google("g-2", email, verified));
+
+                assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+                assertThat(entry.userId()).isNull();
+            }
+        }
+        verify(userRepository, never()).findAllByNormalizedEmail(any());
+        assertThat(output.getAll())
+                .contains("견줄 수 없는 이메일이어서 잇지 않음 - provider: GOOGLE, reason: EMAIL_NOT_COMPARABLE")
+                .doesNotContain(NOT_COMPARABLE_EMAIL);
+    }
+
+    @Test
+    @DisplayName("찾은 계정에 저장된 이메일이 견줄 수 없는 이메일이면 email_in_use다")
+    void notComparableAccountEmailIsNotLinked() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-2")).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().email(NOT_COMPARABLE_EMAIL).build()));
+
+        PendingEntry entry = pendingOf("GOOGLE", google("g-2", EMAIL, true));
+
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+        assertThat(entry.userId()).isNull();
+    }
+
+    @Test
+    @DisplayName("이미 이어진 소셜 계정은 이메일이 견줄 수 없어도 existing이다")
+    void linkedAccountIsExistingEvenIfEmailIsNotComparable() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-1"))
+                .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("GOOGLE").providerUid("g-1").build()));
+
+        PendingEntry entry = pendingOf("GOOGLE", google("g-1", NOT_COMPARABLE_EMAIL, true));
+
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EXISTING);
+        assertThat(entry.userId()).isEqualTo(USER_ID);
     }
 
     @Test

@@ -67,6 +67,7 @@ class OAuthPendingServiceTest {
 
     private static final String USER_ID = "01hqp15user000000000000000";
     private static final String EMAIL = "hong@example.com";
+    private static final String NOT_COMPARABLE_EMAIL = "홍길동@example.com";
 
     @Mock private UserRepository userRepository;
     @Mock private UserOauthRepository userOauthRepository;
@@ -973,6 +974,63 @@ class OAuthPendingServiceTest {
 
         assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
         verify(userOauthRepository, never()).saveAndFlush(any());
+    }
+
+    /* ── 견줄 수 없는 이메일 (T-103) ── */
+
+    @Test
+    @DisplayName("잇기 확인: 소셜 쪽이든 계정 쪽이든 견줄 수 없는 이메일이면 OAUTH_EMAIL_IN_USE이고 잇지 않는다. 로그에 까닭 코드만 남는다")
+    void confirmDoesNotLinkNotComparableEmail(final CapturedOutput output) {
+        Pending social = pending(store.buildLink(USER_ID, "GOOGLE", LINK_UID, NOT_COMPARABLE_EMAIL, "홍길동"));
+        Pending account = link();
+        given(userRepository.findByIdForUpdate(USER_ID))
+                .willReturn(Optional.of(verifiedAccount().build()))
+                .willReturn(Optional.of(verifiedAccount().email(NOT_COMPARABLE_EMAIL).build()))
+                .willReturn(Optional.of(verifiedAccount().email(NOT_COMPARABLE_EMAIL).build()));
+
+        assertCode(() -> service.confirm(social.token(), social.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        assertCode(() -> service.confirm(social.token(), social.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        assertCode(() -> service.confirm(account.token(), account.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+
+        verify(userOauthRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(refreshTokenService);
+        assertThat(count(output.getAll(), "소셜 계정 잇기 확인 거절 - userId: " + USER_ID + ", provider: GOOGLE, reason: EMAIL_NOT_COMPARABLE"))
+                .isEqualTo(3);
+        assertThat(output.getAll()).doesNotContain(NOT_COMPARABLE_EMAIL);
+    }
+
+    @Test
+    @DisplayName("신규 가입: 견줄 수 없는 이메일이면 OAUTH_EMAIL_IN_USE이고 계정도 연동도 만들지 않는다")
+    void registerRejectsNotComparableEmail() {
+        given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1")).willReturn(Optional.empty());
+
+        for (boolean verified : new boolean[] {true, false}) {
+            Pending p = fresh(NOT_COMPARABLE_EMAIL, verified);
+            assertCode(() -> service.register(registerRequest(p.token(), "새사용자"), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+
+        verify(userRepository, never()).saveAndFlush(any());
+        verify(userOauthRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    @DisplayName("이어진 소셜 계정 로그인: 어느 쪽이든 견줄 수 없는 이메일이면 로그인은 되고 표식은 그대로다")
+    void existingLoginKeepsMarkWhenEmailIsNotComparable() {
+        String[][] socialAndStored = {
+                {NOT_COMPARABLE_EMAIL, EMAIL}, {EMAIL, NOT_COMPARABLE_EMAIL}, {NOT_COMPARABLE_EMAIL, NOT_COMPARABLE_EMAIL}};
+        for (String[] pair : socialAndStored) {
+            Pending p = existingWith(oldSocialAccount().email(pair[1]).build(), pair[0], true);
+
+            OAuthPendingService.OAuthLoginResult result = service.confirm(p.token(), p.browserKey());
+
+            assertThat(JwtUtils.parseAndValidateToken(result.accessToken()).getSubject()).isEqualTo(USER_ID);
+        }
+        verify(userRepository, never()).markEmailVerified(any(), any(), any());
+    }
+
+    private static int count(final String text, final String part) {
+        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 
     /* ── 이미 이어진 소셜 계정으로 로그인할 때 이메일 확인 표식 올리기 (T-66b) ── */

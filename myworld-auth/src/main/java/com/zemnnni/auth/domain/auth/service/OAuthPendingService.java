@@ -160,8 +160,12 @@ public class OAuthPendingService {
         if (!entry.emailVerified()) {
             throw rejected(LINK_CONFIRM, entry, Reject.PROVIDER_EMAIL_UNVERIFIED, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
-        if (!OAuthEmailLink.accountAllowsLink(user)) {
-            throw rejected(LINK_CONFIRM, entry, Reject.ACCOUNT_EMAIL_UNVERIFIED, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        if (!OAuthEmailLink.comparable(entry.email())) {
+            throw rejected(LINK_CONFIRM, entry, Reject.EMAIL_NOT_COMPARABLE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+        Reject account = OAuthEmailLink.accountRejection(user);
+        if (account != null) {
+            throw rejected(LINK_CONFIRM, entry, account, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
         if (!OAuthEmailLink.sameEmail(entry.email(), user.getEmail())) {
             throw rejected(LINK_CONFIRM, entry, Reject.EMAIL_MISMATCH, AuthErrorCode.OAUTH_EMAIL_IN_USE);
@@ -210,6 +214,10 @@ public class OAuthPendingService {
         /* 대기 중에 다른 곳에서 먼저 가입·연동됐을 수 있다 */
         if (userOauthRepository.findByProviderAndProviderUid(entry.provider(), entry.providerUid()).isPresent()) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_ALREADY_LINKED);
+        }
+        /* 견줄 수 없는 이메일로는 가입시키지 않는다(대기 정보를 만들 때와 같은 규칙) */
+        if (!OAuthEmailLink.comparable(entry.email())) {
+            throw rejected(PENDING_REQUEST, entry, Reject.EMAIL_NOT_COMPARABLE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
         String email = verifiedEmail(entry);
         if (email != null && !userRepository.findAllByNormalizedEmail(email).isEmpty()) {
