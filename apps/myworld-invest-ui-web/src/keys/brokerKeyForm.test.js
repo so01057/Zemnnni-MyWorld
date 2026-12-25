@@ -18,7 +18,7 @@ test('명칭 바로 고치기는 PATCH /broker-keys/{id}/nickname으로 다듬�
 });
 
 test('누른 버튼이 사라진 뒤의 포커스: 나타나면 옮기고, 지운 줄이 없어진 뒤 갈 곳을 잃었을 때만 옮긴다', () => {
-  const spot = () => { const el = { focused: 0, isConnected: true, focus() { el.focused += 1; } }; return el; };
+  const spot = () => { const el = { focused: 0, isConnected: true, focus(options) { el.focused += 1; el.options = options; } }; return el; };
   /* 아직 없으면 기다리고, 나타나면 옮긴다 */
   let shown = null;
   const whenShown = focusWhenShown(() => shown);
@@ -117,7 +117,7 @@ test('서버의 칸별 오류는 화면에 있는 칸 아래로, 그 밖은 한 
 test('키 확인 결과: 성공이면 경고가 없고, 거절이든 503이든(둘 다 INV017) 같은 한 문구다', () => {
   assert.equal(keyCheckWarning({ ok: true, list: [] }), '');
   assert.equal(keyCheckWarning({ ok: false, list: [] }), KEY_UNCONFIRMED);
-  assert.equal(KEY_UNCONFIRMED, '키를 저장했지만 토스증권에서 확인하지 못했어요. 앱키와 시크릿이 맞는지 확인해 주세요.');
+  assert.equal(KEY_UNCONFIRMED, '키를 저장했지만 토스증권에서 확인하지 못했어요. App Key와 App Secret이 맞는지 확인해 주세요.');
 });
 
 test('앱키나 시크릿을 보낼 때만 다시 확인한다', () => {
@@ -128,7 +128,7 @@ test('앱키나 시크릿을 보낼 때만 다시 확인한다', () => {
 
 test('창을 닫고 포커스를 잃었으면 본문 제목, 없으면 본문에 둔다. 살아 있는 자리는 건드리지 않는다', () => {
   const spot = () => {
-    const el = { focused: 0, attrs: {}, isConnected: true, focus() { el.focused += 1; }, setAttribute(k, v) { el.attrs[k] = v; } };
+    const el = { focused: 0, attrs: {}, isConnected: true, focus(options) { el.focused += 1; el.options = options; }, setAttribute(k, v) { el.attrs[k] = v; } };
     return el;
   };
   const body = spot();
@@ -142,6 +142,7 @@ test('창을 닫고 포커스를 잃었으면 본문 제목, 없으면 본문에
   main.querySelector = () => null;
   focusContentIfLost(main, { body, activeElement: null });
   assert.equal(main.focused, 1);
+  assert.deepEqual(main.options, { preventScroll: true });
   focusContentIfLost(main, { body, activeElement: { isConnected: false } });
   assert.equal(main.focused, 2);
   focusContentIfLost(main, { body, activeElement: spot() });

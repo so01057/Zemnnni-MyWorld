@@ -55,7 +55,7 @@ export function keyFailure(fields, message, shown) {
  * 저장 뒤의 키 확인. 서버는 계좌 목록 실패를 토스의 거절이든 장애·한도든 모두 502 INV017로 주고 글만 다르다.
  * 코드로 가를 수 없으므로 글로 짐작하지 않고 실패는 한 문구로 알린다.
  */
-export const KEY_UNCONFIRMED = '키를 저장했지만 토스증권에서 확인하지 못했어요. 앱키와 시크릿이 맞는지 확인해 주세요.';
+export const KEY_UNCONFIRMED = '키를 저장했지만 토스증권에서 확인하지 못했어요. App Key와 App Secret이 맞는지 확인해 주세요.';
 
 export function keyCheckWarning(check) {
   return check?.ok ? '' : KEY_UNCONFIRMED;
