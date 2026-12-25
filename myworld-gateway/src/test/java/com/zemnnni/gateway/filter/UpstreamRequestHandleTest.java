@@ -32,6 +32,7 @@ class UpstreamRequestHandleTest {
         handle.attach(boundOperations(channel));
         assertThat(channel.isActive()).isTrue();
         handle.abort();
+        channel.runPendingTasks();
 
         assertThat(channel.isActive()).isFalse();
     }
@@ -44,6 +45,7 @@ class UpstreamRequestHandleTest {
 
         handle.abort();
         handle.attach(boundOperations(channel));
+        channel.runPendingTasks();
 
         assertThat(channel.isActive()).isFalse();
     }
@@ -57,6 +59,7 @@ class UpstreamRequestHandleTest {
         handle.attach(boundOperations(channel));
         handle.release();
         handle.abort();
+        channel.runPendingTasks();
 
         assertThat(channel.isActive()).isTrue();
     }
@@ -70,6 +73,51 @@ class UpstreamRequestHandleTest {
         handle.attach(boundOperations(channel));
         boundOperations(channel);
         handle.abort();
+        channel.runPendingTasks();
+
+        assertThat(channel.isActive()).isTrue();
+    }
+
+    @Test
+    @DisplayName("닫기는 채널의 이벤트 루프에서 하고 그 전에는 연결을 닫지 않는다")
+    void abortClosesOnTheChannelEventLoop() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        UpstreamRequestHandle handle = new UpstreamRequestHandle();
+
+        handle.attach(boundOperations(channel));
+        handle.abort();
+        assertThat(channel.isActive()).isTrue();
+        channel.runPendingTasks();
+
+        assertThat(channel.isActive()).isFalse();
+    }
+
+    @Test
+    @DisplayName("취소한 뒤 닫기 전에 연결이 다른 요청으로 넘어가면 닫지 않는다")
+    void abortKeepsConnectionReboundBeforeTheCloseRuns() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        UpstreamRequestHandle handle = new UpstreamRequestHandle();
+
+        handle.attach(boundOperations(channel));
+        handle.abort();
+        ChannelOperations<?, ?> next = boundOperations(channel);
+        channel.runPendingTasks();
+
+        assertThat(channel.isActive()).isTrue();
+        assertThat(ChannelOperations.get(channel)).isSameAs(next);
+    }
+
+    @Test
+    @DisplayName("취소한 뒤 닫기 전에 연결이 풀로 돌아가면 닫지 않는다")
+    void abortKeepsConnectionReturnedToThePoolBeforeTheCloseRuns() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        UpstreamRequestHandle handle = new UpstreamRequestHandle();
+        Connection pooled = Connection.from(channel);
+
+        handle.attach(boundOperations(channel));
+        handle.abort();
+        pooled.bind();
+        channel.runPendingTasks();
 
         assertThat(channel.isActive()).isTrue();
     }

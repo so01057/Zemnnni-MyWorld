@@ -1,8 +1,10 @@
 package com.zemnnni.gateway.filter;
 
+import io.netty.channel.Channel;
 import reactor.netty.Connection;
 import reactor.netty.channel.ChannelOperations;
 
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -40,9 +42,21 @@ final class UpstreamRequestHandle {
         if (upstream == null || !connection.compareAndSet(upstream, null)) {
             return;
         }
-        /* 이 요청이 아직 쓰고 있는 연결일 때만 닫는다(응답이 끝나 풀로 돌아간 연결은 다른 요청의 것일 수 있다) */
-        if (upstream.channel().isActive() && ChannelOperations.get(upstream.channel()) == upstream) {
-            upstream.dispose();
+        /*
+         * 이 요청이 아직 쓰고 있는 연결일 때만 닫는다(응답이 끝나 풀로 돌아간 연결은 다른 요청의 것일 수 있다).
+         * 연결을 요청에서 떼고 다른 요청에 묶는 일은 그 채널의 이벤트 루프에서만 일어나므로, 검사와 닫기도 같은 이벤트 루프의
+         * 한 작업으로 해서 그 사이에 연결의 주인이 바뀌지 않게 한다
+         */
+        Channel channel = upstream.channel();
+        try {
+            channel.eventLoop().execute(() -> {
+                if (channel.isActive() && ChannelOperations.get(channel) == upstream) {
+                    upstream.dispose();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            /* 이벤트 루프가 내려가는 중이면 채널도 함께 닫히므로 직접 닫는다 */
+            channel.close();
         }
     }
 }
