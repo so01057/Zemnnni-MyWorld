@@ -1,7 +1,7 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LOGOUT_FAILED_MESSAGE, createLogout, logoutRetryDelayMs, serverLogout } from './session.js';
+import { LOGOUT_FAILED_MESSAGE, LOGOUT_TIMEOUT_MS, createLogout, logoutRetryDelayMs, serverLogout } from './session.js';
 
 function logoutServer(...replies) {
   const calls = [];
@@ -92,6 +92,37 @@ test('로그아웃 503 뒤 네트워크 오류, 500: 실패다', async () => {
   assert.equal(serverError.state.notices.length, 1);
 });
 
+test('로그아웃 응답이 20초 동안 없으면 요청을 끊고, 로컬 상태를 두고 안내를 띄우며 다시 누를 수 있다', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const signals = [];
+    const fetchImpl = (url, { signal }) => new Promise((resolve, reject) => {
+      signals.push(signal);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    });
+    const { state, logout } = logoutFlow({ options: { fetchImpl } });
+    const running = logout();
+    await Promise.resolve();
+    assert.equal(LOGOUT_TIMEOUT_MS, 20000);
+    mock.timers.tick(LOGOUT_TIMEOUT_MS - 1);
+    assert.equal(signals[0].aborted, false);
+    mock.timers.tick(1);
+    assert.equal(signals[0].aborted, true);
+    assert.equal(await running, false);
+    assert.equal(state.token, 'made-up-token');
+    assert.deepEqual(state.notices, [LOGOUT_FAILED_MESSAGE]);
+    assert.equal(signals.length, 1);
+    const again = logout();
+    assert.notEqual(again, running);
+    await Promise.resolve();
+    assert.equal(signals.length, 2);
+    mock.timers.tick(LOGOUT_TIMEOUT_MS);
+    assert.equal(await again, false);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('로그아웃 요청 중에 다시 눌러도 한 번만 보내고, 끝난 뒤에는 다시 보낼 수 있다', async () => {
   const server = logoutServer({ status: 503 }, { status: 503 }, { status: 200 });
   const { state, logout } = logoutFlow(server);
@@ -131,7 +162,7 @@ test('더보기 메뉴 동작은 onClick이 돌려준 Promise가 끝날 때까�
 });
 
 test('공통 안내는 role="alert"로 그리고 닫기 버튼은 44px 이상이며 색은 토큰만 쓴다', () => {
-  const script = readFileSync(new URL('../notice.js', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../noticeElement.js', import.meta.url), 'utf8');
   assert.match(script, /setAttribute\('role', 'alert'\)/);
   assert.match(script, /textContent = message/);
   const css = readFileSync(new URL('../notice.css', import.meta.url), 'utf8');

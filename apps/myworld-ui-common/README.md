@@ -322,7 +322,7 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 `useAuthSession(gatewayUrl)`은 `{ accessToken, checking, isLoggedIn, loginStalled, api, refresh, expire, logout }`을 돌려준다. 토큰은 SSO silent 로그인(`/api/v1/auth/silent`, refresh 쿠키)으로 받아 메모리에만 둔다. 로그인 화면(auth-ui)은 돌려보내는 주소에 토큰을 붙이지 않는다. 옛 auth-ui와 섞여 배포되는 동안을 위해 주소에 `accessToken`이 있으면 아직 읽고 바로 지운다(없애는 때와 할 일은 `docs/explanation/jwt-security.md` 4.4).
 
-`logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나 네트워크 오류면 토큰을 그대로 두고 `showNotice(LOGOUT_FAILED_MESSAGE)`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. `AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 그 버튼을 disabled로 그린다. `showNotice(message)`(`src/notice.js`)는 화면 아래 가운데에 `role="alert"` 안내를 하나 띄우고 8초 뒤나 닫기 버튼으로 지운다. 확인은 `src/auth/logout.test.js`.
+`logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않아 끊으면 토큰을 그대로 두고 `showNotice(LOGOUT_FAILED_MESSAGE)`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. `AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 그 버튼을 disabled로 그린다. `showNotice(message)`(`src/notice.js`)는 화면 아래 가운데에 `role="alert"` 안내를 하나 띄우고 8초 뒤나 닫기 버튼으로 지운다. 마우스나 포커스가 안내 위에 있는 동안은 지우지 않고, 벗어나면 8초를 다시 센다. 지울 때 포커스가 안내 안에 있으면 띄울 때 포커스가 있던 요소로 돌려준다(없어졌거나 disabled면 헤더의 더보기 버튼, 그것도 없으면 화면의 첫 포커스 대상). 확인은 `src/auth/logout.test.js`, `src/noticeElement.test.js`.
 
 로그인이 필요한 앱은 토큰이 없을 때 `LoginRequired`를 그린다.
 

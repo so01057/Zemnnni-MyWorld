@@ -73,6 +73,9 @@ export function redirectToLogin(authUiUrl, redirectUri) {
 
 export const LOGOUT_FAILED_MESSAGE = '로그아웃하지 못했어요. 다시 시도해 주세요.';
 
+/* 요청 하나를 기다리는 가장 긴 시간. auth의 로그아웃은 잠금 대기 3번과 Redis 쓰기로 길게는 15초쯤 걸릴 수 있어 그보다 길게 둔다 */
+export const LOGOUT_TIMEOUT_MS = 20000;
+
 const LOGOUT_RETRY_DEFAULT_MS = 1000;
 const LOGOUT_RETRY_MAX_MS = 5000;
 
@@ -92,13 +95,23 @@ function sleep(ms) {
 /* 서버 로그아웃(Redis 마커 기록 + SSO 쿠키 만료). 화면 이동·상태 정리 전에 반드시 끝까지 기다려야
    이동 도중 요청이 끊기지 않는다. 됐으면 true, 안 됐으면 false를 돌려주고 예외는 던지지 않는다.
    2xx와 401(이미 로그아웃됨, 쿠키 없음)은 된 것이다. 503(잠시 뒤 다시 시도)은 Retry-After 또는 1초 뒤 한 번만 다시 보낸다.
+   요청마다 20초 안에 응답이 없으면 끊고(AbortController) 다시 보내지 않고 실패로 본다.
    false면 서버 세션이 살아 있을 수 있으므로 부르는 쪽은 로컬 로그인 상태를 지우지 않는다 */
 export async function serverLogout(gatewayUrl, accessToken, { fetchImpl = fetch, wait = sleep } = {}) {
-  const send = () => fetchImpl(`${gatewayUrl}/api/v1/auth/logout`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
+  const send = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
+    try {
+      return await fetchImpl(`${gatewayUrl}/api/v1/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   const done = (res) => res.ok || res.status === 401;
   try {
     const first = await send();

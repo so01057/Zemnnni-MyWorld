@@ -16,7 +16,7 @@
 - 날짜 칸은 `<label id>`와 DatePicker `aria-labelledby`(또는 `aria-label`)로 이름을 붙인다. 조각 input은 ui-common이 연도·월·일·시·분으로 이름 붙인다.
 - 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
 - 로그인이 필요한 앱은 `useAuthSession`의 `checking`, `isLoggedIn`, `loginStalled`를 ui-common `LoginRequired`에 넘겨 "로그인 확인 중", 로그인 화면으로 보내기, 실패 안내를 그린다. 토큰을 주소에서 읽거나 `loginStalled`를 보지 않고 `redirectToLogin`을 부르지 않는다(로그인 화면과 끝없이 오간다). 흐름은 [jwt-security.md](../../explanation/jwt-security.md) 4.4.
-- 로그아웃은 `useAuthSession`의 `logout`을 부른다. 서버가 받아들였을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보내고, 그래도 안 되거나 네트워크 오류면 로그인 상태를 그대로 두고 화면 아래에 "로그아웃하지 못했어요. 다시 시도해 주세요."(`showNotice`)를 띄운 뒤 `false`를 돌려준다. 요청 중에는 다시 불러도 한 번만 보내고, 더보기 메뉴의 버튼은 그동안 disabled다. 로그아웃 뒤에 앱 상태를 지우는 코드는 돌려받은 값이 `true`일 때만 지운다.
+- 로그아웃은 `useAuthSession`의 `logout`을 부른다. 서버가 받아들였을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보내고, 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않으면 로그인 상태를 그대로 두고 화면 아래에 "로그아웃하지 못했어요. 다시 시도해 주세요."(`showNotice`)를 띄운 뒤 `false`를 돌려준다. 요청 중에는 다시 불러도 한 번만 보내고, 더보기 메뉴의 버튼은 그동안 disabled다. 로그아웃 뒤에 앱 상태를 지우는 코드는 돌려받은 값이 `true`일 때만 지운다.
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
