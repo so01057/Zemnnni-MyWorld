@@ -41,6 +41,26 @@ export function mergeNewest(room, page) {
 }
 
 /*
+ * 실시간 연결로 받은 알림 하나를 더한다. id 순서 자리에 넣으므로 보통은 맨 끝이다.
+ * - 같은 id가 이미 있으면 받은 room을 그대로 돌려준다(같은 알림이 두 번 와도 한 번만 보인다).
+ * - 아직 읽지 않은 옛 쪽(hasNext)에 들어갈 늦게 도착한 옛 알림은 더하지 않는다. 위로 올려 읽을 때 나온다.
+ */
+export function appendLive(room, item) {
+  const known = room.timeline;
+  if (known.some((n) => n.id === item.id)) return room;
+  if (room.hasNext && known.length > 0 && item.id < known[0].id) return room;
+  return { ...room, timeline: toTimeline([...known, item]) };
+}
+
+/* before에는 없고 after에는 있는 알림 수: 맨 아래를 보고 있지 않을 때 "새 알림 n개" 표시에 쓴다 */
+export function countAdded(before, after) {
+  if (before.length === 0) return 0;
+  const seen = new Set(before.map((n) => n.id));
+  const newest = before[before.length - 1].id;
+  return after.filter((n) => !seen.has(n.id) && n.id > newest).length;
+}
+
+/*
  * 읽음으로 바꿀 위치(가장 새 알림의 id). 안 읽은 알림이 없으면 null.
  * sentUpTo는 이미 읽음으로 보낸 위치다. 화면은 "새 알림" 표시를 남겨 두므로, 그 뒤에 온 안 읽은 알림이 있을 때만 다시 보낸다.
  */

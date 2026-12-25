@@ -14,7 +14,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from diagnostics import BrowserDiagnostics, scrub  # noqa: E402
 from fake_server import FakeServer, fake_editor_config  # noqa: E402
+
+DIAGNOSTICS = pytest.StashKey[BrowserDiagnostics]()
 
 
 def chrome_installed() -> bool:
@@ -37,6 +40,39 @@ def temp_root(tmp_path, monkeypatch):
     root.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(root))
     return root
+
+
+@pytest.fixture(autouse=True)
+def browser_diagnostics(request, tmp_path, monkeypatch):
+    """테스트가 실패하면 Chrome·Playwright 드라이버의 종료 코드와 드라이버 로그가 실패 출력에 남게 한다."""
+    diag = BrowserDiagnostics(tmp_path / "browser-logs", monkeypatch)
+    request.node.stash[DIAGNOSTICS] = diag
+    return diag
+
+
+def diagnostics_text(diag: BrowserDiagnostics) -> str:
+    """실패 출력에 붙일 글. 수집이 예외를 내면 그 한 줄만 남긴다. 여기서 예외가 새면 pytest가 INTERNALERROR로 멈춰
+    원래 실패 출력이 사라진다."""
+    try:
+        return diag.render()
+    except Exception as exc:
+        kind = type(exc).__name__
+        try:
+            detail = scrub(" ".join(str(exc).split()))
+        except Exception:
+            detail = ""
+        return f"진단 수집 실패: {kind}: {detail}" if detail else f"진단 수집 실패: {kind}"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    diag = item.stash.get(DIAGNOSTICS, None)
+    if report.failed and diag is not None:
+        text = diagnostics_text(diag)
+        if text:
+            report.sections.append((f"autopost 브라우저 상태 ({report.when})", text))
 
 
 @pytest.fixture

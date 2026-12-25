@@ -111,7 +111,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 순위 | 위험 | 지금 상태 | 대응 |
 |---|---|---|---|
 | 1 | XSS로 메모리의 토큰을 꺼내거나 사용자 대신 API 호출 | CSP 헤더 없음 | nginx(각 UI) 또는 Traefik 미들웨어로 `Content-Security-Policy` 추가 |
-| 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 화면은 헤더로 바꿈: invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 아직 모든 경로에서 `?access_token=` 쿼리 토큰을 받는다 | 게이트웨이의 쿼리 토큰 폴백 제거(T-58b) |
+| 2 | SSE 요청이 토큰을 URL에 넣어 접근 로그에 남음 | 해결. 화면은 invest 대시보드 스트림을 fetch로 읽고 토큰은 `Authorization` 헤더로만 보낸다(`apps/myworld-invest-ui-web/src/dashboard/dashboardStream.js`, T-58a). 게이트웨이는 어떤 경로에서도 `?access_token=` 쿼리를 토큰으로 받지 않는다(`JwtAuthorizationFilter`, T-58b) | 없음. 새 실시간 연결도 `EventSource`가 아니라 fetch로 읽고 헤더로 토큰을 보낸다 |
 | 2-1 | 로그인 뒤 돌려보내는 주소(`?accessToken=<JWT>`)의 토큰이 화면 서버(nginx) 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의 Referer에 남음 | auth-ui는 붙이지 않게 고침(T-58c). 앱은 돌아온 뒤 silent 로그인으로 토큰을 받는다. ui-common은 옛 auth-ui와 섞여 배포되는 동안을 위해 주소의 `accessToken`을 아직 읽고 바로 지운다 | 모든 화면을 배포한 뒤 ui-common의 읽는 코드 제거(4.4 "읽는 코드를 없앨 때 할 일") |
 | 2-2 | 로그인 화면의 "돌아가기" 버튼이 주소의 `redirect_uri`를 검사 없이 `window.location.href`에 넣음. 조작된 링크로 바깥 사이트로 보낼 수 있고, `javascript:` 주소면 로그인 화면 출처에서 스크립트가 돈다 | 고침(T-58c): 버튼은 `redirect.js` 허용 목록을 통과한 주소로만 가고, 통과하지 못하면 버튼을 그리지 않는다. `redirect.test.js`, `loginReturn.test.js`가 본다 | 없음 |
 | 3 | 클러스터 내부에서 헤더를 위조해 서비스를 직접 호출 | NetworkPolicy 없음 | 백엔드 서비스는 게이트웨이 pod에서 오는 요청만 받도록 NetworkPolicy 추가 |
@@ -135,12 +135,14 @@ silent 로그인이 되는 조건:
 |---|---|---|
 | 운영 | refresh 쿠키는 Domain 없이 `api.zemnnni.com`에 붙는다(`HttpOnly; Secure; Path=/; SameSite=Strict`). 앱(`zemnnni.com`, `*.zemnnni.com`)은 같은 사이트라 `credentials: 'include'` fetch에 실린다. 앱의 출처가 gateway CORS 허용 목록에 있어야 한다 | 됨 |
 | 로컬 | `http://localhost`의 포트 사이는 같은 사이트다. Chrome·Firefox는 `http://localhost`의 `Secure` 쿠키를 받는다 | 됨 |
-| 소셜 로그인 직후 | auth-ui의 `oauth/confirm`, `oauth/register` 요청이 `credentials: 'include'`여야 서버가 보낸 refresh 쿠키가 저장된다(아래) | 됨(T-58c에서 고침) |
+| 소셜 로그인 직후 | auth-ui의 `oauth/confirm`, `oauth/register` 요청이 `credentials: 'include'`여야 서버가 보낸 refresh 쿠키가 저장된다(아래). T-66a부터 `oauth/pending` 조회까지 셋 모두 콜백이 내린 대기 쿠키(`oauthPending`)를 실어야 한다 | 됨(T-58c에서 고침) |
 | 쿠키를 막은 브라우저 | refresh 쿠키가 저장되지 않는다. sessionStorage도 함께 막히므로, 저장소를 못 쓰면 표시가 있는 것으로 보고 로그인 화면으로 자동으로 보내지 않는다 | 안 됨. 안내만 보인다 |
 | `http://127.0.0.1:*`로 연 앱 | gateway(`localhost`)와 다른 사이트이고 로컬 CORS도 `http://localhost:*`만 허용한다 | 안 됨. 전부터 API가 안 되는 길이라 다루지 않는다 |
 | 로컬 Safari | `http://localhost`의 `Secure` 쿠키를 받지 않을 수 있다 | 다루지 않는다(확인하지 않음) |
 
 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제: auth-ui가 gateway(다른 출처)로 보내는 `oauth/confirm`, `oauth/register` fetch에 `credentials: 'include'`가 없어, 서버(`OAuthPendingController`)가 보낸 `Set-Cookie`를 브라우저가 버렸다. 그래서 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면 다시 로그인해야 했다. T-58c에서 두 요청에 `credentials: 'include'`를 넣었다. 서버와 gateway는 고치지 않았다(CORS는 전부터 `allowCredentials: true`). `apps/myworld-auth-ui-web/src/loginReturn.test.js`가 쿠키를 받는 요청마다 이 값이 있는지 본다.
+
+소셜 로그인 대기 정보를 브라우저에 묶음(T-66a, 2026-12-24): 소셜 로그인 콜백 뒤 auth-ui 주소에 붙는 `oauth_pending` 토큰은 그것만으로는 쓸 수 없다. 콜백 응답이 같은 브라우저에 쿠키 `oauthPending`(`HttpOnly; Secure; Path=/api/v1/auth/oauth; Max-Age=600; SameSite=Strict`)을 내리고, 대기 정보 조회·확인·가입은 주소의 토큰과 이 쿠키가 함께 맞을 때만 된다. 그래서 주소가 화면 서버 로그나 브라우저 기록에 남거나 다른 사람에게 전달돼도 그 토큰으로 로그인하거나 남을 로그인시킬 수 없다. 틀린 쿠키·없는 쿠키는 없는 토큰과 같은 410 `AUTH018`이고, 토큰은 한 번 쓰이면 지워진다. 소셜 계정의 이메일이 기존 통합계정의 이메일과 같다는 이유만으로는 그 계정에 로그인되지도 이어지지도 않는다. T-66b(2026-12-25)부터, 지금 소셜 쪽이 그 이메일을 확인했다고 알려 주고 통합계정의 이메일도 확인된 소셜 이메일로 저장된 것(`auth_users.email_verified_yn = 'Y'`)일 때만, 사용자가 확인 화면에서 "이 계정으로 잇기"를 누른 뒤 이어지고 로그인된다. 이 확인도 같은 쿠키 묶음과 한 번 쓰임을 탄다. SameSite 값을 고른 근거와 저장소의 한계(메모리, auth 인스턴스 하나)는 [auth-gateway.md](../reference/services/auth-gateway.md) "소셜 로그인 확인 단계"에 있다. gateway는 아직 이 세 경로를 열지 않았다(T-66).
 
 로그인 화면이 주소로 받은 값을 `location`에 넣는 곳은 둘이고 모두 `redirect.js`의 허용 목록 검사를 거친다: 로그인 뒤 돌려보내기(`goToService`)와 "돌아가기" 버튼(`backTarget`). "돌아가기"는 전에는 검사가 없었다(4.3 표 2-2). `javascript:`, `data:`, 바깥 origin, `//evil.example`, `user:pass@` 주소로 로그인 화면을 열면 버튼이 없다. 소셜 로그인 버튼은 주소의 값이 아니라 gateway 주소(`VITE_AUTH_URL`)와 정해진 provider 이름으로만 간다.
 

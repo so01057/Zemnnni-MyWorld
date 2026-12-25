@@ -19,7 +19,7 @@ func TestVersionsAreContiguous(t *testing.T) {
 			t.Fatalf("%s: want version %d", name, i+1)
 		}
 	}
-	if len(names) != 6 || LastFlyway != 5 {
+	if len(names) != 7 || LastFlyway != 5 {
 		t.Fatalf("%d files, LastFlyway %d: goose-only changes start after the Flyway versions", len(names), LastFlyway)
 	}
 }
@@ -61,4 +61,39 @@ func TestKakaoOAuthStateTable(t *testing.T) {
 	if !strings.Contains(sql, "CONSTRAINT inv_kakao_oauth_state_pkey PRIMARY KEY (state)") {
 		t.Error("primary key on state, named like the other inv_ tables")
 	}
+}
+
+// The hand-written holdings table comes with a Down that drops only itself, and touches no
+// other table.
+func TestManualHoldingTable(t *testing.T) {
+	raw, err := fs.ReadFile(FS, "00007_manual_holding.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok || !strings.HasPrefix(up, "-- +goose Up") {
+		t.Fatal("00007 needs an Up and a Down")
+	}
+	if strings.TrimSpace(down) != "DROP TABLE IF EXISTS inv_manual_holding;" {
+		t.Fatalf("down = %q", down)
+	}
+	for _, want := range []string{
+		"CREATE TABLE inv_manual_holding (",
+		"CONSTRAINT inv_manual_holding_pkey PRIMARY KEY (id)",
+		"CONSTRAINT ck_inv_manual_holding_quantity CHECK (quantity > 0)",
+		"CONSTRAINT ck_inv_manual_holding_avg_price CHECK (avg_price > 0)",
+		"CREATE UNIQUE INDEX uq_inv_manual_holding_user_label_stock",
+		"(user_id, account_label, stock_code) WHERE use_yn = 'Y'",
+	} {
+		if !strings.Contains(up, want) {
+			t.Errorf("%q missing", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)\b(ALTER|DROP|DELETE|UPDATE|TRUNCATE)\b`).MatchString(stripComment(up)) {
+		t.Error("the Up must not change an existing table")
+	}
+}
+
+func stripComment(sql string) string {
+	return regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(sql, "")
 }

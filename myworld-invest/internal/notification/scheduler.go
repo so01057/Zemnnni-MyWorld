@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
@@ -92,12 +93,14 @@ func (s *Scheduler) dispatch(ctx context.Context, setting Setting) error {
 	if err != nil {
 		return err
 	}
+	/* one brief asks the brokers once: the e-mail and the KakaoTalk text share what it collected */
+	brief := sync.OnceValue(func() Brief { return s.brief.Collect(ctx, userID, watchList) })
 	if setting.EmailYn == ids.Yes && !jv.BlankOrNil(setting.EmailAddress) {
 		label := "모닝 브리핑"
 		if setting.Label != nil {
 			label = *setting.Label
 		}
-		html := s.brief.HTMLEmail(ctx, userID, watchList)
+		html := brief().HTMLEmail()
 		subject := "📊 " + label + " · " + time.Now().In(kst).Format(time.DateOnly)
 		s.mail.Send(ctx, *setting.EmailAddress, subject, html)
 	}
@@ -107,7 +110,7 @@ func (s *Scheduler) dispatch(ctx context.Context, setting Setting) error {
 			return err
 		}
 		if auth != nil && auth.AccessToken != nil {
-			text := s.brief.KakaoText(ctx, userID, watchList)
+			text := brief().KakaoText()
 			if err := s.kakao.SendToMe(ctx, auth, text); err != nil {
 				slog.ErrorContext(ctx, "[MorningBriefScheduler] 카카오 발송 실패", "userId", userID, "err", err)
 			}

@@ -309,7 +309,7 @@ class NotifyRouteTest {
             "/api/v1/notify%2Fstream",
             "/api/v1/notif%79/stream",
             "/api/v1/notify//stream"})
-    @DisplayName("notify는 ?access_token= 쿼리 토큰을 받지 않는다(라우트에 맞는 변형은 401, 맞지 않는 %2F 변형은 404)")
+    @DisplayName("주소의 access_token만으로는 notify에 닿지 못한다(라우트에 맞는 변형은 401, 맞지 않는 %2F 변형은 404)")
     void queryTokenIsNotAccepted(final String path) {
         String token = JwtUtils.generateToken(USER_A, "USER");
 

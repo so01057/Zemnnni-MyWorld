@@ -68,9 +68,9 @@ export const RoomList = forwardRef(function RoomList({ rooms, activeService }, r
 
   return (
     <nav className="room-list-pane" aria-labelledby="room-list-title" ref={ref}>
-      <h1 className="pane-title" id="room-list-title" tabIndex={-1}>알림 방</h1>
+      <h2 className="pane-title" id="room-list-title" tabIndex={-1}>알림 방</h2>
       {rooms.data && rooms.error && (
-        <Notice action={<button type="button" className="btn btn-secondary btn-small" onClick={rooms.retry}>다시 시도</button>}>
+        <Notice tone="info" action={<button type="button" className="btn btn-secondary btn-small" onClick={rooms.retry}>다시 시도</button>}>
           새 알림을 확인하지 못했어요. {errorText(rooms.error)}
         </Notice>
       )}

@@ -171,11 +171,33 @@ func arrow(v float64) string {
 	return "▼"
 }
 
-// KakaoText is buildKakaoText: summary, up to 8 holdings by size of move, then watched stocks.
+// Brief is what one brief collected: the dashboard and the prices, asked once. Its KakaoTalk
+// text and its e-mail HTML are written from the same numbers.
+type Brief struct {
+	d    briefData
+	date string
+}
+
+// Collect asks the dashboard and the prices of one brief, once.
+func (b *BriefBuilder) Collect(ctx context.Context, userID string, watchList []WatchStock) Brief {
+	return Brief{d: b.data(ctx, userID, watchList), date: b.today().Format(time.DateOnly)}
+}
+
+// KakaoText collects a brief and writes its KakaoTalk text.
 func (b *BriefBuilder) KakaoText(ctx context.Context, userID string, watchList []WatchStock) string {
-	d := b.data(ctx, userID, watchList)
+	return b.Collect(ctx, userID, watchList).KakaoText()
+}
+
+// HTMLEmail collects a brief and writes its e-mail HTML.
+func (b *BriefBuilder) HTMLEmail(ctx context.Context, userID string, watchList []WatchStock) string {
+	return b.Collect(ctx, userID, watchList).HTMLEmail()
+}
+
+// KakaoText is buildKakaoText: summary, up to 8 holdings by size of move, then watched stocks.
+func (br Brief) KakaoText() string {
+	d := br.d
 	var sb strings.Builder
-	sb.WriteString("📊 모닝 브리핑 · " + b.today().Format(time.DateOnly) + "\n\n")
+	sb.WriteString("📊 모닝 브리핑 · " + br.date + "\n\n")
 	sb.WriteString("▶ 포트폴리오 요약\n")
 	sb.WriteString("  총 자산  " + formatKrw(d.totalAsset) + "원\n")
 	sb.WriteString("  평가손익 " + signStr(d.totalProfit) + formatKrw(math.Abs(d.totalProfit)) + "원 (" + signStr(d.totalProfitRate) +
@@ -215,12 +237,12 @@ func color(v float64) string {
 }
 
 // HTMLEmail is buildHtmlEmail: the same brief as an HTML table, up to 10 holdings.
-func (b *BriefBuilder) HTMLEmail(ctx context.Context, userID string, watchList []WatchStock) string {
-	d := b.data(ctx, userID, watchList)
+func (br Brief) HTMLEmail() string {
+	d := br.d
 	var sb strings.Builder
 	sb.WriteString("<html><body style='font-family:sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a;'>")
 	sb.WriteString("<h2 style='color:#3172E0;border-bottom:2px solid #3172E0;padding-bottom:8px;'>📊 모닝 브리핑 · " +
-		b.today().Format(time.DateOnly) + "</h2>")
+		br.date + "</h2>")
 	sb.WriteString("<div style='background:#F0F2F5;border-radius:8px;padding:16px;margin:16px 0;'>" +
 		"<h3 style='margin:0 0 8px;font-size:14px;color:#666;'>포트폴리오 요약</h3>" +
 		"<div style='font-size:20px;font-weight:700;'>" + formatKrw(d.totalAsset) + "원</div>" +

@@ -30,6 +30,14 @@ var (
 	ErrNotificationSendErr = &response.Error{Status: http.StatusInternalServerError, Code: "INV009", Detail: "알림 발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."}
 )
 
+// INV011 onward are the hand-written holdings (internal/holding); the Java service had none.
+var (
+	ErrManualHoldingNotFound  = &response.Error{Status: http.StatusNotFound, Code: "INV011", Detail: "직접 입력한 종목을 찾을 수 없습니다."}
+	ErrManualHoldingForbidden = &response.Error{Status: http.StatusForbidden, Code: "INV012", Detail: "다른 사용자가 입력한 종목입니다."}
+	ErrManualHoldingDuplicate = &response.Error{Status: http.StatusConflict, Code: "INV013", Detail: "같은 계좌 묶음에 이미 있는 종목입니다."}
+	ErrManualHoldingLimit     = &response.Error{Status: http.StatusBadRequest, Code: "INV014", Detail: "직접 입력은 200줄까지 할 수 있습니다."}
+)
+
 // ErrUnsupportedBroker is INV003 for the broker code as the client sent it.
 func ErrUnsupportedBroker(code string) error {
 	return &response.Error{Status: http.StatusBadRequest, Code: "INV003", Detail: "지원하지 않는 증권사입니다: " + code}

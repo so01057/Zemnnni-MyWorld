@@ -33,6 +33,8 @@ type fakeClient struct {
 	bal  broker.Balance
 	txs  []broker.Transaction
 	err  error
+	/* txErr is what FetchTransactions answers with */
+	txErr error
 }
 
 func (c *fakeClient) Code() string { return c.code }
@@ -40,7 +42,7 @@ func (c *fakeClient) FetchBalance(context.Context, string, string, *string) (bro
 	return c.bal, c.err
 }
 func (c *fakeClient) FetchTransactions(context.Context, string, string, *string) ([]broker.Transaction, error) {
-	return c.txs, nil
+	return c.txs, c.txErr
 }
 func (c *fakeClient) PlaceOrder(context.Context, string, string, *string, *string, *string, *string, int64, *jv.Decimal) (broker.OrderResult, error) {
 	return broker.OrderResult{}, nil
@@ -250,13 +252,13 @@ func TestEveryKeyFailingGivesEmptyDashboardWithFailures(t *testing.T) {
 func TestStreamRoundSendsErrorEvents(t *testing.T) {
 	ctx := context.Background()
 	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
-	ok := NewHandler(NewService(fakeKeys{key("k1", "KIS", "메인", true)}, broker.NewClients(kis)), nil).round(ctx, "u1")
+	ok := NewHandler(NewService(fakeKeys{key("k1", "KIS", "메인", true)}, broker.NewClients(kis)), nil, nil).round(ctx, "u1")
 	if got := string(ok); !strings.HasPrefix(got, "event:dashboard\ndata:{") || strings.Contains(got, "event:error") {
 		t.Fatalf("ok round = %q", got)
 	}
 
 	allFailed := splitKeys{skipped: []broker.Key{key("k1", "KIS", "", false)}}
-	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil).round(ctx, "u1"))
+	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil, nil).round(ctx, "u1"))
 	parts := strings.SplitAfter(got, "\n\n")
 	if len(parts) != 3 || !strings.HasPrefix(parts[0], "event:dashboard\n") || !strings.Contains(parts[0], `"reason":"DECRYPT_FAILED"`) ||
 		parts[1] != "event:error\ndata:{\"code\":\"ALL_BROKERS_FAILED\",\"message\":\""+allBrokersFailed.Message+"\"}\n\n" {
@@ -264,14 +266,14 @@ func TestStreamRoundSendsErrorEvents(t *testing.T) {
 	}
 
 	broken := splitKeys{err: errors.New("db down")}
-	got = string(NewHandler(NewService(broken, broker.NewClients()), nil).round(ctx, "u1"))
+	got = string(NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(ctx, "u1"))
 	if got != "event:error\ndata:{\"code\":\"DASHBOARD_FAILED\",\"message\":\""+dashboardFailed.Message+"\"}\n\n" {
 		t.Fatalf("failed round = %q", got)
 	}
 
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	if out := NewHandler(NewService(broken, broker.NewClients()), nil).round(gone, "u1"); out != nil {
+	if out := NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(gone, "u1"); out != nil {
 		t.Fatalf("gone round = %q", out)
 	}
 }

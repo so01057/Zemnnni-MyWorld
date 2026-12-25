@@ -20,12 +20,15 @@ func NewKiwoomClient(baseURL string) *KiwoomClient { return &KiwoomClient{base: 
 
 func (c *KiwoomClient) Code() string { return Kiwoom }
 
+// Forget drops the token cached for this pair of app key and secret.
+func (c *KiwoomClient) Forget(appKey, appSecret string) { c.tokens.forget(pairOf(appKey, appSecret)) }
+
 var kiwoomJSON = []string{"Content-Type", "application/json;charset=UTF-8"}
 
 // token answers {token, expires_dt "yyyyMMddHHmmss" in KST}. It is reused until 60 seconds
 // before it expires; an unreadable expiry counts as 30 minutes from now.
 func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	return c.tokens.obtain(appKey, func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	return c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
 }
 
 func (c *KiwoomClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
@@ -68,7 +71,7 @@ func kiwoomResult(step string, resp map[string]any) error {
 
 func (c *KiwoomClient) fail(ctx context.Context, step string, err error) *APIError {
 	e := classify(Kiwoom, step, err)
-	slog.ErrorContext(ctx, "[KiwoomInvestClient] 증권사 호출 실패", "step", step, "kind", e.Kind, "detail", e.Detail)
+	slog.ErrorContext(ctx, "[KiwoomInvestClient] 증권사 호출 실패", append([]any{"step", step}, failAttrs(e, err)...)...)
 	return e
 }
 
@@ -89,7 +92,7 @@ func (c *KiwoomClient) acnt(ctx context.Context, token, apiID, step string, body
 
 // FetchBalance fails on a token or kt00018 failure; an answer with no rows is a real empty account.
 func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret string, _ *string) (Balance, error) {
-	return withToken(ctx, &c.tokens, appKey, "[KiwoomInvestClient]",
+	return withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[KiwoomInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) },
 		func(token string) (Balance, error) {
 			resp, err := c.acnt(ctx, token, "kt00018", stepBalance, map[string]string{"qry_tp": "1", "dmst_stex_tp": "KRX"})
@@ -106,7 +109,7 @@ func (c *KiwoomClient) FetchBalance(ctx context.Context, appKey, appSecret strin
 
 // FetchTransactions stays lenient: a failure logs and gives no trades.
 func (c *KiwoomClient) FetchTransactions(ctx context.Context, appKey, appSecret string, _ *string) ([]Transaction, error) {
-	txs, err := withToken(ctx, &c.tokens, appKey, "[KiwoomInvestClient]",
+	txs, err := withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[KiwoomInvestClient]",
 		func() (string, error) { return c.token(ctx, appKey, appSecret) },
 		func(token string) ([]Transaction, error) {
 			resp, err := c.acnt(ctx, token, "kt00007", "체결내역 조회", map[string]string{

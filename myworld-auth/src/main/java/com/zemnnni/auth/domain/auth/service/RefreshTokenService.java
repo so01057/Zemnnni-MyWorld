@@ -4,19 +4,23 @@
  * @작성일 : 2026-07-31
  * @설명 : 장수명 리프레시 토큰 발급/로테이션/무효화. 원문은 저장하지 않고 SHA-256 해시만 DB에 둔다.
  *
- * 로테이션: 쓸 때마다 새 토큰으로 교체하고 이전 토큰은 revoked 처리. 이미 revoked된 토큰이
- * 다시 들어오면 도난 후 재사용 시도로 간주해 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ * 로테이션: 쓸 때마다 새 토큰으로 교체하고 이전 토큰은 revoked 처리하며 바뀐 시각(rotatedDt)을 남긴다.
  *
- * 다만 이 서비스는 plan/invest/portfolio/admin 4개 앱이 같은 SSO 쿠키를 공유하는 구조라,
- * 사용자가 여러 앱을 거의 동시에 열면(각 앱이 독립적으로 /silent를 호출) 같은 리프레시 토큰으로
- * 정상적인 동시 로테이션 요청이 경합할 수 있다 - 이걸 도난으로 오탐하면 정상 사용자가 전체
- * 로그아웃당하는 억울한 상황이 생긴다. 그래서 방금(REUSE_GRACE_PERIOD_SECONDS 이내) 로테이션된
- * 토큰의 재사용은 눈감아주고, 그 유예 기간이 지난 뒤의 재사용만 진짜 도난으로 취급한다.
+ * 끊긴 토큰이 다시 들어왔을 때:
+ *  - 갱신으로 바뀐 지 REUSE_GRACE_PERIOD_SECONDS 이내: plan/invest/portfolio/admin 앱이 같은 SSO 쿠키를 공유해
+ *    거의 동시에 /silent를 부른 것으로 보고 새 토큰을 내준다.
+ *  - 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
+ *
+ * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
+ * 재사용을 감지해 끊는 것도 갱신과 같은 트랜잭션에서 하고, 그 예외(RefreshTokenReusedException)는 트랜잭션을 되돌리지 않아 끊은 것이 커밋된다.
+ * 요청 하나는 어느 길에서든 커넥션을 하나만 쓴다. 이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
  */
 package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.entity.RefreshToken;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -41,7 +45,7 @@ import java.util.Optional;
 public class RefreshTokenService {
 
     /* 동시에 여러 앱이 같은 리프레시 토큰으로 로테이션을 시도하는 정상적인 경합을
-       도난 재사용과 구분하기 위한 유예 시간 */
+       재사용과 구분하기 위한 유예 시간. 갱신으로 바뀐 토큰에만 준다 */
     private static final long REUSE_GRACE_PERIOD_SECONDS = 30;
     /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다.
        관리자가 고르는 만료일(refresh.token.expiry.days)의 상한도 이 값이다 */
@@ -74,18 +78,27 @@ public class RefreshTokenService {
      *
      * @param rawToken 쿠키에서 추출한 원문 리프레시 토큰
      * @return 사용자 ID와 새로 발급된 원문 토큰
-     * @throws IllegalStateException 토큰이 없거나, 만료됐거나, 도난 재사용으로 판단된 경우
+     * @throws ZemnnniException 토큰이 없거나, 만료됐거나, 끊긴 경우
+     * @throws RefreshTokenReusedException 재사용으로 판단된 경우. 이 예외는 트랜잭션을 되돌리지 않는다
+     *         (이 메서드를 트랜잭션 안에서 부르는 쪽도 같은 noRollbackFor를 둔다)
      */
-    @Transactional
+    @Transactional(noRollbackFor = RefreshTokenReusedException.class)
     public RotationResult rotate(final String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.REFRESH_COOKIE_MISSING);
         }
 
-        final RefreshToken token = refreshTokenRepository.findByTokenHash(sha256(rawToken))
+        /* 사용자 행을 먼저 잠그고 토큰을 읽는다. 같은 사용자의 갱신·전체 끊기가 끝난 뒤의 상태를 보게 된다.
+           이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 읽기만 한다 */
+        final String tokenHash = sha256(rawToken);
+        final LocalDateTime now = LocalDateTime.now(clock);
+        final boolean locked = !isSettled(tokenHash, now);
+        if (locked) {
+            refreshTokenRepository.lockUserByTokenHash(tokenHash);
+        }
+        final RefreshToken token = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
 
-        final LocalDateTime now = LocalDateTime.now(clock);
         if (token.getExpiresDt().isBefore(now)) {
             throw new ZemnnniException(AuthErrorCode.SESSION_EXPIRED);
         }
@@ -98,12 +111,13 @@ public class RefreshTokenService {
         }
 
         if (YnUtils.isY(token.getRevokedYn())) {
-            final boolean withinGrace = token.getModifyDt() != null
-                    && token.getModifyDt().isAfter(LocalDateTime.now(clock).minusSeconds(REUSE_GRACE_PERIOD_SECONDS));
-            if (!withinGrace) {
-                revokeAllForUser(token.getUserId());
-                log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", token.getUserId());
-                throw new ZemnnniException(AuthErrorCode.REFRESH_TOKEN_REUSED);
+            if (token.getRotatedDt() == null) {
+                log.debug("[RefreshTokenService] 로그아웃·전체 끊기로 끊긴 토큰 - 거절. userId: {}", token.getUserId());
+                throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
+            }
+            if (!token.getRotatedDt().isAfter(graceCutoff(now))) {
+                revokeAfterReuse(token.getUserId(), locked);
+                throw new RefreshTokenReusedException();
             }
             log.debug("[RefreshTokenService] 유예 기간 내 재사용 - 다른 앱과의 동시 갱신으로 판단, 정상 처리. userId: {}", token.getUserId());
         }
@@ -112,6 +126,7 @@ public class RefreshTokenService {
         if (!YnUtils.isY(token.getRevokedYn())) {
             token.setRevokedYn(YnUtils.Y);
             token.setReplacedById(next.entity().getId());
+            token.setRotatedDt(now);
             refreshTokenRepository.save(token);
         }
         return new RotationResult(token.getUserId(), next.rawToken());
@@ -120,14 +135,60 @@ public class RefreshTokenService {
     /**
      * 로그아웃 시 해당 사용자의 살아있는 리프레시 토큰을 전부 무효화합니다
      * (기존 Redis 로그아웃 마커와 동일하게 "전체 기기 로그아웃" 철학을 따름).
+     * 방금 갱신으로 바뀌어 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
+     * 같은 사용자의 갱신과 겹치면 사용자 행 잠금으로 차례를 기다리므로, 끝난 뒤에는 그 갱신이 내준 토큰도 끊겨 있다.
      */
     @Transactional
     public void revokeAllForUser(final String userId) {
+        refreshTokenRepository.lockUser(userId);
+        revokeAll(userId);
+    }
+
+    /* 끊긴 토큰 가운데 다시 들어와도 바꿀 것이 없는 것: 갱신이 아닌 까닭으로 끊겼거나,
+       갱신으로 바뀐 지 유예가 지났고 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
+    private boolean isSettled(final String tokenHash, final LocalDateTime now) {
+        final RefreshTokenRepository.TokenState state = refreshTokenRepository.findStateByTokenHash(tokenHash).orElse(null);
+        if (state == null || !YnUtils.isY(state.getRevokedYn())) {
+            return false;
+        }
+        if (state.getRotatedDt() == null) {
+            return true;
+        }
+        return !state.getRotatedDt().isAfter(graceCutoff(now))
+                && !refreshTokenRepository.existsByUserIdAndRevokedYn(state.getUserId(), YnUtils.N);
+    }
+
+    /* 재사용 감지 때의 전체 끊기. 갱신과 같은 트랜잭션, 같은 커넥션에서 한다. 살아 있는 토큰이 없으면 아무것도 쓰지 않는다 */
+    private void revokeAfterReuse(final String userId, final boolean locked) {
+        if (!locked) {
+            if (!refreshTokenRepository.existsByUserIdAndRevokedYn(userId, YnUtils.N)) {
+                log.debug("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 - 이미 전체 무효화됨. userId: {}", userId);
+                return;
+            }
+            refreshTokenRepository.lockUser(userId);
+        }
+        revokeAll(userId);
+        log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", userId);
+    }
+
+    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다 */
+    private void revokeAll(final String userId) {
         final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N);
         for (RefreshToken token : active) {
             token.setRevokedYn(YnUtils.Y);
         }
         refreshTokenRepository.saveAll(active);
+
+        final List<RefreshToken> inGrace = refreshTokenRepository
+                .findAllByUserIdAndRotatedDtAfter(userId, graceCutoff(LocalDateTime.now(clock)));
+        for (RefreshToken token : inGrace) {
+            token.setRotatedDt(null);
+        }
+        refreshTokenRepository.saveAll(inGrace);
+    }
+
+    private static LocalDateTime graceCutoff(final LocalDateTime now) {
+        return now.minusSeconds(REUSE_GRACE_PERIOD_SECONDS);
     }
 
     /**
@@ -136,7 +197,7 @@ public class RefreshTokenService {
      */
     public Optional<String> findUserIdByRawToken(final String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return Optional.empty();
-        return refreshTokenRepository.findByTokenHash(sha256(rawToken)).map(RefreshToken::getUserId);
+        return refreshTokenRepository.findUserIdByTokenHash(sha256(rawToken));
     }
 
     /* 새 토큰의 만료는 (지금 + 설정 일수)와 절대 만료 중 이른 쪽 */

@@ -6,11 +6,15 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"sort"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
 // Response is DashboardResponse. Amounts are KRW unless the name says USD.
@@ -33,11 +37,27 @@ type Response struct {
 	Transactions          []Transaction `json:"transactions"`
 	BrokerAssets          []BrokerAsset `json:"brokerAssets"`
 	HasKeys               bool          `json:"hasKeys"`
+	// HasManual says the user has hand-written holdings (brokerCode MANUAL) in this dashboard.
+	HasManual bool `json:"hasManual"`
+	// ManualFxMissing says a hand-written holding in another currency is left out of the KRW
+	// sums because no exchange rate was at hand.
+	ManualFxMissing bool `json:"manualFxMissing"`
 	// FailedBrokers lists the accounts left out of this dashboard and why.
 	FailedBrokers []FailedBroker `json:"failedBrokers"`
+	// Realtime is true on a stream round sent while the user's realtime quote connection is
+	// up, so "event:quote" may follow. The one-off GET always says false.
+	Realtime bool `json:"realtime"`
+	// Stale is true when an account in this dashboard shows the last values its broker gave
+	// because the broker's calls are being rate limited, or the trades of an account could not be
+	// read; new values follow on a later round.
+	Stale bool `json:"stale"`
+	// StaleAt is when the oldest of those last values came from the broker (UTC, to the second).
+	// Nil when nothing is stale, or when the stale part has no last value (trades left empty).
+	StaleAt *time.Time `json:"staleAt"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
+// Hand-written holdings count as an account, so a user who has any never gets this.
 func (r Response) AllFailed() bool {
 	return r.HasKeys && len(r.BrokerAssets) == 0 && len(r.FailedBrokers) > 0
 }
@@ -143,29 +163,158 @@ type ClientFor interface {
 type Service struct {
 	keys    Keys
 	clients ClientFor
+	// manual is the hand-written holdings; nil leaves them out.
+	manual Manual
+	// failLog keeps a failing account from writing a line every round.
+	failLog logGate
+	// shared is the collection the streams of one user share (see Shared).
+	shared rounds
+}
+
+// logFailure writes the failure line of one account: once a minute while the account keeps
+// failing the same way (the kind of a broker.APIError, OTHER for anything else), with the count
+// of the lines held back since the last one as "repeated".
+func (s *Service) logFailure(ctx context.Context, key broker.Key, err error) {
+	kind := "OTHER"
+	var api *broker.APIError
+	if errors.As(err, &api) {
+		kind = string(api.Kind)
+	}
+	log, repeated := s.failLog.fail(key.ID, kind)
+	if !log {
+		return
+	}
+	attrs := []any{"keyId", key.ID, "broker", key.BrokerCode, "kind", kind, "err", err}
+	if repeated > 0 {
+		attrs = append(attrs, "repeated", repeated)
+	}
+	slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", attrs...)
 }
 
 func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: keys, clients: clients} }
 
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
-// logged, left out, and listed in FailedBrokers; the others still count.
+// logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
+// Hand-written holdings (see sumManual) join the positions, sums, weights and BrokerAssets, with
+// or without keys.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
+	res, _, err := s.build(ctx, userID)
+	return res, err
+}
+
+// Snapshot is Build plus what the realtime quote hub follows for this user after the round:
+// the first key of feedBroker that decrypts and the stocks held in any account. Prices do not
+// depend on the broker holding the stock, so one connection covers every account.
+func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Response, quote.Target, error) {
+	res, keys, err := s.build(ctx, userID)
+	if err != nil {
+		return Response{}, quote.Target{}, err
+	}
+	return res, targetOf(res, keys, feedBroker), nil
+}
+
+// targetOf is what the realtime quote hub follows for a dashboard built from keys.
+func targetOf(res Response, keys []broker.Key, feedBroker string) quote.Target {
+	/* a hand-written group (ManualBroker) is a BrokerAsset without a key, so it is not counted */
+	fromKeys := 0
+	for _, a := range res.BrokerAssets {
+		if a.BrokerCode != ManualBroker {
+			fromKeys++
+		}
+	}
+	t := quote.Target{Complete: fromKeys == len(keys)}
+	for _, k := range keys {
+		if k.BrokerCode == feedBroker {
+			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
+			break
+		}
+	}
+	seen := map[quote.Stock]bool{}
+	for _, p := range res.Positions {
+		st, ok := stockOf(p)
+		if ok && !seen[st] {
+			seen[st] = true
+			t.Stocks = append(t.Stocks, st)
+		}
+	}
+	return t
+}
+
+// stockOf says where a position's price comes from: a KRW position with a Korean code is
+// domestic, a USD one is a US ticker. Anything else is left to the periodic round.
+func stockOf(p Position) (quote.Stock, bool) {
+	switch {
+	case p.Currency == broker.KRW && domestic(p.StockCode):
+		return quote.Stock{Market: quote.KR, Code: p.StockCode}, true
+	case p.Currency == broker.USD && p.StockCode != "":
+		return quote.Stock{Market: quote.US, Code: p.StockCode}, true
+	}
+	return quote.Stock{}, false
+}
+
+// domestic reports a Korean stock code: six digits or capital letters ("005930", "0001A0").
+func domestic(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, c := range code {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
+	got, err := s.collect(ctx, userID)
+	if err != nil {
+		return Response{}, nil, err
+	}
+	manual, err := s.manualPositions(ctx, userID)
+	if err != nil {
+		return Response{}, nil, err
+	}
+	return merge(got, manual), got.keys, nil
+}
+
+// collected is what the keys and brokers of one user gave in one collection, before the
+// hand-written holdings join (see merge). Nothing in it is changed after collect returns.
+type collected struct {
+	keys    []broker.Key
+	hasKeys bool
+	fails   []FailedBroker
+	// stale and staleAt are Response.Stale and the oldest time behind Response.StaleAt.
+	stale     bool
+	staleAt   time.Time
+	positions []Position
+	txs       []Transaction
+	assets    []BrokerAsset
+
+	totalEval, totalPurchase, totalProfit                           jv.Decimal
+	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate jv.Decimal
+}
+
+// collect reads the user's keys and asks the broker of each for its balance and trades.
+func (s *Service) collect(ctx context.Context, userID string) (collected, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
-		return Response{}, err
+		return collected{}, err
 	}
 	fails := make([]FailedBroker, 0, len(skipped))
 	for _, k := range skipped {
 		fails = append(fails, failed(k, ReasonDecryptFailed))
 	}
-	if len(keys) == 0 {
-		out := empty(len(skipped) > 0)
-		out.FailedBrokers = fails
-		return out, nil
-	}
 	var positions []Position
 	var txs []Transaction
 	var assets []BrokerAsset
+	stale, staleAt := false, time.Time{}
+	/* notNew marks the dashboard stale; at is when the values shown came, zero when unknown */
+	notNew := func(at time.Time) {
+		stale = true
+		if !at.IsZero() && (staleAt.IsZero() || at.Before(staleAt)) {
+			staleAt = at
+		}
+	}
 	totalEval, totalPurchase, totalProfit := jv.Zero(), jv.Zero(), jv.Zero()
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 
@@ -173,19 +322,25 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		code := key.BrokerCode
 		client, err := s.clients.Get(&code)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
+		/* the balance came but the trades are old or missing: the account stays, marked stale */
+		var old *broker.TradesNotNew
+		if errors.As(err, &old) {
+			notNew(old.At)
+			err = nil
+		}
 		if err != nil {
-			slog.ErrorContext(ctx, "[DashboardService] 데이터 수집 실패", "keyId", key.ID, "broker", code, "err", err)
+			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
 			continue
 		}
@@ -199,6 +354,10 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		forPurchase = forPurchase.Add(jv.OrZero(bal.ForeignPurchaseKrw))
 		if bal.UsdKrwRate != nil && bal.UsdKrwRate.Sign() > 0 {
 			rate = *bal.UsdKrwRate
+		}
+		s.failLog.ok(key.ID)
+		if bal.Stale {
+			notNew(bal.StaleAt)
 		}
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
@@ -228,6 +387,33 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 		}
 		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
 	}
+	return collected{keys: keys, hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,
+		positions: positions, txs: txs, assets: assets, totalEval: totalEval, totalPurchase: totalPurchase, totalProfit: totalProfit,
+		domEval: domEval, domPurchase: domPurchase, forEvalUsd: forEvalUsd, forEvalKrw: forEvalKrw, forPurchase: forPurchase, rate: rate}, nil
+}
+
+// merge adds the hand-written holdings to a collection and works out the sums, weights and
+// order of the dashboard. It leaves c as it is, so one collection can be merged again when only
+// the hand-written holdings changed.
+func merge(c collected, manual []ManualPosition) Response {
+	if len(c.keys) == 0 && len(manual) == 0 {
+		out := empty(c.hasKeys)
+		out.FailedBrokers = c.fails
+		return out
+	}
+	positions, txs, assets := slices.Clone(c.positions), slices.Clone(c.txs), slices.Clone(c.assets)
+	totalEval, totalPurchase, totalProfit := c.totalEval, c.totalPurchase, c.totalProfit
+	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := c.domEval, c.domPurchase, c.forEvalUsd, c.forEvalKrw, c.forPurchase, c.rate
+	var staleAt *time.Time
+	if c.stale && !c.staleAt.IsZero() {
+		at := c.staleAt.UTC().Truncate(time.Second)
+		staleAt = &at
+	}
+	byHand := sumManual(manual, rate)
+	totalEval, totalPurchase, totalProfit = totalEval.Add(byHand.eval), totalPurchase.Add(byHand.purchase), totalProfit.Add(byHand.profit)
+	domEval, domPurchase = domEval.Add(byHand.domEval), domPurchase.Add(byHand.domPurchase)
+	forEvalUsd, forEvalKrw, forPurchase = forEvalUsd.Add(byHand.forEvalUsd), forEvalKrw.Add(byHand.forEvalKrw), forPurchase.Add(byHand.forPurch)
+	positions, assets = append(positions, byHand.positions...), append(assets, byHand.assets...)
 
 	hundred := jv.FromInt(100)
 	share := func(part jv.Decimal) jv.Decimal {
@@ -258,13 +444,14 @@ func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
 	domProfit := domEval.Sub(domPurchase)
 	forProfit := forEvalKrw.Sub(forPurchase)
 	return Response{
-		HasKeys: true, TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
+		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing, Stale: c.stale, StaleAt: staleAt,
+		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
 		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
-		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: fails,
-	}, nil
+		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: c.fails,
+	}
 }
 
 func nonNil[T any](s []T) []T {

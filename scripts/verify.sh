@@ -200,9 +200,11 @@ run_e2e() {
       go test -count=1 -run TestIntegration ./internal/app/) || return 1
   fi
   if in_scope "$SCOPE_GO" myworld-yuunnmy; then
-    step "e2e: myworld-yuunnmy 통합 테스트 (로컬 Postgres)"
+    # 탈퇴 스트림 시험은 Redis 도 쓴다(DB 13번). 주소가 없으면 조용히 건너뛰므로 -v 로 돌았는지 로그에 남긴다.
+    step "e2e: myworld-yuunnmy 통합 테스트 (로컬 Postgres, Redis)"
     (cd myworld-yuunnmy && YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-      go test -count=1 -run Integration ./internal/app/) || return 1
+      YUUNNMY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+      go test -count=1 -v -run Integration ./internal/app/) || return 1
   fi
   if in_scope "$SCOPE_GO" myworld-portfolio; then
     step "e2e: myworld-portfolio 통합 테스트 (로컬 Postgres)"

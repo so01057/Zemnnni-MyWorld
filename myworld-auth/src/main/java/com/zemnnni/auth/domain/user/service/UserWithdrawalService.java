@@ -127,6 +127,7 @@ public class UserWithdrawalService {
         user.setLoginId(null);
         user.setPassword(null);
         user.setEmail(null);
+        user.setEmailVerifiedYn(YnUtils.N);
         user.setOauth2Id(null);
         user.setNickname(WITHDRAWN_NICKNAME);
         user.setIdentityVerified(YnUtils.N);
