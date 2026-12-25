@@ -35,6 +35,7 @@
 - 오류 코드: `PLAN014`(일정 상태 값)와 `PLAN024`(할 일 없음)는 더 쓰지 않는다. 번호는 다시 쓰지 않는다.
 - 반복 일정: 회차를 실제 행(`pl_events`)으로 만드는 때는 그 회차를 고치거나 댓글을 달 때뿐이다. 지우면 제외 날짜만 남는다.
 - 알림: 스케줄러(10분마다)는 "내일 일정" 하나만 보낸다. 내일(한국 날짜) 시작하는 저장된 일정을 담당자에게, 담당자가 없으면 캘린더 멤버 모두에게, 각자의 알림 시각(기본 09:00)부터 10분 안에 하루 한 번 보낸다(`pl_event_notification_logs`). 새 일정·반복 규칙 등록 알림("새 일정 등록")도 그대로다.
+- 푸시 로그: 구독의 endpoint 주소를 적지 않는다. 구독 행 id(`subscriptionId`)와 푸시 서비스 호스트(`pushHost`)만 적고, 오류 문구에서도 주소를 뺀다.
 - 지우기: 일정·반복 규칙·캘린더 지우기와 탈퇴 정리는 일정의 댓글·담당자까지만 지운다(할 일 테이블이 없다).
 
 ## 사진 화면 정책
@@ -55,6 +56,11 @@
 
 - `GET /api/v1/plan/calendars/{id}/photo-covers?from=&to=`: 날짜별 `photoCount`, `coverPhotoId`, `coverThumbnailUrl`. `from`·`to` 둘 다 필수, 400일까지(PLAN043/044). 화면은 월 격자(42칸) 첫날~끝날로 보이는 캘린더마다 한 번씩 부른다.
 - `GET /api/v1/plan/calendars/{id}/days/{date}/photos`: 그날 사진 목록(`uploaderId`, `coverYn`, `imageUrl`, `thumbnailUrl` 등).
+- `GET /api/v1/plan/calendars/{id}/photos?cursor=&limit=`: 캘린더의 사진 전부를 앨범 순서(날짜 내림차순, 같은 날은 올린 시각 내림차순)로 준다. `limit`은 기본 60, 1~120. 응답은 `{photos, nextCursor}`이고 사진 줄은 `id`, `photoDate`, `uploaderId`, `createDt`, `width`, `height`, `imageVersion`, `coverYn`이다. 다음 쪽이 없으면 `nextCursor`가 `null`이다. `cursor`는 받은 `nextCursor`를 그대로 돌려보내는 불투명한 값이다. 범위 밖 `limit`이나 읽을 수 없는 `cursor`는 400 `COMMON400`이다.
+- 앨범 목록에는 올린 사람 이름과 이미지 주소가 없다. 화면이 캘린더 상세 `members`에서 `uploaderId`로 이름을 찾고, 이미지는 `/api/v1/plan/calendars/{id}/photos/{photoId}/thumbnail?v={imageVersion}`(원본은 `original`)로 받는다.
+- `GET /api/v1/plan/calendars/{id}/photo-months`: 사진이 있는 달과 장수(`[{month:"2026-12", count:42}]`), 최신 달부터.
+- `DELETE /api/v1/plan/calendars/{id}/photos`(본문 `{photoIds}`, 1~100개, 넘거나 비면 400 `COMMON400`): 한 트랜잭션에서 지운다. 그 캘린더에 없는 사진이 하나라도 있으면 404 `PLAN045`이고 아무것도 지우지 않는다. 사진마다 삭제 이력을 남기고, 대표가 지워진 날은 남은 것 중 가장 먼저 올린 사진이 대표가 된다. 한 장 지우기와 같은 코드를 탄다.
+- 앨범 정렬은 인덱스 `idx_pl_day_photos_calendar_id_photo_date`(calendar_id, photo_date, create_dt)를 거꾸로 읽는다. 내림차순 인덱스를 따로 두지 않는다.
 - `imageUrl`·`thumbnailUrl`은 게이트웨이 기준 상대경로(`/api/v1/plan/calendars/.../photos/{photoId}/original?v=<버전>`)다. 화면이 `VITE_GATEWAY_URL`을 앞에 붙인다.
 - 이미지도 `Authorization`이 필요해서 `<img src>`로 바로 못 쓴다. 화면은 `fetch` → blob → `URL.createObjectURL`로 보이고, 달 이동·시트 닫기·언마운트 때 `URL.revokeObjectURL`로 해제한다(ui-common `useAuthorizedImage`·`AuthorizedImage`, 자리 표시는 `placeholder="blank"`). `?v=`가 현재 버전이면 서버가 `private, max-age=31536000, immutable`로 주므로 다시 받아도 브라우저 캐시가 답한다.
 - 업로드 한도: 10MB, JPEG·PNG·WebP(파일 앞 바이트로 판별), 4,000만 화소.

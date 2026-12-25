@@ -50,6 +50,7 @@ func (h *Handler) Mount(r chi.Router) {
 			web.Reply(w, r, out, err)
 		}))
 	})
+	h.mountAlbum(r)
 	r.Get("/{id}/photo-covers", func(w http.ResponseWriter, r *http.Request) {
 		from, fromOK := web.QueryDate(r, "from")
 		to, toOK := web.QueryDate(r, "to")

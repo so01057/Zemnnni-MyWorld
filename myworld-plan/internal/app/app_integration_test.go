@@ -807,6 +807,148 @@ func TestIntegrationDayPhotos(t *testing.T) {
 	}
 }
 
+// TestIntegrationPhotoAlbum covers the calendar-wide photo routes: paging without a gap or a
+// repeat even when photos share a date and a moment, the month counts, access, and deleting
+// several at once (all or none, history, files, and the next cover).
+func TestIntegrationPhotoAlbum(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_album")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: dir}), guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+
+	owner := authheader.User{ID: "01italow000000000000000000", Role: authheader.RoleUser}
+	member := authheader.User{ID: "01italmb000000000000000000", Role: authheader.RoleUser}
+	outsider := authheader.User{ID: "01italot000000000000000000", Role: authheader.RoleUser}
+	for _, u := range []authheader.User{owner, member, outsider} {
+		c.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+	cal := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "앨범"}, 200))
+	c.call(member, "POST", "/api/v1/plan/calendars/join", map[string]any{"inviteCode": cal["inviteCode"]}, 200)
+	calID := cal["id"].(string)
+	base := "/api/v1/plan/calendars/" + calID
+	other := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "다른 앨범"}, 200))["id"].(string)
+
+	if got := data(c.call(owner, "GET", base+"/photos", nil, 200)); len(got["photos"].([]any)) != 0 || got["nextCursor"] != nil {
+		t.Fatalf("empty album %v", got)
+	}
+	if got := list(c.call(owner, "GET", base+"/photo-months", nil, 200)); len(got) != 0 {
+		t.Fatalf("empty months %v", got)
+	}
+
+	upload := func(calendarID, date string) string {
+		return data(c.upload(owner, "POST", "/api/v1/plan/calendars/"+calendarID+"/days/"+date+"/photos", testImage("png", 8, 6), 200))["id"].(string)
+	}
+	var want []string
+	byDate := map[string][]string{}
+	for _, date := range []string{"2026-11-30", "2026-12-14", "2026-12-15"} {
+		for range 4 {
+			id := upload(calID, date)
+			byDate[date] = append(byDate[date], id)
+			want = append([]string{id}, want...)
+		}
+	}
+	foreign := upload(other, "2026-12-14")
+	/* The four of 12-14 share one moment, so only the ID orders them; IDs grow with each upload. */
+	if _, err := pool.Exec(ctx, `UPDATE pl_day_photos SET create_dt = timestamp '2026-12-20 01:02:03.456789' WHERE calendar_id = $1 AND photo_date = '2026-12-14'`, calID); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, limit := range []int{1, 3, 5, 12, 120} {
+		var got []string
+		cursor := ""
+		for range want {
+			page := data(c.call(member, "GET", fmt.Sprintf("%s/photos?limit=%d&cursor=%s", base, limit, cursor), nil, 200))
+			for _, p := range page["photos"].([]any) {
+				got = append(got, p.(map[string]any)["id"].(string))
+			}
+			next, more := page["nextCursor"].(string)
+			if !more {
+				break
+			}
+			cursor = next
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("limit %d: got %v, want %v", limit, got, want)
+		}
+	}
+	first := data(c.call(member, "GET", base+"/photos", nil, 200))["photos"].([]any)[3].(map[string]any)
+	if first["photoDate"] != "2026-12-15" || first["uploaderId"] != owner.ID || first["width"] != float64(8) || first["height"] != float64(6) ||
+		first["imageVersion"] != float64(1) || first["coverYn"] != "Y" || first["createDt"] == nil {
+		t.Fatalf("album photo %v", first)
+	}
+	months := list(c.call(member, "GET", base+"/photo-months", nil, 200))
+	if len(months) != 2 || months[0].(map[string]any)["month"] != "2026-12" || months[0].(map[string]any)["count"] != float64(8) ||
+		months[1].(map[string]any)["month"] != "2026-11" || months[1].(map[string]any)["count"] != float64(4) {
+		t.Fatalf("months %v", months)
+	}
+	for _, q := range []string{"limit=0", "limit=121", "limit=x", "cursor=x"} {
+		c.code(member, "GET", base+"/photos?"+q, nil, 400, "COMMON400")
+	}
+
+	/* Only members; a refused or partly wrong delete removes nothing. */
+	d14, d15 := byDate["2026-12-14"], byDate["2026-12-15"]
+	ids := func(v ...string) map[string]any { return map[string]any{"photoIds": v} }
+	c.code(outsider, "GET", base+"/photos", nil, 403, "PLAN002")
+	c.code(outsider, "GET", base+"/photo-months", nil, 403, "PLAN002")
+	c.code(outsider, "DELETE", base+"/photos", ids(d14[0]), 403, "PLAN002")
+	c.code(member, "DELETE", base+"/photos", ids(d14[0], foreign), 404, "PLAN045")
+	c.code(member, "DELETE", base+"/photos", ids(), 400, "COMMON400")
+	if got := data(c.call(member, "GET", base+"/photos", nil, 200))["photos"].([]any); len(got) != len(want) {
+		t.Fatalf("photos after refused deletes: %d", len(got))
+	}
+
+	/* 12-14 loses its cover and the next oldest; 12-15 loses one that is not the cover; 11-30 is emptied. */
+	gone := append([]string{d15[1], d14[1], d14[0], d14[0]}, byDate["2026-11-30"]...)
+	c.call(member, "DELETE", base+"/photos", ids(gone...), 200)
+	left := []string{d15[3], d15[2], d15[0], d14[3], d14[2]}
+	covers := map[string]bool{d15[0]: true, d14[2]: true}
+	photos := data(c.call(member, "GET", base+"/photos", nil, 200))["photos"].([]any)
+	if len(photos) != len(left) {
+		t.Fatalf("left %v", photos)
+	}
+	for i, p := range photos {
+		m := p.(map[string]any)
+		if m["id"] != left[i] || (m["coverYn"] == "Y") != covers[left[i]] {
+			t.Fatalf("photo %d = %v, want %s cover %v", i, m, left[i], covers[left[i]])
+		}
+	}
+	history := func(date string) string {
+		var out []string
+		for _, h := range list(c.call(member, "GET", base+"/days/"+date+"/photo-logs", nil, 200)) {
+			m := h.(map[string]any)
+			if m["action"] != "UPLOAD" {
+				out = append(out, m["action"].(string)+":"+m["photoId"].(string)+":"+m["actorId"].(string))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	if got, want := history("2026-12-14"), "COVER:"+d14[2]+":"+member.ID+",DELETE:"+d14[1]+":"+member.ID+",DELETE:"+d14[0]+":"+member.ID; got != want {
+		t.Fatalf("history of 12-14: %s, want %s", got, want)
+	}
+	if got, want := history("2026-12-15"), "DELETE:"+d15[1]+":"+member.ID; got != want {
+		t.Fatalf("history of 12-15: %s, want %s", got, want)
+	}
+	if got := strings.Count(history("2026-11-30"), "DELETE:"); got != 4 || strings.Contains(history("2026-11-30"), "COVER:") {
+		t.Fatalf("history of 11-30: %s", history("2026-11-30"))
+	}
+	folder := func(date, id string) string { return filepath.Join(dir, "plan", "day-photos", calID, date, id) }
+	if _, err := os.Stat(folder("2026-12-14", d14[0])); !os.IsNotExist(err) {
+		t.Fatalf("files of a deleted photo: %v", err)
+	}
+	if _, err := os.Stat(folder("2026-12-14", d14[2])); err != nil {
+		t.Fatalf("files of a kept photo: %v", err)
+	}
+}
+
 // TestIntegrationPushWaitsForCommit is PushNotificationListenerTest: a notification stored in
 // a transaction that rolls back is never pushed; a committed one is.
 func TestIntegrationPushWaitsForCommit(t *testing.T) {
