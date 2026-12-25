@@ -152,6 +152,20 @@ class UserWithdrawalServiceTest {
     }
 
     @Test
+    @DisplayName("본인 탈퇴: 비밀번호가 있는 계정은 비밀번호 값이 비면 AUTH041")
+    void selfWithdrawRejectsMissingPassword() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(active("hash")));
+
+        for (String missing : new String[] {null, ""}) {
+            assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest(missing, "탈퇴")))
+                    .isInstanceOf(ZemnnniException.class)
+                    .extracting("errorCode").isEqualTo(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        }
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("본인 탈퇴: 비밀번호와 확인 문구가 맞으면 탈퇴한다")
     void selfWithdrawWithPassword() {
         User user = active("hash");
