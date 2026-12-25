@@ -81,7 +81,7 @@ type Services struct {
 // Build wires the services.
 func Build(pool *pgxpool.Pool, cfg platform.Config) *Services {
 	auth := authclient.New(cfg.AuthServiceURL)
-	pushes := push.NewService(pool, cfg.VapidPublicKey, cfg.VapidPrivateKey, cfg.VapidSubject)
+	pushes := push.NewService(pool, cfg.VapidPublicKey, cfg.VapidPrivateKey, cfg.VapidSubject, cfg.WebPushExtraOrigins)
 	notes := notification.NewService(pool, pushes)
 	holidays := holiday.NewRepository(pool)
 	photos := dayphoto.NewService(pool, objectstore.New(cfg))

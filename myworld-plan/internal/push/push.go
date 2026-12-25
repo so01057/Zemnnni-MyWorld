@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
@@ -40,14 +41,25 @@ type Subscription struct {
 // Service keeps subscriptions and sends.
 type Service struct {
 	pool      *pgxpool.Pool
+	endpoints webpush.Endpoints
 	sender    *webpush.Sender
 	publicKey string
 }
 
 // NewService builds the service. With an empty key sending is off; a key pair that does not
-// parse also turns it off, logged, without stopping the service.
-func NewService(pool *pgxpool.Pool, publicKey, privateKey, subject string) *Service {
+// parse also turns it off, logged, without stopping the service. extraOrigins are accepted next
+// to the browsers' push services, for a fake push server in local tests; production has none.
+func NewService(pool *pgxpool.Pool, publicKey, privateKey, subject string, extraOrigins []string) *Service {
 	s := &Service{pool: pool, publicKey: publicKey}
+	if len(extraOrigins) > 0 {
+		endpoints, err := webpush.NewEndpoints(extraOrigins...)
+		if err != nil {
+			slog.Error("[PushSenderService] WEB_PUSH_EXTRA_ORIGINS 를 읽지 못해 무시합니다.", "error", err.Error())
+		} else {
+			s.endpoints = endpoints
+			slog.Warn("[PushSenderService] 시험용 푸시 주소가 허용돼 있습니다. 운영에서는 WEB_PUSH_EXTRA_ORIGINS 를 비워 두세요.", "origins", extraOrigins)
+		}
+	}
 	if publicKey == "" || privateKey == "" {
 		slog.Warn("[PushSenderService] VAPID 키가 설정되지 않아 웹 푸시 발송이 비활성화됩니다.")
 		return s
@@ -57,7 +69,7 @@ func NewService(pool *pgxpool.Pool, publicKey, privateKey, subject string) *Serv
 		slog.Error("[PushSenderService] PushService 초기화 실패", "error", err.Error())
 		return s
 	}
-	s.sender = webpush.NewSender(keys, subject, nil)
+	s.sender = webpush.NewSender(keys, subject, s.endpoints)
 	slog.Info("[PushSenderService] VAPID 기반 웹 푸시 서비스 초기화 완료")
 	return s
 }
@@ -69,25 +81,54 @@ type SubscribeRequest struct {
 	Auth     *string `json:"auth"`
 }
 
+/* maxPerUser is how many subscriptions one user keeps. */
+const maxPerUser = 20
+
 // Subscribe upserts by endpoint: the same browser subscribing again only updates the keys
-// (and the owner).
+// (and the owner). Values no browser would send are COMMON400. Past maxPerUser the user's least
+// recently registered subscriptions are removed.
 func (s *Service) Subscribe(ctx context.Context, in SubscribeRequest, userID string) error {
+	endpoint, p256dh, auth := platform.Deref(in.Endpoint), platform.Deref(in.P256dh), platform.Deref(in.Auth)
+	if s.endpoints.Check(endpoint) != nil || webpush.CheckKeys(p256dh, auth) != nil {
+		return response.ErrInvalidRequest
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return save(ctx, tx, endpoint, p256dh, auth, userID)
+	})
+}
+
+func save(ctx context.Context, tx pgx.Tx, endpoint, p256dh, auth, userID string) error {
+	/* One registration per user at a time, or two could each miss the other's row when counting. */
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('pl_push_subscriptions:' || $1::text, 0))`, userID); err != nil {
+		return err
+	}
 	now := platform.Now()
-	tag, err := s.pool.Exec(ctx, `INSERT INTO pl_push_subscriptions
+	tag, err := tx.Exec(ctx, `INSERT INTO pl_push_subscriptions
 		(id, user_id, endpoint, p256dh_key, auth_key, creator, create_dt, modifier, modify_dt)
 		VALUES ($1, $2, $3, $4, $5, $2, $6, $2, $6)
 		ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh_key = EXCLUDED.p256dh_key,
 			auth_key = EXCLUDED.auth_key, modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
-		platform.NewID(), userID, in.Endpoint, in.P256dh, in.Auth, now)
+		platform.NewID(), userID, endpoint, p256dh, auth, now)
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "[PushSenderService] 푸시 구독 등록·갱신", "user", userID, "rows", tag.RowsAffected())
+	old, err := tx.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE id IN (
+		SELECT id FROM pl_push_subscriptions WHERE user_id = $1
+		ORDER BY (endpoint = $2) DESC, COALESCE(modify_dt, create_dt) DESC NULLS LAST, id DESC OFFSET $3)`,
+		userID, endpoint, maxPerUser)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "[PushSenderService] 푸시 구독 등록·갱신", "user", userID, "rows", tag.RowsAffected(), "removedOld", old.RowsAffected())
 	return nil
 }
 
-// Unsubscribe removes the endpoint when it belongs to the user.
+// Unsubscribe removes the endpoint when it belongs to the user. Any stored endpoint can be
+// removed, so only a NUL, which Postgres text cannot hold, is refused.
 func (s *Service) Unsubscribe(ctx context.Context, endpoint *string, userID string) error {
+	if strings.ContainsRune(platform.Deref(endpoint), 0) {
+		return response.ErrInvalidRequest
+	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE endpoint = $1 AND user_id = $2`, endpoint, userID)
 	return err
 }
@@ -160,6 +201,8 @@ func (s *Service) deliver(ctx context.Context, subs []Subscription, payload []by
 		host := pushHost(sub.Endpoint)
 		status, err := s.sender.Send(ctx, webpush.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, payload)
 		switch {
+		case errors.Is(err, webpush.ErrEndpoint):
+			slog.WarnContext(ctx, "[PushSenderService] 허용되지 않은 구독 주소라 발송을 건너뜀", "subscriptionId", sub.ID)
 		case err != nil:
 			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "subscriptionId", sub.ID, "pushHost", host, "error", withoutEndpoint(err, sub.Endpoint))
 		case status == http.StatusNotFound || status == http.StatusGone:
@@ -168,7 +211,7 @@ func (s *Service) deliver(ctx context.Context, subs []Subscription, payload []by
 			} else {
 				slog.InfoContext(ctx, "[PushSenderService] 만료된 구독 삭제", "subscriptionId", sub.ID, "pushHost", host)
 			}
-		case status >= 400:
+		case status >= 300:
 			slog.WarnContext(ctx, "[PushSenderService] 푸시 발송 실패", "status", status, "subscriptionId", sub.ID, "pushHost", host)
 		default:
 			slog.InfoContext(ctx, "[PushSenderService] 발송 결과", "status", status, "subscriptionId", sub.ID, "pushHost", host)
