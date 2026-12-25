@@ -21,6 +21,12 @@
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
 - 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). `Authorization`이 필요한 이미지는 ui-common `AuthorizedImage`(자리 표시 포함)나 `useAuthorizedImage`를 쓴다. 401에서 재발급하지 않고, 바뀌거나 사라지면 요청을 중단하고 blob URL을 revoke한다. 그 밖의 파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다.
 
+## 가로 넘침
+
+- 기준: 폭 320~412에서 문서가 가로로 밀리지 않는다(`scrollWidth`가 `clientWidth` 이하). 표는 `TableWrap` 안에서만 가로로 밀린다. `overflow-x: hidden`으로 덮지 않는다.
+- `auto-fit`·`auto-fill` 격자의 최소 폭은 `minmax(min(360px, 100%), 1fr)`처럼 `min(값, 100%)`로 쓴다. 값만 쓰면 그보다 좁은 화면에서 칸이 그 폭으로 남아 화면 밖으로 나간다. admin은 `src/layout.test.js`가 확인한다.
+- `verify:e2e` 화면은 폰 폭을 390 하나로, `scrollWidth - window.innerWidth`로 잰다. 그래서 390보다 좁을 때만 넘치는 것(admin의 360px 칸은 왼쪽 여백 24px를 더해 384px라 390에서는 오른쪽 여백만 먹고 넘침 0)과 세로 스크롤 막대가 자리를 차지하는 브라우저의 넘침(창 390, `clientWidth` 375)은 못 잡는다. 넘침은 경고로만 찍히고 실패는 아니다. 화면을 고치면 320·360에서도 열어 본다.
+
 ## 서비스 워커 (`public/sw.js`)
 
 - 앱마다 `public/sw.js`가 하나 있고 번들되지 않는다. 9개가 같은 모양이라 하나를 고치면 나머지도 같이 고친다(blog는 공개 글 읽기가, plan은 웹 푸시 핸들러가 더 있다). `apps/myworld-home-web/src/serviceWorker.test.js`가 9개를 가짜 서비스 워커 환경에서 돌려 아래 규칙을 확인한다.
