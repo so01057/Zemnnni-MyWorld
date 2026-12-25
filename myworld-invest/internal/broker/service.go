@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
@@ -61,6 +62,33 @@ func clean(values ...*string) error {
 	return nil
 }
 
+// Widths of nickname and account_no in inv_user_broker_key, in characters.
+const (
+	maxNickname  = 100
+	maxAccountNo = 50
+)
+
+func longer(v *string, limit int) bool { return v != nil && utf8.RuneCountInString(*v) > limit }
+
+// checkPlain refuses, before anything is stored, an account value or a nickname that holds
+// control characters or does not fit its column. fields carries the messages of fields already
+// found wrong, by name; no message repeats what was sent.
+func checkPlain(fields map[string]string, accountNo, nickname *string) error {
+	if err := clean(accountNo, nickname); err != nil {
+		return err
+	}
+	if longer(accountNo, maxAccountNo) {
+		fields["accountNo"] = "계좌 값은 50자까지 적을 수 있습니다."
+	}
+	if longer(nickname, maxNickname) {
+		fields["nickname"] = "명칭은 100자까지 적을 수 있습니다."
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
+}
+
 // KeyResponse is BrokerKeyResponse. AppKeyMasked shows the first four characters of the
 // stored (encrypted) app key, as the Java service did. Supported is false for a key of a broker
 // that is no longer called (see Registrable); such a key can only be renamed or deleted.
@@ -112,33 +140,27 @@ func (s *KeyService) Mine(ctx context.Context, userID string) ([]KeyResponse, er
 	return out, nil
 }
 
-// encrypt fails on a null value, as EncryptionUtil.encrypt(null) did (a 500).
-func (s *KeyService) encrypt(v *string) (string, error) {
-	if v == nil {
-		return "", errNullValue
-	}
-	return s.cipher.Encrypt(*v)
-}
-
-var errNullValue = &nullValue{}
-
-type nullValue struct{}
-
-func (*nullValue) Error() string { return "[BrokerKeyService] 암호화 실패: null" }
-
 // Register stores a new Toss key. Any other broker code, a missing one included, is ErrTossOnly.
+// A missing app key or secret is a 400 on that field.
 func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (KeyResponse, error) {
 	if in.BrokerCode == nil || !Registrable(*in.BrokerCode) {
 		return KeyResponse{}, ErrTossOnly
 	}
-	if err := clean(in.AccountNo, in.Nickname); err != nil {
+	missing := map[string]string{}
+	if in.AppKey == nil {
+		missing["appKey"] = "앱키를 적어 주세요."
+	}
+	if in.AppSecret == nil {
+		missing["appSecret"] = "시크릿을 적어 주세요."
+	}
+	if err := checkPlain(missing, in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
-	appKey, err := s.encrypt(in.AppKey)
+	appKey, err := s.cipher.Encrypt(*in.AppKey)
 	if err != nil {
 		return KeyResponse{}, err
 	}
-	appSecret, err := s.encrypt(in.AppSecret)
+	appSecret, err := s.cipher.Encrypt(*in.AppSecret)
 	if err != nil {
 		return KeyResponse{}, err
 	}
@@ -202,7 +224,7 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	if !Registrable(k.BrokerCode) || (in.BrokerCode != nil && !Registrable(*in.BrokerCode)) {
 		return KeyResponse{}, ErrTossOnly
 	}
-	if err := clean(in.AccountNo, in.Nickname); err != nil {
+	if err := checkPlain(map[string]string{}, in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	before := *k
@@ -241,7 +263,7 @@ func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *st
 	if err != nil {
 		return KeyResponse{}, err
 	}
-	if err := clean(nickname); err != nil {
+	if err := checkPlain(map[string]string{}, nil, nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	k.Nickname = nickname
