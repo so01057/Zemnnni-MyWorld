@@ -102,8 +102,6 @@ spec:
               value: "https://api.zemnnni.com"
             - name: OAUTH2_SUCCESS_REDIRECT_URL
               value: "https://portfolio.zemnnni.com"
-            - name: OAUTH2_FAILURE_REDIRECT_URL
-              value: "https://portfolio.zemnnni.com/login"
             # 사용자 커스텀 앱 아이콘 저장용 오브젝트 스토리지 (미설정 시 아이콘 API만 실패, 나머지 기능엔 영향 없음)
             - name: STORAGE_ENDPOINT
               valueFrom:
@@ -152,7 +150,7 @@ spec:
               cpu: "100m"
             limits:
               memory: "512Mi"
-              cpu: "300m"
+              cpu: "1500m"
           startupProbe:
             httpGet:
               path: /health
