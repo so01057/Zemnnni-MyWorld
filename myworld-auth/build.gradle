@@ -25,6 +25,9 @@ dependencies {
     annotationProcessor "com.querydsl:querydsl-apt:${querydslVersion}:jakarta"
     annotationProcessor "jakarta.persistence:jakarta.persistence-api"
     annotationProcessor "jakarta.annotation:jakarta.annotation-api"
+
+    // 트랜잭션 경계를 타는 테스트용 메모리 DB (테스트에서만 쓴다)
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 // Querydsl QClass 소스 자동 생성 경로 설정 (심플하게 정의)

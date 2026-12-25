@@ -29,6 +29,24 @@
 - 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 그때 쿠키가 필요 없었고, T-66a부터 대기 쿠키를 실어야 해서 같은 값을 넣었다(아래 "소셜 로그인 확인 단계").
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
 
+### refresh 토큰 갱신과 끊긴 토큰 (T-75)
+
+`POST /api/v1/auth/silent`는 refresh 토큰을 쓸 때마다 새 토큰으로 바꾼다(`RefreshTokenService.rotate`). 바뀐 옛 토큰은 `revoked_yn = 'Y'`가 되고 `auth_refresh_token.rotated_dt`(V8)에 바뀐 시각이 남는다. 끊긴 토큰이 다시 들어오면 끊긴 까닭에 따라 다르게 답한다. 모두 401이다.
+
+| 끊긴 까닭 | 다시 들어왔을 때 |
+|---|---|
+| 갱신으로 바뀜, 바뀐 지 30초 안 | 새 토큰을 내준다(200). 여러 탭·앱이 같은 쿠키로 거의 동시에 silent를 부르는 경우다 |
+| 갱신으로 바뀜, 30초 지남 | 재사용으로 보고 그 사용자의 refresh 토큰을 모두 끊는다. 401 `AUTH006`. 끊는 것은 갱신과 같은 트랜잭션에서 하고 이 401은 트랜잭션을 되돌리지 않아, 끊은 것이 커밋된다. 끊긴 뒤 같은 토큰이 또 들어오면 살아 있는 토큰이 없는 동안은 잠그거나 쓰지 않고 같은 401로 답한다 |
+| 로그아웃, 전체 끊기(`revokeAllForUser`, 재사용 감지가 부른 것 포함) | 유예 없이 401 `AUTH003`. 그 사용자의 다른 토큰은 건드리지 않는다 |
+
+- 유예 30초는 갱신으로 바뀐 토큰(`rotated_dt`가 있는 토큰)에만 준다.
+- 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 방금 갱신으로 바뀌어 유예 중이던 옛 토큰의 `rotated_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
+- 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+- 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃 시각은 로그아웃 요청에 유효한 access token이 실려 왔을 때만 적고, 그 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
+- V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
+- 탈퇴는 그 사용자의 refresh 토큰 행을 지운다(`UserWithdrawalService`). 지워진 토큰은 없는 토큰과 같은 401 `AUTH003`이다.
+- 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
+
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
 흐름: 로그인 화면의 소셜 버튼 → `GET /oauth2/authorization/{provider}` → 소셜 사이트 → `GET /login/oauth2/code/{provider}`(콜백) → auth가 대기 정보(pending)를 만들고 auth-ui로 돌려보냄(`?oauth_pending=<토큰>&status=<상태>`) → auth-ui가 `GET /api/v1/auth/oauth/pending/{token}`으로 조회 → `POST .../confirm/{token}`(로그인) 또는 `POST .../register`(가입).
