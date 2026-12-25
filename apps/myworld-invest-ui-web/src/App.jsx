@@ -22,6 +22,7 @@ import DashboardNotices from './dashboard/DashboardNotices.jsx';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
+import { focusContentIfLost } from './common/focusAfter.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -2355,6 +2356,14 @@ export default function App() {
     const openManual = () => { setShowModal(false); setShowManual(true); };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
+
+    /* 두 창이 모두 닫힌 뒤. Dialog가 연 자리로 돌려보내지 못한 경우(연 버튼이 사라짐)만 본문으로 옮긴다 */
+    const managing = showModal || showManual;
+    const wasManaging = useRef(false);
+    useEffect(() => {
+        if (wasManaging.current && !managing) focusContentIfLost(mainRef.current);
+        wasManaging.current = managing;
+    }, [managing]);
 
     const toggleStealth = () => setStealthMode(m => {
         const next = !m;

@@ -25,10 +25,45 @@ export function splitKeys(keys) {
   return { supported: list.filter(isSupportedKey), unsupported: list.filter((k) => !isSupportedKey(k)) };
 }
 
-/* 새 키는 앱 키와 시크릿이 모두 있어야 한다. 고칠 때는 비워 두면 기존 값을 쓴다 */
+/* 명칭은 서버(inv_user_broker_key의 칸 너비)와 같이 글자 수 100까지다. 문구도 서버와 같다 */
+export const NICKNAME_MAX = 100;
+
+export function nicknameError(text) {
+  return Array.from(nicknameOf(text)).length > NICKNAME_MAX ? '명칭은 100자까지 적을 수 있습니다.' : '';
+}
+
+/* 새 키는 앱 키와 시크릿이 모두 있어야 한다. 고칠 때는 비워 두면 기존 값을 쓴다. 명칭 길이는 둘 다 본다 */
 export function validateKeyForm(form, editing) {
-  if (editing) return {};
-  return Object.fromEntries(REQUIRED.filter(([field]) => !String(form?.[field] ?? '').trim()));
+  const errors = editing ? {} : Object.fromEntries(REQUIRED.filter(([field]) => !String(form?.[field] ?? '').trim()));
+  const nickname = nicknameError(form?.nickname);
+  if (nickname) errors.nickname = nickname;
+  return errors;
+}
+
+/*
+ * 저장 실패를 나눈다. 화면에 있는 칸(shown)의 서버 오류는 그 칸 아래에 보이고,
+ * 칸별 오류가 없거나 화면에 없는 칸의 것이 섞이면 서버의 한 줄(message)도 보인다.
+ */
+export function keyFailure(fields, message, shown) {
+  const entries = Object.entries(fields ?? {}).filter(([, value]) => typeof value === 'string' && value !== '');
+  const known = Object.fromEntries(entries.filter(([key]) => shown.includes(key)));
+  const allShown = entries.length > 0 && entries.every(([key]) => shown.includes(key));
+  return { fields: known, message: allShown ? '' : String(message ?? '') };
+}
+
+/*
+ * 저장 뒤의 키 확인. 서버는 계좌 목록 실패를 토스의 거절이든 장애·한도든 모두 502 INV017로 주고 글만 다르다.
+ * 코드로 가를 수 없으므로 글로 짐작하지 않고 실패는 한 문구로 알린다.
+ */
+export const KEY_UNCONFIRMED = '키를 저장했지만 토스증권에서 확인하지 못했어요. 앱키와 시크릿이 맞는지 확인해 주세요.';
+
+export function keyCheckWarning(check) {
+  return check?.ok ? '' : KEY_UNCONFIRMED;
+}
+
+/* 앱키나 시크릿을 보내는 저장만 다시 확인한다(명칭·계좌만 바꾸면 하지 않는다) */
+export function changesCredentials(body) {
+  return Boolean(body?.appKey || body?.appSecret);
 }
 
 /*

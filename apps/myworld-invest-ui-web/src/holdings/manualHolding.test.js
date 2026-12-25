@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE,
-  avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, normalizePrice, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, normalizePrice, normalizeQuantity, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
 
@@ -26,7 +26,7 @@ test('안내 문구는 spec에 적힌 글 그대로다', () => {
 test('다 맞으면 보낼 본문을 준다: 앞뒤 공백을 다듬고 평균단가는 글자열로', () => {
   const { errors, body } = validateHolding(filled({ accountLabel: '  키움 일반 ', quantity: ' 10 ', avgPrice: '071500.50', memo: ' 장기 ' }));
   assert.deepEqual(errors, {});
-  assert.deepEqual(body, { accountLabel: '키움 일반', stockCode: '000001', quantity: 10, avgPrice: '71500.5', memo: '장기' });
+  assert.deepEqual(body, { accountLabel: '키움 일반', stockCode: '000001', quantity: '10', avgPrice: '71500.5', memo: '장기' });
 });
 
 test('빈 폼은 틀린 칸을 한 번에 모두 알려 준다(메모는 비워도 된다)', () => {
@@ -43,12 +43,14 @@ test('묶음 이름은 1~20자다(글자 수로 센다)', () => {
   assert.equal(validateHolding(filled({ accountLabel: '😀'.repeat(20) })).errors.accountLabel, undefined);
 });
 
-test('수량은 1 이상 10억 이하의 정수만 받는다', () => {
-  for (const bad of ['', '0', '-1', '1.5', '1e3', '1,000', '1000000001', '열']) {
-    assert.equal(validateHolding(filled({ quantity: bad })).errors.quantity, '수량은 1 이상 10억 이하의 정수로 적어 주세요.', bad);
+test('수량은 0보다 크고 10억 이하, 소수 8자리까지다(글자열로 견준다)', () => {
+  const message = '수량은 0보다 크고 10억 이하로, 소수 8자리까지 적을 수 있습니다.';
+  for (const bad of ['', '0', '0.0', '-1', '1e3', '1,000', '.5', '5.', '0.000000001', '1.123456789', '1000000000.00000001', '1000000001', '10000000000', '열']) {
+    assert.equal(validateHolding(filled({ quantity: bad })).errors.quantity, message, bad);
   }
-  for (const good of ['1', '1000000000']) {
-    assert.equal(validateHolding(filled({ quantity: good })).errors.quantity, undefined, good);
+  for (const [raw, sent] of [['0.00000001', '0.00000001'], ['0.25', '0.25'], ['1000000000', '1000000000'], ['999999999.99999999', '999999999.99999999'], ['003.500', '3.5']]) {
+    assert.equal(normalizeQuantity(raw), sent, raw);
+    assert.equal(validateHolding(filled({ quantity: raw })).body.quantity, sent, raw);
   }
 });
 
@@ -96,6 +98,24 @@ test('저장된 줄을 고치기 폼으로 바꾼다', () => {
   assert.deepEqual(holdingFormOf(null), EMPTY_HOLDING_FORM);
 });
 
+test('메모만 고쳐 보내면 수량과 평균단가는 저장된 글자열 그대로다', () => {
+  /* 숫자 칸은 브라우저가 double로 읽어 끝자리를 잃은 값이다 */
+  const rowOf = (quantity, avgPrice) => ({
+    accountLabel: '키움 일반', stockCode: 'FAKE', stockName: 'Made Up Inc', currency: 'USD', memo: null,
+    quantity: Number(quantity), quantityText: quantity, avgPrice: Number(avgPrice), avgPriceText: avgPrice,
+  });
+  const rows = [
+    ...['98765432.12345678', '1234567890.12345678', '123456789012.12345678'].map((price) => rowOf('3', price)),
+    ...['0.25', '3.5', '0.00000001', '12.34567891'].map((quantity) => rowOf(quantity, '12.5')),
+  ];
+  for (const row of rows) {
+    const { errors, body } = validateHolding({ ...holdingFormOf(row), memo: '메모만 고침' });
+    assert.deepEqual(errors, {}, row.avgPriceText);
+    assert.equal(body.quantity, row.quantityText);
+    assert.equal(body.avgPrice, row.avgPriceText);
+  }
+});
+
 test('서버의 칸별 오류는 그 칸 아래로, 그 밖의 실패는 폼 아래 한 줄로', () => {
   assert.deepEqual(
     saveFailure({ stockCode: '종목 목록에 없는 종목입니다.', quantity: '수량은 1 이상 10억 이하의 정수로 적어 주세요.' }, '요청 값이 올바르지 않습니다.'),
@@ -110,6 +130,10 @@ test('서버의 칸별 오류는 그 칸 아래로, 그 밖의 실패는 폼 아
 
 test('목록의 수량과 평균단가 글', () => {
   assert.equal(quantityText(1200), '1,200주');
+  assert.equal(quantityText('1000000000'), '1,000,000,000주');
+  assert.equal(quantityText('999999999.99999999'), '999,999,999.99999999주');
+  assert.equal(quantityText('0.00000001'), '0.00000001주');
+  assert.equal(quantityText(1e-8), '0.00000001주');
   assert.equal(quantityText(null), '-');
   assert.equal(avgPriceText(71500, 'KRW'), '71,500원');
   assert.equal(avgPriceText(12.5, 'USD'), '$12.50');

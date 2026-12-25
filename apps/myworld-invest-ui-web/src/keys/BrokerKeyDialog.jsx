@@ -18,7 +18,8 @@ import { ACCOUNT_FALLBACK_NOTICE } from '../dashboard/positionDisplay.js';
 import { INVEST_BASIS_NOTE } from '../holdings/manualHolding.js';
 import { BROKER_KEY_TOUR_STEPS } from '../tour/tourSteps.js';
 import {
-  EMPTY_KEY_FORM, accountOptionText, keyBody, needsAccountChoice, nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
+  EMPTY_KEY_FORM, accountOptionText, changesCredentials, keyBody, keyCheckWarning, keyFailure, needsAccountChoice, nicknameError,
+  nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
 } from './brokerKeyForm.js';
 import { focusAfterRemoval, focusWhenShown, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
@@ -60,19 +61,23 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
 
   useEffect(() => () => { turn.current += 1; }, []);
 
-  /* 고칠 키의 계좌 목록을 읽는다. 둘 이상이면 고르는 칸이 보인다 */
-  const loadAccounts = async (key) => {
+  /*
+   * 고칠 키의 계좌 목록을 읽는다. 둘 이상이면 고르는 칸이 보인다. 저장 직후의 키 확인(checking)에도 쓰며,
+   * 그때의 실패는 부르는 쪽이 알리므로 서버 문구를 따로 보이지 않는다. 그 사이 다른 키로 옮겼으면 stale이다.
+   */
+  const loadAccounts = async (key, checking = false) => {
     const mine = ++turn.current;
     setAccounts({ status: 'loading', list: [], message: '' });
     try {
       const list = (await investApi.listBrokerKeyAccounts(key.id)) ?? [];
-      if (mine !== turn.current) return list;
+      if (mine !== turn.current) return { ok: true, list, stale: true };
       setAccounts({ status: 'ready', list, message: '' });
       setAccountSeq(selectedAccountSeq(list, key.accountNo));
-      return list;
+      return { ok: true, list };
     } catch (err) {
-      if (mine === turn.current) setAccounts({ status: 'failed', list: [], message: errorMessage(err, '계좌 목록을 불러오지 못했습니다.') });
-      return [];
+      if (mine !== turn.current) return { ok: false, list: [], stale: true };
+      setAccounts(checking ? NO_ACCOUNTS : { status: 'failed', list: [], message: errorMessage(err, '계좌 목록을 불러오지 못했습니다.') });
+      return { ok: false, list: [] };
     }
   };
 
@@ -108,13 +113,15 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
   const saveRename = async () => {
     if (!rename || rename.saving) return;
     const { id } = rename;
+    const tooLong = nicknameError(rename.value);
+    if (tooLong) { setRename((r) => ({ ...r, error: tooLong })); return; }
     setRename((r) => ({ ...r, saving: true, error: '' }));
     try {
       await investApi.updateBrokerKeyNickname(id, nicknameOf(rename.value));
       onChanged?.();
       endRename(id);
     } catch (err) {
-      setRename((r) => (r?.id === id ? { ...r, saving: false, error: errorMessage(err, '명칭을 고치지 못했습니다.') } : r));
+      setRename((r) => (r?.id === id ? { ...r, saving: false, error: err?.fields?.nickname || errorMessage(err, '명칭을 고치지 못했습니다.') } : r));
     }
   };
   const renameKeyDown = (e) => {
@@ -124,34 +131,55 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
     if (e.key === 'Escape') { e.preventDefault(); if (!rename?.saving) endRename(rename.id); }
   };
 
+  /* 저장한 키를 그대로 고치기 상태로 둔다(키·시크릿 칸은 비운다) */
+  const keepEditing = (key, nickname) => {
+    setEditKey(key);
+    setForm({ nickname: key.nickname ?? nickname, appKey: '', appSecret: '' });
+  };
+
   const save = async (e) => {
     e.preventDefault();
     const found = validateKeyForm(form, Boolean(editKey));
     if (Object.keys(found).length > 0) { setErrors(found); setMessage(''); return; }
     setSaving(true); setErrors({}); setMessage(''); setNotice('');
+    const chosen = editKey && needsAccountChoice(accounts.list) ? accountSeq : '';
+    const body = keyBody(form, chosen);
     try {
       if (editKey) {
-        const chosen = needsAccountChoice(accounts.list) ? accountSeq : '';
-        await investApi.updateBrokerKey(editKey.id, keyBody(form, chosen));
+        const updated = (await investApi.updateBrokerKey(editKey.id, body)) ?? editKey;
+        onChanged?.();
+        if (changesCredentials(body)) {
+          setAccountSeq('');
+          const check = await loadAccounts(updated, true);
+          if (check.stale) return;
+          const warning = keyCheckWarning(check);
+          if (warning) { keepEditing(updated, body.nickname); setMessage(warning); return; }
+        }
         reset();
         setNotice('키를 고쳤습니다.');
-        onChanged?.();
         return;
       }
-      const created = await investApi.createBrokerKey(keyBody(form, ''));
+      const created = await investApi.createBrokerKey(body);
       onChanged?.();
-      /* 계좌가 둘 이상인 키는 등록에 이어 쓸 계좌를 고르게 한다. 하나뿐이거나 목록을 받지 못하면 여기서 끝난다 */
-      const list = created?.id ? await loadAccounts(created) : [];
-      if (needsAccountChoice(list)) {
-        setEditKey(created);
-        setForm({ nickname: created.nickname ?? '', appKey: '', appSecret: '' });
+      /* 저장은 막지 않고, 이어서 읽는 계좌 목록으로 토스가 받는 키인지 본다. 계좌가 둘 이상이면 쓸 계좌를 고르게 한다 */
+      const check = created?.id ? await loadAccounts(created, true) : { ok: true, list: [] };
+      if (check.stale) return;
+      const warning = keyCheckWarning(check);
+      if (warning) {
+        keepEditing(created, body.nickname);
+        setMessage(warning);
+      } else if (needsAccountChoice(check.list)) {
+        keepEditing(created, body.nickname);
         setNotice('키를 등록했습니다. 계좌가 여러 개라 쓸 계좌를 골라 주세요.');
       } else {
         reset();
         setNotice('키를 등록했습니다.');
       }
     } catch (err) {
-      setMessage(errorMessage(err, '저장하지 못했습니다.'));
+      const shown = ['nickname', 'appKey', 'appSecret', ...(chosen ? ['accountNo'] : [])];
+      const failure = keyFailure(err?.fields, errorMessage(err, '저장하지 못했습니다.'), shown);
+      setErrors(failure.fields);
+      setMessage(failure.message);
     } finally {
       setSaving(false);
     }
@@ -289,7 +317,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
             {editKey && <p className="dlg-hint">App Key와 App Secret을 비워 두면 지금 값을 그대로 씁니다.</p>}
 
             <div data-tour="key-nickname">
-              <Field label="계좌 명칭" hint="예: 토스 ISA, 토스 연금저축">
+              <Field label="계좌 명칭" error={errors.nickname} hint="예: 토스 ISA, 토스 연금저축">
                 {(field) => <input {...field} type="text" className="dlg-input" autoComplete="off" value={form.nickname} onChange={set('nickname')} />}
               </Field>
             </div>
@@ -311,7 +339,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
             {editKey && accounts.status === 'loading' && <p className="dlg-hint" role="status">계좌 목록을 불러오는 중…</p>}
             {editKey && accounts.status === 'failed' && <Alert>{accounts.message}</Alert>}
             {editKey && needsAccountChoice(accounts.list) && (
-              <Field label="계좌" hint="이 키로 볼 계좌를 고릅니다.">
+              <Field label="계좌" error={errors.accountNo} hint="이 키로 볼 계좌를 고릅니다.">
                 {(field) => (
                   <select {...field} className="dlg-input" value={accountSeq} onChange={(e) => setAccountSeq(e.target.value)}>
                     {accounts.list.map((account) => (

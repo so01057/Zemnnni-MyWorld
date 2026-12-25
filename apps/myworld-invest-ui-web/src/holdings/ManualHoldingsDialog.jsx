@@ -45,7 +45,7 @@ export function HoldingList({ rows, onEdit, onDelete }) {
                   <div className="mh-item-meta">
                     <span>{row.stockCode}</span>
                     {row.market && <span>{row.market}</span>}
-                    <span>{quantityText(row.quantity)}</span>
+                    <span>{quantityText(row.quantityText ?? row.quantity)}</span>
                     <span>평균 {avgPriceText(row.avgPrice, row.currency)}</span>
                   </div>
                   {row.memo && <p className="mh-item-memo">{row.memo}</p>}
@@ -196,7 +196,7 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
       <div className="dlg-field-pair">
         <Field label="수량 (주)" error={errors.quantity}>
           {(field) => (
-            <input {...field} type="text" inputMode="numeric" className="dlg-input" autoComplete="off"
+            <input {...field} type="text" inputMode="decimal" className="dlg-input" autoComplete="off"
               value={form.quantity} onChange={set('quantity')} />
           )}
         </Field>

@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EMPTY_KEY_FORM, accountOptionText, isSupportedKey, keyBody, needsAccountChoice, nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
+  EMPTY_KEY_FORM, KEY_UNCONFIRMED, accountOptionText, changesCredentials, isSupportedKey, keyBody, keyCheckWarning, keyFailure,
+  needsAccountChoice, nicknameError, nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
 } from './brokerKeyForm.js';
-import { focusAfterRemoval, focusWhenShown } from '../common/focusAfter.js';
+import { focusAfterRemoval, focusContentIfLost, focusWhenShown } from '../common/focusAfter.js';
 import { createInvestApi } from '../api/investApi.js';
 
 test('명칭 바로 고치기는 PATCH /broker-keys/{id}/nickname으로 다듬은 명칭만 보낸다', () => {
@@ -95,3 +96,55 @@ test('고르기 목록에는 계좌 종류 이름과 끝 네 자리만 보인다
   assert.equal(accountOptionText({ accountSeq: '1', name: '종합매매', tail: '0001' }), '종합매매 (끝자리 0001)');
   assert.equal(accountOptionText({ accountSeq: '1', name: '', tail: '' }), '계좌');
 });
+
+test('명칭은 100자까지다(다듬은 뒤 글자 수). 새 키와 고치기 모두 본다', () => {
+  const message = '명칭은 100자까지 적을 수 있습니다.';
+  assert.equal(nicknameError('가'.repeat(100)), '');
+  assert.equal(nicknameError(`  ${'😀'.repeat(100)}  `), '');
+  assert.equal(nicknameError('가'.repeat(101)), message);
+  assert.deepEqual(validateKeyForm({ ...EMPTY_KEY_FORM, nickname: '가'.repeat(101) }, true), { nickname: message });
+  assert.equal(validateKeyForm({ nickname: '가'.repeat(101), appKey: 'made-up', appSecret: 'made-up' }, false).nickname, message);
+});
+
+test('서버의 칸별 오류는 화면에 있는 칸 아래로, 그 밖은 한 줄로', () => {
+  const shown = ['nickname', 'appKey', 'appSecret'];
+  assert.deepEqual(keyFailure({ nickname: '긴 명칭' }, '요청 값이 올바르지 않습니다.', shown), { fields: { nickname: '긴 명칭' }, message: '' });
+  assert.deepEqual(keyFailure({ accountNo: '긴 값' }, '요청 값이 올바르지 않습니다.', shown), { fields: {}, message: '요청 값이 올바르지 않습니다.' });
+  assert.deepEqual(keyFailure({}, '저장하지 못했습니다.', shown), { fields: {}, message: '저장하지 못했습니다.' });
+  assert.deepEqual(keyFailure(undefined, '저장하지 못했습니다.', shown), { fields: {}, message: '저장하지 못했습니다.' });
+});
+
+test('키 확인 결과: 성공이면 경고가 없고, 거절이든 503이든(둘 다 INV017) 같은 한 문구다', () => {
+  assert.equal(keyCheckWarning({ ok: true, list: [] }), '');
+  assert.equal(keyCheckWarning({ ok: false, list: [] }), KEY_UNCONFIRMED);
+  assert.equal(KEY_UNCONFIRMED, '키를 저장했지만 토스증권에서 확인하지 못했어요. 앱키와 시크릿이 맞는지 확인해 주세요.');
+});
+
+test('앱키나 시크릿을 보낼 때만 다시 확인한다', () => {
+  assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, nickname: '새 명칭' }, '2')), false);
+  assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, appKey: 'made-up' }, '')), true);
+  assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, appSecret: 'made-up' }, '')), true);
+});
+
+test('창을 닫고 포커스를 잃었으면 본문 제목, 없으면 본문에 둔다. 살아 있는 자리는 건드리지 않는다', () => {
+  const spot = () => {
+    const el = { focused: 0, attrs: {}, isConnected: true, focus() { el.focused += 1; }, setAttribute(k, v) { el.attrs[k] = v; } };
+    return el;
+  };
+  const body = spot();
+  const heading = spot();
+  const withHeading = { ...spot(), querySelector: () => heading };
+  focusContentIfLost(withHeading, { body, activeElement: body });
+  assert.equal(heading.focused, 1);
+  assert.equal(heading.attrs.tabindex, '-1');
+
+  const main = spot();
+  main.querySelector = () => null;
+  focusContentIfLost(main, { body, activeElement: null });
+  assert.equal(main.focused, 1);
+  focusContentIfLost(main, { body, activeElement: { isConnected: false } });
+  assert.equal(main.focused, 2);
+  focusContentIfLost(main, { body, activeElement: spot() });
+  assert.equal(main.focused, 2);
+});
+
