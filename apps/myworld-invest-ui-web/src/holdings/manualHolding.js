@@ -1,0 +1,167 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : manualHolding
+ * @작성일 : 2026-12-25
+ * @설명 : 보유 종목 직접 입력 폼의 판단(입력 검사, 서버 오류를 칸에 잇기, 통화 표시). 화면 없이 돌 수 있는 순수 함수만 둔다.
+ *        검사 규칙과 문구는 서버(myworld-invest internal/holding)와 같다. 서버가 다시 검사하므로 여기서는
+ *        보내기 전에 틀린 칸을 바로 알려 주는 데까지만 한다.
+ */
+
+export const LABEL_MAX = 20;
+export const MEMO_MAX = 100;
+export const QUANTITY_MAX = 1_000_000_000;
+export const PRICE_SCALE_MAX = 8;
+/* 평균단가는 1조 미만: 정수부 12자리까지 */
+export const PRICE_INTEGER_DIGITS_MAX = 12;
+
+export const HOLDING_FIELDS = ['accountLabel', 'stockCode', 'quantity', 'avgPrice', 'memo'];
+
+export const EMPTY_HOLDING_FORM = { accountLabel: '', stock: null, quantity: '', avgPrice: '', memo: '' };
+
+export const INVEST_BASIS_NOTE = 'invest는 토스증권 Open API 기반입니다. 다른 증권사 종목은 직접 입력으로 함께 볼 수 있습니다.';
+export const HOLDINGS_EMPTY_NOTE = '키움 같은 다른 증권사 종목을 직접 적어 두면 함께 보입니다.';
+
+const text = (v) => (typeof v === 'string' ? v : '');
+
+/* 종목 검색 결과 한 줄을 폼이 들고 있을 종목으로 바꾼다. 통화는 서버 규칙과 같다(국내 KRW, 그 밖은 USD) */
+export function stockOfSearchItem(item) {
+  if (!item || !text(item.stockCode)) return null;
+  return {
+    stockCode: item.stockCode,
+    name: text(item.nameKr) || text(item.nameEn) || item.stockCode,
+    market: text(item.market),
+    currency: item.country === 'KR' ? 'KRW' : 'USD',
+  };
+}
+
+/* 종목 검색 칸 아래 상태 글. 찾기 전(results가 null)과 결과가 있을 때는 건수만 알리거나 비운다 */
+export function searchStatusText(searching, results) {
+  if (searching) return '찾는 중…';
+  if (!Array.isArray(results)) return '';
+  return results.length === 0 ? '검색 결과가 없습니다' : `검색 결과 ${results.length}건`;
+}
+
+/* 저장된 줄을 고치기 폼으로 바꾼다 */
+export function holdingFormOf(row) {
+  if (!row) return { ...EMPTY_HOLDING_FORM };
+  return {
+    accountLabel: text(row.accountLabel),
+    stock: {
+      stockCode: text(row.stockCode),
+      name: text(row.stockName) || text(row.stockCode),
+      market: text(row.market),
+      currency: row.currency === 'KRW' ? 'KRW' : 'USD',
+    },
+    quantity: row.quantity === null || row.quantity === undefined ? '' : String(row.quantity),
+    avgPrice: row.avgPrice === null || row.avgPrice === undefined ? '' : plainDecimal(row.avgPrice),
+    memo: text(row.memo),
+  };
+}
+
+/* 1e-7 같은 지수 표기를 입력 칸에 넣지 않는다 */
+function plainDecimal(value) {
+  const s = String(value);
+  if (!/e/i.test(s)) return s;
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(PRICE_SCALE_MAX).replace(/\.?0+$/, '') : '';
+}
+
+export function avgPriceLabel(stock) {
+  if (!stock) return '평균단가';
+  return stock.currency === 'KRW' ? '평균단가 (원)' : '평균단가 (USD)';
+}
+
+export function avgPriceUnit(stock) {
+  if (!stock) return '';
+  return stock.currency === 'KRW' ? '원' : '$';
+}
+
+const countChars = (s) => Array.from(s).length;
+
+/*
+ * 폼을 검사한다. 틀린 칸은 errors에 칸 이름으로 한 번에 모두 담고, 다 맞으면 보낼 본문(body)을 준다.
+ * 평균단가는 소수 자릿수를 잃지 않게 글자열로 보낸다(서버가 숫자 글자열을 그대로 읽는다).
+ */
+export function validateHolding(form) {
+  const errors = {};
+  const accountLabel = text(form?.accountLabel).trim();
+  const labelLength = countChars(accountLabel);
+  if (labelLength < 1 || labelLength > LABEL_MAX) errors.accountLabel = '계좌 묶음 이름은 1~20자로 적어 주세요.';
+
+  const stockCode = text(form?.stock?.stockCode).trim();
+  if (!stockCode) errors.stockCode = '종목을 골라 주세요.';
+
+  const quantityText = text(form?.quantity).trim();
+  const quantity = /^\d+$/.test(quantityText) ? Number(quantityText) : NaN;
+  if (!(quantity >= 1 && quantity <= QUANTITY_MAX)) errors.quantity = '수량은 1 이상 10억 이하의 정수로 적어 주세요.';
+
+  const avgPrice = normalizePrice(text(form?.avgPrice));
+  if (avgPrice === null) errors.avgPrice = '평균단가는 0보다 크고 소수 8자리까지 적을 수 있습니다.';
+
+  const memo = text(form?.memo).trim();
+  if (countChars(memo) > MEMO_MAX) errors.memo = '메모는 100자까지 적을 수 있습니다.';
+
+  if (Object.keys(errors).length > 0) return { errors, body: null };
+  return { errors, body: { accountLabel, stockCode, quantity, avgPrice, memo } };
+}
+
+/* "0012.500" → "12.5". 숫자가 아니거나 0 이하, 1조 이상, 소수 8자리 초과면 null */
+export function normalizePrice(raw) {
+  const s = raw.trim();
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const [whole, fraction = ''] = s.split('.');
+  const integer = whole.replace(/^0+(?=\d)/, '');
+  const decimals = fraction.replace(/0+$/, '');
+  if (integer.length > PRICE_INTEGER_DIGITS_MAX || decimals.length > PRICE_SCALE_MAX) return null;
+  if (/^0*$/.test(integer) && decimals === '') return null;
+  return decimals ? `${integer}.${decimals}` : integer;
+}
+
+/*
+ * 저장 실패를 화면에 어떻게 보일지 정한다. 서버가 칸별 오류(fields)를 줬으면 그 칸 아래에 보이고,
+ * 폼에 없는 칸의 오류이거나 칸별 오류가 없으면(겹침 409, 상한 400 등) 폼 맨 아래 한 줄(message)로 보인다.
+ */
+export function saveFailure(fields, message) {
+  const known = {};
+  let unknown = false;
+  Object.entries(fields && typeof fields === 'object' ? fields : {}).forEach(([key, value]) => {
+    if (typeof value !== 'string' || value === '') return;
+    if (HOLDING_FIELDS.includes(key)) known[key] = value;
+    else unknown = true;
+  });
+  const hasKnown = Object.keys(known).length > 0;
+  return { fields: known, message: hasKnown && !unknown ? '' : text(message) };
+}
+
+/* 목록 한 줄의 수량·평균단가 글. 값은 서버가 준 숫자를 그대로 쓰고 자릿수만 끊는다 */
+export function quantityText(quantity) {
+  if (quantity === null || quantity === undefined || quantity === '') return '-';
+  const n = Number(quantity);
+  return Number.isFinite(n) ? `${n.toLocaleString('ko-KR')}주` : '-';
+}
+
+export function avgPriceText(avgPrice, currency) {
+  if (avgPrice === null || avgPrice === undefined || avgPrice === '') return '-';
+  const n = Number(avgPrice);
+  if (!Number.isFinite(n)) return '-';
+  if (currency === 'KRW') return `${n.toLocaleString('ko-KR', { maximumFractionDigits: PRICE_SCALE_MAX })}원`;
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: PRICE_SCALE_MAX })}`;
+}
+
+/* 같은 묶음끼리 모아 묶음 이름순으로 보인다. 묶음 안은 받은 순서 그대로 */
+export function groupByLabel(rows) {
+  const groups = new Map();
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const label = text(row?.accountLabel);
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(row);
+  });
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, 'ko'))
+    .map(([label, items]) => ({ label, items }));
+}
+
+/* 이미 쓴 묶음 이름(다음 입력의 제안으로 쓴다) */
+export function labelsOf(rows) {
+  return groupByLabel(rows).map((g) => g.label).filter(Boolean);
+}

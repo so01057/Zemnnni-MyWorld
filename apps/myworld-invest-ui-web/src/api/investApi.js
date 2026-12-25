@@ -10,6 +10,7 @@
 
 const INVEST = '/api/v1/invest';
 const BROKER_KEYS = `${INVEST}/broker-keys`;
+const MANUAL_HOLDINGS = `${INVEST}/manual-holdings`;
 const NOTIF = `${INVEST}/notification`;
 const stockPath = (stockCode) => `${INVEST}/stocks/${encodeURIComponent(stockCode)}`;
 
@@ -24,6 +25,13 @@ export function createInvestApi(api) {
     updateBrokerKey: (id, body) => api.put(`${BROKER_KEYS}/${id}`, body),
     updateBrokerKeyNickname: (id, nickname) => api.patch(`${BROKER_KEYS}/${id}/nickname`, { nickname }),
     deleteBrokerKey: (id) => api.delete(`${BROKER_KEYS}/${id}`),
+    /* 토스 키의 계좌 목록: accountSeq, 계좌 종류 이름(name), 계좌번호 끝 네 자리(tail)만 온다 */
+    listBrokerKeyAccounts: (id) => api.get(`${BROKER_KEYS}/${encodeURIComponent(id)}/accounts`),
+
+    listManualHoldings: () => api.get(MANUAL_HOLDINGS),
+    createManualHolding: (body) => api.post(MANUAL_HOLDINGS, body),
+    updateManualHolding: (id, body) => api.put(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`, body),
+    deleteManualHolding: (id) => api.delete(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`),
 
     searchStocks: (q, limit) => api.get(`${INVEST}/stocks/search`, { query: { q, limit } }),
     getStockChart: (stockCode, period) => api.get(`${stockPath(stockCode)}/chart`, { query: { period } }),
