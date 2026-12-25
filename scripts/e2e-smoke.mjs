@@ -184,6 +184,17 @@ await step('invest: 키의 계좌 목록(/broker-keys/{id}/accounts)은 로그�
   return `${anonymous.status} / ${missing.status} ${missing.json.code}`;
 });
 
+await step('invest: 거래내역 더 불러오기는 키가 없으면 빈 목록, 틀린 조건은 INV022', async () => {
+  const r = await call('GET', '/api/v1/invest/transactions?types=DIVIDEND&from=2026-01-01');
+  expect(ok(r), `status ${r.status}`);
+  const d = r.json.data;
+  expect(Array.isArray(d?.transactions) && d.transactions.length === 0 && d.hasNext === false && d.nextCursor === null,
+    `키가 없는데 ${JSON.stringify(d)}`);
+  const bad = await call('GET', '/api/v1/invest/transactions?types=OTHER');
+  expect(bad.status === 400 && bad.json?.code === 'INV022', `틀린 유형 status ${bad.status} code ${bad.json?.code}`);
+  return '빈 목록, hasNext=false';
+});
+
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));
