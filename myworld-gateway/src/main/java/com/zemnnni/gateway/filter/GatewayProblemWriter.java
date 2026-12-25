@@ -6,7 +6,9 @@ import com.zemnnni.common.trace.TraceId;
 import org.springframework.context.MessageSource;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -30,16 +32,31 @@ public class GatewayProblemWriter {
     }
 
     public Mono<Void> write(final ServerWebExchange exchange, final ErrorCode errorCode) {
+        return write(exchange, errorCode, errorCode.getStatus());
+    }
+
+    /* 상태별 코드가 따로 없는 상태(502·504 등)는 가까운 공통 코드의 문구를 쓰되 상태는 그대로 내린다 */
+    public Mono<Void> write(final ServerWebExchange exchange, final ErrorCode errorCode, final HttpStatusCode status) {
         String detail = messageSource.getMessage(errorCode.getMessageKey(), null, null, resolveLocale(exchange));
         String traceId = exchange.getRequest().getHeaders().getFirst(TraceId.HEADER);
-        byte[] body = ProblemDetails.toJsonBytes(ProblemDetails.of(errorCode, detail, exchange.getRequest().getURI().getPath(),
-                traceId != null ? traceId : TraceId.generate()));
+        /* instance는 디코드하지 않은 경로로 쓴다(디코드한 값은 주소로 쓸 수 없는 글자를 담을 수 있다) */
+        ProblemDetail problem = ProblemDetails.of(errorCode, detail, exchange.getRequest().getURI().getRawPath(),
+                traceId != null ? traceId : TraceId.generate());
+        problem.setStatus(status.value());
+        byte[] body = ProblemDetails.toJsonBytes(problem);
 
         ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(errorCode.getStatus());
+        response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        setErrorHeaders(response.getHeaders());
         DataBuffer buffer = response.bufferFactory().wrap(body);
         return response.writeWith(Mono.just(buffer));
+    }
+
+    /* 게이트웨이가 직접 쓰는 오류 응답은 저장하지 않게 하고, 본문을 Content-Type과 다르게 읽지 않게 한다 */
+    static void setErrorHeaders(final HttpHeaders headers) {
+        headers.setCacheControl("no-store");
+        headers.set("X-Content-Type-Options", "nosniff");
     }
 
     private Locale resolveLocale(final ServerWebExchange exchange) {
