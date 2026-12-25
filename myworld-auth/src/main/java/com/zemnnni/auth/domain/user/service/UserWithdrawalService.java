@@ -7,6 +7,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
 import com.zemnnni.auth.domain.user.dto.WithdrawalInfoResponse;
@@ -76,7 +77,7 @@ public class UserWithdrawalService {
     @Transactional(readOnly = true)
     public WithdrawalInfoResponse getSelfWithdrawalInfo(final String userId) {
         User user = findActive(userId);
-        return new WithdrawalInfoResponse(user.getPassword() != null, CONFIRM_TEXT, CONSEQUENCES);
+        return new WithdrawalInfoResponse(PasswordMatcher.hasPassword(user.getPassword()),CONFIRM_TEXT, CONSEQUENCES);
     }
 
     /* 본인 탈퇴. 확인 문구와(비밀번호가 있으면) 비밀번호를 확인한 뒤 관리자 탈퇴와 같은 처리를 한다 */
@@ -87,8 +88,8 @@ public class UserWithdrawalService {
         if (!CONFIRM_TEXT.equals(confirm)) {
             throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_CONFIRM_REQUIRED, CONFIRM_TEXT);
         }
-        if (user.getPassword() != null
-                && (request.getPassword() == null || !passwordEncoder.matches(request.getPassword(), user.getPassword()))) {
+        if (PasswordMatcher.hasPassword(user.getPassword())
+                && !PasswordMatcher.matches(passwordEncoder, request.getPassword(), user.getPassword())) {
             throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
         }
         withdraw(userId);

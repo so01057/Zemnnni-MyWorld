@@ -16,4 +16,9 @@ import lombok.*;
 public class LoginRequest {
     private String loginId;
     private String password;
+
+    /* 아이디나 비밀번호가 없거나 비었거나 공백뿐인 요청인지 */
+    public boolean hasBlankField() {
+        return loginId == null || loginId.isBlank() || password == null || password.isBlank();
+    }
 }
