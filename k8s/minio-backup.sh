@@ -45,8 +45,9 @@
 #     매번 같은 자리에서 끊기는 목록은 이것으로 잡지 못한다.
 #   - 시계가 이상하면 지우지 않는다. 지금 시각이 state/clock(마지막으로 믿은 실행 시각)보다 이르면 그 실행은 deleted/ 를
 #     지우지 않고, 새로 옮긴 것의 시각은 state/clock 으로 적는다. 지금 시각이 state/clock 보다 CLOCK_JUMP_DAYS 일 넘게 앞서면
-#     그 실행도 지우지 않고 시각만 clock.pending 에 적어 두며, 다음 실행이 그 시각과 이어질 때 비로소 믿는다.
-#     이미 적힌 옮긴 시각은 더 이른 값으로 바꾸지 않는다. 틀린 앞선 시각으로 두 번 이어 돌면 막지 못한다.
+#     그 실행도 지우지 않고 시각만 clock.pending 에 적어 두며, 그 뒤 CLOCK_SETTLE_SECONDS(12시간) 넘게 지나 그 시각과
+#     이어지는 실행이 올 때 비로소 믿는다. 그보다 가까운 재실행은 믿지 않고 clock.pending 도 처음 값 그대로 둔다.
+#     이미 적힌 옮긴 시각은 더 이른 값으로 바꾸지 않는다. 틀린 앞선 시각이 12시간 넘게 이어져 두 번 돌면 막지 못한다.
 #   - 사본 폴더 안에 미리 놓인 심볼릭 링크는 따라가지 않는다. 쓸 자리나 그 위 폴더가 링크면 쓰지 않고 실패한다.
 #   - 하나라도 실패하면(목록 읽기, 객체 읽기, 디스크 쓰기, 개수·크기 불일치) 0 이 아닌 코드로 끝나고 성공 기록을 남기지 않는다.
 #   - 출력에는 객체 이름과 파일 이름이 없다(개수와 크기만). 접속 값은 mc 에 표준 입력으로 넘기고,
@@ -64,6 +65,8 @@ RETAIN_DAYS=30
 EMPTY_GUARD_MIN=10
 # 지금 시각이 마지막으로 믿은 실행 시각보다 이 날수 넘게 앞서면 그 실행은 deleted/ 를 지우지 않는다(틀린 앞선 시각 한 번으로 지우지 않게).
 CLOCK_JUMP_DAYS=3
+# 앞선 시각을 처음 본 실행(clock.pending)과 그것을 믿는 실행 사이는 이만큼 벌어져 있어야 한다(같은 밤의 재시도가 믿지 않게).
+CLOCK_SETTLE_SECONDS=43200
 LOCK_STALE_SECONDS=21600
 MARKER=".myworld-backup-disk"
 BACKUP_ALIAS="backup"
@@ -592,7 +595,8 @@ backup_dumps() {
 
 # 시계를 본다. PURGE_OK(이번 실행에서 deleted/ 를 지워도 되는가), REC_NOW(새로 옮긴 것에 적을 시각), CLOCK_NOTE(이상하면 까닭)를 채운다.
 #   state/clock         마지막으로 믿은 실행 시각. 뒤로 가지 않는다.
-#   state/clock.pending 믿은 시각보다 CLOCK_JUMP_DAYS 일 넘게 앞선 시각을 처음 본 값. 다음 실행이 여기서 이어지면 믿는다.
+#   state/clock.pending 믿은 시각보다 CLOCK_JUMP_DAYS 일 넘게 앞선 시각을 처음 본 값. CLOCK_SETTLE_SECONDS 넘게 지나
+#                       여기서 이어지는 실행이 오면 믿는다. 그보다 가까운 실행은 이 값을 바꾸지 않는다.
 check_clock() {
   local t="" p="" f has_pending="" jump=$((CLOCK_JUMP_DAYS * 86400))
   local clock="$ROOT/state/clock" pend="$ROOT/state/clock.pending"
@@ -624,9 +628,15 @@ check_clock() {
   if [ -n "$t" ] && [ $((NOW - t)) -gt "$jump" ]; then
     if [ -z "$p" ] || [ "$NOW" -lt "$p" ] || [ $((NOW - p)) -gt "$jump" ]; then
       PURGE_OK=""
-      CLOCK_NOTE="지금 시각이 마지막으로 믿은 실행 시각보다 $CLOCK_JUMP_DAYS 일 넘게 앞선다(오래 쉬었거나 시계가 틀렸다). 다음 실행이 이 시각에서 이어지면 믿는다"
+      CLOCK_NOTE="지금 시각이 마지막으로 믿은 실행 시각보다 $CLOCK_JUMP_DAYS 일 넘게 앞선다(오래 쉬었거나 시계가 틀렸다). 반나절 넘게 지나 이 시각에서 이어지는 실행이 오면 믿는다"
       rm -f "$pend.tmp"
       say "$NOW" > "$pend.tmp" && mv -f "$pend.tmp" "$pend" || CLOCK_NOTE="$CLOCK_NOTE. clock.pending 을 쓰지 못했다"
+      return 0
+    fi
+    if [ $((NOW - p)) -lt "$CLOCK_SETTLE_SECONDS" ]; then
+      # 앞선 시각을 처음 본 지 얼마 안 됐다(같은 밤의 재시도 같은 것). 믿지 않고 clock.pending 은 처음 값 그대로 둔다.
+      PURGE_OK=""
+      CLOCK_NOTE="지금 시각이 마지막으로 믿은 실행 시각보다 $CLOCK_JUMP_DAYS 일 넘게 앞서고, 그 시각을 처음 본 지 반나절이 지나지 않았다"
       return 0
     fi
   fi

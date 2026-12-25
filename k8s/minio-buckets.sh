@@ -32,14 +32,15 @@
 #   forget-alias                   파드에 남은 접속 별칭을 지운다: 기본 mc 설정 폴더($HOME/.mc)와 남은 mc-buckets-* 폴더.
 #                                  다른 명령이 돌고 있을 때는 돌리지 않는다
 #   backup-key                     둘째 디스크 백업(T-61b)이 쓰는 백업 전용 계정 myworld-backup 을 만든다. 이미 있으면 비밀 키를 새로 바꾼다.
-#                                  정책 myworld-backup-read(모든 버킷의 읽기와 목록만, 서비스 계정 액션은 Deny)를 붙이고, 그 키로
-#                                  목록·읽기는 되고 쓰기·삭제·관리 명령·자기 서비스 계정 만들기는 거절되는지 확인한 뒤, 표준 출력에 BACKUP_ACCESS_KEY=..., BACKUP_SECRET_KEY=...
+#                                  정책 myworld-backup-read(모든 버킷의 읽기와 목록만, 서비스 계정과 비밀 키 바꾸기는 Deny)를 붙이고,
+#                                  계정에 딸린 임시 키를 모두 거두고, 그 키로 목록·읽기는 되고 쓰기·삭제·관리 명령·자기 서비스 계정
+#                                  만들기·자기 비밀 키 바꾸기는 거절되는지 확인한 뒤, 표준 출력에 BACKUP_ACCESS_KEY=..., BACKUP_SECRET_KEY=...
 #                                  두 줄만 낸다. 안내와 확인 결과는 표준 오류로 나온다. 표준 출력은 화면에 받지 않고 서버에서
 #                                  kubectl create secret 으로만 넘긴다(명령은 myworld-deploy 스킬의 "둘째 디스크 백업").
 #                                  확인에서 걸리면 계정을 꺼 두고 키를 내지 않는다
 #   backup-key-status              그 계정이 켜져 있는지, 정책이 기대와 정확히 같은지, 계정에 딸린 서비스 계정·임시 키가 0개인지 본다.
 #                                  키 값은 내지 않는다. 바꾸지 않는다
-#   backup-key-remove              되돌리기: 그 계정(딸린 서비스 계정 포함)과 정책을 지운다
+#   backup-key-remove              되돌리기: 딸린 임시 키를 거두고 그 계정(딸린 서비스 계정 포함)과 정책을 지운다
 #
 # 절차와 조심할 점은 myworld-deploy 스킬의 "오브젝트 저장소 (MinIO)" 절에 있다.
 # MC_BIN, MINIO_ENDPOINT 는 로컬에서 시험할 때만 바꾼다.
@@ -713,15 +714,17 @@ cmd_remove_lifecycle() {
 }
 
 # 백업 전용 계정의 정책. 모든 버킷의 읽기와 목록만 준다(버킷이 늘어도 백업에서 빠지지 않게). 쓰기·삭제·설정·관리는 없다.
-# 둘째 문장(Deny)이 없으면 MinIO 는 사용자가 자기 서비스 계정(접속 키)을 스스로 만들게 둔다. 그런 키는 backup-key 로
-# 비밀 키를 바꿔도 살아남으므로, 한 번 샌 키가 바꾼 뒤에도 읽을 길을 남긴다. 그래서 서비스 계정 액션을 Deny 한다.
+# 둘째 문장(Deny)이 없으면 MinIO 는 사용자가 자기 서비스 계정(접속 키)을 만들고 자기 비밀 키를 바꾸게 둔다. 그래서 그 액션들을
+# Deny 한다. 관리자가 하는 키 재발급(backup-key)은 이 Deny 와 상관없이 된다.
+# 임시 키 발급은 정책으로 막을 수 없다. 그래서 backup-key 와 backup-key-remove 가 딸린 임시 키를 거두고(revoke_temp_keys),
+# backup-key-status 가 남은 것이 없는지 본다.
 backup_policy_json() {
-  printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:GetObject","s3:ListAllMyBuckets","s3:ListBucket"],"Resource":["arn:aws:s3:::*"]},{"Effect":"Deny","Action":["admin:CreateServiceAccount","admin:ListServiceAccounts","admin:RemoveServiceAccount","admin:UpdateServiceAccount"]}]}\n'
+  printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:GetObject","s3:ListAllMyBuckets","s3:ListBucket"],"Resource":["arn:aws:s3:::*"]},{"Effect":"Deny","Action":["admin:CreateServiceAccount","admin:CreateUser","admin:ListServiceAccounts","admin:RemoveServiceAccount","admin:UpdateServiceAccount"]}]}\n'
 }
 
 # 정책이 가져야 하는 칸 전부(flatten 모양). MinIO 는 Action 의 순서를 부를 때마다 다르게 돌려주므로 Action 은 자리 번호를 떼고 견준다.
 expected_backup_policy() {
-  printf 'Version="2012-10-17"\nStatement.0.Effect="Allow"\nStatement.0.Action="s3:GetBucketLocation"\nStatement.0.Action="s3:GetObject"\nStatement.0.Action="s3:ListAllMyBuckets"\nStatement.0.Action="s3:ListBucket"\nStatement.0.Resource.0="arn:aws:s3:::*"\nStatement.1.Effect="Deny"\nStatement.1.Action="admin:CreateServiceAccount"\nStatement.1.Action="admin:ListServiceAccounts"\nStatement.1.Action="admin:RemoveServiceAccount"\nStatement.1.Action="admin:UpdateServiceAccount"'
+  printf 'Version="2012-10-17"\nStatement.0.Effect="Allow"\nStatement.0.Action="s3:GetBucketLocation"\nStatement.0.Action="s3:GetObject"\nStatement.0.Action="s3:ListAllMyBuckets"\nStatement.0.Action="s3:ListBucket"\nStatement.0.Resource.0="arn:aws:s3:::*"\nStatement.1.Effect="Deny"\nStatement.1.Action="admin:CreateServiceAccount"\nStatement.1.Action="admin:CreateUser"\nStatement.1.Action="admin:ListServiceAccounts"\nStatement.1.Action="admin:RemoveServiceAccount"\nStatement.1.Action="admin:UpdateServiceAccount"'
 }
 
 # 줄 묶음 $1 에서 Statement.<문장>.Action.<자리>= 의 자리 번호를 뗀다(문장 번호는 둔다).
@@ -733,6 +736,11 @@ without_action_index() {
       *) printf '%s\n' "$l" ;;
     esac
   done
+}
+
+# 백업 계정에 딸린 임시 키를 모두 거둔다. 계정이 없어도 그 이름으로 남은 것을 거둔다.
+revoke_temp_keys() {
+  "$MC" admin accesskey sts-revoke "$ALIAS" "$BACKUP_USER" --all >/dev/null 2>&1
 }
 
 # 백업 계정에 딸린 서비스 계정(접속 키)과 임시 키가 하나도 없으면 0. 읽지 못했거나 모양이 뜻밖이어도 1.
@@ -773,7 +781,7 @@ check_backup_account() {
   raw=$("$MC" admin policy info --json "$ALIAS" "$BACKUP_POLICY" 2>/dev/null) || raw=""
   flat=$(flatten "$raw") || flat=""
   if same_lines "$(without_action_index "$(lines_under "$flat" "policyInfo.Policy.")")" "$(expected_backup_policy)"; then
-    note "  ✓ 정책이 기대와 정확히 같다: 모든 버킷의 GetObject, ListBucket, GetBucketLocation, ListAllMyBuckets 허용과 서비스 계정 액션 Deny 뿐"
+    note "  ✓ 정책이 기대와 정확히 같다: 모든 버킷의 GetObject, ListBucket, GetBucketLocation, ListAllMyBuckets 허용과 서비스 계정·비밀 키 바꾸기 Deny 뿐"
   else
     note "  ✗ 정책 $BACKUP_POLICY 가 없거나 기대와 다르다"
     ok=1
@@ -781,7 +789,7 @@ check_backup_account() {
   if no_extra_keys; then
     note "  ✓ 계정에 딸린 서비스 계정·임시 키가 0개다"
   else
-    note "  ✗ 계정에 딸린 서비스 계정이나 임시 키가 있다(또는 목록을 읽지 못했다). 주인 확인 뒤 backup-key-remove 로 계정째 지우고 backup-key 로 다시 만든다"
+    note "  ✗ 계정에 딸린 서비스 계정이나 임시 키가 있다(또는 목록을 읽지 못했다). 주인에게 알린 뒤 backup-key 로 키를 다시 낸다(임시 키를 거두고 비밀 키를 바꾼다). 그래도 걸리면 backup-key-remove 뒤 backup-key"
     ok=1
   fi
   return "$ok"
@@ -814,6 +822,9 @@ $secret
 EOF
   "$MC" admin policy attach "$ALIAS" "$BACKUP_POLICY" --user "$BACKUP_USER" >/dev/null 2>&1 || true
   "$MC" admin user enable "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || die "계정을 켜지 못했다."
+  # 새 키를 내기 전에 계정에 딸린 임시 키를 모두 거둔다.
+  revoke_temp_keys || refuse_backup_key "계정에 딸린 임시 키를 거두지 못했다."
+  note "  ✓ 계정에 딸린 임시 키를 모두 거뒀다"
   check_backup_account || refuse_backup_key "계정이나 정책이 기대와 다르다."
 
   "$MC" alias set "$CHECK_ALIAS" "$ENDPOINT" >/dev/null 2>&1 <<EOF || refuse_backup_key "새 키로 접속하지 못했다."
@@ -856,14 +867,24 @@ EOF
   if "$MC" admin accesskey create "$CHECK_ALIAS" >/dev/null 2>&1; then made=1; fi
   if "$MC" admin user svcacct add "$CHECK_ALIAS" "$BACKUP_USER" >/dev/null 2>&1; then made=1; fi
   if "$MC" admin accesskey ls "$CHECK_ALIAS" >/dev/null 2>&1; then made=1; fi
+  # 새 키로 자기 비밀 키를 바꿀 수 있으면 안 된다. 바뀌었다면 아래에서 계정째 지운다.
+  other=$(od -An -N20 -tx1 /dev/urandom | tr -d ' \n')
+  if "$MC" admin user add "$CHECK_ALIAS" >/dev/null 2>&1 <<EOF
+$BACKUP_USER
+$other
+EOF
+  then made=1; fi
+  other=""
   if [ "$made" != 0 ] || ! no_extra_keys; then
-    # 만들어진 키가 남지 않게 계정째 지운다(딸린 서비스 계정도 함께 지워진다).
+    # 만들어진 키가 남지 않게 임시 키를 거두고 계정째 지운다(딸린 서비스 계정도 함께 지워진다).
+    revoke_temp_keys || true
     "$MC" admin user remove "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || true
+    revoke_temp_keys || true
     purge_test || true
     TEST_KEY=""
-    die "새 키로 자기 서비스 계정을 만들거나 볼 수 있었다. 계정 $BACKUP_USER 을 지웠고 키는 내지 않았다."
+    die "새 키로 자기 서비스 계정을 만들거나 보거나 자기 비밀 키를 바꿀 수 있었다. 계정 $BACKUP_USER 을 지웠고 키는 내지 않았다."
   fi
-  note "  ✓ 새 키로 자기 서비스 계정을 만들거나 볼 수 없다(딸린 키 0개)"
+  note "  ✓ 새 키로 자기 서비스 계정을 만들거나 볼 수 없고 자기 비밀 키를 바꿀 수 없다(딸린 키 0개)"
 
   purge_test || die "시험 객체의 버전을 지우지 못했다. clean-test 를 돌린다. 키는 내지 않았다."
   TEST_KEY=""
@@ -873,6 +894,9 @@ EOF
   if [ "$after_objects" != "$before_objects" ] || [ "$after_versions" != "$before_versions" ]; then
     die "개수가 시작과 다르다. 그 사이 서비스가 올리거나 지운 것인지 status 로 다시 본다. 키는 내지 않았다(다시 돌리면 새 키가 나온다)."
   fi
+  # 확인하는 동안 생긴 것이 없게 한 번 더 거두고 본다.
+  revoke_temp_keys || refuse_backup_key "계정에 딸린 임시 키를 거두지 못했다."
+  no_extra_keys || refuse_backup_key "계정에 딸린 서비스 계정이나 임시 키가 남아 있다."
   note "백업 전용 키 확인 통과. 표준 출력의 두 줄을 시크릿 myworld-minio-backup-secret 으로 넘긴다."
   printf 'BACKUP_ACCESS_KEY=%s\nBACKUP_SECRET_KEY=%s\n' "$BACKUP_USER" "$secret"
 }
@@ -889,15 +913,20 @@ cmd_backup_key_status() {
 
 cmd_backup_key_remove() {
   connect
+  # 딸린 임시 키는 계정을 지우기 전과 뒤에 모두 거둔다. 뒤의 것이 실패하면 실패로 끝낸다.
+  revoked=0
+  if revoke_temp_keys; then revoked=1; fi
   "$MC" admin user remove "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1 || say "계정 $BACKUP_USER 이 없거나 지우지 못했다"
   "$MC" admin policy remove "$ALIAS" "$BACKUP_POLICY" >/dev/null 2>&1 || say "정책 $BACKUP_POLICY 가 없거나 지우지 못했다"
+  if revoke_temp_keys; then revoked=2; fi
+  [ "$revoked" = 2 ] || die "계정 $BACKUP_USER 에 딸린 임시 키를 거두지 못했다. 같은 명령을 다시 돌린다."
   if "$MC" admin user info "$ALIAS" "$BACKUP_USER" >/dev/null 2>&1; then
     die "계정 $BACKUP_USER 이 아직 있다."
   fi
   if "$MC" admin policy info "$ALIAS" "$BACKUP_POLICY" >/dev/null 2>&1; then
     die "정책 $BACKUP_POLICY 가 아직 있다."
   fi
-  say "계정 $BACKUP_USER 과 정책 $BACKUP_POLICY 가 없다. 시크릿 myworld-minio-backup-secret 은 kubectl 로 따로 지운다."
+  say "계정 $BACKUP_USER 과 정책 $BACKUP_POLICY 가 없고 딸린 임시 키를 거뒀다. 시크릿 myworld-minio-backup-secret 은 kubectl 로 따로 지운다."
 }
 
 # 파드에 남은 접속 별칭을 모두 지우고, 남은 것이 없는지 본다. MinIO 에 접속하지 않는다.

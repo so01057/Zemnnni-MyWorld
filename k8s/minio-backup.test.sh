@@ -153,7 +153,7 @@ drop() {
   mv "$ENV/s3/x" "$ENV/s3/buckets/$1.tsv"
 }
 
-# $1 = 날(T0 에서 며칠 뒤), 나머지 = 명령. 출력은 $ENV/out, 종료 코드는 CODE.
+# $1 = 날(T0 에서 며칠 뒤), 나머지 = 명령. 출력은 $ENV/out, 종료 코드는 CODE. SHIFT_SECONDS 가 있으면 그만큼 초를 더한다.
 # run 이면 CronJob 처럼 먼저 stage-dumps(initContainer)를 돌린다. 그 출력은 $ENV/stage-out, 종료 코드는 STAGE_CODE.
 # 매일 도는 CronJob 을 흉내 낸다: state/clock 이 있으면 어제도 돌았던 것으로 맞춘다. 시계 시험은 CLOCK_AS_IS=y 로 이것을 끈다.
 run_at() {
@@ -168,7 +168,7 @@ run_at() {
     STAGE_CODE=$?
   fi
   FAKE_S3="$ENV/s3" MC_BIN="$BASE/bin/mc" BACKUP_ROOT="$ROOT" BACKUP_STAGE_DIR="$ENV/stage" TMPDIR="$ENV/tmp" \
-    BACKUP_NOW=$((T0 + day * DAY)) BACKUP_ACCESS_KEY="fake-access" BACKUP_SECRET_KEY="fake-secret-value" \
+    BACKUP_NOW=$((T0 + day * DAY + ${SHIFT_SECONDS:-0})) BACKUP_ACCESS_KEY="fake-access" BACKUP_SECRET_KEY="fake-secret-value" \
     MINIO_ROOT_USER="fake-root" MINIO_ROOT_PASSWORD="fake-root-secret" \
     bash "$SCRIPT" "$@" > "$ENV/out" 2>&1
   CODE=$?
@@ -523,6 +523,40 @@ check content_is "$ROOT/buckets/photos/deleted/b/one.jpg" "one"
 run_at 401 run
 check is "$CODE" 0
 check_not exists "$ROOT/buckets/photos/deleted/b/one.jpg"
+unset CLOCK_AS_IS
+
+fresh "앞선 시각으로 곧바로 다시 돌아도 믿지 않는다" clocksettle
+CLOCK_AS_IS=y
+bucket photos
+put photos "a/gone.jpg" "gone"; put photos "a/stay.jpg" "stay"
+run_at 0 run
+drop photos "a/gone.jpg"
+run_at 1 run
+check is "$CODE" 0
+check content_is "$ROOT/buckets/photos/deleted/a/gone.jpg" "gone"
+# 500일 앞선 시각으로 한 번 돌고, 몇 초·몇 분·11시간 뒤에 다시 돈다(같은 밤의 재시도). 어느 것도 지우지 않고 clock.pending 은 처음 값 그대로다.
+run_at 500 run
+check is "$CODE" 0
+check content_is "$ROOT/state/clock.pending" "$((T0 + 500 * DAY))"
+for SHIFT_SECONDS in 5 600 39600 43199; do
+  run_at 500 run
+  check is "$CODE" 0
+  check has_text "처음 본 지 반나절이 지나지 않았다" "$ENV/out"
+  check has_text "지우기건너뜀=시계" "$ROOT/state/last-success"
+  check content_is "$ROOT/buckets/photos/deleted/a/gone.jpg" "gone"
+  check content_is "$ROOT/state/clock.pending" "$((T0 + 500 * DAY))"
+  check content_is "$ROOT/state/clock" "$((T0 + DAY))"
+done
+unset SHIFT_SECONDS
+# 12시간이 지나 이어지는 실행은 믿는다(알려진 한계: 틀린 앞선 시각이 그만큼 이어진 경우).
+SHIFT_SECONDS=43200
+run_at 500 run
+unset SHIFT_SECONDS
+check is "$CODE" 0
+check_not exists "$ROOT/state/clock.pending"
+check content_is "$ROOT/state/clock" "$((T0 + 500 * DAY + 43200))"
+check_not exists "$ROOT/buckets/photos/deleted/a/gone.jpg"
+check content_is "$ROOT/buckets/photos/data/a/stay.jpg" "stay"
 unset CLOCK_AS_IS
 
 # -------------------------------------------------------------------------
