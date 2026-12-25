@@ -1,10 +1,9 @@
-// Package reminder decides who gets a reminder now: to-do due dates (today and tomorrow) and
-// events that start tomorrow. The schedulers wake every ten minutes and send to each person
-// inside their own notification window, at most once per item a day. Storage sits behind
-// Store so the rules can be tested without a database.
+// Package reminder decides who gets a reminder now: events that start tomorrow. The scheduler
+// wakes every ten minutes and sends to each person inside their own notification window, at
+// most once per event a day. Storage sits behind Store so the rules can be tested without a
+// database.
 //
-// Java counterpart: DueDateNotificationScheduler, EventDueNotificationScheduler and
-// NotificationWindow.
+// Java counterpart: EventDueNotificationScheduler and NotificationWindow.
 package reminder
 
 import (
@@ -29,7 +28,6 @@ var KST = time.FixedZone("KST", 9*60*60)
 // Prefs are the per-user settings the reminders read. A user with no settings row has nil.
 type Prefs struct {
 	NotificationTime *jtime.Clock
-	DueDateYn        *string
 }
 
 // Window reports whether now (Korean time of day, seconds dropped) is inside the user's
@@ -41,14 +39,6 @@ func Window(p *Prefs, now jtime.Clock) bool {
 	}
 	minutes := int64(time.Duration(now-target) / time.Minute)
 	return minutes >= 0 && minutes < int64(CheckInterval/time.Minute)
-}
-
-// Todo is an open to-do with a due date.
-type Todo struct {
-	ID      string
-	EventID string
-	Content string
-	DueDate time.Time
 }
 
 // Event is a stored event that starts tomorrow. Virtual occurrences of rules have no row and
@@ -71,19 +61,16 @@ type Note struct {
 
 // Store is what the reminders read and write.
 type Store interface {
-	OpenTodosDue(ctx context.Context, days []time.Time) ([]Todo, error)
 	EventsStartingOn(ctx context.Context, day time.Time) ([]Event, error)
 	EventAssignees(ctx context.Context, eventID string) ([]string, error)
 	CalendarMembers(ctx context.Context, calendarID string) ([]string, error)
 	Prefs(ctx context.Context, userID string) (*Prefs, error)
-	TodoNotified(ctx context.Context, todoID, userID string, day time.Time) (bool, error)
 	EventNotified(ctx context.Context, eventID, userID string, day time.Time) (bool, error)
-	// NotifyTodo stores the notification and the "sent today" record together.
-	NotifyTodo(ctx context.Context, n Note, todoID string, day time.Time) error
+	// NotifyEvent stores the notification and the "sent today" record together.
 	NotifyEvent(ctx context.Context, n Note, eventID string, day time.Time) error
 }
 
-// Scheduler runs both checks.
+// Scheduler runs the check.
 type Scheduler struct {
 	store Store
 	now   func() time.Time
@@ -118,53 +105,6 @@ func (c *prefCache) get(ctx context.Context, userID string) (*Prefs, error) {
 	}
 	c.m[userID] = p
 	return p, nil
-}
-
-// DueDates sends "due today" and "due tomorrow" to the to-dos' assignees. To-dos without an
-// assignee get nothing, and users who turned due-date reminders off are skipped.
-func (s *Scheduler) DueDates(ctx context.Context) (sent int, err error) {
-	today, now := s.clock()
-	tomorrow := today.AddDate(0, 0, 1)
-	todos, err := s.store.OpenTodosDue(ctx, []time.Time{today, tomorrow})
-	if err != nil || len(todos) == 0 {
-		return 0, err
-	}
-	prefs := &prefCache{store: s.store, m: map[string]*Prefs{}}
-	for _, todo := range todos {
-		users, err := s.store.EventAssignees(ctx, todo.EventID)
-		if err != nil {
-			return sent, err
-		}
-		label := "내일"
-		if todo.DueDate.Equal(today) {
-			label = "오늘"
-		}
-		for _, userID := range users {
-			done, err := s.store.TodoNotified(ctx, todo.ID, userID, today)
-			if err != nil {
-				return sent, err
-			}
-			if done {
-				continue
-			}
-			p, err := prefs.get(ctx, userID)
-			if err != nil {
-				return sent, err
-			}
-			if (p != nil && p.DueDateYn != nil && *p.DueDateYn == "N") || !Window(p, now) {
-				continue
-			}
-			note := Note{UserID: userID, Title: "마감 임박", Body: label + " 마감: " + todo.Content, EventID: todo.EventID}
-			if err := s.store.NotifyTodo(ctx, note, todo.ID, today); err != nil {
-				return sent, err
-			}
-			sent++
-		}
-	}
-	if sent > 0 {
-		slog.InfoContext(ctx, "[DueDateNotificationScheduler] 마감일 알림 발송 완료", "count", sent)
-	}
-	return sent, nil
 }
 
 // TomorrowEvents sends "tomorrow's event" for events starting tomorrow: to the assignees, or
@@ -214,7 +154,7 @@ func (s *Scheduler) TomorrowEvents(ctx context.Context) (sent int, err error) {
 	return sent, nil
 }
 
-// Run checks both every CheckInterval, on the ten-minute marks like the Java cron
+// Run checks every CheckInterval, on the ten-minute marks like the Java cron
 // "0 */10 * * * *", until ctx ends. A failed round is logged and the next one runs as usual.
 func (s *Scheduler) Run(ctx context.Context) {
 	for {
@@ -224,9 +164,6 @@ func (s *Scheduler) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(next.Sub(now)):
-		}
-		if _, err := s.DueDates(ctx); err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "[DueDateNotificationScheduler] 마감일 알림 체크 실패", "error", err.Error())
 		}
 		if _, err := s.TomorrowEvents(ctx); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "[EventDueNotificationScheduler] 일정 D-1 알림 체크 실패", "error", err.Error())

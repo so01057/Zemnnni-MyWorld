@@ -1,6 +1,7 @@
 // Package planerr holds the plan error codes PLAN001..PLAN044 with the same HTTP status and
 // wording as the Java PlanErrorCode and messages.properties; PLAN045 on are Go-only. A code's meaning never changes
-// once deployed; add new ones at the end.
+// once deployed; add new ones at the end. PLAN014 (event status) and PLAN024 (to-do) left with the
+// to-dos and the event status on 2026-12-25; their numbers are not reused.
 package planerr
 
 import (
@@ -29,7 +30,6 @@ const (
 	RecurrenceSeriesNotFound    Code = "PLAN011"
 	AssigneeNotMember           Code = "PLAN012"
 	RecurrenceEndBeforeStart    Code = "PLAN013"
-	EventStatusInvalid          Code = "PLAN014"
 	EventEndBeforeStart         Code = "PLAN015"
 	RecurrenceTypeInvalid       Code = "PLAN016"
 	MonthlyModeInvalid          Code = "PLAN017"
@@ -39,7 +39,6 @@ const (
 	DayOfWeekRequired           Code = "PLAN021"
 	CommentNotFound             Code = "PLAN022"
 	CommentAuthorOnly           Code = "PLAN023"
-	TodoNotFound                Code = "PLAN024"
 	NotificationNotFound        Code = "PLAN025"
 	PeriodDateRequired          Code = "PLAN026"
 	PeriodMarkerDuplicated      Code = "PLAN027"
@@ -88,7 +87,6 @@ var table = map[Code]entry{
 	RecurrenceSeriesNotFound:    {http.StatusNotFound, "반복 일정을 찾을 수 없습니다."},
 	AssigneeNotMember:           {http.StatusBadRequest, "담당자는 해당 캘린더의 멤버여야 합니다."},
 	RecurrenceEndBeforeStart:    {http.StatusBadRequest, "반복 종료일은 시작일 이후여야 합니다."},
-	EventStatusInvalid:          {http.StatusBadRequest, "일정 상태 값이 올바르지 않습니다."},
 	EventEndBeforeStart:         {http.StatusBadRequest, "종료 일시는 시작 일시보다 빠를 수 없습니다."},
 	RecurrenceTypeInvalid:       {http.StatusBadRequest, "반복 유형이 올바르지 않습니다."},
 	MonthlyModeInvalid:          {http.StatusBadRequest, "매월 반복 기준이 올바르지 않습니다."},
@@ -98,7 +96,6 @@ var table = map[Code]entry{
 	DayOfWeekRequired:           {http.StatusBadRequest, "요일을 올바르게 지정해야 합니다."},
 	CommentNotFound:             {http.StatusNotFound, "댓글을 찾을 수 없습니다."},
 	CommentAuthorOnly:           {http.StatusForbidden, "본인이 작성한 댓글만 삭제할 수 있습니다."},
-	TodoNotFound:                {http.StatusNotFound, "할 일을 찾을 수 없습니다."},
 	NotificationNotFound:        {http.StatusNotFound, "알림을 찾을 수 없습니다."},
 	PeriodDateRequired:          {http.StatusBadRequest, "날짜는 필수입니다."},
 	PeriodMarkerDuplicated:      {http.StatusConflict, "이미 {0}에 같은 종류({1}) 기록이 있어요."},

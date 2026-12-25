@@ -5,13 +5,24 @@ import (
 	"testing"
 )
 
-/* Ported from PlanErrorCodeMessageTest: every code from PLAN001 to the last code has wording. */
+/*
+Ported from PlanErrorCodeMessageTest: every code from PLAN001 to the last code has wording,
+
+	except the two retired with the to-dos and the event status.
+*/
 func TestEveryCodeHasMessage(t *testing.T) {
-	if n := len(Codes()); n != 50 {
-		t.Fatalf("codes = %d, want 50", n)
+	retired := map[int]bool{14: true, 24: true}
+	if n := len(Codes()); n != 48 {
+		t.Fatalf("codes = %d, want 48", n)
 	}
 	for i := 1; i <= 50; i++ {
 		c := Code(fmt.Sprintf("PLAN%03d", i))
+		if retired[i] {
+			if _, ok := table[c]; ok {
+				t.Fatalf("%s is retired and must stay unused", c)
+			}
+			continue
+		}
 		e := New(c)
 		if e.Detail == "" || e.Status < 400 {
 			t.Fatalf("%s: %+v", c, e)

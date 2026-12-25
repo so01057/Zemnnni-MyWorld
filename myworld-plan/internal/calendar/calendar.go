@@ -439,14 +439,13 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 	return events, rules, err
 }
 
-// Purge deletes the calendar with its events, comments, assignees, to-dos, rules, exclusions,
+// Purge deletes the calendar with its events, comments, assignees, rules, exclusions,
 // day photo rows and their history, and members. The photo files go through Files after the
 // commit.
 func Purge(ctx context.Context, db platform.DB, calendarID string) error {
 	for _, q := range []string{
 		`DELETE FROM pl_event_comments WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
 		`DELETE FROM pl_event_assignees WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
-		`DELETE FROM pl_event_todos WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
 		`DELETE FROM pl_events WHERE calendar_id = $1`,
 		`DELETE FROM pl_recurrence_exclusions WHERE rule_id IN (SELECT id FROM pl_recurrence_rules WHERE calendar_id = $1)`,
 		`DELETE FROM pl_recurrence_rule_assignees WHERE rule_id IN (SELECT id FROM pl_recurrence_rules WHERE calendar_id = $1)`,
@@ -464,7 +463,7 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) error {
 }
 
 // RequireMembership returns the user's membership, or PLAN002 when they are not a member.
-// Events, comments and to-dos check access through it.
+// Events and comments check access through it.
 func RequireMembership(ctx context.Context, db platform.DB, calendarID, userID string) (Member, error) {
 	m, err := findMember(ctx, db, calendarID, userID)
 	if err != nil {
