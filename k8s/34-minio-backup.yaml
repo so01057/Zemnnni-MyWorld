@@ -25,7 +25,7 @@
 #   대신 privileged 없음, capability 모두 내림, 권한 상승 없음, 루트 파일 시스템 읽기 전용, hostNetwork·hostPID 없음,
 #   ServiceAccount 토큰 없음. root 컨테이너가 보는 호스트 경로는 백업 폴더 하나뿐이다.
 #   capability 를 모두 내린 root 는 자기 소유가 아닌 파일의 권한 검사를 건너뛰지 못한다. 마운트가 uid=0 이라
-#   백업 폴더는 소유자로서 읽고 쓴다(운영 첫 실행에서 확인한다).
+#   백업 폴더는 소유자로서 읽고 쓴다(운영에서 확인함).
 # 왜 컨테이너가 둘인가: DB 덤프는 서버 계정 소유의 600 이라 capability 없는 root 는 읽지 못한다.
 #   읽게 해 주는 DAC_READ_SEARCH 는 open_by_handle_at 으로 마운트하지 않은 호스트 파일까지 읽는 길을 열어서 주지 않는다.
 #   대신 서버 계정의 uid·gid 로 도는 initContainer(stage-dumps)가 덤프 폴더(읽기 전용)를 파드의 emptyDir 로 옮기고,
