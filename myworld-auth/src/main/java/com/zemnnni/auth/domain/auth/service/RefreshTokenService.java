@@ -149,6 +149,18 @@ public class RefreshTokenService {
         revokeAll(userId);
     }
 
+    /**
+     * 위와 같은 전체 끊기를 잠금 대기 제한을 정해서 하고, 끊은 것을 DB에 보낸 뒤 커밋 전에 afterRevoked를 돌린다.
+     * 잠금을 얻지 못했거나 afterRevoked가 실패하면 트랜잭션이 되돌려져 끊긴 토큰이 없다.
+     */
+    @Transactional
+    public void revokeAllForUser(final String userId, final long lockWaitLimitMs, final Runnable afterRevoked) {
+        userRowLock.lockUser(userId, lockWaitLimitMs);
+        revokeAll(userId);
+        refreshTokenRepository.flush();
+        afterRevoked.run();
+    }
+
     /* 끊긴 토큰 가운데 다시 들어와도 바꿀 것이 없는 것: 갱신이 아닌 까닭으로 끊겼거나,
        갱신으로 바뀐 지 유예가 지났고 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
     private boolean isSettled(final String tokenHash, final LocalDateTime now) {

@@ -81,6 +81,25 @@ class UserRowLockTest {
     }
 
     @Test
+    @DisplayName("대기 제한을 정해서 잠그면 그 값을 보내고, 잠그는 조회의 결과는 그대로 돌려준다")
+    void givenWaitLimitAndLockResult() throws Exception {
+        given(metaData.getDatabaseProductName()).willReturn("PostgreSQL");
+        given(connection.createStatement()).willReturn(statement);
+
+        userRowLock.lockUser(USER_ID, 1234);
+        String result = userRowLock.withWaitLimit(() -> "locked-row");
+
+        InOrder order = inOrder(statement, refreshTokenRepository);
+        order.verify(statement).execute(UserRowLock.setWaitLimitSql(1234));
+        order.verify(refreshTokenRepository).lockUser(USER_ID);
+        order.verify(statement).execute(UserRowLock.RESET_WAIT_LIMIT_SQL);
+        order.verify(statement).execute(UserRowLock.SET_WAIT_LIMIT_SQL);
+        order.verify(statement).execute(UserRowLock.RESET_WAIT_LIMIT_SQL);
+        assertThat(result).isEqualTo("locked-row");
+        assertThat(UserRowLock.setWaitLimitSql(1234)).contains("1234ms");
+    }
+
+    @Test
     @DisplayName("다른 DB에는 대기 제한 문장을 보내지 않는다")
     void noStatementOnOtherDatabase() throws Exception {
         given(metaData.getDatabaseProductName()).willReturn("H2");

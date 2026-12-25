@@ -67,9 +67,11 @@
   | 본인 확인 | `identityVerificationId`(100), `callbackUrl`(500) |
 
   비밀번호는 저장 칸이 해시라 칸 길이가 아니라 받는 길이의 상한(200자)이다. 앞뒤 공백을 떼고 쓰는 값(소셜 가입 닉네임, 설정 값, `language`)은 뗀 값을 검사한다.
-- 사용자 행 잠금의 대기 제한(`UserRowLock`): 갱신·로그아웃·재사용 감지가 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다). 로그아웃이 이렇게 끝나면 refresh 토큰은 끊기지 않은 것이므로 다시 요청해야 한다(로그아웃 시각은 그 전에 적힌다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL lock_timeout = '5000ms'`, 뒤에 `SET LOCAL lock_timeout TO DEFAULT`를 보내 잠그는 동안에만 제한을 둔다. 다른 문장의 잠금 대기는 전과 같다.
+- 사용자 행 잠금의 대기 제한(`UserRowLock`): 갱신·재사용 감지·소셜 계정 잇기 확인(`OAuthPendingService`의 `findByIdForUpdate`)이 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다. 잇기 확인의 대기 정보도 남는다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL lock_timeout = '5000ms'`(로그아웃은 `'4000ms'`), 뒤에 `SET LOCAL lock_timeout TO DEFAULT`를 보내 잠그는 동안에만 제한을 둔다. 다른 문장의 잠금 대기는 전과 같다.
+- 로그아웃(`AuthService.logout`): 잠금을 얻지 못하면 바로 끝내지 않고 다시 시도한다. 시도는 3번까지, 한 번에 4초까지 기다리고 사이에 0.5초 쉰다(합쳐 13초). 시도마다 새 트랜잭션이고, 쉬는 동안에는 잠금도 커넥션도 쥐지 않는다. 요청 하나가 한때에 쥐는 커넥션은 하나다. 끝까지 얻지 못하면 503 `AUTH048`과 `Retry-After: 5`다.
+- 로그아웃의 순서: refresh 토큰을 끊는 트랜잭션 안에서, 끊은 것을 DB에 보낸 뒤 커밋 전에 Redis에 로그아웃 시각을 적는다. 잠금을 얻지 못했으면 로그아웃 시각을 적지 않고, 로그아웃 시각을 적지 못했으면 끊은 것이 되돌려진다. 어느 쪽이든 실패한 로그아웃은 토큰, 로그아웃 시각, 쿠키를 모두 그대로 둔다. 남는 경우는 하나다: 로그아웃 시각을 적은 뒤 DB 커밋이 실패하면 로그아웃 시각만 남는다(응답은 500이고 다시 로그아웃하면 된다).
 - 커넥션 풀 대기 제한(지금 값): auth는 Hikari 설정을 따로 두지 않아 기본값이다. 풀 크기 10(`maximum-pool-size`), 커넥션을 기다리는 시간 30초(`connection-timeout`). 30초 안에 커넥션을 얻지 못한 요청은 500 `COMMON500`이다. 이 값은 이번에 바꾸지 않았다.
-- 테스트: `LoginValueCheckTest`(로그인 응답, 길이·문자 검사), `TossVerificationServiceTest`, `InputTextTest`, `UserServiceValueCheckTest`, `UserRowLockTest`(PostgreSQL에 보내는 문장과 순서), `UserRowLockWaitTest`(H2에서 잠금을 얻지 못한 갱신·로그아웃의 503). 테스트는 H2로 돈다. 실제 PostgreSQL에서 `lock_timeout`이 걸리는지는 검증 단계에서 본다.
+- 테스트: `LoginValueCheckTest`(로그인 응답, 길이·문자 검사), `TossVerificationServiceTest`, `InputTextTest`, `UserServiceValueCheckTest`, `UserRowLockTest`(PostgreSQL에 보내는 문장과 순서), `UserRowLockWaitTest`(H2에서 잠금을 얻지 못한 갱신·로그아웃의 503, 다시 시도해 끝나는 로그아웃, 로그아웃 시각을 적지 못한 로그아웃), `AuthServiceTest`(로그아웃의 다시 시도), `OAuthPendingServiceTest`(잇기 확인의 잠금 대기 제한). 테스트는 H2로 돈다. 실제 PostgreSQL에서 `lock_timeout`이 걸리는지는 검증 단계에서 본다.
 
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
@@ -223,7 +225,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
-- 2026-12-25 T-82a: 로그인은 비밀번호가 맞은 뒤에만 계정 상태를 알려 준다. 본인 확인은 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 요청 글자 값의 길이·제어 문자 검사(400 `AUTH046`, `AUTH047`, 로그인은 401 `AUTH001`). 사용자 행 잠금 대기 5초 제한(503 `AUTH048`, `Retry-After`). 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
+- 2026-12-25 T-82a: 로그인은 비밀번호가 맞은 뒤에만 계정 상태를 알려 준다. 본인 확인은 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 요청 글자 값의 길이·제어 문자 검사(400 `AUTH046`, `AUTH047`, 로그인은 401 `AUTH001`). 사용자 행 잠금 대기 5초 제한(503 `AUTH048`, `Retry-After`, 소셜 계정 잇기 확인 포함). 로그아웃은 잠금을 얻지 못하면 다시 시도하고, 로그아웃 시각은 refresh 토큰을 끊은 트랜잭션 안에서 적는다. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-25 T-66b: 같은 이메일의 다른 소셜 계정을, 양쪽 다 확인된 이메일일 때만 확인 화면을 거쳐 같은 통합계정에 잇는다(대기 상태 `link`, 경로는 기존 confirm). `auth_users.email_verified_yn`(V7, 기존 행은 모두 `N`). 이어진 소셜 계정으로 로그인할 때 소셜 쪽이 확인한 이메일이 저장된 이메일과 같으면 `Y`로 올린다. 이메일 비교는 앞뒤 공백을 떼고 소문자로. 같은 소셜 계정의 동시 가입은 500 대신 409 `AUTH045`. 연동 감사 로그. 로그인 확인 화면의 "연결된 계정"에 닉네임을 함께 보인다. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-24 T-66a: 소셜 로그인 확인 단계를 고쳤다(auth와 auth-ui만, gateway는 그대로). 같은 이메일의 기존 계정에 자동으로 잇지 않는다. 대기 정보를 로그인한 브라우저의 쿠키에 묶었다. 같은 토큰은 한 번만 쓰인다. 저장소가 토큰마다 스레드를 만들지 않는다. 소셜 로그인 흐름이 스스로 남기는 로그에 토큰·이메일을 남기지 않는다(거절된 요청의 주소는 T-69). 새 에러 코드 `AUTH044`.
 - 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.

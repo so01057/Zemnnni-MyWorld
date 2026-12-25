@@ -42,16 +42,23 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -106,12 +113,14 @@ class UserRowLockWaitTest {
     private final CountDownLatch release = new CountDownLatch(1);
     private MockMvc mockMvc;
     private String userId;
+    private ValueOperations<String, String> valueOperations;
 
     @BeforeEach
     void setUp() {
         given(settingService.getInt(anyString(), anyInt())).willReturn(30);
         given(userRoleResolver.resolvePrimaryRole(anyString())).willReturn("USER");
-        given(stringRedisTemplate.opsForValue()).willReturn(Mockito.mock(ValueOperations.class));
+        valueOperations = Mockito.mock(ValueOperations.class);
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
         userId = userRepository.save(User.builder()
                 .id(UlidUtils.generate())
                 .nickname("t82")
@@ -150,6 +159,44 @@ class UserRowLockWaitTest {
         return mockMvc.perform(post("/api/v1/auth/silent").cookie(new Cookie(AuthCookieWriter.REFRESH_COOKIE_NAME, rawToken)));
     }
 
+    private ResultActions logout() throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/logout").header(AuthConstants.HEADER_USER_ID, userId));
+    }
+
+    @Test
+    @DisplayName("로그아웃이 다시 시도하는 사이에 잠금이 풀리면 로그아웃이 끝난다: 토큰이 끊기고 로그아웃 시각이 적히고 쿠키가 지워진다")
+    void logoutFinishesOnceUserRowIsFree() throws Exception {
+        refreshTokenService.issue(userId);
+        Future<?> holder = holdUserRow();
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            timer.schedule(release::countDown, 700, TimeUnit.MILLISECONDS);
+
+            logout().andExpect(status().isOk())
+                    .andExpect(header().exists(HttpHeaders.SET_COOKIE));
+        } finally {
+            timer.shutdownNow();
+        }
+        holder.get(10, TimeUnit.SECONDS);
+
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).isEmpty();
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각을 적지 못한 로그아웃은 토큰도 끊지 않고 쿠키도 그대로 둔다")
+    void logoutKeepsTokensWhenLogoutTimeIsNotRecorded() throws Exception {
+        String rawToken = refreshTokenService.issue(userId);
+        doThrow(new IllegalStateException("made-up"))
+                .when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+
+        logout().andExpect(status().is5xxServerError())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).hasSize(1);
+        silent(rawToken).andExpect(status().isOk());
+    }
+
     private void assertBusy(final ResultActions result) throws Exception {
         result.andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, String.valueOf(UserRowLockTimeoutException.RETRY_AFTER_SECONDS)))
@@ -158,16 +205,17 @@ class UserRowLockWaitTest {
     }
 
     @Test
-    @DisplayName("사용자 행 잠금을 제한 시간 안에 얻지 못한 갱신과 로그아웃은 503과 Retry-After로 답하고 토큰은 그대로다")
+    @DisplayName("사용자 행 잠금을 제한 시간 안에 얻지 못한 갱신과 로그아웃은 503과 Retry-After로 답하고 토큰은 그대로다. 로그아웃 시각도 적지 않는다")
     void busyUserRowAnswers503() throws Exception {
         String rawToken = refreshTokenService.issue(userId);
         Future<?> holder = holdUserRow();
 
         assertBusy(silent(rawToken));
-        assertBusy(mockMvc.perform(post("/api/v1/auth/logout").header(AuthConstants.HEADER_USER_ID, userId)));
+        assertBusy(logout());
 
         assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).hasSize(1);
         assertThat(refreshTokenRepository.count()).isEqualTo(1);
+        verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
 
         release.countDown();
         holder.get(10, TimeUnit.SECONDS);
