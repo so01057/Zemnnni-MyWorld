@@ -8,7 +8,7 @@
 |---|---|---|
 | 1. 접수·계획 | myworld-planner | 스레드 `[T-n] 제목` + Worker spec (아래 형식), 순서·의존 PR |
 | 2. 구현 | myworld-builder | PR (automerge 라벨 없음) + `npm run verify` 결과 |
-| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거(CI 실행이나 직접 확인) |
+| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거(CI 실행 기록과, 바뀐 동작을 시험한 단계·장면이나 직접 확인) |
 | 3'. 검토 | myworld-reviewer | PR 코멘트 `REVIEW OK` / `REVIEW CHANGES` (화면·컨벤션) |
 | 4. 머지 | CI | `verify`, `secret-scan`, `owner-gate` |
 | 5. 배포 | myworld-ops | 운영 반영 결과, 되돌리기 방법 |
@@ -61,8 +61,11 @@ PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC�
 
 CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
 
+PR이 `scripts/e2e-smoke.mjs`, `scripts/e2e-screens.mjs`, `scripts/dev-stack.sh`, lint 스크립트, `package.json`을 고쳤으면 CI 결과를 믿기 전에 그 차이를 먼저 읽는다.
+
 ```bash
 gh run list --workflow verify.yml --commit <head SHA 40자>
+gh run view <run-id> --json jobs                            # 실행 전체가 아니라 verify job 의 결과를 본다
 gh run view <run-id> --log                                  # 첫머리의 "검증 범위", e2e 를 돌았는지
 gh run download <run-id> -n verify-evidence -D <저장소 밖 새 폴더>   # 다 보면 지운다
 ```
@@ -90,6 +93,10 @@ CI 결과로 볼 수 없는 확인은 이런 것이다.
 3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence`를 남긴다. owner-gate와 automerge는 돌지 않는다.
 4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
 
+- 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence`에 담긴다.
+- 같은 브랜치에서 다시 실행하면 앞 실행이 취소된다.
+- `verify` job은 30분에 끊긴다.
+
 포크에서 온 PR은 이 방법으로 돌리지 않는다. `.github/`나 `scripts/`를 고친 PR은 그 차이를 먼저 읽고 돌린다.
 
 저장소와 CI 로그는 공개다. 보안 재현 방법과 실제 데이터는 브랜치, 시험 스크립트, 로그에 넣지 않는다.
@@ -97,18 +104,18 @@ CI 결과로 볼 수 없는 확인은 이런 것이다.
 ### 이 PC의 Docker
 
 - GitHub에서 할 수 없는 것에만 쓴다: 공개하면 안 되는 보안 재현, 운영 이미지 빌드(CI는 앱 Dockerfile을 빌드하지 않는다. 이미지에 들어가는 것이 달라져 확인이 필요할 때 빌드한다)처럼. 왜 필요한지 판정 글에 한 줄 적는다.
-- 여러 건을 모아 한 번에 하고, 끝나면 스택을 내리고 `docker desktop stop`까지 한다. 급하지 않으면 새벽 1~8시(KST)에 한다.
+- 여러 건을 모아 한 번에 하고, 끝나면 스택을 내린다. 급하지 않으면 새벽 1~8시(KST)에 한다.
 - Docker를 쓴 워커는 끝나면 PASS·FAIL 상관없이 바로 정리한다:
   - `npm run stack:down`, `docker ps`로 myworld 컨테이너가 없는지 확인
   - 자기가 만든 컨테이너·이미지만 이름으로 지운다. `docker image prune` 같은 전체 정리 명령은 쓰지 않는다.
   - 띄운 프로세스(vite, dev 서버, go run, java/gradle, node, playwright, port-forward) 종료, 포트가 비었는지 확인
   - 끝 보고에 `정리 완료: 스택 내림, 프로세스 N개 종료, 남은 컨테이너 없음`. 이 줄이 없으면 끝난 것으로 보지 않는다.
-- 모아 둔 Docker 일이 끝나면 verifier가 Docker Desktop을 끈다(`docker desktop stop`).
+- 다음 Docker 차례가 없으면 차례를 맡은 verifier가 Docker Desktop을 끈다(`docker desktop stop`). ops는 스스로 끄지 않는다.
 
 ### 쉬는 규칙
 
 - 주인이 어느 봇에게든 "게임할게"처럼 PC를 쓰겠다고 말하면, 들은 봇이 나머지 봇에 알린다.
-- 그때부터 새 워커와 Docker를 띄우지 않는다. 하던 Docker 작업은 끊어도 되는 곳에서 멈추고, 스택과 Docker Desktop을 내린다.
+- 그때부터 새 워커와 Docker를 띄우지 않는다. 하던 Docker 작업은 끊어도 되는 곳에서 멈추고, 스택을 내린다. Docker Desktop은 차례를 맡은 verifier가 끈다.
 - 운영 배포 중이면 그것만 끝낸다.
 - 주인이 "다시 해"라고 하면 이어 간다.
 
