@@ -44,11 +44,12 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     /* 이미 이어진 소셜 계정으로 로그인할 때, 소셜 쪽이 확인했다고 알려 준 이메일이 저장된 이메일과 같으면 표식을 Y로 올린다.
        조건을 DB에서 한 번 더 본다: 아직 N이고, 쓰는 계정이고, 아이디·비밀번호 계정이 아니고, 저장된 이메일이 지금도 그 이메일이다
-       (lower(btrim(email))를 자바가 맞춘 값과 견준다). 이메일은 건드리지 않는다. 바뀐 행 수를 돌려준다 */
+       (lower(btrim(email))를 자바가 맞춘 값과 견주고, 견줄 수 있는 이메일(OAuthEmailLink.comparable)인지도 본다). 이메일은 건드리지 않는다. 바뀐 행 수를 돌려준다 */
     @Modifying
     @Query("update User u set u.emailVerifiedYn = 'Y' "
             + "where u.id = :id and u.emailVerifiedYn = 'N' and u.useYn = 'Y' and u.status <> 'DELETED' "
-            + "and u.authProvider <> :localProvider and lower(function('btrim', u.email)) = :normalizedEmail")
+            + "and u.authProvider <> :localProvider and lower(function('btrim', u.email)) = :normalizedEmail "
+            + "and function('octet_length', u.email) = length(u.email)")
     int markEmailVerified(@Param("id") String id, @Param("normalizedEmail") String normalizedEmail,
                           @Param("localProvider") com.zemnnni.auth.domain.user.entity.AuthProvider localProvider);
 

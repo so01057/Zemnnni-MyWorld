@@ -167,6 +167,18 @@ class UserEmailMigrationTest {
                 .isEqualTo("Y");
     }
 
+    @Test
+    @DisplayName("저장된 이메일이 견줄 수 없는 이메일이면 확인 표식을 올리지 않는다")
+    @Transactional
+    void markEmailVerifiedSkipsNotComparableEmail() {
+        String email = "홍길동@example.com";
+        User account = userRepository.saveAndFlush(user().email(email).emailVerifiedYn("N").build());
+
+        assertThat(userRepository.markEmailVerified(account.getId(), email, AuthProvider.LOCAL)).isZero();
+        assertThat(jdbc.queryForObject("SELECT email_verified_yn FROM auth_users WHERE id = ?", String.class, account.getId()))
+                .isEqualTo("N");
+    }
+
     private String storedEmail(final String id) {
         return jdbc.queryForObject("SELECT email FROM auth_users WHERE id = ?", String.class, id);
     }

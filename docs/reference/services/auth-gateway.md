@@ -298,6 +298,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-26 T-103: 소셜 계정을 이을 때 이메일을 견주는 규칙을 엄격하게 했다. 견줄 수 없는 이메일이면 잇지 않고 `email_in_use`로 보내며 새 가입도 하지 않는다(까닭 코드 `EMAIL_NOT_COMPARABLE`). 이미 이어진 소셜 계정의 로그인은 그대로다.
 - 2026-12-25 T-82b: 새 이메일은 앞뒤 공백을 떼고 소문자로 맞춘 값으로 저장하고, 조회는 `lower(btrim(email))`를 그 값과 견준다(기존 행은 바꾸지 않는다). V9(`lower(btrim(email))` 유일 인덱스, `email_verified_yn` CHECK, 중복이 있으면 멈춤). 이메일 칸보다 긴 이메일은 이메일 없는 가입으로 받는다(500 아님). 잇기 확인이 계정 행을 잠근 뒤 조건 5도 다시 본다. 잇기·로그인 확인의 거절 로그(내부 계정 id와 까닭 코드). 소셜 로그인 실패는 로그인 화면으로 코드만 실어 보낸다(`oauth_cancelled`, `oauth_failed`), `oauth2.failure-redirect-url`은 더 쓰지 않는다. 꺼진 제공자의 302는 GET에만, 그 밖은 405. 오류 응답에 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`, `/error` 직접 열기는 404, Tomcat이 스스로 내는 오류 화면도 안내로 바꿈. gateway와 k8s는 그대로.
 - 2026-12-25 T-82a: 로그인은 비밀번호가 맞은 뒤에만 계정 상태를 알려 준다. 본인 확인은 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 요청 글자 값의 길이·제어 문자 검사(400 `AUTH046`, `AUTH047`, 로그인은 401 `AUTH001`)와 화면에 보이는 값의 보이지 않는 문자 거절(U+200C와 U+200D는 아이디 성격의 값에서만 거절). 로그인의 비밀번호는 문자를 가리지 않고 1,024자 상한만 둔다. 사용자 행 잠금 대기 5초 제한(503 `AUTH048`, `Retry-After`, 소셜 계정 잇기 확인 포함). 로그아웃은 잠금을 얻지 못하면 다시 시도하고, 로그아웃 시각은 refresh 토큰을 끊은 트랜잭션 안에서 적고 그 쓰기는 2초 제한을 둔다. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-25 T-84b: auth-ui가 켜진 소셜 로그인 버튼만 그린다(`GET /oauth2/providers`). 없거나 읽지 못하면 버튼과 "또는" 구분선이 없다. 로그인 화면이 `error` 쿼리의 코드 셋(`oauth_provider_unavailable`, `oauth_cancelled`, `oauth_failed`)을 안내로 보이고 주소에서 지운다. 화면만 고쳤다.
