@@ -33,6 +33,7 @@ const settingsPath = join(app.getPath('userData'), 'settings.json');
 
 let win = null;
 let tray = null;
+let trayMenu = null;
 let quitting = false;
 let maximizeOnShow = false;
 let unread = null;
@@ -244,29 +245,31 @@ function createWindow(startHidden) {
   loadApp();
 }
 
-function createTray() {
-  tray = new Tray(image(appIconPng(32)));
-  tray.setToolTip(APP_TITLE);
-  const autoStart = {
-    id: 'auto-start',
-    label: 'Windows 시작 때 자동 실행',
-    type: 'checkbox',
-    checked: isAutoStartOn(autoStartItem()),
-    enabled: app.isPackaged,
-    click: (item) => setAutoStart(item.checked),
-  };
-  const menu = Menu.buildFromTemplate([
+/*
+ * 메뉴는 열 때마다 새로 만든다. 앱이 켜져 있는 동안 Windows 에서 끄고 켠 것도 체크에 보인다.
+ * 열리는 중에 체크를 고치면 처음 한 번은 화면 읽기 프로그램에 옛 상태가 전해진다.
+ */
+function openTrayMenu() {
+  trayMenu = Menu.buildFromTemplate([
     { label: '열기', click: showWindow },
-    autoStart,
+    {
+      label: 'Windows 시작 때 자동 실행',
+      type: 'checkbox',
+      checked: isAutoStartOn(autoStartItem()),
+      enabled: app.isPackaged,
+      click: (item) => setAutoStart(item.checked),
+    },
     { type: 'separator' },
     { label: '끝내기', click: quit },
   ]);
-  /* 앱이 켜져 있는 동안 Windows 에서 끄고 켠 것도 체크에 보인다 */
-  menu.on('menu-will-show', () => {
-    menu.getMenuItemById(autoStart.id).checked = isAutoStartOn(autoStartItem());
-  });
-  tray.setContextMenu(menu);
+  tray.popUpContextMenu(trayMenu);
+}
+
+function createTray() {
+  tray = new Tray(image(appIconPng(32)));
+  tray.setToolTip(APP_TITLE);
   tray.on('click', showWindow);
+  tray.on('right-click', openTrayMenu);
 }
 
 /* 한 번에 하나만 실행한다. 두 번째 실행은 있던 창을 앞으로 가져오고 끝난다 */

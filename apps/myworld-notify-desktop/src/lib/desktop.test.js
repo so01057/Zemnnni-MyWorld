@@ -168,9 +168,17 @@ test('자동 실행: 처음 켰을 때만 스스로 등록하고, Windows 에서
 
 test('제거 스크립트: 앱과 같은 이름을 쓰고 이 앱의 폴더 하나만 지운다', () => {
   const { build } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  const script = readFileSync(new URL(`../../${build.nsis.include}`, import.meta.url), 'utf8');
+  const script = readFileSync(new URL(`../../${build.nsis.include}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.equal(build.appId, APP_ID);
   assert.equal(build.nsis.deleteAppDataOnUninstall, false);
-  assert.deepEqual(script.match(/^\s*RMDir.*$/gm).map((line) => line.trim()), [`RMDir /r "$APPDATA\\${DATA_DIR}"`]);
+  assert.deepEqual([...script.matchAll(/^\s*Push "(.*)"\n\s*Call un\.removeTree$/gm)].map((match) => match[1]), [`$APPDATA\\${DATA_DIR}`]);
   assert.match(script, /로그인 정보도 지워집니다/);
+});
+
+test('제거 스크립트: 제거할 때 링크를 따라가지 않는다', () => {
+  const script = readFileSync(new URL('../../installer/installer.nsh', import.meta.url), 'utf8').replace(/^\s*#.*$/gm, '');
+  assert.doesNotMatch(script, /RMDir\s+\/r/i);
+  assert.match(script, /= 0x410\s+System::Call 'kernel32::RemoveDirectoryW\(w R3\)'/);
+  assert.match(script, /= 0x400\s+System::Call 'kernel32::DeleteFileW\(w R3\)'/);
+  assert.match(script, /= 0x10\s+Push \$R3\s+Call un\.removeTree/);
 });

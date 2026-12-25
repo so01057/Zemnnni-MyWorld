@@ -169,7 +169,7 @@ node scripts/e2e-screens.mjs notify
 - 닫기(X)는 끄지 않고 트레이로 숨긴다. 트레이 아이콘을 누르면 창이 뜨고, 메뉴는 "열기", "Windows 시작 때 자동 실행"(체크, 기본 켬), "끝내기"다.
 - 한 번에 하나만 실행한다. 두 번째 실행은 있던 창을 앞으로 가져오고 끝난다.
 - 창 크기·위치를 기억한다(`window-state.json`). 사용자가 옮기거나 크기를 바꿨을 때만 저장한다. 기억한 위치의 제목 줄이 지금 어느 모니터에도 없으면 가운데에 띄운다(`src/lib/window-state.js`). 최대화는 창을 처음 보일 때 한다. `maximize()`가 숨긴 창을 보이게 해서, `--hidden`으로 켰을 때 창이 뜨지 않게 하려는 것이다.
-- 자동 실행은 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `com.zemnnni.myworld.notify` 값이고 `--hidden`을 붙여 등록한다. 그렇게 뜨면 창 없이 트레이에만 있다. 앱이 스스로 등록하는 것은 처음 켰을 때 한 번뿐이고(`settings.json`에 `autoStart`를 적는다), 그 뒤로 Windows(작업 관리자, 설정)에서 끄거나 지운 것은 다시 켜지 않는다(`src/lib/auto-start.js`). 트레이 메뉴의 체크는 메뉴를 열 때마다 Windows에 있는 실제 상태를 보인다. 메뉴에서 켜면 Windows에서 꺼 둔 것도 켜지고, 끄면 값이 지워진다. 패키징한 앱에서만 등록한다(개발 실행은 `electron.exe`가 등록되므로 메뉴를 막아 둔다).
+- 자동 실행은 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `com.zemnnni.myworld.notify` 값이고 `--hidden`을 붙여 등록한다. 그렇게 뜨면 창 없이 트레이에만 있다. 앱이 스스로 등록하는 것은 처음 켰을 때 한 번뿐이고(`settings.json`에 `autoStart`를 적는다), 그 뒤로 Windows(작업 관리자, 설정)에서 끄거나 지운 것은 다시 켜지 않는다(`src/lib/auto-start.js`). 트레이 메뉴는 열 때마다 새로 만들어, 체크가 Windows에 있는 실제 상태를 보인다. 메뉴에서 켜면 Windows에서 꺼 둔 것도 켜지고, 끄면 값이 지워진다. 패키징한 앱에서만 등록한다(개발 실행은 `electron.exe`가 등록되므로 메뉴를 막아 둔다).
 - 화면을 못 불렀을 때(연결 실패, 5xx 응답, 화면 프로세스가 죽음)는 빈 창 대신 앱에 든 안내 페이지(`src/offline/`)를 보인다. "다시 시도"를 누르거나 30초가 지나면 다시 부른다. Windows 시작 직후 네트워크가 늦게 붙어도 스스로 뜬다. 안내 페이지에는 스크립트가 없다: "다시 시도"는 `myworld-notify://retry`로 가는 링크고 main이 그 이동을 가로채 알림 화면을 다시 부른다. 한 번 뜬 뒤에는 화면의 서비스 워커가 오프라인 껍데기를 주므로, 이 안내 페이지는 주로 첫 실행에서 보인다.
 - 안 하는 것: 코드 서명, 자동 업데이트, 내려받기 페이지, 알림 내용이 든 토스트(T-57r), macOS·Linux 빌드.
 
@@ -219,7 +219,7 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 
 - `installer/installer.nsh`가 electron-builder의 제거 스크립트에 끼어, 자동 실행 등록(Run 값과 작업 관리자가 적은 켬·끔)과 `%APPDATA%\myworld-notify-desktop`(로그인 정보, 창 위치, 설정)을 지운다. 제거 확인 창에 "로그인 정보도 지워집니다"가 나온다.
 - 새 버전이나 같은 버전을 덮어 설치하면 옛 제거 프로그램이 먼저 돌지만(`--updated`, `/KEEP_APP_DATA`), 그때는 아무것도 지우지 않는다.
-- 지우는 폴더는 그 하나다. `%APPDATA%` 경로가 드라이브 경로 꼴이 아니거나 폴더가 링크(junction)면 지우지 않는다. electron-builder의 `deleteAppDataOnUninstall`은 설치 폴더 이름과 `productName`의 폴더까지 지우므로 쓰지 않는다.
+- 지우는 폴더는 그 하나다. `%APPDATA%` 경로가 드라이브 경로 꼴이 아니거나 폴더가 링크(junction)면 지우지 않는다. 제거할 때 링크를 따라가지 않는다. electron-builder의 `deleteAppDataOnUninstall`은 설치 폴더 이름과 `productName`의 폴더까지 지우므로 쓰지 않는다.
 - `%LOCALAPPDATA%\myworld-notify-desktop-updater`(설치 파일 사본, 로그인 정보 없음)는 남는다.
 
 ### 한계와 남은 일

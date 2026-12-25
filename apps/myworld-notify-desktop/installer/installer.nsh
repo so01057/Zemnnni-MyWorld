@@ -6,9 +6,54 @@
   # 기본 제거 확인 문구를 바꾼다. 같은 이름을 두 번 정한다는 경고(6030)만 끈다
   !pragma warning push
   !pragma warning disable 6030
-  LangString areYouSureToUninstall ${LANG_KOREAN} "${PRODUCT_NAME} 앱을 제거할까요?$\r$\n$\r$\n이 PC에 저장된 로그인 정보도 지워집니다. 창 위치와 자동 실행 설정도 함께 지워집니다."
+  LangString areYouSureToUninstall ${LANG_KOREAN} "${PRODUCT_NAME} 앱을 제거할까요?$\r$\n$\r$\n이 PC에 저장된 로그인 정보도 지워집니다.$\r$\n창 위치와 자동 실행 설정도 함께 지워집니다."
   LangString areYouSureToUninstall ${LANG_ENGLISH} "Uninstall ${PRODUCT_NAME}?$\r$\n$\r$\nYour sign-in on this PC will also be removed, along with the window position and startup settings."
   !pragma warning pop
+
+  !ifdef BUILD_UNINSTALLER
+    # 스택으로 받은 폴더를 지운다. 제거할 때 링크(0x400)를 따라가지 않는다
+    Function un.removeTree
+      Exch $R0
+      Push $R1
+      Push $R2
+      Push $R3
+      Push $R4
+
+      FindFirst $R1 $R2 "$R0\*.*"
+      ${doUntil} $R2 == ""
+        ${if} $R2 != "."
+        ${andIf} $R2 != ".."
+          StrCpy $R3 "$R0\$R2"
+          System::Call 'kernel32::GetFileAttributesW(w R3) i .R4'
+          ${if} $R4 != -1
+            IntOp $R4 $R4 & 0x410
+            ${if} $R4 >= 0x400
+              System::Call 'kernel32::SetFileAttributesW(w R3, i 0x80)'
+            ${endIf}
+            ${if} $R4 = 0x410
+              System::Call 'kernel32::RemoveDirectoryW(w R3)'
+            ${elseIf} $R4 = 0x400
+              System::Call 'kernel32::DeleteFileW(w R3)'
+            ${elseIf} $R4 = 0x10
+              Push $R3
+              Call un.removeTree
+            ${else}
+              Delete "$R3"
+            ${endIf}
+          ${endIf}
+        ${endIf}
+        FindNext $R1 $R2
+      ${loop}
+      FindClose $R1
+      RMDir "$R0"
+
+      Pop $R4
+      Pop $R3
+      Pop $R2
+      Pop $R1
+      Pop $R0
+    FunctionEnd
+  !endif
 !macroend
 
 !macro customUnInstall
@@ -30,7 +75,8 @@
       IntOp $R4 $R3 & 0x410
       ${if} $R3 != -1
       ${andIf} $R4 = 0x10
-        RMDir /r "$APPDATA\myworld-notify-desktop"
+        Push "$APPDATA\myworld-notify-desktop"
+        Call un.removeTree
       ${endIf}
     ${endIf}
   ${endIf}
