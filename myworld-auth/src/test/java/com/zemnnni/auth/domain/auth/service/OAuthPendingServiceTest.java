@@ -116,6 +116,18 @@ class OAuthPendingServiceTest {
     }
 
     @Test
+    @DisplayName("가입 닉네임의 길이·문자 검사")
+    void registerNicknameShape() {
+        Pending p = fresh(null, false);
+
+        assertCode(() -> service.register(registerRequest(p.token(), "가".repeat(51)), p.browserKey()), AuthErrorCode.FIELD_TOO_LONG);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉\u0000네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉\n네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        verifyNoInteractions(userRepository, userOauthRepository, refreshTokenService);
+        assertThat(store.get(p.token(), p.browserKey())).isNotNull();
+    }
+
+    @Test
     @DisplayName("계정 id가 빈 대기 정보는 조회 전에 거절한다")
     void confirmRejectsEntryWithoutUserId() {
         Pending existing = pending(store.buildExisting(null, "KAKAO", "kakao-1", EMAIL, true, "홍길동"));

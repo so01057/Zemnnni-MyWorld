@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class UserServiceValueCheckTest {
 
     private static final String[] BLANKS = {null, "", "   "};
+    private static final String[] WITH_CONTROL = {"t82\u0000", "\u0000t82", "t82\nuser", "t82\tuser", "t82\u007f", "t82\u009f"};
 
     @Mock private UserRepository userRepository;
     @Mock private RoleRepository roleRepository;
@@ -67,5 +68,40 @@ class UserServiceValueCheckTest {
             assertRejected(() -> service.registerUser("t87-user", "made-up", blank), AuthErrorCode.NICKNAME_REQUIRED);
         }
         verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("아이디 중복 확인의 길이·문자 검사")
+    void loginIdCheckShape() {
+        assertRejected(() -> service.checkLoginIdExists("u".repeat(UserService.LOGIN_ID_MAX_LENGTH + 1)), AuthErrorCode.FIELD_TOO_LONG);
+        for (String value : WITH_CONTROL) {
+            assertRejected(() -> service.checkLoginIdExists(value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    @DisplayName("가입의 길이·문자 검사")
+    void registrationShape() {
+        assertRejected(() -> service.registerUser("u".repeat(UserService.LOGIN_ID_MAX_LENGTH + 1), "made-up", "t82"),
+                AuthErrorCode.FIELD_TOO_LONG);
+        assertRejected(() -> service.registerUser("t82-user", "p".repeat(UserService.PASSWORD_MAX_LENGTH + 1), "t82"),
+                AuthErrorCode.FIELD_TOO_LONG);
+        assertRejected(() -> service.registerUser("t82-user", "made-up", "n".repeat(UserService.NICKNAME_MAX_LENGTH + 1)),
+                AuthErrorCode.FIELD_TOO_LONG);
+        for (String value : WITH_CONTROL) {
+            assertRejected(() -> service.registerUser(value, "made-up", "t82"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+            assertRejected(() -> service.registerUser("t82-user", value, "t82"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+            assertRejected(() -> service.registerUser("t82-user", "made-up", value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("회원 검색어의 길이·문자 검사")
+    void keywordShape() {
+        assertRejected(() -> service.findUsers(0, 20, "k".repeat(UserService.KEYWORD_MAX_LENGTH + 1)), AuthErrorCode.FIELD_TOO_LONG);
+        assertRejected(() -> service.findUsers(0, 20, "t82\u0000"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        verifyNoInteractions(userRepository);
     }
 }

@@ -54,6 +54,42 @@ class PortalServiceServiceTest {
     }
 
     @Test
+    @DisplayName("등록·수정의 길이·문자 검사")
+    void textShape() {
+        PortalServiceRequest tooLong = new PortalServiceRequest();
+        tooLong.setServiceKey("k".repeat(51));
+        PortalServiceRequest withControl = new PortalServiceRequest();
+        withControl.setName("t82\u0000");
+        PortalServiceRequest singleLine = new PortalServiceRequest();
+        singleLine.setUrl("https://example.com/\n");
+        PortalServiceRequest description = new PortalServiceRequest();
+        description.setDescription("t82\u0000");
+
+        for (PortalServiceRequest request : List.of(tooLong, withControl, singleLine, description)) {
+            AuthErrorCode expected = request == tooLong ? AuthErrorCode.FIELD_TOO_LONG : AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED;
+            assertThatThrownBy(() -> service.create(request))
+                    .isInstanceOf(ZemnnniException.class)
+                    .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(expected);
+            assertThatThrownBy(() -> service.update("01hqp15svc0000000000000000", request))
+                    .isInstanceOf(ZemnnniException.class)
+                    .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(expected);
+        }
+        org.mockito.Mockito.verifyNoInteractions(portalServiceRepository);
+    }
+
+    @Test
+    @DisplayName("설명은 여러 줄을 받는다")
+    void descriptionAcceptsLines() {
+        PortalServiceRequest request = new PortalServiceRequest();
+        request.setServiceKey("t82");
+        request.setName("t82");
+        request.setUrl("https://example.com");
+        request.setDescription("첫 줄\n둘째 줄\t끝");
+
+        assertThat(service.create(request).description()).isEqualTo("첫 줄\n둘째 줄\t끝");
+    }
+
+    @Test
     @DisplayName("등록 시 노출 여부 Y, 상태 ACTIVE, 정렬 0이 기본값이다")
     void createAppliesDefaults() {
         PortalServiceRequest request = new PortalServiceRequest();

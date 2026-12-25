@@ -146,7 +146,7 @@ class AuthServiceTest {
                     () -> authService.login(new LoginRequest("testuser", "any_pwd")));
             assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
         }
-        verifyNoInteractions(passwordEncoder, refreshTokenService);
+        verifyNoInteractions(refreshTokenService);
     }
 
     @Test
@@ -163,12 +163,17 @@ class AuthServiceTest {
                 .build();
 
         given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+        given(passwordEncoder.matches("correct_pwd", "hashed_pwd")).willReturn(true);
 
         /* when & then */
         ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
             authService.login(request);
         });
         assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.ACCOUNT_LOCKED);
+
+        ZemnnniException mismatch = assertThrows(ZemnnniException.class,
+                () -> authService.login(new LoginRequest("testuser", "wrong_pwd")));
+        assertThat(mismatch.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
     }
 
     @Test

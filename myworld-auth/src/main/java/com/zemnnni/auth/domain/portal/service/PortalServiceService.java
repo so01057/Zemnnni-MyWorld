@@ -5,6 +5,7 @@ import com.zemnnni.auth.domain.portal.dto.PortalServiceResponse;
 import com.zemnnni.auth.domain.portal.entity.PortalService;
 import com.zemnnni.auth.domain.portal.repository.PortalServiceRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
@@ -45,6 +46,7 @@ public class PortalServiceService {
 
     @Transactional
     public PortalServiceResponse create(final PortalServiceRequest request) {
+        checkText(request);
         PortalService service = PortalService.builder()
                 .id(UlidUtils.generate())
                 .serviceKey(require(request.getServiceKey(), "serviceKey"))
@@ -64,6 +66,7 @@ public class PortalServiceService {
 
     @Transactional
     public PortalServiceResponse update(final String id, final PortalServiceRequest request) {
+        checkText(request);
         PortalService service = portalServiceRepository.findById(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.PORTAL_SERVICE_NOT_FOUND));
         if (request.getServiceKey() != null)  service.setServiceKey(request.getServiceKey());
@@ -87,6 +90,18 @@ public class PortalServiceService {
         }
         portalServiceRepository.deleteById(id);
         log.info("[PortalServiceService] 서비스 삭제 id={}", id);
+    }
+
+    /* 글자 값은 칸 길이 안이어야 한다. 설명만 여러 줄을 받는다 */
+    private static void checkText(final PortalServiceRequest request) {
+        InputText.check(request.getServiceKey(), "serviceKey", 50);
+        InputText.check(request.getName(), "name", 100);
+        InputText.checkMultiline(request.getDescription(), "description", 500);
+        InputText.check(request.getUrl(), "url", 500);
+        InputText.check(request.getIcon(), "icon", 100);
+        InputText.check(request.getCategory(), "category", 50);
+        InputText.check(request.getVisibleYn(), "visibleYn", 1);
+        InputText.check(request.getStatus(), "status", 20);
     }
 
     private static String require(final String value, final String field) {

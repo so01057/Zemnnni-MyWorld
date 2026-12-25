@@ -15,12 +15,14 @@
  * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
  * 재사용을 감지해 끊는 것도 갱신과 같은 트랜잭션에서 하고, 그 예외(RefreshTokenReusedException)는 트랜잭션을 되돌리지 않아 끊은 것이 커밋된다.
  * 요청 하나는 어느 길에서든 커넥션을 하나만 쓴다. 이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+ * 사용자 행 잠금은 UserRowLock으로 얻는다. 기다리는 시간에 제한이 있고 넘기면 503으로 답한다.
  */
 package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.entity.RefreshToken;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -55,11 +57,14 @@ public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final SystemSettingService settingService;
     private final Clock clock;
+    private final UserRowLock userRowLock;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock) {
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock,
+                               UserRowLock userRowLock) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.settingService = settingService;
         this.clock = clock;
+        this.userRowLock = userRowLock;
     }
 
     public record RotationResult(String userId, String rawToken) {}
@@ -94,7 +99,7 @@ public class RefreshTokenService {
         final LocalDateTime now = LocalDateTime.now(clock);
         final boolean locked = !isSettled(tokenHash, now);
         if (locked) {
-            refreshTokenRepository.lockUserByTokenHash(tokenHash);
+            userRowLock.lockUserByTokenHash(tokenHash);
         }
         final RefreshToken token = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
@@ -140,7 +145,7 @@ public class RefreshTokenService {
      */
     @Transactional
     public void revokeAllForUser(final String userId) {
-        refreshTokenRepository.lockUser(userId);
+        userRowLock.lockUser(userId);
         revokeAll(userId);
     }
 
@@ -165,7 +170,7 @@ public class RefreshTokenService {
                 log.debug("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 - 이미 전체 무효화됨. userId: {}", userId);
                 return;
             }
-            refreshTokenRepository.lockUser(userId);
+            userRowLock.lockUser(userId);
         }
         revokeAll(userId);
         log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", userId);

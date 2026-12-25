@@ -21,6 +21,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.constants.Language;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -48,6 +49,12 @@ public class UserService {
 
     /* 관리자 회원 목록 페이지 크기 상한 (B-9) */
     static final int MAX_PAGE_SIZE = 100;
+
+    /* 글자 값의 길이. 아이디와 닉네임은 칸 길이와 같다 */
+    static final int LOGIN_ID_MAX_LENGTH = 50;
+    static final int NICKNAME_MAX_LENGTH = 50;
+    static final int PASSWORD_MAX_LENGTH = 200;
+    static final int KEYWORD_MAX_LENGTH = 50;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -103,6 +110,7 @@ public class UserService {
      * @return 역할이 채워진 회원 페이지
      */
     public PageResponse<UserDetailResponse> findUsers(final int page, final int size, final String keyword) {
+        InputText.check(keyword, "검색어", KEYWORD_MAX_LENGTH);
         final Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
                 Sort.by(Sort.Direction.DESC, "createDt").and(Sort.by("id")));
         final Page<User> users = keyword == null || keyword.isBlank()
@@ -132,6 +140,7 @@ public class UserService {
      */
     public boolean checkLoginIdExists(final String loginId) {
         requireText(loginId, "아이디");
+        InputText.check(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
         log.debug("[UserService] 로그인 ID 중복 여부 확인 - loginId: {}", loginId);
         return userRepository.findByLoginId(loginId).isPresent();
     }
@@ -152,6 +161,9 @@ public class UserService {
         if (nickname == null || nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
+        InputText.check(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
+        InputText.check(password, "비밀번호", PASSWORD_MAX_LENGTH);
+        InputText.check(nickname, "닉네임", NICKNAME_MAX_LENGTH);
         log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, nickname);
 
         userRepository.findByLoginId(loginId)

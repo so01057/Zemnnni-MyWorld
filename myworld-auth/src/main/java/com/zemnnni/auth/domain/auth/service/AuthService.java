@@ -20,7 +20,9 @@ import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
+import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,6 +48,7 @@ public class AuthService {
     private final StringRedisTemplate stringRedisTemplate;
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
+    private volatile String placeholderPassword;
 
     /* 수동 생성자 주입 표준 */
     public AuthService(UserRepository userRepository, UserPreferenceRepository userPreferenceRepository,
@@ -57,6 +60,21 @@ public class AuthService {
         this.stringRedisTemplate = stringRedisTemplate;
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
+    }
+
+    /* 계정의 비밀번호 대신 견줄 값. 어느 계정의 것도 아니고 실행 때 만든다 */
+    @PostConstruct
+    void preparePlaceholderPassword() {
+        placeholderPassword();
+    }
+
+    private String placeholderPassword() {
+        String value = placeholderPassword;
+        if (value == null) {
+            value = passwordEncoder.encode(UlidUtils.generate() + UlidUtils.generate());
+            placeholderPassword = value;
+        }
+        return value;
     }
 
     /* 액세스 토큰(JSON 응답 바디)과 리프레시 토큰(HttpOnly 쿠키용 원문)을 함께 반환하기 위한 내부 전달용 -
@@ -71,29 +89,26 @@ public class AuthService {
      */
     @Transactional
     public AuthTokens login(final LoginRequest request) {
-        /* 0. 값이 빈 요청은 조회 전에 거절 */
-        if (request == null || request.hasBlankField()) {
+        /* 0. 쓸 수 없는 값의 요청은 조회 전에 거절 */
+        if (request == null || request.hasUnusableField()) {
             throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
         }
         log.debug("[AuthService] 로그인 인증 프로세스 수신 - ID: {}", request.getLoginId());
 
         /* 1. 로그인 ID로 회원 DB 스캔 */
-        final User user = userRepository.findByLoginId(request.getLoginId())
-                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.LOGIN_FAILED));
+        final User user = userRepository.findByLoginId(request.getLoginId()).orElse(null);
 
-        /* 비밀번호가 없는 계정은 비밀번호 로그인을 할 수 없다 */
-        if (!PasswordMatcher.hasPassword(user.getPassword())) {
+        /* 2. 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder). 견줄 비밀번호가 없는 요청도 견주기는 하고 로그인 실패로 답한다 */
+        final boolean hasPassword = user != null && PasswordMatcher.hasPassword(user.getPassword());
+        final boolean matched = PasswordMatcher.matches(passwordEncoder, request.getPassword(),
+                hasPassword ? user.getPassword() : placeholderPassword());
+        if (!hasPassword || !matched) {
             throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
         }
 
-        /* 2. 회원 활성 사용여부 검증 (useYn VARCHAR(1) 'Y'/'N' 표준 규격) */
+        /* 3. 회원 활성 사용여부 검증 (useYn VARCHAR(1) 'Y'/'N' 표준 규격) */
         if (!YnUtils.Y.equals(user.getUseYn())) {
             throw new ZemnnniException(AuthErrorCode.ACCOUNT_LOCKED);
-        }
-
-        /* 3. 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder) */
-        if (!PasswordMatcher.matches(passwordEncoder, request.getPassword(), user.getPassword())) {
-            throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
         }
 
         /* 4. 유저 권한 정보 조회 */

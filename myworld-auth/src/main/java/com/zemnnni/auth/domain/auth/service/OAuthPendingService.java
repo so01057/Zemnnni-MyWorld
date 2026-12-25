@@ -19,6 +19,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
@@ -44,6 +45,8 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 public class OAuthPendingService {
+
+    private static final int NICKNAME_MAX_LENGTH = 50;
 
     /* auth_users.email의 unique 제약 이름 (V3 마이그레이션) */
     static final String EMAIL_UNIQUE_CONSTRAINT = "uq_auth_users_email";
@@ -176,6 +179,7 @@ public class OAuthPendingService {
         if (nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
+        InputText.check(nickname, "닉네임", NICKNAME_MAX_LENGTH);
 
         PendingEntry entry = requireEntry(token, browserKey);
         rejectEmailInUse(entry);

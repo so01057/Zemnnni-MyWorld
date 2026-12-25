@@ -2,7 +2,9 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zemnnni.auth.domain.auth.controller.AuthController;
+import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.support.AuthCookieWriter;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -47,6 +50,9 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,7 +76,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRoleResolver.class,
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRoleResolver.class, UserRowLock.class,
         LoginValueCheckTest.TestBeans.class})
 class LoginValueCheckTest {
 
@@ -86,7 +92,7 @@ class LoginValueCheckTest {
 
         @Bean
         PasswordEncoder passwordEncoder() {
-            return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+            return Mockito.spy(PasswordEncoderFactories.createDelegatingPasswordEncoder());
         }
     }
 
@@ -245,5 +251,54 @@ class LoginValueCheckTest {
                 .andExpect(jsonPath("$.data.user.id").value(user.getId()));
         assertLoginFailed(body("t87-user", madeUpPassword()));
         assertLoginFailed(body("t87-unknown", password));
+    }
+
+    @Test
+    @DisplayName("쓰지 않는 계정의 로그인 응답")
+    void inactiveAccountResponse() throws Exception {
+        String password = madeUpPassword();
+        userRepository.save(activeUser()
+                .loginId("t82-inactive")
+                .password(passwordEncoder.encode(password))
+                .useYn(YnUtils.N)
+                .build());
+
+        assertLoginFailed(body("t82-inactive", madeUpPassword()));
+        login(body("t82-inactive", password))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH002"));
+    }
+
+    @Test
+    @DisplayName("견줄 비밀번호가 없는 로그인 요청의 처리")
+    void loginWithoutStoredPassword() throws Exception {
+        userRepository.save(activeUser().loginId("t82-nopw").build());
+        String password = madeUpPassword();
+
+        for (String loginId : List.of("t82-unknown", "t82-nopw")) {
+            clearInvocations(passwordEncoder);
+            assertLoginFailed(body(loginId, password));
+            verify(passwordEncoder, times(1)).matches(anyString(), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("로그인 요청의 길이·문자 검사")
+    void loginValueShape() throws Exception {
+        String password = madeUpPassword();
+        userRepository.save(activeUser().loginId("t82-user").password(passwordEncoder.encode(password)).build());
+        clearInvocations(passwordEncoder);
+
+        assertLoginFailed(body("t82-user\u0000", password));
+        assertLoginFailed(body("\u0000t82-user", password));
+        assertLoginFailed(body("t82-user\n", password));
+        assertLoginFailed(body("t82-user\u007f", password));
+        assertLoginFailed(body("t82-user", password + "\u0000"));
+        assertLoginFailed(body("t82-user", password + "\u0085"));
+        assertLoginFailed(body("u".repeat(LoginRequest.LOGIN_ID_MAX_LENGTH + 1), password));
+        assertLoginFailed(body("t82-user", "p".repeat(LoginRequest.PASSWORD_MAX_LENGTH + 1)));
+        verify(passwordEncoder, times(0)).matches(anyString(), anyString());
+
+        login(body("t82-user", password)).andExpect(status().isOk());
     }
 }
