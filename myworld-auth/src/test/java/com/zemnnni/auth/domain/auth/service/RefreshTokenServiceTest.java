@@ -54,9 +54,9 @@ class RefreshTokenServiceTest {
         service = new RefreshTokenService(refreshTokenRepository, settingService, clock);
     }
 
-    private RefreshToken stored(final LocalDateTime expiresDt, final String revokedYn, final LocalDateTime modifyDt) {
+    private RefreshToken stored(final LocalDateTime expiresDt, final String revokedYn, final LocalDateTime rotatedDt) {
         return RefreshToken.builder().id("old").userId(USER_ID).tokenHash("hash")
-                .expiresDt(expiresDt).revokedYn(revokedYn).modifyDt(modifyDt).build();
+                .expiresDt(expiresDt).revokedYn(revokedYn).rotatedDt(rotatedDt).build();
     }
 
     private void storedTokenIs(final RefreshToken token) {
@@ -79,7 +79,7 @@ class RefreshTokenServiceTest {
     @Test
     @DisplayName("만료 시각이 지난 토큰은 SESSION_EXPIRED")
     void expiredToken() {
-        storedTokenIs(stored(NOW.minusSeconds(1), "N", NOW.minusDays(1)));
+        storedTokenIs(stored(NOW.minusSeconds(1), "N", null));
 
         assertThatThrownBy(() -> service.rotate("raw"))
                 .isInstanceOf(ZemnnniException.class)
@@ -90,7 +90,7 @@ class RefreshTokenServiceTest {
     @DisplayName("정상 토큰은 이전 토큰을 폐기(대체 ID 기록)하고 만료 30일짜리 새 토큰을 발급한다")
     void rotatesValidToken() {
         /* given */
-        RefreshToken old = stored(NOW.plusDays(10), "N", NOW.minusDays(1));
+        RefreshToken old = stored(NOW.plusDays(10), "N", null);
         storedTokenIs(old);
         given(settingService.getInt(eq(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS), eq(30))).willReturn(30);
 
@@ -105,17 +105,18 @@ class RefreshTokenServiceTest {
         verify(refreshTokenRepository, atLeastOnce()).save(saved.capture());
         RefreshToken issued = saved.getAllValues().stream().filter(t -> !t.getId().equals("old")).findFirst().orElseThrow();
         assertThat(old.getReplacedById()).isEqualTo(issued.getId());
+        assertThat(old.getRotatedDt()).isEqualTo(NOW);
         assertThat(issued.getExpiresDt()).isEqualTo(NOW.plusDays(30));
         assertThat(issued.getRevokedYn()).isEqualTo("N");
         assertThat(issued.getTokenHash()).hasSize(64).isNotEqualTo(result.rawToken());
     }
 
     @Test
-    @DisplayName("폐기된 토큰을 유예(30초)가 지나 다시 쓰면 도난으로 보고 그 사용자의 토큰을 전부 폐기한다")
+    @DisplayName("갱신으로 바뀐 토큰을 유예(30초)가 지나 다시 쓰면 그 사용자의 토큰을 전부 폐기한다")
     void reuseAfterGraceRevokesAll() {
         /* given */
         storedTokenIs(stored(NOW.plusDays(10), "Y", NOW.minusSeconds(31)));
-        RefreshToken other = stored(NOW.plusDays(5), "N", NOW.minusDays(2));
+        RefreshToken other = stored(NOW.plusDays(5), "N", null);
         given(refreshTokenRepository.findAllByUserIdAndRevokedYn(USER_ID, "N")).willReturn(List.of(other));
 
         /* when & then */
@@ -127,7 +128,7 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    @DisplayName("폐기된 토큰이라도 유예 30초 안이면(여러 앱 동시 갱신) 새 토큰을 발급하고 전체 폐기하지 않는다")
+    @DisplayName("갱신으로 바뀐 토큰은 유예 30초 안이면(여러 앱 동시 갱신) 새 토큰을 발급하고 전체 폐기하지 않는다")
     void reuseWithinGraceIsAllowed() {
         /* given */
         storedTokenIs(stored(NOW.plusDays(10), "Y", NOW.minusSeconds(10)));
