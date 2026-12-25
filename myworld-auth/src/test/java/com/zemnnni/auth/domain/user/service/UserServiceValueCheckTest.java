@@ -141,4 +141,19 @@ class UserServiceValueCheckTest {
         assertRejected(() -> service.findUsers(0, 20, "t82\u0000"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         verifyNoInteractions(userRepository);
     }
+
+    @Test
+    @DisplayName("가입의 닉네임은 NFC로 맞춰 저장하고, 보이는 글자가 없으면 빈 값으로 거절한다")
+    void nicknameIsNormalizedBeforeSaving() {
+        String filler = String.valueOf((char) 0x3164);
+        assertRejected(() -> service.registerUser("t89-user", "made-up", filler), AuthErrorCode.NICKNAME_REQUIRED);
+        assertRejected(() -> service.registerUser("t89-user", "made-up", "t89" + filler), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        verifyNoInteractions(userRepository, passwordEncoder);
+
+        org.mockito.BDDMockito.given(userRepository.save(org.mockito.ArgumentMatchers.any())).willAnswer(call -> call.getArgument(0));
+        org.mockito.BDDMockito.given(roleRepository.findByRoleName("ROLE_USER")).willReturn(java.util.Optional.of(
+                com.zemnnni.auth.domain.user.entity.Role.builder().id("01hqp15role000000000000000").build()));
+        String decomposed = java.text.Normalizer.normalize("홍길동", java.text.Normalizer.Form.NFD);
+        org.assertj.core.api.Assertions.assertThat(service.registerUser("t89-user", "made-up", decomposed).getNickname()).isEqualTo("홍길동");
+    }
 }

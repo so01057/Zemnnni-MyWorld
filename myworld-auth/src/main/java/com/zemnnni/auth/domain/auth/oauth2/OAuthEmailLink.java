@@ -42,10 +42,10 @@ public final class OAuthEmailLink {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    /* 견줄 수 있는 이메일인지. 맞추기(normalize) 전의 값으로 본다. 아니면 잇지도, 새로 저장하지도, 확인 표식을 올리지도 않는다.
+    /* 견줄 수 있는 이메일인지(제어 문자가 없는 ASCII). 맞추기(normalize) 전의 값으로 본다. 아니면 잇지도, 새로 저장하지도, 확인 표식을 올리지도 않는다.
        빈 값은 여기서 거르지 않는다(이메일이 없는 소셜 계정은 따로 다룬다) */
     public static boolean comparable(final String email) {
-        return email == null || email.chars().allMatch(c -> c < 0x80);
+        return email == null || email.chars().allMatch(c -> c < 0x80 && !Character.isISOControl(c));
     }
 
     /* 맞춘 값이 이메일 칸에 들어가지 않는 길이인지 */

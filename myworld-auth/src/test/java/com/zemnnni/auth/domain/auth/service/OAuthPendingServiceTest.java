@@ -1095,4 +1095,18 @@ class OAuthPendingServiceTest {
         verify(userRepository, never()).markEmailVerified(any(), any(), any());
         verify(userRepository, never()).saveAndFlush(any());
     }
+
+    @Test
+    @DisplayName("소셜 가입의 닉네임은 NFC로 맞춰 저장하고, 보이는 글자가 없으면 빈 값으로 거절한다")
+    void registerNormalizesNickname() {
+        Pending p = fresh(EMAIL, true);
+        String filler = String.valueOf((char) 0x3164);
+        assertCode(() -> service.register(registerRequest(p.token(), filler), p.browserKey()), AuthErrorCode.NICKNAME_REQUIRED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉" + filler), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+
+        givenRegisterable();
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+        String decomposed = java.text.Normalizer.normalize("새사용자", java.text.Normalizer.Form.NFD);
+        assertThat(service.register(registerRequest(p.token(), decomposed), p.browserKey()).body().getUser().getNickname()).isEqualTo("새사용자");
+    }
 }

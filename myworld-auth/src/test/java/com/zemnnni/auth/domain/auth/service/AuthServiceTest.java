@@ -2,6 +2,7 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
@@ -11,10 +12,10 @@ import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -63,8 +64,17 @@ class AuthServiceTest {
     @Mock
     private RefreshTokenService refreshTokenService;
 
-    @InjectMocks
     private AuthService authService;
+
+    @BeforeEach
+    void setUp() {
+        authService = authServiceWithWriteLimit(LogoutTimeRecorder.WRITE_LIMIT_MS);
+    }
+
+    private AuthService authServiceWithWriteLimit(final long writeLimitMs) {
+        return new AuthService(userRepository, userPreferenceRepository, passwordEncoder,
+                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), refreshTokenService, userRoleResolver);
+    }
 
     @Test
     @DisplayName("올바른 로그인 정보 입력 시 로그인 성공 및 JWT·리프레시 토큰 반환")
@@ -216,7 +226,7 @@ class AuthServiceTest {
             return null;
         }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
         runAfterRevoked();
-        authService.logoutTimeWriteLimitMs = 100;
+        authService = authServiceWithWriteLimit(100);
 
         /* when & then */
         assertThrows(org.springframework.dao.QueryTimeoutException.class, () -> authService.logout(userId, null));

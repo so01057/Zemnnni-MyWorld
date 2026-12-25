@@ -337,4 +337,45 @@ class CustomOAuth2UserServiceTest {
                 .isInstanceOf(OAuth2AuthenticationException.class);
         verify(userOauthRepository, never()).findByProviderAndProviderUid(any(), any());
     }
+
+    @Test
+    @DisplayName("소셜이 준 이메일의 글자를 검사함: 제어 문자가 있으면 조회하지 않고 잇지도 가입하지도 않는다")
+    void emailCharactersAreChecked() {
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+
+        for (char c : new char[] {0x00, 0x01, 0x0A, 0x1F, 0x7F, 0x85}) {
+            for (String email : new String[] {c + EMAIL, EMAIL + c, "ho" + c + "ng@example.com"}) {
+                assertThat(pendingOf("GOOGLE", google("g-1", email, true)).status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+                assertThat(pendingOf("KAKAO", kakao(7L, email, true, true)).status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+            }
+        }
+        verify(userRepository, never()).findAllByNormalizedEmail(any());
+    }
+
+    @Test
+    @DisplayName("소셜이 준 닉네임의 글자를 검사함: 제어 문자는 빼고 쓰고, 남는 것이 없으면 닉네임이 없을 때와 같다")
+    void nicknameCharactersAreChecked() {
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+        String nul = String.valueOf((char) 0);
+        Map<String, String> expected = Map.of("홍" + nul + "길동", "홍길동", nul + " 홍길동 " + nul, "홍길동", nul + nul, "", "홍 길동", "홍 길동");
+
+        expected.forEach((given, used) -> {
+            Map<String, Object> attrs = google("g-1", EMAIL, true);
+            attrs.put("name", given);
+            PendingEntry entry = pendingOf("GOOGLE", attrs);
+            assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
+            assertThat(entry.nickname()).isEqualTo(used);
+        });
+    }
+
+    @Test
+    @DisplayName("소셜이 준 사용자 id의 글자를 검사함: 제어 문자가 있으면 조회하지 않고 로그인 실패로 끝낸다")
+    void providerUidCharactersAreChecked() {
+        for (String uid : new String[] {(char) 0 + "g-1", "g" + (char) 0 + "1"}) {
+            assertThatThrownBy(() -> service.createPending("GOOGLE", google(uid, EMAIL, true)))
+                    .isInstanceOf(OAuth2AuthenticationException.class);
+        }
+        verify(userOauthRepository, never()).findByProviderAndProviderUid(any(), any());
+    }
 }

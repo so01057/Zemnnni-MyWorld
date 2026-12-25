@@ -158,13 +158,10 @@ public class UserService {
     public UserDetailResponse registerUser(final String loginId, final String password, final String nickname) {
         requireText(loginId, "아이디");
         requireText(password, "비밀번호");
-        if (nickname == null || nickname.isBlank()) {
-            throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
-        }
+        final String savedNickname = InputText.nickname(nickname, NICKNAME_MAX_LENGTH);
         InputText.checkIdentifier(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
         InputText.check(password, "비밀번호", PASSWORD_MAX_LENGTH);
-        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
-        log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, nickname);
+        log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, savedNickname);
 
         userRepository.findByLoginId(loginId)
                 .ifPresent(u -> { 
@@ -176,7 +173,7 @@ public class UserService {
                 .id(UlidUtils.generate())
                 .loginId(loginId)
                 .password(passwordEncoder.encode(password)) /* DelegatingPasswordEncoder 로 비밀번호 단방향 암호화 적재 */
-                .nickname(nickname)
+                .nickname(savedNickname)
                 .status("ACTIVE") /* 기본 활성 상태 */
                 .useYn(YnUtils.Y) /* Boolean 배제: VARCHAR(1) Y/N */
                 .build();

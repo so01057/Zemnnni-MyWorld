@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @작성일 : 2026-10-22
  * @설명 : 비로그인도 허용하는 본인인증 요청에서 @AuthenticationPrincipal AuthUser가 비로그인이면 null, 로그인이면 사용자 ID로 전달되는지 검증 (A-2 TC-003)
  */
-@WebMvcTest(TossVerificationController.class)
+@WebMvcTest(controllers = TossVerificationController.class, properties = "auth.identity-verification.enabled=true")
 @AutoConfigureMockMvc(addFilters = false)
 class TossVerificationControllerTest {
 

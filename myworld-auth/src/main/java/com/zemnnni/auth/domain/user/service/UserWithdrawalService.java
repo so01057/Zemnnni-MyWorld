@@ -7,6 +7,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
@@ -19,17 +20,13 @@ import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
-import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.exception.ZemnnniException;
-import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -54,13 +51,13 @@ public class UserWithdrawalService {
     private final UserPreferenceRepository userPreferenceRepository;
     private final UserAppIconRepository userAppIconRepository;
     private final TossVerificationRepository tossVerificationRepository;
-    private final StringRedisTemplate stringRedisTemplate;
+    private final LogoutTimeRecorder logoutTimeRecorder;
     private final PasswordEncoder passwordEncoder;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
-                                 TossVerificationRepository tossVerificationRepository, StringRedisTemplate stringRedisTemplate,
+                                 TossVerificationRepository tossVerificationRepository, LogoutTimeRecorder logoutTimeRecorder,
                                  PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
@@ -69,7 +66,7 @@ public class UserWithdrawalService {
         this.userPreferenceRepository = userPreferenceRepository;
         this.userAppIconRepository = userAppIconRepository;
         this.tossVerificationRepository = tossVerificationRepository;
-        this.stringRedisTemplate = stringRedisTemplate;
+        this.logoutTimeRecorder = logoutTimeRecorder;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -140,11 +137,10 @@ public class UserWithdrawalService {
         log.info("[UserWithdrawalService] 회원 탈퇴 처리 완료 - userId: {}", userId);
     }
 
-    /* 이미 발급된 액세스 토큰도 바로 막는다(통합 로그아웃과 같은 표식). Redis가 없어도 탈퇴는 진행하고, 토큰은 만료로 끝난다 */
+    /* 이미 발급된 액세스 토큰도 바로 막는다(통합 로그아웃과 같은 표식). Redis가 없거나 제한 시간 안에 답하지 않아도 탈퇴는 진행하고, 토큰은 만료로 끝난다 */
     private void revokeIssuedTokens(final String userId) {
         try {
-            stringRedisTemplate.opsForValue().set(AuthConstants.logoutKey(userId),
-                    String.valueOf(System.currentTimeMillis()), Duration.ofMillis(JwtUtils.getExpirationTimeMs()));
+            logoutTimeRecorder.record(userId);
         } catch (Exception e) {
             log.warn("[UserWithdrawalService] 탈퇴 회원 토큰 차단 표식 기록 실패 - userId: {}, message: {}", userId, e.getMessage());
         }

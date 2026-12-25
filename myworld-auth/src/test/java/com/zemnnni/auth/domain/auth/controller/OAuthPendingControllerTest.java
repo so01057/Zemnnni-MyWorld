@@ -122,7 +122,7 @@ class OAuthPendingControllerTest {
         mockMvc.perform(get("/api/v1/auth/oauth/pending/t1").cookie(new Cookie(COOKIE, "key-1")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("AUTH044"))
-                .andExpect(jsonPath("$.detail").value("이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."));
+                .andExpect(jsonPath("$.detail").value("이미 가입된 이메일이에요. 처음 가입한 방법으로 로그인해 주세요."));
     }
 
     @Test

@@ -29,10 +29,7 @@ const pathsOf = (calls) => calls.map((c) => c.url.slice(AUTH.length));
 /* ── 문구 ── */
 
 test('화면이 쓰는 안내·오류 문구는 한 가지 말투("~어요/~주세요")다', () => {
-  /* 서버 문구(AUTH018)와 같은 글이라 서버와 함께 바꿀 것만 빼고 */
-  const { pendingExpired, ...own } = MSG;
-  assert.match(pendingExpired, /^인증 세션이 만료/);
-  for (const [name, text] of Object.entries(own)) {
+  for (const [name, text] of Object.entries(MSG)) {
     for (const sentence of text.split(/(?<=\.)\s+/)) assert.match(sentence, /(어요|아요|해요|돼요|주세요)\.$/, `${name}: ${sentence}`);
     assert.doesNotMatch(text, /습니다|십시오|\p{Extended_Pictographic}/u, name);
   }

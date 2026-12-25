@@ -109,4 +109,47 @@ class InputTextTest {
         assertRejected(() -> InputText.checkMultiline("첫 줄\u000b", "설명", 50), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         assertRejected(() -> InputText.checkMultiline("가".repeat(51), "설명", 50), AuthErrorCode.FIELD_TOO_LONG);
     }
+
+    private static String of(final int... codePoints) {
+        return new String(codePoints, 0, codePoints.length);
+    }
+
+    @Test
+    @DisplayName("보이는 글자가 하나도 없는 닉네임은 빈 값으로 다룬다")
+    void nicknameWithoutVisibleCharacterIsBlank() {
+        int[] blank = {0x20, 0xA0, 0x3000, 0x3164, 0x115F, 0x1160, 0xFFA0, 0x00AD, 0x2061, 0x2064, 0x034F, 0x180E, 0x206A, 0x206F,
+                0xE0001, 0xE0041, 0xE007F, 0x200B, 0x200D, 0xFE0F, 0xE0100, 0x2800};
+        for (int code : blank) {
+            for (String value : new String[] {of(code), of(code, code), of(0x20, code, 0x3164)}) {
+                assertRejected(() -> InputText.nickname(value, 50), AuthErrorCode.NICKNAME_REQUIRED);
+            }
+        }
+        assertRejected(() -> InputText.nickname(null, 50), AuthErrorCode.NICKNAME_REQUIRED);
+        assertRejected(() -> InputText.nickname("", 50), AuthErrorCode.NICKNAME_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("채움 문자와 서식 문자는 닉네임에 섞여 있어도 받지 않고, 변형 선택자와 U+034F는 받는다")
+    void nicknameRejectsMixedFillers() {
+        int[] rejected = {0x3164, 0x115F, 0x1160, 0xFFA0, 0x00AD, 0x2061, 0x2062, 0x2063, 0x2064, 0x180E,
+                0x206A, 0x206B, 0x206C, 0x206D, 0x206E, 0x206F, 0xE0001, 0xE0020, 0xE007F, 0x200B, 0x202E, 0x0000};
+        for (int code : rejected) {
+            assertRejected(() -> InputText.nickname("닉" + of(code) + "네임", 50), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        String heart = of(0x2764, 0xFE0F);
+        String variant = of(0x845B, 0xE0100);
+        for (String value : new String[] {"홍길동", "hong 1", heart, variant, "a" + of(0x034F) + "b", "가" + of(0x200D) + "나"}) {
+            assertThat(InputText.nickname(value, 50)).isEqualTo(value);
+        }
+    }
+
+    @Test
+    @DisplayName("닉네임은 NFC로 맞춘 값을 돌려주고 길이도 그 값으로 센다")
+    void nicknameIsNormalized() {
+        String decomposed = java.text.Normalizer.normalize("각".repeat(50), java.text.Normalizer.Form.NFD);
+
+        assertThat(decomposed).hasSize(150);
+        assertThat(InputText.nickname(decomposed, 50)).isEqualTo("각".repeat(50));
+        assertRejected(() -> InputText.nickname("가".repeat(51), 50), AuthErrorCode.FIELD_TOO_LONG);
+    }
 }

@@ -4,14 +4,20 @@ import com.zemnnni.auth.domain.auth.toss.service.TossVerificationService;
 import com.zemnnni.common.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.zemnnni.common.auth.AuthUser;
 
+/**
+ * 본인 확인. 지금 부르는 화면이 없어 기본으로 꺼져 있다: auth.identity-verification.enabled가 true일 때만 등록되고,
+ * 꺼져 있으면 이 경로는 없는 경로와 같은 404다. 다시 켜기 전에 할 일은 docs/reference/services/auth-gateway.md에 있다(T-89)
+ */
 @Slf4j
 @RestController
+@ConditionalOnProperty(name = "auth.identity-verification.enabled", havingValue = "true")
 @RequestMapping("/api/v1/auth/toss")
 public class TossVerificationController {
 
