@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:a354252bb04a -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:90ab06919d65 -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -100,7 +100,7 @@ curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 
 ## 보고
 
-검증 워커는 결과를 이 형식으로 올린다(사용자에게 보이는 글이므로 한글).
+검증 워커는 결과를 이 형식으로 올린다(사용자에게 보이는 글이므로 한글). Orca 팀 작업에서 CI 결과로 판정할 때는([`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md)) `명령`과 `증거`에 CI 실행 URL을 적는다.
 
 ```
 검증: PASS | FAIL

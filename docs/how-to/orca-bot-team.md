@@ -8,7 +8,7 @@
 |---|---|---|
 | 1. 접수·계획 | myworld-planner | 스레드 `[T-n] 제목` + Worker spec (아래 형식), 순서·의존 PR |
 | 2. 구현 | myworld-builder | PR (automerge 라벨 없음) + `npm run verify` 결과 |
-| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거 |
+| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거(CI 실행 기록과, 바뀐 동작을 시험한 단계·장면이나 직접 확인) |
 | 3'. 검토 | myworld-reviewer | PR 코멘트 `REVIEW OK` / `REVIEW CHANGES` (화면·컨벤션) |
 | 4. 머지 | CI | `verify`, `secret-scan`, `owner-gate` |
 | 5. 배포 | myworld-ops | 운영 반영 결과, 되돌리기 방법 |
@@ -52,13 +52,72 @@ Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·�
 ## 워커와 Docker
 
 - 동시에 도는 워커는 모든 봇 합쳐 3개까지다. builder가 2개, verifier가 1개를 쓴다. ops와 reviewer는 워커가 필요하면 builder에게 `--type question`으로 자리를 빌린다.
-- Docker Desktop과 로컬 포트는 이 PC에 하나다. Docker 차례는 verifier가 관리한다. 개발 워커는 Docker를 쓰지 않는다(`npm run verify`까지). `verify:e2e`와 이미지 빌드는 verifier 워커가 한다. ops가 운영 이미지를 빌드할 때는 verifier에게 `--type question`으로 차례를 받는다.
+- 무거운 검증은 GitHub CI에서 한다. 개발 워커는 고친 단위만 검증하고(`npm run verify`가 바뀐 단위를 고른다. 한 언어만이면 `npm run verify:go`, `npm run verify:web`처럼) 전체는 CI에 맡긴다. 개발 워커는 Docker를 쓰지 않는다.
+- Docker Desktop과 로컬 포트는 이 PC에 하나다. Docker 차례는 verifier가 관리하고, ops가 운영 이미지를 빌드할 때는 verifier에게 `--type question`으로 차례를 받는다.
+
+### 판정은 CI 결과로 한다
+
+PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence`의 스크린샷을 받아 직접 보고 판정한다.
+
+CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
+
+PR이 `scripts/e2e-smoke.mjs`, `scripts/e2e-screens.mjs`, `scripts/dev-stack.sh`, lint 스크립트, `package.json`을 고쳤으면 CI 결과를 믿기 전에 그 차이를 먼저 읽는다.
+
+```bash
+gh run list --workflow verify.yml --commit <head SHA 40자>
+gh run view <run-id> --json jobs                            # 실행 전체가 아니라 verify job 의 결과를 본다
+gh run view <run-id> --log                                  # 첫머리의 "검증 범위", e2e 를 돌았는지
+gh run download <run-id> -n verify-evidence -D <저장소 밖 새 폴더>   # 다 보면 지운다
+```
+
+- CI의 PR 실행은 바뀐 단위만 돈다. 로그의 "검증 범위"에서 e2e·화면을 건너뛰었으면 그 판정이 이 변경에 맞는지 본다.
+- 로그에 `앞선 검증을 다시 쓴다`가 있으면 그 실행은 lint만 돌았고 증거가 없다. 거기 적힌 실행 번호의 기록과 증거를 보고, 다시 쓴 것이 이 변경에 맞는지 확인한다.
+- `verify-evidence`는 14일 뒤 지워진다. 없으면 아래 버리는 브랜치로 다시 돌린다.
+
+### CI 결과만으로 모자랄 때
+
+CI 결과로 볼 수 없는 확인은 이런 것이다.
+
+- 앱 Dockerfile 이미지 빌드와 그 이미지의 동작
+- k3s 배포와 `k8s/` 매니페스트가 클러스터에서 동작하는지
+- 공개하면 안 되는 보안 재현
+- 이미 데이터가 있는 DB에서의 마이그레이션 (CI는 빈 DB에서 시작한다)
+- 스모크·화면 장면에 없는 조작 흐름
+- PR 실행에서 바뀌지 않았다고 건너뛴 앱의 화면
+- 화면이 있어야 도는 오토 포스팅 pytest (CI에서는 건너뛴다)
+
+공개돼도 되는 시험(사용자처럼 눌러 보는 흐름, 마이그레이션 시험 등)은 버리는 브랜치 `verify/pr-<번호>`에서 GitHub로 돌린다.
+
+1. PR head에 지금 `origin/main`을 합친 브랜치를 만든다. 이 실행은 main을 대신 합쳐 주지 않고 브랜치 끝을 그대로 본다.
+2. 시험만 더한다. 제품 코드는 고치지 않는다. 워크플로는 `scripts/verify.sh`가 부르는 것만 돌리므로, 새 스크립트는 파일만 두지 말고 `scripts/e2e-screens.mjs`나 `scripts/e2e-smoke.mjs`에 부르는 줄을 함께 더한다.
+3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence`를 남긴다. owner-gate와 automerge는 돌지 않는다.
+4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
+
+- 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence`에 담긴다.
+- 같은 브랜치에서 다시 실행하면 앞 실행이 취소된다.
+- `verify` job은 30분에 끊긴다.
+
+포크에서 온 PR은 이 방법으로 돌리지 않는다. `.github/`나 `scripts/`를 고친 PR은 그 차이를 먼저 읽고 돌린다.
+
+저장소와 CI 로그는 공개다. 보안 재현 방법과 실제 데이터는 브랜치, 시험 스크립트, 로그에 넣지 않는다.
+
+### 이 PC의 Docker
+
+- GitHub에서 할 수 없는 것에만 쓴다: 공개하면 안 되는 보안 재현, 운영 이미지 빌드(CI는 앱 Dockerfile을 빌드하지 않는다. 이미지에 들어가는 것이 달라져 확인이 필요할 때 빌드한다)처럼. 왜 필요한지 판정 글에 한 줄 적는다.
+- 여러 건을 모아 한 번에 하고, 끝나면 스택을 내린다. 급하지 않으면 새벽 1~8시(KST)에 한다.
 - Docker를 쓴 워커는 끝나면 PASS·FAIL 상관없이 바로 정리한다:
   - `npm run stack:down`, `docker ps`로 myworld 컨테이너가 없는지 확인
   - 자기가 만든 컨테이너·이미지만 이름으로 지운다. `docker image prune` 같은 전체 정리 명령은 쓰지 않는다.
   - 띄운 프로세스(vite, dev 서버, go run, java/gradle, node, playwright, port-forward) 종료, 포트가 비었는지 확인
   - 끝 보고에 `정리 완료: 스택 내림, 프로세스 N개 종료, 남은 컨테이너 없음`. 이 줄이 없으면 끝난 것으로 보지 않는다.
-- 다음 Docker 차례가 없으면 verifier가 Docker Desktop을 끈다(`docker desktop stop`).
+- 다음 Docker 차례가 없으면 차례를 맡은 verifier가 Docker Desktop을 끈다(`docker desktop stop`). ops는 스스로 끄지 않는다.
+
+### 쉬는 규칙
+
+- 주인이 어느 봇에게든 "게임할게"처럼 PC를 쓰겠다고 말하면, 들은 봇이 나머지 봇에 알린다.
+- 그때부터 새 워커와 Docker를 띄우지 않는다. 하던 Docker 작업은 끊어도 되는 곳에서 멈추고, 스택을 내린다. Docker Desktop은 차례를 맡은 verifier가 끈다.
+- 운영 배포 중이면 그것만 끝낸다.
+- 주인이 "다시 해"라고 하면 이어 간다.
 
 ## 모두 지키는 것
 
