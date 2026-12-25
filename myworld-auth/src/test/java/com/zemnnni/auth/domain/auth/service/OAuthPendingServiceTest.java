@@ -604,6 +604,7 @@ class OAuthPendingServiceTest {
 
     private void givenLinkable() {
         given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
         given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", LINK_UID)).willReturn(Optional.empty());
         given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "GOOGLE")).willReturn(false);
         lenient().when(userRoleResolver.resolvePrimaryRole(USER_ID)).thenReturn("USER");
@@ -678,6 +679,7 @@ class OAuthPendingServiceTest {
                 .willReturn(Optional.of(verifiedAccount().email("other@example.com").build()))
                 .willReturn(Optional.of(verifiedAccount().email(null).build()))
                 .willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
         given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", LINK_UID)).willReturn(Optional.empty());
         given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "GOOGLE")).willReturn(true);
 
@@ -712,6 +714,7 @@ class OAuthPendingServiceTest {
         Pending unverified = pending(new PendingEntry(OAuthPendingStore.STATUS_LINK, USER_ID, "GOOGLE", LINK_UID, EMAIL, false, "홍길동",
                 java.time.Instant.now().plusSeconds(60)));
         given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
         given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", LINK_UID))
                 .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("GOOGLE").providerUid(LINK_UID).build()));
 
@@ -720,6 +723,203 @@ class OAuthPendingServiceTest {
 
         verify(userOauthRepository, never()).saveAndFlush(any());
         verifyNoInteractions(refreshTokenService);
+    }
+
+    /* ── 이메일 다루기 (T-82b) ── */
+
+    private static final String OTHER_USER_ID = "01hqp15other00000000000000";
+
+    @Test
+    @DisplayName("잇기 확인: 계정 행을 잠근 뒤 같은 이메일의 계정이 하나뿐인지 다시 본다. 대기 중에 둘이 됐거나 다른 계정이면 OAUTH_EMAIL_IN_USE이고 잇지 않는다")
+    void confirmLinkRechecksThatEmailIsStillUnique(final CapturedOutput output) {
+        Pending p = link();
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL))
+                .willReturn(List.of(verifiedAccount().build(), verifiedAccount().id(OTHER_USER_ID).build()))
+                .willReturn(List.of(verifiedAccount().id(OTHER_USER_ID).build()))
+                .willReturn(List.of());
+
+        for (int i = 0; i < 3; i++) {
+            assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(userRepository);
+        order.verify(userRepository).findByIdForUpdate(USER_ID);
+        order.verify(userRepository).findAllByNormalizedEmail(EMAIL);
+        verify(userOauthRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(refreshTokenService);
+        assertThat(store.get(p.token(), p.browserKey())).isNotNull();
+        assertThat(output.getAll())
+                .contains("소셜 계정 잇기 확인 거절 - userId: " + USER_ID + ", provider: GOOGLE, reason: EMAIL_NOT_UNIQUE")
+                .doesNotContainIgnoringCase(EMAIL)
+                .doesNotContain(LINK_UID, OTHER_USER_ID, p.token(), p.browserKey());
+    }
+
+    @Test
+    @DisplayName("잇기 확인이 거절되면 로그에 대상 계정의 내부 id와 까닭 코드가 남고 이메일·소셜 사용자 id·토큰은 없다")
+    void linkRejectionLogsAccountIdAndReason(final CapturedOutput output) {
+        Pending p = link();
+        Pending unverified = pending(new PendingEntry(OAuthPendingStore.STATUS_LINK, USER_ID, "GOOGLE", LINK_UID, EMAIL, false, "홍길동",
+                java.time.Instant.now().plusSeconds(60)));
+        given(userRepository.findByIdForUpdate(USER_ID))
+                .willReturn(Optional.empty())
+                .willReturn(Optional.of(verifiedAccount().useYn("N").build()))
+                .willReturn(Optional.of(verifiedAccount().emailVerifiedYn("N").build()))
+                .willReturn(Optional.of(verifiedAccount().email("other@example.com").build()))
+                .willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().build()));
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", LINK_UID))
+                .willReturn(Optional.of(UserOauth.builder().userId(OTHER_USER_ID).build()))
+                .willReturn(Optional.empty());
+        given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "GOOGLE")).willReturn(true);
+
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.USER_NOT_FOUND);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.ACCOUNT_DISABLED);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        assertCode(() -> service.confirm(unverified.token(), unverified.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+
+        String prefix = "소셜 계정 잇기 확인 거절 - userId: " + USER_ID + ", provider: GOOGLE, reason: ";
+        assertThat(output.getAll())
+                .contains(prefix + "ACCOUNT_NOT_FOUND", prefix + "ACCOUNT_DISABLED", prefix + "ACCOUNT_EMAIL_UNVERIFIED",
+                        prefix + "EMAIL_MISMATCH", prefix + "SOCIAL_ACCOUNT_ALREADY_LINKED", prefix + "PROVIDER_ALREADY_LINKED",
+                        prefix + "PROVIDER_EMAIL_UNVERIFIED")
+                .doesNotContainIgnoringCase(EMAIL)
+                .doesNotContain("other@example.com", LINK_UID, p.token(), p.browserKey(), unverified.token());
+    }
+
+    @Test
+    @DisplayName("로그인 확인이 거절되면 로그에 대상 계정의 내부 id와 까닭 코드가 남고 이메일·소셜 사용자 id·토큰은 없다")
+    void loginRejectionLogsAccountIdAndReason(final CapturedOutput output) {
+        Pending p = existing();
+        Pending inUse = emailInUse(true);
+        given(userRepository.findById(USER_ID))
+                .willReturn(Optional.empty())
+                .willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("N").build()))
+                .willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("Y").build()));
+        given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1")).willReturn(Optional.empty());
+
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.USER_NOT_FOUND);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.ACCOUNT_DISABLED);
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        assertCode(() -> service.confirm(inUse.token(), inUse.browserKey()), AuthErrorCode.OAUTH_EMAIL_IN_USE);
+
+        String prefix = "소셜 로그인 확인 거절 - userId: " + USER_ID + ", provider: KAKAO, reason: ";
+        assertThat(output.getAll())
+                .contains(prefix + "ACCOUNT_NOT_FOUND", prefix + "ACCOUNT_DISABLED", prefix + "LINK_NOT_FOUND",
+                        "소셜 로그인 대기 요청 거절 - userId: -, provider: KAKAO, reason: EMAIL_IN_USE")
+                .doesNotContainIgnoringCase(EMAIL)
+                .doesNotContain("kakao-1", p.token(), p.browserKey(), inUse.token());
+        verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    @DisplayName("신규 가입: 이메일은 앞뒤 공백을 떼고 소문자로 맞춘 값으로 계정과 연동에 저장한다")
+    void registerStoresNormalizedEmail() {
+        Pending p = fresh(" Hong@Example.COM ", true);
+        givenRegisterable();
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+
+        service.register(registerRequest(p.token(), "새사용자"), p.browserKey());
+
+        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        ArgumentCaptor<UserOauth> link = ArgumentCaptor.forClass(UserOauth.class);
+        verify(userRepository).saveAndFlush(user.capture());
+        verify(userOauthRepository).saveAndFlush(link.capture());
+        assertThat(user.getValue().getEmail()).isEqualTo(EMAIL);
+        assertThat(user.getValue().getEmailVerifiedYn()).isEqualTo("Y");
+        assertThat(link.getValue().getEmail()).isEqualTo(EMAIL);
+    }
+
+    @Test
+    @DisplayName("신규 가입: 이메일 칸(100자)보다 긴 이메일은 확인된 이메일이어도 저장하지 않고 이메일 없는 가입으로 받는다. 100자는 저장한다")
+    void registerDropsEmailLongerThanColumn() {
+        String domain = "@example.com";
+        String fits = "a".repeat(100 - domain.length()) + domain;
+        String tooLong = "a".repeat(101 - domain.length()) + domain;
+        assertThat(fits).hasSize(100);
+        assertThat(tooLong).hasSize(101);
+        Pending longOne = pending(store.buildNew("KAKAO", "kakao-1", tooLong, true, "홍길동"));
+        Pending fitting = pending(store.buildNew("KAKAO", "kakao-2", fits, true, "홍길동"));
+        given(userOauthRepository.findByProviderAndProviderUid(anyString(), anyString())).willReturn(Optional.empty());
+        given(roleRepository.findByRoleName("ROLE_USER")).willReturn(Optional.of(Role.builder().id("role-user").roleName("ROLE_USER").build()));
+        given(refreshTokenService.issue(any())).willReturn("refresh-raw");
+        given(userRepository.findAllByNormalizedEmail(fits)).willReturn(List.of());
+
+        service.register(registerRequest(longOne.token(), "새사용자"), longOne.browserKey());
+        service.register(registerRequest(fitting.token(), "새사용자"), fitting.browserKey());
+
+        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        ArgumentCaptor<UserOauth> link = ArgumentCaptor.forClass(UserOauth.class);
+        verify(userRepository, times(2)).saveAndFlush(user.capture());
+        verify(userOauthRepository, times(2)).saveAndFlush(link.capture());
+        verify(userRepository, never()).findAllByNormalizedEmail(tooLong);
+        assertThat(user.getAllValues().get(0).getEmail()).isNull();
+        assertThat(user.getAllValues().get(0).getEmailVerifiedYn()).isEqualTo("N");
+        assertThat(link.getAllValues().get(0).getEmail()).isNull();
+        assertThat(user.getAllValues().get(1).getEmail()).isEqualTo(fits);
+        assertThat(user.getAllValues().get(1).getEmailVerifiedYn()).isEqualTo("Y");
+    }
+
+    @Test
+    @DisplayName("대소문자만 다른 이메일의 가입이 동시에 오면 계정은 하나만 생기고, lower(email) unique 인덱스에 걸린 쪽은 OAUTH_EMAIL_IN_USE다")
+    void concurrentRegisterWithCaseDifferentEmailsCreatesOneAccount() throws Exception {
+        String[] variants = {EMAIL, "Hong@Example.com", "HONG@EXAMPLE.COM", " hOnG@eXaMpLe.CoM "};
+        int threads = 8;
+        given(userOauthRepository.findByProviderAndProviderUid(anyString(), anyString())).willReturn(Optional.empty());
+        given(roleRepository.findByRoleName(any())).willReturn(Optional.of(Role.builder().id("role-user").roleName("ROLE_USER").build()));
+        given(refreshTokenService.issue(any())).willReturn("refresh-raw");
+        /* 모두가 "같은 이메일 없음"을 본 뒤 insert로 간다 */
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+        /* DB의 lower(email) unique 인덱스를 흉내 낸다: 소문자로 바꾼 값이 같은 첫 insert만 된다. 저장하려던 글자는 그대로 모은다 */
+        List<String> attempted = java.util.Collections.synchronizedList(new ArrayList<>());
+        java.util.Set<String> index = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        given(userRepository.saveAndFlush(any(User.class))).willAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            attempted.add(user.getEmail());
+            if (!index.add(user.getEmail().toLowerCase(java.util.Locale.ROOT))) {
+                throw uniqueViolation("uq_auth_users_email_lower");
+            }
+            return user;
+        });
+        List<Pending> pendings = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            pendings.add(pending(store.buildNew("KAKAO", "kakao-" + i, variants[i % variants.length], true, "홍길동")));
+        }
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (Pending p : pendings) {
+                Callable<Boolean> task = () -> {
+                    start.await();
+                    try {
+                        service.register(registerRequest(p.token(), "닉네임"), p.browserKey());
+                        return true;
+                    } catch (ZemnnniException e) {
+                        assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+                        assertThat(e).hasNoCause();
+                        return false;
+                    }
+                };
+                results.add(pool.submit(task));
+            }
+            start.countDown();
+
+            int succeeded = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get()) succeeded++;
+            }
+            assertThat(succeeded).isEqualTo(1);
+            assertThat(attempted).hasSize(threads).containsOnly(EMAIL);
+            verify(userOauthRepository, times(1)).saveAndFlush(any(UserOauth.class));
+            verify(refreshTokenService, times(1)).issue(any());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

@@ -59,7 +59,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
     /* 소셜 쪽이 준 정보로 대기 정보를 만든다. 로그에는 내부 ID와 provider만 남긴다(이메일·토큰·소셜 사용자 id는 남기지 않는다) */
     String createPending(String provider, Map<String, Object> attrs) {
-        OAuthUserInfo info = extractUserInfo(provider, attrs);
+        OAuthUserInfo info = withoutTooLongEmail(provider, extractUserInfo(provider, attrs));
         if (info.providerUid().isBlank()) {
             throw new OAuth2AuthenticationException("OAuth2 사용자 id가 없습니다.");
         }
@@ -79,13 +79,16 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                 ? List.of()
                 : userRepository.findAllByNormalizedEmail(OAuthEmailLink.normalize(info.email()));
         if (!sameEmail.isEmpty()) {
-            Optional<User> target = linkTarget(provider, info, sameEmail);
-            if (target.isPresent()) {
-                log.info("[CustomOAuth2UserService] 같은 이메일의 통합계정에 잇기 확인 대기 - userId: {}, provider: {}", target.get().getId(), provider);
-                return pendingStore.save(pendingStore.buildLink(target.get().getId(), provider, info.providerUid(),
+            OAuthEmailLink.Reject reject = linkRejection(provider, info, sameEmail);
+            if (reject == null) {
+                User target = sameEmail.get(0);
+                log.info("[CustomOAuth2UserService] 같은 이메일의 통합계정에 잇기 확인 대기 - userId: {}, provider: {}", target.getId(), provider);
+                return pendingStore.save(pendingStore.buildLink(target.getId(), provider, info.providerUid(),
                         info.email(), info.nickname()));
             }
-            log.info("[CustomOAuth2UserService] 같은 이메일의 통합계정이 있지만 이을 조건이 아니어서 잇지 않음 - provider: {}", provider);
+            /* 같은 이메일의 계정이 여럿이면 어느 하나를 가리킬 수 없어 id 자리에 수를 남긴다 */
+            log.info("[CustomOAuth2UserService] 같은 이메일의 통합계정이 있지만 이을 조건이 아니어서 잇지 않음 - userId: {}, provider: {}, reason: {}",
+                    sameEmail.size() == 1 ? sameEmail.get(0).getId() : "(" + sameEmail.size() + "개)", provider, reject);
             return pendingStore.save(pendingStore.buildEmailInUse(provider, info.providerUid(),
                     info.email(), info.emailVerified(), info.nickname()));
         }
@@ -95,18 +98,33 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                 info.email(), info.emailVerified(), info.nickname()));
     }
 
-    /* 이을 수 있는 계정을 고른다. 모두 참이어야 한다:
+    /* 소셜 쪽이 준 이메일이 이메일 칸보다 길면 이메일이 없는 소셜 계정으로 다룬다(확인된 이메일로도 치지 않는다).
+       이메일 없이 가입하는 경로를 그대로 타고, 로그에는 이메일 원문을 남기지 않는다 */
+    private OAuthUserInfo withoutTooLongEmail(String provider, OAuthUserInfo info) {
+        if (!OAuthEmailLink.tooLong(info.email())) {
+            return info;
+        }
+        log.info("[CustomOAuth2UserService] 이메일이 길어 저장하지 않음 - provider: {}", provider);
+        return new OAuthUserInfo(info.providerUid(), "", false, info.nickname());
+    }
+
+    /* 같은 이메일의 계정에 이을 수 없는 까닭. 이을 수 있으면 null이고 그때 대상은 하나뿐인 그 계정이다. 모두 참이어야 한다:
        지금 소셜 쪽이 이메일을 확인했다고 알려 줌, 같은 이메일의 계정이 하나뿐임, 그 계정이 쓰는 계정이고 이메일이 확인된 소셜 이메일로 저장됨,
        그 계정에 같은 provider의 다른 소셜 계정이 이어져 있지 않음 */
-    private Optional<User> linkTarget(String provider, OAuthUserInfo info, List<User> sameEmail) {
-        if (!info.emailVerified() || sameEmail.size() != 1) {
-            return Optional.empty();
+    private OAuthEmailLink.Reject linkRejection(String provider, OAuthUserInfo info, List<User> sameEmail) {
+        if (!info.emailVerified()) {
+            return OAuthEmailLink.Reject.PROVIDER_EMAIL_UNVERIFIED;
+        }
+        if (sameEmail.size() != 1) {
+            return OAuthEmailLink.Reject.EMAIL_NOT_UNIQUE;
         }
         User user = sameEmail.get(0);
-        if (!OAuthEmailLink.accountAllowsLink(user) || userOauthRepository.existsByUserIdAndProvider(user.getId(), provider)) {
-            return Optional.empty();
+        OAuthEmailLink.Reject account = OAuthEmailLink.accountRejection(user);
+        if (account != null) {
+            return account;
         }
-        return Optional.of(user);
+        return userOauthRepository.existsByUserIdAndProvider(user.getId(), provider)
+                ? OAuthEmailLink.Reject.PROVIDER_ALREADY_LINKED : null;
     }
 
     @SuppressWarnings("unchecked")
