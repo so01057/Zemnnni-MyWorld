@@ -8,17 +8,23 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/migrations"
 )
@@ -147,6 +153,21 @@ func TestIntegrationAPI(t *testing.T) {
 		t.Fatalf("stored secret %q -> %q, %v (key stored as %q)", storedSecret, plain, err, storedKey)
 	}
 	call(user, "POST", "/api/v1/invest/broker-keys", map[string]any{"brokerCode": "NOPE", "appKey": "a", "appSecret": "b"}, 400)
+	/* only Toss keys are taken; the refusal points at hand-written holdings */
+	for _, code := range []string{"KIS", "KIWOOM", "kiwoom"} {
+		refused := call(user, "POST", "/api/v1/invest/broker-keys", map[string]any{"brokerCode": code, "appKey": "a", "appSecret": "b"}, 400)
+		if detail, _ := refused["detail"].(string); refused["code"] != "INV015" || !strings.Contains(detail, "토스증권 키만") {
+			t.Fatalf("register %s = %v", code, refused)
+		}
+	}
+	if list := call(user, "GET", "/api/v1/invest/broker-keys/supported-brokers", nil, 200)["data"].([]any); len(list) != 1 || list[0] != "TOSS" {
+		t.Fatalf("supported brokers = %v", list)
+	}
+	/* the accounts of a key come from the broker, which answers 503 here */
+	if down := call(user, "GET", "/api/v1/invest/broker-keys/"+keyID+"/accounts", nil, 502); down["code"] != "INV017" {
+		t.Fatalf("accounts with the broker down = %v", down)
+	}
+	call(other, "GET", "/api/v1/invest/broker-keys/"+keyID+"/accounts", nil, 403)
 	call(other, "PATCH", "/api/v1/invest/broker-keys/"+keyID+"/nickname", map[string]any{"nickname": "x"}, 403)
 	call(user, "PATCH", "/api/v1/invest/broker-keys/"+keyID+"/nickname", map[string]any{"nickname": "서브"}, 200)
 	if list := call(user, "GET", "/api/v1/invest/broker-keys", nil, 200)["data"].([]any); len(list) != 1 || list[0].(map[string]any)["nickname"] != "서브" {
@@ -175,7 +196,7 @@ func TestIntegrationAPI(t *testing.T) {
 	staleID := "01STALEUSER000000000000000"
 	for id, owner := range map[string]string{staleID: user.ID, "01STALEOTHER00000000000000": other.ID} {
 		if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, nickname, use_yn, create_dt)
-			VALUES ($1, $2, 'KIS', $3, $4, '옛 키', 'Y', now())`, id, owner, staleApp, staleSecret); err != nil {
+			VALUES ($1, $2, 'TOSS', $3, $4, '옛 키', 'Y', now())`, id, owner, staleApp, staleSecret); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,13 +212,15 @@ func TestIntegrationAPI(t *testing.T) {
 			stale = m
 		}
 	}
-	if dash["hasKeys"] != true || stale == nil || stale["reason"] != "DECRYPT_FAILED" || stale["brokerCode"] != "KIS" ||
+	if dash["hasKeys"] != true || stale == nil || stale["reason"] != "DECRYPT_FAILED" || stale["brokerCode"] != "TOSS" ||
 		stale["accountNickname"] != "옛 키" || stale["message"] == "" {
 		t.Fatalf("dashboard with a stale key = %v", dash)
 	}
 	if events := streamRound(t, srv.URL, user, 1); !strings.HasPrefix(events, "event:dashboard\n") || !strings.Contains(events, staleID) {
 		t.Fatalf("stream with a stale key = %q", events)
 	}
+	oldBrokerKeys(t, ctx, pool, srv.URL, call, user)
+
 	/* every key failing: an empty dashboard with the failure over REST, and over SSE the
 	   dashboard followed by an error event */
 	dash = call(other, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
@@ -386,11 +409,25 @@ func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base 
 		t.Fatalf("unknown stock = %v", unknown)
 	}
 
-	/* someone else's row is 403, a missing one 404, and neither changes anything */
-	if denied := call(failing, "PUT", path+"/"+id, row("키움", itStockKR, 99, 1), 403); denied["code"] != "INV012" {
+	/* someone else's row and a missing one are the same 404, and neither changes anything */
+	if denied := call(failing, "PUT", path+"/"+id, row("키움", itStockKR, 99, 1), 404); denied["code"] != "INV011" {
 		t.Fatalf("put by another user = %v", denied)
 	}
-	call(failing, "DELETE", path+"/"+id, nil, 403)
+	if denied := call(failing, "DELETE", path+"/"+id, nil, 404); denied["code"] != "INV011" {
+		t.Fatalf("delete by another user = %v", denied)
+	}
+	/* NUL and other control characters are a 400, not a database error; a memo keeps line breaks */
+	if nul := call(keyless, "POST", path, row("키\x00움", itStockKR, 1, 1), 400); nul["errors"].(map[string]any)["accountLabel"] == nil {
+		t.Fatalf("NUL in a label = %v", nul)
+	}
+	call(keyless, "PUT", path+"/"+id+"%00", row("키움", itStockKR, 1, 1), 400)
+	call(keyless, "DELETE", path+"/%00", nil, 400)
+	lines := call(keyless, "POST", path, map[string]any{"accountLabel": "메모", "stockCode": itStockKR, "quantity": 1, "avgPrice": 1,
+		"memo": "첫 줄\n둘째 줄"}, 200)["data"].(map[string]any)
+	if lines["memo"] != "첫 줄\n둘째 줄" {
+		t.Fatalf("memo with a line break = %v", lines)
+	}
+	call(keyless, "DELETE", path+"/"+lines["id"].(string), nil, 200)
 	if missing := call(keyless, "PUT", path+"/01ITNOSUCHROW0000000000000", row("키움", itStockKR, 1, 1), 404); missing["code"] != "INV011" {
 		t.Fatalf("put of a missing row = %v", missing)
 	}
@@ -447,7 +484,7 @@ func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base 
 	   the failure list stays */
 	const brokenKey = "01ITBROKENKEY0000000000000"
 	if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, nickname, use_yn, create_dt)
-		VALUES ($1, $2, 'KIS', 'not a cipher text', 'not a cipher text', '옛 키', 'Y', now())`, brokenKey, failing.ID); err != nil {
+		VALUES ($1, $2, 'TOSS', 'not a cipher text', 'not a cipher text', '옛 키', 'Y', now())`, brokenKey, failing.ID); err != nil {
 		t.Fatal(err)
 	}
 	if events := streamRound(t, base, failing, 2); !strings.Contains(events, "ALL_BROKERS_FAILED") {
@@ -481,6 +518,169 @@ func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base 
 	gone := call(owner, "POST", path, row("키움", itStockKR, 1, 1), 200)["data"].(map[string]any)
 	call(owner, "DELETE", path+"/"+gone["id"].(string), nil, 200)
 	call(owner, "POST", path, row("키움", itStockKR, 2, 2), 200)
+}
+
+/*
+oldBrokerKeys checks keys of brokers that are no longer taken (registered before only Toss was).
+owner has a Toss key too; oldOnly (made here) has nothing else.
+*/
+func oldBrokerKeys(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base string,
+	call func(authheader.User, string, string, any, int) map[string]any, owner authheader.User) {
+	t.Helper()
+	const keys = "/api/v1/invest/broker-keys/"
+	const oldID, onlyID = "01ITOLDKIWOOM0000000000000", "01ITOLDKIS0000000000000000"
+	oldOnly := authheader.User{ID: "01ITOLDONLY000000000000000", Role: authheader.RoleUser}
+	call(oldOnly, "POST", "/api/v1/invest/membership/join", nil, 200)
+	/* the stored values are not cipher texts: nothing may need to decrypt them */
+	for id, x := range map[string][2]string{oldID: {owner.ID, "KIWOOM"}, onlyID: {oldOnly.ID, "KIS"}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, nickname, use_yn, create_dt)
+			VALUES ($1, $2, $3, 'not a cipher text', 'not a cipher text', '옛 증권사', 'Y', now())`, id, x[0], x[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unsupported := func(dash map[string]any, id string) bool {
+		for _, f := range dash["failedBrokers"].([]any) {
+			m := f.(map[string]any)
+			if msg, _ := m["message"].(string); m["keyId"] == id && m["reason"] == "UNSUPPORTED_BROKER" && strings.Contains(msg, "직접 입력") {
+				return true
+			}
+		}
+		return false
+	}
+
+	dash := call(owner, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	if !unsupported(dash, oldID) {
+		t.Fatalf("dashboard with an old key = %v", dash)
+	}
+	if refused := call(owner, "PUT", keys+oldID, map[string]any{"appKey": "a", "appSecret": "b"}, 400); refused["code"] != "INV015" {
+		t.Fatalf("update of an old key = %v", refused)
+	}
+	if refused := call(owner, "GET", keys+oldID+"/accounts", nil, 400); refused["code"] != "INV015" {
+		t.Fatalf("accounts of an old key = %v", refused)
+	}
+	renamed := call(owner, "PATCH", keys+oldID+"/nickname", map[string]any{"nickname": "옛 키움"}, 200)["data"].(map[string]any)
+	if renamed["nickname"] != "옛 키움" || renamed["supported"] != false || renamed["brokerCode"] != "KIWOOM" {
+		t.Fatalf("renamed old key = %v", renamed)
+	}
+	call(owner, "DELETE", keys+oldID, nil, 200)
+	if dash = call(owner, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any); unsupported(dash, oldID) {
+		t.Fatalf("dashboard after deleting the old key = %v", dash)
+	}
+
+	/* old keys only: an empty dashboard that lists the key, and no ALL_BROKERS_FAILED */
+	dash = call(oldOnly, "GET", "/api/v1/invest/dashboard", nil, 200)["data"].(map[string]any)
+	if fb, _ := dash["failedBrokers"].([]any); dash["hasKeys"] != true || len(fb) != 1 || !unsupported(dash, onlyID) ||
+		dash["totalEvaluation"] != float64(0) || len(dash["brokerAssets"].([]any)) != 0 {
+		t.Fatalf("dashboard with only an old key = %v", dash)
+	}
+	if events := streamRound(t, base, oldOnly, 1); !strings.HasPrefix(events, "event:dashboard\n") || strings.Contains(events, "event:error") ||
+		!strings.Contains(events, `"reason":"UNSUPPORTED_BROKER"`) {
+		t.Fatalf("stream with only an old key = %q", events)
+	}
+}
+
+/*
+TestIntegrationManualHoldingStore runs the store of the hand-written holdings against Postgres:
+rows written at once stay within the limit (the user's advisory lock), a row of another user is
+neither updated nor deleted, and only the most recently deleted rows are kept.
+*/
+func TestIntegrationManualHoldingStore(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_holding_store")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, use_yn) VALUES ($1, 'Y')`, itStockKR); err != nil {
+		t.Fatal(err)
+	}
+	const owner, stranger = "01ITSTOREOWNER000000000000", "01ITSTORESTRANGER000000000"
+	repo := holding.NewRepository(pool)
+	row := func(userID, label string) holding.Row {
+		creator := userID
+		return holding.Row{ID: ids.NewULID(), UserID: userID, AccountLabel: label, StockCode: itStockKR, Quantity: 1,
+			AvgPrice: jv.FromInt(1), UseYn: ids.Yes, CreateDt: time.Now().UTC().Truncate(time.Microsecond), Creator: &creator}
+	}
+	count := func(userID, useYn string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_manual_holding WHERE user_id = $1 AND use_yn = $2`, userID, useYn).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	const limit = 10
+	for i := range limit - 3 {
+		if wrote, err := repo.Insert(ctx, row(owner, "앞"+strconv.Itoa(i)), limit); err != nil || !wrote {
+			t.Fatalf("row %d: %v %v", i, wrote, err)
+		}
+	}
+	var wg sync.WaitGroup
+	var wrote, refused atomic.Int32
+	for i := range 24 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := repo.Insert(ctx, row(owner, "동시"+strconv.Itoa(i)), limit)
+			switch {
+			case err != nil:
+				t.Errorf("insert %d: %v", i, err)
+			case ok:
+				wrote.Add(1)
+			default:
+				refused.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if wrote.Load() != 3 || refused.Load() != 21 || count(owner, "Y") != limit {
+		t.Fatalf("wrote %d, refused %d, %d rows in use; the limit is %d", wrote.Load(), refused.Load(), count(owner, "Y"), limit)
+	}
+	/* another user is not held to this user's rows */
+	if ok, err := repo.Insert(ctx, row(stranger, "남"), limit); err != nil || !ok {
+		t.Fatalf("another user's row: %v %v", ok, err)
+	}
+
+	mine, err := repo.Active(ctx, owner)
+	if err != nil || len(mine) != limit {
+		t.Fatalf("active = %d %v", len(mine), err)
+	}
+	target := mine[0]
+	if found, err := repo.Find(ctx, stranger, target.ID); err != nil || found != nil {
+		t.Fatalf("find by another user = %+v %v", found, err)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	changed := target
+	changed.UserID, changed.Quantity, changed.ModifyDt = stranger, 99, &now
+	if ok, err := repo.Update(ctx, changed); err != nil || ok {
+		t.Fatalf("update by another user = %v %v", ok, err)
+	}
+	if ok, err := repo.Retire(ctx, stranger, target.ID, now, 2); err != nil || ok {
+		t.Fatalf("delete by another user = %v %v", ok, err)
+	}
+	if kept, err := repo.Find(ctx, owner, target.ID); err != nil || kept == nil || kept.Quantity != 1 || kept.ModifyDt != nil {
+		t.Fatalf("the row after another user's calls = %+v %v", kept, err)
+	}
+
+	/* deleting keeps the two most recently deleted rows of the user and nobody else's */
+	if ok, err := repo.Retire(ctx, stranger, "", now, 2); err != nil || ok {
+		t.Fatalf("delete of no row = %v %v", ok, err)
+	}
+	for i, r := range mine[:5] {
+		if ok, err := repo.Retire(ctx, owner, r.ID, now.Add(time.Duration(i)*time.Second), 2); err != nil || !ok {
+			t.Fatalf("delete %d: %v %v", i, ok, err)
+		}
+	}
+	if ok, err := repo.Retire(ctx, owner, mine[0].ID, now, 2); err != nil || ok {
+		t.Fatalf("second delete = %v %v", ok, err)
+	}
+	if count(owner, "N") != 2 || count(owner, "Y") != limit-5 || count(stranger, "Y") != 1 {
+		t.Fatalf("after deletes: %d deleted, %d in use, stranger %d", count(owner, "N"), count(owner, "Y"), count(stranger, "Y"))
+	}
+	var newest int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_manual_holding WHERE use_yn = 'N' AND id = ANY($1)`,
+		[]string{mine[3].ID, mine[4].ID}).Scan(&newest); err != nil || newest != 2 {
+		t.Fatalf("the kept deleted rows are not the newest: %d %v", newest, err)
+	}
 }
 
 /*
