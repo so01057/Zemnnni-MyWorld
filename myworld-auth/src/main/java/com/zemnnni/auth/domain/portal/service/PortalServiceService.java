@@ -94,7 +94,7 @@ public class PortalServiceService {
 
     /* 글자 값은 칸 길이 안이어야 한다. 설명만 여러 줄을 받는다 */
     private static void checkText(final PortalServiceRequest request) {
-        InputText.checkVisible(request.getServiceKey(), "serviceKey", 50);
+        InputText.checkIdentifier(request.getServiceKey(), "serviceKey", 50);
         InputText.checkVisible(request.getName(), "name", 100);
         InputText.checkVisibleMultiline(request.getDescription(), "description", 500);
         InputText.check(request.getUrl(), "url", 500);

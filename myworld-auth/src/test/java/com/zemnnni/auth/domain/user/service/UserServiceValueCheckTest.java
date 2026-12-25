@@ -100,7 +100,7 @@ class UserServiceValueCheckTest {
     @Test
     @DisplayName("아이디와 닉네임은 보이지 않는 문자를 받지 않고 비밀번호에는 이 검사를 두지 않는다")
     void invisibleCharactersInVisibleValues() {
-        for (int code : new int[] {0x200B, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066, 0x2028, 0x2029, 0xD83D}) {
+        for (int code : new int[] {0x200B, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066, 0x2028, 0x2029, 0xD83D}) {
             String value = "t82" + (char) code + "user";
             assertRejected(() -> service.checkLoginIdExists(value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
             assertRejected(() -> service.registerUser(value, "made-up", "t82"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
@@ -113,6 +113,25 @@ class UserServiceValueCheckTest {
         assertThatThrownBy(() -> service.registerUser("t82-user", "made" + (char) 0x200B + "up", "t82"))
                 .isInstanceOf(ZemnnniException.class)
                 .extracting(e -> ((ZemnnniException) e).getErrorCode()).isNotEqualTo(AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+    }
+
+    @Test
+    @DisplayName("U+200C와 U+200D는 아이디에서는 받지 않고 닉네임에서는 받는다")
+    void joinersInLoginIdAndNickname() {
+        String family = new String(Character.toChars(0x1F468)) + (char) 0x200D + new String(Character.toChars(0x1F469))
+                + (char) 0x200D + new String(Character.toChars(0x1F467));
+        for (int code : new int[] {0x200C, 0x200D}) {
+            String value = "t82" + (char) code + "user";
+            assertRejected(() -> service.checkLoginIdExists(value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+            assertRejected(() -> service.registerUser(value, "made-up", "t82"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        verifyNoInteractions(userRepository, passwordEncoder);
+
+        org.mockito.BDDMockito.given(userRepository.findByLoginId("t82-user")).willReturn(java.util.Optional.of(
+                com.zemnnni.auth.domain.user.entity.User.builder().id("01hqp15user000000000000000").build()));
+        for (String nickname : new String[] {family, "닉네임 " + family, "t82" + (char) 0x200C + "user"}) {
+            assertRejected(() -> service.registerUser("t82-user", "made-up", nickname), AuthErrorCode.LOGIN_ID_DUPLICATED);
+        }
     }
 
     @Test

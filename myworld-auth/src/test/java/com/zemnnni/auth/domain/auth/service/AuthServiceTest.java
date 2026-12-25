@@ -200,6 +200,46 @@ class AuthServiceTest {
     }
 
     /* 리프레시 토큰을 끊은 뒤에 돌리라고 넘긴 일을 돌린다 */
+    @Test
+    @DisplayName("로그아웃 시각을 적는 일이 제한 시간 안에 끝나지 않으면 로그아웃은 예외로 끝나고 다시 시도하지 않는다")
+    void logout_FailsWhenLogoutTimeWriteDoesNotFinish() throws Exception {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+        java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        doAnswer(invocation -> {
+            try {
+                new java.util.concurrent.CountDownLatch(1).await(30, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        runAfterRevoked();
+        authService.logoutTimeWriteLimitMs = 100;
+
+        /* when & then */
+        assertThrows(org.springframework.dao.QueryTimeoutException.class, () -> authService.logout(userId, null));
+        assertThat(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        verify(refreshTokenService, times(1)).revokeAllForUser(eq(userId), eq(AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS), any(Runnable.class));
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각을 적다 난 예외는 그대로 전해진다")
+    void logout_PassesOnLogoutTimeWriteFailure() {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        org.mockito.Mockito.doThrow(new IllegalStateException("made-up"))
+                .when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        runAfterRevoked();
+
+        /* when & then */
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> authService.logout(userId, null));
+        assertThat(thrown).hasMessage("made-up");
+        verify(refreshTokenService, times(1)).revokeAllForUser(eq(userId), eq(AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS), any(Runnable.class));
+    }
+
     private void runAfterRevoked() {
         doAnswer(invocation -> {
             invocation.<Runnable>getArgument(2).run();

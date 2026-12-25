@@ -137,6 +137,20 @@ class OAuthPendingServiceTest {
     }
 
     @Test
+    @DisplayName("가입 닉네임은 U+200D로 이은 이모지를 받는다")
+    void registerNicknameAcceptsJoinedEmoji() {
+        String family = new String(Character.toChars(0x1F468)) + (char) 0x200D + new String(Character.toChars(0x1F469))
+                + (char) 0x200D + new String(Character.toChars(0x1F467));
+        Pending p = fresh(EMAIL, true);
+        givenRegisterable();
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+
+        OAuthPendingService.OAuthLoginResult result = service.register(registerRequest(p.token(), "닉네임 " + family), p.browserKey());
+
+        assertThat(result.body().getUser().getNickname()).isEqualTo("닉네임 " + family);
+    }
+
+    @Test
     @DisplayName("계정 id가 빈 대기 정보는 조회 전에 거절한다")
     void confirmRejectsEntryWithoutUserId() {
         Pending existing = pending(store.buildExisting(null, "KAKAO", "kakao-1", EMAIL, true, "홍길동"));

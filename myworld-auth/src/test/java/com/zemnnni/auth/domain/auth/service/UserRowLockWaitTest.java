@@ -197,6 +197,33 @@ class UserRowLockWaitTest {
         silent(rawToken).andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("로그아웃 시각을 적는 일이 제한 시간 안에 끝나지 않은 로그아웃은 5xx로 끝나고 토큰도 쿠키도 그대로 둔다")
+    void logoutKeepsTokensWhenLogoutTimeWriteDoesNotFinish() throws Exception {
+        String rawToken = refreshTokenService.issue(userId);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        Mockito.doAnswer(invocation -> {
+            try {
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+
+        long startedAt = System.nanoTime();
+        logout().andExpect(status().is5xxServerError())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+
+        assertThat(elapsedMs).isBetween(AuthService.LOGOUT_TIME_WRITE_LIMIT_MS - 200, AuthService.LOGOUT_TIME_WRITE_LIMIT_MS + 3000);
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).hasSize(1);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> refreshTokenRepository.lockUser(userId));
+        silent(rawToken).andExpect(status().isOk());
+    }
+
     private void assertBusy(final ResultActions result) throws Exception {
         result.andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, String.valueOf(UserRowLockTimeoutException.RETRY_AFTER_SECONDS)))
