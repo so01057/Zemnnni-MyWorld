@@ -293,8 +293,8 @@ func TestTossTransactionsAreReadOnceAMinutePerAccount(t *testing.T) {
 		if calls() != 1 {
 			t.Fatalf("%d calls in 50 seconds, want 1", calls())
 		}
-		/* only the first page, however much more there is */
-		if toss.last() != "GET /api/v1/transactions?limit=50" {
+		/* only the first page, however much more there is, and only buys and sells */
+		if toss.last() != "GET /api/v1/transactions?limit=50&transactionTypes=BUY,SELL" {
 			t.Fatalf("call = %s", toss.last())
 		}
 		read(&two)

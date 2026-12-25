@@ -21,7 +21,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// RecentTxs is how many transactions a dashboard carries, and the page size of TxList.
+// RecentTxs is how many trades a dashboard carries, and the page size of TxList.
 const RecentTxs = broker.TxPageSize
 
 // txItem is one broker transaction as the screens get it. A client that only knows trades (KIS,
@@ -51,6 +51,12 @@ func txItem(key broker.Key, t broker.Transaction) Transaction {
 		StockName: t.StockName, TradeType: t.TradeType, Currency: cur, Quantity: t.Quantity, Price: t.Price, Amount: t.Amount,
 		BrokerCode: key.BrokerCode, Type: typ, Flow: flow, QuantityExact: exact, Fee: t.Fee, Tax: t.Tax, NetAmount: t.NetAmount,
 		SettlementDate: settles, Settled: !t.Pending, Cancelled: t.Cancelled}
+}
+
+// isTrade reports a buy or a sell. The dashboard carries those only, as it did before the other
+// types were read: the screens that draw its list know no other. The rest is for TxList.
+func isTrade(t Transaction) bool {
+	return t.Type == broker.TxBuy || t.Type == broker.TxSell
 }
 
 // txBefore is the order of transactions on the screens: the ones not settled yet first, then the

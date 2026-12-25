@@ -152,7 +152,7 @@ type OrderResult struct {
 // Client is BrokerClient. FetchBalance fails with an *APIError when the key is rejected, the
 // account is missing, or the broker is down or answers something unreadable, so a failure is
 // never shown as a zero account; the dashboard lists that account in failedBrokers.
-// FetchTransactions gives the newest transactions (trades only from KIS and Kiwoom); a failure
+// FetchTransactions gives the newest trades (the dashboard drops a line that is no buy or sell); a failure
 // logs and gives none (the Toss client with a *TradesNotNew, so that the dashboard is marked
 // stale). PlaceOrder gives a FAILED order.
 type Client interface {

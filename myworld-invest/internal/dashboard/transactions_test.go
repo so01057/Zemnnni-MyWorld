@@ -98,22 +98,33 @@ func TestTransactionsGetTheirNameAndType(t *testing.T) {
 	svc := NewService(fakeKeys{key("k1", broker.Toss, "", false), key("k2", broker.KIS, "", false)}, broker.NewClients(toss, kis)).WithNames(master)
 
 	res, err := svc.Build(context.Background(), "u1")
-	if err != nil || len(res.Transactions) != 6 {
+	if err != nil || len(res.Transactions) != 4 {
 		t.Fatalf("dashboard = %+v %v", res.Transactions, err)
 	}
-	name := func(i int) string {
-		if res.Transactions[i].StockName == nil {
-			return "<nil>"
+	names := func(txs []Transaction) string {
+		var out []string
+		for _, x := range txs {
+			if x.StockName == nil {
+				out = append(out, "<nil>")
+			} else {
+				out = append(out, *x.StockName)
+			}
 		}
-		return *res.Transactions[i].StockName
+		return strings.Join(out, ",")
 	}
-	/* held position first, then the master, then the code; no stock, no name; a broker's name stays */
-	for i, want := range []string{"가짜전자", "가짜애플", "ZZZZ", "<nil>", "가짜애플", "증권사가 준 이름"} {
-		if name(i) != want {
-			t.Errorf("name of line %d = %q, want %q", i, name(i), want)
-		}
+	/* held position first, then the master, then the code; a broker's name stays */
+	if got := names(res.Transactions); got != "가짜전자,가짜애플,ZZZZ,증권사가 준 이름" {
+		t.Errorf("dashboard names = %s", got)
 	}
-	deposit, dividend, sold := res.Transactions[3], res.Transactions[4], res.Transactions[5]
+	/* the list knows no positions: the master, then the code; no stock, no name */
+	more, err := svc.Transactions(context.Background(), "u1", TxFilter{}, "")
+	if err != nil || len(more.Transactions) != 6 {
+		t.Fatalf("list = %+v %v", more.Transactions, err)
+	}
+	if got := names(more.Transactions); got != "마스터 이름,가짜애플,ZZZZ,<nil>,가짜애플,증권사가 준 이름" {
+		t.Errorf("list names = %s", got)
+	}
+	deposit, dividend, sold := more.Transactions[3], more.Transactions[4], res.Transactions[3]
 	if deposit.Type != broker.TxDeposit || deposit.TradeType != "" || deposit.Flow != broker.FlowIn || deposit.StockCode != "" ||
 		deposit.QuantityExact != nil || !deposit.Settled || *deposit.SettlementDate != "2026-12-02" {
 		t.Errorf("deposit = %+v", deposit)
@@ -139,8 +150,8 @@ func TestTransactionsGetTheirNameAndType(t *testing.T) {
 	if _, err := svc.Build(context.Background(), "u1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(master.asked, ","); got != "AAPL,ZZZZ" {
-		t.Errorf("master lookups = %s, want AAPL,ZZZZ once each", got)
+	if got := strings.Join(master.asked, ","); got != "AAPL,ZZZZ,005930" {
+		t.Errorf("master lookups = %s, want AAPL,ZZZZ,005930 once each", got)
 	}
 
 	/* a master that fails leaves the code, and the dashboard still comes */
@@ -148,6 +159,74 @@ func TestTransactionsGetTheirNameAndType(t *testing.T) {
 	res, err = failing.Build(context.Background(), "u1")
 	if err != nil || *res.Transactions[1].StockName != "AAPL" {
 		t.Fatalf("failing master: %v %+v", err, res.Transactions)
+	}
+}
+
+/*
+The dashboard carries buys and sells only, whatever a broker mixes into its newest lines: the
+screens that draw that list know no other type. Every other line is in the list of
+GET /api/v1/invest/transactions, and only there.
+*/
+func TestDashboardCarriesTradesOnlyAndTheListCarriesTheRest(t *testing.T) {
+	captureLog(t)
+	other := func(typ, flow, date string, pending bool) broker.Transaction {
+		return broker.Transaction{TradeDate: date, SettlementDate: date, Type: typ, Flow: flow, Pending: pending, Amount: n("10")}
+	}
+	sell := line("SOLD", "2026-12-07", false)
+	sell.Type, sell.TradeType, sell.Flow = broker.TxSell, broker.TxSell, broker.FlowIn
+	undone := line("UNDONE", "2026-12-03", false)
+	undone.Cancelled = true
+	mixed := []broker.Transaction{
+		other(broker.TxDeposit, broker.FlowIn, "2026-12-11", true),
+		line("BOUGHT", "2026-12-10", true),
+		other(broker.TxDividend, broker.FlowIn, "2026-12-09", false),
+		other(broker.TxInterest, broker.FlowIn, "2026-12-08", false),
+		sell,
+		other(broker.TxWithdrawal, broker.FlowOut, "2026-12-06", false),
+		other(broker.TxExchange, broker.FlowOut, "2026-12-05", false),
+		other(broker.TxFee, broker.FlowOut, "2026-12-04", false),
+		undone,
+		other(broker.TxTransferIn, "", "2026-12-02", false),
+		other(broker.TxTransferOut, "", "2026-12-01", false),
+		other(broker.TxOther, "", "2026-11-30", false),
+	}
+	/* a Toss that gives the same mixed lines to the dashboard's read and to the paged one */
+	toss := &pagedClient{fakeClient: fakeClient{code: broker.Toss, txs: mixed},
+		pages: map[string]map[string]broker.TxPage{"test-key-a": {"": {Items: mixed}}}}
+	keys := userKeys{"u1": {{ID: "ka", BrokerCode: broker.Toss, AppKey: "test-key-a", AppSecret: plainAppSecret}}}
+	svc := NewService(keys, broker.NewClients(toss))
+	ctx := context.Background()
+
+	res, err := svc.Build(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range res.Transactions {
+		if (x.Type != broker.TxBuy && x.Type != broker.TxSell) || x.TradeType != x.Type {
+			t.Errorf("the dashboard carries a line that is no trade: %+v", x)
+		}
+		got = append(got, x.StockCode)
+	}
+	if strings.Join(got, " ") != "BOUGHT SOLD UNDONE" {
+		t.Fatalf("dashboard trades = %v", got)
+	}
+	raw, _ := json.Marshal(res)
+	for _, typ := range []string{broker.TxDeposit, broker.TxDividend, broker.TxInterest, broker.TxWithdrawal, broker.TxExchange,
+		broker.TxFee, broker.TxTransferIn, broker.TxTransferOut, broker.TxOther} {
+		if strings.Contains(string(raw), `"type":"`+typ+`"`) {
+			t.Errorf("the dashboard answer has a %s line", typ)
+		}
+	}
+
+	list, err := svc.Transactions(ctx, "u1", TxFilter{}, "")
+	if err != nil || len(list.Transactions) != len(mixed) || list.HasNext {
+		t.Fatalf("list = %d lines, hasNext %v, %v", len(list.Transactions), list.HasNext, err)
+	}
+	for i, x := range list.Transactions {
+		if x.Type != mixed[i].Type || x.TradeDate != mixed[i].TradeDate || x.Flow != mixed[i].Flow || x.Settled == mixed[i].Pending {
+			t.Errorf("list line %d = %+v, want %+v", i, x, mixed[i])
+		}
 	}
 }
 

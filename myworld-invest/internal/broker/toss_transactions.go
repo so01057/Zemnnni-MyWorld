@@ -76,8 +76,9 @@ func tossFilter(types []string) (string, error) {
 	return strings.Join(out, ","), nil
 }
 
-// FetchTransactions gives the newest transactions of the account (one page of TxPageSize, the
-// lines not settled yet first), read from Toss at most once in tossTradesFor per account. It
+// FetchTransactions gives the newest trades of the account (one page of TxPageSize buys and
+// sells, the lines not settled yet first), read from Toss at most once in tossTradesFor per
+// account. Everything else in the history is for FetchTransactionPage to give. It
 // stays lenient: a failure logs and gives none, so the balance that came back still shows on
 // the dashboard. While the calls of this key are rate limited, the last ones (at most
 // tossLastFor old) come back. Either way the error is a *TradesNotNew, so the dashboard can say
@@ -88,7 +89,7 @@ func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret st
 	if ok && time.Since(at) < tossTradesFor {
 		return last, nil
 	}
-	page, err := c.FetchTransactionPage(ctx, appKey, appSecret, accountNo, TxQuery{})
+	page, err := c.FetchTransactionPage(ctx, appKey, appSecret, accountNo, TxQuery{Types: []string{TxBuy, TxSell}})
 	if err != nil {
 		if ok && limited(err) {
 			return last, &TradesNotNew{At: at}

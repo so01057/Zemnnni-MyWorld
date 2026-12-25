@@ -345,7 +345,7 @@ type collected struct {
 }
 
 // collect reads the user's keys and asks the broker of each for its balance and newest
-// transactions. The keys come back beside the collection for the caller to use and drop.
+// trades (a line a broker gives that is no buy or sell is left out). The keys come back beside the collection for the caller to use and drop.
 func (s *Service) collect(ctx context.Context, userID string) (collected, []broker.Key, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
@@ -428,7 +428,9 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, []brok
 				ProfitAmount: p.ProfitAmount, ProfitRate: p.ProfitRate, Weight: jv.Zero(), BrokerCode: code})
 		}
 		for _, t := range list {
-			txs = append(txs, txItem(key, t))
+			if x := txItem(key, t); isTrade(x) {
+				txs = append(txs, x)
+			}
 		}
 		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
 	}
