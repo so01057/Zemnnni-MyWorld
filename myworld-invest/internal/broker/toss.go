@@ -299,8 +299,8 @@ func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string,
 		return b, nil
 	}
 	if limited(err) {
-		if last, ok := c.balances.get(lastOf(id, accountNo)); ok {
-			last.Stale = true
+		if last, at, ok := c.balances.get(lastOf(id, accountNo)); ok {
+			last.Stale, last.StaleAt = true, at
 			return last, nil
 		}
 	}
@@ -342,17 +342,18 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 
 // FetchTransactions stays lenient: a failure logs and gives no trades, so the balance that
 // came back still shows on the dashboard. While the calls of this key are rate limited, the last
-// trades (at most tossLastFor old) come back.
+// trades (at most tossLastFor old) come back. Either way the error is a *TradesNotNew, so the
+// dashboard can say that what it shows is not new.
 func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
 	id := pairOf(appKey, appSecret)
 	txs, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Transaction, error) {
 		return c.transactions(ctx, id, token, accountNo)
 	})
 	if err != nil {
-		if last, ok := c.trades.get(lastOf(id, accountNo)); ok && limited(err) {
-			return last, nil
+		if last, at, ok := c.trades.get(lastOf(id, accountNo)); ok && limited(err) {
+			return last, &TradesNotNew{At: at}
 		}
-		return []Transaction{}, nil
+		return []Transaction{}, &TradesNotNew{}
 	}
 	c.trades.put(lastOf(id, accountNo), txs)
 	return txs, nil

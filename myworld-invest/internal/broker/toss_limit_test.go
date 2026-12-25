@@ -46,15 +46,17 @@ fakeToss is a Toss without a network that keeps Toss's limits: a call over its g
 	in the last second, or one the test told it to refuse, is a 429. It runs on the test's clock.
 */
 type fakeToss struct {
-	mu      sync.Mutex
-	hits    map[string][]time.Time
-	refuse  map[string]int
+	mu     sync.Mutex
+	hits   map[string][]time.Time
+	refuse map[string]int
+	/* fail is the status a group answers with until the test clears it */
+	fail    map[string]int
 	retry   string
 	refused int
 }
 
 func newFakeToss() *fakeToss {
-	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}}
+	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}, fail: map[string]int{}}
 }
 
 func (f *fakeToss) client() *broker.TossClient {
@@ -84,7 +86,10 @@ func (f *fakeToss) send(_ context.Context, _, rawURL string, _ []byte, _ ...stri
 		}
 	}
 	f.hits[group] = append(f.hits[group], now)
-	if recent >= tossLimitOf[group] || f.refuse[group] > 0 {
+	if st := f.fail[group]; st != 0 && st != 429 {
+		return nil, &httpx.StatusError{Status: st}
+	}
+	if recent >= tossLimitOf[group] || f.refuse[group] > 0 || f.fail[group] == 429 {
 		if f.refuse[group] > 0 {
 			f.refuse[group]--
 		}

@@ -28,13 +28,20 @@ type rounds struct {
 	every time.Duration
 }
 
-// sharedRound is one collection. done closes when res, target and err are set.
+// sharedRound is one collection. done closes when got, res, target and err are set. redo and
+// remerge are read and written under rounds.mu.
 type sharedRound struct {
 	started time.Time
 	done    chan struct{}
+	got     collected
 	res     Response
 	target  quote.Target
 	err     error
+	// redo: the user's keys changed after this collection started, so it is not sent again.
+	redo bool
+	// remerge: the hand-written holdings changed after this collection started, so they are
+	// read and merged into got again before it is sent again.
+	remerge bool
 }
 
 func (r *sharedRound) finished() bool {
@@ -51,6 +58,8 @@ func (r *sharedRound) finished() bool {
 // comes while a collection runs waits for it. A collection that failed is not kept. The
 // collection does not end with the stream that started it, since others wait for it too; it has
 // collectLimit. The slices of the Response are shared between streams and must not be changed.
+// After KeysChanged the next round collects anew; after ManualChanged it reads the hand-written
+// holdings again and merges them into the collection it has, without asking the brokers.
 func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Response, quote.Target, error) {
 	g := &s.shared
 	g.mu.Lock()
@@ -60,7 +69,12 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 	}
 	now := time.Now()
 	r := g.m[userID]
-	if r == nil || r.finished() && (r.err != nil || now.Sub(r.started) >= every) {
+	anew := r == nil || r.finished() && (r.err != nil || r.redo || now.Sub(r.started) >= every)
+	var from *collected
+	if !anew && r.finished() && r.remerge {
+		from = &r.got
+	}
+	if anew || from != nil {
 		if g.m == nil {
 			g.m = map[string]*sharedRound{}
 		}
@@ -71,13 +85,29 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 				}
 			}
 		}
-		r = &sharedRound{started: now, done: make(chan struct{})}
+		next := &sharedRound{started: now, done: make(chan struct{})}
+		if from != nil {
+			/* the brokers' answers are as old as they were */
+			next.started = r.started
+		}
+		r = next
 		g.m[userID] = r
 		go func(r *sharedRound) {
 			defer close(r.done)
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectLimit)
 			defer cancel()
-			r.res, r.target, r.err = s.Snapshot(cctx, userID, feedBroker)
+			if from != nil {
+				r.got = *from
+			} else if r.got, r.err = s.collect(cctx, userID); r.err != nil {
+				return
+			}
+			manual, err := s.manualPositions(cctx, userID)
+			if err != nil {
+				r.err = err
+				return
+			}
+			r.res = merge(r.got, manual)
+			r.target = targetOf(r.res, r.got.keys, feedBroker)
 		}(r)
 	}
 	g.mu.Unlock()
@@ -99,5 +129,34 @@ func (s *Service) Renew(userID string) {
 	defer g.mu.Unlock()
 	if r := g.m[userID]; r != nil && r.finished() {
 		delete(g.m, userID)
+	}
+}
+
+// KeysChanged drops the user's collection after a broker key was registered, changed or
+// deleted: the next stream round collects anew (through the same rate limits and caches of the
+// broker clients). A collection still running may have read the old keys, so the round after it
+// collects again.
+func (s *Service) KeysChanged(userID string) {
+	g := &s.shared
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.m[userID]
+	switch {
+	case r == nil:
+	case r.finished():
+		delete(g.m, userID)
+	default:
+		r.redo = true
+	}
+}
+
+// ManualChanged makes the user's next stream round read the hand-written holdings again and
+// merge them into the collection it has. The brokers are not asked again for that.
+func (s *Service) ManualChanged(userID string) {
+	g := &s.shared
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r := g.m[userID]; r != nil {
+		r.remerge = true
 	}
 }

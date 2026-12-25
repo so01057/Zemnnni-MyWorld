@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
@@ -46,8 +48,12 @@ type Response struct {
 	// up, so "event:quote" may follow. The one-off GET always says false.
 	Realtime bool `json:"realtime"`
 	// Stale is true when an account in this dashboard shows the last values its broker gave
-	// because the broker's calls are being rate limited; new values follow on a later round.
+	// because the broker's calls are being rate limited, or the trades of an account could not be
+	// read; new values follow on a later round.
 	Stale bool `json:"stale"`
+	// StaleAt is when the oldest of those last values came from the broker (UTC, to the second).
+	// Nil when nothing is stale, or when the stale part has no last value (trades left empty).
+	StaleAt *time.Time `json:"staleAt"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
@@ -204,6 +210,11 @@ func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Resp
 	if err != nil {
 		return Response{}, quote.Target{}, err
 	}
+	return res, targetOf(res, keys, feedBroker), nil
+}
+
+// targetOf is what the realtime quote hub follows for a dashboard built from keys.
+func targetOf(res Response, keys []broker.Key, feedBroker string) quote.Target {
 	/* a hand-written group (ManualBroker) is a BrokerAsset without a key, so it is not counted */
 	fromKeys := 0
 	for _, a := range res.BrokerAssets {
@@ -226,7 +237,7 @@ func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Resp
 			t.Stocks = append(t.Stocks, st)
 		}
 	}
-	return res, t, nil
+	return t
 }
 
 // stockOf says where a position's price comes from: a KRW position with a Korean code is
@@ -255,27 +266,55 @@ func domestic(code string) bool {
 }
 
 func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
-	keys, skipped, err := s.keys.Decrypted(ctx, userID)
+	got, err := s.collect(ctx, userID)
 	if err != nil {
 		return Response{}, nil, err
-	}
-	fails := make([]FailedBroker, 0, len(skipped))
-	for _, k := range skipped {
-		fails = append(fails, failed(k, ReasonDecryptFailed))
 	}
 	manual, err := s.manualPositions(ctx, userID)
 	if err != nil {
 		return Response{}, nil, err
 	}
-	if len(keys) == 0 && len(manual) == 0 {
-		out := empty(len(skipped) > 0)
-		out.FailedBrokers = fails
-		return out, keys, nil
+	return merge(got, manual), got.keys, nil
+}
+
+// collected is what the keys and brokers of one user gave in one collection, before the
+// hand-written holdings join (see merge). Nothing in it is changed after collect returns.
+type collected struct {
+	keys    []broker.Key
+	hasKeys bool
+	fails   []FailedBroker
+	// stale and staleAt are Response.Stale and the oldest time behind Response.StaleAt.
+	stale     bool
+	staleAt   time.Time
+	positions []Position
+	txs       []Transaction
+	assets    []BrokerAsset
+
+	totalEval, totalPurchase, totalProfit                           jv.Decimal
+	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate jv.Decimal
+}
+
+// collect reads the user's keys and asks the broker of each for its balance and trades.
+func (s *Service) collect(ctx context.Context, userID string) (collected, error) {
+	keys, skipped, err := s.keys.Decrypted(ctx, userID)
+	if err != nil {
+		return collected{}, err
+	}
+	fails := make([]FailedBroker, 0, len(skipped))
+	for _, k := range skipped {
+		fails = append(fails, failed(k, ReasonDecryptFailed))
 	}
 	var positions []Position
 	var txs []Transaction
 	var assets []BrokerAsset
-	stale := false
+	stale, staleAt := false, time.Time{}
+	/* notNew marks the dashboard stale; at is when the values shown came, zero when unknown */
+	notNew := func(at time.Time) {
+		stale = true
+		if !at.IsZero() && (staleAt.IsZero() || at.Before(staleAt)) {
+			staleAt = at
+		}
+	}
 	totalEval, totalPurchase, totalProfit := jv.Zero(), jv.Zero(), jv.Zero()
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 
@@ -294,6 +333,12 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 			continue
 		}
 		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
+		/* the balance came but the trades are old or missing: the account stays, marked stale */
+		var old *broker.TradesNotNew
+		if errors.As(err, &old) {
+			notNew(old.At)
+			err = nil
+		}
 		if err != nil {
 			s.logFailure(ctx, key, err)
 			fails = append(fails, apiFailed(key, err))
@@ -311,7 +356,9 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 			rate = *bal.UsdKrwRate
 		}
 		s.failLog.ok(key.ID)
-		stale = stale || bal.Stale
+		if bal.Stale {
+			notNew(bal.StaleAt)
+		}
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
@@ -339,6 +386,28 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 				Amount: t.Amount, BrokerCode: code})
 		}
 		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
+	}
+	return collected{keys: keys, hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,
+		positions: positions, txs: txs, assets: assets, totalEval: totalEval, totalPurchase: totalPurchase, totalProfit: totalProfit,
+		domEval: domEval, domPurchase: domPurchase, forEvalUsd: forEvalUsd, forEvalKrw: forEvalKrw, forPurchase: forPurchase, rate: rate}, nil
+}
+
+// merge adds the hand-written holdings to a collection and works out the sums, weights and
+// order of the dashboard. It leaves c as it is, so one collection can be merged again when only
+// the hand-written holdings changed.
+func merge(c collected, manual []ManualPosition) Response {
+	if len(c.keys) == 0 && len(manual) == 0 {
+		out := empty(c.hasKeys)
+		out.FailedBrokers = c.fails
+		return out
+	}
+	positions, txs, assets := slices.Clone(c.positions), slices.Clone(c.txs), slices.Clone(c.assets)
+	totalEval, totalPurchase, totalProfit := c.totalEval, c.totalPurchase, c.totalProfit
+	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := c.domEval, c.domPurchase, c.forEvalUsd, c.forEvalKrw, c.forPurchase, c.rate
+	var staleAt *time.Time
+	if c.stale && !c.staleAt.IsZero() {
+		at := c.staleAt.UTC().Truncate(time.Second)
+		staleAt = &at
 	}
 	byHand := sumManual(manual, rate)
 	totalEval, totalPurchase, totalProfit = totalEval.Add(byHand.eval), totalPurchase.Add(byHand.purchase), totalProfit.Add(byHand.profit)
@@ -375,14 +444,14 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	domProfit := domEval.Sub(domPurchase)
 	forProfit := forEvalKrw.Sub(forPurchase)
 	return Response{
-		HasKeys: len(keys)+len(skipped) > 0, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing, Stale: stale,
+		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing, Stale: c.stale, StaleAt: staleAt,
 		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
 		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
 		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
-		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: fails,
-	}, keys, nil
+		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: c.fails,
+	}
 }
 
 func nonNil[T any](s []T) []T {

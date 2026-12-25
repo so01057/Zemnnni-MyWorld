@@ -41,8 +41,9 @@ type Balance struct {
 	UsdKrwRate            *jv.Decimal
 	Positions             []Position
 	// Stale says this is the last balance the broker gave, not a new one: its calls are being
-	// rate limited right now (Toss only).
-	Stale bool
+	// rate limited right now (Toss only). StaleAt is when the broker gave it.
+	Stale   bool
+	StaleAt time.Time
 }
 
 // Position is BrokerPosition. Amounts are in the stock's own currency; EvaluationAmountKrw is
@@ -84,7 +85,8 @@ type OrderResult struct {
 // Client is BrokerClient. FetchBalance fails with an *APIError when the key is rejected, the
 // account is missing, or the broker is down or answers something unreadable, so a failure is
 // never shown as a zero account; the dashboard lists that account in failedBrokers.
-// FetchTransactions logs and gives no trades, and PlaceOrder gives a FAILED order.
+// FetchTransactions logs and gives no trades (the Toss client with a *TradesNotNew, so that the
+// dashboard is marked stale), and PlaceOrder gives a FAILED order.
 type Client interface {
 	Code() string
 	FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error)

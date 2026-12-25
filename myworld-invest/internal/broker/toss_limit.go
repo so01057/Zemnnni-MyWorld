@@ -404,17 +404,27 @@ func (l *lastGood[T]) put(k lastKey, v T) {
 	l.m[k] = lastAnswer[T]{v: v, at: time.Now()}
 }
 
-func (l *lastGood[T]) get(k lastKey) (T, bool) {
+// get answers the last answer and when it came.
+func (l *lastGood[T]) get(k lastKey) (T, time.Time, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	a, ok := l.m[k]
 	if !ok || time.Since(a.at) >= tossLastFor {
 		delete(l.m, k)
 		var zero T
-		return zero, false
+		return zero, time.Time{}, false
 	}
-	return a.v, true
+	return a.v, a.at, true
 }
+
+// TradesNotNew is the error FetchTransactions gives together with trades that are not a new
+// answer: the last ones the broker gave (At says when), or none (At is zero) when the call
+// failed and there are none to stand in. The balance of the same round is not touched by it.
+type TradesNotNew struct {
+	At time.Time
+}
+
+func (*TradesNotNew) Error() string { return "체결내역을 새로 받지 못함" }
 
 func (l *lastGood[T]) forget(id pairID) {
 	l.mu.Lock()

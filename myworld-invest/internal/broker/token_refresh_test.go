@@ -90,7 +90,8 @@ func TestTossStillRejectedAfterReissueFails(t *testing.T) {
 	if s.issued.Load() != 2 {
 		t.Fatalf("issues = %d, want one retry only", s.issued.Load())
 	}
-	if txs, err := c.FetchTransactions(context.Background(), "ak", "as", &acct); err != nil || len(txs) != 0 {
+	var old *TradesNotNew
+	if txs, err := c.FetchTransactions(context.Background(), "ak", "as", &acct); !errors.As(err, &old) || len(txs) != 0 {
 		t.Fatalf("transactions stay lenient: %v %v", txs, err)
 	}
 	if s.issued.Load() != 3 {
