@@ -5,10 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { changedFiles, mergeResult, printable, securityOk, sensitive } from './owner-gate.mjs';
 import { makeRepo } from './verify-testrepo.mjs';
@@ -628,4 +628,194 @@ test('기능 PR이 자주 고치는 스크립트는 민감한 경로가 아니�
 test('printable은 제어 문자만 바꾼다', () => {
   assert.equal(printable('k8s/한글 "a".yaml'), 'k8s/한글 "a".yaml');
   assert.equal(printable('a\r\nb\tc\x7f'), 'a\\x0d\\x0ab\\x09c\\x7f');
+});
+
+/*
+ * 아래는 verify.yml 의 run 블록을 파일에서 꺼내 bash 로 그대로 돌리는 시험이다. gh 는 정해 둔 답을 내고 부른 인자를 적는 가짜다.
+ */
+const workflow = () => readFileSync(join(HERE, '..', '.github', 'workflows', 'verify.yml'), 'utf8').replace(/\r\n/g, '\n');
+const jobText = (name) => workflow().split(/\n(?=  [a-z-]+:\n)/).find((j) => j.startsWith(`  ${name}:\n`));
+
+function runBlock(job, step) {
+  const text = jobText(job).split(/\n(?=      - )/).find((st) => st.includes(`name: ${step}\n`));
+  const body = text.slice(text.indexOf('\n        run: |\n') + '\n        run: |\n'.length).split('\n');
+  const end = body.findIndex((l) => l.trim() && !l.startsWith('          '));
+  return body.slice(0, end < 0 ? undefined : end).map((l) => l.slice(10)).join('\n');
+}
+
+const FAKE_GH = `#!/usr/bin/env bash
+printf '%s\n' "$*" | tr '\n' ' ' >> "$FAKE_DIR/calls"; echo >> "$FAKE_DIR/calls"
+case "$1 $2" in
+  "api graphql") [ -n "$FAKE_NOW" ] || exit 1; printf '%s\n' "$FAKE_NOW" ;;
+  "api "*/labels) [ "$FAKE_LABELS" != fail ] || exit 1; printf '%s\n' $FAKE_LABELS ;;
+  "pr comment") while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" > "$FAKE_DIR/comment"; shift; done; exit "$FAKE_COMMENT_EXIT" ;;
+  "pr merge") exit "$FAKE_MERGE_EXIT" ;;
+  *) exit 9 ;;
+esac
+`;
+
+const BASE_SHA = 'c'.repeat(40);
+const NEW_BASE = 'd'.repeat(40);
+
+/* automerge job 의 Merge 단계를 돌린다. judged 는 앞 job 의 출력, now 는 머지 직전에 읽은 PR의 지금 값 → { status, merges, comment, log } */
+function mergeStep({ judged = {}, now = {}, labels = 'automerge security-ok', mergeExit = 0, commentExit = 0 } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'automerge-test-'));
+  try {
+    writeFileSync(join(dir, 'gh'), FAKE_GH);
+    chmodSync(join(dir, 'gh'), 0o755);
+    const cur = now && { state: 'OPEN', head: HEAD, base: BASE_SHA, ref: 'main', ...now };
+    const run = spawnSync('bash', ['-e', '-c', runBlock('automerge', 'Merge')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, RUNNER_TEMP: '.', GITHUB_REPOSITORY: 'sample/repo', PR: '7',
+        JUDGED_REF: 'main', JUDGED_HEAD: HEAD, JUDGED_BASE: BASE_SHA, VERIFIED_BASE: BASE_SHA, AUTOPOST_BASE: BASE_SHA, ...judged,
+        FAKE_DIR: '.', FAKE_LABELS: labels, FAKE_NOW: cur ? `${cur.state} ${cur.head} ${cur.base} ${cur.ref}` : '',
+        FAKE_MERGE_EXIT: String(mergeExit), FAKE_COMMENT_EXIT: String(commentExit),
+      },
+    });
+    const calls = existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean) : [];
+    const comment = existsSync(join(dir, 'comment')) ? readFileSync(join(dir, 'comment'), 'utf8') : null;
+    return { status: run.status, merges: calls.filter((c) => c.startsWith('pr merge')), calls, comment, log: run.stdout + run.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function assertStopped(r, why) {
+  assert.deepEqual(r.merges, [], r.log);
+  assert.equal(r.status, 1, r.log);
+  assert.match(r.log, /::error::머지하지 않았다/);
+  assert.match(r.log, why);
+  assert.match(r.comment, why, 'PR에 까닭을 남긴다');
+  assert.match(r.comment, /라벨을 뗐다 다시 붙이면/, '다시 판정받는 법을 남긴다');
+}
+
+test('automerge: 판정한 base 와 head 가 그대로면 판정한 head 로 머지한다', () => {
+  const r = mergeStep();
+  assert.equal(r.status, 0, r.log);
+  assert.deepEqual(r.merges, [`pr merge 7 --repo sample/repo --merge --match-head-commit ${HEAD}`]);
+  assert.equal(r.comment, null);
+  assert.match(r.calls.at(-2), /^api graphql /, '확인 바로 다음이 머지다');
+});
+
+test('automerge: 판정한 뒤 main 이 움직였으면 머지하지 않는다', () => {
+  assertStopped(mergeStep({ now: { base: NEW_BASE } }), /main 브랜치가 움직였다/);
+});
+
+test('automerge: owner-gate, verify, autopost-changes 가운데 하나라도 다른 base 를 봤으면 머지하지 않는다', () => {
+  for (const key of ['JUDGED_BASE', 'VERIFIED_BASE', 'AUTOPOST_BASE']) assertStopped(mergeStep({ judged: { [key]: NEW_BASE } }), /움직였다/);
+});
+
+test('automerge: 판정한 뒤 head 가 바뀌었으면 머지하지 않는다', () => {
+  assertStopped(mergeStep({ now: { head: NEW_HEAD } }), /head 가 바뀌었다/);
+});
+
+test('automerge: 판정한 뒤 PR의 base 브랜치 이름이 바뀌었으면 커밋이 같아도 머지하지 않는다', () => {
+  assertStopped(mergeStep({ now: { ref: 'release' } }), /base 브랜치가 바뀌었다/);
+});
+
+test('automerge: 판정한 값이나 지금 값을 읽지 못하면 머지하지 않는다', () => {
+  for (const key of ['JUDGED_REF', 'JUDGED_HEAD', 'JUDGED_BASE', 'VERIFIED_BASE', 'AUTOPOST_BASE']) assertStopped(mergeStep({ judged: { [key]: '' } }), /읽지 못했다/);
+  assertStopped(mergeStep({ now: null }), /PR 상태를 읽지 못했다/);
+  assertStopped(mergeStep({ now: { state: 'null' } }), /PR 상태를 읽지 못했다/);
+  assertStopped(mergeStep({ now: { base: 'null' } }), /움직였다/);
+  assertStopped(mergeStep({ labels: 'fail' }), /라벨을 읽지 못했다/);
+});
+
+test('automerge: 라벨이 없거나 이미 닫힌 PR이면 머지하지 않고 조용히 끝난다', () => {
+  for (const opts of [{ labels: 'security-ok automerge-later' }, { now: { state: 'MERGED' } }, { now: { state: 'CLOSED' } }]) {
+    const r = mergeStep(opts);
+    assert.deepEqual([r.status, r.merges, r.comment], [0, [], null], r.log);
+  }
+});
+
+test('automerge: GitHub 가 머지를 거절하거나 코멘트를 남기지 못해도 실패로 끝난다', () => {
+  const refused = mergeStep({ mergeExit: 1 });
+  assert.equal(refused.status, 1);
+  assert.equal(refused.merges.length, 1, '다시 시도하지 않는다');
+  assert.match(refused.comment, /받아들이지 않았다/);
+  const mute = mergeStep({ now: { base: NEW_BASE }, commentExit: 1 });
+  assert.deepEqual([mute.status, mute.merges], [1, []]);
+});
+
+/* owner-gate job 의 base 단계를 임시 원격과 clone 에서 돌려 판정한 값을 읽고, 그 값으로 판정과 머지 단계를 이어 돌린다 */
+function judgedValues(origin, head) {
+  const dir = mkdtempSync(join(tmpdir(), 'owner-gate-base-'));
+  try {
+    execFileSync('git', ['clone', '-q', origin.dir, join(dir, 'clone')], { stdio: 'ignore' });
+    const env = { ...process.env, GITHUB_OUTPUT: '../output', RUNNER_TEMP: '..', BASE_REF: 'main', HEAD_SHA: head };
+    const run = spawnSync('bash', ['-e', '-c', runBlock('owner-gate', 'Check out gate from base')], { cwd: join(dir, 'clone'), env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    return Object.fromEntries(readFileSync(join(dir, 'output'), 'utf8').trim().split('\n').map((l) => l.split('=')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('owner-gate: 이름이 겹치는 다른 ref 가 있어도 원격 브랜치의 끝으로 판정하고, 판정한 값을 출력한다', () => inRepo((repo) => {
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('pr');
+  repo.git('tag', 'origin/main', 'main');
+  repo.git('checkout', '-q', 'main');
+  repo.write('docs/new.md', 'new\n');
+  const main = repo.commit('main 이 나아감');
+  assert.deepEqual(judgedValues(repo, head), { ref: 'main', sha: main, head });
+}));
+
+test('main 이 나아가면 머지하지 않고, 같은 head 를 다시 판정하면 새 main 기준의 결과가 나온다', () => inRepo((repo) => {
+  const before = repo.git('show', `main:${GATEWAY}`);
+  repo.write(GATEWAY, 'hardened\n');
+  const other = repo.commit('다른 PR의 변경');
+  repo.write(GATEWAY, `${before}\n`);
+  repo.write('docs/pr.md', 'pr\n');
+  const head = repo.commit('이 PR의 변경');
+  const first = judgedValues(repo, head);
+  assert.equal(cli(repo, first.sha, first.head).output.gate, 'pass');
+
+  for (const f of ['scripts', '.github', 'github-output.txt']) rmSync(join(repo.dir, f), { recursive: true, force: true });
+  repo.git('checkout', '-q', 'main');
+  repo.git('merge', '-q', '--no-ff', '-m', '다른 PR 머지', other);
+  const now = repo.git('rev-parse', 'HEAD');
+  const judged = { JUDGED_REF: first.ref, JUDGED_HEAD: first.head, JUDGED_BASE: first.sha, VERIFIED_BASE: first.sha, AUTOPOST_BASE: first.sha };
+  assertStopped(mergeStep({ judged, now: { head, base: now } }), /main 브랜치가 움직였다/);
+
+  const again = judgedValues(repo, head);
+  assert.equal(again.sha, now);
+  const r = cli(repo, again.sha, again.head);
+  assert.equal(r.output.sensitive, 'true');
+  assert.equal(r.output.gate, 'owner');
+}));
+
+test('verify.yml: automerge 는 앞 job 의 출력과만 견주고, 권한이 그대로이며, PR 쪽 코드를 돌리지 않는다', () => {
+  const merge = jobText('automerge');
+  assert.match(merge, /\n    permissions:\n      contents: write\n      pull-requests: write\n    steps:/);
+  assert.doesNotMatch(merge, /uses:/, 'checkout 하지 않는다');
+  const env = Object.fromEntries([...merge.matchAll(/\n          ([A-Z_]+): (\$\{\{ .+ \}\})/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(env, {
+    GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+    PR: '${{ github.event.pull_request.number }}',
+    JUDGED_REF: '${{ needs.owner-gate.outputs.base_ref }}',
+    JUDGED_HEAD: '${{ needs.owner-gate.outputs.head }}',
+    JUDGED_BASE: '${{ needs.owner-gate.outputs.base }}',
+    VERIFIED_BASE: '${{ needs.verify.outputs.base }}',
+    AUTOPOST_BASE: '${{ needs.autopost-changes.outputs.base }}',
+  });
+  assert.match(merge, /pullRequest\(number:\$pr\)\{state headRefOid baseRefName baseRef\{target\{oid\}\}\}/, 'base 끝은 브랜치가 지금 가리키는 커밋이다');
+  for (const [job, line] of [
+    ['owner-gate', 'base_ref: ${{ steps.base.outputs.ref }}'], ['owner-gate', 'base: ${{ steps.base.outputs.sha }}'], ['owner-gate', 'head: ${{ steps.base.outputs.head }}'],
+    ['verify', 'base: ${{ steps.merged.outputs.base }}'], ['autopost-changes', 'base: ${{ steps.diff.outputs.base }}'],
+  ]) assert.ok(jobText(job).includes(`\n      ${line}\n`), `${job}: ${line}`);
+  const yml = workflow();
+  assert.doesNotMatch(yml, /pull_request_target|actions: write|write-all/);
+  assert.equal(yml.match(/: write\n/g).length, 4, '쓰기 권한은 owner-gate 둘, automerge 둘뿐이다');
+});
+
+test('워크플로와 관문 스크립트는 base 를 다 쓴 이름으로 읽는다', () => {
+  const code = (text) => text.split('\n').filter((l) => !/^\s*(#|\*|\/\*)/.test(l)).join('\n');
+  const reads = [...code(workflow()).matchAll(/rev-parse --verify "([^"]*BASE_REF[^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(reads, Array(5).fill('refs/remotes/origin/$BASE_REF^{commit}'));
+  for (const f of ['owner-gate.mjs', 'verify-scope.mjs', 'verify-reuse.mjs']) {
+    assert.doesNotMatch(code(readFileSync(join(HERE, f), 'utf8')), /(?<!refs\/remotes\/)origin\/(main['"`]|\$)/, f);
+  }
 });

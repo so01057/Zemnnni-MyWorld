@@ -5,7 +5,7 @@ name: verify
 # npm run 으로 부르면 PR이 "verify" 줄만 바꿔 검증을 비울 수 있다. scripts/verify.sh 는 민감한 경로다.
 # 이것으로 닫히는 것은 그 한 길뿐이다. verify job 은 PR 코드를 돌리므로 검증을 비우는 길이 남아 있다:
 # Install 단계의 npm ci 가 PR의 package.json lifecycle 스크립트(prepare 등)를 돌리고, 그 스크립트가 scripts/verify.sh 를
-# 덮어쓸 수 있다. 이 길은 T-59c 에서 정리한다.
+# 덮어쓸 수 있다. 막으려면 설치 방식을 바꿔야 해서 따로 다룬다.
 #   - verify      : lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
 #                   무엇을 돌지는 scripts/verify-scope.mjs 가 바뀐 파일로 고른다. 공통이 바뀌면 전부 돈다.
 #                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다(scripts/verify-reuse.mjs).
@@ -18,6 +18,9 @@ name: verify
 # job 이 방금 fetch 한 origin/<base> 와 PR head 의 머지 결과를 본다.
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
 #                   민감한 경로 없음 또는 보안 점검 통과 → 머지
+#                   머지 직전에 PR head, base 브랜치 이름, base 끝 커밋을 다시 읽어 verify·autopost-changes·owner-gate 가 본 것과
+#                   하나라도 다르면 머지하지 않고 실패하며, 다시 판정받는 법을 PR 코멘트로 남긴다.
+# base 브랜치는 늘 다 쓴 이름(refs/remotes/origin/<base>)으로 읽는다.
 # 민감한 경로가 있으면 'needs-owner' 라벨과 댓글을 남긴다. verifier가 Opus로 보안 점검을 하고 통과하면
 # 첫 줄이 '보안 점검 통과: <head SHA 40자>'인 코멘트와 'security-ok' 라벨을 남긴다. owner-gate 는 그 라벨을
 # 저장소 write 이상 권한자가 붙였고 코멘트가 지금 head 를 가리킬 때만 통과로 본다(base 브랜치 쪽 scripts/owner-gate.mjs).
@@ -61,6 +64,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      # 이 job 이 검증한 base 커밋. PR 코드를 돌리기 전에 끝난 단계의 출력이라 뒤 단계가 바꾸지 못한다.
+      base: ${{ steps.merged.outputs.base }}
     steps:
       # scripts/verify-scope.mjs 가 origin/main 끝과 "origin/main 에 HEAD 를 머지한 결과"의 차이로 바뀐 단위를 고른다(PR 실행은 아래에서 합친 커밋이 HEAD 라 그 차이가 곧 이 PR의 변경이다).
       # 이력이 없으면 전부 돈다. push·schedule·workflow_dispatch 는 늘 전부다.
@@ -72,13 +78,14 @@ jobs:
         # 그래서 base 브랜치를 방금 fetch 해 그 위에 PR head 를 여기서 합치고, 아래 단계는 모두 이 트리를 본다.
         # 충돌하면 이 단계가 실패하고 job 이 실패한다. 옛 트리로 돌아가지 않는다. 권한과 토큰은 checkout 이 쓴 읽기 전용 그대로다.
         if: github.event_name == 'pull_request'
+        id: merged
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          main="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          main="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
           echo "checkout 이 준 커밋: $(git rev-parse HEAD), 부모: $(git log -1 --format=%P)"
           git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
           git checkout --quiet --detach "$main"
@@ -88,6 +95,7 @@ jobs:
           [ "$(git rev-parse HEAD^1)" = "$main" ] && [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] \
             || { echo "::error::합친 커밋의 부모가 지금 $BASE_REF 와 PR head 가 아니다."; exit 1; }
           echo "검증할 커밋: $(git rev-parse HEAD) = 지금 main $main + PR head $HEAD_SHA"
+          echo "base=$main" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -141,7 +149,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          base="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          base="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
           if [ "$(git rev-parse HEAD^1)" != "$base" ] || [ "$(git rev-parse HEAD^2)" != "$HEAD_SHA" ]; then
             echo "검증한 커밋이 origin/$BASE_REF 에 이 head 를 합친 커밋이 아니다." >&2
             exit 1
@@ -175,6 +183,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
+      base: ${{ steps.diff.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -194,13 +203,14 @@ jobs:
           changed=true
           if [ "$EVENT_NAME" = pull_request ]; then
             git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-            main="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+            main="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
             git cat-file -e "$HEAD^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD"
             if tree="$(git merge-tree --write-tree --no-messages "$main" "$HEAD")" \
               && git diff --no-renames --quiet "$main" "$tree" -- "${paths[@]}"; then
               changed=false
             fi
             echo "지금 $BASE_REF $main + PR head $HEAD 의 머지 결과로 봤다."
+            echo "base=$main" >> "$GITHUB_OUTPUT"
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
             if git diff --no-renames --quiet "$BEFORE" "$HEAD" -- "${paths[@]}"; then changed=false; fi
           fi
@@ -227,7 +237,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          main="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          main="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
           git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
           git checkout --quiet --detach "$main"
           git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
@@ -283,6 +293,11 @@ jobs:
     outputs:
       sensitive: ${{ steps.gate.outputs.sensitive }}
       gate: ${{ steps.gate.outputs.gate }}
+      # 판정한 base 이름, base 커밋, head 커밋. automerge 가 머지 직전에 지금 값과 견준다.
+      # 이 job 은 PR 쪽 코드를 돌리지 않고, job 출력은 PR 본문·코멘트·라벨과 달리 PR 쓴 쪽이 바꿀 수 없다.
+      base_ref: ${{ steps.base.outputs.ref }}
+      base: ${{ steps.base.outputs.sha }}
+      head: ${{ steps.base.outputs.head }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -305,16 +320,17 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          base="$(git rev-parse --verify "origin/$BASE_REF^{commit}")"
+          base="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
           git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
           echo "checkout 이 준 커밋: $(git rev-parse HEAD), 부모: $(git log -1 --format=%P)"
           echo "판정할 것: 지금 $BASE_REF $base 에 PR head $HEAD_SHA 를 머지한 결과"
           git worktree add --detach "$RUNNER_TEMP/base" "$base"
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "ref=$BASE_REF" "sha=$base" "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
       - id: gate
         # 바뀐 파일은 base 쪽 게이트가 git merge-tree 로 만든 머지 결과(작업 폴더를 건드리지 않는다)와 base 끝의 차이에,
         # merge base 부터 PR head 까지 바뀐 파일을 더한 것이다.
-        # 머지가 충돌하면 게이트가 판정 없이 실패하고(exit 1), gate 출력이 비어 아래 단계가 소유자 확인으로 본다.
+        # 머지가 충돌하면 게이트가 판정 없이 실패하고(exit 1), gate 출력이 빈다. job 이 실패하므로 automerge 는 돌지 않는다.
+        # 이때 Mark for owner review 는 돌지 않고(always() 가 없다), 새 push 면 Reset security check after push 만 돈다.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
@@ -387,13 +403,56 @@ jobs:
       pull-requests: write
     steps:
       - name: Merge
+        # 판정한 것과 지금 것이 같을 때만 머지한다. 견줄 값은 앞 job 의 출력에서만 읽는다.
+        # base 끝은 PR의 base.sha(baseRefOid)가 아니라 base 브랜치가 지금 가리키는 커밋이다. base.sha 는 main 이 움직여도 옛 값일 수 있다.
+        # PR 상태, head, base 이름, base 끝을 한 번의 조회로 읽고 바로 머지한다. 남는 틈은 이 조회와 머지 요청 사이뿐이다
+        # (docs/how-to/orca-bot-team.md). head 는 --match-head-commit 이 GitHub 쪽에서 한 번 더 본다.
+        # 다르거나 읽지 못하면 실패로 끝낸다. 스스로 다시 돌지 않으므로 도는 고리가 생기지 않고, 다음 라벨 이벤트나 push 가 처음부터 다시 판정한다.
+        # 이 job 은 checkout 하지 않고 PR 쪽 코드를 돌리지 않는다. 시험은 scripts/owner-gate.test.mjs 가 이 run 블록을 꺼내 돌린다.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          JUDGED_REF: ${{ needs.owner-gate.outputs.base_ref }}
+          JUDGED_HEAD: ${{ needs.owner-gate.outputs.head }}
+          JUDGED_BASE: ${{ needs.owner-gate.outputs.base }}
+          VERIFIED_BASE: ${{ needs.verify.outputs.base }}
+          AUTOPOST_BASE: ${{ needs.autopost-changes.outputs.base }}
         run: |
-          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name' | grep -qx automerge; then
+          set -euo pipefail
+          stop() {
+            echo "::error::머지하지 않았다: $1. automerge 라벨을 뗐다 다시 붙이면 지금 base 로 처음부터 다시 판정한다."
+            {
+              echo '<!-- automerge-stale -->'
+              echo "자동 머지를 멈췄습니다: $1."
+              echo
+              echo '`automerge` 라벨을 뗐다 다시 붙이면 지금 base 기준으로 처음부터 다시 판정합니다. 이 실행의 job만 다시 돌리면 옛 판정을 그대로 쓰므로 다시 멈춥니다.'
+            } > "$RUNNER_TEMP/stale.md"
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/stale.md" || echo "::warning::PR 코멘트를 남기지 못했다."
+            exit 1
+          }
+          labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')" || stop "PR 라벨을 읽지 못했다"
+          if ! grep -qx automerge <<< "$labels"; then
             echo "automerge 라벨이 없어 머지하지 않는다."
             exit 0
           fi
-          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$HEAD_SHA"
+          for sha in "$JUDGED_HEAD" "$JUDGED_BASE" "$VERIFIED_BASE" "$AUTOPOST_BASE"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || stop "앞 job 이 판정한 커밋을 읽지 못했다"
+          done
+          [ -n "$JUDGED_REF" ] || stop "앞 job 이 판정한 base 이름을 읽지 못했다"
+          now="$(gh api graphql -f owner="${GITHUB_REPOSITORY%%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F pr="$PR" \
+            -f query='query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){state headRefOid baseRefName baseRef{target{oid}}}}}' \
+            --jq '.data.repository.pullRequest | "\(.state) \(.headRefOid) \(.baseRef.target.oid) \(.baseRefName)"')" \
+            || stop "지금 PR 상태를 읽지 못했다"
+          read -r state head base ref <<< "$now"
+          if [ "$state" = MERGED ] || [ "$state" = CLOSED ]; then
+            echo "PR이 이미 닫혔다($state). 머지하지 않는다."
+            exit 0
+          fi
+          [ "$state" = OPEN ] || stop "지금 PR 상태를 읽지 못했다"
+          [ "$head" = "$JUDGED_HEAD" ] || stop "판정한 뒤 PR head 가 바뀌었다(판정 ${JUDGED_HEAD:0:9}, 지금 ${head:0:9})"
+          [ "$ref" = "$JUDGED_REF" ] || stop "판정한 뒤 PR의 base 브랜치가 바뀌었다"
+          for judged in "$JUDGED_BASE" "$VERIFIED_BASE" "$AUTOPOST_BASE"; do
+            [ "$base" = "$judged" ] || stop "판정한 뒤 $JUDGED_REF 브랜치가 움직였다(판정 ${judged:0:9}, 지금 ${base:0:9})"
+          done
+          echo "판정한 base $base 와 head $head 가 지금도 그대로다. 머지한다."
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$JUDGED_HEAD" || stop "GitHub 가 머지 요청을 받아들이지 않았다"

@@ -364,3 +364,23 @@ test('git: 기준 브랜치가 없으면 전부', () => inRepo((repo) => {
   assert.equal(changedSince({ cwd: repo.dir }, {}), null);
   assert.equal(currentScope({}, repoLayout(repo.dir), repo.dir).scope.all, true);
 }));
+
+test('git: 이름이 겹치는 다른 ref 가 있어도 기준은 원격 브랜치이고, 없으면 로컬 main 브랜치다', () => {
+  const repo = makeRepo();
+  try {
+    const old = repo.git('rev-parse', 'main');
+    repo.git('tag', 'origin/main', old);
+    repo.git('tag', 'main', old);
+    repo.git('checkout', '-q', '-B', 'work', 'refs/heads/main');
+    repo.write('docs/new.md', '# 새 문서\n');
+    const now = repo.commit('main 이 나아감');
+    repo.git('update-ref', 'refs/heads/main', now);
+    assert.equal(changedSince({ cwd: repo.dir }, {}).base, now, '로컬 main 브랜치');
+    repo.write('docs/newer.md', '# 더 새 문서\n');
+    const remote = repo.commit('원격 main 이 더 나아감');
+    repo.git('update-ref', 'refs/remotes/origin/main', remote);
+    assert.equal(changedSince({ cwd: repo.dir }, {}).base, remote, '원격 브랜치');
+  } finally {
+    repo.cleanup();
+  }
+});
