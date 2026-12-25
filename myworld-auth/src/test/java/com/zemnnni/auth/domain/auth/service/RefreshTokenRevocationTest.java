@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -25,6 +26,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -97,7 +99,7 @@ class RefreshTokenRevocationTest {
                         .filter(t -> t.getUserId().equals(inv.getArgument(0)) && t.getRotatedDt() != null
                                 && t.getRotatedDt().isAfter(inv.<LocalDateTime>getArgument(1)))
                         .toList());
-        service = new RefreshTokenService(refreshTokenRepository, settingService, clock);
+        service = new RefreshTokenService(refreshTokenRepository, settingService, clock, mock(PlatformTransactionManager.class));
     }
 
     private void assertRejected(final String rawToken, final AuthErrorCode expected) {

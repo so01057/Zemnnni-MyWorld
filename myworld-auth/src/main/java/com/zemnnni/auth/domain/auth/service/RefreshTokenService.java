@@ -11,6 +11,9 @@
  *    거의 동시에 /silent를 부른 것으로 보고 새 토큰을 내준다.
  *  - 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
  *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
+ *
+ * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
+ * 재사용을 감지해 끊은 것은 따로 커밋해, 뒤이어 던지는 예외가 바깥 트랜잭션을 되돌려도 남는다.
  */
 package com.zemnnni.auth.domain.auth.service;
 
@@ -23,7 +26,10 @@ import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -50,11 +56,16 @@ public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final SystemSettingService settingService;
     private final Clock clock;
+    /* 재사용 감지 때의 전체 끊기를 부른 쪽 트랜잭션과 따로 커밋한다 */
+    private final TransactionTemplate separateTransaction;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock) {
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock,
+                               PlatformTransactionManager transactionManager) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.settingService = settingService;
         this.clock = clock;
+        this.separateTransaction = new TransactionTemplate(transactionManager);
+        this.separateTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public record RotationResult(String userId, String rawToken) {}
@@ -81,7 +92,10 @@ public class RefreshTokenService {
             throw new ZemnnniException(AuthErrorCode.REFRESH_COOKIE_MISSING);
         }
 
-        final RefreshToken token = refreshTokenRepository.findByTokenHash(sha256(rawToken))
+        /* 사용자 행을 먼저 잠그고 토큰을 읽는다. 같은 사용자의 갱신·전체 끊기가 끝난 뒤의 상태를 보게 된다 */
+        final String tokenHash = sha256(rawToken);
+        refreshTokenRepository.lockUserByTokenHash(tokenHash);
+        final RefreshToken token = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
 
         final LocalDateTime now = LocalDateTime.now(clock);
@@ -102,7 +116,8 @@ public class RefreshTokenService {
                 throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
             }
             if (!token.getRotatedDt().isAfter(graceCutoff(now))) {
-                revokeAllForUser(token.getUserId());
+                final String reusedUserId = token.getUserId();
+                separateTransaction.executeWithoutResult(status -> revokeAll(reusedUserId));
                 log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", token.getUserId());
                 throw new ZemnnniException(AuthErrorCode.REFRESH_TOKEN_REUSED);
             }
@@ -123,9 +138,16 @@ public class RefreshTokenService {
      * 로그아웃 시 해당 사용자의 살아있는 리프레시 토큰을 전부 무효화합니다
      * (기존 Redis 로그아웃 마커와 동일하게 "전체 기기 로그아웃" 철학을 따름).
      * 방금 갱신으로 바뀌어 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
+     * 같은 사용자의 갱신과 겹치면 사용자 행 잠금으로 차례를 기다리므로, 끝난 뒤에는 그 갱신이 내준 토큰도 끊겨 있다.
      */
     @Transactional
     public void revokeAllForUser(final String userId) {
+        refreshTokenRepository.lockUser(userId);
+        revokeAll(userId);
+    }
+
+    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다 */
+    private void revokeAll(final String userId) {
         final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N);
         for (RefreshToken token : active) {
             token.setRevokedYn(YnUtils.Y);
@@ -150,7 +172,7 @@ public class RefreshTokenService {
      */
     public Optional<String> findUserIdByRawToken(final String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return Optional.empty();
-        return refreshTokenRepository.findByTokenHash(sha256(rawToken)).map(RefreshToken::getUserId);
+        return refreshTokenRepository.findUserIdByTokenHash(sha256(rawToken));
     }
 
     /* 새 토큰의 만료는 (지금 + 설정 일수)와 절대 만료 중 이른 쪽 */

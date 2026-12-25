@@ -1,0 +1,217 @@
+package com.zemnnni.auth.domain.auth.service;
+
+import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.setting.service.SystemSettingService;
+import com.zemnnni.auth.domain.user.entity.User;
+import com.zemnnni.auth.domain.user.repository.UserRepository;
+import com.zemnnni.auth.domain.user.service.UserRoleResolver;
+import com.zemnnni.auth.global.config.QuerydslConfig;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.common.audit.JpaAuditingAutoConfiguration;
+import com.zemnnni.common.exception.ZemnnniException;
+import com.zemnnni.common.util.UlidUtils;
+import com.zemnnni.common.util.YnUtils;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+
+/**
+ * @작성자 : zemnnni
+ * @파일명 : RefreshTokenTransactionTest
+ * @작성일 : 2026-12-25
+ * @설명 : 리프레시 토큰의 갱신·끊기를 실제 트랜잭션 경계로 본다(T-75). 메모리 DB(H2)에 실제 저장소와
+ *        AuthService·RefreshTokenService를 올리고, 테스트 자체는 트랜잭션 없이 돌려 서비스가 여는 트랜잭션이 그대로 커밋·롤백되게 한다.
+ */
+@DataJpaTest(properties = {
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.properties.hibernate.show_sql=false"
+})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, RefreshTokenTransactionTest.TestBeans.class})
+class RefreshTokenTransactionTest {
+
+    private static final LocalDateTime START = LocalDateTime.of(2026, 12, 25, 12, 0);
+    private static final int ROUNDS = 40;
+
+    static final class MovingClock extends Clock {
+        private final AtomicReference<LocalDateTime> now = new AtomicReference<>(START);
+
+        void reset() {
+            now.set(START);
+        }
+
+        void plusSeconds(final long seconds) {
+            now.updateAndGet(current -> current.plusSeconds(seconds));
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(final ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now.get().toInstant(ZoneOffset.UTC);
+        }
+    }
+
+    @TestConfiguration
+    static class TestBeans {
+        @Bean
+        MovingClock clock() {
+            return new MovingClock();
+        }
+    }
+
+    @Autowired private AuthService authService;
+    @Autowired private RefreshTokenService refreshTokenService;
+    @Autowired private RefreshTokenRepository refreshTokenRepository;
+    @Autowired private UserRepository userRepository;
+    @Autowired private MovingClock clock;
+
+    @MockBean private SystemSettingService settingService;
+    @MockBean private PasswordEncoder passwordEncoder;
+    @MockBean private StringRedisTemplate stringRedisTemplate;
+    @MockBean private UserRoleResolver userRoleResolver;
+
+    private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private String userId;
+
+    @BeforeEach
+    void setUp() {
+        clock.reset();
+        given(settingService.getInt(anyString(), anyInt())).willReturn(30);
+        given(userRoleResolver.resolvePrimaryRole(anyString())).willReturn("USER");
+        userId = userRepository.save(User.builder()
+                .id(UlidUtils.generate())
+                .nickname("t75")
+                .status("ACTIVE")
+                .useYn(YnUtils.Y)
+                .build()).getId();
+    }
+
+    @AfterEach
+    void tearDown() {
+        pool.shutdownNow();
+    }
+
+    private int liveTokenCount() {
+        return refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N).size();
+    }
+
+    private void assertRefreshRejected(final String rawToken, final AuthErrorCode expected) {
+        assertThatThrownBy(() -> authService.refresh(rawToken))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(expected);
+        assertThat(expected.getStatus().value()).isEqualTo(401);
+    }
+
+    /* 갱신 결과: 새 토큰 원문, 거절됐으면 비어 있음(거절 코드는 AUTH003만 허용) */
+    private Optional<String> refreshOrRejected(final String rawToken) {
+        try {
+            return Optional.of(authService.refresh(rawToken).refreshToken());
+        } catch (ZemnnniException e) {
+            assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.SESSION_INVALID);
+            return Optional.empty();
+        }
+    }
+
+    private <T> Callable<T> together(final CyclicBarrier barrier, final Callable<T> work) {
+        return () -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            return work.call();
+        };
+    }
+
+    @Test
+    @DisplayName("재사용 감지로 401을 낸 뒤 그 사용자의 살아 있는 토큰이 남지 않는다")
+    void reuseDetectionRevocationIsCommitted() {
+        String first = refreshTokenService.issue(userId);
+        String second = authService.refresh(first).refreshToken();
+        String otherLogin = refreshTokenService.issue(userId);
+        assertThat(liveTokenCount()).isEqualTo(2);
+
+        clock.plusSeconds(31);
+        assertRefreshRejected(first, AuthErrorCode.REFRESH_TOKEN_REUSED);
+
+        assertThat(liveTokenCount()).isZero();
+        assertRefreshRejected(second, AuthErrorCode.SESSION_INVALID);
+        assertRefreshRejected(otherLogin, AuthErrorCode.SESSION_INVALID);
+    }
+
+    @Test
+    @DisplayName("갱신과 로그아웃이 겹쳐도 끝난 뒤 살아 있는 토큰이 남지 않는다")
+    void refreshAndLogoutTogetherLeaveNoLiveToken() throws Exception {
+        for (int round = 0; round < ROUNDS; round++) {
+            String raw = refreshTokenService.issue(userId);
+            CyclicBarrier barrier = new CyclicBarrier(2);
+
+            Future<Optional<String>> refresh = pool.submit(together(barrier, () -> refreshOrRejected(raw)));
+            Future<Void> logout = pool.submit(together(barrier, () -> {
+                authService.logout(null, raw);
+                return null;
+            }));
+            Optional<String> refreshed = refresh.get(30, TimeUnit.SECONDS);
+            logout.get(30, TimeUnit.SECONDS);
+
+            assertThat(liveTokenCount()).as("round %d", round).isZero();
+            assertRefreshRejected(raw, AuthErrorCode.SESSION_INVALID);
+            refreshed.ifPresent(next -> assertRefreshRejected(next, AuthErrorCode.SESSION_INVALID));
+        }
+    }
+
+    @Test
+    @DisplayName("같은 토큰으로 동시에 갱신하면 둘 다 새 토큰을 받는다")
+    void concurrentRefreshesBothSucceed() throws Exception {
+        for (int round = 0; round < ROUNDS; round++) {
+            String raw = refreshTokenService.issue(userId);
+            CyclicBarrier barrier = new CyclicBarrier(2);
+
+            Future<String> one = pool.submit(together(barrier, () -> authService.refresh(raw).refreshToken()));
+            Future<String> two = pool.submit(together(barrier, () -> authService.refresh(raw).refreshToken()));
+
+            assertThat(one.get(30, TimeUnit.SECONDS)).isNotBlank().isNotEqualTo(two.get(30, TimeUnit.SECONDS));
+            assertThat(liveTokenCount()).as("round %d", round).isEqualTo(2);
+            refreshTokenService.revokeAllForUser(userId);
+        }
+    }
+}
