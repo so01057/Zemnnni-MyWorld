@@ -17,10 +17,38 @@ async function mockSilentAuth(page) {
     );
 }
 
+/* 화면이 읽는 켜진 소셜 제공자 목록(GET /oauth2/providers)을 같이 받아 둔다.
+   화면과 같은 규칙으로 읽는다: 응답이 실패거나 꼴이 다르면 켜진 것이 없는 것으로 본다 */
+async function gotoAndReadProviders(page, url) {
+    const responded = page.waitForResponse(res => new URL(res.url()).pathname === '/oauth2/providers', { timeout: 15000 });
+    await page.goto(url);
+    const res = await responded;
+    const json = res.ok() ? await res.json().catch(() => null) : null;
+    const providers = Array.isArray(json?.data) ? json.data : [];
+    /* 읽는 동안 잡아 둔 자리가 걷힌 뒤에야 버튼이 있는지 없는지가 정해진다 */
+    await expect(page.locator('.auth-social-area--pending')).toHaveCount(0);
+    return providers;
+}
+
 async function loadLoginPage(page) {
     await mockSilentAuth(page);
-    await page.goto(AUTH_UI);
+    const providers = await gotoAndReadProviders(page, AUTH_UI);
     await page.waitForSelector('input[placeholder="아이디"]', { timeout: 15000 });
+    return providers;
+}
+
+/* 켜진 제공자면 버튼을 눌러 인증 주소로 가는지, 꺼져 있으면 버튼이 보이지 않는지 확인한다 */
+async function checkSocialButton(page, providers, name, label, urlPattern) {
+    const button = page.locator(`button:has-text("${label}")`);
+    if (!providers.includes(name)) {
+        await expect(button).toHaveCount(0);
+        return;
+    }
+    await Promise.all([
+        page.waitForURL(urlPattern, { timeout: 15000, waitUntil: 'commit' }),
+        button.click()
+    ]);
+    expect(page.url()).toMatch(urlPattern);
 }
 
 /* ─── 1. 올바른 계정 로그인 → 리다이렉트 ─── */
@@ -63,26 +91,20 @@ test('아이디·비밀번호 미입력 → 에러 메시지 표시', async ({ p
     await expect(page.getByText('아이디와 비밀번호를 입력해 주세요')).toBeVisible({ timeout: 5000 });
 });
 
-/* ─── 4. Google 버튼 클릭 → OAuth URL로 이동 ─── */
-test('Google 버튼 클릭 → OAuth 인증 페이지로 이동', async ({ page }) => {
-    await loadLoginPage(page);
-
-    await Promise.race([
-        page.waitForNavigation({ waitUntil: 'commit' }),
-        page.click('button:has-text("Google로 계속")')
-    ]).catch(() => {});
-
-    const url = page.url();
-    expect(url).toMatch(/oauth2\/authorization\/google|accounts\.google\.com/i);
+/* ─── 4. Google 버튼: 켜져 있으면 OAuth URL로 이동, 꺼져 있으면 보이지 않음 ─── */
+test('Google 버튼 → 켜져 있으면 OAuth 인증 페이지로 이동, 꺼져 있으면 보이지 않는다', async ({ page }) => {
+    const providers = await loadLoginPage(page);
+    await checkSocialButton(page, providers, 'google', 'Google로 계속', /oauth2\/authorization\/google|accounts\.google\.com/i);
 });
 
-/* ─── 5. 카카오 버튼 클릭 → OAuth URL로 이동 ─── */
-test('카카오 버튼 클릭 → OAuth 인증 페이지로 이동', async ({ page }) => {
-    await loadLoginPage(page);
+/* ─── 5. 카카오 버튼: 켜져 있으면 OAuth URL로 이동, 꺼져 있으면 보이지 않음 ─── */
+test('카카오 버튼 → 켜져 있으면 OAuth 인증 페이지로 이동, 꺼져 있으면 보이지 않는다', async ({ page }) => {
+    const providers = await loadLoginPage(page);
+    await checkSocialButton(page, providers, 'kakao', '카카오로 계속', /oauth2\/authorization\/kakao|kauth\.kakao\.com/i);
+});
 
-    await page.waitForNavigation({ timeout: 5000, waitUntil: 'commit' }).catch(() => {});
-    await page.click('button:has-text("카카오로 계속")');
-
-    const url = page.url();
-    expect(url).toMatch(/oauth2\/authorization\/kakao|kauth\.kakao\.com/i);
+/* ─── 6. 켜진 제공자가 없으면 "또는" 구분선도 없음 ─── */
+test('켜진 소셜 제공자가 없으면 구분선도 보이지 않는다', async ({ page }) => {
+    const providers = await loadLoginPage(page);
+    await expect(page.locator('.auth-divider')).toHaveCount(providers.length > 0 ? 1 : 0);
 });

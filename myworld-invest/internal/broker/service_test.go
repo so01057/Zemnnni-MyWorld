@@ -28,9 +28,9 @@ func TestDecryptedSkipsKeysThatDoNotDecrypt(t *testing.T) {
 	other, _ := crypto.New("another-key")
 	nick := "토스"
 	store := memStore{
-		{ID: "k1", BrokerCode: KIS, AppKey: sealed(t, mine, "app1"), AppSecret: sealed(t, mine, "sec1")},
+		{ID: "k1", BrokerCode: Toss, AppKey: sealed(t, mine, "app1"), AppSecret: sealed(t, mine, "sec1")},
 		{ID: "k2", BrokerCode: Toss, Nickname: &nick, AppKey: sealed(t, other, "app2"), AppSecret: sealed(t, other, "sec2")},
-		{ID: "k3", BrokerCode: Kiwoom, AppKey: sealed(t, mine, "app3"), AppSecret: sealed(t, mine, "sec3")[4:]},
+		{ID: "k3", BrokerCode: Toss, AppKey: sealed(t, mine, "app3"), AppSecret: sealed(t, mine, "sec3")[4:]},
 	}
 	keys, skipped, err := NewKeyService(store, mine, NewClients()).Decrypted(context.Background(), "u1")
 	if err != nil {

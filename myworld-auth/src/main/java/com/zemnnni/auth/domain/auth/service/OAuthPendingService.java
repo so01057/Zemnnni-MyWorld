@@ -99,7 +99,7 @@ public class OAuthPendingService {
         if (!OAuthPendingStore.STATUS_EXISTING.equals(entry.status())) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_USE_REGISTER);
         }
-        User user = userRepository.findById(entry.userId())
+        User user = userRepository.findById(requireUserId(entry))
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
         if (!YnUtils.Y.equals(user.getUseYn())) {
             throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
@@ -138,7 +138,7 @@ public class OAuthPendingService {
     /* 같은 이메일의 통합계정에 이 소셜 계정을 잇고 로그인시킨다. 대기 정보를 만든 뒤 바뀌었을 수 있어 조건을 모두 다시 본다.
        계정 행을 잠그고 보므로, 같은 계정에 동시에 오는 연동 요청은 차례로 지나간다 */
     private OAuthLoginResult linkAndLogin(final PendingEntry entry, final String token, final String browserKey) {
-        User user = userRepository.findByIdForUpdate(entry.userId())
+        User user = userRepository.findByIdForUpdate(requireUserId(entry))
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
         if (!OAuthEmailLink.isUsable(user)) {
             throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
@@ -287,10 +287,22 @@ public class OAuthPendingService {
     /* 토큰이 없거나, 만료됐거나, 이 브라우저의 것이 아니면 모두 같은 응답이다 */
     private PendingEntry requireEntry(final String token, final String browserKey) {
         PendingEntry entry = pendingStore.get(token, browserKey);
-        if (entry == null) {
+        if (entry == null || isBlank(entry.provider()) || isBlank(entry.providerUid())) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_SESSION_EXPIRED);
         }
         return entry;
+    }
+
+    /* 계정 id가 빈 대기 정보로는 계정을 찾지 않는다 */
+    private String requireUserId(final PendingEntry entry) {
+        if (isBlank(entry.userId())) {
+            throw new ZemnnniException(AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        }
+        return entry.userId();
+    }
+
+    private static boolean isBlank(final String value) {
+        return value == null || value.isBlank();
     }
 
     /* 찾고 지우기를 한 번에 한다. 같은 토큰의 동시 요청 가운데 하나만 여기를 지난다 */

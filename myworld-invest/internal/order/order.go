@@ -84,6 +84,10 @@ func (s *Service) Place(ctx context.Context, userID string, in Request) (Respons
 	if key.UseYn != ids.Yes {
 		return Response{}, httpx.ErrBrokerKeyInactive
 	}
+	/* a key of a broker that is no longer called takes no order, mock or real */
+	if !broker.Registrable(key.BrokerCode) {
+		return Response{}, httpx.ErrUnsupportedBroker(key.BrokerCode)
+	}
 	priceType := "LIMIT"
 	if in.PriceType != nil {
 		priceType = *in.PriceType
