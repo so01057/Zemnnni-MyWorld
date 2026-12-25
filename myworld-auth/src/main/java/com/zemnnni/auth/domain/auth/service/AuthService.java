@@ -6,6 +6,7 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceResponse;
 import com.zemnnni.auth.domain.user.entity.Role;
@@ -69,11 +70,20 @@ public class AuthService {
      */
     @Transactional
     public AuthTokens login(final LoginRequest request) {
+        /* 0. 값이 빈 요청은 조회 전에 거절 */
+        if (request == null || request.hasBlankField()) {
+            throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
+        }
         log.debug("[AuthService] 로그인 인증 프로세스 수신 - ID: {}", request.getLoginId());
 
         /* 1. 로그인 ID로 회원 DB 스캔 */
         final User user = userRepository.findByLoginId(request.getLoginId())
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.LOGIN_FAILED));
+
+        /* 비밀번호가 없는 계정은 비밀번호 로그인을 할 수 없다 */
+        if (!PasswordMatcher.hasPassword(user.getPassword())) {
+            throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
+        }
 
         /* 2. 회원 활성 사용여부 검증 (useYn VARCHAR(1) 'Y'/'N' 표준 규격) */
         if (!YnUtils.Y.equals(user.getUseYn())) {
@@ -81,7 +91,7 @@ public class AuthService {
         }
 
         /* 3. 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder) */
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (!PasswordMatcher.matches(passwordEncoder, request.getPassword(), user.getPassword())) {
             throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
         }
 

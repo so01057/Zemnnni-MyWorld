@@ -4,7 +4,9 @@ import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
 import com.zemnnni.auth.domain.auth.service.AuthService;
 import com.zemnnni.auth.domain.auth.support.AuthCookieWriter;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.constants.AuthConstants;
+import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.response.ApiResponse;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,6 +31,10 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@RequestBody final LoginRequest request,
                                             HttpServletResponse response) {
+        /* 값이 빈 요청은 서비스로 넘기지 않는다. 응답은 로그인 실패와 같다 */
+        if (request.hasBlankField()) {
+            throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
+        }
         log.debug("[AuthController] 로그인 API 호출 - loginId: {}", request.getLoginId());
 
         final AuthService.AuthTokens tokens = authService.login(request);
