@@ -190,6 +190,7 @@
 - 등록·수정·삭제(`POST`, `PUT /{id}`, `DELETE /{id}`)는 전과 같이 관리자만 한다.
 - 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
 - 시드는 `ON CONFLICT (service_key) DO NOTHING`이다. 이미 있는 줄은 고치지 않는다. 그래서 이름·설명·순서 같은 글은 관리자 화면(`apps/myworld-admin-ui-web`)의 서비스 탭에서 고치고, 그렇게 고친 값은 뒤의 마이그레이션이 덮어쓰지 않는다. 새 서비스를 목록에 더할 때는 새 마이그레이션 파일로 넣는다. 이미 적용된 파일은 고치지 않는다.
+- 일정(plan)의 소개는 V10이 "함께 쓰는 달력과 사진"으로 바꿨다(T-77c). V6이 넣은 옛 문구 그대로일 때만 바꾸므로, 관리자 화면에서 고친 값은 그대로 남는다.
 - 홈 화면은 줄을 `category`로 묶어 보인다. 묶음 순서는 정하는 코드가 따로 없고, 목록에서 그 값이 처음 나온 순서다. 시드 그대로면 금융 · 투자(Invest) / 커리어(Portfolio, Blog) / 시스템(ID, Admin, 알림) / 생활(Plan)이고, 묶음 안은 `sort_order` 순서다.
 - 묶음 이름표는 화면의 `CATEGORY_LABEL`에 있다(`finance`, `career`, `dev`, `system`, `life`). 여기 없는 `category` 값은 그 글자 그대로 묶음 제목이 된다. 새 값을 쓰려면 이름표를 먼저(또는 함께) 내보낸다. `PortalServiceSeedMigrationTest`가 시드의 `category`가 이 목록 안에 있는지 본다.
 
