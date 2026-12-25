@@ -27,10 +27,12 @@ import (
 const reviewTimeout = time.Minute
 
 /*
-userIDPattern is the shape of a MyWorld user id: a ULID, 26 letters and digits (myworld-common
-UlidUtils.isValidUlid, in either case). The stream is trusted for who withdrew, not for the shape.
+userIDPattern is the shape of a MyWorld user id: a ULID, 26 lower-case letters and digits, the
+pattern of myworld-common UlidUtils.isValidUlid. auth makes and stores ids in lower case and the
+deletes below match the case exactly, so an id in upper or mixed case names nobody here. The value
+is not trimmed either: the stream is trusted for who withdrew, not for the shape.
 */
-var userIDPattern = regexp.MustCompile(`^[0-9A-Za-z]{26}$`)
+var userIDPattern = regexp.MustCompile(`^[0-9a-z]{26}$`)
 
 // Service removes one user's data from the database and the bucket.
 type Service struct {
