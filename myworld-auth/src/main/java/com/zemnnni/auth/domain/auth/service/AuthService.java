@@ -4,6 +4,7 @@
 
 package com.zemnnni.auth.domain.auth.service;
 
+import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
@@ -115,7 +116,7 @@ public class AuthService {
      * @param rawRefreshToken 쿠키에서 추출한 리프레시 토큰 원문
      * @return 갱신된 AuthTokens
      */
-    @Transactional
+    @Transactional(noRollbackFor = RefreshTokenReusedException.class)
     public AuthTokens refresh(final String rawRefreshToken) {
         final RefreshTokenService.RotationResult rotation = refreshTokenService.rotate(rawRefreshToken);
 

@@ -13,12 +13,14 @@
  *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
  *
  * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
- * 재사용을 감지해 끊은 것은 따로 커밋해, 뒤이어 던지는 예외가 바깥 트랜잭션을 되돌려도 남는다.
+ * 재사용을 감지해 끊는 것도 갱신과 같은 트랜잭션에서 하고, 그 예외(RefreshTokenReusedException)는 트랜잭션을 되돌리지 않아 끊은 것이 커밋된다.
+ * 요청 하나는 어느 길에서든 커넥션을 하나만 쓴다. 이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
  */
 package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.entity.RefreshToken;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -26,10 +28,7 @@ import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -56,16 +55,11 @@ public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final SystemSettingService settingService;
     private final Clock clock;
-    /* 재사용 감지 때의 전체 끊기를 부른 쪽 트랜잭션과 따로 커밋한다 */
-    private final TransactionTemplate separateTransaction;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock,
-                               PlatformTransactionManager transactionManager) {
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, SystemSettingService settingService, Clock clock) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.settingService = settingService;
         this.clock = clock;
-        this.separateTransaction = new TransactionTemplate(transactionManager);
-        this.separateTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public record RotationResult(String userId, String rawToken) {}
@@ -84,21 +78,27 @@ public class RefreshTokenService {
      *
      * @param rawToken 쿠키에서 추출한 원문 리프레시 토큰
      * @return 사용자 ID와 새로 발급된 원문 토큰
-     * @throws IllegalStateException 토큰이 없거나, 만료됐거나, 도난 재사용으로 판단된 경우
+     * @throws ZemnnniException 토큰이 없거나, 만료됐거나, 끊긴 경우
+     * @throws RefreshTokenReusedException 재사용으로 판단된 경우. 이 예외는 트랜잭션을 되돌리지 않는다
+     *         (이 메서드를 트랜잭션 안에서 부르는 쪽도 같은 noRollbackFor를 둔다)
      */
-    @Transactional
+    @Transactional(noRollbackFor = RefreshTokenReusedException.class)
     public RotationResult rotate(final String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.REFRESH_COOKIE_MISSING);
         }
 
-        /* 사용자 행을 먼저 잠그고 토큰을 읽는다. 같은 사용자의 갱신·전체 끊기가 끝난 뒤의 상태를 보게 된다 */
+        /* 사용자 행을 먼저 잠그고 토큰을 읽는다. 같은 사용자의 갱신·전체 끊기가 끝난 뒤의 상태를 보게 된다.
+           이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 읽기만 한다 */
         final String tokenHash = sha256(rawToken);
-        refreshTokenRepository.lockUserByTokenHash(tokenHash);
+        final LocalDateTime now = LocalDateTime.now(clock);
+        final boolean locked = !isSettled(tokenHash, now);
+        if (locked) {
+            refreshTokenRepository.lockUserByTokenHash(tokenHash);
+        }
         final RefreshToken token = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
 
-        final LocalDateTime now = LocalDateTime.now(clock);
         if (token.getExpiresDt().isBefore(now)) {
             throw new ZemnnniException(AuthErrorCode.SESSION_EXPIRED);
         }
@@ -116,10 +116,8 @@ public class RefreshTokenService {
                 throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
             }
             if (!token.getRotatedDt().isAfter(graceCutoff(now))) {
-                final String reusedUserId = token.getUserId();
-                separateTransaction.executeWithoutResult(status -> revokeAll(reusedUserId));
-                log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", token.getUserId());
-                throw new ZemnnniException(AuthErrorCode.REFRESH_TOKEN_REUSED);
+                revokeAfterReuse(token.getUserId(), locked);
+                throw new RefreshTokenReusedException();
             }
             log.debug("[RefreshTokenService] 유예 기간 내 재사용 - 다른 앱과의 동시 갱신으로 판단, 정상 처리. userId: {}", token.getUserId());
         }
@@ -144,6 +142,33 @@ public class RefreshTokenService {
     public void revokeAllForUser(final String userId) {
         refreshTokenRepository.lockUser(userId);
         revokeAll(userId);
+    }
+
+    /* 끊긴 토큰 가운데 다시 들어와도 바꿀 것이 없는 것: 갱신이 아닌 까닭으로 끊겼거나,
+       갱신으로 바뀐 지 유예가 지났고 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
+    private boolean isSettled(final String tokenHash, final LocalDateTime now) {
+        final RefreshTokenRepository.TokenState state = refreshTokenRepository.findStateByTokenHash(tokenHash).orElse(null);
+        if (state == null || !YnUtils.isY(state.getRevokedYn())) {
+            return false;
+        }
+        if (state.getRotatedDt() == null) {
+            return true;
+        }
+        return !state.getRotatedDt().isAfter(graceCutoff(now))
+                && !refreshTokenRepository.existsByUserIdAndRevokedYn(state.getUserId(), YnUtils.N);
+    }
+
+    /* 재사용 감지 때의 전체 끊기. 갱신과 같은 트랜잭션, 같은 커넥션에서 한다. 살아 있는 토큰이 없으면 아무것도 쓰지 않는다 */
+    private void revokeAfterReuse(final String userId, final boolean locked) {
+        if (!locked) {
+            if (!refreshTokenRepository.existsByUserIdAndRevokedYn(userId, YnUtils.N)) {
+                log.debug("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 - 이미 전체 무효화됨. userId: {}", userId);
+                return;
+            }
+            refreshTokenRepository.lockUser(userId);
+        }
+        revokeAll(userId);
+        log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", userId);
     }
 
     /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다 */

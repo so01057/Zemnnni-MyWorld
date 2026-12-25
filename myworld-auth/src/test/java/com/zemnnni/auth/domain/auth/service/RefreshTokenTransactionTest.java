@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -32,6 +33,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -53,12 +56,20 @@ import static org.mockito.BDDMockito.given;
  * @작성일 : 2026-12-25
  * @설명 : 리프레시 토큰의 갱신·끊기를 실제 트랜잭션 경계로 본다(T-75). 메모리 DB(H2)에 실제 저장소와
  *        AuthService·RefreshTokenService를 올리고, 테스트 자체는 트랜잭션 없이 돌려 서비스가 여는 트랜잭션이 그대로 커밋·롤백되게 한다.
+ *        커넥션은 작은 풀(4개)에서 빌려, 요청 하나가 커넥션을 하나만 쓰는지도 함께 본다.
  */
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.properties.hibernate.show_sql=false"
+        "spring.jpa.properties.hibernate.show_sql=false",
+        "spring.datasource.url=jdbc:h2:mem:t75tx;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.datasource.hikari.maximum-pool-size=4",
+        "spring.datasource.hikari.connection-timeout=5000"
 })
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
 @Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, RefreshTokenTransactionTest.TestBeans.class})
@@ -66,6 +77,8 @@ class RefreshTokenTransactionTest {
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 25, 12, 0);
     private static final int ROUNDS = 40;
+    private static final int REUSE_CALLERS = 24;
+    private static final long OTHER_USER_REFRESH_LIMIT_MS = 3000;
 
     static final class MovingClock extends Clock {
         private final AtomicReference<LocalDateTime> now = new AtomicReference<>(START);
@@ -213,5 +226,55 @@ class RefreshTokenTransactionTest {
             assertThat(liveTokenCount()).as("round %d", round).isEqualTo(2);
             refreshTokenService.revokeAllForUser(userId);
         }
+    }
+
+    @Test
+    @DisplayName("같은 옛 토큰이 한꺼번에 다시 들어와도 모두 401로 끝나고 다른 사용자의 갱신은 제때 끝난다")
+    void concurrentReuseAllRejectedWithoutDelayingOtherUsers() throws Exception {
+        String first = refreshTokenService.issue(userId);
+        authService.refresh(first);
+        refreshTokenService.issue(userId);
+        String otherUserId = userRepository.save(User.builder()
+                .id(UlidUtils.generate())
+                .nickname("t75-other")
+                .status("ACTIVE")
+                .useYn(YnUtils.Y)
+                .build()).getId();
+        String otherRaw = refreshTokenService.issue(otherUserId);
+        clock.plusSeconds(31);
+
+        ExecutorService callers = Executors.newFixedThreadPool(REUSE_CALLERS + 1);
+        try {
+            CyclicBarrier barrier = new CyclicBarrier(REUSE_CALLERS + 1);
+            List<Future<Integer>> reused = new ArrayList<>();
+            for (int i = 0; i < REUSE_CALLERS; i++) {
+                reused.add(callers.submit(together(barrier, () -> {
+                    try {
+                        authService.refresh(first);
+                        return 200;
+                    } catch (ZemnnniException e) {
+                        return e.getErrorCode().getStatus().value();
+                    } catch (RuntimeException e) {
+                        return 500;
+                    }
+                })));
+            }
+            Future<Long> other = callers.submit(together(barrier, () -> {
+                long startedAt = System.nanoTime();
+                assertThat(authService.refresh(otherRaw).refreshToken()).isNotBlank();
+                return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+            }));
+
+            assertThat(other.get(60, TimeUnit.SECONDS)).isLessThan(OTHER_USER_REFRESH_LIMIT_MS);
+            for (Future<Integer> status : reused) {
+                assertThat(status.get(60, TimeUnit.SECONDS)).isEqualTo(401);
+            }
+        } finally {
+            callers.shutdownNow();
+        }
+
+        assertThat(liveTokenCount()).isZero();
+        assertRefreshRejected(first, AuthErrorCode.REFRESH_TOKEN_REUSED);
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(otherUserId, YnUtils.N)).hasSize(1);
     }
 }
