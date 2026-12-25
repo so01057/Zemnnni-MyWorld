@@ -185,7 +185,7 @@ function labeled({ prFile = 'myworld-yuunnmy/internal/review.go', mainChange, on
     if (origin) repo.git('update-ref', 'refs/remotes/origin/main', newMain);
     repo.git('checkout', '-q', '--detach', onto === 'old' ? oldMain : newMain);
     repo.git('merge', '-q', '--no-ff', '-m', 'merge', head);
-    const repoState = readRepo(repo.dir, 'origin/main');
+    const repoState = readRepo(repo.dir);
     const result = decide({
       eventName: 'pull_request', action: 'labeled', headSha: head, currentRunId: 200,
       runs: [run({ headSha: head, artifacts: [markerName(oldMain)] })], ...repoState,
@@ -252,6 +252,44 @@ test('git: origin/main 을 읽지 못하면 다시 돈다', () => {
   assert.equal(repoState.scopes('0'.repeat(40)), null);
 });
 
+test('git: 이름이 겹치는 다른 ref 가 있어도 지금 main 은 원격 브랜치에서 읽는다', () => {
+  const { result, repoState, oldMain, newMain } = labeled({
+    mainChange: (repo) => { repo.git('tag', 'origin/main', 'main'); repo.write('docs/new.md', '# 새 문서\n'); },
+  });
+  assert.notEqual(oldMain, newMain);
+  assert.equal(repoState.currentBase, newMain);
+  assert.equal(result.reuse, true, result.reason);
+});
+
+test('git: 두 커밋의 트리가 다른데 바뀐 파일이 0개로 읽히면 믿지 않고, 트리가 정말 같으면 믿는다', () => {
+  const repo = makeRepo();
+  try {
+    const verified = repo.git('rev-parse', 'main');
+    repo.write('myworld-yuunnmy/internal/review.go', 'PR 이 고친 내용\n');
+    const head = repo.commit('PR 변경');
+    const scopesAt = (main) => {
+      repo.git('update-ref', 'refs/remotes/origin/main', main);
+      repo.git('checkout', '-q', '--detach', main);
+      repo.git('merge', '-q', '--no-ff', '-m', 'merge', head);
+      return readRepo(repo.dir).scopes(verified);
+    };
+    repo.git('checkout', '-q', 'main');
+    const same = repo.commit('빈 커밋');
+    assert.notEqual(same, verified);
+    assert.deepEqual(scopesAt(same).main.reasons, [], '트리가 같으면 바뀐 것이 없다고 믿는다');
+    /* 하위 모듈 커밋만 바뀌고 저장소 설정이 하위 모듈을 무시하면, 트리는 다른데 git diff 는 파일을 내지 않는다 */
+    repo.git('checkout', '-q', 'main');
+    repo.git('update-index', '--add', '--cacheinfo', `160000,${verified},vendor/sample`);
+    repo.git('commit', '-q', '-m', '하위 모듈');
+    const differs = repo.git('rev-parse', 'HEAD');
+    repo.git('config', 'diff.ignoreSubmodules', 'all');
+    assert.equal(changedSince({ base: verified, head: differs, cwd: repo.dir }, {}).files.length, 0, '바뀐 파일이 0개로 읽힌다');
+    assert.equal(scopesAt(differs), null);
+  } finally {
+    repo.cleanup();
+  }
+});
+
 test('git: main 이 그대로면 다시 쓴다', () => {
   const { result, repoState, oldMain } = labeled({});
   assert.equal(repoState.currentBase, oldMain);
@@ -270,7 +308,7 @@ test('git: 앞선 실행이 검증한 main 을 저장소에서 찾지 못하면 
   const repo = makeRepo();
   try {
     repo.git('update-ref', 'refs/remotes/origin/main', repo.git('rev-parse', 'main'));
-    const state = readRepo(repo.dir, 'origin/main');
+    const state = readRepo(repo.dir);
     assert.equal(state.isAncestor('0'.repeat(40)), false);
     assert.equal(state.scopes('0'.repeat(40)), null);
     assert.equal(state.mergeHead, null, 'merge 커밋이 아니다');

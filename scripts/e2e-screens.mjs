@@ -29,12 +29,12 @@
  * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  *
- * 바뀐 앱 고르기(--changed): E2E_SCREENS_BASE, 없으면 origin/main(또는 main)과의 merge-base 부터 작업 트리까지의
- * 바뀐 파일(추적 안 된 새 파일 포함)을 본다.
+ * 바뀐 앱 고르기(--changed): main 끝(origin/main, 없으면 main)과 "main 에 HEAD 를 머지한 결과"의 차이에, 커밋 안 한 변경과
+ * 추적 안 된 새 파일을 더해 본다. E2E_SCREENS_BASE 를 주면 머지하지 않고 그 커밋부터 작업 트리까지를 본다.
  *   apps/myworld-<앱>-ui-web/, apps/myworld-<앱>-web/   → 그 앱만
  *   공통 UI·디자인 토큰, 루트 npm 파일, 이 스크립트의 실행기, 스택 기동(verify-scope.mjs 의 screensAll)과 APPS에 없는 apps/ 아래 경로 → 전체
  *   apps/myworld-yuunnmy-autopost/, 서비스, 문서         → 화면 없음. 이유를 찍고 종료 코드 0
- * E2E_SCREENS_ALL=1·VERIFY_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾으면 전체.
+ * E2E_SCREENS_ALL=1·VERIFY_ALL=1 이거나 CI의 main push·예약 실행(GITHUB_EVENT_NAME)이면, git으로 기준을 못 찾거나 main 과 충돌하면 전체.
  * 바뀐 파일을 읽는 법과 경로 규칙은 verify.sh 와 같이 scripts/verify-scope.mjs 의 것을 쓴다.
  *
  * 장면 나누기: 예상 장 수가 SPLIT_OVER 를 넘는 앱은 장면을 순서대로 2~3묶음으로 나눠 큐에 넣는다.

@@ -118,9 +118,9 @@ async function fetchRuns(headSha) {
 
 /*
  * dir 저장소에서 판정에 쓸 값을 읽는다 → { currentBase, mergeBase, mergeHead, isAncestor, scopes }.
- * baseRef 는 지금 main 을 가리키는 ref(워크플로가 fetch 한 origin/main). 읽지 못한 값은 null 이고, 그러면 decide 가 다시 돌게 한다
+ * baseRef 는 지금 main 을 가리키는 ref 의 다 쓴 이름(워크플로가 fetch 한 origin/main). 읽지 못한 값은 null 이고, 그러면 decide 가 다시 돌게 한다
  */
-export function readRepo(dir, baseRef = 'origin/main') {
+export function readRepo(dir, baseRef = 'refs/remotes/origin/main') {
   const parse = (spec) => {
     try { return gitIn(dir, 'rev-parse', '--verify', '--quiet', spec) || null; } catch { return null; }
   };
@@ -156,7 +156,7 @@ async function main() {
   const input = { eventName, action: event.action, headSha, currentRunId: process.env.GITHUB_RUN_ID, runs: null, isAncestor: () => false, scopes: () => null };
   if (eventName === 'pull_request' && event.action === 'labeled' && headSha) {
     try { input.runs = await fetchRuns(headSha); } catch (e) { console.log(`  조회 오류: ${e.message}`); }
-    const baseRef = `origin/${process.env.BASE_REF || 'main'}`;
+    const baseRef = `refs/remotes/origin/${process.env.BASE_REF || 'main'}`;
     Object.assign(input, readRepo(process.cwd(), baseRef));
     console.log(`  지금 main(${baseRef}): ${input.currentBase ?? '읽지 못함'}, checkout 한 커밋의 부모: ${input.mergeBase ?? '없음'} ${input.mergeHead ?? '없음'}`);
   }
