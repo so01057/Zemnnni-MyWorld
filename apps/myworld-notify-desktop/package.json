@@ -44,7 +44,20 @@
       "oneClick": true,
       "perMachine": false,
       "shortcutName": "myworld 알림",
+      "installerLanguages": [
+        "en_US",
+        "ko_KR"
+      ],
+      "include": "installer/installer.nsh",
       "deleteAppDataOnUninstall": false
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
     },
     "publish": null
   }

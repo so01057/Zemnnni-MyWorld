@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { documentTitle } from '../../../myworld-notify-ui-web/src/lib/rooms.js';
-import { DEFAULT_APP_URL, resolveAppUrl } from './config.js';
+import { isAutoStartOn, shouldRegisterAutoStart } from './auto-start.js';
+import { APP_ID, DATA_DIR, DEFAULT_APP_URL, resolveAppUrl } from './config.js';
 import { appIconPng, badgePng, drawAppIcon, drawBadge } from './icon.js';
 import { externalTarget, isAllowedInApp, isSameOrigin, RETRY_URL } from './navigation.js';
 import { SETTLE_MS, toastBody, toastCount } from './toast.js';
@@ -150,4 +152,25 @@ test('아이콘과 배지: PNG 로 나오고 모르는 글자는 그리지 않�
   }
   assert.notDeepEqual(drawBadge('1'), drawBadge('7'));
   for (const label of ['', 'ab', '1000', null]) assert.equal(badgePng(label), null, String(label));
+});
+
+test('자동 실행: 처음 켰을 때만 스스로 등록하고, Windows 에서 끄거나 지운 것은 그대로 둔다', () => {
+  assert.equal(shouldRegisterAutoStart(undefined, undefined), true);
+  assert.equal(shouldRegisterAutoStart(undefined, { enabled: false }), false);
+  assert.equal(shouldRegisterAutoStart(true, { enabled: false }), false);
+  assert.equal(shouldRegisterAutoStart(true, { enabled: true }), false);
+  assert.equal(shouldRegisterAutoStart(true, undefined), false);
+  assert.equal(shouldRegisterAutoStart(false, undefined), false);
+  assert.equal(isAutoStartOn({ enabled: true }), true);
+  assert.equal(isAutoStartOn({ enabled: false }), false);
+  assert.equal(isAutoStartOn(undefined), false);
+});
+
+test('제거 스크립트: 앱과 같은 이름을 쓰고 이 앱의 폴더 하나만 지운다', () => {
+  const { build } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  const script = readFileSync(new URL(`../../${build.nsis.include}`, import.meta.url), 'utf8');
+  assert.equal(build.appId, APP_ID);
+  assert.equal(build.nsis.deleteAppDataOnUninstall, false);
+  assert.deepEqual(script.match(/^\s*RMDir.*$/gm).map((line) => line.trim()), [`RMDir /r "$APPDATA\\${DATA_DIR}"`]);
+  assert.match(script, /로그인 정보도 지워집니다/);
 });

@@ -168,14 +168,15 @@ node scripts/e2e-screens.mjs notify
 - 로그인은 창 안에서 웹과 같은 SSO 흐름이다. 앱에는 토큰·쿠키를 읽거나 저장하는 코드가 없고, Electron 세션 저장소(`%APPDATA%\myworld-notify-desktop`)가 쿠키를 지닌다.
 - 닫기(X)는 끄지 않고 트레이로 숨긴다. 트레이 아이콘을 누르면 창이 뜨고, 메뉴는 "열기", "Windows 시작 때 자동 실행"(체크, 기본 켬), "끝내기"다.
 - 한 번에 하나만 실행한다. 두 번째 실행은 있던 창을 앞으로 가져오고 끝난다.
-- 창 크기·위치를 기억한다(`window-state.json`). 사용자가 옮기거나 크기를 바꿨을 때만 저장한다. 기억한 위치의 제목 줄이 지금 어느 모니터에도 없으면 가운데에 띄운다(`src/lib/window-state.js`).
-- 자동 실행은 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `com.zemnnni.myworld.notify` 값이고 `--hidden`을 붙여 등록한다. 그렇게 뜨면 창 없이 트레이에만 있다. 체크를 끄면 값이 지워지고 `settings.json`에 꺼 둔 것을 적는다. 패키징한 앱에서만 등록한다(개발 실행은 `electron.exe`가 등록되므로 메뉴를 막아 둔다).
+- 창 크기·위치를 기억한다(`window-state.json`). 사용자가 옮기거나 크기를 바꿨을 때만 저장한다. 기억한 위치의 제목 줄이 지금 어느 모니터에도 없으면 가운데에 띄운다(`src/lib/window-state.js`). 최대화는 창을 처음 보일 때 한다. `maximize()`가 숨긴 창을 보이게 해서, `--hidden`으로 켰을 때 창이 뜨지 않게 하려는 것이다.
+- 자동 실행은 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `com.zemnnni.myworld.notify` 값이고 `--hidden`을 붙여 등록한다. 그렇게 뜨면 창 없이 트레이에만 있다. 앱이 스스로 등록하는 것은 처음 켰을 때 한 번뿐이고(`settings.json`에 `autoStart`를 적는다), 그 뒤로 Windows(작업 관리자, 설정)에서 끄거나 지운 것은 다시 켜지 않는다(`src/lib/auto-start.js`). 트레이 메뉴의 체크는 메뉴를 열 때마다 Windows에 있는 실제 상태를 보인다. 메뉴에서 켜면 Windows에서 꺼 둔 것도 켜지고, 끄면 값이 지워진다. 패키징한 앱에서만 등록한다(개발 실행은 `electron.exe`가 등록되므로 메뉴를 막아 둔다).
 - 화면을 못 불렀을 때(연결 실패, 5xx 응답, 화면 프로세스가 죽음)는 빈 창 대신 앱에 든 안내 페이지(`src/offline/`)를 보인다. "다시 시도"를 누르거나 30초가 지나면 다시 부른다. Windows 시작 직후 네트워크가 늦게 붙어도 스스로 뜬다. 안내 페이지에는 스크립트가 없다: "다시 시도"는 `myworld-notify://retry`로 가는 링크고 main이 그 이동을 가로채 알림 화면을 다시 부른다. 한 번 뜬 뒤에는 화면의 서비스 워커가 오프라인 껍데기를 주므로, 이 안내 페이지는 주로 첫 실행에서 보인다.
 - 안 하는 것: 코드 서명, 자동 업데이트, 내려받기 페이지, 알림 내용이 든 토스트(T-57r), macOS·Linux 빌드.
 
 ### 안 읽은 수: 배지와 토스트
 
-- 화면이 문서 제목에 넣는 안 읽은 수(`(3) 알림`, 위 "웹 화면")를 `page-title-updated`로 읽는다. 화면과 앱 사이에 다른 통로(preload, IPC)는 없다.
+- 화면이 문서 제목에 넣는 안 읽은 수(`(3) 알림`, 위 "웹 화면")를 읽는다. `src/lib/title-watch.js`가 문서의 `document.title`이 바뀌는 것을 직접 지켜본다(화면의 스크립트와 섞이지 않는 isolated world의 `MutationObserver`). 화면과 앱 사이에 다른 통로(preload, IPC)는 없다.
+- Electron의 `page-title-updated`는 쓰지 않는다. 그 제목은 문서가 아니라 히스토리 항목의 것이다. 방에서 `history.back()`으로 돌아오면 `document.title`은 그대로인데 앞 항목의 옛 제목이 오고, 그 뒤 새 제목이 옛 제목과 같으면 이벤트가 오지 않아 토스트를 놓친다. `title-watch.test.js`가 이 순서를 지킨다. 창 제목도 같은 까닭으로 앱이 직접 넣는다.
 - 읽는 함수는 `src/lib/unread.js`의 `parseUnreadTitle`이다. `알림`은 0, `(n) 알림`은 n, 그 밖은 null이다. null이면(로그인 화면, 안내 페이지, 형식이 바뀐 제목) 배지를 지운다. 틀린 수를 보이지 않기 위해서다. 창이 알림 화면 출처가 아닌 곳에 있을 때의 제목도 null로 본다.
 - 제목 형식은 화면과 앱이 따로 갖고 있다. 앱의 테스트가 화면의 `documentTitle`을 불러 `parseUnreadTitle`로 되읽으므로, 화면에서 형식을 바꾸면 `npm run verify`의 web 단계가 실패한다. 그때 `unread.js`를 같이 고친다.
 - 작업 표시줄 겹침 아이콘은 1~99, 넘으면 `99+`, 0이면 없다. 트레이 툴팁은 `myworld 알림 · 안 읽은 알림 3개`고, 안 읽은 알림이 있으면 트레이 아이콘에 빨간 점이 붙는다. 겹침 아이콘은 창이 보일 때만 붙으므로(숨긴 창은 작업 표시줄에 없다) 숨겨져 있는 동안은 트레이가 알린다.
@@ -193,6 +194,7 @@ Electron security checklist를 따른다. 원격 화면에는 Node와 IPC를 주
 - 그 밖의 주소로 가는 이동(`will-navigate`, `will-redirect`)은 막고, 새 창(`window.open`, `target="_blank"`)은 만들지 않는다. 둘 다 http·https일 때만 기본 브라우저로 넘긴다(`externalTarget`). `file:`, `javascript:`, 다른 앱을 여는 주소는 버린다.
 - 권한 요청은 알림 화면 출처가 요청한 `notifications`만 허용하고 나머지(위치, 카메라, 마이크, 클립보드 등)는 거절한다. 내려받기는 받지 않는다. `<webview>`는 붙지 않는다.
 - 개발자 도구는 패키징한 앱에서 꺼져 있다. 환경 변수 `MYWORLD_NOTIFY_DEVTOOLS=1`로 켜면 F12로 연다(개발 실행은 늘 켜져 있다).
+- Electron 배포 설정(fuse)을 조였다(`package.json`의 `electronFuses`). 그래서 패키징한 앱에는 `--inspect`가 붙지 않는다. main 프로세스를 들여다보는 시험은 패키징하지 않은 앱(`npm start`)으로 한다.
 - 앱에 비밀값·API 키가 없다. 설치 파일에 서명이 없어 Windows SmartScreen이 경고한다.
 
 ### 개발 실행과 빌드
@@ -212,6 +214,13 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 - 산출물(`dist/`, `build/`)은 커밋하지 않는다. 설치 파일은 약 120MB다.
 - `npm run verify`는 이 앱을 web 단계에서 본다. `apps/` 아래에서 Vite 앱이 아닌 폴더가 바뀌면 `scripts/verify-scope.mjs`가 웹 전부로 보므로 `apps/*/src`의 `*.test.js`가 다 돌고, 이 앱의 `src/lib/desktop.test.js`도 거기에 든다. Electron을 설치하지 않아도 도는 테스트다(순수 함수만 부른다). 이 앱만 고쳐도 화면 앱 전체 빌드와 화면 e2e 전체가 도는 것은 그 규칙 때문이고, 줄이려면 `verify-scope.mjs`에 데스크톱 앱 규칙을 더해야 한다(민감한 경로라 따로 한다).
 - 시험으로 켠 앱은 트레이의 "끝내기"로 끈다. 패키징한 앱(설치한 것이든 `win-unpacked`의 실행 파일이든)을 한 번 켜면 자동 실행이 등록되고, 토스트를 처음 띄울 때 시작 메뉴에 "myworld 알림" 바로 가기가 생긴다. 시험 뒤에는 Run 값, 바로 가기(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\myworld 알림.lnk`), `%APPDATA%\myworld-notify-desktop`을 지운다.
+
+### 제거
+
+- `installer/installer.nsh`가 electron-builder의 제거 스크립트에 끼어, 자동 실행 등록(Run 값과 작업 관리자가 적은 켬·끔)과 `%APPDATA%\myworld-notify-desktop`(로그인 정보, 창 위치, 설정)을 지운다. 제거 확인 창에 "로그인 정보도 지워집니다"가 나온다.
+- 새 버전이나 같은 버전을 덮어 설치하면 옛 제거 프로그램이 먼저 돌지만(`--updated`, `/KEEP_APP_DATA`), 그때는 아무것도 지우지 않는다.
+- 지우는 폴더는 그 하나다. `%APPDATA%` 경로가 드라이브 경로 꼴이 아니거나 폴더가 링크(junction)면 지우지 않는다. electron-builder의 `deleteAppDataOnUninstall`은 설치 폴더 이름과 `productName`의 폴더까지 지우므로 쓰지 않는다.
+- `%LOCALAPPDATA%\myworld-notify-desktop-updater`(설치 파일 사본, 로그인 정보 없음)는 남는다.
 
 ### 한계와 남은 일
 

@@ -8,15 +8,15 @@ import { app, BrowserWindow, Menu, nativeImage, Notification, screen, session, s
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APP_URL_ENV, resolveAppUrl } from './lib/config.js';
+import { isAutoStartOn, shouldRegisterAutoStart } from './lib/auto-start.js';
+import { APP_ID, APP_URL_ENV, DATA_DIR, resolveAppUrl } from './lib/config.js';
 import { appIconPng, badgePng } from './lib/icon.js';
 import { externalTarget, isAllowedInApp, isSameOrigin, RETRY_URL } from './lib/navigation.js';
+import { watchTitle } from './lib/title-watch.js';
 import { toastBody, toastCount } from './lib/toast.js';
 import { APP_TITLE, badgeLabel, parseUnreadTitle, trayTooltip } from './lib/unread.js';
 import { MIN_SIZE, normalizeWindowState } from './lib/window-state.js';
 
-/* electron-builder 의 appId 와 같아야 설치된 바로 가기와 토스트가 이어진다 */
-const APP_ID = 'com.zemnnni.myworld.notify';
 const HIDDEN_ARG = '--hidden';
 const RETRY_MS = 30_000;
 const OFFLINE_PAGE = join(dirname(fileURLToPath(import.meta.url)), 'offline', 'index.html');
@@ -25,7 +25,7 @@ const target = resolveAppUrl(process.env[APP_URL_ENV]);
 const devTools = !app.isPackaged || process.env.MYWORLD_NOTIFY_DEVTOOLS === '1';
 
 /* 개발 실행은 설치한 앱과 설정·쿠키·실행 잠금을 나눠 쓴다 */
-app.setPath('userData', join(app.getPath('appData'), app.isPackaged ? 'myworld-notify-desktop' : 'myworld-notify-desktop-dev'));
+app.setPath('userData', join(app.getPath('appData'), app.isPackaged ? DATA_DIR : `${DATA_DIR}-dev`));
 app.setAppUserModelId(APP_ID);
 
 const statePath = join(app.getPath('userData'), 'window-state.json');
@@ -34,6 +34,7 @@ const settingsPath = join(app.getPath('userData'), 'settings.json');
 let win = null;
 let tray = null;
 let quitting = false;
+let maximizeOnShow = false;
 let unread = null;
 let loadedAt = null;
 let retryTimer = null;
@@ -56,12 +57,13 @@ function writeJson(path, value) {
   }
 }
 
-/* 자동 실행은 기본 켬. 끈 적이 있을 때만 꺼져 있다 */
-const autoStartWanted = () => readJson(settingsPath)?.autoStart !== false;
+/* Windows 에 있는 이 앱의 자동 실행 등록. 작업 관리자에서 끈 것도 enabled: false 로 들어 있다 */
+const autoStartItem = () => app.getLoginItemSettings().launchItems?.find((item) => item.name === APP_ID && item.scope === 'user');
 
 /* 개발 실행에서는 electron.exe 가 등록되므로 건드리지 않는다 */
-function applyAutoStart(enabled) {
+function setAutoStart(enabled) {
   if (!app.isPackaged) return;
+  writeJson(settingsPath, { autoStart: enabled });
   app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_ARG] });
 }
 
@@ -70,6 +72,11 @@ const image = (png) => nativeImage.createFromBuffer(png);
 function showWindow() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
+  /* maximize() 는 숨긴 창을 보이게 하므로 처음 보일 때까지 미룬다 */
+  if (maximizeOnShow) {
+    maximizeOnShow = false;
+    win.maximize();
+  }
   win.show();
   win.focus();
 }
@@ -85,7 +92,7 @@ function quit() {
  */
 function saveWindowState() {
   if (!win || win.isDestroyed()) return;
-  writeJson(statePath, { ...win.getNormalBounds(), maximized: win.isMaximized() });
+  writeJson(statePath, { ...win.getNormalBounds(), maximized: maximizeOnShow || win.isMaximized() });
 }
 
 /* 작업 표시줄 배지는 창이 보일 때만 붙는다. 숨겨져 있는 동안은 트레이 아이콘의 빨간 점과 툴팁이 알린다 */
@@ -109,8 +116,9 @@ function showToast(count) {
   toast.show();
 }
 
-/* 제목이 바뀔 때마다 부른다. 알림 화면이 아닌 곳(로그인 화면, 안내 페이지)의 제목은 믿지 않는다 */
+/* 문서 제목이 바뀔 때마다 부른다. 알림 화면이 아닌 곳(로그인 화면, 안내 페이지)의 제목은 믿지 않는다 */
 function onTitle(title) {
+  win.setTitle(title || APP_TITLE);
   const next = isSameOrigin(win.webContents.getURL(), target.origin) ? parseUnreadTitle(title) : null;
   const count = toastCount({
     previous: unread,
@@ -185,10 +193,10 @@ function createWindow(startHidden) {
   });
   /* 배율이 다른 모니터에 만들면 생성자에 준 크기가 어긋난다. 만든 뒤 한 번 더 맞춘다 */
   if (Number.isInteger(state.x)) win.setBounds({ x: state.x, y: state.y, width: state.width, height: state.height });
-  if (state.maximized) win.maximize();
+  maximizeOnShow = state.maximized;
 
   win.once('ready-to-show', () => {
-    if (!startHidden) win.show();
+    if (!startHidden) showWindow();
   });
   /* 닫기(X)는 끄지 않고 트레이로 숨긴다. 끝내기는 트레이 메뉴에 있다 */
   win.on('close', (event) => {
@@ -198,6 +206,8 @@ function createWindow(startHidden) {
   });
   for (const name of ['resized', 'moved', 'maximize', 'unmaximize']) win.on(name, saveWindowState);
   win.on('show', showUnread);
+  /* 창 제목도 onTitle 이 넣는다. 기본 동작은 뒤로 갈 때 옛 제목을 넣는다 */
+  win.on('page-title-updated', (event) => event.preventDefault());
 
   const contents = win.webContents;
   contents.setWindowOpenHandler(({ url }) => {
@@ -209,7 +219,7 @@ function createWindow(startHidden) {
     if (event.isMainFrame !== false) guardNavigation(event, event.url ?? url);
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  contents.on('page-title-updated', (_event, title) => onTitle(title));
+  watchTitle(contents, onTitle);
   contents.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) loadedAt = null;
   });
@@ -237,23 +247,25 @@ function createWindow(startHidden) {
 function createTray() {
   tray = new Tray(image(appIconPng(32)));
   tray.setToolTip(APP_TITLE);
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: '열기', click: showWindow },
-      {
-        label: 'Windows 시작 때 자동 실행',
-        type: 'checkbox',
-        checked: autoStartWanted(),
-        enabled: app.isPackaged,
-        click: (item) => {
-          writeJson(settingsPath, { autoStart: item.checked });
-          applyAutoStart(item.checked);
-        },
-      },
-      { type: 'separator' },
-      { label: '끝내기', click: quit },
-    ]),
-  );
+  const autoStart = {
+    id: 'auto-start',
+    label: 'Windows 시작 때 자동 실행',
+    type: 'checkbox',
+    checked: isAutoStartOn(autoStartItem()),
+    enabled: app.isPackaged,
+    click: (item) => setAutoStart(item.checked),
+  };
+  const menu = Menu.buildFromTemplate([
+    { label: '열기', click: showWindow },
+    autoStart,
+    { type: 'separator' },
+    { label: '끝내기', click: quit },
+  ]);
+  /* 앱이 켜져 있는 동안 Windows 에서 끄고 켠 것도 체크에 보인다 */
+  menu.on('menu-will-show', () => {
+    menu.getMenuItemById(autoStart.id).checked = isAutoStartOn(autoStartItem());
+  });
+  tray.setContextMenu(menu);
   tray.on('click', showWindow);
 }
 
@@ -270,7 +282,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     lockSession();
-    applyAutoStart(autoStartWanted());
+    if (shouldRegisterAutoStart(readJson(settingsPath)?.autoStart, autoStartItem())) setAutoStart(true);
     createTray();
     createWindow(process.argv.includes(HIDDEN_ARG));
   });

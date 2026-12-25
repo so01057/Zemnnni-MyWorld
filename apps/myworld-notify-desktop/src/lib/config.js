@@ -1,7 +1,12 @@
 /**
  * @파일명 : config
- * @설명 : 창에 띄울 알림 화면 주소. 설정 값은 이것 하나다.
+ * @설명 : 창에 띄울 알림 화면 주소(설정 값은 이것 하나다)와 앱의 이름표.
  */
+/* electron-builder 의 appId 와 같아야 설치된 바로 가기와 토스트가 이어진다. 자동 실행 등록의 이름이기도 하다 */
+export const APP_ID = 'com.zemnnni.myworld.notify';
+/* %APPDATA% 아래 사용자 데이터 폴더. 제거 스크립트(installer/installer.nsh)가 같은 이름을 지운다 */
+export const DATA_DIR = 'myworld-notify-desktop';
+
 export const DEFAULT_APP_URL = 'https://notify.zemnnni.com';
 export const APP_URL_ENV = 'MYWORLD_NOTIFY_URL';
 
