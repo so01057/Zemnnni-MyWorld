@@ -34,6 +34,23 @@ export function focusAfterRemoval(findRow, findFallback, doc = globalThis.docume
   };
 }
 
+/*
+ * 창을 닫았는데 연 버튼이 사라져 포커스가 갈 곳을 잃었으면 본문 제목(없으면 본문 자체)에 둔다.
+ * 포커스가 살아 있는 자리에 있으면 건드리지 않는다.
+ */
+export function focusContentIfLost(main, doc = globalThis.document) {
+  const active = doc?.activeElement ?? null;
+  if (active && active !== doc?.body && active.isConnected !== false) return;
+  const heading = main?.querySelector('h1, h2');
+  if (heading) {
+    heading.setAttribute('tabindex', '-1');
+    heading.focus();
+    return;
+  }
+  /* 본문으로 갈 때는 화면을 움직이지 않는다(내려가면 첫 줄이 고정 헤더 밑으로 들어간다) */
+  main?.focus({ preventScroll: true });
+}
+
 /* 다음 그리기 뒤에 할 포커스 옮기기를 맡아 둔다. 돌려준 함수에 위의 함수를 넘긴다 */
 export function usePendingFocus() {
   const pending = useRef(null);
