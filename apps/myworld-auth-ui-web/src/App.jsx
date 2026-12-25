@@ -7,6 +7,7 @@
 import { useState, useEffect } from 'react';
 import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
+import { COOKIE_BLOCKED, LoginError, clearOauthRedirect, cookiesBlocked, messageOf, readOauthRedirect, saveOauthRedirect } from './cookieNotice.js';
 import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
 import { SOCIAL_PROVIDERS, fetchEnabledProviders, oauthNotice, searchWithoutError } from './social.js';
 import { MSG, failureMessage, loginFailureMessage, readJson, signUpThenLogin } from './authFlow.js';
@@ -29,10 +30,6 @@ const SOCIAL_BUTTON = {
   google: { Logo: GoogleLogo, label: 'Google로 계속', className: 'auth-social auth-social--google' },
   kakao:  { Logo: KakaoLogo,  label: '카카오로 계속', className: 'auth-social auth-social--kakao' },
 };
-
-/* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
-const NETWORK_ERROR = MSG.network;
-const messageOf = (err, fallback) => (err instanceof TypeError ? NETWORK_ERROR : err.message || fallback);
 
 export default function App() {
   /* 로그인 전 화면이라 토큰이 없다. 훅은 서버를 부르지 않고 이 기기의 마지막 값(없으면 시스템 설정)으로 칠한다 */
@@ -66,14 +63,22 @@ export default function App() {
      javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
   const backTarget = safeRedirect(redirectUri);
 
-  const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
+  /* 쿠키가 막혀 있으면 로그인해도 refresh 쿠키가 저장되지 않아 앱이 들어가지 못한다(앱과 끝없이 오가지는 않지만
+     누를 때마다 헛걸음이다). 요청을 보내지 않고 처음부터 쿠키 안내를 보인다 */
+  const cookieBlocked = cookiesBlocked();
+  const stopIfCookieBlocked = () => {
+    if (cookieBlocked) errorLine.announce(COOKIE_BLOCKED);
+    return cookieBlocked;
+  };
+
+  const storedRedirect = () => safeRedirect(readOauthRedirect()) || safeRedirect(redirectUri) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
      Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
      그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
   const goToService = () => {
     const target = storedRedirect();
-    sessionStorage.removeItem('oauth_redirect_uri');
+    clearOauthRedirect();
     window.location.href = target;
   };
 
@@ -125,7 +130,8 @@ export default function App() {
 
   /* ── OAuth 버튼 클릭 ── */
   const handleOAuthLogin = (provider) => {
-    if (safeRedirect(redirectUri)) sessionStorage.setItem('oauth_redirect_uri', redirectUri);
+    if (stopIfCookieBlocked()) return;
+    if (safeRedirect(redirectUri)) saveOauthRedirect(redirectUri);
     window.location.href = `${AUTH_URL}/oauth2/authorization/${provider}`;
   };
 
@@ -134,6 +140,7 @@ export default function App() {
     e.preventDefault();
     setError('');
     clearNotices();
+    if (stopIfCookieBlocked()) return;
     if (!inputLoginId.trim() || !inputPassword) { setError(MSG.loginRequired); return; }
     setSubmitting(true);
     try {
@@ -142,7 +149,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
-      if (!res.ok) throw new Error(loginFailureMessage(res.status, await readJson(res)));
+      if (!res.ok) throw new LoginError(loginFailureMessage(res.status, await readJson(res)));
       goToService();
     } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
@@ -152,6 +159,7 @@ export default function App() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
+    if (stopIfCookieBlocked()) return;
     if (!inputLoginId.trim() || !inputPassword || !inputNickname.trim()) {
       setError(MSG.registerRequired); return;
     }
@@ -178,12 +186,13 @@ export default function App() {
      두 화면 모두 사용자가 버튼을 눌렀을 때만 이 요청을 보낸다. 잇기는 서버가 이 요청을 받은 뒤에만 한다 */
   const handleOAuthConfirm = async (fallback = MSG.loginFailed) => {
     setError('');
+    if (stopIfCookieBlocked()) return;
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
       const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new Error(failureMessage(json, fallback));
+      else throw new LoginError(failureMessage(json, fallback));
     } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
@@ -192,6 +201,7 @@ export default function App() {
   const handleOAuthRegister = async (e) => {
     e.preventDefault();
     setError('');
+    if (stopIfCookieBlocked()) return;
     if (!inputNickname.trim()) { setError(MSG.nicknameRequired); return; }
     setSubmitting(true);
     try {
@@ -202,7 +212,7 @@ export default function App() {
       });
       const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new Error(failureMessage(json, MSG.registerFailed));
+      else throw new LoginError(failureMessage(json, MSG.registerFailed));
     } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
@@ -238,8 +248,10 @@ export default function App() {
     </div>
   );
 
-  /* 오류 줄. 화면마다 하나씩 있고, 화면이 바뀌어 새로 생겨도 빈 채로 먼저 그린 뒤 글을 넣어 한 번 읽힌다 */
-  const errorMsg = <LiveNotice line={errorLine.line} />;
+  /* 오류 줄. 화면마다 하나씩 있고, 화면이 바뀌어 새로 생겨도 빈 채로 먼저 그린 뒤 글을 넣어 한 번 읽힌다.
+     쿠키가 막혀 있으면 다른 오류가 없을 때도 안내가 보인다 */
+  const shownError = errorLine.line.message || (cookieBlocked ? COOKIE_BLOCKED : '');
+  const errorMsg = <LiveNotice line={{ ...errorLine.line, message: shownError }} />;
   /* 가입한 바로 뒤에는 아이디가 채워져 있으므로 비밀번호 칸에서 시작한다 */
   const signedUp = topLine.line.message === MSG.signedUp;
 

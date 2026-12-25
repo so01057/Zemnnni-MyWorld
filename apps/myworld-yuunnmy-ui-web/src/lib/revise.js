@@ -5,6 +5,8 @@
  *        바탕 버전을 주인이 지웠으면(T-40cy) "지운 n번째"로 쓴다.
  */
 
+import { browserStorage } from './browserStorage.js';
+
 /* 서버 reviews.MaxFeedback 과 같은 길이(앞뒤 공백을 뺀 1~1000자) */
 export const FEEDBACK_MAX = 1000;
 
@@ -114,11 +116,11 @@ export function forkLine(report, versions) {
 const draftKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;
 
 /* 쓰던 의견 글을 리뷰 단위로 sessionStorage에 둔다. 버전을 옮겨 화면이 새로 그려져도 글이 남는다. 저장소를 못 쓰면 조용히 건너뛴다 */
-export function loadFeedbackDraft(reviewId, storage = globalThis.sessionStorage) {
+export function loadFeedbackDraft(reviewId, storage = browserStorage('sessionStorage')) {
   try { return storage?.getItem(draftKey(reviewId)) ?? ''; } catch { return ''; }
 }
 
-export function saveFeedbackDraft(reviewId, text, storage = globalThis.sessionStorage) {
+export function saveFeedbackDraft(reviewId, text, storage = browserStorage('sessionStorage')) {
   try {
     if (text) storage?.setItem(draftKey(reviewId), text); else storage?.removeItem(draftKey(reviewId));
   } catch { /* 저장소를 못 쓰면 글은 이 화면에만 남는다 */ }

@@ -39,7 +39,7 @@ test('화면이 쓰는 안내·오류 문구는 한 가지 말투("~어요/~주�
 });
 
 test('화면 소스에는 "~습니다" 말투의 오류 문구가 남아 있지 않다', () => {
-  const messages = [...app.matchAll(/(?:setError|new Error|messageOf)\(([^;]*)\);/g)].map((m) => m[1]);
+  const messages = [...app.matchAll(/(?:setError|announce|new LoginError|messageOf)\(([^;]*)\);/g)].map((m) => m[1]);
   assert.ok(messages.length >= 10);
   for (const args of messages) assert.doesNotMatch(args, /'[^']*[가-힣][^']*'/, `글자 값으로 쓴 문구: ${args}`);
 });

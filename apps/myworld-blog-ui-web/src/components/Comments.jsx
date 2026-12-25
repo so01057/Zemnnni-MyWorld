@@ -7,8 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import { blogApi } from '../api.js';
-
-const NAME_KEY = 'blogCommentName';
+import { loadCommentName, saveCommentName } from '../lib/commentName.js';
 
 export function Comments({ slug }) {
   const [data, setData] = useState(null);
@@ -118,7 +117,7 @@ function CommentItem({ comment, onChanged, onReply }) {
 }
 
 function CommentForm({ slug, parentId, replyName, compact, onDone, onCancel }) {
-  const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) || '');
+  const [name, setName] = useState(() => loadCommentName());
   const [password, setPassword] = useState('');
   const [body, setBody] = useState('');
   const [website, setWebsite] = useState('');
@@ -133,7 +132,7 @@ function CommentForm({ slug, parentId, replyName, compact, onDone, onCancel }) {
     setNotice('');
     blogApi.writeComment(slug, { parentId, authorName: name, password, body, website })
       .then((res) => {
-        localStorage.setItem(NAME_KEY, name);
+        saveCommentName(name);
         setBody('');
         setPassword('');
         if (res?.message) setNotice(res.message);

@@ -196,7 +196,9 @@ test('요청을 보내지 않고 멈출 때(쿠키 막힘): 이미 보이는 같
 test('live 영역은 seq가 오르면 다시 알리고 focusSeq가 오르면 포커스를 받는다', () => {
   const notice = read('./Notice.jsx');
   assert.match(notice, /useEffect\(\(\) => announce\(message, \{ set: setShown \}\), \[message, seq\]\);/);
-  assert.match(notice, /if \(focusSeq > 0\) region\.current\?\.focus\(\);\s*\}, \[focusSeq\]\);/);
+  assert.match(notice, /if \(focusSeq === focusedSeq\.current\) return;\s*focusedSeq\.current = focusSeq;\s*region\.current\?\.focus\(\);\s*\}, \[focusSeq\]\);/);
+  /* 화면을 옮겨 줄이 새로 생길 때는 지난 포커스를 되풀이하지 않는다(입력 칸의 autoFocus를 빼앗지 않는다) */
+  assert.match(notice, /const focusedSeq = useRef\(focusSeq\);/);
   assert.match(css, /\.auth-live:focus-visible \{ outline: 2px solid var\(--color-primary-text\); outline-offset: 2px; \}/);
 });
 
@@ -223,7 +225,7 @@ test('소셜 안내 줄은 소셜 버튼 바로 위에, 버튼이 없으면 카�
 });
 
 test('오류 줄은 화면마다 하나씩 있고 모두 같은 live 영역이다', () => {
-  assert.match(app, /const errorMsg = <LiveNotice line=\{errorLine\.line\} \/>;/);
+  assert.match(app, /const errorMsg = <LiveNotice line=\{\{ \.\.\.errorLine\.line, message: shownError \}\} \/>;/);
   assert.equal([...app.matchAll(/\{errorMsg\}/g)].length, 5);
   for (const view of ['login', 'register', 'oauth-confirm', 'oauth-link', 'oauth-register']) {
     const start = app.indexOf(`{view === '${view}' && `);

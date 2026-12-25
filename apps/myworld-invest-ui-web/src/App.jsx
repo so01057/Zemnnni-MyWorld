@@ -10,6 +10,7 @@ import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
+import { readStored, readStoredInt, readStoredJson, writeStored } from './safeStorage.js';
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
@@ -454,7 +455,7 @@ function DividendCalculator({ positions, dividendData, onDividendChange, usdKrwR
     const handleChange = (key, field, value) => {
         const next = { ...dividendData, [key]: { ...(dividendData[key] ?? { dps: '', frequency: 'QUARTERLY' }), [field]: value } };
         onDividendChange(next);
-        localStorage.setItem('investDividend', JSON.stringify(next));
+        writeStored('investDividend', JSON.stringify(next));
     };
 
     if (rows.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
@@ -2083,7 +2084,7 @@ export default function App() {
     /* 화면 테마는 계정 설정(themeModeCd)이다. <html>의 data-theme도 이 훅이 붙인다 */
     const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api });
     const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'investAccentColor');
-    const [refreshInterval, setRefreshInterval] = useState(() => parseInt(localStorage.getItem('investInterval') || '5', 10));
+    const [refreshInterval, setRefreshInterval] = useState(() => readStoredInt('investInterval', 5));
     const [dashboard, setDashboard]       = useState(null);
     /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
     const [dashboardFailed, setDashboardFailed] = useState(false);
@@ -2106,7 +2107,7 @@ export default function App() {
     const announcedStatusRef = useRef(STREAM_STATUS.RECONNECTING);
     const mainRef = useRef(null);
     const [chartKey, setChartKey]         = useState(0);
-    const [stealthMode, setStealthMode]   = useState(() => localStorage.getItem('investStealth') === 'Y');
+    const [stealthMode, setStealthMode]   = useState(() => readStored('investStealth') === 'Y');
     const [stealthTab, setStealthTab]     = useState('assets');
     const [showStockSearch, setShowStockSearch] = useState(false);
     const [stockDetailCtx, setStockDetailCtx]   = useState(null); /* null | { stockCode, stockItem?, position? } */
@@ -2115,9 +2116,7 @@ export default function App() {
     const [positionView, setPositionView]       = useState('table');
     const [showNotifModal, setShowNotifModal]   = useState(false);
     const [kakaoConnectMsg, setKakaoConnectMsg] = useState('');
-    const [dividendData, setDividendData]       = useState(() => {
-        try { return JSON.parse(localStorage.getItem('investDividend') || '{}'); } catch { return {}; }
-    });
+    const [dividendData, setDividendData]       = useState(() => readStoredJson('investDividend', {}));
     /* SSE 차트 점멸 방지용 — 이전 포지션 구성 핑거프린트 저장 */
     const prevFingerprintRef = useRef('');
 
@@ -2153,7 +2152,7 @@ export default function App() {
                 e.preventDefault();
                 setStealthMode(m => {
                     const next = !m;
-                    localStorage.setItem('investStealth', next ? 'Y' : 'N');
+                    writeStored('investStealth', next ? 'Y' : 'N');
                     document.title = next ? '2026년도 예산집행 현황 분석.xlsx - Microsoft Excel' : 'myworld Invest';
                     return next;
                 });
@@ -2320,7 +2319,7 @@ export default function App() {
 
     const handleIntervalChange = (val) => {
         setRefreshInterval(val);
-        localStorage.setItem('investInterval', String(val));
+        writeStored('investInterval', String(val));
     };
 
     const filteredPositions = useMemo(() => {
@@ -2359,7 +2358,7 @@ export default function App() {
 
     const toggleStealth = () => setStealthMode(m => {
         const next = !m;
-        localStorage.setItem('investStealth', next ? 'Y' : 'N');
+        writeStored('investStealth', next ? 'Y' : 'N');
         return next;
     });
 

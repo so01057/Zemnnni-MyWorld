@@ -35,10 +35,14 @@ export function LiveNotice({ line, className = '' }) {
   const tone = noticeTone(line.tone);
   const [shown, setShown] = useState('');
   const region = useRef(null);
+  /* 화면을 옮겨 줄이 새로 생길 때 지난 포커스를 되풀이하면 입력 칸의 autoFocus를 빼앗는다. 생긴 뒤에 오른 것만 따른다 */
+  const focusedSeq = useRef(focusSeq);
 
   useEffect(() => announce(message, { set: setShown }), [message, seq]);
   useEffect(() => {
-    if (focusSeq > 0) region.current?.focus();
+    if (focusSeq === focusedSeq.current) return;
+    focusedSeq.current = focusSeq;
+    region.current?.focus();
   }, [focusSeq]);
 
   const { role, live } = NOTICE_TONE[tone];
