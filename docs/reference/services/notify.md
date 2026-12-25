@@ -9,7 +9,7 @@
 - 서비스: `myworld-notify/` (Go, 모듈 `github.com/so01057/Zemnnni-MyWorld/myworld-notify`). 구성은 yuunnmy와 같다: `cmd/server`, `internal/app`(라우터·백그라운드 조립), `internal/platform`(설정·DB·Redis·마이그레이션), `migrations/`(embed + goose, 버전 테이블 `nt_goose_db_version`).
 - 포트 `8087`, DB `myworld_notify`(사용자 `myworld_notify`). yuunnmy(8086) 다음 빈 값이다.
 - 테이블 접두: `nt_` + 기능. 기능은 `internal/<기능>/`에 둔다. 지금은 `internal/inbox`(받은 알림, `nt_notification`)뿐이고, 대화는 `internal/chat`(`nt_chat_*`)으로 나란히 붙인다. `internal/live`는 기능이 아니라 실시간 연결(SSE) 자체다. 테이블이 없고, 기능이 `live.Feed`를 구현해 자기 이벤트를 싣는다.
-- 받기·저장·목록 API(T-57b), 실시간 연결(T-57h), 웹 화면(T-57g), 웹 화면의 실시간 연결(T-57l)까지 있다. 휴대폰 푸시, 대화, 데스크톱 앱은 아래 "열린 과제", 운영에 올리는 방법은 "운영 배포"에 있다.
+- 받기·저장·목록 API(T-57b), 실시간 연결(T-57h), 웹 화면(T-57g), 웹 화면의 실시간 연결(T-57l), Windows 데스크톱 앱의 뼈대(T-57q, 아래 "데스크톱 앱(Windows)")까지 있다. 휴대폰 푸시, 대화, 데스크톱 앱의 남은 일은 아래 "열린 과제", 운영에 올리는 방법은 "운영 배포"에 있다.
 
 ```bash
 cd myworld-notify
@@ -179,6 +179,77 @@ node scripts/e2e-screens.mjs notify
 - e2e 화면(`scripts/e2e-screens.mjs`의 `notify`): `rooms-empty`, `rooms`, `room`, `room-loading-more`, `room-new-below`(위를 읽는 중 "새 알림 1개"), `stream-reconnecting`, `stream-stopped`, `error`. 알림은 다른 서비스가 스트림에 보내야 생기므로 모두 지어낸 응답으로 찍는다. 실시간 연결도 지어낸다: 보통은 응답을 보류하고(붙는 중), 이벤트를 넣는 화면은 이벤트를 주고 닫는 연결을 이어서 쓴다(Playwright가 본문을 한 번에 주고 닫기 때문이다). 로그인은 로컬 스택의 실제 사용자다.
 - 공통 헤더(`AppHeader`)의 제품 이동 메뉴에 "알림"(`https://notify.zemnnni.com`)이 있다(T-57i). 메뉴 목록은 `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`다.
 
+## 데스크톱 앱(Windows)
+
+`apps/myworld-notify-desktop/`(Electron, T-57q). Windows에서 "myworld 알림"을 켜면 알림 화면이 앱 창에 뜨고, 창을 닫아도 트레이에 남아 안 읽은 수를 작업 표시줄 배지와 Windows 토스트로 알린다.
+
+### 하는 일과 안 하는 일
+
+- 화면 코드를 담지 않는다. 알림 화면 주소(기본 `https://notify.zemnnni.com`)를 창에 띄울 뿐이라, 화면이 바뀌어도 앱을 다시 내지 않는다. 설정 값은 이 주소 하나고 환경 변수 `MYWORLD_NOTIFY_URL`로 바꾼다. https 주소나 이 PC(`localhost`, `127.0.0.1`)의 http 주소만 받고, 그 밖의 값은 버리고 기본 주소를 쓴다(`src/lib/config.js`).
+- 로그인은 창 안에서 웹과 같은 SSO 흐름이다. 앱에는 토큰·쿠키를 읽거나 저장하는 코드가 없고, Electron 세션 저장소(`%APPDATA%\myworld-notify-desktop`)가 쿠키를 지닌다.
+- 닫기(X)는 끄지 않고 트레이로 숨긴다. 트레이 아이콘을 누르면 창이 뜨고, 메뉴는 "열기", "Windows 시작 때 자동 실행"(체크, 기본 켬), "끝내기"다.
+- 한 번에 하나만 실행한다. 두 번째 실행은 있던 창을 앞으로 가져오고 끝난다.
+- 창 크기·위치를 기억한다(`window-state.json`). 사용자가 옮기거나 크기를 바꿨을 때만 저장한다. 기억한 위치의 제목 줄이 지금 어느 모니터에도 없으면 가운데에 띄운다(`src/lib/window-state.js`). 최대화는 창을 처음 보일 때 한다. `maximize()`가 숨긴 창을 보이게 해서, `--hidden`으로 켰을 때 창이 뜨지 않게 하려는 것이다.
+- 자동 실행은 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `com.zemnnni.myworld.notify` 값이고 `--hidden`을 붙여 등록한다. 그렇게 뜨면 창 없이 트레이에만 있다. 앱이 스스로 등록하는 것은 처음 켰을 때 한 번뿐이고(`settings.json`에 `autoStart`를 적는다), 그 뒤로 Windows(작업 관리자, 설정)에서 끄거나 지운 것은 다시 켜지 않는다(`src/lib/auto-start.js`). 트레이 메뉴는 열 때마다 새로 만들어, 체크가 Windows에 있는 실제 상태를 보인다. 메뉴에서 켜면 Windows에서 꺼 둔 것도 켜지고, 끄면 값이 지워진다. 패키징한 앱에서만 등록한다(개발 실행은 `electron.exe`가 등록되므로 메뉴를 막아 둔다).
+- 화면을 못 불렀을 때(연결 실패, 5xx 응답, 화면 프로세스가 죽음)는 빈 창 대신 앱에 든 안내 페이지(`src/offline/`)를 보인다. "다시 시도"를 누르거나 30초가 지나면 다시 부른다. Windows 시작 직후 네트워크가 늦게 붙어도 스스로 뜬다. 안내 페이지에는 스크립트가 없다: "다시 시도"는 `myworld-notify://retry`로 가는 링크고 main이 그 이동을 가로채 알림 화면을 다시 부른다. 한 번 뜬 뒤에는 화면의 서비스 워커가 오프라인 껍데기를 주므로, 이 안내 페이지는 주로 첫 실행에서 보인다.
+- 안 하는 것: 코드 서명, 자동 업데이트, 내려받기 페이지, 알림 내용이 든 토스트(T-57r), macOS·Linux 빌드.
+
+### 안 읽은 수: 배지와 토스트
+
+- 화면이 문서 제목에 넣는 안 읽은 수(`(3) 알림`, 위 "웹 화면")를 읽는다. `src/lib/title-watch.js`가 문서의 `document.title`이 바뀌는 것을 직접 지켜본다(화면의 스크립트와 섞이지 않는 isolated world의 `MutationObserver`). 화면과 앱 사이에 다른 통로(preload, IPC)는 없다.
+- Electron의 `page-title-updated`는 쓰지 않는다. 그 제목은 문서가 아니라 히스토리 항목의 것이다. 방에서 `history.back()`으로 돌아오면 `document.title`은 그대로인데 앞 항목의 옛 제목이 오고, 그 뒤 새 제목이 옛 제목과 같으면 이벤트가 오지 않아 토스트를 놓친다. `title-watch.test.js`가 이 순서를 지킨다. 창 제목도 같은 까닭으로 앱이 직접 넣는다.
+- 읽는 함수는 `src/lib/unread.js`의 `parseUnreadTitle`이다. `알림`은 0, `(n) 알림`은 n, 그 밖은 null이다. null이면(로그인 화면, 안내 페이지, 형식이 바뀐 제목) 배지를 지운다. 틀린 수를 보이지 않기 위해서다. 창이 알림 화면 출처가 아닌 곳에 있을 때의 제목도 null로 본다.
+- 제목 형식은 화면과 앱이 따로 갖고 있다. 앱의 테스트가 화면의 `documentTitle`을 불러 `parseUnreadTitle`로 되읽으므로, 화면에서 형식을 바꾸면 `npm run verify`의 web 단계가 실패한다. 그때 `unread.js`를 같이 고친다.
+- 작업 표시줄 겹침 아이콘은 1~99, 넘으면 `99+`, 0이면 없다. 트레이 툴팁은 `myworld 알림 · 안 읽은 알림 3개`고, 안 읽은 알림이 있으면 트레이 아이콘에 빨간 점이 붙는다. 겹침 아이콘은 창이 보일 때만 붙으므로(숨긴 창은 작업 표시줄에 없다) 숨겨져 있는 동안은 트레이가 알린다.
+- 토스트 "새 알림 n개"(n은 늘어난 수)는 안 읽은 수가 늘었고 창이 보이지 않거나 포커스가 없을 때 띄운다(`src/lib/toast.js`의 `toastCount`). 누르면 창이 앞으로 온다. 새 토스트를 띄울 때 앞의 것은 닫는다. 알림 제목·본문은 넣지 않는다.
+- 토스트를 띄우지 않는 때: 앞의 수를 모를 때(앱 시작 직후, 로그인 화면에서 돌아온 직후)와 화면이 뜬 지 10초(`SETTLE_MS`)가 안 됐을 때. 화면은 처음에 `알림`(0)을 보였다가 서버에서 받은 수로 바꾸는데 제목만으로는 "아직 모름"과 0을 가를 수 없어서 시간으로 가른다. 한계: 화면이 뜨고 10초가 넘어서야 첫 수가 오면(느린 네트워크) 이미 있던 알림 수로 토스트가 한 번 뜬다. 화면이 앱에 직접 알려 주게 되면(T-57r) 없앤다.
+- Windows가 방해 금지 상태면 토스트는 배너 없이 알림 센터로만 간다.
+- 아이콘과 배지 그림은 저장소에 파일로 두지 않고 `src/lib/icon.js`가 실행 때 그려 PNG로 만든다(설치 파일 아이콘은 `scripts/make-icon.mjs`가 `build/icon.png`로).
+
+### 보안 설정
+
+Electron security checklist를 따른다. 원격 화면에는 Node와 IPC를 주지 않는다.
+
+- 창: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webviewTag: false`, preload 없음, `webSecurity`는 기본값(켬). 창 안의 화면에서 `require`, `process`, `module`이 모두 없다.
+- 창 안에서 갈 수 있는 주소는 허용 목록뿐이다(`src/lib/navigation.js`의 `isAllowedInApp`): https의 `zemnnni.com`과 `*.zemnnni.com`, 소셜 로그인이 거치는 `kauth.kakao.com`, `accounts.kakao.com`, `accounts.google.com`. 계정 정보가 든 주소(`https://zemnnni.com@다른곳`)는 받지 않는다. 로그인 제공자를 더하면 이 목록에 더한다. `MYWORLD_NOTIFY_URL`이 이 PC의 주소일 때만 loopback의 http(로컬 로그인 화면·게이트웨이)도 된다.
+- 그 밖의 주소로 가는 이동(`will-navigate`, `will-redirect`)은 막고, 새 창(`window.open`, `target="_blank"`)은 만들지 않는다. 둘 다 http·https일 때만 기본 브라우저로 넘긴다(`externalTarget`). `file:`, `javascript:`, 다른 앱을 여는 주소는 버린다.
+- 권한 요청은 알림 화면 출처가 요청한 `notifications`만 허용하고 나머지(위치, 카메라, 마이크, 클립보드 등)는 거절한다. 내려받기는 받지 않는다. `<webview>`는 붙지 않는다.
+- 개발자 도구는 패키징한 앱에서 꺼져 있다. 환경 변수 `MYWORLD_NOTIFY_DEVTOOLS=1`로 켜면 F12로 연다(개발 실행은 늘 켜져 있다).
+- Electron 배포 설정(fuse)을 조였다(`package.json`의 `electronFuses`). 그래서 패키징한 앱에는 `--inspect`가 붙지 않는다. main 프로세스를 들여다보는 시험은 패키징하지 않은 앱(`npm start`)으로 한다.
+- 앱에 비밀값·API 키가 없다. 설치 파일에 서명이 없어 Windows SmartScreen이 경고한다.
+
+### 개발 실행과 빌드
+
+이 앱은 루트 `package.json`의 `workspaces`에 넣지 않았다. 자기 `package-lock.json`으로 따로 설치한다. 넣으면 Electron과 electron-builder의 의존성(283개, 약 98MB)이 루트 lockfile에 들어가 화면 앱 Dockerfile 9개와 CI의 `npm ci`가 모두 그만큼 더 받는다. lint `web-workspace-registered`는 Vite 앱만 보므로 걸리지 않는다. Electron 바이너리 자체는 Electron 42부터 `npm ci` 때 받지 않고(postinstall이 없다) 처음 실행할 때 받는다.
+
+```bash
+cd apps/myworld-notify-desktop
+npm ci
+MYWORLD_NOTIFY_URL=http://localhost:5181 npm start   # 로컬 알림 화면(npm run notify:dev)을 띄운다
+npm test                                             # 순수 함수 테스트(node:test)
+npm run dist                                         # dist/MyWorld-Notify-Setup-<버전>.exe (NSIS, Windows x64)와 dist/win-unpacked/
+```
+
+- `npm start`는 Node 22.12 이상에서 된다(npm의 `electron` 45 패키지가 요구한다. Node 20.14에서는 바이너리를 받는 단계에서 실패한다). `npm test`와 `npm run dist`는 Node 20에서 된다. Node 20에서는 `npm run dist`가 만든 `dist/win-unpacked/myworld 알림.exe`를 `MYWORLD_NOTIFY_URL`과 함께 실행해 로컬 화면을 본다.
+- 개발 실행은 설정·쿠키·실행 잠금을 `%APPDATA%\myworld-notify-desktop-dev`에 따로 둔다. 설치한 앱과 같이 띄울 수 있다.
+- 산출물(`dist/`, `build/`)은 커밋하지 않는다. 설치 파일은 약 120MB다.
+- `npm run verify`는 이 앱을 web 단계에서 본다. `apps/` 아래에서 Vite 앱이 아닌 폴더가 바뀌면 `scripts/verify-scope.mjs`가 웹 전부로 보므로 `apps/*/src`의 `*.test.js`가 다 돌고, 이 앱의 `src/lib/desktop.test.js`도 거기에 든다. Electron을 설치하지 않아도 도는 테스트다(순수 함수만 부른다). 이 앱만 고쳐도 화면 앱 전체 빌드와 화면 e2e 전체가 도는 것은 그 규칙 때문이고, 줄이려면 `verify-scope.mjs`에 데스크톱 앱 규칙을 더해야 한다(민감한 경로라 따로 한다).
+- 시험으로 켠 앱은 트레이의 "끝내기"로 끈다. 패키징한 앱(설치한 것이든 `win-unpacked`의 실행 파일이든)을 한 번 켜면 자동 실행이 등록되고, 토스트를 처음 띄울 때 시작 메뉴에 "myworld 알림" 바로 가기가 생긴다. 시험 뒤에는 Run 값, 바로 가기(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\myworld 알림.lnk`), `%APPDATA%\myworld-notify-desktop`을 지운다.
+
+### 제거
+
+- `installer/installer.nsh`가 electron-builder의 제거 스크립트에 끼어, 자동 실행 등록(Run 값과 작업 관리자가 적은 켬·끔)과 `%APPDATA%\myworld-notify-desktop`(로그인 정보, 창 위치, 설정)을 지운다. 제거 확인 창에 "로그인 정보도 지워집니다"가 나온다.
+- 새 버전이나 같은 버전을 덮어 설치하면 옛 제거 프로그램이 먼저 돌지만(`--updated`, `/KEEP_APP_DATA`), 그때는 아무것도 지우지 않는다.
+- 지우는 폴더는 그 하나다. `%APPDATA%` 경로가 드라이브 경로 꼴이 아니거나 폴더가 링크(junction)면 지우지 않는다. 제거할 때 링크를 따라가지 않는다. electron-builder의 `deleteAppDataOnUninstall`은 설치 폴더 이름과 `productName`의 폴더까지 지우므로 쓰지 않는다.
+- `%LOCALAPPDATA%\myworld-notify-desktop-updater`(설치 파일 사본, 로그인 정보 없음)는 남는다.
+
+### 한계와 남은 일
+
+- 서명이 없다. 자동 업데이트가 없어 새 버전은 설치 파일을 다시 받아 깐다.
+- 토스트에 알림 내용이 없다(개수만). 화면이 받은 알림을 앱에 넘겨 내용을 보이는 것은 T-57r이다.
+- 구글 로그인은 앱 안에 든 브라우저(Electron)를 막을 수 있다. 실제 계정으로는 확인하지 않았다. 막히면 기본 브라우저로 로그인해 돌아오는 흐름이 따로 필요하다.
+- 창이 숨겨져 있어도 화면의 실시간 연결은 끊기지 않는다(위 "실시간 연결 붙이기").
+
 ## 받기 규칙
 
 - 소비자 그룹 `myworld-notify`, 소비자 이름 `main`으로 `myworld:events:notification`을 읽는다. 소비자 이름은 호스트 이름이 아니라 고정이다. 파드가 새로 떠도 앞 파드가 가져가고 끝내지 못한 메시지를 이어받는다. 레플리카 둘이 같은 이름을 써서 한 메시지를 둘 다 저장하려 해도 `dedupe_key`가 한 줄만 남긴다.
@@ -205,7 +276,8 @@ node scripts/e2e-screens.mjs notify
 - 실시간 연결의 남은 일: 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
-- 화면: 남은 것은 데스크톱 앱(Electron)에 담기, 대화 방을 같은 목록에 더하기다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
+- 화면: 남은 것은 대화 방을 같은 목록에 더하기다.
+- 데스크톱 앱: 뼈대는 있다(T-57q). 남은 것은 알림 내용이 든 토스트(T-57r), 코드 서명, 자동 업데이트, 내려받는 곳, 구글 로그인이 앱 안에서 되는지 확인이다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
 - 운영 반영: 매니페스트와 절차는 저장소에 있다(아래 "운영 배포"). 운영에 실제로 올리는 일은 ops의 배포 워커가 그 절차대로 한다.
 - 홈 포털의 서비스 목록(`/api/v1/portal/services`, auth DB)에는 알림이 auth 마이그레이션 V6 시드로 들어간다(T-57p). 이름·설명 같은 글은 관리자 화면의 서비스 탭에서 고칠 수 있다. [auth-gateway.md](auth-gateway.md) "포털 서비스 목록"을 본다.
 
