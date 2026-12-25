@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 type recorded struct {
@@ -37,8 +36,8 @@ func TestTossClientFlow(t *testing.T) {
 			_, _ = w.Write([]byte(`{"result":[{"accountNo":"123","accountSeq":7,"accountType":"ISA"}]}`))
 		case "/api/v1/holdings":
 			_, _ = w.Write([]byte(`{"result":{"marketValue":{"amount":{"krw":"1000","usd":"1"}},"items":[]}}`))
-		case "/api/v1/orders":
-			_, _ = w.Write([]byte(`{"result":{"orders":[]}}`))
+		case "/api/v1/transactions":
+			_, _ = w.Write([]byte(`{"result":{"transactions":[],"nextCursor":null,"hasNext":false}}`))
 		case "/api/v1/candles":
 			if r.URL.Query().Get("before") == "" {
 				_, _ = w.Write([]byte(`{"result":{"candles":[{"timestamp":"2026-12-11T10:00:00+09:00","closePrice":"2","volume":"10.9"}],"nextBefore":"2026-12-10T15:30:00+09:00"}}`))
@@ -70,14 +69,12 @@ func TestTossClientFlow(t *testing.T) {
 	if len(candles) != 2 || candles[0].Date != "2026-12-10 10:00" || candles[1].Date != "2026-12-11 10:00" || candles[1].Volume != 10 {
 		t.Fatalf("candles = %+v", candles)
 	}
-	now := today()
 	want := []string{
 		"POST /oauth2/token auth= acct= ct=application/x-www-form-urlencoded body=grant_type=client_credentials&client_id=app+key%2B%2F&client_secret=sec+ret",
 		"GET /api/v1/exchange-rate?baseCurrency=USD&quoteCurrency=KRW auth=Bearer T1 acct= ct=application/json body=",
 		"GET /api/v1/accounts auth=Bearer T1 acct= ct=application/json body=",
 		"GET /api/v1/holdings auth=Bearer T1 acct=7 ct=application/json body=",
-		"GET /api/v1/orders?status=CLOSED&from=" + now.AddDate(0, 0, -30).Format(time.DateOnly) + "&to=" + now.Format(time.DateOnly) +
-			"&limit=100 auth=Bearer T1 acct=99 ct=application/json body=",
+		"GET /api/v1/transactions?limit=50 auth=Bearer T1 acct=99 ct=application/json body=",
 		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true auth=Bearer T1 acct= ct=application/json body=",
 		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true&before=2026-12-10T15:30:00+09:00 auth=Bearer T1 acct= ct=application/json body=",
 	}

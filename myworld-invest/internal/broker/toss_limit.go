@@ -23,6 +23,7 @@ const (
 	groupAccount      tossGroup = "ACCOUNT"
 	groupAsset        tossGroup = "ASSET"
 	groupOrderHistory tossGroup = "ORDER_HISTORY"
+	groupTransaction  tossGroup = "TRANSACTION"
 	groupMarketInfo   tossGroup = "MARKET_INFO"
 	groupChart        tossGroup = "MARKET_DATA_CHART"
 )
@@ -39,6 +40,8 @@ var tossEvery = map[tossGroup]time.Duration{
 	groupAsset: 250 * time.Millisecond,
 	/* ORDER_HISTORY: 5 a second, sent 4 a second */
 	groupOrderHistory: 250 * time.Millisecond,
+	/* TRANSACTION: 5 a second, sent 4 a second */
+	groupTransaction: 250 * time.Millisecond,
 	/* MARKET_INFO: 3 a second, sent 2 a second */
 	groupMarketInfo: 500 * time.Millisecond,
 	/* MARKET_DATA_CHART: 20 a second, sent 16 a second */
@@ -192,8 +195,9 @@ func (l *tossLimits) passed(id pairID, group tossGroup) {
 }
 
 // refused rests the lane after a 429: for Retry-After when Toss sent one, or tossPauseBase
-// doubled with every 429 in a row. The log line has the group and the pause only, once a minute
-// per group.
+// doubled with every 429 in a row. The token group (AUTH) rests tossRefusalPause without a
+// Retry-After, since asking for tokens again and again risks a lockout. The log line has the
+// group and the pause only, once a minute per group.
 func (l *tossLimits) refused(ctx context.Context, id pairID, group tossGroup, retryAfter string) {
 	l.mu.Lock()
 	now := time.Now()
@@ -201,9 +205,13 @@ func (l *tossLimits) refused(ctx context.Context, id pairID, group tossGroup, re
 	ln.strikes++
 	pause, ok := retryAfterOf(retryAfter)
 	if !ok {
-		pause = tossPauseMax
-		if ln.strikes <= 5 {
+		switch {
+		case group == groupAuth:
+			pause = tossRefusalPause
+		case ln.strikes <= 5:
 			pause = tossPauseBase << (ln.strikes - 1)
+		default:
+			pause = tossPauseMax
 		}
 	}
 	if until := now.Add(pause); until.After(ln.paused) {
@@ -259,8 +267,10 @@ func retryAfterOf(v string) (time.Duration, bool) {
 // sender is callMap; a test puts a Toss made of a function in its place.
 type sender func(ctx context.Context, method, url string, body []byte, headers ...string) (map[string]any, error)
 
-// call sends one Toss request in its group's turn. A 429 rests the group and the request goes
-// once more after the rest; a second 429 is the answer. A turn too far away is errTossBusy.
+// call sends one Toss request in its group's turn. A 429 rests the group, and a GET goes once
+// more after the rest; a second 429 is the answer. Any other method is not sent again: the 429 is
+// its answer, so a request that changes something (an order) can never go out twice. A turn too
+// far away is errTossBusy.
 func (c *TossClient) call(ctx context.Context, id pairID, group tossGroup, method, url string, body []byte,
 	headers ...string) (map[string]any, error) {
 	send := c.send
@@ -280,7 +290,7 @@ func (c *TossClient) call(ctx context.Context, id pairID, group tossGroup, metho
 			return resp, err
 		}
 		c.limits.refused(ctx, id, group, st.RetryAfter)
-		if try > 0 {
+		if try > 0 || method != get {
 			return nil, err
 		}
 	}

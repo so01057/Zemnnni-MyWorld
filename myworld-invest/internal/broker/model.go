@@ -62,17 +62,84 @@ type Position struct {
 	ProfitRate          *jv.Decimal
 }
 
-// Transaction is BrokerTransaction. TradeDate is a calendar date (yyyy-MM-dd).
+// Transaction is BrokerTransaction: one line of an account's history. TradeDate is a calendar
+// date (yyyy-MM-dd). The fields from Type on are filled by the Toss client only; KIS and Kiwoom
+// give trades (TradeType BUY or SELL) and leave them zero.
 type Transaction struct {
 	TradeDate string
 	StockCode string
 	StockName *string
+	// TradeType is BUY or SELL for a trade and "" for anything else.
 	TradeType string
 	Currency  *string
-	Quantity  int64
-	Price     *jv.Decimal
-	Amount    *jv.Decimal
-	Fee       *jv.Decimal
+	// Quantity is the whole part of QuantityExact.
+	Quantity int64
+	Price    *jv.Decimal
+	Amount   *jv.Decimal
+	Fee      *jv.Decimal
+	// Type is one of the Tx values, "" when the client only knows trades.
+	Type string
+	// Flow says which way the money went: FlowIn, FlowOut, or "" when no money moved (a stock
+	// transfer) or the type is unknown.
+	Flow string
+	// QuantityExact keeps a fraction of a share; nil when the line has no quantity.
+	QuantityExact *jv.Decimal
+	Tax           *jv.Decimal
+	// NetAmount is the amount after fee and tax, as the broker settled it.
+	NetAmount *jv.Decimal
+	// SettlementDate is the day the line settled, or is expected to while Pending (yyyy-MM-dd).
+	SettlementDate string
+	// Pending is a trade that has not settled yet.
+	Pending bool
+	// Cancelled is a line that undoes an earlier one: Type is the type of that earlier line and
+	// Flow is already turned around.
+	Cancelled bool
+}
+
+// Transaction types, the values of Transaction.Type.
+const (
+	TxBuy         = "BUY"
+	TxSell        = "SELL"
+	TxDividend    = "DIVIDEND"
+	TxInterest    = "INTEREST"
+	TxDeposit     = "DEPOSIT"
+	TxWithdrawal  = "WITHDRAWAL"
+	TxExchange    = "EXCHANGE"
+	TxFee         = "FEE"
+	TxTransferIn  = "TRANSFER_IN"
+	TxTransferOut = "TRANSFER_OUT"
+	TxOther       = "OTHER"
+)
+
+// Money directions, the values of Transaction.Flow.
+const (
+	FlowIn  = "IN"
+	FlowOut = "OUT"
+)
+
+// TxQuery asks for one page of an account's transactions. Types are Tx values (none: every
+// type), From and To are settlement dates (yyyy-MM-dd, "" for no bound), Cursor is TxPage.Next
+// of the page before ("" for the first page), and Limit is the page size (0: TxPageSize).
+type TxQuery struct {
+	Types    []string
+	From, To string
+	Cursor   string
+	Limit    int
+}
+
+// TxPageSize is the page size of a TxQuery without a Limit.
+const TxPageSize = 50
+
+// TxPage is one page of transactions. Next is the cursor of the following page, "" at the end.
+type TxPage struct {
+	Items []Transaction
+	Next  string
+}
+
+// TxPager is a client that reads transactions page by page (Toss). A page that failed is an
+// *APIError.
+type TxPager interface {
+	FetchTransactionPage(ctx context.Context, appKey, appSecret string, accountNo *string, q TxQuery) (TxPage, error)
 }
 
 // OrderResult is BrokerOrderResult. OrderID is nil when the broker call failed before an ID.
@@ -85,8 +152,9 @@ type OrderResult struct {
 // Client is BrokerClient. FetchBalance fails with an *APIError when the key is rejected, the
 // account is missing, or the broker is down or answers something unreadable, so a failure is
 // never shown as a zero account; the dashboard lists that account in failedBrokers.
-// FetchTransactions logs and gives no trades (the Toss client with a *TradesNotNew, so that the
-// dashboard is marked stale), and PlaceOrder gives a FAILED order.
+// FetchTransactions gives the newest transactions (trades only from KIS and Kiwoom); a failure
+// logs and gives none (the Toss client with a *TradesNotNew, so that the dashboard is marked
+// stale). PlaceOrder gives a FAILED order.
 type Client interface {
 	Code() string
 	FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error)

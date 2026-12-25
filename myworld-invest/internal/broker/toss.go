@@ -2,19 +2,20 @@ package broker
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
+	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// TossClient is TossInvestClient: token → exchange rate → account → holdings or closed orders.
+// TossClient is TossInvestClient: token → exchange rate → account → holdings or transactions.
 // Toss splits every Price into krw (domestic sum) and usd (foreign sum) without converting, so
 // the KRW totals are krw + usd × rate. profitLoss.rate is a fraction (0.1516 = 15.16%).
 type TossClient struct {
@@ -22,11 +23,15 @@ type TossClient struct {
 	paths   *Paths
 	tokens  tokenCache
 	refused refusals
+	// denied is the data calls Toss refuses for a pair whose token it issues, by pair and kind
+	// of call (see tossWithToken and deniedOf).
+	denied refusals
 	// limits spaces the calls of each key and rate limit group, and rests a group after a 429.
 	limits tossLimits
 	// accounts is the account list of each key, kept for tossAccountsFor.
 	accounts accountCache
 	// balances and trades are the last answers, shown while the calls of a key are limited.
+	// trades is also the answer FetchTransactions reuses for tossTradesFor.
 	balances lastGood[Balance]
 	trades   lastGood[[]Transaction]
 	// send is callMap when nil.
@@ -63,9 +68,10 @@ func headers(parts ...[]string) []string {
 
 // token is POST TOKEN with the client credentials as a form. A cached token is reused until 60
 // seconds before it expires (at least 30 seconds after it was issued). A failure is an APIError.
-// After Toss refuses the credentials (AUTH), the same key and secret get that failure back for
-// tossRefusalPause without another call: the dashboard asks every few seconds, and asking Toss
-// each time fills the log and risks a lockout. A changed secret is asked right away.
+// After Toss refuses the credentials (AUTH) or does not serve the token path (CONFIG), the same
+// key and secret get that failure back for tossRefusalPause without another call: the dashboard
+// asks every few seconds, and asking Toss each time fills the log and risks a lockout. A changed
+// secret is asked right away. A 429 is neither: the token group rests instead (see tossLimits).
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
 	id := pairOf(appKey, appSecret)
 	return c.tokens.obtain(id, func() (string, time.Time, error) {
@@ -74,10 +80,10 @@ func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (strin
 		}
 		token, expiresAt, err := c.issue(ctx, appKey, appSecret)
 		var api *APIError
-		if errors.As(err, &api) && api.Kind == FailAuth {
+		if errors.As(err, &api) && (api.Kind == FailAuth || api.Kind == FailConfig) {
 			c.refused.put(id, api)
 			slog.WarnContext(ctx, "[TossInvestClient] 토큰 발급 거절, 같은 키로는 잠시 다시 시도하지 않음",
-				"pauseSeconds", int(tossRefusalPause.Seconds()))
+				"kind", api.Kind, "pauseSeconds", int(tossRefusalPause.Seconds()))
 		}
 		return token, expiresAt, err
 	})
@@ -174,10 +180,58 @@ func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (strin
 	return token, time.Now().Add(time.Duration(life) * time.Second), nil
 }
 
-// tossWithToken runs a call that uses this key's token, once more with a fresh token if Toss rejects it.
-func tossWithToken[T any](ctx context.Context, c *TossClient, appKey, appSecret string, call func(token string) (T, error)) (T, error) {
-	return withToken(ctx, &c.tokens, pairOf(appKey, appSecret), "[TossInvestClient]",
-		func() (string, error) { return c.token(ctx, appKey, appSecret) }, call)
+// tossWithToken runs a data call with this pair's token. A 401 means the token is void (someone
+// else got a new one with the same pair), so the call runs once more with a fresh token. A 403
+// says nothing about the token (the caller's IP is not allowed, the key lacks the permission), so
+// no new token is asked for: a new token would only void the one the realtime connection uses.
+// A call that ends refused either way starts tossRefusalPause for this kind of call (op: the
+// balance, the transactions, the candles) with this pair: it gets the same failure back without
+// a token issue or a call, until the pause ends. The pause is per kind of call because a 403 can
+// be about one API only (a key without the permission for it); the others keep working. When
+// Toss refuses the caller as a whole (an IP that is not allowed), each kind finds out on its own.
+func tossWithToken[T any](ctx context.Context, c *TossClient, op, appKey, appSecret string, call func(token string) (T, error)) (T, error) {
+	var zero T
+	id := pairOf(appKey, appSecret)
+	held := deniedOf(id, op)
+	if e := c.denied.get(held); e != nil {
+		return zero, e
+	}
+	token, err := c.token(ctx, appKey, appSecret)
+	if err != nil {
+		return zero, err
+	}
+	out, err := call(token)
+	if rejected(err) && statusOf(err) != http.StatusForbidden {
+		slog.WarnContext(ctx, "[TossInvestClient] 토큰 거부, 다시 발급해 한 번 재시도")
+		c.tokens.invalidate(id, token)
+		if token, err = c.token(ctx, appKey, appSecret); err != nil {
+			return zero, err
+		}
+		out, err = call(token)
+	}
+	if rejected(err) {
+		var api *APIError
+		errors.As(err, &api)
+		c.denied.put(held, api)
+		slog.WarnContext(ctx, "[TossInvestClient] 데이터 호출 거절, 같은 키로는 잠시 다시 시도하지 않음",
+			"step", op, "status", api.Status, "pauseSeconds", int(tossRefusalPause.Seconds()))
+		return zero, err
+	}
+	return out, err
+}
+
+// deniedOf names one kind of data call of one pair in TossClient.denied: sha256(pair NUL op).
+func deniedOf(id pairID, op string) pairID {
+	return sha256.Sum256(append(append(id[:], 0), op...))
+}
+
+// statusOf is the HTTP status of a broker failure, 0 when err is not one or had no answer.
+func statusOf(err error) int {
+	var api *APIError
+	if errors.As(err, &api) {
+		return api.Status
+	}
+	return 0
 }
 
 func (c *TossClient) path(apiType string) (string, error) {
@@ -291,7 +345,7 @@ func (c *TossClient) accountList(ctx context.Context, id pairID, token string) (
 // with Stale set instead of the failure.
 func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
 	id := pairOf(appKey, appSecret)
-	b, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) (Balance, error) {
+	b, err := tossWithToken(ctx, c, stepBalance, appKey, appSecret, func(token string) (Balance, error) {
 		return c.balance(ctx, id, token, accountNo)
 	})
 	if err == nil {
@@ -338,51 +392,6 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
 	return b, nil
-}
-
-// FetchTransactions stays lenient: a failure logs and gives no trades, so the balance that
-// came back still shows on the dashboard. While the calls of this key are rate limited, the last
-// trades (at most tossLastFor old) come back. Either way the error is a *TradesNotNew, so the
-// dashboard can say that what it shows is not new.
-func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret string, accountNo *string) ([]Transaction, error) {
-	id := pairOf(appKey, appSecret)
-	txs, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Transaction, error) {
-		return c.transactions(ctx, id, token, accountNo)
-	})
-	if err != nil {
-		if last, at, ok := c.trades.get(lastOf(id, accountNo)); ok && limited(err) {
-			return last, &TradesNotNew{At: at}
-		}
-		return []Transaction{}, &TradesNotNew{}
-	}
-	c.trades.put(lastOf(id, accountNo), txs)
-	return txs, nil
-}
-
-func (c *TossClient) transactions(ctx context.Context, id pairID, token string, accountNo *string) ([]Transaction, error) {
-	seq, err := c.accountSeq(ctx, id, token, accountNo)
-	if err != nil {
-		return nil, err
-	}
-	txs, err := func() ([]Transaction, error) {
-		now := today()
-		path, err := c.path("ORDERS")
-		if err != nil {
-			return nil, err
-		}
-		url := c.base + jv.PathTemplate(path) + "?" + jv.Query("status", "CLOSED",
-			"from", now.AddDate(0, 0, -30).Format(time.DateOnly), "to", now.Format(time.DateOnly), "limit", "100")
-		resp, err := c.call(ctx, id, groupOrderHistory, get, url, nil,
-			headers(tossJSON, bearer(token), []string{"X-Tossinvest-Account", seq})...)
-		if err != nil {
-			return nil, err
-		}
-		return ParseTossTransactions(resp)
-	}()
-	if err != nil {
-		return nil, c.fail(ctx, "거래내역 조회", err)
-	}
-	return txs, nil
 }
 
 // PlaceOrder only checks the token and account: the real order call was left commented out in
@@ -522,67 +531,6 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 	}, nil
 }
 
-// ParseTossTransactions keeps the FILLED orders of an orders answer.
-func ParseTossTransactions(raw map[string]any) ([]Transaction, error) {
-	if raw == nil {
-		return []Transaction{}, nil
-	}
-	result, err := object(raw["result"])
-	if err != nil || result == nil {
-		return []Transaction{}, err
-	}
-	orders, err := array(result["orders"])
-	if err != nil || orders == nil {
-		return []Transaction{}, err
-	}
-	out := []Transaction{}
-	for _, x := range orders {
-		o, err := entry(x)
-		if err != nil {
-			return nil, err
-		}
-		if !strings.EqualFold(jv.Text(o["status"]), "FILLED") {
-			continue
-		}
-		exec, err := object(o["execution"])
-		if err != nil {
-			return nil, err
-		}
-		cur := jv.Text(o["currency"])
-		if cur == "" {
-			cur = KRW
-		}
-		t := Transaction{
-			TradeDate: orderedAt(jv.Text(o["orderedAt"])),
-			StockCode: jv.Text(o["symbol"]),
-			StockName: str(jv.Text(o["symbol"])),
-			TradeType: jv.Text(o["side"]),
-			Currency:  str(cur),
-			Price:     jv.Zero().Ptr(), Amount: jv.Zero().Ptr(), Fee: jv.Zero().Ptr(),
-		}
-		if exec != nil {
-			t.Quantity = jv.ToLong(exec["filledQuantity"])
-			t.Price = dec(jv.ToDecimal(exec["averageFilledPrice"]))
-			t.Amount = dec(jv.ToDecimal(exec["filledAmount"]))
-			t.Fee = dec(jv.ToDecimal(exec["commission"]))
-		}
-		out = append(out, t)
-	}
-	return out, nil
-}
-
-// orderedAt takes the date of "yyyy-MM-ddTHH:mm:ss…"; anything else is today.
-func orderedAt(s string) string {
-	if jv.UTF16Len(s) < 19 {
-		return today().Format(time.DateOnly)
-	}
-	t, err := time.Parse("2006-01-02T15:04:05", sub16(s, 0, 19))
-	if err != nil {
-		return today().Format(time.DateOnly)
-	}
-	return t.Format(time.DateOnly)
-}
-
 func nestedKrw(parent map[string]any, key string) jv.Decimal {
 	child := parent[key]
 	if m, ok := child.(map[string]any); ok {
@@ -641,7 +589,7 @@ const stepCandles = "캔들 조회"
 func (c *TossClient) FetchCandles(ctx context.Context, appKey, appSecret, symbol, interval string, targetCount int,
 	intraday bool, country string) []Candle {
 	id := pairOf(appKey, appSecret)
-	acc, err := tossWithToken(ctx, c, appKey, appSecret, func(token string) ([]Candle, error) {
+	acc, err := tossWithToken(ctx, c, stepCandles, appKey, appSecret, func(token string) ([]Candle, error) {
 		return c.candles(ctx, id, token, symbol, interval, targetCount, intraday, country)
 	})
 	if limited(err) {

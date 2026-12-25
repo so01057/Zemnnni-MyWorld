@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
@@ -28,14 +29,17 @@ type rounds struct {
 	every time.Duration
 }
 
-// sharedRound is one collection. done closes when got, res, target and err are set. redo and
-// remerge are read and written under rounds.mu.
+// sharedRound is one collection. done closes when got, res, target, feedKey and err are set.
+// redo and remerge are read and written under rounds.mu. A round is kept until the next
+// collection, so nothing in it holds an app key or secret: target has no credential, and feedKey
+// names the key whose credential Shared reads again for every round it sends.
 type sharedRound struct {
 	started time.Time
 	done    chan struct{}
 	got     collected
 	res     Response
 	target  quote.Target
+	feedKey string
 	err     error
 	// redo: the user's keys changed after this collection started, so it is not sent again.
 	redo bool
@@ -93,12 +97,13 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 		r = next
 		g.m[userID] = r
 		go func(r *sharedRound) {
+			defer g.settle(userID, r)
 			defer close(r.done)
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectLimit)
 			defer cancel()
 			if from != nil {
 				r.got = *from
-			} else if r.got, r.err = s.collect(cctx, userID); r.err != nil {
+			} else if r.got, _, r.err = s.collect(cctx, userID); r.err != nil {
 				return
 			}
 			manual, err := s.manualPositions(cctx, userID)
@@ -107,16 +112,66 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 				return
 			}
 			r.res = merge(r.got, manual)
-			r.target = targetOf(r.res, r.got.keys, feedBroker)
+			r.target, r.feedKey = targetOf(r.res, r.got.keys, feedBroker)
 		}(r)
 	}
 	g.mu.Unlock()
 	select {
 	case <-r.done:
-		return r.res, r.target, r.err
 	case <-ctx.Done():
 		return Response{}, quote.Target{}, ctx.Err()
 	}
+	if r.err != nil {
+		return Response{}, quote.Target{}, r.err
+	}
+	target := r.target
+	if r.feedKey != "" {
+		cred, err := s.credential(ctx, userID, r.feedKey)
+		if err != nil {
+			return Response{}, quote.Target{}, err
+		}
+		target.Credential = cred
+	}
+	return r.res, target, nil
+}
+
+// settle drops a collection that ended after the user's keys changed (redo): the streams that
+// waited for it have it, and nobody else is to get what the old keys gave.
+func (g *rounds) settle(userID string, r *sharedRound) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r.redo && g.m[userID] == r {
+		delete(g.m, userID)
+	}
+}
+
+// KeyFinder reads one key of a user. The broker key service is one.
+type KeyFinder interface {
+	// DecryptedKey gives the user's active key with that id, with a plain app key and secret, or
+	// false when there is none or it does not decrypt.
+	DecryptedKey(ctx context.Context, userID, keyID string) (broker.Key, bool, error)
+}
+
+// credential reads the app key and secret of the user's key again. A key that is gone (deleted
+// since the collection) gives none, and the realtime connection that used it ends.
+func (s *Service) credential(ctx context.Context, userID, keyID string) (quote.Credential, error) {
+	if finder, ok := s.keys.(KeyFinder); ok {
+		k, found, err := finder.DecryptedKey(ctx, userID, keyID)
+		if err != nil || !found {
+			return quote.Credential{}, err
+		}
+		return quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}, nil
+	}
+	keys, _, err := s.keys.Decrypted(ctx, userID)
+	if err != nil {
+		return quote.Credential{}, err
+	}
+	for _, k := range keys {
+		if k.ID == keyID {
+			return quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}, nil
+		}
+	}
+	return quote.Credential{}, nil
 }
 
 // Renew makes the user's next Shared collect anew instead of sending a finished collection
@@ -133,9 +188,9 @@ func (s *Service) Renew(userID string) {
 }
 
 // KeysChanged drops the user's collection after a broker key was registered, changed or
-// deleted: the next stream round collects anew (through the same rate limits and caches of the
-// broker clients). A collection still running may have read the old keys, so the round after it
-// collects again.
+// deleted, or the user left: the next stream round collects anew (through the same rate limits
+// and caches of the broker clients). A collection still running may have read the old keys, so
+// it is dropped when it ends (see settle) and the round after it collects again.
 func (s *Service) KeysChanged(userID string) {
 	g := &s.shared
 	g.mu.Lock()
