@@ -33,9 +33,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @파일명 : UserEmailMigrationTest
  * @작성일 : 2026-12-25
  * @설명 : V9(이메일 소문자 유일 인덱스, email_verified_yn CHECK)의 SQL 글을 읽어 순서와 내용을 확인하고,
- *        CHECK 문장은 메모리 DB(H2)에 그대로 걸어 Y/N이 아닌 값이 거절되는지 본다. 저장소의 이메일 조회가 저장된 값과
- *        글자 그대로 견주는지도 함께 본다(T-82b).
- *        중복 세기(DO 블록)와 lower(email) 인덱스는 PostgreSQL 문법이라 실제 DB 확인은 로컬 스택(verify:e2e)이 한다.
+ *        CHECK 문장은 메모리 DB(H2)에 그대로 걸어 Y/N이 아닌 값이 거절되는지 본다. 저장소의 이메일 조회가
+ *        대소문자·공백이 섞인 기존 행도 찾고 그 행을 바꾸지 않는지도 함께 본다(T-82b).
+ *        중복 세기(DO 블록)와 lower(btrim(email)) 인덱스는 PostgreSQL 문법이라 실제 DB 확인은 로컬 스택(verify:e2e)이 한다.
  */
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
@@ -55,13 +55,12 @@ class UserEmailMigrationTest {
     private static final String V9 = "db/migration/V9__user_email_lower_unique_verified_check.sql";
     private static final String COUNT_DUPLICATES = "GROUP BY lower(btrim(email)) HAVING count(*) > 1";
     private static final String STOP = "RAISE EXCEPTION";
-    private static final String NORMALIZE = "UPDATE auth_users SET email = lower(btrim(email)) "
-            + "WHERE email IS NOT NULL AND email <> lower(btrim(email));";
-    private static final String UNIQUE_INDEX = "CREATE UNIQUE INDEX uq_auth_users_email_lower ON auth_users (lower(email)) "
-            + "WHERE email IS NOT NULL AND email <> '';";
+    private static final String UNIQUE_INDEX = "CREATE UNIQUE INDEX uq_auth_users_email_lower ON auth_users (lower(btrim(email))) "
+            + "WHERE btrim(email) <> '';";
     private static final String CHECK = "ALTER TABLE auth_users ADD CONSTRAINT ck_auth_users_email_verified_yn "
             + "CHECK (email_verified_yn IN ('Y', 'N'));";
     private static final String EMAIL = "hong@example.com";
+    private static final String LEGACY_EMAIL = "  Hong@Example.COM ";
 
     @Autowired
     private UserRepository userRepository;
@@ -85,26 +84,25 @@ class UserEmailMigrationTest {
     }
 
     @Test
-    @DisplayName("V9은 중복을 세어 0이 아니면 멈추고, 그 뒤에 값을 맞추고 인덱스와 CHECK를 건다")
+    @DisplayName("V9은 중복을 세어 0이 아니면 멈추고, 그 뒤에 인덱스와 CHECK를 건다")
     void v9StopsOnDuplicatesBeforeAddingConstraints() throws Exception {
         String statements = withoutComments(read(V9));
 
-        assertThat(statements).contains(COUNT_DUPLICATES, "IF dup > 0 THEN", STOP, NORMALIZE, UNIQUE_INDEX, CHECK);
-        assertThat(List.of(statements.indexOf(COUNT_DUPLICATES), statements.indexOf(STOP), statements.indexOf(NORMALIZE),
+        assertThat(statements).contains(COUNT_DUPLICATES, "IF dup > 0 THEN", STOP, UNIQUE_INDEX, CHECK);
+        assertThat(List.of(statements.indexOf(COUNT_DUPLICATES), statements.indexOf(STOP),
                 statements.indexOf(UNIQUE_INDEX), statements.indexOf(CHECK))).isSorted().doesNotContain(-1);
     }
 
     @Test
-    @DisplayName("V9은 멈출 때 이메일 값을 알리지 않고, 다른 칸과 다른 테이블을 건드리지 않고, 지우는 문장이 없다")
-    void v9TouchesOnlyEmailAndTheFlag() throws Exception {
+    @DisplayName("V9은 멈출 때 이메일 값을 알리지 않고, 행의 값을 바꾸지 않고, 다른 칸과 다른 테이블을 건드리지 않는다")
+    void v9ChangesNoRows() throws Exception {
         String statements = withoutComments(read(V9));
 
         assertThat(statements).doesNotContain("string_agg");
-        assertThat(statements.toUpperCase()).doesNotContain("DELETE", "DROP", "TRUNCATE", "USE_YN", "IDENTITY_VERIFIED",
+        assertThat(statements.toUpperCase()).doesNotContain("UPDATE", "INSERT", "DELETE", "DROP", "TRUNCATE", "USE_YN", "IDENTITY_VERIFIED",
                 "WITHDRAWAL_SENT_YN");
         assertThat(Arrays.stream(statements.split("[^a-z_]+")).filter(word -> word.startsWith("auth_") || word.startsWith("portal_")))
                 .containsOnly("auth_users");
-        assertThat(count(statements, "UPDATE ")).isEqualTo(1);
         assertThat(count(statements, "ALTER TABLE ")).isEqualTo(1);
     }
 
@@ -123,24 +121,54 @@ class UserEmailMigrationTest {
     }
 
     @Test
-    @DisplayName("이메일 조회는 저장된 값과 글자 그대로 견준다. 맞춘 값으로 저장한 계정은 맞춘 값으로 찾아진다")
-    void lookupComparesStoredValueAsIs() {
+    @DisplayName("대소문자·공백이 섞인 기존 행이 있어도 맞춘 값으로 찾고, 그 행은 그대로 남는다")
+    void lookupFindsLegacyRowAndLeavesItAsIs() {
+        User legacy = userRepository.saveAndFlush(user().email(LEGACY_EMAIL).build());
+        User other = userRepository.saveAndFlush(user().email("hong2@example.com").build());
+
+        assertThat(userRepository.findAllByNormalizedEmail(OAuthEmailLink.normalize("HONG@example.com ")))
+                .extracting(User::getId).containsExactly(legacy.getId());
+        assertThat(userRepository.findAllByNormalizedEmail("hong2@example.com"))
+                .extracting(User::getId).containsExactly(other.getId());
+        assertThat(storedEmail(legacy.getId())).isEqualTo(LEGACY_EMAIL);
+    }
+
+    @Test
+    @DisplayName("맞춘 값으로 저장한 새 행도 같은 조회로 찾는다. 조회에 넘기는 값은 자바가 맞춘 값이다")
+    void lookupFindsNormalizedRow() {
         User saved = userRepository.saveAndFlush(user().email(OAuthEmailLink.normalize(" Hong@Example.COM ")).build());
 
         assertThat(saved.getEmail()).isEqualTo(EMAIL);
-        assertThat(userRepository.findAllByNormalizedEmail(OAuthEmailLink.normalize("HONG@example.com")))
-                .extracting(User::getId).containsExactly(saved.getId());
+        assertThat(userRepository.findAllByNormalizedEmail(EMAIL)).extracting(User::getId).containsExactly(saved.getId());
         assertThat(userRepository.findAllByNormalizedEmail("Hong@Example.COM")).isEmpty();
     }
 
     @Test
-    @DisplayName("확인 표식 올리기도 저장된 이메일과 글자 그대로 견준다")
-    @Transactional
-    void markEmailVerifiedComparesStoredValueAsIs() {
-        User saved = userRepository.saveAndFlush(user().email(EMAIL).emailVerifiedYn("N").build());
+    @DisplayName("이메일이 없거나 빈칸뿐인 행은 이메일 조회에 걸리지 않는다")
+    void lookupSkipsRowsWithoutEmail() {
+        userRepository.saveAndFlush(user().email(null).build());
+        userRepository.saveAndFlush(user().email("   ").build());
 
-        assertThat(userRepository.markEmailVerified(saved.getId(), "Hong@Example.com", AuthProvider.LOCAL)).isZero();
-        assertThat(userRepository.markEmailVerified(saved.getId(), EMAIL, AuthProvider.LOCAL)).isEqualTo(1);
+        assertThat(userRepository.findAllByNormalizedEmail("")).isEmpty();
+        assertThat(userRepository.findAllByNormalizedEmail(EMAIL)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("확인 표식 올리기도 대소문자·공백이 섞인 기존 행을 맞춘 값으로 찾고, 이메일은 그대로 둔다")
+    @Transactional
+    void markEmailVerifiedFindsLegacyRowAndKeepsEmail() {
+        User legacy = userRepository.saveAndFlush(user().email(LEGACY_EMAIL).emailVerifiedYn("N").build());
+
+        assertThat(userRepository.markEmailVerified(legacy.getId(), "other@example.com", AuthProvider.LOCAL)).isZero();
+        assertThat(userRepository.markEmailVerified(legacy.getId(), "Hong@Example.com", AuthProvider.LOCAL)).isZero();
+        assertThat(userRepository.markEmailVerified(legacy.getId(), EMAIL, AuthProvider.LOCAL)).isEqualTo(1);
+        assertThat(storedEmail(legacy.getId())).isEqualTo(LEGACY_EMAIL);
+        assertThat(jdbc.queryForObject("SELECT email_verified_yn FROM auth_users WHERE id = ?", String.class, legacy.getId()))
+                .isEqualTo("Y");
+    }
+
+    private String storedEmail(final String id) {
+        return jdbc.queryForObject("SELECT email FROM auth_users WHERE id = ?", String.class, id);
     }
 
     private static long count(final String text, final String part) {

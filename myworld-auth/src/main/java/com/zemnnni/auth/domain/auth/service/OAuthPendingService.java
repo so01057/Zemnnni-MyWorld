@@ -48,7 +48,7 @@ public class OAuthPendingService {
 
     /* auth_users.email의 unique 제약 이름 (V3 마이그레이션) */
     static final String EMAIL_UNIQUE_CONSTRAINT = "uq_auth_users_email";
-    /* auth_users의 lower(email) unique 인덱스 이름 (V9 마이그레이션). 대소문자만 다른 이메일이 여기에 걸린다 */
+    /* auth_users의 lower(btrim(email)) unique 인덱스 이름 (V9 마이그레이션). 앞뒤 공백·대소문자만 다른 이메일이 여기에 걸린다 */
     static final String EMAIL_LOWER_UNIQUE_INDEX = "uq_auth_users_email_lower";
     /* 거절 로그의 머리말 */
     private static final String LOGIN_CONFIRM = "소셜 로그인 확인";

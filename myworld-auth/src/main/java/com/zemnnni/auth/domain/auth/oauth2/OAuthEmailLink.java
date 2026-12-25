@@ -36,7 +36,7 @@ public final class OAuthEmailLink {
     }
 
     /* 이메일을 저장하고 견줄 때 쓰는 값: 앞뒤 공백을 떼고 소문자(Locale.ROOT)로 맞춘다. 점·더하기 주소 같은 변형은 다른 이메일이다.
-       DB에는 이 값을 저장하고, 조회는 저장된 값이 이 값과 같은지로 본다(소문자 변환은 자바 한쪽에서만 한다) */
+       새로 저장하는 이메일은 이 값이고, 조회는 DB의 lower(btrim(email))가 이 값과 같은지로 본다(V9 전에 저장된 행은 바꾸지 않는다) */
     public static String normalize(final String email) {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
