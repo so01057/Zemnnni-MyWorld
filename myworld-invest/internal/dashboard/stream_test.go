@@ -11,12 +11,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
@@ -295,4 +297,84 @@ func TestStreamsOfOneUserShareOneQuoteConnection(t *testing.T) {
 	if peak != 1 {
 		t.Fatalf("%d quote connections of one user were up at once, want 1", peak)
 	}
+}
+
+/* written keeps what a stream wrote and when. */
+type written struct {
+	client
+	at     []time.Duration
+	events []string
+	start  time.Time
+}
+
+func (w *written) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.at = append(w.at, time.Since(w.start))
+	w.events = append(w.events, string(b))
+	return len(b), nil
+}
+
+func (w *written) all() ([]time.Duration, []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]time.Duration(nil), w.at...), append([]string(nil), w.events...)
+}
+
+/*
+A round whose collection waits for its turn at the broker takes longer than StreamBeat and
+StreamWriteLimit here. The comment lines still go out on time, the stream stays open, and the
+round is sent when it is ready.
+*/
+func TestCommentLinesGoOutWhileARoundWaitsForItsCollection(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		const takes = 20 * time.Second
+		toss := &slowClient{fakeClient: fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}, takes: takes}
+		h := NewHandler(NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss)), nil, nil)
+		r := chi.NewRouter()
+		r.Use(authheader.Optional)
+		h.Routes(r)
+		w := &written{client: client{header: http.Header{}}, start: time.Now()}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			r.ServeHTTP(w, streamRequest(ctx, ""))
+		}()
+
+		time.Sleep(takes - time.Second)
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Fatal("the stream ended while its round waited")
+		default:
+		}
+		at, events := w.all()
+		/* the opening write, then one comment line every StreamBeat and nothing else */
+		want := int((takes-time.Second)/StreamBeat) + 1
+		if len(at) != want {
+			t.Fatalf("writes while the round waited: %d (%v), want %d", len(at), at, want)
+		}
+		for i := 1; i < len(at); i++ {
+			if events[i] != string(heartbeat) || at[i] != time.Duration(i)*StreamBeat {
+				t.Fatalf("write %d at %v is %q", i, at[i], events[i])
+			}
+		}
+
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		at, events = w.all()
+		last := len(at) - 1
+		if last != want || at[last] != takes || !strings.HasPrefix(events[last], "event:dashboard\n") {
+			t.Fatalf("after the collection: %d writes, last at %v: %q", len(at), at[last], events[last])
+		}
+		select {
+		case <-done:
+			t.Fatal("the stream ended after a late round")
+		default:
+		}
+		cancel()
+		<-done
+	})
 }

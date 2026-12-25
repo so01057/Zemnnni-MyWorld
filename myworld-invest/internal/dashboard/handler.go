@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -69,7 +70,7 @@ func Interval(n int) time.Duration {
 // stream pushes "event:dashboard" with the dashboard JSON right away and then after each
 // interval, until the client goes away or the stream is StreamLife old. A round that fails sends
 // "event:error" (see StreamError) and the stream stays open, so the next round can recover.
-// Every StreamBeat a comment line goes out. Any write that fails or takes longer than
+// Every StreamBeat a comment line goes out, also while a round waits for its collection. Any write that fails or takes longer than
 // StreamWriteLimit ends the stream, which gives its place in the quote hub back.
 // Between rounds it pushes "event:quote" (quote.Quote) whenever a stock the user holds trades,
 // while the user's realtime quote connection is up; each round tells the hub what is held now.
@@ -105,6 +106,15 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer beat.Stop()
 	life := time.NewTimer(h.life)
 	defer life.Stop()
+	/* a round is built beside the loop, one at a time, so a round that waits for its
+	   collection holds back neither the comment lines nor the quotes */
+	rctx, stop := context.WithCancel(ctx)
+	built := make(chan []byte, 1)
+	var building sync.WaitGroup
+	defer func() {
+		stop()
+		building.Wait()
+	}()
 	for {
 		ok := true
 		select {
@@ -116,7 +126,9 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			slog.Info("[DashboardController] SSE 스트림 수명 만료", "userId", userID)
 			return
 		case <-round.C:
-			ok = out.send(h.round(ctx, userID))
+			building.Go(func() { built <- h.round(rctx, userID) })
+		case events := <-built:
+			ok = out.send(events)
 			round.Reset(every)
 		case <-sub.Ready():
 			ok = pushQuotes(out, sub, held)
