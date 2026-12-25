@@ -42,8 +42,8 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
        서비스를 추가할 때 목록을 손으로 맞추지 않아도 되도록 모양으로 허용한다. */
     private static final Pattern HEALTH_PATH = Pattern.compile("^(/[a-z][a-z-]*)?/health$");
 
-    /* 소셜 로그인 뒤 확인 단계(로그인 전이라 토큰이 없다). 디코드하지 않은 경로(raw path)가 이 모양과 정확히 같을 때만 연다:
-       대기 토큰 자리는 영문·숫자·-·_ 한 마디뿐이라 %인코딩, ;매개변수, 점, 덧붙은 마디, 끝 슬래시는 맞지 않는다.
+    /* 소셜 로그인 뒤 확인 단계(로그인 전이라 토큰이 없다). 디코드한 경로가 이 모양과 정확히 같을 때만 연다:
+       대기 토큰 자리는 영문·숫자·-·_ 한 마디뿐이라 ;매개변수, 점, 덧붙은 마디, 끝 슬래시는 맞지 않는다.
        /api/v1/auth/oauth/ 아래의 다른 경로(connections 등)는 열지 않는다 */
     private static final Pattern OAUTH_PENDING_PATH = Pattern.compile("^/api/v1/auth/oauth/pending/[A-Za-z0-9_-]{1,128}$");
     private static final Pattern OAUTH_CONFIRM_PATH = Pattern.compile("^/api/v1/auth/oauth/confirm/[A-Za-z0-9_-]{1,128}$");
@@ -103,6 +103,13 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         /* 로그에는 가린 주소만 남긴다(쿼리 없음, 일회용 값으로 보이는 조각은 {redacted}) */
         String logPath = GatewayLogPaths.redact(rawPath);
         String method = request.getMethod() != null ? request.getMethod().name() : "";
+
+        /* 0. 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL)은 400으로 거절한다.
+           아래의 공개 여부는 이 검사를 지난 경로를 디코드한 값(path)으로만 판정한다 */
+        if (GatewayRequestPaths.isRejected(rawPath)) {
+            log.info("[JwtAuthorizationFilter] 받지 않는 경로 모양 거절 path={}", logPath);
+            return problemWriter.write(exchange, CommonErrorCode.INVALID_REQUEST);
+        }
         String routeMatchPath = toRouteMatchPath(request);
 
         /* 1. CORS Preflight 및 화이트리스트 경로 여부 판별 */
@@ -111,10 +118,10 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                 ("POST".equalsIgnoreCase(method) && ("/api/v1/users".equals(path) || "/api/v1/auth/login".equals(path) ||
                         "/api/v1/auth/silent".equals(path) || "/api/v1/auth/logout".equals(path) ||
                         "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path) ||
-                        isOAuthConfirmOrRegister(rawPath))) ||
+                        isOAuthConfirmOrRegister(path))) ||
                 ("GET".equalsIgnoreCase(method) && ("/api/v1/users/check-exists".equals(path) ||
                         HEALTH_PATH.matcher(path).matches() ||
-                        isOAuthPending(rawPath) ||
+                        isOAuthPending(path) ||
                         path.startsWith("/api/v1/tech-stacks") ||
                         path.startsWith("/api/v1/codes") ||
                         "/api/v1/portal/services".equals(path) ||
@@ -230,12 +237,12 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                 && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
     }
 
-    private static boolean isOAuthPending(final String rawPath) {
-        return rawPath != null && OAUTH_PENDING_PATH.matcher(rawPath).matches();
+    private static boolean isOAuthPending(final String path) {
+        return path != null && OAUTH_PENDING_PATH.matcher(path).matches();
     }
 
-    private static boolean isOAuthConfirmOrRegister(final String rawPath) {
-        return rawPath != null && (OAUTH_REGISTER_PATH.equals(rawPath) || OAUTH_CONFIRM_PATH.matcher(rawPath).matches());
+    private static boolean isOAuthConfirmOrRegister(final String path) {
+        return path != null && (OAUTH_REGISTER_PATH.equals(path) || OAUTH_CONFIRM_PATH.matcher(path).matches());
     }
 
     /* 시각이 있으면 그 값 하나로 바꾸고, 토큰에 없으면 헤더를 지운다(서비스는 없는 값을 "모름"으로 읽는다) */

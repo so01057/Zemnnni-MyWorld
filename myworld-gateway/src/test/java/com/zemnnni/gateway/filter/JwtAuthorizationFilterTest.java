@@ -528,12 +528,9 @@ class JwtAuthorizationFilterTest {
             "/api/v1/invest;x=1",
             "/api/v1;x=1/invest/dashboard",
             "/api;x=1/v1/invest/dashboard",
-            "/api/v1/invest;x=%2F/dashboard",
-            "/api;x=%2Fv1/v1/invest/dashboard",
             "/api/v1/inv%65st;x=1/dashboard",
             "/api/v1/invest;x=1/notification/kakao/callback",
             "/api/v1/invest/dashboard;x=1",
-            "/api/v1/invest//dashboard",
             "/api/v1/invest/"})
     @DisplayName("invest 라우트로 가는 경로 매개변수(;) 변형도 주인이 아니면 403이다")
     void blocksInvestMatrixParamVariants_forNonOwner(final String path) {
@@ -773,11 +770,8 @@ class JwtAuthorizationFilterTest {
             "/api/v1/yuunnmy;x=1",
             "/api/v1;x=1/yuunnmy/membership/join",
             "/api;x=1/v1/yuunnmy/membership/join",
-            "/api/v1/yuunnmy;x=%2F/review/reviews",
-            "/api/v1/yuunnmy%2Freview/reviews",
             "/api/v1/yuunnm%79;x=1/review/reviews",
             "/api/v1/yuunnmy/review/reviews;x=1",
-            "/api/v1/yuunnmy//review/reviews",
             "/api/v1/yuunnmy/health"})
     @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 404다")
     void blocksYuunnmyPathVariants_forNotAllowedUser(final String path) {
@@ -1072,19 +1066,7 @@ class JwtAuthorizationFilterTest {
             "GET /api/v1/auth/oauth/pending;x=1/{t}",
             "GET /api/v1/auth/oauth;x=1/pending/{t}",
             "GET /api/v1/auth/oauth/pending/{t}.json",
-            "GET /api/v1/auth/oauth/pending/..",
-            "GET /api/v1/auth/oauth/pending/../connections",
-            "GET /api/v1/auth/oauth/pending/..;/connections",
-            "GET /api/v1/auth/oauth/pending/%2e%2e",
-            "GET /api/v1/auth/oauth/pending/%2e%2e%2fconnections",
-            "GET /api/v1/auth/oauth/pending/..%2Fconnections",
-            "GET /api/v1/auth/oauth/pending/{t}%2Fextra",
             "GET /api/v1/auth/oauth/pending/{t}%3Bx=1",
-            "GET /api/v1/auth/oauth/pending/{t}%00",
-            "GET /api/v1/auth/oauth/pending%2F{t}",
-            "GET /api/v1/auth/oauth/%70ending/{t}",
-            "GET /api/v1/auth/oauth//pending/{t}",
-            "GET /api/v1/auth/oauth/x/../pending/{t}",
             "GET //api/v1/auth/oauth/pending/{t}",
             "GET /API/v1/auth/oauth/pending/{t}",
             "GET /api/v1/auth/oauth/Pending/{t}",
@@ -1095,23 +1077,97 @@ class JwtAuthorizationFilterTest {
             "POST /api/v1/auth/oauth/confirm/{t}/extra",
             "POST /api/v1/auth/oauth/confirm/{t};x=1",
             "POST /api/v1/auth/oauth/confirm/{t}.json",
-            "POST /api/v1/auth/oauth/confirm/..%2Fconnections",
-            "POST /api/v1/auth/oauth/confirm/{t}%2Fextra",
-            "POST /api/v1/auth/oauth/confirm%2F{t}",
-            "POST /api/v1/auth/oauth/%63onfirm/{t}",
             "POST /api/v1/auth/oauth/register/",
             "POST /api/v1/auth/oauth/register/extra",
             "POST /api/v1/auth/oauth/register;x=1",
             "POST /api/v1/auth/oauth/register.json",
-            "POST /api/v1/auth/oauth/register%2F",
-            "POST /api/v1/auth/oauth/register%2Fextra",
-            "POST /api/v1/auth/oauth/%72egister",
-            "POST /api/v1/auth/oauth//register",
-            "POST /api/v1/auth/oauth/registers",
-            "POST /api/v1/auth/oauth/x/../register"})
-    @DisplayName("소셜 로그인 확인 경로와 모양이 정확히 같지 않은 경로(덧붙은 마디, 인코딩, ;매개변수, 점)는 토큰 없이 401이다")
+            "POST /api/v1/auth/oauth/registers"})
+    @DisplayName("소셜 로그인 확인 경로와 모양이 정확히 같지 않은 경로(덧붙은 마디, ;매개변수, 확장자)는 토큰 없이 401이다")
     void blocksOAuthPathVariantsWithoutToken(final String request) {
         assertUnauthorizedWithoutToken(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/pending/..",
+            "GET /api/v1/auth/oauth/pending/.",
+            "GET /api/v1/auth/oauth/pending/../connections",
+            "GET /api/v1/auth/oauth/pending/..;/connections",
+            "GET /api/v1/auth/oauth/pending/.;x=1/connections",
+            "GET /api/v1/auth/oauth/pending/;x=1/connections",
+            "GET /api/v1/auth/oauth/pending/%2e%2e",
+            "GET /api/v1/auth/oauth/pending/%2E%2E/connections",
+            "GET /api/v1/auth/oauth/pending/%2e%2e%2fconnections",
+            "GET /api/v1/auth/oauth/pending/..%2Fconnections",
+            "GET /api/v1/auth/oauth/pending/..%5cconnections",
+            "GET /api/v1/auth/oauth/pending/..%5Cconnections",
+            "GET /api/v1/auth/oauth/pending/{t}%2Fextra",
+            "GET /api/v1/auth/oauth/pending/{t}%2fextra",
+            "GET /api/v1/auth/oauth/pending/{t}%00",
+            "GET /api/v1/auth/oauth/pending%2F{t}",
+            "GET /api/v1/auth/oauth//pending/{t}",
+            "GET /api/v1/auth/oauth/x/../pending/{t}",
+            "GET /api/v1/auth/oauth/./pending/{t}",
+            "POST /api/v1/auth/oauth/confirm/..%2Fconnections",
+            "POST /api/v1/auth/oauth/confirm/{t}%2Fextra",
+            "POST /api/v1/auth/oauth/confirm%2F{t}",
+            "POST /api/v1/auth/oauth/register%2F",
+            "POST /api/v1/auth/oauth/register%2Fextra",
+            "POST /api/v1/auth/oauth//register",
+            "POST /api/v1/auth/oauth/x/../register",
+            "POST /api/v1/auth/login//",
+            "GET /api/v1/blog/../plan/events",
+            "GET /api/v1/blog/..%2fplan/events",
+            "GET /api/v1/users/icon-files/..%5c{t}",
+            "GET /api/v1/users/icon-files/%2e%2e/{t}",
+            "GET /api/v1/invest;x=%2F/dashboard",
+            "GET /api;x=%2Fv1/v1/invest/dashboard",
+            "GET /api/v1/invest//dashboard",
+            "GET /api/v1/yuunnmy;x=%2F/review/reviews",
+            "GET /api/v1/yuunnmy%2Freview/reviews",
+            "GET /api/v1/yuunnmy//review/reviews"})
+    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 토큰이 있든 없든 400이다")
+    void rejectsUnacceptedPathShapes(final String request) {
+        /* given */
+        MockServerWebExchange anonymous = MockServerWebExchange.from(oauthRequest(request).build());
+        MockServerWebExchange loggedIn = MockServerWebExchange.from(oauthRequest(request)
+                .header("Authorization", "Bearer " + JwtUtils.generateToken(OWNER_ID, "ADMIN")).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        runThroughSanitizer(anonymous, chain);
+        runThroughSanitizer(loggedIn, chain);
+
+        /* then */
+        for (MockServerWebExchange exchange : List.of(anonymous, loggedIn)) {
+            assertThat(exchange.getResponse().getStatusCode()).as(request).isEqualTo(HttpStatus.BAD_REQUEST);
+            String body = exchange.getResponse().getBodyAsString().block();
+            assertThat(body).as(request).contains("\"code\":\"COMMON400\"").contains("\"status\":400");
+            assertThat(exchange.getResponse().getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
+        verify(chain, never()).filter(any());
+        verifyNoInteractions(reactiveStringRedisTemplate);
+        assertThat(logMessages()).noneMatch(line -> line.contains(pendingToken));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/%70ending/{t}",
+            "POST /api/v1/auth/oauth/%63onfirm/{t}",
+            "POST /api/v1/auth/oauth/%72egister"})
+    @DisplayName("공개 여부는 디코드한 경로로 판정한다: 글자를 인코딩한 소셜 로그인 확인 경로는 원래 경로와 같게 본다")
+    void judgesPublicPathByDecodedPath(final String request) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(oauthRequest(request).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).as(request).isNull();
+        verify(chain).filter(any());
     }
 
     @Test

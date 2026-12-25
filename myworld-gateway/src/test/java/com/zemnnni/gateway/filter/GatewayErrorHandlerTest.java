@@ -7,6 +7,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
@@ -92,6 +94,46 @@ class GatewayErrorHandlerTest {
         assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
         String body = exchange.getResponse().getBodyAsString().block();
         assertThat(body).contains("\"code\":\"COMMON404\"").contains("\"status\":404").contains("\"traceId\":\"trace-gateway-2\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/*", "text/html;q=0", "text/html;q=0, application/json", "text/plain", "*/*"})
+    @DisplayName("Accept에 text/html이 q=0이 아닌 값으로 있지 않으면 ProblemDetail JSON을 준다")
+    void writesProblemJson_whenHtmlIsNotAccepted(final String accept) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/no-such/path")
+                .header("Accept", accept).build());
+
+        /* when */
+        handler.handle(exchange, new ResponseStatusException(HttpStatus.NOT_FOUND)).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getHeaders().getContentType()).as(accept).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+    }
+
+    @Test
+    @DisplayName("5xx 로그에는 예외 종류와 스택 프레임만 남기고 예외 객체, 예외 문구, 덧붙은 정보는 남기지 않는다")
+    void logsOnlyExceptionTypesAndFrames_forServerErrors() {
+        /* given */
+        IllegalStateException failure = new IllegalStateException("detail-" + fakeToken, new java.net.ConnectException("cause-" + fakeToken));
+        failure.addSuppressed(new RuntimeException("note-" + fakeToken));
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .method(HttpMethod.GET, URI.create("/api/v1/plan/" + fakeToken + "?q=" + fakeToken)).build());
+
+        /* when */
+        handler.handle(exchange, failure).block();
+
+        /* then */
+        assertThat(logs.list).hasSize(1);
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getThrowableProxy()).isNull();
+        assertThat(event.getFormattedMessage())
+                .contains("status=500 path=/api/v1/plan/{redacted} reason=IllegalStateException")
+                .contains("java.lang.IllegalStateException")
+                .contains("Caused by: java.net.ConnectException")
+                .contains("\tat " + GatewayErrorHandlerTest.class.getName())
+                .doesNotContain(fakeToken)
+                .doesNotContain("RuntimeException");
     }
 
     @Test
