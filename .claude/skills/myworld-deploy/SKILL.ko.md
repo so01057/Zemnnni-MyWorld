@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:0f82e5eac017 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:856836f4d40c -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -194,7 +194,7 @@ CronJob `myworld-minio-backup`이 하루에 한 번 모든 버킷과 서버의 D
 | 무엇을 | MinIO가 보여 주는 모든 버킷의 현재 객체와 서버의 `~/backups`(DB 덤프, 매니페스트 복사본) |
 | 어디로 | 둘째 디스크(`/mnt/myworld-disk2`)의 폴더 `myworld-backup`. 그 디스크의 다른 것은 읽지도 쓰지도 않는다 |
 | 논리 | `k8s/minio-backup.sh`. ConfigMap `myworld-minio-backup-script`로 실린다. `k8s/minio-backup.test.sh`가 가짜 `mc`로 시험한다(`bash k8s/minio-backup.test.sh`, 네트워크 없음. Windows에서는 느리다: 35분쯤). `k8s/minio-buckets.test.sh`가 백업 키 명령을 같은 식으로 시험한다 |
-| 키 | `myworld-minio-backup-secret`: MinIO 계정 `myworld-backup`, 정책 `myworld-backup-read`(모든 버킷의 읽기와 목록. 쓰기·삭제·관리 없음. Deny가 있어 이 키로 자기 접속 키를 더 만들거나 자기 비밀 키를 바꾸지 못한다) |
+| 키 | `myworld-minio-backup-secret`: MinIO 계정 `myworld-backup`, 정책 `myworld-backup-read`(모든 버킷의 읽기와 목록. 쓰기·삭제·관리 없음. Deny가 있어 이 키로 자기 접속 키를 더 만들거나 자기 비밀 키를 바꾸지 못한다). 버전 보관 버킷의 지난 버전과 지워진 객체도 읽는다: 이 MinIO에서는 읽기 전용 키에서 그것만 떼어 낼 수 없다 |
 | 도구 | 서버에 이미 있는 MinIO 이미지의 `mc`를 스크립트가 부른다. 새 이미지도, 서버에 까는 것도 없다 |
 
 `myworld-backup` 안:
@@ -248,7 +248,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-container
 ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key-status' < k8s/minio-buckets.sh
 ```
 
-잘 끝난 실행은 `백업 성공:`으로 시작하는 줄로 끝나고, 그 줄에서 버킷마다 `원본`과 `사본`의 개수와 바이트가 같다. 실패한 실행은 무엇이 실패했는지 `✗` 줄로 찍는다(이름 없이). `backup-key-status`는 "확인 통과"로 끝나야 한다: 백업 계정에 딸린 키가 있어도 실패하고, 그때는 아래대로 키를 바꾼다. 실패를 알림 서비스의 system 알림으로 보내는 것은 뒤 작업이다: 그때까지는 이 점검이 알람이다.
+잘 끝난 실행은 `백업 성공:`으로 시작하는 줄로 끝나고, 그 줄에서 버킷마다 `원본`과 `사본`의 개수와 바이트가 같다. 실패한 실행은 무엇이 실패했는지 `✗` 줄로 찍는다(이름 없이). `backup-key-status`는 "확인 통과"로 끝나야 한다: 백업 계정에 딸린 키가 있어도 실패하고, 그때는 아래대로 키를 바꾼다. 손으로 만든 Job이 성공해도 `lastSuccessfulTime`이 바뀌므로, 예약 실행이 도는지는 Job 목록에서 예약 실행을 따로 본다. 실패를 알림 서비스의 system 알림으로 보내는 것은 뒤 작업이다: 그때까지는 이 점검이 알람이다.
 
 #### 설치(한 번)와 키 바꾸기
 
@@ -271,7 +271,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -
    ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -- sh -s -- backup-key-status' < k8s/minio-buckets.sh
    ```
 
-   첫 명령은 "백업 전용 키 확인 통과"와 `secret/myworld-minio-backup-secret created`로 끝나야 한다. `describe`는 `BACKUP_ACCESS_KEY: 14 bytes`와 `BACKUP_SECRET_KEY: 40 bytes`를 보여야 한다(값이 아니라 크기를 찍는다). `backup-key`를 `kubectl create secret`으로 넘기는 파이프 없이 돌리지 않고, Secret의 data를 출력하지 않는다. 이 네 명령을 다시 돌리면 키가 바뀐다: `backup-key`는 돌릴 때마다 비밀 키를 새로 정하므로 첫 줄처럼 옛 Secret을 먼저 지워야 한다. `backup-key-status`는 계정에 딸린 서비스 계정이나 임시 키가 있어도 실패한다(하나도 없어야 한다). 그러면 주인에게 알리고 이 네 명령을 다시 돌린다: `backup-key`가 임시 키를 거두고 비밀 키를 새로 정한다. 그래도 실패하면 `backup-key-remove`(딸린 키를 거두고 계정과 그에 딸린 키를 모두 지운다)를 돌리고 키를 다시 만든다. **백업 키의 비밀 값을 바꾸거나 키가 새어 나갔다고 의심될 때는 `mc`로 직접 바꾸지 않는다: 반드시 `backup-key`로 바꾼다. 계정에 딸린 키를 거둔 뒤 새 키를 낸다.** MinIO의 정책으로는 계정에 딸린 키가 발급되는 것 자체를 막지 못하므로, 키를 다시 낼 때와 지울 때 거두고 `backup-key-status`가 탐지한다.
+   첫 명령은 "백업 전용 키 확인 통과"와 `secret/myworld-minio-backup-secret created`로 끝나야 한다. `describe`는 `BACKUP_ACCESS_KEY: 14 bytes`와 `BACKUP_SECRET_KEY: 40 bytes`를 보여야 한다(값이 아니라 크기를 찍는다). `backup-key`를 `kubectl create secret`으로 넘기는 파이프 없이 돌리지 않고, Secret의 data를 출력하지 않는다. 이 네 명령을 다시 돌리면 키가 바뀐다: `backup-key`는 돌릴 때마다 비밀 키를 새로 정하므로 첫 줄처럼 옛 Secret을 먼저 지워야 한다. `backup-key-status`는 계정에 딸린 서비스 계정이나 임시 키가 있어도 실패한다(하나도 없어야 한다). 그러면 주인에게 알리고 이 네 명령을 다시 돌린다: `backup-key`가 임시 키를 거두고 비밀 키를 새로 정한다. 그래도 실패하면 `backup-key-remove`(딸린 키를 거두고 계정과 그에 딸린 키를 모두 지운다)를 돌리고 키를 다시 만든다. **백업 키의 비밀 값을 바꾸거나 키가 새어 나갔다고 의심될 때는 `mc`로 직접 바꾸지 않는다: 반드시 `backup-key`로 바꾼다. 계정에 딸린 키를 거둔 뒤 새 키를 낸다.** 그 키로 만든 임시 키의 가장 긴 수명은 365일이라, 비밀 값을 `mc`로만 바꾸면 앞서 만든 임시 키가 그동안 계속 읽을 수 있다. MinIO의 정책으로는 계정에 딸린 키가 발급되는 것 자체를 막지 못하므로, 키를 다시 낼 때와 지울 때 거두고 `backup-key-status`가 탐지한다.
 4. 미리 보고, ConfigMap과 CronJob을 적용한다. `kubectl diff`는 차이가 있으면 1로 끝나는데 처음에는 그것이 정상이다.
 
    ```bash
@@ -289,7 +289,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld exec -i statefulset/myworld-minio -
    ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-minio-backup-first --all-containers'
    ```
 
-   `백업 성공:`으로 끝나야 한다. 버킷마다 `원본`과 `사본`이 같아야 하고 개수가 1단계의 `status`와 맞아야 한다(그사이 사용자가 올리거나 지우지 않았다면). `stage-dumps`가 덤프 파일을 몇 개 옮겼는지 말하고 `db-dumps`가 같은 수를 보여야 한다. 이 첫 실행은 다음 두 가지를 운영에서 처음 확인하는 자리이기도 하니 찾아서 본다: init 컨테이너가 서버 계정으로 `600` 덤프를 읽는 것, capability 없는 root 컨테이너가 소유자로서 FUSE 마운트에 쓰는 것. `wait`가 시간 초과하면 `kubectl -n myworld describe job`과 `describe pod`가 까닭을 말한다(디스크나 Secret이 없으면 거기 보인다).
+   `백업 성공:`으로 끝나야 한다. 버킷마다 `원본`과 `사본`이 같아야 하고 개수가 1단계의 `status`와 맞아야 한다(그사이 사용자가 올리거나 지우지 않았다면). `stage-dumps`가 덤프 파일을 몇 개 옮겼는지 말하고 `db-dumps`가 같은 수를 보여야 한다. 설치할 때마다 다음 두 가지도 로그에서 본다: init 컨테이너가 서버 계정으로 `600` 덤프를 읽는 것, capability 없는 root 컨테이너가 `hostPath`(FUSE 마운트)에 쓰는 것. `wait`가 시간 초과하면 `kubectl -n myworld describe job`과 `describe pod`가 까닭을 말한다(디스크나 Secret이 없으면 거기 보인다).
 6. 복구 시험(아래).
 7. 다음 날 위의 확인을 돌린다: 예약 실행이 성공해 있어야 한다. 세 결과(첫 백업, 복구 시험, 다음 날 실행)를 배포 보고에 적는다.
 
@@ -344,7 +344,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-
 
 Secret이 없으면 `deploy.sh --apply`가 백업을 다시 건너뛴다. 사본은 주인이 root로 폴더를 지울 때까지 디스크에 남는다. 이 가운데 무엇이든 하기 전에 사용자에게 확인받는다.
 
-운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기, 그 키로 서비스 계정을 만들거나 자기 비밀 키를 바꾸지 못하는 것(Deny가 없으면 할 수 있었다), `backup-key`와 `backup-key-remove`가 계정에 딸린 키를 거두는 것. 알려진 한계: 받은 객체는 목록과 크기로만 견주고 해시로는 견주지 않는다. 운영을 건드리지 않아 확인하지 못한 것: ntfs-3g가 대소문자만 다른 키와 Windows 금지 글자가 든 이름을 저장하는지(컨테이너 시험은 NTFS가 아니었다. 저장하지 못하면 개수 비교에 걸려 실행이 실패한다), 이 k3s가 CronJob의 `timeZone`을 따르는지, 덤프가 4Gi `emptyDir`에 들어가는지, ntfs-3g 위의 `hostPath`, init 컨테이너가 서버 계정으로 덤프를 읽는 것, `kubectl create secret --from-env-file=/dev/stdin`, `kubectl create job --from=cronjob`으로 만든 Job이 `lastSuccessfulTime`을 바꾸는지. 첫 운영 실행은 설치 3단계와 5단계에서 특히 조심한다.
+운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기, 그 키로 서비스 계정을 만들거나 자기 비밀 키를 바꾸지 못하는 것(Deny가 없으면 할 수 있었다), `backup-key`와 `backup-key-remove`가 계정에 딸린 키를 거두는 것. 알려진 한계: 받은 객체는 목록과 크기로만 견주고 해시로는 견주지 않는다. 운영에서 확인된 것: capability 없는 root가 `hostPath`에 쓰는 것, init 컨테이너가 `600` 덤프를 읽는 것, `timeZone`을 단 예약(04:30 KST에 실제로 떠서 9초에 끝났다. 새로 받을 사진이 없던 날이다), 첫 전체 백업이 56초(약 1GB), 지어낸 객체 하나의 복구 시험 통과, 손으로 만든 Job도 `lastSuccessfulTime`을 바꾸는 것. 아직 보지 못한 것: 지연 삭제와 재시도, 금지 글자가 든 이름을 ntfs-3g가 저장하는지(컨테이너 시험은 NTFS가 아니었다. 저장하지 못하면 개수 비교에 걸려 실행이 실패한다), 대소문자만 다른 키, `kubectl create secret --from-env-file=/dev/stdin`의 확인 기록.
 
 ## 비밀 값
 
