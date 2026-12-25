@@ -297,6 +297,8 @@
 }
 /* 회원 탈퇴처럼 되돌리기 어려운 동작. 라이트 흰 바탕 5.4:1, 다크 #161b22 바탕 7.5:1 */
 .header-more-dropdown > button.header-more-danger { color: var(--mw-color-danger, #cf222e); }
+/* 처리 중(onClick이 돌려준 Promise가 끝나기 전)이거나 disabled인 동작 */
+.header-more-dropdown > button:disabled { opacity: 0.5; cursor: default; background: none; }
 @keyframes header-dropdown-open {
   from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0)    scale(1); }

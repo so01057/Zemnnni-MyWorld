@@ -9,11 +9,16 @@
  *        만료 처리(expire)는 앱마다 달랐던 것을 하나로 정했다: 401 → silent 재발급 → 재시도, 그래도 401이면
  *        토큰만 비운다(SSO 세션이 이미 끝난 상태라 서버 로그아웃은 하지 않는다). 로그인 화면 이동은
  *        토큰이 빈 것을 보고 앱이 정한다.
+ *        로그아웃(logout)은 서버가 받아들였을 때만(2xx, 401) 토큰을 비우고 true를 돌려준다. 503이 두 번 이어지거나
+ *        네트워크 오류, 20초 넘게 응답 없음이면 토큰을 그대로 두고 공통 안내(showNotice)를 띄운 뒤 false를 돌려준다. 요청 중에 다시 불러도 한 번만 보낸다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createApiClient } from '../api/client.js';
 import { trySilentLogin } from '../silentAuth.js';
-import { clearAccessTokenFromUrl, readAccessTokenFromUrl, returnedFromLoginOnce, serverLogout } from './session.js';
+import { showNotice } from '../notice.js';
+import {
+  LOGOUT_FAILED_MESSAGE, clearAccessTokenFromUrl, createLogout, readAccessTokenFromUrl, returnedFromLoginOnce, serverLogout,
+} from './session.js';
 
 export function useAuthSession(gatewayUrl) {
   const [accessToken, setAccessToken] = useState(readAccessTokenFromUrl);
@@ -52,10 +57,12 @@ export function useAuthSession(gatewayUrl) {
     setAccessToken('');
   }, []);
 
-  const logout = useCallback(async () => {
-    await serverLogout(gatewayUrl, tokenRef.current);
-    expire();
-  }, [gatewayUrl, expire]);
+  /* 앱이 onClick에 그대로 넘기므로(인자로 클릭 이벤트가 온다) 인자는 받지 않는다 */
+  const logout = useMemo(() => createLogout({
+    request: () => serverLogout(gatewayUrl, tokenRef.current),
+    onDone: expire,
+    onFailed: () => showNotice(LOGOUT_FAILED_MESSAGE),
+  }), [gatewayUrl, expire]);
 
   const api = useMemo(() => createApiClient({
     baseUrl: gatewayUrl,
