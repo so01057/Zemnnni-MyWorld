@@ -54,6 +54,8 @@ function CheckIcon() {
  *                      dataTour를 주면 버튼에 data-tour 속성으로 그대로 붙어서 OnboardingGuide
  *                      selector('[data-tour="..."]')로 이 안의 항목도 가리킬 수 있음.
  *                      danger(선택)를 주면 오류색 글자로 그린다. 주지 않으면 key 'withdraw'만 오류색이다.
+ *                      onClick이 Promise를 돌려주면(로그아웃처럼 서버 요청을 기다리는 동작) 끝날 때까지
+ *                      그 버튼을 disabled로 그려 다시 눌리지 않게 한다.
  *   moreChildren     — 다크모드 토글과 함께 moreActions 위(설정 묶음)에 그린다. "⋯ 더보기" 드롭다운 안에
  *                      넣고 싶은 커스텀 컨트롤(알림 벨, 테마 컬러피커 등). 화면 폭과 무관하게
  *                      항상 더보기 안에만 존재 - 헤더를 유틸리티성 버튼들로 어지럽히지 않기 위함.
@@ -77,6 +79,18 @@ export default function AppHeader({
   const moreRef = useRef(null);
   const moreBtnRef = useRef(null);
   const moreMenuId = useId();
+
+  /* onClick이 돌려준 Promise가 아직 끝나지 않은 동작의 키 */
+  const [pendingActions, setPendingActions] = useState([]);
+  const runAction = (action) => {
+    const key = action.key ?? action.label;
+    const result = action.onClick?.();
+    closeMore();
+    if (typeof result?.then !== 'function') return;
+    setPendingActions((keys) => [...keys, key]);
+    const settle = () => setPendingActions((keys) => keys.filter((k) => k !== key));
+    result.then(settle, settle);
+  };
 
   useEffect(() => {
     const handler = (e) => {
@@ -240,8 +254,8 @@ export default function AppHeader({
                         type="button"
                         className={isDangerAction(action) ? 'header-more-danger' : undefined}
                         data-tour={action.dataTour}
-                        onClick={() => { action.onClick?.(); closeMore(); }}
-                        disabled={action.disabled}
+                        onClick={() => runAction(action)}
+                        disabled={action.disabled || pendingActions.includes(action.key ?? action.label)}
                       >
                         {action.label}
                       </button>
