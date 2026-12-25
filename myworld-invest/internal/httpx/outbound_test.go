@@ -50,3 +50,24 @@ func errLen(err error) any {
 	}
 	return err
 }
+
+func TestBrokerCallFollowsNoRedirectAndCallStillDoes(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("moved here"))
+	}))
+	defer target.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer srv.Close()
+
+	var st *StatusError
+	if _, err := BrokerCall(context.Background(), http.MethodGet, srv.URL, nil); !errors.As(err, &st) || st.Status != http.StatusFound {
+		t.Fatalf("broker call: err %v, want HTTP 302", err)
+	}
+	/* market data and Kakao calls keep following */
+	raw, err := Call(context.Background(), http.MethodGet, srv.URL, nil)
+	if err != nil || string(raw) != "moved here" {
+		t.Fatalf("call: %q, err %v", raw, err)
+	}
+}

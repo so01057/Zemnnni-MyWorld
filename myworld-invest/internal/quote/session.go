@@ -17,11 +17,17 @@ const (
 	kindClosed     = "closed"
 )
 
-// run keeps the user's connection up until the last stream closes or the hub does. A failed
+// run keeps the user's connection up until the session is retired or the hub closes. A failed
 // or lost connection is retried after MinBackoff, doubling up to MaxBackoff, with up to a fifth
-// added at random so retries do not line up.
+// added at random so retries do not line up. It first waits for the user's session before this
+// one to have closed its connection, so a user never has two at once.
 func (s *session) run(ctx context.Context) {
 	defer s.hub.wg.Done()
+	defer s.hub.ended(s)
+	if s.after != nil {
+		/* also when this session is retired meanwhile: the one after it waits for this one */
+		<-s.after
+	}
 	opt := s.hub.opt
 	backoff := opt.MinBackoff
 	for ctx.Err() == nil {
@@ -133,7 +139,15 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 	later := time.NewTimer(opt.Declare)
 	later.Stop()
 	defer later.Stop()
-	waiting := false
+	/* send is the one place a Declare goes out from once the connection is up, for a change and
+	   for the end of a wait alike: it looks at when the last one went and waits out the rest. */
+	send := func() bool {
+		if left := opt.Declare - time.Since(declaredAt); left > 0 {
+			later.Reset(left)
+			return true
+		}
+		return declare()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -153,19 +167,11 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 			if s.credential() != cred {
 				return &Failure{Kind: kindKeyChanged}, since
 			}
-			if left := opt.Declare - time.Since(declaredAt); left > 0 {
-				if !waiting {
-					later.Reset(left)
-					waiting = true
-				}
-				continue
-			}
-			if !declare() {
+			if !send() {
 				return &Failure{Kind: kindDropped}, since
 			}
 		case <-later.C:
-			waiting = false
-			if !declare() {
+			if !send() {
 				return &Failure{Kind: kindDropped}, since
 			}
 		case f := <-in:

@@ -1,10 +1,14 @@
 package com.zemnnni.auth.global.config;
 
+import com.zemnnni.auth.domain.auth.controller.OAuthProviderController;
 import com.zemnnni.auth.domain.auth.oauth2.CustomOAuth2UserService;
+import com.zemnnni.auth.domain.auth.oauth2.DisabledOAuthProviderFilter;
 import com.zemnnni.auth.domain.auth.oauth2.OAuth2AuthenticationFailureHandler;
 import com.zemnnni.auth.domain.auth.oauth2.OAuth2AuthenticationSuccessHandler;
+import com.zemnnni.auth.domain.auth.oauth2.OAuthProviderRegistry;
 import com.zemnnni.common.auth.HeaderAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -14,7 +18,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -25,16 +29,19 @@ public class SecurityConfig {
     private final CustomOAuth2UserService customOAuth2UserService;
     private final OAuth2AuthenticationSuccessHandler successHandler;
     private final OAuth2AuthenticationFailureHandler failureHandler;
-    private final ClientRegistrationRepository clientRegistrationRepository;
+    private final OAuthProviderRegistry providerRegistry;
+    private final String authUiUrl;
 
     public SecurityConfig(CustomOAuth2UserService customOAuth2UserService,
                           OAuth2AuthenticationSuccessHandler successHandler,
                           OAuth2AuthenticationFailureHandler failureHandler,
-                          ClientRegistrationRepository clientRegistrationRepository) {
+                          OAuthProviderRegistry providerRegistry,
+                          @Value("${oauth2.auth-ui-url:https://auth.zemnnni.com}") String authUiUrl) {
         this.customOAuth2UserService       = customOAuth2UserService;
         this.successHandler                = successHandler;
         this.failureHandler                = failureHandler;
-        this.clientRegistrationRepository  = clientRegistrationRepository;
+        this.providerRegistry              = providerRegistry;
+        this.authUiUrl                     = authUiUrl;
     }
 
     @Bean
@@ -64,6 +71,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,  "/api/v1/users/check-exists").permitAll()
                 /* OAuth2 플로우 엔드포인트 */
                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
+                /* 켜진 소셜 로그인 제공자의 이름 목록 — 로그인 화면이 로그인 전에 부른다 */
+                .requestMatchers(HttpMethod.GET,  OAuthProviderController.PATH).permitAll()
                 /* Toss 본인인증 요청은 비로그인도 허용 (인증 완료 전 사용자) */
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/toss/request").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/toss/confirm").permitAll()
@@ -79,9 +88,11 @@ public class SecurityConfig {
             /* 게이트웨이가 JWT를 검증하고 넣어 준 X-User-* 헤더로 인증을 세운다. auth는 JWT를 직접 검증하지 않는다.
                auth 백엔드는 ClusterIP라 게이트웨이를 거치지 않고는 닿을 수 없다. */
             .addFilterBefore(new HeaderAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
-            /* OAuth2 소셜 로그인 설정 — 등록된 provider 있을 때만 활성화 */
+            /* 꺼졌거나 모르는 제공자로 소셜 로그인을 시작하면 Spring Security가 500을 보내기 전에 로그인 화면으로 돌려보낸다 */
+            .addFilterBefore(new DisabledOAuthProviderFilter(providerRegistry, authUiUrl), OAuth2AuthorizationRequestRedirectFilter.class)
+            /* OAuth2 소셜 로그인 설정 — 켜진 제공자가 없으면 목록이 비어 있다 */
             .oauth2Login(oauth2 -> {
-                oauth2.clientRegistrationRepository(clientRegistrationRepository);
+                oauth2.clientRegistrationRepository(providerRegistry);
                 oauth2.userInfoEndpoint(ui -> ui.userService(customOAuth2UserService));
                 oauth2.successHandler(successHandler);
                 oauth2.failureHandler(failureHandler);

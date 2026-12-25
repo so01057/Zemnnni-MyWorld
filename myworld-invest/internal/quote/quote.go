@@ -1,9 +1,10 @@
 // Package quote keeps one realtime price connection per user who has a dashboard stream open
 // and hands the trade prices of that user's holdings to those streams.
 //
-// A user's connection lives only while at least one of their streams is open; several tabs share
-// it. The dashboard's periodic round stays the source of balances, and tells the hub which stocks
-// to follow (Sync). When the connection cannot be made or drops, the hub retries on its own and
+// A user has at most one connection, however many streams (tabs) are open: they share it. It
+// stays up while a stream is open and for a short while after the last one closed (Linger), so a
+// stream that comes right back finds it. The dashboard's periodic round stays the source of
+// balances, and tells the hub which stocks to follow (Sync). When the connection cannot be made or drops, the hub retries on its own and
 // the streams keep running on the periodic round alone.
 //
 // The broker sits behind Feed and Conn; TossFeed is the one in use.
@@ -142,6 +143,9 @@ type Options struct {
 	// Declare is the shortest gap between two Declares on one connection. Changes that come
 	// sooner wait and go out as one, with the stocks wanted at that moment.
 	Declare time.Duration
+	// Linger is how long a user's connection stays up after their last stream closed. A stream
+	// opened within it takes the connection over.
+	Linger time.Duration
 }
 
 func (o Options) withDefaults() Options {
@@ -158,6 +162,7 @@ func (o Options) withDefaults() Options {
 	def(&o.Handshake, 10*time.Second)
 	def(&o.Every, time.Second)
 	def(&o.Declare, time.Second)
+	def(&o.Linger, 30*time.Second)
 	return o
 }
 
@@ -181,12 +186,15 @@ type Hub struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	// closing is, by user, the retired session whose connection is not closed yet. The user's
+	// next session waits for it.
+	closing map[string]*session
 }
 
 // NewHub makes a hub over feed. A nil feed is a disabled hub.
 func NewHub(feed Feed, opt Options) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Hub{opt: opt.withDefaults(), feed: feed, ctx: ctx, cancel: cancel, sessions: map[string]*session{}}
+	return &Hub{opt: opt.withDefaults(), feed: feed, ctx: ctx, cancel: cancel, sessions: map[string]*session{}, closing: map[string]*session{}}
 }
 
 func (h *Hub) off() bool {
@@ -202,7 +210,7 @@ func (h *Hub) Broker() string {
 }
 
 // Open registers one dashboard stream of the user. The first stream starts the user's
-// connection; Close on the last one ends it.
+// connection and the others share it; Linger after Close on the last one, it ends.
 func (h *Hub) Open(userID string) *Subscription {
 	sub := &Subscription{ready: make(chan struct{}, 1), now: time.Now, pending: map[string]Quote{}, sent: map[string]time.Time{}}
 	if h.off() {
@@ -214,8 +222,11 @@ func (h *Hub) Open(userID string) *Subscription {
 	s := h.sessions[userID]
 	if s == nil {
 		ctx, cancel := context.WithCancel(h.ctx)
-		s = &session{hub: h, userID: userID, cancel: cancel, wake: make(chan struct{}, 1),
+		s = &session{hub: h, userID: userID, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{}),
 			subs: map[*Subscription]struct{}{}, want: map[Stock]struct{}{}}
+		if old := h.closing[userID]; old != nil {
+			s.after = old.done
+		}
 		h.sessions[userID] = s
 		h.wg.Add(1)
 		go s.run(ctx)
@@ -321,7 +332,8 @@ func (s *Subscription) Take() (out []Quote, wait time.Duration) {
 	return out, wait
 }
 
-// Close takes the stream out. When it was the user's last, the connection is closed.
+// Close takes the stream out. When it was the user's last, the connection is closed Linger
+// later unless a stream was opened by then. Closing twice is the same as once.
 func (s *Subscription) Close() {
 	x := s.session
 	if x == nil {
@@ -331,13 +343,40 @@ func (s *Subscription) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	x.mu.Lock()
+	_, open := x.subs[s]
 	delete(x.subs, s)
-	last := len(x.subs) == 0
+	last := open && len(x.subs) == 0
 	x.mu.Unlock()
 	if last && h.sessions[x.userID] == x {
-		delete(h.sessions, x.userID)
-		x.cancel()
+		x.emptied++
+		n := x.emptied
+		time.AfterFunc(h.opt.Linger, func() { h.retire(x, n) })
 	}
+}
+
+// retire ends a session that has had no stream since it was emptied for the n-th time.
+func (h *Hub) retire(x *session, n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	x.mu.Lock()
+	streams := len(x.subs)
+	x.mu.Unlock()
+	if h.sessions[x.userID] != x || x.emptied != n || streams > 0 {
+		return
+	}
+	delete(h.sessions, x.userID)
+	h.closing[x.userID] = x
+	x.cancel()
+}
+
+// ended is called by a session when its connection is closed and it will make no other.
+func (h *Hub) ended(x *session) {
+	h.mu.Lock()
+	if h.closing[x.userID] == x {
+		delete(h.closing, x.userID)
+	}
+	h.mu.Unlock()
+	close(x.done)
 }
 
 // session is one user's connection and the streams reading from it.
@@ -347,6 +386,12 @@ type session struct {
 	cancel context.CancelFunc
 	// wake tells the connection that the key or the stocks changed.
 	wake chan struct{}
+	// done is closed when the session has closed its connection for good. after is the done of
+	// the user's session before this one, when that one was still closing.
+	done  chan struct{}
+	after <-chan struct{}
+	// emptied counts the times the last stream closed. The hub's mu guards it.
+	emptied int
 
 	mu   sync.Mutex
 	subs map[*Subscription]struct{}

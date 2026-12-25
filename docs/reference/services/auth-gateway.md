@@ -29,6 +29,24 @@
 - 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 그때 쿠키가 필요 없었고, T-66a부터 대기 쿠키를 실어야 해서 같은 값을 넣었다(아래 "소셜 로그인 확인 단계").
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
 
+### refresh 토큰 갱신과 끊긴 토큰 (T-75)
+
+`POST /api/v1/auth/silent`는 refresh 토큰을 쓸 때마다 새 토큰으로 바꾼다(`RefreshTokenService.rotate`). 바뀐 옛 토큰은 `revoked_yn = 'Y'`가 되고 `auth_refresh_token.rotated_dt`(V8)에 바뀐 시각이 남는다. 끊긴 토큰이 다시 들어오면 끊긴 까닭에 따라 다르게 답한다. 모두 401이다.
+
+| 끊긴 까닭 | 다시 들어왔을 때 |
+|---|---|
+| 갱신으로 바뀜, 바뀐 지 30초 안 | 새 토큰을 내준다(200). 여러 탭·앱이 같은 쿠키로 거의 동시에 silent를 부르는 경우다 |
+| 갱신으로 바뀜, 30초 지남 | 재사용으로 보고 그 사용자의 refresh 토큰을 모두 끊는다. 401 `AUTH006`. 끊는 것은 갱신과 같은 트랜잭션에서 하고 이 401은 트랜잭션을 되돌리지 않아, 끊은 것이 커밋된다. 끊긴 뒤 같은 토큰이 또 들어오면 살아 있는 토큰이 없는 동안은 잠그거나 쓰지 않고 같은 401로 답한다 |
+| 로그아웃, 전체 끊기(`revokeAllForUser`, 재사용 감지가 부른 것 포함) | 유예 없이 401 `AUTH003`. 그 사용자의 다른 토큰은 건드리지 않는다 |
+
+- 유예 30초는 갱신으로 바뀐 토큰(`rotated_dt`가 있는 토큰)에만 준다.
+- 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 방금 갱신으로 바뀌어 유예 중이던 옛 토큰의 `rotated_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
+- 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+- 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃 시각은 로그아웃 요청에 유효한 access token이 실려 왔을 때만 적고, 그 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
+- V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
+- 탈퇴는 그 사용자의 refresh 토큰 행을 지운다(`UserWithdrawalService`). 지워진 토큰은 없는 토큰과 같은 401 `AUTH003`이다.
+- 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
+
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
 흐름: 로그인 화면의 소셜 버튼 → `GET /oauth2/authorization/{provider}` → 소셜 사이트 → `GET /login/oauth2/code/{provider}`(콜백) → auth가 대기 정보(pending)를 만들고 auth-ui로 돌려보냄(`?oauth_pending=<토큰>&status=<상태>`) → auth-ui가 `GET /api/v1/auth/oauth/pending/{token}`으로 조회 → `POST .../confirm/{token}`(로그인) 또는 `POST .../register`(가입).
@@ -69,6 +87,15 @@
 - 콜백 성공 처리(`OAuth2AuthenticationSuccessHandler`)는 T-66a 전에는 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
 - 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 잇는 조건, 이메일 비교, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 조건이 아니면 잇지 않음, 눌러야 이어짐과 다시 보기, 감사 로그, 확인된 이메일만 저장과 표식, 동시 confirm·register, 같은 이메일·같은 소셜 계정의 동시 가입), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), auth-ui의 `oauthLink.test.js`(잇기 화면, 눌렀을 때만 요청), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
 
+## 켜진 소셜 로그인과 꺼진 제공자 (T-84a)
+
+- 소셜 제공자는 환경 변수로 켠다(`OAuth2Config`). `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`가 둘 다 있으면 `google`, `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`가 둘 다 있으면 `kakao`가 켜진다. 하나만 있거나 비어 있으면 꺼진 것이다. 켜진 제공자는 `OAuthProviderRegistry`가 들고 있고, 하나도 없으면 비어 있다.
+- `GET /oauth2/providers`(공개)는 켜진 제공자의 이름만 돌려준다: `{"success":true,"data":["google","kakao"]}`. 순서는 `google`, `kakao`이고 없으면 `"data":[]`다. client id 같은 설정값은 싣지 않는다. 경로를 `/oauth2/` 아래에 둔 까닭: gateway가 `/oauth2/**`를 이미 공개 경로로 두고 auth로 보내고 있어 gateway를 고치지 않아도 로그인 전 화면이 부를 수 있다. `/api/v1/auth/oauth/**`는 gateway 공개 목록에 없다.
+- `GET /oauth2/authorization/{provider}`에 꺼졌거나 모르는 제공자가 오면 `DisabledOAuthProviderFilter`가 로그인 화면(`oauth2.auth-ui-url`)으로 302를 보내며 `?error=oauth_provider_unavailable`을 싣는다("지금은 이 방법으로 로그인할 수 없어요"). 전에는 Spring Security가 500을 보내 브라우저에 Spring Boot의 기본 오류 화면(Whitelabel)이 떴다. 제공자 이름은 대소문자를 가린다(`KAKAO`는 모르는 제공자다). 요청에 든 제공자 이름은 돌아가는 주소와 로그에 옮기지 않는다.
+- 안내를 싣는 자리는 소셜 로그인 실패(`OAuth2AuthenticationFailureHandler`)와 같은 `error` 쿼리 값이다. 다만 실패 처리는 `oauth2.failure-redirect-url`로 보내며 값이 코드가 아니라 문구이고, 꺼진 제공자 안내는 로그인 버튼이 있는 `oauth2.auth-ui-url`로 보내며 값이 고정 코드다. 로컬 스택은 `OAUTH2_AUTH_UI_URL`을 주지 않아 기본값(운영 주소)으로 돌아간다. 콜백 주소(`/login/oauth2/code/{provider}`)를 직접 열면 지금처럼 실패 처리로 302가 된다.
+- 기본 오류 화면: auth에서 컨트롤러 밖(필터, 서블릿 컨테이너)에서 난 오류는 `/error`로 넘어가 `Accept`가 HTML인 요청에 Whitelabel 화면이 보였다. `ErrorPageConfig`가 그 자리에 짧은 안내("요청을 처리할 수 없어요")와 로그인 화면 링크만 있는 화면을 낸다. 상태 코드는 그대로이고, 요청에서 온 값과 오류 내용은 화면에 싣지 않는다. JSON을 받는 요청의 응답은 바꾸지 않았다. 컨트롤러 안의 오류(없는 경로의 404 포함)는 전부터 `GlobalExceptionHandler`의 JSON이다.
+- 테스트: `OAuthProviderAvailabilityTest`(제공자 0개·1개·2개에서 목록과 시작 요청의 응답, 콜백 직접 열기, 기본 오류 화면 대신 안내, JSON 오류는 그대로). 내장 서버와 실제 필터 체인으로 돈다(DB·Redis 없음).
+
 ## 포털 서비스 목록 (`portal_services`)
 
 - 홈 화면(`apps/myworld-home-web`)은 `GET /api/v1/portal/services`(공개)로 보이는 줄(`visible_yn` 'Y')을 `sort_order`, `name` 순서로 받아 카드로 그린다. 고정 카드는 없다. 목록에 있는 줄만 보인다.
@@ -77,7 +104,7 @@
   | 경로 | 권한 | 주는 것 |
   |---|---|---|
   | `GET /api/v1/portal/services` | 공개(로그인 없음) | 보이는 줄(`visible_yn` 'Y')만. `all` 같은 쿼리는 무시한다. `?all=true`를 붙여도 400이 아니라 보이는 목록이다 |
-  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED) |
+  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED). 관리자 화면의 서비스 탭(`adminApi.listServices`)이 이 경로로 읽는다(T-70b) |
 
 - 등록·수정·삭제(`POST`, `PUT /{id}`, `DELETE /{id}`)는 전과 같이 관리자만 한다.
 - 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
