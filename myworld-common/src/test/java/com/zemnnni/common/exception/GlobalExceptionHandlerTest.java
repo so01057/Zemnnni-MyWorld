@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.core.MethodParameter;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -20,9 +21,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
 
@@ -43,6 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GlobalExceptionHandlerTest {
 
     private static final String TRACE_ID = "trace0123456789abcdef";
+    /* 지어낸 값. 실제 토큰이 아니다 */
+    private static final String FAKE_TOKEN = "FAKE-token_0123456789abcdefXYZ";
 
     private MockMvc mockMvc;
     private ListAppender<ILoggingEvent> logs;
@@ -72,6 +77,31 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/anonymous")
         String anonymous() {
             throw new AuthenticationCredentialsNotFoundException("인증 없음");
+        }
+
+        @GetMapping("/pending/{token}")
+        String pendingGone(@PathVariable("token") final String token) {
+            throw new ResponseStatusException(HttpStatus.GONE);
+        }
+
+        @PostMapping("/pending/{token}/confirm")
+        String pendingConflict(@PathVariable("token") final String token) {
+            throw new ZemnnniException(CommonErrorCode.GRADE_CODE_DUPLICATED, "VIP");
+        }
+
+        @GetMapping("/pending/{token}/missing")
+        String pendingMissing(@PathVariable("token") final String token) {
+            throw new ZemnnniException(CommonErrorCode.GRADE_NOT_FOUND);
+        }
+
+        @GetMapping("/pending/{token}/boom")
+        String pendingBoom(@PathVariable("token") final String token) {
+            throw new IllegalStateException("내부 상태 오류");
+        }
+
+        @GetMapping("/items/{id}")
+        String itemConflict(@PathVariable("id") final String id) {
+            throw new ZemnnniException(CommonErrorCode.GRADE_CODE_DUPLICATED, "VIP");
         }
 
         /* 검증 라이브러리 없이 검증 실패 예외를 직접 만든다(서비스에 bean validation을 도입하면 같은 예외가 난다) */
@@ -185,6 +215,74 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("COMMON405"))
                 .andExpect(jsonPath("$.detail").value("지원하지 않는 요청 방식입니다."));
+    }
+
+    @Test
+    @DisplayName("거절된 요청(410·409·404)의 로그에는 경로의 긴 토큰이 없고 {redacted}가 있다. 응답의 instance는 그대로다")
+    void tokenLikeSegmentIsRedactedInRejectionLogs() throws Exception {
+        mockMvc.perform(get("/pending/" + FAKE_TOKEN))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.instance").value("/pending/" + FAKE_TOKEN));
+        assertThat(lastLog().getLevel()).isEqualTo(Level.WARN);
+        assertThat(lastLog().getFormattedMessage())
+                .doesNotContain(FAKE_TOKEN)
+                .contains("status=410 path=/pending/{redacted} ");
+
+        mockMvc.perform(post("/pending/" + FAKE_TOKEN + "/confirm"))
+                .andExpect(status().isConflict());
+        assertThat(lastLog().getLevel()).isEqualTo(Level.WARN);
+        assertThat(lastLog().getFormattedMessage())
+                .doesNotContain(FAKE_TOKEN)
+                .contains("status=409 path=/pending/{redacted}/confirm ");
+
+        mockMvc.perform(get("/pending/" + FAKE_TOKEN + "/missing"))
+                .andExpect(status().isNotFound());
+        assertThat(lastLog().getLevel()).isEqualTo(Level.INFO);
+        assertThat(lastLog().getFormattedMessage())
+                .doesNotContain(FAKE_TOKEN)
+                .contains("status=404 path=/pending/{redacted}/missing ");
+    }
+
+    @Test
+    @DisplayName("서버 오류(5xx) 로그의 path도 같은 함수로 가려진다")
+    void tokenLikeSegmentIsRedactedInServerErrorLogs() throws Exception {
+        mockMvc.perform(get("/pending/" + FAKE_TOKEN + "/boom"))
+                .andExpect(status().isInternalServerError());
+        assertThat(lastLog().getLevel()).isEqualTo(Level.ERROR);
+        assertThat(lastLog().getFormattedMessage())
+                .doesNotContain(FAKE_TOKEN)
+                .contains("path=/pending/{redacted}/boom ");
+    }
+
+    @Test
+    @DisplayName("짧은 id와 보통 낱말 경로는 로그에 그대로 남고, 쿼리 문자열은 남지 않는다")
+    void shortIdStaysAndQueryIsDropped() throws Exception {
+        mockMvc.perform(get("/items/42?code=" + FAKE_TOKEN + "&page=3"))
+                .andExpect(status().isConflict());
+        assertThat(lastLog().getFormattedMessage())
+                .contains("path=/items/42 ")
+                .doesNotContain(FAKE_TOKEN)
+                .doesNotContain("page=3")
+                .doesNotContain("?");
+    }
+
+    @Test
+    @DisplayName("redactPath: 토큰처럼 보이는 조각만 가리고, 쿼리·경로 매개변수·조각 표시는 버린다")
+    void redactPathRules() {
+        assertThat(GlobalExceptionHandler.redactPath(null)).isEmpty();
+        assertThat(GlobalExceptionHandler.redactPath("")).isEmpty();
+        assertThat(GlobalExceptionHandler.redactPath("/")).isEqualTo("/");
+        assertThat(GlobalExceptionHandler.redactPath("/api/v1/users/42/grades/VIP")).isEqualTo("/api/v1/users/42/grades/VIP");
+        assertThat(GlobalExceptionHandler.redactPath("/api/v1/items/abcdefghij123456789")).isEqualTo("/api/v1/items/abcdefghij123456789");
+        assertThat(GlobalExceptionHandler.redactPath("/api/v1/items/abcdefghij1234567890")).isEqualTo("/api/v1/items/{redacted}");
+        assertThat(GlobalExceptionHandler.redactPath("/a/" + FAKE_TOKEN + "/b/" + FAKE_TOKEN + "/")).isEqualTo("/a/{redacted}/b/{redacted}/");
+        assertThat(GlobalExceptionHandler.redactPath("/a/b?token=" + FAKE_TOKEN)).isEqualTo("/a/b");
+        assertThat(GlobalExceptionHandler.redactPath("/a/b#" + FAKE_TOKEN)).isEqualTo("/a/b");
+        assertThat(GlobalExceptionHandler.redactPath("/a/b;v=" + FAKE_TOKEN + "/c")).isEqualTo("/a/b/c");
+        assertThat(GlobalExceptionHandler.redactPath("/a/" + FAKE_TOKEN + ";v=1")).isEqualTo("/a/{redacted}");
+        assertThat(GlobalExceptionHandler.redactPath("/a/" + FAKE_TOKEN + ".json")).isEqualTo("/a/{redacted}");
+        assertThat(GlobalExceptionHandler.redactPath("/a/%46AKE-token_0123456789abcdefXYZ")).isEqualTo("/a/{redacted}");
+        assertThat(GlobalExceptionHandler.redactPath("/a/%ED%95%9C%EA%B8%80")).isEqualTo("/a/%ED%95%9C%EA%B8%80");
     }
 
     private ILoggingEvent lastLog() {

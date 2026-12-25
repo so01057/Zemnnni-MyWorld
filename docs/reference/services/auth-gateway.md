@@ -78,7 +78,7 @@
 - 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
 - 저장소(`OAuthPendingStore`)는 auth 프로세스의 메모리다. 수명 10분, 만료는 읽을 때 검사하고 1분마다 청소한다(Spring 공유 스케줄러. 토큰마다 스레드를 만들지 않는다). 상한은 10,000건이고, 차면 만료된 것을 치운 뒤 가장 오래된 것부터 지운다. 운영 auth는 `replicas: 1`(`k8s/04-auth-backend.yaml`)이라 맞는다. 인스턴스를 둘 이상으로 늘리려면 저장소를 먼저 Redis 같은 공유 저장소로 옮겨야 한다(콜백을 받은 인스턴스와 조회를 받은 인스턴스가 다르면 410이 된다). auth를 다시 띄우면 진행 중이던 소셜 로그인은 처음부터 다시 해야 한다.
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
-- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 다만 거절된 요청(410, 409)의 주소가 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)에 남아, 주소에 든 대기 토큰이 찍힐 수 있다. 이 토큰은 쿠키 없이는 쓸 수 없고 10분 뒤 죽는다. 가리기는 T-69에서 한다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
+- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
 - 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
 - 동시 가입에서 진 쪽의 대기 토큰은 쓰인 것으로 처리된다(제약 위반 전에 "찾고 지우기"가 끝났다). 그 뒤에는 쿠키가 있어도 410 `AUTH018`이고, 소셜 로그인부터 다시 해야 한다. 이메일 동시 가입(`AUTH044`)에서 진 쪽도 같다.
@@ -88,6 +88,14 @@
 ## 포털 서비스 목록 (`portal_services`)
 
 - 홈 화면(`apps/myworld-home-web`)은 `GET /api/v1/portal/services`(공개)로 보이는 줄(`visible_yn` 'Y')을 `sort_order`, `name` 순서로 받아 카드로 그린다. 고정 카드는 없다. 목록에 있는 줄만 보인다.
+- 목록을 읽는 경로는 둘이다(T-70). 게이트웨이의 공개 경로는 `/api/v1/portal/services`와 정확히 같은 GET뿐이라, 그 아래 경로는 모두 토큰이 있어야 지나간다.
+
+  | 경로 | 권한 | 주는 것 |
+  |---|---|---|
+  | `GET /api/v1/portal/services` | 공개(로그인 없음) | 보이는 줄(`visible_yn` 'Y')만. `all` 같은 쿼리는 무시한다. `?all=true`를 붙여도 400이 아니라 보이는 목록이다 |
+  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED) |
+
+- 등록·수정·삭제(`POST`, `PUT /{id}`, `DELETE /{id}`)는 전과 같이 관리자만 한다.
 - 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
 - 시드는 `ON CONFLICT (service_key) DO NOTHING`이다. 이미 있는 줄은 고치지 않는다. 그래서 이름·설명·순서 같은 글은 관리자 화면(`apps/myworld-admin-ui-web`)의 서비스 탭에서 고치고, 그렇게 고친 값은 뒤의 마이그레이션이 덮어쓰지 않는다. 새 서비스를 목록에 더할 때는 새 마이그레이션 파일로 넣는다. 이미 적용된 파일은 고치지 않는다.
 - 홈 화면은 줄을 `category`로 묶어 보인다. 묶음 순서는 정하는 코드가 따로 없고, 목록에서 그 값이 처음 나온 순서다. 시드 그대로면 금융 · 투자(Invest) / 커리어(Portfolio, Blog) / 시스템(ID, Admin, 알림) / 생활(Plan)이고, 묶음 안은 `sort_order` 순서다.
