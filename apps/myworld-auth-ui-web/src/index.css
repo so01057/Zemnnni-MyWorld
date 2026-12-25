@@ -229,7 +229,11 @@ body {
   color: var(--color-google-text);
   margin-bottom: 10px;
 }
+/* 구글만 켜져 있으면 아래에 다른 버튼이 없다 */
+.auth-social--google:last-child { margin-bottom: 0; }
 .auth-social--kakao { border: none; background: var(--color-kakao-bg); color: var(--color-kakao-text); }
+/* 켜진 제공자 목록을 읽는 동안: 자리는 차지하고 보이지도 눌리지도 않는다 */
+.auth-social-area--pending { visibility: hidden; }
 
 /* ── 구분선, 꼬리말 ── */
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--color-text-3); font-size: 0.8rem; }

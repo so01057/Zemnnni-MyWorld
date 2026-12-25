@@ -94,6 +94,8 @@
 - `GET /oauth2/providers`(공개)는 켜진 제공자의 이름만 돌려준다: `{"success":true,"data":["google","kakao"]}`. 순서는 `google`, `kakao`이고 없으면 `"data":[]`다. client id 같은 설정값은 싣지 않는다. 경로를 `/oauth2/` 아래에 둔 까닭: gateway가 `/oauth2/**`를 이미 공개 경로로 두고 auth로 보내고 있어 gateway를 고치지 않아도 로그인 전 화면이 부를 수 있다. `/api/v1/auth/oauth/**`는 gateway 공개 목록에 없다.
 - `GET /oauth2/authorization/{provider}`에 꺼졌거나 모르는 제공자가 오면 `DisabledOAuthProviderFilter`가 로그인 화면(`oauth2.auth-ui-url`)으로 302를 보내며 `?error=oauth_provider_unavailable`을 싣는다("지금은 이 방법으로 로그인할 수 없어요"). 전에는 Spring Security가 500을 보내 브라우저에 Spring Boot의 기본 오류 화면(Whitelabel)이 떴다. 제공자 이름은 대소문자를 가린다(`KAKAO`는 모르는 제공자다). 요청에 든 제공자 이름은 돌아가는 주소와 로그에 옮기지 않는다.
 - 안내를 싣는 자리는 소셜 로그인 실패(`OAuth2AuthenticationFailureHandler`)와 같은 `error` 쿼리 값이다. 다만 실패 처리는 `oauth2.failure-redirect-url`로 보내며 값이 코드가 아니라 문구이고, 꺼진 제공자 안내는 로그인 버튼이 있는 `oauth2.auth-ui-url`로 보내며 값이 고정 코드다. 로컬 스택은 `OAUTH2_AUTH_UI_URL`을 주지 않아 기본값(운영 주소)으로 돌아간다. 콜백 주소(`/login/oauth2/code/{provider}`)를 직접 열면 지금처럼 실패 처리로 302가 된다.
+- 화면(T-84b, `apps/myworld-auth-ui-web/src/social.js`): auth-ui는 열릴 때 `GET /oauth2/providers`를 한 번 읽어(세션 확인과 함께, 쿠키 없이, 5초 제한) 켜진 제공자의 버튼만 그린다. 버튼이 있는 이름은 `google`, `kakao`뿐이고 이 순서로 그린다. 응답에 든 모르는 이름은 버린다. 켜진 것이 없으면 "또는" 구분선도 그리지 않는다. 읽기에 실패하면(연결 실패, 시간 초과, 오류 응답, JSON이 아닌 본문) 없는 것과 같이 버튼을 보이지 않는다. 아이디·비밀번호 로그인은 목록과 상관없이 된다. 목록이 오기 전에 로그인 화면이 먼저 뜨면 구분선과 버튼 두 개만큼의 자리를 보이지 않게(`visibility: hidden`, 누를 수 없음) 잡아 둔다. 그래서 둘 다 켜져 있으면 화면이 밀리지 않고, 하나만 켜졌거나 없으면 그만큼 줄어든다. 가입 화면에는 전부터 소셜 버튼이 없다.
+- 로그인 화면은 주소의 `error` 쿼리에서 코드 셋만 읽어 오류 줄에 보인다: `oauth_provider_unavailable`("지금은 이 방법으로 로그인할 수 없어요."), `oauth_cancelled`("로그인을 취소했어요."), `oauth_failed`("소셜 로그인에 실패했어요. 다시 시도해 주세요."). 모르는 값은 무시하고, 주소로 받은 값을 화면에 그대로 넣지 않는다. 읽은 뒤에는 아는 값이든 아니든 주소에서 `error`만 지운다(`redirect_uri`는 남는다). `oauth_cancelled`와 `oauth_failed`는 서버가 아직 보내지 않는다(T-82). 지금의 실패 처리가 싣는 문구 값은 모르는 값이라 화면에 보이지 않는다.
 - 기본 오류 화면: auth에서 컨트롤러 밖(필터, 서블릿 컨테이너)에서 난 오류는 `/error`로 넘어가 `Accept`가 HTML인 요청에 Whitelabel 화면이 보였다. `ErrorPageConfig`가 그 자리에 짧은 안내("요청을 처리할 수 없어요")와 로그인 화면 링크만 있는 화면을 낸다. 상태 코드는 그대로이고, 요청에서 온 값과 오류 내용은 화면에 싣지 않는다. JSON을 받는 요청의 응답은 바꾸지 않았다. 컨트롤러 안의 오류(없는 경로의 404 포함)는 전부터 `GlobalExceptionHandler`의 JSON이다.
 - 테스트: `OAuthProviderAvailabilityTest`(제공자 0개·1개·2개에서 목록과 시작 요청의 응답, 콜백 직접 열기, 기본 오류 화면 대신 안내, JSON 오류는 그대로). 내장 서버와 실제 필터 체인으로 돈다(DB·Redis 없음).
 
@@ -200,6 +202,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-25 T-84b: auth-ui가 켜진 소셜 로그인 버튼만 그린다(`GET /oauth2/providers`). 없거나 읽지 못하면 버튼과 "또는" 구분선이 없다. 로그인 화면이 `error` 쿼리의 코드 셋(`oauth_provider_unavailable`, `oauth_cancelled`, `oauth_failed`)을 안내로 보이고 주소에서 지운다. 화면만 고쳤다.
 - 2026-12-25 T-66b: 같은 이메일의 다른 소셜 계정을, 양쪽 다 확인된 이메일일 때만 확인 화면을 거쳐 같은 통합계정에 잇는다(대기 상태 `link`, 경로는 기존 confirm). `auth_users.email_verified_yn`(V7, 기존 행은 모두 `N`). 이어진 소셜 계정으로 로그인할 때 소셜 쪽이 확인한 이메일이 저장된 이메일과 같으면 `Y`로 올린다. 이메일 비교는 앞뒤 공백을 떼고 소문자로. 같은 소셜 계정의 동시 가입은 500 대신 409 `AUTH045`. 연동 감사 로그. 로그인 확인 화면의 "연결된 계정"에 닉네임을 함께 보인다. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-24 T-66a: 소셜 로그인 확인 단계를 고쳤다(auth와 auth-ui만, gateway는 그대로). 같은 이메일의 기존 계정에 자동으로 잇지 않는다. 대기 정보를 로그인한 브라우저의 쿠키에 묶었다. 같은 토큰은 한 번만 쓰인다. 저장소가 토큰마다 스레드를 만들지 않는다. 소셜 로그인 흐름이 스스로 남기는 로그에 토큰·이메일을 남기지 않는다(거절된 요청의 주소는 T-69). 새 에러 코드 `AUTH044`.
 - 2026-12-23 T-58c: auth-ui가 로그인 뒤 주소에 access token을 붙이지 않는다. 소셜 로그인 확인·가입 요청에 `credentials: 'include'`를 넣어 refresh 쿠키가 저장된다. 서버와 gateway는 고치지 않았다.
