@@ -13,11 +13,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * @작성자 : zemnnni
@@ -79,5 +82,29 @@ class PortalServiceServiceTest {
         assertThat(response.name()).isEqualTo("투자 대시보드");
         assertThat(response.url()).isEqualTo("https://a");
         assertThat(response.sortOrder()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("보이는 목록은 노출 여부 Y인 줄만 읽고 전체 조회를 부르지 않는다")
+    void getVisibleServicesReadsVisibleOnly() {
+        PortalService shown = PortalService.builder().id("svc1").serviceKey("shown").name("보임").url("https://a").visibleYn("Y").build();
+        given(portalServiceRepository.findAllByVisibleYnOrderBySortOrderAscNameAsc("Y")).willReturn(List.of(shown));
+
+        List<PortalServiceResponse> responses = service.getVisibleServices();
+
+        assertThat(responses).extracting(PortalServiceResponse::serviceKey).containsExactly("shown");
+        verify(portalServiceRepository, never()).findAllByOrderBySortOrderAscNameAsc();
+    }
+
+    @Test
+    @DisplayName("전체 목록은 숨긴 줄까지 준다")
+    void getAllServicesIncludesHidden() {
+        PortalService shown = PortalService.builder().id("svc1").serviceKey("shown").name("보임").url("https://a").visibleYn("Y").build();
+        PortalService hidden = PortalService.builder().id("svc2").serviceKey("hidden").name("숨김").url("https://b").visibleYn("N").build();
+        given(portalServiceRepository.findAllByOrderBySortOrderAscNameAsc()).willReturn(List.of(shown, hidden));
+
+        List<PortalServiceResponse> responses = service.getAllServices();
+
+        assertThat(responses).extracting(PortalServiceResponse::visibleYn).containsExactly("Y", "N");
     }
 }
