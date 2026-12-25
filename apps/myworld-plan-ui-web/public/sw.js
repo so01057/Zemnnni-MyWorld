@@ -107,7 +107,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(respond(e, t));
 });
 
-/* 마감일 웹 푸시 수신 - 서버(NotificationService.notify)가 { title, body, url } JSON을 보낸다 */
+/* 웹 푸시 수신 - 서버(NotificationService.notify)가 { title, body, url } JSON을 보낸다 */
 self.addEventListener('push', e => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = {}; }

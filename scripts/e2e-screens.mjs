@@ -812,7 +812,6 @@ const APPS = {
     scenes: [
       { name: 'calendar-empty' },
       { name: 'calendar', seed: true },
-      { name: 'kanban', seed: true, actions: [{ click: '칸반 보드' }] },
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
@@ -2219,7 +2218,7 @@ function selfTest() {
   const lineOf = (needle) => self.findIndex((l) => l.includes(needle)) + 1;
   const ownersAt = (needle) => screensScriptOwners(self.join('\n'), [lineOf(needle)]);
   assert.deepEqual([...ownersAt("name: 'photo-heic-placeholder'")], ['yuunnmy'], 'APPS.yuunnmy 장면 줄은 yuunnmy');
-  assert.deepEqual([...ownersAt("name: 'kanban'")], ['plan'], 'APPS.plan 장면 줄은 plan');
+  assert.deepEqual([...ownersAt("name: 'day-sheet'")], ['plan'], 'APPS.plan 장면 줄은 plan');
   /* 찾는 글에 상수 이름을 쓰면 이 검사 자체가 그 이름을 쓰는 곳이 되므로 값의 일부로 찾는다 */
   assert.deepEqual([...ownersAt('fake-sponsor-code/campaign')], ['yuunnmy'], 'yuunnmy 장면만 쓰는 지어낸 값은 yuunnmy');
   assert.equal(ownersAt('const VARIANTS = ['), null, '모든 앱이 쓰는 값은 전체');
