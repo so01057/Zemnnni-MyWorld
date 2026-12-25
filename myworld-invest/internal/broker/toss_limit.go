@@ -299,37 +299,46 @@ func (c *TossClient) call(ctx context.Context, id pairID, group tossGroup, metho
 // tossAccountsFor is how long the account list of a key is reused.
 const tossAccountsFor = 10 * time.Minute
 
-// accountCache keeps the account list (the accountSeq values, in Toss's order) of each pair of
+// accountCache keeps the account list (in Toss's order) of each pair of
 // app key and secret for tossAccountsFor, so that a round does not spend an ACCOUNT call. One
 // request per pair reads the list while the others wait for it. The zero value is ready to use.
 type accountCache struct {
 	mu    sync.Mutex
 	m     map[pairID]cachedAccounts
 	turns map[pairID]chan struct{}
+	// now is time.Now when nil.
+	now func() time.Time
+}
+
+func (a *accountCache) clock() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
 }
 
 type cachedAccounts struct {
-	seqs  []string
+	seqs  []tossAcct
 	until time.Time
 }
 
-func (a *accountCache) get(id pairID) ([]string, bool) {
+func (a *accountCache) get(id pairID) ([]tossAcct, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c, ok := a.m[id]
-	if !ok || !time.Now().Before(c.until) {
+	if !ok || !a.clock().Before(c.until) {
 		return nil, false
 	}
 	return c.seqs, true
 }
 
-func (a *accountCache) put(id pairID, seqs []string) {
+func (a *accountCache) put(id pairID, seqs []tossAcct) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.m == nil {
 		a.m = map[pairID]cachedAccounts{}
 	}
-	a.m[id] = cachedAccounts{seqs: seqs, until: time.Now().Add(tossAccountsFor)}
+	a.m[id] = cachedAccounts{seqs: seqs, until: a.clock().Add(tossAccountsFor)}
 }
 
 func (a *accountCache) forget(id pairID) {
@@ -354,7 +363,7 @@ func (a *accountCache) turn(id pairID) chan struct{} {
 
 // obtain answers the pair's cached list, or reads it with fetch once for all requests waiting
 // on this pair. A failure and an empty list are not kept.
-func (a *accountCache) obtain(ctx context.Context, id pairID, fetch func() ([]string, error)) ([]string, error) {
+func (a *accountCache) obtain(ctx context.Context, id pairID, fetch func() ([]tossAcct, error)) ([]tossAcct, error) {
 	if seqs, ok := a.get(id); ok {
 		return seqs, nil
 	}

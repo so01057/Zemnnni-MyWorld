@@ -14,6 +14,7 @@
 - auth와 gateway는 Spring으로 남는다. Go 전환 대상이 아니다(2026-12-11 주인 결정).
 - JWT 검증은 gateway에서만 한다(lint `jwt-verify-only-in-gateway`). 플랫폼 멤버십과 서비스별 멤버십은 다르다(zstack `principle-gateway-trust`).
 - 이 영역 PR은 모두 CODEOWNERS 경로라 `needs-owner`가 붙고, verifier의 보안 점검을 거친다. 통과하면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트와 `security-ok`, `automerge`로 자동 머지되고, 걸리면 주인이 확인한다. spec에 `Sensitive: yes`.
+- 비밀번호 없는 계정은 비밀번호 로그인을 할 수 없고, 아이디나 비밀번호 값이 빈 로그인 요청은 조회 전에 거절한다(401 `AUTH001`). auth에서 비밀번호를 견주는 곳은 `PasswordMatcher` 하나다(T-87).
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
@@ -28,6 +29,24 @@
 - 그래서 auth-ui에서 gateway로 가는 요청 중 쿠키를 받거나 보내는 것(`auth/silent`, `auth/login`, `auth/oauth/pending/{token}`, `auth/oauth/confirm/{token}`, `auth/oauth/register`)은 모두 `credentials: 'include'`여야 한다. 다른 출처 요청이라 이 값이 없으면 브라우저가 응답의 `Set-Cookie`를 버리고 쿠키도 싣지 않는다.
 - 소셜 로그인 뒤 refresh 쿠키가 저장되지 않던 문제(2026-12-23 고침): `oauth/confirm`, `oauth/register` 두 fetch에 `credentials: 'include'`가 없어, 서버가 보낸 refresh 쿠키가 저장되지 않았다. 소셜 로그인 사용자는 주소의 토큰으로만 들어갔고 access token이 만료되면(기본 60분) 다시 로그인해야 했다. 화면의 두 요청만 고쳤고 서버와 gateway는 그대로다. `oauth/pending/{token}` 조회는 그때 쿠키가 필요 없었고, T-66a부터 대기 쿠키를 실어야 해서 같은 값을 넣었다(아래 "소셜 로그인 확인 단계").
 - 앱의 출처가 gateway CORS 허용 목록에 없으면 그 앱은 silent가 되지 않아 로그인할 수 없다(전에는 주소의 토큰으로 들어간 뒤 API 호출에서 막혔다). 새 화면 앱을 더할 때 CORS Origin을 함께 더한다.
+
+### refresh 토큰 갱신과 끊긴 토큰 (T-75)
+
+`POST /api/v1/auth/silent`는 refresh 토큰을 쓸 때마다 새 토큰으로 바꾼다(`RefreshTokenService.rotate`). 바뀐 옛 토큰은 `revoked_yn = 'Y'`가 되고 `auth_refresh_token.rotated_dt`(V8)에 바뀐 시각이 남는다. 끊긴 토큰이 다시 들어오면 끊긴 까닭에 따라 다르게 답한다. 모두 401이다.
+
+| 끊긴 까닭 | 다시 들어왔을 때 |
+|---|---|
+| 갱신으로 바뀜, 바뀐 지 30초 안 | 새 토큰을 내준다(200). 여러 탭·앱이 같은 쿠키로 거의 동시에 silent를 부르는 경우다 |
+| 갱신으로 바뀜, 30초 지남 | 재사용으로 보고 그 사용자의 refresh 토큰을 모두 끊는다. 401 `AUTH006`. 끊는 것은 갱신과 같은 트랜잭션에서 하고 이 401은 트랜잭션을 되돌리지 않아, 끊은 것이 커밋된다. 끊긴 뒤 같은 토큰이 또 들어오면 살아 있는 토큰이 없는 동안은 잠그거나 쓰지 않고 같은 401로 답한다 |
+| 로그아웃, 전체 끊기(`revokeAllForUser`, 재사용 감지가 부른 것 포함) | 유예 없이 401 `AUTH003`. 그 사용자의 다른 토큰은 건드리지 않는다 |
+
+- 유예 30초는 갱신으로 바뀐 토큰(`rotated_dt`가 있는 토큰)에만 준다.
+- 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 방금 갱신으로 바뀌어 유예 중이던 옛 토큰의 `rotated_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
+- 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+- 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃 시각은 로그아웃 요청에 유효한 access token이 실려 왔을 때만 적고, 그 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
+- V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
+- 탈퇴는 그 사용자의 refresh 토큰 행을 지운다(`UserWithdrawalService`). 지워진 토큰은 없는 토큰과 같은 401 `AUTH003`이다.
+- 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
 
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
@@ -62,7 +81,7 @@
 - 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
 - 저장소(`OAuthPendingStore`)는 auth 프로세스의 메모리다. 수명 10분, 만료는 읽을 때 검사하고 1분마다 청소한다(Spring 공유 스케줄러. 토큰마다 스레드를 만들지 않는다). 상한은 10,000건이고, 차면 만료된 것을 치운 뒤 가장 오래된 것부터 지운다. 운영 auth는 `replicas: 1`(`k8s/04-auth-backend.yaml`)이라 맞는다. 인스턴스를 둘 이상으로 늘리려면 저장소를 먼저 Redis 같은 공유 저장소로 옮겨야 한다(콜백을 받은 인스턴스와 조회를 받은 인스턴스가 다르면 410이 된다). auth를 다시 띄우면 진행 중이던 소셜 로그인은 처음부터 다시 해야 한다.
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
-- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
+- 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. Go 서비스의 공통 오류 로그(`go-common/response`의 `Fail`)도 같은 규칙으로 가린다(T-85): 규칙은 `go-common/redact`의 `Path`·`RequestPath` 한 곳에 있고, Java 테스트와 같은 입력 표로 결과가 같음을 본다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
 - 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
 - 동시 가입에서 진 쪽의 대기 토큰은 쓰인 것으로 처리된다(제약 위반 전에 "찾고 지우기"가 끝났다). 그 뒤에는 쿠키가 있어도 410 `AUTH018`이고, 소셜 로그인부터 다시 해야 한다. 이메일 동시 가입(`AUTH044`)에서 진 쪽도 같다.

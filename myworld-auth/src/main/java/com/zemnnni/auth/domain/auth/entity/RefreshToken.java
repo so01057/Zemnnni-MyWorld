@@ -6,8 +6,8 @@
  *         (비밀번호와 동일한 이유 - DB가 유출돼도 토큰 자체는 못 씀).
  *
  * 로테이션 체인: 토큰을 한 번 쓰면(rotate) 그 행은 revokedYn=Y로 바뀌고 replacedById가
- * 다음 토큰을 가리킨다. 이미 revoked된 토큰이 다시 들어오면(도난된 토큰 재사용 시도) 그
- * 사용자의 살아있는 토큰을 전부 무효화한다 - 도난 감지 및 즉시 차단.
+ * 다음 토큰을 가리키며 rotatedDt에 그 시각이 남는다. 로그아웃·전체 끊기로 끊긴 토큰은 rotatedDt가 없다.
+ * 갱신으로 바뀐 토큰이 유예가 지난 뒤 다시 들어오면 그 사용자의 살아있는 토큰을 전부 무효화한다.
  */
 package com.zemnnni.auth.domain.auth.entity;
 
@@ -54,4 +54,8 @@ public class RefreshToken extends BaseEntity {
     /* 로테이션으로 이 토큰을 대체한 다음 토큰의 id - 재사용 감지 시 추적용, 필수 아님 */
     @Column(name = "replaced_by_id", length = 26)
     private String replacedById;
+
+    /* 갱신(rotate)으로 바뀐 시각. 갱신으로 바뀐 토큰에만 있고, 동시 갱신 유예는 이 값으로 판정한다 (V8) */
+    @Column(name = "rotated_dt")
+    private LocalDateTime rotatedDt;
 }

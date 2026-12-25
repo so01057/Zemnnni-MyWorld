@@ -115,6 +115,19 @@ class OAuthPendingServiceTest {
                 .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(code);
     }
 
+    @Test
+    @DisplayName("계정 id가 빈 대기 정보는 조회 전에 거절한다")
+    void confirmRejectsEntryWithoutUserId() {
+        Pending existing = pending(store.buildExisting(null, "KAKAO", "kakao-1", EMAIL, true, "홍길동"));
+        Pending link = pending(store.buildLink(" ", "KAKAO", "kakao-1", EMAIL, "홍길동"));
+        Pending noUid = pending(store.buildExisting(USER_ID, "KAKAO", "", EMAIL, true, "홍길동"));
+
+        assertCode(() -> service.confirm(existing.token(), existing.browserKey()), AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        assertCode(() -> service.confirm(link.token(), link.browserKey()), AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        assertCode(() -> service.confirm(noUid.token(), noUid.browserKey()), AuthErrorCode.OAUTH_SESSION_EXPIRED);
+        org.mockito.Mockito.verifyNoInteractions(userRepository, userOauthRepository);
+    }
+
     private void givenLinkedActiveUser() {
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("Y").build()));
         given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1"))

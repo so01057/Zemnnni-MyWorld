@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/so01057/Zemnnni-MyWorld/go-common/redact"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/trace"
 )
 
@@ -85,11 +86,12 @@ var (
 )
 
 // Fail writes err as problem+json. An error that is not *Error becomes COMMON500 and is
-// logged; its message never reaches the client.
+// logged; its message never reaches the client. The logged path goes through redact; the
+// response body keeps the path as requested.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	e, ok := err.(*Error)
 	if !ok {
-		slog.ErrorContext(r.Context(), "[response] unhandled error", "path", r.URL.Path, "error", err)
+		slog.ErrorContext(r.Context(), "[response] unhandled error", "path", redact.RequestPath(r), "error", err)
 		e = ErrInternal
 	}
 	write(w, e.Status, "application/problem+json", Problem{

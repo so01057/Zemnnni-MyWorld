@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -112,6 +113,40 @@ class AuthServiceTest {
             authService.login(request);
         });
         assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
+    }
+
+    @Test
+    @DisplayName("값이 빈 로그인 요청은 조회 전에 거절한다")
+    void login_BlankValue_RejectedBeforeLookup() {
+        LoginRequest[] requests = {
+                null, new LoginRequest(), new LoginRequest(null, "pwd"), new LoginRequest("", "pwd"),
+                new LoginRequest("   ", "pwd"), new LoginRequest("testuser", null), new LoginRequest("testuser", ""),
+                new LoginRequest("testuser", "   ")};
+
+        for (LoginRequest request : requests) {
+            ZemnnniException exception = assertThrows(ZemnnniException.class, () -> authService.login(request));
+            assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
+        }
+        verifyNoInteractions(userRepository, passwordEncoder, refreshTokenService);
+    }
+
+    @Test
+    @DisplayName("비밀번호가 없는 계정은 비밀번호 로그인을 거절한다")
+    void login_AccountWithoutPassword_Rejected() {
+        for (String stored : new String[] {null, ""}) {
+            User mockUser = User.builder()
+                    .id("01hqp15abcde1234567890efgh")
+                    .loginId("testuser")
+                    .password(stored)
+                    .useYn("Y")
+                    .build();
+            given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+
+            ZemnnniException exception = assertThrows(ZemnnniException.class,
+                    () -> authService.login(new LoginRequest("testuser", "any_pwd")));
+            assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
+        }
+        verifyNoInteractions(passwordEncoder, refreshTokenService);
     }
 
     @Test

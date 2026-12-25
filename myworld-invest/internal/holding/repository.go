@@ -78,9 +78,10 @@ func (r *Repository) Active(ctx context.Context, userID string) ([]Row, error) {
 	return pgx.CollectRows(rows, scanRow)
 }
 
-// Find is one row by id, in use or not. Nil when there is none.
-func (r *Repository) Find(ctx context.Context, id string) (*Row, error) {
-	rows, err := r.pool.Query(ctx, selectRows+`WHERE h.id = $1`, id)
+// Find is the user's row in use with this id. Nil when there is none: a row of someone else
+// and a deleted row are not told apart from a row that never was.
+func (r *Repository) Find(ctx context.Context, userID, id string) (*Row, error) {
+	rows, err := r.pool.Query(ctx, selectRows+`WHERE h.id = $1 AND h.user_id = $2 AND h.use_yn = 'Y'`, id, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -94,33 +95,73 @@ func (r *Repository) Find(ctx context.Context, id string) (*Row, error) {
 	return &x, nil
 }
 
+// lockUser makes the transaction the only one writing this user's rows until it ends. The
+// row limit is a count followed by an insert, which two requests at once would both pass.
+const lockUser = `SELECT pg_advisory_xact_lock(hashtextextended('inv_manual_holding:' || $1::text, 0))`
+
 // Insert writes a new row unless the user already has limit rows in use; it reports whether
-// it wrote. A row in use of the same label and stock is errDuplicate.
+// it wrote. The count and the insert run in one transaction under the user's lock, so requests
+// at once cannot pass the limit together. A row in use of the same label and stock is
+// errDuplicate.
 func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `INSERT INTO inv_manual_holding
-			(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator)
-		SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::bigint, $6::text::numeric, $7::varchar, 'Y',
-			$8::timestamp, $9::varchar
-		WHERE (SELECT count(*) FROM inv_manual_holding WHERE user_id = $2::varchar AND use_yn = 'Y') < $10::bigint`,
-		x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
+	wrote := false
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, lockUser, x.UserID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO inv_manual_holding
+				(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator)
+			SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::bigint, $6::text::numeric, $7::varchar, 'Y',
+				$8::timestamp, $9::varchar
+			WHERE (SELECT count(*) FROM inv_manual_holding WHERE user_id = $2::varchar AND use_yn = 'Y') < $10::bigint`,
+			x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
+		if err != nil {
+			return err
+		}
+		wrote = tag.RowsAffected() == 1
+		return nil
+	})
+	if err != nil {
+		return false, duplicate(err)
+	}
+	return wrote, nil
+}
+
+// Update rewrites what the user may change on their own row in use; it reports whether there
+// was such a row.
+func (r *Repository) Update(ctx context.Context, x Row) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4,
+		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8 WHERE id = $1 AND user_id = $9 AND use_yn = 'Y'`,
+		x.ID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID)
 	if err != nil {
 		return false, duplicate(err)
 	}
 	return tag.RowsAffected() == 1, nil
 }
 
-// Update rewrites what the user may change on a row in use.
-func (r *Repository) Update(ctx context.Context, x Row) error {
-	_, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4,
-		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8 WHERE id = $1 AND use_yn = 'Y'`,
-		x.ID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier)
-	return duplicate(err)
-}
-
-// Retire marks a row as no longer in use (use_yn N).
-func (r *Repository) Retire(ctx context.Context, id, modifier string, now time.Time) error {
-	_, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET use_yn = 'N', modify_dt = $2, modifier = $3 WHERE id = $1`, id, now, modifier)
-	return err
+// Retire marks the user's own row in use as no longer in use (use_yn N); it reports whether
+// there was such a row. Deleted rows stay, but only the keep most recently deleted ones of the
+// user: older ones are removed in the same transaction, under the user's lock.
+func (r *Repository) Retire(ctx context.Context, userID, id string, now time.Time, keep int) (bool, error) {
+	retired := false
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, lockUser, userID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE inv_manual_holding SET use_yn = 'N', modify_dt = $3, modifier = $2
+			WHERE id = $1 AND user_id = $2 AND use_yn = 'Y'`, id, userID, now)
+		if err != nil {
+			return err
+		}
+		if retired = tag.RowsAffected() == 1; !retired {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM inv_manual_holding WHERE id IN (
+			SELECT id FROM inv_manual_holding WHERE user_id = $1 AND use_yn = 'N'
+			ORDER BY modify_dt DESC NULLS LAST, id DESC OFFSET $2)`, userID, int64(keep))
+		return err
+	})
+	return retired, err
 }
 
 func duplicate(err error) error {

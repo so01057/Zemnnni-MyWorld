@@ -7,12 +7,13 @@ import (
 )
 
 // DecryptedKey gives the user's active key with that id, with a plain app key and secret. It is
-// false when there is no such key, it is someone else's, it is turned off, or it does not
+// false when there is no such key, it is someone else's, it is turned off, it is of a broker
+// that is no longer called (see Registrable, such a key is not decrypted), or it does not
 // decrypt. The dashboard reads the key of the realtime connection with it for every round, so
 // that nothing kept between rounds holds an app key or secret.
 func (s *KeyService) DecryptedKey(ctx context.Context, userID, keyID string) (Key, bool, error) {
 	k, err := s.store.Find(ctx, keyID)
-	if err != nil || k == nil || k.UserID != userID || k.UseYn != ids.Yes {
+	if err != nil || k == nil || k.UserID != userID || k.UseYn != ids.Yes || !Registrable(k.BrokerCode) {
 		return Key{}, false, err
 	}
 	plain, ok := s.decrypt(*k)

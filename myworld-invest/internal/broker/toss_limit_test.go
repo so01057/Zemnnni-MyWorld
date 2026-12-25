@@ -388,27 +388,28 @@ func TestTossAccountListIsCachedPerKeyAndDropped(t *testing.T) {
 		if got := f.count("ACCOUNT"); got != 2 {
 			t.Fatalf("a second key: %d account calls", got)
 		}
-		/* a stored account number needs no list */
+		/* a stored account value is looked up in the list too, never used as it is */
+		time.Sleep(2 * time.Second)
 		stored := "7"
-		if _, err := c.FetchBalance(ctx, testAppKey, "third-secret", &stored); err != nil || f.count("ACCOUNT") != 2 {
+		if _, err := c.FetchBalance(ctx, testAppKey, "third-secret", &stored); err != nil || f.count("ACCOUNT") != 3 {
 			t.Fatalf("stored account: err %v, %d account calls", err, f.count("ACCOUNT"))
 		}
 		/* changing or deleting the key drops its list */
 		time.Sleep(2 * time.Second)
 		c.Forget(testAppKey, testAppSecret)
 		round(testAppSecret)
-		if got := f.count("ACCOUNT"); got != 3 {
+		if got := f.count("ACCOUNT"); got != 4 {
 			t.Fatalf("after Forget: %d account calls", got)
 		}
 		/* and it is read again after ten minutes */
 		time.Sleep(9 * time.Minute)
 		round(testAppSecret)
-		if got := f.count("ACCOUNT"); got != 3 {
+		if got := f.count("ACCOUNT"); got != 4 {
 			t.Fatalf("within ten minutes: %d account calls", got)
 		}
 		time.Sleep(2 * time.Minute)
 		round(testAppSecret)
-		if got := f.count("ACCOUNT"); got != 4 {
+		if got := f.count("ACCOUNT"); got != 5 {
 			t.Fatalf("after ten minutes: %d account calls", got)
 		}
 		if f.refused != 0 {

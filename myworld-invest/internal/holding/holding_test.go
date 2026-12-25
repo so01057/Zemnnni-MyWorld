@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,8 +33,10 @@ const (
 
 // memStore is inv_manual_holding in memory, with its partial unique index and row limit.
 type memStore struct {
-	mu   sync.Mutex
-	rows []Row
+	mu    sync.Mutex
+	rows  []Row
+	locks map[string]*sync.Mutex
+	pause time.Duration
 }
 
 func (m *memStore) clash(x Row) bool {
@@ -57,21 +60,26 @@ func (m *memStore) Active(_ context.Context, userID string) ([]Row, error) {
 	return out, nil
 }
 
-func (m *memStore) Find(_ context.Context, id string) (*Row, error) {
+func (m *memStore) Find(_ context.Context, userID, id string) (*Row, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range m.rows {
-		if r.ID == id {
+		if r.ID == id && r.UserID == userID && r.UseYn == "Y" {
 			return &r, nil
 		}
 	}
 	return nil, nil
 }
 
+// Insert counts and then writes with a pause between, as two statements would: only the
+// user's lock keeps requests at once from passing the limit together.
 func (m *memStore) Insert(_ context.Context, x Row, limit int) (bool, error) {
+	lock := m.userLock(x.UserID)
+	lock.Lock()
+	defer lock.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.clash(x) {
+		m.mu.Unlock()
 		return false, errDuplicate
 	}
 	inUse := 0
@@ -80,36 +88,81 @@ func (m *memStore) Insert(_ context.Context, x Row, limit int) (bool, error) {
 			inUse++
 		}
 	}
+	m.mu.Unlock()
 	if inUse >= limit {
 		return false, nil
 	}
+	time.Sleep(m.pause)
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.rows = append(m.rows, x)
 	return true, nil
 }
 
-func (m *memStore) Update(_ context.Context, x Row) error {
+func (m *memStore) userLock(userID string) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.locks == nil {
+		m.locks = map[string]*sync.Mutex{}
+	}
+	if m.locks[userID] == nil {
+		m.locks[userID] = &sync.Mutex{}
+	}
+	return m.locks[userID]
+}
+
+func (m *memStore) Update(_ context.Context, x Row) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.clash(x) {
-		return errDuplicate
+		return false, errDuplicate
 	}
 	for i, r := range m.rows {
-		if r.ID == x.ID && r.UseYn == "Y" {
+		if r.ID == x.ID && r.UserID == x.UserID && r.UseYn == "Y" {
+			x.CreateDt, x.Creator = r.CreateDt, r.Creator
 			m.rows[i] = x
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
-func (m *memStore) Retire(_ context.Context, id, modifier string, now time.Time) error {
+// Retire keeps the keep most recently deleted rows of the user, as the repository does.
+func (m *memStore) Retire(_ context.Context, userID, id string, now time.Time, keep int) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	found := false
 	for i, r := range m.rows {
-		if r.ID == id {
-			m.rows[i].UseYn, m.rows[i].Modifier, m.rows[i].ModifyDt = "N", &modifier, &now
+		if r.ID == id && r.UserID == userID && r.UseYn == "Y" {
+			m.rows[i].UseYn, m.rows[i].Modifier, m.rows[i].ModifyDt = "N", &userID, &now
+			found = true
 		}
 	}
-	return nil
+	if !found {
+		return false, nil
+	}
+	/* newest first; rows deleted in the same clock tick keep the order they were written in */
+	var retired []Row
+	for i := len(m.rows) - 1; i >= 0; i-- {
+		if r := m.rows[i]; r.UserID == userID && r.UseYn == "N" {
+			retired = append(retired, r)
+		}
+	}
+	sort.SliceStable(retired, func(i, j int) bool { return retired[i].ModifyDt.After(*retired[j].ModifyDt) })
+	drop := map[string]bool{}
+	for i, r := range retired {
+		if i >= keep {
+			drop[r.ID] = true
+		}
+	}
+	kept := m.rows[:0]
+	for _, r := range m.rows {
+		if !drop[r.ID] {
+			kept = append(kept, r)
+		}
+	}
+	m.rows = kept
+	return true, nil
 }
 
 // masters is a stock master of made-up stocks: two KR, two US and one no longer in use.
@@ -143,7 +196,20 @@ type quotes struct {
 	running atomic.Int32
 	peak    atomic.Int32
 	hold    time.Duration
-	err     error
+	// slow holds single stocks longer than hold.
+	slow map[string]time.Duration
+	err  error
+}
+
+// set changes the price of a stock; "" takes it away.
+func (q *quotes) set(code, price string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if price == "" {
+		delete(q.prices, code)
+		return
+	}
+	q.prices[code] = price
 }
 
 func (q *quotes) Quote(ctx context.Context, code string) (stock.Quote, error) {
@@ -155,9 +221,13 @@ func (q *quotes) Quote(ctx context.Context, code string) (stock.Quote, error) {
 			break
 		}
 	}
-	if q.hold > 0 {
+	hold := q.hold
+	if d, ok := q.slow[code]; ok {
+		hold = d
+	}
+	if hold > 0 {
 		select {
-		case <-time.After(q.hold):
+		case <-time.After(hold):
 		case <-ctx.Done():
 		}
 	}
@@ -278,39 +348,41 @@ func TestCreateListUpdateDelete(t *testing.T) {
 	}
 }
 
-func TestOnlyTheOwnerMayChangeARow(t *testing.T) {
+func TestSomeoneElsesRowIsTheSame404AsAMissingOne(t *testing.T) {
 	ctx := context.Background()
 	svc, store := newService(&quotes{})
 	mine, err := svc.Create(ctx, alice, in("키움", "000001", "10", "1000"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	missing := "01TESTROWMISSING0000000000"
 
-	if _, err := svc.Update(ctx, bob, mine.ID, in("키움", "000001", "99", "1")); err != httpx.ErrManualHoldingForbidden {
-		t.Fatalf("update by another user = %v", err)
+	for name, id := range map[string]string{"another user's row": mine.ID, "a missing row": missing} {
+		if _, err := svc.Update(ctx, bob, id, in("키움", "000001", "99", "1")); err != httpx.ErrManualHoldingNotFound {
+			t.Fatalf("update of %s = %v", name, err)
+		}
+		if err := svc.Delete(ctx, bob, id); err != httpx.ErrManualHoldingNotFound {
+			t.Fatalf("delete of %s = %v", name, err)
+		}
 	}
-	if err := svc.Delete(ctx, bob, mine.ID); err != httpx.ErrManualHoldingForbidden {
-		t.Fatalf("delete by another user = %v", err)
+	if e := problem(t, httpx.ErrManualHoldingNotFound); e.Status != 404 || e.Code != "INV011" {
+		t.Fatalf("problem = %+v", e)
 	}
-	if e := problem(t, httpx.ErrManualHoldingForbidden); e.Status != 403 {
-		t.Fatalf("status = %d", e.Status)
-	}
-	if r := store.rows[0]; r.Quantity != 10 || r.UseYn != "Y" || r.UserID != alice {
+	if r := store.rows[0]; r.Quantity != 10 || r.UseYn != "Y" || r.UserID != alice || r.ModifyDt != nil {
 		t.Fatalf("row changed: %+v", r)
 	}
 	if list, _ := svc.List(ctx, bob); len(list) != 0 {
 		t.Fatalf("bob sees %+v", list)
 	}
 
-	missing := "01TESTROWMISSING0000000000"
-	if _, err := svc.Update(ctx, alice, missing, in("키움", "000001", "1", "1")); err != httpx.ErrManualHoldingNotFound {
-		t.Fatalf("update of a missing row = %v", err)
+	/* the store itself refuses a row of another user, whatever the service checked before */
+	other := store.rows[0]
+	other.UserID, other.Quantity = bob, 99
+	if ok, err := store.Update(ctx, other); ok || err != nil || store.rows[0].Quantity != 10 {
+		t.Fatalf("store update of another user's row: %v %v %+v", ok, err, store.rows[0])
 	}
-	if err := svc.Delete(ctx, alice, missing); err != httpx.ErrManualHoldingNotFound {
-		t.Fatalf("delete of a missing row = %v", err)
-	}
-	if e := problem(t, httpx.ErrManualHoldingNotFound); e.Status != 404 {
-		t.Fatalf("status = %d", e.Status)
+	if ok, err := store.Retire(ctx, bob, mine.ID, time.Now(), MaxRetired); ok || err != nil || store.rows[0].UseYn != "Y" {
+		t.Fatalf("store retire of another user's row: %v %v", ok, err)
 	}
 
 	/* a deleted row is gone for its owner and for everyone else alike */
@@ -320,8 +392,141 @@ func TestOnlyTheOwnerMayChangeARow(t *testing.T) {
 	if err := svc.Delete(ctx, alice, mine.ID); err != httpx.ErrManualHoldingNotFound {
 		t.Fatalf("second delete = %v", err)
 	}
-	if _, err := svc.Update(ctx, bob, mine.ID, in("키움", "000001", "1", "1")); err != httpx.ErrManualHoldingNotFound {
+	if _, err := svc.Update(ctx, alice, mine.ID, in("키움", "000001", "1", "1")); err != httpx.ErrManualHoldingNotFound {
 		t.Fatalf("update of a deleted row = %v", err)
+	}
+}
+
+func TestControlCharactersAreRefused(t *testing.T) {
+	ctx := context.Background()
+	svc, store := newService(&quotes{})
+	bad := func(label, code string, memo *string) map[string]string {
+		t.Helper()
+		x := in(label, code, "1", "1")
+		x.Memo = memo
+		_, err := svc.Create(ctx, alice, x)
+		e := problem(t, err)
+		if e.Status != 400 || e.Code != "COMMON400" {
+			t.Fatalf("problem = %+v", e)
+		}
+		return e.Fields
+	}
+	if f := bad("키\x00움", "000001", nil); f["accountLabel"] == "" || len(f) != 1 {
+		t.Fatalf("NUL in a label: %v", f)
+	}
+	/* trimming must not hide a control character at either end */
+	for _, label := range []string{"\x00키움", "키움\n", "키\t움", "키움\x7f", "키\u0085움", "\x1b[31m"} {
+		if f := bad(label, "000001", nil); f["accountLabel"] == "" {
+			t.Fatalf("label %q: %v", label, f)
+		}
+	}
+	if f := bad("키움", "0000\x0001", nil); f["stockCode"] == "" {
+		t.Fatalf("NUL in a stock code: %v", f)
+	}
+	for _, memo := range []string{"메모\x00", "\x08메모", "메\x1b모"} {
+		if f := bad("키움", "000001", &memo); f["memo"] == "" || len(f) != 1 {
+			t.Fatalf("memo %q: %v", memo, f)
+		}
+	}
+	if len(store.rows) != 0 {
+		t.Fatalf("a refused row was stored: %+v", store.rows)
+	}
+
+	lines := "첫 줄\n둘째 줄\r\n셋째 줄"
+	x := in("키움", "000001", "1", "1")
+	x.Memo = &lines
+	made, err := svc.Create(ctx, alice, x)
+	if err != nil || *made.Memo != lines {
+		t.Fatalf("a memo keeps its line breaks: %+v, %v", made, err)
+	}
+
+	for _, id := range []string{"01TESTROW\x00", "\n", made.ID + "\x00"} {
+		_, err := svc.Update(ctx, alice, id, in("키움", "000001", "2", "2"))
+		if e := problem(t, err); e.Status != 400 || e.Fields["id"] == "" {
+			t.Fatalf("update with id %q = %+v", id, e)
+		}
+		if e := problem(t, svc.Delete(ctx, alice, id)); e.Status != 400 || e.Fields["id"] == "" {
+			t.Fatalf("delete with id %q = %+v", id, e)
+		}
+	}
+	if r := store.rows[0]; r.Quantity != 1 || r.UseYn != "Y" {
+		t.Fatalf("row changed: %+v", r)
+	}
+}
+
+func TestRowsWrittenAtOnceStayWithinTheLimit(t *testing.T) {
+	ctx := context.Background()
+	svc, store := newService(&quotes{})
+	store.pause = 2 * time.Millisecond
+	for i := range MaxRows - 3 {
+		if _, err := svc.Create(ctx, alice, in("묶음", fmt.Sprintf("BULK%03d", i), "1", "1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	var wrote, refused atomic.Int32
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			switch _, err := svc.Create(ctx, alice, in("동시", fmt.Sprintf("BULK%03d", 500+i), "1", "1")); err {
+			case nil:
+				wrote.Add(1)
+			case httpx.ErrManualHoldingLimit:
+				refused.Add(1)
+			default:
+				t.Errorf("create: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if wrote.Load() != 3 || refused.Load() != 17 {
+		t.Fatalf("wrote %d, refused %d, want 3 and 17", wrote.Load(), refused.Load())
+	}
+	if list, _ := svc.List(ctx, alice); len(list) != MaxRows {
+		t.Fatalf("%d rows in use, limit %d", len(list), MaxRows)
+	}
+}
+
+func TestDeletedRowsAreKeptUpToFiveTimesTheLimit(t *testing.T) {
+	ctx := context.Background()
+	svc, store := newService(&quotes{})
+	if MaxRetired != 5*MaxRows {
+		t.Fatalf("MaxRetired = %d", MaxRetired)
+	}
+	keep, err := svc.Create(ctx, bob, in("묶음", "TESTA", "1", "1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, bob, keep.ID); err != nil {
+		t.Fatal(err)
+	}
+	var first string
+	for i := range MaxRetired + 5 {
+		made, err := svc.Create(ctx, alice, in("묶음", "TESTA", "1", "1"))
+		if err != nil {
+			t.Fatalf("row %d: %v", i, err)
+		}
+		if i == 0 {
+			first = made.ID
+		}
+		if err := svc.Delete(ctx, alice, made.ID); err != nil {
+			t.Fatalf("delete %d: %v", i, err)
+		}
+	}
+	mine, others := 0, 0
+	for _, r := range store.rows {
+		switch {
+		case r.ID == first:
+			t.Fatal("the oldest deleted row is still there")
+		case r.UserID == alice:
+			mine++
+		default:
+			others++
+		}
+	}
+	if mine != MaxRetired || others != 1 {
+		t.Fatalf("alice keeps %d deleted rows, others %d; want %d and 1", mine, others, MaxRetired)
 	}
 }
 
@@ -500,46 +705,180 @@ func TestPricesAreKeptTenSecondsPerStock(t *testing.T) {
 	q := &quotes{prices: map[string]string{"000001": "1500"}}
 	p := NewPrices(q)
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	p.now = func() time.Time { return now }
+	var clock sync.Mutex
+	p.now = func() time.Time {
+		clock.Lock()
+		defer clock.Unlock()
+		return now
+	}
+	pass := func(d time.Duration) {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(d)
+	}
 
 	codes := []string{"000001", "000002", "000001"}
-	got := p.Get(ctx, codes)
+	got := p.Get(ctx, alice, codes)
 	if got["000001"].Current.String() != "1500" || got["000001"].Currency != "KRW" || got["000002"].Current != nil {
 		t.Fatalf("got = %+v", got)
 	}
-	now = now.Add(9 * time.Second)
-	p.Get(ctx, codes)
+	pass(9 * time.Second)
+	/* the cache is shared: another user asks nothing either */
+	p.Get(ctx, bob, codes)
 	if q.count("000001") != 1 || q.count("000002") != 1 {
 		t.Fatalf("within 10s, a missing price included: calls = %v", q.calls)
 	}
-	now = now.Add(time.Second)
-	q.prices["000001"] = "1600"
-	if got = p.Get(ctx, codes); got["000001"].Current.String() != "1600" || q.count("000001") != 2 || q.count("000002") != 2 {
+	pass(time.Second)
+	q.set("000001", "1600")
+	if got = p.Get(ctx, alice, codes); got["000001"].Current.String() != "1600" || q.count("000001") != 2 || q.count("000002") != 2 {
 		t.Fatalf("after 10s: got = %+v calls = %v", got, q.calls)
 	}
 
 	/* a quote that fails or is not above zero is a missing price, not an error */
 	failing := NewPrices(&quotes{err: errors.New("lookup failed")})
-	if got := failing.Get(ctx, []string{"000001"}); got["000001"].Current != nil {
+	if got := failing.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
 		t.Fatalf("failing = %+v", got)
 	}
 	zero := NewPrices(&quotes{prices: map[string]string{"000001": "0"}})
-	if got := zero.Get(ctx, []string{"000001"}); got["000001"].Current != nil {
+	if got := zero.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
 		t.Fatalf("zero = %+v", got)
 	}
 
-	/* a caller who went away leaves nothing behind for the next one */
+	/* a caller who went away does not stop the call: the next one finds the price */
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	q2 := &quotes{prices: map[string]string{"000001": "1500"}}
+	q2 := &quotes{prices: map[string]string{"000001": "1500"}, hold: 20 * time.Millisecond}
 	p2 := NewPrices(q2)
-	p2.Get(gone, []string{"000001"})
-	if got := p2.Get(ctx, []string{"000001"}); got["000001"].Current == nil {
-		t.Fatalf("after a cancelled call = %+v", got)
+	p2.Get(gone, alice, []string{"000001"})
+	if got := p2.Get(ctx, bob, []string{"000001"}); got["000001"].Current == nil || q2.count("000001") != 1 {
+		t.Fatalf("after a cancelled call = %+v, calls %v", got, q2.calls)
 	}
 }
 
-func TestPricesAskAFewQuotesAtATime(t *testing.T) {
+func TestLastPriceStandsInWhenANewOneDoesNotCome(t *testing.T) {
+	ctx := context.Background()
+	q := &quotes{prices: map[string]string{"000001": "1500"}}
+	p := NewPrices(q)
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var clock sync.Mutex
+	p.now = func() time.Time {
+		clock.Lock()
+		defer clock.Unlock()
+		return now
+	}
+	pass := func(d time.Duration) {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(d)
+	}
+	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current.String() != "1500" {
+		t.Fatalf("got = %+v", got)
+	}
+	q.set("000001", "")
+	pass(priceTTL)
+	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current == nil || got["000001"].Current.String() != "1500" || q.count("000001") != 2 {
+		t.Fatalf("a failed refresh keeps the last price: %+v, calls %v", got, q.calls)
+	}
+	pass(priceKeep)
+	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
+		t.Fatalf("a price older than priceKeep is not shown: %+v", got)
+	}
+}
+
+func TestSlowQuotesDoNotHoldTheDashboardOrAnotherUser(t *testing.T) {
+	ctx := context.Background()
+	q := &quotes{prices: map[string]string{"000001": "1500", "TESTA": "20"}, slow: map[string]time.Duration{}}
+	var mine []string
+	for i := range 30 {
+		code := fmt.Sprintf("BULK%03d", i)
+		mine = append(mine, code)
+		q.prices[code] = "10"
+		q.slow[code] = 400 * time.Millisecond
+	}
+	p := NewPrices(q)
+	p.wait = 150 * time.Millisecond
+
+	/* alice holds 30 slow stocks: her dashboard comes back at the deadline with what it has */
+	started := time.Now()
+	aliceDone := make(chan map[string]Price, 1)
+	go func() { aliceDone <- p.Get(ctx, alice, append([]string{"000001"}, mine...)) }()
+
+	/* bob asks while alice's calls fill her slots: his own stock is not queued behind hers, and
+	   the stock they share comes from the same cache */
+	time.Sleep(30 * time.Millisecond)
+	bobStarted := time.Now()
+	got := p.Get(ctx, bob, []string{"TESTA", "000001"})
+	if took := time.Since(bobStarted); took > 100*time.Millisecond {
+		t.Fatalf("bob waited %s behind alice", took)
+	}
+	if got["TESTA"].Current == nil || got["TESTA"].Current.String() != "20" || got["000001"].Current == nil || q.count("000001") != 1 {
+		t.Fatalf("bob's prices = %+v, calls of the shared stock %d", got, q.count("000001"))
+	}
+	/* a stock of alice's that still waits for one of her slots is asked on bob's slot */
+	queued := ""
+	p.mu.Lock()
+	for code, f := range p.flights {
+		if !f.claimed {
+			queued = code
+			break
+		}
+	}
+	p.mu.Unlock()
+	if queued == "" {
+		t.Fatal("none of alice's calls waits for a slot; the test did not test it")
+	}
+	p.Get(ctx, bob, []string{queued})
+	if peak := q.peak.Load(); peak <= priceWorkers || peak > 2*priceWorkers {
+		t.Fatalf("%d quotes ran at once, want alice's %d and bob's own", peak, priceWorkers)
+	}
+
+	first := <-aliceDone
+	if took := time.Since(started); took > 350*time.Millisecond {
+		t.Fatalf("alice's dashboard took %s, the deadline is %s", took, p.wait)
+	}
+	if len(first) != 31 || first["000001"].Current == nil {
+		t.Fatalf("alice gets what came in time: %d prices, fast one %+v", len(first), first["000001"])
+	}
+	missing := 0
+	for _, code := range mine {
+		if first[code].Current == nil {
+			missing++
+		}
+	}
+	if missing == 0 {
+		t.Fatal("every slow quote came before the deadline; the test did not test it")
+	}
+
+	/* the calls went on after the deadline, so later rounds have every price */
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		all := p.Get(ctx, alice, mine)
+		missing = 0
+		for _, code := range mine {
+			if all[code].Current == nil {
+				missing++
+			}
+		}
+		if missing == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d prices never came", missing)
+		}
+	}
+	for _, code := range mine {
+		if q.count(code) != 1 {
+			t.Fatalf("%s was asked %d times", code, q.count(code))
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.flights) != 0 {
+		t.Fatalf("%d calls are still listed", len(p.flights))
+	}
+}
+
+func TestPricesAskAFewQuotesAtATimePerUser(t *testing.T) {
 	q := &quotes{prices: map[string]string{}, hold: 20 * time.Millisecond}
 	var codes []string
 	for i := range 30 {
@@ -548,20 +887,24 @@ func TestPricesAskAFewQuotesAtATime(t *testing.T) {
 		q.prices[code] = "10"
 	}
 	p := NewPrices(q)
-	/* two users at once share the same few slots */
-	var wg sync.WaitGroup
-	for _, part := range [][]string{codes[:15], codes[15:]} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if got := p.Get(context.Background(), part); len(got) != 15 || got[part[0]].Current == nil {
-				t.Errorf("got = %+v", got)
-			}
-		}()
+	if got := p.Get(context.Background(), alice, codes); len(got) != 30 || got[codes[29]].Current == nil {
+		t.Fatalf("got = %+v", got)
 	}
-	wg.Wait()
 	if peak := q.peak.Load(); peak > priceWorkers || peak < 2 {
-		t.Fatalf("%d quotes ran at once, want 2..%d", peak, priceWorkers)
+		t.Fatalf("%d quotes of one user ran at once, want 2..%d", peak, priceWorkers)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		p.mu.Lock()
+		users := len(p.users)
+		p.mu.Unlock()
+		if users == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d users still hold slots", users)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -630,12 +973,20 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 		t.Fatalf("duplicate = %d %s", status, body)
 	}
 
-	if status, body = call(bob, "PUT", base+"/"+id, `{"accountLabel":"키움","stockCode":"000001","quantity":1,"avgPrice":1}`); status != 403 ||
-		!strings.Contains(body, `"code":"INV012"`) {
+	if status, body = call(bob, "PUT", base+"/"+id, `{"accountLabel":"키움","stockCode":"000001","quantity":1,"avgPrice":1}`); status != 404 ||
+		!strings.Contains(body, `"code":"INV011"`) {
 		t.Fatalf("put by another user = %d %s", status, body)
 	}
-	if status, body = call(bob, "DELETE", base+"/"+id, ""); status != 403 {
+	if status, body = call(bob, "DELETE", base+"/"+id, ""); status != 404 || !strings.Contains(body, `"code":"INV011"`) {
 		t.Fatalf("delete by another user = %d %s", status, body)
+	}
+	/* a NUL in the path id or in a name is a 400, not a database error */
+	if status, body = call(alice, "DELETE", base+"/01TESTROW%00", ""); status != 400 || !strings.Contains(body, `"id":`) {
+		t.Fatalf("delete with a NUL in the id = %d %s", status, body)
+	}
+	if status, body = call(alice, "POST", base, `{"accountLabel":"키\u0000움","stockCode":"000002","quantity":1,"avgPrice":1}`); status != 400 ||
+		!strings.Contains(body, "제어 문자") {
+		t.Fatalf("post with a NUL in the label = %d %s", status, body)
 	}
 	if status, body = call(bob, "GET", base, ""); status != 200 || !strings.Contains(body, `"data":[]`) {
 		t.Fatalf("list of another user = %d %s", status, body)

@@ -49,8 +49,16 @@ func (s *tokenServer) handler(tokenPath, tokenJSON string, reject func(auth stri
 }
 
 func tossTestClient(t *testing.T, s *tokenServer, reject func(string) bool) *TossClient {
-	srv := httptest.NewServer(s.handler("/oauth2/token", `{"access_token":"%s","expires_in":3600}`, reject,
-		`{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`))
+	answer := s.handler("/oauth2/token", `{"access_token":"%s","expires_in":3600}`, reject,
+		`{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`)
+	accounts := s.handler("/oauth2/token", "%s", reject, `{"result":[{"accountSeq":7}]}`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/accounts" {
+			accounts(w, r)
+			return
+		}
+		answer(w, r)
+	}))
 	t.Cleanup(srv.Close)
 	paths := &Paths{}
 	paths.Load(DefaultConfigs)
@@ -86,7 +94,7 @@ func TestTossStillRejectedAfterReissueFails(t *testing.T) {
 	c := tossTestClient(t, s, func(string) bool { return true })
 	acct := "7"
 	_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-	wantAuthError(t, err, stepBalance)
+	wantAuthError(t, err, stepAccounts)
 	if s.issued.Load() != 2 {
 		t.Fatalf("issues = %d, want one retry only", s.issued.Load())
 	}

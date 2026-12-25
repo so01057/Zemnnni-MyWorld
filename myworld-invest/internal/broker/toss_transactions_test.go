@@ -69,7 +69,7 @@ func (s *scriptedToss) send(_ context.Context, method, rawURL string, _ []byte, 
 	case "/api/v1/exchange-rate":
 		body = `{"result":{"rate":"1400"}}`
 	case "/api/v1/accounts":
-		body = `{"result":[{"accountSeq":7}]}`
+		body = `{"result":[{"accountSeq":7},{"accountSeq":8}]}`
 	case "/api/v1/holdings":
 		body = `{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`
 	case "/api/v1/transactions":
@@ -275,7 +275,7 @@ func TestTossTransactionsAreReadOnceAMinutePerAccount(t *testing.T) {
 		toss.pages[""] = txAnswer("more", txLine("BUY", `"symbol":"005930","quantity":"1"`))
 		c := toss.client()
 		ctx := context.Background()
-		one, two := "101", "202"
+		one, two := "7", "8"
 		read := func(account *string) []Transaction {
 			t.Helper()
 			txs, err := c.FetchTransactions(ctx, "ak", "as", account)
@@ -298,7 +298,7 @@ func TestTossTransactionsAreReadOnceAMinutePerAccount(t *testing.T) {
 			t.Fatalf("call = %s", toss.last())
 		}
 		read(&two)
-		if calls() != 2 || strings.Join(toss.accounts, ",") != "101,202" {
+		if calls() != 2 || strings.Join(toss.accounts, ",") != "7,8" {
 			t.Fatalf("another account: %d calls, accounts %v", calls(), toss.accounts)
 		}
 		time.Sleep(11 * time.Second)
@@ -505,14 +505,16 @@ func TestDecryptedKeyIsOnlyTheUsersOwnActiveKey(t *testing.T) {
 	row := func(id, user, use string) Key {
 		return Key{ID: id, UserID: user, BrokerCode: Toss, AppKey: sealed(t, cipher, "ak-"+id), AppSecret: sealed(t, cipher, "as-"+id), UseYn: use}
 	}
-	rows := keyRows{row("k1", "u1", "Y"), row("k2", "u2", "Y"), row("k3", "u1", "N"),
+	old := row("k5", "u1", "Y")
+	old.BrokerCode = KIS
+	rows := keyRows{row("k1", "u1", "Y"), row("k2", "u2", "Y"), row("k3", "u1", "N"), old,
 		{ID: "k4", UserID: "u1", BrokerCode: Toss, AppKey: "test not sealed", AppSecret: "test not sealed", UseYn: "Y"}}
 	svc := NewKeyService(rows, cipher, NewClients())
 	ctx := context.Background()
 	if k, ok, err := svc.DecryptedKey(ctx, "u1", "k1"); err != nil || !ok || k.AppKey != "ak-k1" || k.AppSecret != "as-k1" {
 		t.Fatalf("own key = %+v %v %v", k, ok, err)
 	}
-	for _, id := range []string{"k2", "k3", "k4", "none"} {
+	for _, id := range []string{"k2", "k3", "k4", "k5", "none"} {
 		if k, ok, err := svc.DecryptedKey(ctx, "u1", id); err != nil || ok || k.AppKey != "" || k.AppSecret != "" {
 			t.Errorf("%s = %+v %v %v, want nothing", id, k, ok, err)
 		}

@@ -31,6 +31,7 @@ func TestPlaceChecksInJavaOrder(t *testing.T) {
 	keys := fakeKeys{
 		"k1": {ID: "k1", UserID: "u1", BrokerCode: "TOSS", UseYn: "Y"},
 		"k2": {ID: "k2", UserID: "u1", BrokerCode: "KIS", UseYn: "N"},
+		"k3": {ID: "k3", UserID: "u1", BrokerCode: "KIWOOM", UseYn: "Y"},
 	}
 	svc := NewService(keys, nil, nil, false)
 	ctx := context.Background()
@@ -44,6 +45,7 @@ func TestPlaceChecksInJavaOrder(t *testing.T) {
 		{"unknown key", "u1", Request{BrokerKeyID: sp("nope")}, "INV001"},
 		{"someone else's key before the inactive check", "u2", Request{BrokerKeyID: sp("k2")}, "COMMON403"},
 		{"inactive key before the order checks", "u1", Request{BrokerKeyID: sp("k2")}, "INV002"},
+		{"key of a broker that is no longer called", "u1", Request{BrokerKeyID: sp("k3"), OrderType: sp("BUY"), Quantity: 1}, "INV003"},
 		{"missing order type", "u1", Request{BrokerKeyID: sp("k1"), Quantity: 1}, "INV004"},
 		{"lower-case order type", "u1", Request{BrokerKeyID: sp("k1"), OrderType: sp("buy"), Quantity: 1}, "INV004"},
 		{"type checked before quantity", "u1", Request{BrokerKeyID: sp("k1"), OrderType: sp("HOLD")}, "INV004"},

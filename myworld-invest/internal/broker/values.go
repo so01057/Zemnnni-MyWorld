@@ -56,9 +56,10 @@ func entry(v any) (map[string]any, error) {
 
 // callMap sends a request and reads the answer as bodyToMono(Map.class): an empty body is a
 // null map, anything but a JSON object or null fails. Every broker call names this service and
-// asks for JSON; the caller's headers come after, so they win.
+// asks for JSON; the caller's headers come after, so they win. It goes out through httpx.Broker,
+// which follows no redirect.
 func callMap(ctx context.Context, method, url string, body []byte, headers ...string) (map[string]any, error) {
-	raw, err := httpx.Call(ctx, method, url, body,
+	raw, err := httpx.BrokerCall(ctx, method, url, body,
 		append([]string{"User-Agent", httpx.UserAgent, "Accept", "application/json"}, headers...)...)
 	if err != nil {
 		return nil, err
