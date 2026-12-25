@@ -2,8 +2,9 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"strings"
+	"net/http"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
@@ -30,11 +31,43 @@ type KeyInput struct {
 	Nickname   *string
 }
 
+// Answers of the key API the Java service did not have. INV015: only Toss keys are registered
+// or changed. INV016: the stored key does not decrypt. INV017 (see brokerFailed): the broker
+// did not give the accounts.
+var (
+	ErrTossOnly = &response.Error{Status: http.StatusBadRequest, Code: "INV015",
+		Detail: "지금은 토스증권 키만 등록할 수 있습니다. 다른 증권사 종목은 직접 입력해 주세요."}
+	ErrKeyUnreadable = &response.Error{Status: http.StatusBadRequest, Code: "INV016",
+		Detail: "저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요."}
+	errControlChars = &response.Error{Status: http.StatusBadRequest, Code: "COMMON400",
+		Detail: "별칭과 계좌 값에는 제어 문자를 쓸 수 없습니다."}
+)
+
+// brokerFailed is INV017 with the screen text of a broker failure; other errors pass as they are.
+func brokerFailed(err error) error {
+	if msg := UserMessage(err); msg != "" {
+		return &response.Error{Status: http.StatusBadGateway, Code: "INV017", Detail: msg}
+	}
+	return err
+}
+
+// clean refuses NUL and other control characters in what is stored as plain text.
+func clean(values ...*string) error {
+	for _, v := range values {
+		if v != nil && jv.HasControl(*v, false) {
+			return errControlChars
+		}
+	}
+	return nil
+}
+
 // KeyResponse is BrokerKeyResponse. AppKeyMasked shows the first four characters of the
-// stored (encrypted) app key, as the Java service did.
+// stored (encrypted) app key, as the Java service did. Supported is false for a key of a broker
+// that is no longer called (see Registrable); such a key can only be renamed or deleted.
 type KeyResponse struct {
 	ID           string            `json:"id"`
 	BrokerCode   string            `json:"brokerCode"`
+	Supported    bool              `json:"supported"`
 	Nickname     *string           `json:"nickname"`
 	AppKeyMasked string            `json:"appKeyMasked"`
 	AccountNo    *string           `json:"accountNo"`
@@ -44,7 +77,7 @@ type KeyResponse struct {
 }
 
 func toResponse(k Key) KeyResponse {
-	return KeyResponse{ID: k.ID, BrokerCode: k.BrokerCode, Nickname: k.Nickname, AppKeyMasked: mask(k.AppKey),
+	return KeyResponse{ID: k.ID, BrokerCode: k.BrokerCode, Supported: Registrable(k.BrokerCode), Nickname: k.Nickname, AppKeyMasked: mask(k.AppKey),
 		AccountNo: k.AccountNo, UseYn: k.UseYn, CreateDt: jv.LocalDateTime(k.CreateDt), ModifyDt: jv.LocalTimePtr(k.ModifyDt)}
 }
 
@@ -93,8 +126,12 @@ type nullValue struct{}
 
 func (*nullValue) Error() string { return "[BrokerKeyService] 암호화 실패: null" }
 
+// Register stores a new Toss key. Any other broker code, a missing one included, is ErrTossOnly.
 func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (KeyResponse, error) {
-	if _, err := s.clients.Get(in.BrokerCode); err != nil {
+	if in.BrokerCode == nil || !Registrable(*in.BrokerCode) {
+		return KeyResponse{}, ErrTossOnly
+	}
+	if err := clean(in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	appKey, err := s.encrypt(in.AppKey)
@@ -105,12 +142,12 @@ func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (
 	if err != nil {
 		return KeyResponse{}, err
 	}
-	k := Key{ID: ids.NewULID(), UserID: userID, BrokerCode: strings.ToUpper(*in.BrokerCode), AppKey: appKey, AppSecret: appSecret,
+	k := Key{ID: ids.NewULID(), UserID: userID, BrokerCode: Toss, AppKey: appKey, AppSecret: appSecret,
 		AccountNo: in.AccountNo, Nickname: in.Nickname, UseYn: ids.Yes, CreateDt: httpx.Now()}
 	if err := s.store.Insert(ctx, k); err != nil {
 		return KeyResponse{}, err
 	}
-	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 등록", "userId", userID, "broker", *in.BrokerCode, "nickname", strOr(in.Nickname))
+	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 등록", "userId", userID, "broker", k.BrokerCode, "nickname", strOr(in.Nickname))
 	return toResponse(k), nil
 }
 
@@ -130,17 +167,29 @@ func (s *KeyService) owned(ctx context.Context, userID, id string) (*Key, error)
 }
 
 // forget drops what the broker client cached for the pair of app key and secret stored in k.
+// A key of a broker that is not called has nothing cached and is not decrypted.
 func (s *KeyService) forget(k Key) {
+	if !Registrable(k.BrokerCode) {
+		return
+	}
 	if plain, ok := s.decrypt(k); ok {
 		s.clients.Forget(plain.BrokerCode, plain.AppKey, plain.AppSecret)
 	}
 }
 
 // Update replaces the app key and secret when they are not blank, and the account number and
-// nickname when they are sent. A replaced pair's cached token is dropped.
+// nickname when they are sent. What the client cached for a replaced pair (its token, its
+// accounts) is dropped. Only a Toss key can be updated, and it cannot become another broker's:
+// both are ErrTossOnly.
 func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput) (KeyResponse, error) {
 	k, err := s.owned(ctx, userID, id)
 	if err != nil {
+		return KeyResponse{}, err
+	}
+	if !Registrable(k.BrokerCode) || (in.BrokerCode != nil && !Registrable(*in.BrokerCode)) {
+		return KeyResponse{}, ErrTossOnly
+	}
+	if err := clean(in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	before := *k
@@ -172,10 +221,13 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	return toResponse(*k), nil
 }
 
-// Rename sets the nickname, null included.
+// Rename sets the nickname, null included. It works on a key of any broker.
 func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *string) (KeyResponse, error) {
 	k, err := s.owned(ctx, userID, id)
 	if err != nil {
+		return KeyResponse{}, err
+	}
+	if err := clean(nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	k.Nickname = nickname
@@ -188,7 +240,8 @@ func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *st
 	return toResponse(*k), nil
 }
 
-// Delete turns the key off (use_yn = 'N'); the row stays. Its cached token is dropped.
+// Delete turns the key off (use_yn = 'N'); the row stays. Its cached token is dropped. It works
+// on a key of any broker.
 func (s *KeyService) Delete(ctx context.Context, userID, id string) error {
 	k, err := s.owned(ctx, userID, id)
 	if err != nil {
@@ -205,9 +258,11 @@ func (s *KeyService) Delete(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// Decrypted returns the user's active keys with plain app keys and secrets, for the dashboard
-// and charts only. A key that no longer decrypts (written with another INVEST_ENCRYPTION_KEY,
-// or damaged) is logged and returned in skipped instead of failing the others.
+// Decrypted returns the user's active Toss keys with plain app keys and secrets, for the
+// dashboard and charts only. skipped holds the keys that are not used, without their secrets: a
+// key of another broker (see Registrable), which is neither decrypted nor logged, and a Toss key
+// that no longer decrypts (written with another INVEST_ENCRYPTION_KEY, or damaged), which is
+// logged. Neither fails the others.
 func (s *KeyService) Decrypted(ctx context.Context, userID string) (keys []Key, skipped []Key, err error) {
 	stored, err := s.store.ActiveKeys(ctx, userID)
 	if err != nil {
@@ -215,10 +270,15 @@ func (s *KeyService) Decrypted(ctx context.Context, userID string) (keys []Key, 
 	}
 	keys = make([]Key, 0, len(stored))
 	for _, k := range stored {
+		bare := Key{ID: k.ID, UserID: k.UserID, BrokerCode: k.BrokerCode, AccountNo: k.AccountNo, Nickname: k.Nickname, UseYn: k.UseYn, CreateDt: k.CreateDt}
+		if !Registrable(k.BrokerCode) {
+			skipped = append(skipped, bare)
+			continue
+		}
 		plain, ok := s.decrypt(k)
 		if !ok {
 			slog.WarnContext(ctx, "[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀", "keyId", k.ID, "broker", k.BrokerCode, "nickname", strOr(k.Nickname))
-			skipped = append(skipped, Key{ID: k.ID, UserID: k.UserID, BrokerCode: k.BrokerCode, AccountNo: k.AccountNo, Nickname: k.Nickname, UseYn: k.UseYn, CreateDt: k.CreateDt})
+			skipped = append(skipped, bare)
 			continue
 		}
 		keys = append(keys, plain)
@@ -239,4 +299,56 @@ func (s *KeyService) decrypt(k Key) (Key, bool) {
 	return k, true
 }
 
-func (s *KeyService) Supported() []string { return s.clients.Supported() }
+// Supported lists the brokers a key can be registered for: Toss only.
+func (s *KeyService) Supported() []string { return []string{Toss} }
+
+// Account is one account of a key as the screen shows it: the accountSeq to store as the key's
+// account, a name for the kind of account, and the last four characters of its number.
+type Account struct {
+	AccountSeq string `json:"accountSeq"`
+	Name       string `json:"name"`
+	Tail       string `json:"tail"`
+}
+
+// accountLister is a client that lists the accounts of a key (Toss).
+type accountLister interface {
+	Accounts(ctx context.Context, appKey, appSecret string) ([]Account, error)
+}
+
+// Accounts lists the accounts of the user's own Toss key in use, asked from Toss (kept ten
+// minutes per key). A key of another broker is ErrTossOnly, one that does not decrypt
+// ErrKeyUnreadable, and a broker failure INV017 with the text the dashboard shows for it.
+func (s *KeyService) Accounts(ctx context.Context, userID, id string) ([]Account, error) {
+	k, err := s.owned(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if k.UseYn != ids.Yes {
+		return nil, httpx.ErrBrokerKeyNotFound
+	}
+	if !Registrable(k.BrokerCode) {
+		return nil, ErrTossOnly
+	}
+	code := k.BrokerCode
+	client, err := s.clients.Get(&code)
+	if err != nil {
+		return nil, err
+	}
+	lister, ok := client.(accountLister)
+	if !ok {
+		return nil, ErrTossOnly
+	}
+	plain, ok := s.decrypt(*k)
+	if !ok {
+		return nil, ErrKeyUnreadable
+	}
+	list, err := lister.Accounts(ctx, plain.AppKey, plain.AppSecret)
+	if err != nil {
+		var api *APIError
+		if errors.As(err, &api) {
+			slog.WarnContext(ctx, "[BrokerKeyService] 계좌 목록 조회 실패", "keyId", id, "kind", string(api.Kind))
+		}
+		return nil, brokerFailed(err)
+	}
+	return list, nil
+}

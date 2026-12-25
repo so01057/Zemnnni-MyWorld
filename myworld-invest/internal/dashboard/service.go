@@ -57,24 +57,36 @@ type Response struct {
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
-// Hand-written holdings count as an account, so a user who has any never gets this.
+// Hand-written holdings count as an account, so a user who has any never gets this. A key of a
+// broker that is no longer called (UNSUPPORTED_BROKER) did not fail: it is listed in
+// FailedBrokers but does not count here, so a user with nothing but such keys never gets this.
 func (r Response) AllFailed() bool {
-	return r.HasKeys && len(r.BrokerAssets) == 0 && len(r.FailedBrokers) > 0
+	if !r.HasKeys || len(r.BrokerAssets) > 0 {
+		return false
+	}
+	for _, f := range r.FailedBrokers {
+		if f.Reason != ReasonUnsupportedBroker {
+			return true
+		}
+	}
+	return false
 }
 
 // Reasons an account is left out of the dashboard.
 const (
-	ReasonDecryptFailed = "DECRYPT_FAILED"
-	ReasonAPIFailed     = "API_FAILED"
+	ReasonDecryptFailed     = "DECRYPT_FAILED"
+	ReasonAPIFailed         = "API_FAILED"
+	ReasonUnsupportedBroker = "UNSUPPORTED_BROKER"
 )
 
 var reasonMessages = map[string]string{
-	ReasonDecryptFailed: "저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.",
-	ReasonAPIFailed:     "증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+	ReasonDecryptFailed:     "저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요.",
+	ReasonAPIFailed:         "증권사에서 계좌 정보를 받아오지 못했습니다. 잠시 후 다시 시도됩니다.",
+	ReasonUnsupportedBroker: "이 증권사는 더 지원하지 않습니다. 키를 지우고 종목을 직접 입력해 주세요.",
 }
 
 // FailedBroker is one account left out of the dashboard. Reason is a code (DECRYPT_FAILED,
-// API_FAILED) and Message is the text the screen shows as is.
+// API_FAILED, UNSUPPORTED_BROKER) and Message is the text the screen shows as is.
 type FailedBroker struct {
 	KeyID           string `json:"keyId"`
 	AccountNickname string `json:"accountNickname"`
@@ -149,8 +161,9 @@ type BrokerAsset struct {
 	Weight           jv.Decimal `json:"weight"`
 }
 
-// Keys gives the user's active keys with plain secrets (BrokerKeyService.getDecryptedKeys),
-// and apart from them the keys that did not decrypt.
+// Keys gives the user's active Toss keys with plain secrets (BrokerKeyService.getDecryptedKeys),
+// and apart from them the keys that are not used: one of a broker that is no longer called
+// (broker.Registrable), which nobody tried to decrypt, and a Toss key that did not decrypt.
 type Keys interface {
 	Decrypted(ctx context.Context, userID string) (keys []broker.Key, skipped []broker.Key, err error)
 }
@@ -194,7 +207,8 @@ func (s *Service) logFailure(ctx context.Context, key broker.Key, err error) {
 func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: keys, clients: clients} }
 
 // Build is buildDashboard. An account whose key does not decrypt or whose broker call fails is
-// logged (see logFailure), left out, and listed in FailedBrokers; the others still count.
+// logged (see logFailure), left out, and listed in FailedBrokers; the others still count. A key
+// of a broker that is no longer called is listed as UNSUPPORTED_BROKER without a call or a log.
 // Hand-written holdings (see sumManual) join the positions, sums, weights and BrokerAssets, with
 // or without keys.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
@@ -302,7 +316,11 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, error)
 	}
 	fails := make([]FailedBroker, 0, len(skipped))
 	for _, k := range skipped {
-		fails = append(fails, failed(k, ReasonDecryptFailed))
+		reason := ReasonDecryptFailed
+		if !broker.Registrable(k.BrokerCode) {
+			reason = ReasonUnsupportedBroker
+		}
+		fails = append(fails, failed(k, reason))
 	}
 	var positions []Position
 	var txs []Transaction
