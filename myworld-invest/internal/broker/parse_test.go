@@ -57,7 +57,7 @@ func writeBalance(b *strings.Builder, label string, x Balance) {
 	}
 	b.WriteString("\n")
 	for _, p := range x.Positions {
-		b.WriteString(strings.Join([]string{"POS", p.StockCode, ps(p.StockName), ps(p.Market), ps(p.Currency), strconv.FormatInt(p.Quantity, 10),
+		b.WriteString(strings.Join([]string{"POS", p.StockCode, ps(p.StockName), ps(p.Market), ps(p.Currency), p.Quantity.String(),
 			pd(p.AvgPrice), pd(p.CurrentPrice), pd(p.EvaluationAmount), pd(p.EvaluationAmountKrw), pd(p.ProfitAmount), pd(p.ProfitRate)}, "|") + "\n")
 	}
 }

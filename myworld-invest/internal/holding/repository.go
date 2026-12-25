@@ -22,7 +22,7 @@ type Row struct {
 	UserID       string
 	AccountLabel string
 	StockCode    string
-	Quantity     int64
+	Quantity     jv.Decimal
 	AvgPrice     jv.Decimal
 	Memo         *string
 	UseYn        string
@@ -45,23 +45,27 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-const selectRows = `SELECT h.id, h.user_id, h.account_label, h.stock_code, h.quantity, h.avg_price::text, h.memo, h.use_yn,
+const selectRows = `SELECT h.id, h.user_id, h.account_label, h.stock_code, h.quantity::text, h.avg_price::text, h.memo, h.use_yn,
 		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country
 	FROM inv_manual_holding h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code `
 
 func scanRow(row pgx.CollectableRow) (Row, error) {
 	var r Row
-	var price string
-	if err := row.Scan(&r.ID, &r.UserID, &r.AccountLabel, &r.StockCode, &r.Quantity, &price, &r.Memo, &r.UseYn,
+	var quantity, price string
+	if err := row.Scan(&r.ID, &r.UserID, &r.AccountLabel, &r.StockCode, &quantity, &price, &r.Memo, &r.UseYn,
 		&r.CreateDt, &r.Creator, &r.ModifyDt, &r.Modifier, &r.StockName, &r.Market, &r.Country); err != nil {
 		return r, err
 	}
 	var err error
+	if r.Quantity, err = jv.Parse(trimScale(quantity)); err != nil {
+		return r, err
+	}
 	r.AvgPrice, err = jv.Parse(trimScale(price))
 	return r, err
 }
 
-// trimScale drops the zeros numeric(24,8) pads a fraction with ("70000.50000000" → "70000.5").
+// trimScale drops the zeros numeric(24,8) pads a fraction with ("70000.50000000" → "70000.5",
+// "3.00000000" → "3").
 func trimScale(s string) string {
 	if !strings.Contains(s, ".") {
 		return s
@@ -111,10 +115,10 @@ func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error)
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO inv_manual_holding
 				(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator)
-			SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::bigint, $6::text::numeric, $7::varchar, 'Y',
+			SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::text::numeric, $6::text::numeric, $7::varchar, 'Y',
 				$8::timestamp, $9::varchar
 			WHERE (SELECT count(*) FROM inv_manual_holding WHERE user_id = $2::varchar AND use_yn = 'Y') < $10::bigint`,
-			x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
+			x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
 		if err != nil {
 			return err
 		}
@@ -130,9 +134,9 @@ func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error)
 // Update rewrites what the user may change on their own row in use; it reports whether there
 // was such a row.
 func (r *Repository) Update(ctx context.Context, x Row) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4,
+	tag, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4::text::numeric,
 		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8 WHERE id = $1 AND user_id = $9 AND use_yn = 'Y'`,
-		x.ID, x.AccountLabel, x.StockCode, x.Quantity, x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID)
+		x.ID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID)
 	if err != nil {
 		return false, duplicate(err)
 	}

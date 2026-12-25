@@ -400,7 +400,7 @@ func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base 
 	if dup := call(keyless, "POST", path, row("키움", itStockKR, 1, 1), 409); dup["code"] != "INV013" {
 		t.Fatalf("duplicate = %v", dup)
 	}
-	bad := call(keyless, "POST", path, row("", itStockKR, 1.5, 0), 400)
+	bad := call(keyless, "POST", path, row("", itStockKR, 0, 0), 400)
 	if errs, _ := bad["errors"].(map[string]any); len(errs) != 3 || errs["accountLabel"] == nil || errs["quantity"] == nil || errs["avgPrice"] == nil {
 		t.Fatalf("field errors = %v", bad)
 	}
@@ -440,14 +440,13 @@ func manualHoldings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base 
 	if changed["id"] != id || changed["quantity"] != float64(20) || changed["avgPrice"] != float64(1000) {
 		t.Fatalf("updated = %v", changed)
 	}
-	var quantity int64
-	var price, useYn, creator, modifier string
-	if err := pool.QueryRow(ctx, `SELECT quantity, avg_price::text, use_yn, creator, modifier FROM inv_manual_holding
+	var quantity, price, useYn, creator, modifier string
+	if err := pool.QueryRow(ctx, `SELECT quantity::text, avg_price::text, use_yn, creator, modifier FROM inv_manual_holding
 		WHERE id = $1 AND user_id = $2 AND modify_dt >= create_dt`, id, keyless.ID).Scan(&quantity, &price, &useYn, &creator, &modifier); err != nil {
 		t.Fatal(err)
 	}
-	if quantity != 20 || price != "1000.00000000" || useYn != "Y" || creator != keyless.ID || modifier != keyless.ID {
-		t.Fatalf("stored row = %d %s %s %s %s", quantity, price, useYn, creator, modifier)
+	if quantity != "20.00000000" || price != "1000.00000000" || useYn != "Y" || creator != keyless.ID || modifier != keyless.ID {
+		t.Fatalf("stored row = %s %s %s %s %s", quantity, price, useYn, creator, modifier)
 	}
 	if list := call(keyless, "GET", path, nil, 200)["data"].([]any); len(list) != 2 || list[0].(map[string]any)["id"] != id {
 		t.Fatalf("list = %v", list)
@@ -597,7 +596,7 @@ func TestIntegrationManualHoldingStore(t *testing.T) {
 	repo := holding.NewRepository(pool)
 	row := func(userID, label string) holding.Row {
 		creator := userID
-		return holding.Row{ID: ids.NewULID(), UserID: userID, AccountLabel: label, StockCode: itStockKR, Quantity: 1,
+		return holding.Row{ID: ids.NewULID(), UserID: userID, AccountLabel: label, StockCode: itStockKR, Quantity: jv.FromInt(1),
 			AvgPrice: jv.FromInt(1), UseYn: ids.Yes, CreateDt: time.Now().UTC().Truncate(time.Microsecond), Creator: &creator}
 	}
 	count := func(userID, useYn string) (n int) {
@@ -650,14 +649,14 @@ func TestIntegrationManualHoldingStore(t *testing.T) {
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	changed := target
-	changed.UserID, changed.Quantity, changed.ModifyDt = stranger, 99, &now
+	changed.UserID, changed.Quantity, changed.ModifyDt = stranger, jv.FromInt(99), &now
 	if ok, err := repo.Update(ctx, changed); err != nil || ok {
 		t.Fatalf("update by another user = %v %v", ok, err)
 	}
 	if ok, err := repo.Retire(ctx, stranger, target.ID, now, 2); err != nil || ok {
 		t.Fatalf("delete by another user = %v %v", ok, err)
 	}
-	if kept, err := repo.Find(ctx, owner, target.ID); err != nil || kept == nil || kept.Quantity != 1 || kept.ModifyDt != nil {
+	if kept, err := repo.Find(ctx, owner, target.ID); err != nil || kept == nil || kept.Quantity.String() != "1" || kept.ModifyDt != nil {
 		t.Fatalf("the row after another user's calls = %+v %v", kept, err)
 	}
 
@@ -762,6 +761,103 @@ func TestIntegrationManualHoldingDown(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, insert, "01ITROW0000000000000000001", itStockKR, 1, 1, "Y"); err != nil {
 		t.Fatalf("insert after Up again: %v", err)
+	}
+}
+
+/*
+TestIntegrationManualHoldingFractionalQuantity runs 00008 on a real table: a quarter of a share
+is stored and read back as it was written, the table still refuses zero, the Down stops while a
+row holds a fraction and changes nothing, and with whole numbers only it goes back to bigint and
+up again without losing a value.
+*/
+func TestIntegrationManualHoldingFractionalQuantity(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_fraction")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, use_yn) VALUES ($1, 'Y')`, itStockKR); err != nil {
+		t.Fatal(err)
+	}
+	column := func() (typ string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT data_type FROM information_schema.columns
+			WHERE table_name = 'inv_manual_holding' AND column_name = 'quantity'`).Scan(&typ); err != nil {
+			t.Fatal(err)
+		}
+		return typ
+	}
+	if got := column(); got != "numeric" {
+		t.Fatalf("quantity is %s after Prepare, want numeric", got)
+	}
+
+	const owner = "01ITFRACTIONOWNER000000000"
+	repo := holding.NewRepository(pool)
+	quarter, err := jv.Parse("0.25")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creator := owner
+	row := holding.Row{ID: ids.NewULID(), UserID: owner, AccountLabel: "소수", StockCode: itStockKR, Quantity: quarter,
+		AvgPrice: jv.FromInt(1000), UseYn: ids.Yes, CreateDt: time.Now().UTC().Truncate(time.Microsecond), Creator: &creator}
+	if wrote, err := repo.Insert(ctx, row, 10); err != nil || !wrote {
+		t.Fatalf("insert of a quarter share: %v %v", wrote, err)
+	}
+	stored := func() (text string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT quantity::text FROM inv_manual_holding WHERE id = $1`, row.ID).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	if got, err := repo.Find(ctx, owner, row.ID); err != nil || got == nil || got.Quantity.String() != "0.25" || stored() != "0.25000000" {
+		t.Fatalf("read back: %+v %v, stored %s", got, err, stored())
+	}
+	if _, err := pool.Exec(ctx, `UPDATE inv_manual_holding SET quantity = 0 WHERE id = $1`, row.ID); err == nil {
+		t.Fatal("the table took a quantity of zero")
+	}
+
+	raw, err := migrations.FS.ReadFile("00008_manual_holding_fractional_quantity.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok {
+		t.Fatal("00008 has no Down")
+	}
+	_, rest, _ := strings.Cut(down, "-- +goose StatementBegin")
+	guard, alter, ok := strings.Cut(rest, "-- +goose StatementEnd")
+	if !ok {
+		t.Fatal("the Down of 00008 has no statement marks")
+	}
+	/* goose runs a migration in one transaction: a Down that stops leaves the table as it was */
+	runDown := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, guard); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, alter)
+			return err
+		})
+	}
+	if err := runDown(); err == nil || column() != "numeric" || stored() != "0.25000000" {
+		t.Fatalf("Down with a fraction in the table: %v, column %s, stored %s", err, column(), stored())
+	}
+
+	three := row
+	three.Quantity = jv.FromInt(3)
+	if ok, err := repo.Update(ctx, three); err != nil || !ok {
+		t.Fatalf("update to three shares: %v %v", ok, err)
+	}
+	if err := runDown(); err != nil || column() != "bigint" || stored() != "3" {
+		t.Fatalf("Down with whole numbers: %v, column %s, stored %s", err, column(), stored())
+	}
+	if _, err := pool.Exec(ctx, strings.TrimPrefix(up, "-- +goose Up")); err != nil {
+		t.Fatalf("Up again: %v", err)
+	}
+	if got, err := repo.Find(ctx, owner, row.ID); err != nil || got == nil || got.Quantity.String() != "3" || column() != "numeric" ||
+		stored() != "3.00000000" {
+		t.Fatalf("after Up again: %+v %v, column %s, stored %s", got, err, column(), stored())
 	}
 }
 

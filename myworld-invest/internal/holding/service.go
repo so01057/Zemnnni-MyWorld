@@ -27,6 +27,8 @@ const (
 	maxMemo      = 100
 	maxStockCode = 20
 	maxQuantity  = 1_000_000_000
+	/* quantity is numeric(24,8): a fraction of a share down to eight decimals */
+	maxQuantityScale = 8
 	/* avg_price is numeric(24,8) and stays under a trillion */
 	maxPriceScale  = 8
 	maxPriceDigits = 12
@@ -41,7 +43,8 @@ type Input struct {
 	Memo         *string
 }
 
-// Item is one holding as the API shows it. Currency is the one AvgPrice is in.
+// Item is one holding as the API shows it. Currency is the one AvgPrice is in. Quantity is a
+// JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25.
 type Item struct {
 	ID           string     `json:"id"`
 	AccountLabel string     `json:"accountLabel"`
@@ -49,7 +52,7 @@ type Item struct {
 	StockName    *string    `json:"stockName"`
 	Market       *string    `json:"market"`
 	Currency     string     `json:"currency"`
-	Quantity     int64      `json:"quantity"`
+	Quantity     jv.Decimal `json:"quantity"`
 	AvgPrice     jv.Decimal `json:"avgPrice"`
 	Memo         *string    `json:"memo"`
 }
@@ -120,10 +123,10 @@ func validate(in Input) (Row, map[string]string) {
 	if n := utf8.RuneCountInString(r.StockCode); n < 1 || n > maxStockCode || control(in.StockCode, false) {
 		fields["stockCode"] = "종목을 골라 주세요."
 	}
-	if q, ok := wholeNumber(in.Quantity); ok {
+	if q, ok := quantity(in.Quantity); ok {
 		r.Quantity = q
 	} else {
-		fields["quantity"] = "수량은 1 이상 10억 이하의 정수로 적어 주세요."
+		fields["quantity"] = "수량은 0보다 크고 10억 이하로, 소수 8자리까지 적을 수 있습니다."
 	}
 	if p, ok := price(in.AvgPrice); ok {
 		r.AvgPrice = p
@@ -149,15 +152,18 @@ func sane(d *jv.Decimal) bool {
 	return d != nil && d.Scale() >= -maxPriceDigits && d.Scale() <= 2*maxPriceDigits
 }
 
-// wholeNumber accepts 1..maxQuantity with no fraction ("3", "3.0", not "3.5").
-func wholeNumber(d *jv.Decimal) (int64, bool) {
-	if !sane(d) || d.Cmp(d.SetScale(0)) != 0 {
-		return 0, false
+// quantity accepts a number above 0 and up to maxQuantity with at most maxQuantityScale
+// decimals ("3", "0.25", not "0" or "0.123456789"), and returns it without trailing zeros
+// ("3.0" is 3).
+func quantity(d *jv.Decimal) (jv.Decimal, bool) {
+	if !sane(d) || d.Sign() <= 0 || d.Cmp(jv.FromInt(maxQuantity)) > 0 {
+		return jv.Zero(), false
 	}
-	if d.Sign() <= 0 || d.Cmp(jv.FromInt(maxQuantity)) > 0 {
-		return 0, false
+	q := d.Trimmed()
+	if q.Scale() > maxQuantityScale {
+		return jv.Zero(), false
 	}
-	return d.Int64(), true
+	return q, true
 }
 
 // price accepts a number above 0, under a trillion, with at most maxPriceScale decimals, and

@@ -193,3 +193,20 @@ func TestBodyLeniency(t *testing.T) {
 		}
 	}
 }
+
+func TestTrimmedDropsTheZerosAfterAFraction(t *testing.T) {
+	for in, want := range map[string]string{"3": "3", "3.0": "3", "3.000": "3", "0.25": "0.25", "0.2500": "0.25", "100": "100",
+		"1E+2": "100", "0": "0", "0.000": "0", "-1.50": "-1.5", "10.0100": "10.01", "1200.00": "1200"} {
+		d, err := Parse(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := d.Trimmed()
+		if got.String() != want || got.Cmp(d) != 0 {
+			t.Errorf("Trimmed(%s) = %s, want %s", in, got, want)
+		}
+		if raw, _ := got.MarshalJSON(); string(raw) != want {
+			t.Errorf("JSON of Trimmed(%s) = %s, want %s", in, raw, want)
+		}
+	}
+}
