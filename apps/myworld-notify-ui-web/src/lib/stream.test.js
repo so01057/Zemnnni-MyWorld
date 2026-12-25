@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SSE_MAX_EVENT_CHARS } from './sse.js';
 import {
-  HEARTBEAT_MS, IDLE_GRACE_MS, IDLE_MS, RECONNECT_MAX_MS, STREAM_STATUS,
-  isFatalStatus, needsPolling, openNotifyStream, reconnectDelayMs, streamNotice,
+  CONNECT_TIMEOUT_MS, HEARTBEAT_MS, IDLE_GRACE_MS, IDLE_MS, RECONNECTED_TEXT, RECONNECT_MAX_MS, STREAM_STATUS,
+  isFatalStatus, needsPolling, openNotifyStream, reconnectDelayMs, streamNotice, trackReconnect,
 } from './stream.js';
 
 const URL_ = 'http://gateway.test/api/v1/notify/stream';
@@ -390,7 +390,77 @@ test('끊긴 연결의 타이머는 남기지 않는다', async () => {
   await flush();
   s.calls[0].close();
   await s.clock.advance(1000);
-  assert.equal(s.clock.pending(), 0);
+  /* 남은 것은 새로 붙는 요청의 응답 머리 시간 제한 하나뿐이다 */
+  assert.equal(s.calls.length, 2);
+  assert.equal(s.clock.pending(), 1);
   s.controller.abort();
   await s.done;
+  assert.equal(s.clock.pending(), 0);
+});
+
+test('연결 시간 제한: 응답 머리를 30초 안에 받지 못하면 끊고 다음 재시도로 간다', async () => {
+  assert.equal(CONNECT_TIMEOUT_MS, 30000);
+  const s = start([{ hang: true }, { hang: true }, {}]);
+  await flush();
+  assert.deepEqual(s.statuses, [STREAM_STATUS.CONNECTING]);
+  await s.clock.advance(CONNECT_TIMEOUT_MS - 1);
+  assert.equal(s.calls[0].signal.aborted, false);
+  await s.clock.advance(1);
+  assert.equal(s.calls[0].signal.aborted, true);
+  assert.equal(s.statuses.at(-1), STREAM_STATUS.RECONNECTING);
+  /* 실패로 세어 간격이 늘어난다: 1초 뒤 두 번째, 그 요청도 30초 뒤 끊기고 2초 뒤 세 번째 */
+  await s.clock.advance(1000);
+  assert.equal(s.calls.length, 2);
+  await s.clock.advance(CONNECT_TIMEOUT_MS);
+  assert.equal(s.calls[1].signal.aborted, true);
+  await s.clock.advance(1999);
+  assert.equal(s.calls.length, 2);
+  await s.clock.advance(1);
+  assert.equal(s.calls.length, 3);
+  assert.equal(s.statuses.at(-1), STREAM_STATUS.LIVE);
+  s.controller.abort();
+  await s.done;
+});
+
+test('연결 시간 제한: 응답 머리를 받은 뒤에는 걸리지 않는다(본문은 무응답 시간 제한이 본다)', async () => {
+  const s = start([{}]);
+  await flush();
+  s.calls[0].send(UNREAD);
+  await s.clock.advance(CONNECT_TIMEOUT_MS + 1000);
+  assert.equal(s.calls[0].signal.aborted, false);
+  assert.deepEqual(s.statuses, [STREAM_STATUS.CONNECTING, STREAM_STATUS.LIVE]);
+  s.controller.abort();
+  await s.done;
+  assert.equal(s.clock.pending(), 0);
+});
+
+test('연결 시간 제한: 응답 머리를 기다리는 중에 로그아웃하면 바로 끝나고 타이머를 남기지 않는다', async () => {
+  const s = start([{ hang: true }]);
+  await flush();
+  s.controller.abort();
+  await s.done;
+  await s.clock.advance(120000);
+  assert.equal(s.calls.length, 1);
+  assert.equal(s.clock.pending(), 0);
+});
+
+test('trackReconnect: 끊겨 보였다가 붙었을 때만 한 번 알린다', () => {
+  const run = (statuses) => {
+    let down = false;
+    return statuses.map((status) => {
+      const next = trackReconnect(down, status);
+      down = next.down;
+      return next.announce;
+    });
+  };
+  const { CONNECTING, LIVE, RESUMING, RECONNECTING, STOPPED } = STREAM_STATUS;
+  /* 처음 붙은 것과 조용히 다시 붙은 것은 알리지 않는다 */
+  assert.deepEqual(run([CONNECTING, LIVE, RESUMING, LIVE]), [false, false, false, false]);
+  /* 끊겼다가 붙으면 한 번, 그 뒤 조용히 다시 붙을 때는 또 알리지 않는다 */
+  assert.deepEqual(run([CONNECTING, LIVE, RECONNECTING, RECONNECTING, LIVE, RESUMING, LIVE]), [false, false, false, false, true, false, false]);
+  /* "다시 연결"을 눌러 connecting을 거쳐 붙은 것도 알린다 */
+  assert.deepEqual(run([STOPPED, CONNECTING, LIVE]), [false, false, true]);
+  /* 처음부터 붙지 못하다가 붙은 것도 끊겨 보였으므로 알린다 */
+  assert.deepEqual(run([CONNECTING, RECONNECTING, LIVE]), [false, false, true]);
+  assert.equal(RECONNECTED_TEXT, '다시 연결됐어요.');
 });
