@@ -1,0 +1,2853 @@
+{
+  "problems": [],
+  "results": [
+    {
+      "scene": "login-empty",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "login-empty-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디와 비밀번호를 입력해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-wrong",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "login-wrong-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디 또는 비밀번호가 맞지 않아요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-network",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "login-network-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-busy-503",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "login-busy-503-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-cancelled",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-cancelled-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "로그인을 취소했어요.",
+          "color": "rgb(66, 74, 83)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 8.99,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-failed",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-failed-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "소셜 로그인에 실패했어요. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-unavailable-no-buttons",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-unavailable-no-buttons-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 이 방법으로 로그인할 수 없어요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-email-in-use",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "pending-email-in-use-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-expired",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "pending-expired-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-empty",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "register-empty-desktop-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "모든 항목을 입력해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-too-long",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "register-too-long-desktop-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임은(는) 50자 이하여야 합니다.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "signed-up-login-failed",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "signed-up-login-failed-desktop-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "가입됐어요. 로그인해 주세요.",
+          "color": "rgb(66, 74, 83)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 8.99,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "extra": {
+        "loginId": "made-up-user",
+        "password": "",
+        "focused": "비밀번호"
+      },
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-link-busy",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-link-busy-desktop-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "잇지 않고 돌아가기",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 잇기",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-confirm-failed",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-confirm-failed-desktop-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "다른 방법으로 로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-register-bad-char",
+      "view": "desktop",
+      "theme": "LIGHT",
+      "file": "oauth-register-bad-char-desktop-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임에 쓸 수 없는 문자가 있습니다.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "취소",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/register"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-empty",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "login-empty-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디와 비밀번호를 입력해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-wrong",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "login-wrong-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디 또는 비밀번호가 맞지 않아요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-network",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "login-network-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-busy-503",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "login-busy-503-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-cancelled",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-cancelled-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "로그인을 취소했어요.",
+          "color": "rgb(66, 74, 83)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 8.99,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-failed",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-failed-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "소셜 로그인에 실패했어요. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-unavailable-no-buttons",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-unavailable-no-buttons-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 이 방법으로 로그인할 수 없어요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-email-in-use",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "pending-email-in-use-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-expired",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "pending-expired-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-empty",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "register-empty-phone-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "모든 항목을 입력해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-too-long",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "register-too-long-phone-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임은(는) 50자 이하여야 합니다.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "signed-up-login-failed",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "signed-up-login-failed-phone-light.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "가입됐어요. 로그인해 주세요.",
+          "color": "rgb(66, 74, 83)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 8.99,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "extra": {
+        "loginId": "made-up-user",
+        "password": "",
+        "focused": "비밀번호"
+      },
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-link-busy",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-link-busy-phone-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "잇지 않고 돌아가기",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 잇기",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-confirm-failed",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-confirm-failed-phone-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "다른 방법으로 로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-register-bad-char",
+      "view": "phone",
+      "theme": "LIGHT",
+      "file": "oauth-register-bad-char-phone-light.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임에 쓸 수 없는 문자가 있습니다.",
+          "color": "rgb(138, 92, 0)",
+          "card": "rgb(255, 255, 255)",
+          "contrast": 5.81,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "취소",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/register"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-empty",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "login-empty-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디와 비밀번호를 입력해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-wrong",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "login-wrong-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디 또는 비밀번호가 맞지 않아요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-network",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "login-network-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-busy-503",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "login-busy-503-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-cancelled",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-cancelled-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "로그인을 취소했어요.",
+          "color": "rgb(173, 186, 199)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 8.75,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-failed",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-failed-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "소셜 로그인에 실패했어요. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-unavailable-no-buttons",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-unavailable-no-buttons-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 이 방법으로 로그인할 수 없어요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-email-in-use",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "pending-email-in-use-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-expired",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "pending-expired-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-empty",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "register-empty-desktop-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "모든 항목을 입력해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-too-long",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "register-too-long-desktop-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임은(는) 50자 이하여야 합니다.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "signed-up-login-failed",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "signed-up-login-failed-desktop-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "가입됐어요. 로그인해 주세요.",
+          "color": "rgb(173, 186, 199)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 8.75,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "extra": {
+        "loginId": "made-up-user",
+        "password": "",
+        "focused": "비밀번호"
+      },
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-link-busy",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-link-busy-desktop-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "잇지 않고 돌아가기",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 잇기",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-confirm-failed",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-confirm-failed-desktop-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "다른 방법으로 로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-register-bad-char",
+      "view": "desktop",
+      "theme": "DARK",
+      "file": "oauth-register-bad-char-desktop-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임에 쓸 수 없는 문자가 있습니다.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "취소",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/register"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-empty",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "login-empty-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디와 비밀번호를 입력해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-wrong",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "login-wrong-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "아이디 또는 비밀번호가 맞지 않아요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-network",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "login-network-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "login-busy-503",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "login-busy-503-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-cancelled",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-cancelled-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "로그인을 취소했어요.",
+          "color": "rgb(173, 186, 199)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 8.75,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-failed",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-failed-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "소셜 로그인에 실패했어요. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-social auth-social--google",
+          "parent": "auth-social-area"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-unavailable-no-buttons",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-unavailable-no-buttons-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 이 방법으로 로그인할 수 없어요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-email-in-use",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "pending-email-in-use-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "pending-expired",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "pending-expired-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-empty",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "register-empty-phone-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "모든 항목을 입력해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "register-too-long",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "register-too-long-phone-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임은(는) 50자 이하여야 합니다.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "signed-up-login-failed",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "signed-up-login-failed-phone-dark.png",
+      "emptyLive": 2,
+      "notices": [
+        {
+          "role": "status",
+          "live": "polite",
+          "tone": "auth-notice auth-notice--info",
+          "text": "가입됐어요. 로그인해 주세요.",
+          "color": "rgb(173, 186, 199)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 8.75,
+          "before": "auth-field",
+          "parent": "FORM"
+        }
+      ],
+      "social": [
+        {
+          "text": "Google로 계속",
+          "height": 48
+        },
+        {
+          "text": "카카오로 계속",
+          "height": 48
+        }
+      ],
+      "ghost": [
+        {
+          "text": "회원가입",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "extra": {
+        "loginId": "made-up-user",
+        "password": "",
+        "focused": "비밀번호"
+      },
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "GET /oauth2/providers",
+        "POST /api/v1/auth/silent",
+        "POST /api/v1/users",
+        "POST /api/v1/auth/login"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-link-busy",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-link-busy-phone-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "잇지 않고 돌아가기",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 잇기",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-confirm-failed",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-confirm-failed-phone-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "인증 세션이 만료되었습니다. 다시 시도해 주세요.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn",
+          "parent": "DIV"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "다른 방법으로 로그인",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "이 계정으로 로그인",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/confirm/made-up-token"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "oauth-register-bad-char",
+      "view": "phone",
+      "theme": "DARK",
+      "file": "oauth-register-bad-char-phone-dark.png",
+      "emptyLive": 0,
+      "notices": [
+        {
+          "role": "alert",
+          "live": "assertive",
+          "tone": "auth-notice auth-notice--warning",
+          "text": "닉네임에 쓸 수 없는 문자가 있습니다.",
+          "color": "rgb(210, 153, 34)",
+          "card": "rgb(22, 27, 34)",
+          "contrast": 6.85,
+          "before": "auth-btn auth-btn--spaced",
+          "parent": "FORM"
+        }
+      ],
+      "social": [],
+      "ghost": [
+        {
+          "text": "취소",
+          "height": 44
+        }
+      ],
+      "primary": [
+        {
+          "text": "가입 완료",
+          "height": 47
+        }
+      ],
+      "overflowX": false,
+      "apiCalls": [
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "GET /oauth2/providers",
+        "GET /api/v1/auth/oauth/pending/made-up-token",
+        "POST /api/v1/auth/oauth/register"
+      ],
+      "consoleErrors": []
+    },
+    {
+      "scene": "reannounce",
+      "log": [
+        "alert:아이디와 비밀번호를 입력해 주세요.",
+        "alert:",
+        "alert:아이디와 비밀번호를 입력해 주세요."
+      ]
+    }
+  ]
+}
