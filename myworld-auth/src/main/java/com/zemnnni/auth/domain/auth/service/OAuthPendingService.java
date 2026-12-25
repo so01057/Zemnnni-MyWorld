@@ -197,14 +197,10 @@ public class OAuthPendingService {
     @Transactional
     public OAuthLoginResult register(final OAuthRegisterRequest request, final String browserKey) {
         String token = request.getToken();
-        String nickname = request.getNickname() != null ? request.getNickname().trim() : "";
         if (token == null || token.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_TOKEN_REQUIRED);
         }
-        if (nickname.isBlank()) {
-            throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
-        }
-        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
+        String nickname = InputText.nickname(request.getNickname() == null ? null : request.getNickname().trim(), NICKNAME_MAX_LENGTH);
 
         PendingEntry entry = requireEntry(token, browserKey);
         rejectEmailInUse(entry);

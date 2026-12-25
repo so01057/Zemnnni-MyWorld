@@ -99,14 +99,14 @@ test('만료된 oauth_pending 토큰 → 에러 메시지 + 로그인 화면으�
         await route.fulfill({
             status: 410,
             contentType: 'application/json',
-            body: JSON.stringify({ success: false, message: '인증 세션이 만료되었습니다.' })
+            body: JSON.stringify({ success: false, message: '인증 세션이 만료됐어요.' })
         });
     });
 
     await page.goto(`${AUTH_UI}?oauth_pending=expiredtoken&status=existing`);
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByText('인증 세션이 만료되었습니다')).toBeVisible();
+    await expect(page.getByText('인증 세션이 만료됐어요')).toBeVisible();
     await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
 });
 

@@ -5,6 +5,7 @@ import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.*;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.auth.global.validation.InputText;
@@ -21,6 +22,7 @@ import java.util.Objects;
 
 @Slf4j
 @Service
+@ConditionalOnProperty(name = "auth.identity-verification.enabled", havingValue = "true")
 public class TossVerificationService {
 
     private static final String TOSS_API_BASE = "https://api.tosspayments.com/v1/identity-verifications";

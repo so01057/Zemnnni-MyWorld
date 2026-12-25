@@ -1,6 +1,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
@@ -24,6 +25,8 @@ import com.zemnnni.auth.global.exception.AuthErrorCode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +34,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -60,8 +65,48 @@ class UserWithdrawalServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
-                userPreferenceRepository, userAppIconRepository, tossVerificationRepository, stringRedisTemplate, passwordEncoder);
+        service = serviceWithWriteLimit(LogoutTimeRecorder.WRITE_LIMIT_MS);
+    }
+
+    private UserWithdrawalService serviceWithWriteLimit(final long writeLimitMs) {
+        return new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
+                userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
+                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각을 적는 일이 제한 시간 안에 끝나지 않으면 그만두고 탈퇴는 끝까지 한다")
+    void withdrawsWhenLogoutTimeWriteDoesNotFinish() throws Exception {
+        User user = active("hash");
+        CountDownLatch interrupted = new CountDownLatch(1);
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        doAnswer(invocation -> {
+            try {
+                new CountDownLatch(1).await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> serviceWithWriteLimit(100).withdraw(USER_ID));
+
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(user.getStatus()).isEqualTo("DELETED");
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각을 적다 예외가 나도 탈퇴는 끝까지 한다")
+    void withdrawsWhenLogoutTimeWriteFails() {
+        User user = active("hash");
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(stringRedisTemplate.opsForValue()).willThrow(new IllegalStateException("made-up"));
+
+        service.withdraw(USER_ID);
+
+        assertThat(user.getStatus()).isEqualTo("DELETED");
     }
 
     @Test

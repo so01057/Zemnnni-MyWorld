@@ -14,6 +14,7 @@ import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.entity.UserOauth;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserOauthRepository;
+import com.zemnnni.auth.global.validation.InputText;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -140,19 +141,19 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private OAuthUserInfo extractUserInfo(String provider, Map<String, Object> attrs) {
         return switch (provider.toLowerCase()) {
             case "google" -> new OAuthUserInfo(
-                    text(attrs.get("sub")),
-                    text(attrs.get("email")),
+                    id(attrs.get("sub")),
+                    email(attrs.get("email")),
                     isTrue(attrs.get("email_verified")),
-                    text(attrs.get("name"))
+                    nickname(attrs.get("name"))
             );
             case "kakao" -> {
                 Map<String, Object> account = attrs.get("kakao_account") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
                 Map<String, Object> profile = account.get("profile") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
                 yield new OAuthUserInfo(
-                        text(attrs.get("id")),
-                        text(account.get("email")),
+                        id(attrs.get("id")),
+                        email(account.get("email")),
                         isTrue(account.get("is_email_valid")) && isTrue(account.get("is_email_verified")),
-                        text(profile.get("nickname"))
+                        nickname(profile.get("nickname"))
                 );
             }
             default -> throw new OAuth2AuthenticationException("지원하지 않는 OAuth2 provider: " + provider);
@@ -161,6 +162,21 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    /* 소셜 쪽이 준 사용자 id. 제어 문자가 있으면 id가 없는 것과 같게 다뤄 로그인을 실패로 끝낸다 */
+    private static String id(Object value) {
+        return value != null && InputText.hasControlCharacter(String.valueOf(value)) ? "" : text(value);
+    }
+
+    /* 소셜 쪽이 준 이메일. 제어 문자가 있으면 다듬지 않고 그대로 둬 "견줄 수 없는 이메일"이 되게 한다 */
+    private static String email(Object value) {
+        return value != null && InputText.hasControlCharacter(String.valueOf(value)) ? String.valueOf(value) : text(value);
+    }
+
+    /* 소셜 쪽이 준 닉네임. 제어 문자는 빼고 쓴다 */
+    private static String nickname(Object value) {
+        return value == null ? "" : InputText.withoutControlCharacters(String.valueOf(value)).trim();
     }
 
     private static boolean isTrue(Object value) {

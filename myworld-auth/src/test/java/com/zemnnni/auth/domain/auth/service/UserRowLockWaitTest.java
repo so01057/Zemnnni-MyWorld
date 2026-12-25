@@ -3,6 +3,7 @@ package com.zemnnni.auth.domain.auth.service;
 import com.zemnnni.auth.domain.auth.controller.AuthController;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.AuthCookieWriter;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
@@ -85,7 +86,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRowLock.class, UserRowLockWaitTest.TestBeans.class})
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LogoutTimeRecorder.class, UserRowLock.class, UserRowLockWaitTest.TestBeans.class})
 class UserRowLockWaitTest {
 
     private static final String BUSY_CODE = "AUTH048";
@@ -216,7 +217,7 @@ class UserRowLockWaitTest {
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
 
-        assertThat(elapsedMs).isBetween(AuthService.LOGOUT_TIME_WRITE_LIMIT_MS - 200, AuthService.LOGOUT_TIME_WRITE_LIMIT_MS + 3000);
+        assertThat(elapsedMs).isBetween(LogoutTimeRecorder.WRITE_LIMIT_MS - 200, LogoutTimeRecorder.WRITE_LIMIT_MS + 3000);
         assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
         verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
         assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).hasSize(1);

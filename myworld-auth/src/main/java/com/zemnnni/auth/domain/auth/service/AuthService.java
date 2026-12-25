@@ -7,6 +7,7 @@ package com.zemnnni.auth.domain.auth.service;
 import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
@@ -18,29 +19,17 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
-import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.QueryTimeoutException;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /**
  * [AuthService] 사용자 로그인 및 토큰 발급 처리를 집행하는 비즈니스 서비스 클래스.
@@ -56,7 +45,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final UserPreferenceRepository userPreferenceRepository;
     private final PasswordEncoder passwordEncoder;
-    private final StringRedisTemplate stringRedisTemplate;
+    private final LogoutTimeRecorder logoutTimeRecorder;
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
     private volatile String placeholderPassword;
@@ -67,20 +56,14 @@ public class AuthService {
     static final long LOGOUT_RETRY_PAUSE_MS = 500;
     long logoutRetryPauseMs = LOGOUT_RETRY_PAUSE_MS;
 
-    /* 로그아웃 시각을 Redis에 적는 일은 사용자 행 잠금과 커넥션을 쥔 채 하므로 이 시간 안에 끝나지 않으면 그만둔다 */
-    static final long LOGOUT_TIME_WRITE_LIMIT_MS = 2000;
-    private static final int LOGOUT_TIME_WRITERS = 10;
-    long logoutTimeWriteLimitMs = LOGOUT_TIME_WRITE_LIMIT_MS;
-    private final ExecutorService logoutTimeWriter = newLogoutTimeWriter();
-
     /* 수동 생성자 주입 표준 */
     public AuthService(UserRepository userRepository, UserPreferenceRepository userPreferenceRepository,
-                        PasswordEncoder passwordEncoder, StringRedisTemplate stringRedisTemplate,
+                        PasswordEncoder passwordEncoder, LogoutTimeRecorder logoutTimeRecorder,
                         RefreshTokenService refreshTokenService, UserRoleResolver userRoleResolver) {
         this.userRepository = userRepository;
         this.userPreferenceRepository = userPreferenceRepository;
         this.passwordEncoder = passwordEncoder;
-        this.stringRedisTemplate = stringRedisTemplate;
+        this.logoutTimeRecorder = logoutTimeRecorder;
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
     }
@@ -226,44 +209,10 @@ public class AuthService {
         }
     }
 
-    /* 제한 시간 안에 적지 못하면 예외로 끝내 리프레시 토큰을 끊은 트랜잭션이 되돌려지게 한다. 다시 시도하지 않는다 */
+    /* 제한 시간 안에 적지 못하면 예외로 끝나 리프레시 토큰을 끊은 트랜잭션이 되돌려진다 */
     private void recordLogoutTime(final String userId) {
-        final Future<?> write = logoutTimeWriter.submit(() -> stringRedisTemplate.opsForValue().set(
-                AuthConstants.logoutKey(userId),
-                String.valueOf(System.currentTimeMillis()),
-                Duration.ofMillis(JwtUtils.getExpirationTimeMs())));
-        try {
-            write.get(logoutTimeWriteLimitMs, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            write.cancel(true);
-            throw new QueryTimeoutException("[AuthService] 로그아웃 시각 기록 제한 시간 초과", e);
-        } catch (InterruptedException e) {
-            write.cancel(true);
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("[AuthService] 로그아웃 시각 기록 중단", e);
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof RuntimeException cause) {
-                throw cause;
-            }
-            throw new IllegalStateException("[AuthService] 로그아웃 시각 기록 실패", e.getCause());
-        }
+        logoutTimeRecorder.record(userId);
         log.info("[AuthService] 통합 로그아웃 처리 완료 - 전 서비스 토큰 무효화 등록 - userId: {}", userId);
-    }
-
-    private static ExecutorService newLogoutTimeWriter() {
-        final ThreadPoolExecutor executor = new ThreadPoolExecutor(LOGOUT_TIME_WRITERS, LOGOUT_TIME_WRITERS,
-                30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), runnable -> {
-                    final Thread thread = new Thread(runnable, "auth-logout-time");
-                    thread.setDaemon(true);
-                    return thread;
-                });
-        executor.allowCoreThreadTimeOut(true);
-        return executor;
-    }
-
-    @PreDestroy
-    void stopLogoutTimeWriter() {
-        logoutTimeWriter.shutdownNow();
     }
 
     /* 스레드가 중단되면 더 시도하지 않는다 */

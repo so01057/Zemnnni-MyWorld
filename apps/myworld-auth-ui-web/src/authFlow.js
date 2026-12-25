@@ -17,7 +17,7 @@ export const MSG = {
   nicknameRequired: '닉네임을 입력해 주세요.',
   linkFailed: '계정을 잇지 못했어요. 다시 시도해 주세요.',
   /* 서버의 AUTH018과 같은 글이다. 서버 문구와 함께 바꾼다 */
-  pendingExpired: '인증 세션이 만료되었습니다. 다시 시도해 주세요.',
+  pendingExpired: '인증 세션이 만료됐어요. 다시 시도해 주세요.',
   signedUp: '가입됐어요. 로그인해 주세요.',
   tooLong: '입력한 값이 너무 길어요. 줄여서 다시 시도해 주세요.',
   badCharacter: '쓸 수 없는 문자가 들어 있어요. 지우고 다시 입력해 주세요.',

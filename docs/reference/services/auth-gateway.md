@@ -52,7 +52,7 @@
 ## 요청 값 검사와 잠금 대기 제한 (T-82a)
 
 - 로그인(`AuthService.login`): 아이디로 계정을 찾고 비밀번호를 견준 뒤에 계정 상태를 본다. 비밀번호가 맞지 않으면 계정 상태와 상관없이 401 `AUTH001`이고, 맞았는데 쓰지 않는 계정(`use_yn = 'N'`)이면 401 `AUTH002`다. 견줄 비밀번호가 없는 요청(없는 아이디, 비밀번호 없는 계정)도 견주기를 한 번 하고 `AUTH001`로 답한다. 그때 견주는 값은 auth가 뜰 때 만들어 메모리에만 두는 값이고 어느 계정의 것도 아니다.
-- 본인 확인(`TossVerificationService.confirmVerification`): 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 같지 않으면 없는 인증과 같은 404 `AUTH039`다. 로그인 없이 만든 인증 행(사용자 없음)은 로그인 없는 요청만 확인할 수 있다.
+- 본인 확인(`TossVerificationService.confirmVerification`, 기본으로 꺼져 있음. 아래 "본인 확인은 기본으로 꺼져 있음"): 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 같지 않으면 없는 인증과 같은 404 `AUTH039`다. 로그인 없이 만든 인증 행(사용자 없음)은 로그인 없는 요청만 확인할 수 있다.
 - 글자 값 검사(`InputText`): 요청으로 받는 글자 값은 칸 길이(글자 수)를 넘으면 400 `AUTH046`, 제어 문자(NUL 포함, U+0000~U+001F·U+007F~U+009F)가 들면 400 `AUTH047`이다. 조회나 저장 전에 본다.
 - 화면에 보이는 값의 새 입력(아래 표의 ◎와 ●)은 보이지 않는 문자도 400 `AUTH047`로 거절한다: 0폭 문자(U+200B, U+2060, U+FEFF), 방향 제어 문자(U+200E, U+200F, U+202A~U+202E, U+2066~U+2069), U+2028, U+2029, 짝 없는 surrogate. 이미 저장된 값은 건드리지 않고, 비밀번호에는 적용하지 않는다.
 - U+200C와 U+200D는 값의 성격에 따라 다르다. 자유 글자 값(◎: 닉네임, 포털 서비스의 `name`·`description`·`category`)은 받는다(이은 이모지와 이 문자를 쓰는 글자가 그대로 들어간다). 아이디 성격의 값(●: 가입의 아이디, 아이디 중복 확인의 아이디, 포털 서비스의 `serviceKey`)은 받지 않는다. `InputText.checkVisible`·`checkVisibleMultiline`이 앞쪽, `checkIdentifier`가 뒤쪽이다.
@@ -60,9 +60,9 @@
 
   | 요청 | 값(길이) |
   |---|---|
-  | 가입 `POST /api/v1/users` | 아이디(50) ●, 비밀번호(200), 닉네임(50) ◎ |
+  | 가입 `POST /api/v1/users` | 아이디(50) ●, 비밀번호(200), 닉네임(50) ◎, 아래 닉네임 규칙 |
   | 아이디 중복 확인 `GET /api/v1/users/check-exists` | 아이디(50) ● |
-  | 소셜 가입 `POST /api/v1/auth/oauth/register` | 닉네임(50) ◎ |
+  | 소셜 가입 `POST /api/v1/auth/oauth/register` | 닉네임(50) ◎, 아래 닉네임 규칙 |
   | 회원 목록 검색 `GET /api/v1/users` | 검색어(50) |
   | 개인 설정 수정 | `themeModeCd`(50), `language`(10) |
   | 포털 서비스 등록·수정 | `serviceKey`(50) ●, `name`(100) ◎, `description`(500, 줄바꿈·탭은 받음) ◎, `url`(500), `icon`(100), `category`(50) ◎, `visibleYn`(1), `status`(20) |
@@ -70,13 +70,29 @@
   | 본인 확인 | `identityVerificationId`(100), `callbackUrl`(500) |
 
   ◎와 ●는 보이지 않는 문자 검사도 두는 값이다. ◎는 U+200C와 U+200D를 받고 ●는 받지 않는다. 표시가 없는 값(`url`, `icon` 등)과 로그인의 아이디에는 이 검사를 두지 않는다. 가입의 비밀번호는 저장 칸이 해시라 칸 길이가 아니라 받는 길이의 상한(200자)이다. 비밀번호를 바꾸는 API는 지금 없다. 앞뒤 공백을 떼고 쓰는 값(소셜 가입 닉네임, 설정 값, `language`)은 뗀 값을 검사한다.
+- 닉네임 규칙(`InputText.nickname`, 가입과 소셜 가입, T-89): 위 검사에 더해 셋을 본다. 이미 저장된 닉네임은 바꾸지 않는다.
+  - 보이는 글자가 하나도 없는 값(공백류, 한글 채움 문자 U+3164·U+115F·U+1160·U+FFA0, U+00AD, U+034F, U+180E, U+2061~U+2064, U+206A~U+206F, 태그 문자, 0폭 문자, 변형 선택자만으로 된 값)은 빈 값과 같은 400 `AUTH016`이다.
+  - 채움 문자, U+00AD, U+180E, U+2061~U+2064, U+206A~U+206F, 태그 문자(U+E0000~U+E007F)는 섞여 있어도 400 `AUTH047`이다. 변형 선택자와 U+034F는 섞여 있으면 받는다. 태그 문자로 만드는 지역 깃발 이모지는 받지 않는다.
+  - 저장 전에 NFC로 맞추고, 길이도 맞춘 값으로 센다.
 - 사용자 행 잠금의 대기 제한(`UserRowLock`): 갱신·재사용 감지·소셜 계정 잇기 확인(`OAuthPendingService`의 `findByIdForUpdate`)이 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다. 잇기 확인의 대기 정보도 남는다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL lock_timeout = '5000ms'`(로그아웃은 `'4000ms'`), 뒤에 `SET LOCAL lock_timeout TO DEFAULT`를 보내 잠그는 동안에만 제한을 둔다. 다른 문장의 잠금 대기는 전과 같다.
 - 로그아웃(`AuthService.logout`): 잠금을 얻지 못하면 바로 끝내지 않고 다시 시도한다. 시도는 3번까지, 한 번에 4초까지 기다리고 사이에 0.5초 쉰다(합쳐 13초). 시도마다 새 트랜잭션이고, 쉬는 동안에는 잠금도 커넥션도 쥐지 않는다. 요청 하나가 한때에 쥐는 커넥션은 하나다. 끝까지 얻지 못하면 503 `AUTH048`과 `Retry-After: 5`다.
 - 로그아웃의 순서: refresh 토큰을 끊는 트랜잭션 안에서, 끊은 것을 DB에 보낸 뒤 커밋 전에 Redis에 로그아웃 시각을 적는다. 잠금을 얻지 못했으면 로그아웃 시각을 적지 않고, 로그아웃 시각을 적지 못했으면 끊은 것이 되돌려진다. 어느 쪽이든 실패한 로그아웃은 토큰, 로그아웃 시각, 쿠키를 모두 그대로 둔다. 남는 경우는 로그아웃 시각만 남는 쪽뿐이다: 로그아웃 시각을 적은 뒤 DB 커밋이 실패했거나, 아래 제한 시간을 넘겨 그만둔 쓰기가 이미 Redis에 보내져 뒤늦게 적힌 경우다(응답은 5xx이고 다시 로그아웃하면 된다).
-- 로그아웃 시각 쓰기의 제한(`AuthService.LOGOUT_TIME_WRITE_LIMIT_MS`): 이 쓰기는 사용자 행 잠금과 커넥션을 쥔 채 하므로 2초 안에 끝나지 않으면 그만두고 500 `COMMON500`으로 끝낸다. 끊은 것은 되돌려지고 다시 시도하지 않는다. 이 쓰기에만 두는 제한이고 auth의 Redis 설정(`application*.yml`)과 다른 Redis 사용처(탈퇴의 로그아웃 시각, 탈퇴 이벤트 보내기)는 그대로다. 쓰기는 따로 둔 스레드(10개까지)에서 하고 제한을 넘기면 그 스레드를 중단시킨다.
+- 로그아웃 시각 쓰기의 제한(`LogoutTimeRecorder.WRITE_LIMIT_MS`): 로그아웃과 탈퇴는 트랜잭션(커넥션, 행 잠금)을 쥔 채 이 쓰기를 하므로 2초까지만 기다린다. 로그아웃은 넘기면 500 `COMMON500`으로 끝나고 끊은 것이 되돌려지며 다시 시도하지 않는다. 탈퇴는 넘기거나 실패해도 경고 로그를 남기고 끝까지 한다(이미 나간 access token은 만료로 끝난다). auth의 Redis 설정(`application*.yml`)은 그대로다. auth가 Redis를 부르는 나머지 한 곳(탈퇴 이벤트 보내기 `UserWithdrawalPublisher`)은 트랜잭션 밖이라 제한을 두지 않았다. 트랜잭션 안에서 로그아웃 시각을 적을 때는 `StringRedisTemplate`을 직접 부르지 말고 `LogoutTimeRecorder`를 쓴다. 쓰기는 따로 둔 스레드(10개까지)에서 하고 제한을 넘기면 그 스레드를 중단시킨다.
 - 로그아웃 하나의 최악 시간: 잠금 대기만으로는 4초 × 3번 + 쉬는 0.5초 × 2번 = 13초다. 로그아웃 시각 쓰기는 잠금을 얻은 시도에서 한 번만 하므로, 마지막 시도가 4초 끝에 잠금을 얻고 쓰기가 2초를 다 쓰면 13초 + 2초 = 15초다. Redis가 답하지 않을 때 로그아웃 하나가 사용자 행 잠금과 커넥션을 쥐는 시간은 2초까지다.
 - 커넥션 풀 대기 제한(지금 값): auth는 Hikari 설정을 따로 두지 않아 기본값이다. 풀 크기 10(`maximum-pool-size`), 커넥션을 기다리는 시간 30초(`connection-timeout`). 30초 안에 커넥션을 얻지 못한 요청은 500 `COMMON500`이다. 이 값은 이번에 바꾸지 않았다.
 - 테스트: `LoginValueCheckTest`(로그인 응답, 길이·문자 검사), `TossVerificationServiceTest`, `InputTextTest`, `UserServiceValueCheckTest`, `UserRowLockTest`(PostgreSQL에 보내는 문장과 순서), `UserRowLockWaitTest`(H2에서 잠금을 얻지 못한 갱신·로그아웃의 503, 다시 시도해 끝나는 로그아웃, 로그아웃 시각을 적지 못한 로그아웃, 로그아웃 시각 쓰기가 제한 시간 안에 끝나지 않은 로그아웃), `AuthServiceTest`(로그아웃의 다시 시도, 로그아웃 시각 쓰기의 제한), `OAuthPendingServiceTest`(잇기 확인의 잠금 대기 제한). 테스트는 H2로 돈다. 실제 PostgreSQL에서 `lock_timeout`이 걸리는지는 검증 단계에서 본다.
+
+## 본인 확인은 기본으로 꺼져 있음 (T-89)
+
+- `/api/v1/auth/toss/request`, `/api/v1/auth/toss/confirm`을 부르는 화면이 없어 기본으로 닫았다. 컨트롤러와 `TossVerificationService`는 `auth.identity-verification.enabled`가 `true`일 때만 등록된다. 꺼져 있으면 두 경로는 없는 경로와 같은 404 `COMMON404`이고 본인 확인 서비스로 나가는 호출도 없다. 코드와 테이블(`auth_toss_verifications`)은 남아 있고, 탈퇴는 전처럼 이 테이블의 행을 지운다.
+- 켜려면 auth의 `application*.yml`에 `auth.identity-verification.enabled: true`를 넣거나 환경 변수 `AUTH_IDENTITYVERIFICATION_ENABLED=true`를 준다. 지금 이 값을 켜 둔 설정은 없다.
+- 다시 켜기 전에 먼저 할 일: 로그인 없이 시작한 확인을 시작한 브라우저에 묶는다(소셜 로그인 대기 정보를 `oauthPending` 쿠키로 묶는 것과 같은 방식). 이것 없이 켜지 않는다.
+
+## 서버 세션 (T-89)
+
+- auth는 로그인 상태를 서버 세션에 두지 않는다(`SecurityConfig`의 `RequestAttributeSecurityContextRepository`). `sessionCreationPolicy`는 어떤 값으로도 부르지 않는다. 부르면 Spring Security가 `SessionManagementFilter`를 더해, 세션이 있는 브라우저의 응답마다 `JSESSIONID`를 새로 내린다. 요청마다 gateway가 넣은 헤더로 인증을 세우고, 로그인·갱신·보통 API의 응답에는 `JSESSIONID`가 없다.
+- 세션은 소셜 로그인 구간에만 있다. `/oauth2/authorization/{provider}`가 만들고 콜백(`/login/oauth2/code/{provider}`)이 읽는다. Spring Security가 `state`를 여기에 두고 콜백에서 맞춰 보기 때문이다. 콜백이 성공하면 세션 id가 바뀌어 콜백 응답에도 `JSESSIONID`가 있다. 이 세션에는 로그인 정보가 없어, 이 쿠키로는 로그인한 것이 되지 않는다.
+- 테스트: `ServerSessionTest`(실제 필터 체인과 내장 서버, 지어낸 소셜 서버).
 
 ## 소셜 로그인 확인 단계 (T-66a, T-66b)
 
@@ -130,7 +146,8 @@
 - 긴 이메일(T-82b): 소셜 쪽이 준 이메일이 맞춘 뒤에도 `auth_users.email` 칸(100자)보다 길면 이메일이 없는 소셜 계정으로 다룬다(`CustomOAuth2UserService`). 대기 상태는 `new`이고 가입하면 이메일을 저장하지 않으며 표식은 `N`이다. 같은 이메일의 계정을 찾지도 않는다(그 길이의 이메일은 저장된 적이 없다). `[CustomOAuth2UserService] 이메일이 길어 저장하지 않음 - provider: <provider>` 한 줄을 남기고 이메일 원문은 남기지 않는다. 전에는 가입에서 500이었다.
 - `email_verified_yn`(V7): `Y`로 쓰는 곳은 둘이다. (가) 소셜 가입(register)이 확인된 이메일을 저장할 때. (나) 이미 이어진 소셜 계정으로 로그인(`existing`의 confirm)할 때, 소셜 쪽이 이메일을 확인했다고 알려 주고 그 이메일이 계정에 저장된 이메일과(앞뒤 공백을 떼고 소문자로 맞춘 값으로) 같을 때(`OAuthPendingService.markEmailVerifiedIfConfirmed`, `UserRepository.markEmailVerified`). 기본값은 `N`이고 V7 전에 있던 행은 모두 `N`으로 남으므로, 그 전에 소셜로 가입한 계정은 (나)로 `Y`가 된다. (나)는 소셜 쪽이 확인됨을 주지 않거나 이메일이 다르면 `N` 그대로 두고, `Y`를 `N`으로 내리지 않고, 저장된 이메일이 없는 계정에 이메일을 채우지 않고, 저장된 이메일을 바꾸지 않는다. 아이디·비밀번호 계정(`auth_provider = 'LOCAL'`)과 정지·탈퇴 계정은 올리지 않는다. 올릴 때 `[OAuthPendingService] 소셜 쪽이 확인한 이메일이 저장된 이메일과 같아 확인 표식을 올림 - userId: <내부 계정 id>, provider: <provider>` 한 줄을 남긴다. 이 칸은 `Y`와 `N`만 받는다(V9의 CHECK `ck_auth_users_email_verified_yn`. 다른 Y/N 칸에는 CHECK가 없다). 탈퇴는 이메일을 비우면서 `N`으로 되돌린다. 지금 auth에는 계정의 이메일을 바꾸는 기능이 없다. 만들 때는 이 값을 함께 `N`으로 되돌려야 한다. 한계: 이 표식은 가입 때나 이어진 소셜 계정으로 로그인한 때에 소셜 쪽이 그 이메일을 확인했다는 뜻이고, 그 뒤에도 그 이메일을 쓰고 있는지는 다시 확인하지 않는다(소셜 쪽 이메일이 나중에 달라져도 `Y`는 그대로다). 되돌리기는 마이그레이션 파일 머리말에 있다(칸 삭제, 이전 버전 auth는 이 칸을 읽지 않는다).
 - 감사 로그: 연동을 만들면 `[OAuthPendingService] 감사: 소셜 계정 연동 - userId: <내부 계정 id>, provider: <provider>, at: <시각>` 한 줄을 남긴다. 이메일과 소셜 쪽 사용자 id는 남기지 않는다.
-- 이미 이어진 계정의 confirm은 연동을 새로 만들지 않고, 저장된 연동이 그 계정의 것인지 한 번 더 본 뒤에만 로그인시킨다. 거절 때 화면은 서버가 준 문구 "이미 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."를 로그인 화면에 보인다. 어떤 방법으로 가입됐는지는 알리지 않는다.
+- 이미 이어진 계정의 confirm은 연동을 새로 만들지 않고, 저장된 연동이 그 계정의 것인지 한 번 더 본 뒤에만 로그인시킨다. 거절 때 화면은 서버가 준 문구 "이미 가입된 이메일이에요. 처음 가입한 방법으로 로그인해 주세요."를 로그인 화면에 보인다. 어떤 방법으로 가입됐는지는 알리지 않는다.
+- 소셜 쪽이 준 글자 값의 검사(T-89, `CustomOAuth2UserService`): 제어 문자(NUL 포함)가 든 값은 DB까지 가지 않는다. 이메일이면 견줄 수 없는 이메일로 보아 `email_in_use`가 되고(잇지도 가입하지도 않는다), 닉네임이면 그 글자를 빼고 쓰며 남는 것이 없으면 닉네임이 없을 때와 같다. 소셜 사용자 id면 id가 없을 때와 같은 로그인 실패(`oauth_failed`)다. 앞뒤 공백을 떼기 전의 값으로 본다.
 - 소셜 쪽이 이메일을 확인했는지: 구글은 `email_verified`, 카카오는 `kakao_account.is_email_valid`와 `is_email_verified`가 모두 참일 때 확인된 것으로 본다. 대기 정보(`PendingEntry.emailVerified`)에 들고 있다. 가입(register)은 확인된 이메일만 `auth_users.email`과 `auth_user_oauth.email`에 저장하고, 확인되지 않은 이메일은 저장하지 않는다(가입은 받는다). 확인된 이메일을 저장한 계정에는 `auth_users.email_verified_yn = 'Y'`를 함께 남긴다(T-66b, V7). 이유: `auth_users.email`은 NULL을 허용하고 `uq_auth_users_email`은 NULL끼리 부딪히지 않아 마이그레이션 없이 되고, 카카오는 이메일이 없거나 확인되지 않은 계정이 흔해 가입을 거절하면 쓸 수 없는 사용자가 생긴다. 그래서 T-66a 배포 뒤에 소셜 가입으로 저장된 이메일은 "소셜 쪽이 확인한 이메일"이다. 그 전에 저장된 행은 확인 여부를 알 수 없어 V7이 모두 `N`으로 둔다.
 - 대기 정보는 소셜 로그인을 한 브라우저에 묶인다. 콜백이 추측할 수 없는 값(256비트 난수)을 쿠키 `oauthPending`으로 내리고(`HttpOnly; Secure; Path=/api/v1/auth/oauth; Max-Age=600; SameSite=Strict`, Domain 없음) 같은 값을 대기 정보와 함께 둔다. 조회·confirm·register는 주소의 토큰과 이 쿠키가 함께 맞을 때만 된다. 쿠키가 없거나 틀리면 없는 토큰·만료된 토큰과 같은 410 `AUTH018`이다. confirm·register가 성공하면 쿠키를 지운다.
 - `SameSite=Strict`인 이유: 이 쿠키를 싣는 요청은 auth-ui(`auth.zemnnni.com`)가 gateway(`api.zemnnni.com`)로 보내는 fetch뿐이고 둘은 같은 사이트다. 쿠키는 소셜 사이트에서 돌아오는 콜백 응답이 내리는데, 최상위 이동의 응답이라 Strict여도 저장된다. 확인(2026-12-24, Chromium 153, 로컬 흉내 서버 셋: 다른 사이트 역할 `127.0.0.1`, 콜백·API 역할 `localhost`의 한 포트, 화면 역할 `localhost`의 다른 포트): 다른 사이트에서 302로 돌아올 때와 그 사이트의 문서가 이동시킬 때 모두, 화면의 `credentials: 'include'` GET·POST에 쿠키가 실렸다. 경로 밖(`/api/v1/auth/silent`) 요청, `credentials` 없는 요청, 다른 사이트 문서가 보낸 요청에는 실리지 않았다. Lax도 같은 결과여서 더 좁은 Strict를 골랐다. Firefox·Safari와 운영 도메인(https)에서는 확인하지 않았다.
@@ -139,7 +156,7 @@
 - 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
 - 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. gateway가 남기는 로그의 주소도 같은 규칙으로 가린다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. Go 서비스의 공통 오류 로그(`go-common/response`의 `Fail`)도 같은 규칙으로 가린다(T-85): 규칙은 `go-common/redact`의 `Path`·`RequestPath` 한 곳에 있고, Java 테스트와 같은 입력 표로 결과가 같음을 본다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 대소문자나 앞뒤 공백만 다른 이메일도 같은 값으로 맞춰 저장하므로 같은 제약에 걸리고, 옛 행과 앞뒤 공백·대소문자만 달라 `lower(btrim(email))` 인덱스(`uq_auth_users_email_lower`, V9)에 걸린 경우도 같게 처리한다(T-82b). 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
-- 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정입니다. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
+- 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정이에요. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
 - 동시 가입에서 진 쪽의 대기 토큰은 쓰인 것으로 처리된다(제약 위반 전에 "찾고 지우기"가 끝났다). 그 뒤에는 쿠키가 있어도 410 `AUTH018`이고, 소셜 로그인부터 다시 해야 한다. 이메일 동시 가입(`AUTH044`)에서 진 쪽도 같다.
 - 콜백 성공 처리(`OAuth2AuthenticationSuccessHandler`)는 T-66a 전에는 대기 토큰을 읽는 줄에서 `ClassCastException`이 났다(`String.valueOf(principal.getAttribute(..))`가 `valueOf(char[])`로 컴파일됨). 그래서 소셜 로그인은 콜백에서 멈췄다. T-66a에서 함께 고쳤다.
 - 테스트: `OAuthPendingStoreTest`(브라우저 묶기, 동시 사용, 만료·상한, 스레드 수, 이메일 가리기), `CustomOAuth2UserServiceTest`(상태 판정, 잇는 조건, 이메일 비교, 이메일 확인 여부), `OAuthPendingServiceTest`(쿠키 없이는 안 됨, 조건이 아니면 잇지 않음, 눌러야 이어짐과 다시 보기, 감사 로그, 확인된 이메일만 저장과 표식, 동시 confirm·register, 같은 이메일·같은 소셜 계정의 동시 가입, 대소문자만 다른 이메일의 동시 가입, 긴 이메일, 잠근 뒤 조건 5 다시 보기, 거절 로그), `UserEmailMigrationTest`(V9의 순서와 내용, V9이 행의 값을 바꾸지 않음, CHECK가 Y/N이 아닌 값을 거절, 대소문자·공백이 섞인 기존 행도 찾고 그 행이 그대로 남음. 메모리 DB라 중복 세기와 `lower(btrim(email))` 인덱스는 실제 PostgreSQL에서 따로 본다), `SqlErrorLogSettingTest`(SQL 오류 로거가 꺼져 있음), auth-ui의 `oauthLink.test.js`(잇기 화면, 눌렀을 때만 요청), `OAuthPendingControllerTest`(쿠키 전달·삭제, 콜백 쿠키 속성, 로그에 토큰 없음).
@@ -299,6 +316,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-26 T-89: 쓰지 않는 본인 확인 경로를 기본으로 닫음(`auth.identity-verification.enabled`). 탈퇴의 로그아웃 시각 쓰기에도 2초 제한(`LogoutTimeRecorder`). 닉네임은 보이는 글자가 없으면 빈 값으로 보고, 채움·서식 문자를 받지 않고, NFC로 맞춰 저장. 소셜 로그인 구간 밖에서는 서버 세션(`JSESSIONID`)을 만들지 않음. 소셜이 준 값의 글자를 검사함. 로그인·가입 화면에 보이는 서버 문구를 "~어요/~주세요"로 맞추고 내부 경로·이름을 뺌(auth-ui의 만료 안내도 같은 글). 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-26 T-103: 소셜 계정을 이을 때 이메일을 견주는 규칙을 엄격하게 했다. 견줄 수 없는 이메일이면 잇지 않고 `email_in_use`로 보내며 새 가입도 하지 않는다(까닭 코드 `EMAIL_NOT_COMPARABLE`). 이미 이어진 소셜 계정의 로그인은 그대로다.
 - 2026-12-25 T-82b: 새 이메일은 앞뒤 공백을 떼고 소문자로 맞춘 값으로 저장하고, 조회는 `lower(btrim(email))`를 그 값과 견준다(기존 행은 바꾸지 않는다). V9(`lower(btrim(email))` 유일 인덱스, `email_verified_yn` CHECK, 중복이 있으면 멈춤). 이메일 칸보다 긴 이메일은 이메일 없는 가입으로 받는다(500 아님). 잇기 확인이 계정 행을 잠근 뒤 조건 5도 다시 본다. 잇기·로그인 확인의 거절 로그(내부 계정 id와 까닭 코드). 소셜 로그인 실패는 로그인 화면으로 코드만 실어 보낸다(`oauth_cancelled`, `oauth_failed`), `oauth2.failure-redirect-url`은 더 쓰지 않는다. 꺼진 제공자의 302는 GET에만, 그 밖은 405. 오류 응답에 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`, `/error` 직접 열기는 404, Tomcat이 스스로 내는 오류 화면도 안내로 바꿈. gateway와 k8s는 그대로.
 - 2026-12-25 T-82a: 로그인은 비밀번호가 맞은 뒤에만 계정 상태를 알려 준다. 본인 확인은 인증 행의 사용자가 요청한 사용자와 같을 때만 처리한다. 요청 글자 값의 길이·제어 문자 검사(400 `AUTH046`, `AUTH047`, 로그인은 401 `AUTH001`)와 화면에 보이는 값의 보이지 않는 문자 거절(U+200C와 U+200D는 아이디 성격의 값에서만 거절). 로그인의 비밀번호는 문자를 가리지 않고 1,024자 상한만 둔다. 사용자 행 잠금 대기 5초 제한(503 `AUTH048`, `Retry-After`, 소셜 계정 잇기 확인 포함). 로그아웃은 잠금을 얻지 못하면 다시 시도하고, 로그아웃 시각은 refresh 토큰을 끊은 트랜잭션 안에서 적고 그 쓰기는 2초 제한을 둔다. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.

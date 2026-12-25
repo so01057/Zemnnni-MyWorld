@@ -15,12 +15,13 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 
 @Configuration
 @EnableWebSecurity
@@ -50,8 +51,11 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)
-            /* OAuth2 플로우는 세션이 필요 (state 파라미터 보관) — IF_REQUIRED 로 변경 */
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+            /* 로그인 상태를 서버 세션에 두지 않는다. 요청마다 게이트웨이의 헤더로 인증을 세운다.
+               세션은 소셜 로그인을 시작할 때만 생긴다: 콜백이 올 때까지 Spring Security가 state를 세션에 둔다.
+               sessionCreationPolicy는 쓰지 않는다. 쓰면 SessionManagementFilter가 들어와 요청마다 세션을 다룬다 */
+            .securityContext(c -> c.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+            .requestCache(RequestCacheConfigurer::disable)
             .cors(AbstractHttpConfigurer::disable)
             /* 미인증 요청: redirect 없이 401 JSON 반환 */
             .exceptionHandling(ex -> ex
@@ -73,7 +77,7 @@ public class SecurityConfig {
                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                 /* 켜진 소셜 로그인 제공자의 이름 목록 — 로그인 화면이 로그인 전에 부른다 */
                 .requestMatchers(HttpMethod.GET,  OAuthProviderController.PATH).permitAll()
-                /* Toss 본인인증 요청은 비로그인도 허용 (인증 완료 전 사용자) */
+                /* 본인 확인은 비로그인도 허용. 기본으로 꺼져 있어 컨트롤러가 없고 404다(auth.identity-verification.enabled) */
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/toss/request").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/toss/confirm").permitAll()
                 /* OAuth pending 확인/가입 — pending token 기반이므로 JWT 없이 허용 */

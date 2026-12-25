@@ -101,7 +101,9 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 로그인 뒤 돌려보내는 주소에 access token을 붙이지 않는다(T-58c) | auth-ui `App.jsx`의 `goToService`, 4.4 |
 | refresh 쿠키 `HttpOnly`, `Secure`, `SameSite=Strict` | `AuthCookieWriter` |
 | refresh token 회전과 재사용 감지(30초 유예) | `RefreshTokenService` |
-| 로그아웃 시각 이전 토큰 일괄 무효화(Redis) | `JwtAuthorizationFilter`, `AuthConstants.logoutKey` |
+| 로그아웃 시각 이전 토큰 일괄 무효화(Redis). 로그아웃과 탈퇴가 적고, 쓰기는 2초까지만 기다린다 | `JwtAuthorizationFilter`, `AuthConstants.logoutKey`, `LogoutTimeRecorder` |
+| 로그인 상태를 서버 세션에 두지 않는다. 세션은 소셜 로그인의 시작부터 콜백까지만 있고 로그인 정보가 없다(T-89) | auth `SecurityConfig` |
+| 쓰지 않는 본인 확인 경로는 기본으로 닫혀 있다. 켜려면 `application*.yml`이나 환경 변수로 `auth.identity-verification.enabled`를 켜야 하고, 그 전에 로그인 없이 시작한 확인을 시작한 브라우저에 묶어야 한다(T-89) | `TossVerificationController`, [`auth-gateway.md`](../reference/services/auth-gateway.md) |
 | 토큰의 발급·만료 시각을 서비스에 헤더로 넘김(`X-User-Token-Iat`, `X-User-Token-Exp`) | `JwtAuthorizationFilter`, `go-common/authheader`의 `TokenIssuedAt`·`TokenExpiresAt` |
 | 서명 키는 auth와 게이트웨이에만 있다 | `JwtUtils`, lint `jwt-verify-only-in-gateway` |
 | 백엔드 서비스는 `ClusterIP`, 외부에는 게이트웨이와 UI만 열린다 | `k8s/*.yaml` |

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zemnnni.auth.domain.auth.controller.AuthController;
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.support.AuthCookieWriter;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
@@ -76,7 +77,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRoleResolver.class, UserRowLock.class,
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LogoutTimeRecorder.class, UserRoleResolver.class, UserRowLock.class,
         LoginValueCheckTest.TestBeans.class})
 class LoginValueCheckTest {
 
