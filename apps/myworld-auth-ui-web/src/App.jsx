@@ -8,6 +8,7 @@ import { useState, useEffect } from 'react';
 import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
 import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
+import { SOCIAL_PROVIDERS, fetchEnabledProviders, oauthErrorMessage, searchWithoutError } from './social.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5178';
@@ -20,6 +21,11 @@ const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
 const PENDING_VIEW = { existing: 'oauth-confirm', link: 'oauth-link' };
 /* 소셜 계정의 이메일로 이미 가입된 통합계정이 있을 때의 서버 코드. 문구는 서버 응답(detail)을 그대로 보인다 */
 const EMAIL_IN_USE_CODE = 'AUTH044';
+/* 소셜 로그인 버튼. 어느 것을 그릴지는 서버가 알려 준 켜진 제공자 목록이 정한다(social.js) */
+const SOCIAL_BUTTON = {
+  google: { Logo: GoogleLogo, label: 'Google로 계속', className: 'auth-social auth-social--google' },
+  kakao:  { Logo: KakaoLogo,  label: '카카오로 계속', className: 'auth-social auth-social--kakao' },
+};
 
 /* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
 const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
@@ -39,8 +45,11 @@ export default function App() {
   const [inputLoginId, setInputLoginId]   = useState('');
   const [inputPassword, setInputPassword] = useState('');
   const [inputNickname, setInputNickname] = useState('');
-  const [error, setError]             = useState('');
+  /* 소셜 로그인이 돌려보내며 주소에 실은 안내 코드로 시작한다. 아는 코드만 문구가 된다(social.js).
+     주소는 아래 초기화에서 지우므로 처음 그릴 때의 주소로 정한다(effect가 두 번 돌아도 문구가 남는다) */
+  const [error, setError]             = useState(() => (oauthPending ? '' : oauthErrorMessage(window.location.search)));
   const [submitting, setSubmitting]   = useState(false);
+  const [providers, setProviders]     = useState(null);       /* 켜진 소셜 제공자. null: 읽는 중, []: 없음 또는 읽기 실패 */
 
   /* "돌아가기"가 갈 곳. 주소로 받은 값을 그대로 location에 넣으면 바깥 사이트로 보내는 링크가 되고,
      javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
@@ -59,6 +68,9 @@ export default function App() {
 
   /* ── 초기화: oauth_pending 있으면 pending 조회, 없으면 silent 체크 ── */
   useEffect(() => {
+    /* 켜진 소셜 로그인 목록. 세션 확인과 함께 읽어, 로그인 화면이 뜰 때는 대개 이미 정해져 있다 */
+    fetchEnabledProviders(AUTH_URL).then(setProviders);
+
     if (oauthPending) {
       setPendingToken(oauthPending);
       /* 소셜 로그인 콜백이 이 브라우저에 내린 쿠키가 함께 가야 조회된다(주소의 토큰만으로는 안 된다) */
@@ -78,6 +90,11 @@ export default function App() {
         .catch(() => { setError('서버 연결에 실패했습니다.'); setView('login'); });
       window.history.replaceState({}, '', window.location.pathname + (redirectUri ? `?redirect_uri=${encodeURIComponent(redirectUri)}` : ''));
       return;
+    }
+
+    /* 안내 코드는 위에서 읽었다. 새로 고침 때 다시 뜨지 않게 주소에서 error만 지운다 */
+    if (urlParams.has('error')) {
+      window.history.replaceState({}, '', window.location.pathname + searchWithoutError(window.location.search));
     }
 
     /* 기존 세션 확인 */
@@ -184,9 +201,23 @@ export default function App() {
     setSubmitting(false);
   };
 
-  const divider = (
-    <div className="auth-divider">
-      <div className="auth-divider-line" /> 또는 <div className="auth-divider-line" />
+  /* 구분선과 소셜 버튼은 한 덩어리다. 켜진 제공자가 없으면 구분선도 그리지 않는다.
+     목록을 읽는 동안은 같은 크기의 자리를 보이지 않게 잡아 두어, 버튼이 나타날 때 아래 줄이 밀리지 않는다 */
+  const socialNames = providers ?? SOCIAL_PROVIDERS;
+  const social = socialNames.length > 0 && (
+    <div className={providers ? 'auth-social-area' : 'auth-social-area auth-social-area--pending'} aria-hidden={providers ? undefined : true}>
+      <div className="auth-divider">
+        <div className="auth-divider-line" /> 또는 <div className="auth-divider-line" />
+      </div>
+      {socialNames.map((name) => {
+        const { Logo, label, className } = SOCIAL_BUTTON[name];
+        return (
+          <button key={name} type="button" disabled={!providers} onClick={() => handleOAuthLogin(name)} className={className}>
+            <Logo />
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -217,17 +248,7 @@ export default function App() {
             <ErrorMsg />
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '로그인 중...' : '로그인'}</button>
 
-            {divider}
-
-            <button type="button" onClick={() => handleOAuthLogin('google')} className="auth-social auth-social--google">
-              <GoogleLogo />
-              Google로 계속
-            </button>
-
-            <button type="button" onClick={() => handleOAuthLogin('kakao')} className="auth-social auth-social--kakao">
-              <KakaoLogo />
-              카카오로 계속
-            </button>
+            {social}
 
             <p className="auth-foot">
               계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); }}>회원가입</button>
