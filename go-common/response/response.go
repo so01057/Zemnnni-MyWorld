@@ -7,7 +7,9 @@
 package response
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -85,12 +87,24 @@ var (
 	ErrInternal       = &Error{Status: http.StatusInternalServerError, Code: "COMMON500", Detail: "서버에서 문제가 생겼습니다."}
 )
 
+// StatusClientClosedRequest is the status (nginx's 499) for a request its client canceled.
+const StatusClientClosedRequest = 499
+
 // Fail writes err as problem+json. An error that is not *Error becomes COMMON500 and is
 // logged; its message never reaches the client. The logged path goes through redact; the
 // response body keeps the path as requested.
+//
+// When the request was canceled and err comes from that cancellation, nobody is waiting for
+// an answer: it writes status 499 without a body and logs at Debug. Both must hold, so a
+// cancellation inside the server, or a deadline, stays a logged 500.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	e, ok := err.(*Error)
 	if !ok {
+		if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+			slog.DebugContext(r.Context(), "[response] request canceled by client", "path", redact.RequestPath(r))
+			w.WriteHeader(StatusClientClosedRequest)
+			return
+		}
 		slog.ErrorContext(r.Context(), "[response] unhandled error", "path", redact.RequestPath(r), "error", err)
 		e = ErrInternal
 	}
