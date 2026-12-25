@@ -7,8 +7,12 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -127,11 +131,11 @@ func (s *Service) byUser(ctx context.Context, userID string) ([]Subscription, er
 
 // Payload is what the service worker shows: title, body and the page to open.
 func Payload(title, body string, eventID *string) []byte {
-	url := "/"
+	page := "/"
 	if eventID != nil {
-		url = "/?eventId=" + *eventID
+		page = "/?eventId=" + *eventID
 	}
-	b, _ := json.Marshal(map[string]string{"title": title, "body": body, "url": url})
+	b, _ := json.Marshal(map[string]string{"title": title, "body": body, "url": page})
 	return b
 }
 
@@ -147,24 +151,52 @@ func (s *Service) SendToUser(ctx context.Context, userID, title, body string, ev
 		return
 	}
 	slog.InfoContext(ctx, "[PushSenderService] sendToUser 시작", "user", userID, "subscriptions", len(subs))
-	payload := Payload(title, body, eventID)
+	s.deliver(ctx, subs, Payload(title, body, eventID))
+}
+
+/* deliver sends payload to each subscription. Logs name a subscription by its row ID and push host, never by its endpoint. */
+func (s *Service) deliver(ctx context.Context, subs []Subscription, payload []byte) {
 	for _, sub := range subs {
+		host := pushHost(sub.Endpoint)
 		status, err := s.sender.Send(ctx, webpush.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, payload)
 		switch {
 		case err != nil:
-			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "endpoint", sub.Endpoint, "error", err.Error())
+			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "subscriptionId", sub.ID, "pushHost", host, "error", withoutEndpoint(err, sub.Endpoint))
 		case status == http.StatusNotFound || status == http.StatusGone:
 			if _, err := s.pool.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE id = $1`, sub.ID); err != nil {
-				slog.ErrorContext(ctx, "[PushSenderService] 만료된 구독 삭제 실패", "endpoint", sub.Endpoint, "error", err.Error())
+				slog.ErrorContext(ctx, "[PushSenderService] 만료된 구독 삭제 실패", "subscriptionId", sub.ID, "pushHost", host, "error", err.Error())
 			} else {
-				slog.InfoContext(ctx, "[PushSenderService] 만료된 구독 삭제", "endpoint", sub.Endpoint)
+				slog.InfoContext(ctx, "[PushSenderService] 만료된 구독 삭제", "subscriptionId", sub.ID, "pushHost", host)
 			}
 		case status >= 400:
-			slog.WarnContext(ctx, "[PushSenderService] 푸시 발송 실패", "status", status, "endpoint", sub.Endpoint)
+			slog.WarnContext(ctx, "[PushSenderService] 푸시 발송 실패", "status", status, "subscriptionId", sub.ID, "pushHost", host)
 		default:
-			slog.InfoContext(ctx, "[PushSenderService] 발송 결과", "status", status, "endpoint", sub.Endpoint)
+			slog.InfoContext(ctx, "[PushSenderService] 발송 결과", "status", status, "subscriptionId", sub.ID, "pushHost", host)
 		}
 	}
+}
+
+/* pushHost is the push service's host name, the only part of an endpoint the logs show: the rest identifies one browser. */
+func pushHost(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+/* withoutEndpoint is a send failure's reason without the endpoint. net/http wraps its errors in a url.Error that quotes the whole URL. */
+func withoutEndpoint(err error, endpoint string) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	msg := err.Error()
+	if endpoint == "" {
+		return msg
+	}
+	quoted := strconv.Quote(endpoint)
+	return strings.NewReplacer(quoted, "(endpoint)", endpoint, "(endpoint)").Replace(msg)
 }
 
 // Handler serves /api/v1/plan/push.

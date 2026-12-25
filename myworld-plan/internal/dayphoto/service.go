@@ -9,7 +9,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -251,51 +253,90 @@ func (s *Service) SetCover(ctx context.Context, calendarID string, date time.Tim
 	return s.List(ctx, calendarID, date, userID)
 }
 
-// Delete removes the photo. When it was the cover, the oldest photo left becomes the cover
-// (logged as a COVER change by the same member). The files go after the commit.
+// Delete removes the photo, under the same rules as DeleteMany.
 func (s *Service) Delete(ctx context.Context, calendarID, photoID, userID string) error {
-	var p Photo
+	return s.DeleteMany(ctx, calendarID, []string{photoID}, userID)
+}
+
+// DeleteMany removes the photos in one transaction: all of them, or none (PLAN045) when one is
+// not in this calendar. When a date loses its cover, the oldest photo left there becomes the
+// cover (logged as a COVER change by the same member). The files go after the commit. photoIDs
+// has no repeats.
+func (s *Service) DeleteMany(ctx context.Context, calendarID string, photoIDs []string, userID string) error {
+	var deleted []Photo
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
-		found, err := findPhoto(ctx, tx, calendarID, photoID)
+		/* Oldest date first, so two bulk deletes take the day locks in the same order and cannot deadlock. */
+		dates, err := photoDates(ctx, tx, calendarID, photoIDs)
 		if err != nil {
 			return err
 		}
-		if err := lockDay(ctx, tx, calendarID, found.Date); err != nil {
-			return err
+		for _, date := range dates {
+			gone, err := deleteFromDay(ctx, tx, calendarID, date, photoIDs, userID)
+			if err != nil {
+				return err
+			}
+			deleted = append(deleted, gone...)
 		}
-		day, err := loadDay(ctx, tx, calendarID, found.Date)
-		if err != nil {
-			return err
+		if len(deleted) != len(photoIDs) {
+			return planerr.New(planerr.DayPhotoNotFound)
 		}
-		if p, err = day.Find(photoID); err != nil {
-			return err
-		}
-		next := day.CoverAfterDelete(photoID)
-		now := platform.Now()
-		if err := deletePhoto(ctx, tx, photoID); err != nil {
-			return err
-		}
-		if err := insertLog(ctx, tx, p, ActionDelete, userID, now); err != nil {
-			return err
-		}
-		if next == "" {
-			return nil
-		}
-		np, _ := day.Find(next)
-		if err := moveCover(ctx, tx, calendarID, p.Date, next, userID, now); err != nil {
-			return err
-		}
-		return insertLog(ctx, tx, np, ActionCover, userID, now)
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.removeFiles(ctx, photoPrefix(p))
-	slog.InfoContext(ctx, "[DayPhotoService] 사진 삭제", "calendarId", calendarID, "photoId", photoID, "operator", userID)
+	s.removePhotoFiles(ctx, deleted)
+	slog.InfoContext(ctx, "[DayPhotoService] 사진 삭제", "calendarId", calendarID, "count", len(deleted), "photoIds", photoIDs, "operator", userID)
 	return nil
+}
+
+/* deleteFromDay locks the date, deletes those of photoIDs that are on it, logs each and moves the cover when it went. */
+func deleteFromDay(ctx context.Context, tx platform.DB, calendarID string, date time.Time, photoIDs []string, userID string) ([]Photo, error) {
+	if err := lockDay(ctx, tx, calendarID, date); err != nil {
+		return nil, err
+	}
+	day, err := loadDay(ctx, tx, calendarID, date)
+	if err != nil {
+		return nil, err
+	}
+	var gone []Photo
+	for _, p := range day {
+		if slices.Contains(photoIDs, p.ID) {
+			gone = append(gone, p)
+		}
+	}
+	next := day.CoverAfterDelete(photoIDs...)
+	now := platform.Now()
+	if err := deletePhotos(ctx, tx, photoIDsOf(gone)); err != nil {
+		return nil, err
+	}
+	for _, p := range gone {
+		if err := insertLog(ctx, tx, p, ActionDelete, userID, now); err != nil {
+			return nil, err
+		}
+	}
+	if next == "" {
+		return gone, nil
+	}
+	np, err := day.Find(next)
+	if err != nil {
+		return nil, err
+	}
+	if err := moveCover(ctx, tx, calendarID, date, next, userID, now); err != nil {
+		return nil, err
+	}
+	return gone, insertLog(ctx, tx, np, ActionCover, userID, now)
+}
+
+func photoIDsOf(photos []Photo) []string {
+	out := make([]string, 0, len(photos))
+	for _, p := range photos {
+		out = append(out, p.ID)
+	}
+	return out
 }
 
 // Covers lists the dates from..to that have photos, with the count and cover thumbnail, for
@@ -362,4 +403,20 @@ func (s *Service) removeFiles(ctx context.Context, prefix string) {
 	if err := s.store.DeletePrefix(context.WithoutCancel(ctx), prefix); err != nil {
 		slog.ErrorContext(ctx, "[DayPhotoService] 스토리지 파일 삭제 실패", "prefix", prefix, "error", err)
 	}
+}
+
+/* fileRemovers is how many photos' files a bulk delete removes at once: each takes a few storage calls. */
+const fileRemovers = 8
+
+func (s *Service) removePhotoFiles(ctx context.Context, photos []Photo) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, fileRemovers)
+	for _, p := range photos {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			s.removeFiles(ctx, photoPrefix(p))
+		})
+	}
+	wg.Wait()
 }

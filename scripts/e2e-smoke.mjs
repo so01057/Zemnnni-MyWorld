@@ -271,7 +271,7 @@ await step('plan: 캘린더에서 나간 멤버는 일정 담당자에서도 빠
   }
 });
 
-await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네일 → 월 대표 조회 → 대표 변경 → 삭제(다음 장이 대표) → 이력', async () => {
+await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네일 → 월 대표 조회 → 대표 변경 → 삭제(다음 장이 대표) → 이력 → 앨범 쪽 넘김 → 여러 장 지우기', async () => {
   const c = await call('POST', '/api/v1/plan/calendars', { calendarName: '스모크 사진', color: '#f59e0b' });
   expect(ok(c), `캘린더 생성 status ${c.status}`);
   const base = `/api/v1/plan/calendars/${c.json.data.id}`;
@@ -306,6 +306,20 @@ await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네�
   const logs = await call('GET', `${day}/photo-logs`);
   const actions = logs.json?.data?.map((l) => l.action).join(',');
   expect(ok(logs) && actions === 'COVER,DELETE,COVER,UPLOAD,UPLOAD', `이력 ${actions}`);
+  /* 앨범: 이 단계가 올린 사진만 훑고 지운다 */
+  const third = await upload();
+  const fourth = await upload();
+  expect(ok(third) && ok(fourth), `사진 등록 status ${third.status}/${fourth.status}`);
+  const t3 = third.json.data.id, t4 = fourth.json.data.id;
+  const page1 = await call('GET', `${base}/photos?limit=2`);
+  expect(ok(page1) && page1.json.data.photos.map((p) => p.id).join() === [t4, t3].join() && page1.json.data.nextCursor, '앨범 첫 쪽이 맞지 않음');
+  const page2 = await call('GET', `${base}/photos?limit=2&cursor=${encodeURIComponent(page1.json.data.nextCursor)}`);
+  expect(ok(page2) && page2.json.data.photos.map((p) => p.id).join() === a.id && page2.json.data.nextCursor === null, '앨범 다음 쪽이 맞지 않음');
+  const months = await call('GET', `${base}/photo-months`);
+  expect(ok(months) && JSON.stringify(months.json.data) === '[{"month":"2026-12","count":3}]', '사진이 있는 달 목록이 맞지 않음');
+  expect(ok(await call('DELETE', `${base}/photos`, { photoIds: [a.id, t3] })), '여러 장 지우기 실패');
+  const rest = await call('GET', `${base}/photos`);
+  expect(ok(rest) && rest.json.data.photos.length === 1 && rest.json.data.photos[0].id === t4 && rest.json.data.photos[0].coverYn === 'Y', '여러 장을 지우면 남은 사진이 대표가 되어야 함');
   expect(ok(await call('DELETE', base)), '캘린더 삭제 실패');
   return `이력 ${actions}`;
 });

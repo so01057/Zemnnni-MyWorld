@@ -73,9 +73,47 @@ func moveCover(ctx context.Context, db platform.DB, calendarID string, date time
 	return err
 }
 
-func deletePhoto(ctx context.Context, db platform.DB, photoID string) error {
-	_, err := db.Exec(ctx, `DELETE FROM pl_day_photos WHERE id = $1`, photoID)
+func deletePhotos(ctx context.Context, db platform.DB, photoIDs []string) error {
+	_, err := db.Exec(ctx, `DELETE FROM pl_day_photos WHERE id = ANY($1)`, photoIDs)
 	return err
+}
+
+/* photoDates is the dates the photos are on, oldest first; IDs of other calendars are ignored. */
+func photoDates(ctx context.Context, db platform.DB, calendarID string, photoIDs []string) ([]time.Time, error) {
+	rows, err := db.Query(ctx, `SELECT DISTINCT photo_date FROM pl_day_photos WHERE calendar_id = $1 AND id = ANY($2)
+		ORDER BY photo_date`, calendarID, photoIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[time.Time])
+}
+
+/*
+ * albumRows reads the calendar's photos after the cursor in album order. Reading
+ * idx_pl_day_photos_calendar_id_photo_date backwards gives this order, so there is no
+ * separate descending index.
+ */
+func albumRows(ctx context.Context, db platform.DB, calendarID string, after *Cursor, limit int) ([]Photo, error) {
+	where, args := `calendar_id = $1`, []any{calendarID, limit}
+	if after != nil {
+		where += ` AND (photo_date, create_dt, id) < ($3::date, $4::timestamp, $5)`
+		args = append(args, after.Date, after.CreateDt, after.ID)
+	}
+	rows, err := db.Query(ctx, `SELECT `+photoColumns+` FROM pl_day_photos WHERE `+where+`
+		ORDER BY photo_date DESC, create_dt DESC, id DESC LIMIT $2`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanPhoto)
+}
+
+func monthCounts(ctx context.Context, db platform.DB, calendarID string) ([]MonthCount, error) {
+	rows, err := db.Query(ctx, `SELECT to_char(photo_date, 'YYYY-MM') AS month, count(*) FROM pl_day_photos
+		WHERE calendar_id = $1 GROUP BY month ORDER BY month DESC`, calendarID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[MonthCount])
 }
 
 func insertLog(ctx context.Context, db platform.DB, p Photo, action, actor string, now time.Time) error {

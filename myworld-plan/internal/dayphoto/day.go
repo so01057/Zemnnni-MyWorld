@@ -1,6 +1,7 @@
 package dayphoto
 
 import (
+	"slices"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/planerr"
@@ -71,14 +72,14 @@ func (d Day) SetCover(id string) (changed bool, err error) {
 	return d.Cover() != id, nil
 }
 
-// CoverAfterDelete is the photo that becomes the cover when id is deleted: the oldest one
-// left, only when id was the cover. "" means the cover stays (or there is none left).
-func (d Day) CoverAfterDelete(id string) string {
-	if d.Cover() != id {
+// CoverAfterDelete is the photo that becomes the cover when ids are deleted: the oldest one
+// left, only when the cover is among them. "" means the cover stays (or there is none left).
+func (d Day) CoverAfterDelete(ids ...string) string {
+	if !slices.Contains(ids, d.Cover()) {
 		return ""
 	}
 	for _, p := range d {
-		if p.ID != id {
+		if !slices.Contains(ids, p.ID) {
 			return p.ID
 		}
 	}
