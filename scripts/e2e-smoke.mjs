@@ -341,7 +341,23 @@ async function callAs(base, asUserId, role, method, path, body) {
   return { status: res.status, json };
 }
 
-await step('회원 탈퇴 → 로그인·토큰 즉시 차단 → 서비스 데이터 삭제 → 공유 캘린더 주인 이전', async () => {
+/* 관리자 화면이 읽는 전체 목록(T-70): 공개 경로와 달리 게이트웨이가 토큰을 요구하고 auth가 관리자만 받는다 */
+await step('포털 서비스 전체 목록(/all): 로그인 없음 401 → 일반 사용자 403 → 관리자 200', async () => {
+  const path = '/api/v1/portal/services/all';
+  const anonymous = await call('GET', path, undefined, { auth: false });
+  expect(anonymous.status === 401, `로그인 없음 status ${anonymous.status}`);
+  const asUser = await call('GET', path);
+  expect(asUser.status === 403 && asUser.json?.code === 'AUTH007', `일반 사용자 → ${asUser.status} ${asUser.json?.code ?? ''}`);
+  const asAdmin = await callAs(internal.auth, '01smokeadmin00000000000000', 'ROLE_ADMIN', 'GET', path);
+  expect(ok(asAdmin) && Array.isArray(asAdmin.json.data), `관리자 status ${asAdmin.status}`);
+  const visible = await call('GET', '/api/v1/portal/services', undefined, { auth: false });
+  expect(ok(visible) && Array.isArray(visible.json.data), `공개 목록 status ${visible.status}`);
+  const allIds = new Set(asAdmin.json.data.map((s) => s.id));
+  expect(visible.json.data.every((s) => allIds.has(s.id)), '공개 목록의 서비스가 전체 목록에 없음');
+  return `${anonymous.status} / ${asUser.status} / 전체 ${asAdmin.json.data.length}개 (공개 ${visible.json.data.length}개)`;
+});
+
+await step('회원 탈퇴→ 로그인·토큰 즉시 차단 → 서비스 데이터 삭제 → 공유 캘린더 주인 이전', async () => {
   const mainToken = token;
   const leaverLogin = `${loginId}w`;
   const signup = await call('POST', '/api/v1/users', { loginId: leaverLogin, password, nickname: '탈퇴예정' }, { auth: false });

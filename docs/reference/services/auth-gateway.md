@@ -77,7 +77,7 @@
   | 경로 | 권한 | 주는 것 |
   |---|---|---|
   | `GET /api/v1/portal/services` | 공개(로그인 없음) | 보이는 줄(`visible_yn` 'Y')만. `all` 같은 쿼리는 무시한다. `?all=true`를 붙여도 400이 아니라 보이는 목록이다 |
-  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED) |
+  | `GET /api/v1/portal/services/all` | 관리자만 | 숨긴 줄까지 전체. 토큰이 없으면 401, 관리자가 아니면 403 `AUTH007`(ADMIN_REQUIRED). 관리자 화면의 서비스 탭(`adminApi.listServices`)이 이 경로로 읽는다(T-70b) |
 
 - 등록·수정·삭제(`POST`, `PUT /{id}`, `DELETE /{id}`)는 전과 같이 관리자만 한다.
 - 줄은 auth 마이그레이션 시드로 들어가 로컬과 운영이 같다. V2가 invest, portfolio, auth, admin 넷을, V6이 plan, blog, notify 셋을 넣는다(T-57p). yuunnmy는 두 사람만 쓰는 서비스라 넣지 않는다(주인 결정).
