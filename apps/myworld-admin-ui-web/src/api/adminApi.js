@@ -22,7 +22,8 @@ export function createAdminApi(api) {
     toggleUserStatus: (userId) => api.patch(`${USERS}/${userId}/toggle-status`),
     deleteUser: (userId) => api.delete(`${USERS}/${userId}`),
 
-    listServices: () => api.get(PORTAL_SERVICES, { query: { all: true } }),
+    /* 숨긴 서비스까지 전체. 공개 목록(PORTAL_SERVICES)은 보이는 서비스만 주므로 관리자 전용 경로로 읽는다 */
+    listServices: () => api.get(`${PORTAL_SERVICES}/all`),
     createService: (body) => api.post(PORTAL_SERVICES, body),
     updateService: (id, body) => api.put(`${PORTAL_SERVICES}/${id}`, body),
     deleteService: (id) => api.delete(`${PORTAL_SERVICES}/${id}`),
