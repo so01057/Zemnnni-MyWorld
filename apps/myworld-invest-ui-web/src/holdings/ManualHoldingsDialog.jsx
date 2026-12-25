@@ -14,8 +14,9 @@ import Field from '../common/Field.jsx';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE, LABEL_MAX,
   avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, quantityText, saveFailure,
-  stockOfSearchItem, validateHolding,
+  searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
+import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
 
 function Alert({ children }) {
@@ -38,7 +39,7 @@ export function HoldingList({ rows, onEdit, onDelete }) {
           <h3 className="mh-group-title">{group.label}</h3>
           <ul className="mh-list">
             {group.items.map((row) => (
-              <li key={row.id} className="mh-item">
+              <li key={row.id} className="mh-item" data-holding-row={row.id}>
                 <div className="mh-item-text">
                   <div className="mh-item-name">{row.stockName || row.stockCode}</div>
                   <div className="mh-item-meta">
@@ -91,63 +92,82 @@ function StockPicker({ investApi, stock, error, onPick }) {
     }, 300);
   };
 
+  /* 결과를 누르면 그 버튼과 검색 칸이, "종목 바꾸기"를 누르면 그 버튼이 사라진다. 새로 나타난 자리로 포커스를 옮긴다 */
+  const rootRef = useRef(null);
+  const hadStock = useRef(Boolean(stock));
+  useEffect(() => {
+    const has = Boolean(stock);
+    if (hadStock.current === has) return;
+    hadStock.current = has;
+    rootRef.current?.querySelector(has ? '[data-stock-change]' : '[data-stock-search]')?.focus();
+  }, [stock]);
+
   if (stock) {
+    /* 고른 종목은 입력 칸이 아니다. 이름표와 오류는 묶음(group)에 잇고 "종목 바꾸기" 버튼은 제 이름을 쓴다 */
     return (
-      <Field label="종목" error={error}>
-        {(field) => (
-          <div className="mh-stock-chosen">
-            <div className="mh-stock-chosen-text">
-              <span className="mh-item-name">{stock.name}</span>
-              <span className="mh-item-meta">
-                <span>{stock.stockCode}</span>
-                {stock.market && <span>{stock.market}</span>}
-                <span>{stock.currency === 'KRW' ? '원화' : '달러'}</span>
-              </span>
-            </div>
-            <button type="button" className="btn-secondary dlg-btn" {...field} onClick={() => onPick(null)}>종목 바꾸기</button>
+      <div className="dlg-field" ref={rootRef}>
+        <span className="dlg-label" id={`${listId}-label`}>종목</span>
+        <div className="mh-stock-chosen" role="group" aria-labelledby={`${listId}-label`}
+          aria-describedby={error ? `${listId}-err` : undefined}>
+          <div className="mh-stock-chosen-text">
+            <span className="mh-item-name">{stock.name}</span>
+            <span className="mh-item-meta">
+              <span>{stock.stockCode}</span>
+              {stock.market && <span>{stock.market}</span>}
+              <span>{stock.currency === 'KRW' ? '원화' : '달러'}</span>
+            </span>
           </div>
+          <button type="button" className="btn-secondary dlg-btn" data-stock-change="" onClick={() => onPick(null)}>종목 바꾸기</button>
+        </div>
+        {error && (
+          <p className="dlg-field-error" id={`${listId}-err`} role="alert">
+            <span className="error-notice-icon" aria-hidden="true">!</span>
+            <span>{error}</span>
+          </p>
         )}
-      </Field>
+      </div>
     );
   }
 
+  /* 검색 칸과 결과 버튼 목록. 화살표 키로 고르는 콤보 상자가 아니므로 그 역할을 붙이지 않는다 */
+  const shownResults = searching ? [] : (results ?? []);
   return (
-    <Field label="종목" error={error} hint="종목 이름이나 코드로 찾아 고릅니다. 예: 삼성전자 · NVDA · 005930">
-      {(field) => (
-        <>
-          <input
-            {...field}
-            type="text"
-            className="dlg-input"
-            role="combobox"
-            aria-expanded={results !== null}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            autoComplete="off"
-            placeholder="종목 검색"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          <div id={listId} className="mh-stock-results" role="listbox" aria-label="검색 결과">
-            {searching && <p className="dlg-hint" role="status">찾는 중…</p>}
-            {!searching && results !== null && results.length === 0 && <p className="dlg-hint" role="status">검색 결과가 없습니다</p>}
-            {!searching && (results ?? []).map((item) => (
-              <button
-                key={item.stockCode}
-                type="button"
-                role="option"
-                aria-selected="false"
-                className="mh-stock-option"
-                onClick={() => { onPick(stockOfSearchItem(item)); setQuery(''); setResults(null); }}
-              >
-                <span className="mh-item-name">{item.nameKr || item.nameEn || item.stockCode}</span>
-                <span className="mh-item-meta"><span>{item.stockCode}</span>{item.market && <span>{item.market}</span>}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </Field>
+    <div ref={rootRef}>
+      <Field label="종목" error={error} hint="종목 이름이나 코드로 찾아 아래 결과에서 고릅니다. 예: 삼성전자 · NVDA · 005930">
+        {(field) => (
+          <>
+            <input
+              {...field}
+              type="text"
+              className="dlg-input"
+              autoComplete="off"
+              placeholder="종목 검색"
+              data-stock-search=""
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            {/* 상태 글은 늘 있는 한 곳에 둔다(새로 생기는 요소는 읽히지 않을 수 있다) */}
+            <p className="dlg-hint mh-stock-status" role="status">{searchStatusText(searching, results)}</p>
+            {shownResults.length > 0 && (
+              <ul className="mh-stock-results" aria-label="검색 결과">
+                {shownResults.map((item) => (
+                  <li key={item.stockCode}>
+                    <button
+                      type="button"
+                      className="mh-stock-option"
+                      onClick={() => { onPick(stockOfSearchItem(item)); setQuery(''); setResults(null); }}
+                    >
+                      <span className="mh-item-name">{item.nameKr || item.nameEn || item.stockCode}</span>
+                      <span className="mh-item-meta"><span>{item.stockCode}</span>{item.market && <span>{item.market}</span>}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Field>
+    </div>
   );
 }
 
@@ -215,6 +235,8 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const bodyRef = useRef(null);
+  const setPendingFocus = usePendingFocus();
 
   const load = useCallback(async () => {
     try {
@@ -251,7 +273,13 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   const confirmDelete = async () => {
     setDeleting(true); setDeleteError('');
     try {
-      await investApi.deleteManualHolding(deleteTarget.id);
+      const { id } = deleteTarget;
+      await investApi.deleteManualHolding(id);
+      /* 확인 창을 연 "지우기" 버튼은 줄과 함께 사라진다. 줄이 없어지면 "종목 더하기"로 옮긴다 */
+      setPendingFocus(focusAfterRemoval(
+        () => bodyRef.current?.querySelector(`[data-holding-row="${id}"]`) ?? null,
+        () => bodyRef.current?.querySelector('[data-holding-add]') ?? null,
+      ));
       setDeleteTarget(null);
       await load();
       onChanged?.();
@@ -265,7 +293,6 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   const isForm = editing !== null;
 
   /* 목록과 폼을 오갈 때 눌렀던 버튼이 사라진다. 포커스가 창 밖으로 빠지지 않게 새 화면의 첫 칸으로 옮긴다 */
-  const bodyRef = useRef(null);
   const shown = useRef(isForm);
   useEffect(() => {
     if (shown.current === isForm) return;
@@ -277,7 +304,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   return (
     <>
       <Dialog title={title} onClose={onClose} busy={saving} wide closeButton portal={false}>
-        <div ref={bodyRef}>
+        <div className="dlg-root" ref={bodyRef}>
         {isForm ? (
           <HoldingForm
             key={editing === 'new' ? 'new' : editing.id}
@@ -295,7 +322,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
           <div className="dlg-body">
             <p className="dlg-note">{INVEST_BASIS_NOTE}</p>
             <div className="dlg-toolbar">
-              <button type="button" className="btn-primary dlg-btn" onClick={() => openForm('new')}>종목 더하기</button>
+              <button type="button" className="btn-primary dlg-btn" data-holding-add="" onClick={() => openForm('new')}>종목 더하기</button>
             </div>
             {loadError && <Alert>{loadError}</Alert>}
             {rows === null && !loadError && <p className="dlg-hint" role="status">불러오는 중…</p>}

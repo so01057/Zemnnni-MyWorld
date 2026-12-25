@@ -4,8 +4,15 @@ import assert from 'node:assert/strict';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE,
   avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, normalizePrice, quantityText, saveFailure,
-  stockOfSearchItem, validateHolding,
+  searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
+
+test('종목 검색 상태 글: 찾는 중, 없음, 건수. 찾기 전에는 비어 있다', () => {
+  assert.equal(searchStatusText(true, null), '찾는 중…');
+  assert.equal(searchStatusText(false, null), '');
+  assert.equal(searchStatusText(false, []), '검색 결과가 없습니다');
+  assert.equal(searchStatusText(false, [{}, {}]), '검색 결과 2건');
+});
 
 const KR = { stockCode: '000001', name: '지어낸전자', market: 'KOSPI', currency: 'KRW' };
 const US = { stockCode: 'FAKE', name: 'Made Up Inc', market: 'NASDAQ', currency: 'USD' };

@@ -1,0 +1,44 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : focusAfter
+ * @작성일 : 2026-12-25
+ * @설명 : 누른 버튼이 사라진 뒤 포커스를 둘 자리를 정한다. 화면 없이 돌 수 있게 요소 찾기는 함수로 받는다.
+ *        만든 함수는 그릴 때마다 부르고, 참을 돌려주면 끝난 것이다(usePendingFocus가 그렇게 부른다).
+ */
+import { useEffect, useRef } from 'react';
+
+/* 찾는 자리(find)가 화면에 나타나면 그리로 옮긴다. 아직 없으면 기다린다 */
+export function focusWhenShown(find) {
+  return () => {
+    const target = find();
+    if (!target) return false;
+    target.focus();
+    return true;
+  };
+}
+
+/*
+ * 지운 줄(findRow)이 화면에서 없어진 뒤 포커스를 맡긴다.
+ *   - 줄이 아직 있으면 기다린다(false).
+ *   - 줄이 없어졌는데 포커스가 이미 다른 자리에 있으면 건드리지 않는다.
+ *   - 포커스가 갈 곳을 잃었으면(body, 사라진 요소) fallback으로 옮긴다.
+ * doc은 테스트에서 바꿔 끼운다.
+ */
+export function focusAfterRemoval(findRow, findFallback, doc = globalThis.document) {
+  return () => {
+    if (findRow()) return false;
+    const active = doc?.activeElement ?? null;
+    const lost = !active || active === doc?.body || active.isConnected === false;
+    if (lost) findFallback()?.focus();
+    return true;
+  };
+}
+
+/* 다음 그리기 뒤에 할 포커스 옮기기를 맡아 둔다. 돌려준 함수에 위의 함수를 넘긴다 */
+export function usePendingFocus() {
+  const pending = useRef(null);
+  useEffect(() => {
+    if (pending.current?.()) pending.current = null;
+  });
+  return (move) => { pending.current = move; };
+}

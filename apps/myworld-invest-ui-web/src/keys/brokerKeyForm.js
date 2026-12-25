@@ -46,6 +46,11 @@ export function keyBody(form, accountSeq) {
   return body;
 }
 
+/* 명칭 바로 고치기로 보낼 값. 앞뒤 빈칸을 뗀다(비우면 명칭 없는 키가 된다) */
+export function nicknameOf(text) {
+  return String(text ?? '').trim();
+}
+
 /* 계좌 고르기는 계좌가 둘 이상일 때만 보인다 */
 export function needsAccountChoice(accounts) {
   return Array.isArray(accounts) && accounts.length >= 2;

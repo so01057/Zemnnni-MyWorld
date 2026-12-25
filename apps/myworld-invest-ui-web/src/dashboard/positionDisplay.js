@@ -154,3 +154,35 @@ export function filteredSummary(positions, usdKrwRate) {
   const profitRate = purchaseKrw > 0 ? (profitKrw / purchaseKrw) * 100 : 0;
   return { evalKrw, profitKrw, purchaseKrw, profitRate, count: (positions ?? []).length };
 }
+
+export const PENDING_LABEL = '미결제';
+
+/*
+ * 체결내역 한 줄에 보일 글자. 단가·금액이 null이면(미결제 매매의 단가 등) 0이 아니라 "-"로 보이고,
+ * 결제가 끝나지 않은 줄(settled === false)은 "미결제"로 표시한다. settled 칸이 없는 옛 응답은 결제된 것으로 본다.
+ */
+export function transactionDisplay(t) {
+  return {
+    price: moneyText(t?.price, t?.currency),
+    amount: moneyText(t?.amount, t?.currency),
+    pending: t?.settled === false,
+  };
+}
+
+/*
+ * 맨 위 "해외 주식 (달러)"·"해외 주식 손익" 카드에 넣을 값. 환율이 없어 해외 직접 입력 종목이 합계에서 빠졌으면
+ * (manualFxMissing) 서버 합계가 0으로 와도 값이 없는 것이다: 금액은 null(카드가 "-"로 그린다),
+ * 보조 줄과 수익률은 "-", 손익 색은 두지 않는다(tone 0).
+ */
+export function foreignCards(dashboard) {
+  if (dashboard?.manualFxMissing === true) {
+    return {
+      evaluation: { amount: null, sub: NO_VALUE },
+      profit: { amount: null, sub: NO_VALUE, tone: 0 },
+    };
+  }
+  return {
+    evaluation: { amount: dashboard?.foreignEvaluationUsd, sub: `≈ ${krwText(dashboard?.foreignEvaluationKrw)}` },
+    profit: { amount: dashboard?.foreignProfitKrw, sub: percentText(dashboard?.foreignProfitRate), tone: tone(dashboard?.foreignProfitKrw) },
+  };
+}

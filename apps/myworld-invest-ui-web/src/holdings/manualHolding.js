@@ -34,6 +34,13 @@ export function stockOfSearchItem(item) {
   };
 }
 
+/* 종목 검색 칸 아래 상태 글. 찾기 전(results가 null)과 결과가 있을 때는 건수만 알리거나 비운다 */
+export function searchStatusText(searching, results) {
+  if (searching) return '찾는 중…';
+  if (!Array.isArray(results)) return '';
+  return results.length === 0 ? '검색 결과가 없습니다' : `검색 결과 ${results.length}건`;
+}
+
 /* 저장된 줄을 고치기 폼으로 바꾼다 */
 export function holdingFormOf(row) {
   if (!row) return { ...EMPTY_HOLDING_FORM };

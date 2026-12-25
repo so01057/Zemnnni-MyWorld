@@ -4,6 +4,20 @@
 
 .myworld-dialog { color: var(--color-text-1); }
 
+/* 창 안이 길어 스크롤돼도(폰 폭에서 아래 칸에 포커스를 두면) 제목 줄과 ✕ 닫기는 창 위쪽에 붙어 있다.
+   공통 Dialog의 머리 줄은 본문과 함께 밀려 올라가므로, 이 앱의 두 창(.dlg-root)에서만 붙여 둔다.
+   머리 줄이 창의 안쪽 여백까지 덮게 넓히고(밑으로 지나가는 글이 비치지 않게), 포커스로 스크롤될 때 그 밑에 칸이 숨지 않게 한다 */
+.myworld-dialog:has(> .dlg-root) { --dlg-pad: var(--mw-dialog-padding, 22px); scroll-padding-top: 72px; }
+.myworld-dialog:has(> .dlg-root) > .myworld-dialog-header {
+  position: sticky; top: calc(-1 * var(--dlg-pad)); z-index: 2;
+  margin: calc(-1 * var(--dlg-pad)) calc(-1 * var(--dlg-pad)) 8px;
+  padding: calc(var(--dlg-pad) - 10px) calc(var(--dlg-pad) - 10px) 4px var(--dlg-pad);
+  background: var(--mw-color-bg-surface);
+}
+@media (max-width: 720px) {
+  .myworld-dialog:has(> .dlg-root) { --dlg-pad: var(--mw-dialog-padding-compact, 18px); }
+}
+
 .dlg-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .dlg-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
@@ -88,10 +102,10 @@
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-alt);
 }
 .mh-stock-chosen-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mh-stock-results { display: flex; flex-direction: column; gap: 4px; }
-.mh-stock-results:empty { display: none; }
+.mh-stock-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mh-stock-status:empty { display: none; }
 .mh-stock-option {
-  min-height: 44px; padding: 6px 12px; text-align: left; cursor: pointer; font-family: inherit;
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 6px 12px; text-align: left; cursor: pointer; font-family: inherit;
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px;
   border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   background: var(--color-bg-surface); color: var(--color-text-1);
@@ -103,6 +117,19 @@
 .bk-item-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.9rem; font-weight: 600; color: var(--color-text-1); overflow-wrap: anywhere; }
 .bk-item-masked { font-size: 0.78rem; font-family: monospace; color: var(--color-text-2); overflow-wrap: anywhere; }
 .bk-unsupported { font-size: 0.8rem; font-weight: 700; color: var(--color-warning); }
+/* 명칭 바로 고치기: 명칭이 곧 버튼이다(누를 곳 44px). 고칠 수 있다는 것은 색이 아니라 "명칭 고치기" 글자로 알린다 */
+.bk-name-btn {
+  min-height: 44px; min-width: 0; padding: 4px 8px; margin: -4px 0; cursor: pointer; font-family: inherit; text-align: left;
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-1);
+}
+.bk-name-btn:hover { border-color: var(--color-border); background: var(--color-bg-surface); }
+.bk-name-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.bk-name-text { font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
+.bk-name-empty { font-weight: 500; color: var(--color-text-2); }
+.bk-name-hint { font-size: 0.74rem; font-weight: 500; color: var(--color-text-2); text-decoration: underline; white-space: nowrap; }
+.bk-rename { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bk-rename-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 @media (max-width: 560px) {
   .dlg-field-pair { grid-template-columns: 1fr; }

@@ -10,9 +10,10 @@ export default function DashboardNotices({ dashboard, keys, onManageKeys }) {
   const notices = dashboardNotices(dashboard, keys);
   if (notices.length === 0) return null;
   return (
-    <ul className="dash-notices" aria-label="합계 안내">
+    <div role="status" aria-label="합계 안내">
+    <ul className="dash-notices">
       {notices.map((notice) => (
-        <li key={notice.key} className="dash-notice" role="status">
+        <li key={notice.key} className="dash-notice">
           <span className="error-notice-icon" aria-hidden="true">!</span>
           <span className="dash-notice-text">{notice.text}</span>
           {notice.action === 'keys' && (
@@ -21,5 +22,6 @@ export default function DashboardNotices({ dashboard, keys, onManageKeys }) {
         </li>
       ))}
     </ul>
+    </div>
   );
 }

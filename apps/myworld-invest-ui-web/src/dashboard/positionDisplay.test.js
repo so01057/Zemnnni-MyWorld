@@ -5,6 +5,7 @@ import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
   canOrder, comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
+  PENDING_LABEL, foreignCards, transactionDisplay,
 } from './positionDisplay.js';
 import { brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
@@ -140,6 +141,39 @@ test('필터 요약: 시세가 없거나 원화로 바꾸지 못한 줄은 평�
   /* 환율이 없으면 해외 줄은 모두 뺀다 */
   assert.deepEqual(filteredSummary(positions, null), { evalKrw: 1100, profitKrw: 100, purchaseKrw: 1000, profitRate: 10, count: 4 });
   assert.deepEqual(filteredSummary([], 1300), { evalKrw: 0, profitKrw: 0, purchaseKrw: 0, profitRate: 0, count: 0 });
+});
+
+test('체결내역: 단가·금액이 null이면 0이 아니라 "-", 결제 전이면 미결제', () => {
+  /* 토스의 미결제 매매는 단가가 null이다 */
+  const pending = transactionDisplay({ currency: 'KRW', price: null, amount: 70000, settled: false });
+  assert.deepEqual(pending, { price: '-', amount: '70,000원', pending: true });
+  assert.equal(PENDING_LABEL, '미결제');
+  const usdPending = transactionDisplay({ currency: 'USD', price: null, amount: null, settled: false });
+  assert.deepEqual(usdPending, { price: '-', amount: '-', pending: true });
+  /* 결제된 줄은 그대로. 0은 있는 값이다 */
+  assert.deepEqual(transactionDisplay({ currency: 'KRW', price: 70000, amount: 0, settled: true }), { price: '70,000원', amount: '0원', pending: false });
+  assert.deepEqual(transactionDisplay({ currency: 'USD', price: 12.5, amount: 25, settled: true }), { price: '$12.50', amount: '$25.00', pending: false });
+  /* settled 칸이 없는 옛 응답은 결제된 것으로 본다 */
+  assert.equal(transactionDisplay({ currency: 'KRW', price: 1, amount: 1 }).pending, false);
+  assert.equal(transactionDisplay(null).pending, false);
+});
+
+test('해외 카드: 환율이 없으면(manualFxMissing) 0이 아니라 값 없음이고 손익 색도 없다', () => {
+  const zero = { foreignEvaluationUsd: 0, foreignEvaluationKrw: 0, foreignProfitKrw: 0, foreignProfitRate: 0 };
+  assert.deepEqual(foreignCards({ ...zero, manualFxMissing: true }), {
+    evaluation: { amount: null, sub: '-' },
+    profit: { amount: null, sub: '-', tone: 0 },
+  });
+  /* 환율이 있는데 0인 것은 진짜 0이다 */
+  assert.deepEqual(foreignCards({ ...zero, manualFxMissing: false }), {
+    evaluation: { amount: 0, sub: '≈ 0원' },
+    profit: { amount: 0, sub: '+0.00%', tone: 0 },
+  });
+  /* manualFxMissing 칸이 없는 옛 응답은 값 그대로 */
+  assert.deepEqual(foreignCards({ foreignEvaluationUsd: 10, foreignEvaluationKrw: 13000, foreignProfitKrw: -1300, foreignProfitRate: -9.09 }), {
+    evaluation: { amount: 10, sub: '≈ 13,000원' },
+    profit: { amount: -1300, sub: '-9.09%', tone: -1300 },
+  });
 });
 
 test('가이드는 토스만 말하고 "토스증권 기반" 한 줄과 직접 입력 단계가 있다', () => {

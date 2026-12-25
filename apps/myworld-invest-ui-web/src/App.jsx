@@ -12,6 +12,7 @@ import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamE
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
+    NO_VALUE, PENDING_LABEL, foreignCards, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_COLORS, BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
@@ -203,11 +204,13 @@ function KpiCard({ label, amount, suffix = '원', prefix = '', decimals = 0, sig
         ? abs.toLocaleString('ko-KR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
         : Math.round(abs).toLocaleString('ko-KR');
     const signStr = sign ? (animated >= 0 ? '+' : '-') : (animated < 0 ? '-' : '');
+    /* 값이 없는 카드(amount가 null)는 0이 아니라 "-"로 보인다 */
+    const missing = amount === null;
 
     return (
         <div className="kpi-card">
             <div className="kpi-label">{label}</div>
-            <div className="kpi-value">{prefix}{signStr}{formatted}{suffix}</div>
+            <div className="kpi-value">{missing ? NO_VALUE : <>{prefix}{signStr}{formatted}{suffix}</>}</div>
             {sub && <div className="kpi-sub" style={{ color: subColor }}>{sub}</div>}
         </div>
     );
@@ -396,6 +399,7 @@ function TransactionList({ transactions }) {
                 <tbody>
                     {transactions.map((t, i) => {
                         const isUs = t.currency === 'USD';
+                        const shown = transactionDisplay(t);
                         return (
                             <tr key={i}>
                                 <td>{t.tradeDate}</td>
@@ -407,10 +411,15 @@ function TransactionList({ transactions }) {
                                         {t.stockName || t.stockCode}
                                     </div>
                                 </td>
-                                <td><span className={`trade-badge ${t.tradeType === 'BUY' ? 'buy' : 'sell'}`}>{t.tradeType === 'BUY' ? '매수' : '매도'}</span></td>
+                                <td>
+                                    <span className="trade-cell">
+                                        <span className={`trade-badge ${t.tradeType === 'BUY' ? 'buy' : 'sell'}`}>{t.tradeType === 'BUY' ? '매수' : '매도'}</span>
+                                        {shown.pending && <span className="trade-pending">{PENDING_LABEL}</span>}
+                                    </span>
+                                </td>
                                 <td>{fmt(t.quantity)}</td>
-                                <td style={{ fontFamily: 'monospace' }}>{isUs ? `$${fmtDec(t.price)}` : `${fmt(t.price)}원`}</td>
-                                <td style={{ fontFamily: 'monospace' }}>{isUs ? `$${fmtDec(t.amount)}` : `${fmt(t.amount)}원`}</td>
+                                <td style={{ fontFamily: 'monospace' }}>{shown.price}</td>
+                                <td style={{ fontFamily: 'monospace' }}>{shown.amount}</td>
                                 <td>
                                     <div className="broker-cell">
                                         <BrokerBadge brokerCode={t.brokerCode} small />
@@ -1602,10 +1611,10 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
                                     <td style={rn}>{i + 2}</td>
                                     <td style={cs()}>{t.tradeDate}</td>
                                     <td style={cs()}>{t.stockName || t.stockCode}</td>
-                                    <td style={cs(false, isBuy ? '#C00000' : '#0563C1')}>{isBuy ? '취득' : '처분'}</td>
+                                    <td style={cs(false, isBuy ? '#C00000' : '#0563C1')}>{isBuy ? '취득' : '처분'}{t.settled === false ? ` (${PENDING_LABEL})` : ''}</td>
                                     <td style={cs(true)}>{fmt(t.quantity)}</td>
-                                    <td style={cs(true)}>{fmt(t.price)}</td>
-                                    <td style={cs(true)}>{fmt(t.amount)}</td>
+                                    <td style={cs(true)}>{numberText(t.price)}</td>
+                                    <td style={cs(true)}>{numberText(t.amount)}</td>
                                     <td style={cs()}>{t.accountNickname || (BROKER_LABELS[t.brokerCode] ?? t.brokerCode)}</td>
                                 </tr>
                             );
@@ -2321,6 +2330,7 @@ export default function App() {
 
     /* ── 대시보드 ── */
     const d          = dashboard;
+    const foreign    = foreignCards(dashboard);
     /* 키가 없어도 직접 입력이 있으면 대시보드를 보인다. 둘 다 없을 때만 안내 화면이다 */
     const screen     = dashboardScreen(d);
     const showDash   = screen === 'dashboard';
@@ -2485,19 +2495,19 @@ export default function App() {
                                 />
                                 <KpiCard
                                     label="해외 주식 (달러)"
-                                    amount={d.foreignEvaluationUsd}
+                                    amount={foreign.evaluation.amount}
                                     prefix="$"
                                     suffix=""
                                     decimals={2}
-                                    sub={`≈ ${fmt(d.foreignEvaluationKrw)}원`}
+                                    sub={foreign.evaluation.sub}
                                 />
                                 <KpiCard
                                     label="해외 주식 손익"
-                                    amount={d.foreignProfitKrw}
+                                    amount={foreign.profit.amount}
                                     suffix="원"
                                     sign
-                                    sub={fmtPct(d.foreignProfitRate)}
-                                    subColor={colorPnl(d.foreignProfitKrw)}
+                                    sub={foreign.profit.sub}
+                                    subColor={colorPnl(foreign.profit.tone)}
                                 />
                                 {/* 환율은 토스 계좌가 준다. 받지 못했으면 0원으로 보이지 않게 카드를 두지 않는다 */}
                                 {parseFloat(d.usdKrwRate) > 0 && (
