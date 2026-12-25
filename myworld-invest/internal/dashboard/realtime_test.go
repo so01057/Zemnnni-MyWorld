@@ -135,7 +135,7 @@ func TestSnapshotTellsWhichKeyAndStocksToFollow(t *testing.T) {
 func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 	keys, clients := holdings()
 	f := &feed{conns: make(chan *feedConn, 4)}
-	hub := quote.NewHub(f, quote.Options{Enabled: true})
+	hub := quote.NewHub(f, quote.Options{Enabled: true, Linger: 20 * time.Millisecond})
 	defer hub.Close()
 	h := NewHandler(NewService(keys, clients), hub, nil)
 	r := chi.NewRouter()
