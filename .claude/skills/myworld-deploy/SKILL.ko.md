@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:856836f4d40c -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:46c29d6056a4 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -344,7 +344,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-
 
 Secret이 없으면 `deploy.sh --apply`가 백업을 다시 건너뛴다. 사본은 주인이 root로 폴더를 지울 때까지 디스크에 남는다. 이 가운데 무엇이든 하기 전에 사용자에게 확인받는다.
 
-운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기, 그 키로 서비스 계정을 만들거나 자기 비밀 키를 바꾸지 못하는 것(Deny가 없으면 할 수 있었다), `backup-key`와 `backup-key-remove`가 계정에 딸린 키를 거두는 것. 알려진 한계: 받은 객체는 목록과 크기로만 견주고 해시로는 견주지 않는다. 운영에서 확인된 것: capability 없는 root가 `hostPath`에 쓰는 것, init 컨테이너가 `600` 덤프를 읽는 것, `timeZone`을 단 예약(04:30 KST에 실제로 떠서 9초에 끝났다. 새로 받을 사진이 없던 날이다), 첫 전체 백업이 56초(약 1GB), 지어낸 객체 하나의 복구 시험 통과, 손으로 만든 Job도 `lastSuccessfulTime`을 바꾸는 것. 아직 보지 못한 것: 지연 삭제와 재시도, 금지 글자가 든 이름을 ntfs-3g가 저장하는지(컨테이너 시험은 NTFS가 아니었다. 저장하지 못하면 개수 비교에 걸려 실행이 실패한다), 대소문자만 다른 키, `kubectl create secret --from-env-file=/dev/stdin`의 확인 기록.
+운영 이미지로 띄운 로컬 MinIO에서 확인한 것(컨테이너 하나, capability 전부 drop, 루트 파일 시스템 읽기 전용): uid 0으로 `run`, 날짜를 옮긴 30일 지연 삭제, `restore-test`, `restore`, 빈 버킷 방어, 거절되는 키, 표식 파일 없음. 다른 uid로 돈 `stage-dumps`가 capability 없는 root는 읽지 못하는 `600` 파일을 읽는 것. `backup-key`, `backup-key-status`, `backup-key-remove`와 키 바꾸기, 그 키로 서비스 계정을 만들거나 자기 비밀 키를 바꾸지 못하는 것(Deny가 없으면 할 수 있었다), `backup-key`와 `backup-key-remove`가 계정에 딸린 키를 거두는 것. 알려진 한계: 받은 객체는 목록과 크기로만 견주고 해시로는 견주지 않는다. 운영에서 확인된 것: capability 없는 root가 `hostPath`에 쓰는 것, init 컨테이너가 `600` 덤프를 읽는 것, `timeZone`을 단 예약(04:30 KST에 실제로 떠서 9초에 끝났다. 새로 받을 사진이 없던 날이다), 첫 전체 백업이 56초(약 1GB), 지어낸 객체 하나의 복구 시험 통과, 손으로 만든 Job도 `lastSuccessfulTime`을 바꾸는 것, 표준 입력으로 Secret을 만드는 `kubectl create secret --from-env-file=/dev/stdin`. 아직 보지 못한 것: 지연 삭제와 재시도, 금지 글자가 든 이름을 ntfs-3g가 저장하는지(컨테이너 시험은 NTFS가 아니었다. 저장하지 못하면 개수 비교에 걸려 실행이 실패한다), 대소문자만 다른 키.
 
 ## 비밀 값
 
