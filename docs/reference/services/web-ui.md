@@ -17,10 +17,19 @@
 - 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
 - 로그인이 필요한 앱은 `useAuthSession`의 `checking`, `isLoggedIn`, `loginStalled`를 ui-common `LoginRequired`에 넘겨 "로그인 확인 중", 로그인 화면으로 보내기, 실패 안내를 그린다. 토큰을 주소에서 읽거나 `loginStalled`를 보지 않고 `redirectToLogin`을 부르지 않는다(로그인 화면과 끝없이 오간다). 흐름은 [jwt-security.md](../../explanation/jwt-security.md) 4.4.
 - 로그아웃은 `useAuthSession`의 `logout`을 부른다. 서버가 받아들였을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보내고, 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않으면 로그인 상태를 그대로 두고 화면 아래에 "로그아웃하지 못했어요. 다시 시도해 주세요."(`showNotice`)를 띄운 뒤 `false`를 돌려준다. 요청 중에는 다시 불러도 한 번만 보내고, 더보기 메뉴의 버튼은 그동안 disabled다. 로그아웃 뒤에 앱 상태를 지우는 코드는 돌려받은 값이 `true`일 때만 지운다.
+- 브라우저 저장소(`localStorage`, `sessionStorage`)는 `try` 안에서 꺼낸다. 쿠키를 전부 막은 Chromium은 `window.localStorage`를 읽는 것만으로 `SecurityError`를 던지고, 첫 렌더(`useState` 초기값)에서 맞으면 화면이 통째로 빈 화면이 된다(invest, blog 글 화면이 그랬다). 기본 인자 `storage = globalThis.localStorage`도 함수 안의 `try`에 닿기 전에 던진다. 못 쓰면 값이 없는 것으로 보고 계속 그린다. 도우미: ui-common `getSafeLocalStorage`(테마·강조색), invest `src/safeStorage.js`, blog `src/lib/commentName.js`, yuunnmy `src/lib/browserStorage.js`, auth-ui `src/cookieNotice.js`. 앱마다 `App.jsx` 등이 저장소를 직접 부르지 않는지 보는 테스트가 있다.
+- 쿠키가 막혔는지는 `navigator.cookieEnabled`로 알 수 없다. Chromium은 쿠키를 전부 막아도 `true`를 준다(2026-12-24 확인). 저장소 게터의 `SecurityError`가 신호다. 로그인 화면(auth-ui)은 이때 요청을 보내지 않고 "이 브라우저가 쿠키를 막고 있어 로그인할 수 없어요…"를 오류 줄에 보이고, 버튼을 누르면 같은 글을 다시 알린다. 저장소가 그냥 없는 문맥(`null`, DOM storage를 끈 웹뷰)은 쿠키가 될 수 있어 막지 않는다.
+- 잡은 예외의 `message`를 사용자에게 그대로 보이지 않는다(브라우저의 영어 원문이다). 화면이 쓴 한글 문구만 보인다. auth-ui는 `LoginError`로 던진 문구만 그대로 쓰고 나머지는 `messageOf`가 쿠키 안내·네트워크 안내·기본 문구로 바꾼다.
 - 디자인 토큰과 CSS는 zstack `design-system` 기준을 따른다.
 - 오류·실패 안내는 `--mw-color-warning`(앰버)과 ! 아이콘을 쓴다. 빨강은 시세 상승과 위험 동작(`--mw-color-danger`)에만 쓴다.
 - 서버가 계산·포맷한 값을 그대로 보여 준다(zstack `principle-thin-client`).
 - 공용 `createApiClient`는 바이너리 응답을 못 받는다(JSON이 아니면 `null`). `Authorization`이 필요한 이미지는 ui-common `AuthorizedImage`(자리 표시 포함)나 `useAuthorizedImage`를 쓴다. 401에서 재발급하지 않고, 바뀌거나 사라지면 요청을 중단하고 blob URL을 revoke한다. 그 밖의 파일은 앱에서 `fetch`에 `Authorization`을 붙여 받는다.
+
+## 가로 넘침
+
+- 기준: 폭 320~412에서 문서가 가로로 밀리지 않는다(`scrollWidth`가 `clientWidth` 이하). 표는 `TableWrap` 안에서만 가로로 밀린다. `overflow-x: hidden`으로 덮지 않는다.
+- `auto-fit`·`auto-fill` 격자의 최소 폭은 `minmax(min(360px, 100%), 1fr)`처럼 `min(값, 100%)`로 쓴다. 값만 쓰면 그보다 좁은 화면에서 칸이 그 폭으로 남아 화면 밖으로 나간다. admin은 `src/layout.test.js`가 확인한다.
+- `verify:e2e` 화면은 폰 폭을 390 하나로, `scrollWidth - window.innerWidth`로 잰다. 그래서 390보다 좁을 때만 넘치는 것(admin의 360px 칸은 왼쪽 여백 24px를 더해 384px라 390에서는 오른쪽 여백만 먹고 넘침 0)과 세로 스크롤 막대가 자리를 차지하는 브라우저의 넘침(창 390, `clientWidth` 375)은 못 잡는다. 넘침은 경고로만 찍히고 실패는 아니다. 화면을 고치면 320·360에서도 열어 본다.
 
 ## 서비스 워커 (`public/sw.js`)
 
@@ -52,6 +61,7 @@
 - 제품 이름표(`.brand-tag`)는 글자가 `--color-text-2`, 바탕이 `--color-primary`를 10% 섞은 값이다. 테마 색이 무엇이든 라이트·다크에서 4.5:1 이상이고, `header.test.js`가 고를 수 있는 색 전부로 계산해 확인한다.
 - 헤더 아이콘 버튼(`.svc-menu-btn`, `.app-header-icon-btn`, 헤더 안의 `.myworld-onboarding-trigger`)은 보이는 크기 32px에 `::before`로 누를 곳만 44px로 넓힌다. 크기는 `.app-header`의 `--header-btn-size`(32px)와 `--header-hit-size`(44px)로 정하고, 720px 이하에서는 보이는 크기도 44px이다(온보딩 가이드 버튼은 32px 그대로, 누를 곳만 44px).
 - 누를 곳이 겹치지 않게 `.header-controls`와 `.header-more-children`의 간격은 두 크기의 차(12px) 이상이다. 앱이 헤더나 더보기 메뉴에 이 버튼들을 직접 나란히 놓을 때는 좌우·위아래로 6px 이상 띄운다. `::before`는 `position: relative`인 버튼 위에 놓이므로 더 가까이 붙이면 이웃 컨트롤의 가장자리를 가린다.
+- 앱이 헤더에 넣는 아이콘 버튼은 `.app-header-icon-btn`을 쓴다(plan의 알림 벨). 글자 버튼(invest 종목검색, portfolio 새 포트폴리오)은 보이는 높이를 두고 앱 CSS에서 `::before`로 누를 곳만 `--header-hit-size` 높이로 넓힌다. 이 변수는 `.app-header` 안에서만 읽힌다.
 
 ## 디자인 기준
 
@@ -69,6 +79,16 @@
 - 앱의 dev 서버는 `scripts/e2e-vite-server.mjs`로 띄우고 의존성 캐시를 서버마다 `<앱>/node_modules/.vite-e2e/<포트>`로 따로 쓴다. 같은 앱 폴더에서 Vite dev 서버 여러 개가 캐시(`node_modules/.vite`) 하나를 같이 쓰면 서로의 묶음을 바꿔 놓아, 그 가운데 한 서버가 React를 두 벌 읽고("Invalid hook call") 끝날 때까지 빈 화면이 된다(T-65: 찬 캐시로 서버 3개를 띄우면 24번에 5번). 장면이 많아 세 묶음으로 나뉘는 yuunnmy만 떨어지던 이유다.
 - 지어낸 응답(`fulfill`의 `respond`)은 요청 횟수로 답을 바꾸지 않는다. dev는 `React.StrictMode`라 화면을 열 때 effect가 두 번 돌아 같은 요청이 두 번 나가고, 두 응답이 그려지는 순서는 정해져 있지 않다. 페이지가 어디에 다녀왔는지 같은 상태로 답을 정한다(`REVIEW_LIST_STATUS_FULFILL`).
 - 조작에 고정 대기를 더하거나 5초 제한을 늘려 흔들림을 덮지 않는다. 먼저 `failures.json`의 첫 오류로 원인을 가린다.
+
+## 로그인 화면(auth-ui)의 오류 줄과 안내 줄
+
+- 줄은 `src/Notice.jsx`의 `LiveNotice` 하나로 그린다. 경고 톤(오류·실패)은 `--mw-color-warning` 글자와 ! 아이콘에 `role="alert"`, 정보 톤(취소, 가입됨)은 `--mw-color-text-secondary` 글자와 i 아이콘에 `role="status"`다. 이모지와 빨강은 쓰지 않는다. ui-common에 같은 컴포넌트가 생기면 그쪽으로 옮긴다.
+- live 영역은 빈 채로 먼저 그리고 80ms 뒤에 글을 넣는다. 그래서 화면이 뜰 때부터 있는 안내(주소의 `error` 코드, 만료된 소셜 대기 정보)도 한 번 읽힌다. 오류를 놓을 때마다 비웠다가 다시 넣으므로 같은 오류를 다시 내도 다시 읽힌다(`notice.js`의 `lineReducer`, `announce`).
+- 요청을 보내지 않고 멈추는 자리(쿠키 막힘)는 `errorLine.announce(글)`을 부른다. 같은 글을 다시 알리고 포커스를 줄로 옮긴다.
+- 자리: 아이디·비밀번호·가입·소셜 확인의 오류는 칸 아래 오류 줄, 소셜 로그인이 돌려보낸 안내(`oauth_cancelled`는 정보 톤, `oauth_failed`·`oauth_provider_unavailable`은 경고 톤)는 소셜 버튼 바로 위(버튼이 없으면 카드 위쪽), "가입됐어요. 로그인해 주세요."는 카드 위쪽이다.
+- 화면이 쓰는 문구는 `src/authFlow.js`의 `MSG`에 모여 있고 말투는 "~어요/~주세요" 하나다. 서버 문구(`detail`)를 그대로 보이는 곳은 소셜 대기 조회의 `AUTH044`, 소셜 확인·가입의 실패, 길이·문자 검사(`AUTH046`·`AUTH047`, 어느 칸인지 서버 문구가 알려 준다)뿐이다. 아이디·비밀번호 로그인과 가입의 실패는 서버 문구를 보이지 않는다(계정이 있는지 알려 주지 않는다).
+- 가입은 됐는데 이어지는 자동 로그인이 안 되면 가입을 다시 보내지 않고 로그인 화면으로 보낸다. 아이디는 채워 두고 비밀번호는 비운다(`signUpThenLogin`).
+- 글자 버튼(`.auth-ghost`)과 소셜 버튼의 누를 곳은 44px 이상이고, 카카오와 구글 버튼의 높이는 같다.
 
 ## 열린 과제
 

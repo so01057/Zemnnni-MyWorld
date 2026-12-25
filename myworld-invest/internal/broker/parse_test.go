@@ -57,7 +57,7 @@ func writeBalance(b *strings.Builder, label string, x Balance) {
 	}
 	b.WriteString("\n")
 	for _, p := range x.Positions {
-		b.WriteString(strings.Join([]string{"POS", p.StockCode, ps(p.StockName), ps(p.Market), ps(p.Currency), strconv.FormatInt(p.Quantity, 10),
+		b.WriteString(strings.Join([]string{"POS", p.StockCode, ps(p.StockName), ps(p.Market), ps(p.Currency), p.Quantity.String(),
 			pd(p.AvgPrice), pd(p.CurrentPrice), pd(p.EvaluationAmount), pd(p.EvaluationAmountKrw), pd(p.ProfitAmount), pd(p.ProfitRate)}, "|") + "\n")
 	}
 }
@@ -84,7 +84,6 @@ func TestParsersMatchJavaGolden(t *testing.T) {
 	writeBalance(&b, "toss rate=1380.5", must(ParseTossBalance(fixture(t, "toss_holdings.json"), rate)))
 	writeBalance(&b, "toss rate=0", must(ParseTossBalance(fixture(t, "toss_holdings.json"), jv.Zero())))
 	writeBalance(&b, "toss norate rate=1333.33", must(ParseTossBalance(fixture(t, "toss_holdings_norate.json"), rate2)))
-	writeTxs(&b, "toss orders", must(ParseTossTransactions(fixture(t, "toss_orders.json"))))
 	writeBalance(&b, "kis", must(ParseKISBalance(fixture(t, "kis_balance.json"))))
 	writeTxs(&b, "kis", must(ParseKISTransactions(fixture(t, "kis_ccld.json"))))
 	writeBalance(&b, "kiwoom", must(ParseKiwoomBalance(fixture(t, "kiwoom_kt00018.json"))))

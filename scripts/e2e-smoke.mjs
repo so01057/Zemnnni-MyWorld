@@ -171,6 +171,30 @@ await step('invest: 정회원 가입 → 대시보드 (API 키 없음)', async (
   return `hasKeys=${r.json.data?.hasKeys}`;
 });
 
+/* 키의 계좌 목록(T-74b, 화면은 T-74c의 키 관리 창). 토스 키를 등록하면 invest가 실제 토스를 부르므로
+   스모크는 키를 만들지 않는다. 게이트웨이가 토큰을 요구하는 것과, 없는 키에 invest가 답하는 것까지만 본다 */
+await step('invest: 키의 계좌 목록(/broker-keys/{id}/accounts)은 로그인 없이 401, 없는 키는 404 INV001', async () => {
+  const path = '/api/v1/invest/broker-keys/01smokenokey00000000000000/accounts';
+  const anonymous = await call('GET', path, undefined, { auth: false });
+  expect(anonymous.status === 401, `로그인 없음 status ${anonymous.status}`);
+  const missing = await call('GET', path);
+  expect(missing.status === 404 && missing.json?.code === 'INV001', `없는 키 → ${missing.status} ${missing.json?.code ?? ''}`);
+  const keys = await call('GET', '/api/v1/invest/broker-keys');
+  expect(ok(keys) && Array.isArray(keys.json.data) && keys.json.data.length === 0, `키 목록 status ${keys.status}`);
+  return `${anonymous.status} / ${missing.status} ${missing.json.code}`;
+});
+
+await step('invest: 거래내역 더 불러오기는 키가 없으면 빈 목록, 틀린 조건은 INV022', async () => {
+  const r = await call('GET', '/api/v1/invest/transactions?types=DIVIDEND&from=2026-01-01');
+  expect(ok(r), `status ${r.status}`);
+  const d = r.json.data;
+  expect(Array.isArray(d?.transactions) && d.transactions.length === 0 && d.hasNext === false && d.nextCursor === null,
+    `키가 없는데 ${JSON.stringify(d)}`);
+  const bad = await call('GET', '/api/v1/invest/transactions?types=OTHER');
+  expect(bad.status === 400 && bad.json?.code === 'INV022', `틀린 유형 status ${bad.status} code ${bad.json?.code}`);
+  return '빈 목록, hasNext=false';
+});
+
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));
@@ -341,7 +365,10 @@ async function callAs(base, asUserId, role, method, path, body) {
   return { status: res.status, json };
 }
 
-/* 관리자 화면이 읽는 전체 목록(T-70): 공개 경로와 달리 게이트웨이가 토큰을 요구하고 auth가 관리자만 받는다 */
+/* 관리자 화면이 읽는 전체 목록(T-70): 공개 경로와 달리 게이트웨이가 토큰을 요구하고 auth가 관리자만 받는다.
+   관리자 200은 게이트웨이를 거치지 못하고 auth의 내부 포트로 확인한다: 스모크에는 관리자 로그인이 없다
+   (가입은 일반 사용자만 만들고, 관리자 권한을 주는 API도 관리자만 부를 수 있다). 게이트웨이가 이 경로를 auth로 보내는 것은
+   바로 위의 일반 사용자 403(auth가 답한 AUTH007)으로 본다 */
 await step('포털 서비스 전체 목록(/all): 로그인 없음 401 → 일반 사용자 403 → 관리자 200', async () => {
   const path = '/api/v1/portal/services/all';
   const anonymous = await call('GET', path, undefined, { auth: false });
@@ -357,7 +384,7 @@ await step('포털 서비스 전체 목록(/all): 로그인 없음 401 → 일�
   return `${anonymous.status} / ${asUser.status} / 전체 ${asAdmin.json.data.length}개 (공개 ${visible.json.data.length}개)`;
 });
 
-await step('회원 탈퇴→ 로그인·토큰 즉시 차단 → 서비스 데이터 삭제 → 공유 캘린더 주인 이전', async () => {
+await step('회원 탈퇴 → 로그인·토큰 즉시 차단 → 서비스 데이터 삭제 → 공유 캘린더 주인 이전', async () => {
   const mainToken = token;
   const leaverLogin = `${loginId}w`;
   const signup = await call('POST', '/api/v1/users', { loginId: leaverLogin, password, nickname: '탈퇴예정' }, { auth: false });

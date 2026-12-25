@@ -8,19 +8,19 @@
 |---|---|---|
 | 1. 접수·계획 | myworld-planner | 스레드 `[T-n] 제목` + Worker spec (아래 형식), 순서·의존 PR |
 | 2. 구현 | myworld-builder | PR (automerge 라벨 없음) + `npm run verify` 결과 |
-| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거 |
+| 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거(CI 실행 기록과, 바뀐 동작을 시험한 단계·장면이나 직접 확인) |
 | 3'. 검토 | myworld-reviewer | PR 코멘트 `REVIEW OK` / `REVIEW CHANGES` (화면·컨벤션) |
 | 4. 머지 | CI | `verify`, `secret-scan`, `owner-gate` |
 | 5. 배포 | myworld-ops | 운영 반영 결과, 되돌리기 방법 |
 
 - 새 일의 창구는 planner다. 따로 조율 봇을 두지 않는다. 봇마다 맡은 단계가 분명해서 창구를 한 번 더 거치면 넘기는 비용만 는다.
 - 3과 3'은 동시에 돈다. 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
-- `npm run verify`와 CI의 `verify`는 main과 갈라진 뒤 바뀐 단위만 돈다(고른 것과 건너뛴 것, 이유를 첫머리에 찍는다. 규칙은 `scripts/verify-scope.mjs`, 전부는 `VERIFY_ALL=1`). 공통 코드나 `.github/`·`scripts/`가 바뀌면 전부 돈다. main 전체는 매일 새벽(KST) 예약 실행이 `VERIFY_ALL=1`로 돈다. 그 결과를 확인하는 자동화는 이 워크플로가 main에 들어간 뒤 myworld-ops가 둔다.
-- 라벨을 붙여도 같은 커밋은 다시 검증하지 않는다. 같은 head SHA로 `verify`가 이미 통과했고 그 뒤 main이 관련 단위를 바꾸지 않았으면 라벨 실행의 `verify` job은 lint만 다시 돌고 통과한다. 여기서 "지금 main"은 job이 방금 fetch한 `origin/main`이다. PR 실행의 `verify` job은 GitHub가 주는 merge 커밋(옛 main에 합친 것일 수 있다) 대신 `origin/main`에 PR head를 새로 합친 트리를 검증하고, 합치기가 충돌하면 실패한다. 앞선 실행이 없거나 취소·실패했거나, `origin/main`을 읽지 못하거나, 비교가 실패하면 처음부터 돈다. 라벨 실행은 진행 중인 실행을 취소하지 않고 기다리므로, 검증이 도는 중에 라벨을 붙여도 된다.
+- `npm run verify`와 CI의 `verify`는 머지하면 main에서 바뀌는 단위만 돈다(고른 것과 건너뛴 것, 이유를 첫머리에 찍는다. 규칙은 `scripts/verify-scope.mjs`, 전부는 `VERIFY_ALL=1`). 바뀐 파일은 `origin/main` 끝과 거기에 HEAD를 머지한 결과의 차이로 읽으므로, main보다 뒤처진 브랜치와 교차 merge도 같은 방식으로 고르고, main과 충돌하면 전부 돈다. CI는 `package.json`의 스크립트를 거치지 않고 `bash scripts/verify.sh full`을 직접 부른다. `package.json`은 민감한 경로가 아니라서, `npm run`으로 부르면 PR이 `verify` 줄만 바꿔 검증을 비울 수 있다. 이것으로 닫히는 것은 그 한 길뿐이다. `npm ci`가 `package.json`의 lifecycle 스크립트(`prepare` 등)를 돌리고 그 스크립트가 `scripts/verify.sh`를 덮어쓸 수 있어, PR이 검증을 비우는 길은 남아 있다(T-59c에서 정리한다). 공통 코드나 `.github/`·`scripts/`가 바뀌면 전부 돈다. main 전체는 매일 새벽(KST) 예약 실행이 `VERIFY_ALL=1`로 돈다. 그 결과를 확인하는 자동화는 이 워크플로가 main에 들어간 뒤 myworld-ops가 둔다.
+- 라벨을 붙여도 같은 커밋은 다시 검증하지 않는다. 같은 head SHA로 `verify`가 이미 통과했고 그 뒤 main이 관련 단위를 바꾸지 않았으면 라벨 실행의 `verify` job은 lint만 다시 돌고 통과한다. 여기서 "지금 main"은 job이 방금 fetch한 `origin/main`이다. PR 실행의 `verify` job과 `autopost` job은 GitHub가 주는 merge 커밋(옛 main에 합친 것일 수 있다) 대신 `origin/main`에 PR head를 새로 합친 트리를 검증하고, 합치기가 충돌하면 실패한다. 앞선 실행이 없거나 취소·실패했거나, `origin/main`을 읽지 못하거나, 비교가 실패하면 처음부터 돈다. 라벨 실행은 진행 중인 실행을 취소하지 않고 기다리므로, 검증이 도는 중에 라벨을 붙여도 된다.
 - automerge 라벨은 verifier만 붙인다. 조건: verifier `PASS`(또는 `PASS+NOTES`) + 검토 대상이면 reviewer `REVIEW OK`. 개발 워커는 라벨을 붙이지 않는다(PR #63 교훈: 붙이면 검증 전에 머지된다).
 - needs-owner PR은 PASS(화면이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다. 점검 항목: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고(앞뒤 공백만 허용, 짧은 SHA·뒤에 붙은 말은 인정하지 않는다) `security-ok`, 이어서 `automerge`를 붙여 자동 머지로 넘긴다. 라벨을 붙이기 전에 `gh pr view <N> --json headRefOid`가 점검한 SHA와 같은지 본다. `needs-owner`는 떼지 않아도 된다. CI(`owner-gate`)는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 통과로 보고, 새 push가 오면 `security-ok`와 `automerge`를 뗀다. 그러면 새 head로 다시 점검한다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 Needs you로 올린다.
-- `owner-gate`는 `git diff --no-renames --name-only -z`로 바뀐 파일을 읽는다. 옮기거나 이름을 바꾼 파일은 옛 경로(삭제)와 새 경로(추가)를 둘 다 보므로, 민감한 파일을 `docs/` 같은 곳으로 옮기거나 지우기만 한 PR도 needs-owner다. 경로에 한글·공백·따옴표가 있어도 그대로 읽는다. 파일 목록을 읽지 못하면 job이 실패해 자동 머지되지 않는다.
-- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하는 파일이라, 고치는 PR은 보안 점검을 거친다.
+- `owner-gate`는 두 파일 목록의 합집합으로 판정한다. 둘 중 하나라도 민감한 경로를 내면 needs-owner다. 첫째는 "이 PR을 머지하면 main에서 실제로 바뀌는 파일"이다. job이 방금 fetch한 `origin/<base>` 끝에 PR head를 머지한 결과 트리를 `git merge-tree --write-tree`로 만들고(작업 폴더를 건드리지 않는다), base 끝과 그 트리의 차이를 `git diff --no-renames --name-only -z`로 읽는다. 이것으로 main의 조상 둘을 합친 교차 merge로 main의 민감한 파일을 옛 내용으로 되돌리는 PR을 잡는다(`git diff base...head`는 merge base 둘 중 하나만 골라 놓칠 수 있다). 둘째는 "merge base부터 PR head까지 바뀐 파일"이고, merge base가 여럿이면 모두에 대해 읽는다. 이것으로 main에 이미 있는 것과 똑같은 민감한 변경을 담은 PR을 잡는다(머지 결과에는 안 보이지만, main이 그 변경을 되돌린 뒤 머지하면 다시 들어간다). main보다 뒤처진 보통 PR은 main 쪽 변경 때문에 needs-owner가 되지 않는다. 과하게 잡는 경우가 하나 있다. 교차 merge인 PR은 문서만 더했어도, 다른 merge base 쪽에서 온(main에 이미 있는) 민감한 변경이 제 변경으로 읽혀 needs-owner다. 머지가 충돌하거나 얕은 clone이면 판정 없이 job이 실패한다. 충돌이면 main에 맞춰 rebase한 뒤 다시 push한다. gate가 실패한 새 push에서도 `security-ok`와 `automerge`는 떨어진다. 옮기거나 이름을 바꾼 파일은 옛 경로(삭제)와 새 경로(추가)를 둘 다 보므로, 민감한 파일을 `docs/` 같은 곳으로 옮기거나 지우기만 한 PR도 needs-owner다. 경로에 한글·공백·따옴표가 있어도 그대로 읽고, 대소문자는 가리지 않는다(`.GitHub/`, `K8S/`도 민감). 파일 목록을 읽지 못하면 job이 실패해 자동 머지되지 않는다. 판정과 `gh pr merge` 사이에 main이 움직이는 틈은 남아 있다("판정한 base SHA와 지금 main이 다르면 머지하지 않는다"는 T-59c에서 다룬다).
+- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)와 그 시험·시험 도우미(`scripts/verify-scope.test.mjs`, `scripts/verify-reuse.test.mjs`, `scripts/verify-testrepo.mjs`), 운영을 건드리지 못하게 막는 가드(`scripts/e2e-prod-guard.mjs`, `scripts/k8s-local-guard.mjs`)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하거나 운영을 지키는 파일이라, 고치는 PR은 보안 점검을 거친다. lint 스크립트와 `scripts/lint-baseline.json`, `scripts/dev-stack.sh`, `scripts/e2e-screens.mjs`, `scripts/e2e-smoke.mjs`, `package.json`은 기능 PR이 자주 고쳐서 넣지 않는다. 이 파일들이 약해져도 `owner-gate`는 알리지 않으니, 검증과 검토가 잡아야 한다.
 
 ## 넘기는 방법
 
@@ -52,13 +52,72 @@ Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·�
 ## 워커와 Docker
 
 - 동시에 도는 워커는 모든 봇 합쳐 3개까지다. builder가 2개, verifier가 1개를 쓴다. ops와 reviewer는 워커가 필요하면 builder에게 `--type question`으로 자리를 빌린다.
-- Docker Desktop과 로컬 포트는 이 PC에 하나다. Docker 차례는 verifier가 관리한다. 개발 워커는 Docker를 쓰지 않는다(`npm run verify`까지). `verify:e2e`와 이미지 빌드는 verifier 워커가 한다. ops가 운영 이미지를 빌드할 때는 verifier에게 `--type question`으로 차례를 받는다.
+- 무거운 검증은 GitHub CI에서 한다. 개발 워커는 고친 단위만 검증하고(`npm run verify`가 바뀐 단위를 고른다. 한 언어만이면 `npm run verify:go`, `npm run verify:web`처럼) 전체는 CI에 맡긴다. 개발 워커는 Docker를 쓰지 않는다.
+- Docker Desktop과 로컬 포트는 이 PC에 하나다. Docker 차례는 verifier가 관리하고, ops가 운영 이미지를 빌드할 때는 verifier에게 `--type question`으로 차례를 받는다.
+
+### 판정은 CI 결과로 한다
+
+PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence`의 스크린샷을 받아 직접 보고 판정한다.
+
+CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
+
+PR이 `scripts/e2e-smoke.mjs`, `scripts/e2e-screens.mjs`, `scripts/dev-stack.sh`, lint 스크립트, `package.json`을 고쳤으면 CI 결과를 믿기 전에 그 차이를 먼저 읽는다.
+
+```bash
+gh run list --workflow verify.yml --commit <head SHA 40자>
+gh run view <run-id> --json jobs                            # 실행 전체가 아니라 verify job 의 결과를 본다
+gh run view <run-id> --log                                  # 첫머리의 "검증 범위", e2e 를 돌았는지
+gh run download <run-id> -n verify-evidence -D <저장소 밖 새 폴더>   # 다 보면 지운다
+```
+
+- CI의 PR 실행은 바뀐 단위만 돈다. 로그의 "검증 범위"에서 e2e·화면을 건너뛰었으면 그 판정이 이 변경에 맞는지 본다.
+- 로그에 `앞선 검증을 다시 쓴다`가 있으면 그 실행은 lint만 돌았고 증거가 없다. 거기 적힌 실행 번호의 기록과 증거를 보고, 다시 쓴 것이 이 변경에 맞는지 확인한다.
+- `verify-evidence`는 14일 뒤 지워진다. 없으면 아래 버리는 브랜치로 다시 돌린다.
+
+### CI 결과만으로 모자랄 때
+
+CI 결과로 볼 수 없는 확인은 이런 것이다.
+
+- 앱 Dockerfile 이미지 빌드와 그 이미지의 동작
+- k3s 배포와 `k8s/` 매니페스트가 클러스터에서 동작하는지
+- 공개하면 안 되는 보안 재현
+- 이미 데이터가 있는 DB에서의 마이그레이션 (CI는 빈 DB에서 시작한다)
+- 스모크·화면 장면에 없는 조작 흐름
+- PR 실행에서 바뀌지 않았다고 건너뛴 앱의 화면
+- 화면이 있어야 도는 오토 포스팅 pytest (CI에서는 건너뛴다)
+
+공개돼도 되는 시험(사용자처럼 눌러 보는 흐름, 마이그레이션 시험 등)은 버리는 브랜치 `verify/pr-<번호>`에서 GitHub로 돌린다.
+
+1. PR head에 지금 `origin/main`을 합친 브랜치를 만든다. 이 실행은 main을 대신 합쳐 주지 않고 브랜치 끝을 그대로 본다.
+2. 시험만 더한다. 제품 코드는 고치지 않는다. 워크플로는 `scripts/verify.sh`가 부르는 것만 돌리므로, 새 스크립트는 파일만 두지 말고 `scripts/e2e-screens.mjs`나 `scripts/e2e-smoke.mjs`에 부르는 줄을 함께 더한다.
+3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence`를 남긴다. owner-gate와 automerge는 돌지 않는다.
+4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
+
+- 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence`에 담긴다.
+- 같은 브랜치에서 다시 실행하면 앞 실행이 취소된다.
+- `verify` job은 30분에 끊긴다.
+
+포크에서 온 PR은 이 방법으로 돌리지 않는다. `.github/`나 `scripts/`를 고친 PR은 그 차이를 먼저 읽고 돌린다.
+
+저장소와 CI 로그는 공개다. 보안 재현 방법과 실제 데이터는 브랜치, 시험 스크립트, 로그에 넣지 않는다.
+
+### 이 PC의 Docker
+
+- GitHub에서 할 수 없는 것에만 쓴다: 공개하면 안 되는 보안 재현, 운영 이미지 빌드(CI는 앱 Dockerfile을 빌드하지 않는다. 이미지에 들어가는 것이 달라져 확인이 필요할 때 빌드한다)처럼. 왜 필요한지 판정 글에 한 줄 적는다.
+- 여러 건을 모아 한 번에 하고, 끝나면 스택을 내린다. 급하지 않으면 새벽 1~8시(KST)에 한다.
 - Docker를 쓴 워커는 끝나면 PASS·FAIL 상관없이 바로 정리한다:
   - `npm run stack:down`, `docker ps`로 myworld 컨테이너가 없는지 확인
   - 자기가 만든 컨테이너·이미지만 이름으로 지운다. `docker image prune` 같은 전체 정리 명령은 쓰지 않는다.
   - 띄운 프로세스(vite, dev 서버, go run, java/gradle, node, playwright, port-forward) 종료, 포트가 비었는지 확인
   - 끝 보고에 `정리 완료: 스택 내림, 프로세스 N개 종료, 남은 컨테이너 없음`. 이 줄이 없으면 끝난 것으로 보지 않는다.
-- 다음 Docker 차례가 없으면 verifier가 Docker Desktop을 끈다(`docker desktop stop`).
+- 다음 Docker 차례가 없으면 차례를 맡은 verifier가 Docker Desktop을 끈다(`docker desktop stop`). ops는 스스로 끄지 않는다.
+
+### 쉬는 규칙
+
+- 주인이 어느 봇에게든 "게임할게"처럼 PC를 쓰겠다고 말하면, 들은 봇이 나머지 봇에 알린다.
+- 그때부터 새 워커와 Docker를 띄우지 않는다. 하던 Docker 작업은 끊어도 되는 곳에서 멈추고, 스택을 내린다. Docker Desktop은 차례를 맡은 verifier가 끈다.
+- 운영 배포 중이면 그것만 끝낸다.
+- 주인이 "다시 해"라고 하면 이어 간다.
 
 ## 모두 지키는 것
 

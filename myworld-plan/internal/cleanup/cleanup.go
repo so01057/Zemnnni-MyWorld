@@ -35,7 +35,6 @@ var personal = []struct{ name, sql string }{
 	{"assignees", `DELETE FROM pl_event_assignees WHERE user_id = $1`},
 	{"ruleAssignees", `DELETE FROM pl_recurrence_rule_assignees WHERE user_id = $1`},
 	{"eventLogs", `DELETE FROM pl_event_notification_logs WHERE user_id = $1`},
-	{"todoLogs", `DELETE FROM pl_todo_notification_logs WHERE user_id = $1`},
 	{"notifications", `DELETE FROM pl_notifications WHERE user_id = $1`},
 	{"pushes", `DELETE FROM pl_push_subscriptions WHERE user_id = $1`},
 	{"settings", `DELETE FROM pl_user_settings WHERE user_id = $1`},

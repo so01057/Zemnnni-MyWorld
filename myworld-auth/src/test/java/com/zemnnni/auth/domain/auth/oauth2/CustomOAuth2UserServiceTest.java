@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 import java.util.HashMap;
@@ -31,11 +33,12 @@ import static org.mockito.Mockito.verify;
  * @작성일 : 2026-12-24
  * @설명 : 소셜 쪽 정보로 대기 정보를 만드는 규칙 — 이어진 소셜 계정만 existing, 같은 이메일의 계정은 양쪽 다 확인된 이메일일 때만 잇기 대기, 이메일 확인 여부 읽기 (T-66a, T-66b)
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class CustomOAuth2UserServiceTest {
 
     private static final String USER_ID = "01hqp15user000000000000000";
     private static final String EMAIL = "hong@example.com";
+    private static final String NOT_COMPARABLE_EMAIL = "홍길동@example.com";
 
     @Mock private UserRepository userRepository;
     @Mock private UserOauthRepository userOauthRepository;
@@ -189,6 +192,49 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
+    @DisplayName("소셜 쪽 이메일이 견줄 수 없는 이메일이면 확인된 이메일이어도 email_in_use다. 계정을 찾지 않고 로그에 이메일이 없다")
+    void notComparableSocialEmailIsNotLinked(final CapturedOutput output) {
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+
+        for (String email : List.of(NOT_COMPARABLE_EMAIL, " " + NOT_COMPARABLE_EMAIL + " ", "가".repeat(100) + "@example.com")) {
+            for (boolean verified : new boolean[] {true, false}) {
+                PendingEntry entry = pendingOf("GOOGLE", google("g-2", email, verified));
+
+                assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+                assertThat(entry.userId()).isNull();
+            }
+        }
+        verify(userRepository, never()).findAllByNormalizedEmail(any());
+        assertThat(output.getAll())
+                .contains("견줄 수 없는 이메일이어서 잇지 않음 - provider: GOOGLE, reason: EMAIL_NOT_COMPARABLE")
+                .doesNotContain(NOT_COMPARABLE_EMAIL);
+    }
+
+    @Test
+    @DisplayName("찾은 계정에 저장된 이메일이 견줄 수 없는 이메일이면 email_in_use다")
+    void notComparableAccountEmailIsNotLinked() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-2")).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of(verifiedAccount().email(NOT_COMPARABLE_EMAIL).build()));
+
+        PendingEntry entry = pendingOf("GOOGLE", google("g-2", EMAIL, true));
+
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EMAIL_IN_USE);
+        assertThat(entry.userId()).isNull();
+    }
+
+    @Test
+    @DisplayName("이미 이어진 소셜 계정은 이메일이 견줄 수 없어도 existing이다")
+    void linkedAccountIsExistingEvenIfEmailIsNotComparable() {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-1"))
+                .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("GOOGLE").providerUid("g-1").build()));
+
+        PendingEntry entry = pendingOf("GOOGLE", google("g-1", NOT_COMPARABLE_EMAIL, true));
+
+        assertThat(entry.status()).isEqualTo(OAuthPendingStore.STATUS_EXISTING);
+        assertThat(entry.userId()).isEqualTo(USER_ID);
+    }
+
+    @Test
     @DisplayName("구글: email_verified가 참일 때만 확인된 이메일이다")
     void googleEmailVerified() {
         given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
@@ -230,6 +276,58 @@ class CustomOAuth2UserServiceTest {
         assertThat(entry.nickname()).isEmpty();
         assertThat(entry.emailVerified()).isFalse();
         verify(userRepository, never()).findAllByNormalizedEmail(any());
+    }
+
+    @Test
+    @DisplayName("이메일 칸(100자)보다 긴 이메일은 이메일이 없는 소셜 계정으로 다룬다: new, 이메일 비움, 확인 표시 없음. 로그에 이메일 원문이 없다")
+    void tooLongEmailIsTreatedAsMissing(final CapturedOutput output) {
+        String domain = "@example.com";
+        String fits = "a".repeat(100 - domain.length()) + domain;
+        String tooLong = "A".repeat(101 - domain.length()) + domain;
+        assertThat(fits).hasSize(100);
+        assertThat(tooLong).hasSize(101);
+        given(userOauthRepository.findByProviderAndProviderUid(any(), any())).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(fits)).willReturn(List.of());
+
+        PendingEntry longOne = pendingOf("GOOGLE", google("g-1", tooLong, true));
+        PendingEntry fitting = pendingOf("GOOGLE", google("g-2", fits, true));
+
+        assertThat(longOne.status()).isEqualTo(OAuthPendingStore.STATUS_NEW);
+        assertThat(longOne.email()).isEmpty();
+        assertThat(longOne.emailVerified()).isFalse();
+        assertThat(longOne.nickname()).isEqualTo("홍길동");
+        assertThat(fitting.email()).isEqualTo(fits);
+        assertThat(fitting.emailVerified()).isTrue();
+        verify(userRepository, never()).findAllByNormalizedEmail(tooLong.toLowerCase(java.util.Locale.ROOT));
+        assertThat(output.getAll())
+                .contains("[CustomOAuth2UserService] 이메일이 길어 저장하지 않음 - provider: GOOGLE")
+                .doesNotContainIgnoringCase(tooLong);
+    }
+
+    @Test
+    @DisplayName("잇지 않을 때 로그에 대상 계정의 내부 id와 까닭 코드가 남는다. 계정이 여럿이면 id 대신 수가 남고, 이메일·소셜 사용자 id는 없다")
+    void notLinkingLogsAccountIdAndReason(final CapturedOutput output) {
+        given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", "g-uid-not-in-log")).willReturn(Optional.empty());
+        given(userRepository.findAllByNormalizedEmail(EMAIL))
+                .willReturn(List.of(verifiedAccount().build()))
+                .willReturn(List.of(verifiedAccount().emailVerifiedYn("N").build()))
+                .willReturn(List.of(verifiedAccount().useYn("N").build()))
+                .willReturn(List.of(verifiedAccount().build(), verifiedAccount().id("01hqp15other00000000000000").build()))
+                .willReturn(List.of(verifiedAccount().build()));
+        given(userOauthRepository.existsByUserIdAndProvider(USER_ID, "GOOGLE")).willReturn(true);
+
+        pendingOf("GOOGLE", google("g-uid-not-in-log", EMAIL, false));
+        for (int i = 0; i < 4; i++) {
+            pendingOf("GOOGLE", google("g-uid-not-in-log", EMAIL, true));
+        }
+
+        String one = "이을 조건이 아니어서 잇지 않음 - userId: " + USER_ID + ", provider: GOOGLE, reason: ";
+        assertThat(output.getAll())
+                .contains(one + "PROVIDER_EMAIL_UNVERIFIED", one + "ACCOUNT_EMAIL_UNVERIFIED", one + "ACCOUNT_DISABLED",
+                        one + "PROVIDER_ALREADY_LINKED",
+                        "이을 조건이 아니어서 잇지 않음 - userId: (2개), provider: GOOGLE, reason: EMAIL_NOT_UNIQUE")
+                .doesNotContainIgnoringCase(EMAIL)
+                .doesNotContain("g-uid-not-in-log");
     }
 
     @Test

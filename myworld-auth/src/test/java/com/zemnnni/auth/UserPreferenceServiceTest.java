@@ -97,6 +97,26 @@ public class UserPreferenceServiceTest {
     }
 
     @Test
+    @DisplayName("설정 수정의 길이·문자 검사")
+    void updateUserPreference_TextShape() {
+        givenExisting(pref("SYSTEM", "N", "#3172E0"));
+
+        UserPreferenceUpdateRequest[] requests = {
+                UserPreferenceUpdateRequest.builder().themeModeCd("DARK\u0000").build(),
+                UserPreferenceUpdateRequest.builder().themeModeCd("D".repeat(51)).build(),
+                UserPreferenceUpdateRequest.builder().language("k\u0000o").build(),
+                UserPreferenceUpdateRequest.builder().language("k".repeat(11)).build()};
+        for (UserPreferenceUpdateRequest request : requests) {
+            ZemnnniException exception = assertThrows(ZemnnniException.class,
+                    () -> userPreferenceService.updateUserPreference(USER_ID, request));
+            assertThat(exception.getStatusCode().value()).isEqualTo(400);
+            assertThat(exception.getErrorCode()).isIn(AuthErrorCode.FIELD_TOO_LONG, AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        verify(userPreferenceRepository, never()).save(any(UserPreference.class));
+        org.mockito.Mockito.verifyNoInteractions(authCodeRepository);
+    }
+
+    @Test
     @DisplayName("개인화 설정이 없으면 테마 SYSTEM, darkModeYn N 기본값으로 생성")
     void getUserPreference_GenerateDefault() {
         given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.empty());

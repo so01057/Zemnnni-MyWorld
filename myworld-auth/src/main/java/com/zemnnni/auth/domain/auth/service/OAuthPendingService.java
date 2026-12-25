@@ -5,8 +5,10 @@ import com.zemnnni.auth.domain.auth.dto.OAuthConnectionResponse;
 import com.zemnnni.auth.domain.auth.dto.OAuthPendingResponse;
 import com.zemnnni.auth.domain.auth.dto.OAuthRegisterRequest;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthEmailLink;
+import com.zemnnni.auth.domain.auth.oauth2.OAuthEmailLink.Reject;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore.PendingEntry;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.Role;
@@ -19,6 +21,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
@@ -45,8 +48,16 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class OAuthPendingService {
 
+    private static final int NICKNAME_MAX_LENGTH = 50;
+
     /* auth_users.email의 unique 제약 이름 (V3 마이그레이션) */
     static final String EMAIL_UNIQUE_CONSTRAINT = "uq_auth_users_email";
+    /* auth_users의 lower(btrim(email)) unique 인덱스 이름 (V9 마이그레이션). 앞뒤 공백·대소문자만 다른 이메일이 여기에 걸린다 */
+    static final String EMAIL_LOWER_UNIQUE_INDEX = "uq_auth_users_email_lower";
+    /* 거절 로그의 머리말 */
+    private static final String LOGIN_CONFIRM = "소셜 로그인 확인";
+    private static final String LINK_CONFIRM = "소셜 계정 잇기 확인";
+    private static final String PENDING_REQUEST = "소셜 로그인 대기 요청";
     /* auth_user_oauth의 (provider, provider_uid) unique 제약 이름 (V1 마이그레이션) */
     static final String OAUTH_UID_UNIQUE_CONSTRAINT = "uq_user_oauth_provider_uid";
 
@@ -63,11 +74,12 @@ public class OAuthPendingService {
     private final UserRoleRepository userRoleRepository;
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
+    private final UserRowLock userRowLock;
 
     public OAuthPendingService(final OAuthPendingStore pendingStore, final UserRepository userRepository,
                                final UserOauthRepository userOauthRepository, final RoleRepository roleRepository,
                                final UserRoleRepository userRoleRepository, final RefreshTokenService refreshTokenService,
-                               final UserRoleResolver userRoleResolver) {
+                               final UserRoleResolver userRoleResolver, final UserRowLock userRowLock) {
         this.pendingStore = pendingStore;
         this.userRepository = userRepository;
         this.userOauthRepository = userOauthRepository;
@@ -75,6 +87,7 @@ public class OAuthPendingService {
         this.userRoleRepository = userRoleRepository;
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
+        this.userRowLock = userRowLock;
     }
 
     public OAuthPendingResponse getPending(final String token, final String browserKey) {
@@ -100,16 +113,16 @@ public class OAuthPendingService {
             throw new ZemnnniException(AuthErrorCode.OAUTH_USE_REGISTER);
         }
         User user = userRepository.findById(requireUserId(entry))
-                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> rejected(LOGIN_CONFIRM, entry, Reject.ACCOUNT_NOT_FOUND, AuthErrorCode.USER_NOT_FOUND));
         if (!YnUtils.Y.equals(user.getUseYn())) {
-            throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
+            throw rejected(LOGIN_CONFIRM, entry, Reject.ACCOUNT_DISABLED, AuthErrorCode.ACCOUNT_DISABLED);
         }
         /* 저장된 연동(provider + provider의 사용자 id)이 지금도 이 계정의 것인지 다시 본다 */
         boolean linked = userOauthRepository.findByProviderAndProviderUid(entry.provider(), entry.providerUid())
                 .filter(link -> user.getId().equals(link.getUserId()))
                 .isPresent();
         if (!linked) {
-            throw new ZemnnniException(AuthErrorCode.OAUTH_SESSION_EXPIRED);
+            throw rejected(LOGIN_CONFIRM, entry, Reject.LINK_NOT_FOUND, AuthErrorCode.OAUTH_SESSION_EXPIRED);
         }
 
         consume(token, browserKey);
@@ -136,28 +149,43 @@ public class OAuthPendingService {
     }
 
     /* 같은 이메일의 통합계정에 이 소셜 계정을 잇고 로그인시킨다. 대기 정보를 만든 뒤 바뀌었을 수 있어 조건을 모두 다시 본다.
-       계정 행을 잠그고 보므로, 같은 계정에 동시에 오는 연동 요청은 차례로 지나간다 */
+       계정 행을 잠그고 보므로, 같은 계정에 동시에 오는 연동 요청은 차례로 지나간다. 잠금을 기다리는 시간에는 제한이 있다(UserRowLock) */
     private OAuthLoginResult linkAndLogin(final PendingEntry entry, final String token, final String browserKey) {
-        User user = userRepository.findByIdForUpdate(requireUserId(entry))
-                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+        String userId = requireUserId(entry);
+        User user = userRowLock.withWaitLimit(() -> userRepository.findByIdForUpdate(userId))
+                .orElseThrow(() -> rejected(LINK_CONFIRM, entry, Reject.ACCOUNT_NOT_FOUND, AuthErrorCode.USER_NOT_FOUND));
         if (!OAuthEmailLink.isUsable(user)) {
-            throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
+            throw rejected(LINK_CONFIRM, entry, Reject.ACCOUNT_DISABLED, AuthErrorCode.ACCOUNT_DISABLED);
         }
-        if (!entry.emailVerified() || !OAuthEmailLink.accountAllowsLink(user)
-                || !OAuthEmailLink.sameEmail(entry.email(), user.getEmail())) {
-            throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        if (!entry.emailVerified()) {
+            throw rejected(LINK_CONFIRM, entry, Reject.PROVIDER_EMAIL_UNVERIFIED, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+        if (!OAuthEmailLink.comparable(entry.email())) {
+            throw rejected(LINK_CONFIRM, entry, Reject.EMAIL_NOT_COMPARABLE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+        Reject account = OAuthEmailLink.accountRejection(user);
+        if (account != null) {
+            throw rejected(LINK_CONFIRM, entry, account, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+        if (!OAuthEmailLink.sameEmail(entry.email(), user.getEmail())) {
+            throw rejected(LINK_CONFIRM, entry, Reject.EMAIL_MISMATCH, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
+        /* 같은 이메일의 계정이 지금도 이 계정 하나뿐인지 다시 본다(대기 정보를 만든 뒤 같은 이메일의 계정이 더 생겼을 수 있다) */
+        List<User> sameEmail = userRepository.findAllByNormalizedEmail(OAuthEmailLink.normalize(entry.email()));
+        if (sameEmail.size() != 1 || !user.getId().equals(sameEmail.get(0).getId())) {
+            throw rejected(LINK_CONFIRM, entry, Reject.EMAIL_NOT_UNIQUE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
         /* 대기 중에 이 소셜 계정이 다른 곳에서 먼저 가입·연동됐으면 처음부터 다시 한다(그때는 existing이 된다) */
         if (userOauthRepository.findByProviderAndProviderUid(entry.provider(), entry.providerUid()).isPresent()) {
-            throw new ZemnnniException(AuthErrorCode.OAUTH_SESSION_EXPIRED);
+            throw rejected(LINK_CONFIRM, entry, Reject.SOCIAL_ACCOUNT_ALREADY_LINKED, AuthErrorCode.OAUTH_SESSION_EXPIRED);
         }
         /* 한 통합계정에 같은 provider의 소셜 계정은 하나만 잇는다 */
         if (userOauthRepository.existsByUserIdAndProvider(user.getId(), entry.provider())) {
-            throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+            throw rejected(LINK_CONFIRM, entry, Reject.PROVIDER_ALREADY_LINKED, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
 
         consume(token, browserKey);
-        saveOauthLink(user.getId(), entry, entry.email());
+        saveOauthLink(user.getId(), entry, OAuthEmailLink.normalize(entry.email()));
 
         /* 감사 로그: 내부 계정 id, provider, 시각만 남긴다(이메일·소셜 사용자 id는 남기지 않는다) */
         log.info("[OAuthPendingService] 감사: 소셜 계정 연동 - userId: {}, provider: {}, at: {}", user.getId(), entry.provider(), Instant.now());
@@ -176,6 +204,7 @@ public class OAuthPendingService {
         if (nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
+        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
 
         PendingEntry entry = requireEntry(token, browserKey);
         rejectEmailInUse(entry);
@@ -186,8 +215,12 @@ public class OAuthPendingService {
         if (userOauthRepository.findByProviderAndProviderUid(entry.provider(), entry.providerUid()).isPresent()) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_ALREADY_LINKED);
         }
+        /* 견줄 수 없는 이메일로는 가입시키지 않는다(대기 정보를 만들 때와 같은 규칙) */
+        if (!OAuthEmailLink.comparable(entry.email())) {
+            throw rejected(PENDING_REQUEST, entry, Reject.EMAIL_NOT_COMPARABLE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
+        }
         String email = verifiedEmail(entry);
-        if (email != null && !userRepository.findAllByNormalizedEmail(OAuthEmailLink.normalize(email)).isEmpty()) {
+        if (email != null && !userRepository.findAllByNormalizedEmail(email).isEmpty()) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
 
@@ -233,19 +266,23 @@ public class OAuthPendingService {
     }
 
     /* 소셜 쪽이 확인했다고 알려 준 이메일만 계정과 연동에 저장한다. 계정에는 그렇게 저장했다는 표식(email_verified_yn = Y)을 함께 남긴다.
-       확인되지 않은 이메일은 저장하지 않는다(auth_users.email은 NULL을 허용하고 unique는 NULL끼리 부딪히지 않는다) */
+       저장하는 값은 앞뒤 공백을 떼고 소문자로 맞춘 값이다. 확인되지 않은 이메일과 이메일 칸보다 긴 이메일은 저장하지 않는다
+       (auth_users.email은 NULL을 허용하고 unique는 NULL끼리 부딪히지 않는다) */
     private String verifiedEmail(final PendingEntry entry) {
-        boolean usable = entry.emailVerified() && entry.email() != null && !entry.email().isBlank();
-        return usable ? entry.email() : null;
+        String email = OAuthEmailLink.normalize(entry.email());
+        boolean usable = entry.emailVerified() && !email.isEmpty() && !OAuthEmailLink.tooLong(email);
+        return usable ? email : null;
     }
 
-    /* 위에서 같은 이메일이 없는 것을 보았어도, 같은 이메일의 가입이 동시에 오면 unique 제약에서 하나가 막힌다.
+    /* 위에서 같은 이메일이 없는 것을 보았어도, 같은 이메일(대소문자만 다른 이메일 포함)의 가입이 동시에 오면 unique 제약에서 하나가 막힌다.
        바로 flush해서 여기서 잡고, 이미 가입된 이메일일 때와 같은 응답으로 바꾼다. 예외 문구에는 이메일이 들어 있어 로그에 남기지 않는다 */
     private void insertUser(final User user) {
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            if (user.getEmail() != null && EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(violatedConstraint(e))) {
+            String constraint = violatedConstraint(e);
+            if (user.getEmail() != null && (EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(constraint)
+                    || EMAIL_LOWER_UNIQUE_INDEX.equalsIgnoreCase(constraint))) {
                 log.info("[OAuthPendingService] 같은 이메일의 가입이 먼저 끝나 가입을 거절 - provider: {}", user.getAuthProvider());
                 throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
             }
@@ -312,10 +349,19 @@ public class OAuthPendingService {
         }
     }
 
-    /* 같은 이메일의 통합계정이 있는데 이 소셜 계정은 거기에 이어져 있지 않다. 로그인도 연동도 가입도 하지 않는다 */
+    /* 같은 이메일의 통합계정이 있는데 이 소셜 계정은 거기에 이어져 있지 않다. 로그인도 연동도 가입도 하지 않는다.
+       이 대기 정보에는 대상 계정이 없다. 어느 계정 때문인지와 까닭은 대기 정보를 만들 때(CustomOAuth2UserService) 남긴다 */
     private void rejectEmailInUse(final PendingEntry entry) {
         if (OAuthPendingStore.STATUS_EMAIL_IN_USE.equals(entry.status())) {
-            throw new ZemnnniException(AuthErrorCode.OAUTH_EMAIL_IN_USE);
+            throw rejected(PENDING_REQUEST, entry, Reject.EMAIL_IN_USE, AuthErrorCode.OAUTH_EMAIL_IN_USE);
         }
+    }
+
+    /* 거절을 로그에 남기고 던질 예외를 만든다. 대상 계정의 내부 id, provider, 까닭 코드만 남긴다(이메일·소셜 사용자 id·토큰은 남기지 않는다).
+       대상 계정이 없는 대기 정보면 id 자리는 "-"다 */
+    private ZemnnniException rejected(final String what, final PendingEntry entry, final Reject reason, final AuthErrorCode code) {
+        log.info("[OAuthPendingService] {} 거절 - userId: {}, provider: {}, reason: {}",
+                what, isBlank(entry.userId()) ? "-" : entry.userId(), entry.provider(), reason);
+        return new ZemnnniException(code);
     }
 }

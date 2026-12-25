@@ -11,8 +11,8 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/web"
 )
 
-// Handler serves /api/v1/plan/events. Comments and to-dos under /{eventId} are mounted by
-// their own packages on the router Routes returns.
+// Handler serves /api/v1/plan/events. Comments under /{eventId} are mounted by
+// their own package on the router Routes returns.
 type Handler struct {
 	svc       *Service
 	calendars *calendar.Service

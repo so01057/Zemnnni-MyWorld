@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,11 +40,13 @@ const itRedisDB = 14
 const (
 	userA = "it-user-a"
 	userB = "it-user-b"
+	/* Only the logout step uses this one, so its logout time touches no other step. */
+	userLogout = "it-user-logout"
 )
 
 // TestIntegration runs against a real Postgres and a real Redis: migrations up and down, the
 // consumer (repeats, bad messages, a database failure, a lost consumer group), the inbox API,
-// the realtime connection over Redis Pub/Sub, withdrawal and retention. It needs NOTIFY_IT_ADMIN_URL, an admin connection to a throwaway
+// the realtime connection over Redis Pub/Sub and its end on logout, withdrawal and retention. It needs NOTIFY_IT_ADMIN_URL, an admin connection to a throwaway
 // Postgres, and without it the test is skipped so plain `go test` stays fast and offline. Redis is
 // NOTIFY_IT_REDIS_ADDR, by default the local stack's 127.0.0.1:56379, without a password.
 //
@@ -64,7 +67,8 @@ func TestIntegration(t *testing.T) {
 	}
 	rdb := itRedis(t, ctx)
 
-	cfg := platform.Config{ConsumeEvery: 100 * time.Millisecond, WithdrawalEvery: 100 * time.Millisecond, RetentionDays: 90}
+	cfg := platform.Config{ConsumeEvery: 100 * time.Millisecond, WithdrawalEvery: 100 * time.Millisecond, RetentionDays: 90,
+		StreamLogoutCheck: 200 * time.Millisecond}
 	svc := New(pool, rdb, cfg)
 	srv := httptest.NewServer(svc.Handler)
 	defer srv.Close()
@@ -322,6 +326,26 @@ func TestIntegration(t *testing.T) {
 		_ = res.Body.Close()
 	}
 
+	/* Logout: auth writes the time to Redis, and within a check the connections of tokens issued up to
+	   then end. A token issued after it stays connected. The key and the value are what auth writes. */
+	issued := time.Now().Unix() - 60
+	logoutKey := "auth:logout:" + userLogout
+	t.Cleanup(func() { _ = rdb.Del(context.Background(), logoutKey).Err() })
+	before := openStreamWithToken(t, srv.URL, userLogout, "", issued)
+	if e := before.next(t); e.name != inbox.KindUnread {
+		t.Fatalf("first event = %+v, want unread", e)
+	}
+	if err := rdb.Set(ctx, logoutKey, strconv.FormatInt(issued*1000, 10), time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	before.ended(t)
+	after := openStreamWithToken(t, srv.URL, userLogout, "", issued+1)
+	if e := after.next(t); e.name != inbox.KindUnread {
+		t.Fatalf("first event after the new login = %+v, want unread", e)
+	}
+	after.quiet(t, time.Second)
+	after.close()
+
 	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
 	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
 	publish(t, ctx, rdb, event(userB, "plan", "오래된 알림", "plan:old", time.Now().UTC().AddDate(0, 0, -91)))
@@ -428,12 +452,21 @@ type streamEvent struct {
 
 func openStream(t *testing.T, base, userID, lastID string) *stream {
 	t.Helper()
+	return openStreamWithToken(t, base, userID, lastID, 0)
+}
+
+/* openStreamWithToken sends the token's issue time (Unix seconds) the way the gateway does. Zero leaves it out. */
+func openStreamWithToken(t *testing.T, base, userID, lastID string, iat int64) *stream {
+	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, base+BasePath+"/stream", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set(authheader.HeaderUserID, userID)
 	req.Header.Set(authheader.HeaderUserRole, authheader.RoleUser)
+	if iat != 0 {
+		req.Header.Set(authheader.HeaderUserTokenIat, strconv.FormatInt(iat, 10))
+	}
 	if lastID != "" {
 		req.Header.Set(live.HeaderLastEventID, lastID)
 	}

@@ -243,7 +243,7 @@ func ParseKISBalance(raw map[string]any) (Balance, error) {
 			StockCode:        jv.Text(item["pdno"]),
 			StockName:        str(jv.Text(item["prdt_name"])),
 			Market:           str("KRX"),
-			Quantity:         jv.ToLong(item["hldg_qty"]),
+			Quantity:         jv.FromInt(jv.ToLong(item["hldg_qty"])),
 			AvgPrice:         dec(jv.ToDecimal(item["pchs_avg_pric"])),
 			CurrentPrice:     dec(jv.ToDecimal(item["prpr"])),
 			EvaluationAmount: dec(jv.ToDecimal(item["evlu_amt"])),

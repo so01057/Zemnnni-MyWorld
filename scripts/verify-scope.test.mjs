@@ -266,26 +266,96 @@ test('git: 추적 안 된 go.work.sum 은 세지 않고, 커밋된 go.work.sum �
   assert.equal(scope().go, 'all');
 }));
 
-test('git: merge-base 가 둘 이상인 교차 merge 는 고르지 않고 전부', () => inRepo((repo, scope) => {
-  /* main 의 조상 P 와 Hb 는 서로 조상이 아니다. main 은 둘을 합친 커밋, pr 도 둘을 따로 합친 커밋 */
+/*
+ * 교차 merge: main 의 조상 P(문서)와 Hb(gateway 를 고침)는 서로 조상이 아니다. main 은 둘을 합친 커밋, pr 도 둘을 따로 합친 커밋.
+ * revert 면 pr 쪽이 Hb 의 변경을 옛 내용으로 되돌린다
+ */
+function crissCross(repo, { revert }) {
+  const file = 'myworld-gateway/src/main/java/JwtFilter.java';
   repo.git('checkout', '-q', '-b', 'p', 'main');
   repo.write('docs/p.md', 'p\n');
   const p = repo.commit('P');
   repo.git('checkout', '-q', '-b', 'hb', 'main');
-  repo.write('myworld-gateway/src/main/java/JwtFilter.java', 'changed\n');
+  repo.write(file, 'changed\n');
   const hb = repo.commit('Hb');
   repo.git('checkout', '-q', 'main');
   repo.git('merge', '-q', '--no-ff', '-m', 'main: P + Hb', p, hb);
   repo.git('checkout', '-q', '-B', 'pr', p);
   repo.git('merge', '-q', '--no-ff', '-m', 'pr: P + Hb', hb);
-  /* pr 쪽 merge 가 Hb 의 변경을 되돌린다 */
-  repo.git('checkout', '-q', p, '--', 'myworld-gateway/src/main/java/JwtFilter.java');
-  repo.commit('revert Hb');
+  if (revert) repo.git('checkout', '-q', p, '--', file);
+  else repo.write('myworld-blog/internal/draft.go', 'changed\n');
+  repo.commit(revert ? 'revert Hb' : 'blog');
   assert.equal(repo.git('merge-base', '--all', 'HEAD', 'main').split('\n').length, 2);
+  return { p, hb, file };
+}
+
+test('git: 교차 merge 로 main 의 변경을 되돌리면 그 단위를 고른다 (merge-base 하나로 읽으면 빠진다)', () => inRepo((repo, scope) => {
+  const { p, file } = crissCross(repo, { revert: true });
+  assert.equal(repo.git('diff', '--no-renames', '--name-only', p, 'HEAD'), '', 'merge-base 가운데 P 로 읽으면 바뀐 파일이 없다');
+  const s = scope();
+  assert.deepEqual(s.files, [file]);
+  assert.deepEqual(units(s), { java: ['myworld-gateway'], go: [], web: [], e2e: true });
+  const cur = currentScope({}, repoLayout(repo.dir), repo.dir);
+  assert.equal(cur.scope.all, false);
+  assert.match(cur.note, /머지 결과와 견줌/);
+}));
+
+test('git: 교차 merge 여도 main 쪽 변경은 고르지 않는다', () => inRepo((repo, scope) => {
+  crissCross(repo, { revert: false });
+  const s = scope();
+  assert.deepEqual(s.files, ['myworld-blog/internal/draft.go']);
+  assert.deepEqual(units(s), { java: [], go: ['myworld-blog'], web: [], e2e: true });
+}));
+
+test('git: main 보다 뒤처진 브랜치는 main 쪽 변경을 고르지 않고, 커밋 안 한 것은 더한다', () => inRepo((repo, scope) => {
+  repo.write('myworld-blog/internal/draft.go', 'changed\n');
+  repo.commit('pr: blog');
+  repo.git('checkout', '-q', 'main');
+  repo.write('myworld-common/src/main/java/Dates.java', 'changed\n');
+  repo.write('apps/myworld-home-web/src/App.jsx', 'changed\n');
+  repo.commit('main: common + home');
+  repo.git('checkout', '-q', 'pr');
+  assert.deepEqual(scope().files, ['myworld-blog/internal/draft.go']);
+  repo.write('apps/myworld-plan-ui-web/src/date.js', 'uncommitted\n');
+  repo.write('myworld-yuunnmy/internal/new.go', 'untracked\n');
+  const s = scope();
+  assert.deepEqual(s.files, ['apps/myworld-plan-ui-web/src/date.js', 'myworld-blog/internal/draft.go', 'myworld-yuunnmy/internal/new.go']);
+  assert.deepEqual(units(s), { java: [], go: ['myworld-blog', 'myworld-yuunnmy'], web: ['myworld-plan-ui-web'], e2e: true });
+  assert.equal(repo.git('rev-parse', '--abbrev-ref', 'HEAD'), 'pr', '머지해 보느라 작업 폴더를 건드리지 않는다');
+}));
+
+test('git: main 과 충돌하면 고르지 않고 전부', () => inRepo((repo, scope) => {
+  repo.write('myworld-blog/internal/draft.go', 'pr side\n');
+  repo.commit('pr');
+  repo.git('checkout', '-q', 'main');
+  repo.write('myworld-blog/internal/draft.go', 'main side\n');
+  repo.commit('main');
+  repo.git('checkout', '-q', 'pr');
   assert.equal(scope(), null, 'changedSince 가 null 을 준다');
   const cur = currentScope({}, repoLayout(repo.dir), repo.dir);
   assert.equal(cur.scope.all, true);
-  assert.match(cur.note, /merge-base 가 둘 이상/);
+  assert.match(cur.note, /main 과 충돌/);
+}));
+
+test('git: main 과 공통 조상이 없으면 전부', () => inRepo((repo, scope) => {
+  repo.git('checkout', '-q', '--orphan', 'lone');
+  repo.commit('lone');
+  assert.equal(scope(), null);
+}));
+
+test('git: VERIFY_BASE 를 주면 머지하지 않고 그 커밋부터 그대로 견준다', () => inRepo((repo) => {
+  const base = repo.git('rev-parse', 'main');
+  repo.write('docs/pr.md', 'pr\n');
+  repo.commit('pr: docs');
+  repo.git('checkout', '-q', 'main');
+  repo.write('myworld-blog/internal/draft.go', 'main side\n');
+  const main = repo.commit('main');
+  repo.git('checkout', '-q', 'pr');
+  const changed = changedSince({ cwd: repo.dir }, { VERIFY_BASE: main });
+  assert.equal(changed.merged, false);
+  assert.deepEqual(changed.files.sort(), ['docs/pr.md', 'myworld-blog/internal/draft.go']);
+  assert.deepEqual(changedSince({ cwd: repo.dir }, { VERIFY_BASE: base }).files, ['docs/pr.md']);
+  assert.equal(changedSince({ cwd: repo.dir }, {}).merged, true);
 }));
 
 test('git: 기준 브랜치가 없으면 전부', () => inRepo((repo) => {

@@ -35,7 +35,6 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/push"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/reminder"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/setting"
-	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/todo"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/migrations"
 )
 
@@ -109,9 +108,7 @@ func Router(s *Services, guard *membership.Guard) http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional, guard.Middleware)
 		calendar.NewHandler(s.Calendar).Routes(r, dayphoto.NewHandler(s.DayPhoto).Mount)
-		event.NewHandler(s.Event, s.Calendar).Routes(r,
-			comment.NewService(pool, s.Event).Mount,
-			todo.NewService(pool, s.Event).Mount)
+		event.NewHandler(s.Event, s.Calendar).Routes(r, comment.NewService(pool, s.Event).Mount)
 		holiday.NewHandler(s.Holidays).Routes(r)
 		notification.NewHandler(s.Notification).Routes(r)
 		period.NewHandler(period.NewService(pool, auth)).Routes(r, periodshare.NewHandler(periodshare.NewService(pool, auth)).Mount)

@@ -2,9 +2,13 @@ package com.zemnnni.gateway.filter;
 
 import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.util.JwtUtils;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -31,6 +36,8 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,11 +68,23 @@ class JwtAuthorizationFilterTest {
     @Mock
     private ReactiveValueOperations<String, String> valueOperations;
 
+    /* 대기 토큰 모양(영문·숫자 32자)의 지어낸 값. 실행 때마다 새로 만든다 */
+    private final String pendingToken = UUID.randomUUID().toString().replace("-", "");
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
     private JwtAuthorizationFilter filter;
 
     @BeforeEach
     void setUp() {
         filter = newFilter(true, OWNER_ID);
+        logs.start();
+        ((Logger) LoggerFactory.getLogger(JwtAuthorizationFilter.class)).addAppender(logs);
+    }
+
+    @AfterEach
+    void detachLogs() {
+        ((Logger) LoggerFactory.getLogger(JwtAuthorizationFilter.class)).detachAppender(logs);
     }
 
     private JwtAuthorizationFilter newFilter(final boolean investOwnerCheckEnabled, final String investOwnerUserId) {
@@ -143,6 +162,8 @@ class JwtAuthorizationFilterTest {
 
     private String assertProblemBody(final MockServerWebExchange exchange) {
         assertThat(exchange.getResponse().getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(exchange.getResponse().getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(exchange.getResponse().getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
         String body = exchange.getResponse().getBodyAsString().block();
         assertThat(body != null && body.contains("\"code\":\"COMMON401\"") && body.contains("\"status\":401")).as(body).isTrue();
         return body;
@@ -507,12 +528,9 @@ class JwtAuthorizationFilterTest {
             "/api/v1/invest;x=1",
             "/api/v1;x=1/invest/dashboard",
             "/api;x=1/v1/invest/dashboard",
-            "/api/v1/invest;x=%2F/dashboard",
-            "/api;x=%2Fv1/v1/invest/dashboard",
             "/api/v1/inv%65st;x=1/dashboard",
             "/api/v1/invest;x=1/notification/kakao/callback",
             "/api/v1/invest/dashboard;x=1",
-            "/api/v1/invest//dashboard",
             "/api/v1/invest/"})
     @DisplayName("invest 라우트로 가는 경로 매개변수(;) 변형도 주인이 아니면 403이다")
     void blocksInvestMatrixParamVariants_forNonOwner(final String path) {
@@ -752,11 +770,8 @@ class JwtAuthorizationFilterTest {
             "/api/v1/yuunnmy;x=1",
             "/api/v1;x=1/yuunnmy/membership/join",
             "/api;x=1/v1/yuunnmy/membership/join",
-            "/api/v1/yuunnmy;x=%2F/review/reviews",
-            "/api/v1/yuunnmy%2Freview/reviews",
             "/api/v1/yuunnm%79;x=1/review/reviews",
             "/api/v1/yuunnmy/review/reviews;x=1",
-            "/api/v1/yuunnmy//review/reviews",
             "/api/v1/yuunnmy/health"})
     @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 404다")
     void blocksYuunnmyPathVariants_forNotAllowedUser(final String path) {
@@ -991,6 +1006,275 @@ class JwtAuthorizationFilterTest {
         /* then */
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         verify(chain, never()).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/pending/{t}",
+            "POST /api/v1/auth/oauth/confirm/{t}",
+            "POST /api/v1/auth/oauth/register"})
+    @DisplayName("소셜 로그인 확인 경로 셋은 토큰 없이 통과하고, 밖에서 보낸 X-User-* 헤더는 지워진다")
+    void allowsOAuthConfirmationPathsWithoutToken(final String request) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(oauthRequest(request)
+                .header("X-User-Id", OWNER_ID)
+                .header("x-user-role", "ROLE_ADMIN")
+                .header("X-USER-TOKEN-IAT", "1")
+                .header("X-User-Token-Exp", "9999999999")
+                .build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertNoUserHeaders(forwardedHeaders(chain));
+        verifyNoInteractions(reactiveStringRedisTemplate);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "POST /api/v1/auth/oauth/pending/{t}",
+            "PUT /api/v1/auth/oauth/pending/{t}",
+            "DELETE /api/v1/auth/oauth/pending/{t}",
+            "HEAD /api/v1/auth/oauth/pending/{t}",
+            "GET /api/v1/auth/oauth/confirm/{t}",
+            "PUT /api/v1/auth/oauth/confirm/{t}",
+            "DELETE /api/v1/auth/oauth/confirm/{t}",
+            "GET /api/v1/auth/oauth/register",
+            "PUT /api/v1/auth/oauth/register",
+            "PATCH /api/v1/auth/oauth/register",
+            "DELETE /api/v1/auth/oauth/register"})
+    @DisplayName("소셜 로그인 확인 경로도 정해진 메서드가 아니면 토큰 없이 401이다")
+    void blocksOAuthConfirmationPaths_withOtherMethods(final String request) {
+        assertUnauthorizedWithoutToken(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/connections",
+            "POST /api/v1/auth/oauth/connections",
+            "GET /api/v1/auth/oauth",
+            "GET /api/v1/auth/oauth/",
+            "GET /api/v1/auth/oauth/pending",
+            "GET /api/v1/auth/oauth/pending/",
+            "GET /api/v1/auth/oauth/pending/{t}/",
+            "GET /api/v1/auth/oauth/pending/{t}/extra",
+            "GET /api/v1/auth/oauth/pending/{t};x=1",
+            "GET /api/v1/auth/oauth/pending;x=1/{t}",
+            "GET /api/v1/auth/oauth;x=1/pending/{t}",
+            "GET /api/v1/auth/oauth/pending/{t}.json",
+            "GET /api/v1/auth/oauth/pending/{t}%3Bx=1",
+            "GET //api/v1/auth/oauth/pending/{t}",
+            "GET /API/v1/auth/oauth/pending/{t}",
+            "GET /api/v1/auth/oauth/Pending/{t}",
+            "GET /api/v1/auth/oauth/pending-x/{t}",
+            "POST /api/v1/auth/oauth/confirm",
+            "POST /api/v1/auth/oauth/confirm/",
+            "POST /api/v1/auth/oauth/confirm/{t}/",
+            "POST /api/v1/auth/oauth/confirm/{t}/extra",
+            "POST /api/v1/auth/oauth/confirm/{t};x=1",
+            "POST /api/v1/auth/oauth/confirm/{t}.json",
+            "POST /api/v1/auth/oauth/register/",
+            "POST /api/v1/auth/oauth/register/extra",
+            "POST /api/v1/auth/oauth/register;x=1",
+            "POST /api/v1/auth/oauth/register.json",
+            "POST /api/v1/auth/oauth/registers"})
+    @DisplayName("소셜 로그인 확인 경로와 모양이 정확히 같지 않은 경로(덧붙은 마디, ;매개변수, 확장자)는 토큰 없이 401이다")
+    void blocksOAuthPathVariantsWithoutToken(final String request) {
+        assertUnauthorizedWithoutToken(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/pending/..",
+            "GET /api/v1/auth/oauth/pending/.",
+            "GET /api/v1/auth/oauth/pending/../connections",
+            "GET /api/v1/auth/oauth/pending/..;/connections",
+            "GET /api/v1/auth/oauth/pending/.;x=1/connections",
+            "GET /api/v1/auth/oauth/pending/;x=1/connections",
+            "GET /api/v1/auth/oauth/pending/%2e%2e",
+            "GET /api/v1/auth/oauth/pending/%2E%2E/connections",
+            "GET /api/v1/auth/oauth/pending/%2e%2e%2fconnections",
+            "GET /api/v1/auth/oauth/pending/..%2Fconnections",
+            "GET /api/v1/auth/oauth/pending/..%5cconnections",
+            "GET /api/v1/auth/oauth/pending/..%5Cconnections",
+            "GET /api/v1/auth/oauth/pending/{t}%2Fextra",
+            "GET /api/v1/auth/oauth/pending/{t}%2fextra",
+            "GET /api/v1/auth/oauth/pending/{t}%00",
+            "GET /api/v1/auth/oauth/pending%2F{t}",
+            "GET /api/v1/auth/oauth//pending/{t}",
+            "GET /api/v1/auth/oauth/x/../pending/{t}",
+            "GET /api/v1/auth/oauth/./pending/{t}",
+            "POST /api/v1/auth/oauth/confirm/..%2Fconnections",
+            "POST /api/v1/auth/oauth/confirm/{t}%2Fextra",
+            "POST /api/v1/auth/oauth/confirm%2F{t}",
+            "POST /api/v1/auth/oauth/register%2F",
+            "POST /api/v1/auth/oauth/register%2Fextra",
+            "POST /api/v1/auth/oauth//register",
+            "POST /api/v1/auth/oauth/x/../register",
+            "POST /api/v1/auth/login//",
+            "GET /api/v1/blog/../plan/events",
+            "GET /api/v1/blog/..%2fplan/events",
+            "GET /api/v1/users/icon-files/..%5c{t}",
+            "GET /api/v1/users/icon-files/%2e%2e/{t}",
+            "GET /api/v1/invest;x=%2F/dashboard",
+            "GET /api;x=%2Fv1/v1/invest/dashboard",
+            "GET /api/v1/invest//dashboard",
+            "GET /api/v1/yuunnmy;x=%2F/review/reviews",
+            "GET /api/v1/yuunnmy%2Freview/reviews",
+            "GET /api/v1/yuunnmy//review/reviews"})
+    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 토큰이 있든 없든 400이다")
+    void rejectsUnacceptedPathShapes(final String request) {
+        /* given */
+        MockServerWebExchange anonymous = MockServerWebExchange.from(oauthRequest(request).build());
+        MockServerWebExchange loggedIn = MockServerWebExchange.from(oauthRequest(request)
+                .header("Authorization", "Bearer " + JwtUtils.generateToken(OWNER_ID, "ADMIN")).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        runThroughSanitizer(anonymous, chain);
+        runThroughSanitizer(loggedIn, chain);
+
+        /* then */
+        for (MockServerWebExchange exchange : List.of(anonymous, loggedIn)) {
+            assertThat(exchange.getResponse().getStatusCode()).as(request).isEqualTo(HttpStatus.BAD_REQUEST);
+            String body = exchange.getResponse().getBodyAsString().block();
+            assertThat(body).as(request).contains("\"code\":\"COMMON400\"").contains("\"status\":400");
+            assertThat(exchange.getResponse().getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
+        verify(chain, never()).filter(any());
+        verifyNoInteractions(reactiveStringRedisTemplate);
+        assertThat(logMessages()).noneMatch(line -> line.contains(pendingToken));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "GET /api/v1/auth/oauth/%70ending/{t}",
+            "POST /api/v1/auth/oauth/%63onfirm/{t}",
+            "POST /api/v1/auth/oauth/%72egister"})
+    @DisplayName("공개 여부는 디코드한 경로로 판정한다: 글자를 인코딩한 소셜 로그인 확인 경로는 원래 경로와 같게 본다")
+    void judgesPublicPathByDecodedPath(final String request) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(oauthRequest(request).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).as(request).isNull();
+        verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("소셜 연동 목록(/api/v1/auth/oauth/connections)은 로그인한 요청만 통과하고 X-User-Id를 붙인다")
+    void allowsOAuthConnections_onlyWithToken() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/auth/oauth/connections", USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertThat(forwardedHeaders(chain).getFirst("X-User-Id")).isEqualTo(USER_ID);
+    }
+
+    @Test
+    @DisplayName("소셜 로그인 확인 경로에 유효한 토큰이 붙어 오면 토큰의 사용자로 헤더를 붙여 통과시킨다")
+    void allowsOAuthPendingWithValidToken() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/auth/oauth/pending/" + pendingToken, USER_ID, "USER");
+        GatewayFilterChain chain = passingChain(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertThat(forwardedHeaders(chain).getFirst("X-User-Id")).isEqualTo(USER_ID);
+    }
+
+    @Test
+    @DisplayName("토큰 없는 요청을 막을 때 로그의 주소에서 일회용 값으로 보이는 조각과 쿼리를 남기지 않는다")
+    void redactsPathInLog_whenBlockingRequestWithoutToken() {
+        /* given */
+        String queryValue = UUID.randomUUID().toString().replace("-", "");
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.POST,
+                URI.create("/api/v1/auth/oauth/pending/" + pendingToken + "/extra?access_token=" + queryValue)).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(logMessages()).anyMatch(line -> line.contains("path=/api/v1/auth/oauth/pending/{redacted}/extra"));
+        assertThat(logMessages()).noneMatch(line -> line.contains(pendingToken) || line.contains(queryValue) || line.contains("access_token"));
+    }
+
+    @Test
+    @DisplayName("토큰 검증에 실패할 때 로그의 주소에서 일회용 값으로 보이는 조각과 쿼리를 남기지 않는다")
+    void redactsPathInLog_whenTokenVerificationFails() {
+        /* given */
+        String queryValue = UUID.randomUUID().toString().replace("-", "");
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.GET,
+                        URI.create("/api/v1/auth/oauth/confirm/" + pendingToken + ";v=" + queryValue + "?next=" + queryValue))
+                .header("Authorization", "Bearer not-a-jwt").build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(logMessages()).anyMatch(line -> line.contains("토큰 검증 실패 path=/api/v1/auth/oauth/confirm/{redacted} "));
+        assertThat(logMessages()).noneMatch(line -> line.contains(pendingToken) || line.contains(queryValue));
+    }
+
+    @Test
+    @DisplayName("주인 검사로 막을 때도 로그의 주소는 가린 값이다")
+    void redactsPathInLog_whenBlockingByOwnerCheck() {
+        /* given */
+        MockServerWebExchange exchange = exchangeWithToken("/api/v1/invest/orders/" + pendingToken + "?q=" + pendingToken, USER_ID, "USER");
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        stubNoLogout(USER_ID);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertForbidden(exchange, chain);
+        assertThat(logMessages()).anyMatch(line -> line.contains("path=/api/v1/invest/orders/{redacted}"));
+        assertThat(logMessages()).noneMatch(line -> line.contains(pendingToken));
+    }
+
+    private MockServerHttpRequest.BodyBuilder oauthRequest(final String methodAndPath) {
+        String[] parts = methodAndPath.split(" ", 2);
+        return MockServerHttpRequest.method(HttpMethod.valueOf(parts[0]), URI.create(parts[1].replace("{t}", pendingToken)));
+    }
+
+    private void assertUnauthorizedWithoutToken(final String methodAndPath) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(oauthRequest(methodAndPath).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).as(methodAndPath).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+        assertProblemBody(exchange);
+    }
+
+    private List<String> logMessages() {
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
     /* 실제 순서대로 HeaderSanitizerFilter 다음에 JwtAuthorizationFilter를 돌린다 */

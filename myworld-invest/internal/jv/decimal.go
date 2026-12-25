@@ -207,6 +207,22 @@ func (d Decimal) SetScale(scale int32) Decimal {
 	return Decimal{u: quoHalfUp(new(big.Int).Set(d.unscaled()), pow10(int64(d.scale-scale))), scale: scale}
 }
 
+// Trimmed is the same number without the zeros at the end of its fraction, and with a scale of
+// at least 0: 1.000 is 1, 0.2500 is 0.25, 1E+2 is 100. A count that came as "3.0" prints as 3.
+func (d Decimal) Trimmed() Decimal {
+	if d.scale < 0 {
+		return d.SetScale(0)
+	}
+	u, scale := new(big.Int).Set(d.unscaled()), d.scale
+	for q, r := new(big.Int), new(big.Int); scale > 0; scale-- {
+		if q.QuoRem(u, bigTen, r); r.Sign() != 0 {
+			break
+		}
+		u.Set(q)
+	}
+	return Decimal{u: u, scale: scale}
+}
+
 // Float64 is BigDecimal.doubleValue (correctly rounded).
 func (d Decimal) Float64() float64 {
 	f, _ := strconv.ParseFloat(d.String(), 64)

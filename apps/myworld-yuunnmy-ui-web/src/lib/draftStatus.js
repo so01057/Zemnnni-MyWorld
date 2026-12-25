@@ -9,6 +9,7 @@
  *        주인의 PATCH 고치기·확정은 이 값을 바꾸지 않고, 다시 쓰기로 새 버전이 생기면 새 시각이 된다. latestDraftAt이 null이면
  *        초안이 없는 것이라 완료 표시도 "새"도 없다.
  */
+import { browserStorage } from './browserStorage.js';
 
 export const LIST_POLL_MS = 20_000;
 export const SEEN_KEY = 'yuunnmy.seenDrafts';
@@ -99,14 +100,14 @@ export function finishedNow(before, after) {
 
 /* 브라우저 저장소 읽기·쓰기. 저장소를 쓸 수 없으면(사생활 모드 등) 이번 화면에서만 기억한다 */
 const memory = { value: null };
-export function loadSeen(storage = globalThis.localStorage) {
+export function loadSeen(storage = browserStorage('localStorage')) {
   try {
     return parseSeen(storage?.getItem(SEEN_KEY) ?? memory.value);
   } catch {
     return parseSeen(memory.value);
   }
 }
-export function saveSeen(state, storage = globalThis.localStorage) {
+export function saveSeen(state, storage = browserStorage('localStorage')) {
   const raw = JSON.stringify(state);
   memory.value = raw;
   try {

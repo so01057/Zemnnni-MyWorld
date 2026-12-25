@@ -54,6 +54,76 @@ class PortalServiceServiceTest {
     }
 
     @Test
+    @DisplayName("등록·수정의 길이·문자 검사")
+    void textShape() {
+        PortalServiceRequest tooLong = new PortalServiceRequest();
+        tooLong.setServiceKey("k".repeat(51));
+        PortalServiceRequest withControl = new PortalServiceRequest();
+        withControl.setName("t82\u0000");
+        PortalServiceRequest singleLine = new PortalServiceRequest();
+        singleLine.setUrl("https://example.com/\n");
+        PortalServiceRequest description = new PortalServiceRequest();
+        description.setDescription("t82\u0000");
+
+        PortalServiceRequest invisibleName = new PortalServiceRequest();
+        invisibleName.setName("t82" + (char) 0x200B);
+        PortalServiceRequest invisibleKey = new PortalServiceRequest();
+        invisibleKey.setServiceKey("t82" + (char) 0x202E);
+        PortalServiceRequest invisibleDescription = new PortalServiceRequest();
+        invisibleDescription.setDescription("t82" + (char) 0x2028);
+        PortalServiceRequest invisibleCategory = new PortalServiceRequest();
+        invisibleCategory.setCategory("t82" + (char) 0xFEFF);
+
+        PortalServiceRequest joinerKey = new PortalServiceRequest();
+        joinerKey.setServiceKey("t82" + (char) 0x200D + "key");
+        PortalServiceRequest nonJoinerKey = new PortalServiceRequest();
+        nonJoinerKey.setServiceKey("t82" + (char) 0x200C + "key");
+
+        for (PortalServiceRequest request : List.of(tooLong, withControl, singleLine, description,
+                invisibleName, invisibleKey, invisibleDescription, invisibleCategory, joinerKey, nonJoinerKey)) {
+            AuthErrorCode expected = request == tooLong ? AuthErrorCode.FIELD_TOO_LONG : AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED;
+            assertThatThrownBy(() -> service.create(request))
+                    .isInstanceOf(ZemnnniException.class)
+                    .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(expected);
+            assertThatThrownBy(() -> service.update("01hqp15svc0000000000000000", request))
+                    .isInstanceOf(ZemnnniException.class)
+                    .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(expected);
+        }
+        org.mockito.Mockito.verifyNoInteractions(portalServiceRepository);
+    }
+
+    @Test
+    @DisplayName("설명은 여러 줄을 받는다")
+    void descriptionAcceptsLines() {
+        PortalServiceRequest request = new PortalServiceRequest();
+        request.setServiceKey("t82");
+        request.setName("t82");
+        request.setUrl("https://example.com");
+        request.setDescription("첫 줄\n둘째 줄\t끝");
+
+        assertThat(service.create(request).description()).isEqualTo("첫 줄\n둘째 줄\t끝");
+    }
+
+    @Test
+    @DisplayName("이름·설명·분류는 U+200C와 U+200D를 받는다")
+    void freeTextAcceptsJoiners() {
+        String family = new String(Character.toChars(0x1F468)) + (char) 0x200D + new String(Character.toChars(0x1F469))
+                + (char) 0x200D + new String(Character.toChars(0x1F467));
+        PortalServiceRequest request = new PortalServiceRequest();
+        request.setServiceKey("t82");
+        request.setName("t82 " + family);
+        request.setUrl("https://example.com");
+        request.setDescription(family + "\n" + "t82" + (char) 0x200C + "설명");
+        request.setCategory(family);
+
+        PortalServiceResponse response = service.create(request);
+
+        assertThat(response.name()).isEqualTo("t82 " + family);
+        assertThat(response.description()).isEqualTo(family + "\n" + "t82" + (char) 0x200C + "설명");
+        assertThat(response.category()).isEqualTo(family);
+    }
+
+    @Test
     @DisplayName("등록 시 노출 여부 Y, 상태 ACTIVE, 정렬 0이 기본값이다")
     void createAppliesDefaults() {
         PortalServiceRequest request = new PortalServiceRequest();

@@ -119,6 +119,7 @@ func accountName(key broker.Key) string {
 }
 
 // Position is PositionItem: amounts in the stock's currency, EvaluationAmountKrw and Weight in KRW.
+// Quantity is a JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25.
 type Position struct {
 	KeyID               string      `json:"keyId"`
 	AccountNickname     string      `json:"accountNickname"`
@@ -126,7 +127,7 @@ type Position struct {
 	StockName           *string     `json:"stockName"`
 	Market              *string     `json:"market"`
 	Currency            string      `json:"currency"`
-	Quantity            int64       `json:"quantity"`
+	Quantity            jv.Decimal  `json:"quantity"`
 	AvgPrice            *jv.Decimal `json:"avgPrice"`
 	CurrentPrice        *jv.Decimal `json:"currentPrice"`
 	EvaluationAmount    *jv.Decimal `json:"evaluationAmount"`
@@ -137,19 +138,43 @@ type Position struct {
 	BrokerCode          string      `json:"brokerCode"`
 }
 
-// Transaction is TransactionItem.
+// Transaction is TransactionItem: one line of an account's history. The fields up to BrokerCode
+// are the ones the first screens read; see txItem for how each is filled.
 type Transaction struct {
-	KeyID           string      `json:"keyId"`
-	AccountNickname string      `json:"accountNickname"`
-	TradeDate       string      `json:"tradeDate"`
-	StockCode       string      `json:"stockCode"`
-	StockName       *string     `json:"stockName"`
-	TradeType       string      `json:"tradeType"`
-	Currency        string      `json:"currency"`
-	Quantity        int64       `json:"quantity"`
-	Price           *jv.Decimal `json:"price"`
-	Amount          *jv.Decimal `json:"amount"`
-	BrokerCode      string      `json:"brokerCode"`
+	KeyID           string `json:"keyId"`
+	AccountNickname string `json:"accountNickname"`
+	// TradeDate is the day the broker processed the line, or expects to settle it (yyyy-MM-dd).
+	TradeDate string `json:"tradeDate"`
+	// StockCode is "" for a line without a stock (a deposit, an exchange).
+	StockCode string  `json:"stockCode"`
+	StockName *string `json:"stockName"`
+	// TradeType is BUY or SELL for a trade and "" for every other type.
+	TradeType string `json:"tradeType"`
+	Currency  string `json:"currency"`
+	// Quantity is QuantityExact, or 0 for a line without a quantity: 3 shares are 3, a quarter
+	// is 0.25.
+	Quantity   jv.Decimal  `json:"quantity"`
+	Price      *jv.Decimal `json:"price"`
+	Amount     *jv.Decimal `json:"amount"`
+	BrokerCode string      `json:"brokerCode"`
+	// Type is BUY, SELL, DIVIDEND, INTEREST, DEPOSIT, WITHDRAWAL, EXCHANGE, FEE, TRANSFER_IN,
+	// TRANSFER_OUT or OTHER (the broker.Tx values).
+	Type string `json:"type"`
+	// Flow is IN when the money came into the account, OUT when it left, and "" when none moved.
+	// A cancelled line already has it turned around.
+	Flow          string      `json:"flow"`
+	QuantityExact *jv.Decimal `json:"quantityExact"`
+	Fee           *jv.Decimal `json:"fee"`
+	Tax           *jv.Decimal `json:"tax"`
+	// NetAmount is the amount after fee and tax as the broker settled it.
+	NetAmount *jv.Decimal `json:"netAmount"`
+	// SettlementDate is the day the line settled or is expected to (yyyy-MM-dd), null when the
+	// broker does not say.
+	SettlementDate *string `json:"settlementDate"`
+	// Settled is false for a trade that has not settled yet.
+	Settled bool `json:"settled"`
+	// Cancelled is a line that undoes an earlier one of the same Type.
+	Cancelled bool `json:"cancelled"`
 }
 
 // BrokerAsset is BrokerAssetItem: one account's evaluation and its share of the total.
@@ -159,6 +184,11 @@ type BrokerAsset struct {
 	BrokerCode       string     `json:"brokerCode"`
 	EvaluationAmount jv.Decimal `json:"evaluationAmount"`
 	Weight           jv.Decimal `json:"weight"`
+	// AccountFallback is true when the key stores an account its broker does not list (any
+	// more) and the first account of the key is shown instead. The screen asks the user to
+	// choose the account again. False for a key that stores no account, and for hand-written
+	// holdings.
+	AccountFallback bool `json:"accountFallback"`
 }
 
 // Keys gives the user's active Toss keys with plain secrets (BrokerKeyService.getDecryptedKeys),
@@ -182,6 +212,12 @@ type Service struct {
 	failLog logGate
 	// shared is the collection the streams of one user share (see Shared).
 	shared rounds
+	// names fills the stock names of transactions; nil leaves the code as the name.
+	names StockNames
+	// named remembers the names it found.
+	named nameCache
+	// txs limits and remembers the lists of Transactions.
+	txs txGate
 }
 
 // logFailure writes the failure line of one account: once a minute while the account keeps
@@ -224,11 +260,32 @@ func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Resp
 	if err != nil {
 		return Response{}, quote.Target{}, err
 	}
-	return res, targetOf(res, keys, feedBroker), nil
+	t, feedKey := targetOf(res, refsOf(keys), feedBroker)
+	for _, k := range keys {
+		if k.ID == feedKey {
+			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
+		}
+	}
+	return res, t, nil
 }
 
-// targetOf is what the realtime quote hub follows for a dashboard built from keys.
-func targetOf(res Response, keys []broker.Key, feedBroker string) quote.Target {
+// keyRef names a key of a collection. The app key and secret are left out on purpose: a
+// collection is kept between rounds, and what is kept must not hold them.
+type keyRef struct {
+	id, broker string
+}
+
+func refsOf(keys []broker.Key) []keyRef {
+	out := make([]keyRef, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, keyRef{id: k.ID, broker: k.BrokerCode})
+	}
+	return out
+}
+
+// targetOf is what the realtime quote hub follows for a dashboard built from keys, without the
+// credential, and the id of the key whose credential the hub connects with ("" for none).
+func targetOf(res Response, keys []keyRef, feedBroker string) (quote.Target, string) {
 	/* a hand-written group (ManualBroker) is a BrokerAsset without a key, so it is not counted */
 	fromKeys := 0
 	for _, a := range res.BrokerAssets {
@@ -237,9 +294,10 @@ func targetOf(res Response, keys []broker.Key, feedBroker string) quote.Target {
 		}
 	}
 	t := quote.Target{Complete: fromKeys == len(keys)}
+	feedKey := ""
 	for _, k := range keys {
-		if k.BrokerCode == feedBroker {
-			t.Credential = quote.Credential{AppKey: k.AppKey, AppSecret: k.AppSecret}
+		if k.broker == feedBroker {
+			feedKey = k.id
 			break
 		}
 	}
@@ -251,7 +309,7 @@ func targetOf(res Response, keys []broker.Key, feedBroker string) quote.Target {
 			t.Stocks = append(t.Stocks, st)
 		}
 	}
-	return t
+	return t, feedKey
 }
 
 // stockOf says where a position's price comes from: a KRW position with a Korean code is
@@ -280,7 +338,7 @@ func domestic(code string) bool {
 }
 
 func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
-	got, err := s.collect(ctx, userID)
+	got, keys, err := s.collect(ctx, userID)
 	if err != nil {
 		return Response{}, nil, err
 	}
@@ -288,13 +346,14 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	if err != nil {
 		return Response{}, nil, err
 	}
-	return merge(got, manual), got.keys, nil
+	return merge(got, manual), keys, nil
 }
 
 // collected is what the keys and brokers of one user gave in one collection, before the
-// hand-written holdings join (see merge). Nothing in it is changed after collect returns.
+// hand-written holdings join (see merge). Nothing in it is changed after collect returns. It is
+// kept between rounds, so it names the keys (keyRef) and never holds an app key or secret.
 type collected struct {
-	keys    []broker.Key
+	keys    []keyRef
 	hasKeys bool
 	fails   []FailedBroker
 	// stale and staleAt are Response.Stale and the oldest time behind Response.StaleAt.
@@ -308,11 +367,12 @@ type collected struct {
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate jv.Decimal
 }
 
-// collect reads the user's keys and asks the broker of each for its balance and trades.
-func (s *Service) collect(ctx context.Context, userID string) (collected, error) {
+// collect reads the user's keys and asks the broker of each for its balance and newest
+// trades (a line a broker gives that is no buy or sell is left out). The keys come back beside the collection for the caller to use and drop.
+func (s *Service) collect(ctx context.Context, userID string) (collected, []broker.Key, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
-		return collected{}, err
+		return collected{}, nil, err
 	}
 	fails := make([]FailedBroker, 0, len(skipped))
 	for _, k := range skipped {
@@ -379,7 +439,7 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, error)
 		}
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
-			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
+			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount), AccountFallback: bal.AccountFallback})
 		for _, p := range bal.Positions {
 			evalKrw := p.EvaluationAmountKrw
 			if evalKrw == nil {
@@ -395,19 +455,16 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, error)
 				ProfitAmount: p.ProfitAmount, ProfitRate: p.ProfitRate, Weight: jv.Zero(), BrokerCode: code})
 		}
 		for _, t := range list {
-			cur := broker.KRW
-			if t.Currency != nil {
-				cur = *t.Currency
+			if x := txItem(key, t); isTrade(x) {
+				txs = append(txs, x)
 			}
-			txs = append(txs, Transaction{KeyID: key.ID, AccountNickname: name, TradeDate: t.TradeDate, StockCode: t.StockCode,
-				StockName: t.StockName, TradeType: t.TradeType, Currency: cur, Quantity: t.Quantity, Price: t.Price,
-				Amount: t.Amount, BrokerCode: code})
 		}
 		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
 	}
-	return collected{keys: keys, hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,
+	s.nameTxs(ctx, txs, heldNames(positions))
+	return collected{keys: refsOf(keys), hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,
 		positions: positions, txs: txs, assets: assets, totalEval: totalEval, totalPurchase: totalPurchase, totalProfit: totalProfit,
-		domEval: domEval, domPurchase: domPurchase, forEvalUsd: forEvalUsd, forEvalKrw: forEvalKrw, forPurchase: forPurchase, rate: rate}, nil
+		domEval: domEval, domPurchase: domPurchase, forEvalUsd: forEvalUsd, forEvalKrw: forEvalKrw, forPurchase: forPurchase, rate: rate}, keys, nil
 }
 
 // merge adds the hand-written holdings to a collection and works out the sums, weights and
@@ -449,9 +506,9 @@ func merge(c collected, manual []ManualPosition) Response {
 	for i := range assets {
 		assets[i].Weight = share(assets[i].EvaluationAmount)
 	}
-	sort.SliceStable(txs, func(i, j int) bool { return txs[i].TradeDate > txs[j].TradeDate })
-	if len(txs) > 50 {
-		txs = txs[:50]
+	sort.SliceStable(txs, func(i, j int) bool { return txBefore(txs[i], txs[j]) })
+	if len(txs) > RecentTxs {
+		txs = txs[:RecentTxs]
 	}
 	rateOf := func(profit, base jv.Decimal) jv.Decimal {
 		if base.IsZero() {
