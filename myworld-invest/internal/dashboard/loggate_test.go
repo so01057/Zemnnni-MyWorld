@@ -203,6 +203,8 @@ func TestStreamAllFailedLineIsLoggedOnceAMinute(t *testing.T) {
 	toss := &switchClient{fakeClient: fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}, fail: auth}
 	h := NewHandler(NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss)), nil, nil)
 	h.allFailedLog.now = c.now
+	/* every round collects anew, as rounds more than CollectEvery apart do */
+	h.svc.shared.every = -1
 	round := func(user string) {
 		t.Helper()
 		out := string(h.round(context.Background(), user))
