@@ -195,7 +195,7 @@ export function mergedTree(dir, base, head) {
 }
 
 /*
- * main 에 머지하면 바뀌는 파일 → { base, head, range, files, merged }. base 는 main 끝(origin/main, 없으면 main)이고,
+ * main 에 머지하면 바뀌는 파일 → { base, head, range, files, merged }. base 는 main 끝(refs/remotes/origin/main, 없으면 refs/heads/main)이고,
  * files 는 main 끝과 "main 에 head 를 머지한 결과"의 차이다. head 가 없으면 HEAD 를 머지해 보고, 작업 트리의 커밋 안 한 것
  * (스테이징한 것 포함)과 추적 안 된 새 파일을 더한다. 옮기거나 지운 파일은 옛 경로도 나온다.
  * base 를 직접 주면 머지하지 않고 base 부터 head(없으면 작업 트리)까지를 그대로 견준다(verify-reuse.mjs, 지난 PR로 규칙을 시험할 때).
@@ -212,7 +212,7 @@ export function changedSince({ base, head, cwd = root } = {}, env = process.env)
     if (base) {
       diff = names(...(head ? [base, head] : [base]));
     } else {
-      for (const ref of ['origin/main', 'main']) {
+      for (const ref of ['refs/remotes/origin/main', 'refs/heads/main']) {
         try { base = gitIn(cwd, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`); } catch { continue; }
         if (base) break;
       }

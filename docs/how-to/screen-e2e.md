@@ -6,7 +6,7 @@
 
 | 명령 | 하는 일 |
 |---|---|
-| `node scripts/e2e-screens.mjs --changed` | main과 갈라진 뒤 바뀐 앱만. `verify:e2e`가 이것을 부른다 |
+| `node scripts/e2e-screens.mjs --changed` | main에 머지하면 바뀌는 앱만. `verify:e2e`가 이것을 부른다 |
 | `node scripts/e2e-screens.mjs --all` | 모든 앱 강제 실행 |
 | `E2E_SCREENS_ALL=1 npm run verify:e2e` | `verify:e2e`를 모든 앱으로 |
 | `node scripts/e2e-screens.mjs <앱>` | 그 앱의 모든 화면 |
@@ -16,7 +16,7 @@
 
 ## 바뀐 앱 고르기
 
-기준은 `E2E_SCREENS_BASE`, 없으면 `origin/main`(없으면 `main`)과의 merge-base다. 기준부터 작업 트리까지 바뀐 파일을 보며, 커밋하지 않은 변경과 추적 안 된 새 파일도 센다.
+`origin/main`(없으면 `main`) 끝과 거기에 `HEAD`를 머지한 결과의 차이를 본다. merge-base부터 읽지 않으므로 main보다 뒤처진 브랜치에서도 main 쪽 변경은 세지 않는다. 커밋하지 않은 변경과 추적 안 된 새 파일도 센다. `E2E_SCREENS_BASE`를 주면 머지하지 않고 그 커밋부터 작업 트리까지를 본다.
 
 | 바뀐 파일 | 고르는 앱 |
 |---|---|
@@ -35,7 +35,7 @@
 
 - `E2E_SCREENS_ALL=1`
 - CI의 `push`(main 머지 뒤), `schedule`, `workflow_dispatch` 실행(`GITHUB_EVENT_NAME`)
-- 기준 커밋을 찾지 못했을 때(얕은 clone 등)
+- 기준 커밋을 찾지 못했거나(얕은 clone 등) main과 충돌할 때
 
 예:
 
