@@ -30,6 +30,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 
 /**
  * [AuthService] 사용자 로그인 및 토큰 발급 처리를 집행하는 비즈니스 서비스 클래스.
@@ -50,7 +53,7 @@ public class AuthService {
     private final UserRoleResolver userRoleResolver;
     private volatile String placeholderPassword;
 
-    /* 로그아웃이 사용자 행 잠금을 얻으려는 횟수, 한 번에 기다리는 시간, 시도 사이에 쉬는 시간. 다 합쳐 15초 안이다 */
+    /* 로그아웃 요청 하나가 사용자 행 잠금을 얻으려는 횟수(합쳐서 센다), 한 번에 기다리는 시간, 시도 사이에 쉬는 시간. 다 합쳐 15초 안이다 */
     static final int LOGOUT_ATTEMPTS = 3;
     static final long LOGOUT_LOCK_WAIT_LIMIT_MS = 4000;
     static final long LOGOUT_RETRY_PAUSE_MS = 500;
@@ -174,8 +177,7 @@ public class AuthService {
      * 게이트웨이는 매 요청마다 이 시각과 토큰 발급시각(iat)을 비교해, 로그아웃 이전에 발급된
      * 토큰이면 만료 전이라도 거부합니다.
      *
-     * 리프레시 토큰도 함께 전달받으면(쿠키) 그 사용자의 리프레시 토큰 전부를 무효화해서
-     * 로그아웃 이후 더 이상 세션이 연장되지 않도록 한다.
+     * 로그아웃은 이 브라우저의 로그인을 모두 끝낸다. 리프레시 토큰은 살아 있는 것만 받는다. 끊긴 토큰, 만료된 토큰, 모르는 값으로는 아무것도 바꾸지 않는다.
      *
      * @param gatewayUserId    게이트웨이가 Bearer JWT를 검증하고 넣어 준 X-User-Id (토큰이 없거나 무효면 null).
      *                         auth는 JWT를 직접 검증하지 않는다 - 검증은 게이트웨이만 한다.
@@ -185,26 +187,41 @@ public class AuthService {
     public void logout(final String gatewayUserId, final String rawRefreshToken) {
         final String markedUserId = gatewayUserId == null || gatewayUserId.isBlank() ? null : gatewayUserId;
 
-        /* 액세스 토큰이 이미 만료/위조됐어도 리프레시 토큰으로 사용자를 식별할 수 있으면 계속 진행 */
-        final String userId = markedUserId != null
-                ? markedUserId
-                : refreshTokenService.findUserIdByRawToken(rawRefreshToken).orElse(null);
-        if (userId == null) {
-            return;
-        }
-
         /* 로그아웃 시각은 리프레시 토큰을 끊은 트랜잭션 안에서 커밋 전에 적는다. 끊지 못하면 적지 않고, 적지 못하면 끊은 것도 되돌려진다.
-           사용자 행 잠금을 제한 시간 안에 얻지 못하면 시도마다 새 트랜잭션으로 다시 하고, 사이에는 잠금도 커넥션도 쥐지 않는다 */
-        final Runnable afterRevoked = markedUserId == null ? () -> { } : () -> recordLogoutTime(markedUserId);
-        for (int attempt = 1; ; attempt++) {
+           사용자마다 트랜잭션을 나눈다 */
+        final Deque<LogoutStep> remaining = new ArrayDeque<>();
+        refreshTokenService.findLiveOwner(rawRefreshToken)
+                .filter(owner -> !owner.userId().equals(markedUserId))
+                .ifPresent(owner -> remaining.add(new LogoutStep(owner.userId(), () -> refreshTokenService.revokeAllForOwner(
+                        owner, LOGOUT_LOCK_WAIT_LIMIT_MS, () -> recordLogoutTime(owner.userId())))));
+        if (markedUserId != null) {
+            remaining.add(new LogoutStep(markedUserId, () -> refreshTokenService.revokeAllForUser(
+                    markedUserId, LOGOUT_LOCK_WAIT_LIMIT_MS, () -> recordLogoutTime(markedUserId))));
+        }
+        runWithinAttempts(remaining);
+    }
+
+    /* 로그아웃할 사용자 하나와 그 사용자의 토큰을 끊는 일(트랜잭션 하나) */
+    private record LogoutStep(String userId, Runnable revoke) {}
+
+    /* 사용자 행 잠금을 제한 시간 안에 얻지 못하면 시도마다 새 트랜잭션으로 다시 하고, 사이에는 잠금도 커넥션도 쥐지 않는다.
+       시도 횟수는 일마다가 아니라 합쳐서 세고, 다 쓰고도 남은 일이 있으면 마지막 잠금 실패로 끝낸다 */
+    private void runWithinAttempts(final Deque<LogoutStep> remaining) {
+        UserRowLockTimeoutException lastTimeout = null;
+        for (int attempt = 1; !remaining.isEmpty(); attempt++) {
+            if (attempt > LOGOUT_ATTEMPTS) {
+                throw lastTimeout;
+            }
+            final LogoutStep step = remaining.peek();
             try {
-                refreshTokenService.revokeAllForUser(userId, LOGOUT_LOCK_WAIT_LIMIT_MS, afterRevoked);
-                return;
+                step.revoke().run();
+                remaining.remove();
             } catch (UserRowLockTimeoutException e) {
+                lastTimeout = e;
                 if (attempt >= LOGOUT_ATTEMPTS || !pauseBeforeRetry()) {
                     throw e;
                 }
-                log.debug("[AuthService] 로그아웃 다시 시도 - userId: {}", userId);
+                log.debug("[AuthService] 로그아웃 다시 시도 - userId: {}", step.userId());
             }
         }
     }
