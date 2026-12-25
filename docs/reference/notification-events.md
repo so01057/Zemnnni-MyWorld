@@ -87,9 +87,26 @@ go notifyevent.Relay(ctx, pool, rdb, outbox, 2*time.Second)
 - 테이블 이름은 코드에 적은 상수만 넘긴다. 이름은 `<접두>_notify_outbox` 모양인지 검사한 뒤 인용해서 쓴다.
 - `Relay`는 대체로 오래된 줄부터 50개씩 `FOR UPDATE SKIP LOCKED`로 잡아 `XADD`하고, 성공한 줄만 지운다. 레플리카 여러 개가 같이 돌아도 한 줄을 둘이 동시에 잡지 않는다.
 - Redis가 죽어 있으면 줄이 그대로 남고 다음 주기에 다시 보낸다.
+- 실패가 이어지는 동안 `Relay`는 주기마다 로그를 남기지 않는다. 아래 "Relay 실패 로그"를 본다.
 - `XADD` 뒤, 줄을 지우는 커밋 전에 프로세스가 죽으면 그 이벤트는 다음에 한 번 더 간다. 위의 "두 번 올 수 있다"가 이 경우다.
 - `Relay`는 읽은 줄을 다시 검사하지 않는다. `Enqueue`를 거치지 않고 outbox에 직접 넣은, 검사에 걸릴 줄도 그대로 내보내고 받는 쪽 `Parse`가 거절한다. 그래서 잘못된 줄 하나 때문에 뒤의 줄이 못 나가는 일이 없다. outbox에는 `Enqueue`로만 적는다.
 - 로그에는 `eventId`, `service`, `type`만 남긴다. 제목과 본문은 남기지 않는다.
+
+### Relay 실패 로그
+
+Redis나 DB가 죽어 있으면 `Relay`는 주기마다(기본 2초) 실패한다. 다시 보내는 주기는 그대로지만, 로그는 같은 실패가 이어지는 동안 1분에 한 줄만 남긴다.
+
+| 언제 | 레벨 | 문구 | 함께 남는 값 |
+|---|---|---|---|
+| 처음 실패했을 때 | WARN | `[notifyevent.Relay] 발행 실패, 다음 주기에 다시 시도` | `table`, `step`, `error` |
+| 같은 실패가 이어질 때, 1분에 한 번 | WARN | `[notifyevent.Relay] 발행 실패가 이어짐` | 위 값, `failuresSinceLastLog`(앞 줄 뒤로 실패한 횟수), `failures`(처음부터 실패한 횟수), `for`(처음 실패한 뒤 지난 시간) |
+| 다른 종류의 실패로 바뀌었을 때, 바로 | WARN | `[notifyevent.Relay] 발행 실패, 오류가 바뀜` | 위 값, `before`(앞의 실패 종류), `failures`, `for` |
+| 다시 성공했을 때 | INFO | `[notifyevent.Relay] 발행이 다시 됨` | `table`, `failures`, `for` |
+
+- `step`은 실패한 곳이다. `read`(outbox 읽기), `xadd`(Redis로 보내기), `delete`(보낸 줄 지우기). `xadd`에서 실패한 줄에는 못 보낸 이벤트의 `eventId`, `service`, `type`이 함께 남는다.
+- "같은 실패"는 `step`과 오류의 갈래가 같은 것이다. 갈래는 시간 초과, 연결 오류(`dial`·`read`·`write`), Redis 오류 응답의 코드(`READONLY`, `OOM` 등), PostgreSQL 오류 코드, 그 밖으로 나눈다. 오류 문구는 보지 않는다. 같은 장애라도 문구는 주기마다 달라지기 때문이다(연결 오류에는 그때의 포트가 들어간다).
+- 횟수와 시간은 `Relay` 하나가 센 것이다. 레플리카가 여럿이면 저마다 따로 남긴다.
+- 실패가 이어지는지 볼 때는 `발행 실패가 이어짐` 줄의 `for`를 보거나 outbox 테이블의 줄 수를 본다.
 
 ### outbox 테이블
 
