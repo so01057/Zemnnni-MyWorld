@@ -8,6 +8,10 @@ import { useState, useEffect } from 'react';
 import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
 import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
+import { SOCIAL_PROVIDERS, fetchEnabledProviders, oauthNotice, searchWithoutError } from './social.js';
+import { MSG, failureMessage, loginFailureMessage, readJson, signUpThenLogin } from './authFlow.js';
+import { LiveNotice } from './Notice.jsx';
+import { useNoticeLine } from './useNoticeLine.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5178';
@@ -20,9 +24,14 @@ const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
 const PENDING_VIEW = { existing: 'oauth-confirm', link: 'oauth-link' };
 /* 소셜 계정의 이메일로 이미 가입된 통합계정이 있을 때의 서버 코드. 문구는 서버 응답(detail)을 그대로 보인다 */
 const EMAIL_IN_USE_CODE = 'AUTH044';
+/* 소셜 로그인 버튼. 어느 것을 그릴지는 서버가 알려 준 켜진 제공자 목록이 정한다(social.js) */
+const SOCIAL_BUTTON = {
+  google: { Logo: GoogleLogo, label: 'Google로 계속', className: 'auth-social auth-social--google' },
+  kakao:  { Logo: KakaoLogo,  label: '카카오로 계속', className: 'auth-social auth-social--kakao' },
+};
 
 /* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
-const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
+const NETWORK_ERROR = MSG.network;
 const messageOf = (err, fallback) => (err instanceof TypeError ? NETWORK_ERROR : err.message || fallback);
 
 export default function App() {
@@ -39,8 +48,19 @@ export default function App() {
   const [inputLoginId, setInputLoginId]   = useState('');
   const [inputPassword, setInputPassword] = useState('');
   const [inputNickname, setInputNickname] = useState('');
-  const [error, setError]             = useState('');
+  /* 오류 줄(칸 아래, role="alert"). setError는 글을 놓을 때마다 다시 알린다. 같은 글을 다시 알리며 포커스까지
+     줄로 옮기려면(요청을 보내지 않고 멈출 때) errorLine.announce(글)을 쓴다 */
+  const errorLine = useNoticeLine();
+  const setError = errorLine.set;
+  /* 소셜 로그인 안내 줄(소셜 버튼 바로 위, 버튼이 없으면 카드 위쪽). 소셜 로그인이 돌려보내며 주소에 실은 안내 코드로
+     시작한다. 아는 코드만 문구가 된다(social.js). 주소는 아래 초기화에서 지우므로 처음 그릴 때의 주소로 정한다
+     (effect가 두 번 돌아도 문구가 남는다). 취소는 정보 톤, 나머지는 경고 톤이다 */
+  const socialLine = useNoticeLine(oauthPending ? undefined : oauthNotice(window.location.search));
+  /* 카드 위쪽 안내 줄(정보 톤). 가입은 됐고 자동 로그인만 안 됐을 때 쓴다 */
+  const topLine = useNoticeLine({ tone: 'info' });
+  const clearNotices = () => { socialLine.set(''); topLine.set(''); };
   const [submitting, setSubmitting]   = useState(false);
+  const [providers, setProviders]     = useState(null);       /* 켜진 소셜 제공자. null: 읽는 중, []: 없음 또는 읽기 실패 */
 
   /* "돌아가기"가 갈 곳. 주소로 받은 값을 그대로 location에 넣으면 바깥 사이트로 보내는 링크가 되고,
      javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
@@ -59,6 +79,9 @@ export default function App() {
 
   /* ── 초기화: oauth_pending 있으면 pending 조회, 없으면 silent 체크 ── */
   useEffect(() => {
+    /* 켜진 소셜 로그인 목록. 세션 확인과 함께 읽어, 로그인 화면이 뜰 때는 대개 이미 정해져 있다 */
+    fetchEnabledProviders(AUTH_URL).then(setProviders);
+
     if (oauthPending) {
       setPendingToken(oauthPending);
       /* 소셜 로그인 콜백이 이 브라우저에 내린 쿠키가 함께 가야 조회된다(주소의 토큰만으로는 안 된다) */
@@ -71,13 +94,18 @@ export default function App() {
             setView(PENDING_VIEW[json.data.status] ?? 'oauth-register');
           } else {
             /* 같은 이메일의 계정이 이미 있으면 서버가 안내 문구를 준다. 그 밖은 만료로 본다 */
-            setError(json?.code === EMAIL_IN_USE_CODE && json.detail ? json.detail : '인증 세션이 만료되었습니다. 다시 시도해 주세요.');
+            setError(json?.code === EMAIL_IN_USE_CODE && json.detail ? json.detail : MSG.pendingExpired);
             setView('login');
           }
         })
-        .catch(() => { setError('서버 연결에 실패했습니다.'); setView('login'); });
+        .catch(() => { setError(MSG.network); setView('login'); });
       window.history.replaceState({}, '', window.location.pathname + (redirectUri ? `?redirect_uri=${encodeURIComponent(redirectUri)}` : ''));
       return;
+    }
+
+    /* 안내 코드는 위에서 읽었다. 새로 고침 때 다시 뜨지 않게 주소에서 error만 지운다 */
+    if (urlParams.has('error')) {
+      window.history.replaceState({}, '', window.location.pathname + searchWithoutError(window.location.search));
     }
 
     /* 기존 세션 확인 */
@@ -105,7 +133,8 @@ export default function App() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-    if (!inputLoginId.trim() || !inputPassword) { setError('아이디와 비밀번호를 입력해 주세요.'); return; }
+    clearNotices();
+    if (!inputLoginId.trim() || !inputPassword) { setError(MSG.loginRequired); return; }
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/login`, {
@@ -113,12 +142,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
-      if (res.status === 401) throw new Error('아이디 또는 비밀번호가 올바르지 않습니다.');
-      if (!res.ok) throw new Error('로그인 서버에 접속할 수 없습니다.');
-      const json = await res.json();
-      if (res.ok) goToService();
-      else throw new Error(json.detail || '로그인에 실패했습니다.');
-    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
+      if (!res.ok) throw new Error(loginFailureMessage(res.status, await readJson(res)));
+      goToService();
+    } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
 
@@ -127,41 +153,38 @@ export default function App() {
     e.preventDefault();
     setError('');
     if (!inputLoginId.trim() || !inputPassword || !inputNickname.trim()) {
-      setError('모든 항목을 입력해 주세요.'); return;
+      setError(MSG.registerRequired); return;
     }
     setSubmitting(true);
     try {
-      const regRes = await fetch(`${AUTH_URL}/api/v1/users`, {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword, nickname: inputNickname.trim() })
-      });
-      if (!regRes.ok) throw new Error('가입 도중 서버 오류가 발생했습니다.');
-      const regJson = await regRes.json();
-      if (!regRes.ok) throw new Error(regJson.detail || '가입에 실패했습니다.');
-
-      const loginRes = await fetch(`${AUTH_URL}/api/v1/auth/login`, {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
-      });
-      const loginJson = await loginRes.json();
-      if (loginRes.ok) goToService();
-    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
+      const loginId = inputLoginId.trim();
+      const result = await signUpThenLogin({ authUrl: AUTH_URL, loginId, password: inputPassword, nickname: inputNickname.trim() });
+      if (result.status === 'in') goToService();
+      else if (result.status === 'registered') {
+        /* 가입은 됐다. 가입 화면에 두면 다시 눌러 가입을 또 보내게 되므로 로그인 화면으로 보낸다.
+           아이디는 채워 두고 비밀번호는 비운다 */
+        setInputLoginId(loginId);
+        setInputPassword('');
+        setInputNickname('');
+        socialLine.set('');
+        topLine.set(MSG.signedUp, 'info');
+        setView('login');
+      } else setError(result.message);
+    } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
 
   /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
      두 화면 모두 사용자가 버튼을 눌렀을 때만 이 요청을 보낸다. 잇기는 서버가 이 요청을 받은 뒤에만 한다 */
-  const handleOAuthConfirm = async (fallback = '로그인에 실패했습니다.') => {
+  const handleOAuthConfirm = async (fallback = MSG.loginFailed) => {
     setError('');
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
-      const json = await res.json();
+      const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new Error(json.detail || fallback);
-    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
+      else throw new Error(failureMessage(json, fallback));
+    } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
 
@@ -169,7 +192,7 @@ export default function App() {
   const handleOAuthRegister = async (e) => {
     e.preventDefault();
     setError('');
-    if (!inputNickname.trim()) { setError('닉네임을 입력해 주세요.'); return; }
+    if (!inputNickname.trim()) { setError(MSG.nicknameRequired); return; }
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/register`, {
@@ -177,16 +200,34 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: pendingToken, nickname: inputNickname.trim() })
       });
-      const json = await res.json();
+      const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new Error(json.detail || '가입에 실패했습니다.');
-    } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
+      else throw new Error(failureMessage(json, MSG.registerFailed));
+    } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
 
-  const divider = (
-    <div className="auth-divider">
-      <div className="auth-divider-line" /> 또는 <div className="auth-divider-line" />
+  /* 구분선과 소셜 버튼은 한 덩어리다. 켜진 제공자가 없으면 구분선도 그리지 않는다.
+     목록을 읽는 동안은 같은 크기의 자리를 보이지 않게 잡아 두어, 버튼이 나타날 때 아래 줄이 밀리지 않는다 */
+  const socialNames = providers ?? SOCIAL_PROVIDERS;
+  /* 소셜 안내 줄은 목록이 정해진 뒤에 한 곳에만 그린다(버튼 바로 위, 버튼이 없으면 카드 위쪽).
+     읽는 동안 그렸다가 자리를 옮기면 줄이 새로 생겨 두 번 읽힌다 */
+  const socialNotice = providers && <LiveNotice line={socialLine.line} />;
+  const social = socialNames.length > 0 && (
+    <div className={providers ? 'auth-social-area' : 'auth-social-area auth-social-area--pending'} aria-hidden={providers ? undefined : true}>
+      <div className="auth-divider">
+        <div className="auth-divider-line" /> 또는 <div className="auth-divider-line" />
+      </div>
+      {socialNotice}
+      {socialNames.map((name) => {
+        const { Logo, label, className } = SOCIAL_BUTTON[name];
+        return (
+          <button key={name} type="button" disabled={!providers} onClick={() => handleOAuthLogin(name)} className={className}>
+            <Logo />
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -197,7 +238,10 @@ export default function App() {
     </div>
   );
 
-  const ErrorMsg = () => error ? <p className="auth-error">⚠️ {error}</p> : null;
+  /* 오류 줄. 화면마다 하나씩 있고, 화면이 바뀌어 새로 생겨도 빈 채로 먼저 그린 뒤 글을 넣어 한 번 읽힌다 */
+  const errorMsg = <LiveNotice line={errorLine.line} />;
+  /* 가입한 바로 뒤에는 아이디가 채워져 있으므로 비밀번호 칸에서 시작한다 */
+  const signedUp = topLine.line.message === MSG.signedUp;
 
   if (view === 'checking') return null;
 
@@ -212,25 +256,17 @@ export default function App() {
             <h1 className="auth-title">로그인</h1>
             <p className="auth-desc">myworld 통합 계정으로 로그인하세요.</p>
 
-            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
-            <div className="auth-field auth-field--last"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
-            <ErrorMsg />
+            <LiveNotice line={topLine.line} />
+            {socialNames.length === 0 && socialNotice}
+            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus={!signedUp} value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
+            <div className="auth-field auth-field--last"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" autoFocus={signedUp} value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
+            {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '로그인 중...' : '로그인'}</button>
 
-            {divider}
-
-            <button type="button" onClick={() => handleOAuthLogin('google')} className="auth-social auth-social--google">
-              <GoogleLogo />
-              Google로 계속
-            </button>
-
-            <button type="button" onClick={() => handleOAuthLogin('kakao')} className="auth-social auth-social--kakao">
-              <KakaoLogo />
-              카카오로 계속
-            </button>
+            {social}
 
             <p className="auth-foot">
-              계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); }}>회원가입</button>
+              계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); clearNotices(); }}>회원가입</button>
             </p>
             {backTarget && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => { window.location.href = backTarget; }}>돌아가기</button></p>}
           </form>
@@ -245,7 +281,7 @@ export default function App() {
             <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
             <div className="auth-field"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
             <div className="auth-field auth-field--last"><label className="auth-label">닉네임</label><input className="auth-input" value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" /></div>
-            <ErrorMsg />
+            {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '가입 중...' : '가입 완료'}</button>
 
             <p className="auth-foot auth-foot--register">
@@ -272,7 +308,7 @@ export default function App() {
                 : !pendingInfo.nickname && <div className="auth-account-value">(이메일 없음)</div>}
             </div>
 
-            <ErrorMsg />
+            {errorMsg}
 
             <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm()}>
               {submitting ? '로그인 중...' : '이 계정으로 로그인'}
@@ -300,9 +336,9 @@ export default function App() {
               <div className="auth-account-value">{pendingInfo.email}</div>
             </div>
 
-            <ErrorMsg />
+            {errorMsg}
 
-            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm('계정을 잇지 못했습니다.')}>
+            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm(MSG.linkFailed)}>
               {submitting ? '잇는 중...' : '이 계정으로 잇기'}
             </button>
 
@@ -329,7 +365,7 @@ export default function App() {
               <label className="auth-label">닉네임</label>
               <input className="auth-input" autoFocus value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
             </div>
-            <ErrorMsg />
+            {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting} type="submit">
               {submitting ? '가입 중...' : '가입 완료'}
             </button>

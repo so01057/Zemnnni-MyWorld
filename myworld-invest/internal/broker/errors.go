@@ -20,6 +20,12 @@ const (
 	FailAccount     FailKind = "ACCOUNT"
 	FailUnavailable FailKind = "UNAVAILABLE"
 	FailResponse    FailKind = "RESPONSE"
+	// FailLimited is a call the broker refused for its rate limit (HTTP 429), or one that was not
+	// sent because its turn was too far away. The key is fine.
+	FailLimited FailKind = "RATE_LIMITED"
+	// FailConfig is a call that cannot work until this service is set up again: an API path
+	// missing from the config table, or a token path the broker does not serve (HTTP 404).
+	FailConfig FailKind = "CONFIG"
 )
 
 // failForbidden only picks the screen text of an auth failure that came as HTTP 403: the broker
@@ -32,6 +38,8 @@ var failMessages = map[FailKind]string{
 	FailAccount:     "증권사 계좌를 찾지 못했습니다. 등록한 계좌번호를 확인해 주세요.",
 	FailUnavailable: "증권사 서버가 잠시 응답하지 않습니다. 잠시 후 다시 시도됩니다.",
 	FailResponse:    "증권사 응답을 읽지 못했습니다. 잠시 후 다시 시도됩니다.",
+	FailLimited:     "증권사 호출 한도를 넘었습니다. 잠시 후 다시 시도됩니다.",
+	FailConfig:      "증권사 연결 설정에 문제가 있습니다. 계속되면 관리자에게 알려 주세요.",
 }
 
 // APIError is a broker call that failed. Its text carries the broker, the step, and an HTTP
@@ -70,9 +78,10 @@ func apiError(broker, step string, kind FailKind, detail string) *APIError {
 	return &APIError{Broker: broker, Step: step, Kind: kind, Detail: detail}
 }
 
-// classify turns a call error into an APIError. On the token step every 4xx is an auth
-// failure (wrong or revoked key); elsewhere only 401 and 403 are. 5xx, timeouts, and network
-// errors are the broker being unavailable; anything else is an answer we could not read.
+// classify turns a call error into an APIError. A 429 is the rate limit on every step. On the
+// token step a 404 is a path the broker does not serve (a setup failure) and every other 4xx is
+// an auth failure (wrong or revoked key); elsewhere only 401 and 403 are. 5xx, timeouts, and
+// network errors are the broker being unavailable; anything else is an answer we could not read.
 func classify(broker, step string, err error) *APIError {
 	var api *APIError
 	if errors.As(err, &api) {
@@ -83,8 +92,12 @@ func classify(broker, step string, err error) *APIError {
 		kind := FailResponse
 		switch {
 		/* a 429 says nothing about the key, on the token step too: it never starts the refusal pause */
-		case st.Status >= 500 || st.Status == http.StatusTooManyRequests:
+		case st.Status == http.StatusTooManyRequests:
+			kind = FailLimited
+		case st.Status >= 500:
 			kind = FailUnavailable
+		case step == stepIssue && st.Status == http.StatusNotFound:
+			kind = FailConfig
 		case st.Status == http.StatusUnauthorized || st.Status == http.StatusForbidden:
 			kind = FailAuth
 		case step == stepIssue && st.Status >= 400 && st.Status < 500:
@@ -99,10 +112,13 @@ func classify(broker, step string, err error) *APIError {
 		if errors.Is(err, errNullAccount) {
 			kind = FailAccount
 		}
+		if errors.Is(err, errNoPath) {
+			kind = FailConfig
+		}
 		return apiError(broker, step, kind, err.Error())
 	}
 	if errors.Is(err, errTossBusy) {
-		return apiError(broker, step, FailUnavailable, detailBusy)
+		return apiError(broker, step, FailLimited, detailBusy)
 	}
 	if errors.Is(err, context.Canceled) {
 		return apiError(broker, step, FailUnavailable, "요청 취소")
@@ -118,6 +134,7 @@ const (
 	stepAccounts     = "계좌 조회"
 	stepBalance      = "잔고 조회"
 	stepExchangeRate = "환율 조회"
+	stepTransactions = "거래내역 조회"
 )
 
 // errNoPath is an API path missing from the config table.

@@ -2,6 +2,8 @@ package live
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -77,4 +79,52 @@ func TestRedisTransportDeliversAndReportsAReconnect(t *testing.T) {
 
 	cancel()
 	wg.Wait()
+}
+
+/* The logout times against an in-process Redis, in the key and the value form auth writes and the gateway reads. */
+func TestRedisLogoutsReadsWhatAuthWrote(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer func() { _ = rdb.Close() }()
+	logouts := NewRedisLogouts(rdb)
+	ctx := context.Background()
+
+	/* More users than one MGET takes, so the batches are joined. Two of them logged out, one in each batch. */
+	users := []string{userA, userB, "test-user-broken"}
+	for i := range logoutBatch + 10 {
+		users = append(users, fmt.Sprintf("test-user-%04d", i))
+	}
+	last := users[len(users)-1]
+	for key, value := range map[string]string{
+		"auth:logout:" + userA:            "1700000000123",
+		"auth:logout:" + last:             "1700000000456",
+		"auth:logout:test-user-broken":    "not-a-number",
+		"auth:logout:test-user-not-asked": "1700000000789",
+	} {
+		if err := mr.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := logouts.LoggedOutAt(ctx, users)
+	if err != nil {
+		t.Fatal(err)
+	}
+	/* A value that is not a number: the gateway cannot pass that user either, so it counts as logged out. */
+	want := map[string]int64{userA: 1700000000123, last: 1700000000456, "test-user-broken": math.MaxInt64}
+	if len(got) != len(want) {
+		t.Fatalf("logouts = %v", got)
+	}
+	for user, at := range want {
+		if got[user] != at {
+			t.Fatalf("%s = %d, want %d", user, got[user], at)
+		}
+	}
+
+	if got, err := logouts.LoggedOutAt(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("no users = %v, %v", got, err)
+	}
+	mr.Close()
+	if _, err := logouts.LoggedOutAt(ctx, users); err == nil {
+		t.Fatal("Redis down must be an error, not an empty answer")
+	}
 }

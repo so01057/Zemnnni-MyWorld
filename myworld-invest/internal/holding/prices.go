@@ -33,6 +33,11 @@ const (
 	priceTimeout = 8 * time.Second
 	/* quote calls one user runs at a time */
 	priceWorkers = 4
+	/* quote calls all users together run at a time */
+	priceAtOnce = 16
+	/* a dashboard waits this long, from the start of the call, for a quote another user's call
+	   asks; then it shows the last price or none and the call goes on */
+	priceJoinWait = time.Second
 	/* the cache drops what is older than priceKeep once it holds this many stocks */
 	priceSweepAt = 2000
 )
@@ -55,10 +60,14 @@ func (k known) at(now time.Time) Price {
 
 // flight is one quote call under way for a stock. Everyone who wants the stock waits on done.
 // The users in riders each have a runner queued for it; the first runner to get a slot of its
-// own user claims the flight and the others step aside.
+// own user claims the flight and the others step aside. started closes when it is claimed; from
+// then on owner is the user whose runner makes the call and began is when it took the flight.
 type flight struct {
 	done    chan struct{}
+	started chan struct{}
 	claimed bool
+	owner   string
+	began   time.Time
 	riders  map[string]bool
 }
 
@@ -71,13 +80,18 @@ type slots struct {
 // Prices asks quotes for many stocks at once. Prices are not personal, so the cache and the
 // calls under way are shared by all users: a stock is asked once however many hold it. Each
 // user runs at most priceWorkers calls at a time, so a user with many slow stocks holds back
-// only their own. A dashboard waits priceWait for all of its stocks together; what has not
-// come by then shows the last price that came within priceKeep, or none, and the call goes on
-// to fill the cache for the next round.
+// only their own, and all users together run at most priceAtOnce. A dashboard waits priceWait
+// for all of its stocks together; what has not come by then shows the last price that came
+// within priceKeep, or none, and the call goes on to fill the cache for the next round. For a
+// stock whose call another user's runner makes it waits priceJoinWait from the start of that
+// call only: a slow stock holds back the user who asked it first, not everyone who has it too.
 type Prices struct {
 	quotes Quoter
 	now    func() time.Time
 	wait   time.Duration
+	join   time.Duration
+	/* one place per quote call under way, over all users */
+	atOnce chan struct{}
 
 	mu      sync.Mutex
 	cache   map[string]known
@@ -86,8 +100,8 @@ type Prices struct {
 }
 
 func NewPrices(quotes Quoter) *Prices {
-	return &Prices{quotes: quotes, now: time.Now, wait: priceWait, cache: map[string]known{}, flights: map[string]*flight{},
-		users: map[string]*slots{}}
+	return &Prices{quotes: quotes, now: time.Now, wait: priceWait, join: priceJoinWait, atOnce: make(chan struct{}, priceAtOnce),
+		cache: map[string]known{}, flights: map[string]*flight{}, users: map[string]*slots{}}
 }
 
 // Get returns a price for every code within priceWait. A stock without one has a nil Current.
@@ -117,14 +131,9 @@ func (p *Prices) Get(ctx context.Context, userID string, codes []string) map[str
 
 	timer := time.NewTimer(p.wait)
 	defer timer.Stop()
-wait:
 	for _, f := range waits {
-		select {
-		case <-f.done:
-		case <-timer.C:
-			break wait
-		case <-ctx.Done():
-			break wait
+		if !p.await(ctx, userID, f, timer.C) {
+			break
 		}
 	}
 
@@ -137,12 +146,46 @@ wait:
 	return out
 }
 
+// await waits for one flight. It is false when the dashboard's own wait (deadline) or ctx ended,
+// so nothing more is waited for. A flight another user's runner took is given up priceJoinWait
+// after that runner took it, with true: the stocks after it are still waited for.
+func (p *Prices) await(ctx context.Context, userID string, f *flight, deadline <-chan time.Time) bool {
+	select {
+	case <-f.done:
+		return true
+	case <-f.started:
+	case <-deadline:
+		return false
+	case <-ctx.Done():
+		return false
+	}
+	p.mu.Lock()
+	owner, began := f.owner, f.began
+	p.mu.Unlock()
+	var giveUp <-chan time.Time
+	if owner != userID {
+		t := time.NewTimer(p.join - time.Since(began))
+		defer t.Stop()
+		giveUp = t.C
+	}
+	select {
+	case <-f.done:
+		return true
+	case <-giveUp:
+		return true
+	case <-deadline:
+		return false
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // board returns the flight for code, starting it when there is none, and queues a runner of
 // this user for it unless one is queued or the call already runs. p.mu is held.
 func (p *Prices) board(ctx context.Context, userID, code string) *flight {
 	f := p.flights[code]
 	if f == nil {
-		f = &flight{done: make(chan struct{}), riders: map[string]bool{}}
+		f = &flight{done: make(chan struct{}), started: make(chan struct{}), riders: map[string]bool{}}
 		p.flights[code] = f
 	}
 	if f.claimed || f.riders[userID] {
@@ -160,8 +203,8 @@ func (p *Prices) board(ctx context.Context, userID, code string) *flight {
 	return f
 }
 
-// run waits for a slot of its user, then asks the quote unless another user's runner already
-// took the flight.
+// run waits for a slot of its user, takes the flight unless another user's runner already did,
+// then asks the quote once one of the priceAtOnce places of all users is free.
 func (p *Prices) run(ctx context.Context, userID, code string, f *flight, s *slots) {
 	defer p.leave(userID, s)
 	select {
@@ -175,10 +218,13 @@ func (p *Prices) run(ctx context.Context, userID, code string, f *flight, s *slo
 		p.mu.Unlock()
 		return
 	}
-	f.claimed = true
+	f.claimed, f.owner, f.began = true, userID, time.Now()
+	close(f.started)
 	p.mu.Unlock()
 
+	p.atOnce <- struct{}{}
 	price, ok := p.fetch(ctx, code)
+	<-p.atOnce
 
 	now := p.now()
 	p.mu.Lock()

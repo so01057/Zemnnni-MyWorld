@@ -22,7 +22,13 @@ public interface UserAppIconRepository extends JpaRepository<UserAppIcon, String
 
     Optional<UserAppIcon> findByUserIdAndAppKeyAndStatus(String userId, String appKey, String status);
 
-    List<UserAppIcon> findByStatusAndOrphanedDtBefore(String status, LocalDateTime cutoff);
+    /* 정리 배치 대상: ORPHANED이고 기준 시각이 cutoff보다 앞선 줄.
+       기준 시각은 orphanedDt, 없으면 수정일시(상태를 바꾼 저장 시각), 그것도 없으면 등록일시다.
+       셋 다 없는 줄도 대상이다: ORPHANED는 ACTIVE로 돌아가지 않고 어디에도 내려 주지 않아, 날짜를 몰라 남겨 두면 영영 남는다 */
+    @Query("SELECT i FROM UserAppIcon i WHERE i.status = :orphaned"
+            + " AND (COALESCE(i.orphanedDt, i.modifyDt, i.createDt) IS NULL"
+            + " OR COALESCE(i.orphanedDt, i.modifyDt, i.createDt) < :cutoff)")
+    List<UserAppIcon> findCleanupTargets(@Param("orphaned") String orphaned, @Param("cutoff") LocalDateTime cutoff);
 
     /* 회원 삭제 시 그 회원의 아이콘을 한 번에 ORPHANED로 돌린다. 스토리지 오브젝트는 정리 배치가 지운다 */
     @Modifying

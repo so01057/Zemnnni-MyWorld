@@ -114,12 +114,12 @@ func TestAggregatesBrokersAndSkipsFailingOne(t *testing.T) {
 	kis := &fakeClient{code: "KIS", bal: broker.Balance{
 		TotalEvaluationAmount: n("600000"), TotalPurchaseAmount: n("500000"), TotalProfitAmount: n("100000"),
 		DomesticEvaluationKrw: n("600000"), DomesticPurchaseKrw: n("500000"),
-		Positions: []broker.Position{{StockCode: "005930", Market: s("KR"), Quantity: 10, EvaluationAmount: n("600000")}},
+		Positions: []broker.Position{{StockCode: "005930", Market: s("KR"), Quantity: jv.FromInt(10), EvaluationAmount: n("600000")}},
 	}, txs: []broker.Transaction{tx("2026-11-01", "005930"), tx("2026-11-20", "005930")}}
 	toss := &fakeClient{code: "TOSS", bal: broker.Balance{
 		TotalEvaluationAmount: n("400000"), TotalPurchaseAmount: n("500000"), TotalProfitAmount: n("-100000"),
 		ForeignEvaluationUsd: n("300"), ForeignEvaluationKrw: n("400000"), ForeignPurchaseKrw: n("500000"), UsdKrwRate: n("1333.33"),
-		Positions: []broker.Position{{StockCode: "AAPL", Market: s("US"), Currency: s("USD"), Quantity: 2,
+		Positions: []broker.Position{{StockCode: "AAPL", Market: s("US"), Currency: s("USD"), Quantity: jv.FromInt(2),
 			EvaluationAmount: n("300"), EvaluationAmountKrw: n("400000")}},
 	}, txs: []broker.Transaction{tx("2026-11-10", "AAPL")}}
 	kiwoom := &fakeClient{code: "KIWOOM", err: errors.New("timeout")}

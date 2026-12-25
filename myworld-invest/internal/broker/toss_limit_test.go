@@ -29,13 +29,13 @@ const (
 )
 
 /* tossLimitOf is what Toss documents per group and second (overview.md "Rate Limits") */
-var tossLimitOf = map[string]int{"AUTH": 5, "ACCOUNT": 1, "ASSET": 5, "ORDER_HISTORY": 5, "MARKET_INFO": 3, "MARKET_DATA_CHART": 20}
+var tossLimitOf = map[string]int{"AUTH": 5, "ACCOUNT": 1, "ASSET": 5, "TRANSACTION": 5, "MARKET_INFO": 3, "MARKET_DATA_CHART": 20}
 
 var tossGroupOf = map[string]string{
 	"/oauth2/token":         "AUTH",
 	"/api/v1/accounts":      "ACCOUNT",
 	"/api/v1/holdings":      "ASSET",
-	"/api/v1/orders":        "ORDER_HISTORY",
+	"/api/v1/transactions":  "TRANSACTION",
 	"/api/v1/exchange-rate": "MARKET_INFO",
 	"/api/v1/candles":       "MARKET_DATA_CHART",
 }
@@ -106,8 +106,8 @@ func (f *fakeToss) send(_ context.Context, _, rawURL string, _ []byte, _ ...stri
 	case "ASSET":
 		/* the amount tells one answer from the next */
 		body = fmt.Sprintf(`{"result":{"marketValue":{"amount":{"krw":"%d","usd":"0"}},"items":[]}}`, 1000+len(f.hits[group]))
-	case "ORDER_HISTORY":
-		body = `{"result":{"orders":[]}}`
+	case "TRANSACTION":
+		body = `{"result":{"transactions":[],"nextCursor":null,"hasNext":false}}`
 	case "MARKET_INFO":
 		body = `{"result":{"rate":"1400"}}`
 	case "MARKET_DATA_CHART":
@@ -240,8 +240,9 @@ func TestTossCallsStayUnderTheLimitsWhenStreamsBriefAndTokenOverlap(t *testing.T
 		if got := f.count("AUTH"); got != 1 {
 			t.Errorf("token was issued %d times, want 1", got)
 		}
-		if f.count("ASSET") < 10 || f.count("ORDER_HISTORY") < 10 {
-			t.Errorf("too few rounds reached Toss: holdings %d, orders %d", f.count("ASSET"), f.count("ORDER_HISTORY"))
+		/* the transactions of an account are read once a minute, however many rounds ask */
+		if f.count("ASSET") < 10 || f.count("TRANSACTION") < 1 || f.count("TRANSACTION") > f.count("ASSET")/4 {
+			t.Errorf("rounds that reached Toss: holdings %d, transactions %d", f.count("ASSET"), f.count("TRANSACTION"))
 		}
 	})
 }
@@ -270,12 +271,12 @@ func TestToss429RestsTheGroupThenRecovers(t *testing.T) {
 		at := func() time.Duration { return time.Since(start) }
 		balance := func() (broker.Balance, error) { return c.FetchBalance(ctx, testAppKey, testAppSecret, nil) }
 
-		/* nothing to show yet: the 429 is a failure, of the kind "broker unavailable", after one
-		   more try at the end of Retry-After */
+		/* nothing to show yet: the 429 is a failure, of the kind "rate limited", after one more
+		   try at the end of Retry-After */
 		f.refuse["ASSET"], f.retry = 2, "3"
 		_, err := balance()
 		var api *broker.APIError
-		if !errors.As(err, &api) || api.Kind != broker.FailUnavailable || api.Status != 429 {
+		if !errors.As(err, &api) || api.Kind != broker.FailLimited || api.Status != 429 {
 			t.Fatalf("first balance: %v", err)
 		}
 		if at() != 3*time.Second || f.count("ASSET") != 2 {
@@ -341,14 +342,19 @@ func TestToss429OnTheTokenIsNotARefusedKey(t *testing.T) {
 		c := f.client()
 		ctx := context.Background()
 		start := time.Now()
-		f.refuse["AUTH"], f.retry = 2, "1"
+		f.refuse["AUTH"], f.retry = 1, "2"
 		_, err := c.Token(ctx, testAppKey, testAppSecret)
 		var api *broker.APIError
-		if !errors.As(err, &api) || api.Kind != broker.FailUnavailable {
-			t.Fatalf("token under 429: %v", err)
+		/* the token call is a POST: the 429 is its answer, it is not sent a second time */
+		if !errors.As(err, &api) || api.Kind != broker.FailLimited || f.count("AUTH") != 1 || time.Since(start) != 0 {
+			t.Fatalf("token under 429: %v, %d calls, at %s", err, f.count("AUTH"), time.Since(start))
 		}
-		/* a refused key would get the same failure back for 60 seconds without a call */
-		if _, err := c.Token(ctx, testAppKey, testAppSecret); err != nil || time.Since(start) != 2*time.Second || f.count("AUTH") != 3 {
+		if msg := broker.UserMessage(err); strings.Contains(msg, "키") {
+			t.Fatalf("a rate limit told the user to check the key: %q", msg)
+		}
+		/* a refused key would get the same failure back for 60 seconds without a call; after a
+		   429 the next token waits for Retry-After and is issued */
+		if _, err := c.Token(ctx, testAppKey, testAppSecret); err != nil || time.Since(start) != 2*time.Second || f.count("AUTH") != 2 {
 			t.Fatalf("token after the rest: err %v at %s calls %d", err, time.Since(start), f.count("AUTH"))
 		}
 	})
@@ -449,7 +455,7 @@ func TestTossCallPastTheDeadlineIsNotSent(t *testing.T) {
 		start := time.Now()
 		_, err := c.FetchBalance(ctx, testAppKey, testAppSecret, nil)
 		var api *broker.APIError
-		if !errors.As(err, &api) || api.Kind != broker.FailUnavailable || f.count("ACCOUNT") != 1 || time.Since(start) >= time.Second {
+		if !errors.As(err, &api) || api.Kind != broker.FailLimited || f.count("ACCOUNT") != 1 || time.Since(start) >= time.Second {
 			t.Fatalf("err %v, %d account calls, after %s", err, f.count("ACCOUNT"), time.Since(start))
 		}
 	})

@@ -83,6 +83,12 @@ body {
 .btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-primary.btn-large { padding: 14px 32px; font-size: 1rem; border-radius: var(--radius-md); }
+/* 헤더의 종목검색: 보이는 높이는 그대로 두고 누를 곳만 위아래로 넓힌다. 크기는 공용 헤더의 --header-hit-size를 따른다 */
+.header-controls > .btn-primary { position: relative; }
+.header-controls > .btn-primary::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%;
+  height: var(--header-hit-size); transform: translateY(-50%);
+}
 
 .btn-secondary {
   background: var(--color-bg-alt); color: var(--color-text-2);
@@ -273,6 +279,23 @@ body {
   font-size: 0.86rem; font-weight: 600; color: var(--color-warning);
 }
 .stream-error-banner p { display: flex; align-items: center; gap: 8px; }
+
+/* 실시간 연결이 끊겼을 때 본문 맨 위 한 줄. 머리말 표시는 폰 폭에서 숨으므로 다시 연결은 여기에 둔다 */
+.stream-off-notice {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+  background: var(--color-bg-surface); border: 1px solid var(--color-warning);
+  border-left-width: 4px; border-radius: var(--radius-md); padding: 8px 16px;
+  font-size: 0.86rem; font-weight: 600; color: var(--color-warning);
+}
+.stream-off-notice p { flex: 1 1 200px; min-width: 0; }
+.stream-off-action { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 16px; }
+/* 늘 있는 알림 칸. 화면에는 안 보이고 화면 읽기 프로그램만 읽는다 */
+.stream-status-live {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+/* 본문은 다시 연결을 누른 뒤 포커스를 받는 자리일 뿐이라 테두리를 그리지 않는다 */
+.dash-main:focus { outline: none; }
 .stream-error-overlay p,
 .dashboard-failed-overlay p { color: var(--color-warning); font-weight: 600; }
 .stream-error-overlay p,
@@ -404,6 +427,7 @@ body {
 .sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
+.sse-off   { font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
 
 @keyframes chartFadeIn {
     from { opacity: 0.35; }
@@ -1018,7 +1042,7 @@ body {
   /* 헤더의 데스크톱 전용 버튼/⋯ 더보기 메뉴/브랜드 텍스트 숨김은 공통 header.css(myworld-ui-common)에서 처리 —
      여기는 invest 화면 전용 반응형 규칙만 남긴다 */
   /* 모바일에서 LIVE/시간 숨겨서 버튼 공간 확보 */
-  .sse-live, .sse-error, .last-updated { display: none !important; }
+  .sse-live, .sse-error, .sse-off, .last-updated { display: none !important; }
   /* 포지션 테이블 가로 스크롤 */
   .data-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .data-table { min-width: 700px; }

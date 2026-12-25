@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -116,9 +118,84 @@ type pod struct {
 	stop func()
 }
 
+/* fakeLogouts is the logout times by user, in Unix milliseconds. It records who each read asked for. */
+type fakeLogouts struct {
+	mu    sync.Mutex
+	at    map[string]int64
+	err   error
+	reads [][]string
+}
+
+func (f *fakeLogouts) LoggedOutAt(_ context.Context, userIDs []string) (map[string]int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads = append(f.reads, append([]string(nil), userIDs...))
+	if f.err != nil {
+		return nil, f.err
+	}
+	found := map[string]int64{}
+	for _, id := range userIDs {
+		if at, ok := f.at[id]; ok {
+			found[id] = at
+		}
+	}
+	return found, nil
+}
+
+func (f *fakeLogouts) set(userID string, at int64, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.at == nil {
+		f.at = map[string]int64{}
+	}
+	if userID != "" {
+		f.at[userID] = at
+	}
+	f.err = err
+}
+
+func (f *fakeLogouts) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.reads)
+}
+
+/* lockedBuffer is a log sink that can be read while connections still write to it. */
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+/* captureLogs sends the default logger to a buffer for the rest of the test. */
+func captureLogs(t *testing.T) *lockedBuffer {
+	t.Helper()
+	logs := &lockedBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return logs
+}
+
 func startPod(t *testing.T, bus *memBus, feed Feed, opts Options) *pod {
 	t.Helper()
-	l := New(bus, opts)
+	return startPodWithLogouts(t, bus, feed, nil, opts)
+}
+
+func startPodWithLogouts(t *testing.T, bus *memBus, feed Feed, logouts Logouts, opts Options) *pod {
+	t.Helper()
+	l := New(bus, logouts, opts)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	before := bus.listening()
@@ -169,6 +246,12 @@ func dial(t *testing.T, client *http.Client, url, userID, lastID string) *http.R
 
 func open(t *testing.T, p *pod, userID, lastID string) *window {
 	t.Helper()
+	return openWithToken(t, p, userID, lastID, 0, 0)
+}
+
+/* openWithToken opens a stream the way the gateway forwards it: with the token's iat and exp in Unix seconds. Zero leaves the header out. */
+func openWithToken(t *testing.T, p *pod, userID, lastID string, iat, exp int64) *window {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.srv.URL, nil)
 	if err != nil {
@@ -177,6 +260,12 @@ func open(t *testing.T, p *pod, userID, lastID string) *window {
 	req.Header.Set(authheader.HeaderUserID, userID)
 	if lastID != "" {
 		req.Header.Set(HeaderLastEventID, lastID)
+	}
+	if iat != 0 {
+		req.Header.Set(authheader.HeaderUserTokenIat, strconv.FormatInt(iat, 10))
+	}
+	if exp != 0 {
+		req.Header.Set(authheader.HeaderUserTokenExp, strconv.FormatInt(exp, 10))
 	}
 	res, err := p.srv.Client().Do(req)
 	if err != nil {
@@ -306,7 +395,7 @@ func TestSignalCarriesIdsOnly(t *testing.T) {
 	defer cancel()
 	go bus.Listen(ctx, func(p string) { got = p }, func() {})
 	waitFor(t, "the listener", func() bool { return bus.listening() == 1 })
-	publish(t, New(bus, Options{}), Signal{Kind: "thing", UserID: userA, ID: "ID-1"})
+	publish(t, New(bus, nil, Options{}), Signal{Kind: "thing", UserID: userA, ID: "ID-1"})
 	if got != `{"k":"thing","u":"`+userA+`","i":"ID-1"}` {
 		t.Fatalf("payload = %s", got)
 	}
@@ -385,8 +474,8 @@ func TestConnectionsPerUserAreCapped(t *testing.T) {
 
 func TestAFullBufferEndsOnlyThatConnection(t *testing.T) {
 	h := newHub(5, 2)
-	slow, _ := h.join(userA)
-	fast, _ := h.join(userA)
+	slow, _ := h.join(userA, 0)
+	fast, _ := h.join(userA, 0)
 	for i := range 3 {
 		h.send(userA, []byte{byte(i)})
 		<-fast.out
@@ -407,11 +496,12 @@ func TestAFullBufferEndsOnlyThatConnection(t *testing.T) {
 }
 
 func TestAWindowThatStopsReadingIsDropped(t *testing.T) {
+	logs := captureLogs(t)
 	bus, feed := newMemBus(), &fakeFeed{pad: strings.Repeat("x", 256<<10)}
-	p := startPod(t, bus, feed, Options{Buffer: 4, WriteTimeout: 200 * time.Millisecond})
+	p := startPod(t, bus, feed, Options{Buffer: 1024, WriteTimeout: 200 * time.Millisecond})
 	reading := open(t, p, userA, "")
 	reading.next(t)
-	/* The stalled window never reads its body. */
+	/* The stalled window never reads its body. Its buffer is too large to fill here, so what ends it is a write that runs out of time. */
 	stalled := dial(t, p.srv.Client(), p.srv.URL, userA, "")
 	defer func() { _ = stalled.Body.Close() }()
 	waitFor(t, "both connections", func() bool { return p.live.hub.count() == 2 })
@@ -422,6 +512,11 @@ func TestAWindowThatStopsReadingIsDropped(t *testing.T) {
 		reading.next(t)
 	}
 	waitFor(t, "the stalled connection to be dropped", func() bool { return p.live.hub.count() == 1 })
+	/* Whether its buffer filled up or a write ran out of time, it was too slow. Nothing failed to be written. */
+	waitFor(t, "the reason in the log", func() bool { return strings.Contains(logs.String(), `"reason":"slow"`) })
+	if out := logs.String(); strings.Contains(out, reasonWriteFailed) {
+		t.Fatalf("a stalled connection must not be logged as write-failed: %s", out)
+	}
 	/* The window that reads is still served. */
 	publish(t, p.live, Signal{Kind: "thing", UserID: userA, ID: "ID-after"})
 	if got := reading.next(t); !strings.HasPrefix(got, "event: thing\nid: ID-after\n") {
@@ -467,7 +562,7 @@ func TestReconnectedChannelAndFailedLoadTellScreensToReadAgain(t *testing.T) {
 func TestShutdownEndsConnectionsAndLeavesNoGoroutine(t *testing.T) {
 	before := runtime.NumGoroutine()
 	bus, feed := newMemBus(), &fakeFeed{}
-	p := startPod(t, bus, feed, Options{Heartbeat: 20 * time.Millisecond})
+	p := startPodWithLogouts(t, bus, feed, &fakeLogouts{}, Options{Heartbeat: 20 * time.Millisecond, LogoutCheck: 20 * time.Millisecond})
 	windows := []*window{open(t, p, userA, ""), open(t, p, userA, ""), open(t, p, userB, "")}
 	for _, w := range windows {
 		w.next(t)
@@ -482,7 +577,7 @@ func TestShutdownEndsConnectionsAndLeavesNoGoroutine(t *testing.T) {
 		w.ended(t)
 		w.close()
 	}
-	if _, err := p.live.hub.join(userA); !errors.Is(err, errClosing) {
+	if _, err := p.live.hub.join(userA, 0); !errors.Is(err, errClosing) {
 		t.Fatalf("join after shutdown = %v, want COMMON503", err)
 	}
 	p.srv.Client().CloseIdleConnections()
@@ -490,11 +585,7 @@ func TestShutdownEndsConnectionsAndLeavesNoGoroutine(t *testing.T) {
 }
 
 func TestLogsNeverCarryEventData(t *testing.T) {
-	var logs bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	defer slog.SetDefault(old)
-
+	logs := captureLogs(t)
 	bus, feed := newMemBus(), &fakeFeed{pad: "지어낸 제목과 본문"}
 	p := startPod(t, bus, feed, Options{MaxAge: 200 * time.Millisecond})
 	w := open(t, p, userA, "")
@@ -505,7 +596,278 @@ func TestLogsNeverCarryEventData(t *testing.T) {
 	}
 	w.ended(t)
 	p.stop()
-	if out := logs.String(); strings.Contains(out, "지어낸") || !strings.Contains(out, `"reason":"max-age"`) {
+	out := logs.String()
+	if strings.Contains(out, "지어낸") || !strings.Contains(out, `"reason":"max-age"`) {
 		t.Fatalf("logs = %s", out)
+	}
+	if strings.Contains(out, userA) {
+		t.Fatalf("logs carry the user id: %s", out)
+	}
+}
+
+func TestConnectionEndsWhenItsTokenExpires(t *testing.T) {
+	logs := captureLogs(t)
+	p := startPod(t, newMemBus(), &fakeFeed{}, Options{})
+	exp := time.Now().Unix() + 2
+	expiring := openWithToken(t, p, userA, "", exp-60, exp)
+	/* No expiry header: only the max age bounds it. */
+	unknown := open(t, p, userB, "")
+	expiring.next(t)
+	unknown.next(t)
+	if n := p.live.hub.count(); n != 2 {
+		t.Fatalf("%d connections before the expiry, want 2", n)
+	}
+	expiring.ended(t)
+	if now := time.Now(); now.Before(time.Unix(exp, 0)) {
+		t.Fatalf("ended %s before the token expired", time.Unix(exp, 0).Sub(now))
+	}
+	waitFor(t, "the expired connection to be forgotten", func() bool { return p.live.hub.count() == 1 })
+	unknown.quiet(t, 100*time.Millisecond)
+	waitFor(t, "the reason in the log", func() bool { return strings.Contains(logs.String(), `"reason":"token-expired"`) })
+	if out := logs.String(); strings.Contains(out, userA) || strings.Contains(out, strconv.FormatInt(exp, 10)) {
+		t.Fatalf("logs carry the user id or the token's time: %s", out)
+	}
+}
+
+func TestMaxAgeEndsAConnectionWhoseTokenLivesLonger(t *testing.T) {
+	logs := captureLogs(t)
+	p := startPod(t, newMemBus(), &fakeFeed{}, Options{MaxAge: 150 * time.Millisecond})
+	now := time.Now().Unix()
+	w := openWithToken(t, p, userA, "", now, now+3600)
+	w.next(t)
+	w.ended(t)
+	waitFor(t, "the reason in the log", func() bool { return strings.Contains(logs.String(), `"reason":"max-age"`) })
+}
+
+func TestATokenAlreadyExpiredEndsTheConnectionAtOnce(t *testing.T) {
+	p := startPod(t, newMemBus(), &fakeFeed{}, Options{})
+	now := time.Now().Unix()
+	w := openWithToken(t, p, userA, "", now-120, now-60)
+	w.ended(t)
+	waitFor(t, "the connection to be forgotten", func() bool { return p.live.hub.count() == 0 })
+}
+
+func TestLogoutEndsConnectionsOfOlderTokensWithinOneCheck(t *testing.T) {
+	logs := captureLogs(t)
+	logouts := &fakeLogouts{}
+	p := startPodWithLogouts(t, newMemBus(), &fakeFeed{}, logouts, Options{LogoutCheck: 50 * time.Millisecond})
+	issued := time.Now().Unix() - 30
+	exp := issued + 3600
+	/* Two windows of the token from before the logout, one of a token issued a second later, one without the header, one of another user. */
+	old1, old2 := openWithToken(t, p, userA, "", issued, exp), openWithToken(t, p, userA, "", issued, exp)
+	fresh := openWithToken(t, p, userA, "", issued+1, exp)
+	undated := open(t, p, userA, "")
+	other := openWithToken(t, p, userB, "", issued, exp)
+	for _, w := range []*window{old1, old2, fresh, undated, other} {
+		w.next(t)
+	}
+	/* No logout yet: a few checks pass and every connection stays. */
+	before := logouts.readCount()
+	waitFor(t, "two checks", func() bool { return logouts.readCount() >= before+2 })
+	if n := p.live.hub.count(); n != 5 {
+		t.Fatalf("%d connections before the logout, want 5", n)
+	}
+
+	/* The gateway refuses iat <= logout, boundary included: a logout in the very second the token was issued ends it. */
+	loggedOut := time.Now()
+	logouts.set(userA, issued*1000, nil)
+	old1.ended(t)
+	old2.ended(t)
+	if d := time.Since(loggedOut); d > time.Second {
+		t.Fatalf("ended %s after the logout, want within a check or so", d)
+	}
+	waitFor(t, "the ended connections to be forgotten", func() bool { return p.live.hub.count() == 3 })
+	/* More checks: the token issued after the logout, the undated one and the other user stay. */
+	before = logouts.readCount()
+	waitFor(t, "two more checks", func() bool { return logouts.readCount() >= before+2 })
+	for _, w := range []*window{fresh, undated, other} {
+		w.quiet(t, 50*time.Millisecond)
+	}
+	if n := p.live.hub.count(); n != 3 {
+		t.Fatalf("%d connections after the logout, want 3", n)
+	}
+
+	/* One read asks for each user once, however many windows they hold. */
+	logouts.mu.Lock()
+	defer logouts.mu.Unlock()
+	for _, users := range logouts.reads {
+		seen := map[string]int{}
+		for _, u := range users {
+			seen[u]++
+		}
+		if len(users) > 2 || seen[userA] > 1 || seen[userB] > 1 {
+			t.Fatalf("a read asked for %v", users)
+		}
+	}
+	out := logs.String()
+	if strings.Count(out, `"reason":"logged-out"`) != 2 || strings.Contains(out, userA) {
+		t.Fatalf("logs = %s", out)
+	}
+}
+
+func TestLogoutRuleMatchesTheGatewayAtTheBoundary(t *testing.T) {
+	const issuedSeconds = 1_700_000_000
+	for _, tc := range []struct {
+		name      string
+		issuedAt  int64
+		loggedOut int64
+		ends      bool
+	}{
+		{"logout a millisecond before the token was issued", issuedSeconds * 1000, issuedSeconds*1000 - 1, false},
+		{"logout in the same millisecond", issuedSeconds * 1000, issuedSeconds * 1000, true},
+		{"logout later in the token's second", issuedSeconds * 1000, issuedSeconds*1000 + 999, true},
+		{"token issued the second after the logout", (issuedSeconds + 1) * 1000, issuedSeconds*1000 + 999, false},
+		{"issue time unknown", 0, issuedSeconds * 1000, false},
+	} {
+		h := newHub(5, 2)
+		c, _ := h.join(userA, tc.issuedAt)
+		other, _ := h.join(userB, tc.issuedAt)
+		n := h.endLoggedOut(userA, tc.loggedOut)
+		if (n == 1) != tc.ends || (h.count() == 1) != tc.ends {
+			t.Fatalf("%s: ended %d, %d connections left", tc.name, n, h.count())
+		}
+		if tc.ends && c.reason != reasonLoggedOut {
+			t.Fatalf("%s: reason = %q", tc.name, c.reason)
+		}
+		select {
+		case <-other.done:
+			t.Fatalf("%s: another user's connection ended", tc.name)
+		default:
+		}
+	}
+}
+
+func TestUnreadableLogoutsKeepConnectionsAndWarnOnce(t *testing.T) {
+	logs := captureLogs(t)
+	logouts := &fakeLogouts{}
+	logouts.set("", 0, errors.New("redis down"))
+	p := startPodWithLogouts(t, newMemBus(), &fakeFeed{}, logouts, Options{LogoutCheck: 20 * time.Millisecond})
+	issued := time.Now().Unix() - 30
+	w := openWithToken(t, p, userA, "", issued, issued+3600)
+	w.next(t)
+	before := logouts.readCount()
+	waitFor(t, "several failed checks", func() bool { return logouts.readCount() >= before+5 })
+	w.quiet(t, 50*time.Millisecond)
+	if n := p.live.hub.count(); n != 1 {
+		t.Fatalf("%d connections while the logout times cannot be read, want 1", n)
+	}
+	if out := logs.String(); strings.Count(out, `"level":"WARN"`) != 1 || !strings.Contains(out, "로그아웃 시각을 읽지 못해") {
+		t.Fatalf("want one warning for the whole outage: %s", out)
+	}
+
+	/* Readable again: the logout that happened meanwhile ends the connection. */
+	logouts.set(userA, issued*1000+500, nil)
+	w.ended(t)
+	waitFor(t, "the recovery in the log", func() bool { return strings.Contains(logs.String(), "로그아웃 시각을 다시 읽음") })
+	if out := logs.String(); strings.Contains(out, userA) {
+		t.Fatalf("logs carry the user id: %s", out)
+	}
+}
+
+func TestNoConnectionWithAKnownTokenMeansNoRead(t *testing.T) {
+	logouts := &fakeLogouts{}
+	p := startPodWithLogouts(t, newMemBus(), &fakeFeed{}, logouts, Options{LogoutCheck: 10 * time.Millisecond})
+	w := open(t, p, userA, "")
+	w.next(t)
+	w.quiet(t, 100*time.Millisecond)
+	if n := logouts.readCount(); n != 0 {
+		t.Fatalf("%d reads with no connection to check", n)
+	}
+}
+
+/* streamWriter is a response that fails its writes with err once failing is set. */
+type streamWriter struct {
+	header  http.Header
+	err     error
+	failing bool
+}
+
+func (w *streamWriter) Header() http.Header { return w.header }
+func (w *streamWriter) WriteHeader(int)     {}
+func (w *streamWriter) Flush()              {}
+func (w *streamWriter) Write(p []byte) (int, error) {
+	if w.failing {
+		return 0, w.err
+	}
+	return len(p), nil
+}
+
+/* timeoutError is what a write past its deadline returns on a real connection: a net.Error that timed out. */
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "i/o timeout" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+func TestEveryEndHasItsOwnReason(t *testing.T) {
+	for _, tc := range []struct {
+		want string
+		/* arrange makes the connection end; it runs once the opening was written. */
+		arrange  func(h *hub, c *conn, w *streamWriter, cancel context.CancelFunc)
+		lifetime time.Duration
+		ending   string
+	}{
+		{want: reasonClientGone, arrange: func(_ *hub, _ *conn, _ *streamWriter, cancel context.CancelFunc) { cancel() }},
+		{want: reasonMaxAge, lifetime: 30 * time.Millisecond, ending: reasonMaxAge},
+		{want: reasonTokenExpired, lifetime: 30 * time.Millisecond, ending: reasonTokenExpired},
+		{want: reasonLoggedOut, arrange: func(h *hub, c *conn, _ *streamWriter, _ context.CancelFunc) { h.endLoggedOut(userA, c.issuedAt) }},
+		{want: reasonKicked, arrange: func(h *hub, _ *conn, _ *streamWriter, _ context.CancelFunc) { h.kick(userA) }},
+		{want: reasonShutdown, arrange: func(h *hub, _ *conn, _ *streamWriter, _ context.CancelFunc) { h.close() }},
+		/* Too slow, three ways: the buffer is full, a write ran out of time, a write ran out of time as the network says it. */
+		{want: reasonSlow, arrange: func(h *hub, _ *conn, _ *streamWriter, _ context.CancelFunc) {
+			for range 3 {
+				h.send(userA, pingFrame)
+			}
+		}},
+		{want: reasonSlow, arrange: func(h *hub, _ *conn, w *streamWriter, _ context.CancelFunc) {
+			w.err, w.failing = os.ErrDeadlineExceeded, true
+			h.send(userA, pingFrame)
+		}},
+		{want: reasonSlow, arrange: func(h *hub, _ *conn, w *streamWriter, _ context.CancelFunc) {
+			w.err, w.failing = timeoutError{}, true
+			h.send(userA, pingFrame)
+		}},
+		/* The other side had already closed: the write fails at once, and time has nothing to do with it. */
+		{want: reasonWriteFailed, arrange: func(h *hub, _ *conn, w *streamWriter, _ context.CancelFunc) {
+			w.err, w.failing = io.ErrClosedPipe, true
+			h.send(userA, pingFrame)
+		}},
+	} {
+		l := New(newMemBus(), nil, Options{Buffer: 2, Heartbeat: time.Hour})
+		c, err := l.hub.join(userA, 1_700_000_000_000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		w := &streamWriter{header: http.Header{}}
+		if tc.lifetime == 0 {
+			tc.lifetime, tc.ending = time.Hour, "never"
+		}
+		if tc.arrange != nil {
+			/* The frames are queued before the pump starts, so a full buffer is full whatever the timing. */
+			tc.arrange(l.hub, c, w, cancel)
+		}
+		got := make(chan string, 1)
+		go func() { got <- l.pump(ctx, w, c, nil, tc.lifetime, tc.ending) }()
+		select {
+		case reason := <-got:
+			if reason != tc.want {
+				t.Fatalf("reason = %q, want %q", reason, tc.want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the connection did not end with %q", tc.want)
+		}
+		cancel()
+	}
+}
+
+func TestAFailedFirstWriteIsNamedToo(t *testing.T) {
+	for want, err := range map[string]error{reasonSlow: os.ErrDeadlineExceeded, reasonWriteFailed: io.ErrClosedPipe} {
+		l := New(newMemBus(), nil, Options{})
+		c, _ := l.hub.join(userA, 0)
+		w := &streamWriter{header: http.Header{}, err: err, failing: true}
+		if got := l.pump(context.Background(), w, c, nil, time.Hour, reasonMaxAge); got != want {
+			t.Fatalf("reason = %q, want %q", got, want)
+		}
 	}
 }

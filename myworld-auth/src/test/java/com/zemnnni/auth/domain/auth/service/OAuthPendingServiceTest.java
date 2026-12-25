@@ -4,6 +4,8 @@ import com.zemnnni.auth.domain.auth.dto.OAuthPendingResponse;
 import com.zemnnni.auth.domain.auth.dto.OAuthRegisterRequest;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore.PendingEntry;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
+import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.Role;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -37,12 +39,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,6 +74,7 @@ class OAuthPendingServiceTest {
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private RefreshTokenService refreshTokenService;
     @Mock private UserRoleResolver userRoleResolver;
+    @Mock private UserRowLock userRowLock;
 
     private OAuthPendingStore store;
     private OAuthPendingService service;
@@ -82,7 +87,9 @@ class OAuthPendingServiceTest {
     void setUp() {
         store = new OAuthPendingStore();
         service = new OAuthPendingService(store, userRepository, userOauthRepository, roleRepository,
-                userRoleRepository, refreshTokenService, userRoleResolver);
+                userRoleRepository, refreshTokenService, userRoleResolver, userRowLock);
+        lenient().when(userRowLock.withWaitLimit(any()))
+                .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
     }
 
     private Pending pending(final PendingEntry entry) {
@@ -113,6 +120,34 @@ class OAuthPendingServiceTest {
         assertThatThrownBy(call)
                 .isInstanceOf(ZemnnniException.class)
                 .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(code);
+    }
+
+    @Test
+    @DisplayName("가입 닉네임의 길이·문자 검사")
+    void registerNicknameShape() {
+        Pending p = fresh(null, false);
+
+        assertCode(() -> service.register(registerRequest(p.token(), "가".repeat(51)), p.browserKey()), AuthErrorCode.FIELD_TOO_LONG);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉\u0000네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉\n네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉" + (char) 0x200B + "네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉" + (char) 0x202E + "네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        verifyNoInteractions(userRepository, userOauthRepository, refreshTokenService);
+        assertThat(store.get(p.token(), p.browserKey())).isNotNull();
+    }
+
+    @Test
+    @DisplayName("가입 닉네임은 U+200D로 이은 이모지를 받는다")
+    void registerNicknameAcceptsJoinedEmoji() {
+        String family = new String(Character.toChars(0x1F468)) + (char) 0x200D + new String(Character.toChars(0x1F469))
+                + (char) 0x200D + new String(Character.toChars(0x1F467));
+        Pending p = fresh(EMAIL, true);
+        givenRegisterable();
+        given(userRepository.findAllByNormalizedEmail(EMAIL)).willReturn(List.of());
+
+        OAuthPendingService.OAuthLoginResult result = service.register(registerRequest(p.token(), "닉네임 " + family), p.browserKey());
+
+        assertThat(result.body().getUser().getNickname()).isEqualTo("닉네임 " + family);
     }
 
     @Test
@@ -657,6 +692,19 @@ class OAuthPendingServiceTest {
 
         verify(userOauthRepository, never()).saveAndFlush(any());
         verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    @DisplayName("잇기 확인: 계정 행 잠금은 대기 제한 안에서 얻고, 얻지 못하면 503으로 끝나며 대기 정보는 남는다")
+    void confirmLinkLocksAccountWithinWaitLimit() {
+        Pending p = link();
+        doThrow(new UserRowLockTimeoutException(new IllegalStateException("made-up")))
+                .when(userRowLock).withWaitLimit(any());
+
+        assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.SESSION_BUSY);
+
+        verifyNoInteractions(userRepository, userOauthRepository, refreshTokenService);
+        assertThat(store.get(p.token(), p.browserKey())).isNotNull();
     }
 
     @Test

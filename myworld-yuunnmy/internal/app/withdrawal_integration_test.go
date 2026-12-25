@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/membership"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/withdrawal"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/cleanup"
@@ -22,8 +23,8 @@ import (
 
 /* Made-up users. The ids differ in the last letter only, so a match that is not exact would show. */
 const (
-	itLeaving = "01JITLEAVINGUSER0000000001"
-	itStaying = "01JITLEAVINGUSER0000000002"
+	itLeaving = "01jitleavinguser0000000001"
+	itStaying = "01jitleavinguser0000000002"
 )
 
 /* itStoreName and itDraftText are what a log must never carry. */
@@ -220,7 +221,8 @@ TestIntegrationWithdrawalCleanup removes a made-up withdrawn user on a real Post
 bucket: only that user's rows and bucket folders go, a second user (whose id differs in one letter) and
 the tables that belong to no user stay, a bucket that fails halfway leaves the rest for the next
 call, a second call changes nothing, a review whose draft was being made goes and its generation
-then brings nothing back, a value that is not a user id removes nothing and is no error, and the
+then brings nothing back, a value that is not a user id (an id in upper or mixed case too) removes
+nothing and is no error, and the
 log has the user id and counts but no store name or text. No Claude call, no Redis.
 */
 func TestIntegrationWithdrawalCleanup(t *testing.T) {
@@ -263,7 +265,7 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 	svc := cleanup.NewService(pool, bucket)
 
 	/* A user with nothing here: a success that removes nothing. */
-	if err := svc.RemoveUser(ctx, "01JITNOBODY000000000000001"); err != nil {
+	if err := svc.RemoveUser(ctx, "01jitnobody000000000000001"); err != nil {
 		t.Fatalf("nobody: %v", err)
 	}
 	untouched("nobody")
@@ -273,7 +275,8 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 
 	/* Not a user id: a success that removes nothing, so the message is acknowledged, and a log with the length only. */
 	notIDs := []string{"", " ", itStaying[:25], itStaying + "1", itStaying[:25] + "%", strings.Repeat("_", 26), " " + itStaying[:25],
-		itStaying[:25] + "\n", "bad\x00user", "\xff\xfe", "'; DROP TABLE yu_review; --", "한글" + itStaying[:24], strings.Repeat("a", 5000)}
+		itStaying[:25] + "\n", "bad\x00user", "\xff\xfe", "'; DROP TABLE yu_review; --", "한글" + itStaying[:24], strings.Repeat("a", 5000),
+		strings.ToUpper(itLeaving), strings.ToUpper(itStaying), "01JIT" + itLeaving[5:], itLeaving[:25] + "A"}
 	for _, bad := range notIDs {
 		if err := svc.RemoveUser(ctx, bad); err != nil {
 			t.Fatalf("not a user id (%d bytes) must be no error: %v", len(bad), err)
@@ -285,7 +288,7 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 	}
 	if got := logs(); strings.Count(got, "userId 모양이 아닌 탈퇴 이벤트") != len(notIDs) || strings.Count(got, `"level":"WARN"`) != len(notIDs) ||
 		strings.Contains(got, `"level":"ERROR"`) || !containsOnce(got, `"length":5000`) || strings.Contains(got, "DROP TABLE") ||
-		strings.Contains(got, itStaying[:25]) || strings.Contains(got, "aaaaaaaa") {
+		strings.Contains(got, itStaying[:25]) || strings.Contains(got, "aaaaaaaa") || strings.Contains(got, "01JIT") {
 		t.Fatalf("not a user id must warn once each with the length only: %.2000s", got)
 	}
 
@@ -353,6 +356,66 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 	}
 }
 
+/*
+TestIntegrationWithdrawalLateReview shows the one way a review outlives its owner's withdrawal. The
+membership check is not cached (the guard's 30 seconds are for the policy rows): right after the
+cleanup the user is no member, so a new request is refused. But a create request that passed the
+check before the cleanup and writes its row after the cleanup's last look for reviews leaves that
+row, since CreateReview does not look at the membership again. A second withdrawal event would
+remove it; auth sends one.
+*/
+func TestIntegrationWithdrawalLateReview(t *testing.T) {
+	adminURL := itAdminURL(t)
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_withdrawal_late_it")
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("migrate: %v, %v", on, err)
+	}
+	files := objectstore.NewLocal(t.TempDir())
+	w := withdrawalWorld{t: t, ctx: ctx, pool: pool, repo: reviews.NewRepository(pool).Notifying(true), files: files}
+	w.user(itLeaving)
+	w.review("01JITWLEAVE000000000000001", itLeaving)
+	guard, err := membership.New(pool, Tables, membership.Authenticated, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := func(when string, want bool) {
+		t.Helper()
+		if got, err := guard.IsMember(ctx, itLeaving); err != nil || got != want {
+			t.Fatalf("%s: member = %v, %v, want %v", when, got, err, want)
+		}
+	}
+	reviewsLeft := func() int { return w.count(`SELECT count(*) FROM yu_review WHERE owner_user_id = $1`, itLeaving) }
+	svc := cleanup.NewService(pool, files)
+
+	/* The late request passes the membership check here, before the cleanup. */
+	member("before", true)
+	if err := svc.RemoveUser(ctx, itLeaving); err != nil {
+		t.Fatal(err)
+	}
+	/* No 30 second window: a request that starts now is refused (403 COMMON109). */
+	member("right after the cleanup", false)
+	if got := reviewsLeft(); got != 0 {
+		t.Fatalf("%d reviews left after the cleanup", got)
+	}
+	/* The late request writes its row now, after the cleanup's last look. */
+	if err := w.repo.CreateReview(ctx, reviews.Review{ReviewID: "01JITWLATE0000000000000001", OwnerUserID: itLeaving,
+		Status: reviews.StatusUploaded, StoreName: itStoreName, SponsoredYn: "N"}, itLeaving); err != nil {
+		t.Fatal(err)
+	}
+	if got := reviewsLeft(); got != 1 {
+		t.Fatalf("the late review must be left (the known gap): %d", got)
+	}
+	member("after the late review", false)
+	/* Only another event for the same user takes it away. */
+	if err := svc.RemoveUser(ctx, itLeaving); err != nil {
+		t.Fatal(err)
+	}
+	if got := reviewsLeft(); got != 0 {
+		t.Fatalf("%d reviews left after a second cleanup", got)
+	}
+}
+
 /* Without REDIS_HOST the withdrawal consumer does not start and warns once; it needs no notification setting. */
 func TestConsumeWithdrawalsNeedsRedis(t *testing.T) {
 	logs := captureLogs(t)
@@ -370,7 +433,8 @@ const itWithdrawalRedisDB = 13
 /*
 TestIntegrationWithdrawalStream puts a withdrawal event on a real Redis stream and reads it with
 the group and consumer name the service uses: the named user's data goes, the other user's stays,
-and both messages (one is not a user id) are acknowledged. It also needs YUUNNMY_IT_REDIS_ADDR (host:port of a throwaway
+and every message is acknowledged, the ones that are not a user id (the other user's id in upper and
+mixed case among them) too. It also needs YUUNNMY_IT_REDIS_ADDR (host:port of a throwaway
 Redis without a password); without it the test is skipped.
 */
 func TestIntegrationWithdrawalStream(t *testing.T) {
@@ -399,8 +463,11 @@ func TestIntegrationWithdrawalStream(t *testing.T) {
 	seedWithdrawal(w, leaving, staying)
 	stayRows, shared := w.rowsOf(itStaying, staying...), w.shared()
 
-	/* A value that is not a user id comes first: it must be acknowledged too, not read again every round. */
-	for _, id := range []string{"bad\x00user", itLeaving} {
+	/*
+		Values that are not a user id come first, the staying user's id in upper and mixed case among them: they
+		must be acknowledged too, not read again every round, and remove nothing.
+	*/
+	for _, id := range []string{"bad\x00user", strings.ToUpper(itStaying), "01JIT" + itStaying[5:], strings.ToUpper(itLeaving), itLeaving} {
 		if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: withdrawal.Stream, Values: map[string]any{withdrawal.FieldUserID: id}}).Err(); err != nil {
 			t.Fatal(err)
 		}

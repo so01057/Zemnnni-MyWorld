@@ -190,10 +190,10 @@ func TestTossCandlesFallBackOnTokenFailure(t *testing.T) {
 	}
 }
 
-func TestMissingConfigPathIsAResponseFailure(t *testing.T) {
+func TestMissingConfigPathIsAConfigFailure(t *testing.T) {
 	c := NewTossClient(brokerServer(t, nil), &Paths{})
 	_, err := c.FetchBalance(context.Background(), probeOne, probeTwo, nil)
-	wantFail(t, err, FailResponse)
+	wantFail(t, err, FailConfig)
 }
 
 func TestKISReusesItsToken(t *testing.T) {

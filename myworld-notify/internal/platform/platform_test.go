@@ -17,20 +17,23 @@ func TestLoadConfigDefaults(t *testing.T) {
 }
 
 func TestStreamSettings(t *testing.T) {
-	keys := []string{"NOTIFY_STREAM_HEARTBEAT_MS", "NOTIFY_STREAM_MAX_AGE_MS", "NOTIFY_STREAM_MAX_PER_USER"}
+	keys := []string{"NOTIFY_STREAM_HEARTBEAT_MS", "NOTIFY_STREAM_MAX_AGE_MS", "NOTIFY_STREAM_LOGOUT_CHECK_MS", "NOTIFY_STREAM_MAX_PER_USER"}
 	for _, bad := range []string{"", "0", "-1", "abc"} {
 		for _, k := range keys {
 			t.Setenv(k, bad)
 		}
-		if c := LoadConfig(); c.StreamHeartbeat != 25*time.Second || c.StreamMaxAge != 15*time.Minute || c.StreamMaxPerUser != 5 {
-			t.Fatalf("%q: stream settings = %s, %s, %d", bad, c.StreamHeartbeat, c.StreamMaxAge, c.StreamMaxPerUser)
+		if c := LoadConfig(); c.StreamHeartbeat != 25*time.Second || c.StreamMaxAge != 15*time.Minute ||
+			c.StreamLogoutCheck != 10*time.Second || c.StreamMaxPerUser != 5 {
+			t.Fatalf("%q: stream settings = %s, %s, %s, %d", bad, c.StreamHeartbeat, c.StreamMaxAge, c.StreamLogoutCheck, c.StreamMaxPerUser)
 		}
 	}
 	t.Setenv("NOTIFY_STREAM_HEARTBEAT_MS", "10000")
 	t.Setenv("NOTIFY_STREAM_MAX_AGE_MS", "60000")
+	t.Setenv("NOTIFY_STREAM_LOGOUT_CHECK_MS", "2000")
 	t.Setenv("NOTIFY_STREAM_MAX_PER_USER", "3")
-	if c := LoadConfig(); c.StreamHeartbeat != 10*time.Second || c.StreamMaxAge != time.Minute || c.StreamMaxPerUser != 3 {
-		t.Fatalf("set stream settings = %s, %s, %d", c.StreamHeartbeat, c.StreamMaxAge, c.StreamMaxPerUser)
+	if c := LoadConfig(); c.StreamHeartbeat != 10*time.Second || c.StreamMaxAge != time.Minute ||
+		c.StreamLogoutCheck != 2*time.Second || c.StreamMaxPerUser != 3 {
+		t.Fatalf("set stream settings = %s, %s, %s, %d", c.StreamHeartbeat, c.StreamMaxAge, c.StreamLogoutCheck, c.StreamMaxPerUser)
 	}
 }
 

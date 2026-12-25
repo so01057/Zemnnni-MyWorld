@@ -108,6 +108,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	detail := stock.NewDetailService(stocks, u.Naver, u.Yahoo)
 	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail)
 	dash.WithManual(holdings)
+	dash.WithNames(stockNames{masters: stocks})
 	notes := notification.NewRepository(pool)
 	settings := notification.NewSettingService(notes)
 	kakao := notification.NewKakaoClient(notes, cipher, u.KakaoAuth, u.KakaoAPI, cfg.Kakao.AppKey, cfg.Kakao.AppSecret)
@@ -158,6 +159,7 @@ func Public(r chi.Router, s *Services) {
 func Mount(r chi.Router, bg context.Context, s *Services) {
 	broker.NewHandler(s.Keys).Routes(r.With(afterWrite(s.Dashboard.KeysChanged)))
 	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)
+	dashboard.NewTxHandler(s.Dashboard).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
 	holding.NewHandler(s.Holdings).Routes(r.With(afterWrite(s.Dashboard.ManualChanged)))
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
@@ -209,7 +211,7 @@ func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s 
 		_ = rdb.Close()
 	}()
 	go withdrawal.Consume(ctx, rdb, withdrawalGroup, withdrawalConsumer, cfg.WithdrawalEvery, func(ctx context.Context, userID string) error {
-		return RemoveUser(ctx, pool, userID)
+		return Leave(ctx, pool, s, userID)
 	})
 }
 
@@ -236,7 +238,8 @@ func weekly(ctx context.Context, day time.Weekday, hour int, job func(context.Co
 	}
 }
 
-// RemoveUser deletes what a withdrawn user left here, in one transaction and in the Java
+// RemoveUser deletes the rows a withdrawn user left here (Leave also drops what the process
+// cached for the user), in one transaction and in the Java
 // order: watch stocks of the user's settings, settings, broker keys, the Kakao connection and
 // the membership row, then the hand-written holdings (in use or not). Running it twice gives
 // the same result.

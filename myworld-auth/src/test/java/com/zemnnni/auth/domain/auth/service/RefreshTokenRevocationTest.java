@@ -97,7 +97,8 @@ class RefreshTokenRevocationTest {
                         .filter(t -> t.getUserId().equals(inv.getArgument(0)) && t.getRotatedDt() != null
                                 && t.getRotatedDt().isAfter(inv.<LocalDateTime>getArgument(1)))
                         .toList());
-        service = new RefreshTokenService(refreshTokenRepository, settingService, clock);
+        service = new RefreshTokenService(refreshTokenRepository, settingService, clock,
+                org.mockito.Mockito.mock(com.zemnnni.auth.domain.auth.support.UserRowLock.class));
     }
 
     private void assertRejected(final String rawToken, final AuthErrorCode expected) {

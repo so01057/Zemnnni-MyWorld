@@ -42,6 +42,12 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
        서비스를 추가할 때 목록을 손으로 맞추지 않아도 되도록 모양으로 허용한다. */
     private static final Pattern HEALTH_PATH = Pattern.compile("^(/[a-z][a-z-]*)?/health$");
 
+    /* 소셜 로그인 뒤 확인 단계(로그인 전이라 토큰이 없다). 디코드한 경로가 이 모양과 정확히 같을 때만 연다:
+       대기 토큰 자리는 영문·숫자·-·_ 한 마디뿐이라 ;매개변수, 점, 덧붙은 마디, 끝 슬래시는 맞지 않는다.
+       /api/v1/auth/oauth/ 아래의 다른 경로(connections 등)는 열지 않는다 */
+    private static final Pattern OAUTH_PENDING_PATH = Pattern.compile("^/api/v1/auth/oauth/pending/[A-Za-z0-9_-]{1,128}$");
+    private static final Pattern OAUTH_CONFIRM_PATH = Pattern.compile("^/api/v1/auth/oauth/confirm/[A-Za-z0-9_-]{1,128}$");
+    private static final String OAUTH_REGISTER_PATH = "/api/v1/auth/oauth/register";
 
     /* invest API 경로. 라우트 Path=/api/v1/invest/** 는 /api/v1/invest 자체도 맞으므로 둘 다 본다 */
     private static final String INVEST_API_PATH = "/api/v1/invest";
@@ -93,7 +99,17 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
+        String rawPath = request.getURI().getRawPath();
+        /* 로그에는 가린 주소만 남긴다(쿼리 없음, 일회용 값으로 보이는 조각은 {redacted}) */
+        String logPath = GatewayLogPaths.redact(rawPath);
         String method = request.getMethod() != null ? request.getMethod().name() : "";
+
+        /* 0. 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL)은 400으로 거절한다.
+           아래의 공개 여부는 이 검사를 지난 경로를 디코드한 값(path)으로만 판정한다 */
+        if (GatewayRequestPaths.isRejected(rawPath)) {
+            log.info("[JwtAuthorizationFilter] 받지 않는 경로 모양 거절 path={}", logPath);
+            return problemWriter.write(exchange, CommonErrorCode.INVALID_REQUEST);
+        }
         String routeMatchPath = toRouteMatchPath(request);
 
         /* 1. CORS Preflight 및 화이트리스트 경로 여부 판별 */
@@ -101,9 +117,11 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         boolean isWhitelisted = isCorsPreflight ||
                 ("POST".equalsIgnoreCase(method) && ("/api/v1/users".equals(path) || "/api/v1/auth/login".equals(path) ||
                         "/api/v1/auth/silent".equals(path) || "/api/v1/auth/logout".equals(path) ||
-                        "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path))) ||
+                        "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path) ||
+                        isOAuthConfirmOrRegister(path))) ||
                 ("GET".equalsIgnoreCase(method) && ("/api/v1/users/check-exists".equals(path) ||
                         HEALTH_PATH.matcher(path).matches() ||
+                        isOAuthPending(path) ||
                         path.startsWith("/api/v1/tech-stacks") ||
                         path.startsWith("/api/v1/codes") ||
                         "/api/v1/portal/services".equals(path) ||
@@ -133,7 +151,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                 return chain.filter(exchange);
             }
             /* 비인가 요청 즉시 차단 (401 Unauthorized) */
-            log.info("[JwtAuthorizationFilter] 토큰 없는 보호 자원 요청 차단 path={}", path);
+            log.info("[JwtAuthorizationFilter] 토큰 없는 보호 자원 요청 차단 path={}", logPath);
             return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
         }
 
@@ -162,14 +180,14 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
 
                             /* 3-2. invest API는 주인 한 명만 쓴다(2026-12-15 주인 결정). ADMIN도 예외 없고, 공개 경로(카카오 콜백)는 보지 않는다 */
                             if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted) && !investOwnerUserId.equals(userId)) {
-                                log.info("[JwtAuthorizationFilter] invest 주인이 아닌 사용자 차단 userId={} path={}", userId, path);
+                                log.info("[JwtAuthorizationFilter] invest 주인이 아닌 사용자 차단 userId={} path={}", userId, logPath);
                                 return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
                             }
 
                             /* 3-3. yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다.
                                목록 밖이면 서비스가 있는지도 드러나지 않게 404로 답한다(2026-12-19 주인 요청) */
                             if (isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted) && !yuunnmyAllowedUserIds.contains(userId)) {
-                                log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, path);
+                                log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, logPath);
                                 return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
                             }
 
@@ -190,7 +208,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
 
         } catch (Exception e) {
             /* 토큰 서명 불일치, 만료 등으로 파싱 실패 시 예외 캐치 */
-            log.info("[JwtAuthorizationFilter] 토큰 검증 실패 path={} reason={}", path, e.getClass().getSimpleName());
+            log.info("[JwtAuthorizationFilter] 토큰 검증 실패 path={} reason={}", logPath, e.getClass().getSimpleName());
             if (!isWhitelisted) {
                 /* 보호 자원에 대해 유효하지 않은 토큰 전달 시 즉시 401 차단(만료·위조 등 사유는 응답에 노출하지 않음) */
                 return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
@@ -217,6 +235,14 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     private boolean isYuunnmyAllowedOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
         return yuunnmyAllowedCheckEnabled && !isWhitelisted
                 && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
+    }
+
+    private static boolean isOAuthPending(final String path) {
+        return path != null && OAUTH_PENDING_PATH.matcher(path).matches();
+    }
+
+    private static boolean isOAuthConfirmOrRegister(final String path) {
+        return path != null && (OAUTH_REGISTER_PATH.equals(path) || OAUTH_CONFIRM_PATH.matcher(path).matches());
     }
 
     /* 시각이 있으면 그 값 하나로 바꾸고, 토큰에 없으면 헤더를 지운다(서비스는 없는 값을 "모름"으로 읽는다) */

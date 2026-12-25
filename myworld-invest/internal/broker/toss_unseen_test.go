@@ -13,12 +13,12 @@ import (
 
 /*
 TestFailedTossAccountCallNeverLooksLikeAFreshDashboard goes through every call of a collection
-that needs the account (the token, the account list, the holdings, the orders), failing it with
+that needs the account (the token, the account list, the holdings, the transactions), failing it with
 a 429 or a 500, with and without an earlier answer to stand in. The dashboard then lists the key
 in failedBrokers or is marked stale: it never looks like a new answer.
 */
 func TestFailedTossAccountCallNeverLooksLikeAFreshDashboard(t *testing.T) {
-	for _, group := range []string{"AUTH", "ACCOUNT", "ASSET", "ORDER_HISTORY"} {
+	for _, group := range []string{"AUTH", "ACCOUNT", "ASSET", "TRANSACTION"} {
 		for _, status := range []int{429, 500} {
 			for _, had := range []bool{false, true} {
 				if group == "AUTH" && had {
@@ -55,7 +55,7 @@ func TestFailedTossAccountCallNeverLooksLikeAFreshDashboard(t *testing.T) {
 						}
 						/* which of the two: the balance is shown only when it is new or a last one
 						   stands in for a rate limit; failed trades never drop a balance */
-						wantStale := group == "ORDER_HISTORY" || had && status == 429
+						wantStale := group == "TRANSACTION" || had && status == 429
 						if res.Stale != wantStale || listed == wantStale || (len(res.BrokerAssets) == 1) != wantStale {
 							t.Fatalf("stale %v listed %v assets %d, want stale %v", res.Stale, listed, len(res.BrokerAssets), wantStale)
 						}
