@@ -317,7 +317,7 @@ func TestCreateListUpdateDelete(t *testing.T) {
 	}
 	raw, _ := json.Marshal(list[0])
 	if string(raw) != `{"id":"`+a.ID+`","accountLabel":"키움","stockCode":"000001","stockName":"가짜전자1","market":"KOSPI",`+
-		`"currency":"KRW","quantity":10,"avgPrice":70000.5,"memo":"연금 계좌"}` {
+		`"currency":"KRW","quantity":10,"quantityText":"10","avgPrice":70000.5,"avgPriceText":"70000.5","memo":"연금 계좌"}` {
 		t.Fatalf("json = %s", raw)
 	}
 	if empty, err := svc.List(ctx, "01TESTUSERNOBODY0000000000"); err != nil || empty == nil || len(empty) != 0 {
@@ -949,7 +949,7 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 	}
 
 	status, body := call(alice, "POST", base, `{"accountLabel":"키움","stockCode":"000001","quantity":"10","avgPrice":70000.5,"memo":null}`)
-	if status != 200 || !strings.Contains(body, `"success":true`) || !strings.Contains(body, `"quantity":10,"avgPrice":70000.5,"memo":null`) {
+	if status != 200 || !strings.Contains(body, `"success":true`) || !strings.Contains(body, `"quantity":10,"quantityText":"10","avgPrice":70000.5,"avgPriceText":"70000.5","memo":null`) {
 		t.Fatalf("create = %d %s", status, body)
 	}
 	var created struct {
@@ -1006,7 +1006,7 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 		t.Fatalf("put of a missing row = %d %s", status, body)
 	}
 	if status, body = call(alice, "PUT", base+"/"+id, `{"accountLabel":"연금","stockCode":"TESTA","quantity":2,"avgPrice":"12.5"}`); status != 200 ||
-		!strings.Contains(body, `"accountLabel":"연금","stockCode":"TESTA","stockName":"Fake TESTA","market":"NASDAQ","currency":"USD","quantity":2,"avgPrice":12.5`) {
+		!strings.Contains(body, `"accountLabel":"연금","stockCode":"TESTA","stockName":"Fake TESTA","market":"NASDAQ","currency":"USD","quantity":2,"quantityText":"2","avgPrice":12.5,"avgPriceText":"12.5"`) {
 		t.Fatalf("put = %d %s", status, body)
 	}
 	if status, body = call(alice, "DELETE", base+"/"+id, ""); status != 200 || !strings.Contains(body, `"success":true`) {

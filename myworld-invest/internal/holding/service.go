@@ -44,7 +44,9 @@ type Input struct {
 }
 
 // Item is one holding as the API shows it. Currency is the one AvgPrice is in. Quantity is a
-// JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25.
+// JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25. A browser
+// reads a JSON number as a double and loses digits past about the sixteenth, so QuantityText
+// and AvgPriceText carry the stored values as text, to be sent back in a PUT as they are.
 type Item struct {
 	ID           string     `json:"id"`
 	AccountLabel string     `json:"accountLabel"`
@@ -53,7 +55,9 @@ type Item struct {
 	Market       *string    `json:"market"`
 	Currency     string     `json:"currency"`
 	Quantity     jv.Decimal `json:"quantity"`
+	QuantityText string     `json:"quantityText"`
 	AvgPrice     jv.Decimal `json:"avgPrice"`
+	AvgPriceText string     `json:"avgPriceText"`
 	Memo         *string    `json:"memo"`
 }
 
@@ -70,9 +74,13 @@ func currencyOf(code string, country *string) string {
 	return broker.USD
 }
 
+// exact is the number in full: no exponent and no zeros at the end of the fraction.
+func exact(d jv.Decimal) string { return d.Trimmed().PlainString() }
+
 func toItem(r Row) Item {
 	return Item{ID: r.ID, AccountLabel: r.AccountLabel, StockCode: r.StockCode, StockName: r.StockName, Market: r.Market,
-		Currency: currencyOf(r.StockCode, r.Country), Quantity: r.Quantity, AvgPrice: r.AvgPrice, Memo: r.Memo}
+		Currency: currencyOf(r.StockCode, r.Country), Quantity: r.Quantity, QuantityText: exact(r.Quantity),
+		AvgPrice: r.AvgPrice, AvgPriceText: exact(r.AvgPrice), Memo: r.Memo}
 }
 
 // Store is inv_manual_holding (Repository).
