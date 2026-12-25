@@ -26,7 +26,8 @@ dependencies {
     annotationProcessor "jakarta.persistence:jakarta.persistence-api"
     annotationProcessor "jakarta.annotation:jakarta.annotation-api"
 
-    // 테스트 전용 인메모리 DB: Docker 없이 JPA 조회와 정리 배치를 실제 테이블로 검증 (@DataJpaTest)
+    // 테스트 전용 인메모리 DB: Docker 없이 JPA 조회와 정리 배치를 실제 테이블로 검증하고 (@DataJpaTest),
+    // 트랜잭션 경계를 타는 테스트에도 쓴다 (테스트에서만 쓴다)
     testRuntimeOnly 'com.h2database:h2'
 }
 

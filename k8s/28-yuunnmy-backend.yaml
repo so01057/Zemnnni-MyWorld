@@ -129,6 +129,34 @@ spec:
                   name: myworld-yuunnmy-storage-secret
                   key: STORAGE_SECRET_KEY
                   optional: true
+            # Redis 연결과 초안 알림. 세 값은 따로 켜는 ConfigMap myworld-yuunnmy-redis-config(k8s/32-yuunnmy-redis.yaml)에서
+            # optional 로 읽는다. 그 ConfigMap 이 없으면 값이 비어 알림은 꺼지고 탈퇴 소비자도 돌지 않는다(deploy.sh --apply 만으로는 켜지지 않는다).
+            # 붙이는 순간 탈퇴 소비자가 탈퇴 스트림을 처음부터 처리하므로 켜는 순서는 docs/reference/services/notify.md "운영 배포"를 따른다.
+            - name: YUUNNMY_NOTIFY_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-redis-config
+                  key: YUUNNMY_NOTIFY_ENABLED
+                  optional: true
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-redis-config
+                  key: REDIS_HOST
+                  optional: true
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-yuunnmy-redis-config
+                  key: REDIS_PORT
+                  optional: true
+            # gateway·auth 와 같은 기존 시크릿. REDIS_HOST 가 비어 있으면 쓰이지 않는다
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-redis-secret
+                  key: REDIS_PASSWORD
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

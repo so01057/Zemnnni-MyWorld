@@ -62,6 +62,13 @@ spec:
                 configMapKeyRef:
                   name: myworld-gateway-config
                   key: YUUNNMY_SERVICE_URL
+            # 알림 서비스(클러스터 안 8087). 값이 없으면 notify 라우트가 localhost:8087 로 가서 500 이다.
+            # ConfigMap(02-configmaps.yaml)을 먼저 apply 한다. 키가 없으면 이 파드는 뜨지 않는다
+            - name: NOTIFY_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-gateway-config
+                  key: NOTIFY_SERVICE_URL
             - name: REDIS_HOST
               valueFrom:
                 configMapKeyRef:

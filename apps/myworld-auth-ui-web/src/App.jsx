@@ -11,11 +11,15 @@ import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
 const ADMIN_URL = import.meta.env.VITE_ADMIN_URL ?? 'http://localhost:5178';
-/* 토큰을 붙여 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
+/* 로그인 뒤 돌려보내도 되는 주소. 목록 밖이면 관리자 포털로 보낸다(redirect.js) */
 const REDIRECT_ALLOWED = parsePatterns(import.meta.env.VITE_REDIRECT_ALLOWED ?? 'http://localhost:*,http://127.0.0.1:*');
 const safeRedirect = (uri) => allowedRedirect(uri, REDIRECT_ALLOWED);
 
 const PROVIDER_LABEL = { KAKAO: '카카오', GOOGLE: '구글' };
+/* 대기 정보의 상태별 화면. existing: 이어진 계정으로 로그인 확인, link: 같은 이메일의 계정에 잇기 확인, 그 밖(new): 가입 */
+const PENDING_VIEW = { existing: 'oauth-confirm', link: 'oauth-link' };
+/* 소셜 계정의 이메일로 이미 가입된 통합계정이 있을 때의 서버 코드. 문구는 서버 응답(detail)을 그대로 보인다 */
+const EMAIL_IN_USE_CODE = 'AUTH044';
 
 /* fetch 자체가 실패하면(서버 다운, 네트워크 끊김) 브라우저의 영어 문구 "Failed to fetch"가 그대로 보였다 */
 const NETWORK_ERROR = '서버에 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
@@ -29,7 +33,7 @@ export default function App() {
   const redirectUri = urlParams.get('redirect_uri');
   const oauthPending = urlParams.get('oauth_pending');
 
-  const [view, setView]               = useState('checking'); /* checking | login | register | oauth-confirm | oauth-register */
+  const [view, setView]               = useState('checking'); /* checking | login | register | oauth-confirm | oauth-link | oauth-register */
   const [pendingInfo, setPendingInfo] = useState(null);       /* { status, provider, email, nickname } */
   const [pendingToken, setPendingToken] = useState('');
   const [inputLoginId, setInputLoginId]   = useState('');
@@ -38,28 +42,36 @@ export default function App() {
   const [error, setError]             = useState('');
   const [submitting, setSubmitting]   = useState(false);
 
+  /* "돌아가기"가 갈 곳. 주소로 받은 값을 그대로 location에 넣으면 바깥 사이트로 보내는 링크가 되고,
+     javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
+  const backTarget = safeRedirect(redirectUri);
+
   const storedRedirect = () => safeRedirect(sessionStorage.getItem('oauth_redirect_uri')) || safeRedirect(redirectUri) || ADMIN_URL;
 
-  const goToService = (token) => {
+  /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
+     Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
+     그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
+  const goToService = () => {
     const target = storedRedirect();
     sessionStorage.removeItem('oauth_redirect_uri');
-    const glue = target.includes('?') ? '&' : '?';
-    window.location.href = `${target}${glue}accessToken=${token}`;
+    window.location.href = target;
   };
 
   /* ── 초기화: oauth_pending 있으면 pending 조회, 없으면 silent 체크 ── */
   useEffect(() => {
     if (oauthPending) {
       setPendingToken(oauthPending);
-      fetch(`${AUTH_URL}/api/v1/auth/oauth/pending/${oauthPending}`)
-        .then(r => r.ok ? r.json() : null)
-        .then(json => {
-          if (json) {
+      /* 소셜 로그인 콜백이 이 브라우저에 내린 쿠키가 함께 가야 조회된다(주소의 토큰만으로는 안 된다) */
+      fetch(`${AUTH_URL}/api/v1/auth/oauth/pending/${encodeURIComponent(oauthPending)}`, { credentials: 'include' })
+        .then(async r => ({ ok: r.ok, json: await r.json().catch(() => null) }))
+        .then(({ ok, json }) => {
+          if (ok && json?.data) {
             setPendingInfo(json.data);
             setInputNickname(json.data.nickname || '');
-            setView(json.data.status === 'existing' ? 'oauth-confirm' : 'oauth-register');
+            setView(PENDING_VIEW[json.data.status] ?? 'oauth-register');
           } else {
-            setError('인증 세션이 만료되었습니다. 다시 시도해 주세요.');
+            /* 같은 이메일의 계정이 이미 있으면 서버가 안내 문구를 준다. 그 밖은 만료로 본다 */
+            setError(json?.code === EMAIL_IN_USE_CODE && json.detail ? json.detail : '인증 세션이 만료되었습니다. 다시 시도해 주세요.');
             setView('login');
           }
         })
@@ -73,7 +85,7 @@ export default function App() {
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         if (json?.data?.accessToken) {
-          goToService(json.data.accessToken);
+          goToService();
           return;
         }
         setView('login');
@@ -104,7 +116,7 @@ export default function App() {
       if (res.status === 401) throw new Error('아이디 또는 비밀번호가 올바르지 않습니다.');
       if (!res.ok) throw new Error('로그인 서버에 접속할 수 없습니다.');
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
+      if (res.ok) goToService();
       else throw new Error(json.detail || '로그인에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
@@ -134,20 +146,21 @@ export default function App() {
         body: JSON.stringify({ loginId: inputLoginId.trim(), password: inputPassword })
       });
       const loginJson = await loginRes.json();
-      if (loginRes.ok) goToService(loginJson.data.accessToken);
+      if (loginRes.ok) goToService();
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
 
-  /* ── OAuth 기존 계정 로그인 확인 ── */
-  const handleOAuthConfirm = async () => {
+  /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
+     두 화면 모두 사용자가 버튼을 눌렀을 때만 이 요청을 보낸다. 잇기는 서버가 이 요청을 받은 뒤에만 한다 */
+  const handleOAuthConfirm = async (fallback = '로그인에 실패했습니다.') => {
     setError('');
     setSubmitting(true);
     try {
-      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${pendingToken}`, { method: 'POST' });
+      const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
-      else throw new Error(json.detail || '로그인에 실패했습니다.');
+      if (res.ok) goToService();
+      else throw new Error(json.detail || fallback);
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
   };
@@ -160,12 +173,12 @@ export default function App() {
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/register`, {
-        method: 'POST',
+        method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: pendingToken, nickname: inputNickname.trim() })
       });
       const json = await res.json();
-      if (res.ok) goToService(json.data.accessToken);
+      if (res.ok) goToService();
       else throw new Error(json.detail || '가입에 실패했습니다.');
     } catch (err) { setError(messageOf(err, '요청에 실패했습니다.')); }
     setSubmitting(false);
@@ -219,7 +232,7 @@ export default function App() {
             <p className="auth-foot">
               계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); }}>회원가입</button>
             </p>
-            {redirectUri && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => window.location.href = redirectUri}>돌아가기</button></p>}
+            {backTarget && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => { window.location.href = backTarget; }}>돌아가기</button></p>}
           </form>
         )}
 
@@ -252,18 +265,50 @@ export default function App() {
 
             <div className="auth-account">
               <div className="auth-account-label">연결된 계정</div>
-              <div className="auth-account-value">{pendingInfo.email || '(이메일 없음)'}</div>
+              {/* 닉네임은 글자 그대로 보인다(React가 텍스트로 넣는다). 길어도 줄이 넘치지 않게 CSS에서 줄인다 */}
+              {pendingInfo.nickname && <div className="auth-account-value auth-account-value--clip" title={pendingInfo.nickname}>{pendingInfo.nickname}</div>}
+              {pendingInfo.email
+                ? <div className={pendingInfo.nickname ? 'auth-account-sub' : 'auth-account-value'}>{pendingInfo.email}</div>
+                : !pendingInfo.nickname && <div className="auth-account-value">(이메일 없음)</div>}
             </div>
 
             <ErrorMsg />
 
-            <button className="auth-btn" disabled={submitting} onClick={handleOAuthConfirm}>
+            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm()}>
               {submitting ? '로그인 중...' : '이 계정으로 로그인'}
             </button>
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
               <button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+            </p>
+          </div>
+        )}
+
+        {/* ── OAuth 같은 이메일의 계정에 잇기 확인 ── */}
+        {view === 'oauth-link' && pendingInfo && (
+          <div>
+            <ProviderAvatar provider={pendingInfo.provider} />
+            <h1 className="auth-title auth-title--sm">같은 이메일의 계정이 있어요</h1>
+            <p className="auth-desc auth-desc--lg">
+              이 이메일로 가입한 myworld 통합 계정에 <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정을 이을까요?
+              이으면 다음부터 {PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider} 계정으로도 이 계정에 로그인됩니다.
+            </p>
+
+            <div className="auth-account">
+              <div className="auth-account-label">이을 계정</div>
+              <div className="auth-account-value">{pendingInfo.email}</div>
+            </div>
+
+            <ErrorMsg />
+
+            <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm('계정을 잇지 못했습니다.')}>
+              {submitting ? '잇는 중...' : '이 계정으로 잇기'}
+            </button>
+
+            <p className="auth-foot auth-foot--compact">
+              본인 계정이 아닌가요?{' '}
+              <button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setPendingToken(''); }}>잇지 않고 돌아가기</button>
             </p>
           </div>
         )}

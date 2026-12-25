@@ -90,7 +90,8 @@ func TestTossStillRejectedAfterReissueFails(t *testing.T) {
 	if s.issued.Load() != 2 {
 		t.Fatalf("issues = %d, want one retry only", s.issued.Load())
 	}
-	if txs, err := c.FetchTransactions(context.Background(), "ak", "as", &acct); err != nil || len(txs) != 0 {
+	var old *TradesNotNew
+	if txs, err := c.FetchTransactions(context.Background(), "ak", "as", &acct); !errors.As(err, &old) || len(txs) != 0 {
 		t.Fatalf("transactions stay lenient: %v %v", txs, err)
 	}
 	if s.issued.Load() != 3 {
@@ -165,7 +166,7 @@ func TestKISDoesNotReissueWithinAMinute(t *testing.T) {
 func TestKISReissuesAnOldRejectedToken(t *testing.T) {
 	s := &tokenServer{}
 	c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-	c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+	c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
 	s.issued.Store(1)
 	acct := "1234567801"
 	b, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
@@ -183,7 +184,7 @@ func TestKISExpiredTokenOn500IsReissued(t *testing.T) {
 			s := &tokenServer{rejectStatus: http.StatusInternalServerError,
 				rejectBody: `{"rt_cd":"1","msg_cd":"` + code + `","msg1":"기간이 만료된 token 입니다."}`}
 			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-			c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+			c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
 			s.issued.Store(1)
 			acct := "1234567801"
 			b, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
@@ -209,7 +210,7 @@ func TestKIS500WithoutTokenCodeIsNotReissued(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := &tokenServer{rejectStatus: http.StatusInternalServerError, rejectBody: body}
 			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-			c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+			c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
 			s.issued.Store(1)
 			acct := "1234567801"
 			_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
@@ -239,10 +240,26 @@ func TestKISExpiredTokenOn500WithinAMinute(t *testing.T) {
 	}
 }
 
+/*
+noGaps takes the gaps between Toss calls away for a test that sends many at once over a real
+
+	connection and is not about them
+*/
+func noGaps(t *testing.T) {
+	t.Helper()
+	old := tossEvery
+	tossEvery = map[tossGroup]time.Duration{}
+	for g := range old {
+		tossEvery[g] = 0
+	}
+	t.Cleanup(func() { tossEvery = old })
+}
+
 func TestConcurrentRequestsShareOneIssue(t *testing.T) {
+	noGaps(t)
 	s := &tokenServer{delay: 50 * time.Millisecond}
 	c := tossTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-	c.tokens.put("ak", "T1", time.Now().Add(time.Hour))
+	c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
 	s.issued.Store(1)
 	acct := "7"
 	var wg sync.WaitGroup
@@ -269,13 +286,14 @@ func TestConcurrentRequestsShareOneIssue(t *testing.T) {
 
 func TestInvalidateKeepsANewerToken(t *testing.T) {
 	var c tokenCache
-	c.put("k", "new", time.Now().Add(time.Hour))
-	c.invalidate("k", "old")
-	if got, ok := c.get("k"); !ok || got != "new" {
+	k := pairOf("k", "s")
+	c.put(k, "new", time.Now().Add(time.Hour))
+	c.invalidate(k, "old")
+	if got, ok := c.get(k); !ok || got != "new" {
 		t.Fatalf("got %q %v", got, ok)
 	}
-	c.invalidate("k", "new")
-	if _, ok := c.get("k"); ok {
+	c.invalidate(k, "new")
+	if _, ok := c.get(k); ok {
 		t.Fatal("the rejected token must be gone")
 	}
 }

@@ -1,11 +1,10 @@
 package com.zemnnni.auth.global.config;
 
+import com.zemnnni.auth.domain.auth.oauth2.OAuthProviderRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
@@ -27,7 +26,7 @@ public class OAuth2Config {
     @Value("${oauth2.redirect-base-url:https://api.zemnnni.com}") private String redirectBaseUrl;
 
     @Bean
-    public ClientRegistrationRepository clientRegistrationRepository() {
+    public OAuthProviderRegistry clientRegistrationRepository() {
         List<ClientRegistration> registrations = new ArrayList<>();
 
         if (!googleClientId.isBlank() && !googleClientSecret.isBlank()) {
@@ -37,12 +36,8 @@ public class OAuth2Config {
             registrations.add(kakaoRegistration());
         }
 
-        if (registrations.isEmpty()) {
-            /* 등록된 provider 없음 — dummy 등록으로 Spring 초기화 오류 방지 */
-            return registrationId -> null;
-        }
-
-        return new InMemoryClientRegistrationRepository(registrations);
+        /* 켜진 제공자가 없으면 빈 목록이다. 그때 소셜 로그인을 시작하는 요청은 DisabledOAuthProviderFilter가 돌려보낸다 */
+        return new OAuthProviderRegistry(registrations);
     }
 
     private ClientRegistration googleRegistration() {

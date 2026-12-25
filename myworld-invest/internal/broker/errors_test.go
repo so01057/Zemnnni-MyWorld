@@ -76,7 +76,7 @@ func wantFail(t *testing.T, err error, kind FailKind) {
 	if UserMessage(err) == "" {
 		t.Fatalf("no user message for %v", err)
 	}
-	for _, secret := range []string{probeOne, probeTwo, "TOKEN-SECRET-3", fullAcct, "BODY-SECRET-4"} {
+	for _, secret := range []string{probeOne, probeTwo, "TOKEN-SECRET-3", fullAcct, "body secret #4"} {
 		if strings.Contains(err.Error(), secret) || strings.Contains(UserMessage(err), secret) {
 			t.Fatalf("error text leaks %q: %v", secret, err)
 		}
@@ -91,14 +91,14 @@ func TestBalanceFailuresAreErrorsNotZero(t *testing.T) {
 		routes map[string]reply
 		kind   FailKind
 	}{
-		{"toss token 401", Toss, map[string]reply{"/oauth2/token": {401, `{"error":"BODY-SECRET-4"}`}}, FailAuth},
+		{"toss token 401", Toss, map[string]reply{"/oauth2/token": {401, `{"error":"body secret #4"}`}}, FailAuth},
 		{"toss token 400", Toss, map[string]reply{"/oauth2/token": {400, `{"error":"invalid_client"}`}}, FailAuth},
 		{"toss token without access_token", Toss, map[string]reply{"/oauth2/token": {200, `{}`}}, FailAuth},
 		{"toss token 503", Toss, map[string]reply{"/oauth2/token": {503, ``}}, FailUnavailable},
 		{"toss holdings 401", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {401, ``}}, FailAuth},
 		{"toss holdings 500", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
-			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {500, `BODY-SECRET-4`}}, FailUnavailable},
+			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {500, `body secret #4`}}, FailUnavailable},
 		{"toss holdings not json", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {200, `<html>`}}, FailResponse},
 		{"toss holdings without result", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
@@ -110,7 +110,7 @@ func TestBalanceFailuresAreErrorsNotZero(t *testing.T) {
 		{"kis balance expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
 			"/uapi/domestic-stock/v1/trading/inquire-balance": {200, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`}}, FailAuth},
 		{"kis balance 500 expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
-			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"BODY-SECRET-4"}`}}, FailAuth},
+			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"body secret #4"}`}}, FailAuth},
 		{"kis balance 500", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
 			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, ``}}, FailUnavailable},
 		{"kis balance business error", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
@@ -167,6 +167,11 @@ func TestOrdersAndTransactionsStayLenient(t *testing.T) {
 				"/oauth2/token": {401, ``}, "/oauth2/tokenP": {401, ``},
 			}))
 			txs, err := c.FetchTransactions(context.Background(), probeOne, probeTwo, &acct)
+			/* Toss says with the error that the (empty) trades are not a new answer */
+			var old *TradesNotNew
+			if code == Toss && errors.As(err, &old) && old.At.IsZero() {
+				err = nil
+			}
 			if err != nil || len(txs) != 0 {
 				t.Fatalf("transactions = %v %v", txs, err)
 			}
@@ -242,21 +247,21 @@ func TestTossExchangeRateFailureLogsNoBody(t *testing.T) {
 	buf := captureLog(t)
 	acct := fullAcct
 	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken,
-		"/api/v1/exchange-rate": {401, `{"error":"BODY-SECRET-4"}`}, "/api/v1/accounts": tossAccount,
+		"/api/v1/exchange-rate": {401, `{"error":{"code":"invalid-token","message":"body secret #4"}}`}, "/api/v1/accounts": tossAccount,
 		"/api/v1/holdings": {200, `{"result":{"marketValue":{"amount":{"krw":"1000","usd":"0"}},"items":[]}}`}}), tossPaths())
 	if _, err := c.FetchBalance(context.Background(), probeOne, probeTwo, &acct); err != nil {
 		t.Fatalf("a rate failure must not fail the balance: %v", err)
 	}
-	wantLog(t, buf.String(), []string{"환율 조회 실패", "HTTP 401"},
-		[]string{"BODY-SECRET-4", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
+	wantLog(t, buf.String(), []string{"환율 조회 실패", "HTTP 401", `"code":"invalid-token"`},
+		[]string{"body secret #4", "TOKEN-SECRET-3", probeOne, probeTwo, fullAcct})
 }
 
 func TestTossCandlesFailureLogsNoBody(t *testing.T) {
 	buf := captureLog(t)
 	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken,
-		"/api/v1/candles": {500, `BODY-SECRET-4`}}), tossPaths())
+		"/api/v1/candles": {500, `body secret #4`}}), tossPaths())
 	if got := c.FetchCandles(context.Background(), probeOne, probeTwo, "005930", "1d", 10, false, "KR"); len(got) != 0 {
 		t.Fatalf("candles = %v", got)
 	}
-	wantLog(t, buf.String(), []string{"캔들 조회 실패"}, []string{"BODY-SECRET-4"})
+	wantLog(t, buf.String(), []string{"캔들 조회 실패"}, []string{"body secret #4"})
 }

@@ -8,7 +8,8 @@
 # 서비스는 http://myworld-minio:9000 에 path-style 로 붙는다.
 # 포트: 9000 (S3 API) | ClusterIP 전용. 브라우저가 직접 받아야 하는 아이콘만 27-minio-public-ingress.yaml 로 연다.
 # 데이터: PVC myworld-minio-data (local-path, 서버 디스크). 파드를 지워도 데이터는 남는다.
-#         PVC 를 지우면 데이터도 지워진다(local-path 회수 정책 Delete). 서버 디스크 한 곳뿐이고 서버 밖 백업은 아직 없다.
+#         PVC 를 지우면 데이터도 지워진다(local-path 회수 정책 Delete).
+# 백업: 34-minio-backup.yaml 이 매일 모든 버킷의 현재 객체를 같은 서버의 둘째 디스크로 복사한다(T-61b). 서버 밖 백업은 아직 없다.
 # 버전 보관: yuunnmy-review 에 켠다. 지난 버전과 혼자 남은 삭제 표시만 lifecycle 규칙으로 지운다
 #            (reviews/ 30일, desktop/ 7일. 기준은 k8s/minio-buckets.sh 의 RULES). 현재 버전을 만료시키는 규칙은 없다. 실수로 지우거나 덮어쓴 것만 되살릴 수 있고
 #            디스크 고장·PVC 삭제는 막지 못한다. 이 설정은 매니페스트가 아니라 버킷에 걸려 있어서 k8s/minio-buckets.sh 로

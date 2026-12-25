@@ -318,6 +318,24 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 실패 응답은 `ApiError`(`status`, `code`, `detail`, `traceId`, `fields`)로 던진다. `fields`는 ProblemDetail의 필드별 오류(`errors` 또는 `fields`)를 `{ 필드: 메시지 }`로 맞춘 객체이고, 없으면 빈 객체다. Go의 맵과 Spring의 `[{ field, message }]` 배열을 모두 받는다(예: `err.fields.title`을 입력칸 아래에 보인다).
 
+## 로그인 세션 (`useAuthSession`, `LoginRequired`)
+
+`useAuthSession(gatewayUrl)`은 `{ accessToken, checking, isLoggedIn, loginStalled, api, refresh, expire, logout }`을 돌려준다. 토큰은 SSO silent 로그인(`/api/v1/auth/silent`, refresh 쿠키)으로 받아 메모리에만 둔다. 로그인 화면(auth-ui)은 돌려보내는 주소에 토큰을 붙이지 않는다. 옛 auth-ui와 섞여 배포되는 동안을 위해 주소에 `accessToken`이 있으면 아직 읽고 바로 지운다(없애는 때와 할 일은 `docs/explanation/jwt-security.md` 4.4).
+
+로그인이 필요한 앱은 토큰이 없을 때 `LoginRequired`를 그린다.
+
+```jsx
+if (checking || !isLoggedIn) {
+  return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
+}
+```
+
+- `checking`: "로그인 확인 중…"(`role="status"`). silent는 보통 금방 끝나므로 0.4초 뒤에 나타난다.
+- `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했다(쿠키를 막은 브라우저 등). 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
+- 둘 다 아니면 `onLogin`을 한 번 부른다.
+
+"막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginStalled`를 보고 자기 안내를 그린다.
+
 ## 그 밖의 컴포넌트
 
 `OnboardingGuide`(말풍선 폭과 자리는 `src/onboardingPosition.js`가 화면(visualViewport) 좌우·위아래 여백 12px 안으로 자른다. 480px 이하는 화면 폭 - 24px, 넘으면 300px. 확인은 `onboardingPosition.test.js`), `SegmentedDateInput`, `ThemeColorPicker`, `useAccentColor`, `silentAuth`, `theme`가 있다. 쓰기 전에 `index.js`의 export와 소스를 읽는다.

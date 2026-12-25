@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
-#   bash scripts/verify.sh          lint + java + go + web + python 전부
+#   bash scripts/verify.sh          lint + 바뀐 단위의 java · go · web · python
 #   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
@@ -9,6 +9,11 @@
 #   bash scripts/verify.sh python   오토 포스팅 앱 pytest (임시 venv, Python 3 이 없으면 건너뜀)
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
 #   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
+#
+# 기본은 main 과 갈라진 뒤 바뀐 단위만 돈다(scripts/verify-scope.mjs 가 고르고, 무엇을 왜 골랐는지 첫머리에 찍는다).
+# lint 는 늘 저장소 전체를 본다. 단계를 직접 불러도(verify.sh go) 같은 규칙이다.
+# 전부 돌리려면 VERIFY_ALL=1. CI 의 push · schedule · workflow_dispatch 실행도 전부 돈다.
+#   VERIFY_ALL=1 bash scripts/verify.sh
 #
 # 통과 못 한 단계가 있으면 0 이 아닌 코드로 끝난다.
 set -euo pipefail
@@ -21,25 +26,56 @@ TARGET="${1:-all}"
 BROKEN_TEST_MODULES=()
 
 step() { printf '\n▶ %s\n' "$1"; }
+skip() { printf '\n- %s 건너뜀: %s (전부 돌리려면 VERIFY_ALL=1)\n' "$1" "$2"; }
+
+# 검증 범위. SCOPE_JAVA · SCOPE_GO · SCOPE_WEB 은 all, 빈 값(건너뜀), 또는 공백으로 나눈 이름 목록이다.
+SCOPE_ALL=1 SCOPE_JAVA=all SCOPE_GO=all SCOPE_WEB=all SCOPE_PYTHON=1 SCOPE_E2E=1
+load_scope() {
+  local out
+  out="$(node scripts/verify-scope.mjs --shell)" || { echo "검증 범위를 정하지 못했다 (scripts/verify-scope.mjs)" >&2; return 1; }
+  eval "$out"
+}
+# in_scope "$SCOPE_GO" myworld-blog: 그 단위를 돌아야 하면 0
+in_scope() {
+  [ "$1" = all ] && return 0
+  local n
+  for n in $1; do [ "$n" = "$2" ] && return 0; done
+  return 1
+}
 
 run_lint() {
   step "lint: 컨벤션 검사 (scripts/lint-conventions.mjs)"
   node scripts/lint-conventions.mjs || return 1
   step "lint: 로컬 운영 DB 가드 자체 검사 (scripts/k8s-local-guard.mjs --self-test, 네트워크·Docker 안 씀)"
   node scripts/k8s-local-guard.mjs --self-test || return 1
+  step "lint: 검증 범위 고르기와 라벨 재실행 판정 시험 (scripts/verify-scope.test.mjs, scripts/verify-reuse.test.mjs)"
+  node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs >/dev/null || node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs || return 1
+  echo "✓ 통과"
 }
 
 run_java() {
-  step "java: compileJava + test (제외: ${BROKEN_TEST_MODULES[*]:-없음})"
-  local excludes=()
-  for m in "${BROKEN_TEST_MODULES[@]}"; do excludes+=(-x ":$m:test"); done
-  ./gradlew --no-daemon -q compileJava test "${excludes[@]}" || return 1
+  if [ -z "$SCOPE_JAVA" ]; then skip java "바뀐 Gradle 모듈이 없다"; return 0; fi
+  step "java: compileJava + test ($SCOPE_JAVA, 제외: ${BROKEN_TEST_MODULES[*]:-없음})"
+  local tasks=() m b broken
+  if [ "$SCOPE_JAVA" = all ]; then
+    tasks=(compileJava test)
+    for m in "${BROKEN_TEST_MODULES[@]}"; do tasks+=(-x ":$m:test"); done
+  else
+    for m in $SCOPE_JAVA; do
+      tasks+=(":$m:compileJava")
+      broken=0
+      for b in "${BROKEN_TEST_MODULES[@]}"; do [ "$b" = "$m" ] && broken=1; done
+      [ "$broken" = 1 ] || tasks+=(":$m:test")
+    done
+  fi
+  ./gradlew --no-daemon -q "${tasks[@]}" || return 1
   echo "✓ java 통과"
 }
 
-# go.work 에 등록된 Go 모듈마다 gofmt, vet, test. DB 가 필요한 통합 테스트는 e2e 에서 돈다.
+# go.work 에 등록된 Go 모듈 가운데 고른 것마다 gofmt, vet, test. DB 가 필요한 통합 테스트는 e2e 에서 돈다.
 run_go() {
-  step "go: gofmt + vet + test (go.work)"
+  if [ -z "$SCOPE_GO" ]; then skip go "바뀐 Go 모듈이 없다"; return 0; fi
+  step "go: gofmt + vet + test ($([ "$SCOPE_GO" = all ] && echo 'go.work 전부' || echo "$SCOPE_GO"))"
   # Go 설치 전에 뜬 프로그램은 낡은 PATH 를 물려준다. 기본 설치 경로에 있으면 그것을 쓴다.
   local d
   for d in "$HOME/AppData/Local/Programs/go/bin" "/c/Program Files/Go/bin" "/usr/local/go/bin"; do
@@ -52,6 +88,7 @@ run_go() {
   fi
   local mods m unformatted
   mods=$(sed -n 's#^[[:space:]]*\./\([A-Za-z0-9_-]*\)[[:space:]]*$#\1#p' go.work)
+  [ "$SCOPE_GO" = all ] || mods="$SCOPE_GO"
   unformatted=$(gofmt -l $mods)
   if [ -n "$unformatted" ]; then
     echo "gofmt 가 필요한 파일:" >&2
@@ -67,7 +104,8 @@ run_go() {
 }
 
 run_web() {
-  step "web: vite 앱 빌드"
+  if [ -z "$SCOPE_WEB" ]; then skip web "바뀐 웹앱이 없다"; return 0; fi
+  step "web: vite 앱 빌드 ($([ "$SCOPE_WEB" = all ] && echo 전부 || echo "$SCOPE_WEB"))"
   if [ ! -d node_modules ]; then
     echo "node_modules 가 없습니다. 루트에서 npm ci 를 먼저 실행하세요." >&2
     return 1
@@ -79,6 +117,7 @@ run_web() {
     local dir="${pkg%/package.json}"
     grep -q '"vite"' "$pkg" || continue
     local name="${dir#apps/}"
+    in_scope "$SCOPE_WEB" "$name" || continue
     printf '  %s ... ' "$name"
     if (cd "$dir" && npx --no-install vite build --outDir "$out/$name" --emptyOutDir --logLevel error >"$out/$name.log" 2>&1); then
       echo ok
@@ -88,9 +127,10 @@ run_web() {
       return 1
     fi
   done
-  # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test)
-  local tests
-  tests="$(find apps/*/src -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null | sort)"
+  # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test). 고른 앱의 것만, 전부일 때는 공통 UI 것까지
+  local tests srcs=() a
+  if [ "$SCOPE_WEB" = all ]; then srcs=(apps/*/src); else for a in $SCOPE_WEB; do srcs+=("apps/$a/src"); done; fi
+  tests="$(find "${srcs[@]}" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null | sort)"
   if [ -n "$tests" ]; then
     printf '  node --test (%s개) ... ' "$(echo "$tests" | wc -l | tr -d ' ')"
     # shellcheck disable=SC2086
@@ -105,6 +145,7 @@ run_web() {
 # CI 의 verify job 은 앱 폴더를 바꾼 PR 에서만 도는 autopost job 에 맡기고 MYWORLD_VERIFY_SKIP_PYTHON=1 로 건너뛴다.
 run_python() {
   local app=apps/myworld-yuunnmy-autopost
+  if [ "$SCOPE_PYTHON" != 1 ]; then skip python "$app 이 바뀌지 않았다"; return 0; fi
   step "python: 오토 포스팅 pytest ($app)"
   if [ "${MYWORLD_VERIFY_SKIP_PYTHON:-}" = 1 ]; then
     echo "- python 건너뜀: MYWORLD_VERIFY_SKIP_PYTHON=1"
@@ -147,32 +188,51 @@ run_python() {
 
 # 로컬 스택(Postgres, Redis, 백엔드 서비스)을 띄우고 게이트웨이를 거친 실제 흐름과 화면을 확인한다.
 # 몇 분 걸리므로 all 에는 넣지 않는다. 무인 실행의 완료 조건은 all 과 e2e 둘 다 통과다.
+# 서비스·화면·스모크 가운데 하나라도 바뀌면 스택과 스모크는 전체 서비스로 돈다(탈퇴처럼 서비스를 넘는 흐름을 본다).
+# Go 통합 테스트는 바뀐 모듈 것만 돈다. 문서·k8s·오토 포스팅만 바뀌었으면 스택을 띄우지 않는다.
 run_e2e() {
+  if [ "$SCOPE_E2E" != 1 ]; then skip e2e "서비스·화면·스모크가 바뀌지 않았다"; return 0; fi
   step "e2e: 로컬 스택 기동 (scripts/dev-stack.sh)"
   bash scripts/dev-stack.sh up || return 1
-  step "e2e: myworld-blog 통합 테스트 (로컬 Postgres)"
-  (cd myworld-blog && BLOG_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    go test -count=1 -run TestIntegration ./internal/app/) || return 1
-  step "e2e: myworld-yuunnmy 통합 테스트 (로컬 Postgres)"
-  (cd myworld-yuunnmy && YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    go test -count=1 -run Integration ./internal/app/) || return 1
-  step "e2e: myworld-portfolio 통합 테스트 (로컬 Postgres)"
-  (cd myworld-portfolio && PORTFOLIO_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    go test -count=1 -run TestIntegration ./internal/app/) || return 1
-  step "e2e: myworld-plan 통합 테스트 (로컬 Postgres)"
-  (cd myworld-plan && PLAN_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    go test -count=1 -run TestIntegration ./internal/app/) || return 1
-  step "e2e: myworld-invest 통합 테스트 (로컬 Postgres)"
-  (cd myworld-invest && INVEST_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable"     go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  if in_scope "$SCOPE_GO" myworld-blog; then
+    step "e2e: myworld-blog 통합 테스트 (로컬 Postgres)"
+    (cd myworld-blog && BLOG_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  fi
+  if in_scope "$SCOPE_GO" myworld-yuunnmy; then
+    # 탈퇴 스트림 시험은 Redis 도 쓴다(DB 13번). 주소가 없으면 조용히 건너뛰므로 -v 로 돌았는지 로그에 남긴다.
+    step "e2e: myworld-yuunnmy 통합 테스트 (로컬 Postgres, Redis)"
+    (cd myworld-yuunnmy && YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      YUUNNMY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+      go test -count=1 -v -run Integration ./internal/app/) || return 1
+  fi
+  if in_scope "$SCOPE_GO" myworld-portfolio; then
+    step "e2e: myworld-portfolio 통합 테스트 (로컬 Postgres)"
+    (cd myworld-portfolio && PORTFOLIO_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  fi
+  if in_scope "$SCOPE_GO" myworld-plan; then
+    step "e2e: myworld-plan 통합 테스트 (로컬 Postgres)"
+    (cd myworld-plan && PLAN_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  fi
+  if in_scope "$SCOPE_GO" myworld-invest; then
+    step "e2e: myworld-invest 통합 테스트 (로컬 Postgres)"
+    (cd myworld-invest && INVEST_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable"     go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  fi
   # notify 와 notifyevent 는 Redis 도 쓴다. 떠 있는 스택과 섞이지 않게 테스트가 DB 14번·15번을 고른다.
-  step "e2e: myworld-notify 통합 테스트 (로컬 Postgres, Redis)"
-  (cd myworld-notify && NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    NOTIFY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
-    go test -count=1 -run TestIntegration ./internal/app/) || return 1
-  step "e2e: go-common/notifyevent 통합 테스트 (로컬 Postgres, Redis)"
-  (cd go-common && NOTIFYEVENT_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
-    NOTIFYEVENT_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
-    go test -count=1 -run Integration ./notifyevent/) || return 1
+  if in_scope "$SCOPE_GO" myworld-notify; then
+    step "e2e: myworld-notify 통합 테스트 (로컬 Postgres, Redis)"
+    (cd myworld-notify && NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      NOTIFY_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+      go test -count=1 -run TestIntegration ./internal/app/) || return 1
+  fi
+  if in_scope "$SCOPE_GO" go-common; then
+    step "e2e: go-common/notifyevent 통합 테스트 (로컬 Postgres, Redis)"
+    (cd go-common && NOTIFYEVENT_IT_ADMIN_URL="postgres://postgres@127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres?sslmode=disable" \
+      NOTIFYEVENT_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
+      go test -count=1 -run Integration ./notifyevent/) || return 1
+  fi
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
   step "e2e: 운영 도메인 차단 자체 검사 (scripts/e2e-prod-guard.mjs)"
@@ -185,6 +245,13 @@ run_e2e() {
   node scripts/e2e-screens.mjs --changed || return 1
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
+
+case "$TARGET" in
+  lint|java|go|web|python|e2e|all|full) ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|full]" >&2; exit 2 ;;
+esac
+# lint 는 늘 저장소 전체라 범위를 읽지 않는다.
+if [ "$TARGET" != lint ]; then load_scope; fi
 
 case "$TARGET" in
   lint) run_lint ;;

@@ -35,28 +35,40 @@ public class OAuthPendingController {
         this.cookieWriter = cookieWriter;
     }
 
+    /* 세 경로 모두 주소의 토큰과 콜백이 내린 쿠키가 함께 맞아야 한다. 쿠키가 없거나 틀리면 없는 토큰과 같은 410 */
+
     /* ── pending 정보 조회 (프론트 확인 화면에 표시할 데이터) ── */
     @GetMapping("/pending/{token}")
-    public ApiResponse<OAuthPendingResponse> getPending(@PathVariable final String token) {
-        return ApiResponse.success(oauthPendingService.getPending(token));
+    public ApiResponse<OAuthPendingResponse> getPending(
+            @PathVariable final String token,
+            @CookieValue(name = AuthCookieWriter.OAUTH_PENDING_COOKIE_NAME, required = false) final String browserKey) {
+        return ApiResponse.success(oauthPendingService.getPending(token, browserKey));
     }
 
     /* ── 기존 통합계정으로 로그인 확인 ── */
     @PostMapping("/confirm/{token}")
-    public ApiResponse<LoginResponse> confirm(@PathVariable final String token, final HttpServletResponse response) {
-        return ApiResponse.success(issueSessionCookies(oauthPendingService.confirm(token), response));
+    public ApiResponse<LoginResponse> confirm(
+            @PathVariable final String token,
+            @CookieValue(name = AuthCookieWriter.OAUTH_PENDING_COOKIE_NAME, required = false) final String browserKey,
+            final HttpServletResponse response) {
+        return ApiResponse.success(issueSessionCookies(oauthPendingService.confirm(token, browserKey), response));
     }
 
     /* ── 신규 통합계정 가입 후 로그인 ── */
     @PostMapping("/register")
-    public ApiResponse<LoginResponse> register(@RequestBody final OAuthRegisterRequest request, final HttpServletResponse response) {
-        return ApiResponse.success(issueSessionCookies(oauthPendingService.register(request), response));
+    public ApiResponse<LoginResponse> register(
+            @RequestBody final OAuthRegisterRequest request,
+            @CookieValue(name = AuthCookieWriter.OAUTH_PENDING_COOKIE_NAME, required = false) final String browserKey,
+            final HttpServletResponse response) {
+        return ApiResponse.success(issueSessionCookies(oauthPendingService.register(request, browserKey), response));
     }
 
     /* ID/PW 로그인(AuthController)과 동일하게 refreshToken(장수명, 세션 연장용) 쿠키를 발급한다.
-       액세스 토큰은 응답 본문으로만 돌려주고, 클라이언트가 Bearer로 게이트웨이에 보낸다. */
+       액세스 토큰은 응답 본문으로만 돌려주고, 클라이언트가 Bearer로 게이트웨이에 보낸다.
+       대기 정보는 이미 쓰였으므로 그것을 묶던 쿠키는 지운다. */
     private LoginResponse issueSessionCookies(final OAuthLoginResult result, final HttpServletResponse response) {
         cookieWriter.setRefreshCookie(response, result.refreshToken());
+        cookieWriter.clearOauthPendingCookie(response);
         return result.body();
     }
 

@@ -13,10 +13,22 @@ import (
 // response timeout; this one gives up after a minute so a stuck upstream cannot pin a request.
 var Outbound = &http.Client{Timeout: 60 * time.Second}
 
-// StatusError is a non-2xx answer (WebClientResponseException in Java). Body is kept for logs.
+// UserAgent names this service on broker calls. It never imitates a browser.
+const UserAgent = "myworld-invest/1.0"
+
+// FailBodyMax is how much of a non-2xx body is read. An error answer that says why is short; the
+// rest of a longer one is dropped.
+const FailBodyMax = 64 << 10
+
+// StatusError is a non-2xx answer (WebClientResponseException in Java). Body is kept so a caller
+// can read an error code out of it, cut at FailBodyMax; Error() carries it, so never log a
+// StatusError as it is.
 type StatusError struct {
-	Status int
-	Body   string
+	Status      int
+	ContentType string
+	Body        string
+	// RetryAfter is the Retry-After header as it came, "" when there was none.
+	RetryAfter string
 }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
@@ -39,12 +51,18 @@ func Call(ctx context.Context, method, url string, body []byte, headers ...strin
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	failed := resp.StatusCode < 200 || resp.StatusCode > 299
+	limit := int64(32 << 20)
+	if failed {
+		limit = FailBodyMax
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, &StatusError{Status: resp.StatusCode, Body: string(raw)}
+	if failed {
+		return nil, &StatusError{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: string(raw),
+			RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	return raw, nil
 }
