@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:d5f66ffa45fc -->
+<!-- source: .claude/skills/myworld-orca-orchestrate/SKILL.md sha256:4b3e4cbc868f -->
 ---
 name: myworld-orca-orchestrate
 description: myworld 작업을 Orca 오케스트레이션으로 여러 에이전트에 나눠 맡기고(작업마다 워크트리 하나, 에이전트 하나, PR 하나) 감독한다. 사용자가 작업을 병렬로 돌리거나, 여러 에이전트에 나누거나, 한 세션의 서브에이전트 대신 Orca로 조율하자고 할 때 쓴다.
@@ -40,7 +40,7 @@ Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do 
 
 ## 검증 워커
 
-개발 워커의 PR이 열리면 코드를 한 줄도 쓰지 않은 새 워커를 띄운다. CI가 같은 head 커밋에서 `verify:full`을 통과했으면 검증 워커는 로컬에서 `verify:e2e`를 다시 돌리지 않는다. 그 실행 기록과 `verify-evidence` 스크린샷을 직접 보고, CI로 볼 수 없는 것은 버리는 브랜치 `verify/pr-<번호>`로 GitHub에서, GitHub에서 할 수 없을 때만 로컬 Docker로 확인한 뒤([`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md)의 "워커와 Docker" 절. 쉬는 규칙도 거기 있다), PR에 `PASS`, `PASS+NOTES`, `FAIL`과 증거를 코멘트로 남긴다. `PASS`면 `automerge` 라벨을 붙인다. `needs-owner` PR이면 먼저 Opus로 보안 점검을 하고(CLAUDE.md "머지"), 통과하면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙인다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 보고한다. `FAIL`이면 그 코멘트를 담아 같은 브랜치에 개발 워커를 띄운다. 결과와 상관없이 끝나면 CLAUDE.md "확인이 끝나면 정리한다"대로 정리한다: `npm run stack:clean`을 돌리고, 자기가 만든 컨테이너·이미지·buildx builder만 지우고(`docker image prune` 금지), 띄운 프로세스를 모두 끝내고, coordinator에게 "스택 반납"을 알린다. Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 봇 역할과 전체 흐름: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
+개발 워커의 PR이 열리면 코드를 한 줄도 쓰지 않은 새 워커를 띄운다. CI가 같은 head 커밋에서 `verify:full`을 통과했으면 검증 워커는 로컬에서 `verify:e2e`를 다시 돌리지 않는다. 그 실행 기록과 `verify-evidence` 스크린샷을 직접 보고, CI로 볼 수 없는 것은 버리는 브랜치 `verify/pr-<번호>`로 GitHub에서, GitHub에서 할 수 없을 때만 로컬 Docker로 확인한 뒤([`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md)의 "워커와 Docker" 절. 쉬는 규칙도 거기 있다). CI 통과만으로 `PASS`하지 않는다. 이 PR이 바꾼 동작이 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다. 그런 뒤 PR에 `PASS`, `PASS+NOTES`, `FAIL`과 증거를 코멘트로 남긴다. `PASS`면 `automerge` 라벨을 붙인다. `needs-owner` PR이면 먼저 Opus로 보안 점검을 하고(CLAUDE.md "머지"), 통과하면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고 `security-ok`, 이어서 `automerge`를 붙인다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 보고한다. `FAIL`이면 그 코멘트를 담아 같은 브랜치에 개발 워커를 띄운다. 결과와 상관없이 끝나면 CLAUDE.md "확인이 끝나면 정리한다"대로 정리한다: `npm run stack:clean`을 돌리고, 자기가 만든 컨테이너·이미지·buildx builder만 지우고(`docker image prune` 금지), 띄운 프로세스를 모두 끝내고, coordinator에게 "스택 반납"을 알린다. Docker Desktop은 coordinator가 끄라고 할 때만 끈다. 봇 역할과 전체 흐름: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
 
 ## 루프
 

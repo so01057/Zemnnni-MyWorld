@@ -59,6 +59,8 @@ Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·�
 
 PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence`의 스크린샷을 받아 직접 보고 판정한다.
 
+CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
+
 ```bash
 gh run list --workflow verify.yml --commit <head SHA 40자>
 gh run view <run-id> --log                                  # 첫머리의 "검증 범위", e2e 를 돌았는지
@@ -71,12 +73,24 @@ gh run download <run-id> -n verify-evidence -D <저장소 밖 새 폴더>   # �
 
 ### CI 결과만으로 모자랄 때
 
+CI 결과로 볼 수 없는 확인은 이런 것이다.
+
+- 앱 Dockerfile 이미지 빌드와 그 이미지의 동작
+- k3s 배포와 `k8s/` 매니페스트가 클러스터에서 동작하는지
+- 공개하면 안 되는 보안 재현
+- 이미 데이터가 있는 DB에서의 마이그레이션 (CI는 빈 DB에서 시작한다)
+- 스모크·화면 장면에 없는 조작 흐름
+- PR 실행에서 바뀌지 않았다고 건너뛴 앱의 화면
+- 화면이 있어야 도는 오토 포스팅 pytest (CI에서는 건너뛴다)
+
 공개돼도 되는 시험(사용자처럼 눌러 보는 흐름, 마이그레이션 시험 등)은 버리는 브랜치 `verify/pr-<번호>`에서 GitHub로 돌린다.
 
 1. PR head에 지금 `origin/main`을 합친 브랜치를 만든다. 이 실행은 main을 대신 합쳐 주지 않고 브랜치 끝을 그대로 본다.
 2. 시험만 더한다. 제품 코드는 고치지 않는다. 워크플로는 `scripts/verify.sh`가 부르는 것만 돌리므로, 새 스크립트는 파일만 두지 말고 `scripts/e2e-screens.mjs`나 `scripts/e2e-smoke.mjs`에 부르는 줄을 함께 더한다.
 3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence`를 남긴다. owner-gate와 automerge는 돌지 않는다.
 4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
+
+포크에서 온 PR은 이 방법으로 돌리지 않는다. `.github/`나 `scripts/`를 고친 PR은 그 차이를 먼저 읽고 돌린다.
 
 저장소와 CI 로그는 공개다. 보안 재현 방법과 실제 데이터는 브랜치, 시험 스크립트, 로그에 넣지 않는다.
 
