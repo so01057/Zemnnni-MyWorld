@@ -140,7 +140,7 @@ public class UserService {
      */
     public boolean checkLoginIdExists(final String loginId) {
         requireText(loginId, "아이디");
-        InputText.check(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
+        InputText.checkVisible(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
         log.debug("[UserService] 로그인 ID 중복 여부 확인 - loginId: {}", loginId);
         return userRepository.findByLoginId(loginId).isPresent();
     }
@@ -161,9 +161,9 @@ public class UserService {
         if (nickname == null || nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
-        InputText.check(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
+        InputText.checkVisible(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
         InputText.check(password, "비밀번호", PASSWORD_MAX_LENGTH);
-        InputText.check(nickname, "닉네임", NICKNAME_MAX_LENGTH);
+        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
         log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, nickname);
 
         userRepository.findByLoginId(loginId)

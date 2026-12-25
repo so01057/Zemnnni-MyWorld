@@ -293,12 +293,26 @@ class LoginValueCheckTest {
         assertLoginFailed(body("\u0000t82-user", password));
         assertLoginFailed(body("t82-user\n", password));
         assertLoginFailed(body("t82-user\u007f", password));
-        assertLoginFailed(body("t82-user", password + "\u0000"));
-        assertLoginFailed(body("t82-user", password + "\u0085"));
         assertLoginFailed(body("u".repeat(LoginRequest.LOGIN_ID_MAX_LENGTH + 1), password));
         assertLoginFailed(body("t82-user", "p".repeat(LoginRequest.PASSWORD_MAX_LENGTH + 1)));
         verify(passwordEncoder, times(0)).matches(anyString(), anyString());
 
         login(body("t82-user", password)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("로그인의 비밀번호는 문자를 가리지 않고 상한 안의 길이면 견준다")
+    void loginPasswordIsNotShapeChecked() throws Exception {
+        String withControl = madeUpPassword() + "\u0000\u0085\n" + (char) 0x200B;
+        String longPassword = madeUpPassword().repeat(40).substring(0, 300);
+        String atLimit = "p".repeat(LoginRequest.PASSWORD_MAX_LENGTH);
+        userRepository.save(activeUser().loginId("t82-control").password(passwordEncoder.encode(withControl)).build());
+        userRepository.save(activeUser().loginId("t82-long").password(passwordEncoder.encode(longPassword)).build());
+        clearInvocations(passwordEncoder);
+
+        login(body("t82-control", withControl)).andExpect(status().isOk());
+        login(body("t82-long", longPassword)).andExpect(status().isOk());
+        assertLoginFailed(body("t82-long", atLimit));
+        verify(passwordEncoder, times(3)).matches(anyString(), anyString());
     }
 }

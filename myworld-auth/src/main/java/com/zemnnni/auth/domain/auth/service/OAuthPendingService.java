@@ -183,7 +183,7 @@ public class OAuthPendingService {
         if (nickname.isBlank()) {
             throw new ZemnnniException(AuthErrorCode.NICKNAME_REQUIRED);
         }
-        InputText.check(nickname, "닉네임", NICKNAME_MAX_LENGTH);
+        InputText.checkVisible(nickname, "닉네임", NICKNAME_MAX_LENGTH);
 
         PendingEntry entry = requireEntry(token, browserKey);
         rejectEmailInUse(entry);

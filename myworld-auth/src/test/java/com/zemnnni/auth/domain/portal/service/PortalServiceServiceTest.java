@@ -65,7 +65,17 @@ class PortalServiceServiceTest {
         PortalServiceRequest description = new PortalServiceRequest();
         description.setDescription("t82\u0000");
 
-        for (PortalServiceRequest request : List.of(tooLong, withControl, singleLine, description)) {
+        PortalServiceRequest invisibleName = new PortalServiceRequest();
+        invisibleName.setName("t82" + (char) 0x200B);
+        PortalServiceRequest invisibleKey = new PortalServiceRequest();
+        invisibleKey.setServiceKey("t82" + (char) 0x202E);
+        PortalServiceRequest invisibleDescription = new PortalServiceRequest();
+        invisibleDescription.setDescription("t82" + (char) 0x2028);
+        PortalServiceRequest invisibleCategory = new PortalServiceRequest();
+        invisibleCategory.setCategory("t82" + (char) 0xFEFF);
+
+        for (PortalServiceRequest request : List.of(tooLong, withControl, singleLine, description,
+                invisibleName, invisibleKey, invisibleDescription, invisibleCategory)) {
             AuthErrorCode expected = request == tooLong ? AuthErrorCode.FIELD_TOO_LONG : AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED;
             assertThatThrownBy(() -> service.create(request))
                     .isInstanceOf(ZemnnniException.class)

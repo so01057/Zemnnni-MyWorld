@@ -98,6 +98,24 @@ class UserServiceValueCheckTest {
     }
 
     @Test
+    @DisplayName("아이디와 닉네임은 보이지 않는 문자를 받지 않고 비밀번호에는 이 검사를 두지 않는다")
+    void invisibleCharactersInVisibleValues() {
+        for (int code : new int[] {0x200B, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066, 0x2028, 0x2029, 0xD83D}) {
+            String value = "t82" + (char) code + "user";
+            assertRejected(() -> service.checkLoginIdExists(value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+            assertRejected(() -> service.registerUser(value, "made-up", "t82"), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+            assertRejected(() -> service.registerUser("t82-user", "made-up", value), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+        verifyNoInteractions(userRepository, passwordEncoder);
+
+        org.mockito.BDDMockito.given(userRepository.findByLoginId("t82-user")).willReturn(java.util.Optional.of(
+                com.zemnnni.auth.domain.user.entity.User.builder().id("01hqp15user000000000000000").build()));
+        assertThatThrownBy(() -> service.registerUser("t82-user", "made" + (char) 0x200B + "up", "t82"))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting(e -> ((ZemnnniException) e).getErrorCode()).isNotEqualTo(AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+    }
+
+    @Test
     @DisplayName("회원 검색어의 길이·문자 검사")
     void keywordShape() {
         assertRejected(() -> service.findUsers(0, 20, "k".repeat(UserService.KEYWORD_MAX_LENGTH + 1)), AuthErrorCode.FIELD_TOO_LONG);

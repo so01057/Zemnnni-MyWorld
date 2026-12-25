@@ -130,6 +130,8 @@ class OAuthPendingServiceTest {
         assertCode(() -> service.register(registerRequest(p.token(), "가".repeat(51)), p.browserKey()), AuthErrorCode.FIELD_TOO_LONG);
         assertCode(() -> service.register(registerRequest(p.token(), "닉\u0000네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         assertCode(() -> service.register(registerRequest(p.token(), "닉\n네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉" + (char) 0x200B + "네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        assertCode(() -> service.register(registerRequest(p.token(), "닉" + (char) 0x202E + "네임"), p.browserKey()), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         verifyNoInteractions(userRepository, userOauthRepository, refreshTokenService);
         assertThat(store.get(p.token(), p.browserKey())).isNotNull();
     }
