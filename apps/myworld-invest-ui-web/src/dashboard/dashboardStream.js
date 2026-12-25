@@ -5,8 +5,11 @@
  * @설명 : 대시보드 실시간 스트림(SSE)을 fetch로 읽는다. 토큰은 Authorization 헤더로만 보내고 주소에는 싣지 않는다.
  *        EventSource가 해 주던 다시 붙기를 여기서 한다: 끊기면 점점 늘어나는 간격으로 다시 붙고, 붙을 때마다
  *        그때의 최신 토큰을 쓴다. 401이면 세션 갱신을 한 번 거쳐 다시 붙고, 그래도 401이면 멈춘다.
+ *        열린 연결이 시간 제한 동안 한 바이트도 안 보내거나, 끝나지 않는 이벤트가 파서 상한을 넘으면
+ *        스스로 끊고 같은 길로 다시 붙는다. 표시 상태(연결됨·재연결 중·끊김)는 onStatus 하나로만 알린다.
  */
 import { SSE_INITIAL_STATE, parseSseChunk } from './sseParser.js';
+import { IDLE_TICK_MS, IDLE_VERDICT, STREAM_SIGNAL, STREAM_STATUS, idleVerdict, nextStreamStatus } from './streamStatus.js';
 
 export const RECONNECT_BASE_MS = 1000;
 export const RECONNECT_MAX_MS = 30000;
@@ -31,16 +34,45 @@ function wait(ms, signal, setTimer) {
     });
 }
 
-async function readEvents(body, onEvent) {
+/* 본문을 읽어 이벤트를 넘긴다. 서버가 닫거나, 무응답 시간 제한이 지나거나, 파서 상한을 넘으면 돌아온다 */
+async function readEvents(body, { onEvent, onOverflow, idleTimeoutMs, setTick, clearTick, now }) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let state = SSE_INITIAL_STATE;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        const parsed = parseSseChunk(state, decoder.decode(value, { stream: true }));
-        state = parsed.state;
-        parsed.events.forEach(onEvent);
+    let lastByteAt = now();
+    let lastTickAt = lastByteAt;
+    let tick = null;
+
+    const check = () => {
+        const at = now();
+        const verdict = idleVerdict({ now: at, lastByteAt, lastTickAt, timeoutMs: idleTimeoutMs, tickMs: IDLE_TICK_MS });
+        lastTickAt = at;
+        if (verdict === IDLE_VERDICT.CUT) {
+            tick = null;
+            reader.cancel().catch(() => {});
+            return;
+        }
+        if (verdict === IDLE_VERDICT.REARM) lastByteAt = at;
+        tick = setTick(check, IDLE_TICK_MS);
+    };
+    if (idleTimeoutMs > 0) tick = setTick(check, IDLE_TICK_MS);
+
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return;
+            lastByteAt = now();
+            const parsed = parseSseChunk(state, decoder.decode(value, { stream: true }));
+            state = parsed.state;
+            parsed.events.forEach(onEvent);
+            if (parsed.overflow) {
+                onOverflow();
+                reader.cancel().catch(() => {});
+                return;
+            }
+        }
+    } finally {
+        if (tick !== null) clearTick(tick);
     }
 }
 
@@ -51,65 +83,100 @@ async function readEvents(body, onEvent) {
  * signal              — AbortSignal. 끊으면 연결과 다시 붙기를 모두 그만둔다
  * getAccessToken      — 지금 토큰을 돌려주는 함수. 붙을 때마다 부른다
  * refreshAccessToken  — 새 토큰(문자열) 또는 null을 돌려주는 비동기 함수(공용 세션의 갱신)
- * onOpen              — 연결됨
+ * onStatus            — 표시 상태(STREAM_STATUS)가 바뀔 때마다. 시작하면 재연결 중, 열리면 연결됨,
+ *                       더 붙지 않게 되면(아래 onStopped, signal 끊김) 끊김. 끊김 뒤에는 부르지 않는다
  * onEvent             — 이벤트 하나({ event, data })
  * onDisconnect        — 끊겼고 다시 붙을 예정
  * onStopped           — 더 붙지 않음(갱신 뒤에도 401, 또는 요청이 틀림)
+ * idleTimeoutMs       — 열린 연결에 이 시간 동안 바이트가 안 오면 끊고 다시 붙는다. 0이면 살피지 않는다
  */
 export async function openDashboardStream({
     url, signal, getAccessToken, refreshAccessToken,
-    onOpen, onEvent, onDisconnect, onStopped,
+    onStatus = () => {}, onEvent, onDisconnect, onStopped,
+    idleTimeoutMs = 0,
     fetchImpl = fetch, setTimer = setTimeout,
+    setTick = setTimeout, clearTick = clearTimeout, now = Date.now, warn = console.warn,
 }) {
     let attempt = 0;
     let refreshed = false;
     let nextToken = null;
+    let warned = false;
 
-    while (!signal.aborted) {
-        const token = nextToken || getAccessToken();
-        nextToken = null;
-        let res = null;
-        try {
-            res = await fetchImpl(url, {
-                headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
-                cache: 'no-store',
-                signal,
-            });
-        } catch { /* 네트워크 오류나 끊기. 아래에서 다시 붙을지 정한다 */ }
-        if (signal.aborted) return;
+    /* 표시 상태는 여기서만 바꾼다 */
+    let status = STREAM_STATUS.RECONNECTING;
+    const move = (streamSignal) => {
+        const next = nextStreamStatus(status, streamSignal);
+        if (next === status) return;
+        status = next;
+        onStatus(next);
+    };
+    const stop = () => move(STREAM_SIGNAL.STOP);
+    const onOverflow = () => {
+        if (warned) return;
+        warned = true;
+        warn('[dashboardStream] 끝나지 않는 이벤트가 파서 상한을 넘어 연결을 다시 엽니다');
+    };
 
-        if (res && res.status === 401) {
-            res.body?.cancel().catch(() => {});
-            if (!refreshed) {
-                refreshed = true;
-                nextToken = await Promise.resolve(refreshAccessToken()).catch(() => null);
-                if (signal.aborted) return;
-                if (nextToken) continue;
-            }
-            onStopped();
-            return;
-        }
+    onStatus(status);
+    /* 화면이 끊으면(다른 화면, 주기 변경, 로그아웃) 그 자리에서 끊김이 된다 */
+    signal.addEventListener('abort', stop);
+    if (signal.aborted) stop();
 
-        if (res && res.ok && res.body) {
-            refreshed = false;
-            onOpen();
+    try {
+        while (!signal.aborted) {
+            const token = nextToken || getAccessToken();
+            nextToken = null;
+            let res = null;
             try {
-                await readEvents(res.body, (event) => {
-                    attempt = 0;
-                    onEvent(event);
+                res = await fetchImpl(url, {
+                    headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+                    cache: 'no-store',
+                    signal,
                 });
-            } catch { /* 읽는 중 끊김 */ }
-        } else if (res) {
-            res.body?.cancel().catch(() => {});
-            if (isFatalStatus(res.status)) {
+            } catch { /* 네트워크 오류나 끊기. 아래에서 다시 붙을지 정한다 */ }
+            if (signal.aborted) return;
+
+            if (res && res.status === 401) {
+                res.body?.cancel().catch(() => {});
+                if (!refreshed) {
+                    refreshed = true;
+                    nextToken = await Promise.resolve(refreshAccessToken()).catch(() => null);
+                    if (signal.aborted) return;
+                    if (nextToken) continue;
+                }
+                stop();
                 onStopped();
                 return;
             }
-        }
-        if (signal.aborted) return;
 
-        onDisconnect();
-        await wait(reconnectDelayMs(attempt), signal, setTimer);
-        attempt += 1;
+            if (res && res.ok && res.body) {
+                refreshed = false;
+                move(STREAM_SIGNAL.OPEN);
+                try {
+                    await readEvents(res.body, {
+                        onEvent: (event) => {
+                            attempt = 0;
+                            onEvent(event);
+                        },
+                        onOverflow, idleTimeoutMs, setTick, clearTick, now,
+                    });
+                } catch { /* 읽는 중 끊김 */ }
+            } else if (res) {
+                res.body?.cancel().catch(() => {});
+                if (isFatalStatus(res.status)) {
+                    stop();
+                    onStopped();
+                    return;
+                }
+            }
+            if (signal.aborted) return;
+
+            move(STREAM_SIGNAL.LOST);
+            onDisconnect();
+            await wait(reconnectDelayMs(attempt), signal, setTimer);
+            attempt += 1;
+        }
+    } finally {
+        signal.removeEventListener('abort', stop);
     }
 }
