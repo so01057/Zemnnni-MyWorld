@@ -21,7 +21,7 @@ You are the coordinator. Workers are coding agents that Orca starts, each in its
 | Sensitive paths (`.github/CODEOWNERS`: auth, gateway, `db/` and SQL, `application*.yml`, `k8s/`, `.github/`, agent settings) get their own task | Their PR merges only after the verifier's security check or the owner; the rest merges on its own |
 | Two tasks never edit the same file. Shared files (`CLAUDE.md` and its translation, `scripts/lint-baseline.json`, root `package.json` and `package-lock.json`, `settings.gradle`, `go.work`) belong to exactly one task | Avoids merge conflicts between workers |
 | A task that depends on another (a new API and the screen that calls it) waits for the first PR to merge | Workers branch from `main` |
-| Up to 3 workers at a time: two developer workers and one verifier worker | Each runs Gradle, Vite, and an agent. The desktop's memory is shared. Only the verifier uses Docker, so the one Docker Desktop never has two users |
+| Up to 3 workers at a time: two developer workers and one verifier worker | Each runs Gradle, Vite, and an agent. The desktop's memory is shared. Only the verifier uses Docker, and only for what GitHub cannot check, so the one Docker Desktop never has two users |
 
 ## Worker spec
 
@@ -31,7 +31,7 @@ Give each task a spec that stands alone. The worker sees only it and the reposit
 Goal: <one sentence>
 Scope: <files or modules this task owns. Do not edit anything else>
 Done when: npm run verify passes. Do not use Docker or the local stack (no stack:up, no verify:e2e);
-  the verifier worker does that on the PR. Add a unit test next to any logic you change.
+  CI runs the full check on the PR and the verifier worker judges it. Add a unit test next to any logic you change.
 Clean up: stop every process you started (dev servers, go run, java and gradle, node) and list them
   in the final report (worker_done).
 Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do not add the automerge
@@ -40,7 +40,7 @@ Deliver: commit as type(scope): subject, push the branch, open a PR to main. Do 
 
 ## Verifier worker
 
-When a developer worker's PR is open, start a new worker that wrote none of the code. It checks out the PR branch, runs `npm run verify:e2e`, builds the changed services' and apps' Dockerfiles, runs them, checks health and the changed behavior like a user (`verify-myworld`), and comments `PASS`, `PASS+NOTES` or `FAIL` with evidence on the PR. After `PASS` it adds the `automerge` label. For a `needs-owner` PR it first runs the security check with Opus (CLAUDE.md "Merging"); if it passes, it leaves a comment whose first line is exactly `보안 점검 통과: <checked head SHA, all 40 characters>`, adds `security-ok`, then `automerge`; if anything fails or is unclear, it adds no label and reports `[확인]` to the owner. On `FAIL`, start a developer worker on the same branch with the comment. Either way it then cleans up as in CLAUDE.md "Clean up after checking": `npm run stack:clean`, removes only the containers, images, and buildx builders it made (never `docker image prune`), ends every process it started, and tells the coordinator "스택 반납". Stop Docker Desktop only when the coordinator says to. Bot roles and the full flow: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
+When a developer worker's PR is open, start a new worker that wrote none of the code. It does not rerun `verify:e2e` locally when CI passed `verify:full` on the same head commit: it reads that run and looks at the `verify-evidence` screenshots itself, checks what CI cannot show through a throwaway `verify/pr-<number>` branch on GitHub or, only if GitHub cannot do it, with local Docker (the "워커와 Docker" section of [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md), which also has the rest rule), and comments `PASS`, `PASS+NOTES` or `FAIL` with evidence on the PR. After `PASS` it adds the `automerge` label. For a `needs-owner` PR it first runs the security check with Opus (CLAUDE.md "Merging"); if it passes, it leaves a comment whose first line is exactly `보안 점검 통과: <checked head SHA, all 40 characters>`, adds `security-ok`, then `automerge`; if anything fails or is unclear, it adds no label and reports `[확인]` to the owner. On `FAIL`, start a developer worker on the same branch with the comment. Either way it then cleans up as in CLAUDE.md "Clean up after checking": `npm run stack:clean`, removes only the containers, images, and buildx builders it made (never `docker image prune`), ends every process it started, and tells the coordinator "스택 반납". Stop Docker Desktop only when the coordinator says to. Bot roles and the full flow: [`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md).
 
 ## Loop
 

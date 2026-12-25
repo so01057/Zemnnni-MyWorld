@@ -99,7 +99,7 @@ Always go through the gateway (8080). It verifies the token and injects `X-User-
 
 ## Report
 
-A verification worker posts its result in this form (Korean, like every user-facing text):
+A verification worker posts its result in this form (Korean, like every user-facing text). In an Orca team run, when the verdict rests on CI results ([`docs/how-to/orca-bot-team.md`](../../../docs/how-to/orca-bot-team.md)), put the CI run URL under `명령` and `증거`.
 
 ```
 검증: PASS | FAIL
