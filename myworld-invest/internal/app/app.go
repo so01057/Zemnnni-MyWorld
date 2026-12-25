@@ -156,12 +156,31 @@ func Public(r chi.Router, s *Services) {
 // Mount adds the invest API routes (everything but /health, the Kakao callback and the
 // membership API).
 func Mount(r chi.Router, bg context.Context, s *Services) {
-	broker.NewHandler(s.Keys).Routes(r)
+	broker.NewHandler(s.Keys).Routes(r.With(afterWrite(s.Dashboard.KeysChanged)))
 	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
-	holding.NewHandler(s.Holdings).Routes(r)
+	holding.NewHandler(s.Holdings).Routes(r.With(afterWrite(s.Dashboard.ManualChanged)))
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
 	s.notifications().Routes(r)
+}
+
+// afterWrite calls changed with the user's id after a request that wrote something: any method
+// but GET and HEAD, answered below 400. The key and hand-written holding routes use it to drop
+// what the dashboard streams of that user share, so the next round shows what was saved.
+func afterWrite(changed func(userID string)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			if ww.Status() < http.StatusBadRequest {
+				changed(authheader.From(r.Context()).ID)
+			}
+		})
+	}
 }
 
 func (s *Services) notifications() *notification.Handler {

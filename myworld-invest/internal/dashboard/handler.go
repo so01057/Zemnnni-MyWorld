@@ -96,6 +96,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer slog.Info("[DashboardController] SSE 스트림 정리 완료", "userId", userID)
 	sub := h.quotes.Open(userID)
 	defer sub.Close()
+	h.svc.Renew(userID)
 	round := time.NewTimer(0)
 	defer round.Stop()
 	held := time.NewTimer(time.Hour)
@@ -171,7 +172,7 @@ var (
 // The "all accounts failed" line is logged once a minute per user while it lasts, with the
 // count of the rounds held back as "repeated".
 func (h *Handler) round(ctx context.Context, userID string) []byte {
-	data, target, err := h.svc.Snapshot(ctx, userID, h.quotes.Broker())
+	data, target, err := h.svc.Shared(ctx, userID, h.quotes.Broker())
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
