@@ -1,5 +1,9 @@
 server:
   port: 8081
+  error:
+    # 오류 화면은 ErrorPageConfig가 낸다. Spring Boot의 기본 오류 화면(Whitelabel)은 쓰지 않는다
+    whitelabel:
+      enabled: false
 
 spring:
   messages:
@@ -77,7 +81,6 @@ oauth2:
     client-secret: ${KAKAO_CLIENT_SECRET:}
   redirect-base-url: ${OAUTH2_REDIRECT_BASE_URL:https://api.zemnnni.com}
   success-redirect-url: ${OAUTH2_SUCCESS_REDIRECT_URL:https://portfolio.zemnnni.com}
-  failure-redirect-url: ${OAUTH2_FAILURE_REDIRECT_URL:https://portfolio.zemnnni.com/login}
   auth-ui-url: ${OAUTH2_AUTH_UI_URL:https://auth.zemnnni.com}
 
 toss:

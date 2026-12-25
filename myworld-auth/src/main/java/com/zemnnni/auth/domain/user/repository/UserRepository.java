@@ -30,9 +30,9 @@ public interface UserRepository extends JpaRepository<User, String> {
     long countByUseYn(String useYn);
     Optional<User> findByEmail(String email);
 
-    /* 이메일 비교용: 앞뒤 공백을 떼고 소문자로 맞춘 값이 같은 계정. 저장된 값은 그대로 둔다.
-       unique 제약은 저장된 글자 그대로 보므로 대소문자만 다른 행이 둘 이상일 수 있어 목록으로 받는다 */
-    @Query("select u from User u where lower(trim(u.email)) = :normalizedEmail")
+    /* 같은 이메일의 계정. 이메일은 앞뒤 공백을 떼고 소문자로 맞춘 값(OAuthEmailLink.normalize)으로 저장하므로(V9)
+       저장된 값이 그 값과 같은지만 본다. DB에서 소문자로 바꾸지 않는다. 하나뿐인지는 부르는 쪽이 본다 */
+    @Query("select u from User u where u.email = :normalizedEmail")
     List<User> findAllByNormalizedEmail(@Param("normalizedEmail") String normalizedEmail);
 
     /* 연동을 더하는 동안 그 계정 행을 잠근다. 같은 계정에 동시에 오는 연동 요청이 차례로 지나가게 한다 */
@@ -46,7 +46,7 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Modifying
     @Query("update User u set u.emailVerifiedYn = 'Y' "
             + "where u.id = :id and u.emailVerifiedYn = 'N' and u.useYn = 'Y' and u.status <> 'DELETED' "
-            + "and u.authProvider <> :localProvider and lower(trim(u.email)) = :normalizedEmail")
+            + "and u.authProvider <> :localProvider and u.email = :normalizedEmail")
     int markEmailVerified(@Param("id") String id, @Param("normalizedEmail") String normalizedEmail,
                           @Param("localProvider") com.zemnnni.auth.domain.user.entity.AuthProvider localProvider);
 
