@@ -48,7 +48,7 @@ export default function App() {
   }
 
   /* 로그아웃 후 토큰이 비면 위의 !isLoggedIn 분기가 로그인 화면으로 보낸다 */
-  const handleLogout = () => { logout(); };
+  const handleLogout = () => logout();
 
   const handleBrandClick = () => {
     setActiveTab('accounts');

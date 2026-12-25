@@ -4,6 +4,7 @@
  *        신청 화면도 없이 가운데 "페이지를 찾을 수 없어요" 한 줄과 로그아웃만 둔다. 문서 제목도 같은 말로 바꾼다.
  */
 import { useEffect } from 'react';
+import { LogoutButton } from './LogoutButton.jsx';
 
 export const NOT_FOUND_TEXT = '페이지를 찾을 수 없어요';
 
@@ -17,7 +18,7 @@ export function NotFoundPage({ onLogout }) {
   return (
     <main className="not-found">
       <h1 className="not-found-text">{NOT_FOUND_TEXT}</h1>
-      <button type="button" className="btn btn-secondary" onClick={onLogout}>로그아웃</button>
+      <LogoutButton onLogout={onLogout} />
     </main>
   );
 }
