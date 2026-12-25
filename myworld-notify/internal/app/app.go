@@ -49,8 +49,9 @@ type Service struct {
 
 // New builds the router. Redis is where the realtime connections of all pods hear about a change.
 func New(pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config) Service {
-	lv := live.New(live.NewRedisTransport(rdb), live.Options{
-		Heartbeat: cfg.StreamHeartbeat, MaxAge: cfg.StreamMaxAge, MaxPerUser: cfg.StreamMaxPerUser})
+	lv := live.New(live.NewRedisTransport(rdb), live.NewRedisLogouts(rdb), live.Options{
+		Heartbeat: cfg.StreamHeartbeat, MaxAge: cfg.StreamMaxAge, LogoutCheck: cfg.StreamLogoutCheck,
+		MaxPerUser: cfg.StreamMaxPerUser})
 	box := inbox.NewService(inbox.NewRepository(pool), lv)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware)

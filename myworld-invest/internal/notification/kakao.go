@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,11 +64,22 @@ func (k *KakaoClient) tokenForm(pairs ...string) []byte {
 // asInt is JsonNode.asInt(def) for the token answers.
 func asInt(n jv.Node, def int) int { return int(int32(n.AsLong(int64(def)))) }
 
-// ExchangeCode trades the authorization code for tokens. Any failure is an error carrying
-// Kakao's answer, as the RuntimeException in Java did.
+// plain is err as a log line and an error text may carry it. Kakao's answer to a failed call can
+// repeat what was sent (the authorization code), so of a StatusError only the status is kept.
+func plain(err error) string {
+	var se *httpx.StatusError
+	if errors.As(err, &se) {
+		return "HTTP " + strconv.Itoa(se.Status)
+	}
+	return err.Error()
+}
+
+// ExchangeCode trades the authorization code for tokens. Any failure is an error with the HTTP
+// status of Kakao's answer; the answer itself is neither logged nor passed on. The log says
+// whether the app key, secret and redirect URI are set, never their values.
 func (k *KakaoClient) ExchangeCode(ctx context.Context, code, redirectURI string) (Tokens, error) {
-	slog.InfoContext(ctx, "[KakaoNotificationService] 토큰 교환 요청", "clientId", k.appKey, "redirectUri", redirectURI,
-		"secretSet", !jv.IsBlank(k.appSecret))
+	slog.InfoContext(ctx, "[KakaoNotificationService] 토큰 교환 요청", "clientIdSet", !jv.IsBlank(k.appKey),
+		"redirectUriSet", !jv.IsBlank(redirectURI), "secretSet", !jv.IsBlank(k.appSecret))
 	raw, err := httpx.Call(ctx, "POST", k.authURL+"/oauth/token",
 		k.tokenForm("grant_type", "authorization_code", "redirect_uri", redirectURI, "code", code), "Content-Type", formType)
 	var node jv.Node
@@ -75,13 +87,8 @@ func (k *KakaoClient) ExchangeCode(ctx context.Context, code, redirectURI string
 		node, err = jv.Tree(raw)
 	}
 	if err != nil {
-		detail := err.Error()
-		var se *httpx.StatusError
-		if errors.As(err, &se) && se.Body != "" {
-			detail = se.Body
-		}
-		slog.ErrorContext(ctx, "[KakaoNotificationService] 코드 교환 실패", "err", err)
-		return Tokens{}, errors.New("카카오 토큰 교환 실패: " + detail)
+		slog.ErrorContext(ctx, "[KakaoNotificationService] 코드 교환 실패", "err", plain(err))
+		return Tokens{}, errors.New("카카오 토큰 교환 실패: " + plain(err))
 	}
 	return Tokens{
 		AccessToken:  node.Path("access_token").AsText(),
@@ -115,7 +122,7 @@ func (k *KakaoClient) send(ctx context.Context, userID, token, text string) bool
 	_, err := httpx.Call(ctx, "POST", k.apiURL+"/v2/api/talk/memo/default/send", form("template_object", textTemplate(text)),
 		"Authorization", "Bearer "+token, "Content-Type", formType)
 	if err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오톡 발송 실패", "userId", userID, "err", err)
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오톡 발송 실패", "userId", userID, "err", plain(err))
 		return false
 	}
 	slog.InfoContext(ctx, "[KakaoNotificationService] 카카오톡 발송 완료", "userId", userID)
@@ -183,7 +190,7 @@ func (k *KakaoClient) refresh(ctx context.Context, auth *KakaoAuth) string {
 		return access, nil
 	}()
 	if err != nil {
-		slog.ErrorContext(ctx, "[KakaoNotificationService] 카카오 토큰 갱신 실패", "userId", auth.UserID, "err", err)
+		slog.ErrorContext(ctx, "[KakaoNotificationService] 카카오 토큰 갱신 실패", "userId", auth.UserID, "err", plain(err))
 		return ""
 	}
 	return token
@@ -194,7 +201,7 @@ func (k *KakaoClient) refresh(ctx context.Context, auth *KakaoAuth) string {
 func (k *KakaoClient) Unlink(ctx context.Context, auth *KakaoAuth) {
 	token, err := k.validToken(ctx, auth)
 	if err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", err)
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", plain(err))
 		return
 	}
 	if token == "" {
@@ -202,7 +209,7 @@ func (k *KakaoClient) Unlink(ctx context.Context, auth *KakaoAuth) {
 		return
 	}
 	if _, err := httpx.Call(ctx, "POST", k.apiURL+"/v1/user/unlink", nil, "Authorization", "Bearer "+token); err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", err)
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", plain(err))
 		return
 	}
 	slog.InfoContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 완료", "userId", auth.UserID)
@@ -276,19 +283,24 @@ func (c *ConnectService) AuthURL(ctx context.Context, userID string) (string, er
 	}
 	url := c.authURL + "/oauth/authorize?client_id=" + c.appKey + "&redirect_uri=" + jv.URLEncode(c.redirectURI) +
 		"&response_type=code&scope=talk_message&prompt=consent&state=" + state
-	slog.InfoContext(ctx, "[KakaoConnectService] 카카오 OAuth URL 생성", "userId", userID, "redirectUri", c.redirectURI)
+	slog.InfoContext(ctx, "[KakaoConnectService] 카카오 OAuth URL 생성", "userId", userID, "redirectUriSet", !jv.IsBlank(c.redirectURI))
 	return url, nil
 }
 
 // Connect takes the state once, exchanges the code and stores the tokens encrypted. Without
-// the talk_message scope nothing is stored.
+// the talk_message scope nothing is stored. A state that matches nothing is logged as present or
+// not and how long, never as its value: it comes from the query of a public callback.
 func (c *ConnectService) Connect(ctx context.Context, code string, state *string) (ConnectResult, error) {
 	userID, err := c.states.TakeState(ctx, state, httpx.Now())
 	if err != nil {
 		return Failed, err
 	}
 	if userID == nil {
-		slog.WarnContext(ctx, "[KakaoConnectService] 카카오 콜백: state 불일치 또는 만료", "state", strOr(state))
+		length := 0
+		if state != nil {
+			length = len(*state)
+		}
+		slog.WarnContext(ctx, "[KakaoConnectService] 카카오 콜백: state 불일치 또는 만료", "statePresent", state != nil, "stateLen", length)
 		return Failed, nil
 	}
 	t, err := c.kakao.ExchangeCode(ctx, code, c.redirectURI)

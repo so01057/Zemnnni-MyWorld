@@ -48,7 +48,7 @@ func txItem(key broker.Key, t broker.Transaction) Transaction {
 		settles = &t.SettlementDate
 	}
 	return Transaction{KeyID: key.ID, AccountNickname: accountName(key), TradeDate: t.TradeDate, StockCode: t.StockCode,
-		StockName: t.StockName, TradeType: t.TradeType, Currency: cur, Quantity: t.Quantity, Price: t.Price, Amount: t.Amount,
+		StockName: t.StockName, TradeType: t.TradeType, Currency: cur, Quantity: jv.OrZero(exact), Price: t.Price, Amount: t.Amount,
 		BrokerCode: key.BrokerCode, Type: typ, Flow: flow, QuantityExact: exact, Fee: t.Fee, Tax: t.Tax, NetAmount: t.NetAmount,
 		SettlementDate: settles, Settled: !t.Pending, Cancelled: t.Cancelled}
 }
@@ -293,7 +293,19 @@ type txSource struct {
 // pages and takes the filter itself; KIS and Kiwoom give their trades at once, filtered here.
 // A cursor that does not read, or that names a key the user does not have (any more), is
 // ErrTxCursor, and so is one Toss no longer takes: the screen starts again from the first page.
+//
+// One user reads txAtOnce lists at a time; a list that finds no place within txWaitMax is
+// ErrTxBusy. A page that was read is answered again for txKeepFor to the same user asking the
+// same filter and cursor, without a call to the brokers, and the same request sent again while
+// its page is being read waits for that read; KeysChanged drops what is kept. The
+// slices of a TxList are shared between those answers and must not be changed.
 func (s *Service) Transactions(ctx context.Context, userID string, filter TxFilter, cursor string) (TxList, error) {
+	return s.txs.do(ctx, userID, txKeyOf(filter, cursor), func() (TxList, error) {
+		return s.transactions(ctx, userID, filter, cursor)
+	})
+}
+
+func (s *Service) transactions(ctx context.Context, userID string, filter TxFilter, cursor string) (TxList, error) {
 	keys, _, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
 		return TxList{}, err

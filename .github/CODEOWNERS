@@ -2,6 +2,7 @@
 # 여기에 걸리는 파일을 건드린 PR은 needs-owner가 붙고, verifier 보안 점검 통과(security-ok) 뒤에만 CI가 자동 머지한다.
 # CI는 PR 쪽이 아니라 base 브랜치 쪽 이 파일과 scripts/owner-gate.mjs로 판정한다.
 # 패턴: '/'로 시작하면 저장소 루트 기준, '/'로 끝나면 디렉터리, '**/'는 아무 깊이, '*'는 경로 구분자를 넘지 않는다.
+# owner-gate는 대소문자를 가리지 않고 견준다(.GitHub/, K8S/ 도 민감).
 
 # 인증과 신뢰 경계
 /myworld-gateway/                                           @so01057
@@ -25,6 +26,17 @@
 /scripts/verify.sh                                          @so01057
 /scripts/verify-scope.mjs                                   @so01057
 /scripts/verify-reuse.mjs                                   @so01057
+# 위 스크립트의 시험과 시험 도우미. 약해지면 관문 시험이 헛돈다.
+/scripts/verify-scope.test.mjs                              @so01057
+/scripts/verify-reuse.test.mjs                              @so01057
+/scripts/verify-testrepo.mjs                                @so01057
+# 로컬 검증이 운영 DB와 운영 도메인을 건드리지 못하게 막는 가드.
+/scripts/e2e-prod-guard.mjs                                 @so01057
+/scripts/k8s-local-guard.mjs                                @so01057
+# 넣지 않는 것: lint 스크립트와 scripts/lint-baseline.json, scripts/dev-stack.sh, scripts/e2e-screens.mjs, scripts/e2e-smoke.mjs, package.json.
+# 기능 PR이 자주 고쳐서다. 이 파일들이 약해져도 owner-gate 는 알리지 않으니, 검증과 검토가 봐야 한다.
+# CI는 package.json 의 스크립트를 거치지 않고 scripts/verify.sh 를 직접 부른다. 다만 npm ci 가 돌리는 package.json 의
+# lifecycle 스크립트(prepare 등)로 scripts/verify.sh 를 덮어써 검증을 비우는 길은 남아 있다(T-59c 에서 정리한다).
 /.claude/settings.json                                      @so01057
 /.claude/hooks/                                             @so01057
 /.claude/skills/                                            @so01057

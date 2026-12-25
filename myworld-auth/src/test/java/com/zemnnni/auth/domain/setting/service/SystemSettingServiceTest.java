@@ -55,6 +55,20 @@ class SystemSettingServiceTest {
     }
 
     @Test
+    @DisplayName("설정 값의 길이·문자 검사")
+    void valueShape() {
+        org.mockito.Mockito.reset(settingRepository);
+
+        assertThatThrownBy(() -> service.update(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS, "1".repeat(501), "admin"))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(AuthErrorCode.FIELD_TOO_LONG);
+        assertThatThrownBy(() -> service.update(SystemSettingService.REFRESH_TOKEN_EXPIRY_DAYS, "3\u00000", "admin"))
+                .isInstanceOf(ZemnnniException.class)
+                .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        org.mockito.Mockito.verifyNoInteractions(settingRepository);
+    }
+
+    @Test
     @DisplayName("절대 수명과 같은 값은 저장되고 바로 읽힌다")
     void expiryAtAbsoluteMaxSaved() {
         final String max = String.valueOf(RefreshTokenService.ABSOLUTE_MAX_DAYS);

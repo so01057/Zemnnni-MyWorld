@@ -741,7 +741,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .icon-btn.toolbar-new-event:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
 .icon-btn.toolbar-new-event:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
-/* ── 헤더 알림 벨 ── */
+/* ── 헤더 알림 벨: 버튼 모양과 누를 곳은 공용 .app-header-icon-btn을 쓴다 ── */
 .notif-bell-wrap { position: relative; }
 .notif-bell-btn { position: relative; }
 .notif-bell-badge {
@@ -1092,6 +1092,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 
 /* ── 더보기 메뉴: 테마 세 칸은 한 줄을 다 쓰고, 포인트 색·알림은 그 아래 줄에 둔다 ── */
 .plan-more-extras { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
-.plan-more-icons { display: flex; align-items: center; gap: 8px; }
+/* 두 아이콘 버튼의 누를 곳(공용 헤더의 --header-hit-size)이 겹치지 않게, 간격은 누를 곳이 보이는 크기보다 넓은 만큼 이상으로 둔다 */
+.plan-more-icons { display: flex; align-items: center; gap: max(8px, calc(var(--header-hit-size) - var(--header-btn-size))); }
 .plan-theme-mode { display: flex; }
 .plan-theme-mode .mw-theme-mode-option { flex: 1; }

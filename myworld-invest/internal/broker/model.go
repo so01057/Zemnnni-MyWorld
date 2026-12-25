@@ -49,16 +49,20 @@ type Balance struct {
 	// rate limited right now (Toss only). StaleAt is when the broker gave it.
 	Stale   bool
 	StaleAt time.Time
+	// AccountFallback says the key stores an account the broker does not list (any more), so this
+	// is the balance of the first account instead (Toss only). A key that stores none is not one.
+	AccountFallback bool
 }
 
 // Position is BrokerPosition. Amounts are in the stock's own currency; EvaluationAmountKrw is
-// nil when the broker did not convert (KIS).
+// nil when the broker did not convert (KIS). Quantity keeps a fraction of a share (0.25) and has
+// no zeros at the end of its fraction, so a whole number of shares prints as it always did (3).
 type Position struct {
 	StockCode           string
 	StockName           *string
 	Market              *string
 	Currency            *string
-	Quantity            int64
+	Quantity            jv.Decimal
 	AvgPrice            *jv.Decimal
 	CurrentPrice        *jv.Decimal
 	EvaluationAmount    *jv.Decimal
@@ -87,7 +91,8 @@ type Transaction struct {
 	// Flow says which way the money went: FlowIn, FlowOut, or "" when no money moved (a stock
 	// transfer) or the type is unknown.
 	Flow string
-	// QuantityExact keeps a fraction of a share; nil when the line has no quantity.
+	// QuantityExact keeps a fraction of a share, without zeros at the end of the fraction; nil
+	// when the line has no quantity.
 	QuantityExact *jv.Decimal
 	Tax           *jv.Decimal
 	// NetAmount is the amount after fee and tax, as the broker settled it.

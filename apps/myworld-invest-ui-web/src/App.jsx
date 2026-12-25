@@ -8,6 +8,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
+import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
@@ -2098,7 +2099,12 @@ export default function App() {
     const [logoIconUrl, setLogoIconUrl] = useState(null);
     const [activeTab, setActiveTab]       = useState('positions');
     const [lastUpdated, setLastUpdated]   = useState(null);
-    const [sseStatus, setSseStatus]       = useState('disconnected'); /* disconnected | connected | error */
+    /* 실시간 연결 표시: 연결됨 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
+    const [sseStatus, setSseStatus]       = useState(STREAM_STATUS.RECONNECTING);
+    /* 화면 읽기 프로그램에 알릴 글. 상태가 바뀔 때만 바뀐다 */
+    const [streamAnnouncement, setStreamAnnouncement] = useState('');
+    const announcedStatusRef = useRef(STREAM_STATUS.RECONNECTING);
+    const mainRef = useRef(null);
     const [chartKey, setChartKey]         = useState(0);
     const [stealthMode, setStealthMode]   = useState(() => localStorage.getItem('investStealth') === 'Y');
     const [stealthTab, setStealthTab]     = useState('assets');
@@ -2216,11 +2222,11 @@ export default function App() {
        refreshInterval 이 변경되면 기존 연결을 닫고 새 interval로 재연결한다.
        끊기면 openDashboardStream이 간격을 늘려 가며 다시 붙고, 그때의 최신 토큰을 쓴다.
        토큰이 갱신돼도 붙어 있는 연결은 그대로 둔다.
+       열린 연결이 갱신 주기의 몇 배 동안 조용하면 스스로 끊고 다시 붙는다(streamIdleTimeoutMs).
     ── */
     useEffect(() => {
         if (!isLoggedIn) return;
 
-        setSseStatus('disconnected');
         setLoading(true);
         setDashboardFailed(false);
         setStreamError(null);
@@ -2243,7 +2249,6 @@ export default function App() {
                 setDashboard(data);
                 setLastUpdated(new Date());
                 if (chartChanged) setChartKey(k => k + 1);
-                setSseStatus('connected');
                 setDashboardFailed(false);
                 setStreamError(null);
                 setLoading(false);
@@ -2263,7 +2268,6 @@ export default function App() {
            실패했으면 스피너가 끝없이 돌았다. 한 번 REST로 받아 보고, 그것도 실패하면 오류를 보인다 */
         const handleConnectionLost = () => {
             if (controller.signal.aborted) return;
-            setSseStatus('error');
             if (received || fallingBack) return;
             fallingBack = true;
             investApi.getDashboard()
@@ -2283,24 +2287,36 @@ export default function App() {
             signal: controller.signal,
             getAccessToken: () => accessTokenRef.current,
             refreshAccessToken: refreshSession,
-            onOpen: () => setSseStatus('connected'),
+            onStatus: setSseStatus,
+            idleTimeoutMs: streamIdleTimeoutMs(refreshInterval),
             onEvent: ({ event, data }) => {
                 if (event === 'dashboard') handleDashboard(data);
                 else if (event === 'error') handleServerError(data);
             },
             onDisconnect: handleConnectionLost,
-            /* 세션을 갱신한 뒤에도 401이거나 요청이 틀렸다. 더 붙지 않고 오류 상태로 둔다 */
+            /* 세션을 갱신한 뒤에도 401이거나 요청이 틀렸다. 더 붙지 않는다(표시는 끊김) */
             onStopped: handleConnectionLost,
         });
 
         /* 키 목록은 SSE와 별도로 한 번만 로드 */
         fetchKeys();
 
-        return () => {
-            controller.abort();
-            setSseStatus('disconnected');
-        };
+        /* 끊으면 openDashboardStream이 그 자리에서 표시를 끊김으로 바꾼다 */
+        return () => controller.abort();
     }, [isLoggedIn, refreshInterval, streamAttempt]);
+
+    useEffect(() => {
+        const previous = announcedStatusRef.current;
+        announcedStatusRef.current = sseStatus;
+        if (!isLoggedIn) { setStreamAnnouncement(''); return; }
+        setStreamAnnouncement(message => nextStreamAnnouncement(message, previous, sseStatus));
+    }, [sseStatus, isLoggedIn]);
+
+    /* 누르면 끊김 안내와 버튼이 사라지므로 포커스를 본문으로 옮겨 자리를 잃지 않게 한다 */
+    const reconnectStream = () => {
+        mainRef.current?.focus({ preventScroll: true });
+        setStreamAttempt(n => n + 1);
+    };
 
     const handleIntervalChange = (val) => {
         setRefreshInterval(val);
@@ -2387,11 +2403,14 @@ export default function App() {
                     </>
                 )}
             >
-                {sseStatus === 'connected' && (
+                {sseStatus === STREAM_STATUS.CONNECTED && (
                     <span className="sse-live"><span className="sse-dot" />LIVE</span>
                 )}
-                {sseStatus === 'error' && (
+                {sseStatus === STREAM_STATUS.RECONNECTING && (
                     <span className="sse-error">재연결 중...</span>
+                )}
+                {sseStatus === STREAM_STATUS.DISCONNECTED && (
+                    <span className="sse-off">끊김</span>
                 )}
                 {lastUpdated && (
                     <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
@@ -2404,7 +2423,15 @@ export default function App() {
                                 onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
             )}
 
-            <main className="dash-main">
+            <main className="dash-main" ref={mainRef} tabIndex={-1}>
+                <p className="stream-status-live" role="status">{streamAnnouncement}</p>
+                {sseStatus === STREAM_STATUS.DISCONNECTED && (
+                    <div className="stream-off-notice">
+                        <p>실시간 연결이 끊겼어요. 지금 보이는 값은 마지막으로 받은 값이에요.</p>
+                        <button type="button" className="btn-secondary stream-off-action" onClick={reconnectStream}>다시 연결</button>
+                    </div>
+                )}
+
                 {/* 종목 상세 풀페이지 */}
                 {stockDetailCtx && (
                     <StockDetailPage

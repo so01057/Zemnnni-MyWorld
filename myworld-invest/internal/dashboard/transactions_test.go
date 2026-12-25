@@ -453,6 +453,7 @@ func TestTransactionCursorOnlyReadsTheAccountsOfItsUser(t *testing.T) {
 	}
 	/* the owner's key is deleted: the cursor is over */
 	keys["owner"] = nil
+	svc.KeysChanged("owner")
 	if _, err := svc.Transactions(ctx, "owner", TxFilter{}, cursor); err != ErrTxCursor {
 		t.Fatalf("after the key was deleted: %v", err)
 	}

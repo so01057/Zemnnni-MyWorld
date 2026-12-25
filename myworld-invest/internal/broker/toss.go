@@ -185,7 +185,7 @@ func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (strin
 // says nothing about the token (the caller's IP is not allowed, the key lacks the permission), so
 // no new token is asked for: a new token would only void the one the realtime connection uses.
 // A call that ends refused either way starts tossRefusalPause for this kind of call (op: the
-// balance, the transactions, the candles) with this pair: it gets the same failure back without
+// balance, the transactions, the candles, the account list of Accounts) with this pair: it gets the same failure back without
 // a token issue or a call, until the pause ends. The pause is per kind of call because a 403 can
 // be about one API only (a key without the permission for it); the others keep working. When
 // Toss refuses the caller as a whole (an IP that is not allowed), each kind finds out on its own.
@@ -366,17 +366,18 @@ func sameSeq(stored, seq string) bool {
 // accountSeq picks the account of a key from what Toss lists, never from the stored value alone:
 // the account whose accountSeq equals the stored value, or the first account when the stored
 // value is blank or matches none (an old key may hold an account number there). Falling back is
-// logged with its kind only, once per fetched list.
-func (c *TossClient) accountSeq(ctx context.Context, id pairID, token string, stored *string) (string, error) {
+// logged with its kind only, once per fetched list. fallback says a stored value matched none:
+// the user chose an account and gets another one.
+func (c *TossClient) accountSeq(ctx context.Context, id pairID, token string, stored *string) (seq string, fallback bool, err error) {
 	list, fresh, err := c.accountsOf(ctx, id, token)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	kind := "blank"
 	if !jv.BlankOrNil(stored) {
 		for _, a := range list {
 			if sameSeq(*stored, a.seq) {
-				return a.seq, nil
+				return a.seq, false, nil
 			}
 		}
 		kind = "no-match"
@@ -384,7 +385,7 @@ func (c *TossClient) accountSeq(ctx context.Context, id pairID, token string, st
 	if fresh {
 		slog.InfoContext(ctx, "[TossInvestClient] 저장된 계좌 값으로 고르지 못해 첫 계좌 사용", "kind", kind, "accounts", len(list))
 	}
-	return list[0].seq, nil
+	return list[0].seq, kind == "no-match", nil
 }
 
 var tossAccountNames = map[string]string{
@@ -442,7 +443,7 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	if err != nil {
 		return Balance{}, err
 	}
-	seq, err := c.accountSeq(ctx, id, token, accountNo)
+	seq, fallback, err := c.accountSeq(ctx, id, token, accountNo)
 	if err != nil {
 		return Balance{}, err
 	}
@@ -467,6 +468,7 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	if err != nil {
 		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
+	b.AccountFallback = fallback
 	return b, nil
 }
 
@@ -478,7 +480,7 @@ func (c *TossClient) PlaceOrder(ctx context.Context, appKey, appSecret string, a
 	if err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
-	if _, err := c.accountSeq(ctx, pairOf(appKey, appSecret), token, accountNo); err != nil {
+	if _, _, err := c.accountSeq(ctx, pairOf(appKey, appSecret), token, accountNo); err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
 	slog.InfoContext(ctx, "[TossInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
@@ -588,7 +590,7 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 			StockName:           str(jv.Text(item["name"])),
 			Market:              str(jv.Text(item["marketCountry"])),
 			Currency:            str(cur),
-			Quantity:            jv.ToLong(item["quantity"]),
+			Quantity:            jv.ToDecimal(item["quantity"]).Trimmed(),
 			AvgPrice:            dec(jv.ToDecimal(item["averagePurchasePrice"])),
 			CurrentPrice:        dec(jv.ToDecimal(item["lastPrice"])),
 			EvaluationAmount:    dec(evalAmt),

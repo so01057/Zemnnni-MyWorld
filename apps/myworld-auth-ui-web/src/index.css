@@ -38,7 +38,13 @@
   --color-text-1: #191F28;
   --color-text-2: #4E5968;
   --color-text-3: var(--mw-color-text-muted);
-  --color-red:    #F04438;
+
+  /* 오류·안내 줄(web-ui.md): 오류·실패는 앰버(--mw-color-warning)와 ! 아이콘, 빨강은 쓰지 않는다.
+     정보 안내는 보통 글자색이다. 값은 공통 토큰이 테마에 맞춰 바꾼다. 카드 바탕 위 글자 대비:
+     경고 라이트 #8a5c00/#ffffff 5.8:1, 다크 #d29922/#161b22 6.9:1.
+     정보 라이트 #424a53/#ffffff 9.0:1, 다크 #adbac7/#161b22 8.7:1. notice.test.js가 4.5:1 이상인지 계산한다 */
+  --color-notice-warning: var(--mw-color-warning);
+  --color-notice-info:    var(--mw-color-text-secondary);
 
   /* 소셜 로그인 버튼: Google은 테마를 따르고, 카카오 노랑은 브랜드 규정상 고정이다 */
   --color-google-bg:     var(--mw-color-bg-surface);
@@ -56,8 +62,7 @@
 }
 
 /* ── 디자인 토큰: 다크 ──
-   다크 팔레트는 공통 토큰과 값이 같아 모두 그쪽에 잇는다. 오류는 공통 토큰에 없어
-   카드(#161b22) 위에서 WCAG AA(4.5:1)를 넘는 값을 이 앱에 둔다.
+   다크 팔레트는 공통 토큰과 값이 같아 모두 그쪽에 잇는다.
    두 번째 블록은 data-theme이 아직 없을 때(첫 칠하기 스크립트가 돌지 못한 경우)의
    대비책이다. 훅이 늘 data-theme을 붙이므로 평소에는 첫 블록만 쓴다. */
 :root[data-theme="dark"] {
@@ -71,7 +76,6 @@
   --color-text-1: var(--mw-color-text-primary);
   --color-text-2: var(--mw-color-text-secondary);
   --color-text-3: var(--mw-color-text-muted);
-  --color-red:    #ff7b72;
 
   --color-google-bg:     var(--mw-color-bg-raised);
   --color-google-border: var(--mw-color-border);
@@ -92,7 +96,6 @@
     --color-text-1: var(--mw-color-text-primary);
     --color-text-2: var(--mw-color-text-secondary);
     --color-text-3: var(--mw-color-text-muted);
-    --color-red:    #ff7b72;
 
     --color-google-bg:     var(--mw-color-bg-raised);
     --color-google-border: var(--mw-color-border);
@@ -157,7 +160,27 @@ body {
 .auth-desc { color: var(--color-text-2); font-size: 0.88rem; margin-bottom: 24px; line-height: 1.6; }
 .auth-desc--lg { font-size: 0.9rem; }
 .auth-desc-sub { font-size: 0.82rem; color: var(--color-text-3); }
-.auth-error { color: var(--color-red); font-size: 0.82rem; margin: 10px 0; font-weight: 500; }
+
+/* ── 오류 줄, 안내 줄 ──
+   .auth-live는 화면 읽기 프로그램에 알리는 영역이다. 글이 없을 때는 자리를 차지하지 않는다.
+   요청을 보내지 않고 멈출 때 포커스가 여기로 오므로 포커스 선을 그린다 */
+.auth-live { border-radius: 6px; }
+.auth-live:focus { outline: none; }
+.auth-live:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
+.auth-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.auth-notice--warning { color: var(--color-notice-warning); }
+.auth-notice--info { color: var(--color-notice-info); }
+/* 아이콘은 첫 줄 글자 가운데에 맞춘다(줄 높이 1.5em에서 아이콘 16px을 뺀 나머지의 반) */
+.auth-notice-icon { flex: none; margin-top: calc((1.5em - 16px) / 2); }
+.auth-notice-text { min-width: 0; overflow-wrap: anywhere; }
 
 /* ── 입력 ── */
 .auth-field { margin-bottom: 14px; }
@@ -205,7 +228,11 @@ body {
   font-size: 0.87rem;
   cursor: pointer;
   padding: 6px 4px;
-  min-height: 32px;
+  /* 글자 버튼도 누를 곳은 44px 이상이다(회원가입, 다른 방법으로 로그인, 잇지 않고 돌아가기, 취소, 돌아가기) */
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
 }
 .auth-ghost--muted { color: var(--color-text-3); }
 .auth-ghost--small { font-size: 0.82rem; }
@@ -222,16 +249,19 @@ body {
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
+  /* 두 버튼의 높이가 같다. 테두리가 없는 카카오도 같은 두께의 투명 테두리를 둔다 */
+  min-height: 48px;
+  border: 1.5px solid transparent;
 }
 .auth-social--google {
-  border: 1.5px solid var(--color-google-border);
+  border-color: var(--color-google-border);
   background: var(--color-google-bg);
   color: var(--color-google-text);
   margin-bottom: 10px;
 }
 /* 구글만 켜져 있으면 아래에 다른 버튼이 없다 */
 .auth-social--google:last-child { margin-bottom: 0; }
-.auth-social--kakao { border: none; background: var(--color-kakao-bg); color: var(--color-kakao-text); }
+.auth-social--kakao { background: var(--color-kakao-bg); color: var(--color-kakao-text); }
 /* 켜진 제공자 목록을 읽는 동안: 자리는 차지하고 보이지도 눌리지도 않는다 */
 .auth-social-area--pending { visibility: hidden; }
 
@@ -239,10 +269,11 @@ body {
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--color-text-3); font-size: 0.8rem; }
 .auth-divider-line { flex: 1; height: 1px; background-color: var(--color-border); }
 
-.auth-foot { text-align: center; margin-top: 22px; font-size: 0.87rem; color: var(--color-text-2); }
-.auth-foot--compact { margin-top: 16px; font-size: 0.85rem; }
-.auth-foot--register { margin-top: 20px; }
-.auth-back { text-align: center; margin-top: 8px; }
+/* 글자 버튼이 44px로 커진 만큼 위 여백을 줄여 줄 사이가 전과 같게 한다 */
+.auth-foot { text-align: center; margin-top: 16px; font-size: 0.87rem; color: var(--color-text-2); }
+.auth-foot--compact { margin-top: 10px; font-size: 0.85rem; }
+.auth-foot--register { margin-top: 14px; }
+.auth-back { text-align: center; margin-top: 0; }
 
 /* ── OAuth 확인 ── */
 .auth-avatar {

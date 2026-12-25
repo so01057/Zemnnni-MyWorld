@@ -92,7 +92,17 @@ body {
 .btn-primary:hover { background: var(--color-primary-hover); }
 .btn-primary:active { opacity: 0.9; }
 
-.btn-create { padding: 9px 18px; font-size: 0.85rem; }
+/* 헤더의 새 포트폴리오: 보이는 높이는 그대로 두고 누를 곳만 위아래로 넓힌다. 크기는 공용 헤더의 --header-hit-size를 따른다 */
+.btn-create { position: relative; padding: 9px 18px; font-size: 0.85rem; }
+.btn-create::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--header-hit-size);
+  transform: translateY(-50%);
+}
 
 .btn-secondary {
   background: var(--color-bg-surface);

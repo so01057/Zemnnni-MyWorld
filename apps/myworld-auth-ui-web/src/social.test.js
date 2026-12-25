@@ -97,8 +97,8 @@ test('화면: 목록을 읽는 동안은 자리만 잡고 보이지도 눌리지
 });
 
 test('화면: 주소의 error는 아는 코드의 문구로만 보이고, 읽은 뒤 주소에서 지운다', () => {
-  assert.match(app, /useState\(\(\) => \(oauthPending \? '' : oauthErrorMessage\(window\.location\.search\)\)\);/);
-  assert.equal([...app.matchAll(/oauthErrorMessage\(/g)].length, 1);
+  assert.match(app, /const socialLine = useNoticeLine\(oauthPending \? undefined : oauthNotice\(window\.location\.search\)\);/);
+  assert.equal([...app.matchAll(/oauth(Notice|ErrorMessage)\(/g)].length, 1);
   assert.match(app, /replaceState\(\{\}, '', window\.location\.pathname \+ searchWithoutError\(window\.location\.search\)\);/);
   assert.doesNotMatch(app, /setError\([^)]*urlParams/);
 });

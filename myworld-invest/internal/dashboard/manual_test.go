@@ -24,7 +24,7 @@ func (f fakeManual) Positions(context.Context, string) ([]ManualPosition, error)
 
 func hand(label, code, currency string, quantity int64, avg string, current *jv.Decimal) ManualPosition {
 	return ManualPosition{AccountLabel: label, StockCode: code, StockName: s(code + " 이름"), Market: s("TEST"),
-		Currency: currency, Quantity: quantity, AvgPrice: *n(avg), CurrentPrice: current}
+		Currency: currency, Quantity: jv.FromInt(quantity), AvgPrice: *n(avg), CurrentPrice: current}
 }
 
 func build(t *testing.T, keys Keys, clients ClientFor, list ...ManualPosition) Response {
@@ -63,7 +63,7 @@ func TestUserWithoutKeysGetsDashboardOfDomesticManualHoldings(t *testing.T) {
 	}
 	top := res.Positions[0]
 	if top.StockCode != "000001" || top.AccountNickname != "키움" || top.BrokerCode != ManualBroker ||
-		top.KeyID != ManualKeyID("키움") || top.Currency != "KRW" || top.Quantity != 10 {
+		top.KeyID != ManualKeyID("키움") || top.Currency != "KRW" || top.Quantity.String() != "10" {
 		t.Fatalf("top = %+v", top)
 	}
 	amount(t, "avgPrice", "1000", *top.AvgPrice)
@@ -104,7 +104,7 @@ func TestForeignManualHoldingUsesTheRateABrokerAccountGave(t *testing.T) {
 	toss := &fakeClient{code: "TOSS", bal: broker.Balance{
 		TotalEvaluationAmount: n("400000"), TotalPurchaseAmount: n("500000"), TotalProfitAmount: n("-100000"),
 		ForeignEvaluationUsd: n("320"), ForeignEvaluationKrw: n("400000"), ForeignPurchaseKrw: n("500000"), UsdKrwRate: n("1250"),
-		Positions: []broker.Position{{StockCode: "TESTA", Currency: s("USD"), Quantity: 2, EvaluationAmount: n("320"),
+		Positions: []broker.Position{{StockCode: "TESTA", Currency: s("USD"), Quantity: jv.FromInt(2), EvaluationAmount: n("320"),
 			EvaluationAmountKrw: n("400000")}},
 	}}
 	res := build(t, fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss),
@@ -199,7 +199,7 @@ func TestManualHoldingWithoutQuoteShowsNullPriceAndAddsNothing(t *testing.T) {
 	}
 	missing := res.Positions[1]
 	if missing.StockCode != "000002" || missing.CurrentPrice != nil || missing.EvaluationAmount != nil ||
-		missing.EvaluationAmountKrw != nil || missing.ProfitAmount != nil || missing.ProfitRate != nil || missing.Quantity != 7 {
+		missing.EvaluationAmountKrw != nil || missing.ProfitAmount != nil || missing.ProfitRate != nil || missing.Quantity.String() != "7" {
 		t.Fatalf("missing = %+v", missing)
 	}
 	amount(t, "missing avgPrice", "3000", *missing.AvgPrice)
@@ -263,7 +263,7 @@ func TestManualHoldingsThatCannotBeReadFailTheDashboard(t *testing.T) {
 func TestSnapshotCountsAccountsWithoutManualGroups(t *testing.T) {
 	ctx := context.Background()
 	toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("100"), Positions: []broker.Position{
-		{StockCode: "000001", Currency: s("KRW"), Quantity: 1, EvaluationAmount: n("100")},
+		{StockCode: "000001", Currency: s("KRW"), Quantity: jv.FromInt(1), EvaluationAmount: n("100")},
 	}}}
 	manual := fakeManual{list: []ManualPosition{
 		hand("키움", "000002", "KRW", 10, "1000", n("1500")),

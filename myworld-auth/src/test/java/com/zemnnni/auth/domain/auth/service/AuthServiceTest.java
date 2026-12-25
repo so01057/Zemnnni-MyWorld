@@ -2,6 +2,7 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
@@ -26,10 +27,15 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -146,7 +152,7 @@ class AuthServiceTest {
                     () -> authService.login(new LoginRequest("testuser", "any_pwd")));
             assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
         }
-        verifyNoInteractions(passwordEncoder, refreshTokenService);
+        verifyNoInteractions(refreshTokenService);
     }
 
     @Test
@@ -163,12 +169,17 @@ class AuthServiceTest {
                 .build();
 
         given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
+        given(passwordEncoder.matches("correct_pwd", "hashed_pwd")).willReturn(true);
 
         /* when & then */
         ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {
             authService.login(request);
         });
         assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.ACCOUNT_LOCKED);
+
+        ZemnnniException mismatch = assertThrows(ZemnnniException.class,
+                () -> authService.login(new LoginRequest("testuser", "wrong_pwd")));
+        assertThat(mismatch.getErrorCode()).isEqualTo(AuthErrorCode.LOGIN_FAILED);
     }
 
     @Test
@@ -178,13 +189,119 @@ class AuthServiceTest {
         String userId = "01hqp15abcde1234567890efgh";
 
         given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        runAfterRevoked();
 
         /* when */
         authService.logout(userId, null);
 
         /* then */
         verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), eq(Duration.ofMillis(JwtUtils.getExpirationTimeMs())));
-        verify(refreshTokenService).revokeAllForUser(userId);
+        verify(refreshTokenService).revokeAllForUser(eq(userId), eq(AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS), any(Runnable.class));
+    }
+
+    /* 리프레시 토큰을 끊은 뒤에 돌리라고 넘긴 일을 돌린다 */
+    @Test
+    @DisplayName("로그아웃 시각을 적는 일이 제한 시간 안에 끝나지 않으면 로그아웃은 예외로 끝나고 다시 시도하지 않는다")
+    void logout_FailsWhenLogoutTimeWriteDoesNotFinish() throws Exception {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+        java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        doAnswer(invocation -> {
+            try {
+                new java.util.concurrent.CountDownLatch(1).await(30, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        runAfterRevoked();
+        authService.logoutTimeWriteLimitMs = 100;
+
+        /* when & then */
+        assertThrows(org.springframework.dao.QueryTimeoutException.class, () -> authService.logout(userId, null));
+        assertThat(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        verify(refreshTokenService, times(1)).revokeAllForUser(eq(userId), eq(AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS), any(Runnable.class));
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각을 적다 난 예외는 그대로 전해진다")
+    void logout_PassesOnLogoutTimeWriteFailure() {
+        /* given */
+        String userId = "01hqp15abcde1234567890efgh";
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        org.mockito.Mockito.doThrow(new IllegalStateException("made-up"))
+                .when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        runAfterRevoked();
+
+        /* when & then */
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> authService.logout(userId, null));
+        assertThat(thrown).hasMessage("made-up");
+        verify(refreshTokenService, times(1)).revokeAllForUser(eq(userId), eq(AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS), any(Runnable.class));
+    }
+
+    private void runAfterRevoked() {
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(2).run();
+            return null;
+        }).when(refreshTokenService).revokeAllForUser(anyString(), anyLong(), any(Runnable.class));
+    }
+
+    private static UserRowLockTimeoutException lockTimeout() {
+        return new UserRowLockTimeoutException(new IllegalStateException("made-up"));
+    }
+
+    @Test
+    @DisplayName("로그아웃 시각은 리프레시 토큰을 끊는 일에 넘겨 그 안에서 적는다")
+    void logout_RecordsLogoutTimeOnlyInsideRevocation() {
+        String userId = "01hqp15abcde1234567890efgh";
+
+        authService.logout(userId, null);
+
+        verify(refreshTokenService).revokeAllForUser(eq(userId), anyLong(), any(Runnable.class));
+        verify(stringRedisTemplate, never()).opsForValue();
+    }
+
+    @Test
+    @DisplayName("사용자 행 잠금을 얻지 못한 로그아웃은 다시 시도해서 끝낸다")
+    void logout_RetriesAfterLockTimeout() {
+        String userId = "01hqp15abcde1234567890efgh";
+        authService.logoutRetryPauseMs = 0;
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        doThrow(lockTimeout())
+                .doAnswer(invocation -> {
+                    invocation.<Runnable>getArgument(2).run();
+                    return null;
+                })
+                .when(refreshTokenService).revokeAllForUser(anyString(), anyLong(), any(Runnable.class));
+
+        authService.logout(userId, null);
+
+        verify(refreshTokenService, times(2)).revokeAllForUser(eq(userId), anyLong(), any(Runnable.class));
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("다시 시도해도 사용자 행 잠금을 얻지 못한 로그아웃은 503으로 끝나고 로그아웃 시각을 적지 않는다")
+    void logout_GivesUpAfterRetries() {
+        String userId = "01hqp15abcde1234567890efgh";
+        authService.logoutRetryPauseMs = 0;
+        doThrow(lockTimeout()).when(refreshTokenService).revokeAllForUser(anyString(), anyLong(), any(Runnable.class));
+
+        ZemnnniException exception = assertThrows(UserRowLockTimeoutException.class, () -> authService.logout(userId, null));
+
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.SESSION_BUSY);
+        verify(refreshTokenService, times(AuthService.LOGOUT_ATTEMPTS)).revokeAllForUser(eq(userId), anyLong(), any(Runnable.class));
+        verify(stringRedisTemplate, never()).opsForValue();
+    }
+
+    @Test
+    @DisplayName("로그아웃의 시도 횟수와 대기 시간은 합쳐 15초 안이다")
+    void logout_WaitBudget() {
+        long total = AuthService.LOGOUT_ATTEMPTS * AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS
+                + (AuthService.LOGOUT_ATTEMPTS - 1) * AuthService.LOGOUT_RETRY_PAUSE_MS;
+
+        assertThat(total).isLessThanOrEqualTo(15_000);
     }
 
     @Test
@@ -199,7 +316,7 @@ class AuthServiceTest {
 
         /* then */
         verify(stringRedisTemplate, never()).opsForValue();
-        verify(refreshTokenService).revokeAllForUser(userId);
+        verify(refreshTokenService).revokeAllForUser(eq(userId), anyLong(), any(Runnable.class));
     }
 
     @Test
@@ -208,6 +325,6 @@ class AuthServiceTest {
         /* when & then */
         assertDoesNotThrow(() -> authService.logout(" ", null));
         verify(stringRedisTemplate, never()).opsForValue();
-        verify(refreshTokenService, never()).revokeAllForUser(anyString());
+        verify(refreshTokenService, never()).revokeAllForUser(anyString(), anyLong(), any(Runnable.class));
     }
 }
