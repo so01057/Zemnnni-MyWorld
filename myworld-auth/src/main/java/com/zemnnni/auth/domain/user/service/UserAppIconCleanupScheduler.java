@@ -5,6 +5,8 @@ import com.zemnnni.auth.domain.user.entity.UserAppIcon;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
 import com.zemnnni.common.storage.StorageClient;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Clock;
@@ -21,37 +23,70 @@ import java.util.List;
 @Slf4j
 public class UserAppIconCleanupScheduler {
 
+    public static final String CRON = "0 30 3 * * *";
+    /* 컨테이너 시간대(운영은 UTC)와 상관없이 한국 시각 새벽에 돌게 cron 시간대를 고정한다 */
+    public static final String ZONE = "Asia/Seoul";
+    public static final int GRACE_PERIOD_DAYS = 3;
+
     private static final int[] ICON_SIZES = {192, 512, 180};
-    private static final int GRACE_PERIOD_DAYS = 3;
 
     private final UserAppIconRepository userAppIconRepository;
-    private final StorageClient storageClient;
+    private final ObjectProvider<StorageClient> storageClientProvider;
     private final Clock clock;
 
-    public UserAppIconCleanupScheduler(UserAppIconRepository userAppIconRepository, StorageClient storageClient, Clock clock) {
+    public UserAppIconCleanupScheduler(UserAppIconRepository userAppIconRepository,
+                                       ObjectProvider<StorageClient> storageClientProvider, Clock clock) {
         this.userAppIconRepository = userAppIconRepository;
-        this.storageClient = storageClient;
+        this.storageClientProvider = storageClientProvider;
         this.clock = clock;
     }
 
-    /* 매일 새벽 3시30분 - ORPHANED 전환 후 유예기간(3일)이 지난 아이콘을 정리 */
-    @Scheduled(cron = "0 30 3 * * *")
+    /* 매일 한국 시각 새벽 3시30분 - ORPHANED 전환 후 유예기간(3일)이 지난 아이콘을 정리.
+       유예 기준 시각(cutoff)은 orphanedDt를 적을 때와 같은 JVM 기본 시간대로 계산한다 */
+    @Scheduled(cron = CRON, zone = ZONE)
     public void cleanupOrphanedIcons() {
-        LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(GRACE_PERIOD_DAYS);
-        List<UserAppIcon> targets = userAppIconRepository.findByStatusAndOrphanedDtBefore(IconStatus.ORPHANED.value(), cutoff);
-        log.info("[UserAppIconCleanupScheduler] 정리 대상 아이콘 {}건 조회됨", targets.size());
+        StorageClient storageClient = storageClientProvider.getIfAvailable();
+        if (storageClient == null) {
+            log.info("[UserAppIconCleanupScheduler] 아이콘 정리 배치 건너뜀 - 저장소 설정 없음");
+            return;
+        }
 
+        LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(GRACE_PERIOD_DAYS);
+        List<UserAppIcon> targets = userAppIconRepository.findCleanupTargets(IconStatus.ORPHANED.value(), cutoff);
+
+        int deleted = 0;
         for (UserAppIcon icon : targets) {
-            try {
-                for (int size : ICON_SIZES) {
-                    storageClient.delete(icon.getStoragePrefix() + "icon-" + size + ".png");
-                }
-                userAppIconRepository.delete(icon);
-                log.info("[UserAppIconCleanupScheduler] 아이콘 정리 완료 - Id: {}", icon.getId());
-            } catch (Exception e) {
-                /* 개별 실패가 나머지 정리 대상 처리를 막지 않도록 격리 (StockMasterSyncService 컨벤션) */
-                log.error("[UserAppIconCleanupScheduler] 아이콘 정리 실패 - Id: {}", icon.getId(), e);
+            if (cleanupOne(storageClient, icon)) {
+                deleted++;
             }
         }
+        log.info("[UserAppIconCleanupScheduler] 아이콘 정리 배치 끝 - 대상: {}건, 지움: {}건, 실패: {}건",
+                targets.size(), deleted, targets.size() - deleted);
+    }
+
+    /* 아이콘 하나의 파일과 줄을 지운다. 하나가 실패해도 나머지는 계속 처리한다.
+       로그에는 아이콘 id와 예외 종류만 남긴다. 예외 메시지와 스택에는 객체 이름(사용자 ID 포함)이 들어갈 수 있다 */
+    private boolean cleanupOne(final StorageClient storageClient, final UserAppIcon icon) {
+        try {
+            /* StorageClient.delete는 객체가 이미 없으면 예외 없이 지나간다. 여기서 나는 예외는 저장소에 닿지 못했거나
+               저장소가 거절한 경우라, 줄을 남겨 다음 날 다시 한다(줄을 지우면 파일을 찾을 길이 없어진다) */
+            for (int size : ICON_SIZES) {
+                storageClient.delete(icon.getStoragePrefix() + "icon-" + size + ".png");
+            }
+        } catch (RuntimeException e) {
+            log.error("[UserAppIconCleanupScheduler] 아이콘 파일 삭제 실패, 줄을 남기고 다음 배치에서 다시 함 - Id: {}, 원인: {}",
+                    icon.getId(), e.getClass().getSimpleName());
+            return false;
+        }
+
+        try {
+            userAppIconRepository.delete(icon);
+        } catch (DataAccessException e) {
+            log.error("[UserAppIconCleanupScheduler] 아이콘 줄 삭제 실패 - Id: {}, 원인: {}",
+                    icon.getId(), e.getClass().getSimpleName());
+            return false;
+        }
+        log.info("[UserAppIconCleanupScheduler] 아이콘 정리 완료 - Id: {}", icon.getId());
+        return true;
     }
 }
