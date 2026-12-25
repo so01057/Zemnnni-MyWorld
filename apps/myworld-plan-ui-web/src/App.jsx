@@ -2,11 +2,11 @@
  * @작성자 : jaemin.shin
  * @파일명 : App
  * @작성일 : 2026-07-03
- * @설명 : myworld 공유 캘린더(TODO) — TimeTree 벤치마킹 월간 캘린더 대시보드
+ * @설명 : myworld 공유 캘린더 — TimeTree 벤치마킹 월간 캘린더 대시보드
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
@@ -175,7 +175,7 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
-/* ── 헤더 알림 벨 - 마감일 알림 목록 + 브라우저 푸시 구독 켜기. plan 앱 헤더에만 붙는다(AppHeader 자체는 안 건드림) ── */
+/* ── 헤더 알림 벨 - 알림 목록 + 브라우저 푸시 구독 켜기. plan 앱 헤더에만 붙는다(AppHeader 자체는 안 건드림) ── */
 function NotificationBell({ api }) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -395,7 +395,7 @@ function PlanOptionsMenu({
   calendars, visibleIds, onToggleVisible, onSolo, onShowAll, activeCalendarId, onSelectSettings, onAdd,
   showHolidays, onToggleShowHolidays, showAnniversaries, onToggleShowAnniversaries,
   showPeriod, onToggleShowPeriod,
-  dueDateNotification, onToggleDueDateNotification, notificationTime, onChangeNotificationTime,
+  notificationTime, onChangeNotificationTime,
   onShowRecurrenceManager,
 }) {
   const [open, setOpen] = useState(false);
@@ -498,13 +498,10 @@ function PlanOptionsMenu({
           <ToggleRow label="공휴일 표시" checked={showHolidays} onChange={onToggleShowHolidays} />
           <ToggleRow label="기념일 표시" checked={showAnniversaries} onChange={onToggleShowAnniversaries} />
           <ToggleRow label="Pink 주기 표시" checked={showPeriod} onChange={onToggleShowPeriod} />
-          <ToggleRow label="마감일 알림" checked={dueDateNotification} onChange={onToggleDueDateNotification} />
-          {dueDateNotification && (
-            <label className="notif-time-setting">
-              알림 시각
-              <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
-            </label>
-          )}
+          <label className="notif-time-setting">
+            알림 시각
+            <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
+          </label>
 
           <div className="calendar-dropdown-divider" />
           <button type="button" className="btn-secondary" onClick={() => { closeToTrigger(); onShowRecurrenceManager(); }}>🔁 반복 일정 관리</button>
@@ -898,99 +895,6 @@ function PeriodCalendarGrid({ year, month, periodByDay, onDayClick, onOutsideDay
         <OwnPeriodBars bars={ownBars} />
       </div>
     </div>
-  );
-}
-
-const KANBAN_STATUS_COLUMNS = [
-  { key: 'TODO', label: '예정' },
-  { key: 'IN_PROGRESS', label: '진행중' },
-  { key: 'DONE', label: '완료' },
-];
-
-/* ── 칸반 보드 - 캘린더 탭에서 이미 로드해둔 events(현재 cursor 월 기준 앞뒤 약 3개월 범위)를
-   상태별로 나눠 보여준다. 반복 일정의 가상 회차도 그대로 포함됨(합성 id라 드래그해서 옮기면
-   서버가 알아서 실체화 후 상태를 저장). 드래그앤드롭은 별도 라이브러리 없이 HTML5 네이티브 API로 처리 ── */
-function KanbanBoard({ events, calendars, visibleIds, onCardClick, onStatusChange, compact }) {
-  const [dragOverStatus, setDragOverStatus] = useState(null);
-  /* 좁은 화면에서는 상태 탭으로 한 번에 한 열만 보인다(데스크톱은 3열 그대로) */
-  const [activeStatus, setActiveStatus] = useState('TODO');
-  const colorOf = (calId) => calendars.find((c) => c.id === calId)?.color ?? '#3172E0';
-
-  const columns = useMemo(() => {
-    const visible = events.filter((ev) => visibleIds.includes(ev.calendarId));
-    const grouped = { TODO: [], IN_PROGRESS: [], DONE: [] };
-    for (const ev of visible) {
-      const status = grouped[ev.status] ? ev.status : 'TODO';
-      grouped[status].push(ev);
-    }
-    for (const key of Object.keys(grouped)) {
-      grouped[key].sort((a, b) => new Date(a.startDt) - new Date(b.startDt));
-    }
-    return grouped;
-  }, [events, visibleIds]);
-
-  const handleDrop = (e, status) => {
-    e.preventDefault();
-    setDragOverStatus(null);
-    const id = e.dataTransfer.getData('text/plain');
-    if (!id) return;
-    onStatusChange(id, status);
-  };
-
-  const shownColumns = compact ? KANBAN_STATUS_COLUMNS.filter(({ key }) => key === activeStatus) : KANBAN_STATUS_COLUMNS;
-
-  return (
-    <>
-    {compact && (
-      <SegmentedControl
-        label="일정 상태"
-        options={KANBAN_STATUS_COLUMNS.map(({ key, label }) => ({ value: key, label, count: columns[key].length }))}
-        value={activeStatus}
-        onChange={setActiveStatus}
-        stretch
-      />
-    )}
-    <div className={`kanban-board${compact ? ' compact' : ''}`}>
-      {shownColumns.map(({ key, label }) => (
-        <div
-          key={key}
-          className={`kanban-column${dragOverStatus === key ? ' drag-over' : ''}`}
-          onDragOver={(e) => { e.preventDefault(); setDragOverStatus(key); }}
-          onDragLeave={() => setDragOverStatus((s) => (s === key ? null : s))}
-          onDrop={(e) => handleDrop(e, key)}
-        >
-          {!compact && (
-            <div className="kanban-column-header">
-              <span>{label}</span>
-              <span className="kanban-column-count">{columns[key].length}</span>
-            </div>
-          )}
-          <div className="kanban-cards">
-            {columns[key].length === 0 && <p className="kanban-empty">일정이 없어요.</p>}
-            {columns[key].map((ev) => {
-              const d = new Date(ev.startDt);
-              return (
-                <div
-                  key={ev.id}
-                  className="kanban-card"
-                  draggable
-                  onDragStart={(e) => e.dataTransfer.setData('text/plain', ev.id)}
-                  onClick={() => onCardClick(ev)}
-                >
-                  <div className="kanban-card-title">
-                    <span className="kanban-card-dot" style={{ background: ev.color || colorOf(ev.calendarId) }} />
-                    {(ev.recurrenceGroupId || ev.recurrenceRuleId) && '🔁 '}
-                    {ev.title}
-                  </div>
-                  <div className="kanban-card-date">{d.getMonth() + 1}/{d.getDate()}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
-    </>
   );
 }
 
@@ -1583,9 +1487,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   const startLabelId = useId();
   const endLabelId = useId();
   const untilLabelId = useId();
-  const [todos, setTodos] = useState([]);
-  const [todoText, setTodoText] = useState('');
-  const [todoDueDate, setTodoDueDate] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [members, setMembers] = useState([]);
@@ -1593,7 +1494,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   useEffect(() => {
     if (mode === 'edit') {
       api(`/events/${initial.id}/comments`).then(setComments).catch(() => {});
-      api(`/events/${initial.id}/todos`).then(setTodos).catch(() => {});
     }
   }, [mode, initial.id, api]);
 
@@ -1646,8 +1546,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
         color: form.color || null,
         assigneeUserIds: form.assigneeUserIds ?? [],
       };
-      /* 상태는 수정 폼에서만 고른다 - 칸반 드래그와 같은 PUT /events/{id}의 status 필드 */
-      if (mode === 'edit' && form.status) payload.status = form.status;
       if (isRecurring) {
         const recurrenceExtra = {};
         if (form.recurrenceType === 'WEEKLY') {
@@ -1716,28 +1614,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
     setComments((c) => c.filter((x) => x.id !== commentId));
   };
 
-  const addTodo = async () => {
-    if (!todoText.trim()) return;
-    const saved = await api(`/events/${initial.id}/todos`, {
-      method: 'POST',
-      body: JSON.stringify({ content: todoText.trim(), dueDate: todoDueDate ? dateToString(todoDueDate, 'date') : null }),
-    });
-    setTodos((t) => [...t, saved]);
-    setTodoText('');
-    setTodoDueDate(null);
-  };
-
-  const toggleTodo = async (todo) => {
-    const nextDoneYn = todo.doneYn === 'Y' ? 'N' : 'Y';
-    const saved = await api(`/events/${initial.id}/todos/${todo.id}`, { method: 'PUT', body: JSON.stringify({ doneYn: nextDoneYn }) });
-    setTodos((t) => t.map((x) => (x.id === todo.id ? saved : x)));
-  };
-
-  const deleteTodo = async (todoId) => {
-    await api(`/events/${initial.id}/todos/${todoId}`, { method: 'DELETE' });
-    setTodos((t) => t.filter((x) => x.id !== todoId));
-  };
-
   return (
     <PlanModal
       onClose={onClose}
@@ -1764,15 +1640,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           <label className="form-label">제목</label>
           <input className="form-input" value={form.title ?? ''} onChange={(e) => set('title', e.target.value)} autoFocus />
         </div>
-
-        {mode === 'edit' && (
-          <div className="form-row">
-            <label className="form-label" htmlFor="event-status">상태</label>
-            <select id="event-status" className="form-select" value={form.status ?? 'TODO'} onChange={(e) => set('status', e.target.value)}>
-              {KANBAN_STATUS_COLUMNS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </div>
-        )}
 
         <div className="form-row">
           <label className="form-label">라벨 색상</label>
@@ -1977,35 +1844,6 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
 
         {mode === 'edit' && (
           <div className="form-row">
-            <label className="form-label">할 일</label>
-            <div className="todo-list">
-              {todos.map((t) => {
-                const overdue = t.dueDate && t.doneYn !== 'Y' && t.dueDate < dateKey(new Date());
-                return (
-                  <div key={t.id} className={`todo-item${t.doneYn === 'Y' ? ' done' : ''}`}>
-                    <label className="todo-item-check">
-                      <input type="checkbox" checked={t.doneYn === 'Y'} onChange={() => toggleTodo(t)} />
-                      <span className="todo-item-content">{t.content}</span>
-                      {t.dueDate && (
-                        <span className={`todo-item-due${overdue ? ' overdue' : ''}`}>~{shortDate(t.dueDate)}까지</span>
-                      )}
-                    </label>
-                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => deleteTodo(t.id)}>삭제</button>
-                  </div>
-                );
-              })}
-              {todos.length === 0 && <p style={{ fontSize: '0.8rem', color: 'var(--color-text-3)' }}>할 일이 없습니다.</p>}
-            </div>
-            <div className="comment-input-row">
-              <input className="form-input" value={todoText} onChange={(e) => setTodoText(e.target.value)} placeholder="할 일 추가" onKeyDown={(e) => e.key === 'Enter' && addTodo()} />
-              <DatePicker mode="date" aria-label="할 일 마감일" selected={todoDueDate} onChange={setTodoDueDate} />
-              <button type="button" className="btn-secondary" onClick={addTodo}>추가</button>
-            </div>
-          </div>
-        )}
-
-        {mode === 'edit' && (
-          <div className="form-row">
             <label className="form-label">댓글</label>
             <div className="comment-list">
               {comments.map((c) => (
@@ -2064,16 +1902,13 @@ export default function App() {
   const [showPeriod, setShowPeriod] = useState(true);
   const [defaultCycleLength, setDefaultCycleLength] = useState(null);
   const [historyCycleCount, setHistoryCycleCount] = useState(null);
-  const [dueDateNotification, setDueDateNotification] = useState(true);
+  /* 화면에서는 쓰지 않는다. 지금 서버는 이 칸이 빠진 저장을 'Y'로 덮어쓰므로 받은 값을 그대로 돌려보낸다.
+     응답에 없으면(undefined) 요청에도 들어가지 않는다 */
+  const [dueDateNotificationYn, setDueDateNotificationYn] = useState();
   const [notificationTime, setNotificationTime] = useState('09:00');
   const [calendars, setCalendars] = useState([]);
   const [visibleIds, setVisibleIds] = useState([]);
   const [events, setEvents] = useState([]);
-  /* 칸반 보드는 캘린더 탭의 cursor(보고 있는 달)와 무관하게 독립된 기간 검색조건을 가진다.
-     기본값: 오늘 기준 -1개월(밀린 할 일 포함) ~ +3개월 */
-  const [kanbanFrom, setKanbanFrom] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d; });
-  const [kanbanTo, setKanbanTo] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() + 3); return d; });
-  const [kanbanEvents, setKanbanEvents] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [periodDays, setPeriodDays] = useState([]);
   const [periodMarkers, setPeriodMarkers] = useState([]);
@@ -2144,7 +1979,7 @@ export default function App() {
       setShowPeriod(s.showPeriodYn !== 'N');
       setDefaultCycleLength(s.defaultCycleLength ?? null);
       setHistoryCycleCount(s.historyCycleCount ?? null);
-      setDueDateNotification(s.dueDateNotificationYn !== 'N');
+      setDueDateNotificationYn(s.dueDateNotificationYn);
       setNotificationTime(s.notificationTime ? s.notificationTime.slice(0, 5) : '09:00');
     }).catch(() => {});
   }, [accessToken, api]);
@@ -2159,12 +1994,12 @@ export default function App() {
         showPeriodYn: showPeriod ? 'Y' : 'N',
         defaultCycleLength,
         historyCycleCount,
-        dueDateNotificationYn: dueDateNotification ? 'Y' : 'N',
+        dueDateNotificationYn,
         notificationTime,
         ...overrides,
       }),
     });
-  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, dueDateNotification, notificationTime]);
+  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, dueDateNotificationYn, notificationTime]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -2188,20 +2023,6 @@ export default function App() {
     const data = await api(`/events?from=${from}&to=${to}`);
     setEvents(data);
   }, [api, year, month]);
-
-  const loadKanbanEvents = useCallback(async () => {
-    const from = `${dateKey(kanbanFrom)}T00:00:00`;
-    const to   = `${dateKey(kanbanTo)}T23:59:59`;
-    const data = await api(`/events?from=${from}&to=${to}`);
-    setKanbanEvents(data);
-  }, [api, kanbanFrom, kanbanTo]);
-
-  const resetKanbanRange = () => {
-    const from = new Date(); from.setMonth(from.getMonth() - 1);
-    const to = new Date(); to.setMonth(to.getMonth() + 3);
-    setKanbanFrom(from);
-    setKanbanTo(to);
-  };
 
   const loadHolidays = useCallback(async () => {
     const rangeStart = new Date(year, month - 1, 25);
@@ -2261,11 +2082,6 @@ export default function App() {
       .catch(() => {})
       .finally(() => setEventsLoading(false));
   }, [accessToken, calendars.length, loadEvents]);
-
-  useEffect(() => {
-    if (!accessToken || calendars.length === 0) return;
-    loadKanbanEvents().catch(() => {});
-  }, [accessToken, calendars.length, loadKanbanEvents]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -2381,17 +2197,6 @@ export default function App() {
   /* 그리드 가장자리에 채워지는 전월말/익월초 날짜를 클릭했을 때 - 그 날짜로 새 일정을 만들지 않고 해당 월로 이동만 시킨다 */
   const gotoMonth = (date) => setCursor(new Date(date.getFullYear(), date.getMonth(), 1));
 
-  /* 칸반 보드에서 카드를 다른 칸으로 드롭했을 때 - id가 가상 회차여도 서버가 알아서 실체화 후 상태를 저장한다 */
-  const updateEventStatus = async (eventId, status) => {
-    await api(`/events/${eventId}`, { method: 'PUT', body: JSON.stringify({ status }) });
-    await loadKanbanEvents();
-  };
-
-  /* 일정 모달은 캘린더/칸반 어느 쪽에서 열렸든 저장·삭제 시 두 목록을 함께 새로고침한다 */
-  const refreshEvents = async () => {
-    await Promise.all([loadEvents(), loadKanbanEvents()]);
-  };
-
   const openCreateEvent = (date) => {
     if (calendars.length === 0) { setAddCalModal('create'); return; }
     const dstr = dateKey(date);
@@ -2426,7 +2231,7 @@ export default function App() {
   /*
    * 달력 막대로 연 수정 창이면 닫은 뒤 포커스를 둘 일정 id·날짜 칸을 기억한다. 닫을 때는 PlanModal이 연 막대로 돌려주고,
    * 저장·삭제로 막대가 다시 그려져 포커스가 BODY로 빠지면 같은 일정의 새 막대(없으면 그 날짜 칸)로 옮긴다.
-   * 그날 창·칸반·딥링크로 열면 기억하지 않는다(그날 창은 날짜 칸으로 돌아가는 기존 규칙 그대로)
+   * 그날 창·딥링크로 열면 기억하지 않는다(그날 창은 날짜 칸으로 돌아가는 기존 규칙 그대로)
    */
   const eventReturnRef = useRef(null);
   const [eventRefocusTick, setEventRefocusTick] = useState(0);
@@ -2436,7 +2241,7 @@ export default function App() {
   };
   const refreshAfterEventChange = async () => {
     try {
-      await refreshEvents();
+      await loadEvents();
     } finally {
       setEventRefocusTick((n) => n + 1);
     }
@@ -2533,7 +2338,6 @@ export default function App() {
       <main className="plan-main">
         <div className="plan-view-tabs">
           <button type="button" className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} onClick={() => setActiveView('events')}>일정 캘린더</button>
-          <button type="button" className={`plan-view-tab${activeView === 'kanban' ? ' active' : ''}`} onClick={() => setActiveView('kanban')}>칸반 보드</button>
           <button type="button" className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} onClick={() => setActiveView('period')}>Pink 캘린더</button>
         </div>
 
@@ -2562,8 +2366,6 @@ export default function App() {
                   onToggleShowAnniversaries={(e) => { const v = e.target.checked; setShowAnniversaries(v); saveSettings({ showAnniversariesYn: v ? 'Y' : 'N' }).catch(() => {}); }}
                   showPeriod={showPeriod}
                   onToggleShowPeriod={(e) => { const v = e.target.checked; setShowPeriod(v); saveSettings({ showPeriodYn: v ? 'Y' : 'N' }).catch(() => {}); }}
-                  dueDateNotification={dueDateNotification}
-                  onToggleDueDateNotification={(e) => { const v = e.target.checked; setDueDateNotification(v); saveSettings({ dueDateNotificationYn: v ? 'Y' : 'N' }).catch(() => {}); }}
                   notificationTime={notificationTime}
                   onChangeNotificationTime={(e) => { const v = e.target.value; setNotificationTime(v); saveSettings({ notificationTime: v }).catch(() => {}); }}
                   onShowRecurrenceManager={() => setShowRecurrenceManager(true)}
@@ -2606,29 +2408,6 @@ export default function App() {
                 )}
               </div>
             )}
-          </>
-        )}
-
-        {activeView === 'kanban' && (
-          <>
-            <div className="plan-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <div className="plan-toolbar-left" style={{ flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>기간</span>
-                <DatePicker mode="date" aria-label="기간 시작" selected={kanbanFrom} onChange={setKanbanFrom} />
-                <span style={{ color: 'var(--color-text-3)' }}>~</span>
-                <DatePicker mode="date" aria-label="기간 끝" selected={kanbanTo} onChange={setKanbanTo} />
-                <button type="button" className="btn-ghost" onClick={resetKanbanRange}>기본값</button>
-              </div>
-              <button type="button" className="btn-primary" onClick={() => openCreateEvent(new Date())}>+ 새 일정</button>
-            </div>
-            <KanbanBoard
-              events={kanbanEvents}
-              calendars={calendars}
-              visibleIds={visibleIds}
-              onCardClick={openEditEvent}
-              onStatusChange={updateEventStatus}
-              compact={compact}
-            />
           </>
         )}
 
@@ -2732,7 +2511,7 @@ export default function App() {
           api={api}
           onClose={() => setShowRecurrenceManager(false)}
           onGoToRule={(rule) => { gotoMonth(new Date(rule.anchorStartDt)); setActiveView('events'); setShowRecurrenceManager(false); }}
-          onDeleted={refreshEvents}
+          onDeleted={loadEvents}
         />
       )}
 
