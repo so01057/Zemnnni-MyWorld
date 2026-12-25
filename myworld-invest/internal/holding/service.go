@@ -20,7 +20,9 @@ import (
 
 // Limits of one holding and of one user.
 const (
-	MaxRows      = 200
+	MaxRows = 200
+	/* deleted rows kept per user; older ones are removed when a row is deleted */
+	MaxRetired   = 5 * MaxRows
 	maxLabel     = 20
 	maxMemo      = 100
 	maxStockCode = 20
@@ -73,10 +75,10 @@ func toItem(r Row) Item {
 // Store is inv_manual_holding (Repository).
 type Store interface {
 	Active(ctx context.Context, userID string) ([]Row, error)
-	Find(ctx context.Context, id string) (*Row, error)
+	Find(ctx context.Context, userID, id string) (*Row, error)
 	Insert(ctx context.Context, x Row, limit int) (bool, error)
-	Update(ctx context.Context, x Row) error
-	Retire(ctx context.Context, id, modifier string, now time.Time) error
+	Update(ctx context.Context, x Row) (bool, error)
+	Retire(ctx context.Context, userID, id string, now time.Time, keep int) (bool, error)
 }
 
 // Service is the hand-written holdings of a user: the CRUD API and, as dashboard.Manual, the
@@ -95,6 +97,10 @@ func invalid(fields map[string]string) error {
 	return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
 }
 
+// control reports NUL or another control character in a text field as it was sent, before any
+// trimming. Only a memo may hold line breaks.
+func control(v *string, newlines bool) bool { return v != nil && jv.HasControl(*v, newlines) }
+
 // validate checks every field and reports all that are wrong at once, by field name.
 func validate(in Input) (Row, map[string]string) {
 	var r Row
@@ -105,10 +111,13 @@ func validate(in Input) (Row, map[string]string) {
 	if n := utf8.RuneCountInString(r.AccountLabel); n < 1 || n > maxLabel {
 		fields["accountLabel"] = "계좌 묶음 이름은 1~20자로 적어 주세요."
 	}
+	if control(in.AccountLabel, false) {
+		fields["accountLabel"] = "계좌 묶음 이름에는 제어 문자를 쓸 수 없습니다."
+	}
 	if in.StockCode != nil {
 		r.StockCode = jv.Trim(*in.StockCode)
 	}
-	if n := utf8.RuneCountInString(r.StockCode); n < 1 || n > maxStockCode {
+	if n := utf8.RuneCountInString(r.StockCode); n < 1 || n > maxStockCode || control(in.StockCode, false) {
 		fields["stockCode"] = "종목을 골라 주세요."
 	}
 	if q, ok := wholeNumber(in.Quantity); ok {
@@ -127,6 +136,9 @@ func validate(in Input) (Row, map[string]string) {
 			if utf8.RuneCountInString(memo) > maxMemo {
 				fields["memo"] = "메모는 100자까지 적을 수 있습니다."
 			}
+		}
+		if control(in.Memo, true) {
+			fields["memo"] = "메모에는 줄바꿈 말고 다른 제어 문자를 쓸 수 없습니다."
 		}
 	}
 	return r, fields
@@ -225,26 +237,26 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Item, er
 	return toItem(r), nil
 }
 
-// owned is the row in use with this id: 404 when there is none, 403 when it is someone else's.
-func (s *Service) owned(ctx context.Context, userID, id string) (*Row, error) {
-	r, err := s.store.Find(ctx, id)
+// own makes sure the user has a row in use with this id. A row of someone else, a deleted row
+// and a row that never was are the same 404, so an id tells nothing about other users' rows.
+// An id with a control character is a 400.
+func (s *Service) own(ctx context.Context, userID, id string) error {
+	if jv.HasControl(id, false) {
+		return invalid(map[string]string{"id": "주소의 id가 올바르지 않습니다."})
+	}
+	r, err := s.store.Find(ctx, userID, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if r == nil || r.UseYn != ids.Yes {
-		return nil, httpx.ErrManualHoldingNotFound
+	if r == nil {
+		return httpx.ErrManualHoldingNotFound
 	}
-	if r.UserID != userID {
-		slog.WarnContext(ctx, "[ManualHoldingService] 남의 직접 입력 종목 접근 거부", "userId", userID, "id", id)
-		return nil, httpx.ErrManualHoldingForbidden
-	}
-	return r, nil
+	return nil
 }
 
 // Update replaces label, stock, quantity, average price and memo of the user's own row.
 func (s *Service) Update(ctx context.Context, userID, id string, in Input) (Item, error) {
-	old, err := s.owned(ctx, userID, id)
-	if err != nil {
+	if err := s.own(ctx, userID, id); err != nil {
 		return Item{}, err
 	}
 	r, err := s.checked(ctx, in)
@@ -252,32 +264,41 @@ func (s *Service) Update(ctx context.Context, userID, id string, in Input) (Item
 		return Item{}, err
 	}
 	now := httpx.Now()
-	r.ID, r.UserID, r.UseYn, r.CreateDt, r.Creator = old.ID, old.UserID, old.UseYn, old.CreateDt, old.Creator
-	r.ModifyDt, r.Modifier = &now, &userID
-	if err := s.store.Update(ctx, r); err != nil {
-		if errors.Is(err, errDuplicate) {
-			return Item{}, httpx.ErrManualHoldingDuplicate
-		}
+	r.ID, r.UserID, r.UseYn, r.ModifyDt, r.Modifier = id, userID, ids.Yes, &now, &userID
+	updated, err := s.store.Update(ctx, r)
+	if errors.Is(err, errDuplicate) {
+		return Item{}, httpx.ErrManualHoldingDuplicate
+	}
+	if err != nil {
 		return Item{}, err
+	}
+	if !updated {
+		return Item{}, httpx.ErrManualHoldingNotFound
 	}
 	slog.InfoContext(ctx, "[ManualHoldingService] 직접 입력 종목 수정", "userId", userID, "id", id)
 	return toItem(r), nil
 }
 
-// Delete takes the user's own row out of use (use_yn N).
+// Delete takes the user's own row out of use (use_yn N). The store keeps the MaxRetired most
+// recently deleted rows of the user and removes older ones.
 func (s *Service) Delete(ctx context.Context, userID, id string) error {
-	if _, err := s.owned(ctx, userID, id); err != nil {
+	if jv.HasControl(id, false) {
+		return invalid(map[string]string{"id": "주소의 id가 올바르지 않습니다."})
+	}
+	retired, err := s.store.Retire(ctx, userID, id, httpx.Now(), MaxRetired)
+	if err != nil {
 		return err
 	}
-	if err := s.store.Retire(ctx, id, userID, httpx.Now()); err != nil {
-		return err
+	if !retired {
+		return httpx.ErrManualHoldingNotFound
 	}
 	slog.InfoContext(ctx, "[ManualHoldingService] 직접 입력 종목 삭제", "userId", userID, "id", id)
 	return nil
 }
 
 // Positions is dashboard.Manual: the user's holdings with the current price of each stock.
-// A stock whose quote did not come keeps a nil price. No rows means no quote is asked.
+// A stock whose quote did not come in time shows the last price Prices still keeps, or a nil
+// price. No rows means no quote is asked.
 func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.ManualPosition, error) {
 	rows, err := s.store.Active(ctx, userID)
 	if err != nil || len(rows) == 0 {
@@ -287,7 +308,7 @@ func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.Man
 	for _, r := range rows {
 		codes = append(codes, r.StockCode)
 	}
-	prices := s.prices.Get(ctx, codes)
+	prices := s.prices.Get(ctx, userID, codes)
 	out := make([]dashboard.ManualPosition, 0, len(rows))
 	for _, r := range rows {
 		p := prices[r.StockCode]

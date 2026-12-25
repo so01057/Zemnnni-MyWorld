@@ -67,6 +67,8 @@ type DetailService struct {
 	naver   string
 	yahoo   string
 	now     func() time.Time
+	// naverLog keeps a failing Naver from writing a line per stock and round.
+	naverLog failLog
 }
 
 func NewDetailService(masters TypeWriter, naverURL, yahooURL string) *DetailService {
@@ -260,9 +262,28 @@ func (s *DetailService) fetchNaver(ctx context.Context, code string) jv.Node {
 		return jv.Node{}, nil
 	}()
 	if err != nil {
-		slog.WarnContext(ctx, "[StockDetailService] Naver API 호출 실패", "stockCode", code, "err", err)
+		s.logNaverFailure(ctx, code, err)
 	}
 	return n
+}
+
+// logNaverFailure writes the failure line with the kind and the HTTP status only, never what
+// Naver answered (a StatusError's text carries the body). The same kind is logged once a minute,
+// with the count of the lines held back since as "repeated".
+func (s *DetailService) logNaverFailure(ctx context.Context, code string, err error) {
+	kind, status := failKind(err)
+	log, repeated := s.naverLog.pass(kind)
+	if !log {
+		return
+	}
+	attrs := []any{"stockCode", code, "kind", kind}
+	if status != 0 {
+		attrs = append(attrs, "status", status)
+	}
+	if repeated > 0 {
+		attrs = append(attrs, "repeated", repeated)
+	}
+	slog.WarnContext(ctx, "[StockDetailService] Naver API 호출 실패", attrs...)
 }
 
 type noArea struct{}
@@ -283,7 +304,8 @@ func (s *DetailService) yahooMeta(ctx context.Context, symbol string) jv.Node {
 func (s *DetailService) yahooMetaOnce(ctx context.Context, symbol string) jv.Node {
 	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+symbol)+"?interval=1d&range=5d")
 	if err != nil {
-		slog.DebugContext(ctx, "[StockDetailService] Yahoo Finance 호출 실패", "symbol", symbol, "err", err)
+		kind, _ := failKind(err)
+		slog.DebugContext(ctx, "[StockDetailService] Yahoo Finance 호출 실패", "symbol", symbol, "kind", kind)
 		return jv.Node{}
 	}
 	if result.Missing() {
