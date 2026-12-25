@@ -174,7 +174,7 @@ func ParseKiwoomBalance(raw map[string]any) (Balance, error) {
 			StockName:           str(jv.Text(item["stk_nm"])),
 			Market:              str("KRX"),
 			Currency:            str(KRW),
-			Quantity:            jv.ToDecimal(item["rmnd_qty"]).Int64(),
+			Quantity:            jv.FromInt(jv.ToDecimal(item["rmnd_qty"]).Int64()),
 			AvgPrice:            dec(jv.ToDecimal(item["pur_pric"])),
 			CurrentPrice:        dec(jv.ToDecimal(item["cur_prc"])),
 			EvaluationAmount:    dec(jv.ToDecimal(item["evlt_amt"])),

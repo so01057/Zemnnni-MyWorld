@@ -151,6 +151,19 @@ func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (
 	return toResponse(k), nil
 }
 
+// inUse loads a key the user owns and has not deleted. A deleted key (use_yn N) is INV001 like
+// one that never was: its row stays, but nothing can be changed on it.
+func (s *KeyService) inUse(ctx context.Context, userID, id string) (*Key, error) {
+	k, err := s.owned(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if k.UseYn != ids.Yes {
+		return nil, httpx.ErrBrokerKeyNotFound
+	}
+	return k, nil
+}
+
 // owned loads a key the user owns: INV001 when missing, COMMON403 when it is someone else's.
 func (s *KeyService) owned(ctx context.Context, userID, id string) (*Key, error) {
 	k, err := s.store.Find(ctx, id)
@@ -180,9 +193,9 @@ func (s *KeyService) forget(k Key) {
 // Update replaces the app key and secret when they are not blank, and the account number and
 // nickname when they are sent. What the client cached for a replaced pair (its token, its
 // accounts) is dropped. Only a Toss key can be updated, and it cannot become another broker's:
-// both are ErrTossOnly.
+// both are ErrTossOnly. A deleted key is INV001 (404).
 func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput) (KeyResponse, error) {
-	k, err := s.owned(ctx, userID, id)
+	k, err := s.inUse(ctx, userID, id)
 	if err != nil {
 		return KeyResponse{}, err
 	}
@@ -221,9 +234,10 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	return toResponse(*k), nil
 }
 
-// Rename sets the nickname, null included. It works on a key of any broker.
+// Rename sets the nickname, null included. It works on a key of any broker. A deleted key is
+// INV001 (404).
 func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *string) (KeyResponse, error) {
-	k, err := s.owned(ctx, userID, id)
+	k, err := s.inUse(ctx, userID, id)
 	if err != nil {
 		return KeyResponse{}, err
 	}
@@ -319,12 +333,9 @@ type accountLister interface {
 // minutes per key). A key of another broker is ErrTossOnly, one that does not decrypt
 // ErrKeyUnreadable, and a broker failure INV017 with the text the dashboard shows for it.
 func (s *KeyService) Accounts(ctx context.Context, userID, id string) ([]Account, error) {
-	k, err := s.owned(ctx, userID, id)
+	k, err := s.inUse(ctx, userID, id)
 	if err != nil {
 		return nil, err
-	}
-	if k.UseYn != ids.Yes {
-		return nil, httpx.ErrBrokerKeyNotFound
 	}
 	if !Registrable(k.BrokerCode) {
 		return nil, ErrTossOnly

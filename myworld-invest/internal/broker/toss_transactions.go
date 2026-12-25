@@ -112,7 +112,7 @@ func (c *TossClient) FetchTransactionPage(ctx context.Context, appKey, appSecret
 }
 
 func (c *TossClient) transactionPage(ctx context.Context, id pairID, token string, accountNo *string, q TxQuery) (TxPage, error) {
-	seq, err := c.accountSeq(ctx, id, token, accountNo)
+	seq, _, err := c.accountSeq(ctx, id, token, accountNo)
 	if err != nil {
 		return TxPage{}, err
 	}
@@ -214,6 +214,7 @@ func tossTransaction(o map[string]any) Transaction {
 		t.TradeType = kind.typ
 	}
 	if t.QuantityExact != nil {
+		*t.QuantityExact = t.QuantityExact.Trimmed()
 		t.Quantity = t.QuantityExact.Int64()
 	}
 	t.TradeDate = t.SettlementDate

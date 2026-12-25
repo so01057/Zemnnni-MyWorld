@@ -119,6 +119,7 @@ func accountName(key broker.Key) string {
 }
 
 // Position is PositionItem: amounts in the stock's currency, EvaluationAmountKrw and Weight in KRW.
+// Quantity is a JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25.
 type Position struct {
 	KeyID               string      `json:"keyId"`
 	AccountNickname     string      `json:"accountNickname"`
@@ -126,7 +127,7 @@ type Position struct {
 	StockName           *string     `json:"stockName"`
 	Market              *string     `json:"market"`
 	Currency            string      `json:"currency"`
-	Quantity            int64       `json:"quantity"`
+	Quantity            jv.Decimal  `json:"quantity"`
 	AvgPrice            *jv.Decimal `json:"avgPrice"`
 	CurrentPrice        *jv.Decimal `json:"currentPrice"`
 	EvaluationAmount    *jv.Decimal `json:"evaluationAmount"`
@@ -150,8 +151,9 @@ type Transaction struct {
 	// TradeType is BUY or SELL for a trade and "" for every other type.
 	TradeType string `json:"tradeType"`
 	Currency  string `json:"currency"`
-	// Quantity is the whole part of QuantityExact.
-	Quantity   int64       `json:"quantity"`
+	// Quantity is QuantityExact, or 0 for a line without a quantity: 3 shares are 3, a quarter
+	// is 0.25.
+	Quantity   jv.Decimal  `json:"quantity"`
 	Price      *jv.Decimal `json:"price"`
 	Amount     *jv.Decimal `json:"amount"`
 	BrokerCode string      `json:"brokerCode"`
@@ -182,6 +184,11 @@ type BrokerAsset struct {
 	BrokerCode       string     `json:"brokerCode"`
 	EvaluationAmount jv.Decimal `json:"evaluationAmount"`
 	Weight           jv.Decimal `json:"weight"`
+	// AccountFallback is true when the key stores an account its broker does not list (any
+	// more) and the first account of the key is shown instead. The screen asks the user to
+	// choose the account again. False for a key that stores no account, and for hand-written
+	// holdings.
+	AccountFallback bool `json:"accountFallback"`
 }
 
 // Keys gives the user's active Toss keys with plain secrets (BrokerKeyService.getDecryptedKeys),
@@ -209,6 +216,8 @@ type Service struct {
 	names StockNames
 	// named remembers the names it found.
 	named nameCache
+	// txs limits and remembers the lists of Transactions.
+	txs txGate
 }
 
 // logFailure writes the failure line of one account: once a minute while the account keeps
@@ -430,7 +439,7 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, []brok
 		}
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
-			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount)})
+			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount), AccountFallback: bal.AccountFallback})
 		for _, p := range bal.Positions {
 			evalKrw := p.EvaluationAmountKrw
 			if evalKrw == nil {

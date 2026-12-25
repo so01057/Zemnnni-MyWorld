@@ -190,8 +190,10 @@ func (s *Service) Renew(userID string) {
 // KeysChanged drops the user's collection after a broker key was registered, changed or
 // deleted, or the user left: the next stream round collects anew (through the same rate limits
 // and caches of the broker clients). A collection still running may have read the old keys, so
-// it is dropped when it ends (see settle) and the round after it collects again.
+// it is dropped when it ends (see settle) and the round after it collects again. The pages of
+// Transactions kept for the user are dropped too.
 func (s *Service) KeysChanged(userID string) {
+	s.txs.forget(userID)
 	g := &s.shared
 	g.mu.Lock()
 	defer g.mu.Unlock()

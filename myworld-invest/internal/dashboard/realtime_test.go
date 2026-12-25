@@ -78,13 +78,13 @@ holdings is a user with a KIS account holding two domestic stocks (one twice ove
 */
 func holdings() (fakeKeys, *broker.Clients) {
 	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("300"), Positions: []broker.Position{
-		{StockCode: "005930", Quantity: 1, EvaluationAmount: n("100")},
-		{StockCode: "0101N0", Quantity: 1, EvaluationAmount: n("100")},
-		{StockCode: "KR7005930003", Quantity: 1, EvaluationAmount: n("100")},
+		{StockCode: "005930", Quantity: jv.FromInt(1), EvaluationAmount: n("100")},
+		{StockCode: "0101N0", Quantity: jv.FromInt(1), EvaluationAmount: n("100")},
+		{StockCode: "KR7005930003", Quantity: jv.FromInt(1), EvaluationAmount: n("100")},
 	}}}
 	toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("200"), Positions: []broker.Position{
-		{StockCode: "005930", Currency: s("KRW"), Quantity: 2, EvaluationAmount: n("100")},
-		{StockCode: "AAPL", Currency: s("USD"), Quantity: 1, EvaluationAmount: n("1"), EvaluationAmountKrw: n("100")},
+		{StockCode: "005930", Currency: s("KRW"), Quantity: jv.FromInt(2), EvaluationAmount: n("100")},
+		{StockCode: "AAPL", Currency: s("USD"), Quantity: jv.FromInt(1), EvaluationAmount: n("1"), EvaluationAmountKrw: n("100")},
 	}}}
 	kiwoom := &fakeClient{code: "KIWOOM", err: errors.New("timeout")}
 	keys := fakeKeys{key("k1", "KIS", "", false), key("k2", "TOSS", "", false), key("k3", "KIWOOM", "", false), key("k4", "TOSS", "", false)}

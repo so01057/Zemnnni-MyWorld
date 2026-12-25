@@ -15,14 +15,15 @@ const ManualBroker = "MANUAL"
 func ManualKeyID(label string) string { return ManualBroker + ":" + label }
 
 // ManualPosition is one hand-written holding with the price a quote gave. CurrentPrice is nil
-// when no quote came. Currency is the stock's own (KRW, USD, ...); AvgPrice is in it.
+// when no quote came. Currency is the stock's own (KRW, USD, ...); AvgPrice is in it. Quantity
+// may be a fraction of a share.
 type ManualPosition struct {
 	AccountLabel string
 	StockCode    string
 	StockName    *string
 	Market       *string
 	Currency     string
-	Quantity     int64
+	Quantity     jv.Decimal
 	AvgPrice     jv.Decimal
 	CurrentPrice *jv.Decimal
 }
@@ -58,7 +59,8 @@ type manualSums struct {
 }
 
 // sumManual turns the holdings into positions, one BrokerAsset per label, and the amounts
-// they add. Evaluation and profit come from quantity, average price and current price. A
+// they add. Evaluation and profit come from quantity, average price and current price, with the
+// quantity as it is (0.25 shares are a quarter of the price, not zero). A
 // holding without a price shows a null current price and adds nothing. A USD holding is
 // converted with usdKrw (the rate a broker account gave) at today's rate on both sides; with
 // no rate, or in a currency other than KRW and USD, it keeps its own-currency figures, adds
@@ -88,9 +90,8 @@ func sumManual(list []ManualPosition, usdKrw jv.Decimal) manualSums {
 			m.positions = append(m.positions, p)
 			continue
 		}
-		quantity := jv.FromInt(h.Quantity)
-		purchase := quantity.Mul(avg)
-		eval := quantity.Mul(*h.CurrentPrice)
+		purchase := h.Quantity.Mul(avg)
+		eval := h.Quantity.Mul(*h.CurrentPrice)
 		profit := eval.Sub(purchase)
 		p.CurrentPrice, p.EvaluationAmount, p.ProfitAmount = h.CurrentPrice, &eval, &profit
 		if !purchase.IsZero() {
