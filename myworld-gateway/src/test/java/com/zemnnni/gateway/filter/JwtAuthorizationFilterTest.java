@@ -2,6 +2,7 @@ package com.zemnnni.gateway.filter;
 
 import com.zemnnni.common.constants.AuthConstants;
 import com.zemnnni.common.util.JwtUtils;
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -36,11 +38,13 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
@@ -1339,6 +1343,81 @@ class JwtAuthorizationFilterTest {
         GatewayFilterChain sanitizedChain = mock(GatewayFilterChain.class);
         given(sanitizedChain.filter(any())).willAnswer(invocation -> filter.filter(invocation.getArgument(0), downstream));
         new HeaderSanitizerFilter().filter(exchange, sanitizedChain).block();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/api/v1/portfolios?q=secret-query", "GET,/api/v1/blog/posts", "POST,/api/v1/auth/logout"})
+    @DisplayName("로그아웃 시각이 제한 시간 안에 오지 않으면 어떤 경로든 넘기지 않고 503과 Retry-After로 답하며, 경고 한 줄만 남긴다")
+    void answers503_whenLogoutLookupHangs(final String method, final String path) {
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.valueOf(method), URI.create(path))
+                .header("Authorization", "Bearer " + token).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(USER_ID))).willReturn(Mono.never());
+
+        filter.filter(exchange, chain).block(Duration.ofSeconds(3));
+
+        assertLookupFailed(exchange, chain);
+        assertThat(logs.list).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.WARN);
+            assertThat(line.getThrowableProxy()).isNull();
+            assertThat(line.getFormattedMessage()).contains("TimeoutException").doesNotContain(token, "secret-query", "\n");
+        });
+    }
+
+    @Test
+    @DisplayName("Redis 조회가 오류로 끝나거나 부르자마자 던져도 503이다")
+    void answers503_whenLogoutLookupFails() {
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(USER_ID)))
+                .willReturn(Mono.error(new IllegalStateException("끊김")))
+                .willThrow(new IllegalStateException("연결 없음"));
+
+        for (int i = 0; i < 2; i++) {
+            MockServerWebExchange exchange = exchangeWithToken("/api/v1/blog/posts", USER_ID, "USER");
+            filter.filter(exchange, chain).block();
+            assertLookupFailed(exchange, chain);
+        }
+    }
+
+    @Test
+    @DisplayName("제한은 조회에만 걸린다: 뒤 서비스가 2초를 넘겨도 기다리고, 뒤 서비스의 오류는 503으로 바꾸지 않는다")
+    void limitDoesNotCoverUpstream() {
+        stubNoLogout(USER_ID);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        IllegalStateException upstreamError = new IllegalStateException("뒤 서비스 오류");
+        given(chain.filter(any())).willReturn(Mono.delay(LogoutMarkerLookup.LIMIT.plusMillis(500)).then())
+                .willReturn(Mono.error(upstreamError));
+
+        MockServerWebExchange slow = exchangeWithToken("/api/v1/portfolios", USER_ID, "USER");
+        filter.filter(slow, chain).block(Duration.ofSeconds(5));
+        assertThat(slow.getResponse().getStatusCode()).isNull();
+
+        MockServerWebExchange failed = exchangeWithToken("/api/v1/portfolios", USER_ID, "USER");
+        assertThatThrownBy(() -> filter.filter(failed, chain).block()).isSameAs(upstreamError);
+        assertThat(failed.getResponse().getStatusCode()).isNull();
+    }
+
+    @Test
+    @DisplayName("저장된 로그아웃 시각이 숫자가 아니면 전처럼 오류로 끝나고 넘기지 않는다")
+    void nonNumericLogoutMarkerStaysAnError() {
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(USER_ID))).willReturn(Mono.just("not-a-number"));
+
+        assertThatThrownBy(() -> filter.filter(exchangeWithToken("/api/v1/portfolios", USER_ID, "USER"), chain).block())
+                .isInstanceOf(NumberFormatException.class);
+        verify(chain, never()).filter(any());
+    }
+
+    private void assertLookupFailed(final MockServerWebExchange exchange, final GatewayFilterChain chain) {
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(exchange.getResponse().getHeaders().get(HttpHeaders.RETRY_AFTER)).containsExactly("2");
+        assertThat(exchange.getResponse().getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        verify(chain, never()).filter(any());
+        assertThat(exchange.getResponse().getBodyAsString().block()).contains("\"code\":\"COMMON503\"").doesNotContainIgnoringCase("redis");
     }
 
     private HttpHeaders forwardedHeaders(final GatewayFilterChain chain) {

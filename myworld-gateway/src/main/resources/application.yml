@@ -43,6 +43,9 @@ spring:
               - DELETE
               - OPTIONS
             allowedHeaders: "*"
+            # 429·503의 Retry-After(초)를 화면이 읽을 수 있게 한다. 적지 않으면 브라우저가 다른 출처의 화면에 숨긴다.
+            exposedHeaders:
+              - Retry-After
             allowCredentials: true
       routes:
         # 인증 서버 라우팅
