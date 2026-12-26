@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:6392529cee7f -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:a43557bb19e6 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -45,6 +45,8 @@ disable-model-invocation: true
    ssh myworld-srv 'sudo k3s kubectl -n myworld rollout restart deployment/<이름>'
    ssh myworld-srv 'sudo k3s kubectl -n myworld rollout status deployment/<이름> --timeout=420s'
    ```
+
+   화면을 배포할 때는 요청마다 시각과 응답 코드를 적고, 옛 pod가 내려가기 시작한 시각과 없어진 시각을 함께 적는다. 화면 매니페스트의 `preStop` 대기(다시 띄우기가 아니라 `--apply`로 들어간다)는 요청이 실패한 까닭으로 짐작한 것을 겨냥했고, 확인한 까닭은 아니다.
 
    Flyway를 쓰는 서비스는 시작할 때 DB를 마이그레이션한다. 예전 DB로 처음 띄우기 전에는 V1 기준선과 실제 스키마를 비교한다. 기준선(baseline)은 V1을 확인하지 않고 적용된 것으로 기록한다.
 
