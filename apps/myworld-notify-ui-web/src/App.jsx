@@ -18,6 +18,7 @@ import { useAutoRefresh } from './useAutoRefresh.js';
 import { useNotifyStream } from './useNotifyStream.js';
 import { RoomList } from './components/RoomList.jsx';
 import { RoomView } from './components/RoomView.jsx';
+import { WindowsAppLink } from './components/WindowsAppLink.jsx';
 
 /* 스트림으로 받은 알림 id를 이만큼 기억해, 다시 붙을 때 한 번 더 온 알림을 또 알리지 않는다 */
 const SEEN_LIMIT = 500;
@@ -163,7 +164,12 @@ export function App() {
         serviceName={APP_NAME}
         activeService="notify"
         onBrandClick={() => navigate('/')}
-        moreChildren={<ThemeModeControl mode={mode} onChange={setMode} />}
+        moreChildren={(
+          <div className="more-settings">
+            <ThemeModeControl mode={mode} onChange={setMode} />
+            <WindowsAppLink />
+          </div>
+        )}
         moreActions={[
           { key: 'logout', label: '로그아웃', onClick: logout },
           { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
