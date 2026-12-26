@@ -19,7 +19,7 @@ func TestVersionsAreContiguous(t *testing.T) {
 			t.Fatalf("%s: want version %d", name, i+1)
 		}
 	}
-	if len(names) != 9 || LastFlyway != 5 {
+	if len(names) != 10 || LastFlyway != 5 {
 		t.Fatalf("%d files, LastFlyway %d: goose-only changes start after the Flyway versions", len(names), LastFlyway)
 	}
 }
@@ -164,5 +164,38 @@ func TestDividendTables(t *testing.T) {
 	if len(dropped) != 2 || dropped[0][1] != "inv_dividend_sync" || dropped[1][1] != "inv_dividend_receipt" ||
 		!strings.Contains(down, "DROP COLUMN IF EXISTS dividend_per_share;") {
 		t.Errorf("down = %q", down)
+	}
+}
+
+// 00010 adds four columns to the two dividend tables without touching a row, and its Down takes
+// back exactly those.
+func TestDividendListedColumns(t *testing.T) {
+	raw, err := fs.ReadFile(FS, "00010_dividend_listed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok || !strings.HasPrefix(up, "-- +goose Up") {
+		t.Fatal("00010 needs an Up and a Down")
+	}
+	up, down = stripComment(up), stripComment(down)
+	columns := func(sql, verb string) string {
+		var out []string
+		for _, m := range regexp.MustCompile(verb+` (\w+)`).FindAllStringSubmatch(sql, -1) {
+			out = append(out, m[1])
+		}
+		return strings.Join(out, " ")
+	}
+	if got := columns(up, "ADD COLUMN"); got != "seen_dt missed_dt gone_yn whole_dt" {
+		t.Errorf("added: %s", got)
+	}
+	if got := columns(down, "DROP COLUMN IF EXISTS"); got != "whole_dt gone_yn missed_dt seen_dt" {
+		t.Errorf("dropped: %s", got)
+	}
+	if !strings.Contains(up, "gone_yn character varying(1) DEFAULT 'N' NOT NULL") || !strings.Contains(up, "CHECK (gone_yn IN ('Y', 'N'))") {
+		t.Error("gone_yn must be Y or N, N for the rows already there")
+	}
+	if regexp.MustCompile(`(?i)\b(DROP|DELETE|UPDATE|TRUNCATE|CREATE)\b`).MatchString(up) || regexp.MustCompile(`(?i)\b(DELETE|UPDATE|TRUNCATE|TABLE IF)\b`).MatchString(down) {
+		t.Error("00010 must only add and drop its columns")
 	}
 }

@@ -1,0 +1,396 @@
+package dividend
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+)
+
+/* book is alice's dividends as a made-up Toss lists them from one reading to the next */
+type book struct {
+	t     *testing.T
+	svc   *Service
+	store *memStore
+	toss  *fakeToss
+}
+
+/* The clock of synctest starts on Saturday 2000-01-01, 09:00 KST: the next Sunday 07:30 is a day away. */
+func withBook(t *testing.T, test func(b *book)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		svc, store, toss := setup()
+		test(&book{t, svc, store, toss})
+	})
+}
+
+/* read has Toss list these lines and collects two hours after the time before */
+func (b *book) read(lines ...broker.Transaction) {
+	b.t.Helper()
+	time.Sleep(2 * time.Hour)
+	b.toss.mu.Lock()
+	b.toss.lines["a"] = lines
+	b.toss.mu.Unlock()
+	if _, err := b.svc.List(context.Background(), alice, "", ""); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+/* sunday sleeps until the next weekly reading is due */
+func (b *book) sunday() {
+	time.Sleep(time.Until(LastWeekly(time.Now()).AddDate(0, 0, 7)))
+}
+
+/* want compares the net won of 1999 and the list, as "net day" lines with "x" for a cancelled one */
+func (b *book) want(when, net string, list ...string) {
+	b.t.Helper()
+	ctx := context.Background()
+	sum, err := b.svc.Summary(ctx, alice, 1999)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if got := sum.Total.NetKrw.String(); got != net {
+		b.t.Errorf("%s: the year adds up to %s, want %s", when, got, net)
+	}
+	out, err := b.svc.List(ctx, alice, "", "")
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	var got []string
+	for _, d := range out.Dividends {
+		s := d.NetAmount.String() + " " + d.PayDate[5:]
+		if d.Cancelled {
+			s += " x"
+		}
+		got = append(got, s)
+	}
+	if strings.Join(got, ", ") != strings.Join(list, ", ") {
+		b.t.Errorf("%s: listed %q, want %q", when, got, list)
+	}
+}
+
+func won(day, net string) broker.Transaction {
+	return paid("000001", "1999-"+day, "KRW", net, "0", net)
+}
+
+func cancelOf(day, net string) broker.Transaction {
+	x := won(day, net)
+	x.Cancelled = true
+	return x
+}
+
+func at(x broker.Transaction, clock string) broker.Transaction {
+	x.TransactionTime = x.SettlementDate + "T" + clock + "+09:00"
+	return x
+}
+
+func TestAnAmendedLineTakesThePlaceOfTheOldOne(t *testing.T) {
+	withBook(t, func(b *book) {
+		other := won("12-28", "7")
+		b.read(won("12-30", "100"), other)
+		b.want("first", "107", "100 12-30", "7 12-28")
+		b.read(won("12-30", "90"), other)
+		b.want("another amount", "97", "90 12-30", "7 12-28")
+		b.read(at(won("12-30", "90"), "10:00:00"), other)
+		b.want("another time", "97", "90 12-30", "7 12-28")
+		/* Toss takes the change back: the first line is the one that counts again */
+		b.read(won("12-30", "100"), other)
+		b.want("back to the first", "107", "100 12-30", "7 12-28")
+	})
+}
+
+func TestTwoRealDividendsOfADayBothCount(t *testing.T) {
+	withBook(t, func(b *book) {
+		one, two := won("12-30", "100"), won("12-30", "40")
+		b.read(one)
+		/* the old line still comes, so the new one is another dividend */
+		b.read(two, one)
+		b.want("both", "140", "40 12-30", "100 12-30")
+		/* the one left is not new: it does not stand in for the one Toss left out */
+		b.read(two)
+		b.want("one left out once", "140", "40 12-30", "100 12-30")
+		b.read(two, one)
+		b.want("both again", "140", "40 12-30", "100 12-30")
+	})
+}
+
+func TestALineIsGoneOnlyWhenItIsMissingTwice(t *testing.T) {
+	withBook(t, func(b *book) {
+		a, c := won("12-30", "100"), won("12-28", "7")
+		b.read(a, c)
+		for range 2 {
+			b.read(c)
+			b.want("missing once", "107", "100 12-30", "7 12-28")
+			b.read(a, c)
+			b.want("back", "107", "100 12-30", "7 12-28")
+		}
+		b.read(c)
+		b.read(c)
+		b.want("missing twice", "7", "7 12-28")
+		b.read(a, c)
+		b.want("back after it was gone", "107", "100 12-30", "7 12-28")
+		if len(b.store.rows) != 2 {
+			b.t.Errorf("%d rows: no row is deleted or stored twice", len(b.store.rows))
+		}
+	})
+}
+
+/*
+twoKeys is alice's book with a second key that opens the same account. Its clock stands still
+until a test sets it; it starts on a Sunday at 07:30 KST, when everything is read from the start.
+*/
+func twoKeys(t *testing.T) (b *book, clock *time.Time) {
+	t.Helper()
+	at := time.Date(2000, 1, 2, 7, 30, 0, 0, kst)
+	svc, store, toss := setup()
+	svc.now = func() time.Time { return at }
+	store.now = svc.now
+	store.keys = append(store.keys, broker.Key{ID: "key-a2", UserID: alice, BrokerCode: broker.Toss, AppKey: "a", AppSecret: "s"})
+	return &book{t, svc, store, toss}, &at
+}
+
+/* round has every key read the whole history now, as if it had just been registered */
+func (b *book) round(lines ...broker.Transaction) {
+	b.t.Helper()
+	b.toss.lines["a"] = lines
+	b.store.syncs, b.store.wholes = map[string]time.Time{}, map[string]time.Time{}
+	saves := b.store.saves
+	b.svc.CollectAll(context.Background())
+	if n := b.store.saves - saves; n != 3 {
+		b.t.Fatalf("%d collections stored, want two of alice and one of bob", n)
+	}
+}
+
+func TestALineLeftOutForAMomentStaysThoughTwoKeysReadIt(t *testing.T) {
+	recent, old, other := won("12-30", "100"), won("06-01", "40"), won("12-28", "7")
+	all := []string{"100 12-30", "7 12-28", "40 06-01"}
+	t.Run("gone an hour after it was first missing", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		b.want("first", "147", all...)
+		*clock = clock.AddDate(0, 0, 7)
+		b.round(other)
+		b.want("both keys came without them", "147", all...)
+		*clock = clock.Add(time.Hour - time.Second)
+		b.round(other)
+		b.want("registered again within the hour", "147", all...)
+		/* the reading before did not start the hour anew */
+		*clock = clock.Add(time.Second)
+		b.round(other)
+		b.want("an hour after", "7", "7 12-28")
+		b.round(recent, other, old)
+		b.want("back after they were gone", "147", all...)
+	})
+	t.Run("back in between", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		*clock = clock.Add(2 * time.Hour)
+		b.round(other)
+		*clock = clock.Add(30 * time.Minute)
+		b.round(recent, other, old)
+		b.want("back", "147", all...)
+		/* missing anew: the hour is counted from here */
+		*clock = clock.Add(45 * time.Minute)
+		b.round(other)
+		b.want("missing anew", "147", all...)
+		*clock = clock.Add(59 * time.Minute)
+		b.round(other)
+		b.want("not yet an hour", "147", all...)
+	})
+	t.Run("an amended line goes at once", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		*clock = clock.Add(2 * time.Hour)
+		b.round(won("12-30", "90"), other, old)
+		b.want("amended", "137", "90 12-30", "7 12-28", "40 06-01")
+	})
+}
+
+func TestALineLeftOutForAMomentStaysThoughTwoServersReadAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		recent, old, other := won("12-30", "100"), won("06-01", "40"), won("12-28", "7")
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		second := NewService(b.store, b.store, b.toss)
+		second.now = b.svc.now
+		/* both servers have their first page asked for before either gets it */
+		both := func() {
+			t.Helper()
+			b.toss.lines["a"] = []broker.Transaction{other}
+			b.store.syncs, b.store.wholes = map[string]time.Time{}, map[string]time.Time{}
+			b.toss.hold = make(chan struct{})
+			saves := b.store.saves
+			var wg sync.WaitGroup
+			for _, svc := range []*Service{b.svc, second} {
+				wg.Go(func() { svc.CollectAll(context.Background()) })
+			}
+			synctest.Wait()
+			close(b.toss.hold)
+			wg.Wait()
+			b.toss.hold = nil
+			if n := b.store.saves - saves; n < 4 {
+				t.Fatalf("%d collections stored, want alice's two keys by both servers", n)
+			}
+		}
+		*clock = clock.Add(2 * time.Hour)
+		both()
+		b.want("missing from four readings at once", "147", "100 12-30", "7 12-28", "40 06-01")
+		*clock = clock.Add(time.Hour)
+		both()
+		b.want("an hour after", "7", "7 12-28")
+	})
+}
+
+func TestAReadingThatDoesNotEndTakesNothingAway(t *testing.T) {
+	withBook(t, func(b *book) {
+		a, c := won("12-30", "100"), won("12-28", "7")
+		b.read(a, c)
+		b.toss.loop = true
+		for range 3 {
+			b.read()
+		}
+		b.want("a cursor that goes in circles", "107", "100 12-30", "7 12-28")
+		b.toss.loop, b.toss.fail = false, &broker.APIError{Kind: broker.FailUnavailable}
+		for range 3 {
+			b.read()
+		}
+		b.want("an error", "107", "100 12-30", "7 12-28")
+		/* a new line an unfinished reading brought still takes the place of the old one later */
+		b.toss.loop, b.toss.fail = true, nil
+		b.read(won("12-30", "90"), c)
+		b.toss.loop = false
+		b.read(won("12-30", "90"), c)
+		b.want("the end was read again", "97", "90 12-30", "7 12-28")
+	})
+}
+
+func TestTheFirstDayOfAReadingIsNotCompared(t *testing.T) {
+	withBook(t, func(b *book) {
+		/* read on 2000-01-01, so later ones start at 1999-12-25 */
+		edge, inside := won("12-25", "100"), won("12-26", "40")
+		b.read(edge, inside)
+		b.read()
+		b.read()
+		b.want("missing twice", "100", "100 12-25")
+	})
+}
+
+func TestACancellationTakesTheDividendItUndoes(t *testing.T) {
+	t.Run("not another one of the same amount", func(t *testing.T) {
+		withBook(t, func(b *book) {
+			spring, fall := won("03-15", "100"), won("09-15", "100")
+			b.read(fall, spring)
+			calls := len(b.toss.queries())
+			/* both are older than a later reading goes back; the older one is cancelled */
+			gone := cancelOf("12-31", "100")
+			b.read(gone, fall)
+			b.want("cancelled", "100", "100 12-31 x", "100 09-15", "100 03-15 x")
+			if q := b.toss.queries()[calls:]; len(q) != 2 || q[0].From == "" || q[1].From != "" {
+				b.t.Errorf("a new cancellation has everything read: %+v", q)
+			}
+			calls = len(b.toss.queries())
+			b.read(gone, fall)
+			b.want("read again", "100", "100 12-31 x", "100 09-15", "100 03-15 x")
+			if q := b.toss.queries()[calls:]; len(q) != 1 {
+				b.t.Errorf("a cancellation that is known reads everything again: %+v", q)
+			}
+			/* a known cancellation takes no other dividend, though Toss leaves one out */
+			b.sunday()
+			b.read(gone)
+			b.want("the other one left out once", "100", "100 12-31 x", "100 09-15", "100 03-15 x")
+		})
+	})
+	t.Run("with a new line for the same day", func(t *testing.T) {
+		withBook(t, func(b *book) {
+			b.read(won("12-30", "100"))
+			b.read(won("12-30", "90"), cancelOf("12-30", "100"))
+			for range 3 {
+				b.want("cancelled and paid anew", "90", "100 12-30 x", "90 12-30", "100 12-30 x")
+				b.read(won("12-30", "90"), cancelOf("12-30", "100"))
+			}
+		})
+	})
+	t.Run("beside one that was amended", func(t *testing.T) {
+		withBook(t, func(b *book) {
+			b.read(won("12-30", "100"), won("12-29", "100"))
+			/* the newer one got another time, so the cancellation is of the older one */
+			b.read(cancelOf("12-31", "100"), at(won("12-30", "100"), "10:00:00"))
+			b.want("one amended, one cancelled", "100", "100 12-31 x", "100 12-30", "100 12-29 x")
+		})
+	})
+	t.Run("that is taken back", func(t *testing.T) {
+		withBook(t, func(b *book) {
+			b.read(won("12-30", "100"))
+			b.read(cancelOf("12-31", "100"))
+			b.want("cancelled", "0", "100 12-31 x", "100 12-30 x")
+			b.read(won("12-30", "100"))
+			b.want("counts again", "100", "100 12-31 x", "100 12-30")
+		})
+	})
+	t.Run("in a reading that does not end", func(t *testing.T) {
+		withBook(t, func(b *book) {
+			b.read(won("12-30", "100"))
+			b.toss.loop = true
+			b.read(cancelOf("12-31", "100"))
+			b.want("not judged", "100", "100 12-30")
+			b.toss.loop = false
+			b.read(cancelOf("12-31", "100"))
+			b.want("read to the end", "0", "100 12-31 x", "100 12-30 x")
+		})
+	})
+}
+
+func TestTheSundayReadingFillsInWhatIsMissing(t *testing.T) {
+	withBook(t, func(b *book) {
+		ctx := context.Background()
+		old, late := won("06-01", "100"), won("05-01", "40")
+		b.read(old)
+		/* Toss lists a line of long ago only now */
+		b.read(old, late)
+		b.want("a line from before the week", "100", "100 06-01")
+		b.sunday()
+		b.svc.CollectAll(ctx)
+		queries := b.toss.queries()
+		if last := queries[len(queries)-2]; last.From != "" {
+			b.t.Errorf("the Sunday reading starts at %q", last.From)
+		}
+		b.want("after Sunday", "140", "100 06-01", "40 05-01")
+		b.read(old, late)
+		queries = b.toss.queries()
+		if last := queries[len(queries)-1]; last.From != "1999-12-26" {
+			b.t.Errorf("after the Sunday reading the next one starts at %q", last.From)
+		}
+	})
+}
+
+func TestTwoAccountsLeaveEachOtherAlone(t *testing.T) {
+	withBook(t, func(b *book) {
+		b.store.keys = append(b.store.keys, broker.Key{ID: "key-c", UserID: alice, BrokerCode: broker.Toss, AppKey: "c", AppSecret: "s"})
+		b.toss.lines["c"] = []broker.Transaction{won("12-30", "100")}
+		b.read(won("12-30", "100"))
+		b.want("the same dividend on both", "200", "100 12-30", "100 12-30")
+		/* amended on one, and cancelled there later: the other account's stays */
+		b.read(won("12-30", "90"))
+		b.want("amended on one", "190", "90 12-30", "100 12-30")
+		b.read(cancelOf("12-31", "90"))
+		b.want("cancelled on one", "100", "90 12-31 x", "90 12-30 x", "100 12-30")
+	})
+}
+
+func TestLastWeekly(t *testing.T) {
+	for now, want := range map[string]string{
+		"2026-12-27T07:29:59+09:00": "2026-12-20T07:30:00+09:00",
+		"2026-12-27T07:30:00+09:00": "2026-12-27T07:30:00+09:00",
+		"2026-12-26T23:00:00Z":      "2026-12-27T07:30:00+09:00",
+		"2027-01-02T12:00:00+09:00": "2026-12-27T07:30:00+09:00",
+	} {
+		at, _ := time.Parse(time.RFC3339, now)
+		if got := LastWeekly(at).Format(time.RFC3339); got != want {
+			t.Errorf("at %s: %s, want %s", now, got, want)
+		}
+	}
+}

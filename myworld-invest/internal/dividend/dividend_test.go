@@ -40,15 +40,18 @@ func paid(code, day, currency, gross, tax, net string) broker.Transaction {
 }
 
 /*
-memStore keeps what Repository would. The SQL itself (the cancellation, the lock, the key that is
-gone) is tested against Postgres in internal/app.
+memStore keeps what Repository would, with the same reconcile. The SQL itself (the columns, the
+lock, the key that is gone) is tested against Postgres in internal/app.
 */
 type memStore struct {
 	mu    sync.Mutex
 	keys  []broker.Key
-	rows  []Receipt
+	rows  []kept
 	syncs map[string]time.Time
-	saves int
+	/* wholes is when a key was last read from the very start */
+	wholes map[string]time.Time
+	saves  int
+	now    func() time.Time
 }
 
 func (m *memStore) Due(_ context.Context, userID string, before time.Time) ([]string, error) {
@@ -73,13 +76,28 @@ func (m *memStore) DueUsers(ctx context.Context, before time.Time) ([]string, er
 	return out, nil
 }
 
-func (m *memStore) Since(_ context.Context, keyID, _ string) (*time.Time, error) {
+func (m *memStore) Since(_ context.Context, keyID, _ string) (last, whole *time.Time, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if at, ok := m.syncs[keyID]; ok {
-		return &at, nil
+		last = &at
+		if w, ok := m.wholes[keyID]; ok {
+			whole = &w
+		}
 	}
-	return nil, nil
+	return last, whole, nil
+}
+
+func (m *memStore) Stored(_ context.Context, userID string, txKeys []string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, r := range m.rows {
+		if r.UserID == userID && slices.Contains(txKeys, r.TxKey) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *memStore) CollectedAt(_ context.Context, userID string) (*time.Time, error) {
@@ -105,19 +123,36 @@ func (m *memStore) Save(_ context.Context, b Batch) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.saves++
-	added := 0
-	for _, r := range b.Rows {
-		if slices.ContainsFunc(m.rows, func(x Receipt) bool { return x.UserID == r.UserID && x.TxKey == r.TxKey }) {
-			continue
+	now := m.now().UTC()
+	var stored []kept
+	for _, r := range m.rows {
+		if r.UserID == b.UserID && r.AccountRef == b.AccountRef {
+			stored = append(stored, r)
 		}
+	}
+	p := reconcile(b, stored, now)
+	for i := range m.rows {
+		r := &m.rows[i]
+		if slices.Contains(p.seen, r.ID) {
+			r.Seen = now
+		}
+		for _, k := range p.changed {
+			if k.ID == r.ID {
+				r.Cancelled, r.Gone, r.Missed = k.Cancelled, k.Gone, k.Missed
+			}
+		}
+	}
+	for _, r := range p.add {
 		r.ID = "01TESTROW" + strconv.Itoa(10000000000000000+len(m.rows))
-		m.rows = append(m.rows, r)
-		added++
+		m.rows = append(m.rows, kept{Receipt: r, Created: now, Seen: now})
 	}
 	if b.Complete {
 		m.syncs[b.KeyID] = b.CollectedAt
+		if b.From == "" {
+			m.wholes[b.KeyID] = b.CollectedAt
+		}
 	}
-	return added, nil
+	return len(p.add), nil
 }
 
 func (m *memStore) Sums(_ context.Context, userID string, year int) ([]Sum, error) {
@@ -125,7 +160,7 @@ func (m *memStore) Sums(_ context.Context, userID string, year int) ([]Sum, erro
 	defer m.mu.Unlock()
 	var out []Sum
 	for _, r := range m.rows {
-		if r.UserID == userID && r.PayDate.Year() == year && !r.Cancelled {
+		if r.UserID == userID && r.PayDate.Year() == year && !r.Cancelled && !r.Gone {
 			out = append(out, Sum{Month: int(r.PayDate.Month()), StockCode: r.StockCode, Currency: r.Currency, Gross: *r.Gross, Tax: *r.Tax, Net: *r.Net, Count: 1})
 		}
 	}
@@ -136,7 +171,7 @@ func (m *memStore) List(_ context.Context, userID, stockCode string, after *Spot
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	rows := slices.Clone(m.rows)
-	slices.SortFunc(rows, func(a, b Receipt) int {
+	slices.SortFunc(rows, func(a, b kept) int {
 		if c := b.PayDate.Compare(a.PayDate); c != 0 {
 			return c
 		}
@@ -145,8 +180,8 @@ func (m *memStore) List(_ context.Context, userID, stockCode string, after *Spot
 	var out []Receipt
 	for _, r := range rows {
 		past := after == nil || r.PayDate.Before(after.Day) || r.PayDate.Equal(after.Day) && r.ID < after.ID
-		if r.UserID == userID && (stockCode == "" || r.StockCode == stockCode) && past && len(out) < limit {
-			out = append(out, r)
+		if r.UserID == userID && !r.Gone && (stockCode == "" || r.StockCode == stockCode) && past && len(out) < limit {
+			out = append(out, r.Receipt)
 		}
 	}
 	return out, nil
@@ -239,7 +274,7 @@ func (f *fakeToss) queries() []broker.TxQuery {
 }
 
 func setup(lines ...broker.Transaction) (*Service, *memStore, *fakeToss) {
-	store := &memStore{syncs: map[string]time.Time{}, keys: []broker.Key{
+	store := &memStore{now: time.Now, syncs: map[string]time.Time{}, wholes: map[string]time.Time{}, keys: []broker.Key{
 		{ID: "key-a", UserID: alice, BrokerCode: broker.Toss, AppKey: "a", AppSecret: "s"},
 		{ID: "key-b", UserID: bob, BrokerCode: broker.Toss, AppKey: "b", AppSecret: "s"}}}
 	toss := &fakeToss{lines: map[string][]broker.Transaction{"a": lines}, rate: num("1400")}

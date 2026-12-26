@@ -17,18 +17,20 @@ import (
 // errKeyGone says the key was deleted, or its user left, while its dividends were being read.
 var errKeyGone = errors.New("dividend: the broker key is gone")
 
-// Batch is what one collection of one account found. CollectedAt is when it started; Complete
-// says it read to the end, so the next one may start from there.
+// Batch is what one collection of one account found: the lines settled since From (YYYY-MM-DD),
+// or all of them when From is "". CollectedAt is when it started; Complete says it read to the
+// end, so the next one may start from there and what it did not list is missing at Toss.
 type Batch struct {
 	KeyID       string
 	UserID      string
 	AccountRef  string
+	From        string
 	Rows        []Receipt
 	CollectedAt time.Time
 	Complete    bool
 }
 
-// Sum is the dividends of one month, stock and currency that count (cancel_yn N).
+// Sum is the dividends of one month, stock and currency that count (cancel_yn and gone_yn N).
 type Sum struct {
 	Month     int
 	StockCode string
@@ -77,18 +79,15 @@ func (r *Repository) DueUsers(ctx context.Context, before time.Time) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// Since is when this account was last read to the end with this key, nil when it never was.
-func (r *Repository) Since(ctx context.Context, keyID, accountRef string) (*time.Time, error) {
-	var at time.Time
-	err := r.pool.QueryRow(ctx, `SELECT collected_dt FROM inv_dividend_sync WHERE broker_key_id = $1 AND account_ref = $2`,
-		keyID, accountRef).Scan(&at)
+// Since is when this account was last read to the end with this key, and when it last was from
+// the very start. Either is nil when it never was.
+func (r *Repository) Since(ctx context.Context, keyID, accountRef string) (last, whole *time.Time, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT collected_dt, whole_dt FROM inv_dividend_sync WHERE broker_key_id = $1 AND account_ref = $2`,
+		keyID, accountRef).Scan(&last, &whole)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return nil, nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &at, nil
+	return last, whole, err
 }
 
 // CollectedAt is the oldest of the last collections of the user's Toss keys in use: everything
@@ -102,21 +101,20 @@ func (r *Repository) CollectedAt(ctx context.Context, userID string) (*time.Time
 	return at, err
 }
 
-// Save stores the rows that are not there yet and reports how many it added. All of it is one
-// transaction that holds the key's row, so nothing is stored for a key that was deleted or a user
-// who left (errKeyGone), and one user's collections store one after another.
-//
-// Toss drops a cancelled dividend from the history and shows only the cancellation. When a
-// cancellation is new, the dividend it undoes may have been stored earlier: the newest one of the
-// same account, stock and amounts that Toss no longer lists is marked cancelled.
+// Stored counts how many of these keys the user's rows have.
+func (r *Repository) Stored(ctx context.Context, userID string, txKeys []string) (n int, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT count(*) FROM inv_dividend_receipt WHERE user_id = $1 AND toss_tx_key = ANY($2::text[])`,
+		userID, txKeys).Scan(&n)
+	return n, err
+}
+
+// Save brings the stored rows of the account in line with what was read (see reconcile) and
+// reports how many it added. All of it is one transaction that holds the key's row, so nothing is
+// stored for a key that was deleted or a user who left (errKeyGone), and one user's collections
+// store one after another. No row is deleted.
 func (r *Repository) Save(ctx context.Context, b Batch) (added int, err error) {
-	present := make([]string, 0, len(b.Rows))
-	for _, x := range b.Rows {
-		present = append(present, x.TxKey)
-	}
 	now := httpx.Now()
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		added = 0
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('inv_dividend_receipt:' || $1::text, 0))`, b.UserID); err != nil {
 			return err
 		}
@@ -129,44 +127,80 @@ func (r *Repository) Save(ctx context.Context, b Batch) (added int, err error) {
 		if err != nil {
 			return err
 		}
-		for _, x := range b.Rows {
-			tag, err := tx.Exec(ctx, `INSERT INTO inv_dividend_receipt (id, user_id, broker_code, broker_key_id, account_ref, toss_tx_key,
-					stock_code, pay_date, currency, gross_amount, tax_amount, net_amount, cancel_yn, create_dt)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::numeric, $11::text::numeric, $12::text::numeric, $13, $14)
-				ON CONFLICT (user_id, toss_tx_key) DO NOTHING`,
+		stored, err := storedRows(ctx, tx, b)
+		if err != nil {
+			return err
+		}
+		p := reconcile(b, stored, now)
+		added = len(p.add)
+		for _, x := range p.add {
+			if _, err := tx.Exec(ctx, `INSERT INTO inv_dividend_receipt (id, user_id, broker_code, broker_key_id, account_ref, toss_tx_key,
+					stock_code, pay_date, currency, gross_amount, tax_amount, net_amount, cancel_yn, create_dt, seen_dt)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::numeric, $11::text::numeric, $12::text::numeric, $13, $14, $14)`,
 				ids.NewULID(), b.UserID, x.BrokerCode, b.KeyID, b.AccountRef, x.TxKey, x.StockCode, x.PayDate, x.Currency,
-				plain(x.Gross), plain(x.Tax), plain(x.Net), yn(x.Cancelled), now)
-			if err != nil {
+				plain(x.Gross), plain(x.Tax), plain(x.Net), yn(x.Cancelled), now); err != nil {
 				return err
 			}
-			if tag.RowsAffected() == 0 {
-				continue
+		}
+		if len(p.seen) > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE inv_dividend_receipt SET seen_dt = $1 WHERE id = ANY($2::text[])`, now, p.seen); err != nil {
+				return err
 			}
-			added++
-			if !x.Cancelled {
-				continue
-			}
-			if _, err := tx.Exec(ctx, `UPDATE inv_dividend_receipt SET cancel_yn = 'Y' WHERE id = (
-				SELECT id FROM inv_dividend_receipt WHERE user_id = $1 AND account_ref = $2 AND cancel_yn = 'N' AND stock_code = $3
-					AND currency = $4 AND gross_amount IS NOT DISTINCT FROM $5::text::numeric
-					AND net_amount IS NOT DISTINCT FROM $6::text::numeric AND pay_date <= $7 AND toss_tx_key <> ALL($8::text[])
-				ORDER BY pay_date DESC, id DESC LIMIT 1)`,
-				b.UserID, b.AccountRef, x.StockCode, x.Currency, plain(x.Gross), plain(x.Net), x.PayDate, present); err != nil {
+		}
+		for _, k := range p.changed {
+			if _, err := tx.Exec(ctx, `UPDATE inv_dividend_receipt SET cancel_yn = $1, gone_yn = $2, missed_dt = $3 WHERE id = $4`,
+				yn(k.Cancelled), yn(k.Gone), k.Missed, k.ID); err != nil {
 				return err
 			}
 		}
 		if !b.Complete {
 			return nil
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO inv_dividend_sync (broker_key_id, account_ref, user_id, collected_dt) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (broker_key_id, account_ref) DO UPDATE SET collected_dt = EXCLUDED.collected_dt`,
-			b.KeyID, b.AccountRef, b.UserID, b.CollectedAt)
+		var whole *time.Time
+		if b.From == "" {
+			whole = &b.CollectedAt
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO inv_dividend_sync AS s (broker_key_id, account_ref, user_id, collected_dt, whole_dt) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (broker_key_id, account_ref) DO UPDATE SET collected_dt = EXCLUDED.collected_dt,
+				whole_dt = COALESCE(EXCLUDED.whole_dt, s.whole_dt)`,
+			b.KeyID, b.AccountRef, b.UserID, b.CollectedAt, whole)
 		return err
 	})
 	if err != nil {
 		return 0, err
 	}
 	return added, nil
+}
+
+// storedRows is the rows reconcile compares b with.
+func storedRows(ctx context.Context, tx pgx.Tx, b Batch) ([]kept, error) {
+	keys := make([]string, 0, len(b.Rows))
+	for _, x := range b.Rows {
+		keys = append(keys, x.TxKey)
+	}
+	rows, err := tx.Query(ctx, `SELECT id, toss_tx_key, stock_code, pay_date, currency, gross_amount::text, net_amount::text,
+			cancel_yn = 'Y', create_dt, COALESCE(seen_dt, create_dt), missed_dt, gone_yn = 'Y'
+		FROM inv_dividend_receipt
+		WHERE user_id = $1 AND account_ref = $2
+			AND ($3::text = '' OR pay_date >= NULLIF($3::text, '')::date OR toss_tx_key = ANY($4::text[]))
+		ORDER BY id`, b.UserID, b.AccountRef, b.From, keys)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (kept, error) {
+		var k kept
+		var gross, net *string
+		err := row.Scan(&k.ID, &k.TxKey, &k.StockCode, &k.PayDate, &k.Currency, &gross, &net,
+			&k.Cancelled, &k.Created, &k.Seen, &k.Missed, &k.Gone)
+		if err != nil {
+			return k, err
+		}
+		if k.Gross, err = parsed(gross); err != nil {
+			return k, err
+		}
+		k.Net, err = parsed(net)
+		return k, err
+	})
 }
 
 func yn(b bool) string {
@@ -197,14 +231,15 @@ func parsed(s *string) (*jv.Decimal, error) {
 	return &d, nil
 }
 
-// Sums adds up the user's dividends paid in year. Cancelled ones are left out.
+// Sums adds up the user's dividends paid in year. Cancelled ones and those gone from
+// Toss are left out.
 func (r *Repository) Sums(ctx context.Context, userID string, year int) ([]Sum, error) {
 	first := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
 	rows, err := r.pool.Query(ctx, `SELECT EXTRACT(MONTH FROM d.pay_date)::int, d.stock_code,
 			COALESCE(NULLIF(max(m.name_kr), ''), NULLIF(max(m.name_en), '')), d.currency,
 			COALESCE(sum(d.gross_amount), 0)::text, COALESCE(sum(d.tax_amount), 0)::text, COALESCE(sum(d.net_amount), 0)::text, count(*)
 		FROM inv_dividend_receipt d LEFT JOIN inv_stock_master m ON m.stock_code = d.stock_code
-		WHERE d.user_id = $1 AND d.pay_date >= $2 AND d.pay_date < $3 AND d.cancel_yn = 'N'
+		WHERE d.user_id = $1 AND d.pay_date >= $2 AND d.pay_date < $3 AND d.cancel_yn = 'N' AND d.gone_yn = 'N'
 		GROUP BY 1, d.stock_code, d.currency ORDER BY 1, d.stock_code, d.currency`, userID, first, first.AddDate(1, 0, 0))
 	if err != nil {
 		return nil, err
@@ -230,7 +265,7 @@ func (r *Repository) Sums(ctx context.Context, userID string, year int) ([]Sum, 
 }
 
 // List is the user's dividends, the newest paid first, of one stock when stockCode is not "",
-// after the row at after when there is one.
+// after the row at after when there is one. Those gone from Toss are left out.
 func (r *Repository) List(ctx context.Context, userID, stockCode string, after *Spot, limit int) ([]Receipt, error) {
 	var day *time.Time
 	id := ""
@@ -241,7 +276,7 @@ func (r *Repository) List(ctx context.Context, userID, stockCode string, after *
 			COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), d.pay_date, d.currency,
 			d.gross_amount::text, d.tax_amount::text, d.net_amount::text, d.cancel_yn = 'Y'
 		FROM inv_dividend_receipt d LEFT JOIN inv_stock_master m ON m.stock_code = d.stock_code
-		WHERE d.user_id = $1 AND ($2::text = '' OR d.stock_code = $2::text)
+		WHERE d.user_id = $1 AND d.gone_yn = 'N' AND ($2::text = '' OR d.stock_code = $2::text)
 			AND ($3::date IS NULL OR (d.pay_date, d.id) < ($3::date, $4::varchar))
 		ORDER BY d.pay_date DESC, d.id DESC LIMIT $5`, userID, stockCode, day, id, int64(limit))
 	if err != nil {
