@@ -253,7 +253,7 @@ func TestAnalyzeStopsOnADeletedReview(t *testing.T) {
 	/* The review row goes as the run starts; its photos are still listed, as a run that read them first sees. */
 	delete(e.store.reviews, r.ReviewID)
 	e.gen.reqs = nil
-	rep := e.svc.analyze(ctx, r.ReviewID, nil, 0)
+	rep := e.svc.analyze(ctx, r.ReviewID, r.PostType, nil, 0)
 	if rep.Calls != 0 || len(e.gen.reqs) != 0 {
 		t.Fatalf("a deleted review must not be analysed: %+v, %d calls", rep, len(e.gen.reqs))
 	}

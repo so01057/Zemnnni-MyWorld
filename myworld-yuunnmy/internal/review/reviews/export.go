@@ -124,20 +124,24 @@ blocks.Normalize), so SponsorInDraft tells the app not to add it again. SponsorC
 a file (null when none). SponsorText and Sponsor are always null since T-40bg (the notice is in the
 code's image and there are no sponsors to pick); the keys stay so older apps still read the body.
 Menus and Place are the review's as the owner left them; a place block in the draft stays as it is.
+A vlog (PostType VLOG) may have no Menus, its Place is null and Places are the ones visited, in
+order; a store review's Places is empty.
 */
 type Export struct {
-	ReviewID       string        `json:"reviewId"`
-	Status         string        `json:"status"`
-	StoreName      string        `json:"storeName"`
-	SponsoredYn    string        `json:"sponsoredYn"`
-	SponsorText    *string       `json:"sponsorText"`
-	SponsorInDraft bool          `json:"sponsorInDraft"`
-	Sponsor        *struct{}     `json:"sponsor"`
-	SponsorCode    *ExportFile   `json:"sponsorCode"`
-	Menus          []blocks.Menu `json:"menus"`
-	Place          *blocks.Place `json:"place"`
-	Draft          ExportDraft   `json:"draft"`
-	Photos         []ExportPhoto `json:"photos"`
+	ReviewID       string         `json:"reviewId"`
+	Status         string         `json:"status"`
+	PostType       string         `json:"postType"`
+	StoreName      string         `json:"storeName"`
+	SponsoredYn    string         `json:"sponsoredYn"`
+	SponsorText    *string        `json:"sponsorText"`
+	SponsorInDraft bool           `json:"sponsorInDraft"`
+	Sponsor        *struct{}      `json:"sponsor"`
+	SponsorCode    *ExportFile    `json:"sponsorCode"`
+	Menus          []blocks.Menu  `json:"menus"`
+	Place          *blocks.Place  `json:"place"`
+	Places         []blocks.Place `json:"places"`
+	Draft          ExportDraft    `json:"draft"`
+	Photos         []ExportPhoto  `json:"photos"`
 }
 
 /*
@@ -164,7 +168,7 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if err != nil {
 		return Export{}, err
 	}
-	out := Export{ReviewID: id, Status: r.Status, StoreName: r.StoreName, SponsoredYn: r.SponsoredYn, Menus: r.Menus, Place: r.Place,
+	out := Export{ReviewID: id, Status: r.Status, PostType: r.PostType, StoreName: r.StoreName, SponsoredYn: r.SponsoredYn, Menus: r.Menus, Place: r.Place, Places: r.Places,
 		Draft: ExportDraft{Version: d.Version, Title: d.Title, Blocks: d.Blocks}, Photos: []ExportPhoto{}}
 	if out.Draft.Blocks == nil {
 		out.Draft.Blocks = []blocks.Block{}

@@ -362,9 +362,9 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 
 /*
 brief is everything the writer and the editor get from the review now: the guide, the live
-concept, the store and its menus and place, the photos with their analysis (the photos without one
+concept, the store and its menus and place (a vlog's topic and places), the photos with their analysis (the photos without one
 are analysed first, leaving compose.MaxCalls of today's calls), the photo plan made from it
-(blocks.BuildPlan; the plan's llm.MaxImages best photos get a preview image, or the first
+(Brief.BuildPlan; a vlog's photos come in the order they were taken; the plan's llm.MaxImages best photos get a preview image, or the first
 llm.MaxImages photos when there is no plan), the sponsor code, the owner's extra request and the
 similar past posts. It returns
 how the analysis went.
@@ -382,12 +382,12 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	if err != nil {
 		return blocks.Brief{}, nil, none, err
 	}
-	analysis := s.analyze(ctx, id, r.Menus, compose.MaxCalls)
+	analysis := s.analyze(ctx, id, r.PostType, r.Menus, compose.MaxCalls)
 	photos, err := s.photos(ctx, id)
 	if err != nil {
 		return blocks.Brief{}, nil, none, err
 	}
-	b := blocks.Brief{GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
+	b := blocks.Brief{PostType: r.PostType, Places: r.Places, GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
 		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r), ExtraRequest: reviewRequest(r)}
 	if r.Location != nil {
 		b.Location = *r.Location
@@ -395,19 +395,27 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	if r.Category != nil {
 		b.Category = *r.Category
 	}
+	byFile := map[string]Photo{}
 	for _, p := range photos {
+		if p.Analysis != nil && !p.Analysis.For(r.PostType) {
+			p.Analysis = nil
+		}
 		b.Photos = append(b.Photos, briefPhoto(p))
+		byFile[p.FileName] = p
 	}
-	b.Plan, b.PlanNote = blocks.BuildPlan(b.Photos, b.Menus)
+	if b.Vlog() {
+		b.Photos = blocks.VlogOrder(b.Photos)
+	}
+	b.Plan, b.PlanNote = b.BuildPlan()
 	seen := map[string]bool{}
 	if b.Plan != nil {
 		for _, f := range b.Plan.ImageFiles(llm.MaxImages) {
 			seen[f] = true
 		}
 	}
-	for i, p := range photos {
-		if (b.Plan == nil && i < llm.MaxImages) || seen[p.FileName] {
-			b.Photos[i].JPEG = s.preview(ctx, id, p)
+	for i, p := range b.Photos {
+		if (b.Plan == nil && i < llm.MaxImages) || seen[p.File] {
+			b.Photos[i].JPEG = s.preview(ctx, id, byFile[p.File])
 		}
 	}
 	posts, err := s.similar(ctx, b.Category)
@@ -594,7 +602,7 @@ func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error
 	if err != nil {
 		return blocks.Context{}, err
 	}
-	c := blocks.Context{MinChars: s.minChars, Menus: r.Menus, Place: r.Place, SponsorCode: reviewCode(r)}
+	c := blocks.Context{PostType: r.PostType, Places: r.Places, MinChars: s.minChars, Menus: r.Menus, Place: r.Place, SponsorCode: reviewCode(r)}
 	c.PhotoMenus = map[string]string{}
 	for _, p := range photos {
 		c.Files = append(c.Files, p.FileName)

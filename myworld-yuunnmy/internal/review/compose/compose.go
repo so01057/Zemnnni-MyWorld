@@ -180,7 +180,9 @@ the CLI, which cannot search.
 const (
 	ExtraRequestMissing = "편집장 답에 추가 요청 판단(extraRequest)이 없어 반영 여부를 알 수 없습니다. 초안을 읽고 확인해 주세요."
 	ExtraRequestNoPlace = "위치가 없어 웹 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
-	ExtraRequestCLI     = "웹 검색을 쓸 수 없는 경로(CLI)로 써서 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
+	/* ExtraRequestNoPlaces is ExtraRequestNoPlace for a vlog without places. */
+	ExtraRequestNoPlaces = "간 장소가 없어 웹 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
+	ExtraRequestCLI      = "웹 검색을 쓸 수 없는 경로(CLI)로 써서 검색 없이 썼습니다. 요청이 바깥 사실을 찾아 달라는 것이었다면 그 부분은 빠졌을 수 있습니다."
 )
 
 /*
@@ -197,6 +199,8 @@ func extraRequest(b blocks.Brief, v *editor.ExtraVerdict, web WebReport) *ExtraR
 		x = ExtraRequest{Applied: v.Applied, Note: v.Note}
 	}
 	switch {
+	case !b.Searchable() && b.Vlog():
+		x.Note = strings.TrimSpace(x.Note + " " + ExtraRequestNoPlaces)
 	case !b.Searchable():
 		x.Note = strings.TrimSpace(x.Note + " " + ExtraRequestNoPlace)
 	case !web.Searched:
@@ -638,7 +642,8 @@ func rounds(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Br
 		doc = arrange(doc, c, round+2, &rep)
 	}
 	rep.MissingMenus = blocks.MissingMenus(doc, c)
-	if len(rep.MissingMenus) > 0 {
+	/* A vlog only has to say its dishes; no paragraphs are added for them. */
+	if len(rep.MissingMenus) > 0 && !b.Vlog() {
 		doc = fillMenus(ctx, w, b, doc, checks, others, &rep)
 	}
 	if rep.Remaining == nil {
@@ -886,6 +891,8 @@ func webReport(b blocks.Brief, out writer.Output) WebReport {
 	w := WebReport{Searched: out.Searched, Searches: out.Searches, Queries: out.Queries, Facts: out.WebFacts, Dropped: out.Dropped,
 		Sources: out.Sources}
 	switch {
+	case !b.Searchable() && b.Vlog():
+		w.Note = "간 장소가 없어 웹 검색 안 함"
 	case !b.Searchable():
 		w.Note = "위치가 없어 웹 검색 안 함"
 	case !out.Searched:

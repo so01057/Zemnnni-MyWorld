@@ -130,7 +130,7 @@ func (m *memStore) Review(_ context.Context, id string) (*Review, error) {
 	}
 	c := *r
 	c.PhotoCount = len(m.photos[id])
-	c.SponsorTemplateName = nil
+	c.SponsorTemplateName, c.LatestDraft, c.LatestDraftAt = nil, nil, nil
 	if c.SponsorTemplateID != nil {
 		n := m.templateNames[*c.SponsorTemplateID]
 		c.SponsorTemplateName = &n
@@ -160,6 +160,17 @@ func (m *memStore) UpdateReview(_ context.Context, r Review, _ string) error {
 	defer m.mu.Unlock()
 	if err := m.lock(r.ReviewID, false); err != nil {
 		return err
+	}
+	if was := m.reviews[r.ReviewID]; was.PostType != r.PostType {
+		if was.DraftingYn == "Y" {
+			return ErrPostTypeDrafting
+		}
+		if len(m.visible(r.ReviewID)) > 0 {
+			return ErrPostTypeDrafted
+		}
+		for i := range m.photos[r.ReviewID] {
+			m.photos[r.ReviewID][i].Analysis, m.photos[r.ReviewID][i].AnalysisAt = nil, nil
+		}
 	}
 	m.reviews[r.ReviewID] = &r
 	for i, p := range m.photos[r.ReviewID] {

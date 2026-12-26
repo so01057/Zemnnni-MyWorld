@@ -16,6 +16,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/exif"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/thumb"
 )
 
@@ -107,7 +108,8 @@ AddPhotos stores each uploaded file in the bucket as it arrives, then adds the r
 transaction at the end of the review's order. Each file must be one of the four formats by its
 bytes and at most MaxPhotoBytes; one request carries at most MaxUploadPhotos and a body under the
 handler's limit (both 413 REVIEW043); the review holds at most MaxPhotos. On any failure the files
-stored by this request are removed again and nothing is added.
+stored by this request are removed again and nothing is added. When a photo was taken is read from
+the file here (exif.TakenAt); one that does not say is added all the same.
 */
 func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts) ([]Photo, error) {
 	r, err := s.editable(ctx, a, id)
@@ -153,6 +155,7 @@ func (s *Service) AddPhotos(ctx context.Context, a Actor, id string, parts Parts
 		}
 		sum := sha256Hex(data)
 		p := Photo{PhotoID: ids.NewULID(), OriginalName: originalName(part.Name), ContentType: ct, Size: int64(len(data)), SHA256: &sum}
+		p.TakenAt = exif.TakenAt(ct, data, now())
 		p.ObjectKey = "reviews/" + id + "/" + p.PhotoID
 		if err := s.files.Put(ctx, p.ObjectKey, ct, data); err != nil {
 			return fail(err)

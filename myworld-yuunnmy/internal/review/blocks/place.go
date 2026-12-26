@@ -113,9 +113,13 @@ func webAddress(s string) bool {
 placeBlocks settles the draft's place blocks. A draft a model wrote loses every place block it
 made and gets the review's place as the last block. A draft the owner edited keeps the first
 place block where the owner left it, filled again from the review's place, and loses the rest;
-one the owner deleted stays deleted. A review without a place has none.
+one the owner deleted stays deleted. A review without a place has none. A vlog has its own way
+(vlogPlaces).
 */
 func placeBlocks(in []Block, c Context) []Block {
+	if c.vlog() {
+		return vlogPlaces(in, c)
+	}
 	out := make([]Block, 0, len(in)+1)
 	kept := false
 	for _, b := range in {
@@ -223,10 +227,14 @@ confirm only reports it.
 */
 func noAddress(d Document, c Context) Finding {
 	f := Finding{Code: CheckNoAddress, Name: "본문에 상세 주소 없음", Pass: true, Issues: []string{}}
-	if c.Place == nil {
-		return f
+	var marks []*regexp.Regexp
+	for _, p := range c.places() {
+		marks = append(marks, addressMarks(p)...)
 	}
-	marks := addressMarks(*c.Place)
+	card := "맨 끝 장소 카드"
+	if c.vlog() {
+		card = "장소 카드"
+	}
 	for i, b := range d.Blocks {
 		if isSponsor(d, c, i) {
 			continue
@@ -235,7 +243,7 @@ func noAddress(d Document, c Context) Finding {
 		for _, m := range marks {
 			if holdsAddress(text, m) {
 				f.Pass = false
-				f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록에 장소 주소가 있습니다. 주소는 맨 끝 장소 카드에 서버가 넣으니 본문에서 빼고, 위치는 동네나 가까운 역 이름 정도로만 써 주세요.", i+1))
+				f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록에 장소 주소가 있습니다. 주소는 %s에 서버가 넣으니 본문에서 빼고, 위치는 동네나 가까운 역 이름 정도로만 써 주세요.", i+1, card))
 				break
 			}
 		}
