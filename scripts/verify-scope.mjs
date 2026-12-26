@@ -21,6 +21,8 @@
  *   apps/<Vite 앱>/                        → 그 앱 빌드와 그 앱의 *.test.js
  *   apps/myworld-ui-common/, 루트 npm 파일 → 웹 전부
  *   apps/<Python 앱>/                      → 그 앱의 pytest
+ *   apps/myworld-notify-desktop/           → 그 앱의 npm ci 와 시험(desktop). 화면 앱이 아니라 웹 빌드와 e2e 는 돌지 않는다.
+ *                                            알림 화면(apps/myworld-notify-ui-web)이나 웹 전부를 고르면 이것도 돈다
  *   k8s/                                   → lint (k8s-local-guard 자체 검사가 lint 에 들어 있다)
  *   docs/, 단위 폴더 밖의 *.md             → lint 만
  *   scripts/e2e-smoke.mjs, e2e-screens.mjs → 스택·스모크·화면 (화면은 e2e-screens.mjs 가 앱을 고른다)
@@ -39,6 +41,14 @@ export const SCREENS_SCRIPT = 'scripts/e2e-screens.mjs';
 const SMOKE_SCRIPT = 'scripts/e2e-smoke.mjs';
 const GO_COMMON = 'go-common';
 const JAVA_COMMON = 'myworld-common';
+/*
+ * 루트 workspaces 밖에서 자기 package-lock.json 으로 설치하는 앱. Vite 화면도 공통 UI 도 아니다.
+ * 이름으로만 정한다. apps/ 아래 새 폴더를 모양만 보고 여기 넣으면 화면 검증을 조용히 건너뛸 수 있다
+ */
+const DESKTOP_APP = 'myworld-notify-desktop';
+/* 데스크톱 앱의 시험이 읽는 화면 앱(제목 형식 src/lib/rooms.js). 이 앱이 돌면 데스크톱 시험도 돈다.
+   공통 UI 의 색 토큰도 읽는데, 공통 UI 가 바뀌면 웹 전부라 이 앱도 골라진다 */
+const DESKTOP_READS = 'myworld-notify-ui-web';
 const ROOT_GO_FILES = ['go.work', 'go.work.sum'];
 /* setup(go mod download)이 만들고 커밋하지 않는 파일. 워크트리마다 추적 안 된 채로 있어, 세면 로컬에서는 늘 Go 전부가 된다. 추적 안 된 것만 뺀다 */
 const UNTRACKED_GENERATED = ['go.work.sum'];
@@ -64,27 +74,29 @@ export const git = (...args) => gitIn(root, ...args);
  */
 export const DIFF_NAMES = ['diff', '--no-renames', '--name-only', '-z'];
 
-/* 저장소에서 읽은 단위 목록: { goModules, javaModules, webApps, webCommon, pythonApps } */
+/* 저장소에서 읽은 단위 목록: { goModules, javaModules, webApps, webCommon, desktopApps, pythonApps } */
 export function repoLayout(dir = root) {
   const read = (p) => (existsSync(join(dir, p)) ? readFileSync(join(dir, p), 'utf8') : '');
   const goModules = [...read('go.work').matchAll(/^\s*\.\/([A-Za-z0-9_-]+)\s*$/gm)].map((m) => m[1]);
   const javaModules = [...read('settings.gradle').matchAll(/^\s*include\s+['"]:?([A-Za-z0-9_-]+)['"]/gm)].map((m) => m[1]);
   const webApps = [];
   const webCommon = [];
+  const desktopApps = [];
   const pythonApps = [];
   const appsDir = join(dir, 'apps');
   for (const e of existsSync(appsDir) ? readdirSync(appsDir, { withFileTypes: true }) : []) {
     if (!e.isDirectory() || !SAFE_NAME.test(e.name)) continue;
     const pkg = read(`apps/${e.name}/package.json`);
-    if (pkg) (pkg.includes('"vite"') ? webApps : webCommon).push(e.name);
+    if (pkg && e.name === DESKTOP_APP && existsSync(join(appsDir, e.name, 'package-lock.json'))) desktopApps.push(e.name);
+    else if (pkg) (pkg.includes('"vite"') ? webApps : webCommon).push(e.name);
     else if (existsSync(join(appsDir, e.name, 'requirements-dev.txt'))) pythonApps.push(e.name);
   }
-  return { goModules, javaModules, webApps: webApps.sort(), webCommon: webCommon.sort(), pythonApps: pythonApps.sort() };
+  return { goModules, javaModules, webApps: webApps.sort(), webCommon: webCommon.sort(), desktopApps, pythonApps: pythonApps.sort() };
 }
 
 /*
  * 파일 하나 → { unit, name?, screensAll?, why }.
- * unit: all | go | goAll | java | javaAll | web | webAll | python | k8s | docs | smoke | screens
+ * unit: all | go | goAll | java | javaAll | web | webAll | desktop | python | k8s | docs | smoke | screens
  */
 export function classify(file, layout) {
   const f = file.replace(/\\/g, '/');
@@ -107,6 +119,7 @@ export function classify(file, layout) {
     const inApp = f.split('/').length > 2;
     if (inApp && layout.webApps.includes(second)) return { unit: 'web', name: second, why: '웹앱' };
     if (inApp && layout.webCommon.includes(second)) return { unit: 'webAll', screensAll: true, why: `${second} 은 웹 전부` };
+    if (inApp && layout.desktopApps.includes(second)) return { unit: 'desktop', name: second, why: '따로 설치하는 데스크톱 앱' };
     if (inApp && layout.pythonApps.includes(second)) return { unit: 'python', name: second, why: 'Python 앱' };
     return all('apps/ 아래 어느 앱인지 정할 수 없는 경로');
   }
@@ -121,6 +134,7 @@ const emptyScope = () => ({
   java: { all: false, names: [] },
   go: { all: false, names: [] },
   web: { all: false, names: [] },
+  desktop: false,
   python: false,
   k8s: false,
   smoke: false,
@@ -136,6 +150,7 @@ export function allScope(reason, layout) {
     java: { all: true, names: [...layout.javaModules] },
     go: { all: true, names: [...layout.goModules] },
     web: { all: true, names: [...layout.webApps] },
+    desktop: true,
     python: true,
     k8s: true,
     smoke: true,
@@ -161,6 +176,7 @@ export function selectScope(files, layout) {
     else if (c.unit === 'goAll') s.go.all = true;
     else if (c.unit === 'javaAll') s.java.all = true;
     else if (c.unit === 'webAll') s.web.all = true;
+    else if (c.unit === 'desktop') s.desktop = true;
     else if (c.unit === 'python') s.python = true;
     else if (c.unit === 'k8s') s.k8s = true;
     else if (c.unit === 'smoke') s.smoke = true;
@@ -169,6 +185,7 @@ export function selectScope(files, layout) {
   s.go.names = layout.goModules.filter((m) => s.go.all || picked.go.has(m));
   s.java.names = layout.javaModules.filter((m) => s.java.all || picked.java.has(m));
   s.web.names = layout.webApps.filter((a) => s.web.all || picked.web.has(a));
+  s.desktop ||= s.web.names.includes(DESKTOP_READS);
   s.e2e = Boolean(s.go.names.length || s.java.names.length || s.web.names.length || s.smoke || s.screens);
   s.reasons = [...groups.values()].map((g) => `${g.name ?? g.unit}: ${g.why} (${g.file}${g.count > 1 ? ` 외 ${g.count - 1}개` : ''})`);
   return s;
@@ -252,6 +269,8 @@ export function report(scope, note) {
     if (scope[key].names.length) run.push(`${label}: ${list(scope[key])}`);
     else skip.push(label);
   }
+  if (scope.desktop) run.push(`desktop: apps/${DESKTOP_APP} 의 npm ci 와 시험`);
+  else skip.push('desktop');
   if (scope.python) run.push('python: 오토 포스팅 pytest');
   else skip.push('python');
   if (scope.e2e) {
@@ -277,6 +296,7 @@ export function shellVars(scope, note) {
     `SCOPE_JAVA='${names(scope.java)}'`,
     `SCOPE_GO='${names(scope.go)}'`,
     `SCOPE_WEB='${names(scope.web)}'`,
+    `SCOPE_DESKTOP=${scope.desktop ? 1 : 0}`,
     `SCOPE_PYTHON=${scope.python ? 1 : 0}`,
     `SCOPE_E2E=${scope.e2e ? 1 : 0}`,
     `cat <<'${eof}'`,
