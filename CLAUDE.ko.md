@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:dc1d4ab3ceba -->
+<!-- source: CLAUDE.md sha256:9883e8f4cc20 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -22,7 +22,7 @@ myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를
 ```bash
 npm run verify          # lint + main 이후 바뀐 단위의 Java·Go·웹·오토 포스팅 검사(전부는 VERIFY_ALL=1)
 npm run verify:lint     # 컨벤션 + React 훅 순서(npm ci 필요) + 로컬 운영 DB 가드 자기 점검, 네트워크·Docker 안 씀, 몇 초
-npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 바뀐 Go 모듈의 통합 테스트 + main 이후 바뀐 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면(모든 앱은 E2E_SCREENS_ALL=1), 스택이 떠 있으면 몇 분
+npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 바뀐 Go 모듈과 auth의 통합 테스트 + main 이후 바뀐 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면(모든 앱은 E2E_SCREENS_ALL=1), 스택이 떠 있으면 몇 분
 npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 ```
 
@@ -30,7 +30,7 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 - verify는 브랜치를 머지하면 `origin/main`에서 바뀌는 것만 검사하고(`origin/main` 끝과 거기에 `HEAD`를 머지한 결과의 차이에, 커밋 안 한 파일과 추적 안 된 파일을 더한 것), 무엇을 골랐고 무엇을 건너뛰었으며 왜인지를 첫머리에 찍는다. 옮기거나 지운 파일은 떠난 단위에도 바뀐 것으로 센다. `main`보다 뒤처진 브랜치와 merge-base가 둘 이상인 브랜치(교차 merge)도 같은 방식으로 고르고, `main`과 충돌하는 브랜치는 전부 돈다. CI의 PR 실행은 GitHub가 주는 merge 커밋을 믿지 않는다. 그 커밋은 옛 `main`에 합친 것일 수 있다. `verify-plan` job이 `origin/main`을 fetch해 그 위에 PR head를 합치고, 나뉜 job이 모두 그 같은 트리를 검사한다. 충돌하면 실행이 실패한다. 고르는 것은 `scripts/verify-scope.mjs`다: Go 서비스나 Gradle 모듈 폴더는 그 모듈, 앱 폴더는 그 앱, 공통 코드(`go-common`, `go.work`, `myworld-common`, 루트 Gradle 파일, `apps/myworld-ui-common`, 루트 npm 파일)는 그 언어 전부를 돈다. `.github/`, `scripts/`(스모크·화면 스크립트 제외), 규칙이 모르는 경로는 전부 돈다. 문서와 `k8s/`만 바뀌면 lint만 돈다. lint는 늘 저장소 전체를 본다. 스택과 게이트웨이 스모크는 서비스·화면·스모크 스크립트 가운데 하나라도 바뀌면 전체 서비스로 돈다. 전부 돌리려면 `VERIFY_ALL=1 npm run verify`(또는 `verify:full`), 고른 결과만 보려면 `node scripts/verify-scope.mjs`.
 - 로컬 스택(`npm run stack:up`)은 모든 것을 로컬 DB로 돌린다. 원격 DB나 운영 도메인에 닿지 않는다.
 - 컨벤션 위반은 Stop 훅과 pre-commit이 막는다. 메시지대로 고친다.
-- Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
+- Go 서비스는 DB가 필요한 테스트를 `internal/app/app_integration_test.go`에 두고, `verify:e2e`가 돌린다. auth(Java)는 태그 `postgres`를 붙인 시험에 두고, `verify:e2e`가 Gradle 작업 `postgresTest`로 돌린다. 고치는 로직에는 단위 테스트를 함께 둔다.
 - 오토 포스팅 앱(`apps/myworld-yuunnmy-autopost`)이 바뀌었으면 `npm run verify`는 그 pytest도 임시 venv에서 돌리고, Python 3이 없으면 한 줄 안내 후 건너뛴다. CI는 그 앱 폴더가 바뀐 PR에서만 `autopost` job으로, 프로세스 4개로 나눠 돌린다.
 - 빌드 결과물(`apps/*/dist`)은 커밋하지 않는다. 앱 Dockerfile이 소스에서 빌드하고, verify는 임시 폴더로 빌드한다.
 

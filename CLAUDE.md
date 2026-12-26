@@ -21,7 +21,7 @@ Work the zstack way with `/zstack:zemnnni-mode`. Shared principles, playbooks, l
 ```bash
 npm run verify          # lint + Java, Go, web, and autopost checks for the units changed since main (VERIFY_ALL=1 for everything)
 npm run verify:lint     # conventions + React hook order (needs npm ci) + local production DB guard self-test, no network or Docker, a few seconds
-npm run verify:e2e      # local stack + gateway smoke flows + integration tests of the changed Go modules + the web apps changed since main at desktop and phone width, light and dark (E2E_SCREENS_ALL=1 for every app), a few minutes when the stack is up
+npm run verify:e2e      # local stack + gateway smoke flows + integration tests of the changed Go modules and auth + the web apps changed since main at desktop and phone width, light and dark (E2E_SCREENS_ALL=1 for every app), a few minutes when the stack is up
 npm run verify:full     # verify + verify:e2e: the exit condition of unattended runs
 ```
 
@@ -29,7 +29,7 @@ npm run verify:full     # verify + verify:e2e: the exit condition of unattended 
 - verify checks only what merging the branch would change on `origin/main` (the difference between the tip of `origin/main` and the result of merging `HEAD` into it, plus uncommitted and untracked files), and prints what it picked, what it skipped, and why at the top. A moved or deleted file counts for the unit it left as well. A branch behind `main` or with more than one merge-base (a criss-cross merge) is picked the same way, and a branch that conflicts with `main` runs everything. In CI a PR run does not trust the merge commit GitHub hands out, which can be built on an old `main`: the `verify-plan` job fetches `origin/main`, merges the PR head onto it, and every split job checks that same tree. A conflict fails the run. `scripts/verify-scope.mjs` picks: a Go service or Gradle module folder runs that module, an app folder runs that app, and shared code (`go-common`, `go.work`, `myworld-common`, root Gradle files, `apps/myworld-ui-common`, root npm files) runs its whole language. `.github/`, `scripts/` (except the smoke and screen scripts), and any path the rules do not know run everything. Docs and `k8s/` alone run lint only. Lint always reads the whole repository. The stack and gateway smoke run for all services whenever a service, screen, or smoke script changed. Run everything with `VERIFY_ALL=1 npm run verify` (or `verify:full`); preview the pick with `node scripts/verify-scope.mjs`.
 - The local stack (`npm run stack:up`) runs everything against a local database. It never touches the remote database or production domains.
 - Convention violations are blocked by the Stop hook and pre-commit. Fix them the way the message says.
-- The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. Add a unit test next to any logic you change.
+- The Go services keep their database tests in `internal/app/app_integration_test.go`, which `verify:e2e` runs. auth (Java) keeps its own in tests tagged `postgres`, which `verify:e2e` runs with the Gradle task `postgresTest`. Add a unit test next to any logic you change.
 - When the autopost app (`apps/myworld-yuunnmy-autopost`) changed, `npm run verify` also runs its pytest in a temporary venv, and skips it with one line when Python 3 is missing. CI runs it in the `autopost` job, on 4 processes, only when that app's folder changes.
 - Build output (`apps/*/dist`) is not committed. App Dockerfiles build from source, and verify builds into a temporary folder.
 
