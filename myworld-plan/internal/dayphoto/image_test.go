@@ -85,17 +85,17 @@ func TestCheckRefuses(t *testing.T) {
 		{"over 40 megapixels", bigPNGHeader(8000, 6000), "PLAN050"},
 	}
 	for _, c := range cases {
-		if _, err := Check(c.data); code(err) != c.code {
+		if _, err := Check(t.Context(), c.data); code(err) != c.code {
 			t.Errorf("%s: %v, want %s", c.name, err, c.code)
 		}
 	}
-	if _, err := Check(tooBig); err == nil || err.Error() != "PLAN047: 사진은 10MB까지 올릴 수 있습니다." {
+	if _, err := Check(t.Context(), tooBig); err == nil || err.Error() != "PLAN047: 사진은 10MB까지 올릴 수 있습니다." {
 		t.Errorf("size message: %v", err)
 	}
 }
 
 func TestCheckAcceptsPNGAndMakesThumbnail(t *testing.T) {
-	img, err := Check(pngOf(1000, 500))
+	img, err := Check(t.Context(), pngOf(1000, 500))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestCheckAcceptsPNGAndMakesThumbnail(t *testing.T) {
 }
 
 func TestSmallImageKeepsItsSize(t *testing.T) {
-	img, err := Check(jpegOf(120, 90))
+	img, err := Check(t.Context(), jpegOf(120, 90))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestSmallImageKeepsItsSize(t *testing.T) {
 }
 
 func TestJPEGRotatedByEXIF(t *testing.T) {
-	img, err := Check(withOrientation(jpegOf(600, 300), 6))
+	img, err := Check(t.Context(), withOrientation(jpegOf(600, 300), 6))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestJPEGRotatedByEXIF(t *testing.T) {
 func TestWebPAccepted(t *testing.T) {
 	/* 1x1 lossless WebP */
 	data, _ := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
-	img, err := Check(data)
+	img, err := Check(t.Context(), data)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -190,7 +190,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, d Details, data
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return Response{}, err
 	}
-	img, err := dayphoto.Check(data)
+	img, err := dayphoto.Check(ctx, data)
 	if err != nil {
 		return Response{}, err
 	}

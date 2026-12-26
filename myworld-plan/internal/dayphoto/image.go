@@ -2,11 +2,13 @@ package dayphoto
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"net/http"
+	"runtime"
 
 	_ "image/png"
 
@@ -23,6 +25,9 @@ const (
 	MaxPixels = 40_000_000
 	// MaxDecodeBytes bounds the memory decoding one image may hold, by decodeCost.
 	MaxDecodeBytes = 256 << 20
+	// tidyDecodeBytes is the decodeCost from which the last image is cleared away first. Usual
+	// uploads stay under it.
+	tidyDecodeBytes = 64 << 20
 	// ThumbnailSide is the longest side of the calendar-cell thumbnail.
 	ThumbnailSide    = 400
 	thumbnailQuality = 80
@@ -48,21 +53,16 @@ var decodeSlot = make(chan struct{}, 1)
 
 // Check refuses a missing file (PLAN046), one over MaxBytes (PLAN047), a type other than JPEG,
 // PNG or WebP (PLAN048), one that does not decode (PLAN049), one over MaxPixels (PLAN050) and one
-// over MaxDecodeBytes (PLAN054). What it does not refuse comes back with its thumbnail.
-func Check(data []byte) (Image, error) {
-	ct, cfg, err := inspect(data)
+// over MaxDecodeBytes (PLAN054). What it does not refuse comes back with its thumbnail. When ctx
+// ends before its turn to decode, it stops waiting and returns the error of ctx.
+func Check(ctx context.Context, data []byte) (Image, error) {
+	ct, cfg, cost, err := inspect(data)
 	if err != nil {
 		return Image{}, err
 	}
-	decodeSlot <- struct{}{}
-	src, _, err := image.Decode(bytes.NewReader(data))
-	var thumb *image.RGBA
-	if err == nil {
-		thumb = shrink(src, ThumbnailSide)
-	}
-	<-decodeSlot
+	thumb, err := decodeThumbnail(ctx, data, cost)
 	if err != nil {
-		return Image{}, planerr.New(planerr.DayPhotoUnreadable)
+		return Image{}, err
 	}
 	w, h := cfg.Width, cfg.Height
 	if ct == "image/jpeg" {
@@ -79,33 +79,58 @@ func Check(data []byte) (Image, error) {
 	return Image{Data: data, ContentType: ct, Width: w, Height: h, Thumbnail: out.Bytes()}, nil
 }
 
-/* inspect makes every check that needs only the headers, so a refused image is never decoded. */
-func inspect(data []byte) (string, image.Config, error) {
+/* decodeThumbnail holds decodeSlot while it decodes; the full bitmap does not outlive the call. */
+func decodeThumbnail(ctx context.Context, data []byte, cost int64) (*image.RGBA, error) {
+	select {
+	case decodeSlot <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-decodeSlot }()
+	/* select picks either case when both are ready */
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cost >= tidyDecodeBytes {
+		runtime.GC()
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, planerr.New(planerr.DayPhotoUnreadable)
+	}
+	return shrink(src, ThumbnailSide), nil
+}
+
+/*
+ * inspect makes every check that needs no decoding, so a refused image is never decoded. It returns
+ * the type, the stored size and the decodeCost.
+ */
+func inspect(data []byte) (string, image.Config, int64, error) {
 	if len(data) == 0 {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoFileRequired)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoFileRequired)
 	}
 	if len(data) > MaxBytes {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoTooLarge, MaxMegabytes)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoTooLarge, MaxMegabytes)
 	}
 	ct := http.DetectContentType(data)
 	if !accepted[ct] {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoTypeInvalid)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoTypeInvalid)
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoUnreadable)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoUnreadable)
 	}
 	if cfg.Width*cfg.Height > MaxPixels {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoTooManyPixels, MaxPixels/10_000)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoTooManyPixels, MaxPixels/10_000)
 	}
 	cost, ok := decodeCost(ct, data, cfg.Width, cfg.Height)
 	if !ok {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoUnreadable)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoUnreadable)
 	}
 	if cost > MaxDecodeBytes {
-		return "", image.Config{}, planerr.New(planerr.DayPhotoDecodeTooLarge)
+		return "", image.Config{}, 0, planerr.New(planerr.DayPhotoDecodeTooLarge)
 	}
-	return ct, cfg, nil
+	return ct, cfg, cost, nil
 }
 
 const (
@@ -117,6 +142,8 @@ const (
 	/* encoders write pixels in pieces of 8 KB or more, so a file of MaxBytes has about 1,300 chunks */
 	pngMaxChunks  = 4096
 	pngChunkBytes = 4 << 10
+	/* a usual progressive JPEG has 10 to 18 scans; any other has at most one for each component */
+	jpegMaxProgressiveScans = 30
 )
 
 /*
@@ -218,7 +245,7 @@ walk:
 /*
  * jpegCost: one byte per stored sample, with the size padded to whole MCUs. A progressive file
  * keeps an int32 coefficient per sample until the last scan. CMYK and RGB files are copied into a
- * 4-byte bitmap at the end.
+ * 4-byte bitmap at the end. False for more scans than encoders write.
  */
 func jpegCost(data []byte, w, h int64) (int64, bool) {
 	sof, progressive := jpegFrame(data)
@@ -227,6 +254,13 @@ func jpegCost(data []byte, w, h int64) (int64, bool) {
 	}
 	n := int(sof[5])
 	if n != 1 && n != 3 && n != 4 || len(sof) < 6+3*n {
+		return 0, false
+	}
+	maxScans := n
+	if progressive {
+		maxScans = jpegMaxProgressiveScans
+	}
+	if jpegScans(data) > maxScans {
 		return 0, false
 	}
 	var hs, vs [4]int64
@@ -266,36 +300,67 @@ func jpegCost(data []byte, w, h int64) (int64, bool) {
 }
 
 /*
- * jpegFrame returns the SOF segment (without its length) and whether it is progressive. It skips
- * stray bytes, fill bytes and restart markers exactly as image/jpeg does, so both read the same one.
+ * jpegSegment returns the first segment at or after i: its marker, its body without the length, and
+ * where it ends; false at the end of the image. It skips stray bytes, fill bytes and restart markers
+ * exactly as image/jpeg does, so both read the same ones. The pixels after an SOS are such stray
+ * bytes too: an 0xFF among them is followed by 0 or is a restart marker.
  */
-func jpegFrame(data []byte) ([]byte, bool) {
-	for i := 2; i+2 <= len(data); {
-		a, b := data[i], data[i+1]
-		i += 2
-		for (a != 0xFF || b == 0xFF) && i < len(data) {
-			a, b = b, data[i]
+func jpegSegment(data []byte, i int) (marker byte, body []byte, end int, ok bool) {
+	for i < len(data) {
+		j := bytes.IndexByte(data[i:], 0xFF)
+		if j < 0 {
+			return 0, nil, 0, false
+		}
+		for i += j; i < len(data) && data[i] == 0xFF; {
 			i++
 		}
-		if a != 0xFF || b == 0xFF {
-			return nil, false
+		if i >= len(data) {
+			return 0, nil, 0, false
 		}
-		if b == 0 || b >= 0xD0 && b <= 0xD7 {
+		marker = data[i]
+		i++
+		if marker == 0 || marker >= 0xD0 && marker <= 0xD7 {
 			continue
 		}
-		if b == 0xD9 || b == 0xDA || i+2 > len(data) {
-			return nil, false
+		if marker == 0xD9 || i+2 > len(data) {
+			return 0, nil, 0, false
 		}
-		end := i + int(binary.BigEndian.Uint16(data[i:]))
+		end = i + int(binary.BigEndian.Uint16(data[i:]))
 		if end < i+2 || end > len(data) {
+			return 0, nil, 0, false
+		}
+		return marker, data[i+2 : end], end, true
+	}
+	return 0, nil, 0, false
+}
+
+/* jpegFrame returns the SOF segment (without its length) and whether it is progressive. */
+func jpegFrame(data []byte) ([]byte, bool) {
+	for i := 2; ; {
+		marker, body, end, ok := jpegSegment(data, i)
+		if !ok || marker == 0xDA {
 			return nil, false
 		}
-		if b >= 0xC0 && b <= 0xC2 {
-			return data[i+2 : end], b == 0xC2
+		if marker >= 0xC0 && marker <= 0xC2 {
+			return body, marker == 0xC2
 		}
 		i = end
 	}
-	return nil, false
+}
+
+/* jpegScans counts the scans (SOS segments) up to the end of the image. */
+func jpegScans(data []byte) int {
+	n := 0
+	for i := 2; ; {
+		marker, _, end, ok := jpegSegment(data, i)
+		if !ok {
+			return n
+		}
+		if marker == 0xDA {
+			n++
+		}
+		i = end
+	}
 }
 
 /*

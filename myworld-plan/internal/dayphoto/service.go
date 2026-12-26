@@ -139,7 +139,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
 	}
-	img, err := Check(data)
+	img, err := Check(ctx, data)
 	if err != nil {
 		return PhotoResponse{}, err
 	}
@@ -183,7 +183,7 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
 	}
-	img, err := Check(data)
+	img, err := Check(ctx, data)
 	if err != nil {
 		return PhotoResponse{}, err
 	}
