@@ -47,7 +47,10 @@ func run() error {
 	svc := app.New(ctx, pool, cfg)
 	app.Background(ctx, pool, cfg)
 	svc.ConsumeWithdrawals(ctx, cfg)
-	/* Released after svc.Wait below, so the next server leaves the drafts this one is finishing alone. */
+	/*
+		Released after svc.Wait below: the stop signal cancels ctx and with it the drafts being written,
+		and the next server closes nothing before those have failed and said so themselves.
+	*/
 	defer app.TakeOver(pool, cfg.Notify.Enabled)()
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: svc.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)

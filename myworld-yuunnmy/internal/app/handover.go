@@ -17,7 +17,7 @@ import (
 /*
 aliveLock names the PostgreSQL session advisory lock a running server holds. The database frees it
 when the session ends, so it is free exactly when no server is alive: the last one gave it back
-after its work, or died and its connection with it.
+when it ended, or died and its connection with it.
 */
 const aliveLock = "yu_server_alive"
 
@@ -32,11 +32,13 @@ var defaultPacing = handoverPacing{try: time.Second, check: 10 * time.Second, ti
 TakeOver holds aliveLock for as long as this server lives and, the first time it gets it, closes
 the work an earlier server left RUNNING (CloseInterrupted). Call it right before serving: requests
 are answered meanwhile, and what counts as left over is what started before this call, so work this
-server starts is never closed. During a rolling deploy the server before still holds the lock while
-it finishes its drafts, so they end as they should instead of being closed under it (T-128).
+server starts is never closed. During a rolling deploy the server before holds the lock until it
+ends, so a draft it finishes before it is told to stop ends as it should instead of being closed
+under it (T-128). A draft still being written when the stop signal comes is cancelled and fails.
 
 A session that breaks is opened again and the lock taken again. release gives the lock back; call
-it last, when this server's own background work has ended.
+it last, when this server's own background work has ended. The database frees the lock a moment
+after release returns when it cut off a query on the lock's session.
 */
 func TakeOver(pool *pgxpool.Pool, notify bool) (release func()) {
 	return takeOver(pool, notify, defaultPacing)
