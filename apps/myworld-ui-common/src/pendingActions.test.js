@@ -68,8 +68,6 @@ test('헤더는 기다리는 항목을 disabled가 아니라 aria-disabled로 �
   assert.match(jsx, /disabled=\{action\.disabled\}\s*aria-disabled=\{pending \|\| undefined\}\s*aria-busy=\{pending \|\| undefined\}/);
   assert.equal(jsx.match(/<PendingStatus /g).length, 1);
   assert.match(jsx, /<\/div>\s*<PendingStatus label=\{[^}]*\} \/>\s*<\/header>/, '메뉴 밖에 두어 메뉴가 닫혀도 남는다');
-  const css = readFileSync(new URL('./header.css', import.meta.url), 'utf8');
-  assert.match(css, /button:disabled,\s*\.header-more-dropdown > button\[aria-disabled="true"\] \{ opacity: 0\.5;/);
 });
 
 test('더보기 묶음은 data-menu-root라 거기서 연 Dialog가 닫히면 더보기 버튼으로 돌아간다', () => {

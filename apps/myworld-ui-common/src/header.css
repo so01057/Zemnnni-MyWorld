@@ -297,9 +297,11 @@
 }
 /* 회원 탈퇴처럼 되돌리기 어려운 동작. 라이트 흰 바탕 5.4:1, 다크 #161b22 바탕 7.5:1 */
 .header-more-dropdown > button.header-more-danger { color: var(--mw-color-danger, #cf222e); }
-/* 처리 중(onClick이 돌려준 Promise가 끝나기 전, aria-disabled)이거나 disabled인 동작 */
-.header-more-dropdown > button:disabled,
-.header-more-dropdown > button[aria-disabled="true"] { opacity: 0.5; cursor: default; background: none; }
+.header-more-dropdown > button:disabled { opacity: 0.5; cursor: default; background: none; }
+/* 처리 중(onClick이 돌려준 Promise가 끝나기 전, aria-disabled)인 동작. 글자가 유일한 진행 표시이고 포커스도 남으므로 흐리게 하지 않는다.
+   윤곽선은 테마 색에 따라 3:1에 못 미칠 수 있어 글자색을 쓴다. 위험 동작의 글자색도 이 규칙이 덮도록 그 규칙 뒤에 둔다 */
+.header-more-dropdown > button[aria-disabled="true"] { color: var(--mw-color-text-muted); cursor: default; background: none; }
+.header-more-dropdown > button[aria-disabled="true"]:focus-visible { outline-color: var(--mw-color-text-muted); }
 @keyframes header-dropdown-open {
   from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0)    scale(1); }
