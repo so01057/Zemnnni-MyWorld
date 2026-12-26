@@ -331,9 +331,10 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 제한은 이 조회에만 건다. 뒤에 이어지는 `chain.filter`까지 감싸면 SSE와 큰 업로드가 끊기고 뒤 서비스의 오류가 503으로 바뀐다. 이미 열린 SSE와 업로드는 Redis가 꺼져도 이어진다. 저장된 값이 숫자가 아니면 전처럼 500이다.
 - 조회가 한 번 실패하면 Redis가 다시 답할 때까지 확인하는 조회를 한 번에 하나만 보내고, 나머지 요청은 그 결과를 함께 기다린다. 멈춘 Redis에 요청마다 명령이 쌓이지 않는다. 기다리던 요청이 끝나도 확인은 취소하지 않는다. 취소하면 맺던 연결이 버려지고 요청마다 스택이 로그에 남는다.
 - Redis 클라이언트 설정(`GatewayRedisConfig`): 연결 2초, 명령과 연결 뒤 첫 응답 2초, 끊긴 동안의 명령은 모으지 않고 바로 거절, 다시 잇는 간격 0.5초. Lettuce의 기본값은 끊긴 동안 명령을 한없이 모으고 다시 잇는 간격이 30초까지 늘어난다. 이 설정이 `ClientOptions`를 통째로 바꾸므로 `spring.data.redis.timeout`, `connect-timeout`, `ssl.bundle`을 `application.yml`에 적어도 듣지 않는다. 이 클래스에서 고친다.
+- Redis 연결이 끊긴 것을 더 빨리 알아챈다(T-132, `GatewayRedisConfig`): `tcpUserTimeout` 5초, `keepAlive`(idle 5초, interval 2초, count 3). `tcpUserTimeout`은 Netty의 epoll이 떠야 듣는다. epoll이 없는 환경(Windows, arm64)에서는 이것만 건너뛰고 그대로 뜬다. 뜰 때 `[GatewayRedisConfig] Redis 소켓 설정` 줄에 적용했는지 남는다. Redis의 이름은 Netty DNS로 찾고 찾은 주소를 기억하지 않는다(JVM의 `networkaddress.cache.ttl`과는 상관없다).
 - 로그는 요청마다 경고 한 줄(`로그아웃 시각을 확인하지 못해 503으로 거절 path=… reason=…`)이고 스택, 토큰, 쿼리는 남기지 않는다.
 - CORS가 `Retry-After`를 내보인다(`exposedHeaders`). gateway의 429와 503, 뒤 서비스의 503에서 화면이 읽을 수 있다.
-- 테스트: `RedisOutageTest`(실제 클라이언트와 가짜 Redis로 멈춤·꺼짐·느림, 200개 동시 요청, 회복, SSE와 업로드), `RedisDownAtStartupTest`(뜰 때부터 답하지 않는 Redis), `JwtAuthorizationFilterTest`, `CorsConfigurationTest`.
+- 테스트: `RedisOutageTest`(실제 클라이언트와 가짜 Redis로 멈춤·꺼짐·느림, 200개 동시 요청, 회복, SSE와 업로드), `RedisDownAtStartupTest`(뜰 때부터 답하지 않는 Redis), `GatewayRedisConfigTest`(소켓 설정과 DNS 설정), `JwtAuthorizationFilterTest`, `CorsConfigurationTest`.
 
 ## 앱 아이콘 정리 배치 (`UserAppIconCleanupScheduler`)
 
@@ -363,6 +364,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-27 T-132: gateway가 Redis 연결이 끊긴 것을 더 빨리 알아챔(`GatewayRedisConfig`). 응답, 기다리는 시간, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-111: gateway가 로그아웃 시각을 2초까지만 기다리고, 확인하지 못하면 503 `COMMON503`과 `Retry-After`로 답함. Redis 클라이언트의 제한 시간과 다시 잇는 간격을 정함(`GatewayRedisConfig`). `application.yml`의 CORS가 `Retry-After`를 내보임. auth, k8s는 그대로.
 - 2026-12-26 T-86: gateway의 공개 인증 경로에 요청 수 제한을 둠(`PublicAuthRateLimitFilter`, 429 `GATEWAY429`). 세미콜론과 디코드 뒤에도 남는 퍼센트가 든 경로를 400으로 거절. 프레임워크 로거의 줄에서 쿼리와 요청 원문을 가림(`FrameworkLogRedactor`). `application-local.yml`에 로컬·CI용 한도. `application.yml`, k8s는 그대로.
 - 2026-12-26 T-119: gateway의 netty를 최신 4.1(4.1.142)로 올림. 사용자가 올리다 끊은 요청의 로그를 ERROR에서 INFO 한 줄로 낮춤(`ClientDisconnectFilter`, `GatewayErrorHandler`). 응답, `application*.yml`, k8s는 그대로.
