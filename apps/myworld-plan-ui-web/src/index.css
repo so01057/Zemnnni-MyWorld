@@ -883,7 +883,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .gifticon-upload-preview { height: 84px; object-fit: contain; }
 .gifticon-expiry-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 /* 156px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
-.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 156px; max-width: 180px; }
+.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 156px; min-width: 0; max-width: max-content; }
 .gifticon-expiry-row .btn-ghost { flex-shrink: 0; }
 
 /* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
