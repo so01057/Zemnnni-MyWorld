@@ -78,11 +78,11 @@ function isStorageDenied(err) {
 /* 잡힌 오류를 사용자에게 보일 한글 문구로 바꾼다.
    - LoginError: 화면이 쓴 문구 그대로
    - 저장소·쿠키 접근 거부: 쿠키 안내("서버에 연결할 수 없어요"와 가린다)
-   - fetch 실패(TypeError): 네트워크 안내
+   - fetch 실패(TypeError): 네트워크 안내. 화면이 다른 글을 정해 주면(network) 그 글
    - 그 밖(JSON 해석 실패 등): fallback. err.message(영어 원문)는 쓰지 않는다 */
-export function messageOf(err, fallback) {
+export function messageOf(err, fallback, network = NETWORK_ERROR) {
   if (err instanceof LoginError) return err.message || fallback;
   if (isStorageDenied(err)) return COOKIE_BLOCKED;
-  if (err instanceof TypeError) return NETWORK_ERROR;
+  if (err instanceof TypeError) return network;
   return fallback;
 }

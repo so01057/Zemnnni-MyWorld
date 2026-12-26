@@ -53,6 +53,9 @@
   --color-kakao-bg:   #FEE500;
   --color-kakao-text: #191919;
 
+  /* 입력 칸 사이 간격 */
+  --space-field: 14px;
+
   --radius-md: 12px;
   --radius-xl: 24px;
   --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.06);
@@ -156,6 +159,9 @@ body {
 
 /* ── 글자 ── */
 .auth-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; color: var(--color-text-1); }
+/* 확인이 거절돼 로그인 화면으로 돌아오면 제목이 포커스를 받는다 */
+.auth-title:focus { outline: none; }
+.auth-title:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; border-radius: 6px; }
 .auth-title--sm { font-size: 1.35rem; margin-bottom: 8px; }
 .auth-desc { color: var(--color-text-2); font-size: 0.88rem; margin-bottom: 24px; line-height: 1.6; }
 .auth-desc--lg { font-size: 0.9rem; }
@@ -181,9 +187,13 @@ body {
 /* 아이콘은 첫 줄 글자 가운데에 맞춘다(줄 높이 1.5em에서 아이콘 16px을 뺀 나머지의 반) */
 .auth-notice-icon { flex: none; margin-top: calc((1.5em - 16px) / 2); }
 .auth-notice-text { min-width: 0; overflow-wrap: anywhere; }
+/* 카드 위쪽 안내 줄과 아래 칸 사이는 칸 사이 간격과 같다 */
+.auth-top .auth-notice { margin-bottom: var(--space-field); }
+/* 입력 칸 바로 아래의 오류 줄. 아래 간격은 칸(.auth-field)이 정한다 */
+.auth-live--field .auth-notice { margin: 6px 0 0; }
 
 /* ── 입력 ── */
-.auth-field { margin-bottom: 14px; }
+.auth-field { margin-bottom: var(--space-field); }
 .auth-field--last { margin-bottom: 8px; }
 .auth-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-text-2); margin-bottom: 7px; }
 .auth-input {
@@ -229,9 +239,11 @@ body {
   cursor: pointer;
   padding: 6px 4px;
   /* 글자 버튼도 누를 곳은 44px 이상이다(회원가입, 다른 방법으로 로그인, 잇지 않고 돌아가기, 취소, 돌아가기) */
+  min-width: 44px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   vertical-align: middle;
 }
 .auth-ghost--muted { color: var(--color-text-3); }
