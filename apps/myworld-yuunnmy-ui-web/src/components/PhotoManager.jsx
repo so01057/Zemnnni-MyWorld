@@ -500,8 +500,10 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                   aria-describedby={drafting ? 'photo-lock' : 'photo-hint'} onClick={() => fileRef.current?.click()}>
             <span aria-hidden="true">＋</span> 사진 추가
           </button>
-          <p className="muted small" id="photo-hint">여러 장을 한 번에 고를 수 있어요(한 장 20MB까지). 사진을 길게 눌러 끌면 순서가 바뀌어요.</p>
-          {vlog && <p className="muted small">사진은 찍은 시간 순서로 놓여요. 시간이 없는 사진은 올린 순서를 따라요.</p>}
+          <p className="muted small" id="photo-hint">
+            여러 장을 한 번에 고를 수 있어요(한 장 20MB까지).{' '}
+            {vlog ? '초안에는 찍은 시간 순서로 들어가요. 여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요.' : '사진을 길게 눌러 끌면 순서가 바뀌어요.'}
+          </p>
         </>
       )}
       {lockReason && <p className="lock-reason" id="photo-lock">{lockReason}</p>}

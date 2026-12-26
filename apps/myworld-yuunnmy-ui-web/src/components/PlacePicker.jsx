@@ -13,7 +13,7 @@
  *        빈 검색어 경고는 칸에 aria-describedby로 이어 준다.
  *        503 REVIEW030(서버에 검색 키 없음)이면 직접 넣기만 보이고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
  *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·주소 칸으로 돌린다.
- *        이름을 바꿔 지도 링크가 빠졌거나 공유 글이 적은 칸을 바꿨으면 안내 곁에 "되돌리기"를 둔다(place.js undoManualPlace, T-128b).
+ *        이름을 바꿔 지도 링크가 빠졌거나 공유 글이 적은 칸을 바꿨으면 안내 곁에 "지도 링크 되돌리기"나 "붙여 넣기 전으로"를 둔다(place.js undoManualPlace, T-128b).
  *        listed면 vlog의 간 곳 한 칸이다(PlaceList). 제목과 지우기는 목록이 그리고, 장소를 고르면 카드만 남기고 접는다("바꾸기"·"고치기"로 편다).
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
@@ -410,7 +410,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           {notice && <p className="muted small place-notice">{notice}</p>}
           {manual.undo && (
             <div className="place-actions">
-              <button type="button" className="btn btn-small btn-secondary" onClick={undo}>되돌리기</button>
+              <button type="button" className="btn btn-small btn-secondary" onClick={undo}>{linkLost ? '지도 링크 되돌리기' : '붙여 넣기 전으로'}</button>
             </div>
           )}
           {manualLink(manual, storeName) && (

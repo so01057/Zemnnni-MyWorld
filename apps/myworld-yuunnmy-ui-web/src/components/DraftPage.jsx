@@ -40,7 +40,7 @@ import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
-import { isVlog } from '../lib/vlog.js';
+import { DAY_WHAT, isVlog } from '../lib/vlog.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -366,7 +366,7 @@ function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDir
       <div className="add-row" role="group" aria-label="블록 더하기">
         {ADDABLE_TYPES.map((t) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>+ {BLOCK_NAMES[t]}</button>)}
       </div>
-      <TagsField tags={tags} onChange={changeTags} error={fieldError('tags')} />
+      <TagsField vlog={vlog} tags={tags} onChange={changeTags} error={fieldError('tags')} />
       <CoverPicker blocks={blocks} photos={photos} accessToken={accessToken} cover={cover} onToggle={pickCover} error={fieldError('coverPhotoId')} notice={coverNotice} />
       <p className="visually-hidden" role="status">{status}</p>
       {saveError && (
@@ -391,7 +391,7 @@ function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDir
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
+function FeedbackForm({ vlog, reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
   const [text, setText] = useState(() => loadFeedbackDraft(reviewId));
   const [localError, setLocalError] = useState(null);
   const id = useId();
@@ -434,7 +434,7 @@ function FeedbackForm({ reviewId, version, latest, onOpenLatest, blocked, drafti
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
                 readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
-                placeholder="예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘"
+                placeholder={vlog ? '예: 둘째 문단을 줄이고 산책 이야기를 더 해 줘' : '예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘'}
                 onChange={(e) => { setText(e.target.value); saveFeedbackDraft(reviewId, e.target.value); if (localError) setLocalError(null); }} />
       <div className="feedback-foot">
         <span className={count > FEEDBACK_MAX ? 'field-error small' : 'field-count small'} id={`${id}-count`}>{count}/{FEEDBACK_MAX}자</span>
@@ -577,7 +577,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       await reviews.confirmDraft(reviewId, version);
       setConfirming(false);
       await load();
-      setNotice('이 초안으로 확정했어요. 이제 리뷰 전체(포인트·사진·초안)가 읽기 전용이에요.');
+      setNotice(`이 초안으로 확정했어요. 이제 ${isVlog(data?.review) ? `vlog 전체(${DAY_WHAT}` : '리뷰 전체(포인트'}·사진·초안)가 읽기 전용이에요.`);
     } catch (e) {
       setConfirmError(e);
     } finally {
@@ -716,7 +716,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       ) : (
         <>
           <DraftMetaView tags={draftTags(draft)} cover={draft.coverPhotoId ?? null} photos={photos} editable={editable} />
-          <CopyToBlog reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
+          <CopyToBlog vlog={isVlog(review)} reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
           <article className="card blog-preview" aria-labelledby="preview-title">
             <p className="muted small">블로그에 보일 모양 미리보기</p>
             <h2 className="blog-title" id="preview-title">{draft.title}</h2>
@@ -724,7 +724,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm vlog={isVlog(review)} reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {deleting && (
@@ -745,7 +745,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
         >
-          <p>{version}번째 초안으로 확정하면 이 리뷰의 포인트·사진·초안을 더 고칠 수 없어요.</p>
+          <p>{version}번째 초안으로 확정하면 이 {isVlog(review) ? `vlog의 ${DAY_WHAT}` : '리뷰의 포인트'}·사진·초안을 더 고칠 수 없어요.</p>
           {view.missingMenus.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>본문에 빠진 메뉴가 있어요: {view.missingMenus.join(', ')}. 그래도 확정할까요?</p>}
           {warnings.count > 0 && (
             <div className="inline-warning confirm-warning" id="confirm-warning">

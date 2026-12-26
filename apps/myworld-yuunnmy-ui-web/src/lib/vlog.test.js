@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { editManualPlace, emptyManualPlace, manualLink, undoManualPlace } from './place.js';
 import { POST_REVIEW, POST_VLOG, isEmptySlot, moveSlot, newSlot, placesErrors, placesToSave, postTypeLabel, slotField, slotsAfterSave, switchPostType } from './vlog.js';
-import { createBody, firstErrorField, formAfterSave, formFromReview, isTouched, keepUnsent, keptPlaceText, patchBody, settleUndo, validateForm } from './review.js';
+import { errorText } from './messages.js';
+import { createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, lockedNotice, patchBody, settleUndo, validateForm } from './review.js';
 
 /* 이름·주소는 지어낸 값 */
 const place = (name, roadAddress, link = '') => ({ name, category: '', address: '', roadAddress, mapx: '', mapy: '', link });
@@ -105,4 +106,83 @@ test('빈 칸과 글 종류만 바꾼 새 글은 적은 것으로 치지 않는�
   assert.equal(isTouched({ ...formFromReview(null), postType: POST_VLOG, places: [newSlot()] }), false);
   assert.equal(isTouched(vlogForm([])), true);
   assert.deepEqual([postTypeLabel({ postType: POST_VLOG }), postTypeLabel({})], ['vlog', '맛집 리뷰']);
+});
+
+test('vlog의 오류와 안내는 "포인트" 대신 카드 이름으로 부르고, 맛집 리뷰는 그대로다', () => {
+  const empty = vlogForm([], { points: [''] });
+  assert.equal(validateForm(empty).points, '그날 있었던 일을 한 줄 이상 적어 주세요.');
+  assert.equal(validateForm({ ...empty, points: Array(16).fill('지어낸 일') }).points, '그날 있었던 일은 15줄까지예요.');
+  assert.equal(validateForm({ ...empty, postType: POST_REVIEW }).points, '포인트를 한 줄 이상 적어 주세요.');
+  assert.equal(lockedNotice('CONFIRMED', true), '확정한 vlog예요. 메뉴·그날 있었던 일·사진·초안을 더 고칠 수 없어요.');
+  assert.equal(lockedNotice('CONFIRMED'), '확정한 리뷰예요. 메뉴·포인트·사진·초안을 더 고칠 수 없어요.');
+});
+
+/* 서버(reviews/posttype.go applyPostType)의 규칙: 저장된 장소가 둘 이상이면 종류를 바꾸지 않는다 */
+const serverPatch = (saved, body) => {
+  if (body.postType && body.postType !== saved.postType && saved.places.length > 1) throw Object.assign(new Error('409'), { code: 'REVIEW047' });
+  const next = { ...saved, ...body };
+  return next.postType === POST_VLOG ? { ...next, place: null } : { ...next, places: [] };
+};
+
+test('저장된 장소가 둘인데 하나를 지우고 바로 맛집 리뷰로 바꾸면 할 일을 알리고, 그대로 따라 하면 바뀐다', () => {
+  const [one, two] = [place('가상 책방', '지어낸로 1'), place('가상 카페', '지어낸로 2')];
+  let saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], conceptId: 'c1', menus: [{ name: '가상 국수' }], places: [one, two], place: null };
+  /* 이 화면에서 만든 글은 만들기 전에 맛집 리뷰를 본 채로 이어진다 */
+  const fresh = switchPostType(formFromReview(null), POST_VLOG, 'search').form;
+  for (const start of [formFromReview(saved), formAfterSave(saved, { ...fresh, places: formFromReview(saved).places }, 'search')]) {
+    let server = saved;
+    /* 두 곳인 채 맛집 리뷰를 한 번 보고 와도 같다 */
+    let form = switchPostType(switchPostType(start, POST_REVIEW, 'search').form, POST_VLOG, 'search').form;
+    form = { ...form, places: form.places.slice(1) };
+    form = switchPostType(form, POST_REVIEW, 'search').form;
+    let refused = null;
+    try { serverPatch(server, patchBody(server, form, 'search')); } catch (e) { refused = e; }
+    assert.equal(errorText(refused), '저장된 장소가 여러 곳이라 바꿀 수 없어요. vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.');
+
+    form = switchPostType(form, POST_VLOG, 'search').form;
+    const body = patchBody(server, form, 'search');
+    assert.deepEqual(body, { places: [two] });
+    server = serverPatch(server, body);
+    form = formAfterSave(server, form, 'search');
+    form = switchPostType(form, POST_REVIEW, 'search').form;
+    assert.deepEqual(patchBody(server, form, 'search').place, two);
+    server = serverPatch(server, patchBody(server, form, 'search'));
+    assert.deepEqual([server.postType, server.place, server.places], [POST_REVIEW, two, []]);
+  }
+});
+
+test('간 곳을 줄인 뒤 맛집 리뷰로 가면 빈 장소만 채우고, 적어 둔 장소는 덮지 않는다', () => {
+  const two = formFromReview({ postType: POST_VLOG, places: [place('가상 책방', '지어낸로 1'), place('가상 카페', '지어낸로 2')] });
+  const seen = switchPostType(two, POST_REVIEW, 'search').form;
+  assert.equal(seen.place, null);
+  const one = (form) => { const back = switchPostType(form, POST_VLOG, 'search').form; return switchPostType({ ...back, places: back.places.slice(0, 1) }, POST_REVIEW, 'search').form; };
+  assert.equal(one(seen).place.name, '가상 책방');
+  assert.equal(one({ ...seen, place: place('고른 가게', '지어낸로 8') }).place.name, '고른 가게');
+});
+
+test('바뀐 것이 없으면 빈 장소 칸과 저장된 것과 같은 직접 넣기 칸을 접는다', () => {
+  const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], conceptId: 'c1', places: [place('가상 책방', '지어낸로 1'), place('가상 카페', '지어낸로 2')] };
+  const form = formFromReview(saved);
+  const opened = { ...form.places[1], mode: 'manual', manualPlace: { ...emptyManualPlace(), name: '가상 카페', address: '지어낸로 2', editing: true } };
+  const messy = { ...form, category: '맛집', places: [form.places[0], newSlot(), opened] };
+  assert.equal(patchBody(saved, messy, 'search'), null);
+  const after = formWhenSame(saved, messy, 'search');
+  assert.deepEqual(after.places.map((s) => [s.place.name, s.manualPlace.address, s.manualPlace.editing]), [['가상 책방', '', false], ['가상 카페', '', false]]);
+  assert.equal(after.places[0].key, form.places[0].key);
+  assert.notEqual(after.places[1].key, opened.key, '접힌 칸은 새로 그린다');
+  assert.equal(after.category, '맛집');
+  /* 맛집 리뷰는 전과 같이 칸을 그대로 둔다 */
+  const store = { storeName: '가상 국수집', place: place('가상 국수집', '지어낸로 1') };
+  const editing = { ...formFromReview(store), manualPlace: { ...emptyManualPlace(), address: '지어낸로 1', editing: true } };
+  assert.equal(formWhenSame(store, editing, 'manual').manualPlace.editing, true);
+});
+
+test('빈 장소 칸을 더해도 다른 장소의 되돌리기는 남고, 옮기거나 지워도 남는다', () => {
+  const [a, b] = [typed('가상 책방', '지어낸로 1'), typed('가상 카페', '지어낸로 2')];
+  const pasted = { ...b, manualPlace: editManualPlace(b.manualPlace, share('가상 공원'), '') };
+  const form = vlogForm([a, pasted]);
+  const kinds = (next) => settleUndo(form, { ...form, places: next }).places.map((s) => s.manualPlace.undo?.kind ?? null);
+  assert.deepEqual(kinds([...form.places, newSlot()]), [null, 'share', null]);
+  assert.deepEqual(kinds([pasted, a]), ['share', null]);
+  assert.deepEqual(kinds([pasted]), ['share']);
 });

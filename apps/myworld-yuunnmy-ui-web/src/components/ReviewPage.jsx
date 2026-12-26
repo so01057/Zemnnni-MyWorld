@@ -22,7 +22,7 @@ import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, resolveConceptId, reviewPath, settleUndo, validateForm,
+  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, resolveConceptId, reviewPath, settleUndo, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -47,15 +47,15 @@ import {
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
 import { usesManualText } from '../lib/place.js';
-import { POST_TYPES, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
+import { DAY_WHAT, POST_TYPES, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
 import { cleanMenus } from '../lib/menus.js';
 
 const NEW_QUEUE = 'new';
 
-function Field({ label, hint, error, count, limit, children, id }) {
+function Field({ label, labelHidden = false, hint, error, count, limit, children, id }) {
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>{label}</label>
+      <label className={labelHidden ? 'visually-hidden' : 'field-label'} htmlFor={id}>{label}</label>
       {children}
       <div className="field-foot">
         {error ? <span className="field-error" id={`${id}-error`}><span aria-hidden="true">! </span>{error}</span> : <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
@@ -236,8 +236,8 @@ function TopicCard({ fid, form, setForm, errors, readOnly }) {
   const id = fid('storeName');
   return (
     <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 className="section-title" id={`${id}-title`}>주제</h2>
-      <Field id={id} label="주제 (필수)" hint="" error={errors.storeName} count={form.storeName.length} limit={LIMITS.storeName}>
+      <h2 className="section-title" id={`${id}-title`}>주제{readOnly ? '' : ' (필수)'}</h2>
+      <Field id={id} label={readOnly ? '주제' : '주제 (필수)'} labelHidden hint="" error={errors.storeName} count={form.storeName.length} limit={LIMITS.storeName}>
         <input id={id} className="input" value={form.storeName} maxLength={LIMITS.storeName} readOnly={readOnly} required autoComplete="off"
                enterKeyHint="next" placeholder="예: 비 오는 날 성수 산책" aria-invalid={errors.storeName ? 'true' : undefined}
                aria-describedby={errors.storeName ? `${id}-error` : `${id}-hint`} onChange={(e) => setForm((f) => ({ ...f, storeName: e.target.value }))} />
@@ -281,7 +281,7 @@ function DraftSection({ review, drafts, poll, error, locked, finished, onDelete,
       {deletedText && <Notice tone="info">{deletedText}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
       {drafts && drafts.length === 0 && !drafting && (
-        <p className="muted">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${isVlog(review) ? '포인트와 사진을' : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
+        <p className="muted">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${isVlog(review) ? `${DAY_WHAT}과 사진을` : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
       )}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">
@@ -585,7 +585,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     const kept = keptPlaceText(review, form, placeMode);
     const said = (text) => [text, kept].filter(Boolean).join(' ');
     if (!body) {
-      setForm((cur) => (kept ? formAfterSave(review, cur, placeMode) : clearUndo(cur)));
+      setForm((cur) => formWhenSame(review, cur, placeMode));
       return said(SAVE_MESSAGES.same);
     }
     const next = await reviews.update(reviewId, body);
@@ -696,11 +696,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   const pointsCard = (
     <section className="card" aria-labelledby={fid('points-label')}>
-      <h2 className="section-title" id={fid('points-label')}>{vlog ? '그날 있었던 일' : '포인트'}</h2>
+      <h2 className="section-title" id={fid('points-label')}>{vlog ? DAY_WHAT : '포인트'}</h2>
       <p className="muted small card-lead">
         {vlog ? '느낌, 나눈 이야기, 같이 간 사람은 여기 적은 것만 글에 들어가요.' : '맛, 가격, 분위기처럼 기억하고 싶은 것을 한 줄에 하나씩.'}
       </p>
-      <PointsEditor idBase={base} lines={form.points} errors={errors} disabled={readOnly} example={vlog ? '예: 우산이 하나라 둘이 붙어 걸었다' : undefined}
+      <PointsEditor idBase={base} lines={form.points} errors={errors} disabled={readOnly} what={vlog ? DAY_WHAT : undefined} example={vlog ? '예: 우산이 하나라 둘이 붙어 걸었다' : undefined}
                     onChange={(points) => editForm((f) => ({ ...f, points }))} />
     </section>
   );
@@ -743,7 +743,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           {!isNew && <span className={`chip chip-${String(review.status).toLowerCase()}`}>{statusLabel(review.status)}</span>}
         </div>
         <PostType value={form.postType} fixed={typeFixed} onChange={turnTo} />
-        {readOnly && <Notice tone="info">{lockedNotice(review.status)}</Notice>}
+        {readOnly && <Notice tone="info">{lockedNotice(review.status, isVlog(review))}</Notice>}
         {!isNew && (
           <div className="review-delete-row">
             <button type="button" className="btn btn-text btn-danger-text"

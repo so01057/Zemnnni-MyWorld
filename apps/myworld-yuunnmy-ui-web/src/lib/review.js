@@ -14,7 +14,7 @@ import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
-import { POST_REVIEW, isEmptySlot, isVlog, placesErrors, placesToSave, samePlaces, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
+import { DAY_WHAT, POST_REVIEW, isEmptySlot, isVlog, placesErrors, placesToSave, samePlaces, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
 
 export { placeToSave };
 
@@ -32,8 +32,9 @@ export const LOCKED_STATUSES = ['CONFIRMED', 'SAVED', 'PUBLISHED'];
 export const isLocked = (status) => LOCKED_STATUSES.includes(status);
 
 /* 읽기 전용 안내 글. 임시저장·발행된 리뷰는 이미 블로그에 넣은 글이다 */
-export function lockedNotice(status) {
+export function lockedNotice(status, vlog = false) {
   if (status === 'SAVED' || status === 'PUBLISHED') return '이미 블로그에 넣은 리뷰예요. 고칠 수 없어요.';
+  if (status === 'CONFIRMED' && vlog) return `확정한 vlog예요. 메뉴·${DAY_WHAT}·사진·초안을 더 고칠 수 없어요.`;
   if (status === 'CONFIRMED') return '확정한 리뷰예요. 메뉴·포인트·사진·초안을 더 고칠 수 없어요.';
   return '';
 }
@@ -76,6 +77,15 @@ export function formAfterSave(review, current, mode) {
   return keepUnsent(next, { ...clearUndo(current), manualPlace: usesManualText(current, mode) ? emptyManualPlace() : withoutUndo(current.manualPlace) });
 }
 
+/*
+ * 저장할 것이 없을 때의 폼. 되돌리기는 사라지고, 칸의 글 대신 저장된 장소가 남은 때는 카드를 그 장소로 되돌린다.
+ * vlog는 빈 장소 칸과, 저장된 것과 같은 직접 넣기 칸도 접는다
+ */
+export function formWhenSame(review, form, mode) {
+  if (isVlog(form)) return { ...clearUndo(form), places: slotsAfterSave(form.places) };
+  return keptPlaceText(review, form, mode) ? formAfterSave(review, form, mode) : clearUndo(form);
+}
+
 /* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)을 그 리뷰 화면으로 넘긴다 */
 export const parkedForms = new Map();
 
@@ -96,13 +106,13 @@ const mapManual = (form, change) => ({
 export const clearUndo = (form) => mapManual(form, withoutUndo);
 
 /*
- * 사람이 폼을 고친 뒤(prev → next) 장소의 "되돌리기"를 맞춘다. 다른 칸을 고치면 사라진다.
+ * 사람이 폼을 고친 뒤(prev → next) 장소의 "되돌리기"를 맞춘다. 다른 칸을 고치면 사라진다. 빈 장소 칸을 더하는 것은 고친 것이 아니다.
  * 가게 이름을 따라가던 장소 이름은 가게 이름과 함께 바뀌므로, 그때 빠진 지도 링크의 되돌리기를 둔다
  */
 export function settleUndo(prev, next) {
   const changed = Object.keys(next).filter((k) => next[k] !== prev[k]);
   const before = new Map(prev.places.map((slot) => [slot.key, slot]));
-  const changedSlots = next.places.filter((slot) => before.get(slot.key) !== slot);
+  const changedSlots = next.places.filter((slot) => before.has(slot.key) && before.get(slot.key) !== slot);
   return mapManual(next, (manual, slot) => {
     if (!slot && changed.length === 1 && changed[0] === 'storeName' && manual.name === null) return followStoreName(manual, prev.storeName, next.storeName);
     const elsewhere = slot
@@ -193,7 +203,7 @@ export function validateForm(form, { concepts = [], placeMode = 'search' } = {})
     if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
   }
   if (!vlog || cleanMenus(form.menus).length > 0) Object.assign(errors, menuErrors(form.menus));
-  Object.assign(errors, pointErrors(form.points));
+  Object.assign(errors, pointErrors(form.points, vlog ? { object: `${DAY_WHAT}을`, topic: `${DAY_WHAT}은` } : undefined));
   if (concepts.length > 0 && !concepts.some((c) => c.id === form.conceptId)) errors.conceptId = '포스팅 컨셉을 하나 골라 주세요.';
   Object.assign(errors, sponsorErrors(form));
   if (extraRequestLength(form.extraRequest) > LIMITS.extraRequest) errors.extraRequest = `작가에게 추가 요청은 ${LIMITS.extraRequest}자까지예요.`;

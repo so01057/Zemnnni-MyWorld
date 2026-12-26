@@ -11,6 +11,8 @@ export const POST_VLOG = 'VLOG';
 export const POST_TYPES = [{ value: POST_REVIEW, label: '맛집 리뷰' }, { value: POST_VLOG, label: 'vlog' }];
 export const PLACES_MAX = 10;
 export const PLACE_WHAT = '장소 이름';
+/* vlog의 포인트 카드 이름. 오류, 칸 이름, 안내가 모두 이 이름으로 부른다 */
+export const DAY_WHAT = '그날 있었던 일';
 
 export const isVlog = (it) => it?.postType === POST_VLOG;
 export const postTypeLabel = (it) => (isVlog(it) ? 'vlog' : '맛집 리뷰');
@@ -51,13 +53,11 @@ export function placesErrors(slots) {
   return errors;
 }
 
-/* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고, 저장에 쓰지 않은 글은 남는다. 빈 칸은 뺀다 */
+/* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고, 저장에 쓰지 않은 글은 남는다. 빈 칸은 뺀다. 카드가 된 칸은 key를 바꿔 새로 그린다(편 채로 남지 않게) */
 export function slotsAfterSave(slots) {
-  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => ({
-    ...slot,
-    place: slotToSave(slot),
-    manualPlace: slotUsesText(slot) ? emptyManualPlace() : { ...slot.manualPlace, undo: null },
-  }));
+  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => (slotUsesText(slot)
+    ? newSlot({ place: slotToSave(slot), mode: slot.mode })
+    : { ...slot, place: slotToSave(slot), manualPlace: { ...slot.manualPlace, undo: null } }));
 }
 
 export function moveSlot(slots, index, delta) {
@@ -70,14 +70,14 @@ export function moveSlot(slots, index, delta) {
 
 /*
  * 글 종류를 바꾼 폼. 두 종류의 칸을 모두 들고 있어 오가도 적은 것이 남는다.
- * 처음 가 보는 종류의 장소 칸만 서버가 종류를 바꿀 때처럼 채운다: 맛집 리뷰의 장소는 첫 번째 간 곳이 되고, 간 곳이 하나면 맛집 리뷰의 장소가 된다.
+ * 장소는 서버가 종류를 바꿀 때처럼 옮겨 채운다: 처음 vlog로 가면 맛집 리뷰의 장소가 첫 번째 간 곳이 되고, 맛집 리뷰의 장소가 비었는데 간 곳이 하나면 그곳이 맛집 리뷰의 장소가 된다.
  * 맛집 리뷰의 장소를 넣는 길(placeMode)은 폼 밖에 있어 함께 받고 돌려준다
  */
 export function switchPostType(form, postType, placeMode) {
   if (form.postType === postType) return { form, placeMode };
   const next = { ...form, postType, visited: [...new Set([...form.visited, form.postType, postType])] };
-  if (form.visited.includes(postType)) return { form: next, placeMode };
   if (postType === POST_VLOG) {
+    if (form.visited.includes(postType)) return { form: next, placeMode };
     const { place, manualPlace, storeName } = form;
     if (!place && !hasManualText(manualPlace)) return { form: next, placeMode };
     /* 따라가던 가게 이름은 vlog에서 주제가 되므로 지금 이름을 적어 둔다 */
@@ -86,7 +86,7 @@ export function switchPostType(form, postType, placeMode) {
     return { form: next, placeMode };
   }
   const filled = form.places.filter((slot) => !isEmptySlot(slot));
-  if (filled.length !== 1) return { form: next, placeMode };
+  if (form.place || hasManualText(form.manualPlace) || filled.length !== 1) return { form: next, placeMode };
   next.place = filled[0].place;
   next.manualPlace = { ...filled[0].manualPlace, undo: null };
   return { form: next, placeMode: filled[0].mode };
