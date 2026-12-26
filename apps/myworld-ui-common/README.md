@@ -372,4 +372,6 @@ if (checking || !isLoggedIn) {
 
 ## 의존성을 추가할 때
 
-특정 컴포넌트만 쓰는 무거운 라이브러리를 넣으면 그 컴포넌트를 안 쓰는 앱 번들에도 딸려 갈 수 있다. `package.json`의 `"sideEffects": ["*.css"]` 덕분에 지금은 트리셰이킹되지만, 새 컴포넌트를 추가한 뒤에는 관련 없는 앱(예: `myworld-invest-ui-web`)을 빌드하고 번들 JS에 그 라이브러리 문자열이 없는지 `grep`으로 확인한다.
+특정 컴포넌트만 쓰는 무거운 라이브러리를 넣으면 그 컴포넌트를 안 쓰는 앱 번들에도 딸려 갈 수 있다. `package.json`의 `sideEffects`(CSS와 `src/toast.js`만) 덕분에 지금은 트리셰이킹되지만, 새 컴포넌트를 추가한 뒤에는 관련 없는 앱(예: `myworld-invest-ui-web`)을 빌드하고 번들 JS에 그 라이브러리 문자열이 없는지 `grep`으로 확인한다.
+
+CSS를 부르면서 다른 파일을 다시 내보내기만 하는 js(지금은 `src/toast.js`)는 `sideEffects`에 이름을 적는다. 적지 않으면 Rollup이 그 파일을 건너뛰어 프로덕션 빌드에서만 CSS가 빠지고, dev 서버에서는 드러나지 않는다. `verify.sh web`이 빌드 바로 뒤에 `scripts/check-built-css.mjs`로 본다: 빌드한 JS가 이 패키지 CSS의 클래스를 쓰는데 빌드한 CSS에 규칙이 없으면 떨어진다. 짝은 CSS 파일에서 읽으므로 새 CSS 파일을 더해도 고칠 목록이 없다.
