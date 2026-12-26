@@ -522,9 +522,8 @@ body {
 }
 .week-block:hover { background: color-mix(in srgb, var(--event-color) 26%, var(--color-bg-surface)); }
 .week-block.short { flex-direction: row; gap: 6px; }
-.week-block-title { max-width: 100%; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-block-title { flex-shrink: 0; max-width: 100%; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .week-block-time { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.week-block.short .week-block-title { flex-shrink: 0; }
 .week-block.short .week-block-time { white-space: nowrap; }
 .week-now { position: absolute; left: 0; right: 0; z-index: 2; border-top: 2px solid var(--color-today); pointer-events: none; }
 .week-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-today); }
