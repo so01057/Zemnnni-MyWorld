@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventReturnTarget, focusLost } from './eventFocus.js';
+import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 
 const FOCUSABLE = 'button';
 
@@ -63,4 +63,13 @@ test('일정 막대·시간 줄은 칸 안쪽에 두 겹 포커스 링을 그린
   assert.match(rule[1], /outline:\s*2px solid var\(--color-text-1\)/);
   assert.match(rule[1], /outline-offset:\s*-2px/);
   assert.match(rule[1], /box-shadow:\s*inset[^;]*var\(--color-bg-surface\)/);
+});
+
+test('주간에서 연 일정이 지워지면 그 날짜 머리(휴대폰은 날짜 제목)로 간다', () => {
+  for (const name of ['week-head-day', 'week-list-day']) {
+    const day = node(name, {}, { tabIndex: 0 });
+    const root = node('root', { [`.${name}[data-day="2026-12-16"]`]: day });
+    assert.equal(dayAnchor(root, '2026-12-16'), day);
+    assert.equal(eventReturnTarget(root, 'ev1', '2026-12-16', FOCUSABLE), day);
+  }
 });
