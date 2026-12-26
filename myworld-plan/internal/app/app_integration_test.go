@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -615,8 +616,14 @@ func (c client) upload(u authheader.User, method, path string, data []byte, want
 		_, _ = fw.Write(data)
 	}
 	_ = mw.Close()
-	req, _ := http.NewRequest(method, c.url+path, &body)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return c.form(u, method, path, mw.FormDataContentType(), &body, want)
+}
+
+/* form sends a multipart body and returns the JSON answer. */
+func (c client) form(u authheader.User, method, path, contentType string, body io.Reader, want int) map[string]any {
+	c.t.Helper()
+	req, _ := http.NewRequest(method, c.url+path, body)
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set(authheader.HeaderUserID, u.ID)
 	req.Header.Set(authheader.HeaderUserRole, u.Role)
 	resp, err := http.DefaultClient.Do(req)
@@ -1032,11 +1039,17 @@ func TestIntegrationMalformedIDs(t *testing.T) {
 		}
 		c.code(owner, "PUT", "/api/v1/plan/notifications/"+id+"/read", nil, 404, "PLAN025")
 	}
-	for _, id := range []string{"01missing00000000000000000", "", "\x00", strings.Repeat("0", 300)} {
+	for _, id := range []string{"01missing00000000000000000", "", "a\nb", strings.Repeat("0", 300)} {
 		c.code(owner, "PUT", calendars+calID+day+"/cover", map[string]any{"photoId": id}, 404, "PLAN045")
 		at["calendarId"] = id
 		c.code(owner, "POST", "/api/v1/plan/events", at, 403, "PLAN002")
 		c.code(owner, "POST", "/api/v1/plan/events/recurrence-rules", at, 403, "PLAN002")
+	}
+	at["calendarId"] = calID
+	for _, id := range []string{"01missing00000000000000000", "a\nb", strings.Repeat("0", 300)} {
+		at["assigneeUserIds"] = []string{owner.ID, id}
+		c.code(owner, "POST", "/api/v1/plan/events", at, 400, "PLAN012")
+		c.code(owner, "POST", "/api/v1/plan/events/recurrence-rules", at, 400, "PLAN012")
 	}
 	c.code(owner, "DELETE", calendars+calID+"/photos", map[string]any{"photoIds": []string{"\x00"}}, 400, "COMMON400")
 	c.call(owner, "DELETE", calendars+calID+"/photos/", nil, 404)
@@ -1061,27 +1074,8 @@ func TestIntegrationOverlappingDeletes(t *testing.T) {
 	owner := authheader.User{ID: "01itovow000000000000000000", Role: authheader.RoleUser}
 	c.call(owner, "POST", "/api/v1/plan/membership/join", nil, 200)
 
-	type request struct{ method, path, contentType, body string }
-	/* send is call for goroutines: no Fatal, the status comes back (0 when the request failed). */
-	send := func(q request) int {
-		req, _ := http.NewRequest(q.method, c.url+q.path, strings.NewReader(q.body))
-		req.Header.Set("Content-Type", q.contentType)
-		req.Header.Set(authheader.HeaderUserID, owner.ID)
-		req.Header.Set(authheader.HeaderUserRole, owner.Role)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return 0
-		}
-		defer resp.Body.Close()
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return resp.StatusCode
-	}
 	photo := testImage("png", 4, 4)
-	var form bytes.Buffer
-	mw := multipart.NewWriter(&form)
-	fw, _ := mw.CreateFormFile("file", "photo")
-	_, _ = fw.Write(photo)
-	_ = mw.Close()
+	formType, form := photoForm(photo)
 
 	newCalendar := func() (calID, base string, ids []string) {
 		calID = data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "겹침"}, 200))["id"].(string)
@@ -1100,35 +1094,15 @@ func TestIntegrationOverlappingDeletes(t *testing.T) {
 			return request{"PUT", base + "/days/2026-12-15/cover", "application/json", `{"photoId":"` + ids[4] + `"}`}
 		},
 		func(base string, _ []string) request {
-			return request{"POST", base + "/days/2026-12-14/photos", mw.FormDataContentType(), form.String()}
+			return request{"POST", base + "/days/2026-12-14/photos", formType, form}
 		},
 		func(base string, ids []string) request {
-			return request{"PUT", base + "/photos/" + ids[0], mw.FormDataContentType(), form.String()}
+			return request{"PUT", base + "/photos/" + ids[0], formType, form}
 		},
 	} {
 		calID, base, ids := newCalendar()
 		q := change(base, ids)
-		status := make(chan int, 1)
-		err := platform.InTx(ctx, pool, func(tx platform.DB) error {
-			if _, err := tx.Exec(ctx, `SELECT id FROM pl_calendars WHERE id = $1 FOR UPDATE`, calID); err != nil {
-				return err
-			}
-			go func() { status <- send(q) }()
-			waitFor(t, func() bool {
-				var waiting bool
-				_ = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
-				return waiting
-			}, q.method+" "+q.path+" waits for the calendar")
-			found, err := calendar.Purge(ctx, tx, calID)
-			if err == nil && !found {
-				return fmt.Errorf("the locked calendar is missing")
-			}
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := <-status; got != 404 {
+		if got := c.behindPurge(ctx, pool, calID, owner, q); got != 404 {
 			t.Errorf("%s %s after the calendar went = %d, want 404", q.method, q.path, got)
 		}
 	}
@@ -1143,21 +1117,7 @@ func TestIntegrationOverlappingDeletes(t *testing.T) {
 			{"DELETE", base + "/photos", "application/json", `{"photoIds":["` + strings.Join([]string{ids[4], ids[1], ids[2]}, `","`) + `"]}`},
 			{"PUT", base + "/days/2026-12-15/cover", "application/json", `{"photoId":"` + ids[4] + `"}`},
 		}
-		statuses := make([]int, len(requests))
-		start := make(chan struct{})
-		var wg sync.WaitGroup
-		for i, q := range requests {
-			wg.Go(func() {
-				<-start
-				/* The calendar delete starts a little later each round, to meet the others at different points. */
-				if i == 0 {
-					time.Sleep(time.Duration(round%10) * time.Millisecond)
-				}
-				statuses[i] = send(q)
-			})
-		}
-		close(start)
-		wg.Wait()
+		statuses := c.overlap(owner, requests, time.Duration(round%10)*time.Millisecond)
 		for i, status := range statuses {
 			if status != 200 && (i == 0 || status != 403 && status != 404) {
 				t.Errorf("round %d: %s %s = %d", round, requests[i].method, requests[i].path, status)
@@ -1168,6 +1128,544 @@ func TestIntegrationOverlappingDeletes(t *testing.T) {
 			+ (SELECT count(*) FROM pl_day_photo_logs WHERE calendar_id = $1)`, calID).Scan(&left); err != nil || left != 0 {
 			t.Errorf("round %d: %d rows left, %v", round, left, err)
 		}
+	}
+}
+
+/* request is one call of the overlap tests. */
+type request struct{ method, path, contentType, body string }
+
+/* send is call for goroutines: no Fatal, the status comes back (0 when the request failed). */
+func (c client) send(u authheader.User, q request) int {
+	req, _ := http.NewRequest(q.method, c.url+q.path, strings.NewReader(q.body))
+	req.Header.Set("Content-Type", q.contentType)
+	req.Header.Set(authheader.HeaderUserID, u.ID)
+	req.Header.Set(authheader.HeaderUserRole, u.Role)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode
+}
+
+/* behindPurge sends q while the calendar is locked, waits until it is blocked, deletes the calendar and returns q's status. */
+func (c client) behindPurge(ctx context.Context, pool *pgxpool.Pool, calID string, u authheader.User, q request) int {
+	c.t.Helper()
+	status := make(chan int, 1)
+	err := platform.InTx(ctx, pool, func(tx platform.DB) error {
+		if _, err := tx.Exec(ctx, `SELECT id FROM pl_calendars WHERE id = $1 FOR UPDATE`, calID); err != nil {
+			return err
+		}
+		go func() { status <- c.send(u, q) }()
+		waitFor(c.t, func() bool {
+			var waiting bool
+			_ = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+			return waiting
+		}, q.method+" "+q.path+" waits for the calendar")
+		found, err := calendar.Purge(ctx, tx, calID)
+		if err == nil && !found {
+			return fmt.Errorf("the locked calendar is missing")
+		}
+		return err
+	})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return <-status
+}
+
+/* overlap sends the requests together, the first one after delay, and returns their statuses. */
+func (c client) overlap(u authheader.User, requests []request, delay time.Duration) []int {
+	statuses := make([]int, len(requests))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, q := range requests {
+		wg.Go(func() {
+			<-start
+			if i == 0 {
+				time.Sleep(delay)
+			}
+			statuses[i] = c.send(u, q)
+		})
+	}
+	close(start)
+	wg.Wait()
+	return statuses
+}
+
+/* photoForm is a multipart body with data as the part "file", and its content type. */
+func photoForm(data []byte) (contentType, body string) {
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	fw, _ := mw.CreateFormFile("file", "photo")
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+	return mw.FormDataContentType(), form.String()
+}
+
+// TestIntegrationOverlappingCreates deletes a calendar while rows are added to it: events, rules,
+// stored occurrences, exclusions, comments, members and gifticons. A create that waits behind the delete
+// answers 404, and once the calendar is gone nothing of it is left in any table.
+func TestIntegrationOverlappingCreates(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_creates")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: t.TempDir()}), guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	owner := authheader.User{ID: "01itcrow000000000000000000", Role: authheader.RoleUser}
+	joiner := authheader.User{ID: "01itcrjo000000000000000000", Role: authheader.RoleUser}
+	for _, u := range []authheader.User{owner, joiner} {
+		c.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+
+	const (
+		calendars = "/api/v1/plan/calendars"
+		events    = "/api/v1/plan/events"
+		jsonType  = "application/json"
+		upload    = "upload a gifticon"
+	)
+	type target struct{ calID, invite, evID, ruleID, gifticonID string }
+	body := func(calID string) map[string]any {
+		return map[string]any{"calendarId": calID, "title": "겹침", "startDt": "2026-12-14T09:00:00", "endDt": "2026-12-14T10:00:00",
+			"recurrenceType": "WEEKLY", "assigneeUserIds": []string{owner.ID}}
+	}
+	text := func(v any) string {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	photo := testImage("png", 4, 4)
+	formType, form := photoForm(photo)
+	newTarget := func(c client) target {
+		cal := data(c.call(owner, "POST", calendars, map[string]any{"calendarName": "겹침"}, 200))
+		x := target{calID: cal["id"].(string), invite: cal["inviteCode"].(string)}
+		x.evID = data(c.call(owner, "POST", events, body(x.calID), 200))["id"].(string)
+		x.ruleID = data(c.call(owner, "POST", events+"/recurrence-rules", body(x.calID), 200))["id"].(string)
+		x.gifticonID = data(c.upload(owner, "POST", calendars+"/"+x.calID+"/gifticons", photo, 200))["id"].(string)
+		return x
+	}
+	/* Every calendar of this database has been deleted, so every one of these tables is empty. */
+	leftRows := func(t *testing.T) {
+		t.Helper()
+		for _, table := range []string{"pl_gifticons", "pl_calendars", "pl_calendar_members", "pl_events", "pl_event_assignees", "pl_event_comments",
+			"pl_recurrence_rules", "pl_recurrence_rule_assignees", "pl_recurrence_exclusions"} {
+			var n int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%s: %d rows left, %v", table, n, err)
+			}
+			if _, err := pool.Exec(ctx, `DELETE FROM `+table); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	changes := []struct {
+		name string
+		user authheader.User
+		make func(x target) request
+	}{
+		{"event", owner, func(x target) request { return request{"POST", events, jsonType, text(body(x.calID))} }},
+		{"rule", owner, func(x target) request {
+			return request{"POST", events + "/recurrence-rules", jsonType, text(body(x.calID))}
+		}},
+		{"comment on an event", owner, func(x target) request {
+			return request{"POST", events + "/" + x.evID + "/comments", jsonType, `{"content":"겹침"}`}
+		}},
+		{"comment on an occurrence", owner, func(x target) request {
+			return request{"POST", events + "/" + x.ruleID + "~2026-12-21/comments", jsonType, `{"content":"겹침"}`}
+		}},
+		{"edit an occurrence", owner, func(x target) request {
+			return request{"PUT", events + "/" + x.ruleID + "~2026-12-28", jsonType, `{"title":"고침"}`}
+		}},
+		{"exclude an occurrence", owner, func(x target) request {
+			return request{method: "DELETE", path: events + "/" + x.ruleID + "~2027-01-04"}
+		}},
+		{"join", joiner, func(x target) request {
+			return request{"POST", calendars + "/join", jsonType, text(map[string]string{"inviteCode": x.invite})}
+		}},
+		{"use a gifticon", owner, func(x target) request {
+			return request{method: "PUT", path: calendars + "/" + x.calID + "/gifticons/" + x.gifticonID + "/used"}
+		}},
+		{upload, owner, func(x target) request {
+			return request{"POST", calendars + "/" + x.calID + "/gifticons", formType, form}
+		}},
+	}
+	for _, change := range changes {
+		t.Run(change.name, func(t *testing.T) {
+			c := client{t: t, url: srv.URL}
+			x := newTarget(c)
+			if got := c.behindPurge(ctx, pool, x.calID, change.user, change.make(x)); got != 404 {
+				t.Errorf("after the calendar went = %d, want 404", got)
+			}
+			leftRows(t)
+		})
+	}
+
+	t.Run("all together", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		for round := range 25 {
+			x := newTarget(c)
+			requests := []request{{method: "DELETE", path: calendars + "/" + x.calID}}
+			for _, change := range changes {
+				/* Not the upload: on local disk its folder can vanish between making it and writing the file, which object storage has no counterpart of. */
+				if change.user == owner && change.name != upload {
+					requests = append(requests, change.make(x))
+				}
+			}
+			for i, status := range c.overlap(owner, requests, time.Duration(round%10)*time.Millisecond) {
+				if status != 200 && (i == 0 || status != 403 && status != 404) {
+					t.Errorf("round %d: %s %s = %d", round, requests[i].method, requests[i].path, status)
+				}
+			}
+			leftRows(t)
+		}
+	})
+}
+
+// TestIntegrationNulInBody sends a NUL character in the text of request bodies. Postgres cannot
+// store one, so each is refused as COMMON400 before any query, at any depth and in fields the
+// service does not know, and the answer does not repeat the value. Line breaks and emoji are text
+// like any other.
+func TestIntegrationNulInBody(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_nul")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: t.TempDir()}), guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	owner := authheader.User{ID: "01itnlow000000000000000000", Role: authheader.RoleUser}
+	c.call(owner, "POST", "/api/v1/plan/membership/join", nil, 200)
+	calID := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "글자"}, 200))["id"].(string)
+	eventBody := func(key string, value any) map[string]any {
+		out := map[string]any{"calendarId": calID, "title": "글자", "startDt": "2026-12-14T09:00:00", "endDt": "2026-12-14T10:00:00", "recurrenceType": "WEEKLY"}
+		out[key] = value
+		return out
+	}
+	const plain = "첫 줄\n둘째 줄 🎂 \\u0000"
+	ev := data(c.call(owner, "POST", "/api/v1/plan/events", eventBody("memo", plain), 200))
+	if ev["memo"] != plain {
+		t.Fatalf("memo %q, want %q", ev["memo"], plain)
+	}
+	evPath := "/api/v1/plan/events/" + ev["id"].(string)
+	shareID := data(c.call(owner, "POST", "/api/v1/plan/period/shares", nil, 200))["id"].(string)
+
+	const bad = "지어낸\x00값"
+	for _, q := range []struct {
+		name, method, path string
+		body               any
+	}{
+		{"event title", "POST", "/api/v1/plan/events", eventBody("title", bad)},
+		{"event calendar", "POST", "/api/v1/plan/events", eventBody("calendarId", bad)},
+		{"event assignee", "POST", "/api/v1/plan/events", eventBody("assigneeUserIds", []string{owner.ID, bad})},
+		{"event unknown field", "POST", "/api/v1/plan/events", eventBody("extra", map[string]any{"list": []any{1, map[string]any{"x": bad}}})},
+		{"event unknown key", "POST", "/api/v1/plan/events", eventBody(bad, 1)},
+		{"event edit", "PUT", evPath, map[string]any{"memo": bad}},
+		{"rule title", "POST", "/api/v1/plan/events/recurrence-rules", eventBody("title", bad)},
+		{"comment", "POST", evPath + "/comments", map[string]any{"content": bad}},
+		{"calendar name", "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": bad}},
+		{"invite code", "POST", "/api/v1/plan/calendars/join", map[string]any{"inviteCode": bad}},
+		{"nickname", "PUT", "/api/v1/plan/calendars/" + calID + "/nickname", map[string]any{"nickname": bad}},
+		{"photo id", "PUT", "/api/v1/plan/calendars/" + calID + "/days/2026-12-14/cover", map[string]any{"photoId": bad}},
+		{"share code", "POST", "/api/v1/plan/period/shares/redeem", map[string]any{"inviteCode": bad}},
+		{"share label", "PUT", "/api/v1/plan/period/shares/" + shareID + "/label", map[string]any{"label": bad}},
+	} {
+		t.Run(q.name, func(t *testing.T) {
+			out := client{t: t, url: srv.URL}.code(owner, q.method, q.path, q.body, 400, "COMMON400")
+			if answer, _ := json.Marshal(out); strings.Contains(string(answer), "지어낸") {
+				t.Fatalf("the answer repeats the value: %s", answer)
+			}
+		})
+	}
+	var events int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pl_events`).Scan(&events); err != nil || events != 1 {
+		t.Fatalf("events %d, want the one before, %v", events, err)
+	}
+}
+
+// TestIntegrationGifticons covers the gifticon box: only members reach it, the orders and the
+// paging of its lists, marking as used and back, editing, the images' headers, the limit of unused
+// ones, and removing rows and files one by one, with the calendar and by the withdrawal cleanup.
+func TestIntegrationGifticons(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_gifticons")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	services := Build(pool, platform.Config{StorageLocalDir: dir})
+	srv := httptest.NewServer(Router(services, guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+
+	owner := authheader.User{ID: "01itgfow000000000000000000", Role: authheader.RoleUser}
+	member := authheader.User{ID: "01itgfmb000000000000000000", Role: authheader.RoleUser}
+	outsider := authheader.User{ID: "01itgfot000000000000000000", Role: authheader.RoleUser}
+	for _, u := range []authheader.User{owner, member, outsider} {
+		c.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+	const calendars = "/api/v1/plan/calendars"
+	newCalendar := func(u authheader.User) (id, invite string) {
+		cal := data(c.call(u, "POST", calendars, map[string]any{"calendarName": "보관함"}, 200))
+		return cal["id"].(string), cal["inviteCode"].(string)
+	}
+	calID, invite := newCalendar(owner)
+	c.call(member, "POST", calendars+"/join", map[string]any{"inviteCode": invite}, 200)
+	c.call(member, "PUT", calendars+"/"+calID+"/nickname", map[string]any{"nickname": "둘째"}, 200)
+	base := calendars + "/" + calID + "/gifticons"
+	theirID, _ := newCalendar(outsider)
+	theirs := calendars + "/" + theirID + "/gifticons"
+
+	/* add sends the file first and the text parts after it, the order that must not matter. */
+	add := func(u authheader.User, path, title, expireDate string, image []byte, want int) map[string]any {
+		t.Helper()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		fw, _ := mw.CreateFormFile("file", "photo")
+		_, _ = fw.Write(image)
+		_ = mw.WriteField("title", title)
+		_ = mw.WriteField("expireDate", expireDate)
+		_ = mw.Close()
+		return c.form(u, "POST", path, mw.FormDataContentType(), &body, want)
+	}
+	files := func(calendarID string) int {
+		t.Helper()
+		n := 0
+		root := filepath.Join(dir, "plan", "gifticons", calendarID)
+		if err := filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			if err == nil && !d.IsDir() {
+				n++
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	png := testImage("png", 800, 600)
+	small := testImage("png", 4, 4)
+
+	/* Uploads: the first with everything, others with only an expiry or nothing. */
+	first := data(add(member, base, "  지어낸 커피  ", "2027-03-01", png, 200))
+	if first["title"] != "지어낸 커피" || first["expireDate"] != "2027-03-01" || first["uploaderName"] != "둘째" || first["usedYn"] != "N" ||
+		first["usedByName"] != nil || first["usedDt"] != nil || first["createDt"] == nil || first["width"] != float64(800) ||
+		first["height"] != float64(600) || first["imageVersion"] != float64(1) {
+		t.Fatalf("uploaded %v", first)
+	}
+	never := data(add(owner, base, " ", "", small, 200))
+	if never["title"] != nil || never["expireDate"] != nil || never["uploaderName"] != "멤버 0000" {
+		t.Fatalf("without details %v", never)
+	}
+	soon := []string{data(add(owner, base, "", "2026-12-31", small, 200))["id"].(string), data(add(owner, base, "", "2026-12-31", small, 200))["id"].(string)}
+	slices.Sort(soon)
+	firstID, neverID := first["id"].(string), never["id"].(string)
+
+	for name, bad := range map[string]struct {
+		title, expireDate string
+		image             []byte
+		status            int
+		code              string
+	}{
+		"long title":   {strings.Repeat("가", 101), "", small, 400, "PLAN052"},
+		"NUL in title": {"a\x00b", "", small, 400, "COMMON400"},
+		"broken text":  {"\xff", "", small, 400, "COMMON400"},
+		"bad date":     {"", "2026-13-01", small, 400, "COMMON400"},
+		"empty file":   {"", "", nil, 400, "PLAN046"},
+		"gif":          {"", "", []byte("GIF89a\x01\x00\x01\x00"), 400, "PLAN048"},
+	} {
+		if got := add(owner, base, bad.title, bad.expireDate, bad.image, bad.status); got["code"] != bad.code {
+			t.Fatalf("%s: %v", name, got)
+		}
+	}
+	if n := files(calID); n != 8 {
+		t.Fatalf("stored files %d, want an original and a thumbnail of four", n)
+	}
+
+	/* Lists, whatever the page size. */
+	walk := func(used string, limit int) string {
+		t.Helper()
+		var got []string
+		cursor := ""
+		for range 10 {
+			page := data(c.call(member, "GET", fmt.Sprintf("%s?used=%s&limit=%d&cursor=%s", base, used, limit, cursor), nil, 200))
+			for _, g := range page["gifticons"].([]any) {
+				got = append(got, g.(map[string]any)["id"].(string))
+			}
+			next, more := page["nextCursor"].(string)
+			if !more {
+				break
+			}
+			cursor = next
+		}
+		return strings.Join(got, ",")
+	}
+	expect := func(used string, want ...string) {
+		t.Helper()
+		for _, limit := range []int{1, 2, 3, 4, 120} {
+			if got := walk(used, limit); got != strings.Join(want, ",") {
+				t.Fatalf("used=%s limit %d: %s, want %v", used, limit, got, want)
+			}
+		}
+	}
+	expect("N", soon[0], soon[1], firstID, neverID)
+	expect("Y")
+	if got := data(c.call(owner, "GET", base, nil, 200))["gifticons"].([]any); len(got) != 4 {
+		t.Fatalf("the default list is the unused ones: %v", got)
+	}
+
+	/* Marking as used: whoever was first stays on record; marking again changes nothing. */
+	used := data(c.call(member, "PUT", base+"/"+firstID+"/used", nil, 200))
+	if used["usedYn"] != "Y" || used["usedByName"] != "둘째" || used["usedDt"] == nil {
+		t.Fatalf("used %v", used)
+	}
+	if again := data(c.call(owner, "PUT", base+"/"+firstID+"/used", nil, 200)); again["usedByName"] != "둘째" || again["usedDt"] != used["usedDt"] {
+		t.Fatalf("used again %v, first %v", again, used)
+	}
+	c.call(owner, "PUT", base+"/"+soon[0]+"/used", nil, 200)
+	expect("N", soon[1], neverID)
+	expect("Y", soon[0], firstID)
+	expect("all", soon[1], neverID, soon[0], firstID)
+	for range 2 {
+		if back := data(c.call(owner, "DELETE", base+"/"+firstID+"/used", nil, 200)); back["usedYn"] != "N" || back["usedByName"] != nil || back["usedDt"] != nil {
+			t.Fatalf("taken back %v", back)
+		}
+	}
+	expect("all", soon[1], firstID, neverID, soon[0])
+	usedCursor := data(c.call(owner, "GET", base+"?used=all&limit=3", nil, 200))["nextCursor"].(string)
+	c.code(owner, "GET", base+"?used=Y&cursor="+usedCursor, nil, 400, "COMMON400")
+	for _, q := range []string{"used=x", "limit=0", "limit=121", "limit=x", "cursor=x"} {
+		c.code(owner, "GET", base+"?"+q, nil, 400, "COMMON400")
+	}
+
+	/* Editing replaces both fields. */
+	edited := data(c.call(owner, "PUT", base+"/"+firstID, map[string]any{"title": "지어낸 케이크", "expireDate": "2026-12-30"}, 200))
+	if edited["title"] != "지어낸 케이크" || edited["expireDate"] != "2026-12-30" || edited["uploaderName"] != "둘째" {
+		t.Fatalf("edited %v", edited)
+	}
+	expect("N", firstID, soon[1], neverID)
+	c.code(owner, "PUT", base+"/"+firstID, map[string]any{"title": strings.Repeat("가", 101)}, 400, "PLAN052")
+	c.code(owner, "PUT", base+"/"+firstID, map[string]any{"expireDate": "내일"}, 400, "COMMON400")
+	c.code(owner, "PUT", base+"/"+firstID, map[string]any{"title": "a\x00b"}, 400, "COMMON400")
+	if cleared := data(c.call(member, "PUT", base+"/"+firstID, map[string]any{"title": nil}, 200)); cleared["title"] != nil || cleared["expireDate"] != nil {
+		t.Fatalf("cleared %v", cleared)
+	}
+
+	/* Images: members only, never cached. */
+	for kind, contentType := range map[string]string{"original": "image/png", "thumbnail": "image/jpeg"} {
+		path := base + "/" + firstID + "/" + kind
+		resp, body := c.raw(member, path)
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != contentType || resp.Header.Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("%s: %d %v", kind, resp.StatusCode, resp.Header)
+		}
+		if kind == "original" && !bytes.Equal(body, png) {
+			t.Fatal("the original is not what was uploaded")
+		}
+		if resp, _ := c.raw(outsider, path); resp.StatusCode != 403 {
+			t.Fatalf("outsider got the %s: %d", kind, resp.StatusCode)
+		}
+		if resp, _ := c.raw(authheader.User{}, path); resp.StatusCode != 401 {
+			t.Fatalf("%s without a login: %d", kind, resp.StatusCode)
+		}
+	}
+
+	/* An outsider reaches nothing, neither here nor through a calendar of their own. */
+	if got := add(outsider, base, "", "", small, 403); got["code"] != "PLAN002" {
+		t.Fatalf("outsider upload %v", got)
+	}
+	c.code(outsider, "GET", base, nil, 403, "PLAN002")
+	for _, q := range [][2]string{{"PUT", ""}, {"DELETE", ""}, {"PUT", "/used"}, {"DELETE", "/used"}} {
+		c.code(outsider, q[0], base+"/"+firstID+q[1], map[string]any{}, 403, "PLAN002")
+		c.code(outsider, q[0], theirs+"/"+firstID+q[1], map[string]any{}, 404, "PLAN051")
+		for _, id := range []string{"nope", "%00", "%FF", strings.Repeat("0", 300)} {
+			c.code(owner, q[0], base+"/"+id+q[1], map[string]any{}, 404, "PLAN051")
+		}
+	}
+	c.code(outsider, "GET", theirs+"/"+firstID+"/original", nil, 404, "PLAN051")
+
+	/* Deleting one removes its files. */
+	c.call(owner, "DELETE", base+"/"+firstID, nil, 200)
+	c.code(owner, "DELETE", base+"/"+firstID, nil, 404, "PLAN051")
+	if n := files(calID); n != 6 {
+		t.Fatalf("stored files after deleting one: %d", n)
+	}
+
+	/* The box holds 500 unused ones: a new one and one taken back are refused, using one makes room. */
+	if _, err := pool.Exec(ctx, `INSERT INTO pl_gifticons (id, calendar_id, uploader_id, content_type, byte_size, width, height, image_version, create_dt)
+		SELECT 'full' || lpad(n::text, 22, '0'), $1::varchar, $2::varchar, 'image/png', 1, 1, 1, 1, now()
+		FROM generate_series(1, 500 - (SELECT count(*) FROM pl_gifticons WHERE calendar_id = $1::varchar AND used_yn = 'N')::int) n`, calID, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := add(owner, base, "", "", small, 409); got["code"] != "PLAN053" {
+		t.Fatalf("over the limit %v", got)
+	}
+	c.code(owner, "DELETE", base+"/"+soon[0]+"/used", nil, 409, "PLAN053")
+	if n := files(calID); n != 6 {
+		t.Fatalf("stored files after a refused upload: %d", n)
+	}
+	c.call(owner, "PUT", base+"/"+neverID+"/used", nil, 200)
+	add(owner, base, "", "", small, 200)
+
+	/* Deleting the calendar removes its gifticons and files. */
+	c.call(owner, "DELETE", calendars+"/"+calID, nil, 200)
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pl_gifticons WHERE calendar_id = $1`, calID).Scan(&left); err != nil || left != 0 || files(calID) != 0 {
+		t.Fatalf("after deleting the calendar: %d rows, %d files, %v", left, files(calID), err)
+	}
+
+	/* Withdrawal: a lone calendar goes with its files; a shared one keeps the gifticons. */
+	solo, _ := newCalendar(owner)
+	add(owner, calendars+"/"+solo+"/gifticons", "", "", small, 200)
+	shared, sharedInvite := newCalendar(owner)
+	c.call(member, "POST", calendars+"/join", map[string]any{"inviteCode": sharedInvite}, 200)
+	add(owner, calendars+"/"+shared+"/gifticons", "", "", small, 200)
+	if err := services.Cleanup.RemoveUser(ctx, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := files(solo); n != 0 {
+		t.Fatalf("files of the lone calendar left: %d", n)
+	}
+	if still := data(c.call(member, "GET", calendars+"/"+shared+"/gifticons", nil, 200))["gifticons"].([]any); len(still) != 1 || files(shared) != 2 {
+		t.Fatalf("shared gifticons after withdrawal %v, %d files", still, files(shared))
+	}
+
+	/* The migration goes down to nothing of it and up again. */
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithTableName(VersionTable))
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := func() (exists bool) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('pl_gifticons') IS NOT NULL`).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		return exists
+	}
+	if _, err := provider.DownTo(ctx, 6); err != nil || table() {
+		t.Fatalf("down: table left %v, %v", table(), err)
+	}
+	if err := Prepare(ctx, pool); err != nil || !table() {
+		t.Fatalf("up again: table %v, %v", table(), err)
 	}
 }
 
@@ -1237,7 +1735,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 6 || versions[3] != 4 || versions[4] != 5 || versions[5] != 6 {
+	if err != nil || len(versions) != 7 || versions[3] != 4 || versions[4] != 5 || versions[6] != 7 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
@@ -1419,7 +1917,8 @@ func TestIntegrationTodoRemovalMigration(t *testing.T) {
 			t.Fatalf("%s: shape after the second up = %d", tc.name, n)
 		}
 		kept("after the second up")
-		if n := count(`SELECT max(version_id) FROM ` + VersionTable); n != before+1 {
+		files, _ := fs.Glob(migrations.FS, "*.sql")
+		if n := count(`SELECT max(version_id) FROM ` + VersionTable); n != len(files) {
 			t.Fatalf("%s: version %d", tc.name, n)
 		}
 		if tc.withData {

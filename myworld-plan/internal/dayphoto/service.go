@@ -394,7 +394,7 @@ func (s *Service) Image(ctx context.Context, calendarID, photoID, kind, userID s
 	}
 	ct := p.ContentType
 	if kind == KindThumbnail {
-		ct = thumbnailType
+		ct = ThumbnailType
 	}
 	return File{Data: data, ContentType: ct, Version: p.ImageVersion}, nil
 }
@@ -410,7 +410,7 @@ func (s *Service) putFiles(ctx context.Context, p Photo, img Image) error {
 	if err := s.store.Put(ctx, fileKey(p, KindOriginal), img.ContentType, img.Data); err != nil {
 		return err
 	}
-	return s.store.Put(ctx, fileKey(p, KindThumbnail), thumbnailType, img.Thumbnail)
+	return s.store.Put(ctx, fileKey(p, KindThumbnail), ThumbnailType, img.Thumbnail)
 }
 
 func (s *Service) removeFiles(ctx context.Context, prefix string) {

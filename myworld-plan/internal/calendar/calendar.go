@@ -78,10 +78,21 @@ func response(c Calendar, role string) Response {
 	return Response{ID: c.ID, CalendarName: c.Name, Color: c.Color, OwnerID: c.OwnerID, InviteCode: c.InviteCode, MyRole: role}
 }
 
-// Files removes what a deleted calendar keeps outside the database (its day photos in object
-// storage). It runs after the delete is committed; a failure is logged and never undoes it.
+// Files removes what a deleted calendar keeps outside the database (its day photos and gifticons
+// in object storage). It runs after the delete is committed; a failure is logged and never undoes
+// it.
 type Files interface {
 	RemoveCalendar(ctx context.Context, calendarID string)
+}
+
+// AllFiles is several Files as one: each package removes the files it stored.
+type AllFiles []Files
+
+// RemoveCalendar removes the calendar's files from every one of them.
+func (a AllFiles) RemoveCalendar(ctx context.Context, calendarID string) {
+	for _, f := range a {
+		f.RemoveCalendar(ctx, calendarID)
+	}
 }
 
 // Service holds the calendar rules.
@@ -255,6 +266,9 @@ func (s *Service) Join(ctx context.Context, code *string, userID string) (Respon
 			return planerr.New(planerr.InviteCodeInvalid)
 		}
 		if err != nil {
+			return err
+		}
+		if err := Hold(ctx, tx, c.ID); err != nil {
 			return err
 		}
 		joined, err := platform.Exists(ctx, tx, `SELECT 1 FROM pl_calendar_members WHERE calendar_id = $1 AND user_id = $2`, c.ID, userID)
@@ -448,8 +462,8 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 }
 
 // Purge deletes the calendar with its events, comments, assignees, rules, exclusions,
-// day photo rows and their history, and members. The photo files go through Files after the
-// commit. It locks the calendar row before anything else, the order Hold keeps too, and returns
+// day photo rows and their history, gifticons, and members. The stored files go through Files
+// after the commit. It locks the calendar row before anything else, the order Hold keeps too, and returns
 // false when another transaction has already deleted the calendar.
 func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error) {
 	found, err := lockCalendar(ctx, db, calendarID, "FOR UPDATE")
@@ -465,6 +479,7 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 		`DELETE FROM pl_recurrence_rules WHERE calendar_id = $1`,
 		`DELETE FROM pl_day_photo_logs WHERE calendar_id = $1`,
 		`DELETE FROM pl_day_photos WHERE calendar_id = $1`,
+		`DELETE FROM pl_gifticons WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendar_members WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendars WHERE id = $1`,
 	} {
@@ -476,9 +491,10 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 }
 
 // Hold keeps the calendar from being deleted until the transaction ends; PLAN001 when it is
-// already gone. A change to rows that reference the calendar calls it before it touches them,
-// after the membership check, so it never tells an outsider whether a calendar exists. Holders do
-// not block each other.
+// already gone. Whatever adds rows that belong to the calendar, directly or through an event or a
+// rule, calls it before it writes, or the rows could outlive the calendar: most tables have no
+// foreign key to it. The membership check comes first, so an outsider is never told whether a
+// calendar exists. Holders do not block each other.
 func Hold(ctx context.Context, db platform.DB, calendarID string) error {
 	found, err := lockCalendar(ctx, db, calendarID, "FOR KEY SHARE")
 	if err == nil && !found {

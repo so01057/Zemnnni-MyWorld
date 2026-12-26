@@ -4,7 +4,7 @@
 
 ## 범위
 
-- 서비스: `myworld-plan/` (Go). 일정, 반복 일정, 댓글, 날짜별 사진, "내일 일정" 알림과 푸시. 할 일·마감 임박 알림·일정 진행 상태는 없다(아래 주인 결정 2026-12-25).
+- 서비스: `myworld-plan/` (Go). 일정, 반복 일정, 댓글, 날짜별 사진, 기프티콘 보관함, "내일 일정" 알림과 푸시. 할 일·마감 임박 알림·일정 진행 상태는 없다(아래 주인 결정 2026-12-25).
 - 화면: `apps/myworld-plan-ui-web/`
 - 테이블: `pl_`
 
@@ -69,4 +69,32 @@
 - 이미지도 `Authorization`이 필요해서 `<img src>`로 바로 못 쓴다. 화면은 `fetch` → blob → `URL.createObjectURL`로 보이고, 달 이동·시트 닫기·언마운트 때 `URL.revokeObjectURL`로 해제한다(ui-common `useAuthorizedImage`·`AuthorizedImage`, 자리 표시는 `placeholder="blank"`). `?v=`가 현재 버전이면 서버가 `private, max-age=31536000, immutable`로 주므로 다시 받아도 브라우저 캐시가 답한다.
 - 업로드 한도: 10MB, JPEG·PNG·WebP(파일 앞 바이트로 판별), 4,000만 화소.
 - 지워진 캘린더나 멤버가 아닌 캘린더의 사진은 403이다. 요청이 도는 사이에 캘린더가 지워지면 404일 수 있다.
-- 모양이 잘못된 id(제어 문자, 깨진 UTF-8, 26자 초과)는 `web.ID`·`event.PathID`가 걸러 없는 id와 같은 응답을 준다. 캘린더를 참조하는 사진 쓰기와 캘린더 지우기는 캘린더 줄을 먼저 잠근다(`calendar.Hold`, `calendar.Purge`).
+- 모양이 잘못된 id(제어 문자, 깨진 UTF-8, 26자 초과)는 없는 id와 같은 응답을 준다. 주소의 id는 `web.ID`·`event.PathID`가 거르고, 본문의 담당자 id(`assigneeUserIds`)는 캘린더 멤버가 아닌 id와 같이 400 `PLAN012`다. 본문의 NUL 문자는 id든 아니든 아래 "요청 본문의 글자"를 따른다.
+
+## 요청 본문의 글자
+
+- JSON 본문의 글자 값이나 칸 이름에 NUL 문자(U+0000)가 있으면 400 `COMMON400`이다. 목록과 안쪽 값, 서버가 모르는 칸도 본다. Postgres가 NUL을 저장하지 못하기 때문이다. 응답과 로그에 그 값을 적지 않는다. 줄바꿈과 이모지는 그대로 받는다.
+- 검사는 본문을 읽는 `web.Decode` 한 곳에 있다. 새 API도 본문을 `web.Decode`로 읽으면 따로 할 일이 없다. 캘린더 초대 코드와 기간 공유 코드도 여기에 든다. multipart의 글자 칸은 `dayphoto.ReadForm`이 같은 규칙(`web.Storable`)으로 본다.
+
+## 캘린더에 딸린 줄을 만들 때
+
+- 캘린더에 딸린 줄을 새로 만드는 트랜잭션은 멤버인지 본 뒤 `calendar.Hold`로 캘린더 줄을 잠그고 나서 쓴다. 이미 지워졌으면 404 `PLAN001`이다. 대부분의 테이블은 캘린더로 가는 외래 키가 없어서, 잠그지 않으면 지운 캘린더의 줄이 남을 수 있다.
+- 지금 잠그는 곳: 일정·반복 규칙 만들기, 일정 고치기와 댓글 달기(`event.Resolve`, 반복 회차를 실제 행으로 만드는 때 포함), 일정 지우기(제외 날짜를 만든다), 초대 코드로 참여, 날짜 사진 쓰기, 기프티콘 쓰기. 지우는 쪽은 `calendar.Purge`가 같은 줄을 먼저 잠근다. 일정을 다른 캘린더로 옮기는 API는 없다.
+
+## 기프티콘 보관함 (T-77h)
+
+- 캘린더 멤버가 기프티콘 그림을 올려 함께 보고, 쓴 것은 사용 완료로 표시한다. 보기·등록·수정·사용 표시·되돌리기·삭제 모두 그 캘린더의 멤버면 누구나 한다. 멤버가 아니면 403 `PLAN002`, 그 캘린더에 없는 기프티콘은 404 `PLAN051`이다.
+- 테이블 `pl_gifticons`(마이그레이션 00007). `used_by`·`used_dt`는 `used_yn = 'Y'`일 때만 있다(CHECK). down은 테이블을 지운다. 스토리지의 파일은 남는다. 다음 마이그레이션 번호는 00008이다.
+- 그림 검사·크기 제한·썸네일은 날짜 사진과 같은 코드(`dayphoto.Check`)이고 오류 코드도 같다(`PLAN046`~`PLAN050`). 파일은 `plan/gifticons/<calendarId>/<id>/` 아래에 둔다. 캘린더를 지우거나 혼자 쓰던 주인이 탈퇴하면 행과 파일을 함께 지우고, 함께 쓰는 캘린더에서는 탈퇴한 사람이 올린 것도 남는다.
+- 로그에는 id만 적는다. 제목, 파일 이름, 그림 내용은 적지 않는다.
+
+API는 모두 `/api/v1/plan/calendars/{id}/gifticons` 아래다.
+
+- `GET /?used=N|Y|all&cursor=&limit=`: `{gifticons, nextCursor}`. `used`는 기본 `N`, `limit`은 기본 60, 1~120. `N`(안 쓴 것)은 만료일이 이른 순이고 만료일이 없으면 맨 뒤다. 이미 지난 것도 빼지 않아 맨 앞에 온다. `Y`(쓴 것)는 쓴 시각 최신순, `all`은 안 쓴 것 다음에 쓴 것이다. `cursor`는 받은 `nextCursor`를 그대로 보내고, 다른 `used`에서 받은 것이면 400 `COMMON400`일 수 있다.
+- 줄: `id`, `title`, `expireDate`, `uploaderName`, `createDt`, `usedYn`, `usedByName`, `usedDt`, `width`, `height`, `imageVersion`. 이름 둘은 서버가 캘린더 별명, 계정 닉네임 순으로 고른 표시 이름이다. `title`·`expireDate`·`usedByName`·`usedDt`는 `null`일 수 있다. 등록·수정·사용 표시·되돌리기도 이 줄 하나를 준다.
+- `POST /`: multipart `file` 한 장과 `title`(선택, 100자, 넘으면 400 `PLAN052`), `expireDate`(선택, `2026-12-31`). 칸의 순서는 상관없다.
+- `PUT /{gid}`: 본문 `{title, expireDate}`로 둘 다 바꾼다. 빠지거나 `null`이거나 빈 값이면 지운다.
+- `PUT /{gid}/used`, `DELETE /{gid}/used`: 사용 완료 표시와 되돌리기. 이미 그 상태면 아무것도 바꾸지 않고 200이다. 그래서 먼저 표시한 사람과 시각이 남는다. 되돌리면 누가 언제 썼는지는 지워진다.
+- `DELETE /{gid}`: 행과 파일을 지운다. 되돌리기는 없다.
+- `GET /{gid}/original`, `GET /{gid}/thumbnail`: `Authorization`이 필요하고 `Cache-Control: private, no-store`다. 썸네일은 흐리지 않다. 흐림은 화면이 한다.
+- 안 쓴 것은 캘린더마다 500개까지다. 넘기는 등록과, 꽉 찼을 때의 되돌리기는 409 `PLAN053`이다.

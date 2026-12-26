@@ -15,7 +15,7 @@ type Handler struct{ svc *Service }
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
 // Routes mounts the calendar routes and calls sub for routes under /{id} that other packages
-// own (day photos).
+// own (day photos, gifticons).
 func (h *Handler) Routes(r chi.Router, sub ...func(chi.Router)) {
 	r.Route("/api/v1/plan/calendars", func(r chi.Router) {
 		r.Use(authheader.RequireUser)

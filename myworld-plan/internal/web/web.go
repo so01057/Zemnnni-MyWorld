@@ -3,6 +3,7 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -30,15 +31,42 @@ func Reply(w http.ResponseWriter, r *http.Request, out any, err error) {
 func Done(w http.ResponseWriter, r *http.Request, err error) { Reply(w, r, nil, err) }
 
 // Decode reads the JSON body into v. A missing or broken body is COMMON400, as Spring
-// answered for an unreadable @RequestBody.
+// answered for an unreadable @RequestBody. So is a body with a NUL character in any of its text,
+// which Postgres cannot store; the check is here so no field needs its own.
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	var body json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || hasNUL(body) || json.Unmarshal(body, v) != nil {
 		response.Fail(w, r, response.ErrInvalidRequest)
 		return false
 	}
 	return true
 }
+
+/*
+ * hasNUL reports whether any string or key of the JSON value holds a NUL, at any depth. JSON can
+ * only write one as the escape \u0000, so a body without those characters is not read again; with
+ * them, the tokens tell a NUL from an escaped backslash before "u0000".
+ */
+func hasNUL(body []byte) bool {
+	if !bytes.Contains(body, []byte(`\u0000`)) {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if s, ok := tok.(string); ok && !Storable(s) {
+			return true
+		}
+	}
+}
+
+// Storable reports whether Postgres can store s as text: valid UTF-8 without a NUL. Decode has
+// checked JSON bodies; text read another way (a multipart field) goes through it.
+func Storable(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
 // UserID is the signed-in user's ID (the routes sit behind authheader.RequireUser).
 func UserID(r *http.Request) string { return authheader.From(r.Context()).ID }

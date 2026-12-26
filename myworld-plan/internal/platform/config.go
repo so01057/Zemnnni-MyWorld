@@ -36,7 +36,7 @@ type Config struct {
 	// WebPushExtraOrigins are push origins accepted next to the browsers' push services, for a
 	// fake push server in local tests (comma-separated scheme://host:port). Empty in production.
 	WebPushExtraOrigins []string
-	// Storage holds the day photos. With StorageEndpoint set it is S3-compatible object storage
+	// Storage holds the day photos and gifticons. With StorageEndpoint set it is S3-compatible object storage
 	// (MinIO in production); empty, the files go under StorageLocalDir on local disk (empty:
 	// myworld-plan-storage in the system temp folder).
 	StorageEndpoint  string
