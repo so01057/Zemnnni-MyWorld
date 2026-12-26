@@ -75,6 +75,7 @@ function mount(React, component) {
       cell.deps = deps;
     },
   };
+  view.unmount = () => cells.forEach((cell) => cell.cleanup?.());
   view.settle = async () => {
     do {
       dirty = false;
@@ -95,6 +96,15 @@ function mount(React, component) {
 /* 앱 하나를 연다. silent의 답은 server.status로 바꾼다(0은 네트워크 오류) */
 async function openApp(t, { status, returned = false }) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  /* "확인 중"을 붙들어 두는 타이머 가운데 아직 남은 것 */
+  const holds = new Set();
+  const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+  t.mock.method(globalThis, 'setTimeout', (run, ms) => {
+    const id = startTimer(() => { holds.delete(id); run(); }, ms);
+    if (ms === 500 && String(run).includes('false')) holds.add(id);
+    return id;
+  });
+  t.mock.method(globalThis, 'clearTimeout', (id) => { holds.delete(id); stopTimer(id); });
   const page = new EventTarget();
   const doc = Object.assign(new EventTarget(), { visibilityState: 'visible', getElementById: () => null, querySelector: () => null });
   const stored = new Map(returned ? [['myworld.loginReturn', '1']] : []);
@@ -132,8 +142,15 @@ async function openApp(t, { status, returned = false }) {
     await required.settle();
     return renderToStaticMarkup(required.result);
   };
+  /* 시간을 ms만큼 한 번에 흘리고 다시 그린다 */
+  const step = async (ms) => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    return draw();
+  };
   return {
-    server, page, doc, draw,
+    server, page, doc, draw, step, holds,
+    leave: () => required.unmount(),
     session: () => session.result,
     button: () => required.result.props.children.props.children.find((child) => child?.type === 'button'),
     logins: () => logins,
@@ -262,7 +279,7 @@ test('다시 시도가 연달아 두 번 실패해도 그때마다 알림 칸의
   for (let i = 0; i < 2; i += 1) {
     app.button().props.onClick();
     const busy = await app.draw();
-    assert.equal(announced(busy), '확인 중');
+    assert.equal(announced(busy), '');
     assert.match(busy, />확인 중<\/button>/);
     const after = await app.wait(1000);
     assert.match(after, FAILED);
@@ -271,6 +288,63 @@ test('다시 시도가 연달아 두 번 실패해도 그때마다 알림 칸의
     assert.equal(app.button().type, 'button');
   }
   assert.equal(app.server.calls, 6);
+});
+
+test('Retry-After 전이라 요청 없이 바로 실패해도 "확인 중"을 0.5초 보이고, 연달아 눌러도 그때마다 그렇다', async (t) => {
+  const app = await openApp(t, { status: 429 });
+  app.server.headers = { 'Retry-After': '60' };
+  await app.draw();
+  /* 자동 재시도 셋은 180초에 끝난다. 마지막 답의 Retry-After가 남은 때에 누른다 */
+  await app.wait(190000);
+  assert.equal(app.server.calls, 4);
+  for (let i = 0; i < 3; i += 1) {
+    app.button().props.onClick();
+    const pressed = await app.draw();
+    assert.match(pressed, /aria-disabled="true" aria-busy="true">확인 중<\/button>/);
+    assert.equal(announced(pressed), '');
+    assert.equal(app.session().checking, false);
+    const held = await app.step(499);
+    assert.match(held, />확인 중<\/button>/);
+    assert.equal(announced(held), '');
+    const done = await app.step(1);
+    assert.match(done, /aria-disabled="false" aria-busy="false">다시 시도<\/button>/);
+    assert.match(done, FAILED);
+    assert.match(announced(await app.step(200)), /^아직 연결되지 않아요/);
+  }
+  assert.equal(app.server.calls, 4);
+});
+
+for (const delay of [0, 100]) {
+  test(`다시 시도가 ${delay}ms 만에 되면 0.5초를 기다리지 않고 앱이 열리고, 안내를 치우면 타이머가 남지 않는다`, async (t) => {
+    const app = await openApp(t, { status: 502 });
+    await app.draw();
+    await app.wait(30000);
+    app.server.status = 200;
+    app.server.delay = delay;
+    app.button().props.onClick();
+    const pressed = await app.draw();
+    if (delay) {
+      assert.match(pressed, />확인 중<\/button>/);
+      assert.equal(app.holds.size, 1);
+      assert.equal(await app.step(delay), 'app');
+      app.leave();
+    } else {
+      assert.equal(pressed, 'app');
+    }
+    assert.equal(app.holds.size, 0);
+  });
+}
+
+test('"확인 중"인 사이에 화면이 사라져도 타이머가 남지 않는다', async (t) => {
+  const app = await openApp(t, { status: 502 });
+  await app.draw();
+  await app.wait(30000);
+  app.server.delay = 5000;
+  app.button().props.onClick();
+  await app.draw();
+  assert.equal(app.holds.size, 1);
+  app.leave();
+  assert.equal(app.holds.size, 0);
 });
 
 test('두 번째 다시 시도에서 되면 앱이 열린다', async (t) => {

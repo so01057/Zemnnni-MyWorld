@@ -18,7 +18,7 @@ import './loginRequired.css';
  *           "다시 로그인" 버튼만 보인다(자동으로 보내면 끝없이 오간다).
  *           떠 있던 toast(다른 계정으로 로그인됨 등)는 이 안내와 겹치므로 치운다.
  *         - unverified: 서버의 답을 받지 못해 로그인했는지 모른다. 로그인 화면으로 보내지 않고 안내와 "다시 시도" 버튼을 보인다.
- *           다시 확인하는 동안(checking도 true)에도 안내를 그대로 두고 버튼만 바꾼다. 또 안 되면 본문을 바꾸고 그때마다 읽어 준다.
+ *           다시 확인하는 동안(checking도 true)에도 안내를 그대로 두고 버튼만 바꾼다(적어도 0.5초). 또 안 되면 본문을 바꾸고 그때마다 읽어 준다.
  *         - 그 밖: onLogin을 한 번 불러 로그인 화면으로 보낸다.
  *
  * @param checking useAuthSession의 checking
@@ -40,7 +40,7 @@ export default function LoginRequired({ checking, stalled, unverified, onRetry, 
   useEffect(() => { if (stalledShown) dismissToast(); }, [stalledShown]);
 
   const slow = useSlowCheck(!!checking && !unverified);
-  const { failedAgain, announcement } = useRetryNotice(unverified, checking);
+  const { pending, retry, failedAgain, announcement } = useRetryNotice(unverified, checking, onRetry);
 
   if (unverified) {
     return (
@@ -51,9 +51,8 @@ export default function LoginRequired({ checking, stalled, unverified, onRetry, 
             {!failedAgain && <p className="mw-login-required-body">{LOGIN_UNVERIFIED_BODY}</p>}
           </div>
           {failedAgain && <p className="mw-login-required-body">{LOGIN_RETRY_FAILED_BODY}</p>}
-          <button type="button" className="mw-login-required-button" aria-disabled={checking} aria-busy={checking}
-                  onClick={() => { if (!checking) onRetry(); }}>
-            {checking ? LOGIN_RETRY_PENDING_LABEL : '다시 시도'}
+          <button type="button" className="mw-login-required-button" aria-disabled={pending} aria-busy={pending} onClick={retry}>
+            {pending ? LOGIN_RETRY_PENDING_LABEL : '다시 시도'}
           </button>
           <PendingStatus label={announcement} />
         </div>

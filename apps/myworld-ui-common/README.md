@@ -340,7 +340,7 @@ silent의 결과는 셋이고, 로그아웃으로 보는 것은 "끝남"뿐이�
 - 처음 열 때 확인하지 못하면 `loginUnverified`가 `true`다. 망이 돌아오거나(`online`) 화면으로 돌아오면(`visibilitychange`) 스스로 다시 확인하고, `retryLogin()`으로도 다시 확인한다. 그동안 `loginUnverified`와 `checking`이 함께 `true`다. 확인이 25초를 넘기면(429의 `Retry-After`를 기다리는 때 등) 답을 받기 전에도 `loginUnverified`가 되고, 확인은 뒤에서 이어져 늦게 온 답을 그대로 받는다. 로그인 없이 보는 화면(home, 블로그 글)은 이 값을 보지 않는다.
 - 스스로 다시 보내는 것은 1초, 3초, 8초 뒤(저마다 최대 30% 늘려 흩는다)이고, 첫 요청을 보낸 때부터 25초 안에만 한다. 25초가 지나면 분명한 답을 받을 때까지 부를 때마다 한 번씩만 보낸다. 429는 그 대신 `Retry-After`만큼(읽을 수 없으면 10초, 길어도 60초) 기다린다.
 - 429를 받고 `Retry-After`가 지나기 전에 다시 부르면 요청을 보내지 않고 바로 거절된다.
-- 안내: 확인이 4초를 넘기면 "로그인 확인 중…"이 "연결이 늦어지고 있어요. 조금만 기다려 주세요."가 된다(`useSlowCheck`). "다시 시도"를 누른 동안 단추는 "확인 중"이고, 또 안 되면 본문이 "아직 연결되지 않아요. 잠시 뒤 다시 시도해 주세요."가 되며 실패할 때마다 `PendingStatus`가 읽어 준다(`useRetryNotice`). `LoginRequired`를 쓰지 않는 화면도 두 훅을 쓴다.
+- 안내: 확인이 4초를 넘기면 "로그인 확인 중…"이 "연결이 늦어지고 있어요. 조금만 기다려 주세요."가 된다(`useSlowCheck`). "다시 시도"를 누른 동안 단추는 "확인 중"이고(요청 없이 바로 실패해도 적어도 0.5초, 확인이 되면 기다리지 않는다), 또 안 되면 본문이 "아직 연결되지 않아요. 잠시 뒤 다시 시도해 주세요."가 되며 실패할 때마다 `PendingStatus`가 읽어 준다(`useRetryNotice`). `LoginRequired`를 쓰지 않는 화면도 두 훅을 쓴다.
 - 동시에 여러 곳(API 요청, 화면 첫 확인, 실시간 연결)이 불러도 나가는 요청은 하나다.
 - 앱이 직접 여는 연결은 `refresh()`가 거절되면 연결만 끊긴 것으로 다루어 다시 붙고, `null`일 때만 멈춘다. 거절을 `null`로 바꿔 삼키지 않는다.
 
@@ -385,7 +385,7 @@ if (checking || !isLoggedIn) {
 
 - `checking`: "로그인 확인 중…"(`role="status"`). silent는 보통 금방 끝나므로 0.4초 뒤에 나타난다.
 - `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
-- `unverified`(`loginUnverified`): 로그인했는지 모른다. 로그인 화면으로 보내지 않고 "연결하지 못했어요"와 "다시 시도" 버튼(`onRetry`)을 보인다. 다시 확인하는 동안에는 안내를 둔 채 버튼만 "확인하는 중…"(`aria-disabled`)이 된다.
+- `unverified`(`loginUnverified`): 로그인했는지 모른다. 로그인 화면으로 보내지 않고 "연결하지 못했어요"와 "다시 시도" 버튼(`onRetry`)을 보인다. 다시 확인하는 동안에는 안내를 둔 채 버튼만 "확인 중"(`aria-disabled`)이 된다.
 - 셋 다 아니면 `onLogin`을 한 번 부른다.
 
 "막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginUnverified`와 `loginStalled`를 보고 자기 안내를 그린다. 문구는 `LOGIN_UNVERIFIED_TITLE`·`LOGIN_UNVERIFIED_BODY`와 `LOGIN_STALLED_TITLE`·`LOGIN_STALLED_BODY`를 같이 쓰고, `loginStalled` 안내를 보일 때 `dismissToast()`를 부른다.

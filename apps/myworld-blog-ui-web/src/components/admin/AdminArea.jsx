@@ -25,7 +25,7 @@ export function AdminArea({ session, route, query, dark }) {
   useEffect(() => { if (stalledShown) dismissToast(); }, [stalledShown]);
 
   const slow = useSlowCheck(checking && !loginUnverified);
-  const { failedAgain, announcement } = useRetryNotice(loginUnverified, checking);
+  const { pending, retry, failedAgain, announcement } = useRetryNotice(loginUnverified, checking, retryLogin);
 
   /* 서버의 답을 받지 못해 로그인했는지 모른다. 로그인 화면으로 보내지 않고, 다시 확인하는 동안에도 안내를 둔다 */
   if (loginUnverified) {
@@ -39,9 +39,8 @@ export function AdminArea({ session, route, query, dark }) {
           </div>
           {failedAgain && <p className="state-notice-body">{LOGIN_RETRY_FAILED_BODY}</p>}
           <div className="state-notice-actions">
-            <button type="button" className="button-primary" aria-disabled={checking} aria-busy={checking}
-                    onClick={() => { if (!checking) retryLogin(); }}>
-              {checking ? LOGIN_RETRY_PENDING_LABEL : '다시 시도'}
+            <button type="button" className="button-primary" aria-disabled={pending} aria-busy={pending} onClick={retry}>
+              {pending ? LOGIN_RETRY_PENDING_LABEL : '다시 시도'}
             </button>
           </div>
         </section>
