@@ -33,6 +33,9 @@ type Row struct {
 	StockName    *string
 	Market       *string
 	Country      *string
+	// DividendPerShare is the yearly dividend of one share in the stock's currency, nil when the
+	// user wrote none.
+	DividendPerShare *jv.Decimal
 }
 
 // errDuplicate says a row in use of the same user, label and stock already exists.
@@ -46,22 +49,36 @@ type Repository struct {
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 const selectRows = `SELECT h.id, h.user_id, h.account_label, h.stock_code, h.quantity::text, h.avg_price::text, h.memo, h.use_yn,
-		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country
+		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country, h.dividend_per_share::text
 	FROM inv_manual_holding h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code `
 
 func scanRow(row pgx.CollectableRow) (Row, error) {
 	var r Row
 	var quantity, price string
+	var dividend *string
 	if err := row.Scan(&r.ID, &r.UserID, &r.AccountLabel, &r.StockCode, &quantity, &price, &r.Memo, &r.UseYn,
-		&r.CreateDt, &r.Creator, &r.ModifyDt, &r.Modifier, &r.StockName, &r.Market, &r.Country); err != nil {
+		&r.CreateDt, &r.Creator, &r.ModifyDt, &r.Modifier, &r.StockName, &r.Market, &r.Country, &dividend); err != nil {
 		return r, err
 	}
 	var err error
 	if r.Quantity, err = jv.Parse(trimScale(quantity)); err != nil {
 		return r, err
 	}
-	r.AvgPrice, err = jv.Parse(trimScale(price))
+	if r.AvgPrice, err = jv.Parse(trimScale(price)); err != nil || dividend == nil {
+		return r, err
+	}
+	d, err := jv.Parse(trimScale(*dividend))
+	r.DividendPerShare = &d
 	return r, err
+}
+
+// plain is the number as SQL text, nil for a null.
+func plain(d *jv.Decimal) *string {
+	if d == nil {
+		return nil
+	}
+	s := d.PlainString()
+	return &s
 }
 
 // trimScale drops the zeros numeric(24,8) pads a fraction with ("70000.50000000" → "70000.5",
@@ -114,11 +131,12 @@ func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error)
 			return err
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO inv_manual_holding
-				(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator)
+				(id, user_id, account_label, stock_code, quantity, avg_price, memo, use_yn, create_dt, creator, dividend_per_share)
 			SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::text::numeric, $6::text::numeric, $7::varchar, 'Y',
-				$8::timestamp, $9::varchar
+				$8::timestamp, $9::varchar, $11::text::numeric
 			WHERE (SELECT count(*) FROM inv_manual_holding WHERE user_id = $2::varchar AND use_yn = 'Y') < $10::bigint`,
-			x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit))
+			x.ID, x.UserID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.CreateDt, x.Creator, int64(limit),
+			plain(x.DividendPerShare))
 		if err != nil {
 			return err
 		}
@@ -135,8 +153,9 @@ func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error)
 // was such a row.
 func (r *Repository) Update(ctx context.Context, x Row) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4::text::numeric,
-		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8 WHERE id = $1 AND user_id = $9 AND use_yn = 'Y'`,
-		x.ID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID)
+		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8, dividend_per_share = $10::text::numeric WHERE id = $1 AND user_id = $9 AND use_yn = 'Y'`,
+		x.ID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID,
+		plain(x.DividendPerShare))
 	if err != nil {
 		return false, duplicate(err)
 	}

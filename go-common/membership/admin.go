@@ -1,6 +1,7 @@
 package membership
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -392,10 +393,33 @@ func (g *Guard) handle(fn func(*http.Request, authheader.User) (any, error)) htt
 	}
 }
 
+// decode reads the JSON body into v. A missing or broken body is COMMON400, and so is one with
+// a NUL character in any of its text.
 func decode(r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(nil, r.Body, 64<<10)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	var body json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || hasNUL(body) || json.Unmarshal(body, v) != nil {
 		return response.ErrInvalidRequest
 	}
 	return nil
+}
+
+// hasNUL reports whether any string or key of the JSON value holds a NUL, at any depth and in
+// fields v does not have. JSON can only write one as the escape \u0000, so a body without those
+// characters is not read again; with them, the tokens tell a NUL from an escaped backslash
+// before "u0000".
+func hasNUL(body []byte) bool {
+	if !bytes.Contains(body, []byte(`\u0000`)) {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if s, ok := tok.(string); ok && strings.ContainsRune(s, 0) {
+			return true
+		}
+	}
 }

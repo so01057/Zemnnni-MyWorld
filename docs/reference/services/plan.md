@@ -67,7 +67,7 @@
 - 앨범 정렬은 인덱스 `idx_pl_day_photos_calendar_id_photo_date`(calendar_id, photo_date, create_dt)를 거꾸로 읽는다. 내림차순 인덱스를 따로 두지 않는다.
 - `imageUrl`·`thumbnailUrl`은 게이트웨이 기준 상대경로(`/api/v1/plan/calendars/.../photos/{photoId}/original?v=<버전>`)다. 화면이 `VITE_GATEWAY_URL`을 앞에 붙인다.
 - 이미지도 `Authorization`이 필요해서 `<img src>`로 바로 못 쓴다. 화면은 `fetch` → blob → `URL.createObjectURL`로 보이고, 달 이동·시트 닫기·언마운트 때 `URL.revokeObjectURL`로 해제한다(ui-common `useAuthorizedImage`·`AuthorizedImage`, 자리 표시는 `placeholder="blank"`). `?v=`가 현재 버전이면 서버가 `private, max-age=31536000, immutable`로 주므로 다시 받아도 브라우저 캐시가 답한다.
-- 업로드 한도: 10MB, JPEG·PNG·WebP(파일 앞 바이트로 판별), 4,000만 화소. 화소 수가 한도 안이어도 형식까지 보고 크기를 거른다(400 `PLAN054`).
+- 업로드 한도: 10MB, JPEG·PNG·WebP(파일 앞 바이트로 판별), 4,000만 화소. 화소 수가 한도 안이어도 형식까지 보고 크기를 거른다(400 `PLAN054`). JPEG은 스캔 수를 제한한다(400 `PLAN049`). 사진은 한 장씩 풀고, 이어서 올릴 때의 처리는 `dayphoto.Check` 한 곳에 있다.
 - 지워진 캘린더나 멤버가 아닌 캘린더의 사진은 403이다. 요청이 도는 사이에 캘린더가 지워지면 404일 수 있다.
 - 모양이 잘못된 id(제어 문자, 깨진 UTF-8, 26자 초과)는 없는 id와 같은 응답을 준다. 주소의 id는 `web.ID`·`event.PathID`가 거르고, 본문의 담당자 id(`assigneeUserIds`)는 캘린더 멤버가 아닌 id와 같이 400 `PLAN012`다. 본문의 NUL 문자는 id든 아니든 아래 "요청 본문의 글자"를 따른다.
 

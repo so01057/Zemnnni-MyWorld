@@ -571,3 +571,100 @@ func TestLeavingUserDropsWhatTheClientsCached(t *testing.T) {
 		}
 	})
 }
+
+func TestTossTransactionTimeAndRateAreGivenAsTheyCame(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		toss := newScriptedToss()
+		/* the first two differ in time and rate only; the last two are the same in everything */
+		same := txLine("DIVIDEND", "")
+		toss.pages[""] = txAnswer("",
+			txLine("BUY", `"currency":"USD","transactionTime":"2026-12-01T23:30:00+09:00","exchangeRate":"1400.10"`),
+			txLine("BUY", `"currency":"USD","transactionTime":"2026-12-01T23:31:00+09:00","exchangeRate":"1401"`),
+			txLine("BUY", `"settled":false,"transactionTime":null`),
+			txLine("BUY", `"transactionTime":"2026-12-01T10:00:00"`),
+			txLine("BUY", `"transactionTime":"2026-12-01T01:00:00Z","isinCode":"KR0000000001"`), same, same)
+		page, err := toss.client().FetchTransactionPage(context.Background(), "ak", "as", nil, TxQuery{})
+		if err != nil || len(page.Items) != 7 {
+			t.Fatalf("%d lines, %v: no line is dropped for being like another", len(page.Items), err)
+		}
+		a, b := page.Items[0], page.Items[1]
+		if a.TransactionTime != "2026-12-01T23:30:00+09:00" || b.TransactionTime != "2026-12-01T23:31:00+09:00" ||
+			a.ExchangeRate.String() != "1400.10" || b.ExchangeRate.String() != "1401" {
+			t.Fatalf("time and rate: %+v %+v", a, b)
+		}
+		if u := page.Items[2]; u.TransactionTime != "" || u.ExchangeRate != nil || !u.Pending {
+			t.Fatalf("unsettled = %+v", u)
+		}
+		if page.Items[3].TransactionTime != "2026-12-01T10:00:00+09:00" || page.Items[4].TransactionTime != "2026-12-01T01:00:00Z" ||
+			page.Items[4].ISIN != "KR0000000001" {
+			t.Fatalf("offsets: %q %q", page.Items[3].TransactionTime, page.Items[4].TransactionTime)
+		}
+	})
+}
+
+func TestTossCursorThatComesBackEndsTheList(t *testing.T) {
+	log := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		toss := newScriptedToss()
+		toss.pages["made-up-cursor"] = txAnswer("made-up-cursor", txLine("DIVIDEND", ""))
+		page, err := toss.client().FetchTransactionPage(context.Background(), "ak", "as", nil, TxQuery{Cursor: "made-up-cursor"})
+		if err != nil || len(page.Items) != 1 || page.Next != "" || !page.Stopped {
+			t.Fatalf("%+v, %v", page, err)
+		}
+	})
+	stopped := 0
+	for _, line := range strings.Split(log.String(), "\n") {
+		if strings.Contains(line, "거래내역 읽기를 멈춤") {
+			stopped++
+		}
+		if strings.Contains(line, "made-up-cursor") {
+			t.Errorf("the log carries the cursor: %s", line)
+		}
+	}
+	if stopped != 1 {
+		t.Fatalf("logged %d times that it stopped", stopped)
+	}
+}
+
+func TestTossUsdKrwIsKeptAMinuteAndStandsInForTen(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		toss := newScriptedToss()
+		c := toss.client()
+		ctx := context.Background()
+		want := func(calls int, known bool) {
+			t.Helper()
+			rate, ok := c.UsdKrw(ctx, "ak", "as")
+			if ok != known || ok && rate.String() != "1400" || toss.count("GET /api/v1/exchange-rate") != calls {
+				t.Fatalf("%s %v after %d calls, want %v after %d", rate, ok, toss.count("GET /api/v1/exchange-rate"), known, calls)
+			}
+		}
+		want(1, true)
+		time.Sleep(59 * time.Second)
+		want(1, true)
+		time.Sleep(2 * time.Second)
+		toss.fail["/api/v1/exchange-rate"] = 500
+		want(2, true)
+		time.Sleep(10 * time.Minute)
+		want(3, false)
+	})
+}
+
+func TestTossAccountRefNamesTheAccountNotTheKey(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		c := newScriptedToss().client()
+		ctx := context.Background()
+		seq, first, err := c.AccountRef(ctx, "ak", "as", nil)
+		if err != nil || seq != "7" || len(first) != 64 {
+			t.Fatalf("%q %q %v", seq, first, err)
+		}
+		if _, again, _ := c.AccountRef(ctx, "other", "key", text("7")); again != first {
+			t.Error("the same account by another key has another ref")
+		}
+		if seq, other, _ := c.AccountRef(ctx, "ak", "as", text("8")); seq != "8" || other == first {
+			t.Errorf("account 8: %q, same ref %v", seq, other == first)
+		}
+	})
+}

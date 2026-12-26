@@ -254,11 +254,10 @@ func TestDecodeCostCoversRealDecode(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			ct, cfg, err := inspect(c.data)
+			_, _, cost, err := inspect(c.data)
 			if err != nil {
 				t.Fatal(err)
 			}
-			cost, _ := decodeCost(ct, c.data, cfg.Width, cfg.Height)
 			used := decodeAllocates(t, c.data)
 			t.Logf("cost %d, used %d", cost, used)
 			if bytes.Contains(c.data, []byte("VP8L")) || c.name == "webp lossy, packed alpha" {
@@ -295,14 +294,14 @@ func TestInspectLimitsDecodeCost(t *testing.T) {
 		{"over 40MP stays PLAN050", pngHead(8000, 5001, pngKind{depth: 16, colorType: 6}), "PLAN050"},
 	}
 	for _, c := range cases {
-		_, _, err := inspect(c.data)
+		_, _, _, err := inspect(c.data)
 		if c.code == "" && err != nil || c.code != "" && code(err) != c.code {
 			t.Errorf("%s: %v, want %q", c.name, err, c.code)
 		}
 	}
 	/* Check refuses these before decoding: they have no pixels, which would be PLAN049. */
 	for _, c := range cases[:2] {
-		if _, err := Check(c.data); code(err) != "PLAN054" {
+		if _, err := Check(t.Context(), c.data); code(err) != "PLAN054" {
 			t.Errorf("Check %s: %v", c.name, err)
 		}
 	}
@@ -359,12 +358,12 @@ func TestInspectRefusesUnreadable(t *testing.T) {
 		if _, _, err := image.DecodeConfig(bytes.NewReader(c.data)); err != nil {
 			t.Errorf("%s: the header alone is already refused: %v", c.name, err)
 		}
-		_, _, err := inspect(c.data)
+		_, _, _, err := inspect(c.data)
 		if c.code == "" && err != nil || c.code != "" && code(err) != c.code {
 			t.Errorf("%s: %v, want %q", c.name, err, c.code)
 		}
 	}
-	if _, err := Check(most); err != nil {
+	if _, err := Check(t.Context(), most); err != nil {
 		t.Errorf("png most chunks: %v", err)
 	}
 }
@@ -419,7 +418,7 @@ func TestCheckTakesFilesWithMetadata(t *testing.T) {
 		{"webp without the last padding byte", webpFile(odd)},
 	}
 	for _, c := range cases {
-		if _, err := Check(c.data); err != nil {
+		if _, err := Check(t.Context(), c.data); err != nil {
 			t.Errorf("%s (%d bytes): %v", c.name, len(c.data), err)
 		}
 	}
@@ -482,7 +481,7 @@ func TestDecodeCostCoversFullGroups(t *testing.T) {
 		b.put(0, 11+24)
 	}
 	data := webpFile(webpChunk("VP8L", b.out))
-	ct, cfg, err := inspect(data)
+	ct, cfg, _, err := inspect(data)
 	if err != nil {
 		t.Fatal(err)
 	}

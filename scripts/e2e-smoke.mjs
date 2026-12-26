@@ -6,11 +6,13 @@
  *   node scripts/e2e-smoke.mjs [게이트웨이 URL]     기본 http://localhost:8080
  *
  * 매 실행마다 새 사용자를 만든다. 단계마다 결과를 출력하고, 요청과 응답 원문은
- * .dev/evidence/smoke-<시각>.json 에 남긴다. 하나라도 실패하면 종료 코드 1.
+ * .dev/evidence/smoke-<시각>.json 에 남긴다. 로그인 값(토큰, 비밀번호)은 저장 직전에 가린다(evidence-scrub.mjs). 하나라도 실패하면 종료 코드 1.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scrubTokens } from './e2e-screens.mjs';
+import { scrubEvidence } from './evidence-scrub.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const gateway = (process.argv[2] ?? 'http://localhost:8080').replace(/\/$/, '');
@@ -42,7 +44,7 @@ async function step(name, fn) {
     console.log(`  ✓ ${name}${detail ? `  ${detail}` : ''}`);
   } catch (e) {
     failures++;
-    console.log(`  ✗ ${name}  ${e.message}`);
+    console.log(`  ✗ ${name}  ${scrubTokens(e.message)}`);
   }
 }
 
@@ -193,6 +195,24 @@ await step('invest: 거래내역 더 불러오기는 키가 없으면 빈 목록
   const bad = await call('GET', '/api/v1/invest/transactions?types=OTHER');
   expect(bad.status === 400 && bad.json?.code === 'INV022', `틀린 유형 status ${bad.status} code ${bad.json?.code}`);
   return '빈 목록, hasNext=false';
+});
+
+await step('invest: 받은 배당은 키가 없으면 0원 요약과 빈 목록, 로그인 없이 401, 틀린 연도는 INV026', async () => {
+  const path = '/api/v1/invest/dividends';
+  for (const p of [path, `${path}/summary`]) {
+    const anonymous = await call('GET', p, undefined, { auth: false });
+    expect(anonymous.status === 401, `로그인 없음 ${p} status ${anonymous.status}`);
+  }
+  const summary = await call('GET', `${path}/summary?year=2026`);
+  expect(ok(summary), `요약 status ${summary.status}`);
+  const s = summary.json.data;
+  expect(s?.year === 2026 && s.months?.length === 12 && s.stocks?.length === 0 && s.total?.netKrw === 0 && s.fxBasis === 'CURRENT',
+    `키가 없는데 ${JSON.stringify(s)}`);
+  const list = await call('GET', path);
+  expect(ok(list) && list.json.data?.dividends?.length === 0 && list.json.data.hasNext === false, `목록 status ${list.status}`);
+  const bad = await call('GET', `${path}/summary?year=abc`);
+  expect(bad.status === 400 && bad.json?.code === 'INV026', `틀린 연도 status ${bad.status} code ${bad.json?.code}`);
+  return '0원, 빈 목록';
 });
 
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
@@ -637,6 +657,6 @@ await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨',
 const dir = join(root, '.dev', 'evidence');
 mkdirSync(dir, { recursive: true });
 const file = join(dir, `smoke-${stamp}.json`);
-writeFileSync(file, JSON.stringify({ gateway, loginId, failures, calls: evidence }, null, 2));
+writeFileSync(file, JSON.stringify(scrubEvidence({ gateway, loginId, failures, calls: evidence }), null, 2));
 console.log(`${failures ? '✗' : '✓'} 스모크 ${failures ? `실패 ${failures}건` : '통과'}. 증거: ${file}`);
 process.exitCode = failures ? 1 : 0;

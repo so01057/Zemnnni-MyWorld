@@ -25,6 +25,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dashboard"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dividend"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
@@ -85,6 +86,7 @@ type Services struct {
 	Clients   *broker.Clients
 	Dashboard *dashboard.Service
 	Holdings  *holding.Service
+	Dividends *dividend.Service
 	Quotes    *quote.Hub
 	Orders    *order.Service
 	Syncer    *stock.Syncer
@@ -109,6 +111,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail)
 	dash.WithManual(holdings)
 	dash.WithNames(stockNames{masters: stocks})
+	dash.WithDividends(stock.NewDividendCache(detail))
 	notes := notification.NewRepository(pool)
 	settings := notification.NewSettingService(notes)
 	kakao := notification.NewKakaoClient(notes, cipher, u.KakaoAuth, u.KakaoAPI, cfg.Kakao.AppKey, cfg.Kakao.AppSecret)
@@ -117,6 +120,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	return &Services{
 		Keys: keys, Clients: clients, Dashboard: dash,
 		Holdings:  holdings,
+		Dividends: dividend.NewService(dividend.NewRepository(pool), keys, toss),
 		Quotes:    quote.NewHub(quote.NewTossFeed(toss, u.TossWS), quote.Options{Enabled: cfg.QuoteRealtime}),
 		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
 		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
@@ -157,9 +161,13 @@ func Public(r chi.Router, s *Services) {
 // Mount adds the invest API routes (everything but /health, the Kakao callback and the
 // membership API).
 func Mount(r chi.Router, bg context.Context, s *Services) {
-	broker.NewHandler(s.Keys).Routes(r.With(afterWrite(s.Dashboard.KeysChanged)))
+	broker.NewHandler(s.Keys).Routes(r.With(afterWrite(func(userID string) {
+		s.Dashboard.KeysChanged(userID)
+		s.Dividends.KeysChanged(userID)
+	})))
 	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)
 	dashboard.NewTxHandler(s.Dashboard).Routes(r)
+	dividend.NewHandler(s.Dividends).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
 	holding.NewHandler(s.Holdings).Routes(r.With(afterWrite(s.Dashboard.ManualChanged)))
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
@@ -192,7 +200,8 @@ func (s *Services) notifications() *notification.Handler {
 var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMMON405", Detail: "지원하지 않는 요청 방식입니다."}
 
 // Background starts the work that runs beside the API until ctx ends: the stock master fill
-// at startup, the weekly stock sync, the per-minute morning brief and the withdrawal consumer.
+// at startup, the weekly stock sync, the per-minute morning brief, the daily collection of
+// received dividends and the withdrawal consumer.
 // When ctx ends it closes the realtime quote connections.
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s *Services) {
 	if cfg.StockSyncOnStart {
@@ -204,6 +213,7 @@ func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s 
 		s.Quotes.Close()
 	}()
 	go s.Scheduler.Run(ctx)
+	go s.Dividends.Run(ctx)
 
 	rdb := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.RedisHost, cfg.RedisPort), Password: cfg.RedisPassword})
 	go func() {
@@ -241,11 +251,12 @@ func weekly(ctx context.Context, day time.Weekday, hour int, job func(context.Co
 // RemoveUser deletes the rows a withdrawn user left here (Leave also drops what the process
 // cached for the user), in one transaction and in the Java
 // order: watch stocks of the user's settings, settings, broker keys, the Kakao connection and
-// the membership row, then the hand-written holdings (in use or not). Running it twice gives
-// the same result.
+// the membership row, then the hand-written holdings (in use or not) and the received dividends.
+// The dividends go after the broker keys: a collection stores only while it holds the key's row,
+// so none can store after this. Running it twice gives the same result.
 func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var counts [6]int64
+		var counts [8]int64
 		for i, sql := range []string{
 			`DELETE FROM inv_watch_stock WHERE setting_id IN (SELECT id FROM inv_notification_setting WHERE user_id = $1)`,
 			`DELETE FROM inv_notification_setting WHERE user_id = $1`,
@@ -253,6 +264,8 @@ func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
 			`DELETE FROM inv_user_kakao_auth WHERE user_id = $1`,
 			`DELETE FROM inv_service_member WHERE user_id = $1`,
 			`DELETE FROM inv_manual_holding WHERE user_id = $1`,
+			`DELETE FROM inv_dividend_receipt WHERE user_id = $1`,
+			`DELETE FROM inv_dividend_sync WHERE user_id = $1`,
 		} {
 			tag, err := tx.Exec(ctx, sql, userID)
 			if err != nil {
@@ -262,7 +275,7 @@ func RemoveUser(ctx context.Context, pool *pgxpool.Pool, userID string) error {
 		}
 		slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", "userId", userID, "watchStocks", counts[0],
 			"settings", counts[1], "brokerKeys", counts[2], "kakaoAuth", counts[3], "members", counts[4],
-			"manualHoldings", counts[5])
+			"manualHoldings", counts[5], "dividends", counts[6])
 		return nil
 	})
 }

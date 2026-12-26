@@ -31,7 +31,7 @@
   - 여러 PR이 준비되면 라벨을 한꺼번에 붙이지 말고, 하나가 머지된 뒤 다음 PR에 붙인다. 한꺼번에 붙이면 먼저 머지된 PR이 main을 움직여 나머지가 멈춘다. 2026-12-24~25에 머지된 PR 40개에 이 규칙을 대 보면 4개가 멈췄을 것이고, 모두 여러 PR의 실행이 겹친 때였다.
   - 남는 틈: 지금 값을 읽는 조회와 GitHub가 머지를 처리하는 때 사이에 main이나 PR의 base 브랜치가 바뀌면 잡지 못한다. head는 `--match-head-commit`으로 GitHub가 머지할 때 다시 보지만, base를 함께 못박는 머지 요청은 없다. 크기는 몇 초다(이 확인을 넣기 전 머지 단계 6번이 라벨 조회까지 4~6초였다).
   - 틈을 완전히 닫는 길은 저장소 설정이라 주인이 정한다: 브랜치 보호의 "Require branches to be up to date before merging"(main이 움직일 때마다 PR 브랜치를 맞추고 다시 검증한다) 또는 merge queue. 지금은 둘 다 쓰지 않는다.
-- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)와 그 시험·시험 도우미(`scripts/verify-scope.test.mjs`, `scripts/verify-reuse.test.mjs`, `scripts/verify-testrepo.mjs`), 운영을 건드리지 못하게 막는 가드(`scripts/e2e-prod-guard.mjs`, `scripts/k8s-local-guard.mjs`)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하거나 운영을 지키는 파일이라, 고치는 PR은 보안 점검을 거친다. lint 스크립트와 `scripts/lint-baseline.json`, `scripts/dev-stack.sh`, `scripts/e2e-screens.mjs`, `scripts/e2e-smoke.mjs`, `package.json`은 기능 PR이 자주 고쳐서 넣지 않는다. 이 파일들이 약해져도 `owner-gate`는 알리지 않으니, 검증과 검토가 잡아야 한다.
+- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)와 그 시험·시험 도우미(`scripts/verify-scope.test.mjs`, `scripts/verify-reuse.test.mjs`, `scripts/verify-testrepo.mjs`), 운영을 건드리지 못하게 막는 가드(`scripts/e2e-prod-guard.mjs`, `scripts/k8s-local-guard.mjs`), 훅 순서 검사(`eslint.config.mjs`, `scripts/lint-hooks.mjs`와 그 시험)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하거나 운영을 지키는 파일이라, 고치는 PR은 보안 점검을 거친다. 그 밖의 lint 스크립트와 `scripts/lint-baseline.json`, `scripts/dev-stack.sh`, `scripts/e2e-screens.mjs`, `scripts/e2e-smoke.mjs`, `package.json`은 기능 PR이 자주 고쳐서 넣지 않는다. 이 파일들이 약해져도 `owner-gate`는 알리지 않으니, 검증과 검토가 잡아야 한다.
 
 ## 넘기는 방법
 

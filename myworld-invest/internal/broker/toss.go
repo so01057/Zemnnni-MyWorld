@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
@@ -34,6 +36,8 @@ type TossClient struct {
 	// trades is also the answer FetchTransactions reuses for tossTradesFor.
 	balances lastGood[Balance]
 	trades   lastGood[[]Transaction]
+	// rates is the last exchange rate Toss gave, for UsdKrw.
+	rates keptRate
 	// send is callMap when nil.
 	send sender
 }
@@ -74,7 +78,7 @@ func headers(parts ...[]string) []string {
 // secret is asked right away. A 429 is neither: the token group rests instead (see tossLimits).
 func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
 	id := pairOf(appKey, appSecret)
-	return c.tokens.obtain(id, func() (string, time.Time, error) {
+	t, err := c.tokens.obtain(ctx, id, func(ctx context.Context) (string, time.Time, error) {
 		if e := c.refused.get(id); e != nil {
 			return "", time.Time{}, e
 		}
@@ -87,6 +91,16 @@ func (c *TossClient) token(ctx context.Context, appKey, appSecret string) (strin
 		}
 		return token, expiresAt, err
 	})
+	return t, waited(Toss, err)
+}
+
+// tossRefusedKey reports a token answer that says the app key and secret are wrong: HTTP 401
+// with the error invalid_client, which is the one answer the OpenAPI document (1.2.32, POST
+// /oauth2/token) gives for a wrong client_id or client_secret or a client that is turned off. A
+// 400 is about the shape of the request and a 403 about the caller's IP.
+func tossRefusedKey(err error) bool {
+	var st *httpx.StatusError
+	return errors.As(err, &st) && st.Status == http.StatusUnauthorized && errorCode(st.Body) == "invalid_client"
 }
 
 // tossRefusalPause is how long a refused key and secret are not sent to Toss again.
@@ -160,7 +174,9 @@ func (c *TossClient) issue(ctx context.Context, appKey, appSecret string) (strin
 	resp, err := c.call(ctx, pairOf(appKey, appSecret), groupAuth, post, c.base+path, []byte(form),
 		"Content-Type", "application/x-www-form-urlencoded")
 	if err != nil {
-		return "", time.Time{}, c.fail(ctx, stepIssue, err)
+		e := c.fail(ctx, stepIssue, err)
+		e.KeyRefused = tossRefusedKey(err)
+		return "", time.Time{}, e
 	}
 	token, _ := resp["access_token"].(string)
 	if token == "" {
@@ -284,7 +300,58 @@ func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) 
 		return jv.Zero(), nil
 	}
 	slog.Info("[TossInvestClient] 환율 조회 성공", "usdKrw", rate.String())
+	c.rates.put(rate)
 	return rate, nil
+}
+
+const (
+	// rateFor is how long UsdKrw gives the last rate without a call. Toss renews it every minute.
+	rateFor = time.Minute
+	// rateLastFor is how long the last rate stands in while no new one comes.
+	rateLastFor = tossLastFor
+)
+
+// keptRate is the last USD→KRW rate and when it came. A rate is the same for every key. The
+// zero value is ready to use.
+type keptRate struct {
+	mu   sync.Mutex
+	rate jv.Decimal
+	at   time.Time
+}
+
+func (k *keptRate) put(rate jv.Decimal) {
+	if rate.Sign() <= 0 {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.rate, k.at = rate, time.Now()
+}
+
+func (k *keptRate) get(younger time.Duration) (jv.Decimal, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.rate, !k.at.IsZero() && time.Since(k.at) < younger
+}
+
+// LastUsdKrw is the last USD→KRW rate any key was given, or false when it is older than
+// rateLastFor or there was none.
+func (c *TossClient) LastUsdKrw() (jv.Decimal, bool) { return c.rates.get(rateLastFor) }
+
+// UsdKrw is the exchange rate the dashboard converts with: the last one when it is under a
+// minute old, else a new one asked with this key, else the last one while LastUsdKrw has it.
+func (c *TossClient) UsdKrw(ctx context.Context, appKey, appSecret string) (jv.Decimal, bool) {
+	if rate, ok := c.rates.get(rateFor); ok {
+		return rate, true
+	}
+	id := pairOf(appKey, appSecret)
+	rate, err := tossWithToken(ctx, c, stepExchangeRate, appKey, appSecret, func(token string) (jv.Decimal, error) {
+		return c.exchangeRate(ctx, id, token)
+	})
+	if err == nil && rate.Sign() > 0 {
+		return rate, true
+	}
+	return c.LastUsdKrw()
 }
 
 // tossAcct is one account of GET ACCOUNTS: its accountSeq (an integer, the value of the
@@ -386,6 +453,35 @@ func (c *TossClient) accountSeq(ctx context.Context, id pairID, token string, st
 		slog.InfoContext(ctx, "[TossInvestClient] 저장된 계좌 값으로 고르지 못해 첫 계좌 사용", "kind", kind, "accounts", len(list))
 	}
 	return list[0].seq, kind == "no-match", nil
+}
+
+// AccountRef is the account FetchTransactionPage reads for this key: its accountSeq, to be passed
+// as accountNo so that every page is read from the same account, and ref, which names the account
+// itself: the same for every key that opens it. ref is a hash of the accountSeq and the last four
+// characters of the account number; accountSeq alone may be the same for two people.
+func (c *TossClient) AccountRef(ctx context.Context, appKey, appSecret string, accountNo *string) (seq, ref string, err error) {
+	id := pairOf(appKey, appSecret)
+	a, err := tossWithToken(ctx, c, stepTransactions, appKey, appSecret, func(token string) (tossAcct, error) {
+		seq, _, err := c.accountSeq(ctx, id, token, accountNo)
+		if err != nil {
+			return tossAcct{}, err
+		}
+		list, _, err := c.accountsOf(ctx, id, token)
+		if err != nil {
+			return tossAcct{}, err
+		}
+		for _, a := range list {
+			if a.seq == seq {
+				return a, nil
+			}
+		}
+		return tossAcct{}, apiError(Toss, stepAccounts, FailAccount, "계좌 없음")
+	})
+	if err != nil {
+		return "", "", err
+	}
+	sum := sha256.Sum256([]byte(Toss + "\x00" + a.seq + "\x00" + a.tail))
+	return a.seq, hex.EncodeToString(sum[:]), nil
 }
 
 var tossAccountNames = map[string]string{

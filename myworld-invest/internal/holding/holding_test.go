@@ -317,7 +317,8 @@ func TestCreateListUpdateDelete(t *testing.T) {
 	}
 	raw, _ := json.Marshal(list[0])
 	if string(raw) != `{"id":"`+a.ID+`","accountLabel":"키움","stockCode":"000001","stockName":"가짜전자1","market":"KOSPI",`+
-		`"currency":"KRW","quantity":10,"quantityText":"10","avgPrice":70000.5,"avgPriceText":"70000.5","memo":"연금 계좌"}` {
+		`"currency":"KRW","quantity":10,"quantityText":"10","avgPrice":70000.5,"avgPriceText":"70000.5","memo":"연금 계좌",`+
+		`"dividendPerShare":null,"dividendPerShareText":null}` {
 		t.Fatalf("json = %s", raw)
 	}
 	if empty, err := svc.List(ctx, "01TESTUSERNOBODY0000000000"); err != nil || empty == nil || len(empty) != 0 {
@@ -1017,5 +1018,37 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 	}
 	if status, body = call(alice, "GET", base, ""); status != 200 || !strings.Contains(body, `"data":[]`) {
 		t.Fatalf("list after delete = %d %s", status, body)
+	}
+}
+
+func TestDividendPerShareIsOptionalAndGoesToTheDashboard(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService(&quotes{prices: map[string]string{"000001": "1500"}})
+	with := func(d string) Input {
+		x := in("키움", "000001", "10", "1000")
+		v := dec(d)
+		x.DividendPerShare = &v
+		return x
+	}
+	for _, bad := range []string{"-1", "0.123456789", "1e30"} {
+		_, err := svc.Create(ctx, alice, with(bad))
+		if e := problem(t, err); e.Status != 400 || len(e.Fields) != 1 || e.Fields["dividendPerShare"] == "" {
+			t.Errorf("%s = %+v", bad, e)
+		}
+	}
+	made, err := svc.Create(ctx, alice, with("361.50"))
+	if err != nil || made.DividendPerShare.String() != "361.50" && made.DividendPerShare.String() != "361.5" || *made.DividendPerShareText != "361.5" {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	out, err := svc.Positions(ctx, alice)
+	if err != nil || len(out) != 1 || out[0].DividendPerShare == nil {
+		t.Fatalf("positions = %+v, %v", out, err)
+	}
+	if made, err = svc.Update(ctx, alice, made.ID, with("0")); err != nil || made.DividendPerShare == nil || !made.DividendPerShare.IsZero() {
+		t.Fatalf("zero = %+v, %v", made, err)
+	}
+	/* a change without the field clears it, like the memo */
+	if made, err = svc.Update(ctx, alice, made.ID, in("키움", "000001", "10", "1000")); err != nil || made.DividendPerShare != nil {
+		t.Fatalf("left out = %+v, %v", made, err)
 	}
 }

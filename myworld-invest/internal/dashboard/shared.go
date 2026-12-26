@@ -112,6 +112,7 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 				return
 			}
 			r.res = merge(r.got, manual)
+			s.fillDividends(&r.res)
 			r.target, r.feedKey = targetOf(r.res, r.got.keys, feedBroker)
 		}(r)
 	}

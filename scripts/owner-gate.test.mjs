@@ -612,7 +612,7 @@ test('검증 스크립트와 그 시험, 운영을 막는 가드는 민감한 �
   const files = [
     'scripts/verify.sh', 'scripts/verify-scope.mjs', 'scripts/verify-reuse.mjs', 'scripts/owner-gate.mjs', 'scripts/owner-gate.test.mjs',
     'scripts/verify-scope.test.mjs', 'scripts/verify-reuse.test.mjs', 'scripts/verify-testrepo.mjs',
-    'scripts/e2e-prod-guard.mjs', 'scripts/k8s-local-guard.mjs',
+    'scripts/e2e-prod-guard.mjs', 'scripts/k8s-local-guard.mjs', 'eslint.config.mjs', 'scripts/lint-hooks.mjs', 'scripts/lint-hooks.test.mjs',
   ];
   assert.deepEqual(sensitive(files).map((h) => h.file), files);
 });
@@ -884,6 +884,12 @@ test('verify: 0 으로 시작하는 두 자리 이상의 장 수는 받지 않�
   /* 0102 는 8진수로 66 이라, 받으면 70 + 66 + 64 = 200장으로 맞아 버린다 */
   assertFails({ SHOTS_2: '0102' }, /2\/3 이 찍은 장 수를 읽지 못했다/);
   assert.equal(collect({ SHOTS_1: '136', SHOTS_2: '0' }).status, 0, '0 자체는 정상이다');
+});
+
+test('verify: 장 수는 네 자리까지만 받는다', () => {
+  for (const SHOTS of ['10000', '18446744073709551816']) assertFails({ SHOTS }, /고른 장 수를 읽지 못했다/);
+  for (const SHOTS_2 of ['10000', '18446744073709551682']) assertFails({ SHOTS_2 }, /2\/3 이 찍은 장 수를 읽지 못했다/);
+  assert.equal(collect({ SHOTS: '9999', SHOTS_1: '9869' }).status, 0, '네 자리는 정상이다');
 });
 
 test('verify: 화면이 안 바뀐 PR은 화면 job 이 없어도 통과한다', () => {

@@ -27,6 +27,12 @@ spec:
           imagePullPolicy: Never
           ports:
             - containerPort: 80
+          # 종료 신호 뒤에도 nginx가 10초 더 답하게 한다. Service와 ingress가 옛 pod로 보내기를 멈추기 전에
+          # 연결이 닫혀 배포 중 요청이 실패한 것으로 짐작한다(확인한 까닭은 아니다).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
           resources:
             requests:
               memory: "64Mi"

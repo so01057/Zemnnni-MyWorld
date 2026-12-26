@@ -5,6 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
@@ -34,18 +37,26 @@ type KeyInput struct {
 
 // Answers of the key API the Java service did not have. INV015: only Toss keys are registered
 // or changed. INV016: the stored key does not decrypt. INV017 (see brokerFailed): the broker
-// did not give the accounts.
+// did not give the accounts. INV025: it refused the app key and secret. INV025 is a 422 because
+// the screens take a 401 or 403 for a MyWorld session that ended.
 var (
 	ErrTossOnly = &response.Error{Status: http.StatusBadRequest, Code: "INV015",
 		Detail: "지금은 토스증권 키만 등록할 수 있습니다. 다른 증권사 종목은 직접 입력해 주세요."}
 	ErrKeyUnreadable = &response.Error{Status: http.StatusBadRequest, Code: "INV016",
 		Detail: "저장된 키를 읽을 수 없습니다. 증권사 키를 다시 등록해 주세요."}
+	ErrKeyRefused = &response.Error{Status: http.StatusUnprocessableEntity, Code: "INV025",
+		Detail: "토스증권이 이 키를 받아들이지 않았습니다. App Key와 App Secret을 확인해 주세요."}
 	errControlChars = &response.Error{Status: http.StatusBadRequest, Code: "COMMON400",
 		Detail: "별칭과 계좌 값에는 제어 문자를 쓸 수 없습니다."}
 )
 
-// brokerFailed is INV017 with the screen text of a broker failure; other errors pass as they are.
+// brokerFailed is INV025 when the broker refused the key itself, else INV017 with the screen text
+// of the broker failure; other errors pass as they are.
 func brokerFailed(err error) error {
+	var api *APIError
+	if errors.As(err, &api) && api.KeyRefused {
+		return ErrKeyRefused
+	}
 	if msg := UserMessage(err); msg != "" {
 		return &response.Error{Status: http.StatusBadGateway, Code: "INV017", Detail: msg}
 	}
@@ -67,6 +78,33 @@ const (
 	maxNickname  = 100
 	maxAccountNo = 50
 )
+
+// maxSecret is the longest app key or secret taken, in characters. Encrypted, one of that length
+// fits its column (varchar(1000)). The Toss document names no length for either.
+const maxSecret = 500
+
+// secret is an app key or secret as it is stored: without the spaces and line breaks a paste
+// leaves around it. "" is one that was not sent or is blank. One that is too long, or holds
+// anything but ASCII letters, digits and symbols, adds a message to fields under field; label is
+// what the screen calls it, with its particle. The value itself is in no message.
+func secret(fields map[string]string, field, label string, v *string) string {
+	if v == nil {
+		return ""
+	}
+	s := strings.TrimFunc(*v, func(r rune) bool { return r <= ' ' || unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff' })
+	switch {
+	case utf8.RuneCountInString(s) > maxSecret:
+		fields[field] = label + " 500자까지 적을 수 있습니다."
+	case strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r > '~' }):
+		fields[field] = label + " 영문자, 숫자, 기호만 적을 수 있습니다."
+	}
+	return s
+}
+
+// secrets reads the app key and secret of a request (see secret).
+func secrets(fields map[string]string, in KeyInput) (appKey, appSecret string) {
+	return secret(fields, "appKey", "App Key는", in.AppKey), secret(fields, "appSecret", "App Secret은", in.AppSecret)
+}
 
 func longer(v *string, limit int) bool { return v != nil && utf8.RuneCountInString(*v) > limit }
 
@@ -122,10 +160,16 @@ type KeyService struct {
 	store   KeyStore
 	cipher  *crypto.Cipher
 	clients *Clients
+	// accountsWait is accountsMax; a test shortens it.
+	accountsWait time.Duration
 }
 
+// accountsMax is how long Accounts takes at most: the token, the turns in the rate limits and the
+// account list together.
+const accountsMax = 10 * time.Second
+
 func NewKeyService(store KeyStore, cipher *crypto.Cipher, clients *Clients) *KeyService {
-	return &KeyService{store: store, cipher: cipher, clients: clients}
+	return &KeyService{store: store, cipher: cipher, clients: clients, accountsWait: accountsMax}
 }
 
 func (s *KeyService) Mine(ctx context.Context, userID string) ([]KeyResponse, error) {
@@ -141,26 +185,27 @@ func (s *KeyService) Mine(ctx context.Context, userID string) ([]KeyResponse, er
 }
 
 // Register stores a new Toss key. Any other broker code, a missing one included, is ErrTossOnly.
-// A missing app key or secret is a 400 on that field.
+// An app key or secret that is missing, blank, too long or not ASCII is a 400 on that field.
 func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (KeyResponse, error) {
 	if in.BrokerCode == nil || !Registrable(*in.BrokerCode) {
 		return KeyResponse{}, ErrTossOnly
 	}
-	missing := map[string]string{}
-	if in.AppKey == nil {
-		missing["appKey"] = "앱키를 적어 주세요."
+	fields := map[string]string{}
+	plainKey, plainSecret := secrets(fields, in)
+	if plainKey == "" {
+		fields["appKey"] = "App Key를 적어 주세요."
 	}
-	if in.AppSecret == nil {
-		missing["appSecret"] = "시크릿을 적어 주세요."
+	if plainSecret == "" {
+		fields["appSecret"] = "App Secret을 적어 주세요."
 	}
-	if err := checkPlain(missing, in.AccountNo, in.Nickname); err != nil {
+	if err := checkPlain(fields, in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
-	appKey, err := s.cipher.Encrypt(*in.AppKey)
+	appKey, err := s.cipher.Encrypt(plainKey)
 	if err != nil {
 		return KeyResponse{}, err
 	}
-	appSecret, err := s.cipher.Encrypt(*in.AppSecret)
+	appSecret, err := s.cipher.Encrypt(plainSecret)
 	if err != nil {
 		return KeyResponse{}, err
 	}
@@ -224,17 +269,19 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	if !Registrable(k.BrokerCode) || (in.BrokerCode != nil && !Registrable(*in.BrokerCode)) {
 		return KeyResponse{}, ErrTossOnly
 	}
-	if err := checkPlain(map[string]string{}, in.AccountNo, in.Nickname); err != nil {
+	fields := map[string]string{}
+	appKey, appSecret := secrets(fields, in)
+	if err := checkPlain(fields, in.AccountNo, in.Nickname); err != nil {
 		return KeyResponse{}, err
 	}
 	before := *k
-	if !jv.BlankOrNil(in.AppKey) {
-		if k.AppKey, err = s.cipher.Encrypt(*in.AppKey); err != nil {
+	if appKey != "" {
+		if k.AppKey, err = s.cipher.Encrypt(appKey); err != nil {
 			return KeyResponse{}, err
 		}
 	}
-	if !jv.BlankOrNil(in.AppSecret) {
-		if k.AppSecret, err = s.cipher.Encrypt(*in.AppSecret); err != nil {
+	if appSecret != "" {
+		if k.AppSecret, err = s.cipher.Encrypt(appSecret); err != nil {
 			return KeyResponse{}, err
 		}
 	}
@@ -249,7 +296,7 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	if err := s.store.Save(ctx, *k); err != nil {
 		return KeyResponse{}, err
 	}
-	if !jv.BlankOrNil(in.AppKey) || !jv.BlankOrNil(in.AppSecret) {
+	if appKey != "" || appSecret != "" {
 		s.forget(before)
 	}
 	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 수정", "userId", userID, "id", id, "nickname", strOr(in.Nickname))
@@ -353,7 +400,9 @@ type accountLister interface {
 
 // Accounts lists the accounts of the user's own Toss key in use, asked from Toss (kept ten
 // minutes per key). A key of another broker is ErrTossOnly, one that does not decrypt
-// ErrKeyUnreadable, and a broker failure INV017 with the text the dashboard shows for it.
+// ErrKeyUnreadable, a key Toss refuses ErrKeyRefused, and any other broker failure INV017 with
+// the text the dashboard shows for it. It takes accountsMax at most; past that it is INV017 too,
+// and the calls to Toss end with it (a token others wait for is still issued for them).
 func (s *KeyService) Accounts(ctx context.Context, userID, id string) ([]Account, error) {
 	k, err := s.inUse(ctx, userID, id)
 	if err != nil {
@@ -375,6 +424,8 @@ func (s *KeyService) Accounts(ctx context.Context, userID, id string) ([]Account
 	if !ok {
 		return nil, ErrKeyUnreadable
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.accountsWait)
+	defer cancel()
 	list, err := lister.Accounts(ctx, plain.AppKey, plain.AppSecret)
 	if err != nil {
 		var api *APIError

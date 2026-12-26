@@ -209,6 +209,8 @@ body {
 }
 .auth-input::placeholder { color: var(--color-text-3); }
 .auth-input:focus { border-color: var(--color-primary-text); }
+/* 칸 아래의 안내 줄. 오류 줄은 이 아래에 온다 */
+.auth-hint { margin-top: 6px; font-size: 0.78rem; line-height: 1.5; color: var(--color-text-3); }
 
 /* ── 버튼 ── */
 .auth-btn {

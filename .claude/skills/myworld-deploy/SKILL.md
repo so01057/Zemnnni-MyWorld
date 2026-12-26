@@ -45,6 +45,8 @@ Production deploys are hard to undo. Build and check the image, then stop right 
    ssh myworld-srv 'sudo k3s kubectl -n myworld rollout status deployment/<name> --timeout=420s'
    ```
 
+   When you deploy a screen, record the time and response code of every request together with when the old pod started terminating and when it was gone. The `preStop` wait in the screen manifests (applied by `--apply`, not by a restart) targets a suspected cause of failed requests, not a confirmed one.
+
    A service that uses Flyway migrates its database on start. Before the first start against an older database, compare its V1 baseline with the live schema: a baseline marks V1 as applied without checking it.
 
 7. Prove it. Paste output showing the new pod runs the image you read, the health endpoint answers, and the changed feature works on the production domain.
@@ -99,7 +101,7 @@ Never edit app source for this. URLs arrive through `import.meta.env.*`. Local d
 | Bucket | What goes in | Access | State |
 |---|---|---|---|
 | `yuunnmy-review` | yuunnmy review photos (`reviews/...`) and desktop app zips (`desktop/...`) | Private. yuunnmy uses its own app key (`myworld-yuunnmy-storage-secret`) | Holds all the data. Versioning on |
-| `myworld-files` | plan day photos (`plan/day-photos/...`) and auth app icons (`icons/...`), through `myworld-storage-secret` | Anonymous `GetObject` under `icons/` only. plan serves photos itself after a membership check | Empty: plan and auth point at it, nothing has been uploaded yet. Versioning off. Leave it in place |
+| `myworld-files` | plan day photos (`plan/day-photos/...`), gift vouchers (`plan/gifticons/...`), and auth app icons (`icons/...`), through `myworld-storage-secret` | Anonymous `GetObject` under `icons/` only. plan serves photos itself after a membership check | Empty: plan and auth point at it, nothing has been uploaded yet. Versioning off. Leave it in place |
 
 Services send path-style requests.
 

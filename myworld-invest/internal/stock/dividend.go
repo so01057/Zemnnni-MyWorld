@@ -1,0 +1,148 @@
+package stock
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+)
+
+// yieldOf is the yearly dividend as a percentage of the price (6 decimals before ×100), nil when
+// either is unknown.
+func yieldOf(dividend, price *jv.Decimal) *jv.Decimal {
+	if dividend == nil || price == nil || price.IsZero() {
+		return nil
+	}
+	y := dividend.MustDiv(*price, 6).Mul(hundred)
+	return &y
+}
+
+// yahooDividend adds up the dividends per share Yahoo lists for the last 365 days, by ex-date and
+// in the stock's currency. Yahoo's chart answer has no yearly figure or yield of its own. Nil
+// with true is a stock Yahoo knows that paid none; false is an answer that did not come.
+func (s *DetailService) yahooDividend(ctx context.Context, code string) (*jv.Decimal, bool) {
+	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+code)+"?interval=1mo&range=1y&events=div")
+	if err != nil {
+		kind, _ := failKind(err)
+		slog.DebugContext(ctx, "[StockDetailService] Yahoo 배당 조회 실패", "symbol", code, "kind", kind)
+		return nil, false
+	}
+	if result.Missing() {
+		return nil, false
+	}
+	since := s.now().AddDate(0, 0, -365).Unix()
+	sum := jv.Zero()
+	for _, d := range result.Path("events").Path("dividends").Values() {
+		if amount := bdYahoo(d, "amount"); amount != nil && amount.Sign() > 0 && d.Path("date").AsLong(0) > since {
+			sum = sum.Add(*amount)
+		}
+	}
+	if sum.IsZero() {
+		return nil, true
+	}
+	return &sum, true
+}
+
+// AnnualDividend is Detail.DividendPerShare on its own: Naver's figure for a KR stock, the sum of
+// yahooDividend for any other. Nil with true means the source knows none.
+func (s *DetailService) AnnualDividend(ctx context.Context, code string) (*jv.Decimal, bool) {
+	_, country, _, err := lookup(ctx, s.masters, code)
+	if err != nil {
+		return nil, false
+	}
+	if !is(country, "KR") {
+		return s.yahooDividend(ctx, code)
+	}
+	n := s.fetchNaver(ctx, code)
+	return bd(n, "dv"), !n.Missing()
+}
+
+const (
+	/* a dividend per share changes a few times a year */
+	dividendFor = 12 * time.Hour
+	/* a stock whose lookup failed is asked again after this long */
+	dividendRetry = 10 * time.Minute
+	/* one lookup */
+	dividendTimeout = 10 * time.Second
+	/* lookups under way at a time, over all users */
+	dividendAtOnce = 2
+	/* entries that ran out are dropped once the cache holds this many stocks */
+	dividendSweepAt = 4096
+)
+
+// DividendAsker looks up the yearly dividend per share of one stock (DetailService). ok is false
+// when no answer came; nil with ok is a stock without a dividend.
+type DividendAsker interface {
+	AnnualDividend(ctx context.Context, code string) (perShare *jv.Decimal, ok bool)
+}
+
+type keptDividend struct {
+	perShare *jv.Decimal
+	until    time.Time
+	asking   bool
+}
+
+// DividendCache remembers the yearly dividend per share of stocks for the dashboard, which must
+// not wait for it: PerShare answers what is known and looks the rest up beside the caller. A
+// dividend per share is not personal, so all users share it.
+type DividendCache struct {
+	ask    DividendAsker
+	now    func() time.Time
+	places chan struct{}
+
+	mu sync.Mutex
+	m  map[string]*keptDividend
+}
+
+func NewDividendCache(ask DividendAsker) *DividendCache {
+	return &DividendCache{ask: ask, now: time.Now, places: make(chan struct{}, dividendAtOnce), m: map[string]*keptDividend{}}
+}
+
+// PerShare gives the yearly dividends per share known now, by code. A stock without one, or not
+// looked up yet, is missing. A value that ran out is still given while it is looked up again.
+func (c *DividendCache) PerShare(codes []string) map[string]jv.Decimal {
+	out := map[string]jv.Decimal{}
+	now := c.now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.m) >= dividendSweepAt {
+		for code, k := range c.m {
+			if !k.asking && !now.Before(k.until) {
+				delete(c.m, code)
+			}
+		}
+	}
+	for _, code := range codes {
+		k := c.m[code]
+		if k == nil {
+			k = &keptDividend{}
+			c.m[code] = k
+		}
+		if k.perShare != nil {
+			out[code] = *k.perShare
+		}
+		if !k.asking && !now.Before(k.until) {
+			k.asking = true
+			go c.fill(code, k)
+		}
+	}
+	return out
+}
+
+func (c *DividendCache) fill(code string, k *keptDividend) {
+	c.places <- struct{}{}
+	defer func() { <-c.places }()
+	ctx, cancel := context.WithTimeout(context.Background(), dividendTimeout)
+	defer cancel()
+	perShare, ok := c.ask.AnnualDividend(ctx, code)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	k.asking = false
+	if !ok {
+		k.until = c.now().Add(dividendRetry)
+		return
+	}
+	k.perShare, k.until = perShare, c.now().Add(dividendFor)
+}

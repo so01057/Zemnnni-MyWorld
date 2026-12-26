@@ -23,6 +23,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dividend"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
@@ -137,7 +138,7 @@ func TestIntegrationAPI(t *testing.T) {
 
 	/* broker keys: register, the stored secret decrypts with the shared key, masked on read */
 	key := call(user, "POST", "/api/v1/invest/broker-keys", map[string]any{
-		"brokerCode": "TOSS", "appKey": tossApp, "appSecret": "토스 시크릿", "accountNo": "7", "nickname": "메인"}, 200)["data"].(map[string]any)
+		"brokerCode": "TOSS", "appKey": tossApp, "appSecret": "made-up", "accountNo": "7", "nickname": "메인"}, 200)["data"].(map[string]any)
 	keyID := key["id"].(string)
 	/* Java masked the stored (encrypted) app key, so the mask shows four Base64 characters, not
 	   the plain key's start. Go keeps that. */
@@ -149,7 +150,7 @@ func TestIntegrationAPI(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT app_key, app_secret FROM inv_user_broker_key WHERE id = $1`, keyID).Scan(&storedKey, &storedSecret); err != nil {
 		t.Fatal(err)
 	}
-	if plain, err := cipher.Decrypt(storedSecret); err != nil || plain != "토스 시크릿" || storedKey == tossApp {
+	if plain, err := cipher.Decrypt(storedSecret); err != nil || plain != "made-up" || storedKey == tossApp {
 		t.Fatalf("stored secret %q -> %q, %v (key stored as %q)", storedSecret, plain, err, storedKey)
 	}
 	call(user, "POST", "/api/v1/invest/broker-keys", map[string]any{"brokerCode": "NOPE", "appKey": "a", "appSecret": "b"}, 400)
@@ -345,7 +346,9 @@ func TestIntegrationAPI(t *testing.T) {
 		(SELECT count(*) FROM inv_watch_stock WHERE setting_id = $2) +
 		(SELECT count(*) FROM inv_user_kakao_auth WHERE user_id = $1) +
 		(SELECT count(*) FROM inv_service_member WHERE user_id = $1) +
-		(SELECT count(*) FROM inv_manual_holding WHERE user_id = $1)`, user.ID, sid).Scan(&left); err != nil {
+		(SELECT count(*) FROM inv_manual_holding WHERE user_id = $1) +
+		(SELECT count(*) FROM inv_dividend_receipt WHERE user_id = $1) +
+		(SELECT count(*) FROM inv_dividend_sync WHERE user_id = $1)`, user.ID, sid).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 0 {
@@ -893,8 +896,8 @@ func streamRound(t *testing.T, base string, u authheader.User, n int) string {
 TestIntegrationAdoptFlyway builds a database the way the Java service left it (Flyway at V5,
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
-	without rerunning them, runs 00006 over a state table that is already there and 00007 and
-	00008 after it, drops the constraint and keeps the data.
+	without rerunning them, runs 00006 over a state table that is already there and 00007 to
+	00009 after it, drops the constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -915,6 +918,9 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		`INSERT INTO inv_kakao_oauth_state VALUES ('keepstate', '01U', now() + interval '1 day', now())`,
 		// the Java service never had the hand-written holdings; 00007 makes them
 		`DROP TABLE inv_manual_holding`,
+		// nor the dividends of 00009
+		`DROP TABLE inv_dividend_receipt`,
+		`DROP TABLE inv_dividend_sync`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -925,7 +931,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway+3 || versions[len(versions)-1] != 8 {
+	if err != nil || len(versions) != migrations.LastFlyway+4 || versions[len(versions)-1] != 9 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
@@ -945,6 +951,381 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	if _, err := Prepare(ctx, pool); err != nil {
 		t.Fatalf("second Prepare: %v", err)
+	}
+}
+
+/*
+itToss is a made-up Toss over HTTP: a token per app key, one account each, and the dividend lines
+of each app key, two on a page. Nothing in it is a real key, account or dividend.
+*/
+type itToss struct {
+	mu    sync.Mutex
+	lines map[string][]string
+	/* pages counts the transactions calls */
+	pages atomic.Int32
+}
+
+func (s *itToss) set(appKey string, lines ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lines[appKey] = lines
+}
+
+func (s *itToss) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer token-of-")
+	switch r.URL.Path {
+	case "/oauth2/token":
+		_ = r.ParseForm()
+		_, _ = w.Write([]byte(`{"access_token":"token-of-` + r.Form.Get("client_id") + `","expires_in":3600}`))
+	case "/api/v1/accounts":
+		_, _ = w.Write([]byte(`{"result":[{"accountSeq":1,"accountType":"BROKERAGE","accountNo":"made-up-` + who + `"}]}`))
+	case "/api/v1/exchange-rate":
+		_, _ = w.Write([]byte(`{"result":{"rate":"1400"}}`))
+	case "/api/v1/transactions":
+		s.pages.Add(1)
+		q := r.URL.Query()
+		var lines []string
+		for _, l := range s.lines[who] {
+			var line struct{ SettlementDate string }
+			_ = json.Unmarshal([]byte(l), &line)
+			if line.SettlementDate >= q.Get("from") && (q.Get("to") == "" || line.SettlementDate <= q.Get("to")) {
+				lines = append(lines, l)
+			}
+		}
+		at, _ := strconv.Atoi(q.Get("cursor"))
+		end, next, more := min(at+2, len(lines)), "null", "false"
+		if end < len(lines) {
+			next, more = `"`+strconv.Itoa(end)+`"`, "true"
+		}
+		_, _ = w.Write([]byte(`{"result":{"transactions":[` + strings.Join(lines[min(at, end):end], ",") + `],"nextCursor":` + next + `,"hasNext":` + more + `}}`))
+	default:
+		w.WriteHeader(503)
+	}
+}
+
+func itDividend(code, day, currency, gross, tax, net string, cancelled bool) string {
+	return `{"transactionType":"DIVIDEND","currency":"` + currency + `","symbol":"` + code + `","isinCode":null,"quantity":null,"filledPrice":null,
+		"amount":"` + gross + `","commission":"0","tax":"` + tax + `","netAmount":"` + net + `","exchangeRate":null,"settlementDate":"` + day + `",
+		"settled":true,"transactionTime":"` + day + `T09:00:00+09:00","isCancellation":` + strconv.FormatBool(cancelled) + `}`
+}
+
+/*
+TestIntegrationDividends collects dividends from a made-up Toss into Postgres through the API:
+reading them again, from the start too and with the key registered anew, adds nothing twice; a
+cancelled one stops counting; nobody sees another user's; a deleted key leaves what was received,
+a withdrawal nothing.
+*/
+func TestIntegrationDividends(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_dividend")
+	paths, err := Prepare(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cipher, err := crypto.New(testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, name_kr, use_yn) VALUES ($1, '가짜전자', 'Y')`, itStockKR); err != nil {
+		t.Fatal(err)
+	}
+	toss := &itToss{lines: map[string][]string{}}
+	fake := httptest.NewServer(toss)
+	defer fake.Close()
+	services := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
+		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL}}, cipher, paths)
+	srv := httptest.NewServer(Router(ctx, guard, services))
+	defer srv.Close()
+
+	const ann, ben = "01ITDIVIDENDANN00000000000", "01ITDIVIDENDBEN00000000000"
+	call := func(userID, method, path string, body any, want int) map[string]any {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest(method, srv.URL+"/api/v1/invest"+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		if userID != "" {
+			req.Header.Set(authheader.HeaderUserID, userID)
+			req.Header.Set(authheader.HeaderUserRole, authheader.RoleUser)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("%s %s = %d, want %d: %s", method, path, resp.StatusCode, want, raw)
+		}
+		var out struct{ Data map[string]any }
+		_ = json.Unmarshal(raw, &out)
+		return out.Data
+	}
+	register := func(userID, appKey string) string {
+		t.Helper()
+		return call(userID, "POST", "/broker-keys", map[string]any{"brokerCode": "TOSS", "appKey": appKey, "appSecret": "made-up"}, 200)["id"].(string)
+	}
+	list := func(userID, query string) []map[string]any {
+		t.Helper()
+		data := call(userID, "GET", "/dividends"+query, nil, 200)
+		if data["collectFailed"] != false || data["collecting"] != false {
+			t.Fatalf("collection = %v", data)
+		}
+		out := []map[string]any{}
+		for _, d := range data["dividends"].([]any) {
+			out = append(out, d.(map[string]any))
+		}
+		return out
+	}
+	rows := func(userID string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_dividend_receipt WHERE user_id = $1`, userID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	/* old makes the last collection hours old, so the next screen collects again */
+	old := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE inv_dividend_sync SET collected_dt = collected_dt - interval '3 hours'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE inv_user_broker_key SET create_dt = create_dt - interval '1 day', modify_dt = NULL`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	call("", "GET", "/dividends", nil, 401)
+	call("", "GET", "/dividends/summary", nil, 401)
+	for _, id := range []string{ann, ben} {
+		call(id, "POST", "/membership/join", nil, 200)
+	}
+	if got := list(ann, ""); len(got) != 0 || toss.pages.Load() != 0 {
+		t.Fatalf("without a key: %v, %d calls", got, toss.pages.Load())
+	}
+
+	year := time.Now().In(time.FixedZone("KST", 9*3600)).Year()
+	last := strconv.Itoa(year - 1)
+	recent := itDividend(itStockUS, last+"-06-15", "USD", "2.5", "0.37", "2.13", false)
+	twin := itDividend(itStockKR, last+"-04-20", "KRW", "1000", "154", "846", false)
+	oldest := itDividend(itStockKR, "2020-04-20", "KRW", "500.5", "77", "423.5", false)
+	toss.set("ann-app", recent, twin, twin, oldest)
+	toss.set("ben-app", itDividend(itStockKR, last+"-04-20", "KRW", "7", "1", "6", false))
+	annKey := register(ann, "ann-app")
+	register(ben, "ben-app")
+
+	got := list(ann, "")
+	if len(got) != 4 || got[0]["stockCode"] != itStockUS || got[0]["payDate"] != last+"-06-15" || got[1]["stockName"] != "가짜전자" ||
+		got[0]["netAmount"] != 2.13 || got[3]["grossAmount"] != 500.5 || got[0]["keyId"] != annKey {
+		t.Fatalf("ann's dividends = %v", got)
+	}
+	if one := list(ann, "?stockCode="+itStockUS); len(one) != 1 {
+		t.Fatalf("one stock = %v", one)
+	}
+	if bens := list(ben, ""); len(bens) != 1 || bens[0]["netAmount"] != 6.0 {
+		t.Fatalf("ben's dividends = %v", bens)
+	}
+	/* 1692 won and 2.13 dollars at 1400 */
+	net := func() any {
+		t.Helper()
+		return call(ann, "GET", "/dividends/summary?year="+last, nil, 200)["total"].(map[string]any)["netKrw"]
+	}
+	if v := net(); v != float64(1692+2982) {
+		t.Fatalf("net of %s = %v", last, v)
+	}
+	sum := call(ann, "GET", "/dividends/summary?year="+last, nil, 200)
+	months, stocks := sum["months"].([]any), sum["stocks"].([]any)
+	if len(months) != 12 || months[3].(map[string]any)["netKrw"] != 1692.0 || len(stocks) != 2 || sum["usdKrwRate"] != 1400.0 || sum["fxBasis"] != "CURRENT" {
+		t.Fatalf("summary = %v", sum)
+	}
+	if this := call(ann, "GET", "/dividends/summary", nil, 200); this["year"] != float64(year) || this["collectedAt"] == nil {
+		t.Fatalf("this year = %v", this)
+	}
+
+	/* a second key that no collection has read yet: nobody may take the older time for all of it */
+	repo := dividend.NewRepository(pool)
+	if at, err := repo.CollectedAt(ctx, ann); err != nil || at == nil {
+		t.Fatalf("collected at %v, %v", at, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, use_yn, create_dt)
+		VALUES ('01ITNEVERREAD0000000000000', $1, 'TOSS', 'x', 'x', 'Y', now())`, ann); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := repo.CollectedAt(ctx, ann); err != nil || at != nil {
+		t.Fatalf("collected at %v with a key never read, %v", at, err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM inv_user_broker_key WHERE id = '01ITNEVERREAD0000000000000'`); err != nil {
+		t.Fatal(err)
+	}
+
+	/* the same history again: from a week before the last time, and from the very start */
+	asked := toss.pages.Load()
+	old()
+	if got = list(ann, ""); len(got) != 4 || rows(ann) != 4 || toss.pages.Load() == asked {
+		t.Fatalf("second collection: %d listed, %d rows, %d calls", len(got), rows(ann), toss.pages.Load()-asked)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM inv_dividend_sync`); err != nil {
+		t.Fatal(err)
+	}
+	if got = list(ann, ""); len(got) != 4 || rows(ann) != 4 {
+		t.Fatalf("collection from the start: %d listed, %d rows", len(got), rows(ann))
+	}
+
+	/* Toss drops one of the twins and shows its cancellation, dated today */
+	today := time.Now().In(time.FixedZone("KST", 9*3600)).Format(time.DateOnly)
+	toss.set("ann-app", itDividend(itStockKR, today, "KRW", "1000", "154", "846", true), recent, twin, oldest)
+	for range 2 {
+		old()
+		cancelled := 0
+		for _, d := range list(ann, "") {
+			if d["cancelled"] == true {
+				cancelled++
+			}
+		}
+		if cancelled != 2 || rows(ann) != 5 || net() != float64(846+2982) {
+			t.Fatalf("after a cancellation: %d cancelled, %d rows, net %v", cancelled, rows(ann), net())
+		}
+	}
+
+	/* a deleted key leaves what was received; registered again it adds nothing twice */
+	call(ann, "DELETE", "/broker-keys/"+annKey, nil, 200)
+	if got = list(ann, ""); len(got) != 5 {
+		t.Fatalf("after the key was deleted: %v", got)
+	}
+	register(ann, "ann-app")
+	if got = list(ann, ""); len(got) != 5 || rows(ann) != 5 {
+		t.Fatalf("registered again: %d listed, %d rows", len(got), rows(ann))
+	}
+
+	/* pages of the list on real rows: more than fifty, three on each day */
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_dividend_receipt (id, user_id, broker_code, broker_key_id, account_ref, toss_tx_key, stock_code, pay_date,
+			currency, gross_amount, tax_amount, net_amount, cancel_yn, create_dt)
+		SELECT 'ITPAGE' || lpad(i::text, 20, '0'), $1, 'TOSS', 'k', 'r', 'page-' || i, 'PAGED', date '2010-01-01' + i / 3, 'KRW', 1, NULL, 1, 'N', now()
+		FROM generate_series(1, 120) i`, ben); err != nil {
+		t.Fatal(err)
+	}
+	seen, cursor := map[string]bool{}, ""
+	for pages := 1; ; pages++ {
+		data := call(ben, "GET", "/dividends?stockCode=PAGED&cursor="+cursor, nil, 200)
+		for _, d := range data["dividends"].([]any) {
+			seen[d.(map[string]any)["id"].(string)] = true
+		}
+		if data["hasNext"] != true {
+			if pages != 3 || len(seen) != 120 {
+				t.Fatalf("%d pages, %d rows", pages, len(seen))
+			}
+			break
+		}
+		cursor = data["nextCursor"].(string)
+	}
+
+	/* the daily run finds a user whose collection is old */
+	old()
+	asked = toss.pages.Load()
+	services.Dividends.CollectAll(ctx)
+	if toss.pages.Load() == asked || rows(ann) != 5 || rows(ben) != 121 {
+		t.Fatalf("daily run: %d calls, %d and %d rows", toss.pages.Load()-asked, rows(ann), rows(ben))
+	}
+
+	/* withdrawal, twice; a collection that ends after it stores nothing */
+	var keyID string
+	if err := pool.QueryRow(ctx, `SELECT id FROM inv_user_broker_key WHERE user_id = $1 AND use_yn = 'Y'`, ann).Scan(&keyID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := RemoveUser(ctx, pool, ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	amount := jv.FromInt(1)
+	late := dividend.Batch{KeyID: keyID, UserID: ann, AccountRef: "ref", CollectedAt: time.Now().UTC(), Complete: true,
+		Rows: []dividend.Receipt{{BrokerCode: "TOSS", TxKey: "late-1", StockCode: itStockKR, PayDate: time.Now().UTC(), Currency: "KRW", Net: &amount}}}
+	if _, err := repo.Save(ctx, late); err == nil {
+		t.Fatal("a collection was stored for a user who left")
+	}
+	var syncs int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_dividend_sync WHERE user_id = $1`, ann).Scan(&syncs); err != nil || syncs != 0 || rows(ann) != 0 {
+		t.Fatalf("after the withdrawal: %d rows, %d syncs, %v", rows(ann), syncs, err)
+	}
+	if rows(ben) != 121 {
+		t.Fatalf("ben has %d rows after ann left", rows(ben))
+	}
+}
+
+/*
+TestIntegrationDividendMigration runs the Down of 00009 and its Up again through goose's own
+statement rules (no function bodies in it, so a split at ";" is the same): only its two tables
+and one column go and come back, and a hand-written holding stays.
+*/
+func TestIntegrationDividendMigration(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_dividend_down")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := migrations.FS.ReadFile("00009_dividend.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok {
+		t.Fatal("00009 has no Down")
+	}
+	shape := func() (tables, dividendTables, column int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE tablename IN ('inv_dividend_receipt', 'inv_dividend_sync')),
+			(SELECT count(*) FROM information_schema.columns WHERE table_name = 'inv_manual_holding' AND column_name = 'dividend_per_share')
+			FROM pg_tables WHERE schemaname = 'public'`).Scan(&tables, &dividendTables, &column); err != nil {
+			t.Fatal(err)
+		}
+		return tables, dividendTables, column
+	}
+	before, two, one := shape()
+	if two != 2 || one != 1 {
+		t.Fatalf("Prepare made %d tables and %d columns", two, one)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, use_yn) VALUES ($1, 'Y')`, itStockKR); err != nil {
+		t.Fatal(err)
+	}
+	const owner = "01ITDIVIDENDOWNER000000000"
+	repo := holding.NewRepository(pool)
+	creator, perShare := owner, jv.FromInt(361)
+	row := holding.Row{ID: ids.NewULID(), UserID: owner, AccountLabel: "배당", StockCode: itStockKR, Quantity: jv.FromInt(3), AvgPrice: jv.FromInt(1000),
+		DividendPerShare: &perShare, UseYn: ids.Yes, CreateDt: time.Now().UTC().Truncate(time.Microsecond), Creator: &creator}
+	if wrote, err := repo.Insert(ctx, row, 10); err != nil || !wrote {
+		t.Fatalf("insert: %v %v", wrote, err)
+	}
+	if got, err := repo.Find(ctx, owner, row.ID); err != nil || got == nil || got.DividendPerShare == nil || got.DividendPerShare.Trimmed().PlainString() != "361" {
+		t.Fatalf("read back: %+v %v", got, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE inv_manual_holding SET dividend_per_share = -1 WHERE id = $1`, row.ID); err == nil {
+		t.Fatal("the table took a negative dividend")
+	}
+	run := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(down)
+	if n, two, one := shape(); n != before-2 || two != 0 || one != 0 {
+		t.Fatalf("after Down: %d tables (was %d), %d of 00009, %d columns", n, before, two, one)
+	}
+	var held int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM inv_manual_holding WHERE id = $1`, row.ID).Scan(&held); err != nil || held != 1 {
+		t.Fatalf("the holding after Down: %d %v", held, err)
+	}
+	run(strings.TrimPrefix(up, "-- +goose Up"))
+	if n, two, one := shape(); n != before || two != 2 || one != 1 {
+		t.Fatalf("after Up again: %d tables (was %d), %d of 00009, %d columns", n, before, two, one)
+	}
+	if got, err := repo.Find(ctx, owner, row.ID); err != nil || got == nil || got.DividendPerShare != nil {
+		t.Fatalf("after Up again: %+v %v", got, err)
 	}
 }
 
