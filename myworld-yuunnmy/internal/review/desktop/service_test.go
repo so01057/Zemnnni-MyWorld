@@ -257,7 +257,11 @@ const (
 
 func server(t *testing.T) (*httptest.Server, objectstore.Store) {
 	t.Helper()
-	files := objectstore.NewLocal(t.TempDir())
+	return serverOn(t, objectstore.NewLocal(t.TempDir()))
+}
+
+func serverOn(t *testing.T, files objectstore.Store) (*httptest.Server, objectstore.Store) {
+	t.Helper()
 	h := NewHandler(NewService(&memStore{}, files, "/api/v1/yuunnmy/review"), memberSet{itMember: true})
 	r := chi.NewRouter()
 	r.Use(authheader.Optional)
@@ -287,8 +291,38 @@ func do(t *testing.T, srv *httptest.Server, user, role, method, path string, bod
 	return resp
 }
 
+/*
+openFiles is a bucket that counts the files it opened and did not get back yet. A download's
+client has the whole body before the handler closes the file, and Windows refuses to delete an
+open file, so a test that deletes a file it just downloaded waits for open first.
+*/
+type openFiles struct {
+	objectstore.Store
+	open sync.WaitGroup
+}
+
+func (o *openFiles) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	rc, size, err := o.Store.Open(ctx, key)
+	if err != nil {
+		return nil, 0, err
+	}
+	o.open.Add(1)
+	return &openFile{ReadCloser: rc, done: sync.OnceFunc(o.open.Done)}, size, nil
+}
+
+type openFile struct {
+	io.ReadCloser
+	done func()
+}
+
+func (f *openFile) Close() error {
+	defer f.done()
+	return f.ReadCloser.Close()
+}
+
 func TestHandlerRolesAndDownload(t *testing.T) {
-	srv, files := server(t)
+	bucket := &openFiles{Store: objectstore.NewLocal(t.TempDir())}
+	srv, files := serverOn(t, bucket)
 	data, in := zip(t, files, "1.2.3", 300_000)
 
 	for _, c := range []struct {
@@ -349,6 +383,7 @@ func TestHandlerRolesAndDownload(t *testing.T) {
 		}
 	}
 
+	bucket.open.Wait()
 	/* The file left the bucket: 404, not an empty download. */
 	if err := files.Delete(context.Background(), ObjectKey("1.2.3")); err != nil {
 		t.Fatal(err)
