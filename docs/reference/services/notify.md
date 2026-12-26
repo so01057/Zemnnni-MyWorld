@@ -250,6 +250,42 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 - 구글 로그인은 앱 안에 든 브라우저(Electron)를 막을 수 있다. 실제 계정으로는 확인하지 않았다. 막히면 기본 브라우저로 로그인해 돌아오는 흐름이 따로 필요하다.
 - 창이 숨겨져 있어도 화면의 실시간 연결은 끊기지 않는다(위 "실시간 연결 붙이기").
 
+## 데스크톱 앱 릴리스
+
+태그 `notify-desktop-v<버전>`을 올리면 GitHub Actions(`.github/workflows/notify-desktop-release.yml`, T-57s)가 Windows 설치 파일을 빌드해 그 태그의 GitHub 릴리스에 올린다. 태그 push에서만 돌고, PR과 브랜치 push에서는 돌지 않는다. 첫 릴리스는 뒤에 한다.
+
+| 올라가는 파일 | 쓰임 |
+|---|---|
+| `MyWorld-Notify-Setup.exe` | 사람이 받는 설치 파일. 이름에 버전이 없어 `https://github.com/so01057/Zemnnni-MyWorld/releases/latest/download/MyWorld-Notify-Setup.exe`가 늘 최신을 받는다. 이름을 바꾸면 이 주소가 깨진다 |
+| `MyWorld-Notify-Setup-<버전>.exe` | 내용이 같은 파일. `latest.yml`이 가리킨다 |
+| `MyWorld-Notify-Setup-<버전>.exe.blockmap`, `latest.yml` | 자동 업데이트(electron-updater)가 읽는 파일. 앱에는 아직 자동 업데이트가 없다(T-57t) |
+
+### 릴리스 절차
+
+1. `apps/myworld-notify-desktop`에서 `npm version <버전> --no-git-tag-version`으로 `package.json`과 `package-lock.json`의 버전을 올린다. 버전은 `X.Y.Z`만 쓴다(`1.0.0-beta`처럼 쓰면 `latest.yml`이 생기지 않아 워크플로가 거절한다).
+2. PR로 main에 머지한다.
+3. 머지된 main 커밋에 태그를 달아 올린다. 태그는 myworld-ops가 올린다.
+
+   ```bash
+   git fetch origin
+   git tag notify-desktop-v<버전> origin/main
+   git push origin notify-desktop-v<버전>
+   ```
+
+4. 워크플로가 통과했는지 본다: `gh run list --workflow notify-desktop-release.yml`. 릴리스에 위 네 파일이 있는지 본다: `gh release view notify-desktop-v<버전>`.
+5. 위 `latest` 주소로 설치 파일을 받아 설치하고, 켜지는지와 제거되는지 확인한다.
+
+- 태그의 버전이 `package.json`과 다르거나, 태그가 가리키는 커밋이 main에 없으면 빌드 전에 실패한다. 잘못 올린 태그는 지우고(`git push origin --delete <태그>`) 고친 뒤 다시 올린다.
+- 이미 공개한 버전은 덮어쓰지 않는다. 같은 태그의 릴리스가 있으면 워크플로가 실패한다. 고칠 것이 있으면 버전을 올려 새로 낸다.
+
+### 권한과 한계
+
+- 설치 파일을 만드는 `build` job은 읽기 권한만 갖는다. 저장소와 npm 패키지의 코드를 돌리기 때문이다. 쓰기 권한(`contents: write`)은 만든 파일을 릴리스에 올리기만 하는 `release` job에만 있고, 그 job은 checkout도 npm도 하지 않는다. 비밀값은 `GITHUB_TOKEN`뿐이다.
+- 태그 push는 그 태그가 가리키는 커밋에 든 워크플로로 돈다. 저장소에 쓸 수 있는 사람이 워크플로를 고친 커밋에 태그를 달면 위 확인을 비켜 갈 수 있다. 포크에서는 이 저장소에 태그를 올릴 수 없다. 더 막으려면 저장소 설정의 태그 규칙으로 `notify-desktop-v*`를 만들 수 있는 사람을 좁힌다.
+- 이 저장소에서 GitHub 릴리스를 만드는 것은 이 앱뿐이다. `releases/latest`는 저장소 전체에서 하나라, 다른 것의 릴리스가 생겨 최신이 되면 위 `latest` 주소와 자동 업데이트가 깨진다. 다른 릴리스를 만들어야 하면 `gh release create --latest=false`로 만든다.
+- 코드 서명이 없다. 처음 실행할 때 Windows SmartScreen이 경고하고, "추가 정보" → "실행"을 눌러야 설치된다. 릴리스 글에 설치 파일의 SHA-256이 있다.
+- `npm run dist`는 `--publish never`라 로컬이나 CI에서 돌려도 아무것도 올리지 않는다. `package.json`의 `publish`는 `latest.yml`과 앱 안의 `app-update.yml`을 만들기 위한 값이다.
+
 ## 받기 규칙
 
 - 소비자 그룹 `myworld-notify`, 소비자 이름 `main`으로 `myworld:events:notification`을 읽는다. 소비자 이름은 호스트 이름이 아니라 고정이다. 파드가 새로 떠도 앞 파드가 가져가고 끝내지 못한 메시지를 이어받는다. 레플리카 둘이 같은 이름을 써서 한 메시지를 둘 다 저장하려 해도 `dedupe_key`가 한 줄만 남긴다.

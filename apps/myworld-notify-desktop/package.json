@@ -10,7 +10,7 @@
     "start": "electron .",
     "test": "node --test",
     "icon": "node scripts/make-icon.mjs",
-    "dist": "node scripts/make-icon.mjs && electron-builder --win --x64"
+    "dist": "node scripts/make-icon.mjs && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -59,6 +59,11 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
     },
-    "publish": null
+    "publish": {
+      "provider": "github",
+      "owner": "so01057",
+      "repo": "Zemnnni-MyWorld",
+      "tagNamePrefix": "notify-desktop-v"
+    }
   }
 }

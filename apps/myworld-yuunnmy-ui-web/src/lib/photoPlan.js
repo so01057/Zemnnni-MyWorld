@@ -44,7 +44,7 @@ export function shapeLabel(slot) {
 const findPhoto = (photos, file) => list(photos).find((p) => p?.fileName === file) ?? null;
 
 /* 사진의 넣기/빼기 select 값('' = 자동) */
-export const useValue = (photo) => (photo?.use === 'IN' || photo?.use === 'OUT' ? photo.use : '');
+export const pickedUse = (photo) => (photo?.use === 'IN' || photo?.use === 'OUT' ? photo.use : '');
 
 /*
  * 화면 값. 계획도 이유도 없으면 null.

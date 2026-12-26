@@ -1,6 +1,8 @@
 # 테스트와 exe 빌드(버전 고정).
 -r requirements.txt
 pytest==9.2.0
+pytest-xdist==3.9.0
+execnet==2.1.2
 iniconfig==2.3.1
 pluggy==1.7.0
 packaging==26.4

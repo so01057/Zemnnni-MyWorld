@@ -306,27 +306,30 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("로그아웃의 시도 횟수와 대기 시간은 합쳐 15초 안이다")
+    @DisplayName("로그아웃의 시도 횟수와 대기 시간은 로그아웃 시각 쓰기까지 합쳐 20초 안이다")
     void logout_WaitBudget() {
         long total = AuthService.LOGOUT_ATTEMPTS * AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS
-                + (AuthService.LOGOUT_ATTEMPTS - 1) * AuthService.LOGOUT_RETRY_PAUSE_MS;
+                + (AuthService.LOGOUT_ATTEMPTS - 1) * AuthService.LOGOUT_RETRY_PAUSE_MS
+                + 2 * LogoutTimeRecorder.WRITE_LIMIT_MS;
 
-        assertThat(total).isLessThanOrEqualTo(15_000);
+        assertThat(total).isEqualTo(17_000).isLessThan(20_000);
     }
 
     @Test
-    @DisplayName("게이트웨이가 사용자를 넣지 않았어도(토큰 없음·무효) 리프레시 토큰으로 사용자를 찾으면 리프레시 토큰을 전부 폐기한다")
-    void logout_InvalidAccessToken_RevokesByRefreshToken() {
-        /* given */
+    @DisplayName("로그아웃의 시도 횟수는 요청 하나로 합쳐서 센다. 다 쓰면 503으로 끝난다")
+    void logout_CountsAttemptsOfBothUsersTogether() {
         String userId = "01hqp15abcde1234567890efgh";
-        given(refreshTokenService.findUserIdByRawToken("raw-refresh-token")).willReturn(Optional.of(userId));
+        RefreshTokenService.LiveTokenOwner owner = new RefreshTokenService.LiveTokenOwner(
+                "01hqp15other1234567890efgh", "made-up", java.time.LocalDateTime.of(2026, 12, 26, 12, 0));
+        authService.logoutRetryPauseMs = 0;
+        given(refreshTokenService.findLiveOwner("raw-refresh-token")).willReturn(Optional.of(owner));
+        doThrow(lockTimeout()).doThrow(lockTimeout()).doNothing()
+                .when(refreshTokenService).revokeAllForOwner(eq(owner), anyLong(), any(Runnable.class));
 
-        /* when */
-        authService.logout(null, "raw-refresh-token");
+        assertThrows(UserRowLockTimeoutException.class, () -> authService.logout(userId, "raw-refresh-token"));
 
-        /* then */
-        verify(stringRedisTemplate, never()).opsForValue();
-        verify(refreshTokenService).revokeAllForUser(eq(userId), anyLong(), any(Runnable.class));
+        verify(refreshTokenService, times(AuthService.LOGOUT_ATTEMPTS)).revokeAllForOwner(eq(owner), anyLong(), any(Runnable.class));
+        verify(refreshTokenService, never()).revokeAllForUser(anyString(), anyLong(), any(Runnable.class));
     }
 
     @Test

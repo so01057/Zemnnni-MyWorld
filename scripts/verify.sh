@@ -2,18 +2,25 @@
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
 #   bash scripts/verify.sh          lint + 바뀐 단위의 java · go · web · python
-#   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
+#   bash scripts/verify.sh lint     컨벤션 검사 + 웹앱 훅 순서 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
 #   bash scripts/verify.sh python   오토 포스팅 앱 pytest (임시 venv, Python 3 이 없으면 건너뜀)
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
+#   bash scripts/verify.sh screens  e2e 가운데 로컬 스택 + 화면 스크린샷만 (CI 의 나뉜 화면 job)
 #   bash scripts/verify.sh full     all + e2e (무인 실행의 완료 조건)
 #
-# 기본은 main 과 갈라진 뒤 바뀐 단위만 돈다(scripts/verify-scope.mjs 가 고르고, 무엇을 왜 골랐는지 첫머리에 찍는다).
+# 기본은 이 브랜치를 origin/main 에 머지하면 main 에서 바뀌는 단위만 돈다. main 끝과 "main 에 HEAD 를 머지한 결과"의 차이에
+# 커밋 안 한 변경과 추적 안 된 새 파일을 더해 본다(scripts/verify-scope.mjs 가 고르고, 무엇을 왜 골랐는지 첫머리에 찍는다).
+# main 과 충돌하면 전부 돈다.
 # lint 는 늘 저장소 전체를 본다. 단계를 직접 불러도(verify.sh go) 같은 규칙이다.
 # 전부 돌리려면 VERIFY_ALL=1. CI 의 push · schedule · workflow_dispatch 실행도 전부 돈다.
 #   VERIFY_ALL=1 bash scripts/verify.sh
+#
+# CI(.github/workflows/verify.yml)는 full 을 두 가지 job 으로 나눠 동시에 돈다. 합치면 full 과 같다:
+#   verify-units    MYWORLD_VERIFY_SKIP_SCREENS=1 bash scripts/verify.sh full   (화면 빼고 전부)
+#   verify-screens  E2E_SCREENS_SHARD=i/n bash scripts/verify.sh screens        (화면만, n 개로 나눈 것 가운데 i 번째)
 #
 # 통과 못 한 단계가 있으면 0 이 아닌 코드로 끝난다.
 set -euo pipefail
@@ -43,9 +50,34 @@ in_scope() {
   return 1
 }
 
+# 모든 웹앱과 공통 UI 의 훅 순서(react-hooks/rules-of-hooks, 설정은 루트 eslint.config.mjs). 바뀐 앱만이 아니라 늘 전부 본다.
+# --no-inline-config: eslint-disable 주석으로 피해 가지 못한다. 먼저 틀린 코드를 넣어 검사가 살아 있는지 본다.
+# CI 의 라벨 재실행은 의존성을 설치하지 않고 lint 만 부른다. 같은 head 가 이 검사를 이미 통과했고 그 뒤 main 이 이 PR 의 웹 단위를
+# 바꾸지 않았을 때뿐이라(scripts/verify-reuse.mjs) 그때만 건너뛴다. 그 밖에 eslint 가 없으면 실패한다.
+lint_hooks() {
+  step "lint: 웹앱 훅 순서 검사 (eslint react-hooks/rules-of-hooks, apps/ 전부)"
+  local eslint=(node node_modules/eslint/bin/eslint.js --no-inline-config) out
+  if [ ! -f node_modules/eslint/bin/eslint.js ]; then
+    if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$TARGET" = lint ]; then
+      echo "- 훅 순서 검사 건너뜀: 앞선 검증을 다시 쓰는 라벨 재실행이라 의존성이 없다"
+      return 0
+    fi
+    echo "eslint 가 없습니다. 루트에서 npm ci 를 먼저 실행하세요." >&2
+    return 1
+  fi
+  if out="$(printf 'export function A({ off }) { if (off) return null; useRef(0); return null; }\n' \
+      | "${eslint[@]}" --stdin --stdin-filename apps/myworld-ui-common/src/HookOrderProbe.jsx 2>&1)" \
+      || [[ "$out" != *react-hooks/rules-of-hooks* ]]; then
+    printf '훅 순서 검사가 틀린 코드를 잡지 못했다 (eslint.config.mjs)\n%s\n' "$out" >&2
+    return 1
+  fi
+  "${eslint[@]}" apps || return 1
+}
+
 run_lint() {
   step "lint: 컨벤션 검사 (scripts/lint-conventions.mjs)"
   node scripts/lint-conventions.mjs || return 1
+  lint_hooks || return 1
   step "lint: 로컬 운영 DB 가드 자체 검사 (scripts/k8s-local-guard.mjs --self-test, 네트워크·Docker 안 씀)"
   node scripts/k8s-local-guard.mjs --self-test || return 1
   step "lint: 검증 범위 고르기와 라벨 재실행 판정 시험 (scripts/verify-scope.test.mjs, scripts/verify-reuse.test.mjs)"
@@ -142,7 +174,7 @@ run_web() {
 # 블로그 주인 PC에서 도는 오토 포스팅 앱(apps/myworld-yuunnmy-autopost)의 pytest.
 # 임시 폴더에 venv 를 만들어 requirements-dev.txt 를 깔고 돌린 뒤 지운다. 저장소에는 아무것도 남기지 않는다.
 # Python 3 이 없으면 한 줄 안내만 찍고 건너뛴다. 설치된 Chrome 이 없으면 브라우저 테스트는 pytest 가 skip 한다.
-# CI 의 verify job 은 앱 폴더를 바꾼 PR 에서만 도는 autopost job 에 맡기고 MYWORLD_VERIFY_SKIP_PYTHON=1 로 건너뛴다.
+# CI 의 verify-units job 은 앱 폴더를 바꾼 PR 에서만 도는 autopost job 에 맡기고 MYWORLD_VERIFY_SKIP_PYTHON=1 로 건너뛴다.
 run_python() {
   local app=apps/myworld-yuunnmy-autopost
   if [ "$SCOPE_PYTHON" != 1 ]; then skip python "$app 이 바뀌지 않았다"; return 0; fi
@@ -175,14 +207,20 @@ run_python() {
     echo FAIL; cat "$tmp/pip.log" >&2; return 1
   fi
   echo ok
+  # CI 는 AUTOPOST_PYTEST_WORKERS 로 여러 프로세스에 나눠 돌린다(pytest-xdist). 시험마다 임시 폴더, 가짜 서버 포트, Chrome 프로필이 따로다.
+  # 로컬은 한 프로세스로 돈다: Windows 에서만 도는 클립보드·화면 시험은 PC 에 하나뿐인 것을 쓴다.
+  local workers=()
+  if [ -n "${AUTOPOST_PYTEST_WORKERS:-}" ]; then workers=(-n "$AUTOPOST_PYTEST_WORKERS" --dist worksteal); fi
   # 캐시·바이트코드는 임시 폴더로 보낸다. Playwright 는 브라우저를 내려받지 않고 설치된 Chrome 만 쓴다.
   if ! (cd "$app" && PYTHONDONTWRITEBYTECODE=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
-        "$vpy" -m pytest -p no:cacheprovider -rs >"$tmp/pytest.log" 2>&1); then
+        "$vpy" -m pytest -p no:cacheprovider -rs --durations=15 ${workers[@]+"${workers[@]}"} >"$tmp/pytest.log" 2>&1); then
     cat "$tmp/pytest.log" >&2
     return 1
   fi
   printf '  pytest ... %s\n' "$(grep -E '(passed|skipped|failed)' "$tmp/pytest.log" | tail -n 1)"
   grep '^SKIPPED' "$tmp/pytest.log" | sed 's/^/    /' || true
+  echo '  가장 느린 시험:'
+  grep -E '^[0-9.]+s (call|setup|teardown) ' "$tmp/pytest.log" | sed 's/^/    /' || true
   echo "✓ python 통과"
 }
 
@@ -239,16 +277,35 @@ run_e2e() {
   node scripts/e2e-prod-guard.mjs --self-test || return 1
   step "e2e: 화면 e2e 자체 검사 (바뀐 앱 고르기, 장면 묶음)"
   node scripts/e2e-screens.mjs --self-test || return 1
-  # 화면은 main과 갈라진 뒤 바뀐 앱만 돈다. 공통 UI·루트 npm 파일·실행기가 바뀌면 전체, 화면이 안 바뀌면 건너뛴다.
-  # 강제 전체: E2E_SCREENS_ALL=1. CI의 main push 는 스크립트가 GITHUB_EVENT_NAME 을 보고 전체를 돈다.
-  step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --changed)"
-  node scripts/e2e-screens.mjs --changed || return 1
+  if [ "${MYWORLD_VERIFY_SKIP_SCREENS:-}" = 1 ]; then
+    printf '\n- 화면 건너뜀: MYWORLD_VERIFY_SKIP_SCREENS=1 (CI 는 verify-screens job 이 찍는다)\n'
+  else
+    shoot_screens || return 1
+  fi
   echo "✓ e2e 통과. 증거: .dev/evidence/"
 }
 
+# 화면은 main 에 머지하면 바뀌는 앱만 돈다. 공통 UI·루트 npm 파일·실행기가 바뀌면 전체, 화면이 안 바뀌면 건너뛴다.
+# 강제 전체: E2E_SCREENS_ALL=1. CI의 main push 는 스크립트가 GITHUB_EVENT_NAME 을 보고 전체를 돈다.
+# E2E_SCREENS_SHARD=i/n 이면 고른 장면을 n 개로 나눈 것 가운데 i 번째만 찍는다.
+shoot_screens() {
+  local shard=()
+  if [ -n "${E2E_SCREENS_SHARD:-}" ]; then shard=(--shard "$E2E_SCREENS_SHARD"); fi
+  step "e2e: 웹앱 화면, 데스크톱·모바일 × 라이트·다크 (scripts/e2e-screens.mjs --changed ${shard[*]-})"
+  node scripts/e2e-screens.mjs --changed ${shard[@]+"${shard[@]}"} || return 1
+}
+
+# 스택을 띄우고 화면만 찍는다. 통합 테스트와 스모크, 자체 검사는 e2e 가 돈다.
+run_screens() {
+  step "screens: 로컬 스택 기동 (scripts/dev-stack.sh)"
+  bash scripts/dev-stack.sh up || return 1
+  shoot_screens || return 1
+  echo "✓ screens 통과. 증거: .dev/evidence/"
+}
+
 case "$TARGET" in
-  lint|java|go|web|python|e2e|all|full) ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|full]" >&2; exit 2 ;;
+  lint|java|go|web|python|e2e|screens|all|full) ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|screens|full]" >&2; exit 2 ;;
 esac
 # lint 는 늘 저장소 전체라 범위를 읽지 않는다.
 if [ "$TARGET" != lint ]; then load_scope; fi
@@ -260,7 +317,8 @@ case "$TARGET" in
   web) run_web ;;
   python) run_python ;;
   e2e) run_e2e ;;
+  screens) run_screens ;;
   all) run_lint && run_java && run_go && run_web && run_python ;;
   full) run_lint && run_java && run_go && run_web && run_python && run_e2e ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|full]" >&2; exit 2 ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|screens|full]" >&2; exit 2 ;;
 esac

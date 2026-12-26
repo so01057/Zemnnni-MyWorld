@@ -225,6 +225,36 @@ class UserRowLockWaitTest {
         silent(rawToken).andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("다 끝내지 못한 로그아웃은 503이고 쿠키를 지우지 않는다. 다시 보내면 마저 끝난다")
+    void logoutFinishesTheRestWhenSentAgain() throws Exception {
+        String otherUserId = userRepository.save(User.builder()
+                .id(UlidUtils.generate())
+                .nickname("t94-other")
+                .status("ACTIVE")
+                .useYn(YnUtils.Y)
+                .build()).getId();
+        refreshTokenService.issue(userId);
+        Cookie cookie = new Cookie(AuthCookieWriter.REFRESH_COOKIE_NAME, refreshTokenService.issue(otherUserId));
+        Future<?> holder = holdUserRow();
+
+        assertBusy(mockMvc.perform(post("/api/v1/auth/logout").header(AuthConstants.HEADER_USER_ID, userId).cookie(cookie)));
+
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(otherUserId, YnUtils.N)).isEmpty();
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).hasSize(1);
+        verify(valueOperations, never()).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
+
+        release.countDown();
+        holder.get(10, TimeUnit.SECONDS);
+        mockMvc.perform(post("/api/v1/auth/logout").header(AuthConstants.HEADER_USER_ID, userId).cookie(cookie))
+                .andExpect(status().isOk())
+                .andExpect(header().exists(HttpHeaders.SET_COOKIE));
+
+        assertThat(refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N)).isEmpty();
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(userId)), anyString(), any(Duration.class));
+        verify(valueOperations).set(eq(AuthConstants.logoutKey(otherUserId)), anyString(), any(Duration.class));
+    }
+
     private void assertBusy(final ResultActions result) throws Exception {
         result.andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, String.valueOf(UserRowLockTimeoutException.RETRY_AFTER_SECONDS)))

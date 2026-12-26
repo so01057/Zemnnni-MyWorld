@@ -3,18 +3,24 @@ name: verify
 # PR마다 bash scripts/verify.sh full(로컬의 npm run verify:full 과 같은 것)을 돌리고, 조건이 맞으면 CI가 직접 머지한다.
 # 검증은 package.json 의 스크립트를 거치지 않고 scripts/verify.sh 를 직접 부른다. package.json 은 민감한 경로가 아니라서,
 # npm run 으로 부르면 PR이 "verify" 줄만 바꿔 검증을 비울 수 있다. scripts/verify.sh 는 민감한 경로다.
-# 이것으로 닫히는 것은 그 한 길뿐이다. verify job 은 PR 코드를 돌리므로 검증을 비우는 길이 남아 있다:
+# 이것으로 닫히는 것은 그 한 길뿐이다. verify-units·verify-screens job 은 PR 코드를 돌리므로 검증을 비우는 길이 남아 있다:
 # Install 단계의 npm ci 가 PR의 package.json lifecycle 스크립트(prepare 등)를 돌리고, 그 스크립트가 scripts/verify.sh 를
-# 덮어쓸 수 있다. 막으려면 설치 방식을 바꿔야 해서 따로 다룬다.
-#   - verify      : lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택 E2E (증거는 아티팩트로)
+# 덮어쓸 수 있다. 그 job 들은 읽기 권한뿐이고 secret 이 없어 설치 스크립트를 막지 않기로 했다(Install 단계의 주석).
+#   - verify-plan : 지금 base 에 PR head 를 합쳐 검증할 트리를 정하고, 앞선 검증을 다시 쓸지(scripts/verify-reuse.mjs)와
+#                   화면을 몇 job 으로 나눌지(scripts/e2e-screens.mjs --plan) 정한다. 뒤 job 은 여기서 정한 base 를 그대로 쓴다.
+#   - verify-units: 화면을 뺀 verify.sh full. lint, 바뀐 단위의 테스트(Java, Go)와 웹 빌드, 로컬 스택의 통합 테스트와 스모크
 #                   무엇을 돌지는 scripts/verify-scope.mjs 가 바뀐 파일로 고른다. 공통이 바뀌면 전부 돈다.
-#                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다(scripts/verify-reuse.mjs).
+#                   라벨 이벤트로 다시 뜬 실행은 같은 head SHA 를 이미 통과한 실행이 있으면 lint 만 다시 돈다.
+#   - verify-screens: 화면 스크린샷. 고른 장 수가 90장을 넘을 때마다 하나씩, 최대 4개로 나뉘고 저마다 자기 스택을 띄운다.
+#                   화면이 안 바뀌었거나 앞선 검증을 다시 쓰면 없다.
+#   - verify      : 필수 check. 위 셋의 결과를 모아, 다 통과했고 모두 같은 base 와 head 를 봤을 때만 통과한다. 늘 돈다(always()).
+#                   checkout 하지 않고 PR 코드를 돌리지 않는다.
 #   - autopost    : 오토 포스팅 앱 폴더가 바뀐 PR에서만 그 앱의 pytest (아니면 건너뜀)
 #   - secret-scan : 이 PR이 더한 커밋을 gitleaks로 검사 (넣었다 지운 비밀도 잡는다)
 #   - owner-gate  : .github/CODEOWNERS 의 민감한 경로를 건드렸는지, 건드렸다면 보안 점검을 통과했는지 판정
 #                   바뀐 파일은 "지금 base 끝에 PR head 를 머지하면 base 에서 바뀌는 파일"과 "merge base 부터 PR head 까지 바뀐 파일"의
 #                   합집합이다. 충돌하거나 얕은 clone 이면 판정하지 않고 실패한다.
-# verify·autopost·owner-gate 는 모두 GitHub 가 준 merge 커밋(옛 main 에 합친 것일 수 있다)이 아니라
+# verify-*·autopost·owner-gate 는 모두 GitHub 가 준 merge 커밋(옛 main 에 합친 것일 수 있다)이 아니라
 # job 이 방금 fetch 한 origin/<base> 와 PR head 의 머지 결과를 본다.
 #   - automerge   : 'automerge' 라벨이 있고, verify·secret-scan 통과, autopost 통과나 건너뜀,
 #                   민감한 경로 없음 또는 보안 점검 통과 → 머지
@@ -48,29 +54,36 @@ permissions:
   contents: read
 
 # 새 커밋(opened·synchronize·reopened)은 같은 PR의 앞선 실행을 취소한다.
-# 라벨 이벤트는 취소하지 않고 앞선 실행이 끝나기를 기다린다. 끝난 뒤 verify job 이 그 결과를 다시 쓸지 정한다.
+# 라벨 이벤트는 취소하지 않고 앞선 실행이 끝나기를 기다린다. 끝난 뒤 verify-plan job 이 그 결과를 다시 쓸지 정한다.
 # PR이 아닌 실행은 이벤트마다 묶음이 다르다(…-push, …-schedule, …-workflow_dispatch). main push 가 매일 전체 검증을 취소하지 않는다.
 concurrency:
   group: verify-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.event_name) }}
   cancel-in-progress: ${{ github.event.action != 'labeled' }}
 
 jobs:
-  verify:
-    # 이 job 은 if 로 건너뛰지 않는다. GitHub 는 건너뛴 필수 check 를 통과로 친다.
+  verify-plan:
     # 어떤 라벨이든 라벨 이벤트면 'Reuse earlier verify' 단계가 같은 head SHA 의 앞선 통과를 확인하고,
-    # 확인되지 않으면(없음·취소됨·실패·조회 오류·main 이 관련 단위를 바꿈) 아래 단계가 처음부터 다시 돈다.
+    # 확인되지 않으면(없음·취소됨·실패·조회 오류·main 이 관련 단위를 바꿈) 뒤 job 이 처음부터 다시 돈다.
+    # 의존성을 설치하지 않는다. npm lifecycle 스크립트가 이 job 의 판정을 바꾸지 못한다.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     outputs:
-      # 이 job 이 검증한 base 커밋. PR 코드를 돌리기 전에 끝난 단계의 출력이라 뒤 단계가 바꾸지 못한다.
+      # 이 실행이 검증하는 base 커밋. PR 코드를 돌리기 전에 끝난 단계의 출력이라 뒤 단계가 바꾸지 못한다.
       base: ${{ steps.merged.outputs.base }}
+      reuse: ${{ steps.reuse.outputs.reuse }}
+      # 화면 job 개수(0이면 화면이 안 바뀌었다), 그 번호 목록, 고른 전체 장 수
+      count: ${{ steps.screens.outputs.count }}
+      list: ${{ steps.screens.outputs.list }}
+      shots: ${{ steps.screens.outputs.shots }}
     steps:
       # scripts/verify-scope.mjs 가 origin/main 끝과 "origin/main 에 HEAD 를 머지한 결과"의 차이로 바뀐 단위를 고른다(PR 실행은 아래에서 합친 커밋이 HEAD 라 그 차이가 곧 이 PR의 변경이다).
       # 이력이 없으면 전부 돈다. push·schedule·workflow_dispatch 는 늘 전부다.
       - uses: actions/checkout@v4
+        # 가끔 fetch 가 멈춘다(18분 걸려 job 의 30분 제한을 넘긴 실행이 있었다). 보통 10초 안이라 5분이면 끊고 실패로 알린다.
+        timeout-minutes: 5
         with:
           fetch-depth: 0
       - name: Merge PR head into current main
@@ -99,7 +112,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - name: Reuse earlier verify of this commit
         # 읽기 전용 조회(actions: read)다. 결과는 reuse=true|false 뿐이고, 판정하지 못하면 false 다.
         # "지금 main" 은 위 단계가 fetch 한 origin/<base> 이고, HEAD 가 그 위에 합친 커밋이 아니면 false 다.
@@ -109,19 +121,77 @@ jobs:
           WORKFLOW_FILE: verify.yml
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/verify-reuse.mjs
-      - uses: actions/setup-java@v4
+      - name: Plan screens
+        # 스크린샷을 찍지 않고 고른 장 수와 job 개수만 정한다. 뒤 job 도 같은 base 로 다시 골라, 전체 장 수가 다르면 실패한다.
+        id: screens
         if: steps.reuse.outputs.reuse != 'true'
+        env:
+          E2E_SCREENS_HEAD: HEAD
+          VERIFY_ALL: ${{ github.event_name != 'pull_request' && '1' || '' }}
+        run: node scripts/e2e-screens.mjs --changed --plan
+
+  verify-units:
+    needs: verify-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      seen: ${{ steps.merged.outputs.seen }}
+    steps:
+      - uses: actions/checkout@v4
+        # 가끔 fetch 가 멈춘다(18분 걸려 job 의 30분 제한을 넘긴 실행이 있었다). 보통 10초 안이라 5분이면 끊고 실패로 알린다.
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      - name: Merge PR head into planned main
+        # verify-plan 이 정한 base 에 PR head 를 합친다. 그사이 main 이 움직여도 모든 job 이 같은 트리를 보게, origin/<base> 도 그 커밋으로 둔다
+        # (바뀐 단위와 화면은 origin/<base> 와 견줘 고른다). seen 은 PR 코드를 돌리기 전에 끝난 이 단계가 적고, verify 가 견준다.
+        id: merged
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_BASE: ${{ needs.verify-plan.outputs.base }}
+          SEEN_NAME: seen
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo "$SEEN_NAME=none $(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$PLAN_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::verify-plan 이 정한 base 를 읽지 못했다."; exit 1; }
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git merge-base --is-ancestor "$PLAN_BASE" "refs/remotes/origin/$BASE_REF" \
+            || { echo "::error::verify-plan 이 정한 base $PLAN_BASE 가 $BASE_REF 의 커밋이 아니다."; exit 1; }
+          git update-ref "refs/remotes/origin/$BASE_REF" "$PLAN_BASE"
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
+          git checkout --quiet --detach "$PLAN_BASE"
+          git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
+            merge --no-ff --no-edit -m "Merge $HEAD_SHA into $PLAN_BASE" "$HEAD_SHA" \
+            || { echo "::error::PR head $HEAD_SHA 를 $BASE_REF($PLAN_BASE)에 합치지 못했다(충돌)."; exit 1; }
+          [ "$(git rev-parse HEAD^1)" = "$PLAN_BASE" ] && [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] \
+            || { echo "::error::합친 커밋의 부모가 verify-plan 의 base 와 PR head 가 아니다."; exit 1; }
+          echo "검증할 커밋: $(git rev-parse HEAD) = main $PLAN_BASE + PR head $HEAD_SHA"
+          echo "$SEEN_NAME=$PLAN_BASE $HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: needs.verify-plan.outputs.reuse != 'true'
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
       - uses: actions/setup-go@v5
-        if: steps.reuse.outputs.reuse != 'true'
+        if: needs.verify-plan.outputs.reuse != 'true'
         with:
           go-version-file: myworld-blog/go.mod
           cache-dependency-path: '**/go.sum'
       - name: Install
-        if: steps.reuse.outputs.reuse != 'true'
+        # 설치 스크립트는 막지 않는다. 나중에 verify-* job 에 쓰기 권한이나 secret 을 넣게 되면 그때 npm ci 에 --ignore-scripts 를 함께 넣는다.
+        if: needs.verify-plan.outputs.reuse != 'true'
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
@@ -130,62 +200,238 @@ jobs:
         run: node --test scripts/owner-gate.test.mjs
       - name: verify:lint (earlier verify reused)
         # 앞선 검증을 다시 쓸 때도 lint 는 지금 main 과 합친 결과로 다시 본다(의존성 설치 없이 돈다).
-        if: steps.reuse.outputs.reuse == 'true'
+        if: needs.verify-plan.outputs.reuse == 'true'
         run: bash scripts/verify.sh lint
-      - name: verify:full
-        # 오토 포스팅 pytest 는 앱 폴더를 바꾼 PR 과 전체 검증에서 autopost job 이 돌린다.
+      - name: verify:full without screens
+        # 화면은 verify-screens job 이 동시에 찍는다. 오토 포스팅 pytest 는 앱 폴더를 바꾼 PR 과 전체 검증에서 autopost job 이 돌린다.
         # PR 이벤트가 아니면(push·schedule·workflow_dispatch) 전부 돈다.
-        if: steps.reuse.outputs.reuse != 'true'
+        if: needs.verify-plan.outputs.reuse != 'true'
         env:
           MYWORLD_VERIFY_SKIP_PYTHON: '1'
+          MYWORLD_VERIFY_SKIP_SCREENS: '1'
           VERIFY_ALL: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: bash scripts/verify.sh full
-      - name: Record verified main
-        # verify:full 이 통과한 PR 실행만, 실제로 검증한 main(위에서 fetch 해 합친 origin/<base>)을 아티팩트 이름으로 남긴다.
-        # 뒤에 오는 라벨 실행이 이 이름으로 "같은 head SHA 를 어느 main 으로 검증했는지"를 읽는다.
-        id: verified
-        if: github.event_name == 'pull_request' && steps.reuse.outputs.reuse != 'true'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          base="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
-          if [ "$(git rev-parse HEAD^1)" != "$base" ] || [ "$(git rev-parse HEAD^2)" != "$HEAD_SHA" ]; then
-            echo "검증한 커밋이 origin/$BASE_REF 에 이 head 를 합친 커밋이 아니다." >&2
-            exit 1
-          fi
-          printf 'head %s\nmain %s\n' "$HEAD_SHA" "$base" | tee "$RUNNER_TEMP/verified.txt"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-      - name: Upload verified main marker
-        if: steps.verified.outputs.base != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: verified-base-${{ steps.verified.outputs.base }}
-          path: ${{ runner.temp }}/verified.txt
-          retention-days: 14
       - name: Evidence
-        if: always() && steps.reuse.outputs.reuse != 'true'
+        # Postgres 로그는 기동 실패의 까닭을 보려고 넣는다. 이 러너 안에서만 도는 빈 DB라 시험이 지어낸 값과 저장소에 적힌 로컬 비밀번호뿐이다.
+        if: always() && needs.verify-plan.outputs.reuse != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: verify-evidence
           path: |
             .dev/evidence/
             .dev/logs/
+            .dev/pg/server.log
           if-no-files-found: ignore
           retention-days: 14
       - name: Stop local stack
         if: always()
         run: bash scripts/dev-stack.sh down || true
 
+  verify-screens:
+    # 화면이 안 바뀌었거나 앞선 검증을 다시 쓰면 건너뛴다. 건너뛰어도 되는 때였는지는 verify 가 다시 본다.
+    # 한 job 이 실패해도 나머지를 끝까지 돌려 증거를 남긴다.
+    needs: verify-plan
+    if: needs.verify-plan.outputs.reuse != 'true' && needs.verify-plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.verify-plan.outputs.list) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      # matrix 의 job 들은 출력을 한데 쓴다. 이름이 같으면 마지막 것만 남으므로 번호마다 이름을 따로 둔다.
+      seen_1: ${{ steps.merged.outputs.seen_1 }}
+      seen_2: ${{ steps.merged.outputs.seen_2 }}
+      seen_3: ${{ steps.merged.outputs.seen_3 }}
+      seen_4: ${{ steps.merged.outputs.seen_4 }}
+      shots_1: ${{ steps.shoot.outputs.shots_1 }}
+      shots_2: ${{ steps.shoot.outputs.shots_2 }}
+      shots_3: ${{ steps.shoot.outputs.shots_3 }}
+      shots_4: ${{ steps.shoot.outputs.shots_4 }}
+    steps:
+      - uses: actions/checkout@v4
+        # 가끔 fetch 가 멈춘다(18분 걸려 job 의 30분 제한을 넘긴 실행이 있었다). 보통 10초 안이라 5분이면 끊고 실패로 알린다.
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      - name: Merge PR head into planned main
+        # verify-plan 이 정한 base 에 PR head 를 합친다. 그사이 main 이 움직여도 모든 job 이 같은 트리를 보게, origin/<base> 도 그 커밋으로 둔다
+        # (바뀐 단위와 화면은 origin/<base> 와 견줘 고른다). seen 은 PR 코드를 돌리기 전에 끝난 이 단계가 적고, verify 가 견준다.
+        id: merged
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_BASE: ${{ needs.verify-plan.outputs.base }}
+          SEEN_NAME: seen_${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo "$SEEN_NAME=none $(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$PLAN_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::verify-plan 이 정한 base 를 읽지 못했다."; exit 1; }
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git merge-base --is-ancestor "$PLAN_BASE" "refs/remotes/origin/$BASE_REF" \
+            || { echo "::error::verify-plan 이 정한 base $PLAN_BASE 가 $BASE_REF 의 커밋이 아니다."; exit 1; }
+          git update-ref "refs/remotes/origin/$BASE_REF" "$PLAN_BASE"
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
+          git checkout --quiet --detach "$PLAN_BASE"
+          git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
+            merge --no-ff --no-edit -m "Merge $HEAD_SHA into $PLAN_BASE" "$HEAD_SHA" \
+            || { echo "::error::PR head $HEAD_SHA 를 $BASE_REF($PLAN_BASE)에 합치지 못했다(충돌)."; exit 1; }
+          [ "$(git rev-parse HEAD^1)" = "$PLAN_BASE" ] && [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] \
+            || { echo "::error::합친 커밋의 부모가 verify-plan 의 base 와 PR head 가 아니다."; exit 1; }
+          echo "검증할 커밋: $(git rev-parse HEAD) = main $PLAN_BASE + PR head $HEAD_SHA"
+          echo "$SEEN_NAME=$PLAN_BASE $HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: myworld-blog/go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: verify:screens
+        id: shoot
+        env:
+          E2E_SCREENS_HEAD: HEAD
+          E2E_SCREENS_SHARD: ${{ matrix.shard }}/${{ needs.verify-plan.outputs.count }}
+          E2E_SCREENS_EXPECT: ${{ needs.verify-plan.outputs.shots }}
+          VERIFY_ALL: ${{ github.event_name != 'pull_request' && '1' || '' }}
+        run: bash scripts/verify.sh screens
+      - name: Evidence
+        # Postgres 로그는 기동 실패의 까닭을 보려고 넣는다. 이 러너 안에서만 도는 빈 DB라 시험이 지어낸 값과 저장소에 적힌 로컬 비밀번호뿐이다.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence-screens-${{ matrix.shard }}
+          path: |
+            .dev/evidence/
+            .dev/logs/
+            .dev/pg/server.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Stop local stack
+        if: always()
+        run: bash scripts/dev-stack.sh down || true
+
+  verify:
+    # 브랜치 보호의 필수 check. 이 job 은 건너뛰지 않는다(always()). GitHub 는 건너뛴 필수 check 를 통과로 친다.
+    # 앞 job 의 결과와 출력만 읽는다. checkout 하지 않고 PR 코드를 돌리지 않으며 권한도 없다. 시험은 scripts/owner-gate.test.mjs 에 있다.
+    needs: [verify-plan, verify-units, verify-screens]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      # 나뉜 job 이 모두 본 base 커밋. automerge 가 owner-gate 의 값, 지금 값과 견준다.
+      base: ${{ steps.collect.outputs.base }}
+    steps:
+      - name: Collect split results
+        id: collect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_RESULT: ${{ needs.verify-plan.result }}
+          UNITS_RESULT: ${{ needs.verify-units.result }}
+          SCREENS_RESULT: ${{ needs.verify-screens.result }}
+          BASE: ${{ needs.verify-plan.outputs.base }}
+          REUSE: ${{ needs.verify-plan.outputs.reuse }}
+          COUNT: ${{ needs.verify-plan.outputs.count }}
+          SHOTS: ${{ needs.verify-plan.outputs.shots }}
+          UNITS_SEEN: ${{ needs.verify-units.outputs.seen }}
+          SEEN_1: ${{ needs.verify-screens.outputs.seen_1 }}
+          SEEN_2: ${{ needs.verify-screens.outputs.seen_2 }}
+          SEEN_3: ${{ needs.verify-screens.outputs.seen_3 }}
+          SEEN_4: ${{ needs.verify-screens.outputs.seen_4 }}
+          SHOTS_1: ${{ needs.verify-screens.outputs.shots_1 }}
+          SHOTS_2: ${{ needs.verify-screens.outputs.shots_2 }}
+          SHOTS_3: ${{ needs.verify-screens.outputs.shots_3 }}
+          SHOTS_4: ${{ needs.verify-screens.outputs.shots_4 }}
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error::verify 실패: $1"
+            echo "✗ verify 실패: $1" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          echo "verify-plan $PLAN_RESULT, verify-units $UNITS_RESULT, verify-screens $SCREENS_RESULT (다시 씀: ${REUSE:-?}, 화면 job ${COUNT:-?}개)"
+          [ "$PLAN_RESULT" = success ] || fail "verify-plan 이 $PLAN_RESULT 로 끝났다"
+          [ "$UNITS_RESULT" = success ] || fail "verify-units 가 $UNITS_RESULT 로 끝났다"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "검증한 base 나 head 를 읽지 못했다"
+            want="$BASE $HEAD_SHA"
+          else
+            want="none $GITHUB_SHA"
+          fi
+          [ "$UNITS_SEEN" = "$want" ] || fail "verify-units 가 다른 커밋을 봤다(정한 것: $want, 본 것: ${UNITS_SEEN:-없음})"
+          if [ "$REUSE" = true ]; then
+            [ "$EVENT_NAME" = pull_request ] && [ "$EVENT_ACTION" = labeled ] || fail "라벨 이벤트가 아닌데 앞선 검증을 다시 썼다"
+            [ "$SCREENS_RESULT" = skipped ] || fail "앞선 검증을 다시 쓰는데 verify-screens 가 $SCREENS_RESULT 다"
+            echo "앞선 검증을 다시 썼다. lint 만 다시 돌았다." >> "$GITHUB_STEP_SUMMARY"
+          else
+            [ "$REUSE" = false ] || fail "앞선 검증을 다시 쓸지 읽지 못했다"
+            [[ "$COUNT" =~ ^[0-4]$ && "$SHOTS" =~ ^[0-9]+$ ]] || fail "화면 job 개수나 고른 장 수를 읽지 못했다"
+            if [ "$COUNT" = 0 ]; then
+              [ "$EVENT_NAME" = pull_request ] || fail "전체 검증인데 고른 화면이 없다"
+              [ "$SHOTS" = 0 ] || fail "화면 ${SHOTS}장을 골랐는데 화면 job 이 0개다"
+              [ "$SCREENS_RESULT" = skipped ] || fail "고른 화면이 없는데 verify-screens 가 $SCREENS_RESULT 다"
+              echo "화면: 바뀐 것이 없어 찍지 않았다." >> "$GITHUB_STEP_SUMMARY"
+            else
+              [ "$SCREENS_RESULT" = success ] || fail "화면 ${SHOTS}장을 골랐는데 verify-screens 가 $SCREENS_RESULT 로 끝났다"
+              total=0
+              parts=""
+              for i in $(seq 1 "$COUNT"); do
+                seen="SEEN_$i"; shots="SHOTS_$i"
+                [ "${!seen}" = "$want" ] || fail "verify-screens $i/$COUNT 이 다른 커밋을 봤다(정한 것: $want, 본 것: ${!seen:-없음})"
+                [[ "${!shots}" =~ ^[0-9]+$ ]] || fail "verify-screens $i/$COUNT 이 찍은 장 수를 읽지 못했다"
+                total=$((total + ${!shots}))
+                parts="$parts${parts:+ + }${!shots}"
+              done
+              [ "$total" = "$SHOTS" ] || fail "화면 ${SHOTS}장을 골랐는데 ${total}장을 찍었다($parts)"
+              echo "화면: 전체 ${total}장 = $parts (job ${COUNT}개, 아티팩트 verify-evidence-screens-1..$COUNT)" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            if [ "$EVENT_NAME" = pull_request ]; then
+              printf 'head %s\nmain %s\n' "$HEAD_SHA" "$BASE" | tee "$RUNNER_TEMP/verified.txt"
+              echo "verified=$BASE" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          if [ "$EVENT_NAME" = pull_request ]; then echo "base=$BASE" >> "$GITHUB_OUTPUT"; fi
+          echo "✓ 나뉜 job 이 모두 통과했고 같은 커밋을 봤다: $want"
+      - name: Upload verified main marker
+        # 처음부터 다 돌아 통과한 PR 실행만, 실제로 검증한 main 을 아티팩트 이름으로 남긴다.
+        # 뒤에 오는 라벨 실행이 이 이름으로 "같은 head SHA 를 어느 main 으로 검증했는지"를 읽는다.
+        if: steps.collect.outputs.verified != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-base-${{ steps.collect.outputs.verified }}
+          path: ${{ runner.temp }}/verified.txt
+          retention-days: 14
+
   autopost-changes:
     # 오토 포스팅 앱(Windows용 Python 앱) 폴더나 그 검사를 정하는 파일이 바뀌었는지 본다.
     if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
       base: ${{ steps.diff.outputs.base }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
       - id: diff
@@ -225,10 +471,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
       - name: Merge PR head into current main
-        # verify job 의 같은 이름 단계와 같다. checkout 이 준 refs/pull/N/merge 는 옛 main 에 합친 커밋일 수 있어,
+        # verify-plan job 의 같은 이름 단계와 같다. checkout 이 준 refs/pull/N/merge 는 옛 main 에 합친 커밋일 수 있어,
         # 방금 fetch 한 base 브랜치에 PR head 를 여기서 합치고 pytest 는 이 트리에서 돈다. 충돌하면 job 이 실패한다.
         if: github.event_name == 'pull_request'
         env:
@@ -253,13 +500,16 @@ jobs:
         # 돌지 말지는 autopost-changes 가 이미 정했다. verify.sh 가 범위를 다시 고르지 않게 한다.
         env:
           VERIFY_ALL: '1'
+          AUTOPOST_PYTEST_WORKERS: '4'
         run: bash scripts/verify.sh python
 
   secret-scan:
     if: github.event.action != 'labeled' || github.event.label.name == 'automerge' || github.event.label.name == 'security-ok'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
       - name: Install gitleaks
@@ -286,6 +536,7 @@ jobs:
   owner-gate:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -300,6 +551,7 @@ jobs:
       head: ${{ steps.base.outputs.head }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -308,7 +560,7 @@ jobs:
           node-version: 20
       - name: Check out gate from base
         # 판정은 PR이 고친 게이트가 아니라 base 브랜치의 scripts/owner-gate.mjs 와 .github/CODEOWNERS 로 한다.
-        # 이 job은 PR 쪽 코드를 실행하지 않는다(PR 쪽 시험은 verify job에서 돈다).
+        # 이 job은 PR 쪽 코드를 실행하지 않는다(PR 쪽 시험은 verify-units job에서 돈다).
         # base 끝은 GitHub 가 준 merge 커밋의 첫 부모가 아니라 여기서 방금 fetch 한 origin/<base> 의 커밋이다.
         # 옛 main 에 머문 merge 커밋으로 판정하면, 그 사이 main 에 들어온 민감한 변경을 되돌리는 PR을 놓친다.
         # 게이트 코드도, 판정의 base 도 이 한 커밋(steps.base.outputs.sha)으로 고정한다. fetch 는 자격 없이 한다(공개 저장소).
@@ -398,6 +650,7 @@ jobs:
       (needs.autopost.result == 'success' || needs.autopost.result == 'skipped') &&
       needs.owner-gate.outputs.gate == 'pass'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
@@ -420,12 +673,12 @@ jobs:
         run: |
           set -euo pipefail
           stop() {
-            echo "::error::머지하지 않았다: $1. automerge 라벨을 뗐다 다시 붙이면 지금 base 로 처음부터 다시 판정한다."
+            echo "::error::머지하지 않았다: $1. 기다리는 실행이 없으면 automerge 라벨을 뗐다 다시 붙이면 지금 base 로 처음부터 다시 판정한다."
             {
               echo '<!-- automerge-stale -->'
               echo "자동 머지를 멈췄습니다: $1."
               echo
-              echo '`automerge` 라벨을 뗐다 다시 붙이면 지금 base 기준으로 처음부터 다시 판정합니다. 이 실행의 job만 다시 돌리면 옛 판정을 그대로 쓰므로 다시 멈춥니다.'
+              echo '기다리는 실행이 없으면 `automerge` 라벨을 뗐다 다시 붙이면 지금 base 기준으로 처음부터 다시 판정합니다. 이 실행이 도는 동안 라벨을 붙여 줄 선 실행이 있으면 그 실행이 스스로 다시 판정하니 그대로 둡니다. 이 실행의 job만 다시 돌리면 옛 판정을 그대로 쓰므로 다시 멈춥니다.'
             } > "$RUNNER_TEMP/stale.md"
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/stale.md" || echo "::warning::PR 코멘트를 남기지 못했다."
             exit 1
