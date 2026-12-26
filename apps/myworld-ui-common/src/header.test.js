@@ -41,6 +41,16 @@ test('더보기 메뉴 위험 동작 버튼은 --mw-color-danger 토큰으로 �
   assert.equal(rule('[data-theme="dark"] .header-more-dropdown > button.header-more-danger'), null);
 });
 
+test('더보기 메뉴의 진행 중(aria-disabled) 버튼은 흐리게 하지 않고 글자와 윤곽선을 --mw-color-text-muted로 그린다', () => {
+  const body = rule('.header-more-dropdown > button[aria-disabled="true"]');
+  assert.ok(body, 'aria-disabled 규칙이 없다');
+  assert.doesNotMatch(body, /opacity/);
+  assert.match(body, /[^-]color:\s*var\(--mw-color-text-muted\)/);
+  assert.match(rule('.header-more-dropdown > button[aria-disabled="true"]:focus-visible'), /outline-color:\s*var\(--mw-color-text-muted\)/);
+  const danger = css.indexOf('button.header-more-danger');
+  assert.ok(danger >= 0 && danger < css.indexOf('button[aria-disabled="true"]'), '위험 동작 색이 진행 중 색을 덮는다');
+});
+
 test('Header의 모든 <button>은 type="button"이라 폼 안에서도 제출하지 않는다', () => {
   const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
   const buttons = [...jsx.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]);

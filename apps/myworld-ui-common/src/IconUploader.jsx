@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { focusableIn, createBackdropPress, handleModalEscape, holdFocusOnDialog, inertSiblings, needsFocusAfterBusy, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { hostToastIn } from './toastElement.js';
 import './themeTokens.css';
 import './iconUploader.css';
 
@@ -77,7 +78,12 @@ export default function IconUploader({ gatewayUrl, accessToken, appKey, apiUrl, 
   useLayoutEffect(() => {
     const backdrop = backdropRef.current;
     if (!backdrop) return undefined;
-    return inertSiblings([...document.body.children], backdrop);
+    const releaseToast = hostToastIn(dialogRef.current);
+    const releaseInert = inertSiblings([...document.body.children], backdrop);
+    return () => {
+      releaseToast();
+      releaseInert();
+    };
   }, []);
 
   useEffect(() => {

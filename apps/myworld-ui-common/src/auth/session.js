@@ -40,6 +40,10 @@ function sessionStorageOrNull() {
   }
 }
 
+/* 로그인 화면에서 돌아왔는데 토큰을 받지 못했을 때의 안내. LoginRequired와 자기 안내를 그리는 화면(블로그 운영 관리)이 같이 쓴다 */
+export const LOGIN_STALLED_TITLE = '로그인 상태를 이어 가지 못했어요';
+export const LOGIN_STALLED_BODY = '다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.';
+
 export function markLoginRedirect(storage = sessionStorageOrNull()) {
   try {
     storage?.setItem(LOGIN_RETURN_KEY, '1');

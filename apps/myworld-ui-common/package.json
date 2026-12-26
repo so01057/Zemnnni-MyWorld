@@ -8,7 +8,8 @@
     ".": "./index.js"
   },
   "sideEffects": [
-    "*.css"
+    "*.css",
+    "./src/toast.js"
   ],
   "peerDependencies": {
     "react": "^18.2.0",

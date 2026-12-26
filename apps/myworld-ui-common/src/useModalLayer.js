@@ -8,14 +8,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createBackdropPress, handleModalEscape } from './modalFocus.js';
 import { modalLayers } from './modalLayer.js';
+import { hostToastIn } from './toastElement.js';
 
-/* overlay가 떠 있는 동안 맨 위 층으로 올리고, 같은 부모 아래 나머지(헤더, 달력, 앱 루트 등)를 inert로 막는다 */
+/* overlay가 떠 있는 동안 맨 위 층으로 올리고, 같은 부모 아래 나머지(헤더, 달력, 앱 루트 등)를 inert로 막는다. 떠 있는 toast는 그 안의 대화상자로 옮긴다 */
 export function useModalLayer(overlayRef) {
   useLayoutEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay) return undefined;
+    const releaseToast = hostToastIn(overlay.querySelector('[role="dialog"]') ?? overlay);
     modalLayers.open(overlay);
-    return () => modalLayers.close(overlay);
+    return () => {
+      releaseToast();
+      modalLayers.close(overlay);
+    };
   }, [overlayRef]);
 }
 

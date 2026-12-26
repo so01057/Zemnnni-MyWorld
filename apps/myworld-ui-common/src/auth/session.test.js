@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LOGIN_RETURN_KEY, loginPageUrl, markLoginRedirect, takeLoginReturn } from './session.js';
+import { LOGIN_RETURN_KEY, LOGIN_STALLED_BODY, LOGIN_STALLED_TITLE, loginPageUrl, markLoginRedirect, takeLoginReturn } from './session.js';
 
 function fakeStorage() {
   const items = new Map();
@@ -66,4 +66,12 @@ test('실패 안내 화면은 로그인 화면으로 스스로 보내지 않고,
   const css = readFileSync(new URL('../loginRequired.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,6}\b/);
   assert.doesNotMatch(css, /var\(--color-/);
+});
+
+test('"다시 로그인" 안내가 보이면 떠 있던 toast를 치우고, 안내 글은 session.js 한 곳의 것을 쓴다', () => {
+  const jsx = readFileSync(new URL('../LoginRequired.jsx', import.meta.url), 'utf8');
+  assert.match(jsx, /const stalledShown = stalled && !checking;\s*useEffect\(\(\) => \{ if \(stalledShown\) dismissToast\(\); \}, \[stalledShown\]\);/);
+  assert.match(jsx, /\{LOGIN_STALLED_TITLE\}[\s\S]*\{LOGIN_STALLED_BODY\}/);
+  assert.equal(LOGIN_STALLED_TITLE, '로그인 상태를 이어 가지 못했어요');
+  assert.equal(LOGIN_STALLED_BODY, '다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.');
 });

@@ -239,6 +239,6 @@ test('useAuthSession은 바뀌면 checking으로 화면을 거두고, 막혔으�
   const [reopened, blocked] = body.split('} else {');
   assert.match(reopened, /const reopening = reopenForChangedUser\(\);\s*if \(reopening\) \{\s*setChecking\(true\);/);
   assert.match(blocked, /replaceState\(\{\}, '', '\/'\);\s*setLoginStalled\(true\);\s*setChecking\(false\);\s*\}\s*expire\(\);\s*return reopening;/);
-  assert.match(source, /if \(takeUserChangedNotice\(\)\) showNotice\(USER_CHANGED_MESSAGE\)/);
+  assert.match(source, /if \(takeUserChangedNotice\(\)\) showToast\(USER_CHANGED_MESSAGE\)/);
   assert.match(source, /refreshAccessToken: refresh,/);
 });

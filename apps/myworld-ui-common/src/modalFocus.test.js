@@ -238,3 +238,11 @@ test('처음 열려 대화상자 자체에 있거나 사용자가 안의 다른 
   assert.equal(needsFocusAfterBusy(dialog, button, true), false);
   assert.equal(needsFocusAfterBusy(null, button, true), false);
 });
+
+test('메뉴 항목에서 연 창을 닫으면 메뉴 묶음의 첫 버튼(더보기)으로, 메뉴 없이 연 창은 연 버튼으로 돌아간다', () => {
+  const more = {};
+  const menuRoot = { isConnected: true, querySelector: () => more };
+  assert.equal(returnFocusTarget([{ isConnected: false }, menuRoot]), more);
+  const opener = { isConnected: true };
+  assert.equal(returnFocusTarget([opener, null]), opener);
+});
