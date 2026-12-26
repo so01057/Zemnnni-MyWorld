@@ -32,6 +32,9 @@ spec:
           ports:
             - containerPort: 8084
           env:
+            # Go 런타임의 메모리 목표(limits.memory 보다 낮게). 닿으면 다 쓴 메모리를 먼저 거둔 뒤 다음 사진을 푼다
+            - name: GOMEMLIMIT
+              value: "400MiB"
             # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
             - name: REDIS_HOST
               valueFrom:
@@ -129,9 +132,9 @@ spec:
             requests:
               memory: "32Mi"
               cpu: "20m"
-            # 사진 썸네일을 만들 때 원본을 한 장씩(동시 1장) 풀어 해상도만큼 메모리를 쓴다(최대 4000만 화소)
+            # 사진 썸네일을 만들 때 원본을 한 장씩(동시 1장) 풀고, 한 장에 256MB까지 쓴다(최대 4000만 화소)
             limits:
-              memory: "256Mi"
+              memory: "512Mi"
               cpu: "200m"
           startupProbe:
             httpGet:
