@@ -44,7 +44,8 @@ public class LocalDiskStorageClient implements StorageClient {
         try {
             Files.deleteIfExists(resolveSafe(key));
         } catch (IOException e) {
-            log.warn("[LocalDiskStorageClient] 파일 삭제 실패 - key: {}", key, e);
+            /* 로그에는 예외 종류만 남긴다. 객체 이름과 경로가 든 메시지·스택은 적지 않는다 */
+            log.warn("[LocalDiskStorageClient] 파일 삭제 실패 - 원인: {}", e.getClass().getSimpleName());
         }
     }
 
