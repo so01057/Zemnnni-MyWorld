@@ -20,7 +20,7 @@ import { flushSync } from 'react-dom';
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, isLocked, lockedNotice, patchBody, resolveConceptId, reviewPath, validateForm,
+  LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, isLocked, lockedNotice, parkedManualPlaces, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -42,6 +42,7 @@ import {
 } from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
+import { usesManualText } from '../lib/place.js';
 
 const NEW_QUEUE = 'new';
 
@@ -343,7 +344,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
   }), []);
   const [drafts, setDrafts] = useState(null);
-  const [form, setForm] = useState(() => formFromReview(null));
+  const [form, setForm] = useState(() => {
+    const empty = formFromReview(null);
+    return { ...empty, manualPlace: parkedManualPlaces.get(reviewId) ?? empty.manualPlace };
+  });
+  useEffect(() => { parkedManualPlaces.delete(reviewId); }, [reviewId]);
   const [errors, setErrors] = useState({});
   const [placeMode, setPlaceMode] = useState('search'); /* 장소를 넣는 길: search | manual */
   const [loadError, setLoadError] = useState(null);
@@ -366,7 +371,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const { poll, restart } = useDraftPolling(reviews, review, setReview, () => { setMessage(''); setFinished(true); });
 
   const loader = useMemo(
-    () => createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }),
+    () => createReviewLoader({
+      reviews, reviewId, setReview, setDrafts,
+      /* 서버 값으로 폼을 채울 때도 직접 넣기 칸의 글은 둔다 */
+      setForm: (next) => setForm((cur) => (typeof next === 'function' ? next(cur) : { ...next, manualPlace: cur.manualPlace })),
+    }),
     [reviews, reviewId, setReview],
   );
 
@@ -481,10 +490,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 검사. 문제가 있으면 첫 칸으로 포커스를 옮기고 false */
   const check = () => {
-    const found = validateForm(form, { concepts: concepts.list ?? [] });
+    const found = validateForm(form, { concepts: concepts.list ?? [], placeMode });
     setErrors(found);
-    /* 저장 전 직접 넣기 칸이 틀렸으면 그 칸이 보이게 한 뒤 포커스 */
-    if (found.placeName || found.placeAddress) flushSync(() => setPlaceMode('manual'));
+    /* 직접 넣기 글을 저장할 때는(고른 장소 없이 검색 길에 있어도) 그 칸이 보이게 한 뒤 포커스 */
+    if (usesManualText(form, placeMode)) flushSync(() => setPlaceMode('manual'));
     return !focusError(found);
   };
 
@@ -506,24 +515,25 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
-      const created = await reviews.create(createBody(form));
+      const created = await reviews.create(createBody(form, placeMode));
+      if (!usesManualText(form, placeMode)) parkedManualPlaces.set(created.reviewId, form.manualPlace);
       uploads.move(NEW_QUEUE, created.reviewId);
       if (thenDraft) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
       return null;
     }
-    const body = patchBody(review, form);
+    const body = patchBody(review, form, placeMode);
     if (!body) return 'same';
     const next = await reviews.update(reviewId, body);
     if (!body.menus) {
       setReview(next);
-      setForm(formFromReview(next));
+      setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
       return 'saved';
     }
     /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
     const before = review.photos ?? [];
     setReview({ ...next, photos: photosAfterMenus(before, next.menus) });
-    setForm(formFromReview(next));
+    setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
     await reloadReview();
     return clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved';
   };

@@ -81,7 +81,7 @@ export const SHARE_LINK_TEXT = '지도 링크도 함께 담았어요.';
 export const LINK_REMOVED_TEXT = '지도 링크를 뺐어요.';
 
 /* 직접 넣기 칸 아래에 보이고 읽어 주는 안내: 공유 글을 나눴는지, 지도 링크를 담았는지 */
-export const manualNotice = (manual) => [manual.split && SHARE_SPLIT_TEXT, manual.link && SHARE_LINK_TEXT].filter(Boolean).join(' ');
+export const manualNotice = (manual) => [manual.split && SHARE_SPLIT_TEXT, manualLink(manual) && SHARE_LINK_TEXT].filter(Boolean).join(' ');
 
 /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로('address'), 있으면 넣는다('submit') */
 export const nameEnterAction = (manual) => (manual.address.trim() ? 'submit' : 'address');
@@ -90,20 +90,45 @@ export const nameEnterAction = (manual) => (manual.address.trim() ? 'submit' : '
 export const isManualPlace = (place) => !!place && !String(place.mapx ?? '').trim() && !String(place.mapy ?? '').trim();
 
 /*
- * 직접 넣기 칸의 상태. name이 null이면 위의 가게 이름을 따라간다. link는 공유 글에서 담은 https 주소.
- * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태, pending은 "저장"·"초안 만들기" 때 장소로 넣어야 할 글이 있는 상태
+ * 직접 넣기 칸의 상태. name이 null이면 위의 가게 이름을 따라간다. link는 공유 글에서 담은 네이버 주소, linkFor는 그 링크가 가리키는 주소 글.
+ * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태
  */
-export const emptyManualPlace = () => ({ name: null, address: '', link: '', split: false, editing: false, pending: false });
+export const emptyManualPlace = () => ({ name: null, address: '', link: '', linkFor: '', split: false, editing: false });
 
 export function editManualPlace(manual, change) {
   const next = { ...manual, ...change };
   if ('name' in change || 'address' in change) next.split = Boolean(change.split);
-  if (!next.address.trim()) next.link = '';
-  next.pending = next.editing || Boolean(next.address.trim() || next.name?.trim());
+  if ('link' in change) next.linkFor = change.link ? next.address : '';
   return next;
 }
 
 export const manualPlaceName = (manual, storeName) => manual.name ?? String(storeName ?? '');
+
+/* 링크는 담을 때의 주소로 시작하는 동안만(층·호를 이어 적은 때). 다른 주소면 빈 글자. 원래 주소로 되돌리면 다시 붙는다 */
+export function manualLink(manual) {
+  const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
+  const from = spaced(manual.linkFor);
+  const now = spaced(manual.address);
+  const kept = from && now.startsWith(from) && /^$|^[\s,(]/.test(now.slice(from.length));
+  return kept ? manual.link : '';
+}
+
+/* 직접 넣기 칸에 적은 글이 있는가("고치기"로 연 칸은 비워도 있는 것으로 보고 검사한다) */
+export const hasManualText = (manual) => manual.editing || Boolean(manual.address.trim() || manual.name?.trim());
+
+/*
+ * 화면에 보이는 것이 저장된다: 저장할 때 직접 넣기 글을 쓰는가. 직접 넣기 길이면 칸의 글을 쓴다.
+ * 검색 길이면 고른 카드를 쓰고 글은 남겨 두되, 고른 장소가 없으면 글을 버리지 않고 쓴다.
+ * 직접 넣은 카드를 "고치기" 없이 볼 때는 칸이 없으므로 쓰지 않는다
+ */
+export function usesManualText({ place, manualPlace }, mode) {
+  if (!manualPlace || !hasManualText(manualPlace)) return false;
+  if (place && isManualPlace(place) && !manualPlace.editing) return false;
+  return mode === 'manual' || !place;
+}
+
+/* 장소를 새로 고르거나 지운 뒤의 칸: "고치기"를 연 채 지우면 비우고, 그 밖에는 적은 글을 남긴다 */
+export const manualAfterPlaceChange = (manual, { cleared }) => (cleared && manual.editing ? emptyManualPlace() : { ...manual, editing: false });
 
 /* 한 줄로: 줄 바꿈·탭 같은 제어 문자는 빈칸(서버는 제어 문자를 400으로 막는다) */
 const oneLine = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
@@ -121,7 +146,7 @@ export function manualPlaceErrors(manual, storeName) {
 
 /* 직접 넣기 칸을 보낼 place로. 주소는 roadAddress에 넣고 나머지 칸은 빈 글자 */
 export function manualPlaceValue(manual, storeName) {
-  return cleanPlace({ name: oneLine(manualPlaceName(manual, storeName)), roadAddress: oneLine(manual.address), link: manual.link });
+  return cleanPlace({ name: oneLine(manualPlaceName(manual, storeName)), roadAddress: oneLine(manual.address), link: manualLink(manual) });
 }
 
 /* "고치기": 저장된 장소를 칸에 채운다. 이름이 가게 이름과 같으면 계속 따라간다 */
@@ -131,27 +156,35 @@ export function manualFromPlace(place, storeName) {
     name: view.name === String(storeName ?? '').trim() ? null : view.name,
     address: view.address,
     link: String(place.link ?? ''),
+    linkFor: place.link ? view.address : '',
     split: false,
     editing: true,
-    pending: true,
   };
 }
 
-const httpsLink = (line) => {
+/* 공유 글에서 담는 링크는 https이고 호스트가 naver.me·naver.com(하위 포함)일 때만 */
+const naverLink = (line) => {
   if (!/^https:\/\/\S+$/.test(line) || line.length > PLACE_LINK_MAX) return false;
-  try { return new URL(line).protocol === 'https:'; } catch { return false; }
+  try {
+    const { protocol, hostname } = new URL(line);
+    return protocol === 'https:' && /(^|\.)naver\.(me|com)$/.test(hostname);
+  } catch { return false; }
 };
 
+const isUrl = (line) => /^https?:\/\//i.test(line);
+/* 주소처럼 보이는 줄: 숫자가 있고 시·구·동·로·길 같은 말로 끝나는 토막이 있다(전화번호·안내 글은 아니다) */
+const looksLikeAddress = (line) => /\d/.test(line) && /[가-힣](시|도|군|구|읍|면|동|리|로|길|가)(?=$|[\s,\d])/.test(line);
+
 /*
- * 네이버 지도 "공유" 글: [네이버 지도] 머리줄, 이름, 주소, (있으면) https 링크. 모양이 다르면 null.
+ * 네이버 지도 "공유" 글: [네이버 지도] 머리줄, 이름, 주소, (있으면) 링크. 모양이 다르면 null.
  * 링크는 담기만 하고 열어 보지 않는다
  */
 export function parseShareText(text) {
   const lines = String(text ?? '').split(/\r\n|\r|\n|\u2028/).map((l) => l.trim()).filter(Boolean);
   if (!/^\[\s*네이버\s*지도\s*\]$/.test(lines.shift() ?? '')) return null;
-  const link = lines.length === 3 && httpsLink(lines[2]) ? lines.pop() : '';
-  if (lines.length !== 2 || lines.some((l) => /^https?:\/\//i.test(l))) return null;
-  return { name: lines[0], address: lines[1], link, split: true };
+  const url = lines.length === 3 && isUrl(lines[2]) ? lines.pop() : '';
+  if (lines.length !== 2 || isUrl(lines[0]) || isUrl(lines[1]) || !looksLikeAddress(lines[1])) return null;
+  return { name: lines[0], address: lines[1], link: naverLink(url) ? url : '', split: true };
 }
 
 /* 모양이 다른 여러 줄 글은 줄을 이어 한 줄로 */

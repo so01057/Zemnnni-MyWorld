@@ -205,7 +205,7 @@ const SAME_STORE_FULFILL = [
 ];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
-const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://example.com/fake-share`;
+const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
 /* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
 const MANUAL_PLACE_LOCKED_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',

@@ -1,8 +1,8 @@
 /**
  * @파일명 : PlacePicker
  * @설명 : "장소 (선택)" 묶음. "검색해서 고르기"(처음 값)와 "직접 넣기" 두 길이 있다(SegmentedControl).
- *        직접 넣기는 가게 이름(고치기 전까지 가게 이름을 따라간다)·주소를 적고 "이 주소로 넣기"를 누른다(Enter도 같다). 넣기 전 글은 폼에 남아
- *        "저장"·"초안 만들기"가 함께 넣는다(review.js placeToSave). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나누고
+ *        직접 넣기는 가게 이름(고치기 전까지 가게 이름을 따라간다)·주소를 적고 "이 주소로 넣기"를 누른다(Enter도 같다). 저장은 화면에 보이는 것을 넣는다
+ *        (place.js usesManualText). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나누고
  *        그 사실을 칸 아래에 보인다. 담은 링크는 "지도 링크 빼기"로 뺀다(포커스는 주소 칸). 이름 칸의 Enter는 주소가 비었으면 주소 칸으로 옮기기만 한다.
  *        직접 넣은 카드는 "직접 넣음"과 "고치기"·"지우기"를 둔다. 검색이 빈 결과·실패면 곁에 직접 넣기 단추가 있다.
  *        아래는 검색 길. "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { SegmentedControl } from '@myworld/ui-common';
 import {
   LINK_REMOVED_TEXT, NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, editManualPlace, emptyManualPlace, isManualPlace,
+  manualAfterPlaceChange, manualLink,
   joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
 } from '../lib/place.js';
 
@@ -96,6 +97,11 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
+  /* 검색을 쓸 수 없으면 보이는 길은 직접 넣기뿐이다. 저장도 그 길로 본다 */
+  useEffect(() => {
+    if (unavailable && !readOnly && mode !== 'manual') onModeChange('manual');
+  }, [unavailable, readOnly, mode, onModeChange]);
+
   if (readOnly) {
     return value ? <PlaceCard place={value} tag={manualTag(value)} /> : null;
   }
@@ -117,9 +123,9 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     onManualChange(emptyManualPlace());
     clearFieldErrors();
   };
-  /* 장소를 새로 고르거나 지우면 적어 둔 글은 남기되 저장 때 그 장소를 덮지 않는다 */
-  const parkManual = () => {
-    onManualChange({ ...manual, editing: false, pending: false });
+  /* 장소를 새로 고르거나 지운 뒤의 칸 */
+  const settleManual = (cleared) => {
+    onManualChange(manualAfterPlaceChange(manual, { cleared }));
     clearFieldErrors();
   };
 
@@ -237,7 +243,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     setJustPicked(place.name);
     setRequery(false);
     onChange(place);
-    parkManual();
+    settleManual(false);
   };
 
   const clear = () => {
@@ -248,7 +254,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     setJustPicked('');
     setRequery(false);
     onChange(null);
-    parkManual();
+    settleManual(true);
   };
 
   const close = () => {
@@ -332,7 +338,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                        required enterKeyHint="done" onKeyDown={onEnter} onPaste={onPasteAddress}
                        onChange={(e) => typeManual({ address: e.target.value })} />
           {notice && <p className="muted small place-notice">{notice}</p>}
-          {manual.link && (
+          {manualLink(manual) && (
             <div className="place-actions">
               <button type="button" className="btn btn-small btn-secondary place-tap" onClick={removeLink}>지도 링크 빼기</button>
             </div>
