@@ -19,6 +19,8 @@ const (
 const (
 	maxEntries = 1000
 	maxItems   = 10000
+	/* maxExtents is over all the items of a file together. */
+	maxExtents = 10000
 )
 
 /* firstYear is the earliest year a digital photo is believed. */

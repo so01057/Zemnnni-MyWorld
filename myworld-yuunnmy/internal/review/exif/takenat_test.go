@@ -68,7 +68,10 @@ func made(kind string, content ...[]byte) []byte {
 }
 
 /* heic is a HEIC with an image item and an Exif item of t, kept in mdat (method 0) or in idat (method 1). */
-func heic(t []byte, inIdat bool) []byte {
+func heic(t []byte, inIdat bool) []byte { return heicOf(t, inIdat, 1) }
+
+/* heicOf is heic with its image item in the given number of pieces. */
+func heicOf(t []byte, inIdat bool, pieces int) []byte {
 	exif := append([]byte{0, 0, 0, 6}, append([]byte("Exif\x00\x00"), t...)...)
 	infe := func(id byte, kind string) []byte {
 		return made("infe", []byte{2, 0, 0, 0, 0, id, 0, 0}, []byte(kind), []byte{0})
@@ -80,11 +83,14 @@ func heic(t []byte, inIdat bool) []byte {
 		if inIdat {
 			method = 1
 		}
-		loc := func(id, m byte, off, n uint32) []byte {
-			b := []byte{0, id, 0, m, 0, 0, 0, 1}
-			return binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(b, off), n)
+		loc := func(id, m byte, pieces int, off, n uint32) []byte {
+			b := binary.BigEndian.AppendUint16([]byte{0, id, 0, m, 0, 0}, uint16(pieces))
+			for range pieces {
+				b = binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(b, off), n)
+			}
+			return b
 		}
-		iloc := made("iloc", []byte{1, 0, 0, 0, 0x44, 0, 0, 2}, loc(1, 0, 0, 4), loc(2, method, off, uint32(len(exif))))
+		iloc := made("iloc", []byte{1, 0, 0, 0, 0x44, 0, 0, 2}, loc(1, 0, pieces, 0, 4), loc(2, method, 1, off, uint32(len(exif))))
 		parts := [][]byte{{0, 0, 0, 0}, made("hdlr", make([]byte, 12)), iinf, iloc}
 		if inIdat {
 			parts = append(parts, made("idat", exif))
@@ -133,6 +139,16 @@ func TestTakenAt(t *testing.T) {
 		got := TakenAt(c.kind, c.data, uploaded)
 		if (got != nil) != c.ok || (got != nil && !got.Equal(want)) {
 			t.Errorf("%s: %v, want ok %v", name, got, c.ok)
+		}
+	}
+}
+
+/* A HEIC is read up to maxExtents pieces in all; past that only its time is left empty. */
+func TestHEICItemsAreBounded(t *testing.T) {
+	tf := tiff(binary.BigEndian, "2026:05:17 10:05:30", "")
+	for pieces, ok := range map[int]bool{100: true, maxExtents - 1: true, maxExtents: false} {
+		if got := TakenAt("image/heic", heicOf(tf, false, pieces), uploaded); (got != nil) != ok {
+			t.Errorf("%d pieces: %v, want ok %v", pieces, got, ok)
 		}
 	}
 }

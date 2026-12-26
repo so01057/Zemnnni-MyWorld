@@ -82,7 +82,11 @@ func exifItem(iinf []byte) (uint32, bool) {
 	return 0, false
 }
 
-/* item is the bytes of item id as the iloc box places them, in the file or in idat; nil when it is not whole. */
+/*
+	item is the bytes of item id as the iloc box places them, in the file or in idat; nil when it is not whole
+
+or the file lists more than maxExtents pieces.
+*/
 func item(file, idat, iloc []byte, id uint32) []byte {
 	r := reader{b: iloc}
 	version := r.uint(1)
@@ -93,6 +97,7 @@ func item(file, idat, iloc []byte, id uint32) []byte {
 		indexSize = 0
 	}
 	n := r.uint(sizeIf(version < 2, 2, 4))
+	left := uint64(maxExtents)
 	for range min(n, maxItems) {
 		at := r.uint(sizeIf(version < 2, 2, 4))
 		method := uint64(0)
@@ -102,9 +107,10 @@ func item(file, idat, iloc []byte, id uint32) []byte {
 		r.uint(2)
 		base := r.uint(baseSize)
 		extents := r.uint(2)
-		if r.bad {
+		if r.bad || extents > left {
 			return nil
 		}
+		left -= extents
 		src := file
 		if method == 1 {
 			src = idat
