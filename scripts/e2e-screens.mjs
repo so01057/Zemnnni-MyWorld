@@ -745,6 +745,16 @@ const calendarsReread = (match, method, then) => {
   ];
 };
 
+/* 그날 사진 창에서 이력을 펼 때 목록이 다시 읽힌다. 고르지 않은 캘린더로 올리면 WRONG_CALENDAR가 화면에 남는다 */
+const WRONG_CALENDAR = '고르지 않은 캘린더로 보냈습니다.';
+const DAY_PHOTOS_REREAD = (then) => [
+  ...calendarsReread(/\/photo-logs$/, 'GET', then),
+  { match: new RegExp(`/${OTHER_CALENDAR.id}/days/[^/]+/photos$`), method: 'POST', status: 409, problem: { code: 'FAKE409', detail: WRONG_CALENDAR } },
+];
+const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-btn:has-text("사진")' }];
+const PICK_DAY_PHOTOS = (count) => ({ files: ['.day-photo-sheet input[type="file"]', ALBUM_PHOTOS().slice(0, count)] });
+const DAY_PHOTO_TARGET = '.day-photo-upload-target';
+
 /*
  * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
  * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
@@ -999,6 +1009,33 @@ const APPS = {
         name: 'album-upload-failed', seed: 'plan-upload', expectText: '지어낸 까닭으로 올리지 못했습니다.',
         fulfill: [{ match: /\/days\/2024-02-03\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭으로 올리지 못했습니다.' } }],
         actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { focus: '.album-upload-row button:has-text("다시 시도")' }],
+      },
+      /* 그날 사진 창에서 올릴 캘린더는 사용자가 고를 때만 바뀐다. 목록이 다시 읽혀도 그대로 올라간다 */
+      ...['reordered', 'added', 'failed'].map((then) => ({
+        name: `day-photo-calendars-${then}`, seed: 'plan-day-photo', only: 'mobile', expectText: '1/1장 올렸어요', noText: [WRONG_CALENDAR, '더 이상 볼 수 없어'], fulfill: DAY_PHOTOS_REREAD(then),
+        actions: [
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, ...(then === 'failed' ? [] : [{ selected: [DAY_PHOTO_TARGET, '지어낸 그날 사진'] }]),
+          PICK_DAY_PHOTOS(1), { focus: '.day-photo-thumb:has(img)' },
+        ],
+      })),
+      /* 고른 캘린더가 없어지면 고르기를 비우고, 다시 고를 때까지 올리지 않는다 */
+      {
+        name: 'day-photo-calendar-gone', seed: 'plan-day-photo', only: 'mobile', expectText: '지어낸 그날 사진 캘린더를 더 이상 볼 수 없어 사진을 올릴 수 없어요.', noText: [WRONG_CALENDAR, '올렸어요'], fulfill: DAY_PHOTOS_REREAD('gone'),
+        actions: [
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload .btn-primary[aria-disabled="true"]' },
+        ],
+      },
+      {
+        name: 'day-photo-calendar-gone-pick', seed: 'plan-day-photo', only: 'mobile', noText: ['더 이상 볼 수 없어'], fulfill: DAY_PHOTOS_REREAD('gone'),
+        actions: [
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { select: [DAY_PHOTO_TARGET, OTHER_CALENDAR.calendarName] }, { focus: '.day-photo-upload .btn-primary[aria-disabled="false"]' },
+        ],
+      },
+      /* 올리는 중에 없어지면 남은 장은 보내지 않고 까닭을 목록에 남긴다 */
+      {
+        name: 'day-photo-calendar-gone-sending', seed: 'plan-day-photo', only: 'mobile', expectText: 'fake-undated.png: 지어낸 그날 사진 캘린더를 더 이상 볼 수 없어 올리지 않았어요.', noText: ['1/2장 올렸어요', '2/2장 올렸어요'],
+        fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', 'gone'),
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { wait: 1500 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }],
       },
       /* 올리는 중에 그 캘린더에서 빠지면 남은 사진을 다른 캘린더로 보내지 않고 알린다 */
       {
@@ -1775,6 +1812,9 @@ const SEED = {
       last = (await res.json()).data.id;
     }
     await api('PUT', `/api/v1/plan/calendars/${id}/gifticons/${last}/used`, undefined, token);
+  },
+  async 'plan-day-photo'(token) {
+    await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 그날 사진', color: '#0ca678' }, token);
   },
   async 'plan-gifticon-flow'(token) {
     await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 새 보관함', color: '#1971c2' }, token);
