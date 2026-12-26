@@ -9,6 +9,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 )
 
 // Detail is StockDetailResponse. Fundamentals (EPS, BPS, shares) are KR only. DividendPerShare is
@@ -40,6 +41,9 @@ type Detail struct {
 	DividendYield     *jv.Decimal `json:"dividendYield"`
 	SharesOutstanding *int64      `json:"sharesOutstanding"`
 	MarketCap         *jv.Decimal `json:"marketCap"`
+	// Warnings are the buy warnings in force on the stock, only for a user with a Toss key; empty
+	// when there are none and when they could not be read.
+	Warnings []Warning `json:"warnings"`
 }
 
 // Quote is StockQuote, the light price polled every few seconds by the live chart.
@@ -71,6 +75,8 @@ type DetailService struct {
 	now     func() time.Time
 	// dividends is where the dividend of an overseas stock comes from.
 	dividends *DividendCache
+	// live is what the user's Toss key adds (see WithLive).
+	live Live
 	// naverLog keeps a failing Naver from writing a line per stock and round.
 	naverLog failLog
 }
@@ -110,7 +116,7 @@ func (s *DetailService) Quote(ctx context.Context, code string) (Quote, error) {
 		n := s.fetchNaver(ctx, code)
 		q.CurrentPrice, q.PrevClosePrice, q.HighPrice, q.LowPrice = bd(n, "nv"), bd(n, "sv"), bd(n, "hv"), bd(n, "lv")
 		q.Currency = "KRW"
-		st := KrMarketState(s.now())
+		st := market.KrMarketState(s.now())
 		q.MarketState = &st
 	} else {
 		y := s.yahooMeta(ctx, code)
@@ -125,23 +131,6 @@ func (s *DetailService) Quote(ctx context.Context, code string) (Quote, error) {
 	q.PriceChange, q.PriceChangeRate = change(q.CurrentPrice, q.PrevClosePrice)
 	q.AsOf = time.Now().UnixMilli()
 	return q, nil
-}
-
-// KrMarketState guesses the KRX session from KST: weekdays 09:00–15:30 are REGULAR.
-func KrMarketState(now time.Time) string {
-	t := now.In(seoul)
-	if wd := t.Weekday(); wd == time.Saturday || wd == time.Sunday {
-		return "CLOSED"
-	}
-	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, seoul)
-	since := t.Sub(day)
-	switch {
-	case since < 9*time.Hour:
-		return "PRE"
-	case since > 15*time.Hour+30*time.Minute:
-		return "POST"
-	}
-	return "REGULAR"
 }
 
 func (s *DetailService) Detail(ctx context.Context, code string) (Detail, error) {
@@ -177,7 +166,7 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 	if !n.Missing() && n.HasNonNull("nav") {
 		stockType = "ETF"
 	}
-	d := Detail{StockCode: code, Country: "KR", StockType: stockType, Currency: "KRW", CurrentPrice: current, PrevClosePrice: prev,
+	d := Detail{Warnings: []Warning{}, StockCode: code, Country: "KR", StockType: stockType, Currency: "KRW", CurrentPrice: current, PrevClosePrice: prev,
 		OpenPrice: bd(n, "ov"), HighPrice: bd(n, "hv"), LowPrice: bd(n, "lv"), TradingAmount: bdd(n, "aa"),
 		Eps: eps, Bps: bps, Per: ratio(current, eps), Pbr: ratio(current, bps), DividendPerShare: div}
 	d.PriceChange, d.PriceChangeRate = change(current, prev)
@@ -228,7 +217,7 @@ func (s *DetailService) overseas(ctx context.Context, code string, name, market,
 	}
 	y := s.yahooMeta(ctx, code)
 	current, prev := bdYahoo(y, "regularMarketPrice"), bdYahoo(y, "chartPreviousClose")
-	d := Detail{StockCode: code, Country: "US", StockType: stockType, Currency: "USD", CurrentPrice: current, PrevClosePrice: prev,
+	d := Detail{Warnings: []Warning{}, StockCode: code, Country: "US", StockType: stockType, Currency: "USD", CurrentPrice: current, PrevClosePrice: prev,
 		OpenPrice: bdYahoo(y, "regularMarketOpen"), HighPrice: bdYahoo(y, "regularMarketDayHigh"),
 		LowPrice: bdYahoo(y, "regularMarketDayLow"), WeekHigh52: bdYahoo(y, "fiftyTwoWeekHigh"), WeekLow52: bdYahoo(y, "fiftyTwoWeekLow")}
 	if country != nil {
