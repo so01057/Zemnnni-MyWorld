@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:1eba75f7f2e3 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:a43557bb19e6 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -102,7 +102,7 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 | 버킷 | 들어가는 것 | 접근 | 상태 |
 |---|---|---|---|
 | `yuunnmy-review` | yuunnmy 리뷰 사진(`reviews/...`)과 데스크톱 앱 zip(`desktop/...`) | 비공개. yuunnmy는 전용 앱 키(`myworld-yuunnmy-storage-secret`)를 쓴다 | 데이터가 모두 여기 있다. 버전 보관 켜짐 |
-| `myworld-files` | plan 날짜 사진(`plan/day-photos/...`)과 auth 앱 아이콘(`icons/...`). `myworld-storage-secret`으로 붙는다 | 익명은 `icons/` 아래 `GetObject`만. plan은 멤버십을 확인한 뒤 사진을 직접 내려준다 | 비어 있음: plan과 auth가 가리키지만 아직 올라온 파일이 없다. 버전 보관 꺼짐. 지우지 않고 그대로 둔다 |
+| `myworld-files` | plan 날짜 사진(`plan/day-photos/...`), 기프티콘(`plan/gifticons/...`)과 auth 앱 아이콘(`icons/...`). `myworld-storage-secret`으로 붙는다 | 익명은 `icons/` 아래 `GetObject`만. plan은 멤버십을 확인한 뒤 사진을 직접 내려준다 | 비어 있음: plan과 auth가 가리키지만 아직 올라온 파일이 없다. 버전 보관 꺼짐. 지우지 않고 그대로 둔다 |
 
 서비스는 path-style 요청을 보낸다.
 

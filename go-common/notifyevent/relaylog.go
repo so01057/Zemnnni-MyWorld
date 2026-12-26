@@ -3,9 +3,11 @@ package notifyevent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -112,6 +114,8 @@ func (f *failureLog) succeeded() {
 	f.key, f.total, f.unlogged, f.sendFailed = "", 0, 0, false
 }
 
+// line writes one line. It names the class of the error, never its text: a connection error
+// spells out the host, the port and the user name.
 func (f *failureLog) line(now time.Time, key, msg string, err error, more ...any) {
 	args := []any{"table", f.table, "step", stepOf(err)}
 	var re *roundError
@@ -119,7 +123,11 @@ func (f *failureLog) line(now time.Time, key, msg string, err error, more ...any
 		args = append(args, "eventId", re.eventID, "service", re.service, "type", re.kind)
 	}
 	args = append(args, more...)
-	args = append(args, "error", err.Error())
+	class := errorClass(err)
+	args = append(args, "error", class)
+	if class == classOther {
+		args = append(args, "errorType", causeType(err))
+	}
 	f.log().Warn(msg, args...)
 	f.key, f.lastLine, f.unlogged = key, now, 0
 }
@@ -139,6 +147,12 @@ func failureKey(err error) string {
 	return stepOf(err) + ":" + errorClass(err)
 }
 
+// classOther is an error errorClass has no class for. Its log line also has the Go type.
+const classOther = "other"
+
+/* A code in a Redis error reply. Anything else in its place is text we do not know. */
+var redisCode = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+
 func errorClass(err error) string {
 	var netErr net.Error
 	var opErr *net.OpError
@@ -156,10 +170,33 @@ func errorClass(err error) string {
 	case errors.As(err, &redisErr):
 		/* A Redis error reply starts with its code: READONLY, OOM, LOADING, NOAUTH. */
 		word, _, _ := strings.Cut(redisErr.Error(), " ")
+		if !redisCode.MatchString(word) {
+			return "redis.other"
+		}
 		return "redis." + word
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return "eof"
 	default:
-		return "other"
+		return classOther
+	}
+}
+
+// causeType is the Go type of the innermost error err wraps: the types around it are only the
+// wrappers this package and the drivers add. Of several joined errors it follows the first.
+func causeType(err error) string {
+	for {
+		var next error
+		switch e := err.(type) {
+		case interface{ Unwrap() error }:
+			next = e.Unwrap()
+		case interface{ Unwrap() []error }:
+			if all := e.Unwrap(); len(all) > 0 {
+				next = all[0]
+			}
+		}
+		if next == nil {
+			return fmt.Sprintf("%T", err)
+		}
+		err = next
 	}
 }

@@ -1,0 +1,55 @@
+/* 증거 기록 가리기(scripts/evidence-scrub.mjs)의 시험. 값은 모두 지어낸 것이고 토큰 모양 글자는 여기서 조립한다. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { MASK, scrubEvidence } from './evidence-scrub.mjs';
+
+const jwt = (c) => [`eyJ${c.repeat(12)}`, c.repeat(16), c.repeat(12)].join('.');
+const access = jwt('a');
+const refresh = ['rt', 'f'.repeat(24)].join('-');
+const password = ['Fake', 'pass', '1!'].join('-');
+
+const record = {
+  gateway: 'http://localhost:8080', loginId: 'smokefake', failures: 1,
+  calls: [
+    { method: 'POST', path: '/api/v1/auth/login', request: { loginId: 'smokefake', password }, status: 200, response: { success: true, data: { accessToken: access, refreshToken: refresh, user: { id: '01FAKE' } } } },
+    { method: 'POST', path: '/api/v1/users/me/withdrawal', request: { password: `${password}x`, confirmText: '탈퇴' }, status: 400, response: { success: false, code: 'AUTH041', message: `비밀번호 ${password} 가 다름` } },
+    { method: 'GET', path: `/api/v1/notify/rooms?access_token=${access}&size=20`, status: 401, response: `Authorization: Bearer ${access}` },
+    { method: 'GET', path: '/x', status: 502, response: `<html>refreshToken=${refresh}; {"accessToken":"${refresh}2","code":"X1"}` },
+    { method: 'GET', path: '/me', status: 200, response: { passwordRequired: true, accessToken: null, refreshToken: '', items: [{ 'Set-Cookie': `refreshToken=${refresh}` }, jwt('b')] } },
+  ],
+};
+
+test('토큰, 쿠키, 비밀번호가 어디에도 남지 않는다', () => {
+  const out = JSON.stringify(scrubEvidence(record));
+  for (const secret of [access, jwt('b'), refresh, password]) assert.ok(!out.includes(secret), out);
+  assert.doesNotMatch(out, /eyJ[\w-]{8,}/);
+});
+
+test('실패 원인을 볼 값은 남는다', () => {
+  const { failures, loginId, calls } = scrubEvidence(record);
+  assert.deepEqual([failures, loginId], [1, 'smokefake']);
+  assert.deepEqual(calls[0], { method: 'POST', path: '/api/v1/auth/login', request: { loginId: 'smokefake', password: MASK }, status: 200,
+    response: { success: true, data: { accessToken: MASK, refreshToken: MASK, user: { id: '01FAKE' } } } });
+  assert.deepEqual([calls[1].status, calls[1].response.code, calls[1].response.message], [400, 'AUTH041', `비밀번호 ${MASK} 가 다름`]);
+  assert.match(calls[2].path, /^\/api\/v1\/notify\/rooms\?access_token=.*&size=20$/);
+  assert.match(calls[3].response, /"code":"X1"/);
+  assert.deepEqual([calls[4].response.passwordRequired, calls[4].response.accessToken, calls[4].response.refreshToken], [true, null, '']);
+});
+
+test('주소의 쿼리와 로그인 값이 없는 기록은 그대로다', () => {
+  const plain = { path: '/api/v1/invest/transactions?types=DIVIDEND&from=2026-01-01', status: 400, response: { code: 'INV022', traceId: 'a'.repeat(32) } };
+  assert.deepEqual(scrubEvidence(plain), plain);
+});
+
+test('원래 기록은 바꾸지 않는다', () => {
+  const before = structuredClone(record);
+  scrubEvidence(record);
+  assert.deepEqual(record, before);
+});
+
+test('스모크는 가린 기록만 저장한다', () => {
+  const smoke = readFileSync(new URL('./e2e-smoke.mjs', import.meta.url), 'utf8');
+  assert.deepEqual([...smoke.matchAll(/writeFileSync\(.*/g)].map((m) => m[0]),
+    ['writeFileSync(file, JSON.stringify(scrubEvidence({ gateway, loginId, failures, calls: evidence }), null, 2));']);
+});

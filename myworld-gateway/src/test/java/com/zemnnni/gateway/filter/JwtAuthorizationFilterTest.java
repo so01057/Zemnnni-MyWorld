@@ -292,6 +292,22 @@ class JwtAuthorizationFilterTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/auth/toss/request", "/api/v1/auth/toss/confirm"})
+    @DisplayName("본인 확인 경로는 공개 경로가 아니라 토큰이 없으면 401이다")
+    void blocksIdentityVerificationWithoutToken(final String path) {
+        /* given */
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path).build());
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        filter.filter(exchange, chain).block();
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GET", "POST", "PUT", "DELETE"})
     @DisplayName("블로그 API는 공개 서비스라 어떤 메서드든 토큰 없이 통과하고, 사용자 헤더는 붙지 않는다")
     void allowsBlogWithoutToken(final String method) {

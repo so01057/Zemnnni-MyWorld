@@ -29,7 +29,7 @@
  * 장면은 저마다 새 컨텍스트에서 시작하고 실패하거나 예외가 나도 닫은 뒤 다음 장면으로 간다.
  * 앱의 dev 서버는 scripts/e2e-vite-server.mjs 로 띄운다. 의존성 캐시는 서버마다 <앱>/node_modules/.vite-e2e/<포트> 로 따로 쓴다.
  * 로그인 길: 다른 장면은 주소에 토큰을 붙여 첫 그리기부터 로그인 상태다. login 장면은 토큰 없이 열어 운영과 같은 순서를 지난다(expectSilentLogin).
- * 처리 안 된 예외(pageerror)는 일부러 오류를 만든 화면에서도 센다.
+ * 처리 안 된 예외는 일부러 오류를 만든 화면에서도, 화면이 연 새 창에서도 센다(watchExceptions).
  * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  *
@@ -1831,12 +1831,30 @@ export function scrubUrl(url) {
 
 /* 페이지에서 온 글(콘솔, 예외, Playwright 오류 문구)에 섞인 주소의 쿼리와 토큰 모양 글자를 지운다 */
 export function scrubText(text) {
-  return String(text)
+  return scrubTokens(String(text)
     .replace(/\bhttps?:\/\/[^\s"'<>)\]]+/g, (m) => scrubUrl(m))
-    .replace(/(\/[\w\-./%~]*)\?[^\s"'<>)\]]+/g, '$1?…')
+    .replace(/(\/[\w\-./%~]*)\?[^\s"'<>)\]]+/g, '$1?…'));
+}
+
+/* 토큰 모양 글자만 지운다. 주소의 쿼리는 남긴다 */
+export function scrubTokens(text) {
+  return String(text)
     .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '<token>')
     .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1<token>')
     .replace(/\b((?:access|refresh)_?token|token)=[^&\s"'<>)\]]+/gi, '$1=<token>');
+}
+
+/*
+ * 컨텍스트의 모든 창(화면이 연 새 창 포함)에서 난 처리 안 된 예외를 하나씩 onException(글)에 넘긴다. mainPage()는 장면의 창을 돌려준다.
+ * weberror 는 장면의 창에서 난 예외도 준다. page 의 pageerror 를 함께 들으면 같은 예외를 두 번 센다
+ */
+export function watchExceptions(context, mainPage, onException) {
+  context.on('weberror', (e) => {
+    const error = e.error();
+    const from = e.page();
+    const where = from && from !== mainPage() ? ` (새 창 ${scrubUrl(from.url())})` : '';
+    onException(`${scrubText(error?.message ?? error)}${where}`);
+  });
 }
 
 /* 실패한 장면 하나에 남기는 콘솔 오류·실패한 요청 줄 수. 그 뒤는 건수만 센다 */
@@ -1983,6 +2001,10 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           if (scene.login) {
             await context.route((u) => u.origin === AUTH_UI, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>로그인</title><main>${LOGIN_STUB_TEXT}</main>` }));
           }
+          watchExceptions(context, () => page, (text) => {
+            keepLine(seen.console, `예외: ${text}`);
+            fail.push(`[${app} ${tag}] 처리 안 된 예외: ${text}`);
+          });
           page = await context.newPage();
           if (scene.mock) {
             await context.route(DATA[app], (route) => (scene.mock === 'error'
@@ -2003,11 +2025,6 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
           /* 콘솔 오류와 실패한 요청은 일부러 오류를 만든 장면(mocked)에서는 세지 않는다. 처리 안 된 예외는 어느 장면에서든 화면이 죽은 것이라 센다 */
           const pageError = (message) => { if (!mocked) fail.push(`[${app} ${tag}] ${message}`); };
-          page.on('pageerror', (e) => {
-            const text = scrubText(e.message);
-            keepLine(seen.console, `예외: ${text}`);
-            fail.push(`[${app} ${tag}] 처리 안 된 예외: ${text}`);
-          });
           if (scene.noRequest) {
             page.on('request', (r) => {
               if (scene.noRequest.test(new URL(r.url()).pathname)) fail.push(`[${app} ${tag}] 나가면 안 되는 요청: ${r.method()} ${r.url().split('?')[0]}`);
@@ -2332,7 +2349,38 @@ export function buildJobs(picked) {
   return jobs.sort((a, b) => b.expected - a.expected);
 }
 
-function selfTest() {
+/* 진짜 브라우저로 본다. 스택도 네트워크도 쓰지 않는다 */
+async function selfTestExceptions() {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  try {
+    const context = await newGuardedContext(browser);
+    const seen = [];
+    let page = null;
+    watchExceptions(context, () => page, (text) => seen.push(text));
+    page = await context.newPage();
+    await page.setContent('<button>새 창</button>');
+    await page.evaluate(() => {
+      setTimeout(() => { throw new Error('지어낸 화면 예외'); }, 0);
+      Promise.reject(new Error('지어낸 거절'));
+      Promise.reject(new Error('잡은 거절')).catch(() => {});
+      document.querySelector('button').onclick = () => {
+        const w = window.open('about:blank');
+        w.document.write('<script>setTimeout(() => { throw new Error("지어낸 새 창 예외"); }, 0)</' + 'script>');
+      };
+    });
+    await page.click('button');
+    for (const until = Date.now() + 5000; seen.length < 3 && Date.now() < until;) await page.waitForTimeout(50);
+    await page.waitForTimeout(300);
+    assert.deepEqual([...seen].sort(), ['지어낸 거절', '지어낸 새 창 예외 (새 창 about:blank)', '지어낸 화면 예외'].map((t) => t.replace('about:blank', scrubUrl('about:blank'))).sort(),
+      '화면과 새 창의 예외를 한 번씩만 센다');
+    console.log('  처리 안 된 예외: 화면 2건, 새 창 1건을 한 번씩');
+  } finally {
+    await browser.close();
+  }
+}
+
+async function selfTest() {
   const late = Date.parse('2026-12-14T16:30:00Z');
   const day = Date.parse('2026-12-15T03:00:00Z');
   for (const now of [late, day]) {
@@ -2464,6 +2512,7 @@ function selfTest() {
   console.log(`  실패 보고: 실패 43개 장면 → ${report.length}줄`);
 
   console.log(`  큐: ${jobs.map((j) => `${j.label}(${j.expected}장, :${j.port})`).join(' ')} = ${totalShots}장`);
+  await selfTestExceptions();
   console.log('✓ e2e-screens 자체 검사 통과');
 }
 
@@ -2515,6 +2564,10 @@ async function main(args) {
     return;
   }
   const expect = process.env.E2E_SCREENS_EXPECT;
+  if (shard && expect && !/^(0|[1-9]\d{0,3})$/.test(expect)) {
+    console.error('✗ E2E_SCREENS_EXPECT 는 네 자리까지의 장 수다');
+    process.exit(1);
+  }
   if (shard && expect && Number(expect) !== totalShots) {
     console.error(`✗ 나누기를 정한 job 은 ${expect}장을 골랐는데 여기서는 ${totalShots}장이다. 이대로 나누면 빠지는 장면이 생긴다`);
     process.exit(1);
@@ -2598,7 +2651,7 @@ async function main(args) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] === '--self-test') selfTest();
+  if (process.argv[2] === '--self-test') await selfTest();
   else {
     await main(process.argv.slice(2));
     /* 남은 자식 프로세스(vite의 esbuild 등)가 있어도 결과를 다 적었으면 끝낸다 */

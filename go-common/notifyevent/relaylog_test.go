@@ -99,7 +99,7 @@ func TestFailureLogWritesOneLineAMinuteWhileRedisIsDown(t *testing.T) {
 			t.Fatalf("line %d is %v, want WARN", i, l.level)
 		}
 		if l.attrs["table"] != "it_notify_outbox" || l.attrs["step"] != stepSend || l.attrs["eventId"] == "" ||
-			l.attrs["service"] != "plan" || l.attrs["type"] != "it.made" || !strings.Contains(l.attrs["error"], "connection refused") {
+			l.attrs["service"] != "plan" || l.attrs["type"] != "it.made" || l.attrs["error"] != "net.dial" {
 			t.Fatalf("line %d lost a field: %v", i, l.attrs)
 		}
 	}
