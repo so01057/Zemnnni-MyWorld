@@ -14,7 +14,8 @@ const (
 	// round that comes sooner sends the last collection again. Prices between collections come
 	// from the realtime quote connection, so balances do not need the stream's 5 seconds.
 	CollectEvery = 15 * time.Second
-	// collectLimit is how long one shared collection may take.
+	// collectLimit is how long one shared collection may take, whatever holds it up. The brokers
+	// have the shorter limit of onScreen.
 	collectLimit = 30 * time.Second
 	// roundsMax is the number of users after which finished collections older than CollectEvery
 	// are dropped.
@@ -101,14 +102,14 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 			defer close(r.done)
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectLimit)
 			defer cancel()
+			var manual []ManualPosition
 			if from != nil {
 				r.got = *from
-			} else if r.got, _, r.err = s.collect(cctx, userID); r.err != nil {
-				return
+				manual, r.err = s.manualPositions(cctx, userID)
+			} else {
+				r.got, manual, _, r.err = s.gather(cctx, userID, onScreen)
 			}
-			manual, err := s.manualPositions(cctx, userID)
-			if err != nil {
-				r.err = err
+			if r.err != nil {
 				return
 			}
 			r.res = merge(r.got, manual)

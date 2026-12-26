@@ -14,7 +14,7 @@ import (
 /*
 TestFailedTossAccountCallNeverLooksLikeAFreshDashboard goes through every call of a collection
 that needs the account (the token, the account list, the holdings, the transactions), failing it with
-a 429 or a 500, with and without an earlier answer to stand in. The dashboard then lists the key
+a 429 or a 500, with and without an earlier answer to stand in (it does for both). The dashboard then lists the key
 in failedBrokers or is marked stale: it never looks like a new answer.
 */
 func TestFailedTossAccountCallNeverLooksLikeAFreshDashboard(t *testing.T) {
@@ -54,13 +54,13 @@ func TestFailedTossAccountCallNeverLooksLikeAFreshDashboard(t *testing.T) {
 							t.Fatalf("a failed %s call left no mark: %+v", group, res)
 						}
 						/* which of the two: the balance is shown only when it is new or a last one
-						   stands in for a rate limit; failed trades never drop a balance */
-						wantStale := group == "TRANSACTION" || had && status == 429
+						   stands in; failed trades never drop a balance */
+						wantStale := group == "TRANSACTION" || had
 						if res.Stale != wantStale || listed == wantStale || (len(res.BrokerAssets) == 1) != wantStale {
 							t.Fatalf("stale %v listed %v assets %d, want stale %v", res.Stale, listed, len(res.BrokerAssets), wantStale)
 						}
 						/* the time of the last values is there whenever last values are shown */
-						wantAt := had && status == 429
+						wantAt := had
 						if wantAt != (res.StaleAt != nil) || wantAt && !res.StaleAt.Equal(last) {
 							t.Fatalf("staleAt = %v, want one %v (%v)", res.StaleAt, wantAt, last)
 						}

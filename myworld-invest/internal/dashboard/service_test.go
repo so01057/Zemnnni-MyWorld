@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,14 +35,14 @@ type fakeClient struct {
 	txs  []broker.Transaction
 	err  error
 	// balanceCalls counts FetchBalance.
-	balanceCalls int
+	balanceCalls int32
 	/* txErr is what FetchTransactions answers with */
 	txErr error
 }
 
 func (c *fakeClient) Code() string { return c.code }
 func (c *fakeClient) FetchBalance(context.Context, string, string, *string) (broker.Balance, error) {
-	c.balanceCalls++
+	atomic.AddInt32(&c.balanceCalls, 1)
 	return c.bal, c.err
 }
 func (c *fakeClient) FetchTransactions(context.Context, string, string, *string) ([]broker.Transaction, error) {
@@ -54,11 +55,11 @@ func (c *fakeClient) PlaceOrder(context.Context, string, string, *string, *strin
 // countingClients fails the test if it is asked for a client.
 type countingClients struct {
 	*broker.Clients
-	calls int
+	calls int32
 }
 
 func (c *countingClients) Get(code *string) (broker.Client, error) {
-	c.calls++
+	atomic.AddInt32(&c.calls, 1)
 	return c.Clients.Get(code)
 }
 

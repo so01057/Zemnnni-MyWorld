@@ -46,7 +46,7 @@ type Balance struct {
 	UsdKrwRate            *jv.Decimal
 	Positions             []Position
 	// Stale says this is the last balance the broker gave, not a new one: its calls are being
-	// rate limited right now (Toss only). StaleAt is when the broker gave it.
+	// rate limited or not answered right now (Toss only). StaleAt is when the broker gave it.
 	Stale   bool
 	StaleAt time.Time
 	// AccountFallback says the key stores an account the broker does not list (any more), so this

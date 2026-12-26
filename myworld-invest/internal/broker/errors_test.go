@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -264,4 +266,14 @@ func TestTossCandlesFailureLogsNoBody(t *testing.T) {
 		t.Fatalf("candles = %v", got)
 	}
 	wantLog(t, buf.String(), []string{"캔들 조회 실패"}, []string{"body secret #4"})
+}
+
+func TestConnectionCutBeforeAnAnswerIsUnavailable(t *testing.T) {
+	cut := &url.Error{Op: "Get", URL: "http://toss.test", Err: io.EOF}
+	if e := classify(Toss, stepBalance, cut); e.Kind != FailUnavailable {
+		t.Errorf("no answer = %s", e.Kind)
+	}
+	if e := classify(Toss, stepBalance, io.ErrUnexpectedEOF); e.Kind != FailResponse {
+		t.Errorf("half an answer = %s", e.Kind)
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
@@ -222,6 +223,8 @@ type Service struct {
 	manual Manual
 	// failLog keeps a failing account from writing a line every round.
 	failLog logGate
+	// late is the accounts whose broker just ran out of time (see fetch).
+	late lateKeys
 	// shared is the collection the streams of one user share (see Shared).
 	shared rounds
 	// names fills the stock names of transactions; nil leaves the code as the name.
@@ -260,17 +263,24 @@ func NewService(keys Keys, clients ClientFor) *Service { return &Service{keys: k
 // logged (see logFailure), left out, and listed in FailedBrokers; the others still count. A key
 // of a broker that is no longer called is listed as UNSUPPORTED_BROKER without a call or a log.
 // Hand-written holdings (see sumManual) join the positions, sums, weights and BrokerAssets, with
-// or without keys.
+// or without keys. It waits for a slow broker as long as unattended allows: for the morning brief,
+// where nobody is looking. A screen asks for Screen.
 func (s *Service) Build(ctx context.Context, userID string) (Response, error) {
-	res, _, err := s.build(ctx, userID)
+	res, _, err := s.build(ctx, userID, unattended)
 	return res, err
 }
 
-// Snapshot is Build plus what the realtime quote hub follows for this user after the round:
+// Screen is Build for someone who is waiting: it gives a slow broker the time of onScreen only.
+func (s *Service) Screen(ctx context.Context, userID string) (Response, error) {
+	res, _, err := s.build(ctx, userID, onScreen)
+	return res, err
+}
+
+// Snapshot is Screen plus what the realtime quote hub follows for this user after the round:
 // the first key of feedBroker that decrypts and the stocks held in any account. Prices do not
 // depend on the broker holding the stock, so one connection covers every account.
 func (s *Service) Snapshot(ctx context.Context, userID, feedBroker string) (Response, quote.Target, error) {
-	res, keys, err := s.build(ctx, userID)
+	res, keys, err := s.build(ctx, userID, onScreen)
 	if err != nil {
 		return Response{}, quote.Target{}, err
 	}
@@ -351,18 +361,37 @@ func domestic(code string) bool {
 	return true
 }
 
-func (s *Service) build(ctx context.Context, userID string) (Response, []broker.Key, error) {
-	got, keys, err := s.collect(ctx, userID)
-	if err != nil {
-		return Response{}, nil, err
-	}
-	manual, err := s.manualPositions(ctx, userID)
+func (s *Service) build(ctx context.Context, userID string, p patience) (Response, []broker.Key, error) {
+	got, manual, keys, err := s.gather(ctx, userID, p)
 	if err != nil {
 		return Response{}, nil, err
 	}
 	res := merge(got, manual)
 	s.fillDividends(&res)
 	return res, keys, nil
+}
+
+// gather collects from the brokers and reads the hand-written holdings side by side, since each
+// may wait seconds for its own upstream.
+func (s *Service) gather(ctx context.Context, userID string, p patience) (collected, []ManualPosition, []broker.Key, error) {
+	mctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var manual []ManualPosition
+	var manualErr error
+	var reading sync.WaitGroup
+	reading.Go(func() { manual, manualErr = s.manualPositions(mctx, userID) })
+	got, keys, err := s.collect(ctx, userID, p)
+	if err != nil {
+		cancel()
+	}
+	reading.Wait()
+	if err == nil {
+		err = manualErr
+	}
+	if err != nil {
+		return collected{}, nil, nil, err
+	}
+	return got, manual, keys, nil
 }
 
 // collected is what the keys and brokers of one user gave in one collection, before the
@@ -384,8 +413,11 @@ type collected struct {
 }
 
 // collect reads the user's keys and asks the broker of each for its balance and newest
-// trades (a line a broker gives that is no buy or sell is left out). The keys come back beside the collection for the caller to use and drop.
-func (s *Service) collect(ctx context.Context, userID string) (collected, []broker.Key, error) {
+// trades (a line a broker gives that is no buy or sell is left out). The accounts are asked at the
+// same time, each with its own limit (see fetch), so a slow one holds back no other; the broker
+// client keeps the gaps between the calls of one key. They are added up in the order of the keys.
+// The keys come back beside the collection for the caller to use and drop.
+func (s *Service) collect(ctx context.Context, userID string, p patience) (collected, []broker.Key, error) {
 	keys, skipped, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
 		return collected{}, nil, err
@@ -412,21 +444,15 @@ func (s *Service) collect(ctx context.Context, userID string) (collected, []brok
 	totalEval, totalPurchase, totalProfit := jv.Zero(), jv.Zero(), jv.Zero()
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 
-	for _, key := range keys {
+	answers := make([]answer, len(keys))
+	var asking sync.WaitGroup
+	for i, key := range keys {
+		asking.Go(func() { answers[i] = s.fetch(ctx, key, p) })
+	}
+	asking.Wait()
+	for i, key := range keys {
 		code := key.BrokerCode
-		client, err := s.clients.Get(&code)
-		if err != nil {
-			s.logFailure(ctx, key, err)
-			fails = append(fails, apiFailed(key, err))
-			continue
-		}
-		bal, err := client.FetchBalance(ctx, key.AppKey, key.AppSecret, key.AccountNo)
-		if err != nil {
-			s.logFailure(ctx, key, err)
-			fails = append(fails, apiFailed(key, err))
-			continue
-		}
-		list, err := client.FetchTransactions(ctx, key.AppKey, key.AppSecret, key.AccountNo)
+		bal, list, err := answers[i].bal, answers[i].txs, answers[i].err
 		/* the balance came but the trades are old or missing: the account stays, marked stale */
 		var old *broker.TradesNotNew
 		if errors.As(err, &old) {

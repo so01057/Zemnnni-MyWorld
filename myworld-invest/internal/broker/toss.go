@@ -32,7 +32,8 @@ type TossClient struct {
 	limits tossLimits
 	// accounts is the account list of each key, kept for tossAccountsFor.
 	accounts accountCache
-	// balances and trades are the last answers, shown while the calls of a key are limited.
+	// balances and trades are the last answers, shown while the calls of a key are limited or not
+	// answered (see standsIn).
 	// trades is also the answer FetchTransactions reuses for tossTradesFor.
 	balances lastGood[Balance]
 	trades   lastGood[[]Transaction]
@@ -263,17 +264,32 @@ func (c *TossClient) path(apiType string) (string, error) {
 func (c *TossClient) fail(ctx context.Context, step string, err error) *APIError {
 	e := classify(Toss, step, err)
 	if !limited(e) {
-		slog.ErrorContext(ctx, "[TossInvestClient] 증권사 호출 실패", append([]any{"step", step}, failAttrs(e, err)...)...)
+		c.logFail(ctx, "[TossInvestClient] 증권사 호출 실패", step, append([]any{"step", step}, failAttrs(e, err)...), e)
 	}
 	return e
+}
+
+// logFail writes the line of a failed step. A Toss that does not answer fails every round, so that
+// line comes once a minute per step, with the count of the ones held back as "repeated".
+func (c *TossClient) logFail(ctx context.Context, msg, step string, attrs []any, e *APIError) {
+	if e.Kind == FailUnavailable {
+		log, repeated := c.limits.downDue(step)
+		if !log {
+			return
+		}
+		if repeated > 0 {
+			attrs = append(attrs, "repeated", repeated)
+		}
+	}
+	slog.ErrorContext(ctx, msg, attrs...)
 }
 
 // formEncode is how Spring's FormHttpMessageConverter writes a form value (URLEncoder rules).
 func formEncode(s string) string { return jv.URLEncode(s) }
 
-// exchangeRate is USD→KRW (result.rate). Failures give ZERO, which turns conversion off, but a
-// rate limit failure is returned: the sums without a rate would look like a real, smaller
-// balance, and the caller has the last balance to show.
+// exchangeRate is USD→KRW (result.rate). Failures give ZERO, which turns conversion off, but one
+// that lets the last balance stand in (see standsIn) is returned: the sums without a rate would
+// look like a real, smaller balance.
 func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) (jv.Decimal, error) {
 	rate, err := func() (jv.Decimal, error) {
 		path, err := c.path("EXCHANGE_RATE")
@@ -296,7 +312,10 @@ func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) 
 		if limited(e) {
 			return jv.Zero(), e
 		}
-		slog.ErrorContext(ctx, "[TossInvestClient] 환율 조회 실패", failAttrs(e, err)...)
+		c.logFail(ctx, "[TossInvestClient] 환율 조회 실패", stepExchangeRate, failAttrs(e, err), e)
+		if standsIn(e) {
+			return jv.Zero(), e
+		}
 		return jv.Zero(), nil
 	}
 	slog.Info("[TossInvestClient] 환율 조회 성공", "usdKrw", rate.String())
@@ -364,10 +383,9 @@ type tossAcct struct {
 // accountsOf is the key's account list (see accountCache): kept for tossAccountsFor, and read
 // with GET ACCOUNTS once for all requests waiting on this key. fresh says this call asked Toss.
 func (c *TossClient) accountsOf(ctx context.Context, id pairID, token string) (list []tossAcct, fresh bool, err error) {
-	list, err = c.accounts.obtain(ctx, id, func() ([]tossAcct, error) {
-		fresh = true
-		return c.accountList(ctx, id, token)
-	})
+	list, fresh, err = c.accounts.obtain(ctx, id,
+		func() error { return c.limits.inTime(ctx, id, groupAccount) },
+		func(ctx context.Context) ([]tossAcct, error) { return c.accountList(ctx, id, token) })
 	if err != nil {
 		var api *APIError
 		if errors.As(err, &api) {
@@ -514,8 +532,9 @@ func (c *TossClient) Accounts(ctx context.Context, appKey, appSecret string) ([]
 
 // FetchBalance fails on a token, account, or holdings failure. Only an answer that reads as a
 // holdings overview gives a balance, so an account with no stocks is a real zero. While the
-// calls of this key are rate limited, the last balance (at most tossLastFor old) comes back
-// with Stale set instead of the failure.
+// calls of this key are rate limited, not answered before ctx ends, or answered 5xx (standsIn), the
+// last balance (at most tossLastFor old) comes back with Stale set instead of the failure. A key
+// Toss refuses or that has no account drops its last balances: they are not shown again later.
 func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
 	id := pairOf(appKey, appSecret)
 	b, err := tossWithToken(ctx, c, stepBalance, appKey, appSecret, func(token string) (Balance, error) {
@@ -525,17 +544,47 @@ func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string,
 		c.balances.put(lastOf(id, accountNo), b)
 		return b, nil
 	}
-	if limited(err) {
+	if standsIn(err) {
 		if last, at, ok := c.balances.get(lastOf(id, accountNo)); ok {
 			last.Stale, last.StaleAt = true, at
 			return last, nil
 		}
 	}
+	if disowned(err) {
+		c.balances.forget(id)
+	}
 	return b, err
 }
 
+// disowned reports an answer that says the key is refused or its account is not there.
+func disowned(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && (api.Kind == FailAuth || api.Kind == FailAccount)
+}
+
+// rateOf is exchangeRate for a balance. It takes half of the time ctx has left at most, so that a
+// rate that does not come leaves time for the holdings. Without an answer the last balance is to
+// stand in, so that is an error; with no last balance the sums go without the conversion, as
+// after any other failed rate.
+func (c *TossClient) rateOf(ctx context.Context, id pairID, token string, accountNo *string) (jv.Decimal, error) {
+	rctx := ctx
+	if deadline, has := ctx.Deadline(); has {
+		var cancel context.CancelFunc
+		rctx, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
+		defer cancel()
+	}
+	rate, err := c.exchangeRate(rctx, id, token)
+	if err == nil || limited(err) {
+		return rate, err
+	}
+	if _, _, had := c.balances.get(lastOf(id, accountNo)); had {
+		return rate, err
+	}
+	return rate, nil
+}
+
 func (c *TossClient) balance(ctx context.Context, id pairID, token string, accountNo *string) (Balance, error) {
-	rate, err := c.exchangeRate(ctx, id, token)
+	rate, err := c.rateOf(ctx, id, token, accountNo)
 	if err != nil {
 		return Balance{}, err
 	}
