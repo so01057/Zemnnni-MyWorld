@@ -6,7 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
@@ -14,7 +14,14 @@ import { DayPhotoSheet } from './DayPhotoSheet.jsx';
 import PlanModal from './PlanModal.jsx';
 import DayDetailSheet from './DayDetailSheet.jsx';
 import { dropdownPlacement } from './dropdownPlacement.js';
-import { eventReturnTarget, focusLost } from './eventFocus.js';
+import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
+import WeekView from './WeekView.jsx';
+import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
+import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
+import { useCalendarView } from './useCalendarView.js';
+import { settingsPayload } from './planSettings.js';
+import { handleMenuEscape } from './menuEscape.js';
+import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL ?? 'http://localhost:5173';
@@ -37,8 +44,8 @@ const PLAN_TOUR_STEPS = [
   },
   {
     selector: '[data-tour="calendar-nav"]',
-    title: '월 이동',
-    description: '화살표로 이전/다음 달로 이동하고, "오늘" 버튼으로 바로 돌아올 수 있어요.',
+    title: '달·주 이동',
+    description: '화살표로 이전/다음 달(주간 보기에서는 주)로 이동하고, "오늘" 버튼으로 바로 돌아올 수 있어요.',
   },
   {
     selector: '[data-tour="add-calendar"]',
@@ -183,22 +190,23 @@ function NotificationBell({ api }) {
   const [permission, setPermission] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
   const [hasSubscription, setHasSubscription] = useState(null); /* null=확인 전, true/false - 브라우저 알림 "권한"과는 별개로 실제 구독 존재 여부를 따로 추적 */
   const [subscribing, setSubscribing] = useState(false);
+  const [pushError, setPushError] = useState('');
   const rootRef = useRef(null);
   const bellBtnRef = useRef(null);
 
   /* 권한(Notification.permission)은 한 번 허용하면 영구히 'granted'로 남아서, 그것만 보고 버튼을 숨기면
      "권한은 있는데 구독은 없는"(예: 재구독 필요) 상태에서 다시 구독할 방법이 없어진다 - 그래서 실제
-     pushManager.getSubscription()으로 진짜 구독 여부를 따로 확인한다 */
+     브라우저 구독이 있고 서버에도 등록돼 있는지를 따로 확인한다(isPushOn) */
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       setHasSubscription(false);
       return;
     }
     navigator.serviceWorker.ready
-      .then((registration) => registration.pushManager.getSubscription())
-      .then((sub) => setHasSubscription(!!sub))
+      .then((registration) => isPushOn({ pushManager: registration.pushManager, api }))
+      .then(setHasSubscription)
       .catch(() => setHasSubscription(false));
-  }, []);
+  }, [api]);
 
   const loadUnreadCount = useCallback(async () => {
     try {
@@ -273,6 +281,7 @@ function NotificationBell({ api }) {
       return;
     }
     setSubscribing(true);
+    setPushError('');
     try {
       /* 이미 'granted'였어도 requestPermission()은 그냥 즉시 'granted'를 반환할 뿐이라 다시 불러도 안전 */
       const result = await Notification.requestPermission();
@@ -285,19 +294,12 @@ function NotificationBell({ api }) {
         window.alert('서버에 푸시 설정이 아직 안 돼있어요. 잠시 후 다시 시도해주세요.');
         return;
       }
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-      const json = subscription.toJSON();
-      await api('/push/subscribe', {
-        method: 'POST',
-        body: JSON.stringify({ endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }),
-      });
-      setHasSubscription(true);
-      window.alert('브라우저 알림이 켜졌어요. "테스트 알림"으로 확인해보세요.');
-    } catch (e) {
-      window.alert('알림 켜기에 실패했어요: ' + e.message);
+      const { on, message } = await turnOnPush({ pushManager: registration.pushManager, api, publicKey: urlBase64ToUint8Array(publicKey) });
+      setHasSubscription(on);
+      if (on) window.alert('브라우저 알림이 켜졌어요. "테스트 알림"으로 확인해보세요.');
+      else setPushError(message);
+    } catch {
+      setPushError(PUSH_FAILED_MESSAGE);
     } finally {
       setSubscribing(false);
     }
@@ -335,6 +337,12 @@ function NotificationBell({ api }) {
               <button type="button" className="btn-secondary" onClick={enablePush} disabled={subscribing}>
                 {subscribing ? '설정 중...' : '🔔 브라우저 알림 켜기'}
               </button>
+              {pushError && (
+                <p className="invite-share-warning" role="alert">
+                  <span className="invite-share-warning-icon" aria-hidden="true">!</span>
+                  {pushError}
+                </p>
+              )}
             </div>
           )}
           {hasSubscription === true && (
@@ -435,8 +443,7 @@ function PlanOptionsMenu({
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    /* preventDefault로 이 Escape는 쓰였다고 알려, 감싼 모달(PlanModal)이 함께 닫히지 않게 한다 */
-    const handleEscape = (e) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
+    const handleEscape = (e) => handleMenuEscape(e, closeToTrigger);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -449,7 +456,7 @@ function PlanOptionsMenu({
 
   return (
     <div className="calendar-dropdown" ref={rootRef} data-menu-root>
-      <button type="button" ref={triggerRef} className="icon-btn" onClick={() => setOpen((v) => !v)} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
+      <button type="button" ref={triggerRef} className="icon-btn" onClick={() => (open ? closeToTrigger() : setOpen(true))} aria-expanded={open} aria-label="캘린더 옵션" title="캘린더 옵션" data-menu-trigger>
         <span aria-hidden="true">⚙</span>
       </button>
 
@@ -457,7 +464,7 @@ function PlanOptionsMenu({
         <div className="calendar-dropdown-panel plan-options-panel" style={panelStyle ?? undefined}>
           <p className="plan-options-section-label">내 캘린더 {calendars.length > 0 ? `(${visibleCount}/${calendars.length})` : ''}</p>
           {calendars.length === 0 && (
-            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-3)', margin: '4px 8px' }}>아직 캘린더가 없어요.</p>
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: '4px 8px' }}>아직 캘린더가 없어요.</p>
           )}
           {calendars.length > 1 && visibleCount < calendars.length && (
             <button type="button" className="btn-ghost calendar-dropdown-showall" onClick={() => onShowAll()}>전체 캘린더 다시 보기</button>
@@ -499,7 +506,7 @@ function PlanOptionsMenu({
           <ToggleRow label="기념일 표시" checked={showAnniversaries} onChange={onToggleShowAnniversaries} />
           <ToggleRow label="Pink 주기 표시" checked={showPeriod} onChange={onToggleShowPeriod} />
           <label className="notif-time-setting">
-            알림 시각
+            내일 일정 알림 시각
             <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
           </label>
 
@@ -941,16 +948,16 @@ function RecurrenceRuleManagerModal({ api, onClose, onGoToRule, onDeleted }) {
     <PlanModal title="반복 일정 관리" onClose={onClose}>
         {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
         {rules === null ? (
-          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>불러오는 중...</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-2)' }}>불러오는 중...</p>
         ) : rules.length === 0 ? (
-          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>등록된 반복 일정이 없어요.</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-2)' }}>등록된 반복 일정이 없어요.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '55vh', overflowY: 'auto' }}>
             {rules.map((rule) => (
               <div key={rule.id} className="invite-code-box" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong>{rule.title}</strong>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--color-text-3)' }}>{rule.calendarName}</span>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--color-text-2)' }}>{rule.calendarName}</span>
                 </div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--color-text-2)' }}>
                   {describeRecurrence(rule)}
@@ -1013,8 +1020,8 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
   return (
     <PlanModal title="캘린더 추가" onClose={onClose} busy={saving}>
         <div className="modal-tabs">
-          <button type="button" className={`modal-tab${tab === 'create' ? ' active' : ''}`} onClick={() => switchTab('create')}>새로 만들기</button>
-          <button type="button" className={`modal-tab${tab === 'join' ? ' active' : ''}`} onClick={() => switchTab('join')}>초대 코드로 참여</button>
+          <button type="button" className={`modal-tab${tab === 'create' ? ' active' : ''}`} aria-current={tab === 'create' ? 'true' : undefined} onClick={() => switchTab('create')}>새로 만들기</button>
+          <button type="button" className={`modal-tab${tab === 'join' ? ' active' : ''}`} aria-current={tab === 'join' ? 'true' : undefined} onClick={() => switchTab('join')}>초대 코드로 참여</button>
         </div>
 
         {tab === 'create' ? (
@@ -1146,8 +1153,8 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
         <div className="form-row">
           <label className="form-label">다음 예정일 계산 방식</label>
           <div className="modal-tabs" style={{ marginBottom: 12 }}>
-            <button type="button" className={`modal-tab${cycleMode === 'AVERAGE' ? ' active' : ''}`} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
-            <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} onClick={() => setCycleMode('FIXED')}>고정값 사용</button>
+            <button type="button" className={`modal-tab${cycleMode === 'AVERAGE' ? ' active' : ''}`} aria-current={cycleMode === 'AVERAGE' ? 'true' : undefined} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
+            <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} aria-current={cycleMode === 'FIXED' ? 'true' : undefined} onClick={() => setCycleMode('FIXED')}>고정값 사용</button>
           </div>
 
           <label className="form-label">최근 몇 주기 평균을 낼까요?</label>
@@ -1160,7 +1167,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
             value={historyInput}
             onChange={(e) => setHistoryInput(e.target.value)}
           />
-          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
+          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
             비워두면 기본값(6주기)을 써요. 이 개수는 Pink 기간 길이 평균에도 함께 적용돼요.
           </p>
 
@@ -1176,7 +1183,7 @@ function PeriodMarkerModal({ markers, defaultCycleLength, historyCycleCount, ini
                 value={cycleInput}
                 onChange={(e) => setCycleInput(e.target.value)}
               />
-              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
+              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
                 평균 대신 항상 이 값으로 다음 예정일을 계산해요. 주기가 불규칙한 분께 추천해요.
               </p>
             </div>
@@ -1305,7 +1312,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
             />
             <button type="button" className="btn-secondary" onClick={submitRedeem} disabled={redeeming || !redeemCode.trim()}>연결</button>
           </div>
-          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
+          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
             상대가 나에게 보내준 코드를 입력하면, 그 사람의 Pink 기록이 내 일정 캘린더에 보여요.
           </p>
           {redeemError && <p style={{ color: '#E03131', fontSize: '0.82rem', marginTop: 6 }}>{redeemError}</p>}
@@ -1318,7 +1325,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
             <label className="form-label" style={{ margin: 0 }}>내가 공유 중인 상대 ({connectedCount})</label>
             <button type="button" className="btn-secondary" onClick={submitCreate} disabled={creating}>+ 새 코드 발급</button>
           </div>
-          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-3)', margin: '6px 0 0' }}>
+          <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
             코드는 한 명만 입력할 수 있어요. 여러 명과 공유하려면 코드를 여러 번 발급해서 각자에게 보내세요.
           </p>
           {createError && <p style={{ color: '#E03131', fontSize: '0.82rem', marginTop: 6 }}>{createError}</p>}
@@ -1359,7 +1366,7 @@ function PeriodShareModal({ shares, onClose, onCreate, onRedeem, onRevoke, onUpd
               </div>
             ))}
             {shares.length === 0 && (
-              <p style={{ fontSize: '0.82rem', color: 'var(--color-text-3)' }}>아직 공유 중인 상대가 없어요.</p>
+              <p style={{ fontSize: '0.82rem', color: 'var(--color-text-2)' }}>아직 공유 중인 상대가 없어요.</p>
             )}
           </div>
         </div>
@@ -1623,17 +1630,26 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
         <>
           {mode === 'create' ? '새 일정' : '일정 수정'}
           {(form.recurrenceGroupId || form.recurrenceRuleId) && (
-            <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-3)' }}>🔁 반복 일정</span>
+            <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-2)' }}>🔁 반복 일정</span>
           )}
         </>
       )}
     >
 
         <div className="form-row">
-          <label className="form-label">캘린더</label>
-          <select className="form-select" value={form.calendarId} onChange={(e) => set('calendarId', e.target.value)}>
-            {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
-          </select>
+          {mode === 'edit' ? (
+            <>
+              <span className="form-label">캘린더</span>
+              <p className="form-static">{calendars.find((c) => c.id === form.calendarId)?.calendarName}</p>
+            </>
+          ) : (
+            <>
+              <label className="form-label">캘린더</label>
+              <select className="form-select" value={form.calendarId} onChange={(e) => set('calendarId', e.target.value)}>
+                {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
+              </select>
+            </>
+          )}
         </div>
 
         <div className="form-row">
@@ -1804,7 +1820,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             <div className="form-row">
               <label className="form-label" id={untilLabelId}>반복 종료일</label>
               {form.noEndDate ? (
-                <p style={{ fontSize: '0.85rem', color: 'var(--color-text-3)' }}>끝없이 반복돼요.</p>
+                <p style={{ fontSize: '0.85rem', color: 'var(--color-text-2)' }}>끝없이 반복돼요.</p>
               ) : (
                 <DatePicker
                   mode="date"
@@ -1857,7 +1873,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
                   </div>
                 </div>
               ))}
-              {comments.length === 0 && <p style={{ fontSize: '0.8rem', color: 'var(--color-text-3)' }}>댓글이 없습니다.</p>}
+              {comments.length === 0 && <p style={{ fontSize: '0.8rem', color: 'var(--color-text-2)' }}>댓글이 없습니다.</p>}
             </div>
             <div className="comment-input-row">
               <input className="form-input" value={commentText} onChange={(e) => setCommentText(e.target.value)} placeholder="댓글 남기기" onKeyDown={(e) => e.key === 'Enter' && addComment()} />
@@ -1902,9 +1918,6 @@ export default function App() {
   const [showPeriod, setShowPeriod] = useState(true);
   const [defaultCycleLength, setDefaultCycleLength] = useState(null);
   const [historyCycleCount, setHistoryCycleCount] = useState(null);
-  /* 화면에서는 쓰지 않는다. 지금 서버는 이 칸이 빠진 저장을 'Y'로 덮어쓰므로 받은 값을 그대로 돌려보낸다.
-     응답에 없으면(undefined) 요청에도 들어가지 않는다 */
-  const [dueDateNotificationYn, setDueDateNotificationYn] = useState();
   const [notificationTime, setNotificationTime] = useState('09:00');
   const [calendars, setCalendars] = useState([]);
   const [visibleIds, setVisibleIds] = useState([]);
@@ -1915,7 +1928,9 @@ export default function App() {
   const [sharedPeriodDays, setSharedPeriodDays] = useState([]);
   const [periodShares, setPeriodShares] = useState([]);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [cursor, setCursor] = useState(() => { const d = new Date(); d.setDate(1); return d; });
+  /* 보고 있는 기준 날짜. 월간은 이 날의 달, 주간은 이 날이 든 주를 보인다 */
+  const [cursor, setCursor] = useState(() => new Date());
+  const [calendarView, setCalendarView] = useCalendarView();
   const [activeView, setActiveView] = useState('events'); /* 'events' | 'period' - 일정 캘린더와 생리 캘린더를 완전히 분리된 화면으로 전환 */
   const [eventModal, setEventModal] = useState(null); /* { mode, initial } | null */
   const [addCalModal, setAddCalModal] = useState(null); /* null | 'create' | 'join' */
@@ -1979,7 +1994,6 @@ export default function App() {
       setShowPeriod(s.showPeriodYn !== 'N');
       setDefaultCycleLength(s.defaultCycleLength ?? null);
       setHistoryCycleCount(s.historyCycleCount ?? null);
-      setDueDateNotificationYn(s.dueDateNotificationYn);
       setNotificationTime(s.notificationTime ? s.notificationTime.slice(0, 5) : '09:00');
     }).catch(() => {});
   }, [accessToken, api]);
@@ -1988,21 +2002,17 @@ export default function App() {
   const saveSettings = useCallback(async (overrides) => {
     return api('/settings', {
       method: 'PUT',
-      body: JSON.stringify({
-        showHolidaysYn: showHolidays ? 'Y' : 'N',
-        showAnniversariesYn: showAnniversaries ? 'Y' : 'N',
-        showPeriodYn: showPeriod ? 'Y' : 'N',
-        defaultCycleLength,
-        historyCycleCount,
-        dueDateNotificationYn,
-        notificationTime,
-        ...overrides,
-      }),
+      body: JSON.stringify(settingsPayload(
+        { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime }, overrides,
+      )),
     });
-  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, dueDateNotificationYn, notificationTime]);
+  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
+  const week = useMemo(() => weekDays(cursor), [cursor]);
+  const isWeek = calendarView === 'week';
+  const step = (view, direction) => setCursor((c) => stepCursor(view, c, direction, new Date()));
 
   const loadCalendars = useCallback(async () => {
     const data = await api('/calendars');
@@ -2016,25 +2026,20 @@ export default function App() {
   }, [api]);
 
   const loadEvents = useCallback(async () => {
-    const rangeStart = new Date(year, month - 1, 25);
-    const rangeEnd   = new Date(year, month + 2, 5);
-    const from = `${dateKey(rangeStart)}T00:00:00`;
-    const to   = `${dateKey(rangeEnd)}T23:59:59`;
-    const data = await api(`/events?from=${from}&to=${to}`);
+    const { from, to } = loadRange(year, month);
+    const data = await api(`/events?from=${from}T00:00:00&to=${to}T23:59:59`);
     setEvents(data);
   }, [api, year, month]);
 
   const loadHolidays = useCallback(async () => {
-    const rangeStart = new Date(year, month - 1, 25);
-    const rangeEnd   = new Date(year, month + 2, 5);
-    const data = await api(`/holidays?from=${dateKey(rangeStart)}&to=${dateKey(rangeEnd)}`);
+    const { from, to } = loadRange(year, month);
+    const data = await api(`/holidays?from=${from}&to=${to}`);
     setHolidays(data);
   }, [api, year, month]);
 
   const loadPeriodDays = useCallback(async () => {
-    const rangeStart = new Date(year, month - 1, 25);
-    const rangeEnd   = new Date(year, month + 2, 5);
-    const data = await api(`/period/predictions?from=${dateKey(rangeStart)}&to=${dateKey(rangeEnd)}`);
+    const { from, to } = loadRange(year, month);
+    const data = await api(`/period/predictions?from=${from}&to=${to}`);
     setPeriodDays(data);
   }, [api, year, month]);
 
@@ -2050,10 +2055,7 @@ export default function App() {
 
   /* 캘린더와 무관하게, 1:1 코드로 나와 연결된 상대들의 생리 기간을 그대로 받아온다 */
   const loadSharedPeriods = useCallback(async () => {
-    const rangeStart = new Date(year, month - 1, 25);
-    const rangeEnd   = new Date(year, month + 2, 5);
-    const from = dateKey(rangeStart);
-    const to   = dateKey(rangeEnd);
+    const { from, to } = loadRange(year, month);
     const data = await api(`/period/shared?from=${from}&to=${to}`).catch(() => []);
     setSharedPeriodDays(data);
   }, [api, year, month]);
@@ -2127,19 +2129,21 @@ export default function App() {
     [visibleCalendars, photoCovers],
   );
 
+  const visibleEvents = useMemo(() => {
+    const colorOf = (calId) => calendars.find((c) => c.id === calId)?.color ?? '#3172E0';
+    return events.filter((ev) => visibleIds.includes(ev.calendarId)).map((ev) => ({ ...ev, color: ev.color || colorOf(ev.calendarId) }));
+  }, [events, visibleIds, calendars]);
+
   const eventsByDay = useMemo(() => {
     const map = {};
-    const colorOf = (calId) => calendars.find((c) => c.id === calId)?.color ?? '#3172E0';
-    for (const ev of events) {
-      if (!visibleIds.includes(ev.calendarId)) continue;
+    for (const ev of visibleEvents) {
       const start = new Date(ev.startDt);
       const end   = new Date(ev.endDt);
       const cursorD = new Date(start.getFullYear(), start.getMonth(), start.getDate());
       const endD    = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-      const withColor = { ...ev, color: ev.color || colorOf(ev.calendarId) };
       while (cursorD <= endD) {
         const key = dateKey(cursorD);
-        (map[key] ??= []).push(withColor);
+        (map[key] ??= []).push(ev);
         cursorD.setDate(cursorD.getDate() + 1);
       }
     }
@@ -2147,7 +2151,7 @@ export default function App() {
       map[key].sort(compareDayEvents);
     }
     return map;
-  }, [events, visibleIds, calendars]);
+  }, [visibleEvents]);
 
   const holidaysByDay = useMemo(() => {
     const map = {};
@@ -2194,18 +2198,21 @@ export default function App() {
   const soloCalendar = (id) => setVisibleIds([id]); /* 이 캘린더만 남기고 나머지는 숨김 - "관리 화면"처럼 단독으로 보기 위함 */
   const showAllCalendars = () => setVisibleIds(calendars.map((c) => c.id));
 
-  /* 그리드 가장자리에 채워지는 전월말/익월초 날짜를 클릭했을 때 - 그 날짜로 새 일정을 만들지 않고 해당 월로 이동만 시킨다 */
-  const gotoMonth = (date) => setCursor(new Date(date.getFullYear(), date.getMonth(), 1));
+  /* 그리드 가장자리에 채워지는 전월말/익월초 날짜를 클릭했을 때 - 그 날짜로 새 일정을 만들지 않고 해당 월(주간이면 그 주)로 이동만 시킨다 */
+  const gotoDate = (date) => setCursor(date);
 
-  const openCreateEvent = (date) => {
+  /* times: 주간에서 누른 자리의 { startDt, endDt, allDayYn }. 없으면 그날 9시부터 한 시간 */
+  const openCreateEvent = (date, times) => {
     if (calendars.length === 0) { setAddCalModal('create'); return; }
     const dstr = dateKey(date);
+    eventReturnRef.current = isWeek ? { eventId: null, dayKey: dstr } : null;
     /* 캘린더 하나만 단독으로 보고 있는 중이면 새 일정도 그 캘린더로 기본 지정 */
     const defaultCalendarId = visibleIds.length === 1 ? visibleIds[0] : calendars[0].id;
     setEventModal({
       mode: 'create',
       initial: {
         calendarId: defaultCalendarId, title: '', memo: '', startDt: `${dstr}T09:00`, endDt: `${dstr}T10:00`, allDayYn: 'N', color: '',
+        ...times,
         assigneeUserIds: [],
         recurrenceType: '', recurrenceUntil: '', noEndDate: false, avoidWeekendYn: 'N', avoidHolidayYn: 'N', adjustDirection: 'BEFORE',
         weekdays: [], monthlyMode: 'DAY_OF_MONTH', weekOfMonth: 1, dayOfWeek: 0,
@@ -2217,7 +2224,7 @@ export default function App() {
   const openDaySheet = (d) => { setSelectedDay(d); setDaySheetDay(d); };
   /* 그날 창이 사라지면 누른 날짜 칸으로 포커스를 돌려준다. 다른 달 칸이었으면 달을 넘긴 뒤의 같은 날 칸이다 */
   const focusDayCell = (d) => {
-    document.querySelector(`.calendar-cell[data-day="${dateKey(d)}"]`)?.focus();
+    dayAnchor(document, dateKey(d))?.focus();
   };
   /*
    * 그날 창을 먼저 닫아(포커스가 날짜 칸으로 돌아온 뒤) 일정 모달을 연다. 그래야 모달이 날짜 칸을
@@ -2263,7 +2270,7 @@ export default function App() {
     if (!accessToken) return;
     const targetEventId = new URLSearchParams(window.location.search).get('eventId');
     if (!targetEventId) return;
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({}, '', window.location.pathname + searchWithout(window.location.search, 'eventId'));
     api(`/events/${targetEventId}`).then(openEditEvent).catch(() => {});
   }, [accessToken, api]);
 
@@ -2273,7 +2280,7 @@ export default function App() {
     if (!accessToken) return;
     const targetJoinCode = new URLSearchParams(window.location.search).get('joinCode');
     if (!targetJoinCode) return;
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({}, '', window.location.pathname + searchWithout(window.location.search, 'joinCode'));
     setJoinCodePrefill(targetJoinCode);
     setAddCalModal('join');
   }, [accessToken]);
@@ -2303,6 +2310,11 @@ export default function App() {
   }
 
   const primaryColor = resolveAccentColor(accentColor, resolvedTheme === 'dark');
+
+  /* 넓은 화면은 달력 이동 줄 오른쪽, 휴대폰은 그 줄에 자리가 없어 탭 줄 오른쪽에 둔다 */
+  const viewSwitch = (
+    <SegmentedControl className="calendar-view-switch" label="달력 보기" options={CALENDAR_VIEWS} value={calendarView} onChange={setCalendarView} />
+  );
 
   return (
     <div
@@ -2337,20 +2349,26 @@ export default function App() {
 
       <main className="plan-main">
         <div className="plan-view-tabs">
-          <button type="button" className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} onClick={() => setActiveView('events')}>일정 캘린더</button>
-          <button type="button" className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} onClick={() => setActiveView('period')}>Pink 캘린더</button>
+          <button type="button" className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} aria-current={activeView === 'events' ? 'true' : undefined} onClick={() => setActiveView('events')}>일정 캘린더</button>
+          <button type="button" className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} aria-current={activeView === 'period' ? 'true' : undefined} onClick={() => setActiveView('period')}>Pink 캘린더</button>
+          {compact && activeView === 'events' && viewSwitch}
         </div>
 
         {activeView === 'events' && (
           <>
             <div className="plan-toolbar calendar-toolbar">
               <div className="plan-toolbar-left" data-tour="calendar-nav">
-                <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
-                <span className="plan-month-label">{year}년 {month + 1}월</span>
-                <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
-                <button type="button" className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
+                <button type="button" className="icon-btn" aria-label={isWeek ? '이전 주' : '이전 달'} onClick={() => step(calendarView, -1)}><ChevronIcon direction="left" /></button>
+                {isWeek && compact ? (
+                  <span className="plan-month-label"><span aria-hidden="true">{weekTitleShort(week)}</span><span className="plan-sr-only">{weekTitle(week)}</span></span>
+                ) : (
+                  <span className="plan-month-label">{isWeek ? weekTitle(week) : `${year}년 ${month + 1}월`}</span>
+                )}
+                <button type="button" className="icon-btn" aria-label={isWeek ? '다음 주' : '다음 달'} onClick={() => step(calendarView, 1)}><ChevronIcon direction="right" /></button>
+                <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
               <div className="plan-toolbar-right">
+                {!compact && viewSwitch}
                 <PlanOptionsMenu
                   calendars={calendars}
                   visibleIds={visibleIds}
@@ -2394,15 +2412,24 @@ export default function App() {
               </div>
             ) : (
               <div className="calendar-wrap">
-                <CalendarGrid
-                  year={year} month={month}
-                  eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
-                  onDayClick={compact ? openDaySheet : openCreateEvent}
-                  onOutsideDayClick={(d) => { gotoMonth(d); setSelectedDay(d); if (compact) setDaySheetDay(d); }}
-                  onEventClick={openEditEventFromGrid}
-                  photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
-                  compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
-                />
+                {isWeek ? (
+                  <WeekView
+                    days={week} events={visibleEvents}
+                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay}
+                    compact={compact} loading={loading || eventsLoading}
+                    onEventClick={openEditEventFromGrid} onCreate={openCreateEvent} onOpenDay={openDaySheet}
+                  />
+                ) : (
+                  <CalendarGrid
+                    year={year} month={month}
+                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
+                    onDayClick={compact ? openDaySheet : openCreateEvent}
+                    onOutsideDayClick={(d) => { gotoDate(d); setSelectedDay(d); if (compact) setDaySheetDay(d); }}
+                    onEventClick={openEditEventFromGrid}
+                    photosByDay={photosByDay} accessToken={accessToken} onPhotoClick={setPhotoSheetDay}
+                    compact={compact} selectedKey={shownDayKey} loading={loading || eventsLoading}
+                  />
+                )}
                 {!compact && (
                   <button type="button" className="fab-new-event" data-tour="new-event" aria-label="새 일정" title="새 일정" onClick={() => openCreateEvent(new Date())}>+</button>
                 )}
@@ -2421,10 +2448,10 @@ export default function App() {
 
             <div className="plan-toolbar">
               <div className="plan-toolbar-left">
-                <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}><ChevronIcon direction="left" /></button>
+                <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => step('month', -1)}><ChevronIcon direction="left" /></button>
                 <span className="plan-month-label">{year}년 {month + 1}월</span>
-                <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}><ChevronIcon direction="right" /></button>
-                <button type="button" className="btn-ghost" onClick={() => setCursor(() => { const d = new Date(); d.setDate(1); return d; })}>오늘</button>
+                <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => step('month', 1)}><ChevronIcon direction="right" /></button>
+                <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
             </div>
 
@@ -2436,7 +2463,7 @@ export default function App() {
                 setPeriodCreateDate(markerId ? null : dateKey(date));
                 setShowPeriodModal(true);
               }}
-              onOutsideDayClick={gotoMonth}
+              onOutsideDayClick={gotoDate}
             />
           </>
         )}
@@ -2510,7 +2537,7 @@ export default function App() {
         <RecurrenceRuleManagerModal
           api={api}
           onClose={() => setShowRecurrenceManager(false)}
-          onGoToRule={(rule) => { gotoMonth(new Date(rule.anchorStartDt)); setActiveView('events'); setShowRecurrenceManager(false); }}
+          onGoToRule={(rule) => { gotoDate(new Date(rule.anchorStartDt)); setActiveView('events'); setShowRecurrenceManager(false); }}
           onDeleted={loadEvents}
         />
       )}

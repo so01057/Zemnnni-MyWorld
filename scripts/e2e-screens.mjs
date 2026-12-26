@@ -842,6 +842,21 @@ const APPS = {
       { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
       { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
       { name: 'new-calendar', actions: [{ click: '캘린더 만들기' }, { wait: 400 }] },
+      /*
+       * 주간으로 바꿔 빈 12시 칸의 한가운데(12시 30분)를 눌러 만들고 그 시각에 블록이 선 것을 본다. 폭·테마마다 하나씩 쌓이므로 일정이 없는 날을 누른다.
+       * 휴대폰은 시간표가 없어 + 버튼으로 만들고 목록에서 찾는다
+       */
+      {
+        name: 'week', seed: true, noText: ['undefined', 'NaN'],
+        actions: [
+          { css: '.calendar-view-switch [role="radio"]:has-text("주간")' },
+          { css: '.week-day:not(:has(.week-block)) .week-slot[data-hour="12"], .toolbar-new-event' },
+          { fill: ['[role="dialog"] input.form-input', '지어낸 주간 일정'] }, { click: '저장' },
+          { focus: '.week-block[style*="top: 750px"]:has-text("지어낸 주간 일정"):has-text("오후 12시 30분 ~ 오후 1시 30분"), .week-list-event:has-text("지어낸 주간 일정")' },
+        ],
+      },
+      { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
+      { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },

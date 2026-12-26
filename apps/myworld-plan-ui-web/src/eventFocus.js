@@ -2,12 +2,21 @@
  * @작성자 : zemnnni
  * @파일명 : eventFocus
  * @작성일 : 2026-12-16
- * @설명 : 달력의 일정 막대로 연 수정 창을 닫은 뒤 포커스를 둘 자리. 저장·삭제로 막대가 다시 그려져 연 막대가 사라졌을 때의
+ * @설명 : 달력(월간·주간)의 일정 막대로 연 수정 창을 닫은 뒤 포커스를 둘 자리. 저장·삭제로 막대가 다시 그려져 연 막대가 사라졌을 때의
  *        대체 대상을 고른다. querySelector와 몇 가지 속성만 쓰므로 node:test로 확인한다.
  */
 /* 속성 선택자 값 안의 따옴표·역슬래시를 막는다(CSS.escape가 없는 환경도 같게) */
 function quoteAttr(value) {
   return `"${String(value).replace(/["\\]/g, '\\$&')}"`;
+}
+
+/* 그 날짜를 대신하는 자리: 월 칸, 주간 시간표의 날짜 머리, 휴대폰 주간 목록의 날짜 제목 가운데 지금 그려진 것 */
+export function dayAnchor(root, dayKey) {
+  for (const name of ['calendar-cell', 'week-head-day', 'week-list-day']) {
+    const found = root.querySelector(`.${name}[data-day=${quoteAttr(dayKey)}]`);
+    if (found) return found;
+  }
+  return null;
 }
 
 /*
@@ -16,7 +25,7 @@ function quoteAttr(value) {
  */
 export function eventReturnTarget(root, eventId, dayKey, focusableSelector) {
   if (!root) return null;
-  const cell = dayKey ? root.querySelector(`.calendar-cell[data-day=${quoteAttr(dayKey)}]`) : null;
+  const cell = dayKey ? dayAnchor(root, dayKey) : null;
   if (eventId != null) {
     const bar = `[data-event-id=${quoteAttr(eventId)}]`;
     const found = cell?.querySelector(bar) ?? root.querySelector(bar);
