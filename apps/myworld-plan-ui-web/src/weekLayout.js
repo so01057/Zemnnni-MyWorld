@@ -17,6 +17,7 @@ export const BAR_LANES = 4;
 
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKeyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dayToDate = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 /* 그날이 든 주의 일요일부터 토요일까지 */

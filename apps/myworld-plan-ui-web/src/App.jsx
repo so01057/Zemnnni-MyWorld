@@ -11,7 +11,7 @@ import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSd
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { DayPhotoSheet } from './DayPhotoSheet.jsx';
-import AlbumView from './AlbumView.jsx';
+import AlbumTab from './AlbumTab.jsx';
 import { rememberCalendar } from './album.js';
 import PlanModal from './PlanModal.jsx';
 import DayDetailSheet from './DayDetailSheet.jsx';
@@ -2466,9 +2466,9 @@ export default function App() {
         )}
 
         {activeView === 'album' && (
-          <AlbumView
+          <AlbumTab
             calendars={calendars} visibleIds={visibleIds} loading={loading} failed={calendarsFailed} onRetry={retryCalendars}
-            api={api} accessToken={accessToken} gatewayUrl={GATEWAY_URL}
+            api={api} accessToken={accessToken} gatewayUrl={GATEWAY_URL} myUserId={myUserId}
             onChanged={() => setCoversTick((n) => n + 1)} onGoToDay={goToPhotoDay}
           />
         )}

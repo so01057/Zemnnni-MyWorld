@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shownCalendarId } from './album.js';
+import { isGone, shownCalendarId } from './album.js';
 import {
   LAST_CALENDAR_KEY, MAX_SELECTED, albumUploader, appendPage, deleteNotice, downloadName, groupByMonth, initialCalendarId, needsMoreToCheck,
   nextAfterDelete, photoCaption, photoName, photoPath, readLastCalendar, rememberCalendar, removePhotos, splitMissing, swipeStep, toggleSelected,
@@ -129,4 +129,12 @@ test('캘린더 목록을 다시 읽어도 보던 캘린더를 그대로 두고,
 test('창이 떠 있는 동안에는 캘린더가 없어져도 바꾸지 않는다', () => {
   assert.equal(shownCalendarId('b', true, [{ id: 'a' }], 'a', ['a']), 'b');
   assert.equal(shownCalendarId('b', true, [], null, []), 'b');
+});
+
+test('isGone: 순서와 이름이 바뀌거나 새 캘린더가 앞에 와도 그대로이고, 목록에서 빠졌을 때만 없어진 것이다', () => {
+  assert.equal(isGone([{ id: 'a' }, { id: 'b' }], 'a'), false);
+  assert.equal(isGone([{ id: 'c' }, { id: 'b' }, { id: 'a', calendarName: '새 이름' }], 'a'), false);
+  assert.equal(isGone([{ id: 'c' }, { id: 'b' }], 'a'), true);
+  assert.equal(isGone([], 'a'), true);
+  assert.equal(isGone([{ id: 'a' }], ''), false); /* 고른 적이 없으면 없어진 것도 아니다 */
 });

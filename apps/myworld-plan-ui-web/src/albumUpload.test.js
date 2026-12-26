@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BUSY_CODE, BUSY_MESSAGE, BUSY_WAIT_MS, makeRows, patchRow, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice,
+  BUSY_CODE, BUSY_MESSAGE, BUSY_WAIT_MS, makeRows, patchRow, resultText, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice,
 } from './albumUpload.js';
 
 const file = (name, type = 'image/jpeg', size = 10) => ({ name, type, size });
@@ -57,6 +57,12 @@ test('408을 비롯한 다른 실패는 스스로 다시 보내지 않는다', a
 
 test('기다리는 사이 그만두면 다시 보내지 않고 보내지 않은 것으로 둔다', async () => {
   assert.deepEqual(await run([BUSY_CODE, null], () => true), { result: { status: 'ready', message: '' }, sent: 1, waits: [BUSY_WAIT_MS] });
+});
+
+test('끝난 뒤 남은 것이 있을 때의 글: 한 장도 올리지 못했으면 올린 장수를 말하지 않는다', () => {
+  const failed = patchRow(rowsOf(), 0, { status: 'failed' });
+  assert.equal(resultText(failed.slice(0, 1)), '1장을 올리지 못했어요.');
+  assert.equal(resultText(patchRow(failed, 1, { status: 'done' })), '4장 중 1장 올렸어요. 3장은 올리지 못했어요.');
 });
 
 test('창을 닫은 뒤의 안내: 올린 장수와 올리지 않은 장수. 한 장도 올리지 않았으면 없다', () => {

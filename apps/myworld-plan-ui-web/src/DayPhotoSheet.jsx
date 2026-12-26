@@ -5,6 +5,9 @@
  * @설명 : 날짜 사진 시트 - 캘린더별 썸네일 격자, 원본 보기, 사진 올리기, 대표 바꾸기, 삭제, 변경 이력
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lostNotice } from './album.js';
+import AlbumWarning from './AlbumWarning.jsx';
+import { useKnownCalendar } from './useKnownCalendar.js';
 import {
   applyUploadedPhoto, checkPhotoFile, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
@@ -24,7 +27,12 @@ const ACTION_DONE_MS = 3000; /* 대표로·삭제 완료 문구를 보여 주는
 export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, onClose, onChanged }) {
   const [groups, setGroups] = useState(null); /* [{ calendar, photos, members }] - 사진이 0장인 캘린더도 담는다 */
   const [viewing, setViewing] = useState(null); /* { calendarId, photoId } */
+  /* 올릴 캘린더. 열 때 첫 캘린더이고, 그 뒤에는 사용자가 고를 때만 바뀐다. 목록에서 없어지면(lost) 다시 고를 때까지 올리지 않는다 */
   const [targetId, setTargetId] = useState(calendars[0]?.id ?? '');
+  const { calendar: target, lost } = useKnownCalendar(calendars, targetId);
+  const lostRef = useRef(lost);
+  lostRef.current = lost;
+  const pickedId = lost ? '' : targetId;
   const [upload, setUpload] = useState(null); /* { total, done, running, failures: [{ name, message }] } */
   /*
    * 처리 중에는 버튼과 select를 disabled 대신 aria-disabled로 막는다. disabled는 포커스를 BODY로 떨어뜨려
@@ -54,7 +62,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
 
   useEffect(() => {
     let active = true;
-    setGroups(null);
+    /* 캘린더 목록이 다시 읽혀 새로 받는 동안 보던 사진과 올리기 줄을 그대로 둔다 */
     Promise.all(calendars.map(async (cal) => {
       const photos = await api(`/calendars/${cal.id}/days/${dayKey}/photos`).catch(() => null);
       if (!photos) return null;
@@ -64,11 +72,6 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     return () => { active = false; };
     /* calendars 배열은 렌더마다 새로 만들어지므로 id 목록으로 비교한다 */
   }, [api, dayKey, calendarIdsKey]);
-
-  /* 올릴 캘린더가 보이는 목록에서 빠지면 첫 캘린더로 */
-  useEffect(() => {
-    if (!calendars.some((c) => c.id === targetId)) setTargetId(calendars[0]?.id ?? '');
-  }, [calendarIdsKey]);
 
   /* Escape: 원본 보기면 목록으로, 목록이면 시트를 닫는다. 맨 위 창일 때만(capture 단계, 한글 조합 중이면 무시) */
   /* 올리기·대표 바꾸기·지우기 중(busy)에는 Escape·바탕 누름·✕로 닫지 않는다 */
@@ -127,7 +130,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   /* 고른 사진을 한 장씩 차례로 올린다. 검사에 걸린 장은 보내지 않고 문구만 남긴다 */
   const uploadFiles = async (fileList) => {
     const files = [...(fileList ?? [])];
-    const calendarId = targetId;
+    const calendarId = pickedId;
     if (files.length === 0 || !calendarId || busyRef.current) return;
     setActionError('');
     clearTimeout(actionTimer.current);
@@ -140,6 +143,8 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       const invalid = checkPhotoFile(file);
       if (invalid) {
         failures.push({ name: file.name, message: invalid });
+      } else if (lostRef.current) {
+        failures.push({ name: file.name, message: lostNotice(target.calendarName, '올리지 않았어요').text });
       } else {
         try {
           const form = new FormData();
@@ -267,18 +272,24 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
             </div>
             {groups !== null && calendars.length > 0 && (
               <div className="day-photo-upload">
-                {calendars.length > 1 && (
+                {(calendars.length > 1 || !pickedId) && (
                   <select
                     className="form-select day-photo-upload-target"
                     aria-label="사진을 올릴 캘린더"
-                    value={targetId}
+                    value={pickedId}
                     aria-disabled={busy}
-                    onChange={(e) => { if (!busyRef.current) setTargetId(e.target.value); }}
+                    onChange={(e) => {
+                      if (busyRef.current) return;
+                      setTargetId(e.target.value);
+                      /* 남은 캘린더가 하나면 고른 뒤 고르기 칸이 사라진다 */
+                      if (calendars.length === 1) uploadButtonRef.current?.focus();
+                    }}
                   >
+                    {!pickedId && <option value="" disabled>캘린더 고르기</option>}
                     {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
                   </select>
                 )}
-                <button type="button" className="btn-primary" ref={uploadButtonRef} aria-disabled={busy || !targetId} onClick={() => { if (!busyRef.current && targetId) fileRef.current?.click(); }}>사진 올리기</button>
+                <button type="button" className="btn-primary" ref={uploadButtonRef} aria-disabled={busy || !pickedId} onClick={() => { if (!busyRef.current && pickedId) fileRef.current?.click(); }}>사진 올리기</button>
                 <input
                   ref={fileRef}
                   type="file"
@@ -290,6 +301,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
               </div>
             )}
           </>
+        )}
+        {!viewPhoto && lost && !busy && (
+          <AlbumWarning>{lostNotice(target.calendarName, calendars.length > 0 ? '사진을 올릴 수 없어요. 올릴 캘린더를 다시 골라 주세요' : '사진을 올릴 수 없어요').text}</AlbumWarning>
         )}
         {/*
           * 진행 안내 자리. 원본 보기와 목록을 오가도 같은 요소로 남아 있어야

@@ -27,6 +27,9 @@ export function makeRows(files, takenDays, today) {
 
 export const patchRow = (rows, id, patch) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r));
 
+/* 앞 장 때문에 보내지 않기로 한 줄. 까닭은 창에 한 번만 보이므로 줄에는 글을 달지 않는다 */
+export const blockRows = (rows, ids) => rows.map((r) => (ids.includes(r.id) ? { ...r, status: 'failed', message: '' } : r));
+
 export const canSend = (row) => row.status === 'ready' || row.status === 'failed';
 
 export const setDay = (rows, id, day) => patchRow(rows, id, { day, undated: false });
@@ -37,6 +40,8 @@ export const setAllDays = (rows, day) => rows.map((r) => (canSend(r) ? { ...r, d
 export function sendOrder(rows) {
   return rows.filter(canSend).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
 }
+
+export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /*
  * 한 장을 보낸다. 자리가 없다는 답이면 기다렸다가 같은 장을 두 번까지 다시 보낸다. 다른 실패는 다시 보내지 않는다.
@@ -59,10 +64,17 @@ export async function sendPhoto(send, { wait, isStopped, messageOf }) {
 
 export const countOf = (rows, status) => rows.filter((r) => r.status === status).length;
 
+/* 한 번 보내기가 끝났는데 올리지 못한 것이 남았을 때 창에 보일 글 */
+export function resultText(rows) {
+  const done = countOf(rows, 'done');
+  const left = rows.length - done;
+  return done === 0 ? `${left}장을 올리지 못했어요.` : `${rows.length}장 중 ${done}장 올렸어요. ${left}장은 올리지 못했어요.`;
+}
+
 /* 창을 닫은 뒤 앨범에 보일 안내. 한 장도 올리지 않았으면 null */
-export function uploadNotice(rows) {
+export function uploadNotice(rows, noun = '사진') {
   const done = countOf(rows, 'done');
   if (done === 0) return null;
   const left = rows.length - done;
-  return { warn: false, text: `사진 ${done}장을 올렸어요.${left > 0 ? ` ${left}장은 올리지 않았어요.` : ''}` };
+  return { warn: false, text: `${noun} ${done}장을 올렸어요.${left > 0 ? ` ${left}장은 올리지 않았어요.` : ''}` };
 }

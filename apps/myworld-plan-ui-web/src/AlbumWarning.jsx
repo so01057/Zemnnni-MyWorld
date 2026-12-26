@@ -6,11 +6,11 @@
  *        성공과 진행 안내에는 쓰지 않는다.
  *
  * Props:
- *   className, children
+ *   className, id, children
  */
-export default function AlbumWarning({ className, children }) {
+export default function AlbumWarning({ className = '', id, children }) {
   return (
-    <p className={`day-photo-error ${className}`} role="alert">
+    <p id={id} className={`day-photo-error ${className}`} role="alert">
       <span className="day-photo-error-icon" aria-hidden="true">!</span><span>{children}</span>
     </p>
   );

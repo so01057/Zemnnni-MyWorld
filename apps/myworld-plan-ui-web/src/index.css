@@ -43,6 +43,14 @@
   --viewer-text: #E6EDF3;
   --viewer-warning: #E3B341;
   --viewer-danger: #FF7B72;
+  /* 기프티콘 크게 보기는 바코드를 찍을 수 있게 테마와 상관없이 밝다 */
+  --bright-bg: #FFFFFF;
+  --bright-surface: #E9ECF0;
+  --bright-border: #C8CDD3;
+  --bright-text: #1A1D21;
+  --bright-text-2: #495057;
+  --bright-warning: #8A5C00;
+  --bright-danger: #C92A2A;
 }
 
 /* 다크 값이 공통 토큰(@myworld/ui-common themeTokens.css)과 같은 것은 공통 토큰을 따른다 */
@@ -685,7 +693,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   display: flex; align-items: flex-start; gap: 6px;
   margin: 4px 0 8px; font-size: 0.82rem;
   color: var(--mw-color-warning, #8a5c00);
-  overflow-wrap: anywhere;
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 .day-photo-error-icon {
   flex: none;
@@ -714,9 +722,9 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .album-toolbar > :first-child { margin: 0 auto 0 0; min-width: 0; }
 .album-toolbar > button { flex-shrink: 0; min-height: 40px; }
-.album-toolbar button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.album-toolbar button[aria-disabled="true"], .gifticon-expiry-row button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 /* 처리 중인 단추는 포커스를 가진 채라 흐리게 하지 않는다 */
-.myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
+.myworld-dialog-actions button.btn-primary[aria-busy="true"], .myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
 .album-calendar { width: auto; max-width: 100%; min-height: 40px; }
 .album-calendar-name, .album-selected-count { font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album-months { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
@@ -736,6 +744,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 실패 안내는 그날 사진 창의 .day-photo-error 모양이다. 여기서는 자리와 크기만 맞춘다 */
 .day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; color: var(--mw-color-warning); }
 .day-photo-error.album-more-failed { justify-content: center; margin: 0 0 8px; font-size: 0.88rem; }
+.album .empty-state { word-break: keep-all; overflow-wrap: anywhere; }
 .album-status, .album-more { margin: 24px 0; text-align: center; color: var(--color-text-2); }
 .album-month-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; scroll-margin-top: 180px; }
 .album-month-title:focus { outline: none; }
@@ -841,6 +850,69 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 }
 .photo-viewer-menu-list button:hover { background: var(--viewer-bg); }
 .photo-viewer-menu-list button.danger { color: var(--viewer-danger); }
+
+/* ── 앨범 탭의 기프티콘 보관함 ── */
+.album-kind, .gifticon-filter { align-self: flex-start; }
+.gifticon-filter { margin: 6px 0; }
+.mw-segmented.album-kind, .mw-segmented.gifticon-filter { --mw-segmented-accent: var(--mw-color-primary-text); }
+.gifticon-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.gifticon-grid > li { min-width: 0; display: flex; }
+.gifticon-card {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-bg-surface); color: var(--color-text-1); font: inherit; text-align: left; cursor: pointer;
+}
+.gifticon-card:hover { border-color: var(--color-border-hover); }
+.gifticon-card:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+/* 세로로 긴 그림이 많다. 잘리지 않게 안에 맞춘다 */
+.gifticon-picture { position: relative; display: block; aspect-ratio: 3 / 4; margin-bottom: 6px; overflow: hidden; border-radius: var(--radius-sm); background: var(--photo-placeholder); }
+.gifticon-image { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.gifticon-image img { width: 100%; height: 100%; object-fit: contain; }
+.gifticon-image-failed { padding: 8px; font-size: 0.8rem; text-align: center; color: var(--color-text-2); word-break: keep-all; }
+.gifticon-card.used .gifticon-image img { filter: blur(10px); opacity: 0.7; }
+.gifticon-used { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; }
+.gifticon-used-mark { padding: 5px 12px; border-radius: 16px; background: var(--photo-date-chip-bg); color: var(--photo-on-text); font-size: 0.9rem; font-weight: 700; }
+.gifticon-used-by { max-width: 100%; padding: 3px 8px; border-radius: var(--radius-sm); background: var(--photo-date-chip-bg); color: var(--photo-on-text); font-size: 0.75rem; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.gifticon-title { font-size: 0.92rem; font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.gifticon-expiry { font-size: 0.82rem; color: var(--color-text-2); word-break: keep-all; }
+.gifticon-expiry.soon, .gifticon-expiry.past { font-weight: 700; color: var(--mw-color-warning); }
+.gifticon-uploader { font-size: 0.78rem; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 올리기·고치기 창의 이름과 만료일 칸 */
+.gifticon-upload-field { display: block; width: 100%; }
+.gifticon-upload-field .form-label { margin-bottom: 2px; }
+.gifticon-upload-preview { height: 84px; object-fit: contain; }
+.gifticon-expiry-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* 156px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
+.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 156px; min-width: 0; max-width: max-content; }
+.gifticon-expiry-row .btn-ghost { flex-shrink: 0; }
+
+/* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
+.gifticon-viewer {
+  --viewer-bg: var(--bright-bg); --viewer-surface: var(--bright-surface); --viewer-text: var(--bright-text);
+  --viewer-warning: var(--bright-warning); --viewer-danger: var(--bright-danger); --mw-color-warning: var(--bright-warning);
+  --photo-badge-bg: var(--bright-surface);
+  --color-bg-alt: var(--bright-surface); --color-border: var(--bright-border); --color-text-1: var(--bright-text); --color-text-2: var(--bright-text-2);
+  color-scheme: light;
+}
+.gifticon-viewer .photo-viewer-caption p { margin: 0; }
+.gifticon-viewer-title { font-size: 1rem; font-weight: 700; }
+.gifticon-viewer-stage { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.gifticon-viewer-stage:focus-visible { outline: 2px solid var(--viewer-text); outline-offset: -2px; }
+.gifticon-viewer-picture { position: relative; width: min(100%, 560px); margin: 0 auto; overflow: hidden; }
+.gifticon-viewer-thumb, .gifticon-viewer-original { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gifticon-viewer-picture.blurred { background: var(--viewer-surface); }
+.gifticon-viewer-picture.blurred .gifticon-viewer-thumb { filter: blur(24px); opacity: 0.7; }
+.gifticon-viewer-picture > .gifticon-used-mark { position: absolute; left: 50%; top: min(50%, 30vh); transform: translate(-50%, -50%); font-size: 1.1rem; }
+.gifticon-viewer-failed { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.gifticon-viewer-footer { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--bright-border); text-align: center; word-break: keep-all; }
+.gifticon-viewer-footer p { margin: 0; font-size: 0.92rem; }
+.gifticon-viewer-message { font-weight: 600; }
+.gifticon-viewer-message:empty { display: none; }
+.gifticon-viewer-use { width: min(100%, 420px); min-height: 52px; font-size: 1.05rem; }
+.gifticon-viewer-actions { display: flex; gap: 8px; width: min(100%, 420px); }
+.gifticon-viewer-actions button { flex: 1; min-height: 48px; }
+.gifticon-viewer-actions button[aria-busy="true"] { opacity: 1; cursor: progress; }
 
 /* ── 좁은 화면에서 날짜를 누르면 아래에서 올라오는 그날 창 ── */
 .modal-overlay.day-sheet-overlay { align-items: flex-end; padding: 0; }
@@ -1292,14 +1364,15 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .calendar-toolbar .btn-ghost { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
-  .form-input, .form-textarea, .form-select, .myworld-segmented-date .myworld-seg, .myworld-dialog .myworld-withdrawal-field input { font-size: 16px; }
+  .form-input, .form-textarea, .form-select, .myworld-segmented-date .myworld-seg, .myworld-withdrawal-dialog .myworld-withdrawal-field input { font-size: 16px; }
 
   /* 탭 줄 오른쪽의 월간·주간. 320px에서도 탭 세 개와 한 줄에 들어가고 줄 높이를 거의 늘리지 않게 좁힌다 */
   .plan-view-tab, .modal-tab { min-height: 44px; }
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }
   .notif-time-setting .form-input { min-height: 44px; }

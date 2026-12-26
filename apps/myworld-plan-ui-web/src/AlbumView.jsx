@@ -2,48 +2,38 @@
  * @작성자 : zemnnni
  * @파일명 : AlbumView
  * @작성일 : 2026-12-26
- * @설명 : 앨범 탭. 캘린더 하나의 사진을 월별 격자로 훑고, 크게 보고, 올리고, 여러 장을 골라 지운다. 탭을 열 때마다 새로 읽는다.
+ * @설명 : 앨범 탭의 사진. 캘린더 하나의 사진을 월별 격자로 훑고, 크게 보고, 올리고, 여러 장을 골라 지운다. 탭을 열 때마다 새로 읽는다.
  *        읽기·지우기는 useAlbum, 판단은 album.js, 크게 보기는 PhotoViewer, 올리기 창은 AlbumUpload가 맡는다.
  *
  * Props:
- *   calendars, visibleIds     /calendars 순서의 캘린더와 달력에 보이는 캘린더
- *   loading, failed, onRetry  캘린더 목록을 받는 중인지, 못 받았는지
- *   onChanged()               사진을 올리거나 지운 뒤. 부모가 월 칸 대표를 다시 받는다
+ *   calendars, calendarPick  캘린더 고르기(useShownCalendar). 기프티콘과 같이 쓴다
+ *   noCalendars(notice)      캘린더가 하나도 없을 때 그릴 것
+ *   onChanged()  사진을 올리거나 지운 뒤. 부모가 월 칸 대표를 다시 받는다
  *   onGoToDay(calendarId, 'YYYY-MM-DD')
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AuthorizedImage, Dialog, ScrollFade, closeUnlessBusy, getSafeLocalStorage, prefersReducedMotion } from '@myworld/ui-common';
 import {
-  MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, lostNotice, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
-  readLastCalendar, rememberCalendar, shownCalendarId, toggleSelected,
+  MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, isGone, lostNotice, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
+  rememberCalendar, toggleSelected,
 } from './album.js';
 import AlbumUpload, { readRows } from './AlbumUpload.jsx';
 import AlbumWarning from './AlbumWarning.jsx';
+import CalendarPicker from './CalendarPicker.jsx';
 import { PHOTO_ACCEPT, gatewayImageUrl } from './dayPhotos.js';
 import { focusLost } from './eventFocus.js';
 import PhotoViewer from './PhotoViewer.jsx';
 import { useAlbum } from './useAlbum.js';
 import { useBackClose } from './useBackClose.js';
+import { useShownCalendar } from './useShownCalendar.js';
+import { watchNear } from './watchNear.js';
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE = 10;
-/* 화면 위아래로 이만큼 가까워지면 썸네일을 받고, 멀어지면 놓는다. 사진이 많아도 그려 둔 그림이 쌓이지 않는다 */
-const NEAR_MARGIN = '600px 0px';
-/* 창 크기가 바뀌는 순간에는 보이는 칸도 잠깐 멀어졌다고 온다. 이만큼 계속 멀 때만 놓아 그림이 한꺼번에 깜빡이지 않게 한다 */
+/* 가까워지면 썸네일을 받고 멀어지면 놓는다. 사진이 많아도 그려 둔 그림이 쌓이지 않는다.
+   창 크기가 바뀌는 순간에는 보이는 칸도 잠깐 멀어졌다고 온다. 이만큼 계속 멀 때만 놓아 그림이 한꺼번에 깜빡이지 않게 한다 */
 const RELEASE_MS = 1000;
 const CHECK_PATH = 'M5 12.5l4.5 4.5L19 7.5';
-
-/* 칸마다 관찰자를 만들지 않고 하나를 함께 쓴다 */
-const nearCallbacks = new WeakMap();
-let nearObserver = null;
-function watchNear(el, onChange) {
-  nearObserver ??= new IntersectionObserver((entries) => {
-    for (const entry of entries) nearCallbacks.get(entry.target)?.(entry.isIntersecting);
-  }, { rootMargin: NEAR_MARGIN });
-  nearCallbacks.set(el, onChange);
-  nearObserver.observe(el);
-  return () => { nearObserver.unobserve(el); nearCallbacks.delete(el); };
-}
 
 /* 길게 누르기(터치). 손가락이 움직이면 스크롤로 보고 그만둔다. 길게 눌렀으면 뒤이은 click을 한 번 무시한다 */
 function useLongPress(onLongPress) {
@@ -123,7 +113,7 @@ function CheckIcon() {
   );
 }
 
-export default function AlbumView({ calendars, visibleIds, loading, failed, onRetry, api, accessToken, gatewayUrl, onChanged, onGoToDay }) {
+export default function AlbumView({ calendars, calendarPick, noCalendars, api, accessToken, gatewayUrl, onChanged, onGoToDay }) {
   const [selected, setSelected] = useState(null); /* null이면 고르는 중이 아니다. 고르는 중이면 고른 id의 Set */
   const [notice, setNotice] = useState(null); /* { warn, text } */
   const [viewingId, setViewingId] = useState(null);
@@ -131,12 +121,8 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
   const [deleting, setDeleting] = useState(false);
   const [jump, setJump] = useState(null); /* { month, ready } */
   const [upload, setUpload] = useState(null); /* 올리려고 고른 사진들과 그때의 캘린더 { rows, calendar }. null이면 올리기 창이 닫혀 있다 */
-  const [remembered] = useState(() => readLastCalendar(getSafeLocalStorage()));
-  const [shown, setShown] = useState(null); /* 보고 있는 캘린더 id */
   const holding = upload !== null || viewingId !== null || confirming !== null || selected !== null;
-  const calendarId = shownCalendarId(shown, holding, calendars, remembered, visibleIds);
-  if (calendarId !== shown) setShown(calendarId);
-  const lost = !calendars.some((c) => c.id === calendarId);
+  const { calendarId, calendar, lost, pick: showCalendar } = useShownCalendar(calendarPick, calendars, holding);
   const album = useAlbum(api, calendarId);
   const { photos, months, members, cursor, moreFailed, loadMore, loadUntilMonth, deletePhotos } = album;
 
@@ -163,8 +149,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
 
   const pickCalendar = (id) => {
     jumpRef.current += 1;
-    rememberCalendar(getSafeLocalStorage(), id);
-    setShown(id);
+    showCalendar(id);
     setSelected(null);
     setNotice(null);
     setJump(null);
@@ -248,7 +233,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     setConfirming(null);
     setSelected(null);
     setViewingId(null);
-    setNotice(lostNotice(what));
+    setNotice(lostNotice(calendar.calendarName, what));
   };
 
   const confirmDelete = async () => {
@@ -287,7 +272,6 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     /* 파일 고르기 창이 닫히며 포커스가 빠졌을 수 있다. 올리기 창을 닫으면 돌아올 자리를 먼저 잡는다 */
     uploadButtonRef.current?.focus();
     setNotice(null);
-    const calendar = calendars.find((c) => c.id === calendarId);
     setUpload({ rows: await readRows(files), calendar });
   };
 
@@ -297,19 +281,10 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     onChanged();
   };
 
-  if (calendars.length === 0 && !holding) {
-    if (loading) return <p className="album-status" role="status">캘린더 불러오는 중…</p>;
-    return (
-      <div className="empty-state" role={failed ? 'alert' : undefined}>
-        {notice?.warn && <AlbumWarning className="album-notice">{notice.text}</AlbumWarning>}
-        <p>{failed ? '캘린더를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' : '아직 참여 중인 캘린더가 없어요. 일정 캘린더에서 캘린더를 만들면 사진을 모아 볼 수 있어요.'}</p>
-        {failed && <button type="button" className="btn-primary" onClick={onRetry}>다시 시도</button>}
-      </div>
-    );
-  }
-
   const askDelete = () => { if (selected.size > 0) setConfirming([...selected]); };
   const closeConfirm = closeUnlessBusy(() => setConfirming(null), deleting);
+
+  if (calendars.length === 0 && !holding) return noCalendars(notice);
 
   return (
     <div className="album" ref={rootRef} tabIndex={-1} role="region" aria-label="앨범">
@@ -324,13 +299,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
             </>
           ) : (
             <>
-              {calendars.length > 1 ? (
-                <select className="form-select album-calendar" aria-label="앨범을 볼 캘린더" value={calendarId} onChange={(e) => pickCalendar(e.target.value)}>
-                  {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
-                </select>
-              ) : (
-                <p className="album-calendar-name">{calendars[0]?.calendarName}</p>
-              )}
+              <CalendarPicker calendars={calendars} calendarId={calendarId} label="앨범을 볼 캘린더" onPick={pickCalendar} />
               <button key="upload" type="button" className="btn-primary" ref={uploadButtonRef} onClick={() => fileRef.current.click()}>사진 올리기</button>
               <input key="files" ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={pickFiles} />
               {photos.length > 0 && <button key="select" type="button" className="btn-secondary" ref={selectButtonRef} onClick={() => { setNotice(null); setSelected(new Set()); }}>선택</button>}
@@ -398,7 +367,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
       )}
       {upload && (
         <AlbumUpload
-          initialRows={upload.rows} calendar={upload.calendar} lost={!calendars.some((c) => c.id === upload.calendar.id)} api={api}
+          initialRows={upload.rows} calendar={upload.calendar} lost={isGone(calendars, upload.calendar.id)} api={api}
           onUploaded={afterUpload} onClose={(result) => { setUpload(null); setNotice(result); }}
         />
       )}
