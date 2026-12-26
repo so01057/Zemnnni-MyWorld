@@ -57,9 +57,8 @@ public class AuthController {
         return ApiResponse.success(tokens.response());
     }
 
-    /* 통합계정 전체(모든 서비스)의 토큰을 무효화한다. 사용자는 게이트웨이가 Bearer JWT를 검증하고 넣어 준
-       X-User-Id로 식별하고, 토큰이 없거나 무효면 리프레시 토큰 쿠키로 찾는다. 리프레시 토큰도 전부 무효화해서
-       로그아웃 후엔 세션이 연장되지 않는다. */
+    /* 통합계정 전체(모든 서비스)의 토큰을 무효화한다. 로그아웃하면 이 브라우저의 로그인이 모두 끝난다.
+       리프레시 토큰도 전부 무효화해서 로그아웃 후엔 세션이 연장되지 않는다. */
     @PostMapping("/logout")
     public ApiResponse<Void> logout(@RequestHeader(value = AuthConstants.HEADER_USER_ID, required = false) String userId,
                                     HttpServletRequest request, HttpServletResponse response) {

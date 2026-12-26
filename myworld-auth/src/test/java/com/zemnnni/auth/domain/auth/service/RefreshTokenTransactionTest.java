@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -51,6 +52,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * @작성자 : zemnnni
@@ -74,7 +79,7 @@ import static org.mockito.BDDMockito.given;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LogoutTimeRecorder.class, UserRowLock.class,
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRowLock.class,
         RefreshTokenTransactionTest.TestBeans.class})
 class RefreshTokenTransactionTest {
 
@@ -128,6 +133,7 @@ class RefreshTokenTransactionTest {
     @MockBean private PasswordEncoder passwordEncoder;
     @MockBean private StringRedisTemplate stringRedisTemplate;
     @MockBean private UserRoleResolver userRoleResolver;
+    @MockBean private LogoutTimeRecorder logoutTimeRecorder;
 
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private String userId;
@@ -137,9 +143,13 @@ class RefreshTokenTransactionTest {
         clock.reset();
         given(settingService.getInt(anyString(), anyInt())).willReturn(30);
         given(userRoleResolver.resolvePrimaryRole(anyString())).willReturn("USER");
-        userId = userRepository.save(User.builder()
+        userId = newUser("t75");
+    }
+
+    private String newUser(final String nickname) {
+        return userRepository.save(User.builder()
                 .id(UlidUtils.generate())
-                .nickname("t75")
+                .nickname(nickname)
                 .status("ACTIVE")
                 .useYn(YnUtils.Y)
                 .build()).getId();
@@ -151,7 +161,160 @@ class RefreshTokenTransactionTest {
     }
 
     private int liveTokenCount() {
-        return refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N).size();
+        return liveTokenCount(userId);
+    }
+
+    private int liveTokenCount(final String ownerId) {
+        return refreshTokenRepository.findAllByUserIdAndRevokedYn(ownerId, YnUtils.N).size();
+    }
+
+    @Test
+    @DisplayName("살아 있는 쿠키만으로 로그아웃하면 토큰이 모두 끊기고 로그아웃 시각이 적힌다")
+    void logoutByLiveCookieRecordsLogoutTime() {
+        String raw = refreshTokenService.issue(userId);
+        refreshTokenService.issue(userId);
+
+        authService.logout(null, raw);
+
+        assertThat(liveTokenCount()).isZero();
+        verify(logoutTimeRecorder).record(userId);
+    }
+
+    @Test
+    @DisplayName("쿠키만으로 한 로그아웃도 로그아웃 시각을 적지 못하면 토큰을 끊지 않는다")
+    void logoutByCookieRollsBackWhenLogoutTimeIsNotRecorded() {
+        String raw = refreshTokenService.issue(userId);
+        doThrow(new IllegalStateException("made-up")).when(logoutTimeRecorder).record(userId);
+
+        assertThatThrownBy(() -> authService.logout(null, raw)).hasMessage("made-up");
+
+        assertThat(liveTokenCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("끊긴 쿠키, 모르는 값, 빈 값만으로 한 로그아웃은 아무것도 바꾸지 않는다")
+    void logoutByUnusableCookieChangesNothing() {
+        String revoked = refreshTokenService.issue(userId);
+        refreshTokenService.revokeAllForUser(userId);
+        refreshTokenService.issue(userId);
+
+        authService.logout(null, revoked);
+        authService.logout(null, "made-up");
+        authService.logout(null, " ");
+        authService.logout(null, null);
+
+        assertThat(liveTokenCount()).isEqualTo(1);
+        verify(logoutTimeRecorder, never()).record(anyString());
+    }
+
+    @Test
+    @DisplayName("만료된 쿠키만으로 한 로그아웃은 아무것도 바꾸지 않는다")
+    void logoutByExpiredCookieChangesNothing() {
+        String expired = refreshTokenService.issue(userId);
+        clock.plusSeconds(Duration.ofDays(30).toSeconds() + 1);
+        refreshTokenService.issue(userId);
+
+        authService.logout(null, expired);
+
+        assertThat(liveTokenCount()).isEqualTo(2);
+        verify(logoutTimeRecorder, never()).record(anyString());
+    }
+
+    @Test
+    @DisplayName("갱신으로 바뀐 쿠키는 29초 뒤에는 로그아웃 처리된다")
+    void logoutByRotatedCookieWithinGrace() {
+        String rotated = refreshTokenService.issue(userId);
+        authService.refresh(rotated);
+        clock.plusSeconds(29);
+
+        authService.logout(null, rotated);
+
+        assertThat(liveTokenCount()).isZero();
+        verify(logoutTimeRecorder).record(userId);
+    }
+
+    @Test
+    @DisplayName("갱신으로 바뀐 지 30초가 된 쿠키로는 아무것도 바꾸지 않는다")
+    void logoutByRotatedCookieAfterGraceChangesNothing() {
+        String rotated = refreshTokenService.issue(userId);
+        authService.refresh(rotated);
+        clock.plusSeconds(30);
+
+        authService.logout(null, rotated);
+
+        assertThat(liveTokenCount()).isEqualTo(1);
+        verify(logoutTimeRecorder, never()).record(anyString());
+    }
+
+    @Test
+    @DisplayName("갱신으로 바뀐 지 30초 안이어도 로그아웃으로 끊긴 쿠키로는 아무것도 바꾸지 않는다")
+    void logoutByCookieRevokedDuringGraceChangesNothing() {
+        String rotated = refreshTokenService.issue(userId);
+        authService.refresh(rotated);
+        refreshTokenService.revokeAllForUser(userId);
+        refreshTokenService.issue(userId);
+        clock.plusSeconds(5);
+
+        authService.logout(null, rotated);
+
+        assertThat(liveTokenCount()).isEqualTo(1);
+        verify(logoutTimeRecorder, never()).record(anyString());
+    }
+
+    @Test
+    @DisplayName("살아 있다고 본 뒤 잠그기 전에 끊긴 토큰이면 아무것도 바꾸지 않는다")
+    void ownerIsCheckedAgainAfterLock() {
+        RefreshTokenService.LiveTokenOwner owner = refreshTokenService.findLiveOwner(refreshTokenService.issue(userId)).orElseThrow();
+        refreshTokenService.revokeAllForUser(userId);
+        refreshTokenService.issue(userId);
+
+        refreshTokenService.revokeAllForOwner(owner, AuthService.LOGOUT_LOCK_WAIT_LIMIT_MS, () -> logoutTimeRecorder.record(userId));
+
+        assertThat(liveTokenCount()).isEqualTo(1);
+        verify(logoutTimeRecorder, never()).record(anyString());
+    }
+
+    @Test
+    @DisplayName("로그아웃은 같은 사용자를 한 번만 처리한다")
+    void logoutOfSameUserIsDoneOnce() {
+        String raw = refreshTokenService.issue(userId);
+
+        authService.logout(userId, raw);
+
+        assertThat(liveTokenCount()).isZero();
+        verify(logoutTimeRecorder, times(1)).record(anyString());
+    }
+
+    @Test
+    @DisplayName("로그아웃하면 그 브라우저의 로그인이 모두 끝난다")
+    void logoutEndsEveryLoginOfTheBrowser() {
+        String otherUserId = newUser("t94-other");
+        refreshTokenService.issue(userId);
+        String cookie = refreshTokenService.issue(otherUserId);
+
+        authService.logout(userId, cookie);
+
+        assertThat(liveTokenCount()).isZero();
+        assertThat(liveTokenCount(otherUserId)).isZero();
+        verify(logoutTimeRecorder).record(userId);
+        verify(logoutTimeRecorder).record(otherUserId);
+    }
+
+    @Test
+    @DisplayName("끊긴 쿠키로는 다른 로그인을 끝내지 않는다")
+    void logoutLeavesOwnerOfRevokedCookieAlone() {
+        String otherUserId = newUser("t94-other");
+        refreshTokenService.issue(userId);
+        String revoked = refreshTokenService.issue(otherUserId);
+        refreshTokenService.revokeAllForUser(otherUserId);
+        refreshTokenService.issue(otherUserId);
+
+        authService.logout(userId, revoked);
+
+        assertThat(liveTokenCount()).isZero();
+        assertThat(liveTokenCount(otherUserId)).isEqualTo(1);
+        verify(logoutTimeRecorder).record(userId);
+        verify(logoutTimeRecorder, never()).record(otherUserId);
     }
 
     private void assertRefreshRejected(final String rawToken, final AuthErrorCode expected) {
@@ -237,12 +400,7 @@ class RefreshTokenTransactionTest {
         String first = refreshTokenService.issue(userId);
         authService.refresh(first);
         refreshTokenService.issue(userId);
-        String otherUserId = userRepository.save(User.builder()
-                .id(UlidUtils.generate())
-                .nickname("t75-other")
-                .status("ACTIVE")
-                .useYn(YnUtils.Y)
-                .build()).getId();
+        String otherUserId = newUser("t75-other");
         String otherRaw = refreshTokenService.issue(otherUserId);
         clock.plusSeconds(31);
 

@@ -68,6 +68,13 @@ public class RefreshTokenService {
     }
 
     public record RotationResult(String userId, String rawToken) {}
+
+    /* 살아 있는 토큰의 주인. checkedAt은 살아 있다고 본 시각이고, 잠근 뒤 다시 볼 때도 이 시각을 기준으로 한다 */
+    public record LiveTokenOwner(String userId, String tokenHash, LocalDateTime checkedAt) {}
+
+    /* 토큰을 지금 갱신에 쓰면 어떻게 되는지. LIVE만 새 토큰을 받는다 */
+    private enum TokenStatus { LIVE, EXPIRED, REVOKED, REUSED }
+
     private record IssuedToken(RefreshToken entity, String rawToken) {}
 
     /**
@@ -104,26 +111,20 @@ public class RefreshTokenService {
         final RefreshToken token = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
 
-        if (token.getExpiresDt().isBefore(now)) {
+        final LocalDateTime absoluteExpiresDt = absoluteExpiry(token.getAbsoluteExpiresDt(), token.getCreateDt(), now);
+        final TokenStatus status = statusOf(token.getExpiresDt(), absoluteExpiresDt, token.getRevokedYn(), token.getRotatedDt(), now);
+        if (status == TokenStatus.EXPIRED) {
             throw new ZemnnniException(AuthErrorCode.SESSION_EXPIRED);
         }
-        /* 절대 수명: 컬럼 추가 전 발급분은 발급일 기준으로 계산 */
-        final LocalDateTime absoluteExpiresDt = token.getAbsoluteExpiresDt() != null
-                ? token.getAbsoluteExpiresDt()
-                : (token.getCreateDt() != null ? token.getCreateDt() : now).plusDays(ABSOLUTE_MAX_DAYS);
-        if (absoluteExpiresDt.isBefore(now)) {
-            throw new ZemnnniException(AuthErrorCode.SESSION_EXPIRED);
+        if (status == TokenStatus.REVOKED) {
+            log.debug("[RefreshTokenService] 로그아웃·전체 끊기로 끊긴 토큰 - 거절. userId: {}", token.getUserId());
+            throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
         }
-
+        if (status == TokenStatus.REUSED) {
+            revokeAfterReuse(token.getUserId(), locked);
+            throw new RefreshTokenReusedException();
+        }
         if (YnUtils.isY(token.getRevokedYn())) {
-            if (token.getRotatedDt() == null) {
-                log.debug("[RefreshTokenService] 로그아웃·전체 끊기로 끊긴 토큰 - 거절. userId: {}", token.getUserId());
-                throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
-            }
-            if (!token.getRotatedDt().isAfter(graceCutoff(now))) {
-                revokeAfterReuse(token.getUserId(), locked);
-                throw new RefreshTokenReusedException();
-            }
             log.debug("[RefreshTokenService] 유예 기간 내 재사용 - 다른 앱과의 동시 갱신으로 판단, 정상 처리. userId: {}", token.getUserId());
         }
 
@@ -157,6 +158,21 @@ public class RefreshTokenService {
     public void revokeAllForUser(final String userId, final long lockWaitLimitMs, final Runnable afterRevoked) {
         userRowLock.lockUser(userId, lockWaitLimitMs);
         revokeAll(userId);
+        refreshTokenRepository.flush();
+        afterRevoked.run();
+    }
+
+    /**
+     * 살아 있는 토큰의 주인에게 위와 같은 전체 끊기를 한다. 사용자 행을 잠근 뒤 그 토큰을 다시 보고,
+     * 그사이 끊겼으면 아무것도 바꾸지 않고 afterRevoked도 돌리지 않는다.
+     */
+    @Transactional
+    public void revokeAllForOwner(final LiveTokenOwner owner, final long lockWaitLimitMs, final Runnable afterRevoked) {
+        userRowLock.lockUser(owner.userId(), lockWaitLimitMs);
+        if (findLiveState(owner.tokenHash(), owner.checkedAt()).isEmpty()) {
+            return;
+        }
+        revokeAll(owner.userId());
         refreshTokenRepository.flush();
         afterRevoked.run();
     }
@@ -208,13 +224,45 @@ public class RefreshTokenService {
         return now.minusSeconds(REUSE_GRACE_PERIOD_SECONDS);
     }
 
+    /* 절대 수명: 컬럼 추가 전 발급분은 발급일 기준으로 계산 */
+    private static LocalDateTime absoluteExpiry(final LocalDateTime absoluteExpiresDt, final LocalDateTime createDt,
+                                                final LocalDateTime now) {
+        return absoluteExpiresDt != null ? absoluteExpiresDt : (createDt != null ? createDt : now).plusDays(ABSOLUTE_MAX_DAYS);
+    }
+
     /**
-     * 로그아웃 시점에 액세스 토큰이 이미 만료돼 있어도, 리프레시 토큰 쿠키로 사용자를
-     * 식별해 무효화할 수 있도록 하는 헬퍼.
+     * 로그아웃이 리프레시 토큰 쿠키로 사용자를 찾을 때 쓴다. 살아 있는 토큰(지금 갱신에 쓰면 새 토큰을 받는 것)의 주인만 돌려준다.
+     * 끊긴 토큰, 만료된 토큰, 모르는 값이면 비어 있고, 아무것도 바꾸지 않는다.
      */
-    public Optional<String> findUserIdByRawToken(final String rawToken) {
-        if (rawToken == null || rawToken.isBlank()) return Optional.empty();
-        return refreshTokenRepository.findUserIdByTokenHash(sha256(rawToken));
+    public Optional<LiveTokenOwner> findLiveOwner(final String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        final String tokenHash = sha256(rawToken);
+        final LocalDateTime now = LocalDateTime.now(clock);
+        return findLiveState(tokenHash, now).map(state -> new LiveTokenOwner(state.getUserId(), tokenHash, now));
+    }
+
+    private Optional<RefreshTokenRepository.TokenState> findLiveState(final String tokenHash, final LocalDateTime now) {
+        return refreshTokenRepository.findStateByTokenHash(tokenHash)
+                .filter(state -> statusOf(state.getExpiresDt(),
+                        absoluteExpiry(state.getAbsoluteExpiresDt(), state.getCreateDt(), now),
+                        state.getRevokedYn(), state.getRotatedDt(), now) == TokenStatus.LIVE);
+    }
+
+    /* 갱신(rotate)과 로그아웃(findLiveOwner)이 함께 쓰는 판정. 갱신으로 바뀐 토큰은 유예 안이면 살아 있는 것으로 본다 */
+    private static TokenStatus statusOf(final LocalDateTime expiresDt, final LocalDateTime absoluteExpiresDt,
+                                        final String revokedYn, final LocalDateTime rotatedDt, final LocalDateTime now) {
+        if (expiresDt.isBefore(now) || absoluteExpiresDt.isBefore(now)) {
+            return TokenStatus.EXPIRED;
+        }
+        if (!YnUtils.isY(revokedYn)) {
+            return TokenStatus.LIVE;
+        }
+        if (rotatedDt == null) {
+            return TokenStatus.REVOKED;
+        }
+        return rotatedDt.isAfter(graceCutoff(now)) ? TokenStatus.LIVE : TokenStatus.REUSED;
     }
 
     /* 새 토큰의 만료는 (지금 + 설정 일수)와 절대 만료 중 이른 쪽 */

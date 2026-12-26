@@ -16,11 +16,14 @@ import java.util.Optional;
 @Repository
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, String> {
 
-    /* 토큰 행을 영속성 컨텍스트에 올리지 않고 끊긴 상태만 읽는다 */
+    /* 토큰 행을 영속성 컨텍스트에 올리지 않고 주인과 끊김·만료 상태만 읽는다 */
     interface TokenState {
         String getUserId();
         String getRevokedYn();
         LocalDateTime getRotatedDt();
+        LocalDateTime getExpiresDt();
+        LocalDateTime getAbsoluteExpiresDt();
+        LocalDateTime getCreateDt();
     }
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
@@ -28,10 +31,6 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     Optional<TokenState> findStateByTokenHash(String tokenHash);
 
     boolean existsByUserIdAndRevokedYn(String userId, String revokedYn);
-
-    /* 토큰 행을 읽어 두지 않고 주인만 알아낸다(잠그기 전에 읽은 상태가 트랜잭션에 남지 않게) */
-    @Query("select t.userId from RefreshToken t where t.tokenHash = :tokenHash")
-    Optional<String> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
 
     List<RefreshToken> findAllByUserIdAndRevokedYn(String userId, String revokedYn);
 
