@@ -3,6 +3,8 @@ package broker
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -103,7 +105,8 @@ func (c *TossClient) FetchTransactions(ctx context.Context, appKey, appSecret st
 // FetchTransactionPage is GET TRANSACTIONS (/api/v1/transactions): one page of the account's
 // history, trades and dividends, interest, deposits, withdrawals, exchanges, fees and stock
 // transfers alike. Toss gives the lines not settled yet first and then the settled ones, each
-// newest first, and filters From and To by settlement date. Nothing is cached here.
+// newest first, and filters From and To by settlement date. Nothing is cached here. A page whose
+// next cursor is the one it was asked with ends the list (TxPage.Stopped).
 func (c *TossClient) FetchTransactionPage(ctx context.Context, appKey, appSecret string, accountNo *string, q TxQuery) (TxPage, error) {
 	id := pairOf(appKey, appSecret)
 	return tossWithToken(ctx, c, stepTransactions, appKey, appSecret, func(token string) (TxPage, error) {
@@ -144,6 +147,10 @@ func (c *TossClient) transactionPage(ctx context.Context, id pairID, token strin
 	}()
 	if err != nil {
 		return TxPage{}, c.fail(ctx, stepTransactions, err)
+	}
+	if page.Next != "" && page.Next == q.Cursor {
+		slog.WarnContext(ctx, "[TossInvestClient] 같은 cursor가 되돌아와 거래내역 읽기를 멈춤")
+		page.Next, page.Stopped = "", true
 	}
 	return page, nil
 }
@@ -209,6 +216,7 @@ func tossTransaction(o map[string]any) Transaction {
 		QuantityExact: optDec(o["quantity"]), Price: optDec(o["filledPrice"]), Amount: optDec(o["amount"]),
 		Fee: optDec(o["commission"]), Tax: optDec(o["tax"]), NetAmount: optDec(o["netAmount"]),
 		SettlementDate: jv.Text(o["settlementDate"]), Pending: has && !settled,
+		TransactionTime: tossTime(jv.Text(o["transactionTime"])), ExchangeRate: optDec(o["exchangeRate"]), ISIN: jv.Text(o["isinCode"]),
 	}
 	if kind.typ == TxBuy || kind.typ == TxSell {
 		t.TradeType = kind.typ
@@ -222,6 +230,18 @@ func tossTransaction(o map[string]any) Transaction {
 		t.TradeDate = at.In(seoul).Format(time.DateOnly)
 	}
 	return t
+}
+
+// hasOffset is a time that says its offset: "...Z" or "...+09:00".
+var hasOffset = regexp.MustCompile(`T.*(Z|[+-]\d{2}:?\d{2})$`)
+
+// tossTime is a transactionTime as Toss wrote it. The OpenAPI document gives it in KST (+09:00),
+// so a time that came without an offset gets that one.
+func tossTime(s string) string {
+	if s == "" || hasOffset.MatchString(s) {
+		return s
+	}
+	return s + "+09:00"
 }
 
 // optDec is a decimal Toss sends as a string, nil when it is null, blank or not a number.

@@ -108,17 +108,27 @@ func pairOf(appKey, appSecret string) pairID {
 }
 
 // tokenCache keeps one token per registered pair of app key and secret: a token is given only to
-// a request that carries the pair it was issued for. Issuing is serialized per pair, so
-// concurrent requests with an empty cache share one issue. A token the broker rejects is dropped
+// a request that carries the pair it was issued for. One issue runs per pair at a time, and
+// concurrent requests with an empty cache share it. A token the broker rejects is dropped
 // with invalidate, and forget drops a pair that was changed or deleted. minReissue is the
 // shortest gap between two issues for one pair (KIS allows one a minute); a token asked for
 // sooner is errReissueTooSoon.
 type tokenCache struct {
 	mu         sync.Mutex
 	m          map[pairID]cachedToken
-	issuing    map[pairID]*sync.Mutex
+	issuing    map[pairID]*tokenIssue
 	issuedAt   map[pairID]time.Time
 	minReissue time.Duration
+}
+
+// tokenIssue is one issue under way and the requests waiting for it. token and err are set
+// before done closes. cancel ends the call once nobody waits any more.
+type tokenIssue struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiting int
+	token   string
+	err     error
 }
 
 type cachedToken struct {
@@ -165,50 +175,88 @@ func (c *tokenCache) forget(id pairID) {
 	delete(c.m, id)
 }
 
-func (c *tokenCache) keyLock(id pairID) *sync.Mutex {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.issuing == nil {
-		c.issuing = map[pairID]*sync.Mutex{}
-	}
-	l, ok := c.issuing[id]
-	if !ok {
-		l = &sync.Mutex{}
-		c.issuing[id] = l
-	}
-	return l
-}
-
 // obtain answers the pair's cached token, or calls issue once for all requests waiting on this
-// pair. issue returns the token and when the cache should stop using it.
-func (c *tokenCache) obtain(id pairID, issue func() (string, time.Time, error)) (string, error) {
+// pair; they all get its token or its error. issue returns the token and when the cache should
+// stop using it. A request whose ctx ends stops waiting with ctx's error, and the issue goes on
+// for the others: the context issue gets carries the values of the first request but not its
+// deadline, and is canceled only when no request waits any more.
+func (c *tokenCache) obtain(ctx context.Context, id pairID, issue func(ctx context.Context) (string, time.Time, error)) (string, error) {
 	if t, ok := c.get(id); ok {
 		return t, nil
 	}
-	l := c.keyLock(id)
-	l.Lock()
-	defer l.Unlock()
-	if t, ok := c.get(id); ok {
-		return t, nil
-	}
-	c.mu.Lock()
-	last := c.issuedAt[id]
-	c.mu.Unlock()
-	if c.minReissue > 0 && !last.IsZero() && time.Since(last) < c.minReissue {
-		return "", errReissueTooSoon
-	}
-	t, expiresAt, err := issue()
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
-	if c.issuedAt == nil {
-		c.issuedAt = map[pairID]time.Time{}
+	/* an issue that ended since the look above left its token here */
+	if t, ok := c.m[id]; ok && time.Now().Before(t.expiresAt) {
+		c.mu.Unlock()
+		return t.value, nil
 	}
-	c.issuedAt[id] = time.Now()
+	f := c.issuing[id]
+	if f == nil {
+		if last := c.issuedAt[id]; c.minReissue > 0 && !last.IsZero() && time.Since(last) < c.minReissue {
+			c.mu.Unlock()
+			return "", errReissueTooSoon
+		}
+		ictx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		f = &tokenIssue{done: make(chan struct{}), cancel: cancel}
+		if c.issuing == nil {
+			c.issuing = map[pairID]*tokenIssue{}
+		}
+		c.issuing[id] = f
+		go c.run(ictx, id, f, issue)
+	}
+	f.waiting++
 	c.mu.Unlock()
-	c.put(id, t, expiresAt)
-	return t, nil
+	select {
+	case <-f.done:
+		return f.token, f.err
+	case <-ctx.Done():
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	f.waiting--
+	if f.waiting == 0 {
+		f.cancel()
+		if c.issuing[id] == f {
+			delete(c.issuing, id)
+		}
+	}
+	return "", ctx.Err()
+}
+
+// run makes the call of f and hands its result to everyone waiting. An issue nobody waited for
+// to the end leaves nothing in the cache: a later one may have its token there already.
+func (c *tokenCache) run(ctx context.Context, id pairID, f *tokenIssue, issue func(ctx context.Context) (string, time.Time, error)) {
+	defer f.cancel()
+	t, expiresAt, err := issue(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	f.token, f.err = t, err
+	if c.issuing[id] == f {
+		delete(c.issuing, id)
+		if err == nil {
+			if c.issuedAt == nil {
+				c.issuedAt = map[pairID]time.Time{}
+			}
+			if c.m == nil {
+				c.m = map[pairID]cachedToken{}
+			}
+			c.issuedAt[id] = time.Now()
+			c.m[id] = cachedToken{value: t, expiresAt: expiresAt}
+		}
+	}
+	close(f.done)
+}
+
+// waited turns the error of a request that stopped waiting for a token (its ctx ended) into an
+// APIError like every other failure of the token step. Other errors pass as they are.
+func waited(broker string, err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return classify(broker, stepIssue, err)
+	}
+	return err
 }
 
 // rejected is a call the broker refused for its token: an auth failure past the token step.

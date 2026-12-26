@@ -33,7 +33,7 @@ const (
 const failForbidden FailKind = "FORBIDDEN"
 
 var failMessages = map[FailKind]string{
-	FailAuth:        "증권사 인증에 실패했습니다. 등록한 증권사 키(앱 키·시크릿)를 확인해 주세요.",
+	FailAuth:        "증권사 인증에 실패했습니다. 등록한 증권사 키(App Key·App Secret)를 확인해 주세요.",
 	failForbidden:   "증권사가 요청을 거절했습니다. 키 상태와 허용 IP를 확인해 주세요.",
 	FailAccount:     "증권사 계좌를 찾지 못했습니다. 등록한 계좌번호를 확인해 주세요.",
 	FailUnavailable: "증권사 서버가 잠시 응답하지 않습니다. 잠시 후 다시 시도됩니다.",
@@ -51,6 +51,9 @@ type APIError struct {
 	Kind   FailKind
 	Detail string
 	Status int
+	// KeyRefused says the broker refused the app key and secret themselves on the token step
+	// (Toss only, see tossRefusedKey). Every other auth failure leaves it false.
+	KeyRefused bool
 }
 
 func (e *APIError) Error() string {

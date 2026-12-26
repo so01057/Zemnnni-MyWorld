@@ -26,6 +26,8 @@ type ManualPosition struct {
 	Quantity     jv.Decimal
 	AvgPrice     jv.Decimal
 	CurrentPrice *jv.Decimal
+	// DividendPerShare is the yearly dividend of one share the user wrote, nil when none.
+	DividendPerShare *jv.Decimal
 }
 
 // Manual gives the user's hand-written holdings, priced, grouped by label.
@@ -80,7 +82,8 @@ func sumManual(list []ManualPosition, usdKrw jv.Decimal) manualSums {
 		}
 		avg := h.AvgPrice
 		p := Position{KeyID: keyID, AccountNickname: h.AccountLabel, StockCode: h.StockCode, StockName: h.StockName,
-			Market: h.Market, Currency: h.Currency, Quantity: h.Quantity, AvgPrice: &avg, Weight: jv.Zero(), BrokerCode: ManualBroker}
+			Market: h.Market, Currency: h.Currency, Quantity: h.Quantity, AvgPrice: &avg, Weight: jv.Zero(), BrokerCode: ManualBroker,
+			DividendPerShare: h.DividendPerShare}
 		domestic := h.Currency == broker.KRW
 		convertible := domestic || (h.Currency == broker.USD && usdKrw.Sign() > 0)
 		if !convertible {

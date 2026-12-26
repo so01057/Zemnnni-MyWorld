@@ -11,7 +11,9 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// Detail is StockDetailResponse. Fundamentals (EPS, BPS, dividends, shares) are KR only.
+// Detail is StockDetailResponse. Fundamentals (EPS, BPS, shares) are KR only. DividendPerShare is
+// the yearly dividend of one share before tax (see dividend.go) and DividendYield its share of
+// the current price in percent.
 type Detail struct {
 	StockCode         string      `json:"stockCode"`
 	StockName         *string     `json:"stockName"`
@@ -171,10 +173,7 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 		OpenPrice: bd(n, "ov"), HighPrice: bd(n, "hv"), LowPrice: bd(n, "lv"), TradingAmount: bdd(n, "aa"),
 		Eps: eps, Bps: bps, Per: ratio(current, eps), Pbr: ratio(current, bps), DividendPerShare: div}
 	d.PriceChange, d.PriceChangeRate = change(current, prev)
-	if div != nil && current != nil && !current.IsZero() {
-		y := div.MustDiv(*current, 6).Mul(hundred)
-		d.DividendYield = &y
-	}
+	d.DividendYield = yieldOf(div, current)
 	if current != nil && shares > 0 {
 		c := current.Mul(jv.FromInt(shares))
 		d.MarketCap = &c
@@ -212,6 +211,11 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 }
 
 func (s *DetailService) overseas(ctx context.Context, code string, name, market, country *string, stockType string) Detail {
+	paid := make(chan *jv.Decimal, 1)
+	go func() {
+		div, _ := s.yahooDividend(ctx, code)
+		paid <- div
+	}()
 	y := s.yahooMeta(ctx, code)
 	current, prev := bdYahoo(y, "regularMarketPrice"), bdYahoo(y, "chartPreviousClose")
 	d := Detail{StockCode: code, Country: "US", StockType: stockType, Currency: "USD", CurrentPrice: current, PrevClosePrice: prev,
@@ -236,6 +240,8 @@ func (s *DetailService) overseas(ctx context.Context, code string, name, market,
 		d.Currency = y.Path("currency").AsTextDefault("USD")
 	}
 	d.StockName, d.Market = name, market
+	d.DividendPerShare = <-paid
+	d.DividendYield = yieldOf(d.DividendPerShare, current)
 	return d
 }
 

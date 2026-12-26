@@ -99,6 +99,13 @@ type Transaction struct {
 	NetAmount *jv.Decimal
 	// SettlementDate is the day the line settled, or is expected to while Pending (yyyy-MM-dd).
 	SettlementDate string
+	// TransactionTime is when the broker processed the line, as it wrote the time, with its
+	// offset ("2026-01-02T06:30:00+09:00"); "" when it gave none (a line not settled yet).
+	TransactionTime string
+	// ExchangeRate is the KRW per USD of the line as the broker wrote it, nil when it gave none.
+	ExchangeRate *jv.Decimal
+	// ISIN is the stock's ISIN at the time of the line, "" when there is none.
+	ISIN string
 	// Pending is a trade that has not settled yet.
 	Pending bool
 	// Cancelled is a line that undoes an earlier one: Type is the type of that earlier line and
@@ -144,6 +151,9 @@ const TxPageSize = 50
 type TxPage struct {
 	Items []Transaction
 	Next  string
+	// Stopped says the broker gave the cursor of this very page as the next one. Reading on would
+	// never end, so Next is "" though there may be more.
+	Stopped bool
 }
 
 // TxPager is a client that reads transactions page by page (Toss). A page that failed is an

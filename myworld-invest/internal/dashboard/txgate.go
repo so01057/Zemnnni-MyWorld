@@ -14,7 +14,8 @@ import (
 const (
 	// txAtOnce is how many transaction lists one user reads from the brokers at a time.
 	txAtOnce = 2
-	// txWaitMax is how long a list waits for one of those places before it is ErrTxBusy.
+	// txWaitMax is how long a request waits in all, from when it came, for one of those places or
+	// for the same page being read by another request, before it is ErrTxBusy.
 	txWaitMax = 5 * time.Second
 	// txKeepFor is how long a page is answered again without asking the brokers.
 	txKeepFor = 10 * time.Second
@@ -98,9 +99,17 @@ func (g *txGate) tidy(userID string, u *txUser, now time.Time) {
 
 // do answers the page the user read with this key less than txKeepFor ago, or reads it with
 // read in one of the user's places and keeps it. A page that is being read is not read twice:
-// the same request sent again meanwhile waits for it. A read that finds no place within
-// txWaitMax is ErrTxBusy; ctx's error when ctx ends first. A failed read is not kept.
+// the same request sent again meanwhile waits for it. All the waiting of one request together,
+// whatever the requests before it did, ends after txWaitMax with ErrTxBusy, or with ctx's error
+// when ctx ends first; a request that ended takes no place. Once read is called nothing here cuts
+// it off. A failed read is not kept.
 func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (TxList, error)) (TxList, error) {
+	wait := g.wait
+	if wait == 0 {
+		wait = txWaitMax
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
 	g.mu.Lock()
 	u := g.user(userID)
 	u.busy++
@@ -122,6 +131,8 @@ func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (Tx
 		g.mu.Unlock()
 		select {
 		case <-same:
+		case <-t.C:
+			return TxList{}, ErrTxBusy
 		case <-ctx.Done():
 			return TxList{}, ctx.Err()
 		}
@@ -129,7 +140,7 @@ func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (Tx
 	}
 	done := make(chan struct{})
 	u.reading[k] = done
-	epoch, wait := u.epoch, g.wait
+	epoch := u.epoch
 	g.mu.Unlock()
 	defer func() {
 		g.mu.Lock()
@@ -137,11 +148,6 @@ func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (Tx
 		g.mu.Unlock()
 		close(done)
 	}()
-	if wait == 0 {
-		wait = txWaitMax
-	}
-	t := time.NewTimer(wait)
-	defer t.Stop()
 	select {
 	case u.places <- struct{}{}:
 		defer func() { <-u.places }()
@@ -149,6 +155,10 @@ func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (Tx
 		return TxList{}, ErrTxBusy
 	case <-ctx.Done():
 		return TxList{}, ctx.Err()
+	}
+	/* a place that came free in the moment the request ended is given back */
+	if err := ctx.Err(); err != nil {
+		return TxList{}, err
 	}
 	list, err := read()
 	if err != nil {

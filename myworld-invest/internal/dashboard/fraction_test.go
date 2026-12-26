@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
@@ -336,4 +337,91 @@ func TestSameTransactionPageAskedTwiceAtOnceGoesToTheBrokerOnce(t *testing.T) {
 	if toss.count() != 3 {
 		t.Fatalf("broker asked %d times, want 3", toss.count())
 	}
+}
+
+func TestTransactionListsAskedAtOnceEndWithinTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		toss := &gatedClient{fakeClient: fakeClient{code: broker.Toss}, release: make(chan struct{})}
+		svc := NewService(tossKeys("alice"), broker.NewClients(toss))
+		start := time.Now()
+		var wg sync.WaitGroup
+		var busy, listed atomic.Int32
+		/* five pages, and every page asked by two requests: the second waits for the first */
+		for i := range 10 {
+			wg.Go(func() {
+				_, err := svc.Transactions(context.Background(), "alice", TxFilter{From: "2026-01-0" + string(rune('1'+i%5))}, "")
+				switch took := time.Since(start); {
+				case errors.Is(err, ErrTxBusy) && took == txWaitMax:
+					busy.Add(1)
+				case err == nil && took == 8*time.Second:
+					/* already at the broker when the wait ran out: it is not cut */
+					listed.Add(1)
+				default:
+					t.Errorf("request %d: %v after %s", i, err, took)
+				}
+			})
+		}
+		time.Sleep(8 * time.Second)
+		close(toss.release)
+		wg.Wait()
+		if busy.Load() != 8 || listed.Load() != 2 || toss.count() != 2 {
+			t.Fatalf("%d busy, %d listed, broker asked %d times", busy.Load(), listed.Load(), toss.count())
+		}
+	})
+}
+
+func TestTheWaitIsCountedFromTheArrivalOverEveryQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		toss := &gatedClient{fakeClient: fakeClient{code: broker.Toss}, release: make(chan struct{})}
+		svc := NewService(tossKeys("alice"), broker.NewClients(toss))
+		ask := func(from string) error {
+			_, err := svc.Transactions(context.Background(), "alice", TxFilter{From: from}, "")
+			return err
+		}
+		var wg sync.WaitGroup
+		for _, from := range []string{"2026-01-01", "2026-01-02"} {
+			wg.Go(func() { _ = ask(from) })
+		}
+		synctest.Wait()
+		/* the first request for a page gives up at 5s; the same page asked at 4s then has one
+		   second behind it and four left, not five new ones */
+		wg.Go(func() { _ = ask("2026-01-03") })
+		time.Sleep(4 * time.Second)
+		start := time.Now()
+		if err := ask("2026-01-03"); !errors.Is(err, ErrTxBusy) || time.Since(start) != txWaitMax {
+			t.Errorf("%v after %s, want INV024 after %s", err, time.Since(start), txWaitMax)
+		}
+		close(toss.release)
+		wg.Wait()
+	})
+}
+
+func TestARequestThatLeftTakesNoPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		toss := &gatedClient{fakeClient: fakeClient{code: broker.Toss}, release: make(chan struct{})}
+		svc := NewService(tossKeys("alice"), broker.NewClients(toss))
+		var wg sync.WaitGroup
+		for _, from := range []string{"2026-01-01", "2026-01-02"} {
+			wg.Go(func() { _, _ = svc.Transactions(context.Background(), "alice", TxFilter{From: from}, "") })
+		}
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(context.Background())
+		start := time.Now()
+		wg.Go(func() {
+			if _, err := svc.Transactions(ctx, "alice", TxFilter{From: "2026-01-03"}, ""); !errors.Is(err, context.Canceled) || time.Since(start) != time.Second {
+				t.Errorf("%v after %s", err, time.Since(start))
+			}
+		})
+		time.Sleep(time.Second)
+		cancel()
+		synctest.Wait()
+		close(toss.release)
+		wg.Wait()
+		if toss.count() != 2 {
+			t.Fatalf("broker asked %d times: the one that left took a place", toss.count())
+		}
+		if _, err := svc.Transactions(context.Background(), "alice", TxFilter{From: "2026-01-04"}, ""); err != nil {
+			t.Fatalf("the places are free again: %v", err)
+		}
+	})
 }

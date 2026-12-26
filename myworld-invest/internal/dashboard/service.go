@@ -136,6 +136,13 @@ type Position struct {
 	ProfitRate          *jv.Decimal `json:"profitRate"`
 	Weight              jv.Decimal  `json:"weight"`
 	BrokerCode          string      `json:"brokerCode"`
+	// DividendPerShare is the yearly dividend of one share: what the user wrote on a hand-written
+	// holding, else what the market data says (see WithDividends). Nil when neither is known.
+	DividendPerShare *jv.Decimal `json:"dividendPerShare"`
+	// AnnualDividend is DividendPerShare × Quantity in the stock's currency, and AnnualDividendKrw
+	// the same in KRW at today's rate, nil when there is no rate. Both are before tax.
+	AnnualDividend    *jv.Decimal `json:"annualDividend"`
+	AnnualDividendKrw *jv.Decimal `json:"annualDividendKrw"`
 }
 
 // Transaction is TransactionItem: one line of an account's history. The fields up to BrokerCode
@@ -175,6 +182,11 @@ type Transaction struct {
 	Settled bool `json:"settled"`
 	// Cancelled is a line that undoes an earlier one of the same Type.
 	Cancelled bool `json:"cancelled"`
+	// TransactionTime is when the broker processed the line, as it wrote it, offset included;
+	// null for a line not settled yet and for a broker that gives none.
+	TransactionTime *string `json:"transactionTime"`
+	// ExchangeRate is the KRW per USD the broker gave for the line, null when it gave none.
+	ExchangeRate *jv.Decimal `json:"exchangeRate"`
 }
 
 // BrokerAsset is BrokerAssetItem: one account's evaluation and its share of the total.
@@ -216,6 +228,8 @@ type Service struct {
 	names StockNames
 	// named remembers the names it found.
 	named nameCache
+	// dividends knows the yearly dividend per share of stocks; nil leaves it out.
+	dividends Dividends
 	// txs limits and remembers the lists of Transactions.
 	txs txGate
 }
@@ -346,7 +360,9 @@ func (s *Service) build(ctx context.Context, userID string) (Response, []broker.
 	if err != nil {
 		return Response{}, nil, err
 	}
-	return merge(got, manual), keys, nil
+	res := merge(got, manual)
+	s.fillDividends(&res)
+	return res, keys, nil
 }
 
 // collected is what the keys and brokers of one user gave in one collection, before the

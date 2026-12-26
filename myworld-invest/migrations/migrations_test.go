@@ -19,7 +19,7 @@ func TestVersionsAreContiguous(t *testing.T) {
 			t.Fatalf("%s: want version %d", name, i+1)
 		}
 	}
-	if len(names) != 8 || LastFlyway != 5 {
+	if len(names) != 9 || LastFlyway != 5 {
 		t.Fatalf("%d files, LastFlyway %d: goose-only changes start after the Flyway versions", len(names), LastFlyway)
 	}
 }
@@ -130,5 +130,39 @@ func TestManualHoldingFractionalQuantity(t *testing.T) {
 		if strings.Count(sql, "inv_") != strings.Count(sql, "inv_manual_holding") {
 			t.Errorf("00008 names another table: %q", sql)
 		}
+	}
+}
+
+// 00009 makes the two dividend tables and adds one empty column, and its Down takes back exactly
+// that. The key of a received dividend is unique per user.
+func TestDividendTables(t *testing.T) {
+	raw, err := fs.ReadFile(FS, "00009_dividend.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok || !strings.HasPrefix(up, "-- +goose Up") {
+		t.Fatal("00009 needs an Up and a Down")
+	}
+	up, down = stripComment(up), stripComment(down)
+	for _, want := range []string{
+		"CREATE TABLE inv_dividend_receipt (",
+		"CONSTRAINT uq_inv_dividend_receipt_user_tx UNIQUE (user_id, toss_tx_key)",
+		"CONSTRAINT ck_inv_dividend_receipt_cancel_yn CHECK (cancel_yn IN ('Y', 'N'))",
+		"CREATE TABLE inv_dividend_sync (",
+		"ADD COLUMN dividend_per_share numeric(24,8)",
+		"CHECK (dividend_per_share >= 0)",
+	} {
+		if !strings.Contains(up, want) {
+			t.Errorf("%q missing", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)\b(DROP|DELETE|UPDATE|TRUNCATE)\b`).MatchString(up) || strings.Count(up, "ALTER TABLE") != 1 {
+		t.Error("the Up changes more than it should")
+	}
+	dropped := regexp.MustCompile(`DROP TABLE IF EXISTS (\w+);`).FindAllStringSubmatch(down, -1)
+	if len(dropped) != 2 || dropped[0][1] != "inv_dividend_sync" || dropped[1][1] != "inv_dividend_receipt" ||
+		!strings.Contains(down, "DROP COLUMN IF EXISTS dividend_per_share;") {
+		t.Errorf("down = %q", down)
 	}
 }

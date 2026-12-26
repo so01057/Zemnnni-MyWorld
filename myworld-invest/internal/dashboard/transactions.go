@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,14 +44,19 @@ func txItem(key broker.Key, t broker.Transaction) Transaction {
 		}
 		exact = jv.FromInt(t.Quantity).Ptr()
 	}
-	var settles *string
-	if t.SettlementDate != "" {
-		settles = &t.SettlementDate
-	}
+	settles := strOrNil(t.SettlementDate)
 	return Transaction{KeyID: key.ID, AccountNickname: accountName(key), TradeDate: t.TradeDate, StockCode: t.StockCode,
 		StockName: t.StockName, TradeType: t.TradeType, Currency: cur, Quantity: jv.OrZero(exact), Price: t.Price, Amount: t.Amount,
 		BrokerCode: key.BrokerCode, Type: typ, Flow: flow, QuantityExact: exact, Fee: t.Fee, Tax: t.Tax, NetAmount: t.NetAmount,
-		SettlementDate: settles, Settled: !t.Pending, Cancelled: t.Cancelled}
+		SettlementDate: settles, Settled: !t.Pending, Cancelled: t.Cancelled, TransactionTime: strOrNil(t.TransactionTime),
+		ExchangeRate: t.ExchangeRate}
+}
+
+func strOrNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // isTrade reports a buy or a sell. The dashboard carries those only, as it did before the other
@@ -294,8 +300,7 @@ type txSource struct {
 // A cursor that does not read, or that names a key the user does not have (any more), is
 // ErrTxCursor, and so is one Toss no longer takes: the screen starts again from the first page.
 //
-// One user reads txAtOnce lists at a time; a list that finds no place within txWaitMax is
-// ErrTxBusy. A page that was read is answered again for txKeepFor to the same user asking the
+// One user reads txAtOnce lists at a time; a request that waited txWaitMax in all is ErrTxBusy. A page that was read is answered again for txKeepFor to the same user asking the
 // same filter and cursor, without a call to the brokers, and the same request sent again while
 // its page is being read waits for that read; KeysChanged drops what is kept. The
 // slices of a TxList are shared between those answers and must not be changed.
@@ -467,5 +472,8 @@ func (h *TxHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.InfoContext(r.Context(), "[TransactionController] 거래내역 조회", "userId", userID, "more", q.Get("cursor") != "")
 	out, err := h.svc.Transactions(r.Context(), userID, filter, q.Get("cursor"))
+	if errors.Is(err, ErrTxBusy) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(txWaitMax.Seconds())))
+	}
 	httpx.Reply(w, r, out, err)
 }
