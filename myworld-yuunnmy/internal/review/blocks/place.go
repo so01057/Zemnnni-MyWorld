@@ -216,22 +216,17 @@ or its street part, the road or neighbourhood name with the number after it ("�
 is a road name, not a building number, so it passes too, even with a space before 길 ("지어낸로
 12 길"), unless a building number follows ("지어낸로 12 길 34" is caught even when the place is on
 the main road). A road named with no number at all ("가로수길") passes. A neighbourhood or a station named without a number passes, and so does
-a review without a place: the place card at the end carries the address. It sends the writer back
-to fix; a save by hand or a confirm only reports it.
+a review without a place: the place card at the end carries the address. An address with no building
+or lot number at all ("지어낸시 지어낸구 지어낸동", an owner's own typing) is only a neighbourhood, so
+nothing is looked for (see numberedPart). It sends the writer back to fix; a save by hand or a
+confirm only reports it.
 */
 func noAddress(d Document, c Context) Finding {
 	f := Finding{Code: CheckNoAddress, Name: "본문에 상세 주소 없음", Pass: true, Issues: []string{}}
 	if c.Place == nil {
 		return f
 	}
-	var marks []*regexp.Regexp
-	for _, a := range []string{c.Place.RoadAddress, c.Place.Address} {
-		for _, s := range []string{squash(a), streetPart(a)} {
-			if s != "" {
-				marks = append(marks, addressPattern(s))
-			}
-		}
-	}
+	marks := addressMarks(*c.Place)
 	for i, b := range d.Blocks {
 		if isSponsor(d, c, i) {
 			continue
@@ -246,6 +241,20 @@ func noAddress(d Document, c Context) Finding {
 		}
 	}
 	return f
+}
+
+/*
+addressMarks are the patterns of a place's addresses noAddress looks for: each address whole and
+its numbered part. An address without a building or lot number gives none.
+*/
+func addressMarks(p Place) []*regexp.Regexp {
+	var marks []*regexp.Regexp
+	for _, a := range []string{p.RoadAddress, p.Address} {
+		if part := numberedPart(a); part != "" {
+			marks = append(marks, addressPattern(squash(a)), addressPattern(part))
+		}
+	}
+	return marks
 }
 
 /* addressPattern matches the squashed address mark with any spaces between its letters, any case. */
@@ -396,15 +405,58 @@ func periodNamed(rest string) bool {
 var lotNumber = regexp.MustCompile(`^[0-9]+(-[0-9]+)?`)
 
 /*
-streetPart is the part of an address after the city and the district: the first word followed by
-a number ("지어낸로 12", "지어낸동 123-4"), squashed. Empty when the address has no such pair.
+nameTail is what follows a number that belongs to a name instead of counting a building: the road
+of "지어낸로 12길" and "지어낸로 12 번길", the neighbourhood of "지어낸동 2가" or "1동". A station named
+after it ("3가역") is still the name; a longer word ("12가든") is not.
 */
-func streetPart(a string) string {
+var nameTail = regexp.MustCompile(`^(\s*번?길|가|동|로|읍|면|리)(역|\P{L}|$)`)
+
+/*
+gluedNumber is a number written onto the name before it: a building number on a road ("지어낸로12",
+"지어낸로12길34"), or a lot number with its hyphen on a neighbourhood ("지어낸동123-4"). A plain
+number on a neighbourhood ("역삼1동", "지어낸동2가") is part of its name.
+*/
+var gluedNumber = regexp.MustCompile(`^(.*(?:로|길))([0-9]+(?:-[0-9]+)?)|^(.*(?:동|리|가))([0-9]+-[0-9]+)`)
+
+/*
+numberedPart is the first building or lot number of an address with the road or neighbourhood name
+before it ("지어낸로 12", "지어낸동 123-4", "지어낸로12길 34"), squashed, wherever it stands: the
+owner may type "지어낸로 12" with no city or district before it. Empty when the address has no such
+number. A number inside a name (nameTail) or one that counts floors, exits or subway lines
+(unitAfter) is none.
+*/
+func numberedPart(a string) string {
 	w := strings.Fields(a)
-	for i := 1; i+1 < len(w); i++ {
-		if n := lotNumber.FindString(w[i+1]); n != "" {
-			return squash(w[i] + n)
+	for i, word := range w {
+		if m := gluedNumber.FindStringSubmatch(word); m != nil {
+			after := strings.Join(append([]string{word[len(m[0]):]}, w[i+1:]...), " ")
+			if !nameTail.MatchString(after) && !unitAfter(after) {
+				return named(w, i, m[0])
+			}
+		}
+		if i+1 == len(w) {
+			break
+		}
+		n := lotNumber.FindString(w[i+1])
+		if n == "" {
+			continue
+		}
+		after := strings.Join(w[i+1:], " ")[len(n):]
+		if !nameTail.MatchString(after) && !unitAfter(after) {
+			return named(w, i, word+n)
 		}
 	}
 	return ""
+}
+
+/*
+named is part, which starts at the i-th word of an address, squashed, with the words before it
+while it does not start with a name yet: "12길 34" of "지어낸로 12길 34" says nothing without its road.
+*/
+func named(w []string, i int, part string) string {
+	for i > 0 && (startsWithDigit(w[i]) || w[i] == "길" || w[i] == "번길") {
+		i--
+		part = w[i] + part
+	}
+	return squash(part)
 }

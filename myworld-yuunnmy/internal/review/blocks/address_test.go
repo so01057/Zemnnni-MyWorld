@@ -171,3 +171,54 @@ func TestNoAddressUnitsAfterNumbers(t *testing.T) {
 		}
 	}
 }
+
+/*
+TestOnlyNumberedAddressesAreLookedFor: an address that is only a neighbourhood, a road or a name
+with a number in it leaves the body alone; one with a building or lot number is caught, typed with
+its city or without (T-128).
+*/
+func TestOnlyNumberedAddressesAreLookedFor(t *testing.T) {
+	for _, tc := range []struct {
+		address, body string
+		pass          bool
+	}{
+		{"지어낸동", "지어낸동 골목을 걸었어요", true},
+		{"지어낸시 지어낸구 지어낸동", "지어낸시 지어낸구 지어낸동까지 갔어요", true},
+		{"지어낸동2가", "지어낸동2가에서 만났어요", true},
+		{"지어낸동 2가", "지어낸동 2가에서 만났어요", true},
+		{"지어낸1동", "지어낸1동 골목이에요", true},
+		{"지어낸시 지어낸구 지어낸1동", "지어낸1동 골목이에요", true},
+		{"지어낸로", "지어낸로를 따라 걸었어요", true},
+		{"지어낸로12길", "지어낸로12길을 걸었어요", true},
+		{"지어낸로 12길", "지어낸로 12길을 걸었어요", true},
+		{"지어낸로 12번길", "지어낸로 12번길을 걸었어요", true},
+		{"지어낸로3가역", "지어낸로3가역에서 내렸어요", true},
+		{"지어낸역 2번 출구", "지어낸역 2번 출구로 나왔어요", true},
+		{"지어낸빌딩 3층", "지어낸빌딩 3층이에요", true},
+		{"지어낸로 12", "지어낸로 12에 있어요", false},
+		{"지어낸로 12", "지어낸로12에 있어요", false},
+		{"지어낸로12", "지어낸로12에 있어요", false},
+		{"지어낸로12", "지어낸로 12에 있어요", false},
+		{"지어낸동 123-4", "지어낸동 123-4 골목이에요", false},
+		{"지어낸동123-4", "지어낸동 123-4 골목이에요", false},
+		{"지어낸동 123번지", "지어낸동 123번지예요", false},
+		{"지어낸1동 123-4", "지어낸1동 123-4예요", false},
+		{"지어낸1동 123-4", "지어낸1동을 걸었어요", true},
+		{"지어낸로 12 1층", "지어낸로 12에 있어요", false},
+		{"지어낸로 12, 1층", "지어낸로 12에 있어요", false},
+		{"지어낸로12 1층", "지어낸로 12에 있어요", false},
+		{"지어낸로12길 34", "지어낸로 12길 34예요", false},
+		{"지어낸로 12길 34", "지어낸로12길 34예요", false},
+		{"지어낸로 12 길 34", "지어낸로12길 34예요", false},
+		{"지어낸로 12길 34", "지어낸로 12길을 걸었어요", true},
+		{"지어낸시 지어낸동2가 지어낸로 12", "지어낸동2가를 걸었어요", true},
+		{"지어낸시 지어낸동2가 지어낸로 12", "지어낸로 12에 있어요", false},
+	} {
+		for _, p := range []*Place{{Name: "지어낸 곳", RoadAddress: tc.address}, {Name: "지어낸 곳", Address: tc.address}} {
+			d := Document{Title: "t", Blocks: []Block{text(tc.body), p.Block()}}
+			if f := find(checked(d, Context{Place: p}), CheckNoAddress); f.Pass != tc.pass {
+				t.Fatalf("address %q, body %q: pass=%v, want %v: %+v", tc.address, tc.body, f.Pass, tc.pass, f)
+			}
+		}
+	}
+}
