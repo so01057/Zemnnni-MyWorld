@@ -24,9 +24,10 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        show_sql: true
-        format_sql: true
-        use_sql_comments: true
+        # SQL은 로그에 찍지 않는다. 로컬에서 볼 때만 AUTH_SQL_LOG=true로 켠다
+        show_sql: ${AUTH_SQL_LOG:false}
+        format_sql: ${AUTH_SQL_LOG:false}
+        use_sql_comments: ${AUTH_SQL_LOG:false}
     open-in-view: false
 
   flyway:
