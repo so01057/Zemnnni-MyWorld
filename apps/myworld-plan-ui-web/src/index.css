@@ -1362,7 +1362,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .calendar-toolbar .btn-ghost { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
-  .form-input, .form-textarea, .form-select, .myworld-segmented-date .myworld-seg, .myworld-dialog .myworld-withdrawal-field input { font-size: 16px; }
+  .form-input, .form-textarea, .form-select, .myworld-segmented-date .myworld-seg, .myworld-withdrawal-dialog .myworld-withdrawal-field input { font-size: 16px; }
 
   /* 탭 줄 오른쪽의 월간·주간. 320px에서도 탭 세 개와 한 줄에 들어가고 줄 높이를 거의 늘리지 않게 좁힌다 */
   .plan-view-tab, .modal-tab { min-height: 44px; }
