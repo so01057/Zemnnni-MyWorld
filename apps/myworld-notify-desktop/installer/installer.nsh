@@ -21,8 +21,10 @@
 
       FindFirst $R1 $R2 "$R0\*.*"
       ${doUntil} $R2 == ""
-        ${if} $R2 != "."
-        ${andIf} $R2 != ".."
+        # 제거할 때 이름이 특이한 항목은 건너뛴다. 남은 것이 있는 폴더는 지워지지 않는다
+        StrCpy $R3 $R2 1 -1
+        ${if} $R3 != "."
+        ${andIf} $R3 != " "
           StrCpy $R3 "$R0\$R2"
           System::Call 'kernel32::GetFileAttributesW(w R3) i .R4'
           ${if} $R4 != -1

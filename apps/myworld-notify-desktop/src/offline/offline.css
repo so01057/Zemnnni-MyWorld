@@ -1,19 +1,27 @@
+/*
+ * 색은 apps/myworld-ui-common/src/themeTokens.css 의 값을 옮긴 것이다. 앱은 공통 UI 를 담지 않아 import 하지 못한다.
+ * 줄마다 옮긴 토큰을 적는다. offline.test.js 가 라이트·다크 값이 토큰과 같은지 본다.
+ */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --text: #1f2328;
-  --muted: #59636e;
-  --accent: #0969da;
-  --accent-text: #ffffff;
+  --bg: #f6f8fa; /* --mw-color-bg-base */
+  --text: #1f2328; /* --mw-color-text-primary */
+  --muted: #59636e; /* --mw-color-text-muted */
+  --accent: #0969da; /* --mw-color-primary */
+  --accent-hover: #0860ca; /* --mw-color-primary-hover */
+  --accent-active: #0550ae; /* --mw-color-primary-active */
+  --accent-text: #ffffff; /* --mw-color-on-primary */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1117;
-    --text: #f0f6fc;
-    --muted: #9198a1;
-    --accent: #1f6feb;
-    --accent-text: #ffffff;
+    --bg: #0d1117; /* --mw-color-bg-base */
+    --text: #e6edf3; /* --mw-color-text-primary */
+    --muted: #8b949e; /* --mw-color-text-muted */
+    --accent: #1f6feb; /* --mw-color-primary */
+    --accent-hover: #1158c7; /* --mw-color-primary-hover */
+    --accent-active: #0550ae; /* --mw-color-primary-active */
+    --accent-text: #ffffff; /* --mw-color-on-primary */
   }
 }
 
@@ -60,18 +68,39 @@ p {
 }
 
 .retry {
-  display: inline-block;
-  min-width: 120px;
+  min-width: 168px;
+  min-height: 44px;
   padding: 10px 20px;
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--accent);
   color: var(--accent-text);
+  font: inherit;
   font-size: 14px;
   font-weight: 600;
-  text-decoration: none;
+  cursor: pointer;
+}
+
+.retry:hover {
+  background: var(--accent-hover);
+}
+
+.retry:active {
+  background: var(--accent-active);
+}
+
+.retry[aria-disabled='true'] {
+  background: var(--accent-active);
+  cursor: default;
 }
 
 .retry:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+/* 글이 없을 때도 한 줄을 비워 둬 단추가 움직이지 않게 한다 */
+.status {
+  min-height: 1.6em;
+  margin: 16px 0 0;
 }

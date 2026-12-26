@@ -15,7 +15,7 @@ export function parseUnreadTitle(title) {
   return match ? Number(match[1]) : null;
 }
 
-/* 작업 표시줄 배지 글자: 1~99, 넘으면 99+. 0 이거나 모르면 빈 문자열(배지 없음) */
+/* 안 읽은 수의 글자: 1~99, 넘으면 99+(배지 그림은 "+"). 0 이거나 모르면 빈 문자열(배지 없음) */
 export function badgeLabel(count) {
   if (!Number.isInteger(count) || count <= 0) return '';
   return count > 99 ? '99+' : String(count);
