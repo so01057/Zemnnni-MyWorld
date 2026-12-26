@@ -733,7 +733,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-notice { margin: 4px 0; font-size: 0.88rem; font-weight: 600; color: var(--color-text-2); }
 .album-notice:empty { display: none; }
 /* 실패 안내는 그날 사진 창의 .day-photo-error 모양이다. 여기서는 자리와 크기만 맞춘다 */
-.day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; }
+.day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; color: var(--mw-color-warning); }
 .day-photo-error.album-more-failed { justify-content: center; margin: 0 0 8px; font-size: 0.88rem; }
 .album-status, .album-more { margin: 24px 0; text-align: center; color: var(--color-text-2); }
 .album-month-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; scroll-margin-top: 180px; }
