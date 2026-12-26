@@ -3,9 +3,9 @@ plugins {
 }
 
 /* 끊긴 요청의 연결 정리를 고친 reactor-netty(1.1.31)를 쓴다. Spring Boot 3.2.5가 정한 버전(1.1.18)보다 높다.
-   netty는 그 reactor-netty가 쓰는 버전에 맞춘다. 루트의 Spring Boot를 올려 이보다 높아지면 이 두 줄을 지운다 */
+   netty는 최신 4.1을 쓴다. 루트의 Spring Boot를 올려 이보다 높아지면 이 두 줄을 지운다 */
 ext['reactor-bom.version'] = '2023.0.19'
-ext['netty.version'] = '4.1.122.Final'
+ext['netty.version'] = '4.1.142.Final'
 
 dependencies {
     implementation project(':myworld-common')
