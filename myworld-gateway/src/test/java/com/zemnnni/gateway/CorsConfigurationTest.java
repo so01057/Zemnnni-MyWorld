@@ -56,6 +56,13 @@ class CorsConfigurationTest {
     }
 
     @Test
+    @DisplayName("화면이 429·503의 Retry-After를 읽을 수 있게 내보인다(local도 같다)")
+    void exposesRetryAfter() throws Exception {
+        assertThat(bind("application.yml").getExposedHeaders()).containsExactly("Retry-After");
+        assertThat(bind("application.yml", "application-local.yml").getExposedHeaders()).containsExactly("Retry-After");
+    }
+
+    @Test
     @DisplayName("local 프로필에서는 localhost 개발 서버도 허용한다")
     void localProfileAddsLocalhost() throws Exception {
         CorsConfiguration cors = bind("application.yml", "application-local.yml");

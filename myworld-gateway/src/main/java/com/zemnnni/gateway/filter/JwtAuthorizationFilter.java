@@ -25,6 +25,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -64,7 +65,9 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     public static final String HEADER_USER_TOKEN_IAT = "X-User-Token-Iat";
     public static final String HEADER_USER_TOKEN_EXP = "X-User-Token-Exp";
 
-    private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
+    private static final String LOOKUP_FAILED_RETRY_AFTER_SECONDS = "2";
+
+    private final LogoutMarkerLookup logoutMarkers;
     private final GatewayProblemWriter problemWriter;
     private final boolean investOwnerCheckEnabled;
     private final String investOwnerUserId;
@@ -77,7 +80,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                                   @Value("${myworld.gateway.invest-owner-user-id:}") String investOwnerUserId,
                                   @Value("${myworld.gateway.yuunnmy-allowed-check-enabled:true}") boolean yuunnmyAllowedCheckEnabled,
                                   @Value("${myworld.gateway.yuunnmy-allowed-user-ids:}") String yuunnmyAllowedUserIds) {
-        this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
+        this.logoutMarkers = new LogoutMarkerLookup(reactiveStringRedisTemplate);
         this.problemWriter = problemWriter;
         this.investOwnerCheckEnabled = investOwnerCheckEnabled;
         this.investOwnerUserId = investOwnerUserId == null ? "" : investOwnerUserId.trim();
@@ -170,10 +173,14 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             if (userId != null && !userId.isEmpty()) {
                 /* 3-1. 통합 로그아웃 여부 확인 - 이 토큰이 마지막 로그아웃 이전에 발급된 것이면
                    만료 전이라도 즉시 거부한다(다른 서비스 탭에 남아있던 토큰까지 함께 무효화) */
-                return reactiveStringRedisTemplate.opsForValue()
-                        .get(AuthConstants.logoutKey(userId))
-                        .defaultIfEmpty("")
-                        .flatMap(logoutMarker -> {
+                return findLogoutMarker(userId, logPath)
+                        .flatMap(foundMarker -> {
+                            /* 로그아웃됐는지 모르는 토큰은 공개 경로에서도 통과시키지 않는다. 401이면 화면이 로그인이 끝난 줄 알므로 503이다 */
+                            if (foundMarker.isEmpty()) {
+                                exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, LOOKUP_FAILED_RETRY_AFTER_SECONDS);
+                                return problemWriter.write(exchange, CommonErrorCode.SERVICE_UNAVAILABLE);
+                            }
+                            String logoutMarker = foundMarker.get();
                             if (!logoutMarker.isEmpty() && issuedAt != null
                                     && issuedAt.getTime() <= Long.parseLong(logoutMarker)) {
                                 if (isLogout(method, path)) {
@@ -230,6 +237,17 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
         }
         return chain.filter(exchange);
+    }
+
+    /* 로그아웃 시각을 읽는다. 로그아웃한 적이 없으면 빈 문자열, 제한 시간 안에 확인하지 못했으면 빈 Optional이다.
+       제한과 오류 처리는 이 조회에서 끝낸다. 뒤에 이어지는 chain.filter까지 감싸면 SSE와 큰 업로드가 끊기고 뒤 서비스의 오류가 503으로 바뀐다 */
+    private Mono<Optional<String>> findLogoutMarker(final String userId, final String logPath) {
+        return logoutMarkers.find(userId)
+                .map(Optional::of)
+                .onErrorResume(e -> {
+                    log.warn("[JwtAuthorizationFilter] 로그아웃 시각을 확인하지 못해 503으로 거절 path={} reason={}", logPath, e.getClass().getSimpleName());
+                    return Mono.just(Optional.empty());
+                });
     }
 
     /* invest 주인 검사는 디코드 경로와 라우트 기준 경로 중 하나라도 invest면 대상으로 본다(fail-closed) */
