@@ -1,0 +1,107 @@
+name: notify-desktop-release
+
+# 태그 notify-desktop-v<버전> 을 올리면 알림 Windows 앱의 설치 파일을 빌드해 그 태그의 GitHub 릴리스에 올린다.
+# 절차와 한계는 docs/reference/services/notify.md 의 "데스크톱 앱 릴리스".
+#   - build   : 태그를 확인하고 Windows 에서 설치 파일을 만든다. 저장소와 npm 패키지의 코드를 돌리므로 읽기 권한만 준다.
+#   - release : build 가 만든 파일을 릴리스에 올린다. 쓰기 권한은 이 job 에만 있고, checkout 도 npm 도 하지 않는다.
+# 트리거는 태그 push 하나다. pull_request, 브랜치 push, workflow_dispatch 를 더하지 않는다(머지 안 된 코드가 쓰기 권한 job 까지 갈 수 있다).
+# 외부 액션은 커밋 SHA 로 고정한다. 비밀값은 GITHUB_TOKEN 말고 쓰지 않는다.
+on:
+  push:
+    tags: ['notify-desktop-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/myworld-notify-desktop
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tag
+        # 버전은 X.Y.Z 만 받는다. 1.0.0-beta 같은 버전이면 electron-builder 가 latest.yml 이 아니라 beta.yml 을 만든다.
+        # main 에 들어간 커밋이 아니면 멈춘다. 머지 전 커밋에 태그를 잘못 단 것을 잡는다.
+        id: version
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#notify-desktop-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::태그 $GITHUB_REF_NAME 의 버전이 X.Y.Z 꼴이 아니다."; exit 1; }
+          package="$(node -p "require('./package.json').version")"
+          [ "$version" = "$package" ] \
+            || { echo "::error::태그의 버전 $version 과 package.json 의 버전 $package 가 다르다."; exit 1; }
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main \
+            || { echo "::error::태그가 가리키는 커밋 $(git rev-parse HEAD) 이 main 에 없다."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Install
+        # 이 앱은 루트 workspaces 밖이라 자기 lockfile 로 설치한다.
+        run: npm ci --no-audit --no-fund
+      - name: Build installer
+        run: npm run dist
+      - name: Collect release files
+        # 하나라도 없으면 cp 가 실패한다.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/release"
+          cp "dist/MyWorld-Notify-Setup-$VERSION.exe" "dist/MyWorld-Notify-Setup-$VERSION.exe.blockmap" dist/latest.yml "$RUNNER_TEMP/release/"
+          grep -qxF "path: MyWorld-Notify-Setup-$VERSION.exe" "$RUNNER_TEMP/release/latest.yml" \
+            || { echo "::error::latest.yml 이 이 버전의 설치 파일을 가리키지 않는다."; cat "$RUNNER_TEMP/release/latest.yml"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: notify-desktop-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: notify-desktop-release
+          path: release
+      - name: Create release
+        # 같은 설치 파일을 버전이 없는 이름으로도 올린다. releases/latest/download/MyWorld-Notify-Setup.exe 가 늘 최신을 받게 하는 이름이라 바꾸지 않는다.
+        # gh 는 파일을 다 올린 뒤에 릴리스를 공개한다. 이 태그의 릴리스가 이미 있으면 덮어쓰지 않고 실패한다.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          setup="release/MyWorld-Notify-Setup-$VERSION.exe"
+          cp "$setup" release/MyWorld-Notify-Setup.exe
+          {
+            echo 'myworld 알림 Windows 앱(Windows x64)입니다. `MyWorld-Notify-Setup.exe`를 받아 실행하면 설치됩니다.'
+            echo
+            echo '코드 서명이 없어 처음 실행할 때 Windows가 경고합니다.'
+            echo
+            echo "SHA-256: \`$(sha256sum "$setup" | cut -d' ' -f1)\`"
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "myworld 알림 $VERSION" --notes-file notes.md \
+            release/MyWorld-Notify-Setup.exe "$setup" "$setup.blockmap" release/latest.yml
