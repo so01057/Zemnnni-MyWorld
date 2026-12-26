@@ -91,7 +91,7 @@ function useMembership(api, accessToken) {
 }
 
 export function App() {
-  const { accessToken, checking, isLoggedIn, loginStalled, api, logout, expire } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, logout, expire } = useAuthSession(GATEWAY_URL);
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const membership = useMembership(api, accessToken);
   const { path } = useLocation();
@@ -127,7 +127,7 @@ export function App() {
 
   if (checking || !isLoggedIn) {
     const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
-    return <LoginRequired checking={checking} stalled={loginStalled} onLogin={goLogin} />;
+    return <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
   }
 
   /* 허용 목록 밖 사용자: 서비스 이름·관리 메뉴·다른 API 없이 없는 페이지만. 관리자 주소에서도 같다 */

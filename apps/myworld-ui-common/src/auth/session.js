@@ -44,6 +44,10 @@ function sessionStorageOrNull() {
 export const LOGIN_STALLED_TITLE = '로그인 상태를 이어 가지 못했어요';
 export const LOGIN_STALLED_BODY = '다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.';
 
+/* 처음 열 때 로그인을 확인하지 못했을 때의 안내. 쓰는 곳은 위와 같다 */
+export const LOGIN_UNVERIFIED_TITLE = '연결하지 못했어요';
+export const LOGIN_UNVERIFIED_BODY = '로그인을 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+
 export function markLoginRedirect(storage = sessionStorageOrNull()) {
   try {
     storage?.setItem(LOGIN_RETURN_KEY, '1');
@@ -80,6 +84,7 @@ export function redirectToLogin(authUiUrl, redirectUri) {
    사용자가 바뀌었으면 새 토큰을 어디에도 넘기지 않고 onUserChanged를 한 번 부른다. 그 뒤로는 이 페이지에서 토큰을 받지 않는다.
    onUserChanged가 true(페이지를 새로 불러온다)면 이 갱신과 동시에 돌던 갱신, 나중에 부른 갱신 모두 끝나지 않는 Promise다.
    기다리던 요청이 오류로 끝나 앱이 오류 창을 띄우는 일 없이 페이지와 함께 사라진다. false면 모두 null이다.
+   requestToken이 오류를 던지면(로그인을 확인하지 못함) 아무것도 바꾸지 않고 그대로 던진다. null은 로그인이 끝난 것이다.
    앞 토큰은 요청을 보내기 전에 읽어 둔다: 기다리는 동안 토큰이 비워져도 견줄 수 있다 */
 export function createRefresh({ requestToken, getToken, onToken, onUserChanged }) {
   let ended = null;

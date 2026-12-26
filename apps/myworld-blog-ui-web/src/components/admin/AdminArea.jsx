@@ -4,7 +4,7 @@
  *        ADMIN이면 위쪽 탭(글, 댓글 설정)과 고른 화면을 그린다. 토큰의 역할은 화면 분기용이고 권한은 서버가 다시 본다.
  */
 import { useEffect, useMemo } from 'react';
-import { dismissToast, hasRole, LOGIN_STALLED_BODY, LOGIN_STALLED_TITLE, redirectToLogin } from '@myworld/ui-common';
+import { dismissToast, hasRole, LOGIN_STALLED_BODY, LOGIN_STALLED_TITLE, LOGIN_UNVERIFIED_BODY, LOGIN_UNVERIFIED_TITLE, redirectToLogin } from '@myworld/ui-common';
 import { AUTH_UI_URL } from '../../api.js';
 import { postAdminApi } from '../../admin/postApi.js';
 import { Link, navigate } from '../../router.jsx';
@@ -14,12 +14,26 @@ import { AdminPostList } from './AdminPostList.jsx';
 import { PostEditor } from './PostEditor.jsx';
 
 export function AdminArea({ session, route, query, dark }) {
-  const { accessToken, checking, isLoggedIn, loginStalled, api } = session;
+  const { accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api } = session;
   const posts = useMemo(() => postAdminApi(api), [api]);
 
   /* 떠 있던 toast(다른 계정으로 로그인됨 등)는 "다시 로그인" 안내와 겹치므로 치운다 */
   const stalledShown = !checking && !isLoggedIn && loginStalled;
   useEffect(() => { if (stalledShown) dismissToast(); }, [stalledShown]);
+
+  /* 서버의 답을 받지 못해 로그인했는지 모른다. 로그인 화면으로 보내지 않고, 다시 확인하는 동안에도 안내를 둔다 */
+  if (loginUnverified) {
+    return (
+      <div className="state-page">
+        <StateNotice title={LOGIN_UNVERIFIED_TITLE} body={LOGIN_UNVERIFIED_BODY}>
+          <button type="button" className="button-primary" aria-disabled={checking} aria-busy={checking}
+                  onClick={() => { if (!checking) retryLogin(); }}>
+            {checking ? '확인하는 중…' : '다시 시도'}
+          </button>
+        </StateNotice>
+      </div>
+    );
+  }
 
   if (checking) return <div className="state-page"><p className="state-loading">로그인 확인 중…</p></div>;
 

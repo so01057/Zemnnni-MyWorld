@@ -66,6 +66,8 @@
 .mw-login-required-button:hover { background: var(--mw-color-primary-hover); }
 .mw-login-required-button:active { background: var(--mw-color-primary-active); }
 
+.mw-login-required-button[aria-disabled='true'] { cursor: default; }
+
 .mw-login-required-button:focus-visible {
   outline: 2px solid var(--mw-color-primary-text);
   outline-offset: 2px;

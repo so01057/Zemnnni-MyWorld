@@ -88,7 +88,7 @@ function useRooms(notify, enabled, stream) {
 }
 
 export function App() {
-  const { accessToken, checking, isLoggedIn, loginStalled, api, refresh, logout, expire } = useAuthSession(GATEWAY_URL);
+  const { accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, refresh, logout, expire } = useAuthSession(GATEWAY_URL);
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const notify = useMemo(() => notifyApi(api), [api]);
   const stream = useNotifyStream({ gatewayUrl: GATEWAY_URL, enabled: isLoggedIn, accessToken, refresh });
@@ -152,7 +152,7 @@ export function App() {
 
   if (checking || !isLoggedIn) {
     const returnTo = window.location.origin + window.location.pathname + window.location.search;
-    return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
+    return <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
   }
 
   const notice = streamNotice(stream.status);

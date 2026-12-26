@@ -5,6 +5,7 @@
  * @설명 : 대시보드 실시간 스트림(SSE)을 fetch로 읽는다. 토큰은 Authorization 헤더로만 보내고 주소에는 싣지 않는다.
  *        EventSource가 해 주던 다시 붙기를 여기서 한다: 끊기면 점점 늘어나는 간격으로 다시 붙고, 붙을 때마다
  *        그때의 최신 토큰을 쓴다. 401이면 세션 갱신을 한 번 거쳐 다시 붙고, 그래도 401이면 멈춘다.
+ *        갱신이 오류를 던지면 로그인이 끝났는지 모르는 것이라 끊긴 것과 같게 다시 붙는다.
  *        열린 연결이 시간 제한 동안 한 바이트도 안 보내거나, 끝나지 않는 이벤트가 파서 상한을 넘으면
  *        스스로 끊고 같은 길로 다시 붙는다. 표시 상태(연결됨·재연결 중·끊김)는 onStatus 하나로만 알린다.
  */
@@ -82,12 +83,13 @@ async function readEvents(body, { onEvent, onOverflow, idleTimeoutMs, setTick, c
  * url                 — 스트림 주소(토큰 없음)
  * signal              — AbortSignal. 끊으면 연결과 다시 붙기를 모두 그만둔다
  * getAccessToken      — 지금 토큰을 돌려주는 함수. 붙을 때마다 부른다
- * refreshAccessToken  — 새 토큰(문자열) 또는 null을 돌려주는 비동기 함수(공용 세션의 갱신)
+ * refreshAccessToken  — 새 토큰(문자열) 또는 null(로그인이 끝남)을 돌려주는 비동기 함수(공용 세션의 갱신).
+ *                       확인하지 못했으면 오류를 던진다
  * onStatus            — 표시 상태(STREAM_STATUS)가 바뀔 때마다. 시작하면 재연결 중, 열리면 연결됨,
  *                       더 붙지 않게 되면(아래 onStopped, signal 끊김) 끊김. 끊김 뒤에는 부르지 않는다
  * onEvent             — 이벤트 하나({ event, data })
  * onDisconnect        — 끊겼고 다시 붙을 예정
- * onStopped           — 더 붙지 않음(갱신 뒤에도 401, 또는 요청이 틀림)
+ * onStopped           — 더 붙지 않음(로그인이 끝남, 갱신 뒤에도 401, 또는 요청이 틀림)
  * idleTimeoutMs       — 열린 연결에 이 시간 동안 바이트가 안 오면 끊고 다시 붙는다. 0이면 살피지 않는다
  */
 export async function openDashboardStream({
@@ -138,18 +140,20 @@ export async function openDashboardStream({
 
             if (res && res.status === 401) {
                 res.body?.cancel().catch(() => {});
+                let unverified = false;
                 if (!refreshed) {
-                    refreshed = true;
-                    nextToken = await Promise.resolve(refreshAccessToken()).catch(() => null);
+                    try {
+                        nextToken = await refreshAccessToken();
+                    } catch { unverified = true; }
                     if (signal.aborted) return;
-                    if (nextToken) continue;
+                    if (nextToken) { refreshed = true; continue; }
                 }
-                stop();
-                onStopped();
-                return;
-            }
-
-            if (res && res.ok && res.body) {
+                if (!unverified) {
+                    stop();
+                    onStopped();
+                    return;
+                }
+            } else if (res && res.ok && res.body) {
                 refreshed = false;
                 move(STREAM_SIGNAL.OPEN);
                 try {

@@ -60,7 +60,7 @@ test('redirectToLogin은 떠나기 전에 표시를 남긴다', () => {
 
 test('실패 안내 화면은 로그인 화면으로 스스로 보내지 않고, 색은 --mw-color 토큰만 쓴다', () => {
   const jsx = readFileSync(new URL('../LoginRequired.jsx', import.meta.url), 'utf8');
-  assert.match(jsx, /const redirecting = !checking && !stalled;/);
+  assert.match(jsx, /const redirecting = !checking && !stalled && !unverified;/);
   assert.match(jsx, /if \(redirecting\) onLogin\(\);/);
   assert.match(jsx, /<button type="button"/);
   const css = readFileSync(new URL('../loginRequired.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

@@ -2076,7 +2076,7 @@ function NotificationSettingEditor({ investApi, positions, setting, kakaoConnect
 export default function App() {
     /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
        만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
-    const { accessToken, checking: ssoChecking, isLoggedIn, loginStalled, api, refresh: refreshSession, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+    const { accessToken, checking: ssoChecking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, refresh: refreshSession, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
     /* 스트림이 다시 붙을 때 그때의 최신 토큰을 읽는다 */
     const accessTokenRef = useRef(accessToken);
     accessTokenRef.current = accessToken;
@@ -2351,7 +2351,7 @@ export default function App() {
        로그인에서 막 돌아왔는데도 토큰을 받지 못했으면 다시 보내지 않고 안내를 보인다(LoginRequired) */
     if (ssoChecking || !isLoggedIn) {
         const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname);
-        return <LoginRequired checking={ssoChecking} stalled={loginStalled} onLogin={goLogin} />;
+        return <LoginRequired checking={ssoChecking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
     }
 
     /* ── 대시보드 ── */

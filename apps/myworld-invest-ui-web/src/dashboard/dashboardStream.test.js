@@ -121,15 +121,28 @@ test('갱신한 뒤에도 401이면 멈추고 다시 붙지 않는다', async ()
     assert.deepEqual(h.delays, []);
 });
 
-test('갱신이 실패하면(토큰 없음·예외) 멈춘다', async () => {
+test('로그인이 끝났으면(갱신이 토큰 없이 끝남) 멈춘다', async () => {
     const none = harness([status(401), streamResponse([])], { refresh: async () => null });
     await none.run;
     assert.deepEqual(none.log, ['stopped']);
     assert.equal(none.calls.length, 1);
+});
 
-    const thrown = harness([status(401), streamResponse([])], { refresh: async () => { throw new Error('x'); } });
-    await thrown.run;
-    assert.deepEqual(thrown.log, ['stopped']);
+test('로그인을 확인하지 못하면(갱신이 오류로 끝남) 끊긴 것과 같게 다시 붙고, 그 뒤의 401에서 다시 갱신한다', async () => {
+    let refreshCount = 0;
+    const h = harness(
+        [
+            streamResponse(['event:dashboard\ndata:1\n\n']), status(401), status(401), new TypeError('network'), status(401),
+            streamResponse(['event:dashboard\ndata:2\n\n']),
+        ],
+        { refresh: async () => { refreshCount += 1; if (refreshCount < 3) throw new Error('made-up'); return 'token-new'; } },
+    );
+    await h.run;
+    assert.deepEqual(h.log, ['open', 'dashboard:1', 'disconnect', 'disconnect', 'disconnect', 'disconnect', 'open', 'dashboard:2', 'disconnect']);
+    assert.deepEqual(h.delays, [1000, 2000, 4000, 8000, 1000]);
+    assert.equal(h.calls[5].authorization, 'Bearer token-new');
+    /* 끊김(더 붙지 않음)은 화면이 끊은 마지막에만 나온다 */
+    assert.deepEqual(h.statuses, ['reconnecting', 'connected', 'reconnecting', 'connected', 'reconnecting', 'disconnected']);
 });
 
 test('한 번 붙은 뒤의 401은 다시 한 번 갱신할 수 있다', async () => {

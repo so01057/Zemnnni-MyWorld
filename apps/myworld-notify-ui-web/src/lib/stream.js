@@ -30,7 +30,7 @@ export const RECONNECT_MAX_MS = 30000;
  * live         붙어 있음
  * resuming     서버가 정상으로 끊어(최대 연결 시간) 조용히 다시 붙는 중. 화면에는 오류로 보이지 않는다
  * reconnecting 끊겼고 다시 붙는 중
- * stopped      다시 붙기를 그만둠(갱신한 뒤에도 401, 또는 요청이 틀림)
+ * stopped      다시 붙기를 그만둠(로그인이 끝남, 갱신한 뒤에도 401, 또는 요청이 틀림)
  */
 export const STREAM_STATUS = Object.freeze({
   CONNECTING: 'connecting', LIVE: 'live', RESUMING: 'resuming', RECONNECTING: 'reconnecting', STOPPED: 'stopped',
@@ -148,7 +148,8 @@ async function readEvents(body, conn, { onEvent, setTimer, clearTimer, now }) {
  * url                 스트림 주소(토큰 없음)
  * signal              AbortSignal. 끊으면 연결과 다시 붙기를 모두 그만둔다
  * getAccessToken      지금 토큰을 돌려주는 함수. 붙을 때마다 부른다
- * refreshAccessToken  새 토큰(문자열) 또는 빈 값을 돌려주는 비동기 함수. 401이면 한 번만 부른다
+ * refreshAccessToken  새 토큰(문자열) 또는 빈 값(로그인이 끝남)을 돌려주는 비동기 함수. 401이면 한 번만 부른다.
+ *                     확인하지 못했으면 오류를 던지고, 그때는 끊긴 것과 같게 다시 붙는다
  * onStatus            연결 상태(STREAM_STATUS)가 바뀔 때
  * onEvent             이벤트 하나({ event, id, data })
  */
@@ -191,17 +192,19 @@ export async function openNotifyStream({
     if (!signal.aborted && res && res.status === 401) {
       res.body?.cancel().catch(() => {});
       signal.removeEventListener('abort', abortConn);
+      let unverified = false;
       if (!refreshed) {
-        refreshed = true;
-        nextToken = await Promise.resolve().then(refreshAccessToken).catch(() => null);
+        try {
+          nextToken = await refreshAccessToken();
+        } catch { unverified = true; }
         if (signal.aborted) return;
-        if (nextToken) continue;
+        if (nextToken) { refreshed = true; continue; }
       }
-      onStatus(STREAM_STATUS.STOPPED);
-      return;
-    }
-
-    if (!signal.aborted && res && res.ok && res.body) {
+      if (!unverified) {
+        onStatus(STREAM_STATUS.STOPPED);
+        return;
+      }
+    } else if (!signal.aborted && res && res.ok && res.body) {
       refreshed = false;
       onStatus(STREAM_STATUS.LIVE);
       ended = await readEvents(res.body, conn, {

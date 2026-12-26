@@ -6,6 +6,7 @@
  *        실패면 ProblemDetail(problem+json)의 code·detail·traceId·필드별 오류(fields)를 담은 ApiError를 던진다.
  *        401이면 refreshAccessToken(SSO silent 재발급)으로 토큰을 다시 받아 한 번만 재시도하고,
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
+ *        재발급이 오류를 던지면 로그인이 끝났는지 모르는 것이라 onAuthFailed 없이 그 오류를 그대로 던진다.
  *        재시도는 요청을 보낸 토큰과 새 토큰의 사용자가 같을 때만 한다. 다르면 받은 401을 그대로 던진다.
  */
 import { isDifferentUser } from '../auth/jwt.js';
@@ -83,7 +84,8 @@ function buildUrl(baseUrl, path, query) {
 
 /**
  * getAccessToken      — 지금 토큰을 돌려주는 함수(React state를 ref로 들고 있다가 넘긴다)
- * refreshAccessToken  — 새 토큰(문자열) 또는 null을 돌려주는 비동기 함수. 없으면 401 재시도를 하지 않는다
+ * refreshAccessToken  — 새 토큰(문자열) 또는 null(로그인이 끝남)을 돌려주는 비동기 함수. 확인하지 못했으면 오류를 던진다.
+ *                       없으면 401 재시도를 하지 않는다
  * onAuthFailed        — 재발급까지 실패했을 때 호출
  *
  * body는 객체(JSON으로 직렬화), 이미 직렬화한 JSON 문자열, FormData 중 하나
@@ -95,7 +97,6 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
   const refreshOnce = () => {
     if (!refreshing) {
       refreshing = Promise.resolve(refreshAccessToken())
-        .catch(() => null)
         .finally(() => { refreshing = null; });
     }
     return refreshing;
