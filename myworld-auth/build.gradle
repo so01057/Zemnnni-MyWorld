@@ -45,3 +45,18 @@ tasks.withType(JavaCompile) {
 clean {
     delete file(querydslDir)
 }
+
+/* 실제 PostgreSQL이 필요한 시험(태그 postgres)은 보통의 test에서 빼고 postgresTest로만 돌린다(scripts/verify.sh의 e2e 단계).
+   결과를 다시 쓰지 않고, 아래 이름에 맞는 시험이 하나도 없으면 실패한다 */
+test {
+    useJUnitPlatform { excludeTags 'postgres' }
+}
+
+tasks.register('postgresTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'postgres' }
+    filter { includeTestsMatching '*PostgresTest' }
+    doNotTrackState('DB에 붙는 시험이라 지난 결과를 다시 쓰지 않는다')
+    testLogging { events 'passed', 'skipped', 'failed' }
+}

@@ -164,7 +164,7 @@ class UserServiceValueCheckTest {
         assertRejected(() -> service.registerUser("t89-user", "made-up", "t89" + filler), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         verifyNoInteractions(userRepository, passwordEncoder);
 
-        org.mockito.BDDMockito.given(userRepository.save(org.mockito.ArgumentMatchers.any())).willAnswer(call -> call.getArgument(0));
+        org.mockito.BDDMockito.given(userRepository.saveAndFlush(org.mockito.ArgumentMatchers.any())).willAnswer(call -> call.getArgument(0));
         org.mockito.BDDMockito.given(roleRepository.findByRoleName("ROLE_USER")).willReturn(java.util.Optional.of(
                 com.zemnnni.auth.domain.user.entity.Role.builder().id("01hqp15role000000000000000").build()));
         String decomposed = java.text.Normalizer.normalize("홍길동", java.text.Normalizer.Form.NFD);

@@ -288,6 +288,14 @@ run_e2e() {
       NOTIFYEVENT_IT_REDIS_ADDR="127.0.0.1:${MYWORLD_REDIS_PORT:-56379}" \
       go test -count=1 -run Integration ./notifyevent/) || return 1
   fi
+  # auth 의 PostgreSQL 시험은 시험용 DB 를 따로 만들고 지운다(스택의 auth DB 는 건드리지 않는다). 돈 것이 로그에 남게 -q 를 주지 않는다.
+  if in_scope "$SCOPE_JAVA" myworld-auth; then
+    step "e2e: myworld-auth 통합 테스트 (로컬 Postgres)"
+    local started=$SECONDS
+    AUTH_IT_ADMIN_URL="jdbc:postgresql://127.0.0.1:${MYWORLD_PG_PORT:-55432}/postgres" \
+      ./gradlew --no-daemon :myworld-auth:postgresTest || return 1
+    echo "  myworld-auth 통합 테스트 $((SECONDS - started))초"
+  fi
   step "e2e: 게이트웨이 스모크 (scripts/e2e-smoke.mjs)"
   node scripts/e2e-smoke.mjs || return 1
   step "e2e: 운영 도메인 차단 자체 검사 (scripts/e2e-prod-guard.mjs)"

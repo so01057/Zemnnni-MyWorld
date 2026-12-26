@@ -82,8 +82,8 @@ To drive a new endpoint, add a step to `scripts/e2e-smoke.mjs` next to the close
 For a manual call, sign in through the gateway and reuse the token.
 
 ```bash
-curl -s -X POST localhost:8080/api/v1/users -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!","nickname":"me"}'
-TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
+curl -s -X POST localhost:8080/api/v1/users -H 'Content-Type: application/json' -d '{"loginId":"verify-me1","password":"Me-test-1!","nickname":"me"}'
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"loginId":"verify-me1","password":"Me-test-1!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
 curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 ```
 
