@@ -36,6 +36,7 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -188,6 +189,89 @@ class JwtAuthorizationFilterTest {
         /* then */
         assertThat(exchange.getResponse().getStatusCode()).isNull();
         verify(chain).filter(any());
+    }
+
+    @Test
+    @DisplayName("로그아웃 요청은 로그아웃 이전에 발급된 토큰이 실려 있어도 사용자 헤더 없이 auth로 넘긴다")
+    void forwardsLogoutWithoutUserHeaders_whenTokenIssuedBeforeLogout() {
+        /* given */
+        MockServerWebExchange exchange = forgedHeaderExchange(HttpMethod.POST, "/api/v1/auth/logout", JwtUtils.generateToken(USER_ID, "USER"));
+        stubLogoutAt(System.currentTimeMillis() + 60_000);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertNoUserHeaders(forwarded);
+        assertThat(forwarded.getFirst(HttpHeaders.COOKIE)).isEqualTo("refreshToken=made-up");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"expired", "badSignature", "malformed"})
+    @DisplayName("로그아웃 요청은 만료되거나 서명이 틀리거나 모양이 깨진 토큰이 실려 있어도 사용자 헤더 없이 auth로 넘긴다")
+    void forwardsLogoutWithoutUserHeaders_whenTokenCannotBeVerified(final String kind) {
+        /* given */
+        MockServerWebExchange exchange = forgedHeaderExchange(HttpMethod.POST, "/api/v1/auth/logout", unverifiableToken(kind));
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertNoUserHeaders(forwardedHeaders(chain));
+        verifyNoInteractions(reactiveStringRedisTemplate);
+    }
+
+    @Test
+    @DisplayName("로그아웃 요청에 쓸 수 있는 토큰이 실려 있으면 토큰의 사용자 헤더를 붙여 넘긴다")
+    void forwardsLogoutWithUserHeaders_whenTokenIsValid() {
+        /* given */
+        String token = JwtUtils.generateToken(USER_ID, "USER");
+        Claims claims = JwtUtils.parseAndValidateToken(token);
+        MockServerWebExchange exchange = forgedHeaderExchange(HttpMethod.POST, "/api/v1/auth/logout", token);
+        stubLogoutAt(System.currentTimeMillis() - 60_000);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        given(chain.filter(any())).willReturn(Mono.empty());
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        HttpHeaders forwarded = forwardedHeaders(chain);
+        assertThat(forwarded.get(AuthConstants.HEADER_USER_ID)).containsExactly(USER_ID);
+        assertThat(forwarded.get(AuthConstants.HEADER_USER_ROLE)).containsExactly("USER");
+        assertThat(forwarded.get(JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT))
+                .containsExactly(String.valueOf(claims.getIssuedAt().getTime() / 1000L));
+        assertThat(forwarded.get(JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP))
+                .containsExactly(String.valueOf(claims.getExpiration().getTime() / 1000L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET /api/v1/portfolios", "POST /api/v1/portfolios", "GET /api/v1/auth/logout",
+            "POST /api/v1/auth/logout/", "POST /api/v1/auth/logout;x=1", "POST /api/v1/auth/logout/all",
+            "POST /api/v1/auth/silent", "POST /api/v1/auth/login", "GET /api/v1/blog/posts"})
+    @DisplayName("로그아웃 이전에 발급된 토큰은 로그아웃 요청이 아니면 공개 경로라도 401로 차단한다")
+    void blocksOtherRequests_whenTokenIssuedBeforeLogout(final String methodAndPath) {
+        /* given */
+        String[] parts = methodAndPath.split(" ");
+        MockServerWebExchange exchange = forgedHeaderExchange(HttpMethod.valueOf(parts[0]), parts[1], JwtUtils.generateToken(USER_ID, "USER"));
+        stubLogoutAt(System.currentTimeMillis() + 60_000);
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        /* when */
+        runThroughSanitizer(exchange, chain);
+
+        /* then */
+        assertThat(exchange.getResponse().getStatusCode()).as(methodAndPath).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(chain, never()).filter(any());
+        assertProblemBody(exchange);
     }
 
     @ParameterizedTest
@@ -1271,6 +1355,37 @@ class JwtAuthorizationFilterTest {
         assertThat(exchange.getResponse().getStatusCode()).as(methodAndPath).isEqualTo(HttpStatus.UNAUTHORIZED);
         verify(chain, never()).filter(any());
         assertProblemBody(exchange);
+    }
+
+    /* 밖에서 심은 사용자 헤더와 지어낸 쿠키를 함께 실은 요청 */
+    private MockServerWebExchange forgedHeaderExchange(final HttpMethod method, final String path, final String token) {
+        return MockServerWebExchange.from(MockServerHttpRequest.method(method, URI.create(path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header(HttpHeaders.COOKIE, "refreshToken=made-up")
+                .header(AuthConstants.HEADER_USER_ID, OWNER_ID)
+                .header(AuthConstants.HEADER_USER_ROLE, "ADMIN")
+                .header(JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT, "1")
+                .header(JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP, "2")
+                .build());
+    }
+
+    private void stubLogoutAt(final long logoutMarker) {
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(USER_ID))).willReturn(Mono.just(String.valueOf(logoutMarker)));
+    }
+
+    /* 검증을 지나지 못하는 토큰. 실행 때마다 새로 만든다 */
+    private String unverifiableToken(final String kind) {
+        long now = System.currentTimeMillis();
+        return switch (kind) {
+            case "expired" -> Jwts.builder().subject(USER_ID).claim("role", "USER")
+                    .issuedAt(new Date(now - 7_200_000)).expiration(new Date(now - 3_600_000))
+                    .signWith(Keys.hmacShaKeyFor(System.getenv("JWT_SECRET").getBytes(StandardCharsets.UTF_8))).compact();
+            case "badSignature" -> Jwts.builder().subject(USER_ID).claim("role", "USER")
+                    .issuedAt(new Date(now)).expiration(new Date(now + 3_600_000))
+                    .signWith(Jwts.SIG.HS256.key().build()).compact();
+            default -> "not-a-jwt";
+        };
     }
 
     private List<String> logMessages() {
