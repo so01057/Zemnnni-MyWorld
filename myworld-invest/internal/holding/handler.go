@@ -51,6 +51,9 @@ func input(w http.ResponseWriter, r *http.Request) (Input, error) {
 	if in.AvgPrice, err = b.Decimal("avgPrice"); err != nil {
 		return in, httpx.ErrUnreadable
 	}
+	if in.DividendPerShare, err = b.Decimal("dividendPerShare"); err != nil {
+		return in, httpx.ErrUnreadable
+	}
 	return in, nil
 }
 

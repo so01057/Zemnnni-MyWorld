@@ -79,8 +79,10 @@ type slots struct {
 
 // Prices asks quotes for many stocks at once. Prices are not personal, so the cache and the
 // calls under way are shared by all users: a stock is asked once however many hold it. Each
-// user runs at most priceWorkers calls at a time, so a user with many slow stocks holds back
-// only their own, and all users together run at most priceAtOnce. A dashboard waits priceWait
+// user runs at most priceWorkers calls at a time, and all users together share priceAtOnce
+// places. While those are not all taken, a user with many slow stocks holds back only their own;
+// once stocks that do not answer fill every place, the quotes of other users wait too, fast ones
+// included. A dashboard waits priceWait
 // for all of its stocks together; what has not come by then shows the last price that came
 // within priceKeep, or none, and the call goes on to fill the cache for the next round. For a
 // stock whose call another user's runner makes it waits priceJoinWait from the start of that

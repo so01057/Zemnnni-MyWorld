@@ -197,6 +197,24 @@ await step('invest: 거래내역 더 불러오기는 키가 없으면 빈 목록
   return '빈 목록, hasNext=false';
 });
 
+await step('invest: 받은 배당은 키가 없으면 0원 요약과 빈 목록, 로그인 없이 401, 틀린 연도는 INV026', async () => {
+  const path = '/api/v1/invest/dividends';
+  for (const p of [path, `${path}/summary`]) {
+    const anonymous = await call('GET', p, undefined, { auth: false });
+    expect(anonymous.status === 401, `로그인 없음 ${p} status ${anonymous.status}`);
+  }
+  const summary = await call('GET', `${path}/summary?year=2026`);
+  expect(ok(summary), `요약 status ${summary.status}`);
+  const s = summary.json.data;
+  expect(s?.year === 2026 && s.months?.length === 12 && s.stocks?.length === 0 && s.total?.netKrw === 0 && s.fxBasis === 'CURRENT',
+    `키가 없는데 ${JSON.stringify(s)}`);
+  const list = await call('GET', path);
+  expect(ok(list) && list.json.data?.dividends?.length === 0 && list.json.data.hasNext === false, `목록 status ${list.status}`);
+  const bad = await call('GET', `${path}/summary?year=abc`);
+  expect(bad.status === 400 && bad.json?.code === 'INV026', `틀린 연도 status ${bad.status} code ${bad.json?.code}`);
+  return '0원, 빈 목록';
+});
+
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));

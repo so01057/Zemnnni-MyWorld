@@ -77,8 +77,8 @@ func TestLongNicknameAndAccountAreRefusedBeforeStoring(t *testing.T) {
 
 func TestRegisterWithoutAppKeyOrSecretIsA400(t *testing.T) {
 	const (
-		keyText    = "앱키를 적어 주세요."
-		secretText = "시크릿을 적어 주세요."
+		keyText    = "App Key를 적어 주세요."
+		secretText = "App Secret을 적어 주세요."
 	)
 	var logs bytes.Buffer
 	before := slog.Default()
@@ -102,6 +102,80 @@ func TestRegisterWithoutAppKeyOrSecretIsA400(t *testing.T) {
 		t.Fatalf("a refused key was stored %d times", store.inserts)
 	}
 	if strings.Contains(logs.String(), "made-up") {
+		t.Fatalf("the log carries a key: %s", logs.String())
+	}
+}
+
+func TestAppKeyAndSecretAreTrimmedAndLimited(t *testing.T) {
+	const (
+		longA, longB   = "App Key는 500자까지 적을 수 있습니다.", "App Secret은 500자까지 적을 수 있습니다."
+		oddA, oddB     = "App Key는 영문자, 숫자, 기호만 적을 수 있습니다.", "App Secret은 영문자, 숫자, 기호만 적을 수 있습니다."
+		emptyA, emptyB = "App Key를 적어 주세요.", "App Secret을 적어 주세요."
+	)
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(before)
+
+	ctx := context.Background()
+	cipher := testCipher(t)
+	store := &rows{keys: map[string]Key{}}
+	svc := NewKeyService(store, cipher, NewClients())
+	input := func(appKey, appSecret string) KeyInput {
+		return KeyInput{BrokerCode: text("TOSS"), AppKey: &appKey, AppSecret: &appSecret}
+	}
+	most := strings.Repeat("~", 500)
+	for _, c := range []struct {
+		appKey, appSecret string
+		want              map[string]string
+	}{
+		{"", " \t\r\n", map[string]string{"appKey": emptyA, "appSecret": emptyB}},
+		{"\u00a0\u3000", "\u200b\ufeff", map[string]string{"appKey": emptyA, "appSecret": emptyB}},
+		{most + "~", most + "~", map[string]string{"appKey": longA, "appSecret": longB}},
+		{"made-up-키", "made-up\x07x", map[string]string{"appKey": oddA, "appSecret": oddB}},
+		{"made up", "made-up\nx", map[string]string{"appKey": oddA, "appSecret": oddB}},
+	} {
+		_, err := svc.Register(ctx, "u1", input(c.appKey, c.appSecret))
+		wantFields(t, err, c.want)
+	}
+	if store.inserts != 0 {
+		t.Fatalf("a refused key was stored %d times", store.inserts)
+	}
+
+	made, err := svc.Register(ctx, "u1", input("  made-up-app \r\n", "\u200bmade-up-secret\u00a0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := func(wantKey, wantSecret string) {
+		t.Helper()
+		k := store.keys[made.ID]
+		appKey, errKey := cipher.Decrypt(k.AppKey)
+		appSecret, errSecret := cipher.Decrypt(k.AppSecret)
+		if errKey != nil || errSecret != nil || appKey != wantKey || appSecret != wantSecret {
+			t.Fatalf("stored %q %q, want %q %q", appKey, appSecret, wantKey, wantSecret)
+		}
+	}
+	stored("made-up-app", "made-up-secret")
+
+	/* a blank on a change keeps what is there; a wrong value changes nothing */
+	if _, err := svc.Update(ctx, "u1", made.ID, input("  ", "\n")); err != nil {
+		t.Fatal(err)
+	}
+	stored("made-up-app", "made-up-secret")
+	_, err = svc.Update(ctx, "u1", made.ID, input(most+"~", "made-up-비밀"))
+	wantFields(t, err, map[string]string{"appKey": longA, "appSecret": oddB})
+	stored("made-up-app", "made-up-secret")
+	if _, err := svc.Update(ctx, "u1", made.ID, input(" "+most+" ", most)); err != nil {
+		t.Fatal(err)
+	}
+	stored(most, most)
+
+	/* app_key and app_secret are varchar(1000) */
+	k := store.keys[made.ID]
+	if len(k.AppKey) > 1000 || len(k.AppSecret) > 1000 {
+		t.Fatalf("500 characters take %d and %d encrypted", len(k.AppKey), len(k.AppSecret))
+	}
+	if strings.Contains(logs.String(), "made-up") || strings.Contains(logs.String(), "~~") {
 		t.Fatalf("the log carries a key: %s", logs.String())
 	}
 }

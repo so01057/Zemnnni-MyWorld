@@ -41,6 +41,8 @@ type Input struct {
 	Quantity     *jv.Decimal
 	AvgPrice     *jv.Decimal
 	Memo         *string
+	// DividendPerShare is the yearly dividend of one share, optional.
+	DividendPerShare *jv.Decimal
 }
 
 // Item is one holding as the API shows it. Currency is the one AvgPrice is in. Quantity is a
@@ -59,6 +61,10 @@ type Item struct {
 	AvgPrice     jv.Decimal `json:"avgPrice"`
 	AvgPriceText string     `json:"avgPriceText"`
 	Memo         *string    `json:"memo"`
+	// DividendPerShare is the yearly dividend of one share the user wrote, in Currency, before
+	// tax; null when they wrote none. DividendPerShareText is it as text, like QuantityText.
+	DividendPerShare     *jv.Decimal `json:"dividendPerShare"`
+	DividendPerShareText *string     `json:"dividendPerShareText"`
 }
 
 // currencyOf is the currency a holding's average price is written in: KRW for a KR stock, USD
@@ -78,7 +84,12 @@ func currencyOf(code string, country *string) string {
 func exact(d jv.Decimal) string { return d.Trimmed().PlainString() }
 
 func toItem(r Row) Item {
-	return Item{ID: r.ID, AccountLabel: r.AccountLabel, StockCode: r.StockCode, StockName: r.StockName, Market: r.Market,
+	var dividend *string
+	if r.DividendPerShare != nil {
+		s := exact(*r.DividendPerShare)
+		dividend = &s
+	}
+	return Item{DividendPerShare: r.DividendPerShare, DividendPerShareText: dividend, ID: r.ID, AccountLabel: r.AccountLabel, StockCode: r.StockCode, StockName: r.StockName, Market: r.Market,
 		Currency: currencyOf(r.StockCode, r.Country), Quantity: r.Quantity, QuantityText: exact(r.Quantity),
 		AvgPrice: r.AvgPrice, AvgPriceText: exact(r.AvgPrice), Memo: r.Memo}
 }
@@ -141,6 +152,13 @@ func validate(in Input) (Row, map[string]string) {
 	} else {
 		fields["avgPrice"] = "평균단가는 0보다 크고 소수 8자리까지 적을 수 있습니다."
 	}
+	if in.DividendPerShare != nil {
+		if d, ok := dividend(in.DividendPerShare); ok {
+			r.DividendPerShare = &d
+		} else {
+			fields["dividendPerShare"] = "주당 배당금은 0 이상으로, 소수 8자리까지 적을 수 있습니다."
+		}
+	}
 	if in.Memo != nil {
 		if memo := jv.Trim(*in.Memo); memo != "" {
 			r.Memo = &memo
@@ -192,6 +210,14 @@ func price(d *jv.Decimal) (jv.Decimal, bool) {
 		return jv.Zero(), false
 	}
 	return plain, true
+}
+
+// dividend accepts what price does, and zero: the stock pays none.
+func dividend(d *jv.Decimal) (jv.Decimal, bool) {
+	if sane(d) && d.IsZero() {
+		return jv.Zero(), true
+	}
+	return price(d)
 }
 
 // checked validates the input and makes sure the stock is one the master lists.
@@ -268,7 +294,7 @@ func (s *Service) own(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// Update replaces label, stock, quantity, average price and memo of the user's own row.
+// Update replaces label, stock, quantity, average price, memo and dividend of the user's own row.
 func (s *Service) Update(ctx context.Context, userID, id string, in Input) (Item, error) {
 	if err := s.own(ctx, userID, id); err != nil {
 		return Item{}, err
@@ -331,7 +357,8 @@ func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.Man
 			currency = p.Currency
 		}
 		out = append(out, dashboard.ManualPosition{AccountLabel: r.AccountLabel, StockCode: r.StockCode, StockName: r.StockName,
-			Market: r.Market, Currency: currency, Quantity: r.Quantity, AvgPrice: r.AvgPrice, CurrentPrice: p.Current})
+			Market: r.Market, Currency: currency, Quantity: r.Quantity, AvgPrice: r.AvgPrice, CurrentPrice: p.Current,
+			DividendPerShare: r.DividendPerShare})
 	}
 	return out, nil
 }

@@ -3,6 +3,7 @@ package stock
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -141,6 +142,13 @@ func fakeMarkets(t *testing.T) *httptest.Server {
 				"fiftyTwoWeekLow":49900.5,"longName":"Samsung Electronics","fullExchangeName":"KOE"},
 				"timestamp":[1765411200,1765497600,1765530000],
 				"indicators":{"quote":[{"open":[100.5,null,7],"high":[101,null,8],"low":[99,null,6],"close":[100,null,7.25],"volume":[1000,null,null]}]}}]}}`))
+		case r.URL.Path == "/v8/finance/chart/AAPL" && r.URL.RawQuery == "interval=1mo&range=1y&events=div":
+			/* the third is older than 365 days */
+			ago := func(days int) int64 { return time.Now().AddDate(0, 0, -days).Unix() }
+			_, _ = fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"currency":"USD"},"events":{"dividends":{"%[1]d":{"amount":0.26,"date":%[1]d},
+				"%[2]d":{"amount":0.25,"date":%[2]d},"%[3]d":{"amount":9,"date":%[3]d}}}}]}}`, ago(10), ago(100), ago(366))
+		case r.URL.Path == "/v8/finance/chart/TSLA":
+			_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"USD","regularMarketPrice":100}}]}}`))
 		case r.URL.Path == "/v8/finance/chart/AAPL":
 			if r.URL.RawQuery != "interval=15m&range=5d&includePrePost=true" && r.URL.RawQuery != "interval=1d&range=5d" {
 				t.Errorf("query = %s", r.URL.RawQuery)

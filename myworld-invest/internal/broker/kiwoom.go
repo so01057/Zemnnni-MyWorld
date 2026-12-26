@@ -28,7 +28,9 @@ var kiwoomJSON = []string{"Content-Type", "application/json;charset=UTF-8"}
 // token answers {token, expires_dt "yyyyMMddHHmmss" in KST}. It is reused until 60 seconds
 // before it expires; an unreadable expiry counts as 30 minutes from now.
 func (c *KiwoomClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	return c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	t, err := c.tokens.obtain(ctx, pairOf(appKey, appSecret),
+		func(ctx context.Context) (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	return t, waited(Kiwoom, err)
 }
 
 func (c *KiwoomClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {

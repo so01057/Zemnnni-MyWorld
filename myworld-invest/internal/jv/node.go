@@ -93,6 +93,16 @@ func (n Node) Elements() []Node {
 	return out
 }
 
+// Values is the field values of an object, in no particular order. Anything else has none.
+func (n Node) Values() []Node {
+	m, _ := n.v.(map[string]any)
+	out := make([]Node, 0, len(m))
+	for _, v := range m {
+		out = append(out, Node{v: v, present: true})
+	}
+	return out
+}
+
 // AsText is JsonNode.asText(): text as is, numbers as Java prints them, containers and
 // missing nodes as "", null as "null".
 func (n Node) AsText() string {

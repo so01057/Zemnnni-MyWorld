@@ -40,11 +40,12 @@ var errNullAccount = errors.New("[KisInvestClient] account number is null")
 // token reuses the cached token. A token KIS rejected right after issuing it is not asked for
 // again within a minute; that answer is an auth failure.
 func (c *KISClient) token(ctx context.Context, appKey, appSecret string) (string, error) {
-	t, err := c.tokens.obtain(pairOf(appKey, appSecret), func() (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
+	t, err := c.tokens.obtain(ctx, pairOf(appKey, appSecret),
+		func(ctx context.Context) (string, time.Time, error) { return c.issue(ctx, appKey, appSecret) })
 	if errors.Is(err, errReissueTooSoon) {
 		return "", c.fail(ctx, stepIssue, apiError(KIS, stepIssue, FailAuth, "재발급 최소 간격(1분) 전"))
 	}
-	return t, err
+	return t, waited(KIS, err)
 }
 
 func (c *KISClient) issue(ctx context.Context, appKey, appSecret string) (string, time.Time, error) {
