@@ -3,15 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
     <title>myworld 알림</title>
     <link rel="stylesheet" href="offline.css" />
+    <script src="offline.js" defer></script>
   </head>
   <body>
     <main>
-      <h1>알림 화면을 열지 못했어요</h1>
-      <p>인터넷 연결을 확인해 주세요. 연결될 때까지 30초마다 다시 열어 봅니다.</p>
-      <a class="retry" href="myworld-notify://retry">다시 시도</a>
+      <h1>알림 화면을 불러오지 못했어요</h1>
+      <p>인터넷 연결을 확인하거나 잠시 뒤 다시 시도해 주세요. 30초마다 저절로 다시 불러와요.</p>
+      <button id="retry" class="retry" type="button">다시 시도</button>
+      <p id="status" class="status" role="status"></p>
     </main>
   </body>
 </html>

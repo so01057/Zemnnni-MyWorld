@@ -81,37 +81,47 @@ const GLYPHS = {
   7: [7, 1, 1, 1, 1],
   8: [7, 5, 7, 5, 7],
   9: [7, 5, 7, 1, 7],
-  '+': [0, 2, 7, 2, 0],
 };
 const GLYPH_WIDTH = 3;
 const GLYPH_HEIGHT = 5;
 
-/* 배지 글자(badgeLabel 이 준 "1"~"99", "99+")를 빨간 동그라미 위에 흰 글자로 그린다. 모르는 글자가 있으면 null */
-export function drawBadge(label, size = 32) {
+/* 작업 표시줄 겹침 아이콘의 크기(배율 100%). 모니터 배율을 곱한 크기로 그려야 Windows 가 다시 줄이며 흐려지지 않는다 */
+export const BADGE_SIZE = 16;
+
+const inPlus = (x, y) => {
+  const dx = Math.abs(x - 0.5);
+  const dy = Math.abs(y - 0.5);
+  return Math.max(dx, dy) <= 5 / 16 && Math.min(dx, dy) <= 1 / 16;
+};
+
+/*
+ * 배지(badgeLabel 이 준 "1"~"99", "99+")를 빨간 바탕 위에 흰 글자로 그린다. 모르는 글자가 있으면 null.
+ * 16px 에서 글자의 획이 2px 이 되게 한다. 두 자리는 동그라미에 다 들지 않아 둥근 네모에 그리고, 세 글자는 읽히지 않아 "+" 하나로 그린다.
+ */
+export function drawBadge(label, size = BADGE_SIZE) {
+  if (label === '99+') {
+    return rasterize(size, (x, y) => {
+      if (inPlus(x, y)) return WHITE;
+      return inCircle(x, y, 0.5, 0.5, 0.5) ? RED : null;
+    });
+  }
   const chars = [...String(label ?? '')];
-  if (!chars.length || chars.length > 3 || chars.some((c) => !Object.hasOwn(GLYPHS, c))) return null;
-  const rgba = rasterize(size, (x, y) => (inCircle(x, y, 0.5, 0.5, 0.5) ? RED : null));
-  const unit = Math.max(1, Math.floor((size / 32) * (4 - (chars.length - 1))));
+  if (!chars.length || chars.length > 2 || chars.some((c) => !Object.hasOwn(GLYPHS, c))) return null;
+  const rgba = rasterize(size, (x, y) => {
+    const inside = chars.length === 1 ? inCircle(x, y, 0.5, 0.5, 0.5) : inRoundedSquare(x, y, 0.25);
+    return inside ? RED : null;
+  });
+  const unit = Math.max(1, Math.floor(size / 8));
   const textWidth = chars.length * GLYPH_WIDTH * unit + (chars.length - 1) * unit;
   const left = Math.round((size - textWidth) / 2);
   const top = Math.round((size - GLYPH_HEIGHT * unit) / 2);
   chars.forEach((char, index) => {
-    const rows = GLYPHS[char];
-    for (let row = 0; row < GLYPH_HEIGHT; row += 1) {
-      for (let col = 0; col < GLYPH_WIDTH; col += 1) {
-        if (!(rows[row] & (1 << (GLYPH_WIDTH - 1 - col)))) continue;
-        const x0 = left + index * (GLYPH_WIDTH + 1) * unit + col * unit;
-        const y0 = top + row * unit;
-        for (let y = y0; y < y0 + unit; y += 1) {
-          for (let x = x0; x < x0 + unit; x += 1) {
-            if (x < 0 || y < 0 || x >= size || y >= size) continue;
-            const at = (y * size + x) * 4;
-            rgba[at] = 255;
-            rgba[at + 1] = 255;
-            rgba[at + 2] = 255;
-            rgba[at + 3] = 255;
-          }
-        }
+    const x0 = left + index * (GLYPH_WIDTH + 1) * unit;
+    for (let y = 0; y < GLYPH_HEIGHT * unit; y += 1) {
+      const row = GLYPHS[char][Math.floor(y / unit)];
+      for (let x = 0; x < GLYPH_WIDTH * unit; x += 1) {
+        if (!(row & (1 << (GLYPH_WIDTH - 1 - Math.floor(x / unit))))) continue;
+        rgba.set([...WHITE, 255], ((top + y) * size + x0 + x) * 4);
       }
     }
   });
@@ -158,7 +168,7 @@ export function encodePng(width, height, rgba) {
 
 export const appIconPng = (size, options) => encodePng(size, size, drawAppIcon(size, options));
 
-export function badgePng(label, size = 32) {
+export function badgePng(label, size = BADGE_SIZE) {
   const rgba = drawBadge(label, size);
   return rgba ? encodePng(size, size, rgba) : null;
 }

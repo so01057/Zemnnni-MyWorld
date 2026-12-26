@@ -10,6 +10,10 @@ export const DATA_DIR = 'myworld-notify-desktop';
 export const DEFAULT_APP_URL = 'https://notify.zemnnni.com';
 export const APP_URL_ENV = 'MYWORLD_NOTIFY_URL';
 
+/* 화면(apps/myworld-notify-ui-web 의 VITE_AUTH_UI_URL)이 쓰는 로그인 화면과 같다 */
+const LOGIN_URL = 'https://auth.zemnnni.com';
+const LOCAL_LOGIN_URL = 'http://localhost:5173';
+
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 export const isLoopbackHost = (hostname) => LOOPBACK_HOSTS.includes(String(hostname ?? '').toLowerCase());
@@ -39,3 +43,6 @@ export function resolveAppUrl(value) {
   const fallback = new URL(DEFAULT_APP_URL);
   return { url: fallback.href, origin: fallback.origin, local: false };
 }
+
+/* 로그인한 뒤 알림 화면으로 돌아오는 로그인 화면 주소. 웹의 loginPageUrl(myworld-ui-common)과 같은 꼴이다 */
+export const loginUrl = ({ url, local }) => `${local ? LOCAL_LOGIN_URL : LOGIN_URL}?redirect_uri=${encodeURIComponent(url)}`;

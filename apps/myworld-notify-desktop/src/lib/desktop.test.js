@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { loginPageUrl } from '../../../myworld-ui-common/src/auth/session.js';
 import { documentTitle } from '../../../myworld-notify-ui-web/src/lib/rooms.js';
 import { isAutoStartOn, shouldRegisterAutoStart } from './auto-start.js';
-import { APP_ID, DATA_DIR, DEFAULT_APP_URL, resolveAppUrl } from './config.js';
+import { APP_ID, DATA_DIR, DEFAULT_APP_URL, loginUrl, resolveAppUrl } from './config.js';
 import { appIconPng, badgePng, drawAppIcon, drawBadge } from './icon.js';
 import { externalTarget, isAllowedInApp, isSameOrigin, RETRY_URL } from './navigation.js';
-import { SETTLE_MS, toastBody, toastCount } from './toast.js';
+import { needsTrayNotice, SETTLE_MS, toastBody, toastCount } from './toast.js';
 import { badgeLabel, parseUnreadTitle, trayTooltip } from './unread.js';
 import { DEFAULT_SIZE, normalizeWindowState } from './window-state.js';
 
@@ -144,14 +145,42 @@ test('아이콘과 배지: PNG 로 나오고 모르는 글자는 그리지 않�
   assert.equal(icon.readUInt32BE(20), 32);
   assert.equal(drawAppIcon(16).length, 16 * 16 * 4);
   assert.notDeepEqual(drawAppIcon(32, { dot: true }), drawAppIcon(32));
-  for (const label of ['1', '42', '99', '99+']) {
-    const rgba = drawBadge(label);
-    assert.equal(rgba.length, 32 * 32 * 4, label);
-    assert.deepEqual([...rgba.subarray((16 * 32 + 1) * 4, (16 * 32 + 1) * 4 + 3)], [207, 34, 46], label);
-    assert.deepEqual([...badgePng(label).subarray(0, 8)], signature, label);
+  for (const size of [16, 20, 24, 32]) {
+    for (const label of ['1', '42', '99', '99+']) {
+      const rgba = drawBadge(label, size);
+      assert.equal(rgba.length, size * size * 4, label);
+      const middleLeft = (size / 2) * size * 4;
+      assert.deepEqual([...rgba.subarray(middleLeft, middleLeft + 3)], [207, 34, 46], label);
+      assert.deepEqual([...badgePng(label, size).subarray(0, 8)], signature, label);
+    }
   }
   assert.notDeepEqual(drawBadge('1'), drawBadge('7'));
-  for (const label of ['', 'ab', '1000', null]) assert.equal(badgePng(label), null, String(label));
+  for (const label of ['', 'ab', '100', '1000', null]) assert.equal(badgePng(label), null, String(label));
+});
+
+test('배지: 16px 에서 글자가 바탕 밖으로 나가지 않고 획이 2px 이다', () => {
+  const isWhite = (rgba, x, y) => rgba[(y * 16 + x) * 4 + 1] === 255;
+  for (const label of ['8', '88', '99+']) {
+    const rgba = drawBadge(label, 16);
+    const xs = [];
+    for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (isWhite(rgba, x, y)) xs.push(x);
+    assert.ok(Math.min(...xs) >= 1 && Math.max(...xs) <= 14, label);
+    assert.equal(Math.min(...xs) + Math.max(...xs), 15, `${label} 는 가운데에 있다`);
+  }
+  const plus = drawBadge('99+', 16);
+  assert.deepEqual([6, 7, 8, 9].map((x) => isWhite(plus, x, 3)), [false, true, true, false]);
+});
+
+test('첫 닫기 안내: 봤다고 적기 전까지만 보인다', () => {
+  assert.equal(needsTrayNotice(null), true);
+  assert.equal(needsTrayNotice({ autoStart: true }), true);
+  assert.equal(needsTrayNotice({ autoStart: true, trayNoticeShown: true }), false);
+});
+
+test('loginUrl: 웹과 같은 로그인 주소이고, 로컬 주소로 띄웠으면 로컬 로그인 화면', () => {
+  assert.equal(loginUrl(resolveAppUrl(undefined)), loginPageUrl('https://auth.zemnnni.com', `${DEFAULT_APP_URL}/`));
+  assert.equal(loginUrl(resolveAppUrl('http://localhost:5181')), loginPageUrl('http://localhost:5173', 'http://localhost:5181/'));
+  assert.equal(isAllowedInApp(loginUrl(resolveAppUrl(undefined))), true);
 });
 
 test('자동 실행: 처음 켰을 때만 스스로 등록하고, Windows 에서 끄거나 지운 것은 그대로 둔다', () => {
@@ -181,4 +210,12 @@ test('제거 스크립트: 제거할 때 링크를 따라가지 않는다', () =
   assert.match(script, /= 0x410\s+System::Call 'kernel32::RemoveDirectoryW\(w R3\)'/);
   assert.match(script, /= 0x400\s+System::Call 'kernel32::DeleteFileW\(w R3\)'/);
   assert.match(script, /= 0x10\s+Push \$R3\s+Call un\.removeTree/);
+});
+
+test('제거 스크립트: 제거할 때 이름이 특이한 항목은 건너뛰고, 남은 것이 있는 폴더는 지우지 않는다', () => {
+  const script = readFileSync(new URL('../../installer/installer.nsh', import.meta.url), 'utf8').replace(/^\s*#.*$/gm, '');
+  const body = script.slice(script.indexOf('Function un.removeTree'), script.indexOf('FunctionEnd'));
+  const skip = body.search(/StrCpy \$R3 \$R2 1 -1\s+\$\{if\} \$R3 != "\."\s+\$\{andIf\} \$R3 != " "\s+StrCpy \$R3 "\$R0\\\$R2"/);
+  assert.ok(skip > 0 && skip < body.indexOf('GetFileAttributesW'), '속성을 묻기 전에 거른다');
+  assert.deepEqual(script.match(/^\s*RMDir.*$/gim).map((line) => line.trim()), ['RMDir "$R0"']);
 });

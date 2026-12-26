@@ -9,7 +9,7 @@ const HOME_DOMAIN = 'zemnnni.com';
 /* 소셜 로그인이 거치는 주소. 로그인 제공자를 더하면 여기에 더한다 */
 const LOGIN_HOSTS = ['kauth.kakao.com', 'accounts.kakao.com', 'accounts.google.com'];
 
-/* "다시 시도" 링크의 주소. 안내 페이지가 스크립트 없이 이 주소로 가면 main 이 알림 화면을 다시 부른다 */
+/* "다시 시도"가 가는 주소. 안내 페이지(src/offline/offline.js)가 이 주소로 가면 main 이 알림 화면을 다시 부른다 */
 export const RETRY_URL = 'myworld-notify://retry';
 
 /*
@@ -31,6 +31,8 @@ export function externalTarget(value) {
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
   return url.href;
 }
+
+export const isLoginProvider = (value) => LOGIN_HOSTS.includes(parseUrl(value)?.hostname.toLowerCase());
 
 /* 권한을 요청한 곳이 알림 화면 자신인지 */
 export function isSameOrigin(value, origin) {

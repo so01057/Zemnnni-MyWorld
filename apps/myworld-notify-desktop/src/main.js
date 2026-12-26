@@ -9,11 +9,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAutoStartOn, shouldRegisterAutoStart } from './lib/auto-start.js';
-import { APP_ID, APP_URL_ENV, DATA_DIR, resolveAppUrl } from './lib/config.js';
-import { appIconPng, badgePng } from './lib/icon.js';
+import { APP_ID, APP_URL_ENV, DATA_DIR, loginUrl, resolveAppUrl } from './lib/config.js';
+import { appIconPng, BADGE_SIZE, badgePng } from './lib/icon.js';
+import { createLoadPolicy } from './lib/load-policy.js';
 import { externalTarget, isAllowedInApp, isSameOrigin, RETRY_URL } from './lib/navigation.js';
 import { watchTitle } from './lib/title-watch.js';
-import { toastBody, toastCount } from './lib/toast.js';
+import { needsTrayNotice, toastBody, toastCount, TRAY_NOTICE } from './lib/toast.js';
 import { APP_TITLE, badgeLabel, parseUnreadTitle, trayTooltip } from './lib/unread.js';
 import { MIN_SIZE, normalizeWindowState } from './lib/window-state.js';
 
@@ -22,6 +23,7 @@ const RETRY_MS = 30_000;
 const OFFLINE_PAGE = join(dirname(fileURLToPath(import.meta.url)), 'offline', 'index.html');
 
 const target = resolveAppUrl(process.env[APP_URL_ENV]);
+const loadPolicy = createLoadPolicy(target);
 const devTools = !app.isPackaged || process.env.MYWORLD_NOTIFY_DEVTOOLS === '1';
 
 /* 개발 실행은 설치한 앱과 설정·쿠키·실행 잠금을 나눠 쓴다 */
@@ -39,6 +41,7 @@ let maximizeOnShow = false;
 let unread = null;
 let loadedAt = null;
 let retryTimer = null;
+let retriedByUser = false;
 let toast = null;
 
 function readJson(path) {
@@ -58,13 +61,18 @@ function writeJson(path, value) {
   }
 }
 
+/* 다른 설정은 그대로 두고 준 것만 바꾼다 */
+function saveSettings(patch) {
+  writeJson(settingsPath, { ...readJson(settingsPath), ...patch });
+}
+
 /* Windows 에 있는 이 앱의 자동 실행 등록. 작업 관리자에서 끈 것도 enabled: false 로 들어 있다 */
 const autoStartItem = () => app.getLoginItemSettings().launchItems?.find((item) => item.name === APP_ID && item.scope === 'user');
 
 /* 개발 실행에서는 electron.exe 가 등록되므로 건드리지 않는다 */
 function setAutoStart(enabled) {
   if (!app.isPackaged) return;
-  writeJson(settingsPath, { autoStart: enabled });
+  saveSettings({ autoStart: enabled });
   app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_ARG] });
 }
 
@@ -104,17 +112,25 @@ function showUnread() {
     tray.setToolTip(trayTooltip(unread));
   }
   if (win && !win.isDestroyed() && win.isVisible()) {
-    const badge = label ? badgePng(label) : null;
+    const { scaleFactor } = screen.getDisplayMatching(win.getBounds());
+    const badge = label ? badgePng(label, Math.round(BADGE_SIZE * scaleFactor)) : null;
     win.setOverlayIcon(badge ? image(badge) : null, badge ? `안 읽은 알림 ${label}개` : '');
   }
 }
 
-function showToast(count) {
+function showToast({ title, body, onShow = () => {} }) {
   if (!Notification.isSupported()) return;
   if (toast) toast.close();
-  toast = new Notification({ title: APP_TITLE, body: toastBody(count) });
+  toast = new Notification({ title, body });
   toast.on('click', showWindow);
+  toast.on('show', onShow);
   toast.show();
+}
+
+/* 창을 닫아도 앱이 남는다는 것을 처음 한 번만 알린다. Windows 가 토스트를 띄웠을 때만 봤다고 적는다 */
+function showTrayNotice() {
+  if (!needsTrayNotice(readJson(settingsPath))) return;
+  showToast({ ...TRAY_NOTICE, onShow: () => saveSettings({ trayNoticeShown: true }) });
 }
 
 /* 문서 제목이 바뀔 때마다 부른다. 알림 화면이 아닌 곳(로그인 화면, 안내 페이지)의 제목은 믿지 않는다 */
@@ -130,19 +146,38 @@ function onTitle(title) {
   });
   unread = next;
   showUnread();
-  if (count > 0) showToast(count);
+  if (count > 0) showToast({ title: APP_TITLE, body: toastBody(count) });
 }
 
+/* 서버가 연결만 받고 답하지 않으면 실패가 오지 않는다. 그동안 "다시 시도하는 중…"에 멈춰 있지 않게 RETRY_MS 만 기다린다 */
 function loadApp() {
   clearTimeout(retryTimer);
   win.loadURL(target.url).catch(() => {});
+  retryTimer = setTimeout(() => failLoad(target.url), RETRY_MS);
 }
 
 /* 화면을 못 불렀을 때 앱에 든 안내 페이지를 보이고, 연결될 때까지 스스로 다시 불러 본다(Windows 시작 직후에는 네트워크가 늦게 붙는다) */
 function showOffline() {
   clearTimeout(retryTimer);
-  win.loadFile(OFFLINE_PAGE).catch(() => {});
+  const query = loadPolicy.failedAgain() ? { failedAt: String(Date.now()), manual: retriedByUser ? '1' : '0' } : {};
+  retriedByUser = false;
+  win.loadFile(OFFLINE_PAGE, { query }).catch(() => {});
   retryTimer = setTimeout(loadApp, RETRY_MS);
+}
+
+function failLoad(url) {
+  loadPolicy.failed(url);
+  showOffline();
+}
+
+/* 문서가 떴다. 오류 응답이면 서버가 보낸 글 대신 안내나 로그인 화면을 보인다 */
+function onNavigated(url, status) {
+  if (url.startsWith('file:')) return;
+  clearTimeout(retryTimer);
+  const next = loadPolicy.navigated(url, status);
+  if (next === 'offline') showOffline();
+  else retriedByUser = false;
+  if (next === 'login') win.loadURL(loginUrl(target)).catch(() => {});
 }
 
 function openOutside(url) {
@@ -154,6 +189,8 @@ function openOutside(url) {
 function guardNavigation(event, url) {
   if (url === RETRY_URL) {
     event.preventDefault();
+    retriedByUser = true;
+    loadPolicy.retried();
     loadApp();
     return;
   }
@@ -204,9 +241,11 @@ function createWindow(startHidden) {
     if (quitting) return;
     event.preventDefault();
     win.hide();
+    showTrayNotice();
   });
   for (const name of ['resized', 'moved', 'maximize', 'unmaximize']) win.on(name, saveWindowState);
-  win.on('show', showUnread);
+  /* 배율이 다른 모니터로 옮기면 배지를 그 크기로 다시 그린다 */
+  for (const name of ['show', 'moved']) win.on(name, showUnread);
   /* 창 제목도 onTitle 이 넣는다. 기본 동작은 뒤로 갈 때 옛 제목을 넣는다 */
   win.on('page-title-updated', (event) => event.preventDefault());
 
@@ -230,12 +269,10 @@ function createWindow(startHidden) {
   contents.on('did-fail-load', (_event, code, _description, url, isMainFrame) => {
     /* -3 은 다른 이동이 끼어들어 그만둔 것이다. 안내 페이지 자신이 안 뜬 것은 다시 부르지 않는다 */
     if (!isMainFrame || code === -3 || url.startsWith('file:')) return;
-    showOffline();
+    failLoad(url);
   });
-  contents.on('did-navigate', (_event, _url, status) => {
-    if (status >= 500) showOffline();
-  });
-  contents.on('render-process-gone', showOffline);
+  contents.on('did-navigate', (_event, url, status) => onNavigated(url, status));
+  contents.on('render-process-gone', () => failLoad(contents.getURL()));
   if (devTools) {
     contents.on('before-input-event', (_event, input) => {
       if (input.type === 'keyDown' && input.key === 'F12') contents.toggleDevTools();
