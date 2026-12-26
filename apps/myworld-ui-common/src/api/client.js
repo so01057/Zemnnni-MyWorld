@@ -6,7 +6,9 @@
  *        실패면 ProblemDetail(problem+json)의 code·detail·traceId·필드별 오류(fields)를 담은 ApiError를 던진다.
  *        401이면 refreshAccessToken(SSO silent 재발급)으로 토큰을 다시 받아 한 번만 재시도하고,
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
+ *        재시도는 요청을 보낸 토큰과 새 토큰의 사용자가 같을 때만 한다. 다르면 받은 401을 그대로 던진다.
  */
+import { isDifferentUser } from '../auth/jwt.js';
 
 /**
  * @설명 : ProblemDetail의 필드별 오류를 { 필드: 메시지 }로 맞춘다. 서버는 errors(또는 fields)로 내려준다.
@@ -115,10 +117,12 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
   const request = async (path, { method = 'GET', body, query, headers, credentials } = {}) => {
     const url = buildUrl(baseUrl, path, query);
     const options = { method, body, headers, credentials };
-    let res = await send(url, options, getAccessToken?.());
+    const token = getAccessToken?.();
+    let res = await send(url, options, token);
 
     if (res.status === 401 && refreshAccessToken) {
       const newToken = await refreshOnce();
+      if (isDifferentUser(token, newToken)) throw await toApiError(res);
       if (newToken) {
         res = await send(url, options, newToken);
       }

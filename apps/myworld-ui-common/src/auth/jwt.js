@@ -28,6 +28,19 @@ export function hasRole(token, role) {
   return getRole(token).replace(/^ROLE_/, '') === role;
 }
 
+/* 토큰의 사용자(sub 클레임). 읽지 못하면 빈 문자열 */
+export function getUserId(token) {
+  const sub = decodeJwtPayload(token)?.sub;
+  return typeof sub === 'string' || typeof sub === 'number' ? String(sub) : '';
+}
+
+/* 두 토큰의 사용자가 다른가. 어느 한쪽이라도 토큰이 없거나 사용자를 읽지 못하면 다르다고 보지 않는다 */
+export function isDifferentUser(previousToken, nextToken) {
+  const previous = getUserId(previousToken);
+  const next = getUserId(nextToken);
+  return previous !== '' && next !== '' && previous !== next;
+}
+
 /* 만료 시각(ms). exp가 없으면 null */
 export function getExpiresAt(token) {
   const payload = decodeJwtPayload(token);

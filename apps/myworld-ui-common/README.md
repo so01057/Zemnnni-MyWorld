@@ -324,6 +324,23 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 `logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않아 끊으면 토큰을 그대로 두고 `showNotice(LOGOUT_FAILED_MESSAGE)`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. `AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 그 버튼을 disabled로 그린다. `showNotice(message)`(`src/notice.js`)는 화면 아래 가운데에 `role="alert"` 안내를 하나 띄우고 8초 뒤나 닫기 버튼으로 지운다. 마우스나 포커스가 안내 위에 있는 동안은 지우지 않고, 벗어나면 8초를 다시 센다. 지울 때 포커스가 안내 안에 있으면 띄울 때 포커스가 있던 요소로 돌려준다(없어졌거나 disabled면 헤더의 더보기 버튼, 그것도 없으면 화면의 첫 포커스 대상). 확인은 `src/auth/logout.test.js`, `src/noticeElement.test.js`.
 
+### 로그인한 사용자가 바뀌면
+
+`refresh()`(API 클라이언트의 401 처리와 앱의 실시간 연결이 함께 쓴다)로 받은 토큰의 사용자(`sub`)가 앞 토큰과 다르면 앱의 첫 화면(`/`)을 새로 불러온다. 앱이 따로 할 일은 없다.
+
+- 새 토큰은 쓰지 않고 토큰을 비운다. `accessToken`은 빈 값, `checking`은 `true`가 되어 앱은 화면을 거두고, `isLoggedIn`에 묶인 실시간 연결은 끊긴다. 그 뒤로 `refresh()`는 새 토큰을 주지 않는다.
+- 401을 받은 요청은 읽기든 쓰기든 다시 보내지 않는다. 성공이나 오류로 끝나지 않고 페이지와 함께 사라지므로 앱의 오류 안내도 뜨지 않는다. 동시에 401을 받은 요청이 여럿이어도 새로 불러오기는 한 번이다.
+- 저장하지 않은 내용이 있을 때 앱이 띄우는 떠나기 확인(`beforeunload`)은 이 이동에서만 묻지 않는다.
+- 새로 연 화면은 "다른 계정으로 로그인되어 화면을 새로 열었어요."를 `showNotice`로 한 번 알린다.
+- 10초 안에 또 바뀌면 새로 불러오지 않는다. 401을 받은 요청은 `ApiError`(401)로 끝난다. 토큰을 비우고 주소를 `/`로 바꾼 뒤 `loginStalled`를 `true`로 두어 `LoginRequired`의 "다시 로그인" 안내를 보인다.
+- 표시는 sessionStorage의 `myworld.userChangedAt`(시각)과 `myworld.userChangedNotice`(값 `1`)다. 토큰이나 사용자 정보는 넣지 않는다. sessionStorage를 쓸 수 없으면 알림과 10초 막음 없이 새로 불러온다.
+- 앞 토큰이 없거나 어느 한쪽의 `sub`를 읽지 못하면 바뀐 것으로 보지 않는다. 같은 사용자의 갱신은 화면을 새로 불러오지 않아 쓰던 글이 그대로 남는다.
+- 한계: 탭은 토큰을 갱신할 때에야 사용자가 바뀐 것을 안다. 그때까지는 앞 화면이 그대로 보인다.
+
+판단은 `src/auth/session.js`(`createRefresh`, `reopenForChangedUser`)와 `src/auth/jwt.js`(`isDifferentUser`), 확인은 `src/auth/userChanged.test.js`.
+
+### `LoginRequired`
+
 로그인이 필요한 앱은 토큰이 없을 때 `LoginRequired`를 그린다.
 
 ```jsx
@@ -333,7 +350,7 @@ if (checking || !isLoggedIn) {
 ```
 
 - `checking`: "로그인 확인 중…"(`role="status"`). silent는 보통 금방 끝나므로 0.4초 뒤에 나타난다.
-- `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했다(쿠키를 막은 브라우저 등). 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
+- `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
 - 둘 다 아니면 `onLogin`을 한 번 부른다.
 
 "막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginStalled`를 보고 자기 안내를 그린다.

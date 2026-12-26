@@ -2,10 +2,11 @@
  * @작성자 : zemnnni
  * @파일명 : session
  * @작성일 : 2026-10-28
- * @설명 : 로그인 세션 공용 처리 — auth-ui 로그인 화면 이동, 로그인에서 돌아온 표시, 서버 로그아웃.
+ * @설명 : 로그인 세션 공용 처리 — auth-ui 로그인 화면 이동, 로그인에서 돌아온 표시, 토큰 갱신과 사용자 바뀜, 서버 로그아웃.
  *        토큰은 메모리(state)에만 두고 localStorage에 남기지 않는다(rules/gateway-auth.md).
  *        auth-ui는 돌려보낼 주소에 토큰을 붙이지 않는다. 앱은 돌아온 뒤 SSO silent 로그인으로 토큰을 받는다.
  */
+import { isDifferentUser } from './jwt.js';
 
 /* 옛 auth-ui가 ?accessToken=로 돌려보낸 토큰(호환용). 배포 순서가 섞여도 깨지지 않게 한동안 읽고 바로 지운다.
    모든 화면이 새 auth-ui와 함께 배포된 뒤 따로 없앤다(docs/explanation/jwt-security.md 4.4).
@@ -69,6 +70,72 @@ export function returnedFromLoginOnce() {
 export function redirectToLogin(authUiUrl, redirectUri) {
   markLoginRedirect();
   window.location.replace(loginPageUrl(authUiUrl, redirectUri));
+}
+
+/* 토큰 갱신. 받은 토큰의 사용자가 앞 토큰과 같으면(또는 견줄 수 없으면) onToken에 넘기고 그 토큰을 돌려준다.
+   사용자가 바뀌었으면 새 토큰을 어디에도 넘기지 않고 onUserChanged를 한 번 부른다. 그 뒤로는 이 페이지에서 토큰을 받지 않는다.
+   onUserChanged가 true(페이지를 새로 불러온다)면 이 갱신과 동시에 돌던 갱신, 나중에 부른 갱신 모두 끝나지 않는 Promise다.
+   기다리던 요청이 오류로 끝나 앱이 오류 창을 띄우는 일 없이 페이지와 함께 사라진다. false면 모두 null이다.
+   앞 토큰은 요청을 보내기 전에 읽어 둔다: 기다리는 동안 토큰이 비워져도 견줄 수 있다 */
+export function createRefresh({ requestToken, getToken, onToken, onUserChanged }) {
+  let ended = null;
+  return async function refresh() {
+    if (ended) return ended;
+    const previous = getToken();
+    const token = await requestToken();
+    if (ended) return ended;
+    if (isDifferentUser(previous, token)) {
+      ended = onUserChanged() ? new Promise(() => {}) : Promise.resolve(null);
+      return ended;
+    }
+    onToken(token || '');
+    return token;
+  };
+}
+
+export const USER_CHANGED_MESSAGE = '다른 계정으로 로그인되어 화면을 새로 열었어요.';
+
+/* 마지막으로 새로 연 시각(ms)과 "새로 연 뒤 알릴 것" 표시. 토큰이나 사용자 정보는 넣지 않는다 */
+export const USER_CHANGED_AT_KEY = 'myworld.userChangedAt';
+export const USER_CHANGED_NOTICE_KEY = 'myworld.userChangedNotice';
+
+export const USER_CHANGED_GUARD_MS = 10000;
+
+/* 앱이 건 "저장하지 않은 내용이 있어요" 확인(beforeunload)을 건너뛰게 하는 스위치. 돌려받은 함수를 부르면 그때부터 묻지 않는다.
+   Chromium은 beforeunload 리스너를 capture와 상관없이 건 순서대로 부르므로, 앱보다 먼저 걸리게 이 모듈을 읽을 때 만든다 */
+export function createLeaveConfirmSkip(win) {
+  let skipping = false;
+  win?.addEventListener('beforeunload', (e) => { if (skipping) e.stopImmediatePropagation(); });
+  return () => { skipping = true; };
+}
+
+const skipLeaveConfirm = createLeaveConfirmSkip(globalThis.window);
+
+/* 앱의 첫 화면을 새로 불러온다. 떠나기 확인에서 취소하면 화면이 남으므로 묻지 않는다. 10초 안에 이미 한 번 했으면 하지 않고 false를 돌려준다.
+   저장소를 쓸 수 없으면 막음과 알림 없이 새로 불러온다 */
+export function reopenForChangedUser({ storage = sessionStorageOrNull(), now = Date.now(), win = window, skipConfirm = skipLeaveConfirm } = {}) {
+  try {
+    const last = Number(storage?.getItem(USER_CHANGED_AT_KEY) || NaN);
+    if (Math.abs(now - last) < USER_CHANGED_GUARD_MS) return false;
+    storage?.setItem(USER_CHANGED_AT_KEY, String(now));
+    storage?.setItem(USER_CHANGED_NOTICE_KEY, '1');
+  } catch { /* 저장소가 막혀 있다 */ }
+  skipConfirm();
+  /* 뒤로 가기로 이 페이지가 그대로 되살아나면(bfcache) 다시 첫 화면을 연다 */
+  win.addEventListener('pageshow', (e) => { if (e.persisted) win.location.replace('/'); });
+  win.location.replace('/');
+  return true;
+}
+
+/* 새로 연 뒤 알릴 것이 있는지 한 번 읽고 지운다 */
+export function takeUserChangedNotice(storage = sessionStorageOrNull()) {
+  try {
+    const marked = storage?.getItem(USER_CHANGED_NOTICE_KEY) === '1';
+    storage?.removeItem(USER_CHANGED_NOTICE_KEY);
+    return marked;
+  } catch {
+    return false;
+  }
 }
 
 export const LOGOUT_FAILED_MESSAGE = '로그아웃하지 못했어요. 다시 시도해 주세요.';
