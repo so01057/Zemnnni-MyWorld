@@ -2,7 +2,7 @@
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
 #   bash scripts/verify.sh          lint + 바뀐 단위의 java · go · web · python
-#   bash scripts/verify.sh lint     컨벤션 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
+#   bash scripts/verify.sh lint     컨벤션 검사 + 웹앱 훅 순서 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
@@ -50,9 +50,34 @@ in_scope() {
   return 1
 }
 
+# 모든 웹앱과 공통 UI 의 훅 순서(react-hooks/rules-of-hooks, 설정은 루트 eslint.config.mjs). 바뀐 앱만이 아니라 늘 전부 본다.
+# --no-inline-config: eslint-disable 주석으로 피해 가지 못한다. 먼저 틀린 코드를 넣어 검사가 살아 있는지 본다.
+# CI 의 라벨 재실행은 의존성을 설치하지 않고 lint 만 부른다. 같은 head 가 이 검사를 이미 통과했고 그 뒤 main 이 이 PR 의 웹 단위를
+# 바꾸지 않았을 때뿐이라(scripts/verify-reuse.mjs) 그때만 건너뛴다. 그 밖에 eslint 가 없으면 실패한다.
+lint_hooks() {
+  step "lint: 웹앱 훅 순서 검사 (eslint react-hooks/rules-of-hooks, apps/ 전부)"
+  local eslint=(node node_modules/eslint/bin/eslint.js --no-inline-config) out
+  if [ ! -f node_modules/eslint/bin/eslint.js ]; then
+    if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$TARGET" = lint ]; then
+      echo "- 훅 순서 검사 건너뜀: 앞선 검증을 다시 쓰는 라벨 재실행이라 의존성이 없다"
+      return 0
+    fi
+    echo "eslint 가 없습니다. 루트에서 npm ci 를 먼저 실행하세요." >&2
+    return 1
+  fi
+  if out="$(printf 'export function A({ off }) { if (off) return null; useRef(0); return null; }\n' \
+      | "${eslint[@]}" --stdin --stdin-filename apps/myworld-ui-common/src/HookOrderProbe.jsx 2>&1)" \
+      || [[ "$out" != *react-hooks/rules-of-hooks* ]]; then
+    printf '훅 순서 검사가 틀린 코드를 잡지 못했다 (eslint.config.mjs)\n%s\n' "$out" >&2
+    return 1
+  fi
+  "${eslint[@]}" apps || return 1
+}
+
 run_lint() {
   step "lint: 컨벤션 검사 (scripts/lint-conventions.mjs)"
   node scripts/lint-conventions.mjs || return 1
+  lint_hooks || return 1
   step "lint: 로컬 운영 DB 가드 자체 검사 (scripts/k8s-local-guard.mjs --self-test, 네트워크·Docker 안 씀)"
   node scripts/k8s-local-guard.mjs --self-test || return 1
   step "lint: 검증 범위 고르기와 라벨 재실행 판정 시험 (scripts/verify-scope.test.mjs, scripts/verify-reuse.test.mjs)"

@@ -11,7 +11,7 @@ import { AuthorizedImage } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import { photoUseBody } from '../lib/photoGroups.js';
-import { USE_CHANGED_TEXT, USE_OPTIONS, photoPlanSummary, photoPlanView, useValue } from '../lib/photoPlan.js';
+import { USE_CHANGED_TEXT, USE_OPTIONS, photoPlanSummary, photoPlanView, pickedUse } from '../lib/photoPlan.js';
 import { photoUrl } from '../lib/review.js';
 import { createSerial } from '../lib/serial.js';
 import { Notice } from './Notice.jsx';
@@ -109,11 +109,11 @@ export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, read
                   </p>
                   {u.reason && <p className="muted small">{u.reason}</p>}
                   {u.photo && (readOnly
-                    ? <p className="muted small">넣기·빼기: {USE_OPTIONS.find((o) => o.value === useValue(u.photo))?.label}</p>
+                    ? <p className="muted small">넣기·빼기: {USE_OPTIONS.find((o) => o.value === pickedUse(u.photo))?.label}</p>
                     : (
                       <label className="photo-menu">
                         <span className="photo-menu-label" aria-hidden="true">넣기</span>
-                        <select className="input photo-menu-select" value={pending[u.photo.photoId] ?? useValue(u.photo)}
+                        <select className="input photo-menu-select" value={pending[u.photo.photoId] ?? pickedUse(u.photo)}
                                 aria-busy={pending[u.photo.photoId] !== undefined} aria-label={`${u.file} 넣기·빼기`}
                                 onChange={(e) => saveUse(u.photo, e.target.value)}>
                           {USE_OPTIONS.map((o) => <option key={o.value || 'auto'} value={o.value}>{o.label}</option>)}

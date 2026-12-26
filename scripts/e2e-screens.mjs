@@ -28,6 +28,8 @@
  * 기록의 주소는 출처와 경로만 남기고 쿼리와 토큰 모양 글자는 지운다(scrubUrl, scrubText).
  * 장면은 저마다 새 컨텍스트에서 시작하고 실패하거나 예외가 나도 닫은 뒤 다음 장면으로 간다.
  * 앱의 dev 서버는 scripts/e2e-vite-server.mjs 로 띄운다. 의존성 캐시는 서버마다 <앱>/node_modules/.vite-e2e/<포트> 로 따로 쓴다.
+ * 로그인 길: 다른 장면은 주소에 토큰을 붙여 첫 그리기부터 로그인 상태다. login 장면은 토큰 없이 열어 운영과 같은 순서를 지난다(expectSilentLogin).
+ * 처리 안 된 예외(pageerror)는 일부러 오류를 만든 화면에서도 센다.
  * 화면에 only: 'mobile' 이면 휴대폰 폭에서만 찍고, 조작에 mobile: true 면 휴대폰 폭에서만 그 조작을 한다.
  * 운영 도메인(*.zemnnni.com) 요청은 e2e-prod-guard.mjs 로 막고 세며, 1건이라도 있으면 종료 코드 1.
  *
@@ -63,6 +65,9 @@ import { changedSince, classify, forcedAllReason, git, repoLayout } from './veri
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const gateway = 'http://localhost:8080';
+/* 앱이 로그인하지 않은 사용자를 보내는 곳(VITE_AUTH_UI_URL 의 로컬 기본값) */
+const AUTH_UI = 'http://localhost:5173';
+const LOGIN_STUB_TEXT = '지어낸 로그인 화면';
 const prodRequests = [];
 
 /* 앱의 데이터 API. 오류·로딩 화면은 이 요청만 바꾼다(로그인, 정회원 확인은 그대로 둔다) */
@@ -766,6 +771,10 @@ const NOTIFY_NEW_BELOW_FULFILL = [
  *            respond(route, n) 이면 n번째(1부터) 요청마다 직접 답한다(route.fallback() 은 실제 서버로, 답하지 않으면 응답 보류).
  *   seed: true 면 찍기 전에 API로 데이터를 만든다(SEED[앱]). 글자면 SEED[그 이름].
  *   anonymous: true 면 로그인하지 않고 연다.
+ *   login: 'silent' 면 주소에 토큰을 붙이지 않고, 브라우저에 로그인 쿠키만 넣고 연다. 앱이 보낸 silent 요청을 붙잡아 두고 checking 글
+ *            (기본 '로그인 확인 중')이 보이는지 본 뒤 놓아 주고, 로그인된 본문(main)에 글이 있는지 본다.
+ *          'none' 이면 쿠키 없이 열어 로그인 화면으로 가는지 본다. stays: '글' 이면 로그인 없이 보는 앱이라 그 글이 든 본문에 머무르는지 본다.
+ *          둘 다 데스크톱 라이트 한 장만 찍는다. auth 를 뺀 모든 앱에 하나씩 있어야 한다(--self-test 가 본다).
  *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
  *   noRequest: 정규식이면 그 경로로 나간 요청을 페이지 오류로 센다(관리자 아닌 사용자의 관리자 API 같은 것).
  *   expectRequest: 정규식 목록이면 경로+쿼리가 각각에 맞는 요청이 한 번 이상 나가야 한다(사진 크기 같은 것).
@@ -791,6 +800,9 @@ const APPS = {
       { name: 'services' },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
+      /* 로그인 없이 보는 앱이라 확인 중에도 본문이 그대로 보인다. 로그인된 것은 더보기의 로그아웃으로 안다 */
+      { name: 'silent-login', login: 'silent', checking: '개인 서비스 포털', actions: [{ css: '.header-more-btn' }], expectText: '로그아웃' },
+      { name: 'login-none', login: 'none', stays: '개인 서비스 포털', actions: [{ css: '.header-more-btn' }], noText: ['로그아웃'] },
     ],
   },
   portfolio: {
@@ -803,6 +815,8 @@ const APPS = {
       { name: 'new', actions: [{ css: '[data-tour="new-portfolio"]' }, { wait: 400 }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
     ],
   },
   invest: {
@@ -812,6 +826,8 @@ const APPS = {
       { name: 'dashboard' },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
     ],
   },
   plan: {
@@ -828,6 +844,8 @@ const APPS = {
       { name: 'new-calendar', actions: [{ click: '캘린더 만들기' }, { wait: 400 }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
     ],
   },
   blog: {
@@ -840,6 +858,9 @@ const APPS = {
       { name: 'loading', mock: 'loading', anonymous: true },
       { name: 'error', mock: 'error', anonymous: true },
       { name: 'manage', path: '/manage', admin: true },
+      /* 블로그에서 로그인이 필요한 곳은 운영 관리뿐이다 */
+      { name: 'silent-login', login: 'silent', path: '/manage', admin: true },
+      { name: 'login-none', login: 'none', path: '/manage' },
     ],
   },
   admin: {
@@ -853,6 +874,8 @@ const APPS = {
       { name: 'policies', actions: [{ click: '등급·접근 정책' }] },
       { name: 'settings', actions: [{ click: '시스템 설정' }] },
       { name: 'error', mock: 'error' },
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
     ],
   },
   notify: {
@@ -914,6 +937,8 @@ const APPS = {
         ],
       },
       { name: 'error', mock: 'error', expectText: '방 목록을 불러오지 못했어요' },
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
     ],
   },
   yuunnmy: {
@@ -937,6 +962,8 @@ const APPS = {
       admin: () => yuunnmyAdmin(),
     },
     scenes: [
+      { name: 'silent-login', login: 'silent' },
+      { name: 'login-none', login: 'none' },
       { name: 'list-empty' },
       /* 같은 가게 리뷰가 둘이면 만든 순서로 "1번째 리뷰·2번째 리뷰", 줄마다 만든 때·컨셉과 지우기(만드는 중이면 막힘) */
       { name: 'list-same-store', expectText: '2번째 리뷰', fulfill: SAME_STORE_FULFILL },
@@ -1587,6 +1614,18 @@ function ulid() {
 }
 
 let userSeq = 0;
+/* newUser 가 만든 사용자의 토큰 → 로그인 정보. login: 'silent' 장면이 로그인 쿠키를 새로 받을 때 쓴다 */
+const loginOf = new Map();
+
+/* 로그인 응답이 내리는 리프레시 쿠키를 Playwright 쿠키로. auth 와 같은 속성(Secure, HttpOnly, SameSite=Strict)이다. 값은 어디에도 찍지 않는다 */
+async function loginCookie(token) {
+  const res = await fetch(`${gateway}/api/v1/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loginOf.get(token)), signal: AbortSignal.timeout(20000),
+  });
+  const value = res.headers.getSetCookie().map((c) => /^refreshToken=([^;]+)/.exec(c)?.[1]).find(Boolean);
+  if (!res.ok || !value) throw new Error(`로그인 쿠키를 받지 못했다 (${res.status})`);
+  return { name: 'refreshToken', value, domain: new URL(gateway).hostname, path: '/', httpOnly: true, secure: true, sameSite: 'Strict' };
+}
 async function newUser(app, { admin = false, enroll = true } = {}) {
   const loginId = `scr${Date.now().toString(36)}${(userSeq++).toString(36)}`;
   const password = 'Screen-test-1!';
@@ -1599,6 +1638,7 @@ async function newUser(app, { admin = false, enroll = true } = {}) {
   }
   if (enroll && APPS[app].join) await api('POST', APPS[app].join, undefined, accessToken);
   if (enroll && APPS[app].enroll) await APPS[app].enroll(accessToken);
+  loginOf.set(accessToken, { loginId, password });
   return accessToken;
 }
 
@@ -1608,6 +1648,9 @@ const VARIANTS = [
   { name: 'mobile-light', viewport: { width: 390, height: 844 }, dark: false, mobile: true },
   { name: 'mobile-dark', viewport: { width: 390, height: 844 }, dark: true, mobile: true },
 ];
+
+/* 장면을 찍을 변형. login 장면은 훅 순서와 이동만 보므로 하나면 된다 */
+const variantsOf = (scene) => VARIANTS.filter((v) => (scene.login ? v.name === 'desktop-light' : scene.only !== 'mobile' || v.mobile));
 
 /* 화면에서 바로 잴 수 있는 것: 가로 넘침, 24px 미만 터치 대상(WCAG 2.2 2.5.8) */
 function measurePage() {
@@ -1687,6 +1730,63 @@ async function expectFocused(page, text) {
     return !el || el === document.body ? '(body)' : el.textContent.trim();
   });
   if (now !== text) throw new Error(`포커스가 "${text}"에 있지 않다: ${now}`);
+}
+
+/* silent 로그인 요청을 open() 까지 붙잡아 둔다. 로컬에서는 응답이 너무 빨라 "로그인 확인 중"이 그려졌는지 볼 수 없다. 요청과 응답은 진짜다 */
+async function holdSilentLogin(context) {
+  let open;
+  const opened = new Promise((r) => { open = r; });
+  const statuses = [];
+  context.on('response', (r) => { if (SILENT_PATH.test(r.url())) statuses.push(r.status()); });
+  await context.route((u) => SILENT_PATH.test(u.pathname), async (route) => {
+    await opened;
+    /* 기다리는 사이 페이지가 닫혔으면 이을 요청이 없다 */
+    await route.continue().catch(() => {});
+  });
+  return { open, statuses };
+}
+const SILENT_PATH = /\/api\/v1\/auth\/silent$/;
+
+/* 로그인이 끝난 앱의 본문. "로그인 확인 중"과 불러오는 중(aria-busy)은 본문으로 치지 않는다 */
+const mainText = (checking) => [...document.querySelectorAll('main:not(.mw-login-required):not([aria-busy="true"])')]
+  .map((m) => m.innerText.trim()).filter((t) => t && !(checking && t.includes(checking))).join('\n');
+const waitForMain = (page, checking) => page.waitForFunction(mainText, checking, { timeout: 15000 });
+
+/*
+ * 운영 사용자가 지나는 순서: 로그인 확인 중 → (silent 응답) → 로그인된 본문. 여기서 훅 수가 달라지면 React 가 예외를 던지고 본문이 빈다.
+ * 예외와 콘솔의 React 오류는 runApp 이 센다.
+ */
+async function expectSilentLogin(page, silent, scene) {
+  const checking = scene.checking ?? '로그인 확인 중';
+  await page.locator('main', { hasText: checking }).first().waitFor({ timeout: 15000 })
+    .catch(() => { throw new Error(`로그인을 확인하는 동안 "${checking}" 이 보이지 않았다`); });
+  if (silent.statuses.length) throw new Error('silent 응답을 놓아 주기 전에 응답이 왔다');
+  silent.open();
+  /* 확인 중에도 같은 본문이 보이는 앱(scene.checking)은 그 글을 걸러 내지 않는다 */
+  const transient = scene.checking ? null : checking;
+  await waitForMain(page, transient)
+    .catch(() => { throw new Error(`로그인된 뒤 본문(main)이 비어 있다 (silent 응답: ${silent.statuses.join(', ') || '없음'})`); });
+  await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  if (!silent.statuses.length || silent.statuses.some((s) => s !== 200)) throw new Error(`silent 로그인이 되지 않았다 (응답: ${silent.statuses.join(', ') || '없음'})`);
+  if (!await page.evaluate(mainText, transient)) throw new Error('로그인된 본문(main)이 보였다가 비었다');
+}
+
+/* 로그인하지 않은 사용자: 로그인 화면으로 가고 돌아올 주소가 이 앱이다. stays 면 가지 않고 본문에 머무른다 */
+async function expectNoLogin(page, silent, scene, base) {
+  silent.open();
+  if (scene.stays) {
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    if (!silent.statuses.length) throw new Error('silent 로그인을 확인하지 않았다');
+    if (new URL(page.url()).origin !== base || !(await page.evaluate(mainText, null)).includes(scene.stays)) throw new Error(`로그인 없이 보는 본문이 없다: ${scene.stays}`);
+    return;
+  }
+  /* 주소가 아니라 도착한 화면의 글을 기다린다. StrictMode 에서는 이동이 두 번 나가 첫 이동이 끊기고, waitForURL 은 그때 예외를 던진다 */
+  await page.getByText(LOGIN_STUB_TEXT).waitFor({ timeout: 15000 })
+    .catch(() => { throw new Error('로그인하지 않았는데 로그인 화면으로 가지 않았다'); });
+  const back = new URL(page.url()).searchParams.get('redirect_uri') ?? '';
+  if (!back.startsWith(base)) throw new Error('로그인 화면에 넘긴 redirect_uri 가 이 앱의 주소가 아니다');
 }
 
 async function act(page, a, variant) {
@@ -1824,7 +1924,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
     const users = {};
     /* 사용자는 시드까지 끝난 뒤에만 기억한다. 시드가 실패한 사용자를 뒤 장면이 그대로 쓰면 그 실패가 장면마다 되풀이된다 */
     const tokenFor = async (scene) => {
-      if (conf.anonymousOnly || scene.anonymous) return null;
+      if (scene.login === 'none' || scene.anonymous || (conf.anonymousOnly && !scene.login)) return null;
       const seedName = typeof scene.seed === 'string' ? scene.seed : app;
       const key = scene.user ? `user:${scene.user}` : `${scene.admin || conf.admin ? 'admin' : 'user'}${scene.seed ? `-seed-${seedName}` : ''}`;
       if (!users[key]) {
@@ -1845,10 +1945,9 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
         continue;
       }
       const path = scene.path ?? '/';
-      const url = token ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
+      const url = token && !scene.login ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
       const mocked = !!(scene.mock || scene.mockAll || scene.fulfill);
-      for (const v of VARIANTS) {
-        if (scene.only === 'mobile' && !v.mobile) continue;
+      for (const v of variantsOf(scene)) {
         const tag = `${scene.name}/${v.name}`;
         if (overBudget()) {
           const message = `[${job.label}] 전체 예산 ${budgetMin}분을 넘겨 ${tag} 부터 건너뛰었다`;
@@ -1878,6 +1977,12 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           const themeMode = v.dark ? 'DARK' : 'LIGHT';
           if (token) await api('PUT', '/api/v1/users/me/preferences', { themeModeCd: themeMode }, token);
           await context.addInitScript((mode) => { try { localStorage.setItem('mwThemeMode', mode); } catch { /* 저장소 없음 */ } }, themeMode);
+          if (scene.login === 'silent') await context.addCookies([await loginCookie(token)]);
+          const silent = scene.login ? await holdSilentLogin(context) : null;
+          /* 로그인 화면 앱은 이 묶음에서 떠 있지 않을 수 있다. 어디로 갔는지만 보므로 빈 자리를 지어내 답한다 */
+          if (scene.login) {
+            await context.route((u) => u.origin === AUTH_UI, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>로그인</title><main>${LOGIN_STUB_TEXT}</main>` }));
+          }
           page = await context.newPage();
           if (scene.mock) {
             await context.route(DATA[app], (route) => (scene.mock === 'error'
@@ -1896,12 +2001,12 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
             });
           }
           if (scene.mockAll === 'error') await context.route(/localhost:80\d\d\/api\//, (route) => route.abort('connectionrefused'));
-          /* 페이지 오류는 일부러 오류를 만든 장면(mocked)에서는 세지 않는다 */
+          /* 콘솔 오류와 실패한 요청은 일부러 오류를 만든 장면(mocked)에서는 세지 않는다. 처리 안 된 예외는 어느 장면에서든 화면이 죽은 것이라 센다 */
           const pageError = (message) => { if (!mocked) fail.push(`[${app} ${tag}] ${message}`); };
           page.on('pageerror', (e) => {
             const text = scrubText(e.message);
             keepLine(seen.console, `예외: ${text}`);
-            pageError(text);
+            fail.push(`[${app} ${tag}] 처리 안 된 예외: ${text}`);
           });
           if (scene.noRequest) {
             page.on('request', (r) => {
@@ -1944,7 +2049,9 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           if (!loaded) {
             stop = true;
           } else {
-            if (scene.mock === 'loading') {
+            if (scene.login) {
+              await (scene.login === 'silent' ? expectSilentLogin(page, silent, scene) : expectNoLogin(page, silent, scene, base));
+            } else if (scene.mock === 'loading') {
               await page.waitForTimeout(1500);
             } else {
               await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
@@ -2149,7 +2256,7 @@ function pickChanged() {
 }
 
 /* 장면 하나의 예상 장 수 */
-const shotsOf = (scene) => VARIANTS.filter((v) => scene.only !== 'mobile' || v.mobile).length;
+const shotsOf = (scene) => variantsOf(scene).length;
 /* 예상 장 수가 이보다 많은 앱은 묶음으로 나눈다. 묶음은 최대 3개 */
 const SPLIT_OVER = 30;
 const SPLIT_PORT_BASE = 5190;
@@ -2308,6 +2415,22 @@ function selfTest() {
   assert.deepEqual(parseShard('2/4'), { index: 2, count: 4 });
   for (const bad of ['0/4', '5/4', '1/5', '1', '1/', '', undefined, '1/4x', '01/4']) assert.equal(parseShard(bad), null, `틀린 --shard: ${bad}`);
   console.log(`  shard: 전체 ${totalShots}장 → ${[1, 2, 3, 4].map((c) => sizes(every, c).join('+')).join(' | ')}`);
+
+  /* 로그인이 있는 앱은 모두 두 로그인 길을 지나고, 어떻게 나눠도 그 장면이 빠지지 않는다 */
+  const withLogin = every.filter((a) => a !== 'auth');
+  for (const app of withLogin) {
+    for (const login of ['silent', 'none']) {
+      const own = APPS[app].scenes.filter((s) => s.login === login);
+      assert.equal(own.length, 1, `${app}: login: '${login}' 장면이 하나 있어야 한다`);
+      assert.equal(shotsOf(own[0]), 1, `${app}: 로그인 장면은 한 장`);
+      assert.ok(!own[0].mock && !own[0].mockAll && !own[0].fulfill, `${app}: 로그인 장면은 응답을 지어내지 않는다(지어내면 콘솔 오류를 세지 않는다)`);
+    }
+  }
+  for (let count = 1; count <= SHARD_MAX; count++) {
+    const n = shardScenes(every, count).flatMap((shard) => shard.flatMap((a) => a.scenes)).filter((s) => s.login).length;
+    assert.equal(n, withLogin.length * 2, `shard ${count}개를 합치면 로그인 장면이 모두 있다`);
+  }
+  console.log(`  로그인 길: ${withLogin.join(', ')} × silent, none`);
 
   /* 기록에는 토큰·쿼리 값이 남지 않는다. 값은 모두 지어낸 것이고, 토큰 모양 글자는 여기서 조립한다(저장소에 토큰처럼 보이는 글자를 두지 않는다) */
   const fakeJwt = [`eyJ${'a'.repeat(12)}`, 'b'.repeat(16), 'c'.repeat(12)].join('.');
