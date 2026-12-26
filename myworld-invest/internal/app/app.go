@@ -97,8 +97,9 @@ type Services struct {
 	Connect   *notification.ConnectService
 	Scheduler *notification.Scheduler
 	// Prices is the prices each user's own Toss key gave.
-	Prices *market.Prices
-	cfg    platform.Config
+	Prices     *market.Prices
+	Indicators *market.Indicators
+	cfg        platform.Config
 }
 
 // KeysChanged drops what is kept for a user from their broker keys, after a key was registered,
@@ -143,8 +144,8 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 		Settings:  settings,
 		Connect:   notification.NewConnectService(notes, settings, kakao, cipher, u.KakaoAuth, cfg.Kakao.AppKey, cfg.Kakao.RedirectURI),
 		Scheduler: notification.NewScheduler(settings, notes, brief, mail, kakao),
-		Prices:    prices,
-		cfg:       cfg,
+		Prices:    prices, Indicators: market.NewIndicators(keys, toss),
+		cfg: cfg,
 	}
 }
 
@@ -193,6 +194,7 @@ func Mount(r chi.Router, bg context.Context, s *Services) {
 	dividend.NewHandler(s.Dividends).Routes(r)
 	order.NewHandler(s.Orders).Routes(r)
 	holding.NewHandler(s.Holdings).Routes(r.With(afterWrite(s.Dashboard.ManualChanged)))
+	market.NewHandler(s.Indicators).Routes(r)
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)
 	s.notifications().Routes(r)
 }
