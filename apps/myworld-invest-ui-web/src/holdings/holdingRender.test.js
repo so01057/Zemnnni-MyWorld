@@ -96,7 +96,7 @@ test('합계 안내: 환율 없음과 조금 전 값은 한 줄씩, 평소에는
   assert.equal(render(h(DashboardNotices, { dashboard: { stale: false, manualFxMissing: false }, keys: [] })), '');
   const html = render(h(DashboardNotices, { dashboard: { stale: true, staleAt: null, manualFxMissing: true }, keys: [] }));
   assert.match(html, /토스에서 일부를 받지 못해 조금 전 값을 보여 드려요\./);
-  assert.match(html, /환율을 받지 못해 해외 직접 입력 종목은 합계에서 빠졌어요/);
+  assert.match(html, /환율을 받지 못해 해외 종목은 합계에서 빠졌어요/);
   assert.doesNotMatch(html, /<button/);
   const fallback = render(h(DashboardNotices, { dashboard: { brokerAssets: [{ accountFallback: true }] }, keys: [] }));
   assert.match(fallback, /저장한 계좌를 찾지 못해 첫 계좌를 보여 드려요\. 계좌를 다시 골라 주세요\./);

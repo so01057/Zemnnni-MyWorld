@@ -79,7 +79,7 @@ test('평소에는 합계 안내가 없고, 없는 칸(옛 응답)은 false로 �
 
 test('manualFxMissing이면 환율 안내 한 줄', () => {
   assert.deepEqual(dashboardNotices({ manualFxMissing: true }, []), [{ key: 'manual-fx', text: MANUAL_FX_NOTICE, action: null }]);
-  assert.equal(MANUAL_FX_NOTICE, '환율을 받지 못해 해외 직접 입력 종목은 합계에서 빠졌어요');
+  assert.equal(MANUAL_FX_NOTICE, '환율을 받지 못해 해외 종목은 합계에서 빠졌어요');
 });
 
 test('stale이면 조금 전 값 안내, 받은 시각이 있으면 함께', () => {
