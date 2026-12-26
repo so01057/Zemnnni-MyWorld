@@ -61,6 +61,8 @@ type fakeToss struct {
 	/* foreign puts a US stock worth 10 USD (14000 KRW) in every account but domesticOnly */
 	foreign      bool
 	domesticOnly string
+	/* rate is the exchange rate it answers */
+	rate string
 	/* noAccounts makes the account list empty */
 	noAccounts bool
 	/* apps is the app key each token was issued for, and recent the calls per app key and group */
@@ -74,7 +76,7 @@ type fakeToss struct {
 
 func newFakeToss() *fakeToss {
 	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}, fail: map[string]int{}, takes: map[string]time.Duration{},
-		apps: map[string]string{}, recent: map[string][]time.Time{}}
+		apps: map[string]string{}, recent: map[string][]time.Time{}, rate: "1400"}
 }
 
 func (f *fakeToss) client() *broker.TossClient {
@@ -186,7 +188,7 @@ func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, head
 	case "TRANSACTION":
 		body = `{"result":{"transactions":[],"nextCursor":null,"hasNext":false}}`
 	case "MARKET_INFO":
-		body = `{"result":{"rate":"1400"}}`
+		body = fmt.Sprintf(`{"result":{"rate":"%s"}}`, f.rate)
 	case "MARKET_DATA_CHART":
 		body = `{"result":{"candles":[]}}`
 	}

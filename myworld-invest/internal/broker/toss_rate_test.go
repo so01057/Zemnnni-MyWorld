@@ -3,6 +3,7 @@ package broker_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -97,7 +98,10 @@ func TestRateOutlivesTheRequestThatAskedForIt(t *testing.T) {
 
 func TestKeyWithoutARateHoldsBackNoOther(t *testing.T) {
 	for name, stop := range map[string]func(f *fakeToss){
-		"refused": func(f *fakeToss) { f.fail["MARKET_INFO"], f.failFor = 403, "app-one" },
+		/* the answers take a moment, so that both keys of the dashboard are asking when one is refused */
+		"refused": func(f *fakeToss) {
+			f.fail["MARKET_INFO"], f.failFor, f.takes["MARKET_INFO"] = 403, "app-one", 100*time.Millisecond
+		},
 		"limited": func(f *fakeToss) { f.fail["MARKET_INFO"], f.failFor = 429, "app-one" },
 		"silent":  func(f *fakeToss) { f.takes["MARKET_INFO"], f.slowFor = never, "app-one" },
 	} {
@@ -118,9 +122,86 @@ func TestKeyWithoutARateHoldsBackNoOther(t *testing.T) {
 					t.Errorf("app-two: %s %v", rate, ok)
 				}
 				/* the dashboard: the account of app-one is converted with the rate of app-two */
-				svc := dashboard.NewService(someKeys{tossKey("k1", "app-one", "7"), tossKey("k2", "app-two", "7")}, broker.NewClients(f.client()))
+				toss := f.client()
+				svc := dashboard.NewService(someKeys{tossKey("k1", "app-one", "7"), tossKey("k2", "app-two", "7")}, broker.NewClients(toss))
 				if res, _ := screen(t, svc); !fresh(res, 2) || res.ManualFxMissing || total(res) < 2*foreignKrw {
 					t.Errorf("dashboard: %+v", res)
+				}
+				/* the asks of app-one go on without a request */
+				c.WaitRates()
+				toss.WaitRates()
+			})
+		})
+	}
+}
+
+/* a refused key takes the rate another key is being asked for, within half of its time */
+func TestRefusedKeyWaitsForTheRateOfAnother(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		takes, want time.Duration
+		ok          bool
+	}{
+		{"it comes", time.Second, time.Second, true},
+		{"it does not come", never, 2500 * time.Millisecond, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeToss()
+				f.fail["MARKET_INFO"], f.failFor = 403, "app-one"
+				f.takes["MARKET_INFO"], f.slowFor = c.takes, "app-two"
+				toss := f.client()
+				var wg sync.WaitGroup
+				wg.Go(func() { toss.UsdKrw(context.Background(), "app-two", testAppSecret) })
+				synctest.Wait()
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				start := time.Now()
+				rate, ok := toss.UsdKrw(ctx, "app-one", testAppSecret)
+				if took := time.Since(start); ok != c.ok || ok && rate.String() != "1400" || took != c.want {
+					t.Errorf("%s %v after %s", rate, ok, took)
+				}
+				wg.Wait()
+				toss.WaitRates()
+			})
+		})
+	}
+}
+
+/* a rate that cannot be is no rate: it is neither used nor kept, and the log does not repeat it */
+func TestRateOutOfRangeIsNoRate(t *testing.T) {
+	for _, wrong := range []string{"0.0007", "499.99", "5000.01", "14000000"} {
+		t.Run(wrong, func(t *testing.T) {
+			buf := captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeToss()
+				c := f.client()
+				f.rate = wrong
+				if rate, ok := c.UsdKrw(context.Background(), testAppKey, testAppSecret); ok {
+					t.Errorf("used %s", rate)
+				}
+				if rate, ok := c.LastUsdKrw(); ok {
+					t.Errorf("kept %s", rate)
+				}
+				lines := logLines(t, buf.String(), "환율 조회 실패")
+				if len(lines) != 1 || lines[0]["detail"] != "범위 밖" || strings.Contains(buf.String(), wrong) {
+					t.Errorf("log: %s", buf.String())
+				}
+				/* the ends of the range are rates, and a wrong one after them leaves them in place */
+				for _, right := range []string{"500", "5000"} {
+					f.rate = right
+					if rate, ok := c.UsdKrw(context.Background(), testAppKey, testAppSecret); !ok || rate.String() != right {
+						t.Errorf("%s: %s %v", right, rate, ok)
+					}
+					time.Sleep(time.Minute)
+					f.rate = wrong
+					if rate, ok := c.UsdKrw(context.Background(), testAppKey, testAppSecret); ok {
+						t.Errorf("used %s after %s", rate, right)
+					}
+					if rate, ok := c.LastUsdKrw(); !ok || rate.String() != right {
+						t.Errorf("last rate %s %v, want %s", rate, ok, right)
+					}
 				}
 			})
 		})
@@ -142,7 +223,8 @@ func TestNoNewRate(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newFakeToss()
 				f.foreign = true
-				svc := dashboard.NewService(oneKey{}, broker.NewClients(f.client()))
+				toss := f.client()
+				svc := dashboard.NewService(oneKey{}, broker.NewClients(toss))
 				start := time.Now()
 				until := func(at time.Duration) { time.Sleep(at - time.Since(start)) }
 				look := func(what string, stale, missing bool) dashboard.Response {
@@ -182,6 +264,8 @@ func TestNoNewRate(t *testing.T) {
 				if res, _ := screen(t, svc); len(res.FailedBrokers) != 1 || res.Stale {
 					t.Fatalf("holdings failed after (c): %+v", res)
 				}
+				/* a round that joins the ask of the last one gets no rate either: Toss is back after it */
+				toss.WaitRates()
 				clear(f.fail)
 				clear(f.takes)
 				if name == "429" {

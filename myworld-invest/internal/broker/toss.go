@@ -287,8 +287,16 @@ func (c *TossClient) logFail(ctx context.Context, msg, step string, attrs []any,
 // formEncode is how Spring's FormHttpMessageConverter writes a form value (URLEncoder rules).
 func formEncode(s string) string { return jv.URLEncode(s) }
 
+// rateMin and rateMax are far wider than USD→KRW has ever moved: a rate outside them is a broken
+// answer, and it would go into the sums of every user for a minute.
+const (
+	rateMin = 500
+	rateMax = 5000
+)
+
 // exchangeRate asks Toss for USD→KRW (result.rate) and keeps it in rates. An answer without a
-// rate is a failure too. Everything goes through currentRate, which asks once per key.
+// rate, or with one outside rateMin and rateMax, is a failure too. Everything goes through
+// currentRate, which asks once per key.
 func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) (jv.Decimal, error) {
 	rate, err := func() (jv.Decimal, error) {
 		path, err := c.path("EXCHANGE_RATE")
@@ -307,6 +315,9 @@ func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) 
 		rate := jv.ToDecimal(result["rate"])
 		if rate.Sign() <= 0 {
 			return jv.Zero(), errShape
+		}
+		if n := rate.Float64(); n < rateMin || n > rateMax {
+			return jv.Zero(), apiError(Toss, stepExchangeRate, FailResponse, "범위 밖")
 		}
 		return rate, nil
 	}()
@@ -340,12 +351,39 @@ type keptRate struct {
 	at   time.Time
 	// asking has a channel per key with an ask under way, closed when it ends.
 	asking map[pairID]chan struct{}
+	// came is closed when the next rate comes, whichever key it is for. Nil until someone waits.
+	came chan struct{}
 }
 
 func (k *keptRate) put(rate jv.Decimal) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.rate, k.at = rate, time.Now()
+	if k.came != nil {
+		close(k.came)
+		k.came = nil
+	}
+}
+
+// next is a channel that is closed when the next rate comes. The caller holds k.mu.
+func (k *keptRate) next() <-chan struct{} {
+	if k.came == nil {
+		k.came = make(chan struct{})
+	}
+	return k.came
+}
+
+// others is the asks under way with other keys, and a channel that is closed when the next rate
+// comes.
+func (k *keptRate) others(id pairID) (asks []<-chan struct{}, came <-chan struct{}) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for key, done := range k.asking {
+		if key != id {
+			asks = append(asks, done)
+		}
+	}
+	return asks, k.next()
 }
 
 // get is the last rate and when it came, or false when it is not younger than that.
@@ -358,19 +396,20 @@ func (k *keptRate) get(younger time.Duration) (jv.Decimal, time.Time, bool) {
 func (k *keptRate) under(d time.Duration) bool { return !k.at.IsZero() && time.Since(k.at) < d }
 
 // renew runs ask for this key unless one is under way or the rate is under rateFor old, and gives
-// a channel that is closed once there is nothing (more) to wait for. ask puts what it gets. It
-// runs on when the request that started it ends, for the others and for the next round, and is
-// ended by rateAskMax only.
-func (k *keptRate) renew(ctx context.Context, id pairID, ask func(ctx context.Context)) <-chan struct{} {
+// a channel that is closed once there is nothing (more) to wait for, and one that is closed when
+// the next rate comes, with this key or another. ask puts what it gets. It runs on when the
+// request that started it ends, for the others and for the next round, and is ended by rateAskMax
+// only.
+func (k *keptRate) renew(ctx context.Context, id pairID, ask func(ctx context.Context)) (ended, came <-chan struct{}) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.under(rateFor) {
 		done := make(chan struct{})
 		close(done)
-		return done
+		return done, k.next()
 	}
 	if done, ok := k.asking[id]; ok {
-		return done
+		return done, k.next()
 	}
 	done := make(chan struct{})
 	if k.asking == nil {
@@ -388,12 +427,13 @@ func (k *keptRate) renew(ctx context.Context, id pairID, ask func(ctx context.Co
 		}()
 		ask(actx)
 	}()
-	return done
+	return done, k.next()
 }
 
 // currentRate is the USD→KRW rate under rateFor old, whichever key it came with: the kept one, or
 // a new one asked with this key. It waits half of the time ctx has left at most, so that a rate
-// that does not come leaves time for the holdings or for another key. False when there is none.
+// that does not come leaves time for the holdings or for another key. When this key gives none,
+// it waits within that same time for the asks under way with other keys. False when there is none.
 func (c *TossClient) currentRate(ctx context.Context, appKey, appSecret string) (jv.Decimal, bool) {
 	if rate, _, ok := c.rates.get(rateFor); ok {
 		return rate, true
@@ -407,7 +447,7 @@ func (c *TossClient) currentRate(ctx context.Context, appKey, appSecret string) 
 		defer cancel()
 	}
 	id := pairOf(appKey, appSecret)
-	done := c.rates.renew(ctx, id, func(ctx context.Context) {
+	done, came := c.rates.renew(ctx, id, func(ctx context.Context) {
 		/* the failure is logged where it happens, and the rate is in c.rates */
 		_, _ = tossWithToken(ctx, c, stepExchangeRate, appKey, appSecret, func(token string) (jv.Decimal, error) {
 			return c.exchangeRate(ctx, id, token)
@@ -415,7 +455,22 @@ func (c *TossClient) currentRate(ctx context.Context, appKey, appSecret string) 
 	})
 	select {
 	case <-done:
+	case <-came:
 	case <-ctx.Done():
+	}
+	asks, came := c.rates.others(id)
+	/* looked at after others, so that a rate is either here already or closes came */
+	if rate, _, ok := c.rates.get(rateFor); ok {
+		return rate, true
+	}
+	for _, ask := range asks {
+		select {
+		case <-ask:
+			continue
+		case <-came:
+		case <-ctx.Done():
+		}
+		break
 	}
 	rate, _, ok := c.rates.get(rateFor)
 	return rate, ok
@@ -441,12 +496,45 @@ type tossAcct struct {
 	seq, kind, tail string
 }
 
+// voidToken is a shared read that Toss answered with 401, and the token it was sent with. A
+// request that waited for the read may hold another one. It does not leave accountsOf.
+type voidToken struct {
+	token string
+	err   error
+}
+
+func (e *voidToken) Error() string { return e.err.Error() }
+
+func (e *voidToken) Unwrap() error { return e.err }
+
 // accountsOf is the key's account list (see accountCache): kept for tossAccountsFor, and read
 // with GET ACCOUNTS once for all requests waiting on this key. fresh says this call asked Toss.
+// A 401 is about the token the read was sent with, so only that one is dropped: a request that
+// waited for it with the token the cache holds now reads again with its own.
 func (c *TossClient) accountsOf(ctx context.Context, id pairID, token string) (list []tossAcct, fresh bool, err error) {
-	list, fresh, err = c.accounts.obtain(ctx, id,
-		func() error { return c.limits.inTime(ctx, id, groupAccount) },
-		func(ctx context.Context) ([]tossAcct, error) { return c.accountList(ctx, id, token) })
+	for {
+		list, fresh, err = c.accounts.obtain(ctx, id,
+			func() error { return c.limits.inTime(ctx, id, groupAccount) },
+			func(ctx context.Context) ([]tossAcct, error) {
+				list, err := c.accountList(ctx, id, token)
+				if rejected(err) && statusOf(err) == http.StatusUnauthorized {
+					err = &voidToken{token: token, err: err}
+				}
+				return list, err
+			})
+		var void *voidToken
+		if !errors.As(err, &void) {
+			break
+		}
+		err = void.err
+		if void.token == token {
+			break
+		}
+		c.tokens.invalidate(id, void.token)
+		if now, ok := c.tokens.get(id); !ok || now != token {
+			break
+		}
+	}
 	if err != nil {
 		var api *APIError
 		if errors.As(err, &api) {
