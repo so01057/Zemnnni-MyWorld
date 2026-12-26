@@ -68,6 +68,7 @@ func TestSilentTossDoesNotHoldTheDashboard(t *testing.T) {
 				captureLog(t)
 				synctest.Test(t, func(t *testing.T) {
 					f := newFakeToss()
+					f.foreign = true
 					toss := f.client()
 					svc := dashboard.NewService(oneKey{}, broker.NewClients(toss))
 					var last dashboard.Response
@@ -97,7 +98,8 @@ func TestSilentTossDoesNotHoldTheDashboard(t *testing.T) {
 						if !res.Stale || res.StaleAt == nil || !res.StaleAt.Equal(at) || len(res.FailedBrokers) != 0 || len(res.BrokerAssets) != 1 {
 							t.Fatalf("want the last values of %s: %+v", at, res)
 						}
-						if c.name != "trades" && res.TotalEvaluation.String() != last.TotalEvaluation.String() {
+						/* without a new rate the holdings are still new, converted with the last rate */
+						if c.name != "trades" && c.name != "rate" && res.TotalEvaluation.String() != last.TotalEvaluation.String() {
 							t.Fatalf("total %s, was %s", res.TotalEvaluation, last.TotalEvaluation)
 						}
 					case c.shown:
@@ -154,7 +156,7 @@ func TestOneSilentAccountHoldsBackNoOther(t *testing.T) {
 	}
 }
 
-/* what a collection sends when all is well: one call per group, for two accounts of one key too */
+/* what a collection sends when all is well: one call per group, and for two accounts of one key one rate */
 func TestDashboardSendsNoMoreCallsThanBefore(t *testing.T) {
 	captureLog(t)
 	synctest.Test(t, func(t *testing.T) {
@@ -164,7 +166,7 @@ func TestDashboardSendsNoMoreCallsThanBefore(t *testing.T) {
 		if !fresh(res, 2) || res.BrokerAssets[0].KeyID != "k1" || res.BrokerAssets[1].KeyID != "k2" {
 			t.Fatalf("round: %+v", res)
 		}
-		for group, want := range map[string]int{"AUTH": 1, "ACCOUNT": 1, "MARKET_INFO": 2, "ASSET": 2, "TRANSACTION": 2} {
+		for group, want := range map[string]int{"AUTH": 1, "ACCOUNT": 1, "MARKET_INFO": 1, "ASSET": 2, "TRANSACTION": 2} {
 			if got := f.count(group); got != want {
 				t.Errorf("%s: %d calls, want %d", group, got, want)
 			}

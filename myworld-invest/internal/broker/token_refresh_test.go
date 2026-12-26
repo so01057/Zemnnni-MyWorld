@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 )
 
 // tokenServer issues T1, T2, ... on its token path and answers every other path with ok,
@@ -295,6 +299,126 @@ func TestConcurrentRequestsShareOneIssue(t *testing.T) {
 	}
 	if s.issued.Load() != 2 {
 		t.Fatalf("issues = %d, 20 requests rejected together must share one new token", s.issued.Load())
+	}
+}
+
+/* voidingToss is a Toss where a new token voids the one before. At first only someone else's is good. */
+type voidingToss struct {
+	mu     sync.Mutex
+	issued int
+	latest string
+}
+
+func bearerOf(headers []string) string {
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i] == "Authorization" {
+			return strings.TrimPrefix(headers[i+1], "Bearer ")
+		}
+	}
+	return ""
+}
+
+func (v *voidingToss) send(_ context.Context, _, url string, _ []byte, headers ...string) (map[string]any, error) {
+	time.Sleep(time.Duration(2+rand.IntN(10)) * time.Millisecond)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if strings.HasSuffix(url, "/oauth2/token") {
+		v.issued++
+		v.latest = fmt.Sprintf("T%d", v.issued+1)
+		return map[string]any{"access_token": v.latest, "expires_in": "3600"}, nil
+	}
+	if bearerOf(headers) != v.latest {
+		return nil, &httpx.StatusError{Status: http.StatusUnauthorized}
+	}
+	switch {
+	case strings.Contains(url, "/api/v1/accounts"):
+		return map[string]any{"result": []any{map[string]any{"accountSeq": "7"}}}, nil
+	case strings.Contains(url, "/api/v1/exchange-rate"):
+		return map[string]any{"result": map[string]any{"rate": "1400"}}, nil
+	}
+	return map[string]any{"result": map[string]any{
+		"marketValue": map[string]any{"amount": map[string]any{"krw": "1000", "usd": "0"}}, "items": []any{}}}, nil
+}
+
+/*
+TestVoidedTokenFailsNoRequest has requests at nearly the same time while the cached token is void
+and the account list is not cached: some start with the old token and some with the new one
+*/
+func TestVoidedTokenFailsNoRequest(t *testing.T) {
+	for _, c := range []struct {
+		requests int
+		gaps     bool
+	}{{2, false}, {5, false}, {20, false}, {2, true}, {5, true}} {
+		t.Run(fmt.Sprintf("%d requests, gaps %v", c.requests, c.gaps), func(t *testing.T) {
+			captureLog(t)
+			if !c.gaps {
+				noGaps(t)
+			}
+			for range 60 {
+				synctest.Test(t, func(t *testing.T) {
+					v := &voidingToss{latest: "someone else's"}
+					toss := NewTossClient("http://toss.test", tossPaths())
+					toss.SetSend(v.send)
+					toss.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
+					var wg sync.WaitGroup
+					for range c.requests {
+						wg.Go(func() {
+							time.Sleep(time.Duration(rand.IntN(20)) * time.Millisecond)
+							if _, err := toss.FetchBalance(context.Background(), "ak", "as", nil); err != nil {
+								t.Error(err)
+							}
+						})
+					}
+					wg.Wait()
+					if v.issued != 1 {
+						t.Errorf("issues = %d, want 1", v.issued)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestSharedAccountReadDropsOnlyItsOwnToken(t *testing.T) {
+	for _, c := range []struct {
+		name, reads, joins, good string
+		calls                    int
+		kept                     bool
+	}{
+		{"a new token waits for the read of an old one", "old", "new", "new", 2, true},
+		{"an old token waits for the read of a new one", "new", "old", "neither", 1, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				toss, id, calls := NewTossClient("http://toss.test", tossPaths()), pairOf("ak", "as"), 0
+				toss.SetSend(func(_ context.Context, _, _ string, _ []byte, headers ...string) (map[string]any, error) {
+					calls++
+					time.Sleep(time.Second)
+					if bearerOf(headers) != c.good {
+						return nil, &httpx.StatusError{Status: http.StatusUnauthorized}
+					}
+					return map[string]any{"result": []any{map[string]any{"accountSeq": "7"}}}, nil
+				})
+				toss.tokens.put(id, "new", time.Now().Add(time.Hour))
+				var wg sync.WaitGroup
+				var refused error
+				wg.Go(func() { _, _, refused = toss.accountsOf(context.Background(), id, c.reads) })
+				synctest.Wait()
+				list, _, err := toss.accountsOf(context.Background(), id, c.joins)
+				if c.kept && (err != nil || len(list) != 1) {
+					t.Errorf("list %v, err %v", list, err)
+				}
+				if !c.kept {
+					wantAuthError(t, err, stepAccounts)
+				}
+				wg.Wait()
+				wantAuthError(t, refused, stepAccounts)
+				if _, ok := toss.tokens.get(id); ok != c.kept || calls != c.calls {
+					t.Errorf("the new token is cached: %v, %d reads", ok, calls)
+				}
+			})
+		})
 	}
 }
 

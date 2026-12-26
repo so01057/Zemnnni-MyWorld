@@ -56,6 +56,13 @@ type fakeToss struct {
 	   the one app key it is about, "" for all */
 	takes   map[string]time.Duration
 	slowFor string
+	/* failFor names the one app key fail is about, "" for all */
+	failFor string
+	/* foreign puts a US stock worth 10 USD (14000 KRW) in every account but domesticOnly */
+	foreign      bool
+	domesticOnly string
+	/* rate is the exchange rate it answers */
+	rate string
 	/* noAccounts makes the account list empty */
 	noAccounts bool
 	/* apps is the app key each token was issued for, and recent the calls per app key and group */
@@ -69,7 +76,7 @@ type fakeToss struct {
 
 func newFakeToss() *fakeToss {
 	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}, fail: map[string]int{}, takes: map[string]time.Duration{},
-		apps: map[string]string{}, recent: map[string][]time.Time{}}
+		apps: map[string]string{}, recent: map[string][]time.Time{}, rate: "1400"}
 }
 
 func (f *fakeToss) client() *broker.TossClient {
@@ -115,7 +122,7 @@ func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, head
 		return nil, &httpx.StatusError{Status: 404}
 	}
 	f.mu.Lock()
-	app := ""
+	app, account := "", ""
 	if group == "AUTH" {
 		q, _ := url.ParseQuery(string(form))
 		app = q.Get("client_id")
@@ -123,6 +130,9 @@ func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, head
 	for i := 0; i+1 < len(headers); i += 2 {
 		if headers[i] == "Authorization" {
 			app = f.apps[strings.TrimPrefix(headers[i+1], "Bearer ")]
+		}
+		if headers[i] == "X-Tossinvest-Account" {
+			account = headers[i+1]
 		}
 	}
 	now := time.Now()
@@ -142,10 +152,14 @@ func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, head
 		f.mu.Lock()
 	}
 	defer f.mu.Unlock()
-	if st := f.fail[group]; st != 0 && st != 429 {
+	fail := f.fail[group]
+	if f.failFor != "" && f.failFor != app {
+		fail = 0
+	}
+	if st := fail; st != 0 && st != 429 {
 		return nil, &httpx.StatusError{Status: st}
 	}
-	if recent >= tossLimitOf[group] || f.refuse[group] > 0 || f.fail[group] == 429 {
+	if recent >= tossLimitOf[group] || f.refuse[group] > 0 || fail == 429 {
 		if f.refuse[group] > 0 {
 			f.refuse[group]--
 		}
@@ -167,10 +181,14 @@ func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, head
 	case "ASSET":
 		/* the amount tells one answer from the next */
 		body = fmt.Sprintf(`{"result":{"marketValue":{"amount":{"krw":"%d","usd":"0"}},"items":[]}}`, 1000+len(f.hits[group]))
+		if f.foreign && account != f.domesticOnly {
+			body = fmt.Sprintf(`{"result":{"marketValue":{"amount":{"krw":"%d","usd":"10"}},"items":[{"symbol":"TESTB","currency":"USD",
+				"quantity":"1","marketValue":{"amount":"10","purchaseAmount":"8"}}]}}`, 1000+len(f.hits[group]))
+		}
 	case "TRANSACTION":
 		body = `{"result":{"transactions":[],"nextCursor":null,"hasNext":false}}`
 	case "MARKET_INFO":
-		body = `{"result":{"rate":"1400"}}`
+		body = fmt.Sprintf(`{"result":{"rate":"%s"}}`, f.rate)
 	case "MARKET_DATA_CHART":
 		body = `{"result":{"candles":[]}}`
 	}
