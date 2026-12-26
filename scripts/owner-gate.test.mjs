@@ -877,6 +877,15 @@ test('verify: 고른 장 수만큼 찍지 않았거나 개수를 읽지 못하�
   assertFails({ SHOTS: '' });
 });
 
+test('verify: 0 으로 시작하는 두 자리 이상의 장 수는 받지 않는다 (bash 가 8진수로 더한다)', () => {
+  for (const SHOTS of ['00', '0200', '08']) assertFails({ SHOTS }, /고른 장 수를 읽지 못했다/);
+  assertFails({ ...NO_SCREENS, COUNT: '0', SHOTS: '00' }, /고른 장 수를 읽지 못했다/);
+  for (const SHOTS_2 of ['00', '066', '08']) assertFails({ SHOTS_2 }, /2\/3 이 찍은 장 수를 읽지 못했다/);
+  /* 0102 는 8진수로 66 이라, 받으면 70 + 66 + 64 = 200장으로 맞아 버린다 */
+  assertFails({ SHOTS_2: '0102' }, /2\/3 이 찍은 장 수를 읽지 못했다/);
+  assert.equal(collect({ SHOTS_1: '136', SHOTS_2: '0' }).status, 0, '0 자체는 정상이다');
+});
+
 test('verify: 화면이 안 바뀐 PR은 화면 job 이 없어도 통과한다', () => {
   const r = collect({ ...NO_SCREENS, COUNT: '0', SHOTS: '0' });
   assert.equal(r.status, 0, r.log);
