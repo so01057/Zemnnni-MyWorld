@@ -127,7 +127,7 @@ test('공유 글 안내: 나눔과 링크를 함께 보이고, 이름·주소를
   const unlinked = editManualPlace(shared, { link: '' });
   assert.equal(manualNotice(unlinked), '이름과 주소를 나눠 넣었어요.');
   assert.deepEqual([unlinked.address, hasManualText(unlinked)], [shared.address, true]);
-  assert.equal(manualNotice(editManualPlace(shared, { address: '지어낸로 2' })), '지도 링크도 함께 담았어요.');
+  assert.equal(manualNotice(editManualPlace(shared, { address: `${shared.address}, 2호` })), '지도 링크도 함께 담았어요.');
   assert.equal(manualNotice(emptyManualPlace()), '');
 });
 
