@@ -1,6 +1,6 @@
 # 화면 e2e: 바뀐 앱 고르기와 장면 묶음
 
-`npm run verify:e2e`의 마지막 단계는 `scripts/e2e-screens.mjs`다. 웹앱을 로컬 스택에 붙여 화면마다 데스크톱·휴대폰 폭과 라이트·다크 테마로 찍는다. 전체를 돌면 300장이 넘어(가장 큰 yuunnmy만 180장 넘게) PR마다 다 돌리지 않고, 바뀐 앱만 돈다. 놓친 회귀는 main에 머지된 뒤 전체 실행이 잡는다.
+`npm run verify:e2e`의 마지막 단계는 `scripts/e2e-screens.mjs`다. 웹앱을 로컬 스택에 붙여 화면마다 데스크톱·휴대폰 폭과 라이트·다크 테마로 찍는다. 전체를 돌면 400장이 넘어(가장 큰 yuunnmy만 270장 넘게) PR마다 다 돌리지 않고, 바뀐 앱만 돈다. 놓친 회귀는 main에 머지된 뒤 전체 실행이 잡는다.
 
 ## 명령
 
@@ -11,6 +11,8 @@
 | `E2E_SCREENS_ALL=1 npm run verify:e2e` | `verify:e2e`를 모든 앱으로 |
 | `node scripts/e2e-screens.mjs <앱>` | 그 앱의 모든 화면 |
 | `node scripts/e2e-screens.mjs <앱> <경로>` | 그 앱의 한 경로 |
+| `... --changed --shard 2/4`, `... --all --shard 2/4` | 고른 장면을 넷으로 나눈 것 가운데 둘째만. CI의 화면 job이 쓴다 |
+| `... --changed --plan` | 찍지 않고 고른 장 수와 화면 job 개수만 정한다 |
 | `... --changed --dry-run`, `... --all --dry-run` | 스택·브라우저 없이 고른 앱과 큐(묶음, 포트)만 찍는다 |
 | `node scripts/e2e-screens.mjs --self-test` | 고르기 규칙과 묶음 나누기를 스택 없이 확인한다. `verify:e2e`가 화면 앞에 돌린다 |
 
@@ -51,7 +53,7 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 
 ## 장면 묶음과 큐
 
-예상 장 수(장면마다 4장, `only: 'mobile'`이면 2장)가 60장을 넘는 앱은 장면을 순서대로 2~3묶음으로 고르게 나눈다. 큐는 예상 장 수가 큰 순서이고 worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트를, 나머지 묶음은 5190부터 차례로 vite 포트를 쓴다(`SPLIT_PORT_BASE`, 다른 앱 포트 5173~5180과 겹치지 않는다). 로컬 게이트웨이 CORS가 `http://localhost:*`를 허용해 어느 포트든 된다.
+예상 장 수(장면마다 4장, `only: 'mobile'`이면 2장)가 30장을 넘는 앱은 장면을 순서대로 2~3묶음으로 고르게 나눈다. 큐는 예상 장 수가 큰 순서이고 worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트를, 나머지 묶음은 5190부터 차례로 vite 포트를 쓴다(`SPLIT_PORT_BASE`, 다른 앱 포트 5173~5180과 겹치지 않는다). 로컬 게이트웨이 CORS가 `http://localhost:*`를 허용해 어느 포트든 된다.
 
 묶음마다 사용자를 새로 만든다(시드 사용자 포함). 그래서 한 장면은 같은 묶음 안의 앞 장면이 남긴 데이터만 본다. 장면은 서로에게 기대지 않게 쓴다.
 
@@ -64,6 +66,15 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 ```
 
 `📸` 줄은 묶음을 합친 앱별 장 수다.
+
+## CI에서 여러 job으로 나누기
+
+CI(`.github/workflows/verify.yml`)는 고른 장 수로 화면 job을 1~4개 띄운다. 90장마다 하나이고(`SHARD_SHOTS`, `SHARD_MAX`), 화면이 안 바뀌면 없다. job마다 자기 스택을 띄우고 `--shard i/n`으로 제 몫만 찍는다.
+
+- 60장(`SHARD_WHOLE`) 이하인 앱은 한 job에 통째로 넣고, 그보다 큰 앱은 장면을 하나씩 예상 장 수가 가장 적은 job에 넣는다. 기다림이 긴 장면이 한 job에 몰리지 않는다.
+- 1~4개로 나눈 것을 합치면 원래 장면과 같은지 `--self-test`가 전체, 앱 하나씩, 작은 앱만으로 확인한다.
+- job 개수를 정한 `verify-plan`이 센 전체 장 수를 `E2E_SCREENS_EXPECT`로 받아, 제가 고른 전체 장 수와 다르면 찍지 않고 실패한다. 다 찍은 뒤에는 `verify`가 찍은 장 수의 합을 한 번 더 견준다.
+- 증거는 `verify-evidence-screens-<i>`에 있고, 폴더 이름 끝이 `-shard-<i>-of-<n>`이다.
 
 ## 예산
 

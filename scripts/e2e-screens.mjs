@@ -3,9 +3,11 @@
  * 웹앱을 로컬 스택에 붙여 띄우고, 화면마다 데스크톱·모바일 폭과 라이트·다크 테마로 찍는다.
  * scripts/dev-stack.sh up 이 먼저 떠 있어야 한다.
  *
- *   node scripts/e2e-screens.mjs --changed      main과 갈라진 뒤 바뀐 앱의 화면만 (verify:e2e). 아래 '바뀐 앱 고르기'
+ *   node scripts/e2e-screens.mjs --changed      main에 머지하면 바뀌는 앱의 화면만 (verify:e2e). 아래 '바뀐 앱 고르기'
  *   node scripts/e2e-screens.mjs --all          모든 앱의 모든 화면 (강제 전체. verify:e2e 는 E2E_SCREENS_ALL=1)
  *   ... --changed --dry-run, --all --dry-run     스택·브라우저 없이 고른 앱과 큐(묶음, 포트)만 찍는다
+ *   ... --changed --shard 2/4, --all --shard 2/4   고른 장면을 넷으로 나눈 것 가운데 둘째만. 아래 '여러 컴퓨터로 나누기'
+ *   ... --changed --plan, --all --plan           찍지 않고, 고른 장 수와 나눌 개수만 정한다(CI의 verify-plan job)
  *   node scripts/e2e-screens.mjs <앱>           그 앱의 모든 화면
  *   node scripts/e2e-screens.mjs <앱> <경로>    그 앱의 한 경로만
  *   node scripts/e2e-screens.mjs --self-test    스택 없이 KST 시드 날짜 계산을 확인한다
@@ -40,11 +42,17 @@
  * 장면 나누기: 예상 장 수가 SPLIT_OVER 를 넘는 앱은 장면을 순서대로 2~3묶음으로 나눠 큐에 넣는다.
  * 큐는 예상 장 수가 큰 순서, worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트, 나머지는 SPLIT_PORT_BASE 부터 차례로 쓴다.
  * 전체 예산은 E2E_SCREENS_BUDGET_MIN(기본 15분), 프로세스 시작부터 잰 벽시계다.
+ *
+ * 여러 컴퓨터로 나누기(--shard i/n): CI는 고른 장 수가 SHARD_SHOTS 를 넘을 때마다 job 을 하나씩 더해 SHARD_MAX 개까지 나누고,
+ * job 마다 자기 스택을 띄운다. 작은 앱은 통째로, SHARD_WHOLE 을 넘는 앱은 장면 하나씩, 그때 예상 장 수가 가장 적은 shard 에 넣는다.
+ * 장면을 번갈아 넣으므로 기다림이 긴 장면이 한 shard 에 몰리지 않는다. 모든 shard 를 합치면 나누지 않은 것과 같다(--self-test 가 본다).
+ * E2E_SCREENS_EXPECT(--plan 이 센 전체 장 수)를 주면, 여기서 고른 전체 장 수와 다를 때 찍지 않고 실패한다. job 마다 다른 앱을 골라
+ * 빠지는 장면이 생기는 것을 막는다. 끝나면 찍은 장 수를 GITHUB_OUTPUT 에 shots_<i> 로 남긴다.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -2143,12 +2151,12 @@ function pickChanged() {
 /* 장면 하나의 예상 장 수 */
 const shotsOf = (scene) => VARIANTS.filter((v) => scene.only !== 'mobile' || v.mobile).length;
 /* 예상 장 수가 이보다 많은 앱은 묶음으로 나눈다. 묶음은 최대 3개 */
-const SPLIT_OVER = 60;
+const SPLIT_OVER = 30;
 const SPLIT_PORT_BASE = 5190;
 
 /* 장면을 순서대로 parts 묶음으로, 장 수가 고르게 */
 export function splitScenes(scenes, parts) {
-  const total = scenes.reduce((n, s) => n + shotsOf(s), 0);
+  const total = shotsIn(scenes);
   const chunks = [[]];
   let acc = 0;
   for (const s of scenes) {
@@ -2160,20 +2168,57 @@ export function splitScenes(scenes, parts) {
   return chunks;
 }
 
-/* 큐에 넣을 일. 앱이거나 앱의 장면 묶음. 예상 장 수가 큰 순서 */
-export function buildJobs(apps) {
+const shotsIn = (scenes) => scenes.reduce((n, s) => n + shotsOf(s), 0);
+
+/* CI job 하나가 맡을 장 수와 job 의 최대 개수 */
+const SHARD_SHOTS = 90;
+const SHARD_MAX = 4;
+/* 예상 장 수가 이 이하인 앱은 나누지 않고 한 shard 에 통째로 넣는다(shard 마다 dev 서버와 시드 사용자를 새로 만드는 값을 아낀다) */
+const SHARD_WHOLE = 60;
+export const shardCount = (shots) => Math.min(SHARD_MAX, Math.ceil(shots / SHARD_SHOTS));
+
+/* 고른 앱 → [{ app, scenes }]. APPS 순서 */
+const wholeApps = (apps) => apps.map((app) => ({ app, scenes: APPS[app].scenes }));
+
+/*
+ * 고른 앱의 장면을 count 개의 shard 로 나눈다 → [[{ app, scenes }]]. 어느 컴퓨터에서 계산해도 결과가 같다.
+ * 작은 앱(통째로)을 큰 것부터, 그 뒤에 큰 앱의 장면을 하나씩, 예상 장 수가 가장 적은 shard 에 넣는다. 앱 안의 장면 순서는 그대로다
+ */
+export function shardScenes(apps, count) {
+  const shards = Array.from({ length: count }, () => ({ shots: 0, byApp: new Map() }));
+  const put = (app, scenes) => {
+    const to = shards.reduce((least, s) => (s.shots < least.shots ? s : least));
+    to.shots += shotsIn(scenes);
+    to.byApp.set(app, [...(to.byApp.get(app) ?? []), ...scenes]);
+  };
+  const sized = wholeApps(apps).map((a) => ({ ...a, shots: shotsIn(a.scenes) }));
+  for (const a of sized.filter((x) => x.shots <= SHARD_WHOLE).sort((x, y) => y.shots - x.shots)) put(a.app, a.scenes);
+  for (const a of sized.filter((x) => x.shots > SHARD_WHOLE)) for (const s of a.scenes) put(a.app, [s]);
+  return shards.map((s) => apps.filter((app) => s.byApp.has(app)).map((app) => ({ app, scenes: s.byApp.get(app) })));
+}
+
+/* '2/4' → { index: 2, count: 4 }. 모양이 틀리면 null */
+export function parseShard(text) {
+  const m = /^([1-9])\/([1-9])$/.exec(text ?? '');
+  if (!m) return null;
+  const [index, count] = [Number(m[1]), Number(m[2])];
+  return index <= count && count <= SHARD_MAX ? { index, count } : null;
+}
+
+/* 큐에 넣을 일. 앱이거나 앱의 장면 묶음. 예상 장 수가 큰 순서. picked 는 [{ app, scenes }] */
+export function buildJobs(picked) {
   const jobs = [];
   let nextPort = SPLIT_PORT_BASE;
-  for (const app of apps) {
-    const { scenes, port } = APPS[app];
-    const shots = scenes.reduce((n, s) => n + shotsOf(s), 0);
+  for (const { app, scenes } of picked) {
+    const { port } = APPS[app];
+    const shots = shotsIn(scenes);
     const parts = shots > SPLIT_OVER ? Math.min(3, Math.ceil(shots / SPLIT_OVER)) : 1;
     const chunks = parts > 1 ? splitScenes(scenes, parts) : [scenes];
     chunks.forEach((chunkScenes, i) => {
       jobs.push({
         app, part: i + 1, scenes: chunkScenes, port: i === 0 ? port : nextPort++,
         label: chunks.length > 1 ? `${app} 묶음 ${i + 1}/${chunks.length}` : app,
-        expected: chunkScenes.reduce((n, s) => n + shotsOf(s), 0),
+        expected: shotsIn(chunkScenes),
       });
     });
   }
@@ -2226,7 +2271,7 @@ function selfTest() {
   assert.deepEqual(selectApps(['scripts/e2e-screens.mjs', 'myworld-yuunnmy/a.go'], new Set(['yuunnmy'])).apps, ['yuunnmy'], '장면만 바뀐 스크립트');
   assert.equal(selectApps(['scripts/e2e-screens.mjs'], null).all, true, '실행기가 바뀐 스크립트는 전체');
 
-  const jobs = buildJobs(Object.keys(APPS));
+  const jobs = buildJobs(wholeApps(Object.keys(APPS)));
   for (const app of Object.keys(APPS)) {
     const mine = jobs.filter((j) => j.app === app).sort((a, b) => a.part - b.part);
     assert.deepEqual(mine.flatMap((j) => j.scenes.map((s) => s.name)), APPS[app].scenes.map((s) => s.name), `${app} 묶음을 합치면 원래 장면과 같다`);
@@ -2236,6 +2281,34 @@ function selfTest() {
   for (let i = 1; i < jobs.length; i++) assert.ok(jobs[i - 1].expected >= jobs[i].expected, '큐는 예상 장 수가 큰 순서');
   const totalShots = Object.values(APPS).reduce((n, c) => n + c.scenes.reduce((m, s) => m + shotsOf(s), 0), 0);
   assert.equal(jobs.reduce((n, j) => n + j.expected, 0), totalShots, '묶음 예상 장 수 합계');
+
+  /* shard 를 합치면 원래 장면과 같다: 전체, 앱 하나씩, 작은 앱만 */
+  const every = Object.keys(APPS);
+  const small = every.filter((a) => shotsIn(APPS[a].scenes) <= SHARD_WHOLE);
+  const keysOf = (picked) => picked.flatMap(({ app, scenes }) => scenes.map((s) => `${app}/${s.name}`));
+  for (const apps of [every, small, ...every.map((a) => [a])]) {
+    const want = keysOf(wholeApps(apps));
+    assert.equal(new Set(want).size, want.length, `${apps}: 장면 이름이 겹치지 않는다`);
+    for (let count = 1; count <= SHARD_MAX; count++) {
+      const shards = shardScenes(apps, count);
+      assert.equal(shards.length, count);
+      assert.deepEqual(shards.flatMap(keysOf).sort(), [...want].sort(), `${apps}: shard ${count}개를 합치면 원래 장면과 같다`);
+      for (const shard of shards) {
+        for (const { app, scenes } of shard) assert.deepEqual(scenes, APPS[app].scenes.filter((s) => scenes.includes(s)), `${app}: shard 안에서도 장면 순서가 그대로다`);
+        assert.deepEqual(keysOf(buildJobs(shard)).sort(), keysOf(shard).sort(), 'shard 의 큐는 그 shard 의 장면 전부다');
+      }
+    }
+  }
+  const sizes = (apps, count) => shardScenes(apps, count).map((shard) => shard.reduce((n, a) => n + shotsIn(a.scenes), 0));
+  for (let count = 2; count <= SHARD_MAX; count++) {
+    const n = sizes(every, count);
+    assert.ok(Math.max(...n) - Math.min(...n) <= VARIANTS.length, `전체를 ${count}개로 나누면 장 수가 고르다: ${n}`);
+  }
+  assert.deepEqual([0, 1, 90, 91, 180, 181, 276, 460, 5000].map(shardCount), [0, 1, 1, 2, 2, 3, 4, 4, 4], '장 수마다 나눌 개수');
+  assert.deepEqual(parseShard('2/4'), { index: 2, count: 4 });
+  for (const bad of ['0/4', '5/4', '1/5', '1', '1/', '', undefined, '1/4x', '01/4']) assert.equal(parseShard(bad), null, `틀린 --shard: ${bad}`);
+  console.log(`  shard: 전체 ${totalShots}장 → ${[1, 2, 3, 4].map((c) => sizes(every, c).join('+')).join(' | ')}`);
+
   /* 기록에는 토큰·쿼리 값이 남지 않는다. 값은 모두 지어낸 것이고, 토큰 모양 글자는 여기서 조립한다(저장소에 토큰처럼 보이는 글자를 두지 않는다) */
   const fakeJwt = [`eyJ${'a'.repeat(12)}`, 'b'.repeat(16), 'c'.repeat(12)].join('.');
   assert.equal(scrubUrl(`http://localhost:5179/reviews/01JFAKE?accessToken=${fakeJwt}&q=지어낸#frag`), 'http://localhost:5179/reviews/01JFAKE?…', '주소는 출처와 경로만');
@@ -2271,9 +2344,25 @@ function selfTest() {
   console.log('✓ e2e-screens 자체 검사 통과');
 }
 
+/* GITHUB_OUTPUT 이 있으면(CI) 값을 적는다 */
+const ciOutput = (values) => {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''));
+};
+
 async function main(args) {
   const dryRun = args.includes('--dry-run');
-  args = args.filter((a) => a !== '--dry-run');
+  const planOnly = args.includes('--plan');
+  let shard = null;
+  const shardAt = args.indexOf('--shard');
+  if (shardAt >= 0) {
+    shard = parseShard(args[shardAt + 1]);
+    if (!shard || !['--all', '--changed'].includes(args[0])) {
+      console.error(`--shard 는 --changed 나 --all 뒤에 i/n 으로 쓴다(1 ≤ i ≤ n ≤ ${SHARD_MAX}): ${args.join(' ')}`);
+      process.exit(2);
+    }
+    args = args.filter((_, i) => i !== shardAt && i !== shardAt + 1);
+  }
+  args = args.filter((a) => a !== '--dry-run' && a !== '--plan');
   const all = args[0] === '--all';
   const changed = args[0] === '--changed';
   const [appArg, pathArg] = all || changed ? [] : args;
@@ -2289,26 +2378,40 @@ async function main(args) {
   if (changed) {
     const picked = pickChanged();
     console.log(`  고른 앱: ${picked.all ? '전체' : picked.apps.join(', ') || '없음'} — ${picked.reason}`);
-    if (!picked.apps.length) {
+    if (!picked.apps.length && !planOnly && !shard) {
       console.log('- 화면 e2e 건너뜀: 화면이 바뀌지 않았다. 전체를 돌리려면 E2E_SCREENS_ALL=1 npm run verify:e2e 또는 node scripts/e2e-screens.mjs --all');
       return;
     }
     apps = picked.apps;
   }
+  const totalShots = apps.reduce((n, a) => n + shotsIn(APPS[a].scenes), 0);
+  if (planOnly) {
+    const count = shardCount(totalShots);
+    console.log(`  화면 ${totalShots}장 → job ${count}개${count ? ` (예상 ${shardScenes(apps, count).map((s) => `${s.reduce((n, a) => n + shotsIn(a.scenes), 0)}장`).join(', ')})` : ''}`);
+    ciOutput({ count, shots: totalShots, list: JSON.stringify(Array.from({ length: Math.max(count, 1) }, (_, i) => i + 1)) });
+    return;
+  }
+  const expect = process.env.E2E_SCREENS_EXPECT;
+  if (shard && expect && Number(expect) !== totalShots) {
+    console.error(`✗ 나누기를 정한 job 은 ${expect}장을 골랐는데 여기서는 ${totalShots}장이다. 이대로 나누면 빠지는 장면이 생긴다`);
+    process.exit(1);
+  }
+  const picked = shard ? shardScenes(apps, shard.count)[shard.index - 1] : wholeApps(apps);
+  if (shard) console.log(`  shard ${shard.index}/${shard.count}: 전체 ${totalShots}장 가운데 ${picked.reduce((n, a) => n + shotsIn(a.scenes), 0)}장`);
   if (dryRun) {
-    for (const j of buildJobs(apps)) console.log(`  큐: ${j.label} 예상 ${j.expected}장, 포트 ${j.port}`);
+    for (const j of buildJobs(picked)) console.log(`  큐: ${j.label} 예상 ${j.expected}장, 포트 ${j.port}`);
     return;
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outDir = join(root, '.dev', 'evidence', 'screens', stamp);
+  const outDir = join(root, '.dev', 'evidence', 'screens', shard ? `${stamp}-shard-${shard.index}-of-${shard.count}` : stamp);
   mkdirSync(outDir, { recursive: true });
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
   const summary = [];
   const results = [];
   /* 앱·묶음마다 포트가 달라 동시에 돌려도 된다. 한 번에 셋까지, 예상 장 수가 큰 것부터. 경로 하나만 볼 때는 나누지 않는다 */
-  const queue = pathArg ? [{ app: appArg, port: APPS[appArg].port, label: appArg, scenes: APPS[appArg].scenes }] : buildJobs(apps);
+  const queue = pathArg ? [{ app: appArg, port: APPS[appArg].port, label: appArg, scenes: APPS[appArg].scenes }] : buildJobs(picked);
   async function worker() {
     while (queue.length) {
       const job = queue.shift();
@@ -2337,6 +2440,7 @@ async function main(args) {
   summary.sort((a, b) => a.file.localeCompare(b.file));
   writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 
+  if (shard) ciOutput({ [`shots_${shard.index}`]: summary.length });
   const errors = results.flatMap((r) => r.errors);
   const failures = results.flatMap((r) => r.failures).sort((a, b) => a.at - b.at);
   if (failures.length) writeFileSync(join(outDir, 'failures.json'), JSON.stringify(failures, null, 2));
