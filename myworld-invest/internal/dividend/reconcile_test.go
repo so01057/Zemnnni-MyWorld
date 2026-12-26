@@ -72,7 +72,9 @@ func (b *book) want(when, net string, list ...string) {
 	}
 }
 
-func won(day, net string) broker.Transaction { return paid("000001", "1999-"+day, "KRW", net, "0", net) }
+func won(day, net string) broker.Transaction {
+	return paid("000001", "1999-"+day, "KRW", net, "0", net)
+}
 
 func cancelOf(day, net string) broker.Transaction {
 	x := won(day, net)
