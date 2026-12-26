@@ -25,12 +25,20 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+      # preStop 10초와 그 뒤 하던 요청을 마치는 10초에 여유를 더한 값
+      terminationGracePeriodSeconds: 45
       containers:
         - name: portfolio
           image: REGISTRY/myworld-portfolio:latest
           imagePullPolicy: Never
           ports:
             - containerPort: 8082
+          # 옛 pod가 SIGTERM을 받기 전에 10초 더 답하게 한다. 그사이 Service가 옛 pod로 보내기를 멈춘다.
+          # 셸도 sleep도 없는 이미지가 있어 exec 대신 kubelet이 기다리는 sleep을 쓴다
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           env:
             # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
             - name: REDIS_HOST

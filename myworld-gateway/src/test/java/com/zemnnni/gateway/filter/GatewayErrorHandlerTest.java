@@ -1,5 +1,6 @@
 package com.zemnnni.gateway.filter;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -17,7 +18,9 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Flux;
 
+import java.net.SocketException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -153,5 +156,55 @@ class GatewayErrorHandlerTest {
                 .contains("\"code\":\"COMMON500\"").contains("\"status\":500").doesNotContain("downstream-detail");
         assertThat(timeout.getResponse().getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
         assertThat(timeout.getResponse().getBodyAsString().block()).contains("\"code\":\"COMMON500\"").contains("\"status\":504");
+    }
+
+    @Test
+    @DisplayName("사용자의 요청 본문을 읽다 난 예외면 INFO 한 줄만 남기고 응답은 그대로 500이다")
+    void logsInfo_whenClientLeftWhileSending() {
+        /* given */
+        SocketException clientError = new SocketException("detail-" + fakeToken);
+        MockServerWebExchange exchange = uploadFailingWith(clientError);
+
+        /* when */
+        handler.handle(exchange, new IllegalStateException(clientError)).block();
+
+        /* then */
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getFormattedMessage()).contains("사용자가 끊은 요청 path=/api/v1/plan/{redacted} ")
+                    .doesNotContain(fakeToken).doesNotContain("\n");
+        });
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(exchange.getResponse().getBodyAsString().block()).contains("\"code\":\"COMMON500\"");
+    }
+
+    @Test
+    @DisplayName("사용자가 끊었어도 오류가 뒤 서비스 연결에서 난 같은 종류의 다른 예외면 ERROR로 남긴다")
+    void logsError_whenUpstreamFailedWithTheSameType() {
+        MockServerWebExchange exchange = uploadFailingWith(new SocketException("Connection reset"));
+
+        handler.handle(exchange, new SocketException("Connection reset")).block();
+
+        assertThat(logs.list).singleElement().extracting(ILoggingEvent::getLevel).isEqualTo(Level.ERROR);
+    }
+
+    @Test
+    @DisplayName("본문을 읽다 났어도 연결이 끊긴 예외가 아니면 ERROR로 남긴다")
+    void logsError_whenBodyFailureIsNotADisconnect() {
+        IllegalStateException failure = new IllegalStateException("broken");
+        MockServerWebExchange exchange = uploadFailingWith(failure);
+
+        handler.handle(exchange, failure).block();
+
+        assertThat(logs.list).singleElement().extracting(ILoggingEvent::getLevel).isEqualTo(Level.ERROR);
+    }
+
+    /* 본문을 읽다가 주어진 예외가 난 요청 */
+    private MockServerWebExchange uploadFailingWith(final Throwable bodyError) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .method(HttpMethod.POST, URI.create("/api/v1/plan/" + fakeToken)).body(Flux.error(bodyError)));
+        new ClientDisconnectFilter().filter(exchange, filtered -> filtered.getRequest().getBody().then())
+                .onErrorComplete().block();
+        return exchange;
     }
 }

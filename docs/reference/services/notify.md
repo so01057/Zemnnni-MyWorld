@@ -161,6 +161,10 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - `level`이 `important`면 "! 중요" 글자표와 굵은 테두리로 보인다. 색만으로 가르지 않는다.
 - 지우기: 알림마다 "지우기" 버튼(`DELETE /notifications/{id}`). 확인 창과 되돌리기가 없다. 404는 이미 지운 것으로 본다. 지운 뒤 포커스는 다음 알림의 지우기 버튼으로 간다.
 
+### Windows 앱 받기
+
+더보기(⋯) 메뉴의 테마 고르기 아래에 "Windows 앱 받기" 링크가 있다(T-57u, `src/components/WindowsAppLink.jsx`). 주소는 `src/lib/windowsApp.js`의 `WINDOWS_APP_URL` 하나이고, 아래 "데스크톱 앱 릴리스"의 고정 파일 이름이다. Windows 브라우저에서만 보인다. 휴대폰·맥·리눅스와 앱 창 안(user agent에 `Electron/`)에서는 보이지 않는다. 앱은 내려받기를 막으므로 창 안에 보이면 눌러도 아무 일이 없다. CI의 화면 장면은 Linux user agent라 이 링크가 찍히지 않는다.
+
 ### 누르면 가는 주소
 
 - 주소는 `service`의 화면 주소(env) + `path`다. 화면 주소는 `.env.development`·`.env.production`의 `VITE_PLAN_UI_URL`, `VITE_INVEST_UI_URL`, `VITE_PORTFOLIO_UI_URL`, `VITE_BLOG_UI_URL`, `VITE_YUUNNMY_UI_URL`, `VITE_HOME_URL`(`system`)이다. `system`은 서비스 화면이 따로 없어 홈으로 정했다.
@@ -257,7 +261,7 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 
 ## 데스크톱 앱 릴리스
 
-태그 `notify-desktop-v<버전>`을 올리면 GitHub Actions(`.github/workflows/notify-desktop-release.yml`, T-57s)가 Windows 설치 파일을 빌드해 그 태그의 GitHub 릴리스에 올린다. 태그 push에서만 돌고, PR과 브랜치 push에서는 돌지 않는다. 첫 릴리스는 0.1.0이다(2026-12-26).
+태그 `notify-desktop-v<버전>`을 올리면 GitHub Actions(`.github/workflows/notify-desktop-release.yml`, T-57s)가 Windows 설치 파일을 빌드해 그 태그의 GitHub 릴리스에 올린다. 태그 push에서만 돌고, PR과 브랜치 push에서는 돌지 않는다. 첫 릴리스는 `notify-desktop-v0.1.0`(2026-12-26)이다.
 
 | 올라가는 파일 | 쓰임 |
 |---|---|
@@ -319,7 +323,7 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
 - 화면: 남은 것은 대화 방을 같은 목록에 더하기다.
-- 데스크톱 앱: 뼈대는 있다(T-57q). 남은 것은 알림 내용이 든 토스트(T-57r), 코드 서명, 자동 업데이트, 내려받는 곳, 구글 로그인이 앱 안에서 되는지 확인이다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
+- 데스크톱 앱: 뼈대는 있다(T-57q). 남은 것은 알림 내용이 든 토스트(T-57r), 코드 서명, 자동 업데이트, 구글 로그인이 앱 안에서 되는지 확인이다. 공통 헤더의 제품 이동 메뉴에는 "알림"이 있다(T-57i, `apps/myworld-ui-common/src/Header.jsx`의 `SERVICES`).
 - 운영 반영: 매니페스트와 절차는 저장소에 있다(아래 "운영 배포"). 운영에 실제로 올리는 일은 ops의 배포 워커가 그 절차대로 한다.
 - 홈 포털의 서비스 목록(`/api/v1/portal/services`, auth DB)에는 알림이 auth 마이그레이션 V6 시드로 들어간다(T-57p). 이름·설명 같은 글은 관리자 화면의 서비스 탭에서 고칠 수 있다. [auth-gateway.md](auth-gateway.md) "포털 서비스 목록"을 본다.
 

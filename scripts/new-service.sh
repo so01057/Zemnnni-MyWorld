@@ -104,12 +104,18 @@ spec:
       labels:
         app: ${NAME}
     spec:
+      terminationGracePeriodSeconds: 45
       containers:
         - name: ${NAME}
           image: REGISTRY/${NAME}:latest
           imagePullPolicy: Never
           ports:
             - containerPort: ${PORT}
+          # 옛 pod가 SIGTERM을 받기 전에 10초 더 답하게 한다. 그사이 Service가 옛 pod로 보내기를 멈춘다
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           resources:
             requests:
               memory: "512Mi"
@@ -223,6 +229,12 @@ spec:
           imagePullPolicy: Never
           ports:
             - containerPort: 80
+          # 종료 신호 뒤에도 nginx가 10초 더 답하게 한다. Service와 ingress가 옛 pod로 보내기를 멈추기 전에
+          # 연결이 닫혀 배포 중 요청이 실패한 것으로 짐작한다(확인한 까닭은 아니다).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
           resources:
             requests:
               memory: "64Mi"
@@ -236,6 +248,12 @@ spec:
               port: 80
             initialDelaySeconds: 10
             periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
 
 ---
 

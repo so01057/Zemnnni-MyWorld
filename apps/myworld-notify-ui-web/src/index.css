@@ -111,6 +111,19 @@ html, body {
 .btn[aria-disabled="true"] { cursor: not-allowed; background: var(--mw-color-bg-raised); color: var(--mw-color-text-muted); border-color: var(--mw-color-border); }
 .btn-small { padding: 0 var(--space-sm); font-size: 0.9rem; }
 
+/* ── 더보기 메뉴: 테마 고르기 아래에 Windows 앱 받기. 안내 글은 메뉴를 넓히지 않고 그 폭 안에서 줄바꿈한다 ── */
+.more-settings { display: flex; flex-direction: column; gap: var(--space-sm); }
+.windows-app { display: flex; flex-direction: column; gap: var(--space-xs); }
+.windows-app-link { text-decoration: none; }
+.windows-app-hint {
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  color: var(--mw-color-text-muted);
+  font-size: 0.8rem;
+  word-break: keep-all;
+}
+
 /* ── 안내 ── */
 .notice {
   display: flex;

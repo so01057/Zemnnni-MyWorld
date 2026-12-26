@@ -57,7 +57,7 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
         }
         HttpStatusCode status = ex instanceof ResponseStatusException statusException
                 ? statusException.getStatusCode() : HttpStatus.INTERNAL_SERVER_ERROR;
-        logError(exchange.getRequest(), status, ex);
+        logError(exchange, status, ex);
 
         if (acceptsHtml(exchange.getRequest())) {
             return writeHtml(exchange.getResponse(), status);
@@ -66,12 +66,14 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
     }
 
     /* 주소는 가린 값만, 예외는 종류만 남긴다. ResponseStatusException이 아닌 5xx는 원인을 찾을 수 있게
-       예외 종류와 스택 프레임을 함께 남긴다(예외 객체를 로거에 넘기지 않는다) */
-    private void logError(final ServerHttpRequest request, final HttpStatusCode status, final Throwable ex) {
-        String path = GatewayLogPaths.redact(request.getURI().getRawPath());
+       예외 종류와 스택 프레임을 함께 남긴다(예외 객체를 로거에 넘기지 않는다). 사용자가 보내다 끊은 요청은 서버 오류가 아니라 한 줄만 남긴다 */
+    private void logError(final ServerWebExchange exchange, final HttpStatusCode status, final Throwable ex) {
+        String path = GatewayLogPaths.redact(exchange.getRequest().getURI().getRawPath());
         String reason = ex.getClass().getSimpleName();
         if (!status.is5xxServerError()) {
             log.info("[GatewayErrorHandler] 요청 거절 status={} path={} reason={}", status.value(), path, reason);
+        } else if (ClientDisconnectFilter.causedByClient(exchange, ex)) {
+            log.info("[GatewayErrorHandler] 사용자가 끊은 요청 path={} reason={}", path, reason);
         } else if (ex instanceof ResponseStatusException) {
             log.warn("[GatewayErrorHandler] 서버 오류 status={} path={} reason={}", status.value(), path, reason);
         } else {
