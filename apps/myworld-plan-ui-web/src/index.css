@@ -37,6 +37,12 @@
   /* 날짜 숫자 칩: 흰 사진 위에서도 흰 7.8:1, 일 #FFC9C9 5.4:1, 토 #A5D8FF 5.2:1 (스크림은 분위기용) */
   --photo-date-chip-bg: rgba(0,0,0,0.68);
   --photo-placeholder: var(--color-bg-alt);
+  /* 크게 보기는 사진이 돋보이게 테마와 상관없이 어둡다 */
+  --viewer-bg: #0B0D10;
+  --viewer-surface: #1C2128;
+  --viewer-text: #E6EDF3;
+  --viewer-warning: #E3B341;
+  --viewer-danger: #FF7B72;
 }
 
 /* 다크 값이 공통 토큰(@myworld/ui-common themeTokens.css)과 같은 것은 공통 토큰을 따른다 */
@@ -699,6 +705,116 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-history-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 .day-photo-history-list li { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--color-text-2); }
 
+/* ── 앨범 탭: 월별 정사각 격자 ── */
+.album { --album-bar-top: 60px; display: flex; flex-direction: column; gap: 16px; }
+.album:focus { outline: none; }
+/* 고르기 줄과 달 목록은 헤더(60px) 아래에 붙어 있다. 바탕은 페이지와 같은 색으로 막는다. 옆 그림자는 고른 칸·포커스 칸의
+   테두리(칸 밖 5px)가 줄 양옆으로 비치지 않게 막는다 */
+.album-bar { position: sticky; top: var(--album-bar-top); z-index: 10; margin: -8px 0 0; padding: 8px 0 4px; background: var(--color-bg-base); box-shadow: -6px 0 0 var(--color-bg-base), 6px 0 0 var(--color-bg-base); }
+.album-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.album-toolbar > :first-child { margin: 0 auto 0 0; min-width: 0; }
+.album-toolbar > button { flex-shrink: 0; min-height: 40px; }
+.album-toolbar button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+/* 처리 중인 단추는 포커스를 가진 채라 흐리게 하지 않는다 */
+.myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
+.album-calendar { width: auto; max-width: 100%; min-height: 40px; }
+.album-calendar-name, .album-selected-count { font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.album-months { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.album-month-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--color-border); border-radius: 18px;
+  background: var(--color-bg-surface); color: var(--color-text-1);
+  font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.album-month-btn:hover { background: var(--color-bg-alt); }
+.album-month-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.album-month-btn[aria-busy="true"] { border-color: var(--color-primary); }
+.album-month-count { color: var(--color-text-2); font-size: 0.85em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.album-notice { margin: 4px 0; font-size: 0.88rem; font-weight: 600; color: var(--color-text-2); }
+.album-notice:empty { display: none; }
+/* 실패 안내는 그날 사진 창의 .day-photo-error 모양이다. 여기서는 자리와 크기만 맞춘다 */
+.day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; color: var(--mw-color-warning); }
+.day-photo-error.album-more-failed { justify-content: center; margin: 0 0 8px; font-size: 0.88rem; }
+.album-status, .album-more { margin: 24px 0; text-align: center; color: var(--color-text-2); }
+.album-month-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; scroll-margin-top: 180px; }
+.album-month-title:focus { outline: none; }
+.album-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+.album-cell { position: relative; aspect-ratio: 1; min-width: 0; }
+/* 칸 사이가 좁아 포커스 테두리가 옆 칸에 덮이지 않게 올린다 */
+.album-cell:focus-within { z-index: 1; }
+.album-photo {
+  display: block; width: 100%; height: 100%; padding: 0; border: none; border-radius: var(--radius-sm); overflow: hidden;
+  background: var(--photo-placeholder); cursor: pointer;
+  /* 길게 눌러 고를 때 글 고르기와 iOS 사진 메뉴가 뜨지 않게 한다 */
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.album-photo:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.album-photo-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.album-day {
+  position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: var(--radius-sm);
+  background: var(--photo-date-chip-bg); color: var(--photo-on-text); font-size: 0.75rem; font-weight: 700; pointer-events: none;
+}
+.album-check {
+  position: absolute; right: 6px; top: 6px; width: 28px; height: 28px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--photo-on-text); border-radius: 50%;
+  background: var(--photo-badge-bg); color: transparent; cursor: pointer;
+}
+span.album-check { pointer-events: none; }
+button.album-check { opacity: 0; }
+.album-cell:hover button.album-check, .album-cell:focus-within button.album-check { opacity: 1; }
+button.album-check:hover { color: var(--photo-on-text); }
+.album-cell.selected .album-check { background: var(--color-primary); color: var(--photo-on-text); }
+.album-cell.selected .album-photo { box-shadow: 0 0 0 3px var(--color-primary); }
+.album-cell.selected .album-photo-img { filter: brightness(0.75); }
+/* 터치 화면은 길게 누르거나 "선택" 단추로 고른다. 안 보이는 누를 곳을 두지 않는다 */
+@media (hover: none) { button.album-check { display: none; } }
+.album-delete-body { margin: 0; color: var(--color-text-2); }
+
+/* ── 앨범 사진 크게 보기 ── 공통 헤더(100) 위, 공통 Dialog(200, 지우기 확인) 아래 */
+.photo-viewer {
+  position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column;
+  background: var(--viewer-bg); color: var(--viewer-text);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+.photo-viewer-header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.photo-viewer-caption { flex: 1; min-width: 0; margin: 0; font-size: 0.88rem; line-height: 1.4; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.photo-viewer-btn {
+  flex-shrink: 0; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 50%; background: var(--photo-badge-bg); color: var(--viewer-text); font: inherit; font-size: 1.2rem; cursor: pointer;
+}
+.photo-viewer-btn:hover { background: var(--viewer-surface); }
+.photo-viewer-btn:focus-visible, .photo-viewer-menu-list button:focus-visible { outline: 2px solid var(--viewer-text); outline-offset: -2px; }
+.photo-viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pinch-zoom; }
+.photo-viewer-stage.zoomed { touch-action: auto; }
+.photo-viewer-slide { position: absolute; inset: 0; visibility: hidden; }
+.photo-viewer-slide.current { visibility: visible; }
+.photo-viewer-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; }
+/* 썸네일은 비율 그대로 줄인 것이라 같은 상자에 contain으로 두면 원본과 자리가 같다. 원본을 못 받았으면(자리 표시에 title) 숨긴다 */
+.photo-viewer-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.photo-viewer-img[title] ~ .photo-viewer-thumb { display: none; }
+span.photo-viewer-img { display: flex; background: transparent; border: none; color: var(--viewer-text); font-size: 0.9rem; }
+.photo-viewer-img .myworld-photo-placeholder-short { display: none; }
+.photo-viewer-img .myworld-photo-placeholder-long { display: inline; }
+.photo-viewer-prev, .photo-viewer-next { position: absolute; top: 50%; margin-top: -22px; }
+.photo-viewer-prev { left: 8px; }
+.photo-viewer-next { right: 8px; }
+.photo-viewer-message { margin: 0; min-height: 36px; padding: 8px 16px; font-size: 0.88rem; text-align: center; }
+.photo-viewer-message p { margin: 0; }
+.day-photo-error.photo-viewer-warning { justify-content: center; margin: 0; font-size: inherit; color: var(--viewer-warning); }
+.photo-viewer-menu { position: relative; }
+.photo-viewer-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 1; min-width: 160px; padding: 4px;
+  border-radius: var(--radius-md); background: var(--viewer-surface); box-shadow: var(--shadow-modal);
+}
+.photo-viewer-menu-list button {
+  display: block; width: 100%; min-height: 44px; padding: 0 12px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--viewer-text); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer;
+}
+.photo-viewer-menu-list button:hover { background: var(--viewer-bg); }
+.photo-viewer-menu-list button.danger { color: var(--viewer-danger); }
+
 /* ── 좁은 화면에서 날짜를 누르면 아래에서 올라오는 그날 창 ── */
 .modal-overlay.day-sheet-overlay { align-items: flex-end; padding: 0; }
 .day-sheet {
@@ -1151,10 +1267,13 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   /* iOS Safari는 input font-size가 16px 미만이면 포커스 시 화면을 자동 확대함 */
   .form-input, .form-textarea, .form-select { font-size: 16px; }
 
-  /* 탭 줄 오른쪽의 월간·주간. 320px에서도 탭 두 개와 한 줄에 들어가고 줄 높이를 거의 늘리지 않게 좁힌다 */
+  /* 탭 줄 오른쪽의 월간·주간. 320px에서도 탭 세 개와 한 줄에 들어가고 줄 높이를 거의 늘리지 않게 좁힌다 */
   .plan-view-tab, .modal-tab { min-height: 44px; }
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
+  .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn { min-height: 44px; }
+  .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }
   .notif-time-setting .form-input { min-height: 44px; }
 
@@ -1174,6 +1293,9 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 320px 폭 휴대폰: 월 이동 줄이 한 줄에 들어가도록 여백·간격·글자만 한 번 더 줄인다 */
 @media (max-width: 360px) {
   .plan-main { padding: 12px 8px; }
+  .plan-view-tabs { gap: 2px; }
+  .plan-view-tab { margin-right: 4px; padding-left: 2px; padding-right: 2px; font-size: 0.86rem; letter-spacing: -0.02em; }
+  .calendar-view-switch .mw-segmented-option { min-width: 40px; padding: 0 5px; }
   .calendar-toolbar { gap: 4px; }
   .calendar-toolbar .plan-toolbar-left { gap: 2px; }
   .calendar-toolbar .plan-toolbar-right { gap: 4px; }
