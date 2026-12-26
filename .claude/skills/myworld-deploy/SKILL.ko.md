@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:a089cb9b9675 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:d422c6b56dbf -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -62,6 +62,8 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <인증서 이
 ```
 
 소유자는 PC의 Headlamp로도 클러스터를 볼 수 있다. `powershell -ExecutionPolicy Bypass -File "$HOME\myworld-gui.ps1"`이 SSH 터널을 열고, `myworld` 네임스페이스로 제한된 서비스 계정을 쓴다.
+
+알림 Windows 앱은 클러스터에 올리지 않고 태그로 GitHub 릴리스에 낸다. [`docs/reference/services/notify.md`](../../../docs/reference/services/notify.md)의 "데스크톱 앱 릴리스"를 본다.
 
 ## 도메인
 
