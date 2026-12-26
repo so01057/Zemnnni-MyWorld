@@ -14,7 +14,7 @@
 | `... --changed --shard 2/4`, `... --all --shard 2/4` | 고른 장면을 넷으로 나눈 것 가운데 둘째만. CI의 화면 job이 쓴다 |
 | `... --changed --plan` | 찍지 않고 고른 장 수와 화면 job 개수만 정한다 |
 | `... --changed --dry-run`, `... --all --dry-run` | 스택·브라우저 없이 고른 앱과 큐(묶음, 포트)만 찍는다 |
-| `node scripts/e2e-screens.mjs --self-test` | 고르기 규칙과 묶음 나누기를 스택 없이 확인한다. `verify:e2e`가 화면 앞에 돌린다 |
+| `node scripts/e2e-screens.mjs --self-test` | 고르기 규칙과 묶음 나누기, 처리 안 된 예외 세기를 스택 없이 확인한다(예외는 브라우저로 본다). `verify:e2e`가 화면 앞에 돌린다 |
 
 ## 바뀐 앱 고르기
 
@@ -67,7 +67,7 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 - 한 장씩(데스크톱 라이트)만 찍고 스크린샷은 견주지 않는다.
 - 새 앱을 `APPS`에 넣으면 두 장면도 넣는다. 빠지면 `--self-test`가 떨어진다. 어떻게 나눠도(`--shard`) 이 장면이 모두 들어가는지도 함께 본다.
 
-처리 안 된 예외(`pageerror`)는 일부러 오류를 만든 장면(`mock`, `mockAll`, `fulfill`)에서도 실패다. 그런 장면에서 세지 않는 것은 콘솔 오류와 실패한 요청뿐이다.
+처리 안 된 예외는 화면이 연 새 창에서 난 것까지 한 번씩 세고(`context.on('weberror')`), 일부러 오류를 만든 장면(`mock`, `mockAll`, `fulfill`)에서도 실패다. 그런 장면에서 세지 않는 것은 콘솔 오류와 실패한 요청뿐이다.
 
 ## 장면 묶음과 큐
 

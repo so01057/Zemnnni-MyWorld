@@ -99,7 +99,7 @@ Never edit app source for this. URLs arrive through `import.meta.env.*`. Local d
 | Bucket | What goes in | Access | State |
 |---|---|---|---|
 | `yuunnmy-review` | yuunnmy review photos (`reviews/...`) and desktop app zips (`desktop/...`) | Private. yuunnmy uses its own app key (`myworld-yuunnmy-storage-secret`) | Holds all the data. Versioning on |
-| `myworld-files` | plan day photos (`plan/day-photos/...`) and auth app icons (`icons/...`), through `myworld-storage-secret` | Anonymous `GetObject` under `icons/` only. plan serves photos itself after a membership check | Empty: plan and auth point at it, nothing has been uploaded yet. Versioning off. Leave it in place |
+| `myworld-files` | plan day photos (`plan/day-photos/...`), gift vouchers (`plan/gifticons/...`), and auth app icons (`icons/...`), through `myworld-storage-secret` | Anonymous `GetObject` under `icons/` only. plan serves photos itself after a membership check | Empty: plan and auth point at it, nothing has been uploaded yet. Versioning off. Leave it in place |
 
 Services send path-style requests.
 

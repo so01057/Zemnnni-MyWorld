@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 
 const appsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps');
 const COMMON = 'myworld-ui-common';
+/* 공통 UI 를 쓰지 않고 Vite 로 빌드하지도 않는 앱. 이 앱의 CSS 에 같은 이름이 있다고 그 이름을 검사에서 빼지 않는다 */
+const NOT_BUILT = ['myworld-notify-desktop'];
 
 /* dir 아래에서 ext 로 끝나는 파일 경로. node_modules 와 dist 는 보지 않는다 */
 function filesIn(dir, ext) {
@@ -79,7 +81,7 @@ if (!outDir) {
 
 const sheets = filesIn(join(appsDir, COMMON, 'src'), '.css').map((f) => ({ file: basename(f), css: readFileSync(f, 'utf8') }));
 const appCss = readdirSync(appsDir, { withFileTypes: true })
-  .filter((e) => e.isDirectory() && e.name !== COMMON)
+  .filter((e) => e.isDirectory() && e.name !== COMMON && !NOT_BUILT.includes(e.name))
   .map((e) => readAll(join(appsDir, e.name), '.css')).join('\n');
 const pairs = ownNames(sheets, appCss);
 const dead = deadPairs(pairs);

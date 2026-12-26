@@ -3,7 +3,7 @@
 # 버킷은 2개다 (2026-12-23 운영 확인).
 #   yuunnmy-review  비공개. yuunnmy 리뷰 사진(reviews/...)과 데스크톱 앱 배포 zip(desktop/...). 지금 데이터는 모두 여기 있다.
 #                   yuunnmy 는 이 버킷에만 권한이 있는 전용 앱 키(myworld-yuunnmy-storage-secret)를 쓴다.
-#   myworld-files   plan 날짜 사진(plan/day-photos/...)과 auth 사용자 앱 아이콘(icons/...)이 쓰게 되어 있다.
+#   myworld-files   plan 날짜 사진(plan/day-photos/...), 기프티콘(plan/gifticons/...)과 auth 사용자 앱 아이콘(icons/...)이 쓰게 되어 있다.
 #                   두 서비스가 myworld-storage-secret 의 STORAGE_* 로 가리키지만 아직 올라온 파일이 없어 비어 있다.
 # 서비스는 http://myworld-minio:9000 에 path-style 로 붙는다.
 # 포트: 9000 (S3 API) | ClusterIP 전용. 브라우저가 직접 받아야 하는 아이콘만 27-minio-public-ingress.yaml 로 연다.
