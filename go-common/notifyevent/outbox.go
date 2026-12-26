@@ -106,7 +106,7 @@ func insert(ctx context.Context, tx pgx.Tx, quotedTable string, e Event, now tim
 // others. See the package comment for what happens when Redis or the process fails.
 //
 // A round that fails is tried again on the next tick, but not logged every time: while the
-// same failure goes on there is one WARN a minute, and one INFO when it works again.
+// same failure goes on there is one WARN a minute, and one INFO when a row goes out again.
 func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table OutboxTable, every time.Duration) {
 	if _, err := table.quoted(); err != nil {
 		slog.Error("[notifyevent.Relay] 시작하지 않음", "table", string(table), "error", err.Error())
@@ -122,7 +122,8 @@ func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table Out
 
 // relayLoop runs one round every `every` until ctx ends, and goes on at once while a round
 // sent a full batch. A failed round is left for the next tick. failures decides which of the
-// failures are logged.
+// failures are logged. Only a round that sent a row ends a failure: an empty round, with
+// nothing to send or the rows held by another replica, does not show that sending works.
 func relayLoop(ctx context.Context, table OutboxTable, every time.Duration, round func(context.Context) (sent int, more bool, err error), failures *failureLog) {
 	for {
 		select {
@@ -136,10 +137,11 @@ func relayLoop(ctx context.Context, table OutboxTable, every time.Duration, roun
 				slog.Info("[notifyevent.Relay] 알림 이벤트 발행", "table", string(table), "count", sent)
 			}
 			switch {
-			case err == nil:
-				failures.succeeded()
-			case !errors.Is(err, context.Canceled):
+			case errors.Is(err, context.Canceled):
+			case err != nil:
 				failures.failed(err)
+			case sent > 0:
+				failures.succeeded()
 			}
 			if err != nil || !more {
 				break

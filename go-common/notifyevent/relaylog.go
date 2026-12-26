@@ -39,7 +39,7 @@ func (e *roundError) Unwrap() error { return e.err }
 // failureLog keeps a failure that repeats every round from filling the log. The first failure
 // is logged at once. While the same failure goes on it is logged once per repeatEvery, with the
 // number of failures since the last line. A different failure is logged at once. The first
-// round that works again logs how many rounds failed.
+// round that sends a row again logs how many rounds failed.
 //
 // It is used from the one goroutine that runs a Relay, so it has no lock.
 type failureLog struct {
@@ -88,7 +88,7 @@ func (f *failureLog) failed(err error) {
 	}
 }
 
-// succeeded records a round that ended without an error.
+// succeeded records a round that sent at least one row and ended without an error.
 func (f *failureLog) succeeded() {
 	if f.total == 0 {
 		return
