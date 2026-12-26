@@ -17,6 +17,7 @@
 - 비밀번호 없는 계정은 비밀번호 로그인을 할 수 없고, 아이디나 비밀번호 값이 빈 로그인 요청은 조회 전에 거절한다(401 `AUTH001`). auth에서 비밀번호를 견주는 곳은 `PasswordMatcher` 하나다(T-87).
 - 로그인은 비밀번호가 맞은 뒤에만 계정 상태(401 `AUTH002`)를 알려 준다. 그 밖의 로그인 실패는 모두 401 `AUTH001`이다. 요청으로 받는 글자 값은 길이와 문자를 검사한다(아래 "요청 값 검사와 잠금 대기 제한").
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
+- 실제 PostgreSQL이 필요한 auth 시험(태그 `postgres`)은 `./gradlew :myworld-auth:postgresTest`로만 돈다(`verify.sh`의 e2e 단계). `AUTH_IT_ADMIN_URL`(`127.0.0.1`의 JDBC 주소만) 없이는 실패하고, 건너뛴 시험이 있거나 돈 시험이 0개여도 실패한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
 - gateway의 `INVEST_OWNER_USER_ID`는 시크릿 `myworld-invest-owner-secret`에서 읽는다(optional). 없거나 비면 invest API는 모든 사용자에게 403이다. 값은 서버에만 두고 저장소에 올리지 않는다.
 - yuunnmy API(`/api/v1/yuunnmy/**`)는 yuunnmy 정회원만 쓴다(Claude 하루 호출 한도를 아무 가입자나 쓰지 못하게). 정회원은 사용 신청과 관리자 승인으로만 된다([yuunnmy.md](yuunnmy.md) "사용 신청과 승인"). 운영은 그 앞에서 gateway 허용 사용자 검사도 켠다(허용 목록 두 명, 2026-12-19 주인 요청). 목록 밖 사용자는 404를 받는다. 아래 "yuunnmy 허용 사용자 검사"를 본다.

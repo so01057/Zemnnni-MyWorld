@@ -14,7 +14,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -58,10 +57,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * @파일명 : ConcurrentRegisterPostgresTest
  * @작성일 : 2026-12-26
  * @설명 : 같은 새 아이디를 동시에 가입하는 경우(T-114). 실제 PostgreSQL에 시험용 DB를 따로 만들어 Flyway로 표를 세우고 끝나면 지운다.
- *        AUTH_IT_ADMIN_URL(127.0.0.1의 JDBC 주소)이 있을 때만 돌고, ./gradlew :myworld-auth:postgresTest 로 돌린다.
+ *        ./gradlew :myworld-auth:postgresTest 로 돌리고, AUTH_IT_ADMIN_URL(127.0.0.1의 JDBC 주소)이 없으면 실패한다.
  */
 @Tag("postgres")
-@EnabledIfEnvironmentVariable(named = "AUTH_IT_ADMIN_URL", matches = ".+")
 @ExtendWith(OutputCaptureExtension.class)
 @DataJpaTest(properties = {
         "spring.jpa.properties.hibernate.show_sql=false",
