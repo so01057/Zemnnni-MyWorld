@@ -854,6 +854,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 /* ── 앨범 탭의 기프티콘 보관함 ── */
 .album-kind, .gifticon-filter { align-self: flex-start; }
 .gifticon-filter { margin: 6px 0; }
+.mw-segmented.album-kind, .mw-segmented.gifticon-filter { --mw-segmented-accent: var(--mw-color-primary-text); }
 .gifticon-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 .gifticon-grid > li { min-width: 0; display: flex; }
 .gifticon-card {
