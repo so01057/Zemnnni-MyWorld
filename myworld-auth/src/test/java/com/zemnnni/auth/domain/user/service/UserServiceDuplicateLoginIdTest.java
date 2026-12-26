@@ -22,6 +22,7 @@ import java.sql.SQLException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
@@ -70,7 +71,8 @@ class UserServiceDuplicateLoginIdTest {
     void otherViolationsAreRethrown() {
         for (DataIntegrityViolationException thrown : new DataIntegrityViolationException[] {
                 violation("uq_auth_users_email"), violation(null), new DataIntegrityViolationException("made-up")}) {
-            given(userRepository.saveAndFlush(any(User.class))).willThrow(thrown);
+            /* 앞에서 정한 예외가 다시 정할 때 던져지지 않게 willThrow를 앞에 둔다 */
+            willThrow(thrown).given(userRepository).saveAndFlush(any(User.class));
 
             assertThatThrownBy(() -> service.registerUser("t114-user", "made-up", "t114")).isSameAs(thrown);
         }
