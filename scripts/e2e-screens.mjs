@@ -1079,10 +1079,11 @@ const APPS = {
         ],
       })),
       /* 고른 캘린더가 없어지면 고르기를 비우고, 다시 고를 때까지 올리지 않는다 */
+      /* 누르지 않은 갱신이라 포커스를 "사진 올리기"로 옮기지 않는다. 다른 캘린더의 사진도 읽지 못해(403) 누른 "변경 이력"은 사라진다 */
       {
         name: 'day-photo-calendar-gone', seed: 'plan-day-photo', only: 'mobile', expectText: '지어낸 그날 사진 캘린더를 더 이상 볼 수 없어 사진을 올릴 수 없어요.', noText: [WRONG_CALENDAR, '올렸어요'], fulfill: DAY_PHOTOS_REREAD('gone'),
         actions: [
-          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }, { focusedOn: '.day-photo-history summary' }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload .btn-primary[aria-disabled="true"]' },
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }, { focusedOn: 'body' }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload .btn-primary[aria-disabled="true"]' },
         ],
       },
       {
@@ -1129,10 +1130,10 @@ const APPS = {
           { focus: '.gifticon-viewer:has(.blurred) button:has-text("사용 완료 취소")' },
         ],
       },
-      /* 원본을 처음 받을 때만 실패시킨다. 실패해도 포커스는 닫기에 있고, "다시 시도"를 누르면 그림 자리로 간다 */
+      /* 처음 받을 때만 실패시킨다(dev의 StrictMode는 처음에 두 번 받으므로 둘 다). 실패해도 포커스는 닫기에 있고, "다시 시도"를 누르면 그림 자리로 간다 */
       {
         name: 'gifticon-retry', seed: 'plan-gifticon',
-        fulfill: [{ match: /\/gifticons\/[^/]+\/original$/, respond: (route, calls) => (calls === 1 ? route.fulfill({ status: 500 }) : route.fallback()) }],
+        fulfill: [{ match: /\/gifticons\/[^/]+\/original$/, respond: (route, calls) => (calls <= 2 ? route.fulfill({ status: 500 }) : route.fallback()) }],
         actions: [
           ...OPEN_GIFTICONS, { css: '.gifticon-card:not(.used)' }, { focus: '.gifticon-viewer-failed button' },
           { focus: '.gifticon-viewer [aria-label="닫기"]' }, { focusedOn: '.gifticon-viewer [aria-label="닫기"]' },
