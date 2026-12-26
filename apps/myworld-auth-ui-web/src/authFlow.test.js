@@ -30,7 +30,8 @@ const pathsOf = (calls) => calls.map((c) => c.url.slice(AUTH.length));
 
 test('화면이 쓰는 안내·오류 문구는 한 가지 말투("~어요/~주세요")다', () => {
   for (const [name, text] of Object.entries(MSG)) {
-    for (const sentence of text.split(/(?<=\.)\s+/)) assert.match(sentence, /(어요|아요|해요|돼요|예요|에요|주세요)\.$/, `${name}: ${sentence}`);
+    /* 문장 끝은 한글 뒤의 마침표다. 글자 목록의 "_ . -"는 문장을 나누지 않는다 */
+    for (const sentence of text.split(/(?<=[가-힣]\.)\s+/)) assert.match(sentence, /(어요|아요|해요|돼요|예요|에요|주세요)\.$/, `${name}: ${sentence}`);
     assert.doesNotMatch(text, /습니다|십시오|\p{Extended_Pictographic}/u, name);
   }
 });
@@ -126,6 +127,10 @@ test('아이디 가입 실패: 아이디 때문에 온 AUTH047이 닉네임 칸�
     assert.deepEqual(registerFailure(400, { code: 'AUTH047', detail }), { field: '', message: detail });
   }
   assert.deepEqual(registerFailure(400, { code: 'AUTH046', detail: '아이디은(는) 50자 이하로 입력해 주세요.' }), { field: '', message: '아이디은(는) 50자 이하로 입력해 주세요.' });
+});
+
+test('아이디 가입 실패: 아이디에만 쓰는 AUTH049는 아이디 칸에 화면 문구를 보인다', () => {
+  assert.deepEqual(registerFailure(400, { code: 'AUTH049', detail: '지어낸 서버 안내' }), { field: 'loginId', message: MSG.loginIdTooShort });
 });
 
 test('소셜 가입 실패: 닉네임 없음·길이·문자는 모두 닉네임 칸에, 나머지는 폼의 오류 줄에 보인다', () => {

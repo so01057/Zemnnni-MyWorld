@@ -18,6 +18,9 @@ export const MSG = {
   registerFailed: '가입하지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.',
   registerUnavailable: '가입하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
   loginIdTaken: '이미 쓰는 아이디예요. 다른 아이디를 넣어 주세요.',
+  loginIdCharacters: '아이디에는 영문 소문자, 숫자, _ . - 만 쓸 수 있어요.',
+  loginIdTooShort: '아이디는 4자 이상이어야 해요.',
+  loginIdTooLong: '아이디는 30자까지 쓸 수 있어요.',
   nicknameRequired: '닉네임을 입력해 주세요.',
   linkFailed: '계정을 잇지 못했어요. 다시 시도해 주세요.',
   /* 서버의 AUTH018과 같은 글이다. 서버 문구와 함께 바꾼다 */
@@ -36,6 +39,8 @@ const BUSY_CODE = 'AUTH048';
 const ACCOUNT_CODES = ['AUTH002', 'AUTH013'];
 const LOGIN_ID_TAKEN_CODE = 'AUTH010';
 const NICKNAME_REQUIRED_CODE = 'AUTH016';
+/* 새 아이디가 짧다. 아이디에만 쓰는 코드다 */
+const LOGIN_ID_SHORT_CODE = 'AUTH049';
 /* 소셜 확인·잇기·가입에서 auth가 주는 코드(OAuthPendingService). 이 코드의 서버 문구만 그대로 보인다:
    009 회원 없음, 013 쓸 수 없는 계정, 014 가입 먼저, 015 토큰 없음, 016 닉네임 없음, 017·045 이미 가입된 소셜 계정,
    018 대기 정보 만료, 044 이미 가입된 이메일 */
@@ -89,9 +94,11 @@ const registerFallback = (status) => (status >= 500 ? MSG.registerUnavailable : 
 
 /* 아이디 가입의 실패: { field, message }. field는 글을 보일 칸('loginId', 'nickname')이고 ''면 폼의 오류 줄이다.
    이미 쓰는 아이디는 아이디 중복 확인 API가 이미 알려 주는 사실이라 가려 말한다. 길이·문자 코드(AUTH046, AUTH047)는
-   아이디·비밀번호·닉네임이 함께 쓰므로 칸을 짐작하지 않고, 칸 이름이 든 서버 문구를 폼의 오류 줄에 보인다 */
+   아이디·비밀번호·닉네임이 함께 쓰므로 칸을 짐작하지 않고, 칸 이름이 든 서버 문구를 폼의 오류 줄에 보인다.
+   짧다는 코드(AUTH049)는 아이디에만 쓰므로 아이디 칸에 보인다 */
 export function registerFailure(status, json) {
   if (json?.code === LOGIN_ID_TAKEN_CODE) return { field: 'loginId', message: MSG.loginIdTaken };
+  if (json?.code === LOGIN_ID_SHORT_CODE) return { field: 'loginId', message: MSG.loginIdTooShort };
   if (json?.code === NICKNAME_REQUIRED_CODE) return { field: 'nickname', message: textOf(json.detail) || MSG.nicknameRequired };
   return { field: '', message: codeMessage(json) || registerFallback(status) };
 }
