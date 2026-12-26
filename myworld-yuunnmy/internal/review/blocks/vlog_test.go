@@ -189,14 +189,14 @@ func TestVlogChecks(t *testing.T) {
 		return out
 	}
 	c := Context{PostType: PostVlog, Places: []Place{harbor, branchB}}
-	d := Document{Title: "t", Blocks: []Block{txt("역에서 300m쯤 걸었어요. 12,000원이었어요")}}
+	d := Document{Title: "t", Blocks: []Block{txt("역에서 조금 걸었어요. 12,000원이었어요")}}
 	fs := Check(d, c, nil)
 	for _, f := range fs {
 		if !f.Pass && f.Code != CheckAllPhotos {
 			t.Errorf("%s fails on a plain day: %v", f.Code, f.Issues)
 		}
 	}
-	for _, no := range []string{CheckMenus, CheckMenuDepth, CheckPriceSource, CheckNoDistance} {
+	for _, no := range []string{CheckMenus, CheckMenuDepth, CheckPriceSource} {
 		if slices.Contains(codes(fs), no) {
 			t.Errorf("%s is no check of a vlog without dishes: %v", no, codes(fs))
 		}
@@ -211,6 +211,38 @@ func TestVlogChecks(t *testing.T) {
 		if f := finding(Check(d, c, nil), CheckNoAddress); f.Pass {
 			t.Errorf("%q names an address of the places", addr)
 		}
+	}
+}
+
+/* A vlog's place is never given in metres; how far the owner says they walked is, in any unit. */
+func TestVlogDistances(t *testing.T) {
+	for _, tc := range []struct {
+		owner, body string
+		pass        bool
+	}{
+		{"바람이 셌다", "역에서 300m 떨어진 곳이에요", false},
+		{"바람이 셌다", "역에서 1.2 킬로쯤이에요", false},
+		{"바람이 셌다", "역에서 걸어서 5분쯤이에요", true},
+		{"바람이 셌다", "라떼 300ml를 마셨어요", true},
+		{"8km를 걸었다", "이날은 8km를 걸었어요", true},
+		{"8km를 걸었다", "이날은 8킬로미터나 걸었어요", true},
+		{"1,200m를 걸었다", "1.2km를 걸었어요", true},
+		{"8km를 걸었다", "8km를 걸었어요. 역에서는 300미터예요", false},
+		{"8km를 걸었다", "역에서 8m 거리예요", false},
+	} {
+		d := Document{Title: "t", Blocks: []Block{txt(tc.body)}}
+		f := finding(Check(d, Context{PostType: PostVlog, OwnerTexts: []string{tc.owner}}, nil), CheckNoDistance)
+		if f.Code == "" || f.Pass != tc.pass {
+			t.Errorf("owner %q, body %q: %+v, want pass %v", tc.owner, tc.body, f, tc.pass)
+		}
+		if f := finding(Check(d, Context{OwnerTexts: []string{tc.owner}}, nil), CheckNoDistance); f.Pass != (len(lengths(tc.body)) == 0) {
+			t.Errorf("a store review takes no distance from the owner's words: %q %+v", tc.body, f)
+		}
+	}
+	b := Brief{PostType: PostVlog, StoreName: "1km 산책", Points: []string{"2km 걸음"}, ExtraRequest: "3km 이야기", OwnerFeedback: []string{"4km였어요"}, Photos: []Photo{{File: "a.jpg", Caption: "5km 지점"}}}
+	d := Document{Title: "t", Blocks: []Block{txt("1km, 2km, 3km, 4km, 5km")}}
+	if f := finding(Check(d, b.Context(), nil), CheckNoDistance); !f.Pass {
+		t.Errorf("the owner's own words = %+v", f)
 	}
 }
 

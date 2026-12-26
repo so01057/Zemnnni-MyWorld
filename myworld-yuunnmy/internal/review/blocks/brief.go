@@ -247,8 +247,13 @@ func (b Brief) Context() Context {
 			tags[p.File] = p.Menu
 		}
 	}
+	texts := append([]string{b.StoreName, b.ExtraRequest}, b.Points...)
+	texts = append(texts, b.OwnerFeedback...)
+	for _, p := range b.Photos {
+		texts = append(texts, p.Caption)
+	}
 	return Context{PostType: b.PostType, Places: b.Places, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
-		PhotoMenus: tags, Plan: b.Plan, KeepPhotos: b.KeepPhotos}
+		PhotoMenus: tags, Plan: b.Plan, KeepPhotos: b.KeepPhotos, OwnerTexts: texts}
 }
 
 // Vlog reports whether the post is a vlog.

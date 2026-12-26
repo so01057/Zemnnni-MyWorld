@@ -15,27 +15,66 @@ var distance = regexp.MustCompile(`(?i)\d+(?:[.,]\d+)?\s*(km|킬로미터|킬로
 noDistance fails every body block that gives a distance: a number with m, 미터, km or 킬로 ("200m",
 "1.2 km", "300미터", "2킬로"). Food amounts in ml and mm do not count, and neither do weights or
 energy (킬로그램, 킬로칼로리). The location is a station or a neighbourhood and a few minutes'
-walk; the place card at the end carries the rest. It sends the writer back to fix; a save by
-hand or a confirm only reports it.
+walk; the place card at the end carries the rest. In a vlog a distance the owner wrote (OwnerTexts)
+passes, in whatever unit: how far they walked is part of the day. It sends the writer back to fix;
+a save by hand or a confirm only reports it.
 */
 func noDistance(d Document, c Context) Finding {
 	f := Finding{Code: CheckNoDistance, Name: "본문에 미터 거리 없음", Pass: true, Issues: []string{}}
+	issue := "%d번 블록에 거리 %q가 있습니다. 위치는 가까운 역이나 동네에서 걸어서 몇 분 정도로만 쓰고, 미터·킬로미터 거리는 쓰지 않습니다(맨 끝에 지도 카드가 있습니다)."
+	owners := map[int64]bool{}
+	if c.vlog() {
+		issue = "%d번 블록에 주인이 적지 않은 거리 %q가 있습니다. 위치는 가까운 역이나 동네에서 걸어서 몇 분 정도로만 쓰고, 미터·킬로미터 거리는 주인이 적은 실제로 걸은 거리만 씁니다."
+		for _, t := range c.OwnerTexts {
+			for _, l := range lengths(t) {
+				owners[l.Millimetres] = true
+			}
+		}
+	}
 	for i, b := range d.Blocks {
 		if isSponsor(d, c, i) {
 			continue
 		}
-		text := bodyText(b)
-		for _, at := range distance.FindAllStringSubmatchIndex(text, -1) {
-			if !isDistance(strings.ToLower(text[at[2]:at[3]]), text[at[1]:]) {
+		for _, l := range lengths(bodyText(b)) {
+			if owners[l.Millimetres] {
 				continue
 			}
 			f.Pass = false
-			f.Issues = append(f.Issues, fmt.Sprintf("%d번 블록에 거리 %q가 있습니다. 위치는 가까운 역이나 동네에서 걸어서 몇 분 정도로만 쓰고, 미터·킬로미터 거리는 쓰지 않습니다(맨 끝에 지도 카드가 있습니다).",
-				i+1, strings.TrimSpace(text[at[0]:at[1]])))
+			f.Issues = append(f.Issues, fmt.Sprintf(issue, i+1, l.Text))
 			break
 		}
 	}
 	return f
+}
+
+/* length is one distance in a text: the words as written and how long it is. */
+type length struct {
+	Text        string
+	Millimetres int64
+}
+
+/* thousands is a number whose comma groups its digits ("1,200"); any other comma is a decimal one. */
+var thousands = regexp.MustCompile(`^\d{1,3},\d{3}$`)
+
+/* lengths are the distances in text (isDistance), in order. */
+func lengths(text string) []length {
+	var out []length
+	for _, at := range distance.FindAllStringSubmatchIndex(text, -1) {
+		unit := strings.ToLower(text[at[2]:at[3]])
+		if !isDistance(unit, text[at[1]:]) {
+			continue
+		}
+		number, comma := strings.TrimSpace(text[at[0]:at[2]]), "."
+		if thousands.MatchString(number) {
+			comma = ""
+		}
+		v, _ := strconv.ParseFloat(strings.Replace(number, ",", comma, 1), 64)
+		if unit != "m" && unit != "미터" {
+			v *= 1000
+		}
+		out = append(out, length{Text: strings.TrimSpace(text[at[0]:at[1]]), Millimetres: int64(math.Round(v * 1000))})
+	}
+	return out
 }
 
 /* isDistance reports whether unit, followed by rest, is a distance and not ml, mm or 킬로그램. */

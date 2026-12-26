@@ -557,7 +557,7 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	if err != nil {
 		return Draft{}, err
 	}
-	c, err := s.context(ctx, r)
+	c, err := s.context(ctx, r, d.Report)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -595,17 +595,28 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 
 /*
 context is what the checks need from the review now: the sponsor code on top, the current photo
-names and menu tags, the menus and the place.
+names and menu tags, the menus, the place and the owner's own words, which the feedbacks in rep,
+the draft's report (nil when it has none), are part of.
 */
-func (s *Service) context(ctx context.Context, r *Review) (blocks.Context, error) {
+func (s *Service) context(ctx context.Context, r *Review, rep *compose.Report) (blocks.Context, error) {
 	photos, err := s.photos(ctx, r.ReviewID)
 	if err != nil {
 		return blocks.Context{}, err
 	}
 	c := blocks.Context{PostType: r.PostType, Places: r.Places, MinChars: s.minChars, Menus: r.Menus, Place: r.Place, SponsorCode: reviewCode(r)}
+	c.OwnerTexts = append([]string{r.StoreName, reviewRequest(r)}, r.Points...)
+	if rep != nil && rep.OwnerFeedback != nil {
+		c.OwnerTexts = append(c.OwnerTexts, rep.OwnerFeedback.Feedback)
+		for _, l := range rep.OwnerFeedback.Chain {
+			c.OwnerTexts = append(c.OwnerTexts, l.Feedback)
+		}
+	}
 	c.PhotoMenus = map[string]string{}
 	for _, p := range photos {
 		c.Files = append(c.Files, p.FileName)
+		if p.Caption != nil {
+			c.OwnerTexts = append(c.OwnerTexts, *p.Caption)
+		}
 		if p.Menu != nil {
 			c.PhotoMenus[p.FileName] = *p.Menu
 		}
@@ -633,7 +644,7 @@ func (s *Service) Confirm(ctx context.Context, a Actor, id string, version int) 
 	if d == nil {
 		return Draft{}, ErrDraftNotFound
 	}
-	c, err := s.context(ctx, r)
+	c, err := s.context(ctx, r, d.Report)
 	if err != nil {
 		return Draft{}, err
 	}

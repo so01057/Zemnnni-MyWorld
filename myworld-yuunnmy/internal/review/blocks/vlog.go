@@ -188,16 +188,16 @@ func vlogPlaces(in []Block, c Context) []Block {
 
 /*
 vlogChecks are Check's findings that fit a vlog. The ones about how a store review treats its
-dishes (MENU_DEPTH, PRICE_SOURCE, PHOTO_MENU_TAG, PHOTO_PLAN_TEXT, MENUBOARD_TEXT) are left out, and
-so is NO_DISTANCE: how far the owner walked is part of a day. MENUS_MENTIONED is there only when the
-owner gave dishes.
+dishes (MENU_DEPTH, PRICE_SOURCE, PHOTO_MENU_TAG, PHOTO_PLAN_TEXT, MENUBOARD_TEXT) are left out.
+NO_DISTANCE lets a distance the owner wrote pass: how far they walked is part of a day.
+MENUS_MENTIONED is there only when the owner gave dishes.
 */
 func vlogChecks(d Document, c Context, common []Finding) []Finding {
 	out := append(common, photoText(d, c), minLength(d, c))
 	if len(c.Menus) > 0 {
 		out = append(out, menusMentioned(d, c))
 	}
-	out = append(out, noAddress(d, c), photoTail(d, c))
+	out = append(out, noAddress(d, c), photoTail(d, c), noDistance(d, c))
 	if c.Placing() {
 		out = append(out, photoPlanOrder(d, c))
 	}

@@ -79,6 +79,23 @@ func TestAVlogIsWrittenWithoutDishes(t *testing.T) {
 	}
 }
 
+/* The owner's two writing rules reach the writer and the editor of a vlog, and a made-up distance goes back to be fixed. */
+func TestAVlogKeepsTheOwnersWritingRules(t *testing.T) {
+	far := strings.Replace(vlogDraft, "골목을 나와", "역에서 300m 떨어진", 1)
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {far}, writer.FeatureRevise: {vlogDraft}, editor.FeatureReview: {pass(), pass()}}}
+	res := run(t, s, vlogBrief())
+	if got := strings.Join(s.features(), " "); got != writer.FeatureWrite+" "+editor.FeatureReview+" "+writer.FeatureRevise+" "+editor.FeatureReview || !res.Report.Passed {
+		t.Errorf("calls = %s, remaining %v", got, res.Report.Remaining)
+	}
+	for _, r := range s.reqs[:2] {
+		for _, want := range []string{"걸어서 몇 분", "미터·킬로미터 거리", "실제로 걷거나 움직인 거리", "포스터·안내문·간판 글씨·식기"} {
+			if !strings.Contains(r.System, want) {
+				t.Errorf("%s does not say %q", r.Feature, want)
+			}
+		}
+	}
+}
+
 func TestAVlogWithoutPlacesDoesNotSearch(t *testing.T) {
 	b := vlogBrief()
 	b.Places = nil

@@ -113,6 +113,9 @@ type Context struct {
 	// PHOTO_PLAN_* checks) unless Edited or KeepPhotos is set.
 	Plan       *Plan
 	KeepPhotos bool
+	// OwnerTexts are the owner's own words about a vlog (topic, points, captions, extra request,
+	// feedback): the only source of a distance its body may give (noDistance).
+	OwnerTexts []string
 }
 
 /* vlog reports whether the review is a vlog. */
