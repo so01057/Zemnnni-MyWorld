@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  USED_FILTERS, appendGifticons, datePartsState, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, usedNotice, usedText,
+  USED_FILTERS, appendGifticons, datePartsState, editedValues, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, usedNotice, usedText,
 } from './gifticon.js';
 
 const TODAY = '2026-12-26';
@@ -89,6 +89,14 @@ test('한 줄 찾기: 쓴 것이던 줄은 쓴 시각을 지나칠 때까지만 
   const restored = pager(lists);
   assert.equal((await findGifticon(restored.readPage, usedRow('a', '8'))).usedYn, 'N');
   assert.deepEqual(restored.calls.map((c) => c[0]), ['Y', 'Y', 'N']);
+});
+
+test('고치기는 손댄 칸만 바꾸고 나머지는 방금 읽은 줄의 값을 보낸다', () => {
+  const now = row('a', { title: '지어낸 새 이름', expireDate: '2099-12-31' });
+  assert.deepEqual(editedValues(now, { title: '내가 쓴 이름' }), { title: '내가 쓴 이름', expireDate: '2099-12-31' });
+  assert.deepEqual(editedValues(now, { expireDate: null }), { title: '지어낸 새 이름', expireDate: null });
+  assert.deepEqual(editedValues(now, { title: null }), { title: null, expireDate: '2099-12-31' });
+  assert.deepEqual(editedValues(now, {}), { title: '지어낸 새 이름', expireDate: '2099-12-31' });
 });
 
 test('만료일 조각: 비었는지, 다 채웠는지, 덜 적었거나 없는 날짜인지', () => {

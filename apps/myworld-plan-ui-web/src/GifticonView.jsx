@@ -192,9 +192,9 @@ export default function GifticonView({ calendars, calendarPick, noCalendars, api
     const failed = settle(viewing, await list.setUsed(viewing.id, false), '사용 완료를 취소했어요.');
     if (failed) setNotice({ warn: true, text: failed.code === FULL_CODE ? FULL_RESTORE_MESSAGE : failed.message });
   };
-  const save = async (values) => {
+  const save = async (edits) => {
     if (lost) { leaveLost('이름과 만료일을 고치지 않았어요'); return ''; }
-    return settle(viewing, await list.save(viewing.id, values), '이름과 만료일을 고쳤어요.')?.message ?? '';
+    return settle(viewing, await list.save(viewing, edits), '이름과 만료일을 고쳤어요.')?.message ?? '';
   };
   const remove = async () => {
     if (lost) { leaveLost('기프티콘을 지우지 않았어요'); return; }

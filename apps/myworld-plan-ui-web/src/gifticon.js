@@ -110,6 +110,9 @@ export async function findGifticon(readPage, row) {
   return await search(row.usedYn) ?? search(row.usedYn === 'Y' ? 'N' : 'Y');
 }
 
+/* 고치기에서 보낼 두 값. 손댄 칸(edits에 든 것)만 바꾸고, 나머지는 방금 읽은 줄의 값을 써서 다른 멤버가 고친 것을 지우지 않는다 */
+export const editedValues = ({ title, expireDate }, edits) => ({ title, expireDate, ...edits });
+
 /* 날짜 칸의 조각(연, 월, 일) 글자. 'empty' | 'full' | 'partial'(덜 적었거나 없는 날짜) */
 export function datePartsState([y, m, d]) {
   if (!y && !m && !d) return 'empty';

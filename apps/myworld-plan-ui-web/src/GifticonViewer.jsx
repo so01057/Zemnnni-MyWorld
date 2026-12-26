@@ -11,7 +11,7 @@
  *   notice                  안내({ warn, text } 또는 null)
  *   store, imageUrl(gifticon, kind), imageKey(gifticon, kind)
  *   onUse(), onRestore(), onRemove()  끝나면 풀리는 Promise. 결과 안내와 닫기는 부모가 한다
- *   onSave(values)          실패했으면 까닭(글)을 돌려준다
+ *   onSave(edits)           손댄 칸만 받는다. 실패했으면 까닭(글)을 돌려준다
  *   onDownloadFailed(), onClose()
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -113,8 +113,8 @@ export default function GifticonViewer({ gifticon, notice, accessToken, store, i
     setBusy(null);
     setAsking(null);
   };
-  const save = async (values) => {
-    const message = await onSave(values);
+  const save = async (edits) => {
+    const message = await onSave(edits);
     if (!message) setAsking(null);
     return message;
   };

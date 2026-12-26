@@ -3,15 +3,18 @@
  * @파일명 : useGifticons
  * @작성일 : 2026-12-26
  * @설명 : 캘린더 하나의 기프티콘을 읽고 바꾸는 훅. 쪽(cursor)을 이어 받고, 조용히 새로 읽고(refresh), 한 줄의 지금 상태를 확인한다(check).
+ *        목록에 어느 캘린더 것인지 함께 두어, 캘린더가 바뀐 바로 그 그리기에서도 앞 캘린더의 줄을 돌려주지 않는다.
  *        판단은 gifticon.js에 맡긴다. 캘린더나 거르기가 바뀌면 cursor를 버리고 첫 쪽부터 읽으며, 앞서 보낸 요청의 답은 버린다(runRef).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import {
-  ACCESS_DENIED_CODE, MISSING_CODE, PAGE_SIZE, appendGifticons, findGifticon, mergeKept, readAgain, replaceGifticon,
+  ACCESS_DENIED_CODE, MISSING_CODE, PAGE_SIZE, appendGifticons, editedValues, findGifticon, mergeKept, readAgain, replaceGifticon,
 } from './gifticon.js';
 
-const EMPTY = { status: 'loading', items: [], cursor: null, moreFailed: false, error: '' };
+const EMPTY = { calendarId: null, status: 'loading', items: [], cursor: null, moreFailed: false, error: '' };
+
+const failure = (e) => ({ kind: 'failed', code: e.code, message: errorMessage(e) });
 
 export function useGifticons(api, calendarId, used, myUserId) {
   const [list, setList] = useState(EMPTY);
@@ -22,6 +25,7 @@ export function useGifticons(api, calendarId, used, myUserId) {
   const kept = useRef(new Set()); /* 여기서 바꿔 거르기에서 벗어났지만 보던 자리에 남겨 둔 id */
   const commits = useRef(0); /* 조용히 새로 읽는 사이 목록이 바뀌었는지 */
   const mutations = useRef(0); /* 상태를 확인하는 사이 여기서 바꿨는지 */
+  const empty = useMemo(() => ({ ...EMPTY, calendarId }), [calendarId]);
   const base = `/calendars/${calendarId}/gifticons`;
 
   const commit = useCallback((next) => { commits.current += 1; latest.current = next; setList(next); }, []);
@@ -31,15 +35,15 @@ export function useGifticons(api, calendarId, used, myUserId) {
     const run = ++runRef.current;
     pending.current = null;
     kept.current = new Set();
-    commit(EMPTY);
+    commit(empty);
     if (!calendarId) return;
     try {
       const page = await readPage(used, null, PAGE_SIZE);
-      if (run === runRef.current) commit({ ...EMPTY, status: 'ready', items: page.gifticons, cursor: page.nextCursor });
+      if (run === runRef.current) commit({ ...empty, status: 'ready', items: page.gifticons, cursor: page.nextCursor });
     } catch (e) {
-      if (run === runRef.current) commit({ ...EMPTY, status: 'failed', error: errorMessage(e) });
+      if (run === runRef.current) commit({ ...empty, status: 'failed', error: errorMessage(e) });
     }
-  }, [calendarId, commit, readPage, used]);
+  }, [calendarId, commit, empty, readPage, used]);
 
   useEffect(() => {
     reload();
@@ -77,9 +81,9 @@ export function useGifticons(api, calendarId, used, myUserId) {
       if (run !== runRef.current || at !== commits.current) return;
       commit({ ...latest.current, items: mergeKept(latest.current.items, fresh.items, kept.current), cursor: fresh.cursor, moreFailed: false });
     } catch (e) {
-      if (run === runRef.current && e.code === ACCESS_DENIED_CODE) commit({ ...EMPTY, status: 'failed', error: errorMessage(e) });
+      if (run === runRef.current && e.code === ACCESS_DENIED_CODE) commit({ ...empty, status: 'failed', error: errorMessage(e) });
     }
-  }, [commit, readPage, used]);
+  }, [commit, empty, readPage, used]);
 
   const show = useCallback((row) => {
     if (used === 'all' || row.usedYn === used) kept.current.delete(row.id); else kept.current.add(row.id);
@@ -98,14 +102,24 @@ export function useGifticons(api, calendarId, used, myUserId) {
       if (options.method === 'DELETE' && path === '') forget(id); else show(row);
       return { kind: 'ok', row };
     } catch (e) {
-      if (e.code !== MISSING_CODE) return { kind: 'failed', code: e.code, message: errorMessage(e) };
+      if (e.code !== MISSING_CODE) return failure(e);
       forget(id);
       return { kind: 'gone' };
     }
   }, [api, base, forget, show]);
   const setUsed = useCallback((id, isUsed) => change(id, '/used', { method: isUsed ? 'PUT' : 'DELETE' }), [change]);
-  /* 하나만 보내면 서버가 다른 하나를 지운다. 늘 둘 다 보낸다 */
-  const save = useCallback((id, { title, expireDate }) => change(id, '', { method: 'PUT', body: { title, expireDate } }), [change]);
+  /* 하나만 보내면 서버가 다른 하나를 지운다. 저장 직전에 다시 읽어, 손대지 않은 칸도 지금 값으로 함께 보낸다. 읽지 못하면 저장하지 않는다 */
+  const save = useCallback(async (row, edits) => {
+    let now;
+    try {
+      now = await findGifticon(readPage, row);
+    } catch (e) {
+      return failure(e);
+    }
+    if (now) return change(row.id, '', { method: 'PUT', body: editedValues(now, edits) });
+    forget(row.id);
+    return { kind: 'gone' };
+  }, [change, forget, readPage]);
   const remove = useCallback((id) => change(id, '', { method: 'DELETE' }), [change]);
 
   /* 한 줄의 지금 상태를 다시 읽는다. 결과: change와 같고, 읽지 못했거나 그사이 여기서 바꿨으면 { kind: 'unknown' } */
@@ -122,5 +136,5 @@ export function useGifticons(api, calendarId, used, myUserId) {
     }
   }, [forget, readPage, show]);
 
-  return { ...list, myName, reload, refresh, loadMore, setUsed, save, remove, check };
+  return { ...(list.calendarId === calendarId ? list : empty), myName, reload, refresh, loadMore, setUsed, save, remove, check };
 }

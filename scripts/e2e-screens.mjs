@@ -696,6 +696,42 @@ const GIFTICON_IMAGES = () => [
   { name: 'fake-other.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') },
 ];
 const OPEN_GIFTICONS = [{ click: '앨범' }, { click: '기프티콘' }];
+const OPEN_GIFTICON_EDIT = [...OPEN_GIFTICONS, { css: '.gifticon-card' }, { css: '[aria-label="기프티콘 메뉴"]' }, { click: '이름·만료일 고치기' }];
+/*
+ * 고치기 창을 연 사이 다른 멤버가 만료일을 2099-12-31로 바꿨다. 한 줄을 다시 읽는 요청(limit=120)의 첫 번째는 크게 보기를 열 때이고, 두 번째가 저장 직전이다.
+ * reread가 'failed'면 저장 직전의 읽기에 500을 준다. 저장은 보낸 만료일(sent)이 맞을 때만 성공으로 답한다
+ */
+const GIFTICON_EDITED_BY_OTHER = ({ reread, sent }) => {
+  const reads = new WeakMap(); /* page → 한 줄을 다시 읽은 횟수 */
+  let row; /* 크게 보는 줄(첫 줄) */
+  return [
+    {
+      match: /\/gifticons$/, method: 'GET',
+      respond: async (route) => {
+        if (new URL(route.request().url()).searchParams.get('limit') !== '120') return route.fallback();
+        const page = pageOf(route);
+        reads.set(page, (reads.get(page) ?? 0) + 1);
+        const again = reads.get(page) > 1;
+        if (again && reread === 'failed') return route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500' }) });
+        const res = await route.fetch();
+        const json = await res.json();
+        [row] = json.data.gifticons;
+        if (again) row.expireDate = '2099-12-31';
+        return route.fulfill({ response: res, json });
+      },
+    },
+    {
+      match: /\/gifticons\/[^/]+$/, method: 'PUT',
+      respond: (route) => {
+        const body = route.request().postDataJSON();
+        const ok = body.expireDate === sent;
+        return route.fulfill(ok
+          ? { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { ...row, ...body } }) }
+          : { status: 400, contentType: 'application/problem+json', body: JSON.stringify({ status: 400, code: 'FAKE400', detail: '다른 멤버가 고친 만료일을 지웠습니다(e2e).' }) });
+      },
+    },
+  ];
+};
 const PICK_GIFTICONS = (count) => ({ files: ['.gifticons input[type="file"]', GIFTICON_IMAGES().slice(0, count)] });
 
 /*
@@ -744,6 +780,30 @@ const calendarsReread = (match, method, then) => {
     },
   ];
 };
+
+/*
+ * 지어낸 다른 캘린더(빈 보관함)가 목록 뒤에 있다. 보던 캘린더의 "전체"는 늦게 답해, 다른 캘린더로 바꾼 뒤에 닿는다.
+ * 보던 캘린더의 그림을 다른 캘린더 주소로 요청하는지는 장면의 noRequest가 본다
+ */
+const GIFTICON_OTHER_CALENDAR = [
+  {
+    match: /\/plan\/calendars$/, method: 'GET',
+    respond: async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      return route.fulfill({ response: res, json: { ...json, data: [...json.data, OTHER_CALENDAR] } });
+    },
+  },
+  {
+    match: /\/gifticons$/, method: 'GET',
+    respond: async (route) => {
+      if (new URL(route.request().url()).searchParams.get('used') === 'all') await new Promise((r) => { setTimeout(r, 1000); });
+      return route.fallback();
+    },
+  },
+  { match: new RegExp(`/${OTHER_CALENDAR.id}$`), method: 'GET', data: { ...OTHER_CALENDAR, members: [] } },
+  { match: new RegExp(`/${OTHER_CALENDAR.id}/gifticons$`), method: 'GET', data: { gifticons: [], nextCursor: null } },
+];
 
 /* 그날 사진 창에서 이력을 펼 때 목록이 다시 읽힌다. 고르지 않은 캘린더로 올리면 WRONG_CALENDAR가 화면에 남는다 */
 const WRONG_CALENDAR = '고르지 않은 캘린더로 보냈습니다.';
@@ -1086,6 +1146,30 @@ const APPS = {
           ...OPEN_GIFTICONS, { css: '.gifticon-card' }, { css: '[aria-label="기프티콘 메뉴"]' }, { click: '이름·만료일 고치기' }, { back: true },
           { focus: 'body:not(:has(.myworld-dialog)) .gifticon-viewer [aria-label="닫기"]' }, { css: '[aria-label="기프티콘 메뉴"]' }, { click: '이름·만료일 고치기' },
           { valueIs: ['.myworld-dialog input.form-input', '지어낸 지난 쿠폰'] },
+        ],
+      },
+      /* 손대지 않은 만료일은 저장 직전에 읽은 값으로 보내고, 일부러 비운 것은 비운 값으로 보낸다. 읽지 못하면 저장하지 않는다 */
+      {
+        name: 'gifticon-edit-by-other', seed: 'plan-gifticon', only: 'mobile', expectText: '이름과 만료일을 고쳤어요.', fulfill: GIFTICON_EDITED_BY_OTHER({ sent: '2099-12-31' }),
+        actions: [...OPEN_GIFTICON_EDIT, { fill: ['.myworld-dialog input.form-input', '지어낸 새 이름'] }, { click: '저장' }, { focus: 'body:not(:has(.myworld-dialog)) .gifticon-viewer:has-text("2099년 12월 31일까지") [aria-label="닫기"]' }],
+      },
+      {
+        name: 'gifticon-edit-clear', seed: 'plan-gifticon', only: 'mobile', expectText: '이름과 만료일을 고쳤어요.', fulfill: GIFTICON_EDITED_BY_OTHER({ sent: null }),
+        actions: [...OPEN_GIFTICON_EDIT, { css: '.myworld-dialog .gifticon-expiry-row .btn-ghost' }, { click: '저장' }, { focus: 'body:not(:has(.myworld-dialog)) .gifticon-viewer [aria-label="닫기"]' }],
+      },
+      {
+        name: 'gifticon-edit-reread-failed', seed: 'plan-gifticon', only: 'mobile', noText: ['고쳤어요'], fulfill: GIFTICON_EDITED_BY_OTHER({ reread: 'failed' }),
+        noRequest: /\/gifticons\/[^/]+$/,
+        actions: [...OPEN_GIFTICON_EDIT, { fill: ['.myworld-dialog input.form-input', '지어낸 새 이름'] }, { click: '저장' }, { focus: '.myworld-dialog:has(.album-upload-warning) .btn-primary' }, { valueIs: ['.myworld-dialog input.form-input', '지어낸 새 이름'] }],
+      },
+      /* 캘린더를 바꾸면 앞 캘린더의 그림을 새 캘린더 주소로 요청하지 않고, 늦게 온 앞 캘린더의 목록도 보이지 않는다 */
+      {
+        name: 'gifticon-switch-calendar', seed: 'plan-gifticon', only: 'mobile', expectText: '아직 기프티콘이 없어요.', noText: ['지어낸 케이크'], fulfill: GIFTICON_OTHER_CALENDAR,
+        noRequest: new RegExp(`/${OTHER_CALENDAR.id}/gifticons/`),
+        actions: [
+          ...OPEN_GIFTICONS, { focus: '.gifticon-card:has(img)' }, { select: ['.album-calendar', OTHER_CALENDAR.calendarName] }, { focus: '.gifticons:has(.empty-state) .album-calendar' },
+          { select: ['.album-calendar', '지어낸 보관함'] }, { focus: '.gifticon-card:has(img)' }, { css: '.gifticon-filter [role="radio"]:has-text("전체")' },
+          { select: ['.album-calendar', OTHER_CALENDAR.calendarName] }, { wait: 800 }, { focus: '.gifticons:has(.empty-state) .album-calendar' },
         ],
       },
       /* 올리기 → 크게 보기 → 사용 완료 → 흐려짐 → 취소. 폭·테마마다 한 장씩 쌓이고 끝에는 모두 안 쓴 것이다 */
