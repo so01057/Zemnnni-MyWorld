@@ -7,6 +7,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
@@ -53,12 +54,13 @@ public class UserWithdrawalService {
     private final TossVerificationRepository tossVerificationRepository;
     private final LogoutTimeRecorder logoutTimeRecorder;
     private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
                                  TossVerificationRepository tossVerificationRepository, LogoutTimeRecorder logoutTimeRecorder,
-                                 PasswordEncoder passwordEncoder) {
+                                 PasswordEncoder passwordEncoder, LoginAttemptLimiter loginAttemptLimiter) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userOauthRepository = userOauthRepository;
@@ -68,6 +70,7 @@ public class UserWithdrawalService {
         this.tossVerificationRepository = tossVerificationRepository;
         this.logoutTimeRecorder = logoutTimeRecorder;
         this.passwordEncoder = passwordEncoder;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     /* 본인 탈퇴 화면에 보여 줄 내용. 비밀번호로 가입한 계정만 비밀번호를 다시 묻는다(소셜로만 가입한 계정은 비밀번호가 없다) */
@@ -85,12 +88,26 @@ public class UserWithdrawalService {
         if (!CONFIRM_TEXT.equals(confirm)) {
             throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_CONFIRM_REQUIRED, CONFIRM_TEXT);
         }
-        if (PasswordMatcher.hasPassword(user.getPassword())
-                && !PasswordMatcher.matches(passwordEncoder, request.getPassword(), user.getPassword())) {
-            throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        if (PasswordMatcher.hasPassword(user.getPassword())) {
+            checkPassword(user, request.getPassword());
         }
         withdraw(userId);
         log.info("[UserWithdrawalService] 본인 탈퇴 - userId: {}", userId);
+    }
+
+    /* 로그인과 같은 수로 센다. 잇달아 틀렸으면 견주지 않고 거절한다. 빈 값은 견줄 것이 없어 세지 않는다 */
+    private void checkPassword(final User user, final String password) {
+        if (password == null || password.isEmpty()) {
+            throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        }
+        final String countedId = user.getLoginId() == null ? user.getId() : user.getLoginId();
+        try (LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.begin(countedId)) {
+            if (!PasswordMatcher.matches(passwordEncoder, password, user.getPassword())) {
+                attempt.failed(user.getId());
+                throw new ZemnnniException(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+            }
+            attempt.succeeded(user.getId());
+        }
     }
 
     private User findActive(final String userId) {

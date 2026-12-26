@@ -15,7 +15,7 @@
 - JWT 검증은 gateway에서만 한다(lint `jwt-verify-only-in-gateway`). 플랫폼 멤버십과 서비스별 멤버십은 다르다(zstack `principle-gateway-trust`).
 - 이 영역 PR은 모두 CODEOWNERS 경로라 `needs-owner`가 붙고, verifier의 보안 점검을 거친다. 통과하면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트와 `security-ok`, `automerge`로 자동 머지되고, 걸리면 주인이 확인한다. spec에 `Sensitive: yes`.
 - 비밀번호 없는 계정은 비밀번호 로그인을 할 수 없고, 아이디나 비밀번호 값이 빈 로그인 요청은 조회 전에 거절한다(401 `AUTH001`). auth에서 비밀번호를 견주는 곳은 `PasswordMatcher` 하나다(T-87).
-- 로그인은 비밀번호가 맞은 뒤에만 계정 상태(401 `AUTH002`)를 알려 준다. 그 밖의 로그인 실패는 모두 401 `AUTH001`이다. 요청으로 받는 글자 값은 길이와 문자를 검사한다(아래 "요청 값 검사와 잠금 대기 제한").
+- 로그인은 비밀번호가 맞은 뒤에만 계정 상태(401 `AUTH002`)를 알려 준다. 그 밖의 로그인 실패는 모두 401 `AUTH001`이다. 한 아이디로 잇달아 틀리면 429 `AUTH050`이다(T-113, 아래 "로그인을 잇달아 틀리면 잠시 받지 않음"). 요청으로 받는 글자 값은 길이와 문자를 검사한다(아래 "요청 값 검사와 잠금 대기 제한").
 - `myworld-common/`을 바꾸면 그 라이브러리를 쓰는 서비스 전부의 verify를 통과해야 한다.
 - 실제 PostgreSQL이 필요한 auth 시험(태그 `postgres`)은 `./gradlew :myworld-auth:postgresTest`로만 돈다(`verify.sh`의 e2e 단계). `AUTH_IT_ADMIN_URL`(`127.0.0.1`의 JDBC 주소만) 없이는 실패하고, 건너뛴 시험이 있거나 돈 시험이 0개여도 실패한다.
 - 보안·인증 정책 판단은 그 단계의 봇이 Needs you로 주인에게 묻는다.
@@ -306,6 +306,20 @@
 - 운영 한도는 코드의 기본값이다(`AuthRateLimitProperties`). 1보다 작은 값이면 기동하지 않는다. 로컬 프로필(`application-local.yml`, CI의 e2e도 이것을 쓴다)만 한도를 올린다. e2e가 한 주소에서 가입·로그인·silent를 몰아 부르기 때문이다. 로컬에서 운영 한도로 보려면 `AUTH_RATE_LIMIT_LOGIN_PER_MINUTE=10`(`REFRESH`, `LOOKUP`, `OTHER`도 같은 꼴)으로 gateway를 띄운다.
 - 테스트: `PublicAuthRateLimitFilterTest`(묶음별 한도, 주소별로 따로 세기, 세지 않는 요청, 429의 모양과 로그), `PublicAuthRateLimitTest`(게이트웨이를 쿠버네티스 조건으로 띄워 전달 머리를 바꿔도 같은 클라이언트로 세는지, 운영 기본값), `AuthRateLimitLocalProfileTest`(local에서만 올라가는지), `TokenBucketsTest`, `ClientAddressTest`.
 
+## 로그인을 잇달아 틀리면 잠시 받지 않음 (T-113)
+
+`LoginAttemptLimiter`(auth)가 한 아이디로 비밀번호를 틀린 횟수를 센다. 주소마다 요청 수를 세는 gateway의 제한(위 T-86)과 따로 돈다.
+
+- 15분 안에 20번 틀리면 가장 오래된 실패가 15분을 지날 때까지 그 아이디의 로그인을 429 `AUTH050`과 `Retry-After`(초)로 거절한다. 그동안은 비밀번호가 맞아도 거절하고 견주지 않는다. 계정 상태는 바꾸지 않고 영구 잠금도 없다. 맞게 로그인하면 0으로 돌아간다(비밀번호가 맞은 401 `AUTH002`도 같다).
+- 견주기 전에 자리를 먼저 잡고 맞으면 돌려준다. 같은 순간에 몰려도 20번을 넘겨 견주지 않는다. 견주는 중인 요청이 자리를 다 쓰고 있어 거절할 때의 `Retry-After`는 1초다.
+- 세는 열쇠는 받은 아이디의 앞뒤 공백을 떼고 소문자로 맞춘 값이다. 계정을 찾기 전에 판단하므로 있는 아이디와 없는 아이디의 상태, 본문, 걸리는 시간이 같다. 실패마다 그때 찾은 계정을 함께 적어, 대소문자만 다른 옛 계정이 둘 있으면 수는 함께 세지만 한쪽의 로그인이 다른 쪽의 실패를 지우지 않는다.
+- 본인 탈퇴의 비밀번호 확인도 같은 수로 세고 같은 429로 거절한다. 그래서 로그인을 받지 않는 동안에는 비밀번호가 있는 계정의 본인 탈퇴도 되지 않는다. 빈 비밀번호는 견줄 것이 없어 세지 않는다.
+- 세지 않는 것: 토큰 갱신, 소셜 로그인, 로그아웃, 견주기 전에 거절하는 요청(빈 값, 길이·제어 문자). 이미 로그인한 세션은 그대로다.
+- 저장은 auth의 메모리다. auth를 다시 켜면 0부터 세고, `replicas: 1`일 때만 맞다. 여러 개로 늘리면 공유 저장소로 옮긴다.
+- 항목은 50,000개까지다. 차면 지난 항목만 치우고 세고 있는 아이디는 밀어내지 않는다. 그래도 차 있으면 세고 있지 않은 아이디의 로그인을 모두 429 `AUTH050`(`Retry-After: 60`)으로 거절한다.
+- 로그: 제한에 걸린 것은 아이디마다 15분에 한 줄이고, 찾은 계정이 있으면 `userId`를, 없으면 `없음`을 적는다. 넣은 아이디와 비밀번호는 적지 않는다. 공통 핸들러의 `요청 거절 code=AUTH050` 줄은 다른 4xx처럼 요청마다 남고 아이디는 들어 있지 않다.
+- 테스트: `LoginAttemptLimiterTest`(창, 초기화, 자리 잡기, 항목 상한, 로그), `LoginAttemptLimitTest`(로그인 응답, 없는 아이디, 동시 100번, 세션 갱신), `UserWithdrawalServiceTest`(탈퇴 확인).
+
 ## Redis (`k8s/23-redis.yaml`)
 
 auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최대 수명)을 두는 Redis다. 서비스 간 이벤트 스트림(`myworld:events:user-withdrawn`, `myworld:events:notification`)과 소비자 그룹도 같은 Redis에 있다.
@@ -364,6 +378,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-27 T-113: 한 아이디로 로그인을 15분 안에 20번 틀리면 잠시 받지 않음(`LoginAttemptLimiter`, 429 `AUTH050`, `Retry-After`). 본인 탈퇴의 비밀번호 확인도 함께 센다. auth의 `application.yml`에서 SQL 로그를 기본으로 끔(`AUTH_SQL_LOG=true`로 켠다). 마이그레이션, gateway, k8s는 그대로.
 - 2026-12-27 T-132: gateway가 Redis 연결이 끊긴 것을 더 빨리 알아챔(`GatewayRedisConfig`). 응답, 기다리는 시간, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-111: gateway가 로그아웃 시각을 2초까지만 기다리고, 확인하지 못하면 503 `COMMON503`과 `Retry-After`로 답함. Redis 클라이언트의 제한 시간과 다시 잇는 간격을 정함(`GatewayRedisConfig`). `application.yml`의 CORS가 `Retry-After`를 내보임. auth, k8s는 그대로.
 - 2026-12-26 T-86: gateway의 공개 인증 경로에 요청 수 제한을 둠(`PublicAuthRateLimitFilter`, 429 `GATEWAY429`). 세미콜론과 디코드 뒤에도 남는 퍼센트가 든 경로를 400으로 거절. 프레임워크 로거의 줄에서 쿼리와 요청 원문을 가림(`FrameworkLogRedactor`). `application-local.yml`에 로컬·CI용 한도. `application.yml`, k8s는 그대로.

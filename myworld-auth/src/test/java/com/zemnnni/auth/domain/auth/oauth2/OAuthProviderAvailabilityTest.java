@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.auth.oauth2;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zemnnni.auth.domain.auth.controller.OAuthProviderController;
 import com.zemnnni.auth.global.config.ErrorPageConfig;
 import com.zemnnni.auth.global.config.OAuth2Config;
@@ -28,6 +29,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -204,7 +206,11 @@ class OAuthProviderAvailabilityTest {
         void errorPathOpenedDirectlyIsNotFound() throws Exception {
             assertGuidePage(get("/error", HTML), 404);
             assertJsonError(get("/error", JSON), 404);
-            assertThat(get("/error", JSON).body()).contains("\"error\":\"Not Found\"").doesNotContain("999");
+            /* timestamp의 밀리초에는 어떤 숫자든 들 수 있어 빼고 본다 */
+            Map<?, ?> body = new ObjectMapper().readValue(get("/error", JSON).body(), Map.class);
+            body.remove("timestamp");
+            assertThat(body.get("error")).isEqualTo("Not Found");
+            assertThat(body.toString()).doesNotContain("999");
         }
 
         @Test
