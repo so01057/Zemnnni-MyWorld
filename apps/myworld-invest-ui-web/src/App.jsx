@@ -2337,6 +2337,16 @@ export default function App() {
         return filteredSummary(filteredPositions, dashboard?.usdKrwRate);
     }, [filteredPositions, filterMarket, filterAccount, dashboard]);
 
+    /* 두 창이 모두 닫힌 뒤. Dialog가 연 자리로 돌려보내지 못한 경우(연 버튼이 사라짐)만 본문으로 옮긴다 */
+    const managing = showModal || showManual;
+    const wasManaging = useRef(false);
+    useEffect(() => {
+        if (wasManaging.current && !managing) focusContentIfLost(mainRef.current);
+        wasManaging.current = managing;
+    }, [managing]);
+
+    /* 훅은 모두 이 줄 위에 둔다. 아래부터는 상태에 따라 먼저 return한다(appHooks.test.js) */
+
     /* SSO 확인 중에는 "로그인 확인 중"만, 비로그인이면 auth 로그인 페이지로 보낸다.
        로그인에서 막 돌아왔는데도 토큰을 받지 못했으면 다시 보내지 않고 안내를 보인다(LoginRequired) */
     if (ssoChecking || !isLoggedIn) {
@@ -2356,14 +2366,6 @@ export default function App() {
     const openManual = () => { setShowModal(false); setShowManual(true); };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
-
-    /* 두 창이 모두 닫힌 뒤. Dialog가 연 자리로 돌려보내지 못한 경우(연 버튼이 사라짐)만 본문으로 옮긴다 */
-    const managing = showModal || showManual;
-    const wasManaging = useRef(false);
-    useEffect(() => {
-        if (wasManaging.current && !managing) focusContentIfLost(mainRef.current);
-        wasManaging.current = managing;
-    }, [managing]);
 
     const toggleStealth = () => setStealthMode(m => {
         const next = !m;
