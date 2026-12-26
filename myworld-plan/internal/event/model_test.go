@@ -22,7 +22,7 @@ func TestVirtualID(t *testing.T) {
 }
 
 func TestEventIDDropsMalformedParts(t *testing.T) {
-	const rule = "01jrule00000000000000000000"
+	const rule = "01jrule0000000000000000000"
 	for _, c := range [][2]string{
 		{rule, rule},
 		{rule + "~2026-12-10", rule + "~2026-12-10"},
