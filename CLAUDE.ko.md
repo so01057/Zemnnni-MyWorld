@@ -1,4 +1,4 @@
-<!-- source: CLAUDE.md sha256:eb4c68262af8 -->
+<!-- source: CLAUDE.md sha256:13835bcae5b2 -->
 # CLAUDE.md
 
 myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를 쓰는 플랫폼이다. Spring Boot 마이크로서비스(Gradle 멀티모듈)와 React 웹앱(npm workspaces)이 이 저장소에 있고, 소유자의 k3s 클러스터에 배포된다.
@@ -21,7 +21,7 @@ myworld는 계정 하나로 인증, 포트폴리오, 투자, 일정 서비스를
 
 ```bash
 npm run verify          # lint + main 이후 바뀐 단위의 Java·Go·웹·오토 포스팅 검사(전부는 VERIFY_ALL=1)
-npm run verify:lint     # 컨벤션 + 로컬 운영 DB 가드 자기 점검, 네트워크·Docker 안 씀, 몇 초
+npm run verify:lint     # 컨벤션 + React 훅 순서(npm ci 필요) + 로컬 운영 DB 가드 자기 점검, 네트워크·Docker 안 씀, 몇 초
 npm run verify:e2e      # 로컬 스택 + 게이트웨이 스모크 흐름 + 바뀐 Go 모듈의 통합 테스트 + main 이후 바뀐 웹앱의 데스크톱·휴대폰 폭, 라이트·다크 화면(모든 앱은 E2E_SCREENS_ALL=1), 스택이 떠 있으면 몇 분
 npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 ```
@@ -83,6 +83,8 @@ npm run verify:full     # verify + verify:e2e: 무인 실행의 완료 조건
 | Vite 앱은 `workspaces`에 등록 | lint `web-workspace-registered` (react 팩) |
 | Vite 앱은 PWA 파일을 가짐 | lint `web-pwa-files` (react 팩) |
 | 날짜는 공통 `DatePicker` | lint `web-use-common-datepicker` (프로젝트) |
+| React 훅은 그릴 때마다 같은 순서, 예외 목록 없음 | 루트 `eslint.config.mjs` (`react-hooks/rules-of-hooks`, `verify.sh lint`가 돌린다) |
+| 모든 앱은 실제 로그인 길(silent 로그인, 로그인 안 함)로도 열어 본다 | `scripts/e2e-screens.mjs`의 `silent-login`·`login-none` 장면, 빠졌는지는 `--self-test` |
 | 번역은 원본과 일치 | lint `doc-translation-in-sync` (zstack 엔진) |
 | 코드, 설정, 기본값, 히스토리에 비밀 금지 | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack 엔진) + CI `secret-scan` |
 | 머지는 CI만, 민감한 경로는 verifier 보안 점검(`security-ok`)이나 소유자를 거쳐야 머지 | `main` 브랜치 보호 + CI `verify` 워크플로 + `owner-gate` (`.github/CODEOWNERS`) |
