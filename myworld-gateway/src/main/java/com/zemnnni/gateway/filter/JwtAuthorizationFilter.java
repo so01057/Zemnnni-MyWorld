@@ -120,7 +120,6 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         boolean isWhitelisted = isCorsPreflight ||
                 ("POST".equalsIgnoreCase(method) && ("/api/v1/users".equals(path) || "/api/v1/auth/login".equals(path) ||
                         "/api/v1/auth/silent".equals(path) || isLogout(method, path) ||
-                        "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path) ||
                         isOAuthConfirmOrRegister(path))) ||
                 ("GET".equalsIgnoreCase(method) && ("/api/v1/users/check-exists".equals(path) ||
                         HEALTH_PATH.matcher(path).matches() ||
