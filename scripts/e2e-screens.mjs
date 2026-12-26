@@ -689,25 +689,41 @@ const ALBUM_PHOTOS = () => [
   { name: 'fake-other.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') },
 ];
 
+/* 기프티콘 장면에서 고르는 지어낸 그림(단색, 세로로 긴 PNG)과 올릴 수 없는 형식. 실제 기프티콘·바코드가 아니다 */
+const GIFTICON_IMAGES = () => [
+  { name: 'fake-tall.png', mimeType: 'image/png', buffer: solidPng([12, 166, 120], 60, 120) },
+  { name: 'fake-short.png', mimeType: 'image/png', buffer: solidPng([240, 140, 0], 90, 90) },
+  { name: 'fake-other.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') },
+];
+const OPEN_GIFTICONS = [{ click: '앨범' }, { click: '기프티콘' }];
+const PICK_GIFTICONS = (count) => ({ files: ['.gifticons input[type="file"]', GIFTICON_IMAGES().slice(0, count)] });
+
 /*
  * 앨범 창이 떠 있는 동안 캘린더 목록이 다시 읽히는 순서. 첫 요청(match, method)에 401을 주면 앱이 토큰을 새로 받고, 토큰이 바뀌어 목록을 다시 읽는다.
- * gone 이면 그때부터 그 캘린더에서 빠진 것으로 답한다: 목록에는 지어낸 다른 캘린더만 있고, 보던 캘린더로 간 요청은 403이다.
+ * then은 다시 읽은 목록이다
+ *   same       그대로
+ *   gone       그 캘린더에서 빠졌다: 목록에는 지어낸 다른 캘린더만 있고, 보던 캘린더로 간 요청은 403이다
+ *   added      지어낸 다른 캘린더가 맨 앞에 더해졌다
+ *   reordered  처음부터 뒤에 있던 지어낸 다른 캘린더가 앞으로 왔다
+ *   failed     목록을 받지 못했다
  * 다른 캘린더로 간 요청에는 성공으로 답해, 잘못 보내면 화면에 "올렸어요"나 "지웠어요"가 보이게 한다
  */
 const OTHER_CALENDAR = { id: '01JFAKECALENDAR00000000001', calendarName: '지어낸 다른 캘린더', color: '#e8590c' };
-const calendarsReread = (match, method, gone) => {
+const calendarsReread = (match, method, then) => {
+  const gone = then === 'gone';
   const oldTokens = new WeakMap(); /* page → 처음 토큰 */
   const json = (route, status, body) => route.fulfill({ status, contentType: status < 400 ? 'application/json' : 'application/problem+json', body: JSON.stringify(body) });
   return [
     {
       match, method,
-      respond: (route) => {
+      respond: async (route) => {
         const page = pageOf(route);
         if (route.request().url().includes(OTHER_CALENDAR.id)) return json(route, 200, { success: true, data: {} });
         if (!oldTokens.has(page)) {
           oldTokens.set(page, route.request().headers().authorization.replace('Bearer ', ''));
           return json(route, 401, { status: 401, code: 'COMMON401' });
         }
+        if (gone) await new Promise((r) => { setTimeout(r, 500); }); /* 목록이 먼저 닿아 다음 장을 보내기 전에 없어진 것을 안다 */
         return gone ? json(route, 403, { status: 403, code: 'PLAN002', detail: '지어낸 까닭으로 볼 수 없는 캘린더입니다.' }) : route.fallback();
       },
     },
@@ -715,7 +731,17 @@ const calendarsReread = (match, method, gone) => {
       match: /\/auth\/silent$/, method: 'POST',
       respond: async (route) => json(route, 200, { success: true, data: await api('POST', '/api/v1/auth/login', loginOf.get(oldTokens.get(pageOf(route)))) }),
     },
-    { match: /\/plan\/calendars$/, method: 'GET', respond: (route) => (gone && oldTokens.has(pageOf(route)) ? json(route, 200, { success: true, data: [OTHER_CALENDAR] }) : route.fallback()) },
+    {
+      match: /\/plan\/calendars$/, method: 'GET',
+      respond: async (route) => {
+        const again = oldTokens.has(pageOf(route));
+        if (then === 'same' || (!again && then !== 'reordered')) return route.fallback();
+        if (gone) return json(route, 200, { success: true, data: [OTHER_CALENDAR] });
+        if (then === 'failed') return json(route, 500, { status: 500, code: 'COMMON500' });
+        const { data } = await (await route.fetch()).json();
+        return json(route, 200, { success: true, data: again ? [OTHER_CALENDAR, ...data] : [...data, OTHER_CALENDAR] });
+      },
+    },
   ];
 };
 
@@ -976,23 +1002,95 @@ const APPS = {
       },
       /* 올리는 중에 그 캘린더에서 빠지면 남은 사진을 다른 캘린더로 보내지 않고 알린다 */
       {
-        name: 'album-upload-calendar-gone', seed: 'plan-upload', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 올리지 않았어요.', noText: ['올렸어요', '다시 시도'],
-        fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', true),
+        name: 'album-upload-calendar-gone', seed: 'plan-upload', expectText: '지어낸 올리기 캘린더를 더 이상 볼 수 없어 사진을 올리지 않았어요.', noText: ['올렸어요', '다시 시도'],
+        fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', 'gone'),
         actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.myworld-dialog:has-text("지어낸 올리기 캘린더에 올려요.") .btn-secondary:has-text("닫기")' }],
       },
       /* 목록을 다시 읽었는데 캘린더가 그대로면 이어서 올라간다 */
       {
-        name: 'album-upload-calendars-reread', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', false),
+        name: 'album-upload-calendars-reread', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', 'same'),
         actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.album-photo:has(img)' }],
       },
       /* 지우기 확인도 연 때의 캘린더에만 보낸다 */
       {
-        name: 'album-delete-calendar-gone', seed: 'plan-album', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 지우지 않았어요.', noText: ['지웠어요'],
-        fulfill: calendarsReread(/\/plan\/calendars\/[^/]+\/photos$/, 'DELETE', true),
+        name: 'album-delete-calendar-gone', seed: 'plan-album', expectText: '지어낸 앨범 캘린더를 더 이상 볼 수 없어 사진을 지우지 않았어요.', noText: ['지웠어요'],
+        fulfill: calendarsReread(/\/plan\/calendars\/[^/]+\/photos$/, 'DELETE', 'gone'),
         actions: [
           { click: '앨범' }, { css: '.album-photo' }, { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
           { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { focus: 'body:not(:has(.photo-viewer)) .album' },
         ],
+      },
+      { name: 'gifticon', seed: 'plan-gifticon', expectText: '기한 지남', noText: ['undefined', 'NaN', 'null'], actions: [...OPEN_GIFTICONS, { focus: '.gifticon-card:has(img)' }] },
+      { name: 'gifticon-used', seed: 'plan-gifticon', expectText: '님 · ', actions: [...OPEN_GIFTICONS, { css: '.gifticon-filter [role="radio"]:has-text("사용 완료")' }, { focus: '.gifticon-card.used:has(img)' }] },
+      /* 이미 쓴 것은 흐린 채로 열리고 "그림 보기"를 눌러야 원본이 보인다 */
+      {
+        name: 'gifticon-used-viewer', seed: 'plan-gifticon',
+        actions: [
+          ...OPEN_GIFTICONS, { css: '.gifticon-filter [role="radio"]:has-text("전체")' }, { css: '.gifticon-card.used' },
+          { focus: '.gifticon-viewer:has(.blurred .gifticon-viewer-thumb) button:has-text("그림 보기")' }, { css: '.gifticon-viewer button:has-text("그림 보기")' },
+          { focus: '.gifticon-viewer:has(.gifticon-viewer-original) button:has-text("그림 가리기")' }, { css: '.gifticon-viewer button:has-text("그림 가리기")' },
+          { focus: '.gifticon-viewer:has(.blurred) button:has-text("사용 완료 취소")' },
+        ],
+      },
+      /* 고치기 창은 지금 값으로 채워 열린다. 뒤로 가기는 그 창만 닫는다 */
+      {
+        name: 'gifticon-edit', seed: 'plan-gifticon',
+        actions: [
+          ...OPEN_GIFTICONS, { css: '.gifticon-card' }, { css: '[aria-label="기프티콘 메뉴"]' }, { click: '이름·만료일 고치기' }, { back: true },
+          { focus: 'body:not(:has(.myworld-dialog)) .gifticon-viewer [aria-label="닫기"]' }, { css: '[aria-label="기프티콘 메뉴"]' }, { click: '이름·만료일 고치기' },
+          { valueIs: ['.myworld-dialog input.form-input', '지어낸 지난 쿠폰'] },
+        ],
+      },
+      /* 올리기 → 크게 보기 → 사용 완료 → 흐려짐 → 취소. 폭·테마마다 한 장씩 쌓이고 끝에는 모두 안 쓴 것이다 */
+      {
+        name: 'gifticon-flow', seed: 'plan-gifticon-flow', expectText: '사용 완료를 취소했어요.', expectRequest: [/\/gifticons$/, /\/used$/],
+        actions: [
+          ...OPEN_GIFTICONS, PICK_GIFTICONS(1), { fill: ['.album-upload-row input.form-input', '지어낸 커피 한 잔'] },
+          { fill: ['.album-upload-row .myworld-seg--year', '2099'] }, { fill: ['.album-upload-row .myworld-seg:nth-of-type(2)', '12'] }, { fill: ['.album-upload-row .myworld-seg:nth-of-type(3)', '31'] },
+          { click: '올리기' }, { focus: '.gifticon-card:has(img):has-text("2099년 12월 31일까지")' }, { css: '.gifticon-card' }, { focusedOn: '.gifticon-viewer [aria-label="닫기"]' },
+          { focus: '.gifticon-viewer:has(.gifticon-viewer-original) .gifticon-viewer-use' }, { css: '.gifticon-viewer-use' }, { css: '.myworld-dialog-actions .btn-primary' },
+          { focus: '.gifticon-viewer:has(.blurred) button:has-text("사용 완료 취소")' }, { back: true }, { focusedOn: '.gifticon-card.used' },
+          { css: '.gifticon-card.used' }, { css: '.gifticon-viewer button:has-text("사용 완료 취소")' }, { focus: '.gifticon-viewer:has(.gifticon-viewer-original) .gifticon-viewer-use' },
+        ],
+      },
+      {
+        name: 'gifticon-upload-confirm', seed: 'plan-gifticon-flow', expectText: 'JPEG, PNG, WebP 사진만 올릴 수 있습니다.',
+        actions: [
+          ...OPEN_GIFTICONS, PICK_GIFTICONS(3), { fill: ['.album-upload-row .myworld-seg--year', '2099'] }, { click: '올리기' },
+          { focusedOn: '.album-upload-row .myworld-seg--year' }, { focus: '.album-upload-row input.form-input' }, { focus: '.album-upload-row:has-text("만료일을 끝까지 적거나 비워 주세요.") input.form-input' },
+        ],
+      },
+      /* 한도에 닿으면 남은 장은 보내지 않는다 */
+      {
+        name: 'gifticon-full', seed: 'plan-gifticon-flow', expectText: '안 쓴 기프티콘은 500개까지 둘 수 있어요.',
+        fulfill: [{ match: /\/gifticons$/, method: 'POST', status: 409, problem: { code: 'PLAN053', detail: '지어낸 까닭' } }],
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(2), { click: '올리기' }, { focus: '.album-upload-row:nth-child(2):has-text("올리지 못함") button:has-text("다시 시도")' }],
+      },
+      /* 기프티콘 창도 연 때의 캘린더에만 보낸다. 빠지면 남은 것을 보내지 않고 알린다 */
+      {
+        name: 'gifticon-upload-calendar-gone', seed: 'plan-gifticon-flow', expectText: '지어낸 새 보관함 캘린더를 더 이상 볼 수 없어 기프티콘을 올리지 않았어요.', noText: ['올렸어요', '다시 시도'],
+        fulfill: calendarsReread(/\/gifticons$/, 'POST', 'gone'),
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(2), { click: '올리기' }, { wait: 1000 }, { focus: '.myworld-dialog:has-text("지어낸 새 보관함 캘린더에 올려요.") .btn-secondary:has-text("닫기")' }],
+      },
+      {
+        name: 'gifticon-use-calendar-gone', seed: 'plan-gifticon', expectText: '지어낸 보관함 캘린더를 더 이상 볼 수 없어 사용 완료로 표시하지 않았어요.', noText: ['표시했어요'],
+        fulfill: calendarsReread(/\/gifticons\/[^/]+\/used$/, 'PUT', 'gone'),
+        actions: [
+          ...OPEN_GIFTICONS, { css: '.gifticon-card' }, { css: '.gifticon-viewer-use' }, { css: '.myworld-dialog-actions .btn-primary' }, { wait: 800 },
+          { css: '.gifticon-viewer-use' }, { css: '.myworld-dialog-actions .btn-primary' }, { focus: 'body:not(:has(.gifticon-viewer)) .gifticons' },
+        ],
+      },
+      /* 내가 눌렀지만 다른 멤버가 먼저 표시했다 */
+      {
+        name: 'gifticon-used-by-other', seed: 'plan-gifticon', expectText: '방금 지어낸 멤버님이 사용 완료로 표시했어요.',
+        fulfill: [{
+          match: /\/gifticons\/[^/]+\/used$/, method: 'PUT',
+          respond: (route) => route.fulfill({
+            status: 200, contentType: 'application/json',
+            body: JSON.stringify({ success: true, data: { id: new URL(route.request().url()).pathname.split('/').at(-2), title: null, expireDate: null, uploaderName: '지어낸 멤버', createDt: '2026-12-26T03:00:00', usedYn: 'Y', usedByName: '지어낸 멤버', usedDt: '2026-12-26T03:04:05', width: 60, height: 120, imageVersion: 1 } }),
+          }),
+        }],
+        actions: [...OPEN_GIFTICONS, { css: '.gifticon-card' }, { css: '.gifticon-viewer-use' }, { css: '.myworld-dialog-actions .btn-primary' }, { focus: '.gifticon-viewer:has(.blurred) button:has-text("그림 보기")' }],
       },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
@@ -1655,6 +1753,31 @@ const SEED = {
   /* 올리기 장면의 빈 캘린더. 앨범을 세는 다른 장면과 섞이지 않게 사용자를 따로 쓴다 */
   async 'plan-upload'(token) {
     await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 올리기', color: '#1971c2' }, token);
+  },
+  /* 보관함: 기한이 지난 것, 7일 안인 것, 넉넉한 것, 이름과 만료일이 없는 것, 쓴 것. 그림은 모두 단색이다 */
+  async 'plan-gifticon'(token) {
+    const { id } = await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 보관함', color: '#f08c00' }, token);
+    const day = (offset) => kstDateTime(offset, 0).slice(0, 10);
+    const items = [
+      ['지어낸 지난 쿠폰', day(-2), [134, 46, 156]], ['지어낸 케이크', day(3), [232, 89, 12]], ['아주 긴 이름의 지어낸 기프티콘이 두 줄을 넘으면 어떻게 잘리는지 본다', day(200), [25, 113, 194]],
+      ['', '', [47, 158, 68]], ['지어낸 쓴 커피', day(30), [201, 42, 42]],
+    ];
+    let last;
+    for (const [title, expireDate, rgb] of items) {
+      const form = new FormData();
+      form.append('file', new Blob([solidPng(rgb, 60, 120)], { type: 'image/png' }), 'fake.png');
+      form.append('title', title);
+      form.append('expireDate', expireDate);
+      const res = await fetch(`${gateway}/api/v1/plan/calendars/${id}/gifticons`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error(`POST gifticons → ${res.status}`);
+      last = (await res.json()).data.id;
+    }
+    await api('PUT', `/api/v1/plan/calendars/${id}/gifticons/${last}/used`, undefined, token);
+  },
+  async 'plan-gifticon-flow'(token) {
+    await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 새 보관함', color: '#1971c2' }, token);
   },
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {

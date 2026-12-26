@@ -65,8 +65,11 @@ export function removePhotos(photos, months, ids) {
   };
 }
 
-/* 보던 캘린더가 목록에서 없어졌을 때(캘린더에서 빠졌거나 지워짐). what은 하지 않은 일 */
-export const lostNotice = (what) => ({ warn: true, text: `이 캘린더를 더 이상 볼 수 없어 ${what}.` });
+/* 고른 캘린더가 목록에서 없어졌는지(지워짐, 멤버에서 빠짐). 목록을 받지 못했을 때는 App이 앞의 목록을 그대로 두므로 없어진 것이 아니다 */
+export const isGone = (calendars, id) => Boolean(id) && !calendars.some((c) => c.id === id);
+
+/* 보던 캘린더가 목록에서 없어졌을 때(캘린더에서 빠졌거나 지워짐). name은 창을 연 때의 이름, what은 하지 않은 일 */
+export const lostNotice = (name, what) => ({ warn: true, text: `${name} 캘린더를 더 이상 볼 수 없어 ${what}.` });
 
 /* 고르기를 뒤집는다. 한 번에 지울 수 있는 장수를 넘기면 그대로 둔다(같은 Set을 돌려준다) */
 export function toggleSelected(selected, id) {
@@ -127,7 +130,8 @@ export function photoCaption(photo, uploader) {
 export const photoPath = (calendarId, photo, kind) => `/api/v1/plan/calendars/${calendarId}/photos/${photo.id}/${kind}?v=${photo.imageVersion}`;
 
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-export const downloadName = (photo, type) => `photo-${photo.photoDate}.${EXTENSIONS[type] ?? 'jpg'}`;
+export const imageExtension = (type) => EXTENSIONS[type] ?? 'jpg';
+export const downloadName = (photo, type) => `photo-${photo.photoDate}.${imageExtension(type)}`;
 
 /* 처음 보일 캘린더: 마지막으로 쓴 것, 없으면 달력에 보이는 첫 캘린더, 그것도 없으면 첫 캘린더 */
 export function initialCalendarId(calendars, remembered, visibleIds) {

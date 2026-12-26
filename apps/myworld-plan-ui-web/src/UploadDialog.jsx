@@ -1,0 +1,91 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : UploadDialog
+ * @작성일 : 2026-12-26
+ * @설명 : 앨범의 올리기 창(사진, 기프티콘) 모양. 줄 목록, 진행 안내, 단추, 올리는 중에 닫을지 묻는 창을 그린다. 보내기는 useUploadRun이 맡는다.
+ *        앱의 포인트 색을 물려받도록 .app-layout 안에 그린다.
+ *
+ * Props:
+ *   run           useUploadRun의 결과
+ *   noun          올리는 것의 이름('사진', '기프티콘')
+ *   calendarName  올릴 캘린더 이름
+ *   head          목록 위에 둘 것(모두 같은 날짜로)
+ *   onSubmit      올리기를 눌렀을 때. 없으면 run.submit
+ *   children      줄(li)들
+ */
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Dialog } from '@myworld/ui-common';
+import { lostNotice } from './album.js';
+import { canSend, countOf, resultText } from './albumUpload.js';
+import AlbumWarning from './AlbumWarning.jsx';
+import PlanModal from './PlanModal.jsx';
+
+export function UploadPreview({ file, className = '' }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    const created = URL.createObjectURL(file);
+    setUrl(created);
+    return () => URL.revokeObjectURL(created);
+  }, [file]);
+  /* 그릴 수 없는 파일은 빈 자리로 둔다 */
+  return url ? <img className={`album-upload-preview ${className}`} src={url} alt="" loading="lazy" decoding="async" onError={() => setUrl(null)} /> : <span className={`album-upload-preview ${className}`} />;
+}
+
+/* 줄마다 같은 상태 글과 "다시 시도". 까닭 없이 실패한 줄은 앞 장 때문에 보내지 않은 것이다 */
+export function UploadState({ row, name, running, lost, onRetry }) {
+  return (
+    <>
+      {row.status === 'sending' && <p className="album-upload-state">올리는 중…</p>}
+      {row.status === 'done' && <p className="album-upload-state">올렸어요</p>}
+      {row.status === 'failed' && !row.message && <p className="album-upload-state">올리지 못함</p>}
+      {row.message && <AlbumWarning className="album-upload-warning">{row.message}</AlbumWarning>}
+      {row.status === 'failed' && !lost && <button type="button" className="btn-secondary" aria-label={`${name} 다시 시도`} aria-disabled={running} onClick={() => onRetry(row.id)}>다시 시도</button>}
+    </>
+  );
+}
+
+export default function UploadDialog({ run, noun, calendarName, head, onSubmit, children }) {
+  const { rows, lost, running, progress, stopping } = run;
+  const done = countOf(rows, 'done');
+  const failed = countOf(rows, 'failed');
+  const sendable = rows.filter(canSend).length;
+  const submitText = running ? '올리는 중…' : failed > 0 ? `남은 ${sendable}장 다시 시도` : '올리기';
+  let progressText = '';
+  if (stopping) progressText = '보내던 한 장을 마치고 닫을게요…';
+  else if (running) progressText = `올리는 중 ${progress.at}/${progress.total}`;
+  else if (failed > 0 && !lost) progressText = resultText(rows);
+
+  return (
+    <>
+      {createPortal(
+        <PlanModal title={`${noun} ${rows.length}장 올리기`} onClose={run.requestClose}>
+          <p className="album-upload-target">{calendarName} 캘린더에 올려요.</p>
+          {head}
+          <ul className="album-upload-list">{children}</ul>
+          <p className="album-upload-progress" role="status">{progressText}</p>
+          {run.warning && !lost && <AlbumWarning className="album-upload-warning">{run.warning}</AlbumWarning>}
+          {lost && !running && <AlbumWarning className="album-upload-warning">{lostNotice(calendarName, done > 0 ? `남은 ${noun}은 올리지 않았어요` : `${noun}을 올리지 않았어요`).text}</AlbumWarning>}
+          <div className="myworld-dialog-actions">
+            <button type="button" className="btn-secondary" ref={run.closeRef} aria-disabled={stopping} onClick={() => { if (!stopping) run.requestClose(); }}>{running ? '그만두기' : done > 0 || lost ? '닫기' : '취소'}</button>
+            {(running || !lost) && <button type="button" className="btn-primary" ref={run.submitRef} aria-disabled={running || sendable === 0} aria-busy={running} onClick={onSubmit ?? run.submit}>{submitText}</button>}
+          </div>
+        </PlanModal>,
+        document.querySelector('.app-layout'),
+      )}
+      {run.asking && (
+        <Dialog
+          title="올리기를 그만둘까요?" describedBy="album-upload-stop-body" onClose={run.keepGoing}
+          actions={(
+            <>
+              <button type="button" className="btn-secondary" onClick={run.keepGoing}>계속 올리기</button>
+              <button type="button" className="btn-danger" onClick={run.stop}>그만 올리기</button>
+            </>
+          )}
+        >
+          <p id="album-upload-stop-body" className="album-delete-body">이미 올라간 {noun}은 남아요. 지금 보내는 한 장까지 올리고 나머지는 올리지 않아요.</p>
+        </Dialog>
+      )}
+    </>
+  );
+}
