@@ -4,6 +4,7 @@
 # 기본값(Cluster)은 노드에서 SNAT가 걸려 모든 요청이 내부 IP로 보이고,
 # 블로그 댓글의 IP별 속도 제한이 모든 방문자를 한 사람으로 센다.
 # 노드가 하나라 Local로 바꿔도 트래픽이 버려지는 노드는 없다.
+# 올리기 시간 제한을 plan에 맞춤.
 # 적용하면 k3s가 Traefik을 다시 배포하므로 몇 초 끊길 수 있다.
 # ==========================================================================
 
@@ -17,3 +18,8 @@ spec:
     service:
       spec:
         externalTrafficPolicy: Local
+    ports:
+      websecure:
+        transport:
+          respondingTimeouts:
+            readTimeout: 130s
