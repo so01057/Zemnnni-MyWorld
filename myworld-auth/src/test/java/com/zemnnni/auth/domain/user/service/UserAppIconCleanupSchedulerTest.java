@@ -47,7 +47,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,6 +62,7 @@ import static org.mockito.Mockito.mock;
  * @파일명 : UserAppIconCleanupSchedulerTest
  * @작성일 : 2026-12-24
  * @설명 : 아이콘 정리 배치가 유예가 지난 ORPHANED 아이콘의 파일과 줄을 지우는지 실제 테이블(H2)과 실제 파일로 검증 (T-64).
+ *        한 회차의 상한과 순서, 저장소가 연달아 실패할 때 멈추는지도 본다 (T-101).
  *        탈퇴 뒤 정리, orphanedDt가 없는 줄, 파일이 이미 없는 경우, 저장소 장애, 로그에 남는 값을 본다.
  *        배치가 줄마다 따로 커밋하는 운영과 같게 테스트 트랜잭션은 쓰지 않는다.
  */
@@ -229,6 +233,94 @@ class UserAppIconCleanupSchedulerTest {
         assertThat(schedulerLines(output)).last().asString().contains("아이콘 정리 배치 끝 - 대상: 2건, 지움: 2건, 실패: 0건");
     }
 
+    @Test
+    @DisplayName("501건이면 오래된 500건만 지우고, 남은 1건은 다음 회차에 지운다")
+    void cleansAtMostFiveHundredPerRun(CapturedOutput output) {
+        /* given: id가 뒤일수록 오래됐다. 가장 앞 id가 가장 새것이다 */
+        LocalDateTime base = LocalDateTime.now(clock).minusDays(10);
+        userAppIconRepository.saveAll(IntStream.rangeClosed(1, 501)
+                .mapToObj(i -> icon(iconId(i), USER_ID, IconStatus.ORPHANED, base.minusMinutes(i))).toList());
+        UserAppIconCleanupScheduler scheduler = scheduler(diskStorage);
+
+        /* when */
+        scheduler.cleanupOrphanedIcons();
+
+        /* then: 가장 새것 하나만 남는다 */
+        assertThat(userAppIconRepository.findAll()).extracting(UserAppIcon::getId).containsExactly(iconId(1));
+        assertThat(schedulerLines(output)).last().asString()
+                .contains("대상: 500건, 지움: 500건, 실패: 0건, 상한에 걸려 남음: 예, 연달아 실패해 멈춤: 아니오");
+
+        /* when: 다음 회차 */
+        scheduler.cleanupOrphanedIcons();
+
+        /* then */
+        assertThat(userAppIconRepository.count()).isZero();
+        assertThat(schedulerLines(output)).last().asString()
+                .contains("대상: 1건, 지움: 1건, 실패: 0건, 상한에 걸려 남음: 아니오, 연달아 실패해 멈춤: 아니오");
+    }
+
+    @Test
+    @DisplayName("기준 시각이 오래된 것부터, 같으면 id 순으로, 날짜가 없는 줄은 맨 뒤에 지운다")
+    void cleansOldestFirstAndUndatedLast() {
+        /* given */
+        LocalDateTime tenDaysAgo = LocalDateTime.now(clock).minusDays(10);
+        UserAppIcon undated = saveIcon(iconId(1), USER_ID, IconStatus.ORPHANED, null);
+        UserAppIcon tiedLater = saveIcon(iconId(3), USER_ID, IconStatus.ORPHANED, tenDaysAgo);
+        UserAppIcon tiedEarlier = saveIcon(iconId(2), USER_ID, IconStatus.ORPHANED, tenDaysAgo);
+        UserAppIcon byCreateDt = saveIcon(iconId(4), USER_ID, IconStatus.ORPHANED, null);
+        UserAppIcon oldest = saveIcon(iconId(5), USER_ID, IconStatus.ORPHANED, tenDaysAgo.minusDays(10));
+        jdbcTemplate.update("UPDATE auth_user_app_icons SET modify_dt = NULL, create_dt = NULL WHERE id = ?", undated.getId());
+        jdbcTemplate.update("UPDATE auth_user_app_icons SET modify_dt = NULL, create_dt = ? WHERE id = ?",
+                tenDaysAgo.minusDays(5), byCreateDt.getId());
+        FailingStorage storage = new FailingStorage(Set.of());
+
+        /* when */
+        scheduler(storage).cleanupOrphanedIcons();
+
+        /* then */
+        assertThat(storage.requestedIconIds()).containsExactly(
+                oldest.getId(), byCreateDt.getId(), tiedEarlier.getId(), tiedLater.getId(), undated.getId());
+        assertThat(userAppIconRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("파일 삭제가 연달아 5건 실패하면 그 회차를 끝내고 나머지는 건드리지 않는다")
+    void stopsAfterFiveConsecutiveFileFailures(CapturedOutput output) {
+        /* given: 8건 가운데 2~6번째가 실패한다. 7, 8번째는 저장소에 묻지도 않아야 한다 */
+        saveIconsInOrder(8);
+        FailingStorage storage = new FailingStorage(Set.of(iconId(2), iconId(3), iconId(4), iconId(5), iconId(6)));
+
+        /* when */
+        scheduler(storage).cleanupOrphanedIcons();
+
+        /* then */
+        assertThat(storage.requestedIconIds()).containsExactly(
+                iconId(1), iconId(2), iconId(3), iconId(4), iconId(5), iconId(6));
+        assertThat(userAppIconRepository.count()).isEqualTo(7);
+        assertThat(schedulerLines(output)).last().asString()
+                .contains("대상: 8건, 지움: 1건, 실패: 5건, 상한에 걸려 남음: 아니오, 연달아 실패해 멈춤: 예");
+    }
+
+    @Test
+    @DisplayName("실패 사이에 성공이 있으면 다시 세어 끝까지 간다")
+    void successResetsConsecutiveFailures(CapturedOutput output) {
+        /* given: 4건 실패, 1건 성공, 4건 실패, 1건 성공 */
+        saveIconsInOrder(10);
+        FailingStorage storage = new FailingStorage(Set.of(iconId(1), iconId(2), iconId(3), iconId(4),
+                iconId(6), iconId(7), iconId(8), iconId(9)));
+
+        /* when */
+        scheduler(storage).cleanupOrphanedIcons();
+
+        /* then */
+        assertThat(storage.requestedIconIds()).hasSize(10);
+        assertThat(userAppIconRepository.existsById(iconId(5))).isFalse();
+        assertThat(userAppIconRepository.existsById(iconId(10))).isFalse();
+        assertThat(userAppIconRepository.count()).isEqualTo(8);
+        assertThat(schedulerLines(output)).last().asString()
+                .contains("대상: 10건, 지움: 2건, 실패: 8건, 상한에 걸려 남음: 아니오, 연달아 실패해 멈춤: 아니오");
+    }
+
     private UserAppIconCleanupScheduler scheduler(final StorageClient storageClient) {
         @SuppressWarnings("unchecked")
         ObjectProvider<StorageClient> provider = mock(ObjectProvider.class);
@@ -244,8 +336,24 @@ class UserAppIconCleanupSchedulerTest {
     }
 
     private UserAppIcon saveIcon(final String id, final String userId, final IconStatus status, final LocalDateTime orphanedDt) {
-        return userAppIconRepository.save(UserAppIcon.builder().id(id).userId(userId).appKey("invest")
-                .storagePrefix("icons/" + userId + "/invest/" + id + "/").status(status.value()).orphanedDt(orphanedDt).build());
+        return userAppIconRepository.save(icon(id, userId, status, orphanedDt));
+    }
+
+    private UserAppIcon icon(final String id, final String userId, final IconStatus status, final LocalDateTime orphanedDt) {
+        return UserAppIcon.builder().id(id).userId(userId).appKey("invest")
+                .storagePrefix("icons/" + userId + "/invest/" + id + "/").status(status.value()).orphanedDt(orphanedDt).build();
+    }
+
+    private String iconId(final int number) {
+        return String.format("01hqt101icon%014d", number);
+    }
+
+    /* 번호가 앞일수록 오래된 아이콘을 count건 만든다. 배치는 번호 순으로 처리한다 */
+    private void saveIconsInOrder(final int count) {
+        LocalDateTime base = LocalDateTime.now(clock).minusDays(10);
+        for (int i = 1; i <= count; i++) {
+            saveIcon(iconId(i), USER_ID, IconStatus.ORPHANED, base.plusMinutes(i));
+        }
     }
 
     private UserAppIcon saveIconWithFiles(final String id, final String userId, final IconStatus status, final LocalDateTime orphanedDt) {
@@ -265,6 +373,40 @@ class UserAppIconCleanupSchedulerTest {
 
     private List<String> schedulerLines(final CapturedOutput output) {
         return output.getAll().lines().filter(line -> line.contains("[UserAppIconCleanupScheduler]")).toList();
+    }
+
+    /* 정한 아이콘의 파일 삭제만 실패하는 저장소. 삭제를 부탁받은 아이콘 id를 순서대로 적어 둔다 */
+    private static final class FailingStorage implements StorageClient {
+        private final Set<String> failingIconIds;
+        private final List<String> requested = new ArrayList<>();
+
+        FailingStorage(final Set<String> failingIconIds) {
+            this.failingIconIds = failingIconIds;
+        }
+
+        @Override
+        public String upload(final String key, final byte[] content, final String contentType) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void delete(final String key) {
+            String[] parts = key.split("/");
+            String iconId = parts[parts.length - 2];
+            requested.add(iconId);
+            if (failingIconIds.contains(iconId)) {
+                throw new IllegalStateException("storage down");
+            }
+        }
+
+        @Override
+        public String getPublicUrl(final String key) {
+            throw new UnsupportedOperationException();
+        }
+
+        List<String> requestedIconIds() {
+            return requested.stream().distinct().toList();
+        }
     }
 
     /* 테스트가 날짜를 넘길 수 있는 시계. 시작은 지금이다(탈퇴 처리가 실제 지금 시각으로 orphanedDt를 적는다) */
