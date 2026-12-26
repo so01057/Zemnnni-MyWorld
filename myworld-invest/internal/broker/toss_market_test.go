@@ -31,7 +31,7 @@ func (m *marketToss) client() *broker.TossClient {
 	paths := &broker.Paths{}
 	paths.Load(broker.DefaultConfigs)
 	c := broker.NewTossClient("http://toss.test", paths)
-	c.SetSend(func(_ context.Context, _, raw string, _ []byte, _ ...string) (map[string]any, error) {
+	c.SetSend(func(ctx context.Context, _, raw string, _ []byte, _ ...string) (map[string]any, error) {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return nil, err
@@ -42,6 +42,9 @@ func (m *marketToss) client() *broker.TossClient {
 			m.calls = append(m.calls, u.Path+"?"+u.RawQuery)
 			m.mu.Unlock()
 			status, body = m.answer(u.Path, u.Query())
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		if status != 200 {
 			return nil, &httpx.StatusError{Status: status, Body: body}
@@ -80,8 +83,8 @@ func TestTossPricesGoInBatchesAndAnUnknownStockFailsOnlyItself(t *testing.T) {
 		c := m.client()
 		ctx := context.Background()
 
-		got, err := c.Prices(ctx, testAppKey, testAppSecret, []string{"000001", "000002", "000001", "no such", "", "a/b", ".."})
-		if err != nil || len(got) != 2 || got["000001"].Price.String() != "1500" || got["000001"].Currency != "KRW" ||
+		got, unpriced, err := c.Prices(ctx, testAppKey, testAppSecret, []string{"000001", "000002", "000001", "no such", "", "a/b", ".."})
+		if err != nil || !slices.Equal(unpriced, []string{"no such", "", "a/b", ".."}) || len(got) != 2 || got["000001"].Price.String() != "1500" || got["000001"].Currency != "KRW" ||
 			!got["000002"].At.Equal(time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)) {
 			t.Fatalf("prices = %+v, %v", got, err)
 		}
@@ -93,16 +96,16 @@ func TestTossPricesGoInBatchesAndAnUnknownStockFailsOnlyItself(t *testing.T) {
 		for i := range 450 {
 			many = append(many, fmt.Sprintf("%06d", i))
 		}
-		if got, err = c.Prices(ctx, testAppKey, testAppSecret, many); err != nil || len(got) != 450 {
+		if got, _, err = c.Prices(ctx, testAppKey, testAppSecret, many); err != nil || len(got) != 450 {
 			t.Fatalf("%d prices, %v", len(got), err)
 		}
 		if calls := m.seen(); len(calls) != 4 {
 			t.Fatalf("%d calls for 450 stocks, want 3", len(calls)-1)
 		}
 
-		got, err = c.Prices(ctx, testAppKey, testAppSecret, []string{"000001", "GONE1", "000002", "000003"})
-		if _, there := got["GONE1"]; err != nil || len(got) != 3 || there {
-			t.Fatalf("with an unknown stock: %+v, %v", got, err)
+		got, unpriced, err = c.Prices(ctx, testAppKey, testAppSecret, []string{"000001", "GONE1", "000002", "000003"})
+		if _, there := got["GONE1"]; err != nil || len(got) != 3 || there || !slices.Equal(unpriced, []string{"GONE1"}) {
+			t.Fatalf("with an unknown stock: %+v, unpriced %v, %v", got, unpriced, err)
 		}
 	})
 }
@@ -121,9 +124,9 @@ func TestTossPricesGiveWhatCameBeforeAFailure(t *testing.T) {
 		for i := range 250 {
 			many = append(many, fmt.Sprintf("%06d", i))
 		}
-		got, err := m.client().Prices(context.Background(), testAppKey, testAppSecret, many)
-		if err == nil || len(got) != 200 {
-			t.Fatalf("%d prices, %v; want the first batch and the error", len(got), err)
+		got, unpriced, err := m.client().Prices(context.Background(), testAppKey, testAppSecret, many)
+		if err == nil || len(got) != 200 || len(unpriced) != 0 {
+			t.Fatalf("%d prices, unpriced %v, %v; want the first batch and the error", len(got), unpriced, err)
 		}
 	})
 	if strings.Contains(buf.String(), "server text") || strings.Contains(buf.String(), testAppKey) {

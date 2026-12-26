@@ -3,6 +3,7 @@ package market
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -56,7 +57,7 @@ type priceBook struct {
 	calls  []string
 }
 
-func (b *priceBook) Prices(ctx context.Context, appKey, _ string, codes []string) (map[string]broker.MarketPrice, error) {
+func (b *priceBook) Prices(ctx context.Context, appKey, _ string, codes []string) (map[string]broker.MarketPrice, []string, error) {
 	b.mu.Lock()
 	b.calls = append(b.calls, appKey+" "+strings.Join(codes, ","))
 	takes := b.takes
@@ -65,7 +66,7 @@ func (b *priceBook) Prices(ctx context.Context, appKey, _ string, codes []string
 		select {
 		case <-time.After(takes):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, nil, ctx.Err()
 		}
 	}
 	b.mu.Lock()
@@ -75,13 +76,16 @@ func (b *priceBook) Prices(ctx context.Context, appKey, _ string, codes []string
 		list = own
 	}
 	out := map[string]broker.MarketPrice{}
+	var unpriced []string
 	for _, code := range codes {
 		if v, ok := list[code]; ok {
 			p, _ := jv.Parse(v)
 			out[code] = broker.MarketPrice{Price: p, Currency: "KRW"}
+		} else if b.err == nil {
+			unpriced = append(unpriced, code)
 		}
 	}
-	return out, b.err
+	return out, unpriced, b.err
 }
 
 func (b *priceBook) set(do func()) {
@@ -191,7 +195,11 @@ func TestPricesTossDoesNotGiveAreLeftOut(t *testing.T) {
 		}
 		time.Sleep(unknownFor)
 		p.Get(ctx, "u1", won("000001", "000003"))
-		if got := toss.asked(); got[len(got)-1] != "test-app-k1 000001,000003" {
+		/* asked again, but not in the call of the stock that has a price */
+		got := toss.asked()
+		last := got[len(got)-2:]
+		slices.Sort(last)
+		if !slices.Equal(last, []string{"test-app-k1 000001", "test-app-k1 000003"}) {
 			t.Fatalf("calls = %v", got)
 		}
 	})
@@ -293,4 +301,22 @@ func TestForgetDropsTheUsersPrices(t *testing.T) {
 	if len(p.users) != 1 || len(toss.asked()) != calls {
 		t.Fatalf("kept %v, calls %v", p.users, toss.asked())
 	}
+}
+
+func TestUnknownStocksOfAUserAreLimited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		keys, toss := &userKeys{}, &priceBook{prices: map[string]string{"000001": "1500"}}
+		keys.set("u1", tossKey("k1"))
+		p, ctx := NewPrices(keys, toss), context.Background()
+		p.Get(ctx, "u1", won("000001", "FIRST"))
+		for i := range unknownMax {
+			time.Sleep(time.Millisecond)
+			p.Get(ctx, "u1", won(fmt.Sprintf("GONE%d", i)))
+		}
+		rows := p.users["u1"].rows
+		if _, first := rows["FIRST"]; first || len(rows) != unknownMax+1 {
+			t.Fatalf("%d rows, the oldest unknown one kept = %v; want %d unknown and the one with a price", len(rows), first, unknownMax)
+		}
+		expect(t, "the stock with a price", p.Get(ctx, "u1", won("000001")), map[string]string{"000001": "1500"})
+	})
 }

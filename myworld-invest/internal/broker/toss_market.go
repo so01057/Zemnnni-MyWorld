@@ -2,7 +2,6 @@ package broker
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -25,6 +24,10 @@ const (
 
 // tossPricesMax is how many stocks one call of GET /api/v1/prices takes.
 const tossPricesMax = 200
+
+// tossSplitSpare is the time left before the deadline at which a batch is not halved any more, so
+// that the call under way still ends in time.
+const tossSplitSpare = 2 * time.Second
 
 // MarketPrice is the last price of a stock or an index. Currency is "" for an index. At is the
 // time Toss gives for it, zero when it gives none.
@@ -75,38 +78,70 @@ func (c *TossClient) marketFail(ctx context.Context, step string, err error) *AP
 }
 
 // Prices is GET /api/v1/prices for any number of stocks, tossPricesMax at a time. A stock Toss
-// gives no price above zero for is left out. When Toss does not know a stock of a batch (404), the
-// batch is asked again in halves, so the others still get theirs. With an error the prices that
-// came before it are given too.
-func (c *TossClient) Prices(ctx context.Context, appKey, appSecret string, codes []string) (map[string]MarketPrice, error) {
-	out := map[string]MarketPrice{}
+// answered about without a price above zero is in unpriced. When Toss does not know a stock of a
+// batch (404), the batch is asked again in halves, so the others still get theirs; that ends
+// tossSplitSpare before ctx's deadline. A stock that is neither in prices nor in unpriced was not
+// answered about: its call failed, or the time for halves was over (no error then). What came
+// before an error is given with it.
+func (c *TossClient) Prices(ctx context.Context, appKey, appSecret string, codes []string) (
+	prices map[string]MarketPrice, unpriced []string, err error) {
+	got := &priceAnswer{prices: map[string]MarketPrice{}}
 	var symbols []string
 	for _, code := range codes {
-		if tossSymbol(code) && !slices.Contains(symbols, code) {
+		switch {
+		case !tossSymbol(code):
+			got.unpriced = append(got.unpriced, code)
+		case !slices.Contains(symbols, code):
 			symbols = append(symbols, code)
 		}
 	}
 	for batch := range slices.Chunk(symbols, tossPricesMax) {
-		if err := c.priceBatch(ctx, appKey, appSecret, batch, out); err != nil {
-			return out, err
+		if err := c.priceBatch(ctx, appKey, appSecret, batch, got); err != nil {
+			return got.prices, got.unpriced, err
 		}
 	}
-	return out, nil
+	return got.prices, got.unpriced, nil
 }
 
-func (c *TossClient) priceBatch(ctx context.Context, appKey, appSecret string, symbols []string, out map[string]MarketPrice) error {
+// priceAnswer is what Toss told about the stocks asked so far.
+type priceAnswer struct {
+	prices   map[string]MarketPrice
+	unpriced []string
+}
+
+func (c *TossClient) priceBatch(ctx context.Context, appKey, appSecret string, symbols []string, got *priceAnswer) error {
 	resp, err := c.read(ctx, appKey, appSecret, stepPrices, groupMarketData, "/api/v1/prices", "symbols", strings.Join(symbols, ","))
 	if statusOf(err) == http.StatusNotFound {
 		if len(symbols) == 1 {
+			got.unpriced = append(got.unpriced, symbols[0])
 			return nil
 		}
 		half := len(symbols) / 2
-		return errors.Join(c.priceBatch(ctx, appKey, appSecret, symbols[:half], out), c.priceBatch(ctx, appKey, appSecret, symbols[half:], out))
+		for _, part := range [][]string{symbols[:half], symbols[half:]} {
+			if deadline, has := ctx.Deadline(); has && time.Until(deadline) < tossSplitSpare {
+				return nil
+			}
+			if err := c.priceBatch(ctx, appKey, appSecret, part, got); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err == nil && resp["result"] == nil {
+		err = c.marketFail(ctx, stepPrices, errShape)
+	}
+	if err == nil {
+		err = readPrices(resp, stepPrices, got.prices)
 	}
 	if err != nil {
 		return err
 	}
-	return readPrices(resp, stepPrices, out)
+	for _, s := range symbols {
+		if _, ok := got.prices[s]; !ok {
+			got.unpriced = append(got.unpriced, s)
+		}
+	}
+	return nil
 }
 
 // readPrices adds the {symbol, lastPrice, currency, timestamp} rows of an answer to out.

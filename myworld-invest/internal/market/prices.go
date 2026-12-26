@@ -10,9 +10,10 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// PriceSource is the current price API (broker.TossClient).
+// PriceSource is the current price API (broker.TossClient). unpriced is the stocks Toss answered
+// about without a price. A stock in neither was not answered about.
 type PriceSource interface {
-	Prices(ctx context.Context, appKey, appSecret string, codes []string) (map[string]broker.MarketPrice, error)
+	Prices(ctx context.Context, appKey, appSecret string, codes []string) (prices map[string]broker.MarketPrice, unpriced []string, err error)
 }
 
 const (
@@ -30,6 +31,9 @@ const (
 	pricesRest = 10 * time.Second
 	// unknownFor is how long a stock Toss gave no price for is not asked again.
 	unknownFor = 10 * time.Minute
+	// unknownMax is how many such stocks of one user are remembered. Past it the ones asked longest
+	// ago are asked again.
+	unknownMax = 500
 	// booksMax and bookMax are the number of users, and of stocks of one user, after which the ones
 	// unused for bookIdle are dropped.
 	booksMax = 256
@@ -141,14 +145,16 @@ func (p *Prices) open(ctx context.Context, userID string) (*book, broker.Key) {
 	}
 }
 
-// ask starts one ask for the stocks of want that need a new price and are not being asked, and
-// returns the asks to wait for.
+// ask starts the asks for the stocks of want that need a new price and are not being asked, and
+// returns the asks to wait for. The stocks Toss gave a price for last time go in a call of their
+// own: one unknown stock fails a whole call, and finding the unknown ones among many takes longer
+// than their prices last.
 func (p *Prices) ask(ctx context.Context, b *book, key broker.Key, want map[string]string) []<-chan struct{} {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
 	var waits []<-chan struct{}
-	var codes []string
+	var priced, others []string
 	for code := range want {
 		r := b.rows[code]
 		if now.Sub(r.at) < pricesFor || now.Before(r.unknown) {
@@ -158,11 +164,26 @@ func (p *Prices) ask(ctx context.Context, b *book, key broker.Key, want map[stri
 			waits = append(waits, done)
 			continue
 		}
-		codes = append(codes, code)
+		if r.price.Price.Sign() > 0 && r.unknown.IsZero() {
+			priced = append(priced, code)
+		} else {
+			others = append(others, code)
+		}
 	}
-	if len(codes) == 0 || now.Before(b.rest) {
+	if now.Before(b.rest) {
 		return waits
 	}
+	for _, codes := range [][]string{priced, others} {
+		if len(codes) > 0 {
+			waits = append(waits, p.start(ctx, b, key, codes, now))
+		}
+	}
+	return waits
+}
+
+// start asks for the stocks of codes beside the caller and returns a channel closed when that has
+// ended. p.mu is held.
+func (p *Prices) start(ctx context.Context, b *book, key broker.Key, codes []string, now time.Time) <-chan struct{} {
 	slices.Sort(codes)
 	done := make(chan struct{})
 	for _, code := range codes {
@@ -172,7 +193,7 @@ func (p *Prices) ask(ctx context.Context, b *book, key broker.Key, want map[stri
 	go func() {
 		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pricesLimit)
 		defer cancel()
-		got, err := p.toss.Prices(actx, key.AppKey, key.AppSecret, codes)
+		got, unpriced, err := p.toss.Prices(actx, key.AppKey, key.AppSecret, codes)
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		defer close(done)
@@ -182,16 +203,17 @@ func (p *Prices) ask(ctx context.Context, b *book, key broker.Key, want map[stri
 		}
 		for _, code := range codes {
 			delete(b.asking, code)
-			price, ok := got[code]
-			switch {
-			case ok:
+			if price, ok := got[code]; ok {
 				b.put(code, price, now)
-			case err == nil:
-				r := b.rows[code]
-				r.unknown = ended.Add(unknownFor)
-				b.rows[code] = r
 			}
 		}
+		/* only what Toss answered: a stock whose call failed is not an unknown one */
+		for _, code := range unpriced {
+			r := b.rows[code]
+			r.unknown = ended.Add(unknownFor)
+			b.rows[code] = r
+		}
+		b.trimUnknown()
 		if len(b.rows) > bookMax {
 			for code, r := range b.rows {
 				if ended.Sub(r.at) >= bookIdle && !ended.Before(r.unknown) {
@@ -200,7 +222,24 @@ func (p *Prices) ask(ctx context.Context, b *book, key broker.Key, want map[stri
 			}
 		}
 	}()
-	return append(waits, done)
+	return done
+}
+
+// trimUnknown forgets the unknown stocks asked longest ago past unknownMax.
+func (b *book) trimUnknown() {
+	var codes []string
+	for code, r := range b.rows {
+		if !r.unknown.IsZero() {
+			codes = append(codes, code)
+		}
+	}
+	if len(codes) <= unknownMax {
+		return
+	}
+	slices.SortFunc(codes, func(x, y string) int { return b.rows[x].unknown.Compare(b.rows[y].unknown) })
+	for _, code := range codes[:len(codes)-unknownMax] {
+		delete(b.rows, code)
+	}
 }
 
 // put keeps a price asked at at unless a newer one is there.
