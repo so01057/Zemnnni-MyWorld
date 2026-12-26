@@ -20,6 +20,8 @@ import { MIN_SIZE, normalizeWindowState } from './lib/window-state.js';
 
 const HIDDEN_ARG = '--hidden';
 const RETRY_MS = 30_000;
+/* 저장된 응답(410, 301 등)을 쓰지 않고 서버에 다시 묻는다. 화면의 서비스 워커가 다시 보내는 요청에도 이 헤더가 남는다 */
+const FRESH = { extraHeaders: 'Cache-Control: no-cache' };
 const OFFLINE_PAGE = join(dirname(fileURLToPath(import.meta.url)), 'offline', 'index.html');
 
 const target = resolveAppUrl(process.env[APP_URL_ENV]);
@@ -41,7 +43,6 @@ let maximizeOnShow = false;
 let unread = null;
 let loadedAt = null;
 let retryTimer = null;
-let retriedByUser = false;
 let toast = null;
 
 function readJson(path) {
@@ -149,19 +150,22 @@ function onTitle(title) {
   if (count > 0) showToast({ title: APP_TITLE, body: toastBody(count) });
 }
 
-/* 서버가 연결만 받고 답하지 않으면 실패가 오지 않는다. 그동안 "다시 시도하는 중…"에 멈춰 있지 않게 RETRY_MS 만 기다린다 */
-function loadApp() {
+/*
+ * 서버가 연결만 받고 답하지 않으면 실패가 오지 않는다. 그동안 "다시 시도하는 중…"이나 서버가 보낸 401 글에 멈춰 있지 않게
+ * RETRY_MS 만 기다린다. 문서가 뜨면 onNavigated 가 제한을 푼다.
+ */
+function loadPage(url) {
   clearTimeout(retryTimer);
-  win.loadURL(target.url).catch(() => {});
-  retryTimer = setTimeout(() => failLoad(target.url), RETRY_MS);
+  win.loadURL(url, FRESH).catch(() => {});
+  retryTimer = setTimeout(() => failLoad(url), RETRY_MS);
 }
+
+const loadApp = () => loadPage(target.url);
 
 /* 화면을 못 불렀을 때 앱에 든 안내 페이지를 보이고, 연결될 때까지 스스로 다시 불러 본다(Windows 시작 직후에는 네트워크가 늦게 붙는다) */
 function showOffline() {
   clearTimeout(retryTimer);
-  const query = loadPolicy.failedAgain() ? { failedAt: String(Date.now()), manual: retriedByUser ? '1' : '0' } : {};
-  retriedByUser = false;
-  win.loadFile(OFFLINE_PAGE, { query }).catch(() => {});
+  win.loadFile(OFFLINE_PAGE, { query: loadPolicy.offlineQuery(Date.now()) }).catch(() => {});
   retryTimer = setTimeout(loadApp, RETRY_MS);
 }
 
@@ -176,8 +180,7 @@ function onNavigated(url, status) {
   clearTimeout(retryTimer);
   const next = loadPolicy.navigated(url, status);
   if (next === 'offline') showOffline();
-  else retriedByUser = false;
-  if (next === 'login') win.loadURL(loginUrl(target)).catch(() => {});
+  if (next === 'login') loadPage(loginUrl(target));
 }
 
 function openOutside(url) {
@@ -189,7 +192,6 @@ function openOutside(url) {
 function guardNavigation(event, url) {
   if (url === RETRY_URL) {
     event.preventDefault();
-    retriedByUser = true;
     loadPolicy.retried();
     loadApp();
     return;
@@ -272,6 +274,10 @@ function createWindow(startHidden) {
     failLoad(url);
   });
   contents.on('did-navigate', (_event, url, status) => onNavigated(url, status));
+  /* 안내 페이지는 단추에 초점이 있는지를 자기 주소의 # 뒤에 적는다(offline.js) */
+  contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    if (isMainFrame && url.startsWith('file:')) loadPolicy.retryFocused(url.endsWith('#retry'));
+  });
   contents.on('render-process-gone', () => failLoad(contents.getURL()));
   if (devTools) {
     contents.on('before-input-event', (_event, input) => {
