@@ -28,8 +28,10 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-      # preStop 10초, 하던 일 정리(DB가 답을 멈추면 27초까지 재어 봄), Redis까지 답하지 않을 때의 여유를 더한 값
-      terminationGracePeriodSeconds: 60
+      # 배포할 때 옛 pod가 만들던 초안을 끝낼 시간(30분, preStop 10초를 포함한다).
+      # 옛 pod가 그동안 Terminating으로 남는 것은 정상이며 강제로 지우지 않는다
+      # T-131이 나가기 전에는 초안이 바로 취소되어 1분 안팎이면 끝난다. 그때 1분 넘게 남으면 로그를 본다
+      terminationGracePeriodSeconds: 1800
       containers:
         - name: yuunnmy
           image: REGISTRY/myworld-yuunnmy:latest
