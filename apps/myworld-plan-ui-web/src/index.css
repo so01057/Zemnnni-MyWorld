@@ -685,7 +685,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   display: flex; align-items: flex-start; gap: 6px;
   margin: 4px 0 8px; font-size: 0.82rem;
   color: var(--mw-color-warning, #8a5c00);
-  overflow-wrap: anywhere;
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 .day-photo-error-icon {
   flex: none;
@@ -716,7 +716,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-toolbar > button { flex-shrink: 0; min-height: 40px; }
 .album-toolbar button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 /* 처리 중인 단추는 포커스를 가진 채라 흐리게 하지 않는다 */
-.myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
+.myworld-dialog-actions button.btn-primary[aria-busy="true"], .myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
 .album-calendar { width: auto; max-width: 100%; min-height: 40px; }
 .album-calendar-name, .album-selected-count { font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album-months { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
@@ -736,6 +736,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 실패 안내는 그날 사진 창의 .day-photo-error 모양이다. 여기서는 자리와 크기만 맞춘다 */
 .day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; color: var(--mw-color-warning); }
 .day-photo-error.album-more-failed { justify-content: center; margin: 0 0 8px; font-size: 0.88rem; }
+.album .empty-state { word-break: keep-all; overflow-wrap: anywhere; }
 .album-status, .album-more { margin: 24px 0; text-align: center; color: var(--color-text-2); }
 .album-month-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; scroll-margin-top: 180px; }
 .album-month-title:focus { outline: none; }

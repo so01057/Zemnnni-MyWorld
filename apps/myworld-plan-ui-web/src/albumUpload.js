@@ -59,6 +59,13 @@ export async function sendPhoto(send, { wait, isStopped, messageOf }) {
 
 export const countOf = (rows, status) => rows.filter((r) => r.status === status).length;
 
+/* 한 번 보내기가 끝났는데 올리지 못한 것이 남았을 때 창에 보일 글 */
+export function resultText(rows) {
+  const done = countOf(rows, 'done');
+  const left = rows.length - done;
+  return done === 0 ? `${left}장을 올리지 못했어요.` : `${rows.length}장 중 ${done}장 올렸어요. ${left}장은 올리지 못했어요.`;
+}
+
 /* 창을 닫은 뒤 앨범에 보일 안내. 한 장도 올리지 않았으면 null */
 export function uploadNotice(rows) {
   const done = countOf(rows, 'done');

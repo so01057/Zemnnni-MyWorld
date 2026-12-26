@@ -15,7 +15,7 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DatePicker, Dialog, errorMessage } from '@myworld/ui-common';
-import { canSend, countOf, makeRows, patchRow, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice } from './albumUpload.js';
+import { canSend, countOf, makeRows, patchRow, resultText, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice } from './albumUpload.js';
 import { lostNotice } from './album.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import { focusLost } from './eventFocus.js';
@@ -48,15 +48,17 @@ function Preview({ file }) {
 const UploadRow = memo(function UploadRow({ row, running, lost, onDay, onRetry }) {
   const date = useMemo(() => dayToDate(row.day), [row.day]);
   const name = `${row.id + 1}번째 사진`;
+  const undatedId = useId();
+  const undated = row.undated && canSend(row);
   return (
     <li className="album-upload-row">
       <Preview file={row.file} />
       <div className="album-upload-info">
         <p className="album-upload-name">{row.file.name}</p>
         {row.status !== 'invalid' && (
-          <DatePicker mode="date" aria-label={`${name} 날짜`} selected={date} disabled={running || lost || row.status === 'done'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
+          <DatePicker mode="date" aria-label={`${name} 날짜`} aria-describedby={undated ? undatedId : undefined} selected={date} disabled={running || lost || row.status === 'done'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
         )}
-        {row.undated && canSend(row) && <p className="album-upload-state">찍은 날짜 없음</p>}
+        {undated && <p className="album-upload-state" id={undatedId}>찍은 날짜 없음</p>}
         {row.status === 'sending' && <p className="album-upload-state">올리는 중…</p>}
         {row.status === 'done' && <p className="album-upload-state">올렸어요</p>}
         {row.message && <AlbumWarning className="album-upload-warning">{row.message}</AlbumWarning>}
@@ -160,7 +162,7 @@ export default function AlbumUpload({ initialRows, calendar, lost, api, onUpload
   let progressText = '';
   if (stopping) progressText = '보내던 한 장을 마치고 닫을게요…';
   else if (running) progressText = `올리는 중 ${progress.at}/${progress.total}`;
-  else if (failed > 0 && !lost) progressText = `${rows.length}장 중 ${done}장 올렸어요. ${rows.length - done}장은 올리지 못했어요.`;
+  else if (failed > 0 && !lost) progressText = resultText(rows);
 
   return (
     <>
