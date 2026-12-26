@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+// goneAfter is how long a row must have been missing before a reading without it takes it away.
+// Readings close together (two keys of one account, a key registered again) may all come without
+// a line Toss left out for a moment.
+const goneAfter = time.Hour
+
 // kept is a stored row with what is known of its past. PayDate is midnight UTC.
 type kept struct {
 	Receipt
@@ -43,7 +48,8 @@ func placeOf(r Receipt) place { return place{r.StockCode, r.PayDate.Format(time.
 //  1. cancelled, when a cancellation of the same stock and amounts explains it (see pair),
 //  2. gone at once, when the list has a line of the same stock and day that came after the row
 //     was last listed: the row was amended,
-//  3. gone when it was missing from the complete reading before too: Toss may leave a line out once.
+//  3. gone when a complete reading goneAfter or more ago came without it too, and none since had
+//     it: Toss may leave a line out for a moment. A reading sooner than that changes nothing.
 //
 // A reading that did not end says nothing about what it did not list. Neither do the days up to
 // b.From: Toss filters by settlement date, and the first day may be cut. Cancellations are stored
@@ -102,7 +108,7 @@ func reconcile(b Batch, stored []kept, now time.Time) plan {
 			if k.Gone || k.Cancelled && !whole {
 				continue
 			}
-			k.Gone = k.Missed != nil || amended(k)
+			k.Gone = amended(k) || k.Missed != nil && now.Sub(*k.Missed) >= goneAfter
 			if k.Missed == nil {
 				k.Missed = &now
 			}

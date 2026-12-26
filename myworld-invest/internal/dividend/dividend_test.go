@@ -51,6 +51,7 @@ type memStore struct {
 	/* wholes is when a key was last read from the very start */
 	wholes map[string]time.Time
 	saves  int
+	now    func() time.Time
 }
 
 func (m *memStore) Due(_ context.Context, userID string, before time.Time) ([]string, error) {
@@ -122,7 +123,7 @@ func (m *memStore) Save(_ context.Context, b Batch) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.saves++
-	now := time.Now().UTC()
+	now := m.now().UTC()
 	var stored []kept
 	for _, r := range m.rows {
 		if r.UserID == b.UserID && r.AccountRef == b.AccountRef {
@@ -273,7 +274,7 @@ func (f *fakeToss) queries() []broker.TxQuery {
 }
 
 func setup(lines ...broker.Transaction) (*Service, *memStore, *fakeToss) {
-	store := &memStore{syncs: map[string]time.Time{}, wholes: map[string]time.Time{}, keys: []broker.Key{
+	store := &memStore{now: time.Now, syncs: map[string]time.Time{}, wholes: map[string]time.Time{}, keys: []broker.Key{
 		{ID: "key-a", UserID: alice, BrokerCode: broker.Toss, AppKey: "a", AppSecret: "s"},
 		{ID: "key-b", UserID: bob, BrokerCode: broker.Toss, AppKey: "b", AppSecret: "s"}}}
 	toss := &fakeToss{lines: map[string][]broker.Transaction{"a": lines}, rate: num("1400")}

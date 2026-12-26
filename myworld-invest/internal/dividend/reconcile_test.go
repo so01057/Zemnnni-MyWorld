@@ -3,6 +3,7 @@ package dividend
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -135,6 +136,112 @@ func TestALineIsGoneOnlyWhenItIsMissingTwice(t *testing.T) {
 		if len(b.store.rows) != 2 {
 			b.t.Errorf("%d rows: no row is deleted or stored twice", len(b.store.rows))
 		}
+	})
+}
+
+/*
+twoKeys is alice's book with a second key that opens the same account. Its clock stands still
+until a test sets it; it starts on a Sunday at 07:30 KST, when everything is read from the start.
+*/
+func twoKeys(t *testing.T) (b *book, clock *time.Time) {
+	t.Helper()
+	at := time.Date(2000, 1, 2, 7, 30, 0, 0, kst)
+	svc, store, toss := setup()
+	svc.now = func() time.Time { return at }
+	store.now = svc.now
+	store.keys = append(store.keys, broker.Key{ID: "key-a2", UserID: alice, BrokerCode: broker.Toss, AppKey: "a", AppSecret: "s"})
+	return &book{t, svc, store, toss}, &at
+}
+
+/* round has every key read the whole history now, as if it had just been registered */
+func (b *book) round(lines ...broker.Transaction) {
+	b.t.Helper()
+	b.toss.lines["a"] = lines
+	b.store.syncs, b.store.wholes = map[string]time.Time{}, map[string]time.Time{}
+	saves := b.store.saves
+	b.svc.CollectAll(context.Background())
+	if n := b.store.saves - saves; n != 3 {
+		b.t.Fatalf("%d collections stored, want two of alice and one of bob", n)
+	}
+}
+
+func TestALineLeftOutForAMomentStaysThoughTwoKeysReadIt(t *testing.T) {
+	recent, old, other := won("12-30", "100"), won("06-01", "40"), won("12-28", "7")
+	all := []string{"100 12-30", "7 12-28", "40 06-01"}
+	t.Run("gone an hour after it was first missing", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		b.want("first", "147", all...)
+		*clock = clock.AddDate(0, 0, 7)
+		b.round(other)
+		b.want("both keys came without them", "147", all...)
+		*clock = clock.Add(time.Hour - time.Second)
+		b.round(other)
+		b.want("registered again within the hour", "147", all...)
+		/* the reading before did not start the hour anew */
+		*clock = clock.Add(time.Second)
+		b.round(other)
+		b.want("an hour after", "7", "7 12-28")
+		b.round(recent, other, old)
+		b.want("back after they were gone", "147", all...)
+	})
+	t.Run("back in between", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		*clock = clock.Add(2 * time.Hour)
+		b.round(other)
+		*clock = clock.Add(30 * time.Minute)
+		b.round(recent, other, old)
+		b.want("back", "147", all...)
+		/* missing anew: the hour is counted from here */
+		*clock = clock.Add(45 * time.Minute)
+		b.round(other)
+		b.want("missing anew", "147", all...)
+		*clock = clock.Add(59 * time.Minute)
+		b.round(other)
+		b.want("not yet an hour", "147", all...)
+	})
+	t.Run("an amended line goes at once", func(t *testing.T) {
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		*clock = clock.Add(2 * time.Hour)
+		b.round(won("12-30", "90"), other, old)
+		b.want("amended", "137", "90 12-30", "7 12-28", "40 06-01")
+	})
+}
+
+func TestALineLeftOutForAMomentStaysThoughTwoServersReadAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		recent, old, other := won("12-30", "100"), won("06-01", "40"), won("12-28", "7")
+		b, clock := twoKeys(t)
+		b.round(recent, other, old)
+		second := NewService(b.store, b.store, b.toss)
+		second.now = b.svc.now
+		/* both servers have their first page asked for before either gets it */
+		both := func() {
+			t.Helper()
+			b.toss.lines["a"] = []broker.Transaction{other}
+			b.store.syncs, b.store.wholes = map[string]time.Time{}, map[string]time.Time{}
+			b.toss.hold = make(chan struct{})
+			saves := b.store.saves
+			var wg sync.WaitGroup
+			for _, svc := range []*Service{b.svc, second} {
+				wg.Go(func() { svc.CollectAll(context.Background()) })
+			}
+			synctest.Wait()
+			close(b.toss.hold)
+			wg.Wait()
+			b.toss.hold = nil
+			if n := b.store.saves - saves; n < 4 {
+				t.Fatalf("%d collections stored, want alice's two keys by both servers", n)
+			}
+		}
+		*clock = clock.Add(2 * time.Hour)
+		both()
+		b.want("missing from four readings at once", "147", "100 12-30", "7 12-28", "40 06-01")
+		*clock = clock.Add(time.Hour)
+		both()
+		b.want("an hour after", "7", "7 12-28")
 	})
 }
 

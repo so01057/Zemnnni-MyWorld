@@ -1192,8 +1192,12 @@ func TestIntegrationDividends(t *testing.T) {
 		}
 	}
 
-	/* Toss amends a line, takes that back, leaves one out once, and then for good. The lines are older
-	than a week, so each time the account is read from the start, as on a Sunday */
+	/* Toss amends a line, takes that back, leaves one out for a moment, and then for good. The lines are
+	older than a week, so each time the account is read from the start, as on a Sunday. Two servers read
+	at once, each with two keys of the one account */
+	twoKey := register(ann, "two-app")
+	other := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
+		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL}}, cipher, paths)
 	cancellation := itDividend(itStockKR, today, "KRW", "1000", "154", "846", true)
 	amended := itDividend(itStockUS, last+"-06-15", "USD", "2.5", "0.5", "2", false)
 	for _, step := range []struct {
@@ -1201,24 +1205,44 @@ func TestIntegrationDividends(t *testing.T) {
 		lines  []string
 		listed int
 		net    float64
+		/* hour: an hour has gone by since a line was first missing */
+		hour bool
 	}{
-		{"amended", []string{cancellation, amended, twin, oldest}, 5, 846 + 2800},
-		{"amended back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
-		{"missing once", []string{cancellation, recent, oldest}, 5, 846 + 2982},
-		{"back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
-		{"missing once more", []string{cancellation, recent, oldest}, 5, 846 + 2982},
-		{"missing twice", []string{cancellation, recent, oldest}, 4, 2982},
-		{"back after it was gone", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
+		{"amended", []string{cancellation, amended, twin, oldest}, 5, 846 + 2800, false},
+		{"amended back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, false},
+		{"missing", []string{cancellation, recent, oldest}, 5, 846 + 2982, false},
+		{"missing again within the hour", []string{cancellation, recent, oldest}, 5, 846 + 2982, false},
+		{"back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, true},
+		{"missing anew", []string{cancellation, recent, oldest}, 5, 846 + 2982, true},
+		{"missing an hour later", []string{cancellation, recent, oldest}, 4, 2982, true},
+		{"back after it was gone", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, false},
 	} {
 		toss.set("ann-app", step.lines...)
+		toss.set("two-app", step.lines...)
 		old()
+		if step.hour {
+			if _, err := pool.Exec(ctx, `UPDATE inv_dividend_receipt SET missed_dt = missed_dt - interval '1 hour'`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := pool.Exec(ctx, `UPDATE inv_dividend_sync SET whole_dt = NULL`); err != nil {
 			t.Fatal(err)
+		}
+		asked = toss.pages.Load()
+		var wg sync.WaitGroup
+		for _, s := range []*Services{services, other} {
+			wg.Go(func() { s.Dividends.CollectAll(ctx) })
+		}
+		wg.Wait()
+		if toss.pages.Load() == asked {
+			t.Fatalf("%s: nothing was read", step.name)
 		}
 		if got = list(ann, ""); len(got) != step.listed || net() != step.net || rows(ann) != 6 {
 			t.Fatalf("%s: %d listed, net %v, %d rows", step.name, len(got), net(), rows(ann))
 		}
 	}
+
+	call(ann, "DELETE", "/broker-keys/"+twoKey, nil, 200)
 
 	/* a deleted key leaves what was received; registered again it adds nothing twice */
 	call(ann, "DELETE", "/broker-keys/"+annKey, nil, 200)

@@ -158,7 +158,7 @@ func (s *DetailService) Detail(ctx context.Context, code string) (Detail, error)
 		}
 	}
 	if !is(country, "KR") {
-		return s.overseas(ctx, code, name, market, country, stockType), nil
+		return s.overseas(ctx, code, name, market, country, stockType, m != nil), nil
 	}
 	d := s.domestic(ctx, code, name, market, stockType)
 	if m != nil && !is(m.StockType, d.StockType) {
@@ -218,10 +218,13 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 	return d
 }
 
-func (s *DetailService) overseas(ctx context.Context, code string, name, market, country *string, stockType string) Detail {
+// overseas has no dividend for a code the stock master does not have (listed false).
+func (s *DetailService) overseas(ctx context.Context, code string, name, market, country *string, stockType string, listed bool) Detail {
 	started := time.Now()
-	/* starts the lookup beside the price, Await below takes what is left of its time */
-	s.dividends.PerShare([]string{code})
+	if listed {
+		/* starts the lookup beside the price, Await below takes what is left of its time */
+		s.dividends.PerShare([]string{code})
+	}
 	y := s.yahooMeta(ctx, code)
 	current, prev := bdYahoo(y, "regularMarketPrice"), bdYahoo(y, "chartPreviousClose")
 	d := Detail{StockCode: code, Country: "US", StockType: stockType, Currency: "USD", CurrentPrice: current, PrevClosePrice: prev,
@@ -246,8 +249,10 @@ func (s *DetailService) overseas(ctx context.Context, code string, name, market,
 		d.Currency = y.Path("currency").AsTextDefault("USD")
 	}
 	d.StockName, d.Market = name, market
-	d.DividendPerShare = s.dividends.Await(ctx, code, dividendWait-time.Since(started))
-	d.DividendYield = yieldOf(d.DividendPerShare, current)
+	if listed {
+		d.DividendPerShare = s.dividends.Await(ctx, code, dividendWait-time.Since(started))
+		d.DividendYield = yieldOf(d.DividendPerShare, current)
+	}
 	return d
 }
 

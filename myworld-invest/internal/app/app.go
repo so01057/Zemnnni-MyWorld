@@ -202,7 +202,7 @@ var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMM
 // Background starts the work that runs beside the API until ctx ends: the stock master fill
 // at startup, the weekly stock sync, the per-minute morning brief, the daily collection of
 // received dividends and the withdrawal consumer.
-// When ctx ends it closes the realtime quote connections.
+// When ctx ends it closes the realtime quote connections and ends the dividend lookups.
 func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s *Services) {
 	if cfg.StockSyncOnStart {
 		go s.Syncer.InitOnStartup(ctx)
@@ -211,6 +211,7 @@ func Background(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config, s 
 	go func() {
 		<-ctx.Done()
 		s.Quotes.Close()
+		s.Detail.Dividends().Close()
 	}()
 	go s.Scheduler.Run(ctx)
 	go s.Dividends.Run(ctx)

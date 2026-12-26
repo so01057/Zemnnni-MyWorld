@@ -4,8 +4,10 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -15,10 +17,19 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
+/* overseasMasters has these codes as overseas stocks */
+func overseasMasters(codes ...string) masters {
+	m := masters{}
+	for _, code := range codes {
+		m[code] = &Master{StockCode: code, Country: p("US")}
+	}
+	return m
+}
+
 func TestOverseasDividendIsTheLastYearAddedUp(t *testing.T) {
 	srv := fakeMarkets(t)
 	defer srv.Close()
-	svc := NewDetailService(masters{}, srv.URL, srv.URL)
+	svc := NewDetailService(overseasMasters("AAPL", "TSLA"), srv.URL, srv.URL)
 	ctx := context.Background()
 	d, err := svc.Detail(ctx, "AAPL")
 	if err != nil {
@@ -37,7 +48,8 @@ func TestOverseasDividendIsTheLastYearAddedUp(t *testing.T) {
 func TestAnnualDividendTellsNoneFromNoAnswer(t *testing.T) {
 	srv := fakeMarkets(t)
 	defer srv.Close()
-	m := masters{"005930": {StockCode: "005930", Country: p("KR")}, "000001": {StockCode: "000001", Country: p("KR")}}
+	m := overseasMasters("AAPL", "TSLA", "NOPE")
+	m["005930"] = &Master{StockCode: "005930", Country: p("KR")}
 	svc := NewDetailService(m, srv.URL, srv.URL)
 	for code, want := range map[string]struct {
 		perShare string
@@ -140,6 +152,150 @@ func TestAwaitTakesALateAnswerForTheNextOne(t *testing.T) {
 	})
 }
 
+/* heldDividends answers every lookup when open closes, or not at all once the lookup is given up */
+type heldDividends struct {
+	asked atomic.Int32
+	open  chan struct{}
+}
+
+func (h *heldDividends) AnnualDividend(ctx context.Context, _ string) (*jv.Decimal, bool) {
+	h.asked.Add(1)
+	select {
+	case <-h.open:
+		d := jv.FromInt(5)
+		return &d, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
+func numbered(prefix string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = prefix + strconv.Itoa(i)
+	}
+	return out
+}
+
+func TestNoMoreThanSoManyDividendsAreLookedUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		ask := &heldDividends{open: make(chan struct{})}
+		c := NewDividendCache(ask)
+		start := time.Now()
+		c.PerShare(numbered("S", dividendAskingMax+10))
+		if got := c.Await(ctx, "LATE", dividendWait); got != nil || time.Since(start) != 0 {
+			t.Fatalf("%v after %s, want nothing at once", got, time.Since(start))
+		}
+		if c.asking != dividendAskingMax || len(c.m) != dividendAskingMax {
+			t.Fatalf("%d under way, %d remembered, want %d", c.asking, len(c.m), dividendAskingMax)
+		}
+		close(ask.open)
+		synctest.Wait()
+		if n := int(ask.asked.Load()); n != dividendAskingMax || c.asking != 0 {
+			t.Fatalf("%d asked, %d still under way", n, c.asking)
+		}
+		/* the ones without room were not taken for failed or without a dividend: they are asked now */
+		if got := c.Await(ctx, "LATE", dividendWait); got == nil || got.String() != "5" || time.Since(start) != 0 {
+			t.Fatalf("%v after %s", got, time.Since(start))
+		}
+		c.PerShare(numbered("S", dividendAskingMax+10))
+		synctest.Wait()
+		if got := c.PerShare(numbered("S", dividendAskingMax+10)); len(got) != dividendAskingMax+10 {
+			t.Fatalf("%d known", len(got))
+		}
+	})
+}
+
+func TestAnOldDividendStandsWhileThereIsNoRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ask := &heldDividends{open: make(chan struct{})}
+		close(ask.open)
+		c := NewDividendCache(ask)
+		c.PerShare([]string{"A"})
+		synctest.Wait()
+		later := time.Now().Add(dividendFor)
+		c.now = func() time.Time { return later }
+		ask.open = make(chan struct{})
+		c.PerShare(numbered("S", dividendAskingMax))
+		if got := c.PerShare([]string{"A"}); len(got) != 1 || c.asking != dividendAskingMax {
+			t.Fatalf("%v with %d under way", got, c.asking)
+		}
+		close(ask.open)
+	})
+}
+
+func TestManyWhoOpenAStockShareOneLookup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ask := &heldDividends{open: make(chan struct{})}
+		c := NewDividendCache(ask)
+		var wg sync.WaitGroup
+		for range 200 {
+			wg.Go(func() {
+				if got := c.Await(context.Background(), "A", dividendWait); got == nil || got.String() != "5" {
+					t.Errorf("got %v", got)
+				}
+			})
+		}
+		synctest.Wait()
+		if c.asking != 1 {
+			t.Errorf("%d under way for one stock", c.asking)
+		}
+		close(ask.open)
+		wg.Wait()
+		if ask.asked.Load() != 1 {
+			t.Errorf("%d asked", ask.asked.Load())
+		}
+	})
+}
+
+func TestCloseEndsEveryLookup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ask := &heldDividends{open: make(chan struct{})}
+		c := NewDividendCache(ask)
+		start := time.Now()
+		c.PerShare(numbered("S", 10))
+		synctest.Wait()
+		c.Close()
+		synctest.Wait()
+		if c.asking != 0 || time.Since(start) != 0 {
+			t.Fatalf("%d under way after Close", c.asking)
+		}
+		asked := ask.asked.Load()
+		if got := c.Await(context.Background(), "NEW", dividendWait); got != nil || time.Since(start) != 0 || ask.asked.Load() != asked {
+			t.Fatalf("%v, %d asked after Close", got, ask.asked.Load()-asked)
+		}
+	})
+}
+
+func TestAStockTheMasterDoesNotHaveIsNotLookedUp(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.RawQuery, "events=div") || strings.HasPrefix(r.URL.Path, "/api/realtime") {
+			asked.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"USD","regularMarketPrice":200}}]}}`))
+	}))
+	defer srv.Close()
+	svc := NewDetailService(masters{}, srv.URL, srv.URL)
+	ctx := context.Background()
+	d, err := svc.Detail(ctx, "TESTX")
+	if err != nil || d.CurrentPrice == nil || d.DividendPerShare != nil || d.DividendYield != nil {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	if n := len(svc.Dividends().m); n != 0 {
+		t.Errorf("%d stocks remembered", n)
+	}
+	for _, code := range []string{"TESTX", "000009"} {
+		if got, ok := svc.AnnualDividend(ctx, code); got != nil || ok {
+			t.Errorf("%s = %v, %v", code, got, ok)
+		}
+	}
+	if asked.Load() != 0 {
+		t.Errorf("%d lookups", asked.Load())
+	}
+}
+
 /* yahooTransport is a made-up Yahoo without a network, so synctest's clock can run */
 type yahooTransport func(r *http.Request) *http.Response
 
@@ -160,7 +316,7 @@ func TestDetailDoesNotWaitForASlowDividend(t *testing.T) {
 			}
 			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}
 		})
-		svc := NewDetailService(masters{}, "http://naver.test", "http://yahoo.test")
+		svc := NewDetailService(overseasMasters("TESTA"), "http://naver.test", "http://yahoo.test")
 		detail := func() (Detail, time.Duration) {
 			t.Helper()
 			start := time.Now()
