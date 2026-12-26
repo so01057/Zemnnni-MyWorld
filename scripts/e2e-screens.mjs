@@ -866,7 +866,7 @@ const APPS = {
         actions: [
           { click: '앨범' }, { css: '.album-photo' }, { focusedOn: '.photo-viewer [aria-label="닫기"]' }, { focus: '.photo-viewer-prev[aria-disabled="true"]' },
           { press: 'ArrowRight' }, { focus: '.photo-viewer-prev[aria-disabled="false"]' },
-          { press: 'Escape' }, { focusedOn: '.album-photo' }, { css: '.album-photo' }, { css: '.photo-viewer-next' }, { focus: '.photo-viewer-slide.current:has(img)' },
+          { press: 'Escape' }, { focusedOn: '.album-photo' }, { css: '.album-photo' }, { css: '.photo-viewer-next' }, { focus: '.photo-viewer-slide.current:has(img.photo-viewer-img)' },
         ],
       },
       { name: 'album-go-day', seed: 'plan-album', actions: [{ click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { css: '[aria-label="사진 메뉴"]' }, { click: '이 날로 가기' }, { focusedOn: '.day-photo-sheet .modal-close' }, { css: '.day-photo-thumb:has(img)' }, { press: 'Escape' }, { wait: 600 }] },

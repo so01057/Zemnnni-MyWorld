@@ -2,7 +2,8 @@
  * @작성자 : zemnnni
  * @파일명 : PhotoViewer
  * @작성일 : 2026-12-26
- * @설명 : 앨범 사진 크게 보기. 화면을 덮고 좌우 단추·← →·밀기로 넘긴다. 앞뒤 한 장은 숨겨서 미리 그려 두므로 넘길 때 바로 보인다.
+ * @설명 : 앨범 사진 크게 보기. 화면을 덮고 좌우 단추·← →·밀기로 넘긴다. 원본을 받는 동안에는 격자가 이미 받은 썸네일을 같은 자리에 깐다.
+ *        지금 사진의 원본을 먼저 받고, 다 받으면 앞뒤 한 장을 숨겨서 미리 그려 두므로 넘길 때 바로 보인다.
  *        body에 포털로 그려 앱 전체(헤더, 달력)를 뒤 화면으로 막는다. 닫은 뒤의 포커스는 연 쪽(AlbumView)이 돌려준다.
  *
  * Props:
@@ -10,9 +11,10 @@
  *   hasMore, moreFailed  받을 쪽이 더 있는지, 마지막으로 받다가 실패했는지
  *   notice               지우기 결과 안내({ warn, text } 또는 null)
  *   imageUrl(photo, kind), nameOf(photo), captionOf(photo)
+ *   thumbnailOf(id)      격자에 그려진 썸네일의 blob 주소. 없으면 null
  *   onMove(id), onLoadMore(), onClose(), onGoToDay(photo), onDelete(photo)
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AuthorizedImage, isTopModalLayer, trapTabIn, useModalEscape, useModalLayer } from '@myworld/ui-common';
 import { downloadName, swipeStep } from './album.js';
@@ -42,6 +44,18 @@ function Arrow({ points }) {
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <polyline points={points} />
     </svg>
+  );
+}
+
+/* load가 아니면 원본을 아직 받지 않는다(지금 사진이 먼저다). 썸네일은 새로 받지 않고, 원본이 그려지면 뗀다 */
+function Slide({ id, current, load, loaded, findThumbnail, url, accessToken, name, onLoaded, onGone }) {
+  const [thumbnail] = useState(() => findThumbnail(id));
+  useEffect(() => () => onGone(id), [id, onGone]);
+  return (
+    <div className={`photo-viewer-slide${current ? ' current' : ''}`} aria-hidden={!current} onLoadCapture={(e) => { if (e.target.classList.contains('photo-viewer-img')) onLoaded(id); }}>
+      {load && <AuthorizedImage className="photo-viewer-img" url={url} accessToken={accessToken} alt={name} />}
+      {thumbnail && !loaded && <img className="photo-viewer-thumb" src={thumbnail} alt="" draggable={false} />}
+    </div>
   );
 }
 
@@ -78,7 +92,7 @@ function ViewerMenu({ onDownload, downloading, onGoToDay, onDelete }) {
 }
 
 export default function PhotoViewer({
-  photos, index, hasMore, moreFailed, notice, accessToken, imageUrl, nameOf, captionOf, onMove, onLoadMore, onClose, onGoToDay, onDelete,
+  photos, index, hasMore, moreFailed, notice, accessToken, imageUrl, thumbnailOf, nameOf, captionOf, onMove, onLoadMore, onClose, onGoToDay, onDelete,
 }) {
   const overlayRef = useRef(null);
   const closeRef = useRef(null);
@@ -90,6 +104,9 @@ export default function PhotoViewer({
   /* 마지막 장에서 다음을 눌러 다음 쪽을 기다리는 사진 id. 쪽이 붙으면 넘어간다 */
   const [waitingAfter, setWaitingAfter] = useState(null);
   const [zoomed, setZoomed] = useState(false);
+  const [loadedIds, setLoadedIds] = useState(() => new Set()); /* 원본이 그려진 사진 */
+  const markLoaded = useCallback((id) => setLoadedIds((ids) => new Set(ids).add(id)), []);
+  const forget = useCallback((id) => setLoadedIds((ids) => (ids.has(id) ? new Set([...ids].filter((x) => x !== id)) : ids)), []);
   const photo = photos[index];
   const canPrev = index > 0;
   const canNext = index < photos.length - 1 || hasMore;
@@ -190,9 +207,11 @@ export default function PhotoViewer({
       </div>
       <div className={`photo-viewer-stage${zoomed ? ' zoomed' : ''}`} ref={stageRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; }}>
         {photos.slice(Math.max(0, index - 1), index + 2).map((p) => (
-          <div key={p.id} className={`photo-viewer-slide${p.id === photo.id ? ' current' : ''}`} aria-hidden={p.id !== photo.id}>
-            <AuthorizedImage className="photo-viewer-img" url={imageUrl(p, 'original')} accessToken={accessToken} alt={nameOf(p)} />
-          </div>
+          <Slide
+            key={p.id} id={p.id} current={p.id === photo.id} loaded={loadedIds.has(p.id)}
+            load={p.id === photo.id || loadedIds.has(p.id) || loadedIds.has(photo.id)}
+            findThumbnail={thumbnailOf} url={imageUrl(p, 'original')} accessToken={accessToken} name={nameOf(p)} onLoaded={markLoaded} onGone={forget}
+          />
         ))}
         <button type="button" className="photo-viewer-btn photo-viewer-prev" aria-label="앞 사진" aria-disabled={!canPrev} onClick={() => step(-1)}><Arrow points="15 18 9 12 15 6" /></button>
         <button type="button" className="photo-viewer-btn photo-viewer-next" aria-label="다음 사진" aria-disabled={!canNext} onClick={() => step(1)}><Arrow points="9 18 15 12 9 6" /></button>

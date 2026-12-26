@@ -187,6 +187,9 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     setJump(null);
   }, [jump, groups]);
 
+  /* 크게 보기가 원본을 받는 동안 깔 썸네일. 이미 그려진 것만 쓴다 */
+  const thumbnailOf = useCallback((id) => rootRef.current?.querySelector(`[data-photo-id="${CSS.escape(id)}"] img`)?.src ?? null, []);
+
   const openPhoto = useCallback((id) => {
     openedId.current = id;
     setNotice(null);
@@ -343,7 +346,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
       {viewIndex >= 0 && (
         <PhotoViewer
           photos={photos} index={viewIndex} hasMore={cursor !== null} moreFailed={moreFailed} notice={notice}
-          accessToken={accessToken} imageUrl={imageUrl} nameOf={nameOf} captionOf={(p) => photoCaption(p, uploaderOf(p))}
+          accessToken={accessToken} imageUrl={imageUrl} thumbnailOf={thumbnailOf} nameOf={nameOf} captionOf={(p) => photoCaption(p, uploaderOf(p))}
           onMove={movePhoto} onLoadMore={loadMore} onClose={() => setViewingId(null)}
           onGoToDay={(p) => onGoToDay(calendarId, p.photoDate)} onDelete={(p) => setConfirming([p.id])}
         />
