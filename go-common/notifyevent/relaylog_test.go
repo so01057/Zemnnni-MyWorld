@@ -313,9 +313,8 @@ func runRounds(t *testing.T, rounds ...roundResult) []logLine {
 }
 
 /*
-With more than one Relay, one of them gets empty rounds while Redis is down: the rows are
-
-	held by another. Such a round says nothing about Redis, so it is not a recovery.
+With more than one Relay, one of them gets empty rounds while Redis is down, because
+another holds the rows. Such a round says nothing about Redis, so it is not a recovery.
 */
 func TestRelayLoopDoesNotCountAnEmptyRoundAsRecovery(t *testing.T) {
 	lines := runRounds(t,
@@ -340,4 +339,53 @@ func TestRelayLoopLogsOneRecoveryWhenARowGoesOut(t *testing.T) {
 	if lines[1].attrs["failures"] != "1" {
 		t.Fatalf("recovery line = %v, want 1 failure", lines[1].attrs)
 	}
+}
+
+/* What a database that is away for a moment gives: an error with no step, logged as read. */
+func dbDown() error {
+	return &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+}
+
+/* A Relay with nothing to send still reads the table, so an empty round ends a read failure. */
+func TestRelayLoopCountsAnEmptyRoundAfterOnlyReadFailures(t *testing.T) {
+	lines := runRounds(t,
+		roundResult{err: dbDown()},
+		roundResult{err: dbDown()},
+		roundResult{},
+		roundResult{err: dbDown()},
+	)
+	wantLines(t, lines, msgFirst, msgBack, msgFirst)
+	if lines[1].attrs["failures"] != "2" {
+		t.Fatalf("recovery line = %v, want 2 failures", lines[1].attrs)
+	}
+}
+
+func TestRelayLoopNeedsARowOutOnceSendingFailed(t *testing.T) {
+	for name, failed := range map[string]error{
+		"send":   redisDown(1),
+		"delete": &roundError{step: stepDelete, err: errors.New("delete failed")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := runRounds(t,
+				roundResult{err: failed},
+				roundResult{err: dbDown()},
+				roundResult{},
+				roundResult{sent: 1},
+			)
+			wantLines(t, lines, msgFirst, msgChanged, msgBack)
+			if lines[2].attrs["failures"] != "2" || lines[2].attrs["for"] != "6s" {
+				t.Fatalf("recovery line = %v, want it from the round that sent", lines[2].attrs)
+			}
+		})
+	}
+}
+
+func TestRelayLoopForgetsASendFailureOnceRecovered(t *testing.T) {
+	lines := runRounds(t,
+		roundResult{err: redisDown(1)},
+		roundResult{sent: 1},
+		roundResult{err: dbDown()},
+		roundResult{},
+	)
+	wantLines(t, lines, msgFirst, msgBack, msgFirst, msgBack)
 }
