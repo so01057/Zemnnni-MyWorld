@@ -52,13 +52,12 @@ in_scope() {
 }
 
 # 모든 웹앱과 공통 UI 의 훅 순서(react-hooks/rules-of-hooks, 설정은 루트 eslint.config.mjs). 바뀐 앱만이 아니라 늘 전부 본다.
-# --no-inline-config: eslint-disable 주석으로 피해 가지 못한다. 먼저 틀린 코드를 넣어 검사가 살아 있는지 본다.
+# scripts/lint-hooks.mjs 가 앱마다 틀린 코드를 넣어 검사가 살아 있는지 보고, 검사가 보지 않는 화면 소스가 있으면 떨어진다.
 # CI 의 라벨 재실행은 의존성을 설치하지 않고 lint 만 부른다. 같은 head 가 이 검사를 이미 통과했고 그 뒤 main 이 이 PR 의 웹 단위를
 # 바꾸지 않았을 때뿐이라(scripts/verify-reuse.mjs) 그때만 건너뛴다. 그 밖에 eslint 가 없으면 실패한다.
 lint_hooks() {
-  step "lint: 웹앱 훅 순서 검사 (eslint react-hooks/rules-of-hooks, apps/ 전부)"
-  local eslint=(node node_modules/eslint/bin/eslint.js --no-inline-config) out
-  if [ ! -f node_modules/eslint/bin/eslint.js ]; then
+  step "lint: 웹앱 훅 순서 검사 (scripts/lint-hooks.mjs, apps/ 전부)"
+  if [ ! -f node_modules/eslint/package.json ]; then
     if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$TARGET" = lint ]; then
       echo "- 훅 순서 검사 건너뜀: 앞선 검증을 다시 쓰는 라벨 재실행이라 의존성이 없다"
       return 0
@@ -66,13 +65,8 @@ lint_hooks() {
     echo "eslint 가 없습니다. 루트에서 npm ci 를 먼저 실행하세요." >&2
     return 1
   fi
-  if out="$(printf 'export function A({ off }) { if (off) return null; useRef(0); return null; }\n' \
-      | "${eslint[@]}" --stdin --stdin-filename apps/myworld-ui-common/src/HookOrderProbe.jsx 2>&1)" \
-      || [[ "$out" != *react-hooks/rules-of-hooks* ]]; then
-    printf '훅 순서 검사가 틀린 코드를 잡지 못했다 (eslint.config.mjs)\n%s\n' "$out" >&2
-    return 1
-  fi
-  "${eslint[@]}" apps || return 1
+  node scripts/lint-hooks.mjs || return 1
+  node --test scripts/lint-hooks.test.mjs >/dev/null || node --test scripts/lint-hooks.test.mjs || return 1
 }
 
 run_lint() {
@@ -81,8 +75,8 @@ run_lint() {
   lint_hooks || return 1
   step "lint: 로컬 운영 DB 가드 자체 검사 (scripts/k8s-local-guard.mjs --self-test, 네트워크·Docker 안 씀)"
   node scripts/k8s-local-guard.mjs --self-test || return 1
-  step "lint: 검증 범위 고르기와 라벨 재실행 판정 시험 (scripts/verify-scope.test.mjs, scripts/verify-reuse.test.mjs)"
-  node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs >/dev/null || node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs || return 1
+  step "lint: 검증 범위 고르기, 라벨 재실행 판정, 증거 가리기 시험 (scripts/verify-scope.test.mjs, verify-reuse.test.mjs, evidence-scrub.test.mjs)"
+  node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs >/dev/null || node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs || return 1
   echo "✓ 통과"
 }
 
@@ -174,17 +168,44 @@ run_web() {
   echo "✓ web 통과"
 }
 
+# package.json 의 의존성이 lockfile 의 버전으로 node_modules 에 있는지. npm 은 아무것도 설치하지 못하고도 0 으로 끝날 때가 있다.
+INSTALLED_JS='
+const { existsSync, readFileSync } = require("node:fs");
+const app = process.argv[1];
+const read = (p) => JSON.parse(readFileSync(`${app}/${p}`, "utf8"));
+const { dependencies, devDependencies } = read("package.json");
+const locked = read("package-lock.json").packages;
+const names = Object.keys({ ...dependencies, ...devDependencies });
+const missing = names.filter((n) => {
+  const p = `node_modules/${n}`;
+  return !existsSync(`${app}/${p}/package.json`) || read(`${p}/package.json`).version !== locked[p]?.version;
+});
+if (missing.length) { console.error(`npm ci 뒤에 없거나 버전이 다른 패키지: ${missing.join(", ")}`); process.exit(1); }
+console.log(`ok (${names.length}개)`);
+'
+
 # 알림 Windows 앱(apps/myworld-notify-desktop). 루트 workspaces 밖이라 앱 폴더의 package-lock.json 으로 설치하고 시험을 돌린다.
 # lockfile 이 package.json 과 어긋나면 npm ci 가 실패한다. 시험은 Electron 을 띄우지 않으므로 설치 스크립트는 돌리지 않는다.
 # 설치 파일 빌드(npm run dist)는 태그를 올릴 때 notify-desktop-release.yml 이 Windows 에서 한다. lint 는 run_lint 가 저장소 전체로 본다.
 run_desktop() {
-  local app=apps/myworld-notify-desktop out
+  local app=apps/myworld-notify-desktop out tests files passed
   if [ "$SCOPE_DESKTOP" != 1 ]; then skip desktop "$app 과 그 시험이 읽는 알림 화면이 바뀌지 않았다"; return 0; fi
   step "desktop: 알림 Windows 앱 npm ci + 시험 ($app)"
   printf '  npm ci ... '
   if out="$(cd "$app" && npm ci --ignore-scripts --no-audit --no-fund 2>&1)"; then echo ok; else echo FAIL; echo "$out" >&2; return 1; fi
-  printf '  npm test ... '
-  if out="$(cd "$app" && npm test 2>&1)"; then echo ok; else echo FAIL; echo "$out" >&2; return 1; fi
+  printf '  설치한 패키지 ... '
+  if out="$(node -e "$INSTALLED_JS" "$app" 2>&1)"; then echo "$out"; else echo FAIL; echo "$out" >&2; return 1; fi
+  tests="$(cd "$app" && find . -name '*.test.js' -not -path '*/node_modules/*' -not -path './dist/*' -not -path './build/*' | sort)"
+  if [ -z "$tests" ]; then echo "$app 에 시험 파일(*.test.js)이 없다" >&2; return 1; fi
+  printf '  node --test ... '
+  # shellcheck disable=SC2086
+  if ! out="$(cd "$app" && node --test --test-reporter=tap $tests 2>&1)"; then echo FAIL; echo "$out" >&2; return 1; fi
+  # 시험이 하나도 없는 파일은 node 가 파일 자체를 통과한 시험 하나로 센다. 그것은 뺀다
+  files="$(grep -cE '^# Subtest: .*\.test\.js$' <<<"$out" || true)"
+  passed="$(sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p' <<<"$out" | tail -n 1)"
+  passed=$((${passed:-0} - files))
+  if [ "$passed" -le 0 ]; then echo FAIL; echo "$out" >&2; echo "$app 에서 통과한 시험이 없다" >&2; return 1; fi
+  echo "ok (시험 ${passed}개)"
   echo "✓ desktop 통과"
 }
 

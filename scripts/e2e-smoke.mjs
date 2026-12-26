@@ -6,11 +6,13 @@
  *   node scripts/e2e-smoke.mjs [게이트웨이 URL]     기본 http://localhost:8080
  *
  * 매 실행마다 새 사용자를 만든다. 단계마다 결과를 출력하고, 요청과 응답 원문은
- * .dev/evidence/smoke-<시각>.json 에 남긴다. 하나라도 실패하면 종료 코드 1.
+ * .dev/evidence/smoke-<시각>.json 에 남긴다. 로그인 값(토큰, 비밀번호)은 저장 직전에 가린다(evidence-scrub.mjs). 하나라도 실패하면 종료 코드 1.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scrubTokens } from './e2e-screens.mjs';
+import { scrubEvidence } from './evidence-scrub.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const gateway = (process.argv[2] ?? 'http://localhost:8080').replace(/\/$/, '');
@@ -42,7 +44,7 @@ async function step(name, fn) {
     console.log(`  ✓ ${name}${detail ? `  ${detail}` : ''}`);
   } catch (e) {
     failures++;
-    console.log(`  ✗ ${name}  ${e.message}`);
+    console.log(`  ✗ ${name}  ${scrubTokens(e.message)}`);
   }
 }
 
@@ -637,6 +639,6 @@ await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨',
 const dir = join(root, '.dev', 'evidence');
 mkdirSync(dir, { recursive: true });
 const file = join(dir, `smoke-${stamp}.json`);
-writeFileSync(file, JSON.stringify({ gateway, loginId, failures, calls: evidence }, null, 2));
+writeFileSync(file, JSON.stringify(scrubEvidence({ gateway, loginId, failures, calls: evidence }), null, 2));
 console.log(`${failures ? '✗' : '✓'} 스모크 ${failures ? `실패 ${failures}건` : '통과'}. 증거: ${file}`);
 process.exitCode = failures ? 1 : 0;
