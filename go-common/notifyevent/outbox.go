@@ -23,6 +23,24 @@ const (
 	streamMaxLen = 10000
 )
 
+// How long a round waits for a database that is connected but does not answer. There is one
+// limit per step and none for the whole round: cutting a round between the send and the delete
+// would send the same events again. The send has the Redis client's own limits.
+const (
+	/* Beginning the transaction and claiming the rows. */
+	readLimit = 5 * time.Second
+	/* Deleting the sent rows and committing, together. Longer than the read, because giving up
+	   here means the receiver gets the events twice. */
+	deleteLimit = 10 * time.Second
+	/* Giving the transaction back when the round ends early. */
+	rollbackLimit = 5 * time.Second
+)
+
+// stepLimits holds the limits of one Relay, so that a test can use short ones.
+type stepLimits struct{ read, del, rollback time.Duration }
+
+var defaultLimits = stepLimits{read: readLimit, del: deleteLimit, rollback: rollbackLimit}
+
 // OutboxTable is a service's outbox table name, <prefix>_notify_outbox. The type is a string
 // whose values can only be written as constants in code:
 //
@@ -108,16 +126,19 @@ func insert(ctx context.Context, tx pgx.Tx, quotedTable string, e Event, now tim
 // A round that fails is tried again on the next tick, but not logged every time: while the
 // same failure goes on there is one WARN a minute, and one INFO when it works again. After a
 // failed send or delete that takes a row going out.
+//
+// A database that is connected but does not answer is such a failure too: reading and deleting
+// each have a time limit, after which the round fails and the next tick tries a new connection.
 func Relay(ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, table OutboxTable, every time.Duration) {
 	if _, err := table.quoted(); err != nil {
-		slog.Error("[notifyevent.Relay] 시작하지 않음", "table", string(table), "error", err.Error())
+		slog.Error("[notifyevent.Relay] 시작하지 않음, outbox 테이블 이름이 올바르지 않음", "table", string(table))
 		return
 	}
 	slog.Info("[notifyevent.Relay] 알림 이벤트 발행 시작", "table", string(table), "every", every.String())
 	send := func(ctx context.Context, e Event) error {
 		return rdb.XAdd(ctx, &redis.XAddArgs{Stream: Stream, MaxLen: streamMaxLen, Approx: true, Values: e.Values()}).Err()
 	}
-	round := func(ctx context.Context) (int, bool, error) { return relayOnce(ctx, pool, table, send) }
+	round := func(ctx context.Context) (int, bool, error) { return relayOnce(ctx, pool, table, send, defaultLimits) }
 	relayLoop(ctx, table, every, round, newFailureLog(table))
 }
 
@@ -156,19 +177,28 @@ func relayLoop(ctx context.Context, table OutboxTable, every time.Duration, roun
 // deletes the ones that were sent. It stops at the first failed send: the rest stay for a
 // later round. It does not log a failure: the caller does, through failureLog. more reports
 // that a full batch went out, so there may be rows left.
-func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send func(context.Context, Event) error) (sent int, more bool, err error) {
+//
+// Each database step ends within its own limit. A connection cut off by one is closed by pgx,
+// never put back into the pool.
+func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send func(context.Context, Event) error, limits stepLimits) (sent int, more bool, err error) {
 	name, err := table.quoted()
 	if err != nil {
 		return 0, false, err
 	}
-	tx, err := pool.Begin(ctx)
+	reading, endReading := context.WithTimeout(ctx, limits.read)
+	defer endReading()
+	tx, err := pool.Begin(reading)
 	if err != nil {
 		return 0, false, err
 	}
 	/* Rollback after a commit does nothing. On any early return it releases the row locks. */
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer func() {
+		ending, end := context.WithTimeout(context.WithoutCancel(ctx), limits.rollback)
+		defer end()
+		_ = tx.Rollback(ending)
+	}()
 
-	events, err := claim(ctx, tx, name)
+	events, err := claim(reading, tx, name)
 	if err != nil {
 		return 0, false, err
 	}
@@ -183,8 +213,10 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, table OutboxTable, send 
 	}
 	if len(done) > 0 {
 		/* The events are already in the stream, so the delete must not be cut short by a
-		   shutdown: finishing it here saves the receiver a round of duplicates. */
-		finish := context.WithoutCancel(ctx)
+		   shutdown: finishing it here saves the receiver a round of duplicates. A database
+		   that does not answer still ends it, and then those events go out again. */
+		finish, end := context.WithTimeout(context.WithoutCancel(ctx), limits.del)
+		defer end()
 		if _, err := tx.Exec(finish, `DELETE FROM `+name+` WHERE event_id = ANY($1)`, done); err != nil {
 			return 0, false, &roundError{step: stepDelete, err: fmt.Errorf("notifyevent: 보낸 줄 삭제: %w", err)}
 		}

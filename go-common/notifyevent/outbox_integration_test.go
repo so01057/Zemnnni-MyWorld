@@ -210,7 +210,7 @@ func TestIntegrationEnqueueFollowsTheTransaction(t *testing.T) {
 	sent, _, err := relayOnce(ctx, pool, itTable, func(_ context.Context, e Event) error {
 		rec[e.EventID] = e
 		return nil
-	})
+	}, defaultLimits)
 	if err != nil || sent != 1 {
 		t.Fatalf("relayOnce = %d, %v", sent, err)
 	}
@@ -284,7 +284,7 @@ func TestIntegrationBadRowDoesNotBlockTheRowsBehindIt(t *testing.T) {
 	n, _, err := relayOnce(ctx, pool, itTable, func(_ context.Context, e Event) error {
 		sent = append(sent, e)
 		return nil
-	})
+	}, defaultLimits)
 	if err != nil || n != 7 {
 		t.Fatalf("relayOnce = %d, %v, want all 7 rows sent", n, err)
 	}
@@ -330,7 +330,7 @@ func TestIntegrationRelayDeletesOnlyWhatWasSent(t *testing.T) {
 		}
 		got = append(got, e.EventID)
 		return nil
-	})
+	}, defaultLimits)
 	if !errors.Is(err, down) || sent != 2 || more {
 		t.Fatalf("relayOnce = %d, %v, %v", sent, more, err)
 	}
@@ -342,7 +342,7 @@ func TestIntegrationRelayDeletesOnlyWhatWasSent(t *testing.T) {
 	}
 
 	rec := &recorder{}
-	if sent, _, err := relayOnce(ctx, pool, itTable, rec.send); err != nil || sent != 3 {
+	if sent, _, err := relayOnce(ctx, pool, itTable, rec.send, defaultLimits); err != nil || sent != 3 {
 		t.Fatalf("second round = %d, %v", sent, err)
 	}
 	for _, id := range idsInOrder[:2] {
@@ -376,7 +376,7 @@ func TestIntegrationTwoRelaysNeverTakeTheSameRow(t *testing.T) {
 	rec := &recorder{}
 	short, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	sent, _, err := relayOnce(short, pool, itTable, rec.send)
+	sent, _, err := relayOnce(short, pool, itTable, rec.send, defaultLimits)
 	if err != nil || sent != extra {
 		t.Fatalf("while the batch is held: relayOnce = %d, %v, want %d", sent, err, extra)
 	}
@@ -400,7 +400,7 @@ func TestIntegrationTwoRelaysNeverTakeTheSameRow(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for {
-				sent, _, err := relayOnce(ctx, pool, itTable, rec.send)
+				sent, _, err := relayOnce(ctx, pool, itTable, rec.send, defaultLimits)
 				if err != nil {
 					errs <- err
 					return
@@ -418,7 +418,7 @@ func TestIntegrationTwoRelaysNeverTakeTheSameRow(t *testing.T) {
 	}
 	/* A relay that found every row held returns 0 and stops, so sweep what is left. */
 	for {
-		sent, _, err := relayOnce(ctx, pool, itTable, rec.send)
+		sent, _, err := relayOnce(ctx, pool, itTable, rec.send, defaultLimits)
 		if err != nil {
 			t.Fatal(err)
 		}
