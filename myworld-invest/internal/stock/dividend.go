@@ -47,10 +47,10 @@ func (s *DetailService) yahooDividend(ctx context.Context, code string) (*jv.Dec
 
 // AnnualDividend is Detail.DividendPerShare on its own: Naver's figure for a KR stock, the sum of
 // yahooDividend for any other. Nil with true means the source knows none. A code the stock master
-// does not have is not asked about.
+// does not have is asked about too: brokers hold KR preferred shares and ETFs, which it lacks.
 func (s *DetailService) AnnualDividend(ctx context.Context, code string) (*jv.Decimal, bool) {
-	m, country, _, err := lookup(ctx, s.masters, code)
-	if err != nil || m == nil {
+	_, country, _, err := lookup(ctx, s.masters, code)
+	if err != nil {
 		return nil, false
 	}
 	if !is(country, "KR") {

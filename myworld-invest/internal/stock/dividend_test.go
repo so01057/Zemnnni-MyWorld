@@ -268,38 +268,53 @@ func TestCloseEndsEveryLookup(t *testing.T) {
 	})
 }
 
-func TestAStockTheMasterDoesNotHaveIsNotLookedUp(t *testing.T) {
+func TestDetailOfAnOverseasCodeTheMasterDoesNotHaveLooksUpNoDividend(t *testing.T) {
 	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.RawQuery, "events=div") || strings.HasPrefix(r.URL.Path, "/api/realtime") {
+		if strings.Contains(r.URL.RawQuery, "events=div") {
 			asked.Add(1)
 		}
 		_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"currency":"USD","regularMarketPrice":200}}]}}`))
 	}))
 	defer srv.Close()
 	svc := NewDetailService(masters{}, srv.URL, srv.URL)
-	ctx := context.Background()
-	d, err := svc.Detail(ctx, "TESTX")
+	d, err := svc.Detail(context.Background(), "TESTX")
 	if err != nil || d.CurrentPrice == nil || d.DividendPerShare != nil || d.DividendYield != nil {
 		t.Fatalf("%+v, %v", d, err)
 	}
 	if n := len(svc.Dividends().m); n != 0 {
 		t.Errorf("%d stocks remembered", n)
 	}
-	for _, code := range []string{"TESTX", "000009"} {
-		if got, ok := svc.AnnualDividend(ctx, code); got != nil || ok {
-			t.Errorf("%s = %v, %v", code, got, ok)
-		}
-	}
 	if asked.Load() != 0 {
 		t.Errorf("%d lookups", asked.Load())
 	}
 }
 
-/* yahooTransport is a made-up Yahoo without a network, so synctest's clock can run */
+/* yahooTransport is a made-up Yahoo or Naver without a network, so synctest's clock can run */
 type yahooTransport func(r *http.Request) *http.Response
 
 func (f yahooTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+func TestDashboardHasTheDividendOfAKoreanStockTheMasterDoesNotHave(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		was := httpx.Outbound.Transport
+		defer func() { httpx.Outbound.Transport = was }()
+		httpx.Outbound.Transport = yahooTransport(func(r *http.Request) *http.Response {
+			if r.URL.Host != "naver.test" || r.URL.RawQuery != "query=SERVICE_ITEM:000009" {
+				t.Errorf("asked %s", r.URL)
+			}
+			body := `{"result":{"areas":[{"datas":[{"nv":50000,"sv":49900,"dv":1445}]}]}}`
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}
+		})
+		/* the cache the dashboard reads (see app.go) */
+		known := NewDetailService(masters{}, "http://naver.test", "http://yahoo.test").Dividends()
+		known.PerShare([]string{"000009"})
+		synctest.Wait()
+		if got, ok := known.PerShare([]string{"000009"})["000009"]; !ok || got.String() != "1445" {
+			t.Fatalf("%v, known %v", got, ok)
+		}
+	})
+}
 
 func TestDetailDoesNotWaitForASlowDividend(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

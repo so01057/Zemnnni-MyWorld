@@ -218,7 +218,8 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 	return d
 }
 
-// overseas has no dividend for a code the stock master does not have (listed false).
+// overseas has no dividend for a code the stock master does not have (listed false): the user can
+// write any code here, so it is not looked up.
 func (s *DetailService) overseas(ctx context.Context, code string, name, market, country *string, stockType string, listed bool) Detail {
 	started := time.Now()
 	if listed {
