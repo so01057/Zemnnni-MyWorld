@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	"math"
 	"net/http"
 
 	_ "image/png"
@@ -22,7 +21,7 @@ const (
 	MaxMegabytes = MaxBytes >> 20
 	// MaxPixels bounds the decoded size: a small PNG can still expand to a huge bitmap.
 	MaxPixels = 40_000_000
-	// MaxDecodeBytes bounds what decoding one image may allocate, by decodeCost.
+	// MaxDecodeBytes bounds the memory decoding one image may hold, by decodeCost.
 	MaxDecodeBytes = 256 << 20
 	// ThumbnailSide is the longest side of the calendar-cell thumbnail.
 	ThumbnailSide    = 400
@@ -99,7 +98,11 @@ func inspect(data []byte) (string, image.Config, error) {
 	if cfg.Width*cfg.Height > MaxPixels {
 		return "", image.Config{}, planerr.New(planerr.DayPhotoTooManyPixels, MaxPixels/10_000)
 	}
-	if decodeCost(ct, data, cfg.Width, cfg.Height) > MaxDecodeBytes {
+	cost, ok := decodeCost(ct, data, cfg.Width, cfg.Height)
+	if !ok {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoUnreadable)
+	}
+	if cost > MaxDecodeBytes {
 		return "", image.Config{}, planerr.New(planerr.DayPhotoDecodeTooLarge)
 	}
 	return ct, cfg, nil
@@ -111,30 +114,30 @@ const (
 	/* Huffman groups of a lossless WebP: the most x/image takes, and the size of a full one */
 	webpMaxGroups  = 2600
 	webpGroupBytes = 57 << 10
-	/* a header the walkers below cannot follow */
-	costUnknown = math.MaxInt64
+	/* encoders write pixels in pieces of 8 KB or more, so a file of MaxBytes has about 1,300 chunks */
+	pngMaxChunks  = 4096
+	pngChunkBytes = 4 << 10
 )
 
 /*
- * decodeCost is the most image.Decode allocates for this file, read from its headers. It follows
- * the decoders of Go 1.26 and 1.27 and golang.org/x/image; TestDecodeCostCoversRealDecode compares
- * it with real decodes, so a decoder that starts to need more fails there. Buffers the decoder
- * drops on the way count too, since nothing says when they are collected.
+ * decodeCost is the most memory image.Decode holds at one time for this file, read from its headers;
+ * false for a file that cannot be read or that no usual program writes. It is not the sum of all
+ * allocations: short-lived lists are left out (webpLossless). It follows the decoders of Go 1.26 and
+ * 1.27 and golang.org/x/image; TestDecodeCostCoversRealDecode compares it with real decodes, so a
+ * decoder that starts to need more fails there.
  */
-func decodeCost(contentType string, data []byte, w, h int) int64 {
-	cost := int64(costUnknown)
+func decodeCost(contentType string, data []byte, w, h int) (int64, bool) {
+	var cost int64
+	var ok bool
 	switch contentType {
 	case "image/png":
-		cost = pngCost(data, int64(w), int64(h))
+		cost, ok = pngCost(data, int64(w), int64(h))
 	case "image/jpeg":
-		cost = jpegCost(data, int64(w), int64(h))
+		cost, ok = jpegCost(data, int64(w), int64(h))
 	case "image/webp":
-		cost = webpCost(data, int64(w), int64(h))
+		cost, ok = webpCost(data, int64(w), int64(h))
 	}
-	if cost == costUnknown {
-		return cost
-	}
-	return cost + decodeBase
+	return cost + decodeBase, ok
 }
 
 func ceilDiv(a, b int64) int64 { return (a + b - 1) / b }
@@ -142,23 +145,33 @@ func ceilDiv(a, b int64) int64 { return (a + b - 1) / b }
 /* The seven Adam7 passes: x and y step, x and y offset. */
 var adam7 = [7][4]int64{{8, 8, 0, 0}, {8, 8, 4, 0}, {4, 8, 0, 4}, {4, 4, 2, 0}, {2, 4, 0, 2}, {2, 2, 1, 0}, {1, 2, 0, 1}}
 
-/* pngCost: the bitmap and two rows; interlaced, a bitmap and two rows per pass on top. */
-func pngCost(data []byte, w, h int64) int64 {
+/*
+ * pngCost: the bitmap, two rows and a buffer for each chunk; interlaced, a bitmap and two rows per
+ * pass on top. Chunks count up to IEND, but only those before the pixels describe the image.
+ */
+func pngCost(data []byte, w, h int64) (int64, bool) {
 	var depth, colorType, interlace byte
-	seen, transparent := false, false
+	seen, transparent, pixels := false, false, false
+	chunks := int64(0)
 walk:
 	for i := 8; i+8 <= len(data); {
 		n := int64(binary.BigEndian.Uint32(data[i:]))
-		switch string(data[i+4 : i+8]) {
-		case "IHDR":
+		if chunks++; chunks > pngMaxChunks {
+			return 0, false
+		}
+		switch name := string(data[i+4 : i+8]); {
+		case name == "IEND":
+			break walk
+		case name == "IDAT":
+			pixels = true
+		case pixels:
+		case name == "IHDR":
 			if i+21 > len(data) {
-				return costUnknown
+				return 0, false
 			}
 			depth, colorType, interlace, seen = data[i+16], data[i+17], data[i+20], true
-		case "tRNS":
+		case name == "tRNS":
 			transparent = true
-		case "IDAT":
-			break walk
 		}
 		if n > int64(len(data)) {
 			break
@@ -166,7 +179,7 @@ walk:
 		i += 12 + int(n)
 	}
 	if !seen {
-		return costUnknown
+		return 0, false
 	}
 	/* bytes per pixel in memory, samples per pixel in the file */
 	pixel, samples := int64(4), int64(1)
@@ -184,22 +197,22 @@ walk:
 	case 6:
 		samples = 4
 	default:
-		return costUnknown
+		return 0, false
 	}
 	if depth == 16 {
 		pixel *= 2
 	}
 	rows := func(w int64) int64 { return 2 * (1 + ceilDiv(w*samples*int64(depth), 8)) }
+	cost := w*h*pixel + chunks*pngChunkBytes
 	if interlace == 0 {
-		return w*h*pixel + rows(w)
+		return cost + rows(w), true
 	}
-	cost := w * h * pixel
 	for _, p := range adam7 {
 		if pw, ph := ceilDiv(w-p[2], p[0]), ceilDiv(h-p[3], p[1]); pw > 0 && ph > 0 {
 			cost += pw*ph*pixel + rows(pw)
 		}
 	}
-	return cost
+	return cost, true
 }
 
 /*
@@ -207,21 +220,21 @@ walk:
  * keeps an int32 coefficient per sample until the last scan. CMYK and RGB files are copied into a
  * 4-byte bitmap at the end.
  */
-func jpegCost(data []byte, w, h int64) int64 {
+func jpegCost(data []byte, w, h int64) (int64, bool) {
 	sof, progressive := jpegFrame(data)
 	if len(sof) < 6 {
-		return costUnknown
+		return 0, false
 	}
 	n := int(sof[5])
 	if n != 1 && n != 3 && n != 4 || len(sof) < 6+3*n {
-		return costUnknown
+		return 0, false
 	}
 	var hs, vs [4]int64
 	maxH, maxV := int64(1), int64(1)
 	for i := range n {
 		hs[i], vs[i] = int64(sof[7+3*i]>>4), int64(sof[7+3*i]&0x0f)
 		if hs[i] == 0 || vs[i] == 0 {
-			return costUnknown
+			return 0, false
 		}
 		if n == 1 {
 			hs[i], vs[i] = 1, 1
@@ -249,7 +262,7 @@ func jpegCost(data []byte, w, h int64) int64 {
 	if n == 4 || n == 3 && maybeRGB(data, sof) {
 		cost += 4 * w * h
 	}
-	return cost
+	return cost, true
 }
 
 /*
@@ -306,13 +319,22 @@ func maybeRGB(data, sof []byte) bool {
 	}
 }
 
-/* webpCost finds the image chunk; an extended file may carry its alpha in a chunk before it. */
-func webpCost(data []byte, w, h int64) int64 {
+/*
+ * webpCost finds the image chunk; an extended file may carry its alpha in one chunk before a lossy
+ * image. A file without an image chunk, such as an animation, is not one the decoder reads.
+ */
+func webpCost(data []byte, w, h int64) (int64, bool) {
 	var alpha int64
 	for i := 12; i+9 <= len(data); {
 		n := int64(binary.LittleEndian.Uint32(data[i+4:]))
+		if n > int64(len(data)-i-8) {
+			return 0, false
+		}
 		switch string(data[i : i+4]) {
 		case "ALPH":
+			if alpha > 0 {
+				return 0, false
+			}
 			alpha = w * h
 			if data[i+8]&0x03 != 0 {
 				alpha += webpLossless(w, h)
@@ -321,23 +343,21 @@ func webpCost(data []byte, w, h int64) int64 {
 			/* 4:2:0 planes in whole 16x16 macroblocks, 4 filter bytes for each and up to 8 per
 			   column, and a copy of the compressed data (the first part is sized by a 19-bit field) */
 			mbw, mbh := ceilDiv(w, 16), ceilDiv(h, 16)
-			return alpha + mbw*mbh*(384+4) + 8*mbw + int64(len(data)) + 1<<19
+			return alpha + mbw*mbh*(384+4) + 8*mbw + int64(len(data)) + 1<<19, true
 		case "VP8L":
-			return webpLossless(w, h)
-		}
-		if n > int64(len(data)) {
-			break
+			return webpLossless(w, h), alpha == 0
 		}
 		i += 8 + int(n+n&1)
 	}
-	return costUnknown
+	return 0, false
 }
 
 /*
  * webpLossless: which transforms and how many Huffman groups a lossless image uses is inside the
  * compressed stream, so this takes the most the decoder allows: a palette image at half width and
  * its 4-byte copy at full width, three tile maps (predictor, color, groups) of 4x4 pixels, and 2600
- * groups with full alphabets. The lists of a few KB used while building one tree are left out.
+ * groups with full alphabets. The lists used while building one group are dropped before the next, so
+ * they are left out.
  */
 func webpLossless(w, h int64) int64 {
 	tiles := ceilDiv(w, 4) * ceilDiv(h, 4)
