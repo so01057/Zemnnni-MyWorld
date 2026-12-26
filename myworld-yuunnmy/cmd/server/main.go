@@ -47,6 +47,8 @@ func run() error {
 	svc := app.New(ctx, pool, cfg)
 	app.Background(ctx, pool, cfg)
 	svc.ConsumeWithdrawals(ctx, cfg)
+	/* Released after svc.Wait below, so the next server leaves the drafts this one is finishing alone. */
+	defer app.TakeOver(pool, cfg.Notify.Enabled)()
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: svc.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() {

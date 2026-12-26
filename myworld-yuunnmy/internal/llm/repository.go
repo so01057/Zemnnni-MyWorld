@@ -72,10 +72,11 @@ func (r *Repository) Usage(ctx context.Context, dayStart time.Time) ([]BackendUs
 	})
 }
 
-// FailInterrupted closes calls a stopped process left RUNNING.
-func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
+// FailInterrupted closes calls a stopped process started before the given time and left RUNNING.
+func (r *Repository) FailInterrupted(ctx context.Context, before time.Time) (int64, error) {
 	now := time.Now().In(KST)
 	tag, err := r.pool.Exec(ctx, `UPDATE yu_llm_call SET status = 'FAILED', finished_at = $1,
-		error_message = '서버가 다시 시작되어 중단됨', modifier = $2, modify_dt = $1 WHERE status = 'RUNNING'`, now, callActor)
+		error_message = '서버가 다시 시작되어 중단됨', modifier = $2, modify_dt = $1
+		WHERE status = 'RUNNING' AND created_at < $3`, now, callActor, before.In(KST))
 	return tag.RowsAffected(), err
 }

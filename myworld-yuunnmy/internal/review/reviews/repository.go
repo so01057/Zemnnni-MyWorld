@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -517,20 +518,21 @@ func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, messag
 }
 
 /*
-FailInterrupted ends generations a stopped process left running. With notifications on, each
+FailInterrupted ends generations a stopped process started before the given time and left running. With notifications on, each
 owner is told their draft failed, in the same transaction. A notification that cannot be written
 is skipped (enqueue) and the generation is closed all the same.
 */
-func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
+func (r *Repository) FailInterrupted(ctx context.Context, before time.Time) (int64, error) {
 	const fail = `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
-		modifier = $1, modify_dt = $2 WHERE drafting_yn = 'Y'`
+		modifier = $1, modify_dt = $2
+		WHERE drafting_yn = 'Y' AND (draft_started_at IS NULL OR draft_started_at < $3)`
 	if !r.notify {
-		tag, err := r.pool.Exec(ctx, fail, generatorActor, now())
+		tag, err := r.pool.Exec(ctx, fail, generatorActor, now(), before.In(post.KST))
 		return tag.RowsAffected(), err
 	}
 	var n int64
 	err := r.inTx(ctx, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, fail+` RETURNING review_id, owner_user_id, store_name, draft_started_at`, generatorActor, now())
+		rows, err := tx.Query(ctx, fail+` RETURNING review_id, owner_user_id, store_name, draft_started_at`, generatorActor, now(), before.In(post.KST))
 		if err != nil {
 			return err
 		}

@@ -134,11 +134,13 @@ func (r *Repository) FinishRun(ctx context.Context, id, status string, n, skippe
 	return err
 }
 
-// FailInterrupted closes runs a stopped process left RUNNING, so a new run can start.
-func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
+// FailInterrupted closes runs a stopped process started before the given time and left RUNNING, so
+// a new run can start.
+func (r *Repository) FailInterrupted(ctx context.Context, before time.Time) (int64, error) {
 	now := time.Now()
 	tag, err := r.pool.Exec(ctx, `UPDATE yu_review_collect_run SET status = 'FAILED', finished_at = $1,
-		error_message = '서버가 다시 시작되어 중단됨', modifier = $2, modify_dt = $1 WHERE status = 'RUNNING'`, now, collectorActor)
+		error_message = '서버가 다시 시작되어 중단됨', modifier = $2, modify_dt = $1
+		WHERE status = 'RUNNING' AND started_at < $3`, now, collectorActor, before.Local())
 	return tag.RowsAffected(), err
 }
 

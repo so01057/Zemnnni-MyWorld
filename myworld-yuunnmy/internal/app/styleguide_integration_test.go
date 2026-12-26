@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -418,12 +419,12 @@ func styleGuideFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc S
 	}
 	mustNotLeak(t, "yu_review_style_guide", tableText(t, ctx, pool, "yu_review_style_guide"), itKey, itToken)
 
-	/* A call a stopped process left RUNNING is closed at the next start. */
+	/* A call a stopped process left RUNNING is closed when the next server takes over. */
 	if _, err := pool.Exec(ctx, `INSERT INTO yu_llm_call (call_id, feature, backend, model, status, created_at)
 		VALUES ('01JTESTLLMINTERRUPTED00000', 'it', 'CLI', 'm', 'RUNNING', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Prepare(ctx, pool, false); err != nil {
+	if err := CloseInterrupted(ctx, pool, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var status string

@@ -337,7 +337,7 @@ func TestIntegrationWithdrawalCleanup(t *testing.T) {
 			t.Fatalf("finishing a removed review must not fail: %v", err)
 		}
 	}
-	if n, err := w.repo.FailInterrupted(ctx); err != nil || n != 0 {
+	if n, err := w.repo.FailInterrupted(ctx, time.Now()); err != nil || n != 0 {
 		t.Fatalf("interrupted = %d, %v", n, err)
 	}
 	gone("late generation")

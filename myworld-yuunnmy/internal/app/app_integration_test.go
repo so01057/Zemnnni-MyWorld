@@ -176,11 +176,11 @@ func TestIntegration(t *testing.T) {
 		t.Fatal("empty blog id must answer REVIEW001")
 	}
 
-	/* A run a stopped process left RUNNING is closed at the next start. */
+	/* A run a stopped process left RUNNING is closed when the next server takes over. */
 	if _, err := pool.Exec(ctx, `INSERT INTO yu_review_collect_run (run_id, started_at, status) VALUES ('01JTESTINTERRUPTED00000000', now(), 'RUNNING')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Prepare(ctx, pool, false); err != nil {
+	if err := CloseInterrupted(ctx, pool, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var status string
