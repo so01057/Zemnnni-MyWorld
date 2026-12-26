@@ -18,6 +18,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
 import { focusableIn, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
+import { hostToastIn } from './toastElement.js';
 import './themeTokens.css';
 import './withdrawalDialog.css';
 
@@ -57,7 +58,12 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
   useLayoutEffect(() => {
     const backdrop = backdropRef.current;
     if (!backdrop) return undefined;
-    return inertSiblings([...document.body.children], backdrop);
+    const releaseToast = hostToastIn(dialogRef.current);
+    const releaseInert = inertSiblings([...document.body.children], backdrop);
+    return () => {
+      releaseToast();
+      releaseInert();
+    };
   }, []);
 
   useEffect(() => {

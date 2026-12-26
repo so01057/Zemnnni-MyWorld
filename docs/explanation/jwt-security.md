@@ -129,7 +129,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 1. 앱(`useAuthSession`)이 토큰이 없으면 `/api/v1/auth/silent`를 한 번 부른다. 실패하면 `redirectToLogin`이 "방금 로그인 화면으로 보냄" 표시를 sessionStorage(`myworld.loginReturn`, 값 `1`)에 남기고 auth-ui로 보낸다. 표시에는 토큰이나 사용자 정보가 없다.
 2. auth-ui는 로그인(아이디·비밀번호, 가입 뒤 로그인, 소셜 로그인 확인·가입, 이미 로그인된 경우의 silent)이 끝나면 `redirect_uri` 그대로 돌려보낸다. 토큰은 붙이지 않는다. 로그인 응답 본문의 access token은 쓰지 않고 버린다.
 3. 앱이 다시 열리면 silent로 토큰을 받는다. 그동안 `LoginRequired`가 "로그인 확인 중…"을 보인다(0.4초 안에 끝나면 보이지 않는다).
-4. 돌아온 직후의 silent가 실패하면 로그인 화면으로 다시 보내지 않는다. `useAuthSession`의 `loginStalled`가 true가 되고 `LoginRequired`가 안내("이 브라우저가 쿠키를 막고 있으면 로그인 상태를 이어 갈 수 없습니다…")와 "다시 로그인" 버튼만 보인다. 표시는 한 번 읽으면 지워지므로 자동으로 오가는 것은 많아야 한 번이다. 주소에 토큰을 다시 붙이는 대체 길은 없다.
+4. 돌아온 직후의 silent가 실패하면 로그인 화면으로 다시 보내지 않는다. `useAuthSession`의 `loginStalled`가 true가 되고 `LoginRequired`가 안내("로그인 상태를 이어 가지 못했어요", "다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.")와 "다시 로그인" 버튼만 보인다. 표시는 한 번 읽으면 지워지므로 자동으로 오가는 것은 많아야 한 번이다. 주소에 토큰을 다시 붙이는 대체 길은 없다.
 
 silent 로그인이 되는 조건:
 

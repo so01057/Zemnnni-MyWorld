@@ -12,12 +12,12 @@
  *        갱신한 토큰의 사용자가 앞 토큰과 다르면 토큰을 비우고 앱의 첫 화면을 새로 불러온다(createRefresh,
  *        reopenForChangedUser). 새로 연 화면은 그 사실을 한 번 알린다. 10초 안에 또 바뀌면 새로 불러오지 않고 loginStalled로 둔다.
  *        로그아웃(logout)은 서버가 받아들였을 때만(2xx, 401) 토큰을 비우고 true를 돌려준다. 503이 두 번 이어지거나
- *        네트워크 오류, 20초 넘게 응답 없음이면 토큰을 그대로 두고 공통 안내(showNotice)를 띄운 뒤 false를 돌려준다. 요청 중에 다시 불러도 한 번만 보낸다.
+ *        네트워크 오류, 20초 넘게 응답 없음이면 토큰을 그대로 두고 닫을 때까지 남는 안내(showToast)를 띄운 뒤 false를 돌려준다. 요청 중에 다시 불러도 한 번만 보낸다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createApiClient } from '../api/client.js';
 import { trySilentLogin } from '../silentAuth.js';
-import { showNotice } from '../notice.js';
+import { dismissToast, showToast } from '../toast.js';
 import {
   LOGOUT_FAILED_MESSAGE, USER_CHANGED_MESSAGE, clearAccessTokenFromUrl, createLogout, createRefresh, readAccessTokenFromUrl,
   reopenForChangedUser, returnedFromLoginOnce, serverLogout, takeUserChangedNotice,
@@ -32,7 +32,7 @@ export function useAuthSession(gatewayUrl) {
 
   useEffect(() => { clearAccessTokenFromUrl(); }, []);
 
-  useEffect(() => { if (takeUserChangedNotice()) showNotice(USER_CHANGED_MESSAGE); }, []);
+  useEffect(() => { if (takeUserChangedNotice()) showToast(USER_CHANGED_MESSAGE); }, []);
 
   useEffect(() => {
     const returned = returnedFromLoginOnce();
@@ -79,9 +79,12 @@ export function useAuthSession(gatewayUrl) {
 
   /* 앱이 onClick에 그대로 넘기므로(인자로 클릭 이벤트가 온다) 인자는 받지 않는다 */
   const logout = useMemo(() => createLogout({
-    request: () => serverLogout(gatewayUrl, tokenRef.current),
+    request: () => {
+      dismissToast();
+      return serverLogout(gatewayUrl, tokenRef.current);
+    },
     onDone: expire,
-    onFailed: () => showNotice(LOGOUT_FAILED_MESSAGE),
+    onFailed: () => showToast(LOGOUT_FAILED_MESSAGE, { persist: true }),
   }), [gatewayUrl, expire]);
 
   const api = useMemo(() => createApiClient({

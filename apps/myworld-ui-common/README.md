@@ -8,7 +8,7 @@
 
 서비스 전환 메뉴는 꾸밈 없이 둔다. 중립 테두리 아이콘 버튼, 이름과 단색 글자 표시만 있는 목록, 현재 서비스는 굵은 글자와 체크다. 그라디언트, 이모지, 소개 문구, 튀는 애니메이션을 넣지 않는다. 버튼은 `aria-haspopup`, `aria-expanded`를 갖고, Escape로 닫으면 포커스가 버튼으로 돌아온다. 열려 있으면 위아래 화살표, Home, End로 항목 사이를 옮기고(버튼에서 ArrowDown이면 첫 항목), Tab으로 메뉴 밖으로 나가면 닫힌다. 항목 높이는 44px이다. 전환 버튼은 데스크톱에서 보이는 크기 32px를 두고 누르는 영역만 44px로 넓히며, 720px 이하에서는 보이는 크기도 44px이다.
 
-더보기(⋯) 메뉴는 설정(다크 모드 토글, `moreChildren`: 테마, 강조색, 알림 등)이 위, 구분선, 계정 동작(`moreActions`: 로그아웃, 회원 탈퇴)이 아래다. 되돌리기 어려운 동작은 메뉴 끝에 두고 오류색 글자로 그린다(`danger: true`, 주지 않으면 key `withdraw`). 계정 동작을 `moreChildren` 안에 직접 그리지 말고 `moreActions`로 넘긴다. 글자 버튼(다크 모드 토글, `moreActions`)의 높이는 44px 이상이고 키보드 포커스는 2px 윤곽선으로 보인다. 더보기 버튼은 `aria-expanded`와 열린 동안 `aria-controls`(메뉴 id)를 갖고, 열린 메뉴는 Escape로 닫히며 포커스가 더보기 버튼으로 돌아온다. 판단은 `src/moreMenu.js`의 `handleMoreMenuKey`에 있다. 메뉴 바깥을 누르면 닫히지만, 열린 `aria-modal` 대화상자나 그 바탕(`data-modal-layer`) 안의 누름은 바깥으로 보지 않는다(`isOutsidePress`). 그래서 메뉴에서 연 모달을 마우스로 닫아도 메뉴는 남고 포커스는 연 자리로 돌아온다. ui-common의 모든 `<button>`은 `type`(`button`, 실제 제출만 `submit`)을 가져 폼 안에서도 뜻하지 않게 제출하지 않는다(`header.test.js`가 확인).
+더보기(⋯) 메뉴는 설정(다크 모드 토글, `moreChildren`: 테마, 강조색, 알림 등)이 위, 구분선, 계정 동작(`moreActions`: 로그아웃, 회원 탈퇴)이 아래다. 되돌리기 어려운 동작은 메뉴 끝에 두고 오류색 글자로 그린다(`danger: true`, 주지 않으면 key `withdraw`). 계정 동작을 `moreChildren` 안에 직접 그리지 말고 `moreActions`로 넘긴다. 글자 버튼(다크 모드 토글, `moreActions`)의 높이는 44px 이상이고 키보드 포커스는 2px 윤곽선으로 보인다. 더보기 버튼은 `aria-expanded`와 열린 동안 `aria-controls`(메뉴 id)를 갖고, 열린 메뉴는 Escape로 닫히며 포커스가 더보기 버튼으로 돌아온다. 판단은 `src/moreMenu.js`의 `handleMoreMenuKey`에 있다. 메뉴 바깥을 누르면 닫히지만, 열린 `aria-modal` 대화상자나 그 바탕(`data-modal-layer`) 안의 누름은 바깥으로 보지 않는다(`isOutsidePress`). 그래서 메뉴에서 연 모달을 마우스로 닫아도 메뉴는 남고 포커스는 연 자리로 돌아온다. 더보기 묶음은 `data-menu-root`라, 창을 연 항목이 메뉴와 함께 사라졌으면 `Dialog`를 닫을 때 포커스가 더보기 버튼으로 간다. ui-common의 모든 `<button>`은 `type`(`button`, 실제 제출만 `submit`)을 가져 폼 안에서도 뜻하지 않게 제출하지 않는다(`header.test.js`가 확인).
 
 ## `TableWrap` (`src/TableWrap.jsx`)
 
@@ -322,7 +322,18 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 `useAuthSession(gatewayUrl)`은 `{ accessToken, checking, isLoggedIn, loginStalled, api, refresh, expire, logout }`을 돌려준다. 토큰은 SSO silent 로그인(`/api/v1/auth/silent`, refresh 쿠키)으로 받아 메모리에만 둔다. 로그인 화면(auth-ui)은 돌려보내는 주소에 토큰을 붙이지 않는다. 옛 auth-ui와 섞여 배포되는 동안을 위해 주소에 `accessToken`이 있으면 아직 읽고 바로 지운다(없애는 때와 할 일은 `docs/explanation/jwt-security.md` 4.4).
 
-`logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않아 끊으면 토큰을 그대로 두고 `showNotice(LOGOUT_FAILED_MESSAGE)`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. `AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 그 버튼을 disabled로 그린다. `showNotice(message)`(`src/notice.js`)는 화면 아래 가운데에 `role="alert"` 안내를 하나 띄우고 8초 뒤나 닫기 버튼으로 지운다. 마우스나 포커스가 안내 위에 있는 동안은 지우지 않고, 벗어나면 8초를 다시 센다. 지울 때 포커스가 안내 안에 있으면 띄울 때 포커스가 있던 요소로 돌려준다(없어졌거나 disabled면 헤더의 더보기 버튼, 그것도 없으면 화면의 첫 포커스 대상). 확인은 `src/auth/logout.test.js`, `src/noticeElement.test.js`.
+`logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않아 끊으면 토큰을 그대로 두고 `showToast(LOGOUT_FAILED_MESSAGE, { persist: true })`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. 다시 시도하면 앞의 실패 안내를 치운다.
+
+`AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 메뉴를 연 채로 두고 그 버튼의 글자를 `pendingLabel`(로그아웃은 "로그아웃하는 중…")로 바꾼다. `disabled`가 아니라 `aria-disabled`·`aria-busy`라 포커스는 버튼에 남고, 다시 눌러도 요청은 한 번이다. 기다리는 동안 메뉴를 닫아도 요청은 이어지고, 다시 열면 진행 중으로 보인다. `false`로 끝나거나 실패하면 버튼이 풀리고 메뉴와 포커스는 그대로다. 그 밖에는 메뉴를 닫는다. 공통 헤더가 없는 화면의 버튼은 `usePendingActions()`(`pendingKeys`, `isRunning(key)`, `run(key, action)`)와 `PendingStatus`(늘 그려 두는 숨은 `role="status"` 칸)로 같은 동작을 만든다(yuunnmy `LogoutButton`). 확인은 `src/pendingActions.test.js`, `src/auth/logout.test.js`.
+
+### 잠깐 뜨는 안내 (`showToast`)
+
+`showToast`는 화면 위에 잠깐 뜨는 안내이고, notify·auth-ui의 `Notice`는 칸 옆이나 본문 안에 자리를 차지하고 남는 안내 줄이다. 칸을 고쳐야 하는 오류는 안내 줄에, 화면의 어느 칸에도 속하지 않는 알림은 toast에 쓴다.
+
+- `showToast(message, { persist })`(`src/toast.js`)는 `role="alert"` 안내를 하나 띄우고 8초 뒤나 닫기 버튼으로 지운다. `persist: true`면 닫을 때까지 남는다(다시 해야 하는 실패). `dismissToast()`는 떠 있는 것을 지운다.
+- 자리: 넓은 화면은 아래 가운데, 720px 이하는 위쪽(헤더나 열린 더보기 메뉴 바로 아래)이라 아래에 붙은 버튼을 가리지 않는다.
+- 모달이 열려 있으면 맨 위 대화상자 안에 그려(`hostToastIn`) Tab으로 닿는다. Escape와 포커스 복귀는 모달의 것 그대로다. 닫기 버튼에 포커스가 오면 안내 글도 읽힌다. `useModalLayer`를 쓰지 않는 새 모달은 뒤 화면을 막기 전에 `hostToastIn`을 부른다.
+- 마우스나 포커스가 안내 위에 있는 동안은 지우지 않고, 벗어나면 8초를 다시 센다. 지울 때 포커스가 안내 안에 있으면 띄울 때 포커스가 있던 요소로 돌려준다(없어졌거나 disabled면 헤더의 더보기 버튼, 그것도 없으면 화면의 첫 포커스 대상). 확인은 `src/toastElement.test.js`.
 
 ### 로그인한 사용자가 바뀌면
 
@@ -331,7 +342,7 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 - 새 토큰은 쓰지 않고 토큰을 비운다. `accessToken`은 빈 값, `checking`은 `true`가 되어 앱은 화면을 거두고, `isLoggedIn`에 묶인 실시간 연결은 끊긴다. 그 뒤로 `refresh()`는 새 토큰을 주지 않는다.
 - 401을 받은 요청은 읽기든 쓰기든 다시 보내지 않는다. 성공이나 오류로 끝나지 않고 페이지와 함께 사라지므로 앱의 오류 안내도 뜨지 않는다. 동시에 401을 받은 요청이 여럿이어도 새로 불러오기는 한 번이다.
 - 저장하지 않은 내용이 있을 때 앱이 띄우는 떠나기 확인(`beforeunload`)은 이 이동에서만 묻지 않는다.
-- 새로 연 화면은 "다른 계정으로 로그인되어 화면을 새로 열었어요."를 `showNotice`로 한 번 알린다.
+- 새로 연 화면은 "다른 계정으로 로그인되어 화면을 새로 열었어요."를 `showToast`로 한 번 알린다. "다시 로그인" 안내(`LoginRequired`의 `stalled`, 블로그 운영 관리)가 보이면 치운다.
 - 10초 안에 또 바뀌면 새로 불러오지 않는다. 401을 받은 요청은 `ApiError`(401)로 끝난다. 토큰을 비우고 주소를 `/`로 바꾼 뒤 `loginStalled`를 `true`로 두어 `LoginRequired`의 "다시 로그인" 안내를 보인다.
 - 표시는 sessionStorage의 `myworld.userChangedAt`(시각)과 `myworld.userChangedNotice`(값 `1`)다. 토큰이나 사용자 정보는 넣지 않는다. sessionStorage를 쓸 수 없으면 알림과 10초 막음 없이 새로 불러온다.
 - 앞 토큰이 없거나 어느 한쪽의 `sub`를 읽지 못하면 바뀐 것으로 보지 않는다. 같은 사용자의 갱신은 화면을 새로 불러오지 않아 쓰던 글이 그대로 남는다.
@@ -353,7 +364,7 @@ if (checking || !isLoggedIn) {
 - `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
 - 둘 다 아니면 `onLogin`을 한 번 부른다.
 
-"막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginStalled`를 보고 자기 안내를 그린다.
+"막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginStalled`를 보고 자기 안내를 그린다. 문구는 `LOGIN_STALLED_TITLE`·`LOGIN_STALLED_BODY`를 같이 쓰고, 그때 `dismissToast()`를 부른다.
 
 ## 그 밖의 컴포넌트
 
