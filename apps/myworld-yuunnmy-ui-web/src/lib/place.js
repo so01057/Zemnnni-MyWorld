@@ -77,18 +77,27 @@ export const PLACE_NAME_MAX = 100;
 export const PLACE_ADDRESS_MAX = 200;
 const PLACE_LINK_MAX = 500;
 export const SHARE_SPLIT_TEXT = '이름과 주소를 나눠 넣었어요.';
+export const SHARE_LINK_TEXT = '지도 링크도 함께 담았어요.';
+export const LINK_REMOVED_TEXT = '지도 링크를 뺐어요.';
+
+/* 직접 넣기 칸 아래에 보이고 읽어 주는 안내: 공유 글을 나눴는지, 지도 링크를 담았는지 */
+export const manualNotice = (manual) => [manual.split && SHARE_SPLIT_TEXT, manual.link && SHARE_LINK_TEXT].filter(Boolean).join(' ');
+
+/* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로('address'), 있으면 넣는다('submit') */
+export const nameEnterAction = (manual) => (manual.address.trim() ? 'submit' : 'address');
 
 /* 직접 넣은 장소: 좌표가 모두 비었다(검색 결과는 좌표를 준다) */
 export const isManualPlace = (place) => !!place && !String(place.mapx ?? '').trim() && !String(place.mapy ?? '').trim();
 
 /*
  * 직접 넣기 칸의 상태. name이 null이면 위의 가게 이름을 따라간다. link는 공유 글에서 담은 https 주소.
- * editing은 직접 넣은 장소를 "고치기"로 연 상태, pending은 "저장"·"초안 만들기" 때 장소로 넣어야 할 글이 있는 상태
+ * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태, pending은 "저장"·"초안 만들기" 때 장소로 넣어야 할 글이 있는 상태
  */
-export const emptyManualPlace = () => ({ name: null, address: '', link: '', editing: false, pending: false });
+export const emptyManualPlace = () => ({ name: null, address: '', link: '', split: false, editing: false, pending: false });
 
 export function editManualPlace(manual, change) {
   const next = { ...manual, ...change };
+  if ('name' in change || 'address' in change) next.split = Boolean(change.split);
   if (!next.address.trim()) next.link = '';
   next.pending = next.editing || Boolean(next.address.trim() || next.name?.trim());
   return next;
@@ -122,6 +131,7 @@ export function manualFromPlace(place, storeName) {
     name: view.name === String(storeName ?? '').trim() ? null : view.name,
     address: view.address,
     link: String(place.link ?? ''),
+    split: false,
     editing: true,
     pending: true,
   };
@@ -141,7 +151,7 @@ export function parseShareText(text) {
   if (!/^\[\s*네이버\s*지도\s*\]$/.test(lines.shift() ?? '')) return null;
   const link = lines.length === 3 && httpsLink(lines[2]) ? lines.pop() : '';
   if (lines.length !== 2 || lines.some((l) => /^https?:\/\//i.test(l))) return null;
-  return { name: lines[0], address: lines[1], link };
+  return { name: lines[0], address: lines[1], link, split: true };
 }
 
 /* 모양이 다른 여러 줄 글은 줄을 이어 한 줄로 */

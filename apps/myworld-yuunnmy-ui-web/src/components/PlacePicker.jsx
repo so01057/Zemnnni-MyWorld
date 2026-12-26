@@ -2,7 +2,8 @@
  * @파일명 : PlacePicker
  * @설명 : "장소 (선택)" 묶음. "검색해서 고르기"(처음 값)와 "직접 넣기" 두 길이 있다(SegmentedControl).
  *        직접 넣기는 가게 이름(고치기 전까지 가게 이름을 따라간다)·주소를 적고 "이 주소로 넣기"를 누른다(Enter도 같다). 넣기 전 글은 폼에 남아
- *        "저장"·"초안 만들기"가 함께 넣는다(review.js placeToSave). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나눈다.
+ *        "저장"·"초안 만들기"가 함께 넣는다(review.js placeToSave). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나누고
+ *        그 사실을 칸 아래에 보인다. 담은 링크는 "지도 링크 빼기"로 뺀다(포커스는 주소 칸). 이름 칸의 Enter는 주소가 비었으면 주소 칸으로 옮기기만 한다.
  *        직접 넣은 카드는 "직접 넣음"과 "고치기"·"지우기"를 둔다. 검색이 빈 결과·실패면 곁에 직접 넣기 단추가 있다.
  *        아래는 검색 길. "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
  *        네이버 지역 검색(GET /places)을 해 가게 하나를 고른다. 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면 "장소를 골랐어요: 이름"을 알리고(aria-live)
@@ -15,8 +16,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SegmentedControl } from '@myworld/ui-common';
 import {
-  NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, SHARE_SPLIT_TEXT, editManualPlace, emptyManualPlace, isManualPlace,
-  joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
+  LINK_REMOVED_TEXT, NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, editManualPlace, emptyManualPlace, isManualPlace,
+  joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
 } from '../lib/place.js';
 
 const PLACE_MODES = [{ value: 'search', label: '검색해서 고르기' }, { value: 'manual', label: '직접 넣기' }];
@@ -160,6 +161,19 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     submitManual();
   };
 
+  const onNameEnter = (e) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (nameEnterAction(manual) === 'submit') submitManual();
+    else document.getElementById(addressId)?.focus();
+  };
+
+  const removeLink = () => {
+    typeManual({ link: '' });
+    announce(LINK_REMOVED_TEXT);
+    document.getElementById(addressId)?.focus();
+  };
+
   /* 여러 줄 붙여넣기: 공유 글이면 나눠 넣고, 아니면 줄을 이어 커서 자리에 넣는다 */
   const onPasteAddress = (e) => {
     const text = e.clipboardData?.getData('text') ?? '';
@@ -168,7 +182,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     const share = parseShareText(text);
     if (share) {
       typeManual(share);
-      announce(SHARE_SPLIT_TEXT);
+      announce(manualNotice(share));
       return;
     }
     const { value: now, selectionStart, selectionEnd } = e.target;
@@ -258,6 +272,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const nameId = `${idBase}-placeName`;
   const addressId = `${idBase}-placeAddress`;
   const manualName = manualPlaceName(manual, storeName);
+  const notice = manualNotice(manual);
 
   const findButton = (ref, className, describedBy) => (
     <button type="button" ref={ref} className={className} aria-disabled={searching ? 'true' : undefined} aria-describedby={describedBy} onClick={search}>
@@ -309,14 +324,19 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {manualOpen && (
         <div className="place-manual">
           <ManualField id={nameId} label="장소 가게 이름" error={errors.placeName} hint="처음엔 위의 가게 이름이에요." value={manualName} limit={PLACE_NAME_MAX}
-                       count={[...manualName].length} enterKeyHint="next" onKeyDown={onEnter}
+                       count={[...manualName].length} enterKeyHint="next" onKeyDown={onNameEnter}
                        onChange={(e) => typeManual({ name: e.target.value })}
                        onBlur={(e) => { if (e.target.value === '') typeManual({ name: null }); }} />
-          <ManualField id={addressId} label="주소" error={errors.placeAddress} hint="층·호는 이어 적어요. 네이버 지도의 공유 글을 붙여 넣어도 돼요."
+          <ManualField id={addressId} label="주소 (필수)" error={errors.placeAddress} hint="층·호는 이어 적어요. 네이버 지도의 공유 글을 붙여 넣어도 돼요."
                        placeholder="예: 가람시 새빛로 12, 2층" value={manual.address} limit={PLACE_ADDRESS_MAX} count={[...manual.address].length}
                        required enterKeyHint="done" onKeyDown={onEnter} onPaste={onPasteAddress}
                        onChange={(e) => typeManual({ address: e.target.value })} />
-          {manual.link && <p className="muted small">지도 링크도 함께 담았어요.</p>}
+          {notice && <p className="muted small place-notice">{notice}</p>}
+          {manual.link && (
+            <div className="place-actions">
+              <button type="button" className="btn btn-small btn-secondary place-tap" onClick={removeLink}>지도 링크 빼기</button>
+            </div>
+          )}
           <div className="place-actions">
             <button type="button" className="btn btn-secondary" onClick={submitManual}>이 주소로 넣기</button>
             {manual.editing && value && <button type="button" className="btn btn-secondary" onClick={cancelEdit}>취소</button>}
@@ -326,7 +346,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {searchWay && warning && (
         <>
           <p className="inline-warning" id={warnId}><span aria-hidden="true">! </span>{state.message}</p>
-          {state.query && <div className="place-actions"><button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button></div>}
+          {state.query && <div className="place-actions"><button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>주소 직접 넣기</button></div>}
         </>
       )}
       {searchWay && open && (
@@ -334,7 +354,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (
             <>
               <p className="muted small">{NO_RESULTS_TEXT}</p>
-              <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button>
+              <button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>주소 직접 넣기</button>
             </>
           ) : (
             <>
@@ -354,7 +374,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                 );
               })}
             </ul>
-            <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>찾는 곳이 없어요. 직접 넣기</button>
+            <button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>찾는 곳이 없어요. 직접 넣기</button>
             </>
           )}
           {!searching && <button type="button" className="btn btn-small btn-secondary" onClick={close}>닫기</button>}

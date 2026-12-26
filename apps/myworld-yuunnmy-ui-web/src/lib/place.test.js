@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
-  editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText } from './place.js';
+  editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
+  manualNotice, nameEnterAction } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -68,8 +69,8 @@ test('검색 안내는 위치를 직접 적으라고 하지 않고 장소 없이
 const SHARE = '[네이버 지도]\n지어낸 국수집\n지어낸시 지어낸로 1 2층\nhttps://example.com/fake-share';
 
 test('공유 글 나누기: 머리줄을 버리고 이름·주소·https 링크', () => {
-  assert.deepEqual(parseShareText(SHARE), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1 2층', link: 'https://example.com/fake-share' });
-  assert.deepEqual(parseShareText('[네이버지도]\r\n지어낸 국수집\r\n지어낸시 지어낸로 1\r\n'), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1', link: '' });
+  assert.deepEqual(parseShareText(SHARE), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1 2층', link: 'https://example.com/fake-share', split: true });
+  assert.deepEqual(parseShareText('[네이버지도]\r\n지어낸 국수집\r\n지어낸시 지어낸로 1\r\n'), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1', link: '', split: true });
 });
 
 test('공유 글 나누기: 줄이 모자라거나 다른 글이면 null, 줄을 이어 쓴다', () => {
@@ -114,6 +115,22 @@ test('저장 전 글 표시와 링크: 글이 있으면 pending, 주소를 지�
 
 test('고치기는 칸을 채운다. 이름이 가게 이름과 같으면 계속 따라간다', () => {
   const value = manualPlaceValue({ ...emptyManualPlace(), address: '지어낸로 1', link: 'https://example.com/x' }, '지어낸 국수');
-  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', editing: true, pending: true });
+  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', split: false, editing: true, pending: true });
   assert.equal(manualFromPlace(value, '다른 이름').name, '지어낸 국수');
+});
+
+test('공유 글 안내: 나눔과 링크를 함께 보이고, 이름·주소를 고치면 나눔 안내는 사라진다', () => {
+  const shared = editManualPlace(emptyManualPlace(), parseShareText(SHARE));
+  assert.equal(manualNotice(shared), '이름과 주소를 나눠 넣었어요. 지도 링크도 함께 담았어요.');
+  const unlinked = editManualPlace(shared, { link: '' });
+  assert.equal(manualNotice(unlinked), '이름과 주소를 나눠 넣었어요.');
+  assert.deepEqual([unlinked.address, unlinked.pending], [shared.address, true]);
+  assert.equal(manualNotice(editManualPlace(shared, { address: '지어낸로 2' })), '지도 링크도 함께 담았어요.');
+  assert.equal(manualNotice(emptyManualPlace()), '');
+});
+
+test('이름 칸의 Enter: 주소가 비었으면 주소 칸으로, 있으면 넣기', () => {
+  assert.equal(nameEnterAction(emptyManualPlace()), 'address');
+  assert.equal(nameEnterAction({ ...emptyManualPlace(), address: '  ' }), 'address');
+  assert.equal(nameEnterAction({ ...emptyManualPlace(), address: '지어낸로 1' }), 'submit');
 });

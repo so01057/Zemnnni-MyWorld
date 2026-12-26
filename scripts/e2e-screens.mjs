@@ -205,6 +205,7 @@ const SAME_STORE_FULFILL = [
 ];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
+const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://example.com/fake-share`;
 /* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
 const MANUAL_PLACE_LOCKED_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
@@ -812,7 +813,7 @@ const NOTIFY_NEW_BELOW_FULFILL = [
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
- *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
+ *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다) | { paste: ['선택자', '글'] } (그 칸에 여러 줄 글을 붙여 넣는다)
  *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
@@ -1263,6 +1264,23 @@ const APPS = {
         name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기', '네이버 지도에서 보기'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
           { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }],
+      },
+      /* 공유 글을 붙여 넣으면 나눠 넣었다고 보이고, 링크만 빼면 포커스는 주소 칸 */
+      {
+        name: 'place-manual-share', seed: true, expectText: '이름과 주소를 나눠 넣었어요. 지도 링크도 함께 담았어요.',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
+          { wait: 300 }, { valueIs: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
+      },
+      {
+        name: 'place-manual-unlink', seed: true, only: 'mobile', expectText: '이름과 주소를 나눠 넣었어요.', noText: ['지도 링크 빼기', '지도 링크도 함께 담았어요.'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
+          { wait: 300 }, { click: '지도 링크 빼기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' }],
+      },
+      /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로 */
+      {
+        name: 'place-manual-name-enter', seed: true, only: 'mobile', expectText: '주소 (필수)', noText: ['주소를 적어 주세요.', '직접 넣음'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { focus: 'input[id$="placeName"]' }, { press: 'Enter' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"]:not([aria-invalid])' }],
       },
       {
         name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
@@ -2065,6 +2083,13 @@ async function act(page, a, variant) {
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  if (a.paste) {
+    return page.locator(a.paste[0]).first().evaluate((el, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, a.paste[1], { timeout: 5000 });
+  }
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
     return page.waitForTimeout(500);
