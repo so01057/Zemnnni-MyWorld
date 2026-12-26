@@ -26,6 +26,8 @@ const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE = 10;
 /* 화면 위아래로 이만큼 가까워지면 썸네일을 받고, 멀어지면 놓는다. 사진이 많아도 그려 둔 그림이 쌓이지 않는다 */
 const NEAR_MARGIN = '600px 0px';
+/* 창 크기가 바뀌는 순간에는 보이는 칸도 잠깐 멀어졌다고 온다. 이만큼 계속 멀 때만 놓아 그림이 한꺼번에 깜빡이지 않게 한다 */
+const RELEASE_MS = 1000;
 const CHECK_PATH = 'M5 12.5l4.5 4.5L19 7.5';
 
 /* 칸마다 관찰자를 만들지 않고 하나를 함께 쓴다 */
@@ -72,7 +74,14 @@ function useLongPress(onLongPress) {
 const AlbumCell = memo(function AlbumCell({ photo, dayLabel, name, url, accessToken, selecting, selected, onOpen, onToggle }) {
   const ref = useRef(null);
   const [near, setNear] = useState(false);
-  useEffect(() => watchNear(ref.current, setNear), []);
+  useEffect(() => {
+    let timer;
+    const stop = watchNear(ref.current, (isNear) => {
+      clearTimeout(timer);
+      if (isNear) setNear(true); else timer = setTimeout(() => setNear(false), RELEASE_MS);
+    });
+    return () => { clearTimeout(timer); stop(); };
+  }, []);
   const press = useLongPress(() => onToggle(photo.id));
   const onClick = () => {
     if (press.consumeClick()) return;
