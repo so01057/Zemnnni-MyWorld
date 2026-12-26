@@ -108,6 +108,7 @@ jobs:
           [ "$(git rev-parse HEAD^1)" = "$main" ] && [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] \
             || { echo "::error::합친 커밋의 부모가 지금 $BASE_REF 와 PR head 가 아니다."; exit 1; }
           echo "검증할 커밋: $(git rev-parse HEAD) = 지금 main $main + PR head $HEAD_SHA"
+          git update-ref refs/remotes/origin/main "$main" # 시험용: 바뀐 단위를 시험용 base 와 견준다
           echo "base=$main" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
@@ -165,6 +166,7 @@ jobs:
           git merge-base --is-ancestor "$PLAN_BASE" "refs/remotes/origin/$BASE_REF" \
             || { echo "::error::verify-plan 이 정한 base $PLAN_BASE 가 $BASE_REF 의 커밋이 아니다."; exit 1; }
           git update-ref "refs/remotes/origin/$BASE_REF" "$PLAN_BASE"
+          git update-ref refs/remotes/origin/main "$PLAN_BASE" # 시험용
           git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
           git checkout --quiet --detach "$PLAN_BASE"
           git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
@@ -277,6 +279,7 @@ jobs:
           git merge-base --is-ancestor "$PLAN_BASE" "refs/remotes/origin/$BASE_REF" \
             || { echo "::error::verify-plan 이 정한 base $PLAN_BASE 가 $BASE_REF 의 커밋이 아니다."; exit 1; }
           git update-ref "refs/remotes/origin/$BASE_REF" "$PLAN_BASE"
+          git update-ref refs/remotes/origin/main "$PLAN_BASE" # 시험용
           git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$HEAD_SHA"
           git checkout --quiet --detach "$PLAN_BASE"
           git -c user.name=verify -c user.email=verify@example.invalid -c core.hooksPath=/dev/null \
