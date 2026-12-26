@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
@@ -126,7 +127,9 @@ func classify(broker, step string, err error) *APIError {
 	if errors.Is(err, context.Canceled) {
 		return apiError(broker, step, FailUnavailable, "요청 취소")
 	}
-	if isDecodeError(err) {
+	/* a connection that ended before any answer reads as EOF too, and is no answer */
+	var conn *url.Error
+	if isDecodeError(err) && !errors.As(err, &conn) {
 		return apiError(broker, step, FailResponse, "JSON 아님")
 	}
 	return apiError(broker, step, FailUnavailable, "연결 실패")

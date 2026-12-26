@@ -321,8 +321,23 @@ func (w *written) all() ([]time.Duration, []string) {
 	return append([]time.Duration(nil), w.at...), append([]string(nil), w.events...)
 }
 
+/* slowKeys takes a while to give the keys the first time, like a database under load */
+type slowKeys struct {
+	fakeKeys
+	takes time.Duration
+	asked atomic.Bool
+}
+
+func (k *slowKeys) Decrypted(ctx context.Context, userID string) ([]broker.Key, []broker.Key, error) {
+	if !k.asked.Swap(true) {
+		time.Sleep(k.takes)
+	}
+	return k.fakeKeys.Decrypted(ctx, userID)
+}
+
 /*
-A round whose collection waits for its turn at the broker takes longer than StreamBeat and
+A round whose collection is held up (here by the keys; a broker has the time of onScreen) takes
+longer than StreamBeat and
 StreamWriteLimit here. The comment lines still go out on time, the stream stays open, and the
 round is sent when it is ready.
 */
@@ -330,8 +345,9 @@ func TestCommentLinesGoOutWhileARoundWaitsForItsCollection(t *testing.T) {
 	captureLog(t)
 	synctest.Test(t, func(t *testing.T) {
 		const takes = 20 * time.Second
-		toss := &slowClient{fakeClient: fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}, takes: takes}
-		h := NewHandler(NewService(fakeKeys{key("k1", "TOSS", "토스", true)}, broker.NewClients(toss)), nil, nil)
+		toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
+		keys := &slowKeys{fakeKeys: fakeKeys{key("k1", "TOSS", "토스", true)}, takes: takes}
+		h := NewHandler(NewService(keys, broker.NewClients(toss)), nil, nil)
 		r := chi.NewRouter()
 		r.Use(authheader.Optional)
 		h.Routes(r)

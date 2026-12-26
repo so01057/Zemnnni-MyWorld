@@ -43,20 +43,33 @@ var tossGroupOf = map[string]string{
 /*
 fakeToss is a Toss without a network that keeps Toss's limits: a call over its group's limit
 
-	in the last second, or one the test told it to refuse, is a 429. It runs on the test's clock.
+	and app key in the last second, or one the test told it to refuse, is a 429. It runs on the test's clock.
 */
 type fakeToss struct {
 	mu     sync.Mutex
 	hits   map[string][]time.Time
 	refuse map[string]int
 	/* fail is the status a group answers with until the test clears it */
-	fail    map[string]int
+	fail map[string]int
+	/* takes is how long a group holds its answer back (never: it does not answer). The call ends
+	   before that with the caller's ctx, or after the 60 seconds of httpx.Broker. slowFor names
+	   the one app key it is about, "" for all */
+	takes   map[string]time.Duration
+	slowFor string
+	/* noAccounts makes the account list empty */
+	noAccounts bool
+	/* apps is the app key each token was issued for, and recent the calls per app key and group */
+	apps   map[string]string
+	recent map[string][]time.Time
+	/* cut is how many calls the caller gave up on */
+	cut     int
 	retry   string
 	refused int
 }
 
 func newFakeToss() *fakeToss {
-	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}, fail: map[string]int{}}
+	return &fakeToss{hits: map[string][]time.Time{}, refuse: map[string]int{}, fail: map[string]int{}, takes: map[string]time.Duration{},
+		apps: map[string]string{}, recent: map[string][]time.Time{}}
 }
 
 func (f *fakeToss) client() *broker.TossClient {
@@ -67,7 +80,32 @@ func (f *fakeToss) client() *broker.TossClient {
 	return c
 }
 
-func (f *fakeToss) send(_ context.Context, _, rawURL string, _ []byte, _ ...string) (map[string]any, error) {
+const never = time.Hour
+
+/* hold waits like a Toss that is slow or does not answer */
+func (f *fakeToss) hold(ctx context.Context, rawURL string, takes time.Duration) error {
+	t := time.NewTimer(min(takes, httpx.Broker.Timeout))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		f.set(func() { f.cut++ })
+		return &url.Error{Op: "Get", URL: rawURL, Err: ctx.Err()}
+	case <-t.C:
+		if takes >= httpx.Broker.Timeout {
+			return &url.Error{Op: "Get", URL: rawURL, Err: context.DeadlineExceeded}
+		}
+		return nil
+	}
+}
+
+/* set changes what the fake does while calls are under way */
+func (f *fakeToss) set(do func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	do()
+}
+
+func (f *fakeToss) send(ctx context.Context, _, rawURL string, form []byte, headers ...string) (map[string]any, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, err
@@ -77,15 +115,33 @@ func (f *fakeToss) send(_ context.Context, _, rawURL string, _ []byte, _ ...stri
 		return nil, &httpx.StatusError{Status: 404}
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	app := ""
+	if group == "AUTH" {
+		q, _ := url.ParseQuery(string(form))
+		app = q.Get("client_id")
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i] == "Authorization" {
+			app = f.apps[strings.TrimPrefix(headers[i+1], "Bearer ")]
+		}
+	}
 	now := time.Now()
-	recent := 0
-	for _, at := range f.hits[group] {
+	recent, lane := 0, app+" "+group
+	for _, at := range f.recent[lane] {
 		if now.Sub(at) < time.Second {
 			recent++
 		}
 	}
+	f.recent[lane] = append(f.recent[lane], now)
 	f.hits[group] = append(f.hits[group], now)
+	if takes := f.takes[group]; takes > 0 && (f.slowFor == "" || f.slowFor == app) {
+		f.mu.Unlock()
+		if err := f.hold(ctx, rawURL, takes); err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+	}
+	defer f.mu.Unlock()
 	if st := f.fail[group]; st != 0 && st != 429 {
 		return nil, &httpx.StatusError{Status: st}
 	}
@@ -100,9 +156,14 @@ func (f *fakeToss) send(_ context.Context, _, rawURL string, _ []byte, _ ...stri
 	body := ""
 	switch group {
 	case "AUTH":
-		body = fmt.Sprintf(`{"access_token":"token-%d","expires_in":3600}`, len(f.hits[group]))
+		token := fmt.Sprintf("token-%d", len(f.hits[group]))
+		f.apps[token] = app
+		body = fmt.Sprintf(`{"access_token":"%s","expires_in":3600}`, token)
 	case "ACCOUNT":
 		body = `{"result":[{"accountSeq":7},{"accountSeq":8}]}`
+		if f.noAccounts {
+			body = `{"result":[]}`
+		}
 	case "ASSET":
 		/* the amount tells one answer from the next */
 		body = fmt.Sprintf(`{"result":{"marketValue":{"amount":{"krw":"%d","usd":"0"}},"items":[]}}`, 1000+len(f.hits[group]))

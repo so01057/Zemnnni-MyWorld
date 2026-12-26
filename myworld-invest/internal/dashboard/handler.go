@@ -58,7 +58,7 @@ func (h *Handler) Routes(r chi.Router) {
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	userID := authheader.From(r.Context()).ID
 	slog.InfoContext(r.Context(), "[DashboardController] 대시보드 조회", "userId", userID)
-	out, err := h.svc.Build(r.Context(), userID)
+	out, err := h.svc.Screen(r.Context(), userID)
 	httpx.Reply(w, r, out, err)
 }
 

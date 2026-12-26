@@ -312,11 +312,11 @@ func TestTossTransactionsAreReadOnceAMinutePerAccount(t *testing.T) {
 		if calls() != 4 {
 			t.Fatalf("after Forget: %d calls, want 4", calls())
 		}
-		/* a failure after the minute is not a new answer, and is not kept as one */
+		/* a failure after the minute gives the last answer, as one that is not new, and is not kept */
 		time.Sleep(61 * time.Second)
 		toss.fail["/api/v1/transactions"] = 500
 		var old *TradesNotNew
-		if txs, err := c.FetchTransactions(ctx, "ak", "as", &one); !errors.As(err, &old) || len(txs) != 0 {
+		if txs, err := c.FetchTransactions(ctx, "ak", "as", &one); !errors.As(err, &old) || len(txs) == 0 || old.At.IsZero() {
 			t.Fatalf("failed read = %v %v", txs, err)
 		}
 		toss.fail["/api/v1/transactions"] = 0

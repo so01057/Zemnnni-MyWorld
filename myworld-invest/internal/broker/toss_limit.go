@@ -85,6 +85,14 @@ func limited(err error) bool {
 	return errors.Is(err, errTossBusy)
 }
 
+// standsIn reports a failure during which the last answer may be shown instead: the rate limit, or
+// a broker that did not answer or answered 5xx. Any other failure is an answer about the key, the
+// account or the request, and hiding that behind old values would be wrong.
+func standsIn(err error) bool {
+	var api *APIError
+	return limited(err) || errors.As(err, &api) && api.Kind == FailUnavailable
+}
+
 type laneKey struct {
 	id    pairID
 	group tossGroup
@@ -140,6 +148,55 @@ func every(group tossGroup) time.Duration {
 	return tossEveryUnknown
 }
 
+// turn is when the next call of a lane may go. ok is false when that is more than tossWaitMax away
+// or past ctx's deadline; it is logged once a minute per group. The caller holds l.mu.
+func (l *tossLimits) turn(ctx context.Context, ln *lane, group tossGroup, now time.Time) (at time.Time, ok bool) {
+	at = now
+	if ln.next.After(at) {
+		at = ln.next
+	}
+	if ln.paused.After(at) {
+		at = ln.paused
+	}
+	d := at.Sub(now)
+	deadline, has := ctx.Deadline()
+	if d <= tossWaitMax && !(has && at.After(deadline)) {
+		return at, true
+	}
+	if log, repeated := l.logDue("busy:"+string(group), now); log {
+		slog.WarnContext(ctx, "[TossInvestClient] 호출 차례를 기다리지 못하고 실패", limitAttrs(group, "waitMs", d, repeated)...)
+	}
+	return at, false
+}
+
+// ended is ctx's error once ctx is over, also in the moment its deadline passed but its timer
+// did not fire yet: that is a request out of time, not a turn too far away.
+func ended(ctx context.Context, now time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, has := ctx.Deadline(); has && !now.Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// inTime reports, without taking a turn, that a call sent now would get its turn before ctx's
+// deadline: errTossBusy when not, or ctx's error when ctx is over. A shared call runs without the
+// deadline of the request that starts it, so that request asks here first.
+func (l *tossLimits) inTime(ctx context.Context, id pairID, group tossGroup) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if err := ended(ctx, now); err != nil {
+		return err
+	}
+	if _, ok := l.turn(ctx, l.lane(laneKey{id, group}, now), group, now); !ok {
+		return errTossBusy
+	}
+	return nil
+}
+
 // wait blocks until this call's turn in its lane. It fails with errTossBusy when the turn is
 // more than tossWaitMax away or past ctx's deadline, and with ctx's error when ctx ends first.
 func (l *tossLimits) wait(ctx context.Context, id pairID, group tossGroup) error {
@@ -147,24 +204,17 @@ func (l *tossLimits) wait(ctx context.Context, id pairID, group tossGroup) error
 	for {
 		l.mu.Lock()
 		now := time.Now()
-		ln := l.lane(k, now)
-		at := now
-		if ln.next.After(at) {
-			at = ln.next
-		}
-		if ln.paused.After(at) {
-			at = ln.paused
-		}
-		d := at.Sub(now)
-		deadline, has := ctx.Deadline()
-		if d > tossWaitMax || has && at.After(deadline) {
-			log, repeated := l.logDue("busy:"+string(group), now)
+		if err := ended(ctx, now); err != nil {
 			l.mu.Unlock()
-			if log {
-				slog.WarnContext(ctx, "[TossInvestClient] 호출 차례를 기다리지 못하고 실패", limitAttrs(group, "waitMs", d, repeated)...)
-			}
+			return err
+		}
+		ln := l.lane(k, now)
+		at, ok := l.turn(ctx, ln, group, now)
+		if !ok {
+			l.mu.Unlock()
 			return errTossBusy
 		}
+		d := at.Sub(now)
 		ln.next = at.Add(every(group))
 		l.mu.Unlock()
 		if d <= 0 {
@@ -251,6 +301,13 @@ func (l *tossLimits) logDue(kind string, now time.Time) (bool, int) {
 	return true, repeated
 }
 
+// downDue is logDue for the line of a broker that does not answer, by step.
+func (l *tossLimits) downDue(step string) (bool, int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.logDue("down:"+step, time.Now())
+}
+
 // retryAfterOf reads a Retry-After of whole or fractional seconds, capped at tossRetryAfterMax.
 // Anything else (missing, a date, zero or less) is not used.
 func retryAfterOf(v string) (time.Duration, bool) {
@@ -300,12 +357,12 @@ func (c *TossClient) call(ctx context.Context, id pairID, group tossGroup, metho
 const tossAccountsFor = 10 * time.Minute
 
 // accountCache keeps the account list (in Toss's order) of each pair of
-// app key and secret for tossAccountsFor, so that a round does not spend an ACCOUNT call. One
-// request per pair reads the list while the others wait for it. The zero value is ready to use.
+// app key and secret for tossAccountsFor, so that a round does not spend an ACCOUNT call. A pair's
+// list is read once at a time, for all requests that wait for it. The zero value is ready to use.
 type accountCache struct {
-	mu    sync.Mutex
-	m     map[pairID]cachedAccounts
-	turns map[pairID]chan struct{}
+	mu      sync.Mutex
+	m       map[pairID]cachedAccounts
+	reading map[pairID]*accountRead
 	// now is time.Now when nil.
 	now func() time.Time
 }
@@ -315,6 +372,16 @@ func (a *accountCache) clock() time.Time {
 		return a.now()
 	}
 	return time.Now()
+}
+
+// accountRead is one read under way and the requests waiting for it. list and err are set before
+// done closes. cancel ends the call once nobody waits any more.
+type accountRead struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiting int
+	list    []tossAcct
+	err     error
 }
 
 type cachedAccounts struct {
@@ -332,62 +399,88 @@ func (a *accountCache) get(id pairID) ([]tossAcct, bool) {
 	return c.seqs, true
 }
 
-func (a *accountCache) put(id pairID, seqs []tossAcct) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.m == nil {
-		a.m = map[pairID]cachedAccounts{}
-	}
-	a.m[id] = cachedAccounts{seqs: seqs, until: a.clock().Add(tossAccountsFor)}
-}
-
 func (a *accountCache) forget(id pairID) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.m, id)
 }
 
-func (a *accountCache) turn(id pairID) chan struct{} {
+// obtain answers the pair's cached list, or reads it with fetch once for all requests waiting on
+// this pair; fresh says this request started the read. Like tokenCache.obtain, a request whose
+// ctx ends stops waiting with ctx's error while the read goes on for the others: fetch gets a
+// context without the deadline of the request that started it, canceled only when no request waits
+// any more. inTime is asked before a read starts and refuses one that would come too late for
+// this request. A failure and an empty list are not kept.
+func (a *accountCache) obtain(ctx context.Context, id pairID, inTime func() error,
+	fetch func(ctx context.Context) ([]tossAcct, error)) (list []tossAcct, fresh bool, err error) {
+	if list, ok := a.get(id); ok {
+		return list, false, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	a.mu.Lock()
+	/* a read that ended since the look above left its list here */
+	if c, ok := a.m[id]; ok && a.clock().Before(c.until) {
+		a.mu.Unlock()
+		return c.seqs, false, nil
+	}
+	r := a.reading[id]
+	if r == nil {
+		if err := inTime(); err != nil {
+			a.mu.Unlock()
+			return nil, false, err
+		}
+		rctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		r = &accountRead{done: make(chan struct{}), cancel: cancel}
+		if a.reading == nil {
+			a.reading = map[pairID]*accountRead{}
+		}
+		a.reading[id] = r
+		fresh = true
+		go a.run(rctx, id, r, fetch)
+	}
+	r.waiting++
+	a.mu.Unlock()
+	select {
+	case <-r.done:
+		return r.list, fresh, r.err
+	case <-ctx.Done():
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.turns == nil {
-		a.turns = map[pairID]chan struct{}{}
+	r.waiting--
+	if r.waiting == 0 {
+		r.cancel()
+		if a.reading[id] == r {
+			delete(a.reading, id)
+		}
 	}
-	t, ok := a.turns[id]
-	if !ok {
-		t = make(chan struct{}, 1)
-		a.turns[id] = t
-	}
-	return t
+	return nil, false, ctx.Err()
 }
 
-// obtain answers the pair's cached list, or reads it with fetch once for all requests waiting
-// on this pair. A failure and an empty list are not kept.
-func (a *accountCache) obtain(ctx context.Context, id pairID, fetch func() ([]tossAcct, error)) ([]tossAcct, error) {
-	if seqs, ok := a.get(id); ok {
-		return seqs, nil
+// run makes the call of r and hands its result to everyone waiting. A read nobody waited for to
+// the end leaves nothing in the cache.
+func (a *accountCache) run(ctx context.Context, id pairID, r *accountRead, fetch func(ctx context.Context) ([]tossAcct, error)) {
+	defer r.cancel()
+	list, err := fetch(ctx)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r.list, r.err = list, err
+	if a.reading[id] == r {
+		delete(a.reading, id)
+		if err == nil && len(list) > 0 {
+			if a.m == nil {
+				a.m = map[pairID]cachedAccounts{}
+			}
+			a.m[id] = cachedAccounts{seqs: list, until: a.clock().Add(tossAccountsFor)}
+		}
 	}
-	turn := a.turn(id)
-	select {
-	case turn <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-turn }()
-	if seqs, ok := a.get(id); ok {
-		return seqs, nil
-	}
-	seqs, err := fetch()
-	if err != nil {
-		return nil, err
-	}
-	if len(seqs) > 0 {
-		a.put(id, seqs)
-	}
-	return seqs, nil
+	close(r.done)
 }
 
-// tossLastFor is how long the last answer of an account stands in while its calls are limited.
+// tossLastFor is how long the last answer of an account stands in while its calls are limited or
+// not answered (see standsIn).
 // After that the failure shows.
 const tossLastFor = 10 * time.Minute
 
