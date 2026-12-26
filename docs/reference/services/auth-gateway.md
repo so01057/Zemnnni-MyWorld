@@ -291,7 +291,7 @@
 | 묶음 | 경로 | 분당 한도(기본) | 설정(`myworld.gateway.auth-rate-limit.*`) |
 |---|---|---|---|
 | `LOGIN` | `POST /api/v1/auth/login`, `POST /api/v1/users`(가입) | 10 | `login-per-minute` |
-| `REFRESH` | `POST /api/v1/auth/silent` | 60 | `refresh-per-minute` |
+| `REFRESH` | `POST /api/v1/auth/silent` | 120 | `refresh-per-minute` |
 | `LOOKUP` | `oauth/pending/{token}`, `oauth/confirm/{token}`, `oauth/register`, `GET /api/v1/users/check-exists` | 30 | `lookup-per-minute` |
 | `OTHER` | 그 밖에 토큰 없이 auth로 가는 요청(로그아웃, 포털 목록, `/oauth2/**`, `/login/oauth2/**`, 아이콘 등) | 120 | `other-per-minute` |
 
@@ -304,7 +304,6 @@
 - 버킷은 gateway 프로세스의 메모리에 있다(최대 20,000개, `max-entries`. 다시 가득 찬 것은 치우고, 상한을 넘으면 가장 오래 쓰지 않은 것부터 지운다). 다시 띄우면 처음부터 센다. 지금은 `replicas: 1`이라 맞고, 여러 개로 늘리면 한도가 그 수만큼 늘어나므로 그때 Redis 같은 공유 저장소로 옮긴다.
 - 로그: 넘은 요청은 `요청 수 제한 client=192.0.2.* group=LOGIN`처럼 가린 주소와 묶음만, 같은 짝에 분당 한 줄이다. 경로는 적지 않는다.
 - 운영 한도는 코드의 기본값이다(`AuthRateLimitProperties`). 1보다 작은 값이면 기동하지 않는다. 로컬 프로필(`application-local.yml`, CI의 e2e도 이것을 쓴다)만 한도를 올린다. e2e가 한 주소에서 가입·로그인·silent를 몰아 부르기 때문이다. 로컬에서 운영 한도로 보려면 `AUTH_RATE_LIMIT_LOGIN_PER_MINUTE=10`(`REFRESH`, `LOOKUP`, `OTHER`도 같은 꼴)으로 gateway를 띄운다.
-- 계정마다 세는 제한은 여기 없다(auth의 일, T-113).
 - 테스트: `PublicAuthRateLimitFilterTest`(묶음별 한도, 주소별로 따로 세기, 세지 않는 요청, 429의 모양과 로그), `PublicAuthRateLimitTest`(게이트웨이를 쿠버네티스 조건으로 띄워 전달 머리를 바꿔도 같은 클라이언트로 세는지, 운영 기본값), `AuthRateLimitLocalProfileTest`(local에서만 올라가는지), `TokenBucketsTest`, `ClientAddressTest`.
 
 ## Redis (`k8s/23-redis.yaml`)

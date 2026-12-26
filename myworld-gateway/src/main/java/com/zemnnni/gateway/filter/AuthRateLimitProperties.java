@@ -18,7 +18,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties(prefix = "myworld.gateway.auth-rate-limit")
 public record AuthRateLimitProperties(@DefaultValue("10") int loginPerMinute,
-                                      @DefaultValue("60") int refreshPerMinute,
+                                      @DefaultValue("120") int refreshPerMinute,
                                       @DefaultValue("30") int lookupPerMinute,
                                       @DefaultValue("120") int otherPerMinute,
                                       @DefaultValue("20000") int maxEntries) {

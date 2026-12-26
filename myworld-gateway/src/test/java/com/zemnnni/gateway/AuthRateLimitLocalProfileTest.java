@@ -25,7 +25,7 @@ class AuthRateLimitLocalProfileTest {
     @DisplayName("기본 프로필은 운영 기본값, local 프로필은 올린 값을 쓴다")
     void raisesLimitsOnlyInLocalProfile() {
         runner.run(context -> assertThat(context.getBean(AuthRateLimitProperties.class))
-                .isEqualTo(new AuthRateLimitProperties(10, 60, 30, 120, 20000)));
+                .isEqualTo(new AuthRateLimitProperties(10, 120, 30, 120, 20000)));
         runner.withSystemProperties("spring.profiles.active=local")
                 .run(context -> assertThat(context.getBean(AuthRateLimitProperties.class))
                         .isEqualTo(new AuthRateLimitProperties(300, 1200, 300, 2400, 20000)));

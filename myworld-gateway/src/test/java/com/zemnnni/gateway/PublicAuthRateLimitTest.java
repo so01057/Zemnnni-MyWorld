@@ -54,7 +54,7 @@ class PublicAuthRateLimitTest {
     @Test
     @DisplayName("기본 프로필은 코드에 적은 운영 한도를 쓴다")
     void defaultProfileUsesProductionLimits() {
-        assertThat(limits).isEqualTo(new AuthRateLimitProperties(10, 60, 30, 120, 20000));
+        assertThat(limits).isEqualTo(new AuthRateLimitProperties(10, 120, 30, 120, 20000));
     }
 
     @Test

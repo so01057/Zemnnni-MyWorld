@@ -45,7 +45,7 @@ class PublicAuthRateLimitFilterTest {
         ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
         messages.setBasenames("gateway-messages");
         messages.setDefaultEncoding("UTF-8");
-        filter = new PublicAuthRateLimitFilter(new AuthRateLimitProperties(10, 60, 30, 120, 1000), new GatewayProblemWriter(messages), now::get);
+        filter = new PublicAuthRateLimitFilter(new AuthRateLimitProperties(10, 120, 30, 120, 1000), new GatewayProblemWriter(messages), now::get);
         logs.start();
         logger().addAppender(logs);
     }
@@ -59,7 +59,7 @@ class PublicAuthRateLimitFilterTest {
     @CsvSource({
             "POST, /api/v1/auth/login, 10",
             "POST, /api/v1/users, 10",
-            "POST, /api/v1/auth/silent, 60",
+            "POST, /api/v1/auth/silent, 120",
             "GET, /api/v1/auth/oauth/pending/abc, 30",
             "POST, /api/v1/auth/oauth/confirm/abc, 30",
             "POST, /api/v1/auth/oauth/register, 30",
@@ -144,8 +144,8 @@ class PublicAuthRateLimitFilterTest {
     @Test
     @DisplayName("1보다 작은 한도는 받지 않는다")
     void rejectsLimitsBelowOne() {
-        assertThatThrownBy(() -> new AuthRateLimitProperties(0, 60, 30, 120, 1000)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new AuthRateLimitProperties(10, 60, 30, 120, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AuthRateLimitProperties(0, 120, 30, 120, 1000)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AuthRateLimitProperties(10, 120, 30, 120, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private Object status(final String method, final String path, final String client) {
