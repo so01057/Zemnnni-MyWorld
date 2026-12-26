@@ -191,6 +191,21 @@ test('429는 25초 제한과 상관없지만, 그 전에 답을 잃은 요청이
   assert.ok(isUnverified(blocked.error));
 });
 
+test('429의 Retry-After가 지나기 전에 다시 부르면 요청 없이 확인 못 함이고, 지나면 다시 보낸다', async (t) => {
+  const clock = fakeClock(t);
+  const server = fakeSilent([answer(502), answer(429, { 'Retry-After': '40' }), granted('made-up')]);
+  const silentLogin = createSilentLogin(GATEWAY, { fetchImpl: server.fetchImpl, random: () => 0 });
+  watch(silentLogin());
+  await clock.advance(10000);
+  const early = watch(silentLogin());
+  await clock.flush();
+  assert.ok(isUnverified(early.error));
+  assert.equal(server.sentAt.length, 2);
+  await clock.advance(31000);
+  assert.equal(await silentLogin(), 'made-up');
+  assert.equal(server.sentAt.length, 3);
+});
+
 /* ── 쓰던 중: 세션(createRefresh)과 API 클라이언트를 useAuthSession과 같게 묶는다 ── */
 
 /* silent는 plan대로 답하고, 나머지 요청은 valid 토큰만 받아들인다 */

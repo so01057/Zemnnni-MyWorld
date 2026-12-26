@@ -72,7 +72,7 @@ test('확인 못 함: 로그인 화면으로 보내지 않고 안내와 "다시 
 
   const busy = await draw({ loginUnverified: true, checking: true });
   assert.match(busy.html, /연결하지 못했어요/);
-  assert.match(busy.html, /aria-disabled="true" aria-busy="true">확인하는 중…<\/button>/);
+  assert.match(busy.html, /aria-disabled="true" aria-busy="true">확인 중<\/button>/);
   assert.deepEqual(busy.moves, []);
 });
 

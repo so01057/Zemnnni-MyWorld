@@ -110,11 +110,13 @@ async function openApp(t, { status, returned = false }) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     t.after(() => { if (before) Object.defineProperty(globalThis, name, before); else delete globalThis[name]; });
   }
-  const server = { status, calls: 0 };
+  const server = { status, calls: 0, headers: {}, delay: 0 };
   t.mock.method(globalThis, 'fetch', async () => {
     server.calls += 1;
     if (!server.status) throw new TypeError('fetch failed');
-    return new Response(JSON.stringify(server.status === 200 ? { data: { accessToken: 'made-up' } } : {}), { status: server.status });
+    const answer = new Response(JSON.stringify(server.status === 200 ? { data: { accessToken: 'made-up' } } : {}), { status: server.status, headers: server.headers });
+    if (server.delay) await new Promise((resolve) => { setTimeout(resolve, server.delay); });
+    return answer;
   });
 
   const { React, renderToStaticMarkup, LoginRequired, useAuthSession } = await loadPage();
@@ -128,18 +130,20 @@ async function openApp(t, { status, returned = false }) {
     const s = await session.settle();
     if (s.isLoggedIn && !s.checking) return 'app';
     await required.settle();
-    return renderToStaticMarkup(React.createElement(LoginRequired, propsOf(s)));
+    return renderToStaticMarkup(required.result);
   };
   return {
     server, page, doc, draw,
     session: () => session.result,
-    button: () => required.result.props.children.props.children[1],
+    button: () => required.result.props.children.props.children.find((child) => child?.type === 'button'),
     logins: () => logins,
     /* 자동 재시도가 모두 끝날 만큼 흘린다 */
     async wait(ms = 30000) {
       for (let left = ms; left > 0; left -= 500) {
         t.mock.timers.tick(500);
         for (let i = 0; i < 5; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+        /* 그 시각의 상태로 그려야 다음 타이머가 걸린다 */
+        await draw();
       }
       return draw();
     },
@@ -191,7 +195,7 @@ test('"다시 시도"를 누르면 안내를 둔 채 버튼만 바뀌고, 되면
   app.button().props.onClick();
   const busy = await app.draw();
   assert.match(busy, /연결하지 못했어요/);
-  assert.match(busy, /aria-disabled="true" aria-busy="true">확인하는 중…<\/button>/);
+  assert.match(busy, /aria-disabled="true" aria-busy="true">확인 중<\/button>/);
   const calls = app.server.calls;
   app.button().props.onClick();
   assert.equal(app.server.calls, calls);
@@ -242,4 +246,74 @@ test('확인하지 못하다가 끝남으로 밝혀지면 그때 로그인 화�
       assert.equal(app.logins(), returned ? 0 : 1);
     });
   }
+});
+
+const FAILED = /<p class="mw-login-required-body">아직 연결되지 않아요\. 잠시 뒤 다시 시도해 주세요\.<\/p>/;
+const announced = (html) => html.match(/<p class="mw-pending-status" role="status">([^<]*)<\/p>/)[1];
+
+test('다시 시도가 연달아 두 번 실패해도 그때마다 알림 칸의 글이 바뀌고, 같은 단추가 남는다', async (t) => {
+  const app = await openApp(t, { status: 502 });
+  await app.draw();
+  const first = await app.wait(30000);
+  /* 실제 화면은 누른 즉시 "확인 중"을 그린 뒤에 답이 온다. 실행기에서도 그렇게 되게 답을 늦춘다 */
+  app.server.delay = 500;
+  assert.match(first, /로그인을 확인하지 못했어요/);
+  assert.equal(announced(first), '');
+  for (let i = 0; i < 2; i += 1) {
+    app.button().props.onClick();
+    const busy = await app.draw();
+    assert.equal(announced(busy), '확인 중');
+    assert.match(busy, />확인 중<\/button>/);
+    const after = await app.wait(1000);
+    assert.match(after, FAILED);
+    assert.match(announced(after), /^아직 연결되지 않아요/);
+    assert.match(after, />다시 시도<\/button>/);
+    assert.equal(app.button().type, 'button');
+  }
+  assert.equal(app.server.calls, 6);
+});
+
+test('두 번째 다시 시도에서 되면 앱이 열린다', async (t) => {
+  const app = await openApp(t, { status: 502 });
+  await app.draw();
+  await app.wait(30000);
+  app.server.delay = 500;
+  app.button().props.onClick();
+  await app.draw();
+  assert.match(await app.wait(1000), FAILED);
+  app.server.status = 200;
+  app.server.delay = 0;
+  app.button().props.onClick();
+  assert.equal(await app.draw(), 'app');
+});
+
+for (const [seconds, slow] of [[3, false], [5, true]]) {
+  test(`처음 확인이 ${seconds}초에 끝나면 ${slow ? '4초에 "연결이 늦어지고 있어요"가 된 뒤' : '글을 바꾸지 않고'} 앱이 열린다`, async (t) => {
+    const app = await openApp(t, { status: 200 });
+    app.server.delay = seconds * 1000;
+    const seen = [await app.draw()];
+    for (let ms = 500; ms < seconds * 1000; ms += 500) seen.push(await app.wait(500));
+    assert.equal(seen.some((html) => /연결이 늦어지고 있어요\. 조금만 기다려 주세요\./.test(html)), slow);
+    assert.match(seen[0], /로그인 확인 중…/);
+    assert.equal(await app.wait(500), 'app');
+  });
+}
+
+test('429의 Retry-After가 60초면 25초에 안내가 나오고, 60초 전에는 다시 눌러도 요청이 더 나가지 않는다', async (t) => {
+  const app = await openApp(t, { status: 429 });
+  app.server.headers = { 'Retry-After': '60' };
+  await app.draw();
+  assert.match(await app.wait(24500), /연결이 늦어지고 있어요/);
+  const shown = await app.wait(500);
+  assert.match(shown, /연결하지 못했어요/);
+  assert.match(shown, />다시 시도<\/button>/);
+  app.button().props.onClick();
+  await app.draw();
+  assert.match(await app.wait(26000), FAILED);
+  app.server.status = 200;
+  await app.wait(8500);
+  assert.equal(app.server.calls, 1);
+  assert.equal(await app.wait(500), 'app');
+  assert.equal(app.server.calls, 2);
+  assert.equal(app.logins(), 0);
 });
