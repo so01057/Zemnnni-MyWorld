@@ -68,6 +68,7 @@ const (
 	GifticonNotFound            Code = "PLAN051"
 	GifticonTitleTooLong        Code = "PLAN052"
 	GifticonLimitReached        Code = "PLAN053"
+	DayPhotoDecodeTooLarge      Code = "PLAN054"
 )
 
 type entry struct {
@@ -128,6 +129,7 @@ var table = map[Code]entry{
 	GifticonNotFound:            {http.StatusNotFound, "기프티콘을 찾을 수 없습니다."},
 	GifticonTitleTooLong:        {http.StatusBadRequest, "기프티콘 제목은 {0}자를 초과할 수 없습니다."},
 	GifticonLimitReached:        {http.StatusConflict, "안 쓴 기프티콘은 캘린더마다 {0}개까지 둘 수 있습니다. 쓴 것은 사용 완료로 표시하거나 지워주세요."},
+	DayPhotoDecodeTooLarge:      {http.StatusBadRequest, "이 사진은 여는 데 필요한 용량이 너무 큽니다. 크기를 줄이거나 일반 JPEG로 저장해 다시 올려주세요."},
 }
 
 // New builds the error response for code, filling {0}, {1}, ... with args in order, the way

@@ -21,6 +21,8 @@ const (
 	MaxMegabytes = MaxBytes >> 20
 	// MaxPixels bounds the decoded size: a small PNG can still expand to a huge bitmap.
 	MaxPixels = 40_000_000
+	// MaxDecodeBytes bounds the memory decoding one image may hold, by decodeCost.
+	MaxDecodeBytes = 256 << 20
 	// ThumbnailSide is the longest side of the calendar-cell thumbnail.
 	ThumbnailSide    = 400
 	thumbnailQuality = 80
@@ -45,25 +47,12 @@ type Image struct {
 var decodeSlot = make(chan struct{}, 1)
 
 // Check refuses a missing file (PLAN046), one over MaxBytes (PLAN047), a type other than JPEG,
-// PNG or WebP (PLAN048), one that does not decode (PLAN049) and one over MaxPixels (PLAN050).
-// What it does not refuse comes back with its thumbnail.
+// PNG or WebP (PLAN048), one that does not decode (PLAN049), one over MaxPixels (PLAN050) and one
+// over MaxDecodeBytes (PLAN054). What it does not refuse comes back with its thumbnail.
 func Check(data []byte) (Image, error) {
-	if len(data) == 0 {
-		return Image{}, planerr.New(planerr.DayPhotoFileRequired)
-	}
-	if len(data) > MaxBytes {
-		return Image{}, planerr.New(planerr.DayPhotoTooLarge, MaxMegabytes)
-	}
-	ct := http.DetectContentType(data)
-	if !accepted[ct] {
-		return Image{}, planerr.New(planerr.DayPhotoTypeInvalid)
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
-		return Image{}, planerr.New(planerr.DayPhotoUnreadable)
-	}
-	if cfg.Width*cfg.Height > MaxPixels {
-		return Image{}, planerr.New(planerr.DayPhotoTooManyPixels, MaxPixels/10_000)
+	ct, cfg, err := inspect(data)
+	if err != nil {
+		return Image{}, err
 	}
 	decodeSlot <- struct{}{}
 	src, _, err := image.Decode(bytes.NewReader(data))
@@ -88,6 +77,293 @@ func Check(data []byte) (Image, error) {
 		return Image{}, err
 	}
 	return Image{Data: data, ContentType: ct, Width: w, Height: h, Thumbnail: out.Bytes()}, nil
+}
+
+/* inspect makes every check that needs only the headers, so a refused image is never decoded. */
+func inspect(data []byte) (string, image.Config, error) {
+	if len(data) == 0 {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoFileRequired)
+	}
+	if len(data) > MaxBytes {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoTooLarge, MaxMegabytes)
+	}
+	ct := http.DetectContentType(data)
+	if !accepted[ct] {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoTypeInvalid)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoUnreadable)
+	}
+	if cfg.Width*cfg.Height > MaxPixels {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoTooManyPixels, MaxPixels/10_000)
+	}
+	cost, ok := decodeCost(ct, data, cfg.Width, cfg.Height)
+	if !ok {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoUnreadable)
+	}
+	if cost > MaxDecodeBytes {
+		return "", image.Config{}, planerr.New(planerr.DayPhotoDecodeTooLarge)
+	}
+	return ct, cfg, nil
+}
+
+const (
+	/* decoder state, inflate window and rounding of large allocations, whatever the size */
+	decodeBase = 512 << 10
+	/* Huffman groups of a lossless WebP: the most x/image takes, and the size of a full one */
+	webpMaxGroups  = 2600
+	webpGroupBytes = 57 << 10
+	/* encoders write pixels in pieces of 8 KB or more, so a file of MaxBytes has about 1,300 chunks */
+	pngMaxChunks  = 4096
+	pngChunkBytes = 4 << 10
+)
+
+/*
+ * decodeCost is the most memory image.Decode holds at one time for this file, read from its headers;
+ * false for a file that cannot be read or that no usual program writes. It is not the sum of all
+ * allocations: short-lived lists are left out (webpLossless). It follows the decoders of Go 1.26 and
+ * 1.27 and golang.org/x/image; TestDecodeCostCoversRealDecode compares it with real decodes, so a
+ * decoder that starts to need more fails there.
+ */
+func decodeCost(contentType string, data []byte, w, h int) (int64, bool) {
+	var cost int64
+	var ok bool
+	switch contentType {
+	case "image/png":
+		cost, ok = pngCost(data, int64(w), int64(h))
+	case "image/jpeg":
+		cost, ok = jpegCost(data, int64(w), int64(h))
+	case "image/webp":
+		cost, ok = webpCost(data, int64(w), int64(h))
+	}
+	return cost + decodeBase, ok
+}
+
+func ceilDiv(a, b int64) int64 { return (a + b - 1) / b }
+
+/* The seven Adam7 passes: x and y step, x and y offset. */
+var adam7 = [7][4]int64{{8, 8, 0, 0}, {8, 8, 4, 0}, {4, 8, 0, 4}, {4, 4, 2, 0}, {2, 4, 0, 2}, {2, 2, 1, 0}, {1, 2, 0, 1}}
+
+/*
+ * pngCost: the bitmap, two rows and a buffer for each chunk; interlaced, a bitmap and two rows per
+ * pass on top. Chunks count up to IEND, but only those before the pixels describe the image.
+ */
+func pngCost(data []byte, w, h int64) (int64, bool) {
+	var depth, colorType, interlace byte
+	seen, transparent, pixels := false, false, false
+	chunks := int64(0)
+walk:
+	for i := 8; i+8 <= len(data); {
+		n := int64(binary.BigEndian.Uint32(data[i:]))
+		if chunks++; chunks > pngMaxChunks {
+			return 0, false
+		}
+		switch name := string(data[i+4 : i+8]); {
+		case name == "IEND":
+			break walk
+		case name == "IDAT":
+			pixels = true
+		case pixels:
+		case name == "IHDR":
+			if i+21 > len(data) {
+				return 0, false
+			}
+			depth, colorType, interlace, seen = data[i+16], data[i+17], data[i+20], true
+		case name == "tRNS":
+			transparent = true
+		}
+		if n > int64(len(data)) {
+			break
+		}
+		i += 12 + int(n)
+	}
+	if !seen {
+		return 0, false
+	}
+	/* bytes per pixel in memory, samples per pixel in the file */
+	pixel, samples := int64(4), int64(1)
+	switch colorType {
+	case 0:
+		if !transparent {
+			pixel = 1
+		}
+	case 2:
+		samples = 3
+	case 3:
+		pixel = 1
+	case 4:
+		samples = 2
+	case 6:
+		samples = 4
+	default:
+		return 0, false
+	}
+	if depth == 16 {
+		pixel *= 2
+	}
+	rows := func(w int64) int64 { return 2 * (1 + ceilDiv(w*samples*int64(depth), 8)) }
+	cost := w*h*pixel + chunks*pngChunkBytes
+	if interlace == 0 {
+		return cost + rows(w), true
+	}
+	for _, p := range adam7 {
+		if pw, ph := ceilDiv(w-p[2], p[0]), ceilDiv(h-p[3], p[1]); pw > 0 && ph > 0 {
+			cost += pw*ph*pixel + rows(pw)
+		}
+	}
+	return cost, true
+}
+
+/*
+ * jpegCost: one byte per stored sample, with the size padded to whole MCUs. A progressive file
+ * keeps an int32 coefficient per sample until the last scan. CMYK and RGB files are copied into a
+ * 4-byte bitmap at the end.
+ */
+func jpegCost(data []byte, w, h int64) (int64, bool) {
+	sof, progressive := jpegFrame(data)
+	if len(sof) < 6 {
+		return 0, false
+	}
+	n := int(sof[5])
+	if n != 1 && n != 3 && n != 4 || len(sof) < 6+3*n {
+		return 0, false
+	}
+	var hs, vs [4]int64
+	maxH, maxV := int64(1), int64(1)
+	for i := range n {
+		hs[i], vs[i] = int64(sof[7+3*i]>>4), int64(sof[7+3*i]&0x0f)
+		if hs[i] == 0 || vs[i] == 0 {
+			return 0, false
+		}
+		if n == 1 {
+			hs[i], vs[i] = 1, 1
+		}
+		maxH, maxV = max(maxH, hs[i]), max(maxV, vs[i])
+	}
+	mcus := ceilDiv(w, 8*maxH) * ceilDiv(h, 8*maxV)
+	var samples int64
+	for i := range n {
+		samples += 64 * mcus * hs[i] * vs[i]
+	}
+	planes := samples
+	/* Go 1.27 stores unusual subsampling at full size in every plane. */
+	if n == 3 {
+		hr, vr := maxH/hs[1], maxV/vs[1]
+		usual := hs[0] == maxH && vs[0] == maxV && hs[1] == hs[2] && vs[1] == vs[2] && vr <= 2 && hr <= 4
+		if !usual {
+			planes = 3 * 64 * mcus * maxH * maxV
+		}
+	}
+	cost := planes
+	if progressive {
+		cost += 4 * samples
+	}
+	if n == 4 || n == 3 && maybeRGB(data, sof) {
+		cost += 4 * w * h
+	}
+	return cost, true
+}
+
+/*
+ * jpegFrame returns the SOF segment (without its length) and whether it is progressive. It skips
+ * stray bytes, fill bytes and restart markers exactly as image/jpeg does, so both read the same one.
+ */
+func jpegFrame(data []byte) ([]byte, bool) {
+	for i := 2; i+2 <= len(data); {
+		a, b := data[i], data[i+1]
+		i += 2
+		for (a != 0xFF || b == 0xFF) && i < len(data) {
+			a, b = b, data[i]
+			i++
+		}
+		if a != 0xFF || b == 0xFF {
+			return nil, false
+		}
+		if b == 0 || b >= 0xD0 && b <= 0xD7 {
+			continue
+		}
+		if b == 0xD9 || b == 0xDA || i+2 > len(data) {
+			return nil, false
+		}
+		end := i + int(binary.BigEndian.Uint16(data[i:]))
+		if end < i+2 || end > len(data) {
+			return nil, false
+		}
+		if b >= 0xC0 && b <= 0xC2 {
+			return data[i+2 : end], b == 0xC2
+		}
+		i = end
+	}
+	return nil, false
+}
+
+/*
+ * maybeRGB reports whether image/jpeg could take three components for RGB: named R, G, B, or an
+ * Adobe segment with transform 0. That segment may sit anywhere in the file, so look everywhere.
+ */
+func maybeRGB(data, sof []byte) bool {
+	if sof[6] == 'R' && sof[9] == 'G' && sof[12] == 'B' {
+		return true
+	}
+	mark := []byte("Adobe")
+	for i := 0; ; i += len(mark) {
+		j := bytes.Index(data[i:], mark)
+		if j < 0 {
+			return false
+		}
+		i += j
+		if i >= 4 && data[i-4] == 0xFF && data[i-3] == 0xEE && i+11 < len(data) && data[i+11] == 0 {
+			return true
+		}
+	}
+}
+
+/*
+ * webpCost finds the image chunk; an extended file may carry its alpha in one chunk before a lossy
+ * image. A file without an image chunk, such as an animation, is not one the decoder reads.
+ */
+func webpCost(data []byte, w, h int64) (int64, bool) {
+	var alpha int64
+	for i := 12; i+9 <= len(data); {
+		n := int64(binary.LittleEndian.Uint32(data[i+4:]))
+		if n > int64(len(data)-i-8) {
+			return 0, false
+		}
+		switch string(data[i : i+4]) {
+		case "ALPH":
+			if alpha > 0 {
+				return 0, false
+			}
+			alpha = w * h
+			if data[i+8]&0x03 != 0 {
+				alpha += webpLossless(w, h)
+			}
+		case "VP8 ":
+			/* 4:2:0 planes in whole 16x16 macroblocks, 4 filter bytes for each and up to 8 per
+			   column, and a copy of the compressed data (the first part is sized by a 19-bit field) */
+			mbw, mbh := ceilDiv(w, 16), ceilDiv(h, 16)
+			return alpha + mbw*mbh*(384+4) + 8*mbw + int64(len(data)) + 1<<19, true
+		case "VP8L":
+			return webpLossless(w, h), alpha == 0
+		}
+		i += 8 + int(n+n&1)
+	}
+	return 0, false
+}
+
+/*
+ * webpLossless: which transforms and how many Huffman groups a lossless image uses is inside the
+ * compressed stream, so this takes the most the decoder allows: a palette image at half width and
+ * its 4-byte copy at full width, three tile maps (predictor, color, groups) of 4x4 pixels, and 2600
+ * groups with full alphabets. The lists used while building one group are dropped before the next, so
+ * they are left out.
+ */
+func webpLossless(w, h int64) int64 {
+	tiles := ceilDiv(w, 4) * ceilDiv(h, 4)
+	bitmaps := 4*w*h + 4*ceilDiv(w, 2)*h
+	/* +8: the palette and the tile maps are small images with a group and scratch lists of their own */
+	return bitmaps + 3*4*tiles + (min(webpMaxGroups, tiles)+8)*webpGroupBytes
 }
 
 /*
@@ -145,6 +421,13 @@ func pixelReader(src image.Image) func(x, y int) (uint8, uint8, uint8) {
 		return func(x, y int) (uint8, uint8, uint8) {
 			v := m.Pix[m.PixOffset(x, y)]
 			return v, v, v
+		}
+	case image.RGBA64Image:
+		/* like At below, without allocating a color for every pixel */
+		return func(x, y int) (uint8, uint8, uint8) {
+			c := m.RGBA64At(x, y)
+			white := 0xffff - uint32(c.A)
+			return uint8((uint32(c.R) + white) >> 8), uint8((uint32(c.G) + white) >> 8), uint8((uint32(c.B) + white) >> 8)
 		}
 	}
 	return func(x, y int) (uint8, uint8, uint8) {
