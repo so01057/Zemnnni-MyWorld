@@ -58,7 +58,7 @@ func run() error {
 	services := app.Build(pool, cfg, cipher, paths)
 	app.Background(ctx, pool, cfg, services)
 
-	srv := &http.Server{Addr: ":" + cfg.Port, Handler: app.Router(ctx, guard, services), ReadHeaderTimeout: 10 * time.Second}
+	srv := app.Server(":"+cfg.Port, app.Router(ctx, guard, services))
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("[main] listening", "port", cfg.Port)
