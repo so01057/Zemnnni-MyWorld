@@ -62,6 +62,11 @@ function Picture({ gifticon, sharp, store, imageUrl, imageKey }) {
   const original = useStoredImage(store, originalKey, imageUrl(gifticon, 'original'), sharp);
   const [broken, setBroken] = useState(false);
   useEffect(() => () => store.release(originalKey), [store, originalKey]);
+  /* 누른 "다시 시도"는 받는 중이 되면 사라지므로 그림 자리로 옮긴다 */
+  const retry = (e) => {
+    e.currentTarget.closest('.gifticon-viewer-stage').focus();
+    store.retryFailed();
+  };
   const failed = sharp && (broken || original.status === 'failed');
   const showOriginal = sharp && original.src && !broken;
   return (
@@ -72,7 +77,7 @@ function Picture({ gifticon, sharp, store, imageUrl, imageKey }) {
       {failed && (
         <div className="gifticon-viewer-failed">
           <AlbumWarning className="photo-viewer-warning">그림을 불러오지 못했어요.</AlbumWarning>
-          {!broken && <button type="button" className="btn-secondary" onClick={() => store.retryFailed()}>다시 시도</button>}
+          {!broken && <button type="button" className="btn-secondary" onClick={retry}>다시 시도</button>}
         </div>
       )}
       {!sharp && <span className="gifticon-used-mark" aria-hidden="true">사용 완료</span>}

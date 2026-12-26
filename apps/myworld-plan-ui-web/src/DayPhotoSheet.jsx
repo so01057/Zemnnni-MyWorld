@@ -278,7 +278,12 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                     aria-label="사진을 올릴 캘린더"
                     value={pickedId}
                     aria-disabled={busy}
-                    onChange={(e) => { if (!busyRef.current) setTargetId(e.target.value); }}
+                    onChange={(e) => {
+                      if (busyRef.current) return;
+                      setTargetId(e.target.value);
+                      /* 남은 캘린더가 하나면 고른 뒤 고르기 칸이 사라진다 */
+                      if (calendars.length === 1) uploadButtonRef.current?.focus();
+                    }}
                   >
                     {!pickedId && <option value="" disabled>캘린더 고르기</option>}
                     {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}

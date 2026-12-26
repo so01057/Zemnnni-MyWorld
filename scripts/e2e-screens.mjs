@@ -1022,13 +1022,13 @@ const APPS = {
       {
         name: 'day-photo-calendar-gone', seed: 'plan-day-photo', only: 'mobile', expectText: '지어낸 그날 사진 캘린더를 더 이상 볼 수 없어 사진을 올릴 수 없어요.', noText: [WRONG_CALENDAR, '올렸어요'], fulfill: DAY_PHOTOS_REREAD('gone'),
         actions: [
-          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload .btn-primary[aria-disabled="true"]' },
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { selected: [DAY_PHOTO_TARGET, '캘린더 고르기'] }, { focusedOn: '.day-photo-history summary' }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload .btn-primary[aria-disabled="true"]' },
         ],
       },
       {
         name: 'day-photo-calendar-gone-pick', seed: 'plan-day-photo', only: 'mobile', noText: ['더 이상 볼 수 없어'], fulfill: DAY_PHOTOS_REREAD('gone'),
         actions: [
-          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { select: [DAY_PHOTO_TARGET, OTHER_CALENDAR.calendarName] }, { focus: '.day-photo-upload .btn-primary[aria-disabled="false"]' },
+          ...OPEN_DAY_PHOTOS, { click: '변경 이력' }, { wait: 800 }, { select: [DAY_PHOTO_TARGET, OTHER_CALENDAR.calendarName] }, { focusedOn: '.day-photo-upload:not(:has(select)) .btn-primary[aria-disabled="false"]' },
         ],
       },
       /* 올리는 중에 없어지면 남은 장은 보내지 않고 까닭을 목록에 남긴다 */
@@ -1067,6 +1067,16 @@ const APPS = {
           { focus: '.gifticon-viewer:has(.blurred .gifticon-viewer-thumb) button:has-text("그림 보기")' }, { css: '.gifticon-viewer button:has-text("그림 보기")' },
           { focus: '.gifticon-viewer:has(.gifticon-viewer-original) button:has-text("그림 가리기")' }, { css: '.gifticon-viewer button:has-text("그림 가리기")' },
           { focus: '.gifticon-viewer:has(.blurred) button:has-text("사용 완료 취소")' },
+        ],
+      },
+      /* 원본을 처음 받을 때만 실패시킨다. 실패해도 포커스는 닫기에 있고, "다시 시도"를 누르면 그림 자리로 간다 */
+      {
+        name: 'gifticon-retry', seed: 'plan-gifticon',
+        fulfill: [{ match: /\/gifticons\/[^/]+\/original$/, respond: (route, calls) => (calls === 1 ? route.fulfill({ status: 500 }) : route.fallback()) }],
+        actions: [
+          ...OPEN_GIFTICONS, { css: '.gifticon-card:not(.used)' }, { focus: '.gifticon-viewer-failed button' },
+          { focus: '.gifticon-viewer [aria-label="닫기"]' }, { focusedOn: '.gifticon-viewer [aria-label="닫기"]' },
+          { focus: '.gifticon-viewer-failed button' }, { press: 'Enter' }, { focusedOn: '.gifticon-viewer-stage' }, { focus: '.gifticon-viewer:has(.gifticon-viewer-original) .gifticon-viewer-stage' },
         ],
       },
       /* 고치기 창은 지금 값으로 채워 열린다. 뒤로 가기는 그 창만 닫는다 */
