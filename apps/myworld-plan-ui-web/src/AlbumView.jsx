@@ -14,8 +14,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AuthorizedImage, Dialog, ScrollFade, closeUnlessBusy, getSafeLocalStorage, prefersReducedMotion } from '@myworld/ui-common';
 import {
-  MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, initialCalendarId, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
-  readLastCalendar, rememberCalendar, toggleSelected,
+  MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, lostNotice, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
+  readLastCalendar, rememberCalendar, shownCalendarId, toggleSelected,
 } from './album.js';
 import AlbumUpload, { readRows } from './AlbumUpload.jsx';
 import AlbumWarning from './AlbumWarning.jsx';
@@ -124,18 +124,22 @@ function CheckIcon() {
 }
 
 export default function AlbumView({ calendars, visibleIds, loading, failed, onRetry, api, accessToken, gatewayUrl, onChanged, onGoToDay }) {
-  const [picked, setPicked] = useState(() => readLastCalendar(getSafeLocalStorage()));
-  const calendarId = initialCalendarId(calendars, picked, visibleIds);
-  const album = useAlbum(api, calendarId);
-  const { photos, months, members, cursor, moreFailed, loadMore, loadUntilMonth, deletePhotos } = album;
-
   const [selected, setSelected] = useState(null); /* null이면 고르는 중이 아니다. 고르는 중이면 고른 id의 Set */
   const [notice, setNotice] = useState(null); /* { warn, text } */
   const [viewingId, setViewingId] = useState(null);
   const [confirming, setConfirming] = useState(null); /* 지울지 묻는 사진 id들 */
   const [deleting, setDeleting] = useState(false);
   const [jump, setJump] = useState(null); /* { month, ready } */
-  const [uploadRows, setUploadRows] = useState(null); /* 올리려고 고른 사진들. null이면 올리기 창이 닫혀 있다 */
+  const [upload, setUpload] = useState(null); /* 올리려고 고른 사진들과 그때의 캘린더 { rows, calendar }. null이면 올리기 창이 닫혀 있다 */
+  const [remembered] = useState(() => readLastCalendar(getSafeLocalStorage()));
+  const [shown, setShown] = useState(null); /* 보고 있는 캘린더 id */
+  const holding = upload !== null || viewingId !== null || confirming !== null || selected !== null;
+  const calendarId = shownCalendarId(shown, holding, calendars, remembered, visibleIds);
+  if (calendarId !== shown) setShown(calendarId);
+  const lost = !calendars.some((c) => c.id === calendarId);
+  const album = useAlbum(api, calendarId);
+  const { photos, months, members, cursor, moreFailed, loadMore, loadUntilMonth, deletePhotos } = album;
+
   const rootRef = useRef(null);
   const barRef = useRef(null);
   const sentinelRef = useRef(null);
@@ -160,7 +164,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
   const pickCalendar = (id) => {
     jumpRef.current += 1;
     rememberCalendar(getSafeLocalStorage(), id);
-    setPicked(id);
+    setShown(id);
     setSelected(null);
     setNotice(null);
     setJump(null);
@@ -239,8 +243,17 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     (selecting ? cancelButtonRef.current : selectButtonRef.current ?? rootRef.current)?.focus();
   }, [selecting]);
 
+  /* 창을 모두 닫고 까닭을 알린다. 그다음 그리기에서 다른 캘린더를 고른다 */
+  const leaveLost = (what) => {
+    setConfirming(null);
+    setSelected(null);
+    setViewingId(null);
+    setNotice(lostNotice(what));
+  };
+
   const confirmDelete = async () => {
     if (deleting) return;
+    if (lost) { leaveLost('사진을 지우지 않았어요'); return; }
     const ids = confirming;
     const fromViewer = viewingId !== null;
     const left = photos.filter((p) => !ids.includes(p.id));
@@ -274,19 +287,21 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     /* 파일 고르기 창이 닫히며 포커스가 빠졌을 수 있다. 올리기 창을 닫으면 돌아올 자리를 먼저 잡는다 */
     uploadButtonRef.current?.focus();
     setNotice(null);
-    setUploadRows(await readRows(files));
+    const calendar = calendars.find((c) => c.id === calendarId);
+    setUpload({ rows: await readRows(files), calendar });
   };
 
   const afterUpload = () => {
-    rememberCalendar(getSafeLocalStorage(), calendarId);
+    rememberCalendar(getSafeLocalStorage(), upload.calendar.id);
     album.reload();
     onChanged();
   };
 
-  if (calendars.length === 0) {
+  if (calendars.length === 0 && !holding) {
     if (loading) return <p className="album-status" role="status">캘린더 불러오는 중…</p>;
     return (
       <div className="empty-state" role={failed ? 'alert' : undefined}>
+        {notice?.warn && <AlbumWarning className="album-notice">{notice.text}</AlbumWarning>}
         <p>{failed ? '캘린더를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' : '아직 참여 중인 캘린더가 없어요. 일정 캘린더에서 캘린더를 만들면 사진을 모아 볼 수 있어요.'}</p>
         {failed && <button type="button" className="btn-primary" onClick={onRetry}>다시 시도</button>}
       </div>
@@ -314,7 +329,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
                   {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
                 </select>
               ) : (
-                <p className="album-calendar-name">{calendars[0].calendarName}</p>
+                <p className="album-calendar-name">{calendars[0]?.calendarName}</p>
               )}
               <button key="upload" type="button" className="btn-primary" ref={uploadButtonRef} onClick={() => fileRef.current.click()}>사진 올리기</button>
               <input key="files" ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={pickFiles} />
@@ -378,13 +393,13 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
           photos={photos} index={viewIndex} hasMore={cursor !== null} moreFailed={moreFailed} notice={notice}
           accessToken={accessToken} imageUrl={imageUrl} thumbnailOf={thumbnailOf} nameOf={nameOf} captionOf={(p) => photoCaption(p, uploaderOf(p))}
           onMove={movePhoto} onLoadMore={loadMore} onClose={() => setViewingId(null)}
-          onGoToDay={(p) => onGoToDay(calendarId, p.photoDate)} onDelete={(p) => setConfirming([p.id])}
+          onGoToDay={(p) => (lost ? leaveLost('그 날로 가지 않았어요') : onGoToDay(calendarId, p.photoDate))} onDelete={(p) => setConfirming([p.id])}
         />
       )}
-      {uploadRows && (
+      {upload && (
         <AlbumUpload
-          initialRows={uploadRows} calendar={calendars.find((c) => c.id === calendarId)} api={api}
-          onUploaded={afterUpload} onClose={(result) => { setUploadRows(null); setNotice(result); }}
+          initialRows={upload.rows} calendar={upload.calendar} lost={!calendars.some((c) => c.id === upload.calendar.id)} api={api}
+          onUploaded={afterUpload} onClose={(result) => { setUpload(null); setNotice(result); }}
         />
       )}
       {confirming && (

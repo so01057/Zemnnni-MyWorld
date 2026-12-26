@@ -690,6 +690,36 @@ const ALBUM_PHOTOS = () => [
 ];
 
 /*
+ * 앨범 창이 떠 있는 동안 캘린더 목록이 다시 읽히는 순서. 첫 요청(match, method)에 401을 주면 앱이 토큰을 새로 받고, 토큰이 바뀌어 목록을 다시 읽는다.
+ * gone 이면 그때부터 그 캘린더에서 빠진 것으로 답한다: 목록에는 지어낸 다른 캘린더만 있고, 보던 캘린더로 간 요청은 403이다.
+ * 다른 캘린더로 간 요청에는 성공으로 답해, 잘못 보내면 화면에 "올렸어요"나 "지웠어요"가 보이게 한다
+ */
+const OTHER_CALENDAR = { id: '01JFAKECALENDAR00000000001', calendarName: '지어낸 다른 캘린더', color: '#e8590c' };
+const calendarsReread = (match, method, gone) => {
+  const oldTokens = new WeakMap(); /* page → 처음 토큰 */
+  const json = (route, status, body) => route.fulfill({ status, contentType: status < 400 ? 'application/json' : 'application/problem+json', body: JSON.stringify(body) });
+  return [
+    {
+      match, method,
+      respond: (route) => {
+        const page = pageOf(route);
+        if (route.request().url().includes(OTHER_CALENDAR.id)) return json(route, 200, { success: true, data: {} });
+        if (!oldTokens.has(page)) {
+          oldTokens.set(page, route.request().headers().authorization.replace('Bearer ', ''));
+          return json(route, 401, { status: 401, code: 'COMMON401' });
+        }
+        return gone ? json(route, 403, { status: 403, code: 'PLAN002', detail: '지어낸 까닭으로 볼 수 없는 캘린더입니다.' }) : route.fallback();
+      },
+    },
+    {
+      match: /\/auth\/silent$/, method: 'POST',
+      respond: async (route) => json(route, 200, { success: true, data: await api('POST', '/api/v1/auth/login', loginOf.get(oldTokens.get(pageOf(route)))) }),
+    },
+    { match: /\/plan\/calendars$/, method: 'GET', respond: (route) => (gone && oldTokens.has(pageOf(route)) ? json(route, 200, { success: true, data: [OTHER_CALENDAR] }) : route.fallback()) },
+  ];
+};
+
+/*
  * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
  * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
  */
@@ -943,6 +973,26 @@ const APPS = {
         name: 'album-upload-failed', seed: 'plan-upload', expectText: '지어낸 까닭으로 올리지 못했습니다.',
         fulfill: [{ match: /\/days\/2024-02-03\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭으로 올리지 못했습니다.' } }],
         actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { focus: '.album-upload-row button:has-text("다시 시도")' }],
+      },
+      /* 올리는 중에 그 캘린더에서 빠지면 남은 사진을 다른 캘린더로 보내지 않고 알린다 */
+      {
+        name: 'album-upload-calendar-gone', seed: 'plan-upload', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 올리지 않았어요.', noText: ['올렸어요', '다시 시도'],
+        fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', true),
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.myworld-dialog:has-text("지어낸 올리기 캘린더에 올려요.") .btn-secondary:has-text("닫기")' }],
+      },
+      /* 목록을 다시 읽었는데 캘린더가 그대로면 이어서 올라간다 */
+      {
+        name: 'album-upload-calendars-reread', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', false),
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.album-photo:has(img)' }],
+      },
+      /* 지우기 확인도 연 때의 캘린더에만 보낸다 */
+      {
+        name: 'album-delete-calendar-gone', seed: 'plan-album', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 지우지 않았어요.', noText: ['지웠어요'],
+        fulfill: calendarsReread(/\/plan\/calendars\/[^/]+\/photos$/, 'DELETE', true),
+        actions: [
+          { click: '앨범' }, { css: '.album-photo' }, { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
+          { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { focus: 'body:not(:has(.photo-viewer)) .album' },
+        ],
       },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { shownCalendarId } from './album.js';
 import {
   LAST_CALENDAR_KEY, MAX_SELECTED, albumUploader, appendPage, deleteNotice, downloadName, groupByMonth, initialCalendarId, needsMoreToCheck,
   nextAfterDelete, photoCaption, photoName, photoPath, readLastCalendar, rememberCalendar, removePhotos, splitMissing, swipeStep, toggleSelected,
@@ -115,4 +116,17 @@ test('크게 보던 사진을 지우면 같은 자리의 다음 사진, 끝이�
   assert.equal(nextAfterDelete(left, 1), 'B');
   assert.equal(nextAfterDelete(left, 3), 'C');
   assert.equal(nextAfterDelete([], 0), null);
+});
+
+test('캘린더 목록을 다시 읽어도 보던 캘린더를 그대로 두고, 없어졌을 때만 다시 고른다', () => {
+  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
+  assert.equal(shownCalendarId(null, false, [a, b], 'b', ['a']), 'b');
+  assert.equal(shownCalendarId('b', false, [c, a, b], null, ['c']), 'b');
+  assert.equal(shownCalendarId('b', false, [a, c], 'b', ['c']), 'c');
+  assert.equal(shownCalendarId('b', false, [], 'b', []), null);
+});
+
+test('창이 떠 있는 동안에는 캘린더가 없어져도 바꾸지 않는다', () => {
+  assert.equal(shownCalendarId('b', true, [{ id: 'a' }], 'a', ['a']), 'b');
+  assert.equal(shownCalendarId('b', true, [], null, []), 'b');
 });

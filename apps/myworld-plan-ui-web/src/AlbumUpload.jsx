@@ -7,7 +7,8 @@
  *
  * Props:
  *   initialRows      readRows(files)의 결과
- *   calendar         올릴 캘린더
+ *   calendar         올릴 캘린더. 창을 연 때의 것이고, 떠 있는 동안 바뀌지 않는다
+ *   lost             그 캘린더가 목록에서 없어졌는지. 그러면 남은 사진을 보내지 않고 알린다
  *   onUploaded()     한 번 보내기가 끝났고 한 장이라도 올라갔을 때. 창은 아직 열려 있을 수 있다
  *   onClose(notice)  창을 닫을 때. notice는 앨범에 보일 안내({ warn, text })나 null
  */
@@ -15,6 +16,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { createPortal } from 'react-dom';
 import { DatePicker, Dialog, errorMessage } from '@myworld/ui-common';
 import { canSend, countOf, makeRows, patchRow, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice } from './albumUpload.js';
+import { lostNotice } from './album.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import { focusLost } from './eventFocus.js';
 import PlanModal from './PlanModal.jsx';
@@ -43,7 +45,7 @@ function Preview({ file }) {
 }
 
 /* memo와 useMemo는 다른 줄이 바뀔 때 치던 날짜 조각이 지워지지 않게 한다(날짜 칸은 selected가 새 객체면 조각을 다시 채운다) */
-const UploadRow = memo(function UploadRow({ row, running, onDay, onRetry }) {
+const UploadRow = memo(function UploadRow({ row, running, lost, onDay, onRetry }) {
   const date = useMemo(() => dayToDate(row.day), [row.day]);
   const name = `${row.id + 1}번째 사진`;
   return (
@@ -52,19 +54,19 @@ const UploadRow = memo(function UploadRow({ row, running, onDay, onRetry }) {
       <div className="album-upload-info">
         <p className="album-upload-name">{row.file.name}</p>
         {row.status !== 'invalid' && (
-          <DatePicker mode="date" aria-label={`${name} 날짜`} selected={date} disabled={running || row.status === 'done'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
+          <DatePicker mode="date" aria-label={`${name} 날짜`} selected={date} disabled={running || lost || row.status === 'done'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
         )}
         {row.undated && canSend(row) && <p className="album-upload-state">찍은 날짜 없음</p>}
         {row.status === 'sending' && <p className="album-upload-state">올리는 중…</p>}
         {row.status === 'done' && <p className="album-upload-state">올렸어요</p>}
         {row.message && <AlbumWarning className="album-upload-warning">{row.message}</AlbumWarning>}
-        {row.status === 'failed' && <button type="button" className="btn-secondary" aria-label={`${name} 다시 시도`} aria-disabled={running} onClick={() => onRetry(row.id)}>다시 시도</button>}
+        {row.status === 'failed' && !lost && <button type="button" className="btn-secondary" aria-label={`${name} 다시 시도`} aria-disabled={running} onClick={() => onRetry(row.id)}>다시 시도</button>}
       </div>
     </li>
   );
 });
 
-export default function AlbumUpload({ initialRows, calendar, api, onUploaded, onClose }) {
+export default function AlbumUpload({ initialRows, calendar, lost, api, onUploaded, onClose }) {
   const [rows, setRows] = useState(initialRows);
   const [progress, setProgress] = useState(null); /* 보내는 동안만 { at, total } */
   const [asking, setAsking] = useState(false); /* 올리는 중에 닫을지 묻는 창 */
@@ -72,7 +74,10 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
   const latest = useRef(rows);
   const runningRef = useRef(false);
   const stopped = useRef(false);
+  const lostRef = useRef(lost);
+  lostRef.current = lost;
   const submitRef = useRef(null);
+  const closeRef = useRef(null);
   const allLabelId = useId();
   const [allDay, setAllDay] = useState(null);
   const allDate = useMemo(() => (allDay ? dayToDate(allDay) : null), [allDay]);
@@ -101,19 +106,24 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
     if (running && focusLost(document.activeElement, document.body)) submitRef.current?.focus();
   }, [running]);
 
+  /* 캘린더가 없어지면 올리기와 "다시 시도"가 사라진다. 갈 곳을 잃은 포커스만 닫기로 옮긴다 */
+  useLayoutEffect(() => {
+    if (lost && !running && focusLost(document.activeElement, document.body)) closeRef.current?.focus();
+  }, [lost, running]);
+
   const send = useCallback(async (targets) => {
     if (runningRef.current || targets.length === 0) return;
     runningRef.current = true;
     let uploaded = 0;
     for (const [i, { id, file, day }] of targets.entries()) {
-      if (stopped.current) break;
+      if (stopped.current || lostRef.current) break;
       setProgress({ at: i + 1, total: targets.length });
       commit(patchRow(latest.current, id, { status: 'sending', message: '' }));
       const result = await sendPhoto(() => {
         const body = new FormData();
         body.append('file', file);
         return api(`/calendars/${calendar.id}/days/${day}/photos`, { method: 'POST', body });
-      }, { wait, isStopped: () => stopped.current, messageOf: errorMessage });
+      }, { wait, isStopped: () => stopped.current || lostRef.current, messageOf: errorMessage });
       commit(patchRow(latest.current, id, result));
       if (result.status === 'done') uploaded += 1;
     }
@@ -150,7 +160,7 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
   let progressText = '';
   if (stopping) progressText = '보내던 한 장을 마치고 닫을게요…';
   else if (running) progressText = `올리는 중 ${progress.at}/${progress.total}`;
-  else if (failed > 0) progressText = `${rows.length}장 중 ${done}장 올렸어요. ${rows.length - done}장은 올리지 못했어요.`;
+  else if (failed > 0 && !lost) progressText = `${rows.length}장 중 ${done}장 올렸어요. ${rows.length - done}장은 올리지 못했어요.`;
 
   return (
     <>
@@ -160,16 +170,17 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
           {rows.length > 1 && (
             <div className="album-upload-all">
               <span className="form-label" id={allLabelId}>모두 같은 날짜로</span>
-              <DatePicker mode="date" aria-labelledby={allLabelId} selected={allDate} disabled={running || sendable === 0} onChange={changeAll} />
+              <DatePicker mode="date" aria-labelledby={allLabelId} selected={allDate} disabled={running || lost || sendable === 0} onChange={changeAll} />
             </div>
           )}
           <ul className="album-upload-list">
-            {rows.map((row) => <UploadRow key={row.id} row={row} running={running} onDay={changeDay} onRetry={retry} />)}
+            {rows.map((row) => <UploadRow key={row.id} row={row} running={running} lost={lost} onDay={changeDay} onRetry={retry} />)}
           </ul>
           <p className="album-upload-progress" role="status">{progressText}</p>
+          {lost && !running && <AlbumWarning className="album-upload-warning">{lostNotice(done > 0 ? '남은 사진은 올리지 않았어요' : '사진을 올리지 않았어요').text}</AlbumWarning>}
           <div className="myworld-dialog-actions">
-            <button type="button" className="btn-secondary" aria-disabled={stopping} onClick={() => { if (!stopping) requestClose(); }}>{running ? '그만두기' : done > 0 ? '닫기' : '취소'}</button>
-            <button type="button" className="btn-primary" ref={submitRef} aria-disabled={running || sendable === 0} aria-busy={running} onClick={() => send(sendOrder(rows))}>{submitText}</button>
+            <button type="button" className="btn-secondary" ref={closeRef} aria-disabled={stopping} onClick={() => { if (!stopping) requestClose(); }}>{running ? '그만두기' : done > 0 || lost ? '닫기' : '취소'}</button>
+            {(running || !lost) && <button type="button" className="btn-primary" ref={submitRef} aria-disabled={running || sendable === 0} aria-busy={running} onClick={() => send(sendOrder(rows))}>{submitText}</button>}
           </div>
         </PlanModal>,
         document.querySelector('.app-layout'),
