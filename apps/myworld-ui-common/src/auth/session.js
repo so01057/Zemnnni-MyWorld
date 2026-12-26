@@ -48,6 +48,12 @@ export const LOGIN_STALLED_BODY = '다시 로그인해 주세요. 계속 이 화
 export const LOGIN_UNVERIFIED_TITLE = '연결하지 못했어요';
 export const LOGIN_UNVERIFIED_BODY = '로그인을 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
 
+/* 처음 열 때의 확인이 늦어지면 "로그인 확인 중…"을 바꾸고, 다시 시도한 것도 안 되면 본문을 바꾼다. 쓰는 곳은 위와 같다 */
+export const LOGIN_CHECKING_TEXT = '로그인 확인 중…';
+export const LOGIN_SLOW_TEXT = '연결이 늦어지고 있어요. 조금만 기다려 주세요.';
+export const LOGIN_RETRY_PENDING_LABEL = '확인 중';
+export const LOGIN_RETRY_FAILED_BODY = '아직 연결되지 않아요. 잠시 뒤 다시 시도해 주세요.';
+
 export function markLoginRedirect(storage = sessionStorageOrNull()) {
   try {
     storage?.setItem(LOGIN_RETURN_KEY, '1');
