@@ -108,12 +108,13 @@ func Build(pool *pgxpool.Pool, cfg platform.Config) *Services {
 func Router(s *Services, guard *membership.Guard) http.Handler {
 	pool := s.pool
 	auth := authclient.New(s.cfg.AuthServiceURL)
+	uploads := dayphoto.NewUploads()
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware)
 	r.Get("/health", health.Handler)
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional, guard.Middleware)
-		calendar.NewHandler(s.Calendar).Routes(r, dayphoto.NewHandler(s.DayPhoto).Mount, gifticon.NewHandler(s.Gifticon).Mount)
+		calendar.NewHandler(s.Calendar).Routes(r, dayphoto.NewHandler(s.DayPhoto, uploads).Mount, gifticon.NewHandler(s.Gifticon, uploads).Mount)
 		event.NewHandler(s.Event, s.Calendar).Routes(r, comment.NewService(pool, s.Event).Mount)
 		holiday.NewHandler(s.Holidays).Routes(r)
 		notification.NewHandler(s.Notification).Routes(r)

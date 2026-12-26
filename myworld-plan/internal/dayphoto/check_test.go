@@ -140,7 +140,7 @@ func TestUploadEndsWithItsConnection(t *testing.T) {
 
 	read, done := make(chan struct{}), make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _, err := ReadForm(w, r)
+		data, _, err := readForm(w, r)
 		close(read)
 		if err == nil {
 			_, err = Check(r.Context(), data)

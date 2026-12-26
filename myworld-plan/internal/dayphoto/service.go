@@ -103,9 +103,9 @@ func photoPrefix(p Photo) string {
 	return calendarPrefix(p.CalendarID) + jtime.FormatDate(p.Date) + "/" + p.ID + "/"
 }
 
-func fileKey(p Photo, kind string) string {
-	return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/" + kind
-}
+func versionPrefix(p Photo) string { return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/" }
+
+func fileKey(p Photo, kind string) string { return versionPrefix(p) + kind }
 
 // Service holds the day photo rules.
 type Service struct {
@@ -146,10 +146,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 	p := Photo{ID: newID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
 		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
 		ImageVersion: 1, CreateDt: platform.Now()}
-	if err := s.putFiles(ctx, p, img); err != nil {
-		return PhotoResponse{}, err
-	}
-	err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	err = StoreNew(ctx, s.pool, s.store, versionPrefix(p), img, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
@@ -170,7 +167,6 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 		return insertLog(ctx, tx, p, ActionUpload, userID, p.CreateDt)
 	})
 	if err != nil {
-		s.removeFiles(ctx, photoPrefix(p))
 		return PhotoResponse{}, err
 	}
 	slog.InfoContext(ctx, "[DayPhotoService] 사진 등록", "calendarId", calendarID, "photoId", p.ID, "cover", p.CoverYn, "operator", userID)
@@ -205,7 +201,7 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 		p = old
 		p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
 		p.ImageVersion = old.ImageVersion + 1
-		if err := s.putFiles(ctx, p, img); err != nil {
+		if err := putImage(ctx, s.store, versionPrefix(p), img); err != nil {
 			return err
 		}
 		/* Only now: the calendar is not held while the files are being stored. */
@@ -220,13 +216,40 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 	})
 	if err != nil {
 		if p.ImageVersion > old.ImageVersion {
-			s.removeFiles(ctx, photoPrefix(p)+"v"+strconv.Itoa(p.ImageVersion)+"/")
+			s.undoReplace(ctx, p)
 		}
 		return PhotoResponse{}, err
 	}
-	s.removeFiles(ctx, photoPrefix(old)+"v"+strconv.Itoa(old.ImageVersion)+"/")
+	s.removeFiles(ctx, versionPrefix(old))
 	slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
 	return responseOf(p), nil
+}
+
+/*
+ * undoReplace removes the files of a replace that failed. The next replace of the photo uses the same
+ * version, and so the same keys, and a failed commit may have gone through after all. So it takes the
+ * date's lock again, which waits for either to end, and removes the files only when the row does not
+ * point at them. When it cannot find out, the files stay.
+ */
+func (s *Service) undoReplace(ctx context.Context, p Photo) {
+	undo, cancel := undoContext(ctx)
+	defer cancel()
+	err := platform.InTx(undo, s.pool, func(tx platform.DB) error {
+		if err := lockDay(undo, tx, p.CalendarID, p.Date); err != nil {
+			return err
+		}
+		day, err := loadDay(undo, tx, p.CalendarID, p.Date)
+		if err != nil {
+			return err
+		}
+		if now, err := day.Find(p.ID); err == nil && now.ImageVersion >= p.ImageVersion {
+			return nil
+		}
+		return s.store.DeletePrefix(undo, versionPrefix(p))
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "[DayPhotoService] 바꾸다 만 파일 삭제 실패", "prefix", versionPrefix(p), "error", err)
+	}
 }
 
 // SetCover makes the photo its date's cover and returns the date's photos.
@@ -404,13 +427,6 @@ func (s *Service) Image(ctx context.Context, calendarID, photoID, kind, userID s
 // leaves only unreachable files behind.
 func (s *Service) RemoveCalendar(ctx context.Context, calendarID string) {
 	s.removeFiles(ctx, calendarPrefix(calendarID))
-}
-
-func (s *Service) putFiles(ctx context.Context, p Photo, img Image) error {
-	if err := s.store.Put(ctx, fileKey(p, KindOriginal), img.ContentType, img.Data); err != nil {
-		return err
-	}
-	return s.store.Put(ctx, fileKey(p, KindThumbnail), ThumbnailType, img.Thumbnail)
 }
 
 func (s *Service) removeFiles(ctx context.Context, prefix string) {

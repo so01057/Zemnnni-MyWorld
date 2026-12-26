@@ -103,9 +103,9 @@ func calendarPrefix(calendarID string) string { return "plan/gifticons/" + calen
 
 func prefix(g Gifticon) string { return calendarPrefix(g.CalendarID) + g.ID + "/" }
 
-func fileKey(g Gifticon, kind string) string {
-	return prefix(g) + "v" + strconv.Itoa(g.ImageVersion) + "/" + kind
-}
+func versionPrefix(g Gifticon) string { return prefix(g) + "v" + strconv.Itoa(g.ImageVersion) + "/" }
+
+func fileKey(g Gifticon, kind string) string { return versionPrefix(g) + kind }
 
 // Service holds the gifticon rules.
 type Service struct {
@@ -197,19 +197,16 @@ func (s *Service) Upload(ctx context.Context, calendarID string, d Details, data
 	g := Gifticon{ID: platform.NewID(), CalendarID: calendarID, UploaderID: userID, Title: d.Title, ExpireDate: d.ExpireDate,
 		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
 		ImageVersion: 1, UsedYn: UsedNo, CreateDt: platform.Now()}
-	if err = s.putFiles(ctx, g, img); err == nil {
-		err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-			if err := enter(ctx, tx, calendarID, userID); err != nil {
-				return err
-			}
-			if err := requireRoom(ctx, tx, calendarID); err != nil {
-				return err
-			}
-			return insert(ctx, tx, g, userID)
-		})
-	}
+	err = dayphoto.StoreNew(ctx, s.pool, s.store, versionPrefix(g), img, func(tx platform.DB) error {
+		if err := enter(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		if err := requireRoom(ctx, tx, calendarID); err != nil {
+			return err
+		}
+		return insert(ctx, tx, g, userID)
+	})
 	if err != nil {
-		s.removeFiles(ctx, prefix(g))
 		return Response{}, err
 	}
 	slog.InfoContext(ctx, "[GifticonService] 기프티콘 등록", "calendarId", calendarID, "gifticonId", g.ID, "operator", userID)
@@ -330,13 +327,6 @@ func (s *Service) Image(ctx context.Context, calendarID, id, kind, userID string
 // RemoveCalendar deletes every stored gifticon file of a calendar, as calendar.Files asks.
 func (s *Service) RemoveCalendar(ctx context.Context, calendarID string) {
 	s.removeFiles(ctx, calendarPrefix(calendarID))
-}
-
-func (s *Service) putFiles(ctx context.Context, g Gifticon, img dayphoto.Image) error {
-	if err := s.store.Put(ctx, fileKey(g, dayphoto.KindOriginal), img.ContentType, img.Data); err != nil {
-		return err
-	}
-	return s.store.Put(ctx, fileKey(g, dayphoto.KindThumbnail), dayphoto.ThumbnailType, img.Thumbnail)
 }
 
 func (s *Service) removeFiles(ctx context.Context, prefix string) {
