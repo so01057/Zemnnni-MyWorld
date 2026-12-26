@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MSG, codeMessage, failureMessage, loginFailureMessage, readJson, registerFailureMessage, signUpThenLogin } from './authFlow.js';
+import { MSG, codeMessage, confirmFailure, failureMessage, loginFailureMessage, readJson, registerFailure, signUpThenLogin, socialRegisterFailure } from './authFlow.js';
 
 const AUTH = 'http://localhost:8080';
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -30,7 +30,7 @@ const pathsOf = (calls) => calls.map((c) => c.url.slice(AUTH.length));
 
 test('화면이 쓰는 안내·오류 문구는 한 가지 말투("~어요/~주세요")다', () => {
   for (const [name, text] of Object.entries(MSG)) {
-    for (const sentence of text.split(/(?<=\.)\s+/)) assert.match(sentence, /(어요|아요|해요|돼요|주세요)\.$/, `${name}: ${sentence}`);
+    for (const sentence of text.split(/(?<=\.)\s+/)) assert.match(sentence, /(어요|아요|해요|돼요|예요|에요|주세요)\.$/, `${name}: ${sentence}`);
     assert.doesNotMatch(text, /습니다|십시오|\p{Extended_Pictographic}/u, name);
   }
 });
@@ -50,8 +50,17 @@ test('로그인 실패: 401은 아이디가 있는지 알려 주지 않는 한 �
 test('로그인 실패: 그 밖의 응답은 서버 문구를 보이지 않고, 503 AUTH048만 잠시 뒤 안내다', () => {
   assert.equal(loginFailureMessage(500, { detail: 'java.lang.IllegalStateException: made up' }), MSG.loginFailed);
   assert.equal(loginFailureMessage(502, null), MSG.loginFailed);
-  assert.equal(loginFailureMessage(403, { code: 'AUTH002', detail: '지어낸 서버 문구' }), MSG.loginFailed);
+  assert.equal(loginFailureMessage(400, { code: 'COMMON400', detail: '지어낸 서버 문구' }), MSG.loginRejected);
+  assert.equal(loginFailureMessage(404, null), MSG.loginRejected);
   assert.equal(loginFailureMessage(503, { code: 'AUTH048', detail: '지어낸 서버 문구' }), MSG.busy);
+});
+
+test('로그인 실패: 쓸 수 없는 계정은 다시 하라고 하지 않는다. 서버는 AUTH002를 401로 준다', () => {
+  assert.equal(loginFailureMessage(401, { code: 'AUTH002', detail: '지어낸 서버 문구' }), '쓸 수 없는 계정이에요. 관리자에게 문의해 주세요.');
+  assert.equal(loginFailureMessage(403, { code: 'AUTH013' }), MSG.accountUnavailable);
+  /* "잠시 뒤"는 5xx와 네트워크 오류의 글에만 있다 */
+  for (const text of [MSG.accountUnavailable, MSG.loginWrong, MSG.loginRejected]) assert.doesNotMatch(text, /잠시 뒤/);
+  for (const status of [500, 502, 503]) assert.match(loginFailureMessage(status, null), /잠시 뒤 다시 시도해 주세요\.$/);
 });
 
 test('새 오류 코드: AUTH046·AUTH047은 칸을 알려 주는 서버 문구를, 없으면 화면 문구를 보인다', () => {
@@ -65,25 +74,78 @@ test('새 오류 코드: AUTH046·AUTH047은 칸을 알려 주는 서버 문구�
 test('새 오류 코드: AUTH048(503)은 잠시 뒤 다시 시도 안내다', () => {
   assert.equal(codeMessage({ code: 'AUTH048', detail: '지금은 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.' }), MSG.busy);
   assert.equal(failureMessage({ code: 'AUTH048' }, '지어낸 기본 글'), MSG.busy);
-  assert.equal(registerFailureMessage({ code: 'AUTH048' }), MSG.busy);
+  assert.deepEqual(registerFailure(503, { code: 'AUTH048' }), { field: '', message: MSG.busy });
+  assert.deepEqual(socialRegisterFailure(503, { code: 'AUTH048' }), { field: '', message: MSG.busy });
 });
 
 test('모르는 코드와 모양이 다른 응답은 코드 문구가 없다', () => {
   for (const json of [null, undefined, {}, { code: 'AUTH010' }, { code: 'toString' }, { code: 46 }, 'AUTH046', []]) assert.equal(codeMessage(json), '');
 });
 
-test('소셜 확인·가입 실패: 아는 코드, 서버 문구, 기본 글 순서다', () => {
+test('소셜 확인·잇기·가입 실패: 아는 코드의 서버 문구는 그대로, 나머지는 기본 글이다', () => {
+  for (const code of ['AUTH009', 'AUTH013', 'AUTH014', 'AUTH015', 'AUTH016', 'AUTH017', 'AUTH018', 'AUTH045']) {
+    assert.equal(failureMessage({ code, detail: '지어낸 서버 안내' }, '지어낸 기본 글'), '지어낸 서버 안내', code);
+    assert.equal(failureMessage({ code }, '지어낸 기본 글'), '지어낸 기본 글', code);
+  }
+  for (const json of [{ detail: 'Internal Server Error' }, { code: 'COMMON500', detail: 'made up english detail' }, { code: 'toString', detail: 'made up' }, { code: ['AUTH044'], detail: 'made up' }]) {
+    assert.equal(failureMessage(json, '지어낸 기본 글'), '지어낸 기본 글');
+  }
   assert.equal(failureMessage({ code: 'AUTH044', detail: '지어낸 서버 안내' }, '지어낸 기본 글'), '지어낸 서버 안내');
   assert.equal(failureMessage({ code: 'AUTH047', detail: '닉네임에 쓸 수 없는 문자가 있습니다.' }, '지어낸 기본 글'), '닉네임에 쓸 수 없는 문자가 있습니다.');
   assert.equal(failureMessage({ detail: '' }, '지어낸 기본 글'), '지어낸 기본 글');
   assert.equal(failureMessage(null, '지어낸 기본 글'), '지어낸 기본 글');
 });
 
-test('가입 실패: 값 검사 코드만 가려 알리고, 이미 쓰는 아이디인지는 알려 주지 않는다', () => {
-  assert.equal(registerFailureMessage({ code: 'AUTH010', detail: '이미 존재하는 로그인 ID입니다.' }), MSG.registerFailed);
-  assert.equal(registerFailureMessage({ detail: 'org.postgresql.util.PSQLException: made up' }), MSG.registerFailed);
-  assert.equal(registerFailureMessage(null), MSG.registerFailed);
-  assert.equal(registerFailureMessage({ code: 'AUTH046', detail: '아이디은(는) 50자 이하여야 합니다.' }), '아이디은(는) 50자 이하여야 합니다.');
+for (const [name, status, json, next, message] of [
+  ['409 AUTH044', 409, { code: 'AUTH044', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
+  ['409 AUTH045', 409, { code: 'AUTH045', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
+  ['410 AUTH018', 410, { code: 'AUTH018', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
+  ['409 모르는 코드', 409, { code: 'MADE001', detail: 'made up english detail' }, 'login', MSG.linkFailed],
+  ['410 본문 없음', 410, null, 'login', MSG.linkFailed],
+  ['403 AUTH013', 403, { code: 'AUTH013', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
+  ['404 AUTH009', 404, { code: 'AUTH009', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
+  ['404 코드 없음', 404, null, 'stay', MSG.linkFailed],
+  ['500 영어 detail', 500, { detail: 'Internal Server Error' }, 'stay', MSG.linkFailed],
+  ['502 본문 없음', 502, null, 'stay', MSG.linkFailed],
+  ['503 AUTH048', 503, { code: 'AUTH048' }, 'stay', MSG.busy],
+  ['네트워크 오류', undefined, null, 'stay', MSG.network],
+]) {
+  test(`소셜 확인·잇기 확인 실패: ${name}이면 ${next === 'login' ? '로그인 화면으로 돌아간다' : '확인 화면에 남는다'}`, () => {
+    assert.deepEqual(confirmFailure(status, json, MSG.linkFailed), { next, message });
+  });
+}
+
+test('가입 실패: 이미 쓰는 아이디는 아이디 칸에, 닉네임 없음(AUTH016)은 닉네임 칸에 보인다', () => {
+  assert.deepEqual(registerFailure(409, { code: 'AUTH010', detail: '이미 존재하는 로그인 ID입니다.' }), { field: 'loginId', message: '이미 쓰는 아이디예요. 다른 아이디를 넣어 주세요.' });
+  assert.deepEqual(registerFailure(400, { code: 'AUTH016', detail: '닉네임을 입력해 주세요.' }), { field: 'nickname', message: '닉네임을 입력해 주세요.' });
+  assert.deepEqual(registerFailure(400, { code: 'AUTH016' }), { field: 'nickname', message: MSG.nicknameRequired });
+});
+
+test('아이디 가입 실패: 아이디 때문에 온 AUTH047이 닉네임 칸에 붙지 않는다(AUTH046도 같다)', () => {
+  for (const detail of ['아이디에 쓸 수 없는 문자가 있어요.', '닉네임에 쓸 수 없는 문자가 있어요.']) {
+    assert.deepEqual(registerFailure(400, { code: 'AUTH047', detail }), { field: '', message: detail });
+  }
+  assert.deepEqual(registerFailure(400, { code: 'AUTH046', detail: '아이디은(는) 50자 이하로 입력해 주세요.' }), { field: '', message: '아이디은(는) 50자 이하로 입력해 주세요.' });
+});
+
+test('소셜 가입 실패: 닉네임 없음·길이·문자는 모두 닉네임 칸에, 나머지는 폼의 오류 줄에 보인다', () => {
+  for (const code of ['AUTH016', 'AUTH046', 'AUTH047']) {
+    assert.deepEqual(socialRegisterFailure(400, { code, detail: '지어낸 서버 안내' }), { field: 'nickname', message: '지어낸 서버 안내' }, code);
+  }
+  assert.deepEqual(socialRegisterFailure(400, { code: 'AUTH016' }), { field: 'nickname', message: MSG.nicknameRequired });
+  assert.deepEqual(socialRegisterFailure(409, { code: 'AUTH044', detail: '지어낸 서버 안내' }), { field: '', message: '지어낸 서버 안내' });
+});
+
+test('가입 실패: 입력을 확인하라는 글은 4xx에만, 5xx는 잠시 뒤 안내이고 영어 detail은 보이지 않는다', () => {
+  for (const failure of [registerFailure, socialRegisterFailure]) {
+    for (const status of [500, 502, 503]) {
+      for (const json of [null, { detail: 'Internal Server Error' }, { code: 'COMMON500', detail: 'made up english detail' }]) {
+        assert.deepEqual(failure(status, json), { field: '', message: '가입하지 못했어요. 잠시 뒤 다시 시도해 주세요.' });
+      }
+    }
+    assert.deepEqual(failure(400, { detail: 'org.postgresql.util.PSQLException: made up' }), { field: '', message: MSG.registerFailed });
+    assert.deepEqual(failure(409, null), { field: '', message: MSG.registerFailed });
+  }
   assert.doesNotMatch(MSG.registerFailed, /이미|존재|쓰고 있는/);
 });
 
@@ -122,16 +184,17 @@ for (const [name, login] of [
 
 test('가입 실패: 로그인을 시도하지 않고 문구를 돌려준다', async () => {
   const taken = fetchWith({ '/api/v1/users': { status: 409, body: { code: 'AUTH010', detail: '이미 존재하는 로그인 ID입니다.' } } });
-  assert.deepEqual(await signUpThenLogin({ authUrl: AUTH, ...JOINER, fetchImpl: taken.fetchImpl }), { status: 'failed', message: MSG.registerFailed });
+  assert.deepEqual(await signUpThenLogin({ authUrl: AUTH, ...JOINER, fetchImpl: taken.fetchImpl }), { status: 'failed', field: 'loginId', message: MSG.loginIdTaken });
   assert.deepEqual(pathsOf(taken.calls), ['/api/v1/users']);
   const busy = fetchWith({ '/api/v1/users': { status: 503, body: { code: 'AUTH048' } } });
-  assert.deepEqual(await signUpThenLogin({ authUrl: AUTH, ...JOINER, fetchImpl: busy.fetchImpl }), { status: 'failed', message: MSG.busy });
+  assert.deepEqual(await signUpThenLogin({ authUrl: AUTH, ...JOINER, fetchImpl: busy.fetchImpl }), { status: 'failed', field: '', message: MSG.busy });
 });
 
-test('가입 요청이 연결되지 않으면 예외를 그대로 던진다(화면이 네트워크 안내로 바꾼다)', async () => {
+test('가입 요청이 연결되지 않으면 예외를 그대로 던진다(화면이 가입의 잠시 뒤 안내로 바꾼다)', async () => {
   const { calls, fetchImpl } = fetchWith({ '/api/v1/users': new TypeError('Failed to fetch') });
   await assert.rejects(signUpThenLogin({ authUrl: AUTH, ...JOINER, fetchImpl }), TypeError);
   assert.deepEqual(pathsOf(calls), ['/api/v1/users']);
+  assert.equal([...app.matchAll(/setError\(messageOf\(err, MSG\.request, MSG\.registerUnavailable\)\);/g)].length, 2, '아이디 가입과 소셜 가입');
 });
 
 test('화면: 가입만 된 경우 로그인 화면으로 보내고 아이디는 채우고 비밀번호는 비운다', () => {
@@ -139,7 +202,7 @@ test('화면: 가입만 된 경우 로그인 화면으로 보내고 아이디는
   const body = app.slice(start, app.indexOf('\n  };', start));
   assert.doesNotMatch(body, /fetch\(/, '가입 화면은 signUpThenLogin으로만 요청한다');
   assert.equal([...body.matchAll(/signUpThenLogin\(/g)].length, 1);
-  const branch = body.slice(body.indexOf("result.status === 'registered'"), body.indexOf('} else setError(result.message);'));
+  const branch = body.slice(body.indexOf("result.status === 'registered'"), body.indexOf('} else showFailure(result);'));
   for (const step of ['setInputLoginId(loginId);', "setInputPassword('');", "topLine.set(MSG.signedUp, 'info');", "setView('login');"]) {
     assert.ok(branch.includes(step), `${step}가 없다`);
   }

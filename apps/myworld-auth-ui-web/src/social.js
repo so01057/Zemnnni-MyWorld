@@ -57,6 +57,15 @@ export function searchWithoutError(search) {
 /* 정보 톤으로 보일 코드. 사용자가 스스로 취소한 것은 오류가 아니다 */
 const OAUTH_INFO_CODES = ['oauth_cancelled'];
 
+/* 소셜 버튼이 하나도 없을 때의 안내. "이 방법"이 무엇인지도, 다시 시도할 버튼도 화면에 없다 */
+export const NO_SOCIAL_LOGIN = '지금은 소셜 로그인을 쓸 수 없어요.';
+
+/* 켜진 제공자 목록에 맞춘 안내 줄. 버튼이 없으면 경고를 위 글로 바꾼다. 스스로 취소했다는 정보 안내는 그대로다 */
+export function noticeForProviders(line, providers) {
+  if (providers?.length !== 0 || !line.message || line.tone === 'info') return line;
+  return { ...line, message: NO_SOCIAL_LOGIN };
+}
+
 /* 안내 줄에 놓을 값({ message, tone }). 아는 코드가 아니면 undefined */
 export function oauthNotice(search) {
   const message = oauthErrorMessage(search);

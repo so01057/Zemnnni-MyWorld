@@ -5,7 +5,6 @@ import {
   COOKIE_BLOCKED, NETWORK_ERROR, OAUTH_REDIRECT_KEY, LoginError,
   clearOauthRedirect, cookiesBlocked, messageOf, readOauthRedirect, saveOauthRedirect,
 } from './cookieNotice.js';
-import { MSG } from './authFlow.js';
 
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -96,6 +95,7 @@ test('저장소·쿠키 접근 거부는 "서버에 연결할 수 없어요"가 
 
 test('fetch 실패(TypeError)는 네트워크 안내다', () => {
   assert.equal(messageOf(new TypeError('Failed to fetch'), '요청에 실패했습니다.'), NETWORK_ERROR);
+  assert.equal(messageOf(new TypeError('Failed to fetch'), '요청에 실패했습니다.', '지어낸 연결 안내'), '지어낸 연결 안내');
 });
 
 test('화면이 쓴 문구(LoginError)는 그대로 보인다', () => {
@@ -134,7 +134,7 @@ test('로그인 화면은 err.message를 그대로 보이지 않고, 던지는 �
   assert.doesNotMatch(app, /throw new Error\(/);
   const caught = [...app.matchAll(/catch \(err\) \{([^}]*)\}/g)].map((m) => m[1].trim());
   assert.ok(caught.length >= 4, '로그인·가입·소셜 확인·소셜 가입의 catch를 찾지 못했다');
-  for (const body of caught) assert.match(body, /^setError\(messageOf\(err, MSG\.\w+\)\);$/);
+  for (const body of caught) assert.match(body, /^setError\(messageOf\(err, MSG\.\w+(, MSG\.\w+)?\)\);$/);
 });
 
 test('쿠키가 막혀 있으면 로그인·가입·소셜 로그인 요청을 보내기 전에 멈춘다', () => {

@@ -4,13 +4,13 @@
  * @작성일 : 2026-06-26
  * @설명 : myworld ID 인증 포털 — 로그인 / 회원가입 / OAuth 확인 / OAuth 가입
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useThemePreference } from '@myworld/ui-common';
 import { allowedRedirect, parsePatterns } from './redirect.js';
 import { COOKIE_BLOCKED, LoginError, clearOauthRedirect, cookiesBlocked, messageOf, readOauthRedirect, saveOauthRedirect } from './cookieNotice.js';
 import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
-import { SOCIAL_PROVIDERS, fetchEnabledProviders, oauthNotice, searchWithoutError } from './social.js';
-import { MSG, failureMessage, loginFailureMessage, readJson, signUpThenLogin } from './authFlow.js';
+import { SOCIAL_PROVIDERS, fetchEnabledProviders, noticeForProviders, oauthNotice, searchWithoutError } from './social.js';
+import { MSG, confirmFailure, loginFailureMessage, readJson, signUpThenLogin, socialRegisterFailure } from './authFlow.js';
 import { LiveNotice } from './Notice.jsx';
 import { useNoticeLine } from './useNoticeLine.js';
 
@@ -49,6 +49,15 @@ export default function App() {
      줄로 옮기려면(요청을 보내지 않고 멈출 때) errorLine.announce(글)을 쓴다 */
   const errorLine = useNoticeLine();
   const setError = errorLine.set;
+  /* 가입 화면의 칸 아래 오류 줄. 어느 칸의 오류인지 서버 코드로 알 때만 쓴다(authFlow.js) */
+  const loginIdLine = useNoticeLine();
+  const nicknameLine = useNoticeLine();
+  const clearErrors = () => { setError(''); loginIdLine.set(''); nicknameLine.set(''); };
+  const showFailure = ({ field, message }) => {
+    if (field === 'loginId') loginIdLine.set(message);
+    else if (field === 'nickname') nicknameLine.set(message);
+    else setError(message);
+  };
   /* 소셜 로그인 안내 줄(소셜 버튼 바로 위, 버튼이 없으면 카드 위쪽). 소셜 로그인이 돌려보내며 주소에 실은 안내 코드로
      시작한다. 아는 코드만 문구가 된다(social.js). 주소는 아래 초기화에서 지우므로 처음 그릴 때의 주소로 정한다
      (effect가 두 번 돌아도 문구가 남는다). 취소는 정보 톤, 나머지는 경고 톤이다 */
@@ -58,6 +67,16 @@ export default function App() {
   const clearNotices = () => { socialLine.set(''); topLine.set(''); };
   const [submitting, setSubmitting]   = useState(false);
   const [providers, setProviders]     = useState(null);       /* 켜진 소셜 제공자. null: 읽는 중, []: 없음 또는 읽기 실패 */
+
+  /* 확인이 거절돼 로그인 화면으로 돌아왔을 때만 제목이 포커스를 받는다. 오류 줄은 role="alert"라 스스로 읽히므로
+     포커스까지 그리로 옮기면 두 번 읽힌다. 아이디 칸의 autoFocus도 이때는 끈다 */
+  const [focusTitle, setFocusTitle] = useState(false);
+  const loginTitle = useRef(null);
+  useEffect(() => {
+    if (view !== 'login' || !focusTitle) return;
+    loginTitle.current?.focus();
+    setFocusTitle(false);
+  }, [view, focusTitle]);
 
   /* "돌아가기"가 갈 곳. 주소로 받은 값을 그대로 location에 넣으면 바깥 사이트로 보내는 링크가 되고,
      javascript: 주소면 로그인 화면 출처에서 스크립트가 돈다. 허용 목록을 통과한 주소만 쓰고, 아니면 버튼을 그리지 않는다 */
@@ -104,6 +123,7 @@ export default function App() {
           }
         })
         .catch(() => { setError(MSG.network); setView('login'); });
+      /* 주소에서 대기 토큰을 지운다. 기록 항목을 바꿔치기하므로 뒤로 가거나 새로 고쳐도 확인 화면이 다시 뜨지 않는다 */
       window.history.replaceState({}, '', window.location.pathname + (redirectUri ? `?redirect_uri=${encodeURIComponent(redirectUri)}` : ''));
       return;
     }
@@ -158,7 +178,7 @@ export default function App() {
   /* ── 일반 회원가입 ── */
   const handleRegister = async (e) => {
     e.preventDefault();
-    setError('');
+    clearErrors();
     if (stopIfCookieBlocked()) return;
     if (!inputLoginId.trim() || !inputPassword || !inputNickname.trim()) {
       setError(MSG.registerRequired); return;
@@ -177,9 +197,19 @@ export default function App() {
         socialLine.set('');
         topLine.set(MSG.signedUp, 'info');
         setView('login');
-      } else setError(result.message);
-    } catch (err) { setError(messageOf(err, MSG.request)); }
+      } else showFailure(result);
+    } catch (err) { setError(messageOf(err, MSG.request, MSG.registerUnavailable)); }
     setSubmitting(false);
+  };
+
+  /* 확인이 거절돼 끝났을 때: 죽은 대기 정보를 버리고 로그인 화면에서 까닭을 보인다 */
+  const returnToLogin = (message) => {
+    setPendingToken('');
+    setPendingInfo(null);
+    setInputNickname('');
+    setError(message);
+    setFocusTitle(true);
+    setView('login');
   };
 
   /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
@@ -192,7 +222,11 @@ export default function App() {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/confirm/${encodeURIComponent(pendingToken)}`, { method: 'POST', credentials: 'include' });
       const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new LoginError(failureMessage(json, fallback));
+      else {
+        const failed = confirmFailure(res.status, json, fallback);
+        if (failed.next === 'login') returnToLogin(failed.message);
+        else setError(failed.message);
+      }
     } catch (err) { setError(messageOf(err, MSG.request)); }
     setSubmitting(false);
   };
@@ -200,9 +234,9 @@ export default function App() {
   /* ── OAuth 신규 계정 가입 ── */
   const handleOAuthRegister = async (e) => {
     e.preventDefault();
-    setError('');
+    clearErrors();
     if (stopIfCookieBlocked()) return;
-    if (!inputNickname.trim()) { setError(MSG.nicknameRequired); return; }
+    if (!inputNickname.trim()) { nicknameLine.set(MSG.nicknameRequired); return; }
     setSubmitting(true);
     try {
       const res  = await fetch(`${AUTH_URL}/api/v1/auth/oauth/register`, {
@@ -212,8 +246,8 @@ export default function App() {
       });
       const json = await readJson(res);
       if (res.ok) goToService();
-      else throw new LoginError(failureMessage(json, MSG.registerFailed));
-    } catch (err) { setError(messageOf(err, MSG.request)); }
+      else showFailure(socialRegisterFailure(res.status, json));
+    } catch (err) { setError(messageOf(err, MSG.request, MSG.registerUnavailable)); }
     setSubmitting(false);
   };
 
@@ -222,7 +256,7 @@ export default function App() {
   const socialNames = providers ?? SOCIAL_PROVIDERS;
   /* 소셜 안내 줄은 목록이 정해진 뒤에 한 곳에만 그린다(버튼 바로 위, 버튼이 없으면 카드 위쪽).
      읽는 동안 그렸다가 자리를 옮기면 줄이 새로 생겨 두 번 읽힌다 */
-  const socialNotice = providers && <LiveNotice line={socialLine.line} />;
+  const socialNotice = providers && <LiveNotice line={noticeForProviders(socialLine.line, providers)} />;
   const social = socialNames.length > 0 && (
     <div className={providers ? 'auth-social-area' : 'auth-social-area auth-social-area--pending'} aria-hidden={providers ? undefined : true}>
       <div className="auth-divider">
@@ -252,6 +286,10 @@ export default function App() {
      쿠키가 막혀 있으면 다른 오류가 없을 때도 안내가 보인다 */
   const shownError = errorLine.line.message || (cookieBlocked ? COOKIE_BLOCKED : '');
   const errorMsg = <LiveNotice line={{ ...errorLine.line, message: shownError }} />;
+  const loginIdError = <LiveNotice id="auth-login-id-error" className="auth-live--field" line={loginIdLine.line} />;
+  const nicknameError = <LiveNotice id="auth-nickname-error" className="auth-live--field" line={nicknameLine.line} />;
+  /* 칸에 오류가 있을 때만 그 칸이 오류 줄을 가리킨다 */
+  const invalidProps = ({ line }, id) => (line.message ? { 'aria-invalid': true, 'aria-describedby': id } : {});
   /* 가입한 바로 뒤에는 아이디가 채워져 있으므로 비밀번호 칸에서 시작한다 */
   const signedUp = topLine.line.message === MSG.signedUp;
 
@@ -265,12 +303,14 @@ export default function App() {
         {/* ── 로그인 ── */}
         {view === 'login' && (
           <form onSubmit={handleLogin}>
-            <h1 className="auth-title">로그인</h1>
+            <h1 className="auth-title" ref={loginTitle} tabIndex={-1}>로그인</h1>
             <p className="auth-desc">myworld 통합 계정으로 로그인하세요.</p>
 
-            <LiveNotice line={topLine.line} />
-            {socialNames.length === 0 && socialNotice}
-            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus={!signedUp} value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
+            <div className="auth-top">
+              <LiveNotice line={topLine.line} />
+              {socialNames.length === 0 && socialNotice}
+            </div>
+            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus={!signedUp && !focusTitle} value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
             <div className="auth-field auth-field--last"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" autoFocus={signedUp} value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
             {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '로그인 중...' : '로그인'}</button>
@@ -290,14 +330,14 @@ export default function App() {
             <h1 className="auth-title">회원가입</h1>
             <p className="auth-desc">myworld 통합 계정을 만드세요.</p>
 
-            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" /></div>
+            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus {...invalidProps(loginIdLine, 'auth-login-id-error')} value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" />{loginIdError}</div>
             <div className="auth-field"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
-            <div className="auth-field auth-field--last"><label className="auth-label">닉네임</label><input className="auth-input" value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" /></div>
+            <div className="auth-field auth-field--last"><label className="auth-label">닉네임</label><input className="auth-input" {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" />{nicknameError}</div>
             {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '가입 중...' : '가입 완료'}</button>
 
             <p className="auth-foot auth-foot--register">
-              이미 계정이 있으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('login'); setError(''); setInputPassword(''); setInputNickname(''); }}>로그인</button>
+              이미 계정이 있으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('login'); clearErrors(); setInputPassword(''); setInputNickname(''); }}>로그인</button>
             </p>
           </form>
         )}
@@ -351,7 +391,7 @@ export default function App() {
             {errorMsg}
 
             <button className="auth-btn" disabled={submitting} onClick={() => handleOAuthConfirm(MSG.linkFailed)}>
-              {submitting ? '잇는 중...' : '이 계정으로 잇기'}
+              {submitting ? '잇는 중...' : '이 계정에 잇기'}
             </button>
 
             <p className="auth-foot auth-foot--compact">
@@ -375,7 +415,8 @@ export default function App() {
 
             <div className="auth-field auth-field--last">
               <label className="auth-label">닉네임</label>
-              <input className="auth-input" autoFocus value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
+              <input className="auth-input" autoFocus {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
+              {nicknameError}
             </div>
             {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting} type="submit">
@@ -383,7 +424,7 @@ export default function App() {
             </button>
 
             <p className="auth-foot auth-foot--compact">
-              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { setView('login'); setError(''); }}>취소</button>
+              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { setView('login'); clearErrors(); }}>취소</button>
             </p>
           </form>
         )}

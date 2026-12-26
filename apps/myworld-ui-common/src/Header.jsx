@@ -1,6 +1,9 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { focusLeft, rovingIndex } from './rovingIndex.js';
-import { handleMoreMenuKey, isDangerAction, isOutsidePress, moreMenuSections } from './moreMenu.js';
+import { handleMoreMenuKey, isDangerAction, isOutsidePress, moreMenuSections, pendingLabelOf } from './moreMenu.js';
+import PendingStatus from './PendingStatus.jsx';
+import { placeToast } from './toastElement.js';
+import { usePendingActions } from './usePendingActions.js';
 import './themeTokens.css';
 import './header.css';
 
@@ -49,13 +52,14 @@ function CheckIcon() {
  *   children         — 헤더 오른쪽에 항상 노출되는 컨트롤. 온보딩 가이드처럼 화면 크기와
  *                      무관하게 항상 보여야 하는 것, 또는 서비스 핵심 CTA/실시간 상태 배지처럼
  *                      "더보기"에 숨기면 안 되는 것만 여기 둔다.
- *   moreActions      — [{ key?, label, onClick, disabled?, dataTour?, danger? }] 형태의 텍스트 버튼 목록.
+ *   moreActions      — [{ key?, label, onClick, disabled?, dataTour?, danger?, pendingLabel? }] 형태의 텍스트 버튼 목록.
  *                      더보기 메뉴 맨 아래, 구분선 밑에 그린다(로그아웃, 회원 탈퇴 같은 계정 동작).
  *                      dataTour를 주면 버튼에 data-tour 속성으로 그대로 붙어서 OnboardingGuide
  *                      selector('[data-tour="..."]')로 이 안의 항목도 가리킬 수 있음.
  *                      danger(선택)를 주면 오류색 글자로 그린다. 주지 않으면 key 'withdraw'만 오류색이다.
- *                      onClick이 Promise를 돌려주면(로그아웃처럼 서버 요청을 기다리는 동작) 끝날 때까지
- *                      그 버튼을 disabled로 그려 다시 눌리지 않게 한다.
+ *                      onClick이 Promise를 돌려주면(로그아웃처럼 서버 요청을 기다리는 동작) 메뉴를 연 채로 두고, 끝날 때까지
+ *                      그 버튼을 pendingLabel(로그아웃은 "로그아웃하는 중…")로 바꿔 다시 눌리지 않게 한다(aria-disabled라 포커스는 남는다).
+ *                      false로 끝나거나 실패하면 메뉴와 포커스를 그대로 두고, 그 밖에는 메뉴를 닫는다.
  *   moreChildren     — 다크모드 토글과 함께 moreActions 위(설정 묶음)에 그린다. "⋯ 더보기" 드롭다운 안에
  *                      넣고 싶은 커스텀 컨트롤(알림 벨, 테마 컬러피커 등). 화면 폭과 무관하게
  *                      항상 더보기 안에만 존재 - 헤더를 유틸리티성 버튼들로 어지럽히지 않기 위함.
@@ -78,18 +82,18 @@ export default function AppHeader({
   const [moreClosing, setMoreClosing] = useState(false);
   const moreRef = useRef(null);
   const moreBtnRef = useRef(null);
+  const moreMenuRef = useRef(null);
   const moreMenuId = useId();
 
-  /* onClick이 돌려준 Promise가 아직 끝나지 않은 동작의 키 */
-  const [pendingActions, setPendingActions] = useState([]);
+  const actionKey = (action) => action.key ?? action.label;
+  const { pendingKeys, isRunning, run } = usePendingActions();
+  const pendingAction = moreActions.find((action) => pendingKeys.includes(actionKey(action)));
   const runAction = (action) => {
-    const key = action.key ?? action.label;
-    const result = action.onClick?.();
-    closeMore();
-    if (typeof result?.then !== 'function') return;
-    setPendingActions((keys) => [...keys, key]);
-    const settle = () => setPendingActions((keys) => keys.filter((k) => k !== key));
-    result.then(settle, settle);
+    const key = actionKey(action);
+    if (isRunning(key)) return;
+    const running = run(key, action.onClick);
+    if (!running) { closeMore(); return; }
+    running.then((ok) => { if (ok && moreMenuRef.current) closeMore({ fromLostFocus: true }); });
   };
 
   useEffect(() => {
@@ -127,9 +131,16 @@ export default function AppHeader({
     if (menuOpen && focusLeft(menuRef.current, e.relatedTarget)) setMenuOpen(false);
   };
 
-  const closeMore = () => {
+  const closeMore = ({ fromLostFocus = false } = {}) => {
     setMoreClosing(true);
-    setTimeout(() => { setMoreOpen(false); setMoreClosing(false); }, 140);
+    setTimeout(() => {
+      /* 메뉴와 함께 사라질 항목에 포커스가 있으면 더보기 버튼으로 옮긴다. 누른 항목이 먼저 사라져(로그아웃 뒤의 홈) body로 빠진 것도 옮긴다.
+         바깥을 눌러 body로 간 포커스는 그대로 둔다 */
+      const active = document.activeElement;
+      if (moreMenuRef.current?.contains(active) || (fromLostFocus && active === document.body)) moreBtnRef.current?.focus();
+      setMoreOpen(false);
+      setMoreClosing(false);
+    }, 140);
   };
 
   useEffect(() => {
@@ -140,6 +151,9 @@ export default function AppHeader({
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [moreOpen]);
+
+  /* 폰 폭에서 떠 있는 toast가 메뉴를 가리지 않게 자리를 다시 잡는다 */
+  useEffect(() => { placeToast(); }, [moreOpen]);
 
   /* 더보기 메뉴도 Escape로 닫고 포커스를 더보기 버튼으로 돌린다 */
   useEffect(() => {
@@ -219,7 +233,7 @@ export default function AppHeader({
           {children}
 
           {(onToggleDarkMode || moreActions.length > 0 || moreChildren) && (
-            <div className="header-more-wrap" ref={moreRef}>
+            <div className="header-more-wrap" ref={moreRef} data-menu-root>
               <button
                 ref={moreBtnRef}
                 type="button"
@@ -231,7 +245,7 @@ export default function AppHeader({
                 title="더보기"
               >⋯</button>
               {moreOpen && (
-                <div id={moreMenuId} className={`header-more-dropdown${moreClosing ? ' closing' : ''}`}>
+                <div id={moreMenuId} className={`header-more-dropdown${moreClosing ? ' closing' : ''}`} ref={moreMenuRef}>
                   {moreMenuSections({
                     hasDarkToggle: Boolean(onToggleDarkMode),
                     hasChildren: Boolean(moreChildren),
@@ -248,18 +262,23 @@ export default function AppHeader({
                     if (section === 'divider') return (
                       <div key="divider" className="header-more-divider" role="separator" />
                     );
-                    return moreActions.map((action) => (
-                      <button
-                        key={action.key ?? action.label}
-                        type="button"
-                        className={isDangerAction(action) ? 'header-more-danger' : undefined}
-                        data-tour={action.dataTour}
-                        onClick={() => runAction(action)}
-                        disabled={action.disabled || pendingActions.includes(action.key ?? action.label)}
-                      >
-                        {action.label}
-                      </button>
-                    ));
+                    return moreActions.map((action) => {
+                      const pending = pendingKeys.includes(actionKey(action));
+                      return (
+                        <button
+                          key={actionKey(action)}
+                          type="button"
+                          className={isDangerAction(action) ? 'header-more-danger' : undefined}
+                          data-tour={action.dataTour}
+                          onClick={() => runAction(action)}
+                          disabled={action.disabled}
+                          aria-disabled={pending || undefined}
+                          aria-busy={pending || undefined}
+                        >
+                          {pending ? pendingLabelOf(action) : action.label}
+                        </button>
+                      );
+                    });
                   })}
                 </div>
               )}
@@ -268,6 +287,7 @@ export default function AppHeader({
         </div>
 
       </div>
+      <PendingStatus label={pendingAction ? pendingLabelOf(pendingAction) : ''} />
     </header>
   );
 }

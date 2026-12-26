@@ -49,6 +49,9 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     private static final Pattern OAUTH_CONFIRM_PATH = Pattern.compile("^/api/v1/auth/oauth/confirm/[A-Za-z0-9_-]{1,128}$");
     private static final String OAUTH_REGISTER_PATH = "/api/v1/auth/oauth/register";
 
+    /* 로그아웃. 실려 온 토큰을 쓸 수 없어도 auth까지 보낸다(auth가 refresh 쿠키로 끝낸다) */
+    private static final String LOGOUT_PATH = "/api/v1/auth/logout";
+
     /* invest API 경로. 라우트 Path=/api/v1/invest/** 는 /api/v1/invest 자체도 맞으므로 둘 다 본다 */
     private static final String INVEST_API_PATH = "/api/v1/invest";
 
@@ -116,7 +119,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         boolean isCorsPreflight = "OPTIONS".equalsIgnoreCase(method);
         boolean isWhitelisted = isCorsPreflight ||
                 ("POST".equalsIgnoreCase(method) && ("/api/v1/users".equals(path) || "/api/v1/auth/login".equals(path) ||
-                        "/api/v1/auth/silent".equals(path) || "/api/v1/auth/logout".equals(path) ||
+                        "/api/v1/auth/silent".equals(path) || isLogout(method, path) ||
                         "/api/v1/auth/toss/request".equals(path) || "/api/v1/auth/toss/confirm".equals(path) ||
                         isOAuthConfirmOrRegister(path))) ||
                 ("GET".equalsIgnoreCase(method) && ("/api/v1/users/check-exists".equals(path) ||
@@ -174,6 +177,11 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                         .flatMap(logoutMarker -> {
                             if (!logoutMarker.isEmpty() && issuedAt != null
                                     && issuedAt.getTime() <= Long.parseLong(logoutMarker)) {
+                                if (isLogout(method, path)) {
+                                    /* 만료되거나 서명이 틀린 토큰과 같게, 사용자 헤더 없이 넘긴다 */
+                                    log.info("[JwtAuthorizationFilter] 쓸 수 없는 토큰의 로그아웃 요청을 사용자 헤더 없이 넘김 userId={}", userId);
+                                    return chain.filter(exchange);
+                                }
                                 log.info("[JwtAuthorizationFilter] 마지막 로그아웃 이전에 발급된 토큰 차단 userId={}", userId);
                                 return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
                             }
@@ -235,6 +243,10 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     private boolean isYuunnmyAllowedOnly(final String path, final String routeMatchPath, final boolean isWhitelisted) {
         return yuunnmyAllowedCheckEnabled && !isWhitelisted
                 && (isUnder(YUUNNMY_API_PATH, path) || isUnder(YUUNNMY_API_PATH, routeMatchPath));
+    }
+
+    private static boolean isLogout(final String method, final String path) {
+        return "POST".equalsIgnoreCase(method) && LOGOUT_PATH.equals(path);
     }
 
     private static boolean isOAuthPending(final String path) {

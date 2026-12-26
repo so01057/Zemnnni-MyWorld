@@ -3,8 +3,8 @@
  * @설명 : 운영 관리(/manage...)의 문지기와 틀. 로그인하지 않았으면 SSO 로그인으로 보내고, ADMIN이 아니면 안내만 보인다.
  *        ADMIN이면 위쪽 탭(글, 댓글 설정)과 고른 화면을 그린다. 토큰의 역할은 화면 분기용이고 권한은 서버가 다시 본다.
  */
-import { useMemo } from 'react';
-import { hasRole, redirectToLogin } from '@myworld/ui-common';
+import { useEffect, useMemo } from 'react';
+import { dismissToast, hasRole, LOGIN_STALLED_BODY, LOGIN_STALLED_TITLE, redirectToLogin } from '@myworld/ui-common';
 import { AUTH_UI_URL } from '../../api.js';
 import { postAdminApi } from '../../admin/postApi.js';
 import { Link, navigate } from '../../router.jsx';
@@ -17,13 +17,17 @@ export function AdminArea({ session, route, query, dark }) {
   const { accessToken, checking, isLoggedIn, loginStalled, api } = session;
   const posts = useMemo(() => postAdminApi(api), [api]);
 
+  /* 떠 있던 toast(다른 계정으로 로그인됨 등)는 "다시 로그인" 안내와 겹치므로 치운다 */
+  const stalledShown = !checking && !isLoggedIn && loginStalled;
+  useEffect(() => { if (stalledShown) dismissToast(); }, [stalledShown]);
+
   if (checking) return <div className="state-page"><p className="state-loading">로그인 확인 중…</p></div>;
 
   /* 로그인에서 막 돌아왔는데도 토큰을 받지 못했으면 다시 보내지 않는다(끝없이 오가지 않게) */
-  if (!isLoggedIn && loginStalled) {
+  if (stalledShown) {
     return (
       <div className="state-page">
-        <StateNotice title="로그인 상태를 이어 가지 못했습니다" body="이 브라우저가 쿠키를 막고 있으면 로그인 상태를 이어 갈 수 없습니다. 쿠키를 허용한 뒤 다시 로그인해 주세요.">
+        <StateNotice title={LOGIN_STALLED_TITLE} body={LOGIN_STALLED_BODY}>
           <button type="button" className="button-primary" onClick={() => redirectToLogin(AUTH_UI_URL, window.location.href)}>다시 로그인</button>
         </StateNotice>
       </div>

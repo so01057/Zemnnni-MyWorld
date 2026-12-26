@@ -147,26 +147,20 @@ test('Retry-After는 초로 읽고, 없거나 숫자가 아니면 1초, 길어�
   assert.equal(logoutRetryDelayMs('120'), 5000);
 });
 
-test('useAuthSession의 logout은 실패하면 토큰을 지우지 않고 공통 안내를 띄운다', () => {
+test('useAuthSession의 logout은 실패하면 토큰을 지우지 않고 닫을 때까지 남는 toast를 띄우며, 다시 시도하면 앞 안내를 치운다', () => {
   const source = readFileSync(new URL('./useAuthSession.js', import.meta.url), 'utf8');
-  const body = /const logout = useMemo\(\(\) => createLogout\(\{([\s\S]*?)\}\)/.exec(source)[1];
-  assert.match(body, /request: \(\) => serverLogout\(gatewayUrl, tokenRef\.current\)/);
+  const body = /const logout = useMemo\(\(\) => createLogout\(\{([\s\S]*?)\}\), \[/.exec(source)[1];
+  assert.match(body, /dismissToast\(\);\s*return serverLogout\(gatewayUrl, tokenRef\.current\)/);
   assert.match(body, /onDone: expire/);
-  assert.match(body, /onFailed: \(\) => showNotice\(LOGOUT_FAILED_MESSAGE\)/);
+  assert.match(body, /onFailed: \(\) => showToast\(LOGOUT_FAILED_MESSAGE, \{ persist: true \}\)/);
 });
 
-test('더보기 메뉴 동작은 onClick이 돌려준 Promise가 끝날 때까지 disabled다', () => {
-  const source = readFileSync(new URL('../Header.jsx', import.meta.url), 'utf8');
-  assert.match(source, /disabled=\{action\.disabled \|\| pendingActions\.includes\(action\.key \?\? action\.label\)\}/);
-  assert.match(source, /result\.then\(settle, settle\)/);
-});
-
-test('공통 안내는 role="alert"로 그리고 닫기 버튼은 44px 이상이며 색은 토큰만 쓴다', () => {
-  const script = readFileSync(new URL('../noticeElement.js', import.meta.url), 'utf8');
+test('toast는 role="alert"로 그리고 닫기 버튼은 44px 이상이며 색은 토큰만 쓴다', () => {
+  const script = readFileSync(new URL('../toastElement.js', import.meta.url), 'utf8');
   assert.match(script, /setAttribute\('role', 'alert'\)/);
   assert.match(script, /textContent = message/);
-  const css = readFileSync(new URL('../notice.css', import.meta.url), 'utf8');
-  const close = /\.mw-notice-close \{([^}]*)\}/.exec(css)[1];
+  const css = readFileSync(new URL('../toast.css', import.meta.url), 'utf8');
+  const close = /\.mw-toast-close \{([^}]*)\}/.exec(css)[1];
   assert.match(close, /min-width:\s*44px/);
   assert.match(close, /min-height:\s*44px/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
