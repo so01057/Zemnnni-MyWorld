@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
@@ -488,7 +487,7 @@ func reviewFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, api *fake
 	if _, err := pool.Exec(ctx, `UPDATE yu_review SET drafting_yn = 'Y' WHERE review_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := CloseInterrupted(ctx, pool, false, time.Now()); err != nil {
+	if err := CloseInterrupted(ctx, pool, false, afterNow()); err != nil {
 		t.Fatal(err)
 	}
 	var drafting, reason string

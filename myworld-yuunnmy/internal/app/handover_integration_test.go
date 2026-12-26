@@ -26,6 +26,18 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+/*
+afterNow waits for the clock to move and gives the new time. The clock of Windows stands still for up
+to some milliseconds, so work just started could otherwise carry the very time it is closed "before".
+*/
+func afterNow() time.Time {
+	for was := time.Now(); ; time.Sleep(time.Millisecond) {
+		if now := time.Now(); now.Sub(was) >= time.Millisecond {
+			return now
+		}
+	}
+}
+
 /* aliveHolder is the backend pid of the session that holds aliveLock in this database, 0 when none does. */
 func aliveHolder(t *testing.T, ctx context.Context, pool *pgxpool.Pool) int {
 	t.Helper()
@@ -91,6 +103,7 @@ func TestHandoverIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := captureLogs(t)
+	afterNow()
 	second := takeOver(pool, true, itPacing)
 	eventually(t, "the second server's wait", func() bool { return strings.Contains(logs(), "앞 서버가 아직 일하고 있어") })
 	start(own)
@@ -98,7 +111,7 @@ func TestHandoverIntegration(t *testing.T) {
 		t.Fatal("the work of a server that is still alive must stay open")
 	}
 
-	/* The first finishes its draft and goes: one "ready", and only what it left open is closed. */
+	/* The first finishes its draft before it is told to stop, then goes: one "ready", and only what it left open is closed. */
 	if _, err := repo.SaveDraft(ctx, reviews.Draft{ReviewID: finishing, Title: "지어낸 초안",
 		Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}}, Report: &compose.Report{}}, "it"); err != nil {
 		t.Fatal(err)
@@ -124,9 +137,8 @@ func TestHandoverIntegration(t *testing.T) {
 		t.Fatal("a server must not close the draft it started itself")
 	}
 	second()
-	if pid := aliveHolder(t, ctx, pool); pid != 0 {
-		t.Fatalf("a server that ended still holds the lock: %d", pid)
-	}
+	/* A release that cut off a query closes the connection in the background, so the lock goes a moment later. */
+	eventually(t, "the ended server giving the lock back", func() bool { return aliveHolder(t, ctx, pool) == 0 })
 	if err := repo.FinishDrafting(ctx, own, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -146,6 +158,7 @@ func TestHandoverIntegration(t *testing.T) {
 	}
 	start(orphan)
 	logs = captureLogs(t)
+	afterNow()
 	third := takeOver(pool, true, itPacing)
 	defer third()
 	eventually(t, "the third server's wait", func() bool { return strings.Contains(logs(), "앞 서버가 아직 일하고 있어") })

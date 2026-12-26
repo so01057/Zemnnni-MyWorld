@@ -14,7 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -424,7 +423,7 @@ func styleGuideFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc S
 		VALUES ('01JTESTLLMINTERRUPTED00000', 'it', 'CLI', 'm', 'RUNNING', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if err := CloseInterrupted(ctx, pool, false, time.Now()); err != nil {
+	if err := CloseInterrupted(ctx, pool, false, afterNow()); err != nil {
 		t.Fatal(err)
 	}
 	var status string

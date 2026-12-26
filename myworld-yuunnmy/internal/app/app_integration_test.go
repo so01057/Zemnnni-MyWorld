@@ -180,7 +180,7 @@ func TestIntegration(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO yu_review_collect_run (run_id, started_at, status) VALUES ('01JTESTINTERRUPTED00000000', now(), 'RUNNING')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := CloseInterrupted(ctx, pool, false, time.Now()); err != nil {
+	if err := CloseInterrupted(ctx, pool, false, afterNow()); err != nil {
 		t.Fatal(err)
 	}
 	var status string
