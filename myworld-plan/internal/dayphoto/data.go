@@ -39,6 +39,9 @@ func loadDay(ctx context.Context, db platform.DB, calendarID string, date time.T
 
 /* findPhoto returns the photo of that calendar, PLAN045 when there is none. */
 func findPhoto(ctx context.Context, db platform.DB, calendarID, photoID string) (Photo, error) {
+	if photoID == "" {
+		return Photo{}, planerr.New(planerr.DayPhotoNotFound)
+	}
 	rows, err := db.Query(ctx, `SELECT `+photoColumns+` FROM pl_day_photos WHERE id = $1 AND calendar_id = $2`, photoID, calendarID)
 	if err != nil {
 		return Photo{}, err

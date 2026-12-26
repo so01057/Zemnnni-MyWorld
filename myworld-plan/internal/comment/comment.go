@@ -112,7 +112,7 @@ func (s *Service) Delete(ctx context.Context, eventID, commentID, userID string)
 func (s *Service) Mount(r chi.Router) {
 	r.Route("/{id}/comments", func(r chi.Router) {
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.List(r.Context(), chi.URLParam(r, "id"), web.UserID(r))
+			out, err := s.List(r.Context(), event.PathID(r), web.UserID(r))
 			web.Reply(w, r, out, err)
 		})
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
@@ -120,12 +120,12 @@ func (s *Service) Mount(r chi.Router) {
 				Content *string `json:"content"`
 			}
 			if web.Decode(w, r, &in) {
-				out, err := s.Create(r.Context(), chi.URLParam(r, "id"), in.Content, web.UserID(r))
+				out, err := s.Create(r.Context(), event.PathID(r), in.Content, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
 		r.Delete("/{commentId}", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, s.Delete(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "commentId"), web.UserID(r)))
+			web.Done(w, r, s.Delete(r.Context(), event.PathID(r), web.PathID(r, "commentId"), web.UserID(r)))
 		})
 	})
 }

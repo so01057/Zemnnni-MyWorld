@@ -181,11 +181,11 @@ func (h *Handler) mountAlbum(r chi.Router) {
 			}
 			after = &c
 		}
-		out, err := h.svc.Album(r.Context(), chi.URLParam(r, "id"), after, limit, web.UserID(r))
+		out, err := h.svc.Album(r.Context(), web.PathID(r, "id"), after, limit, web.UserID(r))
 		web.Reply(w, r, out, err)
 	})
 	r.Get("/{id}/photo-months", func(w http.ResponseWriter, r *http.Request) {
-		out, err := h.svc.Months(r.Context(), chi.URLParam(r, "id"), web.UserID(r))
+		out, err := h.svc.Months(r.Context(), web.PathID(r, "id"), web.UserID(r))
 		web.Reply(w, r, out, err)
 	})
 	r.Delete("/{id}/photos", func(w http.ResponseWriter, r *http.Request) {
@@ -200,6 +200,6 @@ func (h *Handler) mountAlbum(r chi.Router) {
 			web.Reply(w, r, nil, err)
 			return
 		}
-		web.Done(w, r, h.svc.DeleteMany(r.Context(), chi.URLParam(r, "id"), ids, web.UserID(r)))
+		web.Done(w, r, h.svc.DeleteMany(r.Context(), web.PathID(r, "id"), ids, web.UserID(r)))
 	})
 }

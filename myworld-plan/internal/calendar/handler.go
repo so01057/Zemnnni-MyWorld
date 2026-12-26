@@ -40,31 +40,31 @@ func (h *Handler) Routes(r chi.Router, sub ...func(chi.Router)) {
 			}
 		})
 		r.Get("/{id}", func(w http.ResponseWriter, r *http.Request) {
-			out, err := h.svc.Get(r.Context(), chi.URLParam(r, "id"), web.UserID(r))
+			out, err := h.svc.Get(r.Context(), web.PathID(r, "id"), web.UserID(r))
 			web.Reply(w, r, out, err)
 		})
 		r.Put("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			var in CreateRequest
 			if web.Decode(w, r, &in) {
-				out, err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in, web.UserID(r))
+				out, err := h.svc.Update(r.Context(), web.PathID(r, "id"), in, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, h.svc.Delete(r.Context(), chi.URLParam(r, "id"), web.UserID(r)))
+			web.Done(w, r, h.svc.Delete(r.Context(), web.PathID(r, "id"), web.UserID(r)))
 		})
 		r.Delete("/{id}/members/{userId}", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, h.svc.RemoveMember(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "userId"), web.UserID(r)))
+			web.Done(w, r, h.svc.RemoveMember(r.Context(), web.PathID(r, "id"), web.PathID(r, "userId"), web.UserID(r)))
 		})
 		r.Put("/{id}/nickname", func(w http.ResponseWriter, r *http.Request) {
 			var in NicknameRequest
 			if web.Decode(w, r, &in) {
-				out, err := h.svc.UpdateNickname(r.Context(), chi.URLParam(r, "id"), in.Nickname, web.UserID(r))
+				out, err := h.svc.UpdateNickname(r.Context(), web.PathID(r, "id"), in.Nickname, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
 		r.Post("/{id}/invite-code/regenerate", func(w http.ResponseWriter, r *http.Request) {
-			out, err := h.svc.RegenerateInviteCode(r.Context(), chi.URLParam(r, "id"), web.UserID(r))
+			out, err := h.svc.RegenerateInviteCode(r.Context(), web.PathID(r, "id"), web.UserID(r))
 			web.Reply(w, r, out, err)
 		})
 		for _, mount := range sub {

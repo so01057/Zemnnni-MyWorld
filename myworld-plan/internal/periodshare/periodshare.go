@@ -261,12 +261,12 @@ func (h *Handler) Mount(r chi.Router) {
 				Label *string `json:"label"`
 			}
 			if web.Decode(w, r, &in) {
-				out, err := h.svc.UpdateLabel(r.Context(), chi.URLParam(r, "id"), in.Label, web.UserID(r))
+				out, err := h.svc.UpdateLabel(r.Context(), web.PathID(r, "id"), in.Label, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, h.svc.Revoke(r.Context(), chi.URLParam(r, "id"), web.UserID(r)))
+			web.Done(w, r, h.svc.Revoke(r.Context(), web.PathID(r, "id"), web.UserID(r)))
 		})
 	})
 }

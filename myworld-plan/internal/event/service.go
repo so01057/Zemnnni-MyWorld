@@ -61,7 +61,7 @@ func (s *Service) InRange(ctx context.Context, calendarID *string, userID string
 		return nil, err
 	}
 	var ids []string
-	if calendarID != nil && strings.TrimSpace(*calendarID) != "" {
+	if calendarID != nil {
 		if _, err := calendar.RequireMembership(ctx, s.pool, *calendarID, userID); err != nil {
 			return nil, err
 		}
@@ -788,6 +788,9 @@ func FindEvent(ctx context.Context, db platform.DB, id string) (Event, error) {
 }
 
 func findEvent(ctx context.Context, db platform.DB, id string) (Event, error) {
+	if id == "" {
+		return Event{}, planerr.New(planerr.EventNotFound)
+	}
 	rows, err := db.Query(ctx, `SELECT `+eventColumns+` FROM pl_events WHERE id = $1`, id)
 	if err != nil {
 		return Event{}, err
@@ -812,6 +815,9 @@ func findOccurrence(ctx context.Context, db platform.DB, ruleID string, date tim
 }
 
 func findRule(ctx context.Context, db platform.DB, id string) (Rule, error) {
+	if id == "" {
+		return Rule{}, planerr.New(planerr.RecurrenceRuleNotFound)
+	}
 	rows, err := db.Query(ctx, `SELECT `+ruleColumns+` FROM pl_recurrence_rules WHERE id = $1`, id)
 	if err != nil {
 		return Rule{}, err

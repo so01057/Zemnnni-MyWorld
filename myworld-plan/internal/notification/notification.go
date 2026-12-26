@@ -167,7 +167,7 @@ func (h *Handler) Routes(r chi.Router) {
 			web.Reply(w, r, map[string]int64{"count": n}, err)
 		})
 		r.Put("/{id}/read", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, h.svc.MarkRead(r.Context(), chi.URLParam(r, "id"), web.UserID(r)))
+			web.Done(w, r, h.svc.MarkRead(r.Context(), web.PathID(r, "id"), web.UserID(r)))
 		})
 		r.Put("/read-all", func(w http.ResponseWriter, r *http.Request) {
 			web.Done(w, r, h.svc.MarkAllRead(r.Context(), web.UserID(r)))

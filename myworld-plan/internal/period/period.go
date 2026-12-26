@@ -319,12 +319,12 @@ func (h *Handler) Routes(r chi.Router, sub ...func(chi.Router)) {
 		r.Put("/markers/{id}", func(w http.ResponseWriter, r *http.Request) {
 			var in MarkerRequest
 			if web.Decode(w, r, &in) {
-				out, err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in, web.UserID(r))
+				out, err := h.svc.Update(r.Context(), web.PathID(r, "id"), in, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
 		r.Delete("/markers/{id}", func(w http.ResponseWriter, r *http.Request) {
-			web.Done(w, r, h.svc.Delete(r.Context(), chi.URLParam(r, "id"), web.UserID(r)))
+			web.Done(w, r, h.svc.Delete(r.Context(), web.PathID(r, "id"), web.UserID(r)))
 		})
 		r.Get("/predictions", ranged(h.svc.Predictions))
 		r.Get("/shared", ranged(h.svc.Shared))

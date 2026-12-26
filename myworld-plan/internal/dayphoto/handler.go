@@ -24,7 +24,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) Mount(r chi.Router) {
 	r.Route("/{id}/days/{date}", func(r chi.Router) {
 		r.Get("/photos", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
-			out, err := h.svc.List(r.Context(), chi.URLParam(r, "id"), date, web.UserID(r))
+			out, err := h.svc.List(r.Context(), web.PathID(r, "id"), date, web.UserID(r))
 			web.Reply(w, r, out, err)
 		}))
 		r.Post("/photos", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
@@ -33,7 +33,7 @@ func (h *Handler) Mount(r chi.Router) {
 				web.Reply(w, r, nil, err)
 				return
 			}
-			out, err := h.svc.Upload(r.Context(), chi.URLParam(r, "id"), date, data, web.UserID(r))
+			out, err := h.svc.Upload(r.Context(), web.PathID(r, "id"), date, data, web.UserID(r))
 			web.Reply(w, r, out, err)
 		}))
 		r.Put("/cover", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
@@ -41,12 +41,12 @@ func (h *Handler) Mount(r chi.Router) {
 				PhotoID string `json:"photoId"`
 			}
 			if web.Decode(w, r, &in) {
-				out, err := h.svc.SetCover(r.Context(), chi.URLParam(r, "id"), date, in.PhotoID, web.UserID(r))
+				out, err := h.svc.SetCover(r.Context(), web.PathID(r, "id"), date, web.ID(in.PhotoID), web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		}))
 		r.Get("/photo-logs", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
-			out, err := h.svc.Logs(r.Context(), chi.URLParam(r, "id"), date, web.UserID(r))
+			out, err := h.svc.Logs(r.Context(), web.PathID(r, "id"), date, web.UserID(r))
 			web.Reply(w, r, out, err)
 		}))
 	})
@@ -54,7 +54,7 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Get("/{id}/photo-covers", func(w http.ResponseWriter, r *http.Request) {
 		from, fromOK := web.QueryDate(r, "from")
 		to, toOK := web.QueryDate(r, "to")
-		out, err := h.svc.Covers(r.Context(), chi.URLParam(r, "id"), datePtr(from, fromOK), datePtr(to, toOK), web.UserID(r))
+		out, err := h.svc.Covers(r.Context(), web.PathID(r, "id"), datePtr(from, fromOK), datePtr(to, toOK), web.UserID(r))
 		web.Reply(w, r, out, err)
 	})
 	r.Put("/{id}/photos/{photoId}", func(w http.ResponseWriter, r *http.Request) {
@@ -63,11 +63,11 @@ func (h *Handler) Mount(r chi.Router) {
 			web.Reply(w, r, nil, err)
 			return
 		}
-		out, err := h.svc.Replace(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), data, web.UserID(r))
+		out, err := h.svc.Replace(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), data, web.UserID(r))
 		web.Reply(w, r, out, err)
 	})
 	r.Delete("/{id}/photos/{photoId}", func(w http.ResponseWriter, r *http.Request) {
-		web.Done(w, r, h.svc.Delete(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), web.UserID(r)))
+		web.Done(w, r, h.svc.Delete(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), web.UserID(r)))
 	})
 	r.Get("/{id}/photos/{photoId}/"+KindOriginal, h.image(KindOriginal))
 	r.Get("/{id}/photos/{photoId}/"+KindThumbnail, h.image(KindThumbnail))
@@ -92,12 +92,12 @@ func (h *Handler) withDate(next func(http.ResponseWriter, *http.Request, time.Ti
  */
 func (h *Handler) image(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		f, err := h.svc.Image(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "photoId"), kind, web.UserID(r))
+		f, err := h.svc.Image(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), kind, web.UserID(r))
 		if err != nil {
 			response.Fail(w, r, err)
 			return
 		}
-		etag := `"` + chi.URLParam(r, "photoId") + "-" + strconv.Itoa(f.Version) + "-" + kind + `"`
+		etag := `"` + web.PathID(r, "photoId") + "-" + strconv.Itoa(f.Version) + "-" + kind + `"`
 		w.Header().Set("ETag", etag)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.URL.Query().Get("v") == strconv.Itoa(f.Version) {
