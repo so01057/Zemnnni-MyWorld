@@ -20,7 +20,7 @@ Work the zstack way with `/zstack:zemnnni-mode`. Shared principles, playbooks, l
 
 ```bash
 npm run verify          # lint + Java, Go, web, and autopost checks for the units changed since main (VERIFY_ALL=1 for everything)
-npm run verify:lint     # conventions + local production DB guard self-test, no network or Docker, a few seconds
+npm run verify:lint     # conventions + React hook order (needs npm ci) + local production DB guard self-test, no network or Docker, a few seconds
 npm run verify:e2e      # local stack + gateway smoke flows + integration tests of the changed Go modules + the web apps changed since main at desktop and phone width, light and dark (E2E_SCREENS_ALL=1 for every app), a few minutes when the stack is up
 npm run verify:full     # verify + verify:e2e: the exit condition of unattended runs
 ```
@@ -82,6 +82,8 @@ Each rule paired with what enforces it (pstack `/correct`). When a "judgment" ru
 | Vite apps are in `workspaces` | lint `web-workspace-registered` (react pack) |
 | Vite apps ship PWA files | lint `web-pwa-files` (react pack) |
 | Dates use the shared `DatePicker` | lint `web-use-common-datepicker` (project) |
+| React hooks run in the same order on every render, no exceptions list | root `eslint.config.mjs` (`react-hooks/rules-of-hooks`, run by `verify.sh lint`) |
+| Every app opens through the real login path (silent login, and no login) | `silent-login` and `login-none` scenes in `scripts/e2e-screens.mjs`, presence checked by `--self-test` |
 | Translations match their source | lint `doc-translation-in-sync` (zstack engine) |
 | No secrets in code, config, defaults, or history | lint `secret-no-literal`, `secret-no-k8s-data`, `secret-no-key-files` (zstack engine) + CI `secret-scan` |
 | Only CI merges, sensitive paths merge only after the verifier's security check (`security-ok`) or the owner | branch protection on `main` + CI `verify` workflow + `owner-gate` (`.github/CODEOWNERS`) |

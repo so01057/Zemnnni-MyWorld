@@ -48,6 +48,8 @@
     "stack:clean": "bash scripts/stack-clean.sh"
   },
   "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-plugin-react-hooks": "^4.6.0",
     "playwright": "1.63.0"
   }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatWon, photoPlanSummary, photoPlanView, shapeLabel, slotLabel, useValue } from './photoPlan.js';
+import { formatWon, photoPlanSummary, photoPlanView, shapeLabel, slotLabel, pickedUse } from './photoPlan.js';
 
 const photos = [
   { photoId: 'p1', fileName: '01_out.jpg', analysis: { kind: 'exterior', score: 4 } },
@@ -55,7 +55,7 @@ test('photoPlanView: 계획이 없으면 이유만, 둘 다 없으면 null', () 
   assert.equal(photoPlanSummary(v), '사진 배치 · 계획 없음');
 });
 
-test('useValue', () => {
-  assert.equal(useValue({ use: 'IN' }), 'IN');
-  assert.equal(useValue({ use: null }), '');
+test('pickedUse', () => {
+  assert.equal(pickedUse({ use: 'IN' }), 'IN');
+  assert.equal(pickedUse({ use: null }), '');
 });
