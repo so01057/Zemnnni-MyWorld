@@ -58,7 +58,8 @@ public enum AuthErrorCode implements ErrorCode {
     OAUTH_ACCOUNT_IN_USE(HttpStatus.CONFLICT, "AUTH045"),
     FIELD_TOO_LONG(HttpStatus.BAD_REQUEST, "AUTH046"),
     FIELD_CHARACTER_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "AUTH047"),
-    SESSION_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "AUTH048");
+    SESSION_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "AUTH048"),
+    FIELD_TOO_SHORT(HttpStatus.BAD_REQUEST, "AUTH049");
 
     private final HttpStatus status;
     private final String code;

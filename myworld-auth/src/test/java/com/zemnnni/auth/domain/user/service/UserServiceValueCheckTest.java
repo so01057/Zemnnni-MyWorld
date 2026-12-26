@@ -81,6 +81,22 @@ class UserServiceValueCheckTest {
     }
 
     @Test
+    @DisplayName("새 아이디로 쓸 수 없는 값은 가입과 아이디 중복 확인이 같은 오류로 조회 전에 거절한다")
+    void newLoginIdRule() {
+        java.util.Map<String, AuthErrorCode> rejected = java.util.Map.of(
+                "abc", AuthErrorCode.FIELD_TOO_SHORT,
+                "a".repeat(31), AuthErrorCode.FIELD_TOO_LONG,
+                " t95user", AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED,
+                "t95user ", AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED,
+                "지어낸아이디", AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        rejected.forEach((value, expected) -> {
+            assertRejected(() -> service.checkLoginIdExists(value), expected);
+            assertRejected(() -> service.registerUser(value, "made-up", "t95"), expected);
+        });
+        verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
+    @Test
     @DisplayName("가입의 길이·문자 검사")
     void registrationShape() {
         assertRejected(() -> service.registerUser("u".repeat(UserService.LOGIN_ID_MAX_LENGTH + 1), "made-up", "t82"),
@@ -108,8 +124,7 @@ class UserServiceValueCheckTest {
         }
         verifyNoInteractions(userRepository, passwordEncoder);
 
-        org.mockito.BDDMockito.given(userRepository.findByLoginId("t82-user")).willReturn(java.util.Optional.of(
-                com.zemnnni.auth.domain.user.entity.User.builder().id("01hqp15user000000000000000").build()));
+        org.mockito.BDDMockito.given(userRepository.countByLowerLoginId("t82-user")).willReturn(1L);
         assertThatThrownBy(() -> service.registerUser("t82-user", "made" + (char) 0x200B + "up", "t82"))
                 .isInstanceOf(ZemnnniException.class)
                 .extracting(e -> ((ZemnnniException) e).getErrorCode()).isNotEqualTo(AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
@@ -127,8 +142,7 @@ class UserServiceValueCheckTest {
         }
         verifyNoInteractions(userRepository, passwordEncoder);
 
-        org.mockito.BDDMockito.given(userRepository.findByLoginId("t82-user")).willReturn(java.util.Optional.of(
-                com.zemnnni.auth.domain.user.entity.User.builder().id("01hqp15user000000000000000").build()));
+        org.mockito.BDDMockito.given(userRepository.countByLowerLoginId("t82-user")).willReturn(1L);
         for (String nickname : new String[] {family, "닉네임 " + family, "t82" + (char) 0x200C + "user"}) {
             assertRejected(() -> service.registerUser("t82-user", "made-up", nickname), AuthErrorCode.LOGIN_ID_DUPLICATED);
         }

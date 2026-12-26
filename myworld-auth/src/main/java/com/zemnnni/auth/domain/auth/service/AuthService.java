@@ -19,6 +19,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.UlidUtils;
@@ -105,7 +106,7 @@ public class AuthService {
         log.debug("[AuthService] 로그인 인증 프로세스 수신 - ID: {}", request.getLoginId());
 
         /* 1. 로그인 ID로 회원 DB 스캔 */
-        final User user = userRepository.findByLoginId(request.getLoginId()).orElse(null);
+        final User user = findLoginUser(request.getLoginId());
 
         /* 2. 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder). 견줄 비밀번호가 없는 요청도 견주기는 하고 로그인 실패로 답한다 */
         final boolean hasPassword = user != null && PasswordMatcher.hasPassword(user.getPassword());
@@ -139,6 +140,17 @@ public class AuthService {
         final UserPreferenceResponse prefResponse = UserPreferenceResponse.of(pref);
 
         return new AuthTokens(new LoginResponse(accessToken, userDetail, prefResponse), refreshToken);
+    }
+
+    /* 받은 아이디 그대로 먼저 찾고, 없을 때만 소문자로 바꾼 값으로 한 번 더 찾는다. 새 아이디는 소문자로 저장되기 때문이다.
+       새 아이디의 규칙은 보지 않는다. 전에 만든 아이디는 그대로 로그인한다 */
+    private User findLoginUser(final String loginId) {
+        final User exact = userRepository.findByLoginId(loginId).orElse(null);
+        final String lowered = InputText.lowerCaseAscii(loginId);
+        if (exact != null || lowered.equals(loginId)) {
+            return exact;
+        }
+        return userRepository.findByLoginId(lowered).orElse(null);
     }
 
     /**

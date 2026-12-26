@@ -9,6 +9,7 @@
  *        U+2028, U+2029, 짝 없는 surrogate. 비밀번호에는 쓰지 않는다.
  *        U+200C와 U+200D는 자유 글자 값(닉네임, 이름, 설명 등, checkVisible)에서는 받고
  *        아이디 성격의 값(checkIdentifier)에서는 받지 않는다.
+ *        새로 만드는 아이디(newLoginId)는 영문 소문자, 숫자, _ . - 만 받고 대문자는 소문자로 바꿔 받는다(T-95a).
  *        사람이 적은 닉네임(nickname)은 NFC로 맞춘 값으로 보고, 보이는 글자가 하나도 없으면 빈 값으로 다룬다(T-89).
  */
 package com.zemnnni.auth.global.validation;
@@ -17,8 +18,12 @@ import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
 
 import java.text.Normalizer;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 public final class InputText {
+
+    private static final Pattern LOGIN_ID_CHARACTERS = Pattern.compile("[a-z0-9_.-]+");
 
     private InputText() {
     }
@@ -51,6 +56,27 @@ public final class InputText {
     /* 아이디 성격의 한 줄 값 검사. 보이지 않는 문자를 U+200C, U+200D까지 모두 받지 않는다 */
     public static void checkIdentifier(final String value, final String field, final int maxLength) {
         check(value, field, maxLength, false, Invisible.ALL);
+    }
+
+    /* 새로 만드는 아이디를 검사하고 저장할 값(소문자)을 돌려준다. 앞뒤 빈칸은 떼지 않고 거절한다.
+       이미 저장된 아이디와 로그인에는 쓰지 않는다 */
+    public static String newLoginId(final String value, final int minLength, final int maxLength) {
+        final String lowered = lowerCaseAscii(value);
+        if (!LOGIN_ID_CHARACTERS.matcher(lowered).matches()) {
+            throw new ZemnnniException(AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED, "아이디");
+        }
+        if (lowered.length() > maxLength) {
+            throw new ZemnnniException(AuthErrorCode.FIELD_TOO_LONG, "아이디", maxLength);
+        }
+        if (lowered.length() < minLength) {
+            throw new ZemnnniException(AuthErrorCode.FIELD_TOO_SHORT, "아이디", minLength);
+        }
+        return lowered;
+    }
+
+    /* ASCII로만 된 값을 소문자로 바꾼다. 다른 문자가 섞인 값은 그대로 돌려준다(다른 문자 체계의 글자가 영문으로 바뀌지 않게) */
+    public static String lowerCaseAscii(final String value) {
+        return value.chars().allMatch(c -> c < 0x80) ? value.toLowerCase(Locale.ROOT) : value;
     }
 
     /* 사람이 적은 닉네임을 검사하고 저장할 값(NFC)을 돌려준다. 보이는 글자가 없으면 닉네임이 없는 것과 같다 */
