@@ -336,7 +336,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
             {manualValue && !manualOpen && (
               <button type="button" ref={editRef} className="btn btn-secondary btn-small" onClick={goManual}>고치기</button>
             )}
-            <button type="button" ref={clearRef} className="btn btn-secondary btn-small" onClick={clear}>지우기</button>
+            <button type="button" ref={clearRef} className="btn btn-text btn-small" onClick={clear}>지우기</button>
           </div>
         </>
       ) : searchWay && (
@@ -361,7 +361,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           {notice && <p className="muted small place-notice">{notice}</p>}
           {manualLink(manual) && (
             <div className="place-actions">
-              <button type="button" className="btn btn-small btn-secondary place-tap" onClick={removeLink}>지도 링크 빼기</button>
+              <button type="button" className="btn btn-small btn-secondary" onClick={removeLink}>지도 링크 빼기</button>
             </div>
           )}
           <div className="place-actions">
@@ -373,7 +373,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {searchWay && warning && (
         <>
           <p className="inline-warning" id={warnId}><span aria-hidden="true">! </span>{state.message}</p>
-          {state.query && <div className="place-actions"><button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>주소 직접 넣기</button></div>}
+          {state.query && <div className="place-actions"><button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button></div>}
         </>
       )}
       {searchWay && open && (
@@ -381,7 +381,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (
             <>
               <p className="muted small">{NO_RESULTS_TEXT}</p>
-              <button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>주소 직접 넣기</button>
+              <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button>
             </>
           ) : (
             <>
@@ -401,7 +401,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                 );
               })}
             </ul>
-            <button type="button" className="btn btn-small btn-secondary place-tap" onClick={goManual}>찾는 곳이 없어요. 직접 넣기</button>
+            <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>찾는 곳이 없어요. 직접 넣기</button>
             </>
           )}
           {!searching && <button type="button" className="btn btn-small btn-secondary" onClick={close}>닫기</button>}

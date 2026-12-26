@@ -260,7 +260,7 @@ function DraftSection({ review, drafts, poll, error, locked, finished, onDelete,
                   <span className={`chip chip-${String(d.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[d.status] ?? d.status}</span>
                 </Link>
                 {del.show && (
-                  <button type="button" className="btn btn-secondary btn-danger-text draft-delete"
+                  <button type="button" className="btn btn-text btn-danger-text draft-delete"
                           aria-label={`${d.version}번째 초안 지우기`} aria-disabled={del.reason ? true : undefined}
                           aria-describedby={del.reason ? reasonId : undefined}
                           onClick={() => { if (!del.reason) onDelete(d); }}>지우기</button>
@@ -286,9 +286,9 @@ function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
   const id = fid('extraRequest');
   return (
     <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 className="section-title" id={`${id}-title`}>작가에게 추가 요청</h2>
+      <h2 className="section-title" id={`${id}-title`}>작가에게 추가 요청 (선택)</h2>
       <div className="field">
-        <label className="field-label" htmlFor={id}>작가에게 추가 요청(선택)</label>
+        <label className="visually-hidden" htmlFor={id}>작가에게 추가 요청 (선택)</label>
         <textarea id={id} className="input textarea" rows={3} value={form.extraRequest} readOnly={readOnly}
                   placeholder="예: 주차 되는지 찾아서 한 줄 넣어 줘"
                   aria-invalid={error ? 'true' : undefined} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
@@ -636,7 +636,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {readOnly && <Notice tone="info">{lockedNotice(review.status)}</Notice>}
         {!isNew && (
           <div className="review-delete-row">
-            <button type="button" className="btn btn-secondary btn-danger-text"
+            <button type="button" className="btn btn-text btn-danger-text"
                     aria-disabled={deleteBlocked ? true : undefined} aria-describedby={deleteBlocked ? 'review-delete-reason' : undefined}
                     onClick={() => { if (!deleteBlocked) setDeletingReview(true); }}>리뷰 지우기</button>
             {deleteBlocked && <span className="lock-reason small" id="review-delete-reason">{deleteBlocked}</span>}
@@ -648,30 +648,32 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} setErrors={setErrors} placeMode={placeMode} setPlaceMode={setPlaceMode} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
-          {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}
+          {!readOnly && <p className="muted small card-lead" id={fid('menus-lead')}>초안이 이 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}
           <MenusEditor idBase={base} lines={form.menus} errors={errors} readOnly={readOnly}
                        onChange={(menus) => { setForm((f) => ({ ...f, menus })); setErrors((e) => settleMenusError(e, menus)); }} />
         </section>
         <section className="card" aria-labelledby={fid('points-label')}>
           <h2 className="section-title" id={fid('points-label')}>포인트</h2>
-          <p className="muted small">기억하고 싶은 것을 한 줄에 하나씩. 메뉴, 맛, 가격, 분위기 무엇이든 짧게 적어요.</p>
+          <p className="muted small card-lead">맛, 가격, 분위기처럼 기억하고 싶은 것을 한 줄에 하나씩.</p>
           <PointsEditor idBase={base} lines={form.points} errors={errors} disabled={readOnly}
                         onChange={(points) => setForm((f) => ({ ...f, points }))} />
         </section>
         <section className="card" aria-labelledby={fid('conceptId-label')}>
           <h2 className="section-title" id={fid('conceptId-label')}>포스팅 컨셉</h2>
-          <p className="muted small">초안의 분위기예요. 말투는 블로그 말투 가이드를 따라요.</p>
+          <p className="muted small card-lead">초안의 분위기예요. 말투는 말투 가이드를 따라요.</p>
           <ConceptPicker idBase={base} concepts={concepts} value={form.conceptId} error={errors.conceptId} disabled={readOnly}
                          previousName={review?.conceptName && !form.conceptId ? review.conceptName : null}
                          onRetry={concepts.reload} onChange={(conceptId) => setForm((f) => ({ ...f, conceptId }))} />
         </section>
         <ExtraRequestCard fid={fid} form={form} setForm={setForm} error={errors.extraRequest} readOnly={readOnly} />
       </form>
-      <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
-                    setReview={setReview} reload={reloadReview} readOnly={readOnly}
-                    menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
-      {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished}
-                                 onDelete={(d) => { setDraftDeleted(''); setDeletingDraft(d); }} deletedText={draftDeleted} />}
+      <div className="stack review-side">
+        <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId}
+                      setReview={setReview} reload={reloadReview} readOnly={readOnly}
+                      menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
+        {!isNew && <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished}
+                                   onDelete={(d) => { setDraftDeleted(''); setDeletingDraft(d); }} deletedText={draftDeleted} />}
+      </div>
       {deletingReview && (
         <ReviewDeleteDialog reviews={reviews} review={review} draftCount={drafts ? drafts.length : undefined}
                             onClose={() => setDeletingReview(false)} onDeleted={onReviewDeleted} />

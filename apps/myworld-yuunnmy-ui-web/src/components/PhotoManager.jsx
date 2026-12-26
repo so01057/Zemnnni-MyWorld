@@ -17,7 +17,7 @@
  *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { AuthorizedImage, ProgressBar } from '@myworld/ui-common';
+import { AuthorizedImage, ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import {
@@ -107,7 +107,7 @@ function AnalysisLine({ photo }) {
   return (
     <div className="photo-analysis">
       <p className="photo-chips">
-        {eff.kind && <span className="chip chip-kind">{KIND_LABELS[eff.kind]}{eff.menu ? ` · ${eff.menu}` : ''}</span>}
+        {eff.kind && <span className="photo-kind">{KIND_LABELS[eff.kind]}{eff.menu ? ` · ${eff.menu}` : ''}</span>}
         {ownerEdited(eff) && <span className="chip chip-owner">직접 고침</span>}
         {stars && <span className="score-stars" role="img" aria-label={stars.label}>{stars.stars}</span>}
       </p>
@@ -123,6 +123,8 @@ function LocalPreview({ item }) {
   if (!url || broken) return <span className="photo-local-placeholder" aria-hidden="true">미리보기 없음</span>;
   return <img src={url} alt="" className="photo-thumb" onError={() => setBroken(true)} draggable={false} />;
 }
+
+const PHOTO_VIEWS = [{ value: 'groups', label: '종류별' }, { value: 'order', label: '올린 순서' }];
 
 const STATE_TEXT = { waiting: '기다리는 중', uploading: '올리는 중', failed: '실패' };
 
@@ -488,16 +490,16 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       {progress && <ProgressBar label={progress} />}
       <div className="section-head">
         <h2 className="section-title" id="photos-title">사진</h2>
-        <span className="muted small" aria-live="polite">{count}/{PHOTO_MAX_COUNT}장{readOnly ? '' : ` · ${slots}장 더 올릴 수 있어요`}</span>
+        <span className="muted small" aria-live="polite">{count}/{PHOTO_MAX_COUNT}장</span>
       </div>
       {!readOnly && (
         <>
           <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(e) => pick(e.target.files)} />
-          <button type="button" ref={pickRef} className="btn btn-primary btn-block btn-add-photo" disabled={locked || slots === 0}
+          <button type="button" ref={pickRef} className="btn btn-secondary btn-block btn-add-photo" disabled={locked || slots === 0}
                   aria-describedby={drafting ? 'photo-lock' : 'photo-hint'} onClick={() => fileRef.current?.click()}>
             <span aria-hidden="true">＋</span> 사진 추가
           </button>
-          <p className="muted small" id="photo-hint">사진첩에서 여러 장을 한 번에 고를 수 있어요. 원본 그대로 올라가요(한 장 20MB까지). 순서는 사진을 길게 눌러 끌어서 바꿔요.</p>
+          <p className="muted small" id="photo-hint">여러 장을 한 번에 고를 수 있어요(한 장 20MB까지). 사진을 길게 눌러 끌면 순서가 바뀌어요.</p>
         </>
       )}
       {lockReason && <p className="lock-reason" id="photo-lock">{lockReason}</p>}
@@ -519,10 +521,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
           </p>
           {running && <ProgressBar label={`사진 분석 중 ${aStatus.done}/${aStatus.total}`} />}
           {(anyAnalyzed || running) && (
-            <div className="view-toggle" role="group" aria-label="사진 보기">
-              <button type="button" className="btn btn-small btn-secondary" aria-pressed={view === 'groups'} onClick={() => setMode('groups')}>종류별</button>
-              <button type="button" className="btn btn-small btn-secondary" aria-pressed={view === 'order'} onClick={() => setMode('order')}>올린 순서</button>
-            </div>
+            <SegmentedControl options={PHOTO_VIEWS} value={view} onChange={setMode} label="사진 보기" />
           )}
         </div>
       )}
@@ -538,7 +537,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
         <p className="muted photo-empty">아직 사진이 없어요.</p>
       ) : view === 'groups' ? (
         <div className="photo-groups">
-          <p className="muted small">종류별 보기에서는 종류·메뉴를 고쳐요. 순서·캡션·지우기는 "올린 순서"에서 해요.</p>
+          <p className="muted small">순서·캡션·지우기는 "올린 순서"에서 해요.</p>
           {groups.map((g) => (
             <details key={g.key} className="photo-group" open>
               <summary className="photo-group-head">{g.label} <span className="muted small">{g.items.length}장</span></summary>

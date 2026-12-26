@@ -1515,7 +1515,7 @@ const APPS = {
       },
       /* 나누지 못한 공유 글은 주소만 남기라고 알린다 */
       {
-        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
+        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '공유 글을 나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE_UNSPLIT] }, { wait: 300 }],
       },
       /* 화면에 보이는 것이 저장된다: 검색 길에서 저장될 글, 카드와 글이 함께 보일 때 저장되는 쪽 */
