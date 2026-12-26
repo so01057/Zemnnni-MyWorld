@@ -328,6 +328,9 @@ func (s *Service) Create(ctx context.Context, in CreateRequest, userID string) (
 		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
 			return err
 		}
+		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
+			return err
+		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
 		if err := validateRange(start, end); err != nil {
 			return err
@@ -370,6 +373,9 @@ func (s *Service) CreateRule(ctx context.Context, in RuleRequest, userID string)
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
+			return err
+		}
+		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
 			return err
 		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
@@ -518,15 +524,18 @@ func (s *Service) Get(ctx context.Context, id, userID string) (Response, error) 
 
 // Resolve returns the stored event for id, storing a virtual occurrence first when needed
 // (copy on write: editing or commenting). It checks that the user is a member of the event's
-// calendar; comments rely on that check.
+// calendar and holds the calendar, since the caller is about to add rows to it (PLAN001 when it
+// has just been deleted); comments rely on both.
 func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string) (Event, error) {
 	if !IsVirtual(id) {
 		e, err := findEvent(ctx, db, id)
 		if err != nil {
 			return Event{}, err
 		}
-		_, err = calendar.RequireMembership(ctx, db, e.CalendarID, userID)
-		return e, err
+		if _, err := calendar.RequireMembership(ctx, db, e.CalendarID, userID); err != nil {
+			return Event{}, err
+		}
+		return e, calendar.Hold(ctx, db, e.CalendarID)
 	}
 	ruleID, date, ok := ParseVirtualID(id)
 	if !ok {
@@ -537,6 +546,9 @@ func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string
 		return Event{}, err
 	}
 	if _, err := calendar.RequireMembership(ctx, db, x.CalendarID, userID); err != nil {
+		return Event{}, err
+	}
+	if err := calendar.Hold(ctx, db, x.CalendarID); err != nil {
 		return Event{}, err
 	}
 	e, found, err := findOccurrence(ctx, db, ruleID, date)
@@ -674,6 +686,9 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 			if _, err := calendar.RequireMembership(ctx, tx, x.CalendarID, userID); err != nil {
 				return err
 			}
+			if err := calendar.Hold(ctx, tx, x.CalendarID); err != nil {
+				return err
+			}
 			slog.InfoContext(ctx, "[EventService] 반복 회차 제외 완료(가상)", "ruleId", x.ID, "patternDate", jtime.FormatDate(date), "user", userID)
 			return addExclusion(ctx, tx, x.ID, date, userID)
 		}
@@ -682,6 +697,9 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 			return err
 		}
 		if _, err := calendar.RequireMembership(ctx, tx, e.CalendarID, userID); err != nil {
+			return err
+		}
+		if err := calendar.Hold(ctx, tx, e.CalendarID); err != nil {
 			return err
 		}
 		if _, err := deleteEventsWhere(ctx, tx, `id = $1`, id); err != nil {

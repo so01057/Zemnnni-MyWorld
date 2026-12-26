@@ -3,8 +3,8 @@
 // (ownership moves on, lone calendars are deleted, memberships end); personal data
 // (notifications, settings, push subscriptions, period records and links, assignments,
 // membership) is deleted. Events and comments in shared calendars stay; auth shows their author
-// as a withdrawn member, and so do day photos in shared calendars (uploader stays in the rows and
-// history). A calendar deleted here loses its photo files once the transaction commits.
+// as a withdrawn member, and so do day photos and gifticons in shared calendars (uploader stays in
+// the rows and history). A calendar deleted here loses its stored files once the transaction commits.
 //
 // Java counterpart: com.zemnnni.plan.domain.membership.service.UserWithdrawalCleanupService.
 package cleanup

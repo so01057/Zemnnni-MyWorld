@@ -24,7 +24,8 @@ const (
 	// ThumbnailSide is the longest side of the calendar-cell thumbnail.
 	ThumbnailSide    = 400
 	thumbnailQuality = 80
-	thumbnailType    = "image/jpeg"
+	// ThumbnailType is the content type of every thumbnail.
+	ThumbnailType = "image/jpeg"
 )
 
 /* Accepted types, by the bytes the file starts with, never by the name or the client's header. */

@@ -1,5 +1,5 @@
 // Command server runs myworld-plan: it migrates the database, then serves calendars, events,
-// recurring rules, comments, to-dos, day photos, holidays, notifications, web push, period
+// recurring rules, comments, day photos, gifticons, holidays, notifications, web push, period
 // records and the membership API, sends reminders, syncs holidays and removes withdrawn users'
 // data.
 package main

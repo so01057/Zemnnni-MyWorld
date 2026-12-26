@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -115,34 +116,55 @@ func (h *Handler) image(kind string) http.HandlerFunc {
 	}
 }
 
-/*
- * readFile reads the multipart part named "file", at most one byte past MaxBytes so the size
- * rule in Check can tell "too large" apart. A body that is not multipart, or has no file
- * part, is PLAN046; a body far past the limit is cut off as PLAN047.
- */
+/* maxFieldBytes bounds one text part of an upload. */
+const maxFieldBytes = 4 << 10
+
 func readFile(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	data, _, err := ReadForm(w, r)
+	return data, err
+}
+
+// ReadForm reads a multipart upload: the part named "file", at most one byte past MaxBytes so the
+// size rule in Check can tell "too large" apart, and the text parts named in fields. A body that
+// is not multipart, or has no file part, is PLAN046; a body far past the limit is cut off as
+// PLAN047; a text part that is too long or cannot be stored is COMMON400.
+func ReadForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte, map[string]string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBytes+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return nil, planerr.New(planerr.DayPhotoFileRequired)
+		return nil, nil, planerr.New(planerr.DayPhotoFileRequired)
 	}
-	for {
+	var data []byte
+	values := map[string]string{}
+	for data == nil || len(fields) > 0 {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
-			return nil, planerr.New(planerr.DayPhotoFileRequired)
+			break
 		}
 		if err != nil {
-			return nil, uploadError(err)
+			return nil, nil, uploadError(err)
 		}
-		if part.FormName() != "file" {
-			continue
+		name := part.FormName()
+		switch {
+		case name == "file" && data == nil:
+			if data, err = io.ReadAll(io.LimitReader(part, MaxBytes+1)); err != nil {
+				return nil, nil, uploadError(err)
+			}
+		case slices.Contains(fields, name):
+			text, err := io.ReadAll(io.LimitReader(part, maxFieldBytes+1))
+			if err != nil {
+				return nil, nil, uploadError(err)
+			}
+			if len(text) > maxFieldBytes || !web.Storable(string(text)) {
+				return nil, nil, response.ErrInvalidRequest
+			}
+			values[name] = string(text)
 		}
-		data, err := io.ReadAll(io.LimitReader(part, MaxBytes+1))
-		if err != nil {
-			return nil, uploadError(err)
-		}
-		return data, nil
 	}
+	if data == nil {
+		return nil, nil, planerr.New(planerr.DayPhotoFileRequired)
+	}
+	return data, values, nil
 }
 
 func uploadError(err error) error {
