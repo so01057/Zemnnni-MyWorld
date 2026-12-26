@@ -300,13 +300,15 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 유예 기간: `ORPHANED`가 된 지 3일. `orphaned_dt`가 없는 `ORPHANED` 줄은 `modify_dt`, 그것도 없으면 `create_dt`로 잰다. 날짜가 하나도 없으면 바로 지운다(`ORPHANED`는 `ACTIVE`로 돌아가지 않고 어디에도 내려 주지 않는다).
 - 지우는 것: 아이콘마다 파일 세 개(`icon-192.png`, `icon-512.png`, `icon-180.png`)와 줄. `ACTIVE` 아이콘과 관리자가 올린 기본 아이콘(`auth_app_default_icons`)은 건드리지 않는다.
 - 파일이 이미 없으면 줄만 지운다. 저장소에 닿지 못하거나 저장소가 거절하면 그 아이콘의 줄을 남기고 다음 날 다시 한다. 아이콘 하나가 실패해도 나머지는 계속한다.
+- 한 회차의 상한: 최대 500건(`MAX_ICONS_PER_RUN`). 유예를 재는 시각이 오래된 것부터 지우고, 날짜가 하나도 없는 줄은 맨 뒤, 같으면 id 순이다. 나머지는 다음 날 이어서 지운다. auth의 예약 작업은 스레드 하나를 나눠 쓰므로, 많이 쌓였을 때 탈퇴 이벤트 발행 같은 다른 작업이 오래 밀리지 않게 하려는 것이다.
+- 파일 삭제가 연달아 5건(`MAX_CONSECUTIVE_FILE_FAILURES`) 실패하면 저장소가 멈춘 것으로 보고 그 회차를 끝낸다. 중간에 파일 삭제가 성공하면 다시 센다. 다음 회차도 오래된 것부터라, 가장 오래된 5건이 날마다 실패하면 뒤의 아이콘도 지워지지 않는다. 끝 로그의 `연달아 실패해 멈춤: 예`가 여러 날 이어지면 그 앞의 ERROR 줄에서 원인을 본다.
 - 등록: 배치 빈은 `IconConfig`가 늘 등록하고, 저장소(`StorageClient`)가 있는지는 돌 때 본다. `IconConfig`에 `@ConditionalOnBean(StorageClient.class)`를 걸지 않는다. `StorageClient`는 common의 자동 설정이 만들고 자동 설정은 서비스 설정보다 뒤에 처리되어, 조건을 볼 때 빈이 없어 배치가 조용히 빠진다(T-64 이전에 운영에서 한 번도 돌지 않은 원인). `IconConfigRegistrationTest`가 이 순서 그대로 띄워 잡는다.
 - 확인하는 로그(사용자 ID와 객체 이름은 남기지 않고 아이콘 id만 남긴다):
 
   | 때 | 줄 |
   |---|---|
   | auth가 뜰 때 한 번 | `[IconConfig] 아이콘 정리 배치 등록 - cron: 0 30 3 * * *, 시간대: Asia/Seoul, 유예: 3일, 저장소: 있음` |
-  | 배치가 돌 때마다 한 번 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 끝 - 대상: N건, 지움: N건, 실패: N건` |
+  | 배치가 돌 때마다 한 번 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 끝 - 대상: N건, 지움: N건, 실패: N건, 상한에 걸려 남음: 예\|아니오, 연달아 실패해 멈춤: 예\|아니오` (대상은 이번 회차에 고른 수로 최대 500. 멈춘 회차는 지움과 실패의 합이 대상보다 작을 수 있다) |
   | 지운 아이콘마다 | `[UserAppIconCleanupScheduler] 아이콘 정리 완료 - Id: <아이콘 id>` |
   | 실패한 아이콘마다(ERROR, 한 줄) | `[UserAppIconCleanupScheduler] 아이콘 파일 삭제 실패, 줄을 남기고 다음 배치에서 다시 함 - Id: <아이콘 id>, 원인: <예외 종류>` |
   | 저장소 설정이 없을 때 | `[UserAppIconCleanupScheduler] 아이콘 정리 배치 건너뜀 - 저장소 설정 없음` |
@@ -314,10 +316,11 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
   ```bash
   kubectl logs deploy/myworld-auth --since=24h | grep -E '\[IconConfig\]|아이콘 정리 배치'
   ```
-- 알아 둘 것: 로컬 디스크 저장소(`LocalDiskStorageClient`, `STORAGE_ENDPOINT`가 비었을 때)는 파일 삭제가 입출력 오류로 실패해도 예외를 던지지 않고 경고 로그만 남긴다. 그때는 배치가 줄을 지우므로 파일이 남을 수 있다. S3 호환 저장소(`S3StorageClient`)는 닿지 못하면 예외를 던져 줄이 남는다.
+- 알아 둘 것: 로컬 디스크 저장소(`LocalDiskStorageClient`, `STORAGE_ENDPOINT`가 비었을 때)는 파일 삭제가 입출력 오류로 실패해도 예외를 던지지 않고 예외 종류만 적은 경고 로그(`[LocalDiskStorageClient] 파일 삭제 실패 - 원인: <예외 종류>`)를 남긴다. 그때는 배치가 줄을 지우므로 파일이 남을 수 있고, 연달아 실패한 것으로 세지도 않는다. S3 호환 저장소(`S3StorageClient`)는 닿지 못하면 예외를 던져 줄이 남는다.
 
 ## 이력
 
+- 2026-12-26 T-101: 아이콘 정리 배치가 한 회차에 오래된 것부터 최대 500건만 지우고, 파일 삭제가 연달아 5건 실패하면 그 회차를 끝낸다. 끝 로그에 상한에 걸려 남은 것이 있는지와 멈췄는지를 적는다. 로컬 디스크 저장소의 삭제 실패 로그를 간단히 함. 대상과 유예 3일은 그대로고 마이그레이션은 없다.
 - 2026-12-26 T-89: 쓰지 않는 본인 확인 경로를 기본으로 닫음(`auth.identity-verification.enabled`). 탈퇴의 로그아웃 시각 쓰기에도 2초 제한(`LogoutTimeRecorder`). 닉네임은 보이는 글자가 없으면 빈 값으로 보고, 채움·서식 문자를 받지 않고, NFC로 맞춰 저장. 소셜 로그인 구간 밖에서는 서버 세션(`JSESSIONID`)을 만들지 않음. 소셜이 준 값의 글자를 검사함. 로그인·가입 화면에 보이는 서버 문구를 "~어요/~주세요"로 맞추고 내부 경로·이름을 뺌(auth-ui의 만료 안내도 같은 글). 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-26 T-103: 소셜 계정을 이을 때 이메일을 견주는 규칙을 엄격하게 했다. 견줄 수 없는 이메일이면 잇지 않고 `email_in_use`로 보내며 새 가입도 하지 않는다(까닭 코드 `EMAIL_NOT_COMPARABLE`). 이미 이어진 소셜 계정의 로그인은 그대로다.
 - 2026-12-25 T-82b: 새 이메일은 앞뒤 공백을 떼고 소문자로 맞춘 값으로 저장하고, 조회는 `lower(btrim(email))`를 그 값과 견준다(기존 행은 바꾸지 않는다). V9(`lower(btrim(email))` 유일 인덱스, `email_verified_yn` CHECK, 중복이 있으면 멈춤). 이메일 칸보다 긴 이메일은 이메일 없는 가입으로 받는다(500 아님). 잇기 확인이 계정 행을 잠근 뒤 조건 5도 다시 본다. 잇기·로그인 확인의 거절 로그(내부 계정 id와 까닭 코드). 소셜 로그인 실패는 로그인 화면으로 코드만 실어 보낸다(`oauth_cancelled`, `oauth_failed`), `oauth2.failure-redirect-url`은 더 쓰지 않는다. 꺼진 제공자의 302는 GET에만, 그 밖은 405. 오류 응답에 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`, `/error` 직접 열기는 404, Tomcat이 스스로 내는 오류 화면도 안내로 바꿈. gateway와 k8s는 그대로.
