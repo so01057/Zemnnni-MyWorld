@@ -15,13 +15,18 @@
 
 - 새 일의 창구는 planner다. 따로 조율 봇을 두지 않는다. 봇마다 맡은 단계가 분명해서 창구를 한 번 더 거치면 넘기는 비용만 는다.
 - 3과 3'은 동시에 돈다. 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
-- `npm run verify`와 CI의 `verify`는 머지하면 main에서 바뀌는 단위만 돈다(고른 것과 건너뛴 것, 이유를 첫머리에 찍는다. 규칙은 `scripts/verify-scope.mjs`, 전부는 `VERIFY_ALL=1`). 바뀐 파일은 `origin/main` 끝과 거기에 HEAD를 머지한 결과의 차이로 읽으므로, main보다 뒤처진 브랜치와 교차 merge도 같은 방식으로 고르고, main과 충돌하면 전부 돈다. CI는 `package.json`의 스크립트를 거치지 않고 `bash scripts/verify.sh full`을 직접 부른다. `package.json`은 민감한 경로가 아니라서, `npm run`으로 부르면 PR이 `verify` 줄만 바꿔 검증을 비울 수 있다. 이것으로 닫히는 것은 그 한 길뿐이다. `npm ci`가 `package.json`의 lifecycle 스크립트(`prepare` 등)를 돌리고 그 스크립트가 `scripts/verify.sh`를 덮어쓸 수 있어, PR이 검증을 비우는 길은 남아 있다(설치 방식을 바꾸는 일이라 따로 다룬다). 공통 코드나 `.github/`·`scripts/`가 바뀌면 전부 돈다. main 전체는 매일 새벽(KST) 예약 실행이 `VERIFY_ALL=1`로 돈다. 그 결과를 확인하는 자동화는 이 워크플로가 main에 들어간 뒤 myworld-ops가 둔다.
-- 라벨을 붙여도 같은 커밋은 다시 검증하지 않는다. 같은 head SHA로 `verify`가 이미 통과했고 그 뒤 main이 관련 단위를 바꾸지 않았으면 라벨 실행의 `verify` job은 lint만 다시 돌고 통과한다. 여기서 "지금 main"은 job이 방금 fetch한 `origin/main`이다. PR 실행의 `verify` job과 `autopost` job은 GitHub가 주는 merge 커밋(옛 main에 합친 것일 수 있다) 대신 `origin/main`에 PR head를 새로 합친 트리를 검증하고, 합치기가 충돌하면 실패한다. 앞선 실행이 없거나 취소·실패했거나, `origin/main`을 읽지 못하거나, 비교가 실패하면 처음부터 돈다. 라벨 실행은 진행 중인 실행을 취소하지 않고 기다리므로, 검증이 도는 중에 라벨을 붙여도 된다.
+- `npm run verify`와 CI의 `verify`는 머지하면 main에서 바뀌는 단위만 돈다(고른 것과 건너뛴 것, 이유를 첫머리에 찍는다. 규칙은 `scripts/verify-scope.mjs`, 전부는 `VERIFY_ALL=1`). 바뀐 파일은 `origin/main` 끝과 거기에 HEAD를 머지한 결과의 차이로 읽으므로, main보다 뒤처진 브랜치와 교차 merge도 같은 방식으로 고르고, main과 충돌하면 전부 돈다. CI는 `package.json`의 스크립트를 거치지 않고 `bash scripts/verify.sh full`을 직접 부른다. `package.json`은 민감한 경로가 아니라서, `npm run`으로 부르면 PR이 `verify` 줄만 바꿔 검증을 비울 수 있다. 이것으로 닫히는 것은 그 한 길뿐이다. `npm ci`가 `package.json`의 lifecycle 스크립트(`prepare` 등)를 돌리고 그 스크립트가 `scripts/verify.sh`를 덮어쓸 수 있어, PR이 검증을 비우는 길은 남아 있다. 그 job들은 읽기 권한뿐이고 secret이 없어 설치 스크립트를 막지 않기로 했다. 나중에 쓰기 권한이나 secret을 넣게 되면 그때 `--ignore-scripts`를 함께 넣는다. 공통 코드나 `.github/`·`scripts/`가 바뀌면 전부 돈다. main 전체는 매일 새벽(KST) 예약 실행이 `VERIFY_ALL=1`로 돈다. 그 결과를 확인하는 자동화는 이 워크플로가 main에 들어간 뒤 myworld-ops가 둔다.
+- CI의 `verify`는 나뉜 job의 결과를 모으는 필수 check다. 동시에 도는 job은 이렇다.
+  - `verify-plan`: 지금 main에 PR head를 합쳐 검증할 트리를 정하고, 앞선 검증을 다시 쓸지와 화면 job 개수를 정한다.
+  - `verify-units`: 화면을 뺀 `verify.sh full`. 증거는 `verify-evidence`.
+  - `verify-screens (i)`: 화면 스크린샷. 예상 90장마다 하나, 최대 4개이고 화면이 안 바뀌면 없다. 저마다 자기 스택을 띄운다. 증거는 `verify-evidence-screens-<i>`.
+  - `verify`: 늘 돈다. 앞 job이 모두 성공했고, 모두 같은 main과 PR head를 봤고, 찍은 장 수의 합이 고른 장 수와 같을 때만 통과한다. 하나라도 실패·취소됐거나, 고른 화면이 있는데 건너뛰었으면 실패한다. 실행 요약에 전체 장 수를 적는다.
+- 라벨을 붙여도 같은 커밋은 다시 검증하지 않는다. 같은 head SHA로 `verify`가 이미 통과했고 그 뒤 main이 관련 단위를 바꾸지 않았으면 라벨 실행은 lint만 다시 돌고(화면 job은 뜨지 않는다) `verify`가 통과한다. 여기서 "지금 main"은 job이 방금 fetch한 `origin/main`이다. PR 실행의 `verify-plan` job과 `autopost` job은 GitHub가 주는 merge 커밋(옛 main에 합친 것일 수 있다) 대신 `origin/main`에 PR head를 새로 합친 트리를 검증하고(`verify-units`와 `verify-screens`는 그사이 main이 움직여도 `verify-plan`이 정한 main을 쓴다), 합치기가 충돌하면 실패한다. 앞선 실행이 없거나 취소·실패했거나, `origin/main`을 읽지 못하거나, 비교가 실패하면 처음부터 돈다. 라벨 실행은 진행 중인 실행을 취소하지 않고 기다린다. 라벨은 앞 실행이 끝난 뒤에 붙인다. 도는 중에 붙였다면 줄 선 실행이 끝날 때까지 건드리지 않는다.
 - automerge 라벨은 verifier만 붙인다. 조건: verifier `PASS`(또는 `PASS+NOTES`) + 검토 대상이면 reviewer `REVIEW OK`. 개발 워커는 라벨을 붙이지 않는다(PR #63 교훈: 붙이면 검증 전에 머지된다).
 - needs-owner PR은 PASS(화면이면 reviewer `REVIEW OK`까지) 뒤 verifier가 Opus로 보안 점검을 한다. 점검 항목: 비밀값·실데이터, 인증·인가 약화, 마이그레이션 down·파괴, k8s·워크플로 권한, XSS·주입, 원격 이미지 불러오기 금지. 통과면 첫 줄이 정확히 `보안 점검 통과: <점검한 head SHA 40자>`인 코멘트를 남기고(앞뒤 공백만 허용, 짧은 SHA·뒤에 붙은 말은 인정하지 않는다) `security-ok`, 이어서 `automerge`를 붙여 자동 머지로 넘긴다. 라벨을 붙이기 전에 `gh pr view <N> --json headRefOid`가 점검한 SHA와 같은지 본다. `needs-owner`는 떼지 않아도 된다. CI(`owner-gate`)는 write 이상 권한자가 붙인 `security-ok`이고 write 이상 권한자의 코멘트 첫 줄이 지금 head SHA로 그 형식과 정확히 같을 때만 통과로 보고, 새 push가 오면 `security-ok`와 `automerge`를 뗀다. 그러면 새 head로 다시 점검한다. 걸리거나 애매하면 라벨을 붙이지 않고 주인에게 `[확인]`을 Needs you로 올린다.
 - `owner-gate`는 두 파일 목록의 합집합으로 판정한다. 둘 중 하나라도 민감한 경로를 내면 needs-owner다. 첫째는 "이 PR을 머지하면 main에서 실제로 바뀌는 파일"이다. job이 방금 fetch한 `origin/<base>` 끝에 PR head를 머지한 결과 트리를 `git merge-tree --write-tree`로 만들고(작업 폴더를 건드리지 않는다), base 끝과 그 트리의 차이를 `git diff --no-renames --name-only -z`로 읽는다. 이것으로 main의 조상 둘을 합친 교차 merge로 main의 민감한 파일을 옛 내용으로 되돌리는 PR을 잡는다(`git diff base...head`는 merge base 둘 중 하나만 골라 놓칠 수 있다). 둘째는 "merge base부터 PR head까지 바뀐 파일"이고, merge base가 여럿이면 모두에 대해 읽는다. 이것으로 main에 이미 있는 것과 똑같은 민감한 변경을 담은 PR을 잡는다(머지 결과에는 안 보이지만, main이 그 변경을 되돌린 뒤 머지하면 다시 들어간다). main보다 뒤처진 보통 PR은 main 쪽 변경 때문에 needs-owner가 되지 않는다. 과하게 잡는 경우가 하나 있다. 교차 merge인 PR은 문서만 더했어도, 다른 merge base 쪽에서 온(main에 이미 있는) 민감한 변경이 제 변경으로 읽혀 needs-owner다. 머지가 충돌하거나 얕은 clone이면 판정 없이 job이 실패한다. 충돌이면 main에 맞춰 rebase한 뒤 다시 push한다. gate가 실패한 새 push에서도 `security-ok`와 `automerge`는 떨어진다. 옮기거나 이름을 바꾼 파일은 옛 경로(삭제)와 새 경로(추가)를 둘 다 보므로, 민감한 파일을 `docs/` 같은 곳으로 옮기거나 지우기만 한 PR도 needs-owner다. 경로에 한글·공백·따옴표가 있어도 그대로 읽고, 대소문자는 가리지 않는다(`.GitHub/`, `K8S/`도 민감). 파일 목록을 읽지 못하면 job이 실패해 자동 머지되지 않는다.
 - `automerge`는 머지 직전에 PR head, base 브랜치 이름, base 끝 커밋을 다시 읽어 판정 때와 견준다. 판정 때 값은 `owner-gate`, `verify`, `autopost-changes` job의 출력에서만 읽는다(PR 본문·코멘트·라벨에서 읽지 않는다). 하나라도 다르거나 읽지 못하면 머지하지 않고 job이 실패하며, PR에 까닭을 코멘트로 남긴다.
-  - 다시 판정받는 법: `automerge` 라벨을 뗐다 다시 붙인다(`gh pr edit <N> --remove-label automerge`, 이어서 `--add-label automerge`). 새 실행이 지금 main으로 `owner-gate`부터 다시 판정하고, `verify`는 앞선 결과를 다시 쓸 수 있으면 lint만 돈다. `security-ok`는 head가 그대로면 다시 붙이지 않는다. 실패한 job만 다시 돌리면(Re-run failed jobs) 옛 판정을 쓰므로 또 멈춘다.
+  - 다시 판정받는 법: 기다리는 실행이 없으면 `automerge` 라벨을 뗐다 다시 붙인다(`gh pr edit <N> --remove-label automerge`, 이어서 `--add-label automerge`). 새 실행이 지금 main으로 `owner-gate`부터 다시 판정하고, `verify`는 앞선 결과를 다시 쓸 수 있으면 lint만 돈다. `security-ok`는 head가 그대로면 다시 붙이지 않는다. 실패한 job만 다시 돌리면(Re-run failed jobs) 옛 판정을 쓰므로 또 멈춘다. 앞 실행이 도는 중에 라벨을 붙여 줄 선 실행이 있으면 그 실행이 스스로 다시 판정하므로 그대로 둔다.
   - 라벨을 붙인 verifier가 머지까지 확인한다. 워크플로가 스스로 다시 돌지는 않는다. `GITHUB_TOKEN`으로 다시 띄우려면 `actions: write`가 필요한데 권한을 늘리지 않기로 했고, 그래서 끝없이 도는 고리도 없다. 라벨 이벤트 하나에 판정은 한 번이다.
   - 여러 PR이 준비되면 라벨을 한꺼번에 붙이지 말고, 하나가 머지된 뒤 다음 PR에 붙인다. 한꺼번에 붙이면 먼저 머지된 PR이 main을 움직여 나머지가 멈춘다. 2026-12-24~25에 머지된 PR 40개에 이 규칙을 대 보면 4개가 멈췄을 것이고, 모두 여러 PR의 실행이 겹친 때였다.
   - 남는 틈: 지금 값을 읽는 조회와 GitHub가 머지를 처리하는 때 사이에 main이나 PR의 base 브랜치가 바뀌면 잡지 못한다. head는 `--match-head-commit`으로 GitHub가 머지할 때 다시 보지만, base를 함께 못박는 머지 요청은 없다. 크기는 몇 초다(이 확인을 넣기 전 머지 단계 6번이 라벨 조회까지 4~6초였다).
@@ -63,7 +68,7 @@ Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·�
 
 ### 판정은 CI 결과로 한다
 
-PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence`의 스크린샷을 받아 직접 보고 판정한다.
+PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence*`의 스크린샷을 받아 직접 보고 판정한다.
 
 CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
 
@@ -71,14 +76,15 @@ PR이 `scripts/e2e-smoke.mjs`, `scripts/e2e-screens.mjs`, `scripts/dev-stack.sh`
 
 ```bash
 gh run list --workflow verify.yml --commit <head SHA 40자>
-gh run view <run-id> --json jobs                            # 실행 전체가 아니라 verify job 의 결과를 본다
+gh run view <run-id> --json jobs                            # 실행 전체가 아니라 verify 와 verify-* job 의 결과를 본다
 gh run view <run-id> --log                                  # 첫머리의 "검증 범위", e2e 를 돌았는지
-gh run download <run-id> -n verify-evidence -D <저장소 밖 새 폴더>   # 다 보면 지운다
+gh run download <run-id> -p 'verify-evidence*' -D <저장소 밖 새 폴더>   # 다 보면 지운다
 ```
 
 - CI의 PR 실행은 바뀐 단위만 돈다. 로그의 "검증 범위"에서 e2e·화면을 건너뛰었으면 그 판정이 이 변경에 맞는지 본다.
 - 로그에 `앞선 검증을 다시 쓴다`가 있으면 그 실행은 lint만 돌았고 증거가 없다. 거기 적힌 실행 번호의 기록과 증거를 보고, 다시 쓴 것이 이 변경에 맞는지 확인한다.
-- `verify-evidence`는 14일 뒤 지워진다. 없으면 아래 버리는 브랜치로 다시 돌린다.
+- 스크린샷은 `verify-evidence-screens-1`부터 화면 job마다 따로 있고, 스모크·서비스 로그·Postgres 로그(`pg/server.log`)는 `verify-evidence`에 있다. 전체 장 수는 `verify` job의 요약에 있다.
+- `verify-evidence*`는 14일 뒤 지워진다. 없으면 아래 버리는 브랜치로 다시 돌린다.
 
 ### CI 결과만으로 모자랄 때
 
@@ -96,12 +102,12 @@ CI 결과로 볼 수 없는 확인은 이런 것이다.
 
 1. PR head에 지금 `origin/main`을 합친 브랜치를 만든다. 이 실행은 main을 대신 합쳐 주지 않고 브랜치 끝을 그대로 본다.
 2. 시험만 더한다. 제품 코드는 고치지 않는다. 워크플로는 `scripts/verify.sh`가 부르는 것만 돌리므로, 새 스크립트는 파일만 두지 말고 `scripts/e2e-screens.mjs`나 `scripts/e2e-smoke.mjs`에 부르는 줄을 함께 더한다.
-3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence`를 남긴다. owner-gate와 automerge는 돌지 않는다.
+3. push하고 `gh workflow run verify.yml --ref verify/pr-<번호>`로 돌린다. 범위를 고르지 않고 전부(e2e, 모든 앱 화면, 오토 포스팅 pytest) 돌며 `verify-evidence*`를 남긴다. owner-gate와 automerge는 돌지 않는다.
 4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
 
-- 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence`에 담긴다.
+- 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence*`에 담긴다.
 - 같은 브랜치에서 다시 실행하면 앞 실행이 취소된다.
-- `verify` job은 30분에 끊긴다.
+- `verify-units`와 `verify-screens` job은 저마다 25분에 끊기고, checkout은 5분에 끊긴다. 끊긴 job이 있으면 `verify`가 실패한다.
 
 포크에서 온 PR은 이 방법으로 돌리지 않는다. `.github/`나 `scripts/`를 고친 PR은 그 차이를 먼저 읽고 돌린다.
 

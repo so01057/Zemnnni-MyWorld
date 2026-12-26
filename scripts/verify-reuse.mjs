@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
- * 라벨 이벤트로 다시 뜬 verify job 이 같은 커밋을 처음부터 다시 검증할지 정한다 (.github/workflows/verify.yml).
+ * 라벨 이벤트로 다시 뜬 실행이 같은 커밋을 처음부터 다시 검증할지 정한다 (.github/workflows/verify.yml 의 verify-plan job).
+ * 나뉜 job(verify-units, verify-screens)이 이 판정을 함께 따른다. verify 는 그 결과를 모으는 필수 check 다.
  *
  *   node scripts/verify-reuse.mjs    GITHUB_OUTPUT 에 reuse=true|false 를 쓰고 이유를 찍는다. 늘 0 으로 끝난다
  *
@@ -12,14 +13,14 @@
  * reuse=true 는 아래가 모두 맞을 때뿐이다. 하나라도 아니거나 확인하지 못하면 false(처음부터 다시 검증)다.
  *   1. 이벤트가 pull_request 의 labeled 다.
  *   2. 이 워크플로의 다른 실행 가운데, 같은 head SHA 로 verify job 이 success 로 끝났고
- *      'verified-base-<main SHA 40자>' 아티팩트를 남긴 실행이 있다. 그 아티팩트는 verify:full 이 통과한 실행만 남긴다.
+ *      'verified-base-<main SHA 40자>' 아티팩트를 남긴 실행이 있다. 그 아티팩트는 나뉜 job 이 처음부터 다 돌아 모두 통과한 실행만 남긴다.
  *      취소됨·실패·진행 중인 실행, 검증을 건너뛴(재사용한) 실행은 근거가 되지 못한다.
  *   3. origin/main 을 읽을 수 있고, HEAD 가 origin/main 에 이 PR head 를 합친 커밋이다.
  *   4. 그때 검증한 main 이 지금 main(origin/main)의 조상이다(다른 base 브랜치로 검증한 실행은 근거가 아니다).
  *   5. 그때 검증한 main 부터 지금 main 까지 들어온 변경이 이 PR이 고른 단위나 공통에 닿지 않는다(scripts/verify-scope.mjs 규칙).
  *      옮기거나 지운 파일은 옛 경로의 단위도 바뀐 것으로 본다. 두 커밋의 트리가 다른데 바뀐 파일이 0개로 읽히면 믿지 않는다.
- * job 을 건너뛰지 않고 이 판정으로 뒤 단계만 줄인다. GitHub 는 건너뛴 필수 check 를 통과로 치기 때문이다.
- * reuse=true 여도 lint 는 지금 merge 결과로 다시 돈다.
+ * reuse=true 면 verify-units 는 lint 만 돌고 verify-screens 는 뜨지 않는다. 필수 check 인 verify 는 그때도 돈다. GitHub 는 건너뛴 필수 check 를 통과로 치기 때문이다.
+ * lint 는 지금 merge 결과로 다시 돈다.
  *
  * 읽는 것: GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_API_URL, GH_TOKEN(actions: read), WORKFLOW_FILE,
  *   BASE_REF(기본 main).
