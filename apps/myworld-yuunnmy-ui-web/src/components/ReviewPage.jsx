@@ -23,6 +23,7 @@ import {
   LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, isLocked, lockedNotice, parkedManualPlaces, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
+import { keepFocusClear } from '../lib/scrollPadding.js';
 import { uploads } from '../lib/uploadStore.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { DRAFTING_BLOCK_SHORT, draftDeleteState, draftDeletedText, isUploading, reviewDeleteBlock, reviewDeletedNotice } from '../lib/reviewDelete.js';
@@ -256,8 +257,9 @@ function DraftSection({ review, drafts, poll, error, locked, finished, onDelete,
               <li key={d.version} className="draft-row">
                 <Link to={draftPath(review.reviewId, d.version)} className="draft-link">
                   <span className="draft-version">{d.version}번째 초안</span>
-                  <span className="draft-title">{d.title}{cost && <span className="usage-line">{cost}</span>}</span>
+                  <span className="draft-title">{d.title}</span>
                   <span className={`chip chip-${String(d.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[d.status] ?? d.status}</span>
+                  {cost && <span className="usage-line draft-cost">{cost}</span>}
                 </Link>
                 {del.show && (
                   <button type="button" className="btn btn-text btn-danger-text draft-delete"
@@ -364,6 +366,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
   const formRef = useRef(null);
+  /* 아래 고정 바가 있는 동안만, 키보드 포커스가 바와 머리에 가려지지 않게 한다(읽기 전용 화면에는 바가 없다) */
+  const [actionBar, setActionBar] = useState(null);
+  useEffect(() => (actionBar ? keepFocusClear(actionBar) : undefined), [actionBar]);
   const base = useId();
   const fid = (name) => `${base}-${name}`;
   /* 끝나도 화면을 옮기지 않는다. 초안 칸에 "초안 보기"를 보인다 */
@@ -683,7 +688,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
                            onClose={() => setDeletingDraft(null)} onDeleted={(next) => onDraftDeleted(deletingDraft.version, next)} />
       )}
       {!readOnly && (
-        <div className="action-bar" role="region" aria-label="저장과 초안 만들기">
+        <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (
             <div className="action-bar-message">
               {saveError && <Notice>{errorText(saveError)}</Notice>}
