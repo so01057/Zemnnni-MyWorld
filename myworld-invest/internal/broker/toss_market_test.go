@@ -179,6 +179,7 @@ func TestTossMarketSessions(t *testing.T) {
 					"regularMarket":{"startTime":"2026-12-28T09:00:00.000+09:00","endTime":"2026-12-28T15:30:00.000+09:00"}}}}}`
 		case "/api/v1/market-calendar/US":
 			return 200, `{"result":{"today":{"date":"2026-12-24","dayMarket":{"startTime":"2026-12-24T10:00:00.000+09:00","endTime":"2026-12-24T17:50:00.000+09:00"},
+				"regularMarket":{"startTime":"2026-12-24T23:30:00.000+09:00","endTime":"2026-12-25T03:00:00.000+09:00"},
 				"afterMarket":{"startTime":"2026-12-25T03:00:00.000+09:00","endTime":"2026-12-25T07:00:00.000+09:00"}}}}`
 		}
 		return 500, `{}`
@@ -192,7 +193,7 @@ func TestTossMarketSessions(t *testing.T) {
 		t.Fatalf("KR next = %+v", kr[2])
 	}
 	us, err := c.MarketSessions(ctx, testAppKey, testAppSecret, "US")
-	if err != nil || len(us) != 2 || us[0].Name != broker.SessionPre || us[1].Name != broker.SessionPost {
+	if err != nil || len(us) != 3 || us[0].Name != broker.SessionPre || us[1].Name != broker.SessionRegular || us[2].Name != broker.SessionPost {
 		t.Fatalf("US = %+v, %v", us, err)
 	}
 	m.answer = func(string, url.Values) (int, string) { return 200, `{"result":{}}` }

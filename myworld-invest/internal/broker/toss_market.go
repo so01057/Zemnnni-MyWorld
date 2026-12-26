@@ -174,7 +174,9 @@ var tossSessions = []struct{ field, name string }{
 }
 
 // MarketSessions is GET /api/v1/market-calendar/{KR|US}: the sessions of the business day before,
-// today and the next business day, in order of time. A day off has none.
+// today and the next business day, in order of time. A day off has none. An answer without any
+// session, or with a trading day whose regular hours cannot be read, is an error: without them an
+// open market would look closed.
 func (c *TossClient) MarketSessions(ctx context.Context, appKey, appSecret, country string) ([]MarketSession, error) {
 	resp, err := c.read(ctx, appKey, appSecret, stepCalendar, groupMarketInfo, "/api/v1/market-calendar/"+country)
 	if err != nil {
@@ -187,17 +189,23 @@ func (c *TossClient) MarketSessions(ctx context.Context, appKey, appSecret, coun
 		if country == "KR" {
 			day, _ = day["integrated"].(map[string]any)
 		}
+		trades, regular := false, false
 		for _, s := range tossSessions {
+			trades = trades || day[s.field] != nil
 			m, _ := day[s.field].(map[string]any)
 			start, okStart := ParseTossInstant(jv.Text(m["startTime"]))
 			end, okEnd := ParseTossInstant(jv.Text(m["endTime"]))
 			if okStart && okEnd && end.After(start) {
 				out = append(out, MarketSession{Name: s.name, Start: start, End: end})
+				regular = regular || s.name == SessionRegular
 			}
+		}
+		if trades && !regular {
+			return nil, c.marketFail(ctx, stepCalendar, errShape)
 		}
 	}
 	if len(out) == 0 {
-		return nil, classify(Toss, stepCalendar, errShape)
+		return nil, c.marketFail(ctx, stepCalendar, errShape)
 	}
 	slices.SortStableFunc(out, func(a, b MarketSession) int { return a.Start.Compare(b.Start) })
 	return out, nil
