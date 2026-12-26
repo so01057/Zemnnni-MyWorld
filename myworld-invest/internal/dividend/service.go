@@ -80,7 +80,8 @@ type Toss interface {
 type Store interface {
 	Due(ctx context.Context, userID string, before time.Time) ([]string, error)
 	DueUsers(ctx context.Context, before time.Time) ([]string, error)
-	Since(ctx context.Context, keyID, accountRef string) (*time.Time, error)
+	Since(ctx context.Context, keyID, accountRef string) (last, whole *time.Time, err error)
+	Stored(ctx context.Context, userID string, txKeys []string) (int, error)
 	CollectedAt(ctx context.Context, userID string) (*time.Time, error)
 	Save(ctx context.Context, b Batch) (added int, err error)
 	Sums(ctx context.Context, userID string, year int) ([]Sum, error)
@@ -242,40 +243,73 @@ func (s *Service) collect(ctx context.Context, userID string, due []string) bool
 	return left == 0
 }
 
-// collectKey reads the dividends of the key's account and stores the new ones: the whole history
-// the first time (Toss sets no lower bound on the date when from is left out), later only from
-// overlapDays before the last complete collection. Nothing is stored unless every page came.
+// collectKey reads the dividends of the key's account and brings the stored ones in line: the
+// whole history the first time and once a week (Toss sets no lower bound on the date when from is
+// left out), else only from overlapDays before the last complete collection. A cancellation not
+// stored yet has the whole history read too, since the dividend it undoes may be of any day.
+// Nothing is stored unless every page came.
 func (s *Service) collectKey(ctx context.Context, k broker.Key) (added int, complete bool, err error) {
 	started := s.now()
 	seq, ref, err := s.toss.AccountRef(ctx, k.AppKey, k.AppSecret, k.AccountNo)
 	if err != nil {
 		return 0, false, err
 	}
-	last, err := s.store.Since(ctx, k.ID, ref)
+	last, whole, err := s.store.Since(ctx, k.ID, ref)
 	if err != nil {
 		return 0, false, err
 	}
 	from := ""
-	if last != nil {
+	if last != nil && whole != nil && !whole.Before(LastWeekly(started)) {
 		from = last.In(kst).AddDate(0, 0, -overlapDays).Format(time.DateOnly)
 	}
-	all, complete, err := s.read(ctx, k, seq, ref, from, "", pagesMax)
+	rows, complete, err := s.readSince(ctx, k, seq, ref, from)
 	if err != nil {
 		return 0, false, err
 	}
+	if from != "" {
+		var cancels []string
+		for _, x := range rows {
+			if x.Cancelled {
+				cancels = append(cancels, x.TxKey)
+			}
+		}
+		if len(cancels) > 0 {
+			known, err := s.store.Stored(ctx, k.UserID, cancels)
+			if err != nil {
+				return 0, false, err
+			}
+			if known < len(cancels) {
+				from = ""
+				if rows, complete, err = s.readSince(ctx, k, seq, ref, from); err != nil {
+					return 0, false, err
+				}
+			}
+		}
+	}
+	added, err = s.store.Save(ctx, Batch{KeyID: k.ID, UserID: k.UserID, AccountRef: ref, From: from, Rows: rows, CollectedAt: started, Complete: complete})
+	return added, complete, err
+}
+
+// readSince gives the dividends settled since from ("" for all) as rows. complete is false when
+// that reading, or the one of a doubtful day, stopped before the end.
+func (s *Service) readSince(ctx context.Context, k broker.Key, seq, ref, from string) (rows []Receipt, complete bool, err error) {
+	all, complete, err := s.read(ctx, k, seq, ref, from, "", pagesMax)
+	if err != nil {
+		return nil, false, err
+	}
 	for _, day := range all.doubtful() {
-		one, _, err := s.read(ctx, k, seq, ref, day, day, pagesMax)
+		one, ended, err := s.read(ctx, k, seq, ref, day, day, pagesMax)
 		if err != nil {
-			return 0, false, err
+			return nil, false, err
 		}
 		all.settle(one)
+		complete = complete && ended
 	}
 	rows, bad := all.receipts(k)
 	if bad > 0 {
 		slog.WarnContext(ctx, "[DividendService] 지급일을 읽지 못한 배당을 건너뜀", "keyId", k.ID, "count", bad)
 	}
-	added, err = s.store.Save(ctx, Batch{KeyID: k.ID, UserID: k.UserID, AccountRef: ref, Rows: rows, CollectedAt: started, Complete: complete})
-	return added, complete, err
+	return rows, complete, nil
 }
 
 // read counts the dividends of one account between two days ("" for no bound) over every page.
@@ -328,6 +362,18 @@ func NextDaily(now time.Time) time.Time {
 	t := time.Date(n.Year(), n.Month(), n.Day(), dailyHour, dailyMinute, 0, 0, kst)
 	if !t.After(now) {
 		t = t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+// LastWeekly is the last Sunday 07:30 KST, not after now. An account not read from the very start
+// since then is read so by its next collection: the daily one of that Sunday, or a later one when
+// that did not run or failed.
+func LastWeekly(now time.Time) time.Time {
+	n := now.In(kst)
+	t := time.Date(n.Year(), n.Month(), n.Day()-int(n.Weekday()), dailyHour, dailyMinute, 0, 0, kst)
+	if t.After(now) {
+		t = t.AddDate(0, 0, -7)
 	}
 	return t
 }

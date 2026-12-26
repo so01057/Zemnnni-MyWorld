@@ -897,7 +897,7 @@ TestIntegrationAdoptFlyway builds a database the way the Java service left it (F
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
 	without rerunning them, runs 00006 over a state table that is already there and 00007 to
-	00009 after it, drops the constraint and keeps the data.
+	00010 after it, drops the constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -918,7 +918,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		`INSERT INTO inv_kakao_oauth_state VALUES ('keepstate', '01U', now() + interval '1 day', now())`,
 		// the Java service never had the hand-written holdings; 00007 makes them
 		`DROP TABLE inv_manual_holding`,
-		// nor the dividends of 00009
+		// nor the dividends of 00009, which 00010 adds columns to
 		`DROP TABLE inv_dividend_receipt`,
 		`DROP TABLE inv_dividend_sync`,
 	} {
@@ -931,7 +931,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway+4 || versions[len(versions)-1] != 9 {
+	if err != nil || len(versions) != migrations.LastFlyway+5 || versions[len(versions)-1] != 10 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
@@ -1014,7 +1014,7 @@ func itDividend(code, day, currency, gross, tax, net string, cancelled bool) str
 /*
 TestIntegrationDividends collects dividends from a made-up Toss into Postgres through the API:
 reading them again, from the start too and with the key registered anew, adds nothing twice; a
-cancelled one stops counting; nobody sees another user's; a deleted key leaves what was received,
+cancelled one stops counting, and so does one Toss amended or no longer lists; nobody sees another user's; a deleted key leaves what was received,
 a withdrawal nothing.
 */
 func TestIntegrationDividends(t *testing.T) {
@@ -1192,13 +1192,41 @@ func TestIntegrationDividends(t *testing.T) {
 		}
 	}
 
+	/* Toss amends a line, takes that back, leaves one out once, and then for good. The lines are older
+	than a week, so each time the account is read from the start, as on a Sunday */
+	cancellation := itDividend(itStockKR, today, "KRW", "1000", "154", "846", true)
+	amended := itDividend(itStockUS, last+"-06-15", "USD", "2.5", "0.5", "2", false)
+	for _, step := range []struct {
+		name   string
+		lines  []string
+		listed int
+		net    float64
+	}{
+		{"amended", []string{cancellation, amended, twin, oldest}, 5, 846 + 2800},
+		{"amended back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
+		{"missing once", []string{cancellation, recent, oldest}, 5, 846 + 2982},
+		{"back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
+		{"missing once more", []string{cancellation, recent, oldest}, 5, 846 + 2982},
+		{"missing twice", []string{cancellation, recent, oldest}, 4, 2982},
+		{"back after it was gone", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982},
+	} {
+		toss.set("ann-app", step.lines...)
+		old()
+		if _, err := pool.Exec(ctx, `UPDATE inv_dividend_sync SET whole_dt = NULL`); err != nil {
+			t.Fatal(err)
+		}
+		if got = list(ann, ""); len(got) != step.listed || net() != step.net || rows(ann) != 6 {
+			t.Fatalf("%s: %d listed, net %v, %d rows", step.name, len(got), net(), rows(ann))
+		}
+	}
+
 	/* a deleted key leaves what was received; registered again it adds nothing twice */
 	call(ann, "DELETE", "/broker-keys/"+annKey, nil, 200)
 	if got = list(ann, ""); len(got) != 5 {
 		t.Fatalf("after the key was deleted: %v", got)
 	}
 	register(ann, "ann-app")
-	if got = list(ann, ""); len(got) != 5 || rows(ann) != 5 {
+	if got = list(ann, ""); len(got) != 5 || rows(ann) != 6 {
 		t.Fatalf("registered again: %d listed, %d rows", len(got), rows(ann))
 	}
 
@@ -1228,7 +1256,7 @@ func TestIntegrationDividends(t *testing.T) {
 	old()
 	asked = toss.pages.Load()
 	services.Dividends.CollectAll(ctx)
-	if toss.pages.Load() == asked || rows(ann) != 5 || rows(ben) != 121 {
+	if toss.pages.Load() == asked || rows(ann) != 6 || rows(ben) != 121 {
 		t.Fatalf("daily run: %d calls, %d and %d rows", toss.pages.Load()-asked, rows(ann), rows(ben))
 	}
 
@@ -1326,6 +1354,69 @@ func TestIntegrationDividendMigration(t *testing.T) {
 	}
 	if got, err := repo.Find(ctx, owner, row.ID); err != nil || got == nil || got.DividendPerShare != nil {
 		t.Fatalf("after Up again: %+v %v", got, err)
+	}
+}
+
+/*
+TestIntegrationDividendListedMigration runs the Down of 00010 and its Up again: a dividend and a
+collection stored before it stay, count, and have the account read from the start next.
+*/
+func TestIntegrationDividendListedMigration(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_dividend_listed")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := migrations.FS.ReadFile("00010_dividend_listed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok {
+		t.Fatal("00010 has no Down")
+	}
+	run := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	columns := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name IN ('inv_dividend_receipt', 'inv_dividend_sync')
+			AND column_name IN ('seen_dt', 'missed_dt', 'gone_yn', 'whole_dt')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := columns(); n != 4 {
+		t.Fatalf("Prepare made %d of the 4 columns", n)
+	}
+	run(down)
+	if n := columns(); n != 0 {
+		t.Fatalf("%d columns after Down", n)
+	}
+	const owner = "01ITDIVIDENDLISTED00000000"
+	run(`INSERT INTO inv_dividend_receipt (id, user_id, broker_code, broker_key_id, account_ref, toss_tx_key, stock_code, pay_date,
+			currency, gross_amount, tax_amount, net_amount, cancel_yn, create_dt)
+		VALUES ('ITLISTED000000000000000001', '` + owner + `', 'TOSS', 'k', 'r', 'listed-1', 'KEPT', date '2020-01-02', 'KRW', 5, 0, 5, 'N', now())`)
+	run(`INSERT INTO inv_dividend_sync (broker_key_id, account_ref, user_id, collected_dt) VALUES ('k', 'r', '` + owner + `', now())`)
+	run(strings.TrimPrefix(up, "-- +goose Up"))
+	repo := dividend.NewRepository(pool)
+	if n := columns(); n != 4 {
+		t.Fatalf("%d columns after Up again", n)
+	}
+	if got, err := repo.List(ctx, owner, "", nil, 10); err != nil || len(got) != 1 {
+		t.Fatalf("the dividend after Up again: %+v %v", got, err)
+	}
+	if got, err := repo.Sums(ctx, owner, 2020); err != nil || len(got) != 1 || got[0].Net.PlainString() != "5" {
+		t.Fatalf("its sum: %+v %v", got, err)
+	}
+	if at, whole, err := repo.Since(ctx, "k", "r"); err != nil || at == nil || whole != nil {
+		t.Fatalf("last read %v, from the start %v, %v", at, whole, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE inv_dividend_receipt SET gone_yn = 'X'`); err == nil {
+		t.Fatal("the table took a gone_yn that is neither Y nor N")
 	}
 }
 

@@ -69,13 +69,21 @@ type DetailService struct {
 	naver   string
 	yahoo   string
 	now     func() time.Time
+	// dividends is where the dividend of an overseas stock comes from.
+	dividends *DividendCache
 	// naverLog keeps a failing Naver from writing a line per stock and round.
 	naverLog failLog
 }
 
 func NewDetailService(masters TypeWriter, naverURL, yahooURL string) *DetailService {
-	return &DetailService{masters: masters, naver: naverURL, yahoo: yahooURL, now: time.Now}
+	s := &DetailService{masters: masters, naver: naverURL, yahoo: yahooURL, now: time.Now}
+	s.dividends = NewDividendCache(s)
+	return s
 }
+
+// Dividends is the cache Detail reads the dividend of overseas stocks from. The dashboard uses
+// the same one, so what either looked up serves both.
+func (s *DetailService) Dividends() *DividendCache { return s.dividends }
 
 var hundred = jv.FromInt(100)
 
@@ -211,11 +219,9 @@ func (s *DetailService) domestic(ctx context.Context, code string, name, market 
 }
 
 func (s *DetailService) overseas(ctx context.Context, code string, name, market, country *string, stockType string) Detail {
-	paid := make(chan *jv.Decimal, 1)
-	go func() {
-		div, _ := s.yahooDividend(ctx, code)
-		paid <- div
-	}()
+	started := time.Now()
+	/* starts the lookup beside the price, Await below takes what is left of its time */
+	s.dividends.PerShare([]string{code})
 	y := s.yahooMeta(ctx, code)
 	current, prev := bdYahoo(y, "regularMarketPrice"), bdYahoo(y, "chartPreviousClose")
 	d := Detail{StockCode: code, Country: "US", StockType: stockType, Currency: "USD", CurrentPrice: current, PrevClosePrice: prev,
@@ -240,7 +246,7 @@ func (s *DetailService) overseas(ctx context.Context, code string, name, market,
 		d.Currency = y.Path("currency").AsTextDefault("USD")
 	}
 	d.StockName, d.Market = name, market
-	d.DividendPerShare = <-paid
+	d.DividendPerShare = s.dividends.Await(ctx, code, dividendWait-time.Since(started))
 	d.DividendYield = yieldOf(d.DividendPerShare, current)
 	return d
 }

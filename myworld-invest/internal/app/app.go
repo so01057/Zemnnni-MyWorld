@@ -111,7 +111,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail)
 	dash.WithManual(holdings)
 	dash.WithNames(stockNames{masters: stocks})
-	dash.WithDividends(stock.NewDividendCache(detail))
+	dash.WithDividends(detail.Dividends())
 	notes := notification.NewRepository(pool)
 	settings := notification.NewSettingService(notes)
 	kakao := notification.NewKakaoClient(notes, cipher, u.KakaoAuth, u.KakaoAPI, cfg.Kakao.AppKey, cfg.Kakao.AppSecret)

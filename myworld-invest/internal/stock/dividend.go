@@ -64,8 +64,10 @@ const (
 	dividendFor = 12 * time.Hour
 	/* a stock whose lookup failed is asked again after this long */
 	dividendRetry = 10 * time.Minute
-	/* one lookup */
-	dividendTimeout = 10 * time.Second
+	/* one lookup: it runs beside whoever asked, so a slow answer is still worth waiting for */
+	dividendTimeout = 30 * time.Second
+	/* a stock's detail waits this long for its dividend, counted from the start of the request */
+	dividendWait = 2 * time.Second
 	/* lookups under way at a time, over all users */
 	dividendAtOnce = 2
 	/* entries that ran out are dropped once the cache holds this many stocks */
@@ -81,12 +83,14 @@ type DividendAsker interface {
 type keptDividend struct {
 	perShare *jv.Decimal
 	until    time.Time
-	asking   bool
+	/* asking closes when the lookup under way ends, nil when there is none */
+	asking chan struct{}
 }
 
 // DividendCache remembers the yearly dividend per share of stocks for the dashboard, which must
-// not wait for it: PerShare answers what is known and looks the rest up beside the caller. A
-// dividend per share is not personal, so all users share it.
+// not wait for it, and the detail of overseas stocks, which waits a little (Await). PerShare
+// answers what is known and looks the rest up beside the caller. A dividend per share is not
+// personal, so all users share it.
 type DividendCache struct {
 	ask    DividendAsker
 	now    func() time.Time
@@ -109,26 +113,54 @@ func (c *DividendCache) PerShare(codes []string) map[string]jv.Decimal {
 	defer c.mu.Unlock()
 	if len(c.m) >= dividendSweepAt {
 		for code, k := range c.m {
-			if !k.asking && !now.Before(k.until) {
+			if k.asking == nil && !now.Before(k.until) {
 				delete(c.m, code)
 			}
 		}
 	}
 	for _, code := range codes {
-		k := c.m[code]
-		if k == nil {
-			k = &keptDividend{}
-			c.m[code] = k
-		}
-		if k.perShare != nil {
+		if k := c.look(code, now); k.perShare != nil {
 			out[code] = *k.perShare
-		}
-		if !k.asking && !now.Before(k.until) {
-			k.asking = true
-			go c.fill(code, k)
 		}
 	}
 	return out
+}
+
+// look gives the stock's entry and starts a lookup when it is due. c.mu is held.
+func (c *DividendCache) look(code string, now time.Time) *keptDividend {
+	k := c.m[code]
+	if k == nil {
+		k = &keptDividend{}
+		c.m[code] = k
+	}
+	if k.asking == nil && !now.Before(k.until) {
+		k.asking = make(chan struct{})
+		go c.fill(code, k)
+	}
+	return k
+}
+
+// Await is PerShare of one stock that waits up to wait for a lookup under way when nothing is
+// known. The lookup goes on after that, for the next one who asks. Nil is a stock without a
+// dividend, or one not known in time.
+func (c *DividendCache) Await(ctx context.Context, code string, wait time.Duration) *jv.Decimal {
+	c.mu.Lock()
+	k := c.look(code, c.now())
+	known, asking := k.perShare, k.asking
+	c.mu.Unlock()
+	if known != nil || asking == nil {
+		return known
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-asking:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return k.perShare
 }
 
 func (c *DividendCache) fill(code string, k *keptDividend) {
@@ -139,7 +171,8 @@ func (c *DividendCache) fill(code string, k *keptDividend) {
 	perShare, ok := c.ask.AnnualDividend(ctx, code)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	k.asking = false
+	close(k.asking)
+	k.asking = nil
 	if !ok {
 		k.until = c.now().Add(dividendRetry)
 		return
