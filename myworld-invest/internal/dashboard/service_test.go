@@ -194,6 +194,34 @@ func TestKeepsLatest50TransactionsAndZeroWeights(t *testing.T) {
 	amount(t, "totalProfitRate", "0", res.TotalProfitRate)
 }
 
+func TestAccountWithoutARateFlagsTheDashboard(t *testing.T) {
+	left := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000"), FxMissing: true}}
+	whole := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("2000"), UsdKrwRate: n("1400")}}
+	keys := fakeKeys{key("k1", "TOSS", "", false), key("k2", "KIS", "", false)}
+	res := build(t, keys, broker.NewClients(left, whole))
+	if !res.ManualFxMissing || res.HasManual || res.Stale || len(res.FailedBrokers) != 0 {
+		t.Fatalf("one account without a rate: %+v", res)
+	}
+	left.bal.FxMissing = false
+	if res = build(t, keys, broker.NewClients(left, whole)); res.ManualFxMissing {
+		t.Fatal("flagged with every account converted")
+	}
+}
+
+func TestOlderRateMarksHandWrittenForeignHoldingsStale(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000"), UsdKrwRate: n("1400"), RateStaleAt: at}}
+	keys, clients := fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(toss)
+	res := build(t, keys, clients, hand("해외", "TESTB", "USD", 1, "8", n("10")))
+	if !res.Stale || res.StaleAt == nil || !res.StaleAt.Equal(at) || res.ManualFxMissing {
+		t.Fatalf("foreign: %+v", res)
+	}
+	amount(t, "total", "15000", res.TotalEvaluation)
+	if res = build(t, keys, clients, hand("국내", "000001", "KRW", 1, "8", n("10"))); res.Stale || res.StaleAt != nil {
+		t.Fatalf("domestic: %+v", res)
+	}
+}
+
 func TestEventFormatAndInterval(t *testing.T) {
 	got := string(Event("dashboard", map[string]any{"a": "<b>", "n": n("1.50")}))
 	if got != "event:dashboard\ndata:{\"a\":\"<b>\",\"n\":1.50}\n\n" {

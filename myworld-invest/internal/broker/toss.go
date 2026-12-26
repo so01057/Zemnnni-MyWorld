@@ -37,7 +37,7 @@ type TossClient struct {
 	// trades is also the answer FetchTransactions reuses for tossTradesFor.
 	balances lastGood[Balance]
 	trades   lastGood[[]Transaction]
-	// rates is the last exchange rate Toss gave, for UsdKrw.
+	// rates is the exchange rate every key shares (see currentRate).
 	rates keptRate
 	// send is callMap when nil.
 	send sender
@@ -287,9 +287,8 @@ func (c *TossClient) logFail(ctx context.Context, msg, step string, attrs []any,
 // formEncode is how Spring's FormHttpMessageConverter writes a form value (URLEncoder rules).
 func formEncode(s string) string { return jv.URLEncode(s) }
 
-// exchangeRate is USD→KRW (result.rate). Failures give ZERO, which turns conversion off, but one
-// that lets the last balance stand in (see standsIn) is returned: the sums without a rate would
-// look like a real, smaller balance.
+// exchangeRate asks Toss for USD→KRW (result.rate) and keeps it in rates. An answer without a
+// rate is a failure too. Everything goes through currentRate, which asks once per key.
 func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) (jv.Decimal, error) {
 	rate, err := func() (jv.Decimal, error) {
 		path, err := c.path("EXCHANGE_RATE")
@@ -298,25 +297,25 @@ func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) 
 		}
 		url := c.base + jv.PathTemplate(path) + "?" + jv.Query("baseCurrency", USD, "quoteCurrency", KRW)
 		resp, err := c.call(ctx, id, groupMarketInfo, get, url, nil, headers(tossJSON, bearer(token))...)
-		if err != nil || resp == nil {
+		if err != nil {
 			return jv.Zero(), err
 		}
 		result, err := object(resp["result"])
-		if err != nil || result == nil {
+		if err != nil {
 			return jv.Zero(), err
 		}
-		return jv.ToDecimal(result["rate"]), nil
+		rate := jv.ToDecimal(result["rate"])
+		if rate.Sign() <= 0 {
+			return jv.Zero(), errShape
+		}
+		return rate, nil
 	}()
 	if err != nil {
 		e := classify(Toss, stepExchangeRate, err)
-		if limited(e) {
-			return jv.Zero(), e
+		if !limited(e) {
+			c.logFail(ctx, "[TossInvestClient] 환율 조회 실패", stepExchangeRate, failAttrs(e, err), e)
 		}
-		c.logFail(ctx, "[TossInvestClient] 환율 조회 실패", stepExchangeRate, failAttrs(e, err), e)
-		if standsIn(e) {
-			return jv.Zero(), e
-		}
-		return jv.Zero(), nil
+		return jv.Zero(), e
 	}
 	slog.Info("[TossInvestClient] 환율 조회 성공", "usdKrw", rate.String())
 	c.rates.put(rate)
@@ -324,53 +323,115 @@ func (c *TossClient) exchangeRate(ctx context.Context, id pairID, token string) 
 }
 
 const (
-	// rateFor is how long UsdKrw gives the last rate without a call. Toss renews it every minute.
+	// rateFor is how long the last rate is used without a call. Toss renews it every minute.
 	rateFor = time.Minute
 	// rateLastFor is how long the last rate stands in while no new one comes.
 	rateLastFor = tossLastFor
+	// rateAskMax is how long one ask for a new rate may take, the token and the turn included.
+	rateAskMax = 5 * time.Second
 )
 
-// keptRate is the last USD→KRW rate and when it came. A rate is the same for every key. The
-// zero value is ready to use.
+// keptRate is the last USD→KRW rate and when it came, and the asks for a new one under way. A
+// rate is the same for every key, so all keys share it; an ask is per key, so a key that is
+// refused, limited or slow holds back no other. The zero value is ready to use.
 type keptRate struct {
 	mu   sync.Mutex
 	rate jv.Decimal
 	at   time.Time
+	// asking has a channel per key with an ask under way, closed when it ends.
+	asking map[pairID]chan struct{}
 }
 
 func (k *keptRate) put(rate jv.Decimal) {
-	if rate.Sign() <= 0 {
-		return
-	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.rate, k.at = rate, time.Now()
 }
 
-func (k *keptRate) get(younger time.Duration) (jv.Decimal, bool) {
+// get is the last rate and when it came, or false when it is not younger than that.
+func (k *keptRate) get(younger time.Duration) (jv.Decimal, time.Time, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.rate, !k.at.IsZero() && time.Since(k.at) < younger
+	return k.rate, k.at, k.under(younger)
+}
+
+func (k *keptRate) under(d time.Duration) bool { return !k.at.IsZero() && time.Since(k.at) < d }
+
+// renew runs ask for this key unless one is under way or the rate is under rateFor old, and gives
+// a channel that is closed once there is nothing (more) to wait for. ask puts what it gets. It
+// runs on when the request that started it ends, for the others and for the next round, and is
+// ended by rateAskMax only.
+func (k *keptRate) renew(ctx context.Context, id pairID, ask func(ctx context.Context)) <-chan struct{} {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.under(rateFor) {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	if done, ok := k.asking[id]; ok {
+		return done
+	}
+	done := make(chan struct{})
+	if k.asking == nil {
+		k.asking = map[pairID]chan struct{}{}
+	}
+	k.asking[id] = done
+	go func() {
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rateAskMax)
+		defer cancel()
+		defer func() {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			delete(k.asking, id)
+			close(done)
+		}()
+		ask(actx)
+	}()
+	return done
+}
+
+// currentRate is the USD→KRW rate under rateFor old, whichever key it came with: the kept one, or
+// a new one asked with this key. It waits half of the time ctx has left at most, so that a rate
+// that does not come leaves time for the holdings or for another key. False when there is none.
+func (c *TossClient) currentRate(ctx context.Context, appKey, appSecret string) (jv.Decimal, bool) {
+	if rate, _, ok := c.rates.get(rateFor); ok {
+		return rate, true
+	}
+	if ctx.Err() != nil {
+		return jv.Zero(), false
+	}
+	if deadline, has := ctx.Deadline(); has {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
+		defer cancel()
+	}
+	id := pairOf(appKey, appSecret)
+	done := c.rates.renew(ctx, id, func(ctx context.Context) {
+		/* the failure is logged where it happens, and the rate is in c.rates */
+		_, _ = tossWithToken(ctx, c, stepExchangeRate, appKey, appSecret, func(token string) (jv.Decimal, error) {
+			return c.exchangeRate(ctx, id, token)
+		})
+	})
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	rate, _, ok := c.rates.get(rateFor)
+	return rate, ok
 }
 
 // LastUsdKrw is the last USD→KRW rate any key was given, or false when it is older than
 // rateLastFor or there was none.
-func (c *TossClient) LastUsdKrw() (jv.Decimal, bool) { return c.rates.get(rateLastFor) }
+func (c *TossClient) LastUsdKrw() (jv.Decimal, bool) {
+	rate, _, ok := c.rates.get(rateLastFor)
+	return rate, ok
+}
 
-// UsdKrw is the exchange rate the dashboard converts with: the last one when it is under a
-// minute old, else a new one asked with this key, else the last one while LastUsdKrw has it.
+// UsdKrw is the exchange rate the dashboard converts with (see currentRate), or false when this
+// key gives no new one: the caller then tries its next key, and LastUsdKrw after the last.
 func (c *TossClient) UsdKrw(ctx context.Context, appKey, appSecret string) (jv.Decimal, bool) {
-	if rate, ok := c.rates.get(rateFor); ok {
-		return rate, true
-	}
-	id := pairOf(appKey, appSecret)
-	rate, err := tossWithToken(ctx, c, stepExchangeRate, appKey, appSecret, func(token string) (jv.Decimal, error) {
-		return c.exchangeRate(ctx, id, token)
-	})
-	if err == nil && rate.Sign() > 0 {
-		return rate, true
-	}
-	return c.LastUsdKrw()
+	return c.currentRate(ctx, appKey, appSecret)
 }
 
 // tossAcct is one account of GET ACCOUNTS: its accountSeq (an integer, the value of the
@@ -535,18 +596,25 @@ func (c *TossClient) Accounts(ctx context.Context, appKey, appSecret string) ([]
 // calls of this key are rate limited, not answered before ctx ends, or answered 5xx (standsIn), the
 // last balance (at most tossLastFor old) comes back with Stale set instead of the failure. A key
 // Toss refuses or that has no account drops its last balances: they are not shown again later.
+// A rate that does not come is never a failure (see converted).
 func (c *TossClient) FetchBalance(ctx context.Context, appKey, appSecret string, accountNo *string) (Balance, error) {
 	id := pairOf(appKey, appSecret)
 	b, err := tossWithToken(ctx, c, stepBalance, appKey, appSecret, func(token string) (Balance, error) {
-		return c.balance(ctx, id, token, accountNo)
+		return c.balance(ctx, id, token, accountNo, appKey, appSecret)
 	})
 	if err == nil {
-		c.balances.put(lastOf(id, accountNo), b)
+		if !b.FxMissing {
+			c.balances.put(lastOf(id, accountNo), b)
+			return b, nil
+		}
+		/* sums without the foreign part are no last value, and a converted one goes before them */
+		if last, ok := c.lastBalance(id, accountNo); ok {
+			return last, nil
+		}
 		return b, nil
 	}
 	if standsIn(err) {
-		if last, at, ok := c.balances.get(lastOf(id, accountNo)); ok {
-			last.Stale, last.StaleAt = true, at
+		if last, ok := c.lastBalance(id, accountNo); ok {
 			return last, nil
 		}
 	}
@@ -562,32 +630,46 @@ func disowned(err error) bool {
 	return errors.As(err, &api) && (api.Kind == FailAuth || api.Kind == FailAccount)
 }
 
-// rateOf is exchangeRate for a balance. It takes half of the time ctx has left at most, so that a
-// rate that does not come leaves time for the holdings. Without an answer the last balance is to
-// stand in, so that is an error; with no last balance the sums go without the conversion, as
-// after any other failed rate.
-func (c *TossClient) rateOf(ctx context.Context, id pairID, token string, accountNo *string) (jv.Decimal, error) {
-	rctx := ctx
-	if deadline, has := ctx.Deadline(); has {
-		var cancel context.CancelFunc
-		rctx, cancel = context.WithTimeout(ctx, time.Until(deadline)/2)
-		defer cancel()
+// lastBalance is the last balance of an account, marked stale since it came, or since its
+// exchange rate came when that was old already.
+func (c *TossClient) lastBalance(id pairID, accountNo *string) (Balance, bool) {
+	last, at, ok := c.balances.get(lastOf(id, accountNo))
+	if ok && !last.Stale {
+		last.Stale, last.StaleAt = true, at
 	}
-	rate, err := c.exchangeRate(rctx, id, token)
-	if err == nil || limited(err) {
-		return rate, err
-	}
-	if _, _, had := c.balances.get(lastOf(id, accountNo)); had {
-		return rate, err
-	}
-	return rate, nil
+	return last, ok
 }
 
-func (c *TossClient) balance(ctx context.Context, id pairID, token string, accountNo *string) (Balance, error) {
-	rate, err := c.rateOf(ctx, id, token, accountNo)
+// converted reads a holdings answer with the current rate, or without one (has is false) with
+// the last rate under rateLastFor old: a balance with foreign stocks is then stale since that
+// rate came. With no rate at all its foreign part is left out and FxMissing is set. An account
+// without foreign stocks needs no rate and is neither.
+func (c *TossClient) converted(resp map[string]any, rate jv.Decimal, has bool) (Balance, error) {
+	var old time.Time
+	if !has {
+		/* another key may have been given a new one meanwhile */
+		if last, at, ok := c.rates.get(rateLastFor); ok {
+			rate = last
+			if time.Since(at) >= rateFor {
+				old = at
+			}
+		} else {
+			rate = jv.Zero()
+		}
+	}
+	b, foreign, err := parseTossBalance(resp, rate)
 	if err != nil {
 		return Balance{}, err
 	}
+	b.RateStaleAt = old
+	if foreign && !old.IsZero() {
+		b.Stale, b.StaleAt = true, old
+	}
+	return b, nil
+}
+
+func (c *TossClient) balance(ctx context.Context, id pairID, token string, accountNo *string, appKey, appSecret string) (Balance, error) {
+	rate, has := c.currentRate(ctx, appKey, appSecret)
 	seq, fallback, err := c.accountSeq(ctx, id, token, accountNo)
 	if err != nil {
 		return Balance{}, err
@@ -609,7 +691,7 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	if resp == nil || resp["result"] == nil {
 		return Balance{}, c.fail(ctx, stepBalance, errShape)
 	}
-	b, err := ParseTossBalance(resp, rate)
+	b, err := c.converted(resp, rate, has)
 	if err != nil {
 		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
@@ -642,15 +724,22 @@ func decText(d *jv.Decimal) string {
 
 // ParseTossBalance reads a HoldingsOverview answer. Exported for the parsing tests.
 func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
+	b, _, err := parseTossBalance(raw, rate)
+	return b, err
+}
+
+// parseTossBalance is ParseTossBalance and whether the account has foreign stocks. When it does
+// and rate is zero, the KRW sums lack them and FxMissing is set.
+func parseTossBalance(raw map[string]any, rate jv.Decimal) (b Balance, foreign bool, err error) {
 	if raw == nil {
-		return emptyBalance(), nil
+		return emptyBalance(), false, nil
 	}
 	result, err := object(raw["result"])
 	if err != nil {
-		return Balance{}, err
+		return Balance{}, false, err
 	}
 	if result == nil {
-		return emptyBalance(), nil
+		return emptyBalance(), false, nil
 	}
 	hasRate := rate.Sign() > 0
 	hundred := jv.FromInt(100)
@@ -659,7 +748,7 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 	totalUsdPurchase := nestedUsd(result, "totalPurchaseAmount")
 	marketValue, err := object(result["marketValue"])
 	if err != nil {
-		return Balance{}, err
+		return Balance{}, false, err
 	}
 	totalKrwEval, totalUsdEval := jv.Zero(), jv.Zero()
 	if marketValue != nil {
@@ -667,7 +756,7 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 	}
 	pnl, err := object(result["profitLoss"])
 	if err != nil {
-		return Balance{}, err
+		return Balance{}, false, err
 	}
 	totalKrwProfit, totalUsdProfit, overviewRate := jv.Zero(), jv.Zero(), jv.Zero()
 	if pnl != nil {
@@ -682,16 +771,17 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 		trueProfit = totalKrwProfit.Add(toKrw(totalUsdProfit, rate))
 	}
 
+	foreign = !totalUsdEval.IsZero() || !totalUsdPurchase.IsZero() || !totalUsdProfit.IsZero()
 	items, err := array(result["items"])
 	if err != nil {
-		return Balance{}, err
+		return Balance{}, false, err
 	}
 	positions := []Position{}
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchaseKrw := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 	for _, x := range items {
 		item, err := entry(x)
 		if err != nil {
-			return Balance{}, err
+			return Balance{}, false, err
 		}
 		cur := jv.Text(item["currency"])
 		if cur == "" {
@@ -702,11 +792,11 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 		}
 		mv, err := object(item["marketValue"])
 		if err != nil {
-			return Balance{}, err
+			return Balance{}, false, err
 		}
 		pl, err := object(item["profitLoss"])
 		if err != nil {
-			return Balance{}, err
+			return Balance{}, false, err
 		}
 		evalAmt, purchaseAmt, profitRate, profitAmt := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 		if mv != nil {
@@ -717,6 +807,7 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 		}
 		var evalKrw jv.Decimal
 		if cur == USD {
+			foreign = true
 			evalKrw = jv.Zero()
 			purchaseKrw := jv.Zero()
 			if hasRate {
@@ -744,14 +835,13 @@ func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 			ProfitRate:          dec(profitRate),
 		})
 	}
-	slog.Info("[TossInvestClient] 파싱 완료", "totalKrw", trueTotal.String(), "domesticKrw", domEval.String(),
-		"foreignUsd", forEvalUsd.String(), "foreignKrw", forEvalKrw.String(), "rate", rate.String())
+	slog.Info("[TossInvestClient] 파싱 완료", "positions", len(positions), "hasRate", hasRate)
 	return Balance{
 		TotalEvaluationAmount: dec(trueTotal), TotalPurchaseAmount: dec(truePurchase), TotalProfitAmount: dec(trueProfit),
 		TotalProfitRate: dec(overviewRate), DomesticEvaluationKrw: dec(domEval), DomesticPurchaseKrw: dec(domPurchase),
 		ForeignEvaluationUsd: dec(forEvalUsd), ForeignEvaluationKrw: dec(forEvalKrw), ForeignPurchaseKrw: dec(forPurchaseKrw),
-		UsdKrwRate: dec(rate), Positions: positions,
-	}, nil
+		UsdKrwRate: dec(rate), Positions: positions, FxMissing: foreign && !hasRate,
+	}, foreign, nil
 }
 
 func nestedKrw(parent map[string]any, key string) jv.Decimal {

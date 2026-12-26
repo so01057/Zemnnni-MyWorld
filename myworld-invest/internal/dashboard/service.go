@@ -40,8 +40,9 @@ type Response struct {
 	HasKeys               bool          `json:"hasKeys"`
 	// HasManual says the user has hand-written holdings (brokerCode MANUAL) in this dashboard.
 	HasManual bool `json:"hasManual"`
-	// ManualFxMissing says a hand-written holding in another currency is left out of the KRW
-	// sums because no exchange rate was at hand.
+	// ManualFxMissing says a holding in another currency, hand-written or of a Toss account, is
+	// left out of the KRW sums because no exchange rate was at hand. (The name is from when only
+	// hand-written ones could be.)
 	ManualFxMissing bool `json:"manualFxMissing"`
 	// FailedBrokers lists the accounts left out of this dashboard and why.
 	FailedBrokers []FailedBroker `json:"failedBrokers"`
@@ -49,8 +50,9 @@ type Response struct {
 	// up, so "event:quote" may follow. The one-off GET always says false.
 	Realtime bool `json:"realtime"`
 	// Stale is true when an account in this dashboard shows the last values its broker gave
-	// because the broker's calls are being rate limited, or the trades of an account could not be
-	// read; new values follow on a later round.
+	// because the broker's calls are being rate limited or not answered, when foreign stocks are
+	// converted with an older exchange rate, or when the trades of an account could not be read;
+	// new values follow on a later round.
 	Stale bool `json:"stale"`
 	// StaleAt is when the oldest of those last values came from the broker (UTC, to the second).
 	// Nil when nothing is stale, or when the stale part has no last value (trades left empty).
@@ -402,11 +404,15 @@ type collected struct {
 	hasKeys bool
 	fails   []FailedBroker
 	// stale and staleAt are Response.Stale and the oldest time behind Response.StaleAt.
-	stale     bool
-	staleAt   time.Time
-	positions []Position
-	txs       []Transaction
-	assets    []BrokerAsset
+	stale   bool
+	staleAt time.Time
+	// fxMissing: an account has foreign stocks that are not in its KRW sums.
+	fxMissing bool
+	// rateStaleAt is when rate came, when it is an older one (broker.Balance.RateStaleAt).
+	rateStaleAt time.Time
+	positions   []Position
+	txs         []Transaction
+	assets      []BrokerAsset
 
 	totalEval, totalPurchase, totalProfit                           jv.Decimal
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate jv.Decimal
@@ -434,6 +440,7 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 	var txs []Transaction
 	var assets []BrokerAsset
 	stale, staleAt := false, time.Time{}
+	fxMissing, rateStaleAt := false, time.Time{}
 	/* notNew marks the dashboard stale; at is when the values shown came, zero when unknown */
 	notNew := func(at time.Time) {
 		stale = true
@@ -473,8 +480,9 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 		forEvalKrw = forEvalKrw.Add(jv.OrZero(bal.ForeignEvaluationKrw))
 		forPurchase = forPurchase.Add(jv.OrZero(bal.ForeignPurchaseKrw))
 		if bal.UsdKrwRate != nil && bal.UsdKrwRate.Sign() > 0 {
-			rate = *bal.UsdKrwRate
+			rate, rateStaleAt = *bal.UsdKrwRate, bal.RateStaleAt
 		}
+		fxMissing = fxMissing || bal.FxMissing
 		s.failLog.ok(key.ID)
 		if bal.Stale {
 			notNew(bal.StaleAt)
@@ -505,7 +513,8 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 	}
 	s.nameTxs(ctx, txs, heldNames(positions))
 	return collected{keys: refsOf(keys), hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,
-		positions: positions, txs: txs, assets: assets, totalEval: totalEval, totalPurchase: totalPurchase, totalProfit: totalProfit,
+		fxMissing: fxMissing, rateStaleAt: rateStaleAt, positions: positions, txs: txs, assets: assets,
+		totalEval: totalEval, totalPurchase: totalPurchase, totalProfit: totalProfit,
 		domEval: domEval, domPurchase: domPurchase, forEvalUsd: forEvalUsd, forEvalKrw: forEvalKrw, forPurchase: forPurchase, rate: rate}, keys, nil
 }
 
@@ -521,12 +530,20 @@ func merge(c collected, manual []ManualPosition) Response {
 	positions, txs, assets := slices.Clone(c.positions), slices.Clone(c.txs), slices.Clone(c.assets)
 	totalEval, totalPurchase, totalProfit := c.totalEval, c.totalPurchase, c.totalProfit
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := c.domEval, c.domPurchase, c.forEvalUsd, c.forEvalKrw, c.forPurchase, c.rate
+	byHand := sumManual(manual, rate)
+	stale, since := c.stale, c.staleAt
+	/* hand-written foreign holdings converted with an older rate are not new values either */
+	if !c.rateStaleAt.IsZero() && !byHand.forEvalUsd.IsZero() {
+		stale = true
+		if since.IsZero() || c.rateStaleAt.Before(since) {
+			since = c.rateStaleAt
+		}
+	}
 	var staleAt *time.Time
-	if c.stale && !c.staleAt.IsZero() {
-		at := c.staleAt.UTC().Truncate(time.Second)
+	if stale && !since.IsZero() {
+		at := since.UTC().Truncate(time.Second)
 		staleAt = &at
 	}
-	byHand := sumManual(manual, rate)
 	totalEval, totalPurchase, totalProfit = totalEval.Add(byHand.eval), totalPurchase.Add(byHand.purchase), totalProfit.Add(byHand.profit)
 	domEval, domPurchase = domEval.Add(byHand.domEval), domPurchase.Add(byHand.domPurchase)
 	forEvalUsd, forEvalKrw, forPurchase = forEvalUsd.Add(byHand.forEvalUsd), forEvalKrw.Add(byHand.forEvalKrw), forPurchase.Add(byHand.forPurch)
@@ -561,7 +578,7 @@ func merge(c collected, manual []ManualPosition) Response {
 	domProfit := domEval.Sub(domPurchase)
 	forProfit := forEvalKrw.Sub(forPurchase)
 	return Response{
-		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing, Stale: c.stale, StaleAt: staleAt,
+		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing || c.fxMissing, Stale: stale, StaleAt: staleAt,
 		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
 		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,

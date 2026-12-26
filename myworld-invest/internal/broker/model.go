@@ -47,8 +47,16 @@ type Balance struct {
 	Positions             []Position
 	// Stale says this is the last balance the broker gave, not a new one: its calls are being
 	// rate limited or not answered right now (Toss only). StaleAt is when the broker gave it.
+	// A new balance whose foreign stocks were converted with an older rate is stale too, since
+	// that rate came.
 	Stale   bool
 	StaleAt time.Time
+	// FxMissing says the account has foreign stocks that are left out of the KRW sums because
+	// there was no exchange rate (Toss only).
+	FxMissing bool
+	// RateStaleAt is when UsdKrwRate came, when it is an older one standing in for a new one. It
+	// is set for an account without foreign stocks too, whose own sums are not stale.
+	RateStaleAt time.Time
 	// AccountFallback says the key stores an account the broker does not list (any more), so this
 	// is the balance of the first account instead (Toss only). A key that stores none is not one.
 	AccountFallback bool

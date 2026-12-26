@@ -633,21 +633,24 @@ func TestTossUsdKrwIsKeptAMinuteAndStandsInForTen(t *testing.T) {
 		toss := newScriptedToss()
 		c := toss.client()
 		ctx := context.Background()
-		want := func(calls int, known bool) {
+		want := func(calls int, fresh, known bool) {
 			t.Helper()
-			rate, ok := c.UsdKrw(ctx, "ak", "as")
+			if rate, ok := c.UsdKrw(ctx, "ak", "as"); ok != fresh || ok && rate.String() != "1400" {
+				t.Fatalf("new rate %s %v, want %v", rate, ok, fresh)
+			}
+			rate, ok := c.LastUsdKrw()
 			if ok != known || ok && rate.String() != "1400" || toss.count("GET /api/v1/exchange-rate") != calls {
 				t.Fatalf("%s %v after %d calls, want %v after %d", rate, ok, toss.count("GET /api/v1/exchange-rate"), known, calls)
 			}
 		}
-		want(1, true)
+		want(1, true, true)
 		time.Sleep(59 * time.Second)
-		want(1, true)
+		want(1, true, true)
 		time.Sleep(2 * time.Second)
 		toss.fail["/api/v1/exchange-rate"] = 500
-		want(2, true)
+		want(2, false, true)
 		time.Sleep(10 * time.Minute)
-		want(3, false)
+		want(3, false, false)
 	})
 }
 
