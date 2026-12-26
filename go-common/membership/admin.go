@@ -394,7 +394,7 @@ func (g *Guard) handle(fn func(*http.Request, authheader.User) (any, error)) htt
 }
 
 // decode reads the JSON body into v. A missing or broken body is COMMON400, and so is one with
-// a NUL character in any of its text, which Postgres cannot store.
+// a NUL character in any of its text.
 func decode(r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(nil, r.Body, 64<<10)
 	var body json.RawMessage

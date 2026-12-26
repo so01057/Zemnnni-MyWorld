@@ -15,8 +15,8 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 )
 
-// 잘못된 글자가 든 본문을 400으로 답한다. The database here refuses every connection, so a
-// request that reaches it is answered 500.
+// 잘못된 글자가 든 본문을 400으로 답한다. There is no database here, so a body that passes
+// the check ends in 500.
 func TestAdminAnswersABodyWithABadCharacterWith400(t *testing.T) {
 	pc, err := pgxpool.ParseConfig("postgres://it@127.0.0.1:1/it?sslmode=disable")
 	if err != nil {
@@ -48,7 +48,7 @@ func TestAdminAnswersABodyWithABadCharacterWith400(t *testing.T) {
 		{"broken body", "POST", "/admin/grades", `{"gradeCode":`, 400},
 		{"wrong type", "POST", "/admin/grades", `{"gradeCode":1}`, 400},
 		{"no body", "POST", "/admin/grades", ``, 400},
-		/* Ordinary text goes on to the database. */
+		/* Ordinary text passes the check. */
 		{"line break and emoji", "POST", "/admin/grades", `{"gradeCode":"IT","gradeName":"첫 줄\n🎂"}`, 500},
 		{"backslash before u0000", "POST", "/admin/grades", `{"gradeCode":"IT","gradeName":"\\u0000"}`, 500},
 	}
