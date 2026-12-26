@@ -730,29 +730,29 @@ func TestPricesAreKeptTenSecondsPerStock(t *testing.T) {
 	}
 
 	codes := []string{"000001", "000002", "000001"}
-	got := p.Get(ctx, alice, codes)
+	got := p.Get(ctx, alice, won(codes))
 	if got["000001"].Current.String() != "1500" || got["000001"].Currency != "KRW" || got["000002"].Current != nil {
 		t.Fatalf("got = %+v", got)
 	}
 	pass(9 * time.Second)
 	/* the cache is shared: another user asks nothing either */
-	p.Get(ctx, bob, codes)
+	p.Get(ctx, bob, won(codes))
 	if q.count("000001") != 1 || q.count("000002") != 1 {
 		t.Fatalf("within 10s, a missing price included: calls = %v", q.calls)
 	}
 	pass(time.Second)
 	q.set("000001", "1600")
-	if got = p.Get(ctx, alice, codes); got["000001"].Current.String() != "1600" || q.count("000001") != 2 || q.count("000002") != 2 {
+	if got = p.Get(ctx, alice, won(codes)); got["000001"].Current.String() != "1600" || q.count("000001") != 2 || q.count("000002") != 2 {
 		t.Fatalf("after 10s: got = %+v calls = %v", got, q.calls)
 	}
 
 	/* a quote that fails or is not above zero is a missing price, not an error */
 	failing := NewPrices(&quotes{err: errors.New("lookup failed")})
-	if got := failing.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
+	if got := failing.Get(ctx, alice, won([]string{"000001"})); got["000001"].Current != nil {
 		t.Fatalf("failing = %+v", got)
 	}
 	zero := NewPrices(&quotes{prices: map[string]string{"000001": "0"}})
-	if got := zero.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
+	if got := zero.Get(ctx, alice, won([]string{"000001"})); got["000001"].Current != nil {
 		t.Fatalf("zero = %+v", got)
 	}
 
@@ -761,8 +761,8 @@ func TestPricesAreKeptTenSecondsPerStock(t *testing.T) {
 	cancel()
 	q2 := &quotes{prices: map[string]string{"000001": "1500"}, hold: 20 * time.Millisecond}
 	p2 := NewPrices(q2)
-	p2.Get(gone, alice, []string{"000001"})
-	if got := p2.Get(ctx, bob, []string{"000001"}); got["000001"].Current == nil || q2.count("000001") != 1 {
+	p2.Get(gone, alice, won([]string{"000001"}))
+	if got := p2.Get(ctx, bob, won([]string{"000001"})); got["000001"].Current == nil || q2.count("000001") != 1 {
 		t.Fatalf("after a cancelled call = %+v, calls %v", got, q2.calls)
 	}
 }
@@ -783,16 +783,16 @@ func TestLastPriceStandsInWhenANewOneDoesNotCome(t *testing.T) {
 		defer clock.Unlock()
 		now = now.Add(d)
 	}
-	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current.String() != "1500" {
+	if got := p.Get(ctx, alice, won([]string{"000001"})); got["000001"].Current.String() != "1500" {
 		t.Fatalf("got = %+v", got)
 	}
 	q.set("000001", "")
 	pass(priceTTL)
-	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current == nil || got["000001"].Current.String() != "1500" || q.count("000001") != 2 {
+	if got := p.Get(ctx, alice, won([]string{"000001"})); got["000001"].Current == nil || got["000001"].Current.String() != "1500" || q.count("000001") != 2 {
 		t.Fatalf("a failed refresh keeps the last price: %+v, calls %v", got, q.calls)
 	}
 	pass(priceKeep)
-	if got := p.Get(ctx, alice, []string{"000001"}); got["000001"].Current != nil {
+	if got := p.Get(ctx, alice, won([]string{"000001"})); got["000001"].Current != nil {
 		t.Fatalf("a price older than priceKeep is not shown: %+v", got)
 	}
 }
@@ -813,13 +813,13 @@ func TestSlowQuotesDoNotHoldTheDashboardOrAnotherUser(t *testing.T) {
 	/* alice holds 30 slow stocks: her dashboard comes back at the deadline with what it has */
 	started := time.Now()
 	aliceDone := make(chan map[string]Price, 1)
-	go func() { aliceDone <- p.Get(ctx, alice, append([]string{"000001"}, mine...)) }()
+	go func() { aliceDone <- p.Get(ctx, alice, won(append([]string{"000001"}, mine...))) }()
 
 	/* bob asks while alice's calls fill her slots: his own stock is not queued behind hers, and
 	   the stock they share comes from the same cache */
 	time.Sleep(30 * time.Millisecond)
 	bobStarted := time.Now()
-	got := p.Get(ctx, bob, []string{"TESTA", "000001"})
+	got := p.Get(ctx, bob, won([]string{"TESTA", "000001"}))
 	if took := time.Since(bobStarted); took > 100*time.Millisecond {
 		t.Fatalf("bob waited %s behind alice", took)
 	}
@@ -839,7 +839,7 @@ func TestSlowQuotesDoNotHoldTheDashboardOrAnotherUser(t *testing.T) {
 	if queued == "" {
 		t.Fatal("none of alice's calls waits for a slot; the test did not test it")
 	}
-	p.Get(ctx, bob, []string{queued})
+	p.Get(ctx, bob, won([]string{queued}))
 	if peak := q.peak.Load(); peak <= priceWorkers || peak > 2*priceWorkers {
 		t.Fatalf("%d quotes ran at once, want alice's %d and bob's own", peak, priceWorkers)
 	}
@@ -864,7 +864,7 @@ func TestSlowQuotesDoNotHoldTheDashboardOrAnotherUser(t *testing.T) {
 	/* the calls went on after the deadline, so later rounds have every price */
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		all := p.Get(ctx, alice, mine)
+		all := p.Get(ctx, alice, won(mine))
 		missing = 0
 		for _, code := range mine {
 			if all[code].Current == nil {
@@ -899,7 +899,7 @@ func TestPricesAskAFewQuotesAtATimePerUser(t *testing.T) {
 		q.prices[code] = "10"
 	}
 	p := NewPrices(q)
-	if got := p.Get(context.Background(), alice, codes); len(got) != 30 || got[codes[29]].Current == nil {
+	if got := p.Get(context.Background(), alice, won(codes)); len(got) != 30 || got[codes[29]].Current == nil {
 		t.Fatalf("got = %+v", got)
 	}
 	if peak := q.peak.Load(); peak > priceWorkers || peak < 2 {
