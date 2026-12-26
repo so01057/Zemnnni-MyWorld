@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createBody, formAfterSave, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, isLocked, lockedNotice, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
+import { manualAfterPlaceChange, placeSaveNotice } from './place.js';
 
 const review = {
   storeName: '가상 식당', category: '맛집', location: '', sponsoredYn: 'Y', sponsorText: null,
@@ -333,4 +334,26 @@ test('저장: 검색 길이어도 고른 장소가 없으면 적은 글을 버�
   assert.equal(patchBody(PLACELESS, form, 'search').place.roadAddress, '지어낸로 1');
   assert.equal(validateForm(withText(PLACELESS, 'x'.repeat(201)), { placeMode: 'search' }).placeAddress, '주소는 200자까지예요.');
   assert.equal(patchBody(PLACELESS, formFromReview(PLACELESS), 'search'), null);
+});
+
+test('저장 순서: 직접 넣기에 적음 → 검색에서 고름 → 지우기 → 저장이면 장소 없이 저장되고 안내도 없다', () => {
+  const original = { ...PLACELESS, place: PICKED };
+  const picked = withText(original);
+  const form = { ...picked, place: null, manualPlace: manualAfterPlaceChange(picked.manualPlace, { cleared: true, mode: 'search' }) };
+  assert.equal(placeSaveNotice(form, 'search'), '');
+  assert.deepEqual(patchBody(original, form, 'search'), { place: null });
+  assert.equal('place' in createBody(form, 'search'), false);
+  assert.equal(validateForm(form, { placeMode: 'search' }).placeAddress, undefined);
+  /* 저장 뒤에도 글은 칸에 남고 다시 저장해도 들어가지 않는다. 직접 넣기 길을 열어 글이 보이면 그 글이 저장된다 */
+  const after = formAfterSave(PLACELESS, form, 'search');
+  assert.equal(after.manualPlace.address, '지어낸로 1');
+  assert.equal(patchBody(PLACELESS, after, 'search'), null);
+  assert.equal(patchBody(PLACELESS, after, 'manual').place.roadAddress, '지어낸로 1');
+});
+
+test('저장 순서: 직접 넣기에 적음 → 검색 길로 감 → 저장이면 안내한 그 글이 저장된다', () => {
+  const form = withText(PLACELESS);
+  const { place } = patchBody(PLACELESS, form, 'search');
+  assert.equal(place.roadAddress, '지어낸로 1');
+  assert.ok(placeSaveNotice(form, 'search').endsWith(`${place.name}, ${place.roadAddress}`));
 });

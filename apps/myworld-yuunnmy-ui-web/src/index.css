@@ -304,6 +304,7 @@ a { color: var(--mw-color-primary-text); }
 .place-title { font-weight: 700; color: var(--mw-color-text-primary); font-size: 1rem; line-height: 1.5; }
 .place-query .field-label, .place-picker .field-label { line-height: 1.5; }
 .place-picked, .place-notice { margin: 0; }
+.place-save-notice { color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
 .place-picker .mw-segmented { --mw-segmented-accent: var(--mw-color-primary-text); }
 .place-tap { min-height: var(--tap); }
 .place-query, .place-manual { display: flex; flex-direction: column; gap: var(--space-xs); }

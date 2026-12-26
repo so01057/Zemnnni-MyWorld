@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
-  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange } from './place.js';
+  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -117,7 +117,7 @@ test('저장 전 글 표시와 링크: 글이 있으면 있음, 주소를 지우
 
 test('고치기는 칸을 채운다. 이름이 가게 이름과 같으면 계속 따라간다', () => {
   const value = manualPlaceValue({ ...emptyManualPlace(), address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1' }, '지어낸 국수');
-  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', split: false, editing: true });
+  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', split: false, editing: true, dropped: false });
   assert.equal(manualFromPlace(value, '다른 이름').name, '지어낸 국수');
 });
 
@@ -166,4 +166,42 @@ test('지우기: 고치기를 연 채 지우면 칸을 비우고, 그 밖에는 
   const typed = editManualPlace(emptyManualPlace(), { address: '지어낸로 1' });
   assert.equal(manualAfterPlaceChange(typed, { cleared: true }).address, '지어낸로 1');
   assert.equal(manualAfterPlaceChange(editing, { cleared: false }).editing, false);
+});
+
+test('나누지 못한 공유 글: 머리말이나 링크가 주소에 남으면 알리고, 평범한 주소나 나눈 주소는 아니다', () => {
+  const twoNames = '[네이버 지도]\n지어낸 국수집\n별관\n지어낸시 지어낸로 1\nhttps://naver.me/fake-share';
+  assert.equal(parseShareText(twoNames), null);
+  for (const text of [joinLines(twoNames), '[네이버지도] 지어낸 국수집 02-000-0000', '지어낸시 지어낸로 1 https://naver.me/fake-share']) {
+    assert.equal(isUnsplitShare(text), true, text);
+  }
+  for (const text of ['', '지어낸시 지어낸로 1, 2층', joinLines('지어낸시 지어낸로 1\n2층'), '지어낸로 1 [별관]', parseShareText(SHARE).address]) {
+    assert.equal(isUnsplitShare(text), false, text);
+  }
+});
+
+test('저장 안내: 검색 길에서는 저장될 글을, 직접 넣기 길에서는 카드와 글 중 어느 쪽인지 보인다', () => {
+  const at = (chosen, manualPlace, mode) => placeSaveNotice({ place: chosen, manualPlace, storeName: '지어낸 국수' }, mode);
+  const typed = editManualPlace(emptyManualPlace(), { address: '지어낸로 1' });
+  assert.equal(at(null, typed, 'search'), '저장하면 직접 넣기에 적은 장소가 들어가요: 지어낸 국수, 지어낸로 1');
+  assert.match(at(null, editManualPlace(emptyManualPlace(), parseShareText(SHARE)), 'search'), /지어낸 국수집, .*\(지도 링크 포함\)$/);
+  assert.match(at(null, editManualPlace(emptyManualPlace(), { name: '지어낸 분점' }), 'search'), /적다 만 글/);
+  assert.equal(at(place, typed, 'search'), '');
+  assert.equal(at(null, emptyManualPlace(), 'search'), '');
+  assert.equal(at(null, typed, 'manual'), '');
+  assert.equal(at(place, typed, 'manual'), '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.');
+  assert.match(at(place, emptyManualPlace(), 'manual'), /^저장하면 위 장소가 들어가요\./);
+  assert.match(at(place, editManualPlace(typed, { address: '', name: '지어낸 분점' }), 'manual'), /바르게 채워/);
+  const saved = manualPlaceValue(typed, '지어낸 국수');
+  assert.equal(at(saved, emptyManualPlace(), 'manual'), '');
+  assert.equal(at(saved, manualFromPlace(saved, '지어낸 국수'), 'manual'), '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.');
+});
+
+test('검색 길에서 지우기: 적은 글은 남지만 저장에 쓰지 않고, 칸을 고치면 다시 쓴다', () => {
+  const typed = editManualPlace(emptyManualPlace(), { address: '지어낸로 1' });
+  const dropped = manualAfterPlaceChange(typed, { cleared: true, mode: 'search' });
+  assert.deepEqual([dropped.address, dropped.dropped], ['지어낸로 1', true]);
+  assert.equal(editManualPlace(dropped, { name: null }).dropped, true);
+  assert.equal(editManualPlace(dropped, { address: '지어낸로 2' }).dropped, false);
+  assert.equal(manualAfterPlaceChange(typed, { cleared: true, mode: 'manual' }).dropped, false);
+  assert.deepEqual(manualAfterPlaceChange(emptyManualPlace(), { cleared: true, mode: 'search' }), emptyManualPlace());
 });

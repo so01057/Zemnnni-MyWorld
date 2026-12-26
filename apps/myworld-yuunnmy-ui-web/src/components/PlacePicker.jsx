@@ -4,6 +4,8 @@
  *        직접 넣기는 가게 이름(고치기 전까지 가게 이름을 따라간다)·주소를 적고 "이 주소로 넣기"를 누른다(Enter도 같다). 저장은 화면에 보이는 것을 넣는다
  *        (place.js usesManualText). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나누고
  *        그 사실을 칸 아래에 보인다. 담은 링크는 "지도 링크 빼기"로 뺀다(포커스는 주소 칸). 이름 칸의 Enter는 주소가 비었으면 주소 칸으로 옮기기만 한다.
+ *        나누지 못한 공유 글이 주소 칸에 들어가면 주소만 남기라고 알린다. 카드와 칸이 함께 보이거나 검색 길에서 적은 글이 저장될 때는
+ *        무엇이 저장되는지 한 줄로 보인다(place.js placeSaveNotice). 검색 길에서 지우면 적은 글은 저장에 쓰지 않는다.
  *        직접 넣은 카드는 "직접 넣음"과 "고치기"·"지우기"를 둔다. 검색이 빈 결과·실패면 곁에 직접 넣기 단추가 있다.
  *        아래는 검색 길. "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
  *        네이버 지역 검색(GET /places)을 해 가게 하나를 고른다. 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면 "장소를 골랐어요: 이름"을 알리고(aria-live)
@@ -16,8 +18,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SegmentedControl } from '@myworld/ui-common';
 import {
-  LINK_REMOVED_TEXT, NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, editManualPlace, emptyManualPlace, isManualPlace,
-  manualAfterPlaceChange, manualLink,
+  LINK_REMOVED_TEXT, NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, UNSPLIT_TEXT, editManualPlace, emptyManualPlace, isManualPlace, isUnsplitShare,
+  manualAfterPlaceChange, manualLink, placeSaveNotice,
   joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
 } from '../lib/place.js';
 
@@ -49,12 +51,12 @@ export function PlaceCard({ place, className = '', tag = '' }) {
 
 const manualTag = (place) => (isManualPlace(place) ? '직접 넣음' : '');
 
-function ManualField({ id, label, error, hint, count, limit, ...input }) {
+function ManualField({ id, label, error, hint, count, limit, notes = [], ...input }) {
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>{label}</label>
       <input id={id} className="input" autoComplete="off" aria-invalid={error ? 'true' : undefined}
-             aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...input} />
+             aria-describedby={[error ? `${id}-error` : hint && `${id}-hint`, ...notes].filter(Boolean).join(' ') || undefined} {...input} />
       <div className="field-foot">
         {error ? <span className="field-error" id={`${id}-error`}><span aria-hidden="true">! </span>{error}</span> : <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
         <span className="field-count" aria-hidden="true">{count}/{limit}</span>
@@ -125,13 +127,21 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   };
   /* 장소를 새로 고르거나 지운 뒤의 칸 */
   const settleManual = (cleared) => {
-    onManualChange(manualAfterPlaceChange(manual, { cleared }));
+    onManualChange(manualAfterPlaceChange(manual, { cleared, mode: way }));
     clearFieldErrors();
   };
 
+  /* 칸을 고치면 앞의 알림은 맞지 않을 수 있어 비운다. 방금 붙여 넣어 곧 읽힐 알림은 둔다 */
   const typeManual = (change) => {
+    setStatus('');
     onManualChange(editManualPlace(manual, change));
     clearFieldErrors();
+  };
+
+  /* 길을 바꾸면 무엇이 저장되는지도 읽어 준다(알릴 것이 없으면 앞의 알림을 비운다) */
+  const changeMode = (next) => {
+    onModeChange(next);
+    announce(placeSaveNotice({ place: value, manualPlace: manual, storeName }, next));
   };
 
   const goManual = () => {
@@ -180,19 +190,23 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     document.getElementById(addressId)?.focus();
   };
 
-  /* 여러 줄 붙여넣기: 공유 글이면 나눠 넣고, 아니면 줄을 이어 커서 자리에 넣는다 */
+  /* 여러 줄 붙여넣기: 공유 글이면 나눠 넣고, 아니면 줄을 이어 커서 자리에 넣는다. 못 나눈 공유 글은 한 줄이어도 알린다 */
   const onPasteAddress = (e) => {
     const text = e.clipboardData?.getData('text') ?? '';
-    if (!/[\r\n\u2028]/.test(text.trim())) return;
+    if (!/[\r\n\u2028]/.test(text.trim())) {
+      if (isUnsplitShare(text)) announce(UNSPLIT_TEXT);
+      return;
+    }
     e.preventDefault();
     const share = parseShareText(text);
     if (share) {
       typeManual(share);
-      announce(manualNotice(share));
+      announce(manualNotice(editManualPlace(manual, share)));
       return;
     }
     const { value: now, selectionStart, selectionEnd } = e.target;
     typeManual({ address: now.slice(0, selectionStart) + joinLines(text) + now.slice(selectionEnd) });
+    if (isUnsplitShare(text)) announce(UNSPLIT_TEXT);
   };
 
   const search = async () => {
@@ -279,6 +293,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const addressId = `${idBase}-placeAddress`;
   const manualName = manualPlaceName(manual, storeName);
   const notice = manualNotice(manual);
+  const unsplit = isUnsplitShare(manual.address);
+  const saveNotice = placeSaveNotice({ place: value, manualPlace: manual, storeName }, way);
+  const saveNoticeId = `${idBase}-place-save`;
+  const unsplitId = `${idBase}-place-unsplit`;
 
   const findButton = (ref, className, describedBy) => (
     <button type="button" ref={ref} className={className} aria-disabled={searching ? 'true' : undefined} aria-describedby={describedBy} onClick={search}>
@@ -291,7 +309,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       <span className="place-title" id={`${idBase}-place-label`}>장소 (선택)</span>
       {unavailable
         ? <p className="muted small">{SEARCH_UNAVAILABLE_TEXT}</p>
-        : <SegmentedControl options={PLACE_MODES} value={mode} onChange={onModeChange} label="장소를 넣는 방법" stretch />}
+        : <SegmentedControl options={PLACE_MODES} value={mode} onChange={changeMode} label="장소를 넣는 방법" stretch />}
       {showQuery && (
         <div className="place-query">
           <label className="field-label" htmlFor={`${idBase}-place-query-input`}>검색어</label>
@@ -327,6 +345,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           <span className="muted small" id={`${idBase}-place-hint`}>처음엔 가게 이름이에요. 동네·지점명으로 바꿔 찾을 수 있고, 고르면 초안 끝에 지도가 붙어요.</span>
         </div>
       )}
+      {saveNotice && <p className="small place-notice place-save-notice" id={saveNoticeId}>{saveNotice}</p>}
       {manualOpen && (
         <div className="place-manual">
           <ManualField id={nameId} label="장소 가게 이름" error={errors.placeName} hint="처음엔 위의 가게 이름이에요." value={manualName} limit={PLACE_NAME_MAX}
@@ -335,8 +354,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                        onBlur={(e) => { if (e.target.value === '') typeManual({ name: null }); }} />
           <ManualField id={addressId} label="주소 (필수)" error={errors.placeAddress} hint="층·호는 이어 적어요. 네이버 지도의 공유 글을 붙여 넣어도 돼요."
                        placeholder="예: 가람시 새빛로 12, 2층" value={manual.address} limit={PLACE_ADDRESS_MAX} count={[...manual.address].length}
+                       notes={[unsplit && unsplitId, saveNotice && saveNoticeId]}
                        required enterKeyHint="done" onKeyDown={onEnter} onPaste={onPasteAddress}
                        onChange={(e) => typeManual({ address: e.target.value })} />
+          {unsplit && <p className="inline-warning place-notice" id={unsplitId}><span aria-hidden="true">! </span>{UNSPLIT_TEXT}</p>}
           {notice && <p className="muted small place-notice">{notice}</p>}
           {manualLink(manual) && (
             <div className="place-actions">

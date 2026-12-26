@@ -79,9 +79,13 @@ const PLACE_LINK_MAX = 500;
 export const SHARE_SPLIT_TEXT = '이름과 주소를 나눠 넣었어요.';
 export const SHARE_LINK_TEXT = '지도 링크도 함께 담았어요.';
 export const LINK_REMOVED_TEXT = '지도 링크를 뺐어요.';
+export const UNSPLIT_TEXT = '나누지 못했어요. 주소만 남겨 주세요.';
 
 /* 직접 넣기 칸 아래에 보이고 읽어 주는 안내: 공유 글을 나눴는지, 지도 링크를 담았는지 */
 export const manualNotice = (manual) => [manual.split && SHARE_SPLIT_TEXT, manualLink(manual) && SHARE_LINK_TEXT].filter(Boolean).join(' ');
+
+/* 나누지 못한 공유 글이 주소 칸에 남아 있는가: "[네이버 지도]" 머리말이나 링크가 있다. 평범한 주소에는 없다 */
+export const isUnsplitShare = (address) => /\[\s*네이버\s*지도\s*\]|https?:\/\//i.test(String(address ?? ''));
 
 /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로('address'), 있으면 넣는다('submit') */
 export const nameEnterAction = (manual) => (manual.address.trim() ? 'submit' : 'address');
@@ -91,14 +95,16 @@ export const isManualPlace = (place) => !!place && !String(place.mapx ?? '').tri
 
 /*
  * 직접 넣기 칸의 상태. name이 null이면 위의 가게 이름을 따라간다. link는 공유 글에서 담은 네이버 주소, linkFor는 그 링크가 가리키는 주소 글.
- * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태
+ * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태.
+ * dropped는 검색 길에서 장소를 지워 이 글을 검색 길의 저장에 쓰지 않는 상태(칸을 고치면 꺼진다)
  */
-export const emptyManualPlace = () => ({ name: null, address: '', link: '', linkFor: '', split: false, editing: false });
+export const emptyManualPlace = () => ({ name: null, address: '', link: '', linkFor: '', split: false, editing: false, dropped: false });
 
 export function editManualPlace(manual, change) {
   const next = { ...manual, ...change };
   if ('name' in change || 'address' in change) next.split = Boolean(change.split);
   if ('link' in change) next.linkFor = change.link ? next.address : '';
+  if (Object.keys(change).some((k) => change[k] !== manual[k])) next.dropped = false;
   return next;
 }
 
@@ -118,17 +124,44 @@ export const hasManualText = (manual) => manual.editing || Boolean(manual.addres
 
 /*
  * 화면에 보이는 것이 저장된다: 저장할 때 직접 넣기 글을 쓰는가. 직접 넣기 길이면 칸의 글을 쓴다.
- * 검색 길이면 고른 카드를 쓰고 글은 남겨 두되, 고른 장소가 없으면 글을 버리지 않고 쓴다.
+ * 검색 길이면 고른 카드를 쓰고 글은 남겨 두되, 고른 장소가 없으면 글을 쓰고 그 사실을 보인다(placeSaveNotice).
+ * 검색 길에서 장소를 지웠으면(dropped) 쓰지 않는다.
  * 직접 넣은 카드를 "고치기" 없이 볼 때는 칸이 없으므로 쓰지 않는다
  */
 export function usesManualText({ place, manualPlace }, mode) {
   if (!manualPlace || !hasManualText(manualPlace)) return false;
   if (place && isManualPlace(place) && !manualPlace.editing) return false;
-  return mode === 'manual' || !place;
+  return mode === 'manual' || (!place && !manualPlace.dropped);
 }
 
-/* 장소를 새로 고르거나 지운 뒤의 칸: "고치기"를 연 채 지우면 비우고, 그 밖에는 적은 글을 남긴다 */
-export const manualAfterPlaceChange = (manual, { cleared }) => (cleared && manual.editing ? emptyManualPlace() : { ...manual, editing: false });
+/*
+ * 저장하면 어느 장소가 들어가는지 알리는 한 줄. 화면만 보고 알 수 있으면 빈 글자.
+ *   검색 길: 고른 장소 없이 직접 넣기 글이 저장될 때 그 글을 보인다
+ *   직접 넣기 길: 카드와 칸이 함께 보일 때 어느 쪽인지 말한다
+ */
+export function placeSaveNotice({ place, manualPlace, storeName }, mode) {
+  const uses = usesManualText({ place, manualPlace }, mode);
+  const invalid = uses && Object.keys(manualPlaceErrors(manualPlace, storeName)).length > 0;
+  if (mode === 'manual') {
+    if (!place || (isManualPlace(place) && !manualPlace.editing)) return '';
+    if (!uses) return '저장하면 위 장소가 들어가요. 아래에 주소를 적으면 그 주소로 바뀌어요.';
+    return invalid ? '위 장소 대신 아래 글을 저장해요. 먼저 칸을 바르게 채워 주세요.' : '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.';
+  }
+  if (!uses) return '';
+  if (invalid) return '직접 넣기에 적다 만 글이 있어요. 저장하려면 마저 적거나 비워 주세요.';
+  const { name, roadAddress, link } = manualPlaceValue(manualPlace, storeName);
+  return `저장하면 직접 넣기에 적은 장소가 들어가요: ${name}, ${roadAddress}${link ? ' (지도 링크 포함)' : ''}`;
+}
+
+/*
+ * 장소를 새로 고르거나 지운 뒤의 칸: "고치기"를 연 채 지우면 비우고, 그 밖에는 적은 글을 남긴다.
+ * 검색 길에서 지웠으면 남긴 글을 저장에 쓰지 않게 표시한다
+ */
+export function manualAfterPlaceChange(manual, { cleared, mode }) {
+  if (cleared && manual.editing) return emptyManualPlace();
+  const next = { ...manual, editing: false };
+  return cleared && mode === 'search' && hasManualText(next) ? { ...next, dropped: true } : next;
+}
 
 /* 한 줄로: 줄 바꿈·탭 같은 제어 문자는 빈칸(서버는 제어 문자를 400으로 막는다) */
 const oneLine = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
@@ -159,6 +192,7 @@ export function manualFromPlace(place, storeName) {
     linkFor: place.link ? view.address : '',
     split: false,
     editing: true,
+    dropped: false,
   };
 }
 

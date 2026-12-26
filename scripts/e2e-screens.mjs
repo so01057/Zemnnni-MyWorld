@@ -206,6 +206,13 @@ const SAME_STORE_FULFILL = [
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
 const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
+/* 이름이 두 줄이라 나누지 못하는 공유 글 */
+const MANUAL_SHARE_UNSPLIT = MANUAL_SHARE.replace('지어낸 국수집', '지어낸 국수집\n별관');
+/* 직접 넣기에 주소를 적고 검색 길로 돌아온다 */
+const MANUAL_THEN_SEARCH = [
+  { click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }, { click: '검색해서 고르기' }, { wait: 300 },
+];
+const PICK_FIRST_PLACE = [{ click: '네이버에서 찾기' }, { wait: 500 }, { css: '.place-result' }, { wait: 300 }];
 /* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
 const MANUAL_PLACE_LOCKED_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
@@ -1275,6 +1282,23 @@ const APPS = {
         name: 'place-manual-unlink', seed: true, only: 'mobile', expectText: '이름과 주소를 나눠 넣었어요.', noText: ['지도 링크 빼기', '지도 링크도 함께 담았어요.'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
           { wait: 300 }, { click: '지도 링크 빼기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' }],
+      },
+      /* 나누지 못한 공유 글은 주소만 남기라고 알린다 */
+      {
+        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE_UNSPLIT] }, { wait: 300 }],
+      },
+      /* 화면에 보이는 것이 저장된다: 검색 길에서 저장될 글, 카드와 글이 함께 보일 때 저장되는 쪽 */
+      { name: 'place-manual-text-in-search', seed: true, only: 'mobile', expectText: `저장하면 직접 넣기에 적은 장소가 들어가요: 가상 국수집, ${MANUAL_ADDRESS}`, actions: MANUAL_THEN_SEARCH },
+      {
+        name: 'place-manual-over-card', seed: true, only: 'mobile', expectText: '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.',
+        fulfill: PLACES_FULFILL, actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { click: '직접 넣기' }, { wait: 300 }],
+      },
+      /* 검색 길에서 지우고 저장하면 전에 적은 글이 들어가지 않는다(바뀐 것이 없다고 답한다) */
+      {
+        name: 'place-cleared-in-search-save', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.', noText: ['직접 넣음', '이 주소로 넣기', '저장하면 직접 넣기에 적은 장소가'],
+        fulfill: PLACES_FULFILL,
+        actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { css: '.place-picker .place-actions button:has-text("지우기")' }, { wait: 300 }, { click: '저장' }, { wait: 500 }],
       },
       /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로 */
       {
