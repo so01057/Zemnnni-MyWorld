@@ -12,10 +12,10 @@ Ported from PlanErrorCodeMessageTest: every code from PLAN001 to the last code h
 */
 func TestEveryCodeHasMessage(t *testing.T) {
 	retired := map[int]bool{14: true, 24: true}
-	if n := len(Codes()); n != 52 {
-		t.Fatalf("codes = %d, want 52", n)
+	if n := len(Codes()); n != 53 {
+		t.Fatalf("codes = %d, want 53", n)
 	}
-	for i := 1; i <= 54; i++ {
+	for i := 1; i <= 55; i++ {
 		c := Code(fmt.Sprintf("PLAN%03d", i))
 		if retired[i] {
 			if _, ok := table[c]; ok {

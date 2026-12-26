@@ -13,6 +13,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -1946,4 +1948,245 @@ func TestIntegrationTodoRemovalMigration(t *testing.T) {
 			}
 		}
 	}
+}
+
+/* fakeS3 is S3-compatible storage in memory. onPut runs once a key is stored; false fails the call and takes the key away. */
+type fakeS3 struct {
+	mu    sync.Mutex
+	files map[string][]byte
+	onPut func(r *http.Request, key string) bool
+}
+
+func (f *fakeS3) set(onPut func(*http.Request, string) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.onPut = onPut
+}
+
+func (f *fakeS3) keys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(maps.Keys(f.files))
+}
+
+func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	key := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/photos"), "/")
+	body, _ := io.ReadAll(r.Body)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case r.Method == http.MethodPut:
+		f.files[key] = body
+		if onPut := f.onPut; onPut != nil {
+			f.mu.Unlock()
+			ok := onPut(r, key)
+			f.mu.Lock()
+			if !ok {
+				delete(f.files, key)
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}
+	case r.Method == http.MethodDelete:
+		delete(f.files, key)
+		w.WriteHeader(http.StatusNoContent)
+	case key == "":
+		_, _ = io.WriteString(w, "<ListBucketResult>")
+		for k := range f.files {
+			if strings.HasPrefix(k, r.URL.Query().Get("prefix")) {
+				_, _ = io.WriteString(w, "<Contents><Key>"+k+"</Key></Contents>")
+			}
+		}
+		_, _ = io.WriteString(w, "</ListBucketResult>")
+	default:
+		data, ok := f.files[key]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = w.Write(data)
+	}
+}
+
+// TestIntegrationUnfinishedUploads covers uploads that do not end well: no new file stays, a failed
+// replace keeps the photo that was there, and day photos and gifticons share the upload slots.
+func TestIntegrationUnfinishedUploads(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_unfinished")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeS3{files: map[string][]byte{}}
+	storage := httptest.NewServer(store)
+	defer storage.Close()
+	router := Router(Build(pool, platform.Config{StorageEndpoint: storage.URL, StorageRegion: "local", StorageBucket: "photos"}), guard)
+	var running sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		running.Add(1)
+		defer running.Done()
+		router.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	owner := authheader.User{ID: "01itunow000000000000000000", Role: authheader.RoleUser}
+	c.call(owner, "POST", "/api/v1/plan/membership/join", nil, 200)
+	calID := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "사진"}, 200))["id"].(string)
+	base := "/api/v1/plan/calendars/" + calID
+	day := base + "/days/2026-12-14/photos"
+	oldImage := testImage("png", 20, 10)
+	photo := data(c.upload(owner, "POST", day, oldImage, 200))
+	photoPath := base + "/photos/" + photo["id"].(string)
+	before := store.keys()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE FUNCTION it_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'made up failure'; END $$`)
+	contentType, body := photoForm(testImage("jpeg", 30, 40))
+
+	/* cutOff ends the client's request once the storage has the original and before it answers. */
+	cutOff := func(method, path string) {
+		t.Helper()
+		reqCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		var stored atomic.Bool
+		store.set(func(r *http.Request, _ string) bool {
+			stored.Store(true)
+			cancel()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+				t.Error("the storage call outlived its request")
+			}
+			return true
+		})
+		defer store.set(nil)
+		req, _ := http.NewRequestWithContext(reqCtx, method, c.url+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set(authheader.HeaderUserID, owner.ID)
+		req.Header.Set(authheader.HeaderUserRole, owner.Role)
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			_ = res.Body.Close()
+			t.Fatalf("%s %s answered %d", method, path, res.StatusCode)
+		}
+		running.Wait()
+		if !stored.Load() {
+			t.Fatalf("%s %s ended before the storage call", method, path)
+		}
+	}
+	send := func(method, path string) { c.form(owner, method, path, contentType, strings.NewReader(body), 500) }
+
+	for _, u := range []struct{ name, method, path, table string }{
+		{"upload", "POST", day, "pl_day_photo_logs"},
+		{"replace", "PUT", photoPath, "pl_day_photo_logs"},
+		{"gifticon", "POST", base + "/gifticons", "pl_gifticons"},
+	} {
+		check := func(when string) {
+			t.Helper()
+			if got := store.keys(); !slices.Equal(got, before) {
+				t.Errorf("%s, %s: files %v, want %v", u.name, when, got, before)
+			}
+			photos := list(c.call(owner, "GET", day, nil, 200))
+			if len(photos) != 1 || photos[0].(map[string]any)["imageUrl"] != photo["imageUrl"] {
+				t.Errorf("%s, %s: photos %v", u.name, when, photos)
+			}
+			if resp, got := c.raw(owner, photo["imageUrl"].(string)); resp.StatusCode != 200 || !bytes.Equal(got, oldImage) {
+				t.Errorf("%s, %s: the photo that was there: %d", u.name, when, resp.StatusCode)
+			}
+		}
+		cutOff(u.method, u.path)
+		check("cut off after the original")
+
+		store.set(func(_ *http.Request, key string) bool { return !strings.HasSuffix(key, "/thumbnail") })
+		send(u.method, u.path)
+		store.set(nil)
+		check("thumbnail not stored")
+
+		exec(`CREATE TRIGGER it_fail BEFORE INSERT ON ` + u.table + ` FOR EACH ROW EXECUTE FUNCTION it_fail()`)
+		send(u.method, u.path)
+		exec(`DROP TRIGGER it_fail ON ` + u.table)
+		check("row not written")
+	}
+
+	/* A failed commit: a replace looks at the row again; a new photo's files stay, since the row may be there. */
+	exec(`CREATE CONSTRAINT TRIGGER it_fail AFTER INSERT ON pl_day_photo_logs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION it_fail()`)
+	send("PUT", photoPath)
+	if got := store.keys(); !slices.Equal(got, before) {
+		t.Errorf("replace, commit failed: files %v, want %v", got, before)
+	}
+	send("POST", day)
+	if got := store.keys(); len(got) != len(before)+2 {
+		t.Errorf("upload, commit failed: files %v", got)
+	}
+	exec(`DROP TRIGGER it_fail ON pl_day_photo_logs`)
+
+	replaced := data(c.form(owner, "PUT", photoPath, contentType, strings.NewReader(body), 200))
+	if resp, _ := c.raw(owner, replaced["imageUrl"].(string)); resp.StatusCode != 200 || replaced["imageUrl"] != photoPath+"/original?v=2" {
+		t.Errorf("replace after the failures: %d %v", resp.StatusCode, replaced)
+	}
+
+	/* The connection of one replace dies while it stores its files, and another replace of the photo
+	   finishes meanwhile under the same version: the first must not remove the files of the second. */
+	other := testImage("png", 50, 60)
+	store.set(func(_ *http.Request, key string) bool {
+		if strings.HasSuffix(key, "/thumbnail") {
+			store.set(nil)
+			exec(`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
+				AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)
+			c.upload(owner, "PUT", photoPath, other, 200)
+		}
+		return true
+	})
+	send("PUT", photoPath)
+	if resp, got := c.raw(owner, photoPath+"/original?v=3"); resp.StatusCode != 200 || !bytes.Equal(got, other) {
+		t.Errorf("after two replaces at once: %d, %d bytes", resp.StatusCode, len(got))
+	}
+
+	/* One user's three slots, taken by all three kinds of upload with unfinished bodies. */
+	var rest []*io.PipeWriter
+	for _, u := range [][2]string{{"POST", day}, {"PUT", photoPath}, {"POST", base + "/gifticons"}} {
+		pr, pw := io.Pipe()
+		rest = append(rest, pw)
+		req, _ := http.NewRequest(u[0], c.url+u[1], pr)
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set(authheader.HeaderUserID, owner.ID)
+		req.Header.Set(authheader.HeaderUserRole, owner.Role)
+		go func() {
+			if res, err := http.DefaultClient.Do(req); err == nil {
+				_ = res.Body.Close()
+			}
+		}()
+	}
+	/* A form without a file is PLAN046 while a slot is free. */
+	try := func(method, path string) (int, string) {
+		req, _ := http.NewRequest(method, c.url+path, strings.NewReader("--x--\r\n"))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+		req.Header.Set(authheader.HeaderUserID, owner.ID)
+		req.Header.Set(authheader.HeaderUserRole, owner.Role)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		if res.StatusCode == 503 && (res.Header.Get("Retry-After") != "3" || !bytes.Contains(raw, []byte("PLAN055"))) {
+			t.Fatalf("no slot free: %v %s", res.Header, raw)
+		}
+		return res.StatusCode, string(raw)
+	}
+	waitFor(t, func() bool { s, _ := try("POST", day); return s == 503 }, "three slots taken")
+	for _, u := range [][2]string{{"PUT", photoPath}, {"POST", base + "/gifticons"}} {
+		if s, raw := try(u[0], u[1]); s != 503 {
+			t.Errorf("%s %s with no slot free: %d %s", u[0], u[1], s, raw)
+		}
+	}
+	c.call(owner, "GET", day, nil, 200)
+	for _, pw := range rest {
+		_ = pw.CloseWithError(io.ErrClosedPipe)
+	}
+	waitFor(t, func() bool { s, _ := try("POST", day); return s == 400 }, "a slot free again")
 }

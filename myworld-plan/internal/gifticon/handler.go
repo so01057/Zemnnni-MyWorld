@@ -14,9 +14,14 @@ import (
 )
 
 // Handler serves /api/v1/plan/calendars/{id}/gifticons.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc     *Service
+	uploads *dayphoto.Uploads
+}
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service, uploads *dayphoto.Uploads) *Handler {
+	return &Handler{svc: svc, uploads: uploads}
+}
 
 // Mount adds the routes to the calendars router (already behind authheader.RequireUser).
 func (h *Handler) Mount(r chi.Router) {
@@ -31,18 +36,13 @@ func (h *Handler) Mount(r chi.Router) {
 			web.Reply(w, r, out, err)
 		})
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
-			data, form, err := dayphoto.ReadForm(w, r, "title", "expireDate")
-			if err != nil {
-				web.Reply(w, r, nil, err)
-				return
-			}
-			d, err := formDetails(form)
-			if err != nil {
-				web.Reply(w, r, nil, err)
-				return
-			}
-			out, err := h.svc.Upload(r.Context(), web.PathID(r, "id"), d, data, web.UserID(r))
-			web.Reply(w, r, out, err)
+			h.uploads.Serve(w, r, []string{"title", "expireDate"}, func(data []byte, form map[string]string) (any, error) {
+				d, err := formDetails(form)
+				if err != nil {
+					return nil, err
+				}
+				return h.svc.Upload(r.Context(), web.PathID(r, "id"), d, data, web.UserID(r))
+			})
 		})
 		r.Put("/{gid}", func(w http.ResponseWriter, r *http.Request) {
 			var in struct {

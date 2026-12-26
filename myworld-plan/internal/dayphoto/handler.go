@@ -17,9 +17,12 @@ import (
 )
 
 // Handler serves the day photo routes under /api/v1/plan/calendars/{id}.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc     *Service
+	uploads *Uploads
+}
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service, uploads *Uploads) *Handler { return &Handler{svc: svc, uploads: uploads} }
 
 // Mount adds the routes to the calendars router (already behind authheader.RequireUser).
 func (h *Handler) Mount(r chi.Router) {
@@ -29,13 +32,9 @@ func (h *Handler) Mount(r chi.Router) {
 			web.Reply(w, r, out, err)
 		}))
 		r.Post("/photos", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
-			data, err := readFile(w, r)
-			if err != nil {
-				web.Reply(w, r, nil, err)
-				return
-			}
-			out, err := h.svc.Upload(r.Context(), web.PathID(r, "id"), date, data, web.UserID(r))
-			web.Reply(w, r, out, err)
+			h.uploads.Serve(w, r, nil, func(data []byte, _ map[string]string) (any, error) {
+				return h.svc.Upload(r.Context(), web.PathID(r, "id"), date, data, web.UserID(r))
+			})
 		}))
 		r.Put("/cover", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
 			var in struct {
@@ -59,13 +58,9 @@ func (h *Handler) Mount(r chi.Router) {
 		web.Reply(w, r, out, err)
 	})
 	r.Put("/{id}/photos/{photoId}", func(w http.ResponseWriter, r *http.Request) {
-		data, err := readFile(w, r)
-		if err != nil {
-			web.Reply(w, r, nil, err)
-			return
-		}
-		out, err := h.svc.Replace(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), data, web.UserID(r))
-		web.Reply(w, r, out, err)
+		h.uploads.Serve(w, r, nil, func(data []byte, _ map[string]string) (any, error) {
+			return h.svc.Replace(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), data, web.UserID(r))
+		})
 	})
 	r.Delete("/{id}/photos/{photoId}", func(w http.ResponseWriter, r *http.Request) {
 		web.Done(w, r, h.svc.Delete(r.Context(), web.PathID(r, "id"), web.PathID(r, "photoId"), web.UserID(r)))
@@ -119,16 +114,11 @@ func (h *Handler) image(kind string) http.HandlerFunc {
 /* maxFieldBytes bounds one text part of an upload. */
 const maxFieldBytes = 4 << 10
 
-func readFile(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	data, _, err := ReadForm(w, r)
-	return data, err
-}
-
-// ReadForm reads a multipart upload: the part named "file", at most one byte past MaxBytes so the
+// readForm reads a multipart upload: the part named "file", at most one byte past MaxBytes so the
 // size rule in Check can tell "too large" apart, and the text parts named in fields. A body that
 // is not multipart, or has no file part, is PLAN046; a body far past the limit is cut off as
 // PLAN047; a text part that is too long or cannot be stored is COMMON400.
-func ReadForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte, map[string]string, error) {
+func readForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte, map[string]string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBytes+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {

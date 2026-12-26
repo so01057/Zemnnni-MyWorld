@@ -82,13 +82,15 @@
 - `imageUrl`·`thumbnailUrl`은 게이트웨이 기준 상대경로(`/api/v1/plan/calendars/.../photos/{photoId}/original?v=<버전>`)다. 화면이 `VITE_GATEWAY_URL`을 앞에 붙인다.
 - 이미지도 `Authorization`이 필요해서 `<img src>`로 바로 못 쓴다. 화면은 `fetch` → blob → `URL.createObjectURL`로 보이고, 달 이동·시트 닫기·언마운트 때 `URL.revokeObjectURL`로 해제한다(ui-common `useAuthorizedImage`·`AuthorizedImage`, 자리 표시는 `placeholder="blank"`). `?v=`가 현재 버전이면 서버가 `private, max-age=31536000, immutable`로 주므로 다시 받아도 브라우저 캐시가 답한다.
 - 업로드 한도: 10MB, JPEG·PNG·WebP(파일 앞 바이트로 판별), 4,000만 화소. 화소 수가 한도 안이어도 형식까지 보고 크기를 거른다(400 `PLAN054`). JPEG은 스캔 수를 제한한다(400 `PLAN049`). 사진은 한 장씩 풀고, 이어서 올릴 때의 처리는 `dayphoto.Check` 한 곳에 있다.
+- 동시에 처리하는 올리기(날짜 사진 올리기·바꾸기, 기프티콘 올리기)는 서비스 전체 8개, 한 사용자 3개까지다. 자리가 없으면 본문을 읽지 않고 503 `PLAN055`와 `Retry-After: 3`으로 답한다. 본문은 2분 안에 다 보내야 하고, 넘으면 408 `COMMON408`이다. 이미지를 받는 새 API도 `dayphoto.Uploads.Serve`로 받는다.
+- 올리기나 바꾸기가 실패하거나 끊기면 그 요청이 넣은 파일을 치운다(`dayphoto.StoreNew`, `undoReplace`). DB에 기록됐는지 알 수 없으면 지우지 않는다.
 - 지워진 캘린더나 멤버가 아닌 캘린더의 사진은 403이다. 요청이 도는 사이에 캘린더가 지워지면 404일 수 있다.
 - 모양이 잘못된 id(제어 문자, 깨진 UTF-8, 26자 초과)는 없는 id와 같은 응답을 준다. 주소의 id는 `web.ID`·`event.PathID`가 거르고, 본문의 담당자 id(`assigneeUserIds`)는 캘린더 멤버가 아닌 id와 같이 400 `PLAN012`다. 본문의 NUL 문자는 id든 아니든 아래 "요청 본문의 글자"를 따른다.
 
 ## 요청 본문의 글자
 
 - JSON 본문의 글자 값이나 칸 이름에 NUL 문자(U+0000)가 있으면 400 `COMMON400`이다. 목록과 안쪽 값, 서버가 모르는 칸도 본다. Postgres가 NUL을 저장하지 못하기 때문이다. 응답과 로그에 그 값을 적지 않는다. 줄바꿈과 이모지는 그대로 받는다.
-- 검사는 본문을 읽는 `web.Decode` 한 곳에 있다. 새 API도 본문을 `web.Decode`로 읽으면 따로 할 일이 없다. 캘린더 초대 코드와 기간 공유 코드도 여기에 든다. multipart의 글자 칸은 `dayphoto.ReadForm`이 같은 규칙(`web.Storable`)으로 본다.
+- 검사는 본문을 읽는 `web.Decode` 한 곳에 있다. 새 API도 본문을 `web.Decode`로 읽으면 따로 할 일이 없다. 캘린더 초대 코드와 기간 공유 코드도 여기에 든다. multipart의 글자 칸은 `dayphoto.readForm`이 같은 규칙(`web.Storable`)으로 본다.
 
 ## 캘린더에 딸린 줄을 만들 때
 
