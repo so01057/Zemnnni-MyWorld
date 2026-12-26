@@ -9,15 +9,15 @@
  *   files            고른 파일들
  *   calendar         올릴 캘린더. 창을 연 때의 것이고, 떠 있는 동안 바뀌지 않는다
  *   lost             그 캘린더가 목록에서 없어졌는지. 그러면 남은 것을 보내지 않고 알린다
- *   onUploaded()     한 번 보내기가 끝났고 한 장이라도 올라갔을 때. 창은 아직 열려 있을 수 있다
+ *   onUploaded(count)  한 번 보내기가 끝나 목록을 다시 받을 때(useUploadRun). 창은 아직 열려 있을 수 있다
  *   onClose(notice)  창을 닫을 때. notice는 보관함에 보일 안내({ warn, text })나 null
  */
 import { memo, useCallback, useRef, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
-import { patchRow, uploadNotice, wait } from './albumUpload.js';
+import { uploadNotice, wait } from './albumUpload.js';
 import ExpiryField from './ExpiryField.jsx';
 import { TITLE_MAX } from './gifticon.js';
-import { firstPartial, gifticonBody, gifticonOrder, makeGifticonRows, sendGifticon } from './gifticonUpload.js';
+import { editRow, firstPartial, gifticonBody, gifticonOrder, makeGifticonRows, sendGifticon } from './gifticonUpload.js';
 import UploadDialog, { UploadPreview, UploadState } from './UploadDialog.jsx';
 import { useUploadRun } from './useUploadRun.js';
 
@@ -55,12 +55,12 @@ export default function GifticonUpload({ files, calendar, lost, api, onUploaded,
   const run = useUploadRun({
     initialRows, lost, orderOf: gifticonOrder, noticeOf: (rows) => uploadNotice(rows, '기프티콘'), onUploaded, onClose,
     sendRow: (row, isStopped) => sendGifticon(
-      () => api(`/calendars/${calendar.id}/gifticons`, { method: 'POST', body: gifticonBody(row) }),
+      (signal) => api(`/calendars/${calendar.id}/gifticons`, { method: 'POST', body: gifticonBody(row), signal }),
       { wait, isStopped, messageOf: errorMessage },
     ),
   });
   const { rows, running, update } = run;
-  const patch = useCallback((id, values) => update((current) => patchRow(current, id, values)), [update]);
+  const patch = useCallback((id, values) => update((current) => editRow(current, id, values)), [update]);
   const submit = () => {
     const partial = running ? null : firstPartial(rows);
     if (partial) focusExpiry(partial); else run.submit();

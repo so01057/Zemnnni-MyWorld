@@ -214,9 +214,9 @@ export default function GifticonView({ calendars, calendarPick, noCalendars, api
     setUpload({ files: picked, calendar });
   };
   /* 올린 것은 안 쓴 것이라 "사용 완료"만 보고 있었으면 보이지 않는다 */
-  const afterUpload = () => {
+  const afterUpload = (count) => {
     rememberCalendar(getSafeLocalStorage(), upload.calendar.id);
-    if (used === 'Y') setUsedFilter('N'); else reload();
+    if (count > 0 && used === 'Y') setUsedFilter('N'); else reload();
   };
 
   if (calendars.length === 0 && !holding) return noCalendars(notice);

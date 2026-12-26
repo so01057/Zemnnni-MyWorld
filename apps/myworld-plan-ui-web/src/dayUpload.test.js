@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { patchRow } from './albumUpload.js';
+import { dayUploadText, failedRows, forCalendar, makeDayRows } from './dayUpload.js';
+
+const file = (name, type = 'image/png') => ({ name, type, size: 10 });
+const rowsOf = () => makeDayRows([file('a'), file('b'), file('c', 'image/gif')], 'CAL1');
+
+test('여러 장은 서로 다른 값을 갖고, 같은 파일을 새로 골라도 새 값이다', () => {
+  const [first, second] = [rowsOf(), rowsOf()];
+  assert.equal(new Set([...first, ...second].map((r) => r.uploadKey)).size, 6);
+  assert.deepEqual(first.map((r) => r.status), ['ready', 'ready', 'invalid']);
+});
+
+test('다시 시도: 같은 캘린더면 같은 값, 캘린더를 바꿨으면 다른 값이다', () => {
+  const [row] = patchRow(rowsOf(), 0, { status: 'failed', message: '까닭' });
+  assert.equal(forCalendar(row, 'CAL1').uploadKey, row.uploadKey);
+  const moved = forCalendar(row, 'CAL2');
+  assert.equal(moved.calendarId, 'CAL2');
+  assert.notEqual(moved.uploadKey, row.uploadKey);
+});
+
+test('진행과 결과의 글: 다시 시도로 올라간 장은 실패에서 빠진다', () => {
+  let rows = patchRow(patchRow(rowsOf(), 0, { status: 'done' }), 1, { status: 'failed', message: '까닭' });
+  assert.equal(dayUploadText({ rows, progress: { at: 2, total: 3 } }), '올리는 중 2/3');
+  assert.equal(dayUploadText({ rows, progress: null }), '1/3장 올렸어요');
+  rows = patchRow(rows, 1, { status: 'done', message: '' });
+  assert.equal(dayUploadText({ rows, progress: null }), '2/3장 올렸어요');
+  assert.deepEqual(failedRows(rows).map((r) => r.id), [2]);
+});

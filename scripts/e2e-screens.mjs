@@ -828,6 +828,36 @@ const GIFTICON_OTHER_CALENDAR = [
   { match: new RegExp(`/${OTHER_CALENDAR.id}/gifticons$`), method: 'GET', data: { gifticons: [], nextCursor: null } },
 ];
 
+/* 빈 다른 캘린더의 앨범. 앞 캘린더의 사진을 다른 캘린더 주소로 요청하는지는 장면의 noRequest가 본다 */
+const ALBUM_OTHER_CALENDAR = [
+  GIFTICON_OTHER_CALENDAR[0],
+  { match: new RegExp(`/${OTHER_CALENDAR.id}$`), method: 'GET', data: { ...OTHER_CALENDAR, members: [] } },
+  { match: new RegExp(`/${OTHER_CALENDAR.id}/photos$`), method: 'GET', data: { photos: [], nextCursor: null } },
+  { match: new RegExp(`/${OTHER_CALENDAR.id}/photo-(months|covers)$`), method: 'GET', data: [] },
+];
+
+/* 첫 올리기는 서버가 저장한 뒤 답만 끊는다. 다시 보낸 답이 먼저 저장한 것이 아니면(두 장이 됐으면) SAVED_TWICE가 화면에 남는다 */
+const SAVED_TWICE = '같은 올리기를 두 번 저장했습니다(e2e).';
+const ANSWER_LOST = (match) => {
+  const saved = new WeakMap(); /* page → 처음 저장한 id */
+  return [{
+    match, method: 'POST',
+    respond: async (route) => {
+      const res = await route.fetch();
+      if (!res.ok()) return route.fulfill({ response: res });
+      const page = pageOf(route);
+      const { data: { id } } = await res.json();
+      if (!saved.has(page)) {
+        saved.set(page, id);
+        return route.abort();
+      }
+      return id === saved.get(page)
+        ? route.fulfill({ response: res })
+        : route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SAVED_TWICE }) });
+    },
+  }];
+};
+
 /* 그날 사진 창에서 이력을 펼 때 목록이 다시 읽힌다. 고르지 않은 캘린더로 올리면 WRONG_CALENDAR가 화면에 남는다 */
 const WRONG_CALENDAR = '고르지 않은 캘린더로 보냈습니다.';
 const DAY_PHOTOS_REREAD = (then) => [
@@ -1089,9 +1119,33 @@ const APPS = {
       },
       /* 서버가 실패로 답하면 창이 남고 까닭과 "다시 시도"가 보인다 */
       {
-        name: 'album-upload-failed', seed: 'plan-upload', expectText: '지어낸 까닭으로 올리지 못했습니다.',
+        name: 'album-upload-failed', seed: 'plan-upload', expectText: '연결이 느려 올리지 못했어요. 다시 시도해 주세요.',
         fulfill: [{ match: /\/days\/2024-02-03\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭으로 올리지 못했습니다.' } }],
         actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { focus: '.album-upload-row button:has-text("다시 시도")' }],
+      },
+      /* 저장된 뒤 답을 못 받아 "다시 시도"를 눌러도 한 장이다(앨범, 그날 사진 창, 기프티콘) */
+      {
+        name: 'album-upload-retry', seed: 'plan-upload', only: 'mobile', expectText: '사진 1장을 올렸어요.', noText: [SAVED_TWICE], fulfill: ANSWER_LOST(/\/days\/[^/]+\/photos$/),
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { css: '.album-upload-row button:has-text("다시 시도")' }, { focus: '.album-photo:has(img)' }],
+      },
+      {
+        name: 'day-photo-retry', seed: 'plan-day-photo', only: 'mobile', expectText: '1/1장 올렸어요', noText: [SAVED_TWICE], fulfill: ANSWER_LOST(/\/days\/[^/]+\/photos$/),
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { focusedOn: '.day-photo-upload .btn-primary' }, { focus: '.day-photo-thumb:has(img)' }],
+      },
+      {
+        name: 'day-photo-timeout', seed: 'plan-day-photo', only: 'mobile', expectText: 'fake-taken.jpg: 연결이 느려 올리지 못했어요. 다시 시도해 주세요.',
+        fulfill: [{ match: /\/days\/[^/]+\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭' } }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload-failures button:has-text("다시 시도")' }],
+      },
+      {
+        name: 'gifticon-upload-retry', seed: 'plan-gifticon-flow', only: 'mobile', expectText: '기프티콘 1장을 올렸어요.', noText: [SAVED_TWICE], fulfill: ANSWER_LOST(/\/gifticons$/),
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { css: '.album-upload-row button:has-text("다시 시도")' }, { focus: '.gifticon-card:has(img)' }],
+      },
+      /* 앨범에서 캘린더를 바꾼 직후 앞 캘린더의 사진을 새 캘린더 주소로 요청하지 않는다 */
+      {
+        name: 'album-switch-calendar', seed: 'plan-album', only: 'mobile', expectText: '아직 사진이 없어요.', fulfill: ALBUM_OTHER_CALENDAR,
+        noRequest: new RegExp(`/${OTHER_CALENDAR.id}/photos/`),
+        actions: [{ click: '앨범' }, { focus: '.album-photo:has(img)' }, { select: ['.album-calendar', OTHER_CALENDAR.calendarName] }, { focus: '.album:has(.empty-state) .album-calendar' }],
       },
       /* 그날 사진 창에서 올릴 캘린더는 사용자가 고를 때만 바뀐다. 목록이 다시 읽혀도 그대로 올라간다 */
       ...['reordered', 'added', 'failed'].map((then) => ({

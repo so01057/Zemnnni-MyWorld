@@ -9,12 +9,12 @@
  *   initialRows      readRows(files)의 결과
  *   calendar         올릴 캘린더. 창을 연 때의 것이고, 떠 있는 동안 바뀌지 않는다
  *   lost             그 캘린더가 목록에서 없어졌는지. 그러면 남은 것을 보내지 않고 알린다
- *   onUploaded()     한 번 보내기가 끝났고 한 장이라도 올라갔을 때. 창은 아직 열려 있을 수 있다
+ *   onUploaded()     한 번 보내기가 끝나 목록을 다시 받을 때(useUploadRun). 창은 아직 열려 있을 수 있다
  *   onClose(notice)  창을 닫을 때. notice는 앨범에 보일 안내({ warn, text })나 null
  */
 import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { DatePicker, errorMessage } from '@myworld/ui-common';
-import { canSend, makeRows, sendOrder, sendPhoto, setAllDays, setDay, uploadNotice, wait } from './albumUpload.js';
+import { canSend, makeRows, sendOrder, sendPhoto, setAllDays, setDay, uploadBody, uploadNotice, wait } from './albumUpload.js';
 import { HEAD_BYTES, takenDay } from './takenDate.js';
 import UploadDialog, { UploadPreview, UploadState } from './UploadDialog.jsx';
 import { useUploadRun } from './useUploadRun.js';
@@ -53,11 +53,10 @@ export default function AlbumUpload({ initialRows, calendar, lost, api, onUpload
   const allDate = useMemo(() => (allDay ? dayToDate(allDay) : null), [allDay]);
   const run = useUploadRun({
     initialRows, lost, orderOf: sendOrder, noticeOf: uploadNotice, onUploaded, onClose,
-    sendRow: ({ file, day }, isStopped) => sendPhoto(() => {
-      const body = new FormData();
-      body.append('file', file);
-      return api(`/calendars/${calendar.id}/days/${day}/photos`, { method: 'POST', body });
-    }, { wait, isStopped, messageOf: errorMessage }),
+    sendRow: (row, isStopped) => sendPhoto(
+      (signal) => api(`/calendars/${calendar.id}/days/${row.day}/photos`, { method: 'POST', body: uploadBody(row), signal }),
+      { wait, isStopped, messageOf: errorMessage },
+    ),
   });
   const { rows, running, update } = run;
 
