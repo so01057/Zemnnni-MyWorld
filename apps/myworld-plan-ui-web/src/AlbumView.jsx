@@ -2,13 +2,13 @@
  * @작성자 : zemnnni
  * @파일명 : AlbumView
  * @작성일 : 2026-12-26
- * @설명 : 앨범 탭. 캘린더 하나의 사진을 월별 격자로 훑고, 크게 보고, 여러 장을 골라 지운다. 탭을 열 때마다 새로 읽는다.
- *        읽기·지우기는 useAlbum, 판단은 album.js, 크게 보기는 PhotoViewer가 맡는다.
+ * @설명 : 앨범 탭. 캘린더 하나의 사진을 월별 격자로 훑고, 크게 보고, 올리고, 여러 장을 골라 지운다. 탭을 열 때마다 새로 읽는다.
+ *        읽기·지우기는 useAlbum, 판단은 album.js, 크게 보기는 PhotoViewer, 올리기 창은 AlbumUpload가 맡는다.
  *
  * Props:
  *   calendars, visibleIds     /calendars 순서의 캘린더와 달력에 보이는 캘린더
  *   loading, failed, onRetry  캘린더 목록을 받는 중인지, 못 받았는지
- *   onChanged()               사진을 지운 뒤. 부모가 월 칸 대표를 다시 받는다
+ *   onChanged()               사진을 올리거나 지운 뒤. 부모가 월 칸 대표를 다시 받는다
  *   onGoToDay(calendarId, 'YYYY-MM-DD')
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -17,8 +17,9 @@ import {
   MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, initialCalendarId, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
   readLastCalendar, rememberCalendar, toggleSelected,
 } from './album.js';
+import AlbumUpload, { readRows } from './AlbumUpload.jsx';
 import AlbumWarning from './AlbumWarning.jsx';
-import { gatewayImageUrl } from './dayPhotos.js';
+import { PHOTO_ACCEPT, gatewayImageUrl } from './dayPhotos.js';
 import { focusLost } from './eventFocus.js';
 import PhotoViewer from './PhotoViewer.jsx';
 import { useAlbum } from './useAlbum.js';
@@ -133,10 +134,13 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
   const [confirming, setConfirming] = useState(null); /* 지울지 묻는 사진 id들 */
   const [deleting, setDeleting] = useState(false);
   const [jump, setJump] = useState(null); /* { month, ready } */
+  const [uploadRows, setUploadRows] = useState(null); /* 올리려고 고른 사진들. null이면 올리기 창이 닫혀 있다 */
   const rootRef = useRef(null);
   const barRef = useRef(null);
   const sentinelRef = useRef(null);
   const selectButtonRef = useRef(null);
+  const uploadButtonRef = useRef(null);
+  const fileRef = useRef(null);
   const cancelButtonRef = useRef(null);
   const openedId = useRef(null);
   const jumpRef = useRef(0);
@@ -255,6 +259,22 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     }
   };
 
+  const pickFiles = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.length === 0) return;
+    /* 파일 고르기 창이 닫히며 포커스가 빠졌을 수 있다. 올리기 창을 닫으면 돌아올 자리를 먼저 잡는다 */
+    uploadButtonRef.current?.focus();
+    setNotice(null);
+    setUploadRows(await readRows(files));
+  };
+
+  const afterUpload = () => {
+    rememberCalendar(getSafeLocalStorage(), calendarId);
+    album.reload();
+    onChanged();
+  };
+
   if (calendars.length === 0) {
     if (loading) return <p className="album-status" role="status">캘린더 불러오는 중…</p>;
     return (
@@ -288,6 +308,8 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
               ) : (
                 <p className="album-calendar-name">{calendars[0].calendarName}</p>
               )}
+              <button key="upload" type="button" className="btn-primary" ref={uploadButtonRef} onClick={() => fileRef.current.click()}>사진 올리기</button>
+              <input key="files" ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={pickFiles} />
               {photos.length > 0 && <button key="select" type="button" className="btn-secondary" ref={selectButtonRef} onClick={() => { setNotice(null); setSelected(new Set()); }}>선택</button>}
             </>
           )}
@@ -315,7 +337,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
       {album.status === 'ready' && photos.length === 0 && !cursor && (
         <div className="empty-state">
           <p>아직 사진이 없어요.</p>
-          <p>달력에서 날짜를 눌러 사진을 올릴 수 있어요.</p>
+          <p>위의 “사진 올리기”로, 또는 달력에서 날짜를 눌러 사진을 올릴 수 있어요.</p>
         </div>
       )}
 
@@ -349,6 +371,12 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
           accessToken={accessToken} imageUrl={imageUrl} thumbnailOf={thumbnailOf} nameOf={nameOf} captionOf={(p) => photoCaption(p, uploaderOf(p))}
           onMove={movePhoto} onLoadMore={loadMore} onClose={() => setViewingId(null)}
           onGoToDay={(p) => onGoToDay(calendarId, p.photoDate)} onDelete={(p) => setConfirming([p.id])}
+        />
+      )}
+      {uploadRows && (
+        <AlbumUpload
+          initialRows={uploadRows} calendar={calendars.find((c) => c.id === calendarId)} api={api}
+          onUploaded={afterUpload} onClose={(result) => { setUploadRows(null); setNotice(result); }}
         />
       )}
       {confirming && (

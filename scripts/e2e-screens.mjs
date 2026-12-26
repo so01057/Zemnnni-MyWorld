@@ -682,6 +682,13 @@ const PICKED_PHOTOS = () => [
   { name: 'fake-5.png', mimeType: 'image/png', buffer: solidPng([134, 46, 156]) },
 ];
 
+/* 앨범에서 한 번에 고르는 지어낸 사진: 찍은 날짜(2024-02-03)가 든 회색 JPEG, 날짜 없는 PNG, 올릴 수 없는 형식. 실제 사진이 아니다 */
+const ALBUM_PHOTOS = () => [
+  { name: 'fake-taken.jpg', mimeType: 'image/jpeg', buffer: takenJpeg('2024:02:03 10:20:30') },
+  { name: 'fake-undated.png', mimeType: 'image/png', buffer: solidPng([25, 113, 194]) },
+  { name: 'fake-other.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') },
+];
+
 /*
  * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
  * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
@@ -876,6 +883,30 @@ const APPS = {
           { click: '앨범' }, { click: '선택' }, { css: '.album-photo' }, { css: '.album-cell:nth-child(2) .album-photo' }, { focus: '.album-toolbar:has-text("2장 선택") .btn-danger' },
           { css: '.album-toolbar .btn-danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
         ],
+      },
+      /* 찍은 날짜가 든 JPEG은 그날, 없는 PNG는 오늘, 형식이 다른 파일은 까닭. 아직 올리지 않은 확인 창 */
+      {
+        name: 'album-upload-confirm', seed: 'plan-upload', expectText: 'JPEG, PNG, WebP 사진만 올릴 수 있습니다.',
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] },
+          { valueIs: ['.album-upload-row:nth-child(1) .myworld-seg--year', '2024'] }, { focus: '.album-upload-row:nth-child(2):has-text("찍은 날짜 없음") .myworld-seg' },
+        ],
+      },
+      /* 여러 장 고르기 → 둘째 사진의 날짜 바꾸기 → 올리기 → 격자의 두 달에 보임 */
+      {
+        name: 'album-upload', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', expectRequest: [/\/days\/2024-02-03\/photos$/, /\/days\/2025-05-04\/photos$/],
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] },
+          { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(3)', '04'] }, { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(2)', '05'] },
+          { fill: ['.album-upload-row:nth-child(2) .myworld-seg--year', '2025'] }, { click: '올리기' },
+          { focus: '.album-month[aria-label^="2025년 5월"] .album-photo:has(img)' }, { focus: '.album-month[aria-label^="2024년 2월"] .album-photo:has(img)' },
+        ],
+      },
+      /* 서버가 실패로 답하면 창이 남고 까닭과 "다시 시도"가 보인다 */
+      {
+        name: 'album-upload-failed', seed: 'plan-upload', expectText: '지어낸 까닭으로 올리지 못했습니다.',
+        fulfill: [{ match: /\/days\/2024-02-03\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭으로 올리지 못했습니다.' } }],
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { focus: '.album-upload-row button:has-text("다시 시도")' }],
       },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
@@ -1535,6 +1566,10 @@ const SEED = {
       if (!res.ok) throw new Error(`POST day photos → ${res.status}`);
     }
   },
+  /* 올리기 장면의 빈 캘린더. 앨범을 세는 다른 장면과 섞이지 않게 사용자를 따로 쓴다 */
+  async 'plan-upload'(token) {
+    await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 올리기', color: '#1971c2' }, token);
+  },
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {
     const points = ['메뉴: 지어낸 국수 한 그릇', '가격: 9,000원', '맛: 국물이 맑다(지어낸 포인트)', '웨이팅: 없음'];
@@ -1575,6 +1610,34 @@ async function uploadPhotos(reviewId, token, files) {
       });
       if (!res.ok) throw new Error(`POST photos → ${res.status}`);
   }
+}
+
+/* 찍은 시각(EXIF DateTimeOriginal, "2024:02:03 10:20:30")이 든 회색 48x32 JPEG. 위치 정보는 없다 */
+export function takenJpeg(taken) {
+  const u16 = (n) => [n >> 8, n & 255];
+  const segment = (marker, body) => [0xff, marker, ...u16(body.length + 2), ...body];
+  const text = (s) => [...Buffer.from(s, 'latin1')];
+  /* IFD0(8)에는 Exif IFD 자리(26)만, Exif IFD에는 찍은 시각의 자리(44)만 있다 */
+  const tiff = [
+    ...text('MM'), ...u16(42), 0, 0, 0, 8,
+    ...u16(1), ...u16(0x8769), ...u16(4), 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0,
+    ...u16(1), ...u16(0x9003), ...u16(2), 0, 0, 0, 20, 0, 0, 0, 44, 0, 0, 0, 0,
+    ...text(`${taken}\0`),
+  ];
+  const codeCounts = (...counts) => [...counts, ...Array(16 - counts.length).fill(0)];
+  /* 8x8 칸 24개. 첫 칸의 DC만 +256이고(부호 10, 값 100000000) 나머지는 앞 칸과 같다(부호 0). 칸마다 AC는 끝 표시(부호 0) 하나다 */
+  const bits = `10100000000${'0'}${'00'.repeat(23)}`;
+  const scan = bits.padEnd(Math.ceil(bits.length / 8) * 8, '1').match(/.{8}/g).map((b) => parseInt(b, 2));
+  return Buffer.from([
+    0xff, 0xd8,
+    ...segment(0xe1, [...text('Exif\0\0'), ...tiff]),
+    ...segment(0xdb, [0, ...Array(64).fill(1)]),
+    ...segment(0xc0, [8, ...u16(32), ...u16(48), 1, 1, 0x11, 0]),
+    ...segment(0xc4, [0x00, ...codeCounts(1, 1), 0, 9]),
+    ...segment(0xc4, [0x10, ...codeCounts(1), 0]),
+    ...segment(0xda, [1, 1, 0x00, 0, 63, 0]),
+    ...scan, 0xff, 0xd9,
+  ]);
 }
 
 /* 한 가지 색으로 칠한 작은 PNG(기본 48x32). 시드 사진용 */
