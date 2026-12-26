@@ -12,6 +12,7 @@ import { GoogleLogo, KakaoLogo, ProviderAvatar } from './ProviderLogo.jsx';
 import { SOCIAL_PROVIDERS, fetchEnabledProviders, noticeForProviders, oauthNotice, searchWithoutError } from './social.js';
 import { MSG, confirmFailure, loginFailureMessage, readJson, signUpThenLogin, socialRegisterFailure } from './authFlow.js';
 import { LiveNotice } from './Notice.jsx';
+import { LOGIN_ID_HINT, carriedLoginId, loginIdProblem, lowerAscii, lowerInput } from './loginId.js';
 import { useNoticeLine } from './useNoticeLine.js';
 
 const AUTH_URL  = import.meta.env.VITE_AUTH_URL  ?? 'http://localhost:8080';
@@ -43,6 +44,8 @@ export default function App() {
   const [pendingInfo, setPendingInfo] = useState(null);       /* { status, provider, email, nickname } */
   const [pendingToken, setPendingToken] = useState('');
   const [inputLoginId, setInputLoginId]   = useState('');
+  /* 가입 화면의 아이디. 새 아이디 규칙으로 바꾸므로 로그인 칸의 값과 따로 둔다(loginId.js) */
+  const [newLoginId, setNewLoginId]       = useState('');
   const [inputPassword, setInputPassword] = useState('');
   const [inputNickname, setInputNickname] = useState('');
   /* 오류 줄(칸 아래, role="alert"). setError는 글을 놓을 때마다 다시 알린다. 같은 글을 다시 알리며 포커스까지
@@ -180,12 +183,15 @@ export default function App() {
     e.preventDefault();
     clearErrors();
     if (stopIfCookieBlocked()) return;
-    if (!inputLoginId.trim() || !inputPassword || !inputNickname.trim()) {
+    if (!newLoginId.trim() || !inputPassword || !inputNickname.trim()) {
       setError(MSG.registerRequired); return;
     }
+    const loginId = lowerAscii(newLoginId.trim());
+    setNewLoginId(loginId);
+    const problem = loginIdProblem(loginId);
+    if (problem) { loginIdLine.set(problem); return; }
     setSubmitting(true);
     try {
-      const loginId = inputLoginId.trim();
       const result = await signUpThenLogin({ authUrl: AUTH_URL, loginId, password: inputPassword, nickname: inputNickname.trim() });
       if (result.status === 'in') goToService();
       else if (result.status === 'registered') {
@@ -318,7 +324,7 @@ export default function App() {
             {social}
 
             <p className="auth-foot">
-              계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('register'); setError(''); clearNotices(); }}>회원가입</button>
+              계정이 없으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setNewLoginId(lowerAscii(inputLoginId)); setView('register'); setError(''); clearNotices(); }}>회원가입</button>
             </p>
             {backTarget && <p className="auth-back"><button type="button" className="auth-ghost auth-ghost--muted auth-ghost--small" onClick={() => { window.location.href = backTarget; }}>돌아가기</button></p>}
           </form>
@@ -330,14 +336,25 @@ export default function App() {
             <h1 className="auth-title">회원가입</h1>
             <p className="auth-desc">myworld 통합 계정을 만드세요.</p>
 
-            <div className="auth-field"><label className="auth-label">아이디</label><input className="auth-input" autoFocus {...invalidProps(loginIdLine, 'auth-login-id-error')} value={inputLoginId} onChange={e => setInputLoginId(e.target.value)} placeholder="아이디" />{loginIdError}</div>
+            <div className="auth-field">
+              <label className="auth-label">아이디</label>
+              <input className="auth-input" autoFocus autoCapitalize="none" spellCheck={false}
+                {...invalidProps(loginIdLine, 'auth-login-id-error')}
+                aria-describedby={loginIdLine.line.message ? 'auth-login-id-hint auth-login-id-error' : 'auth-login-id-hint'}
+                value={newLoginId}
+                onChange={e => setNewLoginId(lowerInput(e.target, e.nativeEvent.isComposing))}
+                onCompositionEnd={e => setNewLoginId(lowerInput(e.target))}
+                placeholder="아이디" />
+              <p id="auth-login-id-hint" className="auth-hint">{LOGIN_ID_HINT}</p>
+              {loginIdError}
+            </div>
             <div className="auth-field"><label className="auth-label">비밀번호</label><input className="auth-input" type="password" value={inputPassword} onChange={e => setInputPassword(e.target.value)} placeholder="비밀번호" /></div>
             <div className="auth-field auth-field--last"><label className="auth-label">닉네임</label><input className="auth-input" {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름" />{nicknameError}</div>
             {errorMsg}
             <button className="auth-btn auth-btn--spaced" disabled={submitting}>{submitting ? '가입 중...' : '가입 완료'}</button>
 
             <p className="auth-foot auth-foot--register">
-              이미 계정이 있으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setView('login'); clearErrors(); setInputPassword(''); setInputNickname(''); }}>로그인</button>
+              이미 계정이 있으신가요?{' '}<button type="button" className="auth-ghost" onClick={() => { setInputLoginId(carriedLoginId(inputLoginId, newLoginId)); setView('login'); clearErrors(); setInputPassword(''); setInputNickname(''); }}>로그인</button>
             </p>
           </form>
         )}
