@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:a43557bb19e6 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:de860188cab4 -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -47,6 +47,8 @@ disable-model-invocation: true
    ```
 
    화면을 배포할 때는 요청마다 시각과 응답 코드를 적고, 옛 pod가 내려가기 시작한 시각과 없어진 시각을 함께 적는다. 화면 매니페스트의 `preStop` 대기(다시 띄우기가 아니라 `--apply`로 들어간다)는 요청이 실패한 까닭으로 짐작한 것을 겨냥했고, 확인한 까닭은 아니다.
+
+   서버 매니페스트는 `lifecycle.preStop.sleep`으로 10초 기다리고(Go 이미지 대부분에는 셸도 `sleep` 명령도 없다. Kubernetes 1.30 이상이 필요하다) `terminationGracePeriodSeconds`를 둔다. 둘 다 다시 띄우기가 아니라 apply로만 클러스터에 들어가고, apply 뒤 첫 롤아웃에서 내려가는 옛 pod에는 아직 없으므로 그다음 롤아웃부터 잰다.
 
    Flyway를 쓰는 서비스는 시작할 때 DB를 마이그레이션한다. 예전 DB로 처음 띄우기 전에는 V1 기준선과 실제 스키마를 비교한다. 기준선(baseline)은 V1을 확인하지 않고 적용된 것으로 기록한다.
 

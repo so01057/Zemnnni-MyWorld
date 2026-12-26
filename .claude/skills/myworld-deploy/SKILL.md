@@ -47,6 +47,8 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 
    When you deploy a screen, record the time and response code of every request together with when the old pod started terminating and when it was gone. The `preStop` wait in the screen manifests (applied by `--apply`, not by a restart) targets a suspected cause of failed requests, not a confirmed one.
 
+   Server manifests wait 10 seconds with `lifecycle.preStop.sleep` (most Go images have no shell or `sleep` command; needs Kubernetes 1.30 or later) and set `terminationGracePeriodSeconds`. Both reach the cluster only through an apply, not a restart, and the first rollout after that apply still ends an old pod without them, so measure from the next one.
+
    A service that uses Flyway migrates its database on start. Before the first start against an older database, compare its V1 baseline with the live schema: a baseline marks V1 as applied without checking it.
 
 7. Prove it. Paste output showing the new pod runs the image you read, the health endpoint answers, and the changed feature works on the production domain.
