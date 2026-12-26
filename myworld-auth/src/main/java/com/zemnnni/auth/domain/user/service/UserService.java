@@ -21,6 +21,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.exception.ViolatedConstraint;
 import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.constants.Language;
@@ -28,6 +29,7 @@ import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +58,9 @@ public class UserService {
     static final int NICKNAME_MAX_LENGTH = 50;
     static final int PASSWORD_MAX_LENGTH = 200;
     static final int KEYWORD_MAX_LENGTH = 50;
+
+    /* auth_users.login_id의 unique 제약 이름 (V3 마이그레이션) */
+    static final String LOGIN_ID_UNIQUE_CONSTRAINT = "uq_auth_users_login_id";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -179,8 +184,8 @@ public class UserService {
                 .useYn(YnUtils.Y) /* Boolean 배제: VARCHAR(1) Y/N */
                 .build();
 
-        User savedUser = userRepository.save(newUser);
-        
+        User savedUser = insertUser(newUser);
+
         /* 회원 가입 시 기본 등급인 'USER' 등급(ROLE_USER)을 강제 바인딩 매핑 처리 */
         Role defaultRole = roleRepository.findByRoleName(RoleCode.USER.dbName())
                 .orElseThrow(() -> new IllegalStateException("[UserService] 기본 ROLE_USER 권한이 데이터베이스에 존재하지 않습니다."));
@@ -272,6 +277,21 @@ public class UserService {
 
         log.debug("[UserService] 회원 계정 사용여부 반전 성공 - ID: {}, 이전상태: {}, 다음상태: {}", user.getId(), currentYn, nextYn);
         return UserDetailResponse.of(user, roleName);
+    }
+
+    /* 위에서 같은 아이디가 없는 것을 보았어도, 같은 아이디의 가입이 동시에 오면 unique 제약에서 하나만 남는다.
+       바로 flush해서 여기서 잡고, 이미 쓰는 아이디일 때와 같은 응답으로 바꾼다(트랜잭션은 되돌려진다).
+       예외 문구에는 아이디가 들어 있어 로그에 남기지 않는다 */
+    private User insertUser(final User user) {
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            if (LOGIN_ID_UNIQUE_CONSTRAINT.equalsIgnoreCase(ViolatedConstraint.nameOf(e))) {
+                log.info("[UserService] 같은 아이디의 가입이 먼저 끝나 가입을 거절");
+                throw new ZemnnniException(AuthErrorCode.LOGIN_ID_DUPLICATED);
+            }
+            throw e;
+        }
     }
 
     /* 없거나 비었거나 공백뿐인 값은 조회 전에 거절 */

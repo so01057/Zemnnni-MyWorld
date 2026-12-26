@@ -21,6 +21,7 @@ import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.global.exception.ViolatedConstraint;
 import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.auth.RoleCode;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -28,7 +29,6 @@ import com.zemnnni.common.util.JwtUtils;
 import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -276,7 +276,7 @@ public class OAuthPendingService {
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            String constraint = violatedConstraint(e);
+            String constraint = ViolatedConstraint.nameOf(e);
             if (user.getEmail() != null && (EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(constraint)
                     || EMAIL_LOWER_UNIQUE_INDEX.equalsIgnoreCase(constraint))) {
                 log.info("[OAuthPendingService] 같은 이메일의 가입이 먼저 끝나 가입을 거절 - provider: {}", user.getAuthProvider());
@@ -284,16 +284,6 @@ public class OAuthPendingService {
             }
             throw e;
         }
-    }
-
-    /* 걸린 제약의 이름. 제약 위반이 아니거나 이름을 알 수 없으면 null */
-    private String violatedConstraint(final DataIntegrityViolationException e) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
-                return violation.getConstraintName();
-            }
-        }
-        return null;
     }
 
     /* 위에서 이 소셜 계정이 이어져 있지 않은 것을 보았어도, 같은 소셜 계정의 가입·연동이 동시에 오면 (provider, provider_uid) unique 제약에서 하나가 막힌다.
@@ -309,7 +299,7 @@ public class OAuthPendingService {
                     .createdAt(LocalDateTime.now())
                     .build());
         } catch (DataIntegrityViolationException e) {
-            if (OAUTH_UID_UNIQUE_CONSTRAINT.equalsIgnoreCase(violatedConstraint(e))) {
+            if (OAUTH_UID_UNIQUE_CONSTRAINT.equalsIgnoreCase(ViolatedConstraint.nameOf(e))) {
                 log.info("[OAuthPendingService] 같은 소셜 계정의 가입·연동이 먼저 끝나 거절 - provider: {}", entry.provider());
                 throw new ZemnnniException(AuthErrorCode.OAUTH_ACCOUNT_IN_USE);
             }

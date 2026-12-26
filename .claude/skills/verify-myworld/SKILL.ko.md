@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:5a83701ba9fa -->
+<!-- source: .claude/skills/verify-myworld/SKILL.md sha256:324c471612ca -->
 ---
 name: verify-myworld
 description: myworld 변경이 사용자가 보는 그대로 동작하는지 증명한다. 플랫폼 전체(Postgres, Redis, 게이트웨이, auth, portfolio, invest, plan)를 로컬에 띄우고, 게이트웨이를 거친 실제 흐름을 돌리고, 웹앱 스크린샷을 증거로 남긴다. API, 인증, 데이터, 화면 변경을 완료라고 하기 전과 무인 실행의 완료 조건으로 쓴다.
@@ -83,8 +83,8 @@ npm run stack:status
 손으로 호출할 때는 게이트웨이로 로그인해서 토큰을 재사용한다.
 
 ```bash
-curl -s -X POST localhost:8080/api/v1/users -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!","nickname":"me"}'
-TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"loginId":"me1","password":"Me-test-1!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
+curl -s -X POST localhost:8080/api/v1/users -H 'Content-Type: application/json' -d '{"loginId":"verify-me1","password":"Me-test-1!","nickname":"me"}'
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"loginId":"verify-me1","password":"Me-test-1!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
 curl -s localhost:8080/api/v1/portfolios -H "Authorization: Bearer $TOKEN"
 ```
 
