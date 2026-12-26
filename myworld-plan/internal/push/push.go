@@ -6,12 +6,14 @@ package push
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -204,7 +206,7 @@ func (s *Service) deliver(ctx context.Context, subs []Subscription, payload []by
 		case errors.Is(err, webpush.ErrEndpoint):
 			slog.WarnContext(ctx, "[PushSenderService] 허용되지 않은 구독 주소라 발송을 건너뜀", "subscriptionId", sub.ID)
 		case err != nil:
-			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "subscriptionId", sub.ID, "pushHost", host, "error", withoutEndpoint(err, sub.Endpoint))
+			slog.ErrorContext(ctx, "[PushSenderService] 푸시 발송 중 오류", "subscriptionId", sub.ID, "pushHost", host, "kind", failureKind(err))
 		case status == http.StatusNotFound || status == http.StatusGone:
 			if _, err := s.pool.Exec(ctx, `DELETE FROM pl_push_subscriptions WHERE id = $1`, sub.ID); err != nil {
 				slog.ErrorContext(ctx, "[PushSenderService] 만료된 구독 삭제 실패", "subscriptionId", sub.ID, "pushHost", host, "error", err.Error())
@@ -228,18 +230,27 @@ func pushHost(endpoint string) string {
 	return u.Hostname()
 }
 
-/* withoutEndpoint is a send failure's reason without the endpoint. net/http wraps its errors in a url.Error that quotes the whole URL. */
-func withoutEndpoint(err error, endpoint string) string {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
+/* failureKind names why a send got no status. The error text stays out of the logs. */
+func failureKind(err error) string {
+	var (
+		timeout net.Error
+		network *net.OpError
+		cert    *tls.CertificateVerificationError
+		record  tls.RecordHeaderError
+		request *url.Error
+	)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "취소됨"
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "시간 초과"
+	case errors.As(err, &network), errors.As(err, &cert), errors.As(err, &record), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "연결 실패"
+	case errors.As(err, &request):
+		return "응답 해석 실패"
+	default:
+		return "요청 준비 실패"
 	}
-	msg := err.Error()
-	if endpoint == "" {
-		return msg
-	}
-	quoted := strconv.Quote(endpoint)
-	return strings.NewReplacer(quoted, "(endpoint)", endpoint, "(endpoint)").Replace(msg)
 }
 
 // Handler serves /api/v1/plan/push.

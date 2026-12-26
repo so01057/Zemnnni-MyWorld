@@ -31,6 +31,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/event"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
@@ -975,6 +976,198 @@ func TestIntegrationPhotoAlbum(t *testing.T) {
 	}
 	if _, err := os.Stat(folder("2026-12-14", d14[2])); err != nil {
 		t.Fatalf("files of a kept photo: %v", err)
+	}
+}
+
+// TestIntegrationMalformedIDs sends IDs Postgres would fail on: each answers exactly like an ID
+// that does not exist, to a member and to an outsider.
+func TestIntegrationMalformedIDs(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_ids")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: t.TempDir()}), guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	owner := authheader.User{ID: "01itidow000000000000000000", Role: authheader.RoleUser}
+	outsider := authheader.User{ID: "01itidot000000000000000000", Role: authheader.RoleUser}
+	for _, u := range []authheader.User{owner, outsider} {
+		c.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+	const (
+		calendars = "/api/v1/plan/calendars/"
+		events    = "/api/v1/plan/events/"
+		day       = "/days/2026-12-14"
+	)
+	calID := data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "아이디"}, 200))["id"].(string)
+	at := map[string]any{"startDt": "2026-12-14T09:00:00", "endDt": "2026-12-14T10:00:00", "title": "x"}
+	evID := data(c.call(owner, "POST", "/api/v1/plan/events", map[string]any{"calendarId": calID, "title": "x",
+		"startDt": at["startDt"], "endDt": at["endDt"]}, 200))["id"].(string)
+
+	for _, id := range []string{"01missing00000000000000000", "%00", "a%00b", "%FF", "%0A", strings.Repeat("0", 300)} {
+		c.code(owner, "GET", calendars+id, nil, 404, "PLAN001")
+		c.code(owner, "DELETE", calendars+id, nil, 404, "PLAN001")
+		c.code(owner, "DELETE", calendars+calID+"/members/"+id, nil, 404, "PLAN006")
+		c.code(owner, "GET", calendars+id+"/photos", nil, 403, "PLAN002")
+		c.code(owner, "GET", calendars+id+"/photo-months", nil, 403, "PLAN002")
+		c.code(owner, "GET", calendars+id+day+"/photos", nil, 403, "PLAN002")
+		c.code(owner, "DELETE", calendars+id+"/photos/"+id, nil, 403, "PLAN002")
+		c.code(owner, "DELETE", calendars+calID+"/photos/"+id, nil, 404, "PLAN045")
+		c.code(outsider, "DELETE", calendars+calID+"/photos/"+id, nil, 403, "PLAN002")
+		c.code(owner, "GET", calendars+calID+"/photos/"+id+"/original", nil, 404, "PLAN045")
+		c.code(owner, "GET", events+id, nil, 404, "PLAN009")
+		c.code(owner, "DELETE", events+id, nil, 404, "PLAN009")
+		c.code(owner, "GET", events+id+"/comments", nil, 404, "PLAN009")
+		c.code(owner, "DELETE", events+id+"~2026-12-14", nil, 404, "PLAN010")
+		c.code(owner, "DELETE", events+evID+"/comments/"+id, nil, 404, "PLAN022")
+		c.code(owner, "DELETE", events+"recurrence-rules/"+id, nil, 404, "PLAN010")
+		c.code(owner, "DELETE", events+"series/"+id, nil, 404, "PLAN011")
+		if id != "%0A" { /* a blank calendarId means every calendar */
+			c.code(owner, "GET", "/api/v1/plan/events?from=2026-12-01T00:00:00&to=2026-12-31T00:00:00&calendarId="+id, nil, 403, "PLAN002")
+		}
+		c.code(owner, "PUT", "/api/v1/plan/notifications/"+id+"/read", nil, 404, "PLAN025")
+	}
+	for _, id := range []string{"01missing00000000000000000", "", "\x00", strings.Repeat("0", 300)} {
+		c.code(owner, "PUT", calendars+calID+day+"/cover", map[string]any{"photoId": id}, 404, "PLAN045")
+		at["calendarId"] = id
+		c.code(owner, "POST", "/api/v1/plan/events", at, 403, "PLAN002")
+		c.code(owner, "POST", "/api/v1/plan/events/recurrence-rules", at, 403, "PLAN002")
+	}
+	c.code(owner, "DELETE", calendars+calID+"/photos", map[string]any{"photoIds": []string{"\x00"}}, 400, "COMMON400")
+	c.call(owner, "DELETE", calendars+calID+"/photos/", nil, 404)
+}
+
+// TestIntegrationOverlappingDeletes deletes a calendar while its photos are changed. First each
+// change waits behind a calendar delete that then commits, and answers PLAN001. Then real requests
+// overlap many times: the calendar always goes, nothing answers 500 and no row is left.
+func TestIntegrationOverlappingDeletes(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_overlap")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: t.TempDir()}), guard))
+	defer srv.Close()
+	c := client{t: t, url: srv.URL}
+	owner := authheader.User{ID: "01itovow000000000000000000", Role: authheader.RoleUser}
+	c.call(owner, "POST", "/api/v1/plan/membership/join", nil, 200)
+
+	type request struct{ method, path, contentType, body string }
+	/* send is call for goroutines: no Fatal, the status comes back (0 when the request failed). */
+	send := func(q request) int {
+		req, _ := http.NewRequest(q.method, c.url+q.path, strings.NewReader(q.body))
+		req.Header.Set("Content-Type", q.contentType)
+		req.Header.Set(authheader.HeaderUserID, owner.ID)
+		req.Header.Set(authheader.HeaderUserRole, owner.Role)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
+	}
+	photo := testImage("png", 4, 4)
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	fw, _ := mw.CreateFormFile("file", "photo")
+	_, _ = fw.Write(photo)
+	_ = mw.Close()
+
+	newCalendar := func() (calID, base string, ids []string) {
+		calID = data(c.call(owner, "POST", "/api/v1/plan/calendars", map[string]any{"calendarName": "겹침"}, 200))["id"].(string)
+		base = "/api/v1/plan/calendars/" + calID
+		for _, date := range []string{"2026-12-14", "2026-12-14", "2026-12-14", "2026-12-15", "2026-12-15"} {
+			ids = append(ids, data(c.upload(owner, "POST", base+"/days/"+date+"/photos", photo, 200))["id"].(string))
+		}
+		return calID, base, ids
+	}
+
+	for _, change := range []func(base string, ids []string) request{
+		func(base string, ids []string) request {
+			return request{method: "DELETE", path: base + "/photos/" + ids[0]}
+		},
+		func(base string, ids []string) request {
+			return request{"PUT", base + "/days/2026-12-15/cover", "application/json", `{"photoId":"` + ids[4] + `"}`}
+		},
+		func(base string, _ []string) request {
+			return request{"POST", base + "/days/2026-12-14/photos", mw.FormDataContentType(), form.String()}
+		},
+		func(base string, ids []string) request {
+			return request{"PUT", base + "/photos/" + ids[0], mw.FormDataContentType(), form.String()}
+		},
+	} {
+		calID, base, ids := newCalendar()
+		q := change(base, ids)
+		status := make(chan int, 1)
+		err := platform.InTx(ctx, pool, func(tx platform.DB) error {
+			if _, err := tx.Exec(ctx, `SELECT id FROM pl_calendars WHERE id = $1 FOR UPDATE`, calID); err != nil {
+				return err
+			}
+			go func() { status <- send(q) }()
+			waitFor(t, func() bool {
+				var waiting bool
+				_ = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+				return waiting
+			}, q.method+" "+q.path+" waits for the calendar")
+			found, err := calendar.Purge(ctx, tx, calID)
+			if err == nil && !found {
+				return fmt.Errorf("the locked calendar is missing")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := <-status; got != 404 {
+			t.Errorf("%s %s after the calendar went = %d, want 404", q.method, q.path, got)
+		}
+	}
+
+	const rounds = 25
+	for round := range rounds {
+		calID, base, ids := newCalendar()
+		requests := []request{
+			{method: "DELETE", path: base},
+			{method: "DELETE", path: base + "/photos/" + ids[0]},
+			{method: "DELETE", path: base + "/photos/" + ids[1]},
+			{"DELETE", base + "/photos", "application/json", `{"photoIds":["` + strings.Join([]string{ids[4], ids[1], ids[2]}, `","`) + `"]}`},
+			{"PUT", base + "/days/2026-12-15/cover", "application/json", `{"photoId":"` + ids[4] + `"}`},
+		}
+		statuses := make([]int, len(requests))
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, q := range requests {
+			wg.Go(func() {
+				<-start
+				/* The calendar delete starts a little later each round, to meet the others at different points. */
+				if i == 0 {
+					time.Sleep(time.Duration(round%10) * time.Millisecond)
+				}
+				statuses[i] = send(q)
+			})
+		}
+		close(start)
+		wg.Wait()
+		for i, status := range statuses {
+			if status != 200 && (i == 0 || status != 403 && status != 404) {
+				t.Errorf("round %d: %s %s = %d", round, requests[i].method, requests[i].path, status)
+			}
+		}
+		var left int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pl_calendars WHERE id = $1) + (SELECT count(*) FROM pl_day_photos WHERE calendar_id = $1)
+			+ (SELECT count(*) FROM pl_day_photo_logs WHERE calendar_id = $1)`, calID).Scan(&left); err != nil || left != 0 {
+			t.Errorf("round %d: %d rows left, %v", round, left, err)
+		}
 	}
 }
 

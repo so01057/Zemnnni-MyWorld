@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
@@ -39,6 +42,23 @@ func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // UserID is the signed-in user's ID (the routes sit behind authheader.RequireUser).
 func UserID(r *http.Request) string { return authheader.From(r.Context()).ID }
+
+/* maxIDLen is the width of every id column, varchar(26). */
+const maxIDLen = 26
+
+// ID returns s when it can be a stored ID, "" otherwise. Lookups treat "" as an ID that does not
+// exist, so a malformed ID gets the same answer as a missing one and never reaches Postgres,
+// which fails on a NUL or broken UTF-8. IDs are ULIDs, but the columns only bound the length, so
+// a shorter one passes.
+func ID(s string) string {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > maxIDLen || strings.ContainsFunc(s, unicode.IsControl) {
+		return ""
+	}
+	return s
+}
+
+// PathID reads the {name} path value through ID.
+func PathID(r *http.Request, name string) string { return ID(chi.URLParam(r, name)) }
 
 // QueryDate reads a required ?name=2026-12-10.
 func QueryDate(r *http.Request, name string) (time.Time, bool) {

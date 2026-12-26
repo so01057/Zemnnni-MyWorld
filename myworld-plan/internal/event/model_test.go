@@ -1,6 +1,7 @@
 package event
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
@@ -17,6 +18,23 @@ func TestVirtualID(t *testing.T) {
 	}
 	if _, _, ok := ParseVirtualID("rule~tomorrow"); ok {
 		t.Fatal("a bad date must not parse")
+	}
+}
+
+func TestEventIDDropsMalformedParts(t *testing.T) {
+	const rule = "01jrule0000000000000000000"
+	for _, c := range [][2]string{
+		{rule, rule},
+		{rule + "~2026-12-10", rule + "~2026-12-10"},
+		{"a\x00~2026-12-10", "~2026-12-10"},
+		{rule + "~\x00", ""},
+		{"\x00", ""},
+		{strings.Repeat("0", 27), ""},
+		{"", ""},
+	} {
+		if got := eventID(c[0]); got != c[1] {
+			t.Errorf("eventID(%q) = %q, want %q", c[0], got, c[1])
+		}
 	}
 }
 

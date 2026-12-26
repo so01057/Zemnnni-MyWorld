@@ -219,14 +219,18 @@ func (s *Service) Update(ctx context.Context, calendarID string, in CreateReques
 
 // Delete removes the calendar and everything in it (owner only).
 func (s *Service) Delete(ctx context.Context, calendarID, userID string) error {
-	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := activeCalendar(ctx, tx, calendarID); err != nil {
 			return err
 		}
 		if err := requireOwner(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
-		return Purge(ctx, tx, calendarID)
+		found, err := Purge(ctx, tx, calendarID)
+		if err == nil && !found {
+			return planerr.New(planerr.CalendarNotFound)
+		}
+		return err
 	})
 	if err == nil {
 		s.files.RemoveCalendar(ctx, calendarID)
@@ -394,8 +398,12 @@ func ReleaseCalendarsOf(ctx context.Context, db platform.DB, userID string) (Rel
 			err := db.QueryRow(ctx, `SELECT user_id FROM pl_calendar_members WHERE calendar_id = $1 AND user_id <> $2
 				ORDER BY create_dt ASC NULLS LAST, id ASC LIMIT 1`, m.CalendarID, userID).Scan(&successor)
 			if errors.Is(err, pgx.ErrNoRows) {
-				if err := Purge(ctx, db, m.CalendarID); err != nil {
+				found, err := Purge(ctx, db, m.CalendarID)
+				if err != nil {
 					return out, err
+				}
+				if !found {
+					continue
 				}
 				out.Purged++
 				out.PurgedIDs = append(out.PurgedIDs, m.CalendarID)
@@ -441,8 +449,13 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 
 // Purge deletes the calendar with its events, comments, assignees, rules, exclusions,
 // day photo rows and their history, and members. The photo files go through Files after the
-// commit.
-func Purge(ctx context.Context, db platform.DB, calendarID string) error {
+// commit. It locks the calendar row before anything else, the order Hold keeps too, and returns
+// false when another transaction has already deleted the calendar.
+func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error) {
+	found, err := lockCalendar(ctx, db, calendarID, "FOR UPDATE")
+	if err != nil || !found {
+		return false, err
+	}
 	for _, q := range []string{
 		`DELETE FROM pl_event_comments WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
 		`DELETE FROM pl_event_assignees WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
@@ -456,10 +469,27 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) error {
 		`DELETE FROM pl_calendars WHERE id = $1`,
 	} {
 		if _, err := db.Exec(ctx, q, calendarID); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return true, nil
+}
+
+// Hold keeps the calendar from being deleted until the transaction ends; PLAN001 when it is
+// already gone. A change to rows that reference the calendar calls it before it touches them,
+// after the membership check, so it never tells an outsider whether a calendar exists. Holders do
+// not block each other.
+func Hold(ctx context.Context, db platform.DB, calendarID string) error {
+	found, err := lockCalendar(ctx, db, calendarID, "FOR KEY SHARE")
+	if err == nil && !found {
+		return planerr.New(planerr.CalendarNotFound)
+	}
+	return err
+}
+
+func lockCalendar(ctx context.Context, db platform.DB, calendarID, strength string) (bool, error) {
+	n, err := platform.Affected(ctx, db, `SELECT id FROM pl_calendars WHERE id = $1 `+strength, calendarID)
+	return n > 0, err
 }
 
 // RequireMembership returns the user's membership, or PLAN002 when they are not a member.
@@ -525,6 +555,9 @@ func scanMember(r pgx.CollectableRow) (Member, error) {
 }
 
 func activeCalendar(ctx context.Context, db platform.DB, id string) (Calendar, error) {
+	if id == "" {
+		return Calendar{}, planerr.New(planerr.CalendarNotFound)
+	}
 	rows, err := db.Query(ctx, `SELECT `+calendarColumns+` FROM pl_calendars WHERE id = $1 AND use_yn = 'Y'`, id)
 	if err != nil {
 		return Calendar{}, err
@@ -537,6 +570,9 @@ func activeCalendar(ctx context.Context, db platform.DB, id string) (Calendar, e
 }
 
 func findMember(ctx context.Context, db platform.DB, calendarID, userID string) (*Member, error) {
+	if calendarID == "" || userID == "" {
+		return nil, nil
+	}
 	rows, err := db.Query(ctx, `SELECT `+memberColumns+` FROM pl_calendar_members WHERE calendar_id = $1 AND user_id = $2`, calendarID, userID)
 	if err != nil {
 		return nil, err

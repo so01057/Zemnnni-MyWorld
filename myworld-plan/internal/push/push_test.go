@@ -8,10 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -105,7 +108,7 @@ func TestDeliverLogsNoEndpoint(t *testing.T) {
 			t.Errorf("redirect logged as %s", line)
 		}
 	}
-	for _, want := range []string{"sub-ok", "sub-refused", "sub-gone", "sub-down", "sub-broken", "sub-moved", "sub-badmove", "sub-other", "pushHost=127.0.0.1", "발송 결과", "발송 실패", "구독 삭제 실패", "발송 중 오류"} {
+	for _, want := range []string{"sub-ok", "sub-refused", "sub-gone", "sub-down", "sub-broken", "sub-moved", "sub-badmove", "sub-other", "pushHost=127.0.0.1", "발송 결과", "발송 실패", "구독 삭제 실패", "발송 중 오류", "연결 실패"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in the log:\n%s", want, out)
 		}
@@ -169,11 +172,22 @@ func TestExtraOriginsAreOffByDefaultAndWarn(t *testing.T) {
 	}
 }
 
-func TestWithoutEndpointKeepsTheReason(t *testing.T) {
-	const endpoint = "https://push.example.com/browser-marker"
-	err := &url.Error{Op: "Post", URL: endpoint, Err: errors.New("connection refused")}
-	if got := withoutEndpoint(err, endpoint); got != "connection refused" {
-		t.Fatalf("got %q", got)
+func TestFailureKind(t *testing.T) {
+	post := func(err error) error {
+		return &url.Error{Op: "Post", URL: "https://push.example.com/a", Err: err}
+	}
+	for want, errs := range map[string][]error{
+		"취소됨":      {post(context.Canceled)},
+		"시간 초과":    {post(context.DeadlineExceeded), post(&net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded})},
+		"연결 실패":    {post(&net.OpError{Op: "dial", Err: errors.New("refused")}), post(io.EOF)},
+		"응답 해석 실패": {post(errors.New("malformed"))},
+		"요청 준비 실패": {errors.New("p256dh")},
+	} {
+		for _, err := range errs {
+			if got := failureKind(err); got != want {
+				t.Errorf("%v = %q, want %q", err, got, want)
+			}
+		}
 	}
 }
 

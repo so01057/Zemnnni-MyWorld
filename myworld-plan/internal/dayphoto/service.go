@@ -153,6 +153,9 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
+		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
+			return err
+		}
 		if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
 			return err
 		}
@@ -205,6 +208,10 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 		if err := s.putFiles(ctx, p, img); err != nil {
 			return err
 		}
+		/* Only now: the calendar is not held while the files are being stored. */
+		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
+			return err
+		}
 		now := platform.Now()
 		if err := updateImage(ctx, tx, p, userID, now); err != nil {
 			return err
@@ -226,6 +233,9 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 func (s *Service) SetCover(ctx context.Context, calendarID string, date time.Time, photoID, userID string) ([]PhotoResponse, error) {
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
 			return err
 		}
 		if err := lockDay(ctx, tx, calendarID, date); err != nil {
@@ -264,8 +274,12 @@ func (s *Service) Delete(ctx context.Context, calendarID, photoID, userID string
 // has no repeats.
 func (s *Service) DeleteMany(ctx context.Context, calendarID string, photoIDs []string, userID string) error {
 	var deleted []Photo
-	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
+		deleted = nil
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+			return err
+		}
+		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
 			return err
 		}
 		/* Oldest date first, so two bulk deletes take the day locks in the same order and cannot deadlock. */

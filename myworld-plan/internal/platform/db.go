@@ -2,6 +2,8 @@ package platform
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -22,6 +24,24 @@ type DB interface {
 // InTx runs fn in one transaction: committed when fn returns nil, rolled back otherwise.
 func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(DB) error) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return fn(tx) })
+}
+
+// InTxRetry is InTx, run once more when Postgres ended the transaction to break a deadlock. fn
+// may run twice, so it must not keep anything from a first run.
+func InTxRetry(ctx context.Context, pool *pgxpool.Pool, fn func(DB) error) error {
+	return retryDeadlock(ctx, func() error { return InTx(ctx, pool, fn) })
+}
+
+const deadlockDetected = "40P01"
+
+func retryDeadlock(ctx context.Context, run func() error) error {
+	err := run()
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != deadlockDetected {
+		return err
+	}
+	slog.WarnContext(ctx, "[platform] deadlock 으로 되돌려진 트랜잭션을 한 번 다시 실행")
+	return run()
 }
 
 // SystemAuditor is the creator/modifier of rows written without a signed-in user (schedulers,
