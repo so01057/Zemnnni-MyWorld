@@ -53,11 +53,34 @@ func findPhoto(ctx context.Context, db platform.DB, calendarID, photoID string) 
 	return p, err
 }
 
-func insertPhoto(ctx context.Context, db platform.DB, p Photo, actor string) error {
-	_, err := db.Exec(ctx, `INSERT INTO pl_day_photos (`+photoColumns+`, creator, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $11)`,
-		p.ID, p.CalendarID, p.Date, p.UploaderID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.CoverYn, p.CreateDt, actor)
-	return err
+/* findUploaded returns the photo the user stored in the calendar with that upload key, nil when there is none. */
+func findUploaded(ctx context.Context, db platform.DB, calendarID, uploaderID string, uploadKey *string) (*Photo, error) {
+	if uploadKey == nil {
+		return nil, nil
+	}
+	rows, err := db.Query(ctx, `SELECT `+photoColumns+` FROM pl_day_photos WHERE calendar_id = $1 AND uploader_id = $2 AND upload_key = $3`,
+		calendarID, uploaderID, *uploadKey)
+	if err != nil {
+		return nil, err
+	}
+	p, err := pgx.CollectExactlyOneRow(rows, scanPhoto)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &p, err
+}
+
+/*
+ * insertPhoto adds the photo and reports whether it did: false when the user's upload key is taken
+ * in this calendar. While another transaction is storing the same key it waits for that one to end.
+ * Only the key's index is skipped over; a second cover is still an error.
+ */
+func insertPhoto(ctx context.Context, db platform.DB, p Photo, uploadKey *string, actor string) (bool, error) {
+	n, err := platform.Affected(ctx, db, `INSERT INTO pl_day_photos (`+photoColumns+`, creator, modifier, modify_dt, upload_key)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $11, $13)
+		ON CONFLICT (calendar_id, uploader_id, upload_key) WHERE upload_key IS NOT NULL DO NOTHING`,
+		p.ID, p.CalendarID, p.Date, p.UploaderID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.CoverYn, p.CreateDt, actor, uploadKey)
+	return n > 0, err
 }
 
 func updateImage(ctx context.Context, db platform.DB, p Photo, actor string, now time.Time) error {

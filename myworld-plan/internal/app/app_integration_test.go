@@ -35,7 +35,9 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/pgdb"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/dayphoto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/event"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/gifticon"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
@@ -1737,7 +1739,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 7 || versions[3] != 4 || versions[4] != 5 || versions[6] != 7 {
+	if err != nil || len(versions) != 8 || versions[3] != 4 || versions[4] != 5 || versions[7] != 8 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
@@ -2189,4 +2191,374 @@ func TestIntegrationUnfinishedUploads(t *testing.T) {
 		_ = pw.CloseWithError(io.ErrClosedPipe)
 	}
 	waitFor(t, func() bool { s, _ := try("POST", day); return s == 400 }, "a slot free again")
+}
+
+/* lostAnswer handles the request to its end but breaks the connection instead of answering. */
+type lostAnswer struct{ http.ResponseWriter }
+
+func (l lostAnswer) Unwrap() http.ResponseWriter { return l.ResponseWriter }
+func (l lostAnswer) WriteHeader(int)             { panic(http.ErrAbortHandler) }
+func (l lostAnswer) Write(p []byte) (int, error) { panic(http.ErrAbortHandler) }
+
+// TestIntegrationUploadKey sends the same upload more than once, as a client that got no answer
+// does: day photos and gifticons are stored once per calendar, user and uploadKey, with one set of
+// files, and every one of the requests gets the stored one as its answer.
+func TestIntegrationUploadKey(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_upload_key")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeS3{files: map[string][]byte{}}
+	storage := httptest.NewServer(store)
+	defer storage.Close()
+	services := Build(pool, platform.Config{StorageEndpoint: storage.URL, StorageRegion: "local", StorageBucket: "photos"})
+	router := Router(services, guard)
+	var loseAnswer atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loseAnswer.Load() {
+			w = lostAnswer{w}
+		}
+		router.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	owner := authheader.User{ID: "01itukow000000000000000000", Role: authheader.RoleUser}
+	member := authheader.User{ID: "01itukmb000000000000000000", Role: authheader.RoleUser}
+	outsider := authheader.User{ID: "01itukot000000000000000000", Role: authheader.RoleUser}
+	const calendars = "/api/v1/plan/calendars"
+	setup := client{t: t, url: srv.URL}
+	for _, u := range []authheader.User{owner, member, outsider} {
+		setup.call(u, "POST", "/api/v1/plan/membership/join", nil, 200)
+	}
+
+	image := testImage("png", 20, 10)
+	/* form is an upload whose key comes after the file; without a key when key is nil. */
+	form := func(key *string) (contentType, body string) {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		fw, _ := mw.CreateFormFile("file", "photo")
+		_, _ = fw.Write(image)
+		if key != nil {
+			_ = mw.WriteField("uploadKey", *key)
+		}
+		_ = mw.Close()
+		return mw.FormDataContentType(), b.String()
+	}
+	send := func(t *testing.T, u authheader.User, path string, key *string, want int) map[string]any {
+		t.Helper()
+		contentType, body := form(key)
+		return client{t: t, url: srv.URL}.form(u, "POST", path, contentType, strings.NewReader(body), want)
+	}
+	count := func(t *testing.T, q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	newCalendar := func(t *testing.T) string {
+		c := client{t: t, url: srv.URL}
+		cal := data(c.call(owner, "POST", calendars, map[string]any{"calendarName": "다시 보냄"}, 200))
+		c.call(member, "POST", calendars+"/join", map[string]any{"inviteCode": cal["inviteCode"]}, 200)
+		return cal["id"].(string)
+	}
+	key := func(s string) *string { return &s }
+
+	for _, kind := range []struct {
+		name, path, table, remove, files string
+		logs                             bool
+		save                             func(calID string, data []byte, key *string) (string, error)
+	}{
+		{"photo", "/days/2026-12-14/photos", "pl_day_photos", "/photos/", "plan/day-photos/", true,
+			func(calID string, data []byte, key *string) (string, error) {
+				out, err := services.DayPhoto.Upload(ctx, calID, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), data, key, owner.ID)
+				return out.ID, err
+			}},
+		{"gifticon", "/gifticons", "pl_gifticons", "/gifticons/", "plan/gifticons/", false,
+			func(calID string, data []byte, key *string) (string, error) {
+				out, err := services.Gifticon.Upload(ctx, calID, gifticon.Details{}, data, key, owner.ID)
+				return out.ID, err
+			}},
+	} {
+		/* stored checks the calendar's rows, UPLOAD history and files: n uploads, each with an original and a thumbnail. */
+		stored := func(t *testing.T, calID string, n int) {
+			t.Helper()
+			if got := count(t, `SELECT count(*) FROM `+kind.table+` WHERE calendar_id = $1`, calID); got != n {
+				t.Errorf("%d rows, want %d", got, n)
+			}
+			if kind.logs {
+				if got := count(t, `SELECT count(*) FROM pl_day_photo_logs WHERE calendar_id = $1 AND action_code = 'UPLOAD'`, calID); got != n {
+					t.Errorf("%d history rows, want %d", got, n)
+				}
+			}
+			files := 0
+			for _, k := range store.keys() {
+				if strings.HasPrefix(k, kind.files+calID+"/") {
+					files++
+				}
+			}
+			if files != 2*n {
+				t.Errorf("%d files, want %d", files, 2*n)
+			}
+		}
+
+		t.Run(kind.name+" sent again after a lost answer", func(t *testing.T) {
+			calID := newCalendar(t)
+			path := calendars + "/" + calID + kind.path
+			contentType, body := form(key("lost-1"))
+			loseAnswer.Store(true)
+			status := setup.send(owner, request{"POST", path, contentType, body})
+			loseAnswer.Store(false)
+			if status != 0 {
+				t.Fatalf("answered %d", status)
+			}
+			stored(t, calID, 1)
+			again := data(send(t, owner, path, key("lost-1"), 200))
+			if again["id"] == "" || again["id"] == nil || has(again, "uploadKey") {
+				t.Errorf("answer %v", again)
+			}
+			if third := data(send(t, owner, path, key("lost-1"), 200)); fmt.Sprint(third) != fmt.Sprint(again) {
+				t.Errorf("answers differ: %v / %v", again, third)
+			}
+			stored(t, calID, 1)
+		})
+
+		t.Run(kind.name+" ten at once", func(t *testing.T) {
+			const n = 10
+			calID := newCalendar(t)
+			if kind.name == "gifticon" {
+				/* One place is left in the box, so the nine others must not be refused as PLAN053. */
+				fillBox(t, ctx, pool, calID, owner.ID, gifticon.MaxUnused-1)
+			}
+			/* Nobody goes on before all ten have an original stored: all have passed the first look. */
+			var arrived atomic.Int32
+			all := make(chan struct{})
+			store.set(func(_ *http.Request, k string) bool {
+				if strings.HasSuffix(k, "/original") && arrived.Add(1) == n {
+					close(all)
+				}
+				select {
+				case <-all:
+					return true
+				case <-time.After(20 * time.Second):
+					return false
+				}
+			})
+			defer store.set(nil)
+			/* Past the handler: over HTTP one user has three upload slots. */
+			ids, errs := make([]string, n), make([]error, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() { ids[i], errs[i] = kind.save(calID, image, key("ten")) })
+			}
+			wg.Wait()
+			for i := range n {
+				if errs[i] != nil || ids[i] == "" || ids[i] != ids[0] {
+					t.Errorf("upload %d: %q, %v (first %q)", i, ids[i], errs[i], ids[0])
+				}
+			}
+			if kind.name == "gifticon" {
+				if _, err := pool.Exec(ctx, `DELETE FROM pl_gifticons WHERE calendar_id = $1 AND id LIKE 'full%'`, calID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stored(t, calID, 1)
+			if resp, got := setup.raw(owner, calendars+"/"+calID+kind.remove+ids[0]+"/original"); resp.StatusCode != 200 || !bytes.Equal(got, image) {
+				t.Errorf("the stored image: %d, %d bytes", resp.StatusCode, len(got))
+			}
+		})
+
+		t.Run(kind.name+" of another user or calendar", func(t *testing.T) {
+			calID, other := newCalendar(t), newCalendar(t)
+			first := data(send(t, owner, calendars+"/"+calID+kind.path, key("same"), 200))["id"]
+			second := data(send(t, member, calendars+"/"+calID+kind.path, key("same"), 200))["id"]
+			third := data(send(t, owner, calendars+"/"+other+kind.path, key("same"), 200))["id"]
+			if first == second || first == third {
+				t.Errorf("ids %v %v %v", first, second, third)
+			}
+			if got := send(t, outsider, calendars+"/"+calID+kind.path, key("same"), 403); got["code"] != "PLAN002" {
+				t.Errorf("outsider: %v", got)
+			}
+			stored(t, calID, 2)
+			stored(t, other, 1)
+		})
+
+		t.Run(kind.name+" deleted, then sent again", func(t *testing.T) {
+			calID := newCalendar(t)
+			path := calendars + "/" + calID + kind.path
+			first := data(send(t, owner, path, key("back"), 200))["id"].(string)
+			client{t: t, url: srv.URL}.call(owner, "DELETE", calendars+"/"+calID+kind.remove+first, nil, 200)
+			if again := data(send(t, owner, path, key("back"), 200))["id"]; again == first {
+				t.Errorf("the deleted one came back: %v", again)
+			}
+			if got := count(t, `SELECT count(*) FROM `+kind.table+` WHERE calendar_id = $1`, calID); got != 1 {
+				t.Errorf("%d rows", got)
+			}
+		})
+
+		t.Run(kind.name+" without a key, and with bad ones", func(t *testing.T) {
+			calID := newCalendar(t)
+			path := calendars + "/" + calID + kind.path
+			if a, b := data(send(t, owner, path, nil, 200))["id"], data(send(t, owner, path, nil, 200))["id"]; a == b {
+				t.Errorf("two uploads without a key are one: %v", a)
+			}
+			for _, bad := range []string{"", "a b", "a_b", "키", "a\x00", strings.Repeat("k", 65)} {
+				if got := send(t, owner, path, &bad, 400); got["code"] != "COMMON400" {
+					t.Errorf("%q: %v", bad, got)
+				}
+			}
+			stored(t, calID, 2)
+			send(t, owner, path, key(strings.Repeat("k", 64)), 200)
+			stored(t, calID, 3)
+		})
+
+		t.Run(kind.name+" stored after a failed try", func(t *testing.T) {
+			calID := newCalendar(t)
+			path := calendars + "/" + calID + kind.path
+			store.set(func(_ *http.Request, k string) bool { return !strings.HasSuffix(k, "/thumbnail") })
+			send(t, owner, path, key("second-try"), 500)
+			store.set(nil)
+			stored(t, calID, 0)
+			send(t, owner, path, key("second-try"), 200)
+			stored(t, calID, 1)
+		})
+	}
+
+	/* Two dates have two day locks, so only the index stands between the two uploads. */
+	t.Run("photo on two dates at once", func(t *testing.T) {
+		calID := newCalendar(t)
+		type answer struct {
+			out dayphoto.PhotoResponse
+			err error
+		}
+		answers := make(chan answer, 2)
+		err := platform.InTx(ctx, pool, func(tx platform.DB) error {
+			/* The first upload stops at its history row, its photo written but not committed. */
+			if _, err := tx.Exec(ctx, `LOCK TABLE pl_day_photo_logs IN SHARE MODE`); err != nil {
+				return err
+			}
+			waiting := func(event string) func() bool {
+				return func() bool {
+					var ok bool
+					_ = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+						AND wait_event_type = 'Lock' AND wait_event = $1)`, event).Scan(&ok)
+					return ok
+				}
+			}
+			for i, event := range []string{"relation", "transactionid"} {
+				go func() {
+					out, err := services.DayPhoto.Upload(ctx, calID, time.Date(2026, 12, 14+i, 0, 0, 0, 0, time.UTC), image, key("two-dates"), owner.ID)
+					answers <- answer{out, err}
+				}()
+				waitFor(t, waiting(event), "upload "+fmt.Sprint(i+1)+" waits")
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := <-answers, <-answers
+		if a.err != nil || b.err != nil || a.out.ID != b.out.ID || jtime.FormatDate(time.Time(b.out.Date)) != "2026-12-14" {
+			t.Errorf("answers %+v / %+v", a, b)
+		}
+		rows := count(t, `SELECT count(*) FROM pl_day_photos WHERE calendar_id = $1`, calID)
+		history := count(t, `SELECT count(*) FROM pl_day_photo_logs WHERE calendar_id = $1`, calID)
+		files := slices.DeleteFunc(store.keys(), func(k string) bool { return !strings.HasPrefix(k, "plan/day-photos/"+calID+"/") })
+		if rows != 1 || history != 1 || len(files) != 2 || !strings.Contains(files[0], "/"+a.out.ID+"/") {
+			t.Errorf("%d rows, %d history rows, files %v", rows, history, files)
+		}
+	})
+
+	t.Run("gifticon that took the last place", func(t *testing.T) {
+		calID := newCalendar(t)
+		path := calendars + "/" + calID + "/gifticons"
+		fillBox(t, ctx, pool, calID, owner.ID, gifticon.MaxUnused-1)
+		last := data(send(t, owner, path, key("last"), 200))["id"]
+		if again := data(send(t, owner, path, key("last"), 200))["id"]; again != last {
+			t.Errorf("sent again: %v, want %v", again, last)
+		}
+		if got := send(t, owner, path, key("one-more"), 409); got["code"] != "PLAN053" {
+			t.Errorf("one more: %v", got)
+		}
+	})
+}
+
+/* fillBox adds n unused gifticons without files to the calendar. */
+func fillBox(t *testing.T, ctx context.Context, pool *pgxpool.Pool, calID, userID string, n int) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `INSERT INTO pl_gifticons (id, calendar_id, uploader_id, content_type, byte_size, width, height, image_version, create_dt)
+		SELECT 'full' || right($1::varchar, 18) || lpad(n::text, 4, '0'), $1::varchar, $2::varchar, 'image/png', 1, 1, 1, 1, now()
+		FROM generate_series(1, $3::int) n`, calID, userID, n); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestIntegrationUploadKeyMigration runs 00008 up, down and up again over rows that were there
+// before: they stay, with no key, and any number of them without one is allowed.
+func TestIntegrationUploadKeyMigration(t *testing.T) {
+	ctx := context.Background()
+	const before = 7
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_upload_key_mig")
+	if err := pgdb.Migrate(ctx, pool, migrationsUpTo(t, before), VersionTable); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO pl_calendars (id, calendar_name, color, owner_id, invite_code, use_yn) VALUES ('01ukcal0000000000000000000', '지어낸 캘린더', '#000', '01ukusr0000000000000000000', 'UKMIGTST', 'Y')`,
+		`INSERT INTO pl_day_photos (id, calendar_id, photo_date, uploader_id, content_type, byte_size, width, height, image_version, cover_yn, create_dt)
+			SELECT '01ukpho' || n, '01ukcal0000000000000000000', '2026-12-14', '01ukusr0000000000000000000', 'image/png', 1, 1, 1, 1, 'N', now() FROM generate_series(1, 2) n`,
+		`INSERT INTO pl_gifticons (id, calendar_id, uploader_id, content_type, byte_size, width, height, image_version, create_dt)
+			SELECT '01ukgif' || n, '01ukcal0000000000000000000', '01ukusr0000000000000000000', 'image/png', 1, 1, 1, 1, now() FROM generate_series(1, 2) n`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	/* check counts the new columns and indexes, and the rows that must stay. */
+	check := func(when string, shape int) {
+		t.Helper()
+		var columns, indexes, rows int
+		if err := pool.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'upload_key' AND is_nullable = 'YES'),
+			(SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN
+				('uq_pl_day_photos_calendar_id_uploader_id_upload_key', 'uq_pl_gifticons_calendar_id_uploader_id_upload_key')),
+			(SELECT count(*) FROM pl_day_photos) + (SELECT count(*) FROM pl_gifticons)`).Scan(&columns, &indexes, &rows); err != nil {
+			t.Fatal(err)
+		}
+		if columns != shape || indexes != shape || rows != 4 {
+			t.Fatalf("%s: %d columns, %d indexes, %d rows", when, columns, indexes, rows)
+		}
+	}
+	up := func(when string) {
+		t.Helper()
+		if err := Prepare(ctx, pool); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		check(when, 2)
+		var keys int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(upload_key) FROM pl_day_photos) + (SELECT count(upload_key) FROM pl_gifticons)`).Scan(&keys); err != nil || keys != 0 {
+			t.Fatalf("%s: %d old rows have a key, %v", when, keys, err)
+		}
+	}
+	check("before", 0)
+	up("up")
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithTableName(VersionTable))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE pl_day_photos SET upload_key = 'k-' || id`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	check("down", 0)
+	up("up again")
 }
