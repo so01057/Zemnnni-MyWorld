@@ -1,20 +1,30 @@
 /**
  * @파일명 : PlacePicker
- * @설명 : "지도 장소 (선택)" 묶음. 아래 "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
+ * @설명 : "장소 (선택)" 묶음. "검색해서 고르기"(처음 값)와 "직접 넣기" 두 길이 있다(SegmentedControl).
+ *        직접 넣기는 가게 이름(고치기 전까지 가게 이름을 따라간다)·주소를 적고 "이 주소로 넣기"를 누른다(Enter도 같다). 넣기 전 글은 폼에 남아
+ *        "저장"·"초안 만들기"가 함께 넣는다(review.js placeToSave). 네이버 지도 "공유" 글을 주소 칸에 붙여 넣으면 이름·주소·링크로 나눈다.
+ *        직접 넣은 카드는 "직접 넣음"과 "고치기"·"지우기"를 둔다. 검색이 빈 결과·실패면 곁에 직접 넣기 단추가 있다.
+ *        아래는 검색 길. "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
  *        네이버 지역 검색(GET /places)을 해 가게 하나를 고른다. 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면 "장소를 골랐어요: 이름"을 알리고(aria-live)
  *        검색어 칸을 접은 채 카드(이름·주소·"네이버 지도에서 보기")와 "다시 찾기"·"지우기"를 둔다. "다시 찾기"는 검색어 칸을 다시 열고 포커스를 둔다.
  *        빈 검색어 경고는 칸에 aria-describedby로 이어 준다.
- *        503 REVIEW030(서버에 검색 키 없음)이면 찾기 버튼을 숨기고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
- *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·다음 칸(nextId)으로 돌린다.
+ *        503 REVIEW030(서버에 검색 키 없음)이면 직접 넣기만 보이고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
+ *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·주소 칸으로 돌린다.
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { NO_RESULTS_TEXT, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, placeQuery, placeResults, placeView, searchFailure, searchOutcome } from '../lib/place.js';
+import { SegmentedControl } from '@myworld/ui-common';
+import {
+  NO_RESULTS_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, PLACE_QUERY_MAX, SEARCH_UNAVAILABLE_TEXT, SHARE_SPLIT_TEXT, editManualPlace, emptyManualPlace, isManualPlace,
+  joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
+} from '../lib/place.js';
+
+const PLACE_MODES = [{ value: 'search', label: '검색해서 고르기' }, { value: 'manual', label: '직접 넣기' }];
 
 /* 서버에 검색 키가 없다는 답(REVIEW030)은 앱을 다시 열 때까지 기억해 버튼을 다시 보이지 않는다 */
 let searchUnavailable = false;
 
-export function PlaceCard({ place, className = '' }) {
+export function PlaceCard({ place, className = '', tag = '' }) {
   const view = placeView(place);
   if (!view) return null;
   return (
@@ -22,6 +32,7 @@ export function PlaceCard({ place, className = '' }) {
       <span className="place-pin" aria-hidden="true">⌖</span>
       <div className="place-text">
         <b className="place-name">{view.name}</b>
+        {tag && <span className="muted small">{tag}</span>}
         {view.category && <span className="muted small">{view.category}</span>}
         {view.address && <span className="place-address">{view.address}</span>}
         {view.href && (
@@ -34,7 +45,23 @@ export function PlaceCard({ place, className = '' }) {
   );
 }
 
-export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, nextId }) {
+const manualTag = (place) => (isManualPlace(place) ? '직접 넣음' : '');
+
+function ManualField({ id, label, error, hint, count, limit, ...input }) {
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <input id={id} className="input" autoComplete="off" aria-invalid={error ? 'true' : undefined}
+             aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...input} />
+      <div className="field-foot">
+        {error ? <span className="field-error" id={`${id}-error`}><span aria-hidden="true">! </span>{error}</span> : <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
+        <span className="field-count" aria-hidden="true">{count}/{limit}</span>
+      </div>
+    </div>
+  );
+}
+
+export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors }) {
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
   const [status, setStatus] = useState('');
@@ -50,6 +77,9 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const announceTimer = useRef(null);
   const firstResultRef = useRef(null);
   const focusNext = useRef(null);
+  const editRef = useRef(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   useEffect(() => {
     const want = focusNext.current;
@@ -59,13 +89,14 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     else if (want === 'find') findRef.current?.focus();
     else if (want === 'clear') clearRef.current?.focus();
     else if (want === 'result') firstResultRef.current?.focus();
-    else if (want === 'next' && nextId) document.getElementById(nextId)?.focus();
-  }, [value, state.phase, unavailable, nextId, requery]);
+    else if (want === 'edit') editRef.current?.focus();
+    else if (want === 'address') document.getElementById(`${idBase}-placeAddress`)?.focus();
+  }, [value, state.phase, unavailable, requery, mode, manual.editing, idBase]);
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
   if (readOnly) {
-    return value ? <PlaceCard place={value} /> : null;
+    return value ? <PlaceCard place={value} tag={manualTag(value)} /> : null;
   }
 
   /* 같은 글이 다시 와도 읽히도록 알림 칸을 비운 뒤 넣는다 */
@@ -76,6 +107,73 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   };
 
   const searching = state.phase === 'searching';
+  const way = unavailable ? 'manual' : mode;
+  const manualValue = isManualPlace(value);
+  const manualOpen = way === 'manual' && (!value || !manualValue || manual.editing);
+
+  const clearFieldErrors = () => onErrors(({ placeName, placeAddress, ...rest }) => rest);
+  const resetManual = () => {
+    onManualChange(emptyManualPlace());
+    clearFieldErrors();
+  };
+  /* 장소를 새로 고르거나 지우면 적어 둔 글은 남기되 저장 때 그 장소를 덮지 않는다 */
+  const parkManual = () => {
+    onManualChange({ ...manual, editing: false, pending: false });
+    clearFieldErrors();
+  };
+
+  const typeManual = (change) => {
+    onManualChange(editManualPlace(manual, change));
+    clearFieldErrors();
+  };
+
+  const goManual = () => {
+    focusNext.current = 'address';
+    if (value && manualValue && !manual.editing) onManualChange(manualFromPlace(value, storeName));
+    onModeChange('manual');
+  };
+
+  const cancelEdit = () => {
+    focusNext.current = 'edit';
+    resetManual();
+  };
+
+  const submitManual = () => {
+    const found = manualPlaceErrors(manual, storeName);
+    if (Object.keys(found).length) {
+      onErrors((e) => ({ ...e, placeName: found.placeName, placeAddress: found.placeAddress }));
+      document.getElementById(`${idBase}-${found.placeName ? 'placeName' : 'placeAddress'}`)?.focus();
+      return;
+    }
+    const place = manualPlaceValue(manual, storeName);
+    focusNext.current = 'edit';
+    setRequery(false);
+    setJustPicked('');
+    announce(`장소를 넣었어요: ${place.name}`);
+    onChange(place);
+    resetManual();
+  };
+
+  const onEnter = (e) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    submitManual();
+  };
+
+  /* 여러 줄 붙여넣기: 공유 글이면 나눠 넣고, 아니면 줄을 이어 커서 자리에 넣는다 */
+  const onPasteAddress = (e) => {
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (!/[\r\n\u2028]/.test(text.trim())) return;
+    e.preventDefault();
+    const share = parseShareText(text);
+    if (share) {
+      typeManual(share);
+      announce(SHARE_SPLIT_TEXT);
+      return;
+    }
+    const { value: now, selectionStart, selectionEnd } = e.target;
+    typeManual({ address: now.slice(0, selectionStart) + joinLines(text) + now.slice(selectionEnd) });
+  };
 
   const search = async () => {
     if (searching) return;
@@ -97,14 +195,14 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       const results = placeResults(await reviews.places(query));
       if (mine !== seq.current) return;
       const out = searchOutcome('results', { count: results.length, hasPlace });
-      focusNext.current = out.focus;
+      focusNext.current = modeRef.current === 'search' ? out.focus : null;
       setState({ phase: 'results', results, message: '', query });
       setStatus(out.status);
     } catch (e) {
       if (mine !== seq.current) return;
       const kind = searchFailure(e);
       const out = searchOutcome(kind, { hasPlace });
-      focusNext.current = out.focus;
+      focusNext.current = modeRef.current === 'search' ? out.focus : null;
       if (kind === 'unavailable') {
         searchUnavailable = true;
         setUnavailable(true);
@@ -125,16 +223,18 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     setJustPicked(place.name);
     setRequery(false);
     onChange(place);
+    parkManual();
   };
 
   const clear = () => {
     seq.current += 1;
-    focusNext.current = 'find';
+    focusNext.current = way === 'manual' ? 'address' : 'find';
     setState({ phase: 'idle', results: [], message: '', query: '' });
-    setStatus('고른 가게를 지웠어요.');
+    setStatus('장소를 지웠어요.');
     setJustPicked('');
     setRequery(false);
     onChange(null);
+    parkManual();
   };
 
   const close = () => {
@@ -153,11 +253,25 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const open = state.phase === 'results' || searching;
   const warning = state.phase === 'failed' && !!state.message;
+  const searchWay = way === 'search';
+  const showQuery = searchWay && (!value || requery || manualValue);
+  const nameId = `${idBase}-placeName`;
+  const addressId = `${idBase}-placeAddress`;
+  const manualName = manualPlaceName(manual, storeName);
+
+  const findButton = (ref, className, describedBy) => (
+    <button type="button" ref={ref} className={className} aria-disabled={searching ? 'true' : undefined} aria-describedby={describedBy} onClick={search}>
+      {searching ? '찾는 중…' : '네이버에서 찾기'}
+    </button>
+  );
 
   return (
     <div className="place-picker" role="group" aria-labelledby={`${idBase}-place-label`}>
-      <span className="place-title" id={`${idBase}-place-label`}>지도 장소 (선택)</span>
-      {!unavailable && (!value || requery) && (
+      <span className="place-title" id={`${idBase}-place-label`}>장소 (선택)</span>
+      {unavailable
+        ? <p className="muted small">{SEARCH_UNAVAILABLE_TEXT}</p>
+        : <SegmentedControl options={PLACE_MODES} value={mode} onChange={onModeChange} label="장소를 넣는 방법" stretch />}
+      {showQuery && (
         <div className="place-query">
           <label className="field-label" htmlFor={`${idBase}-place-query-input`}>검색어</label>
           <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? storeName} maxLength={PLACE_QUERY_MAX}
@@ -171,37 +285,57 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {value ? (
         <>
           {justPicked === value.name && <p className="muted small place-picked">장소를 골랐어요: {justPicked}</p>}
-          <PlaceCard place={value} />
+          <PlaceCard place={value} tag={manualTag(value)} />
           <div className="place-actions">
-            {!unavailable && !requery && (
+            {searchWay && !manualValue && !requery && (
               <button type="button" ref={changeRef} className="btn btn-secondary btn-small" onClick={reopen}>다시 찾기</button>
             )}
-            {!unavailable && requery && (
-              <button type="button" ref={findRef} className="btn btn-secondary btn-small" aria-disabled={searching ? 'true' : undefined} onClick={search}>
-                {searching ? '찾는 중…' : '네이버에서 찾기'}
-              </button>
-            )}
-            {!unavailable && requery && !open && (
+            {searchWay && (requery || manualValue) && findButton(findRef, 'btn btn-secondary btn-small')}
+            {searchWay && requery && !manualValue && !open && (
               <button type="button" className="btn btn-secondary btn-small" onClick={close}>취소</button>
+            )}
+            {manualValue && !manualOpen && (
+              <button type="button" ref={editRef} className="btn btn-secondary btn-small" onClick={goManual}>고치기</button>
             )}
             <button type="button" ref={clearRef} className="btn btn-secondary btn-small" onClick={clear}>지우기</button>
           </div>
         </>
-      ) : unavailable ? (
-        <p className="muted small">{SEARCH_UNAVAILABLE_TEXT}</p>
-      ) : (
+      ) : searchWay && (
         <div className="place-actions">
-          <button type="button" ref={findRef} className="btn btn-secondary" aria-disabled={searching ? 'true' : undefined} aria-describedby={`${idBase}-place-hint`} onClick={search}>
-            {searching ? '찾는 중…' : '네이버에서 찾기'}
-          </button>
+          {findButton(findRef, 'btn btn-secondary', `${idBase}-place-hint`)}
           <span className="muted small" id={`${idBase}-place-hint`}>처음엔 가게 이름이에요. 동네·지점명으로 바꿔 찾을 수 있고, 고르면 초안 끝에 지도가 붙어요.</span>
         </div>
       )}
-      {warning && <p className="inline-warning" id={warnId}><span aria-hidden="true">! </span>{state.message}</p>}
-      {open && (
+      {manualOpen && (
+        <div className="place-manual">
+          <ManualField id={nameId} label="장소 가게 이름" error={errors.placeName} hint="처음엔 위의 가게 이름이에요." value={manualName} limit={PLACE_NAME_MAX}
+                       count={[...manualName].length} enterKeyHint="next" onKeyDown={onEnter}
+                       onChange={(e) => typeManual({ name: e.target.value })}
+                       onBlur={(e) => { if (e.target.value === '') typeManual({ name: null }); }} />
+          <ManualField id={addressId} label="주소" error={errors.placeAddress} hint="층·호는 이어 적어요. 네이버 지도의 공유 글을 붙여 넣어도 돼요."
+                       placeholder="예: 가람시 새빛로 12, 2층" value={manual.address} limit={PLACE_ADDRESS_MAX} count={[...manual.address].length}
+                       required enterKeyHint="done" onKeyDown={onEnter} onPaste={onPasteAddress}
+                       onChange={(e) => typeManual({ address: e.target.value })} />
+          {manual.link && <p className="muted small">지도 링크도 함께 담았어요.</p>}
+          <div className="place-actions">
+            <button type="button" className="btn btn-secondary" onClick={submitManual}>이 주소로 넣기</button>
+            {manual.editing && value && <button type="button" className="btn btn-secondary" onClick={cancelEdit}>취소</button>}
+          </div>
+        </div>
+      )}
+      {searchWay && warning && (
+        <>
+          <p className="inline-warning" id={warnId}><span aria-hidden="true">! </span>{state.message}</p>
+          {state.query && <div className="place-actions"><button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button></div>}
+        </>
+      )}
+      {searchWay && open && (
         <div className="place-results">
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (
-            <p className="muted small">{NO_RESULTS_TEXT}</p>
+            <>
+              <p className="muted small">{NO_RESULTS_TEXT}</p>
+              <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>주소 직접 넣기</button>
+            </>
           ) : (
             <>
             <p className="muted small" id={`${idBase}-place-query`}>‘{state.query}’(으)로 찾은 결과</p>
@@ -220,6 +354,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                 );
               })}
             </ul>
+            <button type="button" className="btn btn-small btn-secondary" onClick={goManual}>찾는 곳이 없어요. 직접 넣기</button>
             </>
           )}
           {!searching && <button type="button" className="btn btn-small btn-secondary" onClick={close}>닫기</button>}

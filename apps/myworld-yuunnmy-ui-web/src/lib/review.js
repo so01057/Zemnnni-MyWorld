@@ -9,7 +9,7 @@
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
-import { cleanPlace, samePlace } from './place.js';
+import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceValue, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
 
@@ -40,12 +40,20 @@ export function formFromReview(review) {
     category: review?.category ?? '',
     location: review?.location ?? '',
     place: cleanPlace(review?.place),
+    manualPlace: emptyManualPlace(),
     menus: menusFromReview(review?.menus),
     points: pointsFromReview(review?.points),
     conceptId: review?.conceptId ?? '',
     ...sponsorFormFromReview(review),
     extraRequest: review?.extraRequest ?? '',
   };
+}
+
+/* 보낼 장소: "이 주소로 넣기"를 누르지 않은 직접 넣기 글이 있고 맞으면 그것, 아니면 고른 장소 */
+export function placeToSave(form) {
+  const manual = form.manualPlace;
+  if (!manual?.pending || Object.keys(manualPlaceErrors(manual, form.storeName)).length) return form.place;
+  return manualPlaceValue(manual, form.storeName);
 }
 
 /* POST 본문: 폼 전체. memo·location은 보내지 않는다. 고른 컨셉·장소가 없으면 그 칸을 빼고 보낸다 */
@@ -60,7 +68,7 @@ export function createBody(form) {
   Object.assign(body, sponsorCreateFields(form));
   const extra = cleanExtraRequest(form.extraRequest);
   if (extra) body.extraRequest = extra;
-  const place = cleanPlace(form.place);
+  const place = cleanPlace(placeToSave(form));
   if (place) body.place = place;
   return body;
 }
@@ -75,7 +83,8 @@ export function patchBody(original, form) {
   if (form.storeName.trim() !== before.storeName) body.storeName = form.storeName.trim();
   if (form.category.trim() !== before.category) body.category = form.category.trim();
   if (before.location && !form.location.trim()) body.location = '';
-  if (!samePlace(form.place, before.place)) body.place = cleanPlace(form.place);
+  const place = placeToSave(form);
+  if (!samePlace(place, before.place)) body.place = cleanPlace(place);
   if (!sameMenus(form.menus, before.menus)) body.menus = cleanMenus(form.menus);
   if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
@@ -94,6 +103,7 @@ export function validateForm(form, { concepts = [] } = {}) {
   const errors = {};
   if (!form.storeName.trim()) errors.storeName = '가게 이름을 적어 주세요.';
   else if (form.storeName.trim().length > LIMITS.storeName) errors.storeName = `가게 이름은 ${LIMITS.storeName}자까지예요.`;
+  if (form.manualPlace?.pending) Object.assign(errors, manualPlaceErrors(form.manualPlace, form.storeName));
   if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
   Object.assign(errors, menuErrors(form.menus));
   Object.assign(errors, pointErrors(form.points));
@@ -104,10 +114,10 @@ export function validateForm(form, { concepts = [] } = {}) {
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 직접 넣기(이름 → 주소) → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
+const FIELD_ORDER = ['storeName', 'placeName', 'placeAddress', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});

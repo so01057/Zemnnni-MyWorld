@@ -16,6 +16,7 @@
  *        만드는 중·사진 올리는 중이면 막고 이유를 보인다. 초안 목록 줄마다 DRAFT 버전이면 "이 초안 지우기"(확인 창, 지우면 목록을 다시 읽는다).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
@@ -157,7 +158,7 @@ export function SponsorField({ fid, form, setForm, errors, review, templates, re
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, review, templates }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, placeMode, setPlaceMode, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -173,7 +174,9 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
       <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} nextId={fid('category')} value={form.place} readOnly={readOnly}
-                   onChange={(place) => setForm((f) => ({ ...f, place }))} />
+                   onChange={(place) => setForm((f) => ({ ...f, place }))}
+                   mode={placeMode} onModeChange={setPlaceMode} manual={form.manualPlace} errors={errors} onErrors={setErrors}
+                   onManualChange={(manualPlace) => setForm((f) => ({ ...f, manualPlace }))} />
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
@@ -210,7 +213,7 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
                   onClick={() => { setCleared(true); onClear(); }}>지우기</button>
         )}
       </div>
-      {!readOnly && <span className="field-hint" id={fid('location-hint')}>이제 위치는 지도 장소로 골라요. 이 글은 고칠 수 없고 지울 수만 있어요.</span>}
+      {!readOnly && <span className="field-hint" id={fid('location-hint')}>이제 위치는 장소 칸에서 골라요. 이 글은 고칠 수 없고 지울 수만 있어요.</span>}
     </div>
   );
 }
@@ -342,6 +345,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [drafts, setDrafts] = useState(null);
   const [form, setForm] = useState(() => formFromReview(null));
   const [errors, setErrors] = useState({});
+  const [placeMode, setPlaceMode] = useState('search'); /* 장소를 넣는 길: search | manual */
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [draftError, setDraftError] = useState(null);
@@ -479,6 +483,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const check = () => {
     const found = validateForm(form, { concepts: concepts.list ?? [] });
     setErrors(found);
+    /* 저장 전 직접 넣기 칸이 틀렸으면 그 칸이 보이게 한 뒤 포커스 */
+    if (found.placeName || found.placeAddress) flushSync(() => setPlaceMode('manual'));
     return !focusError(found);
   };
 
@@ -629,7 +635,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} setErrors={setErrors} placeMode={placeMode} setPlaceMode={setPlaceMode} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

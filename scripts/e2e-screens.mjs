@@ -204,6 +204,21 @@ const SAME_STORE_FULFILL = [
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
 ];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
+const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
+/* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
+const MANUAL_PLACE_LOCKED_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
+    if (review && typeof review === 'object') {
+      review.status = 'CONFIRMED';
+      review.place = { name: '가상 국수집', category: '', address: '', roadAddress: MANUAL_ADDRESS, mapx: '', mapy: '', link: '' };
+    }
+    return route.fulfill({ response: res, json });
+  },
+}];
 const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
@@ -1224,9 +1239,38 @@ const APPS = {
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
+      /*
+       * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
+       * 검색 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
+       */
+      {
+        name: 'place-no-results-to-manual', seed: true, only: 'mobile', expectText: '이 주소로 넣기',
+        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '주소 직접 넣기' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"]' }],
+      },
+      {
+        name: 'place-manual-form', seed: true, expectText: '이 주소로 넣기',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
+      },
+      {
+        name: 'place-manual-empty', seed: true, only: 'mobile', expectText: '주소를 적어 주세요.',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { click: '이 주소로 넣기' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"][aria-invalid="true"]' }],
+      },
+      /* 키보드만으로: 주소 칸에서 Enter면 카드가 되고 "고치기"에 포커스 */
+      {
+        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기', '네이버 지도에서 보기'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
+          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }],
+      },
+      {
+        name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
+        fulfill: MANUAL_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
+      },
       /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
-        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '지도 장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
+        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },

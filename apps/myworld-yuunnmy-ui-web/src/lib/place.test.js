@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT } from './place.js';
+import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
+  editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -52,13 +53,67 @@ test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으
   assert.equal(searchOutcome('results', { count: 0 }).focus, 'find');
   assert.equal(searchOutcome('results', { count: 0, hasPlace: true }).focus, 'change');
   assert.equal(searchOutcome('results', { count: 3 }).focus, 'result');
-  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'next' });
+  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'address' });
   assert.equal(searchOutcome('unavailable', { hasPlace: true }).focus, 'clear');
 });
 
 test('검색 안내는 위치를 직접 적으라고 하지 않고 장소 없이도 저장된다고 말한다(T-40an)', () => {
   for (const text of [SEARCH_UNAVAILABLE_TEXT, SEARCH_FAILED_TEXT]) {
-    assert.ok(text.includes('지도 장소 없이도 저장돼요'), text);
+    assert.ok(text.includes('장소 없이도 저장돼요'), text);
+    assert.ok(text.includes('직접 넣'), text);
     assert.ok(!text.includes('직접 적'), text);
   }
+});
+
+const SHARE = '[네이버 지도]\n지어낸 국수집\n지어낸시 지어낸로 1 2층\nhttps://example.com/fake-share';
+
+test('공유 글 나누기: 머리줄을 버리고 이름·주소·https 링크', () => {
+  assert.deepEqual(parseShareText(SHARE), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1 2층', link: 'https://example.com/fake-share' });
+  assert.deepEqual(parseShareText('[네이버지도]\r\n지어낸 국수집\r\n지어낸시 지어낸로 1\r\n'), { name: '지어낸 국수집', address: '지어낸시 지어낸로 1', link: '' });
+});
+
+test('공유 글 나누기: 줄이 모자라거나 다른 글이면 null, 줄을 이어 쓴다', () => {
+  assert.equal(parseShareText('[네이버 지도]\n지어낸 국수집'), null);
+  assert.equal(parseShareText('[네이버 지도]\n지어낸 국수집\nhttps://example.com/x'), null);
+  assert.equal(parseShareText('[네이버 지도]\n지어낸 국수집\n지어낸로 1\nhttp://example.com/x'), null);
+  assert.equal(parseShareText('지어낸시 지어낸로 1\n2층'), null);
+  assert.equal(joinLines('지어낸시 지어낸로 1\r\n\n 2층 '), '지어낸시 지어낸로 1 2층');
+});
+
+test('직접 넣기 이름은 고치기 전까지 가게 이름을 따라간다', () => {
+  const manual = emptyManualPlace();
+  assert.equal(manualPlaceName(manual, '지어낸 국수'), '지어낸 국수');
+  assert.equal(manualPlaceName(manual, '지어낸 만두'), '지어낸 만두');
+  assert.equal(manualPlaceName(editManualPlace(manual, { name: '지어낸 분점' }), '지어낸 만두'), '지어낸 분점');
+});
+
+test('직접 넣기 검사: 빈 주소, 200자·100자 넘음(코드 포인트)', () => {
+  const at = (change, store = '지어낸 국수') => manualPlaceErrors({ ...emptyManualPlace(), ...change }, store);
+  assert.deepEqual(at({ address: '  ' }), { placeAddress: '주소를 적어 주세요.' });
+  assert.deepEqual(at({ address: '😀'.repeat(200) }), {});
+  assert.equal(at({ address: '가'.repeat(201) }).placeAddress, '주소는 200자까지예요.');
+  assert.equal(at({ address: '주소' }, '').placeName, '가게 이름을 적어 주세요.');
+  assert.equal(at({ address: '주소', name: '가'.repeat(101) }).placeName, '가게 이름은 100자까지예요.');
+});
+
+test('직접 넣은 장소: roadAddress에 주소, 나머지는 빈 글자. 좌표가 모두 비면 직접 넣은 것', () => {
+  const value = manualPlaceValue({ ...emptyManualPlace(), address: ' 지어낸로 1\t2층 ' }, ' 지어낸 국수 ');
+  assert.deepEqual(value, { name: '지어낸 국수', category: '', address: '', roadAddress: '지어낸로 1 2층', mapx: '', mapy: '', link: '' });
+  assert.equal(isManualPlace(value), true);
+  assert.equal(isManualPlace(place), false);
+  assert.equal(isManualPlace(null), false);
+});
+
+test('저장 전 글 표시와 링크: 글이 있으면 pending, 주소를 지우면 링크도 뺀다', () => {
+  const typed = editManualPlace(emptyManualPlace(), parseShareText(SHARE));
+  assert.equal(typed.pending, true);
+  const cleared = editManualPlace(typed, { address: '', name: null });
+  assert.deepEqual([cleared.pending, cleared.link], [false, '']);
+  assert.equal(editManualPlace(manualFromPlace({ name: 'a', roadAddress: 'b' }, 'a'), { address: '' }).pending, true);
+});
+
+test('고치기는 칸을 채운다. 이름이 가게 이름과 같으면 계속 따라간다', () => {
+  const value = manualPlaceValue({ ...emptyManualPlace(), address: '지어낸로 1', link: 'https://example.com/x' }, '지어낸 국수');
+  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', editing: true, pending: true });
+  assert.equal(manualFromPlace(value, '다른 이름').name, '지어낸 국수');
 });

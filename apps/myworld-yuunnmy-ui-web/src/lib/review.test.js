@@ -299,3 +299,20 @@ test('작가에게 추가 요청(T-40bi): 폼으로 옮기고, 만들 때 담고
   assert.equal(firstErrorField({ extraRequest: 'x', conceptId: 'y' }), 'conceptId');
   assert.equal(firstErrorField({ extraRequest: 'x' }), 'extraRequest');
 });
+
+test('저장 때 직접 넣기 글: 맞으면 장소로 보내고, 비었거나 틀리면 그 칸 오류', () => {
+  const original = { storeName: '지어낸 국수', category: '', menus: [{ name: '지어낸 국수', price: '' }], points: ['지어낸 포인트'], conceptId: '', place: null };
+  const form = formFromReview(original);
+  assert.equal(patchBody(original, form), null);
+  const typed = { ...form, manualPlace: { ...form.manualPlace, address: '지어낸로 1', pending: true } };
+  assert.equal(patchBody(original, typed).place.roadAddress, '지어낸로 1');
+  assert.equal(createBody(typed).place.name, '지어낸 국수');
+  assert.equal(validateForm(typed).placeAddress, undefined);
+  const empty = { ...form, manualPlace: { ...form.manualPlace, editing: true, pending: true } };
+  assert.equal(validateForm(empty).placeAddress, '주소를 적어 주세요.');
+  assert.equal(firstErrorField(validateForm(empty)), 'placeAddress');
+  assert.equal(patchBody(original, empty), null);
+  /* 새로 고른 뒤(pending 아님)에는 적어 둔 글이 고른 장소를 덮지 않는다 */
+  const parked = { ...typed, place: { name: '지어낸 검색 가게', mapx: '1' }, manualPlace: { ...typed.manualPlace, pending: false } };
+  assert.equal(patchBody(original, parked).place.name, '지어낸 검색 가게');
+});
