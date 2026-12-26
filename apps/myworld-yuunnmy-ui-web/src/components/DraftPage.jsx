@@ -34,11 +34,13 @@ import { draftTags } from '../lib/draftTags.js';
 import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
+import { keepFocusClear } from '../lib/scrollPadding.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
+import { isVlog } from '../lib/vlog.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -244,7 +246,7 @@ const IMAGE_SET_NOTE = '콜라주·슬라이드는 서버가 묶은 사진이라
 /* 잠근 협찬 코드 블록의 안내 */
 const SPONSOR_CODE_NOTE = '협찬 코드는 맨 위에 고정이라 옮기거나 지울 수 없어요. 코드는 리뷰 화면의 "협찬 코드"에서 바꿔요.';
 
-function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, saving, saveError }) {
+function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDirty, saving, saveError }) {
   const [title, setTitle] = useState(draft.title ?? '');
   const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
   const [tags, setTags] = useState(() => draftTags(draft));
@@ -289,13 +291,17 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
     if (next === blocks) return;
     const same = dir < 0 ? 'up' : 'down';
     focusKey.current = { key: blocks[index].key, what: canMove(next, index + dir, dir) ? same : (dir < 0 ? 'down' : 'up') };
-    change(next, `${BLOCK_NAMES[blocks[index].type]} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
+    change(next, `${blockName(blocks[index])} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
   };
   const remove = (index) => {
     const neighbour = blocks[index + 1] ?? blocks[index - 1];
     if (neighbour) focusKey.current = { key: neighbour.key, what: 'up' };
-    change(removeBlock(blocks, index), `${BLOCK_NAMES[blocks[index].type]} 블록을 지웠어요.`);
+    change(removeBlock(blocks, index), `${blockName(blocks[index])} 블록을 지웠어요.`);
   };
+  /* vlog는 지도가 여럿이라 장소 이름을 함께 부른다 */
+  function blockName(b) {
+    return `${BLOCK_NAMES[b.type] ?? b.type}${vlog && b.type === 'place' && b.name ? `(${b.name})` : ''}`;
+  }
   const add = (type) => {
     const { list, index } = addBlock(blocks, type);
     focusKey.current = { key: list[index].key, what: 'content' };
@@ -317,7 +323,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
       </div>
       <ol className="block-edit-list">
         {blocks.map((b, i) => {
-          const label = `${i + 1}번째 ${BLOCK_NAMES[b.type] ?? b.type} 블록`;
+          const label = `${i + 1}번째 ${blockName(b)} 블록`;
           if (isSponsorBlock(b)) {
             return (
               <li key={b.key} className="block-edit" data-block-key={b.key}>
@@ -350,7 +356,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
               {b.type === 'place' && (
                 <>
                   <BlockView block={b} photos={photos} accessToken={accessToken} />
-                  <p className="muted small">지도는 리뷰에서 고른 가게로 서버가 채워요. 옮기거나 지울 수만 있어요. 지우면 다시 붙지 않아요.</p>
+                  <p className="muted small">지도는 {vlog ? '간 곳에 적은 장소로' : '리뷰에서 고른 가게로'} 서버가 채워요. 옮기거나 지울 수만 있어요. 지우면 다시 붙지 않아요.</p>
                 </>
               )}
             </li>
@@ -471,6 +477,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [flashed] = useState(() => peekFlash()); /* 앞 버전을 지우고 넘어왔으면 그 알림 */
   const [notice, setNotice] = useState(() => flashed?.text ?? '');
   useEffect(() => { clearFlash(); }, []);
+  /* 키보드 포커스가 위 머리에 가려지지 않게 한다. 이 화면에는 아래 고정 바가 없다 */
+  useEffect(() => keepFocusClear(null), []);
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [reviseBusy, setReviseBusy] = useState(false);
@@ -699,11 +707,11 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         )}
       </section>
       <Report report={draft.editorReport} view={view} versions={kept} />
-      <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken}
+      <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken} vlog={isVlog(review)}
                  readOnly={reviewConfirmed} setPhotos={setPhotos} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
-        <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
+        <DraftEditor draft={draft} vlog={isVlog(review)} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onDirty={setDirty} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
         <>

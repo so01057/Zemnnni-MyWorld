@@ -43,7 +43,14 @@ test('작은 단추와 출처 링크도 누를 곳이 44px이다', () => {
 test('두 단 배치에서도 입력, 사진, 초안의 순서가 그대로다', () => {
   assert.doesNotMatch(css, /(^|[\s;{])order:/);
   const jsx = read('./components/ReviewPage.jsx');
-  const at = ['<form ref={formRef}', 'review-side', '<PhotoManager', '<DraftSection', 'className="action-bar"'].map((part) => jsx.indexOf(part));
-  assert.ok(at.every((n) => n > 0));
-  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  const inOrder = (text, parts) => {
+    const at = parts.map((part) => text.indexOf(part));
+    assert.ok(at.every((n) => n >= 0), parts.join(', '));
+    assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  };
+  const [head, body] = jsx.split('{vlog ? (\n');
+  const [vlog, review] = body.split(') : (\n');
+  inOrder(head, ['photoCard = (\n    <PhotoManager', 'draftCard = !isNew && (\n    <DraftSection']);
+  inOrder(vlog, ['<TopicCard', '<PlaceList', '{photoCard}', '{pointsCard}', '{conceptCard}', '{menusEditor}', '{extraCard}', '<SponsorField', '</form>', '{draftCard}']);
+  inOrder(review, ['<StoreCard', '{menusEditor}', '{pointsCard}', '{conceptCard}', '{extraCard}', '</form>', 'review-side', '{photoCard}', '{draftCard}', 'className="action-bar"']);
 });

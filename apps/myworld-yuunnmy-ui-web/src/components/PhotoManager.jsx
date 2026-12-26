@@ -153,9 +153,10 @@ function PendingTile({ item, created, onRetry, onDismiss }) {
   );
 }
 
-export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty }) {
+export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty, vlog = false }) {
   const photos = review?.photos ?? [];
   const menus = review?.menus ?? [];
+  const showMenus = !vlog || menus.length > 0; /* 메뉴가 없는 vlog에는 사진마다 메뉴 고르기가 없다 */
   const created = !!review;
   const drafting = review?.draftingYn === 'Y';
   const locked = readOnly || drafting;
@@ -461,7 +462,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     else if (aStatus.state === 'failed') announce('사진 분석이 끝나지 않았어요.');
   }, [aStatus.state]);
   const view = mode ?? (anyAnalyzed || running ? 'groups' : 'order');
-  const groups = view === 'groups' ? photoGroups(photos, menus) : [];
+  const groups = view === 'groups' ? photoGroups(photos, menus, { showMenus }) : [];
   const analyzeBlocked = drafting ? '초안을 만드는 중이라 끝난 뒤 분석할 수 있어요.'
     : sum.active ? '사진을 다 올린 뒤 분석할 수 있어요.' : '';
   const analyzeDisabled = !!analyzeBlocked || running || analyzeBusy;
@@ -481,7 +482,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       <p className="photo-name" title={p.fileName}>{p.fileName}</p>
       <AnalysisLine photo={p} />
       <PhotoKindSelect photo={p} index={i} disabled={readOnly} pending={kindPending[p.photoId]} onSave={saveKind} />
-      <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />
+      {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
     </li>
   );
 
@@ -500,10 +501,11 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
             <span aria-hidden="true">＋</span> 사진 추가
           </button>
           <p className="muted small" id="photo-hint">여러 장을 한 번에 고를 수 있어요(한 장 20MB까지). 사진을 길게 눌러 끌면 순서가 바뀌어요.</p>
+          {vlog && <p className="muted small">사진은 찍은 시간 순서로 놓여요. 시간이 없는 사진은 올린 순서를 따라요.</p>}
         </>
       )}
       {lockReason && <p className="lock-reason" id="photo-lock">{lockReason}</p>}
-      {!readOnly && photos.length > 0 && (
+      {!readOnly && showMenus && photos.length > 0 && (
         <p className="muted small" id={menuHintId}>
           {PHOTO_MENU_HINT}{menusDirty ? ' 시킨 메뉴를 고쳤다면 저장한 뒤 고를 수 있어요.' : ''}
         </p>
@@ -517,7 +519,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
             </button>
           )}
           <p className={`analyze-status${aStatus.state === 'partial' || aStatus.state === 'failed' ? ' inline-warning' : ' muted'} small`} id="analyze-status">
-            {analyzeBlocked && !readOnly ? analyzeBlocked : analysisStatusText(aStatus)}
+            {analyzeBlocked && !readOnly ? analyzeBlocked : analysisStatusText(aStatus, { showMenus })}
           </p>
           {running && <ProgressBar label={`사진 분석 중 ${aStatus.done}/${aStatus.total}`} />}
           {(anyAnalyzed || running) && (
@@ -569,7 +571,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                 </div>
                 <p className="photo-name" title={p.fileName}>{p.fileName}</p>
                 <AnalysisLine photo={p} />
-                <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />
+                {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
                 {!readOnly && (
                   <div className="photo-actions">
@@ -602,7 +604,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
             </>
           )}
         >
-          <p>지금 분석을 지우고 사진 {photos.length}장을 모두 다시 읽어요. 사람이 고친 종류·메뉴는 그대로예요. 오늘 Claude 호출을 {analyzeCalls(photos.length)}번 써요.</p>
+          <p>지금 분석을 지우고 사진 {photos.length}장을 모두 다시 읽어요. 사람이 고친 종류{showMenus ? '·메뉴' : ''}는 그대로예요. 오늘 Claude 호출을 {analyzeCalls(photos.length)}번 써요.</p>
         </Modal>
       )}
       {deleting && (

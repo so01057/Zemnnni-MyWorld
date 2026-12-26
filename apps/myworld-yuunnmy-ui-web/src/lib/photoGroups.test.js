@@ -86,3 +86,9 @@ test('scoreStars와 PATCH 본문', () => {
   assert.deepEqual(photoUseBody('OUT'), { use: 'OUT' });
   assert.deepEqual(photoUseBody(''), { use: null });
 });
+
+test('메뉴가 없는 vlog: 묶음 이름과 상태 줄이 메뉴를 말하지 않는다', () => {
+  const food = [{ photoId: 'p', analysis: { kind: 'food', score: 3 } }];
+  assert.deepEqual(photoGroups(food, [], { showMenus: false }).map((g) => g.label), ['음식']);
+  for (const state of ['none', 'done', 'partial']) assert.doesNotMatch(String(analysisStatusText({ state, done: 1, total: 2 }, { showMenus: false }) ?? ''), /메뉴/);
+});

@@ -6,7 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { POINT_MAX_CHARS, POINT_MAX_LINES, addPointLine, pointLength, removePointLine, setPointLine } from '../lib/points.js';
 
-export function PointsEditor({ idBase, lines, onChange, errors, disabled }) {
+export function PointsEditor({ idBase, lines, onChange, errors, disabled, example = '예: 국물이 맑고 면이 쫄깃했다' }) {
   const refs = useRef([]);
   const focusAt = useRef(null);
 
@@ -56,7 +56,7 @@ export function PointsEditor({ idBase, lines, onChange, errors, disabled }) {
                   ref={(el) => { refs.current[i] = el; }}
                   className="input point-input"
                   value={line}
-                  placeholder={i === 0 ? '예: 국물이 맑고 면이 쫄깃했다' : '포인트 한 줄'}
+                  placeholder={i === 0 ? example : '포인트 한 줄'}
                   aria-label={`포인트 ${i + 1}번째 줄`}
                   aria-invalid={error ? 'true' : undefined}
                   aria-describedby={error ? `${idBase}-points-${i}-error` : undefined}

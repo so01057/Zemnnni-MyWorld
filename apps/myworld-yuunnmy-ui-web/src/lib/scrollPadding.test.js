@@ -56,3 +56,17 @@ test('Tab으로 옮긴 칸만 통째로 보이게 내리고, 바와 머리 안�
   }
   assert.equal(moved, 1);
 });
+
+test('고정 바가 없는 화면(초안)에서는 머리만 본다', () => {
+  const { header, doc, listeners, seen, Observer } = screen();
+  const release = keepFocusClear(null, { doc, Observer });
+  const { style } = doc.documentElement;
+  assert.deepEqual([style.scrollPaddingTop, style.scrollPaddingBottom], ['64px', '']);
+  assert.deepEqual(seen.watched, [header]);
+  let moved = 0;
+  doc.activeElement = { scrollIntoView: () => { moved += 1; } };
+  listeners.get('keyup')({ key: 'Tab' });
+  assert.equal(moved, 1);
+  release();
+  assert.equal(style.scrollPaddingTop, '');
+});
