@@ -156,6 +156,15 @@ func TestHandWrittenDollarsUseTheKeylessRateWhenNoAccountGaveOne(t *testing.T) {
 
 	/* nobody needs it, or the account gave one: it is not asked */
 	idle := &fakeRate{rate: "1400"}
+	/* foreign stocks of an account are out of the sums: the hand-written ones stay out with them */
+	short := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("0"), ForeignEvaluationUsd: n("50"), UsdKrwRate: n("0"),
+		FxMissing: true, Positions: []broker.Position{{StockCode: "TESTA", Currency: s("USD"), Quantity: jv.FromInt(1), EvaluationAmount: n("50")}}}}
+	got = run(fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(short), idle, usd)
+	if !got.ManualFxMissing {
+		t.Fatal("part of the foreign stocks was converted and the sum was not flagged")
+	}
+	foreignOf(t, got, "290", "null", "null", "null", "null", "null")
+	amount(t, "totalEvaluation", "0", got.TotalEvaluation)
 	run(fakeKeys{}, broker.NewClients(), idle, hand("국내", "000001", "KRW", 1, "100", n("120")))
 	toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("0"), UsdKrwRate: n("1300")}}
 	got = run(fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(toss), idle, usd)
