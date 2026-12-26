@@ -79,7 +79,7 @@ const PLACE_LINK_MAX = 500;
 export const SHARE_SPLIT_TEXT = '이름과 주소를 나눠 넣었어요.';
 export const SHARE_LINK_TEXT = '지도 링크도 함께 담았어요.';
 export const LINK_REMOVED_TEXT = '지도 링크를 뺐어요.';
-export const UNSPLIT_TEXT = '나누지 못했어요. 주소만 남겨 주세요.';
+export const UNSPLIT_TEXT = '공유 글을 나누지 못했어요. 주소만 남겨 주세요.';
 
 /* 직접 넣기 칸 아래에 보이고 읽어 주는 안내: 공유 글을 나눴는지, 지도 링크를 담았는지 */
 export const manualNotice = (manual) => [manual.split && SHARE_SPLIT_TEXT, manualLink(manual) && SHARE_LINK_TEXT].filter(Boolean).join(' ');

@@ -152,7 +152,7 @@ export function ReviewList({ reviews }) {
                   {made && <span className="review-made">{made}</span>}
                 </Link>
                 <div className="review-actions">
-                  <button type="button" className="btn btn-secondary btn-danger-text"
+                  <button type="button" className="btn btn-text btn-danger-text"
                           aria-label={`${r.storeName}${nth ? ` ${nth}` : ''} 지우기`}
                           aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? reasonId : undefined}
                           onClick={() => { if (!blocked) setDeleting(r); }}>지우기</button>

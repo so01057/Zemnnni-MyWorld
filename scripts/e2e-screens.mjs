@@ -1477,6 +1477,11 @@ const APPS = {
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
+      /* 아래 고정 바가 키보드 포커스를 가리지 않는다. 안내 글이 떠 바가 높아진 뒤에도 */
+      {
+        name: 'review-tab-clear', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { tabClear: '.action-bar' }, { click: '저장' }, { wait: 600 }, { tabClear: '.action-bar' }],
+      },
       /*
        * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
        * 검색 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
@@ -1515,7 +1520,7 @@ const APPS = {
       },
       /* 나누지 못한 공유 글은 주소만 남기라고 알린다 */
       {
-        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
+        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '공유 글을 나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE_UNSPLIT] }, { wait: 300 }],
       },
       /* 화면에 보이는 것이 저장된다: 검색 길에서 저장될 글, 카드와 글이 함께 보일 때 저장되는 쪽 */
@@ -2224,6 +2229,39 @@ async function expectAtBottom(page, css) {
   }
 }
 
+/*
+ * Tab 으로 끝까지 내려갔다가 Shift+Tab 으로 올라오며, 포커스된 칸이 아래 고정 바(css)에 조금도 가려지지 않는지 본다(WCAG 2.4.11).
+ * 바 안의 단추는 세지 않는다
+ */
+async function expectTabClear(page, css) {
+  /* 누른 단추 곁에서 이어 가지 않게, 문서 처음부터 시작한다 */
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+    window.scrollTo(0, 0);
+  });
+  for (const key of ['Tab', 'Shift+Tab']) {
+    const hidden = [];
+    let count = 0;
+    for (; count < 300; count += 1) {
+      await page.keyboard.press(key);
+      const at = await page.evaluate((barCss) => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return null;
+        const bar = document.querySelector(barCss);
+        const r = el.getBoundingClientRect();
+        const covered = !bar.contains(el) && r.bottom > bar.getBoundingClientRect().top + 0.5;
+        return { covered, label: (el.getAttribute('aria-label') || el.textContent.trim() || el.id || el.tagName).slice(0, 30) };
+      }, css);
+      if (!at) break;
+      if (at.covered) hidden.push(at.label);
+    }
+    if (count < 10) throw new Error(`${key} 로 지난 칸이 ${count}개뿐이다`);
+    if (hidden.length) throw new Error(`${key} 로 지날 때 ${css} 에 가려진 칸 ${hidden.length}곳: ${hidden.slice(0, 8).join(', ')}`);
+  }
+}
+
 /* 공통 머리가 맨 위에 붙어 있고 바탕 알파가 1이어야 스크롤한 본문 글이 머리 아래로 비쳐 겹쳐 보이지 않는다 */
 async function expectHeaderOpaque(page) {
   const h = await page.locator('.app-header').first().evaluate((el) => {
@@ -2385,6 +2423,7 @@ async function act(page, a, variant) {
   if (a.valueIs) return expectValueIs(page, a.valueIs[0], a.valueIs[1]);
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
+  if (a.tabClear) return expectTabClear(page, a.tabClear);
   if (a.scroll !== undefined) {
     await page.evaluate((y) => window.scrollTo(0, y === 'bottom' ? document.documentElement.scrollHeight : y), a.scroll);
     return page.waitForTimeout(300);

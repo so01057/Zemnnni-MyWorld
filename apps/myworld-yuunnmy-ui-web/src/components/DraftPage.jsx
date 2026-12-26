@@ -672,7 +672,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
           {del.show && !editing && (
-            <button type="button" className="btn btn-secondary btn-danger-text" aria-disabled={del.reason ? true : undefined}
+            <button type="button" className="btn btn-text btn-danger-text" aria-disabled={del.reason ? true : undefined}
                     aria-describedby={del.reason ? 'confirm-lock' : undefined}
                     onClick={() => { if (!del.reason) setDeleting(true); }}>이 초안 지우기</button>
           )}

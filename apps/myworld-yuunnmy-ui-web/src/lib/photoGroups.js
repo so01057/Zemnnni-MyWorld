@@ -134,7 +134,7 @@ export function analysisStatusText({ state, done, total }) {
     case 'done': return `사진 분석 완료 ${total}장. 종류·메뉴가 틀리면 눌러서 고쳐 주세요.`;
     case 'partial': return `사진 ${total - done}장은 분석하지 못했어요. 다시 분석하거나, 그대로 초안을 만들면 작가가 직접 봐요.`;
     case 'failed': return '사진 분석이 끝나지 않았어요. 잠시 뒤 다시 눌러 보거나, 그대로 초안을 만들면 작가가 직접 봐요.';
-    default: return '사진 분석을 누르면 AI가 사진마다 종류·메뉴·점수를 정해 묶어 보여요. 초안을 만들 때도 분석 안 된 사진은 먼저 분석해요.';
+    default: return 'AI가 사진마다 종류·메뉴·점수를 정해요. 누르지 않아도 초안을 만들 때 분석해요.';
   }
 }
 

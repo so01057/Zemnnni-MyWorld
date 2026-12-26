@@ -40,7 +40,7 @@ export function MenusEditor({ idBase, lines, onChange, errors, readOnly }) {
 
   const full = lines.length >= MENU_MAX_LINES;
   return (
-    <div className="menus" role="group" aria-labelledby={`${idBase}-menus-label`} aria-describedby={`${idBase}-menus-hint`}>
+    <div className="menus" role="group" aria-labelledby={`${idBase}-menus-label`} aria-describedby={`${idBase}-menus-lead ${idBase}-menus-hint`}>
       <ol className="menu-list">
         {lines.map((line, i) => {
           const nameError = errors[`menus.${i}`];
@@ -92,7 +92,7 @@ export function MenusEditor({ idBase, lines, onChange, errors, readOnly }) {
       </ol>
       <div className="points-foot">
         <button type="button" className="btn btn-secondary" disabled={full} onClick={() => apply(insertMenuLine(lines))}>+ 줄 추가</button>
-        <span className="muted small" id={`${idBase}-menus-hint`}>{lines.length}/{MENU_MAX_LINES}줄 · 이름은 꼭, 가격은 적고 싶을 때만</span>
+        <span className="muted small" id={`${idBase}-menus-hint`}>{lines.length}/{MENU_MAX_LINES}줄</span>
       </div>
       {errors.menus && <p className="field-error" id={`${idBase}-menus-error`} role="alert"><span aria-hidden="true">! </span>{errors.menus}</p>}
     </div>

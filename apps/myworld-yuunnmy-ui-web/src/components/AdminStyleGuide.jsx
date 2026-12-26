@@ -155,7 +155,7 @@ function StyleGuidePanel({ api }) {
                       <button type="button" className="btn btn-secondary btn-small" aria-pressed={viewing === g.version}
                               onClick={() => setViewing(viewing === g.version ? null : g.version)}>{viewing === g.version ? '내용 닫기' : '내용 보기'}</button>
                       {canApprove(g) && (
-                        <button type="button" className="btn btn-primary btn-small" disabled={!!busy}
+                        <button type="button" className="btn btn-secondary btn-small" disabled={!!busy}
                                 onClick={() => { setActionError(null); setApproving(g); }}>승인</button>
                       )}
                     </div>

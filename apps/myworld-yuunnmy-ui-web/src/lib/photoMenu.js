@@ -6,7 +6,7 @@
  */
 
 export const NO_MENU = '__none__';
-export const PHOTO_MENU_HINT = '사진마다 메뉴를 골라 두면 초안이 그 이름 그대로 써요. 고르지 않으면 AI가 사진을 보고 판단해요.';
+export const PHOTO_MENU_HINT = '사진마다 메뉴를 골라 두면 초안이 그 이름 그대로 써요. 고르지 않으면 AI가 판단해요.';
 export const PHOTO_MENU_AUTO_LABEL = 'AI가 판단';
 export const PHOTO_MENU_NONE_LABEL = '메뉴 아님(가게·분위기)';
 

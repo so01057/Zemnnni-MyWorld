@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { keepFocusClear } from './scrollPadding.js';
+
+function screen() {
+  const boxed = (height) => ({ height, inside: new Set(), getBoundingClientRect() { return { height: this.height }; }, contains(el) { return this.inside.has(el); } });
+  const bar = boxed(60.4);
+  const header = boxed(56);
+  const listeners = new Map();
+  const doc = {
+    body: {},
+    activeElement: null,
+    documentElement: { style: { scrollPaddingTop: '', scrollPaddingBottom: '' } },
+    querySelector: () => header,
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+  const seen = { watched: [], notify: null };
+  class Observer {
+    constructor(callback) { seen.notify = callback; }
+    observe(el) { seen.watched.push(el); }
+    disconnect() { seen.watched = []; }
+  }
+  return { bar, header, doc, listeners, seen, Observer };
+}
+
+test('scroll-padding은 머리와 고정 바의 높이를 따라가고, 바가 없어지면 치운다', () => {
+  const { bar, header, doc, listeners, seen, Observer } = screen();
+  const release = keepFocusClear(bar, { doc, Observer });
+  const { style } = doc.documentElement;
+  assert.deepEqual([style.scrollPaddingTop, style.scrollPaddingBottom], ['64px', '69px']);
+  assert.deepEqual(seen.watched, [bar, header]);
+  bar.height = 150;
+  seen.notify();
+  assert.equal(style.scrollPaddingBottom, '158px');
+  release();
+  assert.deepEqual([style.scrollPaddingTop, style.scrollPaddingBottom], ['', '']);
+  assert.equal(seen.watched.length, 0);
+  assert.equal(listeners.size, 0);
+});
+
+test('Tab으로 옮긴 칸만 통째로 보이게 내리고, 바와 머리 안의 단추는 두고 본다', () => {
+  const { bar, header, doc, listeners, Observer } = screen();
+  keepFocusClear(bar, { doc, Observer });
+  let moved = 0;
+  const field = { scrollIntoView: () => { moved += 1; } };
+  doc.activeElement = field;
+  listeners.get('keyup')({ key: 'a' });
+  assert.equal(moved, 0);
+  listeners.get('keyup')({ key: 'Tab' });
+  assert.equal(moved, 1);
+  for (const box of [bar, header]) {
+    box.inside.add(field);
+    listeners.get('keyup')({ key: 'Tab' });
+    box.inside.clear();
+  }
+  assert.equal(moved, 1);
+});

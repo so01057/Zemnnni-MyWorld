@@ -124,7 +124,7 @@ export function CoverPicker({ blocks, photos, accessToken, cover, onToggle, erro
               <li key={photo.photoId} className={`cover-item${on ? ' cover-item-on' : ''}`}>
                 <AuthorizedImage url={photoUrl(absolute(photo.url), 'thumb')} accessToken={accessToken} alt="" className="cover-img" />
                 {on && <span className="cover-badge" aria-hidden="true">대표</span>}
-                <button type="button" className={`btn btn-small ${on ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={on}
+                <button type="button" className="btn btn-small btn-secondary" aria-pressed={on}
                         aria-label={`${photo.caption || file} 대표로 설정`}
                         onClick={() => { onToggle(photo.photoId); setStatus(on ? '대표사진을 풀었어요.' : `${photo.caption || file}을 대표로 정했어요.`); }}>
                   {on ? '대표' : '대표로 설정'}
