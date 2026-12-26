@@ -28,6 +28,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dividend"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/order"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
@@ -95,7 +96,16 @@ type Services struct {
 	Settings  *notification.SettingService
 	Connect   *notification.ConnectService
 	Scheduler *notification.Scheduler
-	cfg       platform.Config
+	// Prices is the prices each user's own Toss key gave.
+	Prices *market.Prices
+	cfg    platform.Config
+}
+
+// KeysChanged drops what is kept for a user from their broker keys, after a key was registered,
+// changed or deleted, or the user left.
+func (s *Services) KeysChanged(userID string) {
+	s.Prices.Forget(userID)
+	s.Dashboard.KeysChanged(userID)
 }
 
 // Build wires the services. The cipher must come from a non-blank key.
@@ -108,8 +118,12 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 	dash := dashboard.NewService(keys, clients)
 	stocks := stock.NewRepository(pool)
 	detail := stock.NewDetailService(stocks, u.Naver, u.Yahoo)
-	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail)
+	prices := market.NewPrices(keys, toss)
+	calendar := market.NewCalendar(toss)
+	detail.WithLive(stock.Live{Keys: keys, Prices: prices, Warnings: toss, Sessions: calendar})
+	holdings := holding.NewService(holding.NewRepository(pool), stocks, detail).WithLive(prices)
 	dash.WithManual(holdings)
+	dash.WithMarket(calendar, prices, stock.NewKeylessRate(u.Yahoo))
 	dash.WithNames(stockNames{masters: stocks})
 	dash.WithDividends(detail.Dividends())
 	notes := notification.NewRepository(pool)
@@ -121,7 +135,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 		Keys: keys, Clients: clients, Dashboard: dash,
 		Holdings:  holdings,
 		Dividends: dividend.NewService(dividend.NewRepository(pool), keys, toss),
-		Quotes:    quote.NewHub(quote.NewTossFeed(toss, u.TossWS), quote.Options{Enabled: cfg.QuoteRealtime}),
+		Quotes:    quote.NewHub(quote.NewTossFeed(toss, u.TossWS), quote.Options{Enabled: cfg.QuoteRealtime, OnQuote: noteQuote(prices)}),
 		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
 		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
 		Chart:     stock.NewChartService(stocks, keys, toss, u.Yahoo),
@@ -129,7 +143,16 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 		Settings:  settings,
 		Connect:   notification.NewConnectService(notes, settings, kakao, cipher, u.KakaoAuth, cfg.Kakao.AppKey, cfg.Kakao.RedirectURI),
 		Scheduler: notification.NewScheduler(settings, notes, brief, mail, kakao),
+		Prices:    prices,
 		cfg:       cfg,
+	}
+}
+
+// noteQuote puts the realtime prices of a user's Toss connection with the ones asked with their
+// key.
+func noteQuote(prices *market.Prices) func(userID string, q quote.Quote) {
+	return func(userID string, q quote.Quote) {
+		prices.Note(userID, time.Now(), map[string]broker.MarketPrice{q.StockCode: {Price: q.CurrentPrice, Currency: q.Currency}})
 	}
 }
 
@@ -162,7 +185,7 @@ func Public(r chi.Router, s *Services) {
 // membership API).
 func Mount(r chi.Router, bg context.Context, s *Services) {
 	broker.NewHandler(s.Keys).Routes(r.With(afterWrite(func(userID string) {
-		s.Dashboard.KeysChanged(userID)
+		s.KeysChanged(userID)
 		s.Dividends.KeysChanged(userID)
 	})))
 	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)

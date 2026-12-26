@@ -237,7 +237,7 @@ func TestStreamEndsAtItsLifeAndTheQuoteConnectionCloses(t *testing.T) {
 		t.Fatalf("the stream ended after %s, want about its life (400ms)", took)
 	}
 	text := string(body)
-	if !strings.HasPrefix(text, "event:dashboard\n") {
+	if !strings.HasPrefix(text, ":\n\nevent:dashboard\n") && !strings.HasPrefix(text, ":\n\n:\n\n") {
 		t.Fatalf("the stream did not start with a round: %.80q", text)
 	}
 	if !strings.Contains(text, "\n\n:\n\n") {

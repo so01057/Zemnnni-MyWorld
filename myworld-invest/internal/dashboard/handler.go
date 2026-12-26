@@ -67,8 +67,16 @@ func Interval(n int) time.Duration {
 	return time.Duration(max(5, min(300, n))) * time.Second
 }
 
-// stream pushes "event:dashboard" with the dashboard JSON right away and then after each
-// interval, until the client goes away or the stream is StreamLife old. A round that fails sends
+// builtRound is the events of one round. failed: the user saw an error, so the next round comes
+// after the asked interval also while the markets are closed.
+type builtRound struct {
+	events []byte
+	failed bool
+}
+
+// stream pushes a comment line at once, "event:dashboard" with the dashboard JSON as soon as it is
+// there and then after each interval (while both markets are closed after a minute at the soonest,
+// see Service.pace), until the client goes away or the stream is StreamLife old. A round that fails sends
 // "event:error" (see StreamError) and the stream stays open, so the next round can recover.
 // Every StreamBeat a comment line goes out, also while a round waits for its collection. Any write that fails or takes longer than
 // StreamWriteLimit ends the stream, which gives its place in the quote hub back.
@@ -90,7 +98,8 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	out := &eventWriter{w: w, rc: http.NewResponseController(w), limit: h.writeLimit}
-	if !out.send([]byte{}) {
+	/* the headers and a comment line go out now: the first round may wait seconds for the brokers */
+	if !out.send(heartbeat) {
 		return
 	}
 	ctx := r.Context()
@@ -109,7 +118,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	/* a round is built beside the loop, one at a time, so a round that waits for its
 	   collection holds back neither the comment lines nor the quotes */
 	rctx, stop := context.WithCancel(ctx)
-	built := make(chan []byte, 1)
+	built := make(chan builtRound, 1)
 	var building sync.WaitGroup
 	defer func() {
 		stop()
@@ -127,9 +136,13 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-round.C:
 			building.Go(func() { built <- h.round(rctx, userID) })
-		case events := <-built:
-			ok = out.send(events)
-			round.Reset(every)
+		case b := <-built:
+			ok = out.send(b.events)
+			next := every
+			if !b.failed {
+				next = h.svc.pace(every)
+			}
+			round.Reset(next)
 		case <-sub.Ready():
 			ok = pushQuotes(out, sub, held)
 		case <-held.C:
@@ -183,19 +196,20 @@ var (
 // in, or only an error when the dashboard could not be built. Nil means the client is gone.
 // The "all accounts failed" line is logged once a minute per user while it lasts, with the
 // count of the rounds held back as "repeated".
-func (h *Handler) round(ctx context.Context, userID string) []byte {
+func (h *Handler) round(ctx context.Context, userID string) builtRound {
 	data, target, err := h.svc.Shared(ctx, userID, h.quotes.Broker())
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil
+			return builtRound{}
 		}
 		slog.WarnContext(ctx, "[DashboardController] SSE 데이터 생성 실패", "userId", userID, "err", err)
-		return Event("error", dashboardFailed)
+		return builtRound{events: Event("error", dashboardFailed), failed: true}
 	}
 	h.quotes.Sync(userID, target)
 	data.Realtime = h.quotes.Live(userID)
 	out := Event("dashboard", data)
-	if data.AllFailed() {
+	failed := data.AllFailed()
+	if failed {
 		if log, repeated := h.allFailedLog.fail(userID, ErrAllBrokersFailed); log {
 			attrs := []any{"userId", userID, "failed", len(data.FailedBrokers)}
 			if repeated > 0 {
@@ -207,7 +221,7 @@ func (h *Handler) round(ctx context.Context, userID string) []byte {
 	} else {
 		h.allFailedLog.ok(userID)
 	}
-	return out
+	return builtRound{events: out, failed: failed}
 }
 
 // heartbeat is an SSE comment line: a client reads it and makes no event of it.

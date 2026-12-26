@@ -53,7 +53,7 @@ func TestUserWithoutKeysGetsDashboardOfDomesticManualHoldings(t *testing.T) {
 	amount(t, "totalProfitRate", "22", res.TotalProfitRate)
 	amount(t, "domesticEvaluationKrw", "30500", res.DomesticEvaluationKrw)
 	amount(t, "domesticPurchaseKrw", "25000", res.DomesticPurchaseKrw)
-	amount(t, "foreignEvaluationKrw", "0", res.ForeignEvaluationKrw)
+	known(t, "foreignEvaluationKrw", "0", res.ForeignEvaluationKrw)
 	if len(res.FailedBrokers) != 0 || len(res.Transactions) != 0 {
 		t.Fatalf("failedBrokers=%+v transactions=%+v", res.FailedBrokers, res.Transactions)
 	}
@@ -115,15 +115,15 @@ func TestForeignManualHoldingUsesTheRateABrokerAccountGave(t *testing.T) {
 		t.Fatalf("hasKeys=%v hasManual=%v fxMissing=%v", res.HasKeys, res.HasManual, res.ManualFxMissing)
 	}
 	/* 3 × 120.25 = 360.75 USD → 450938 KRW (450937.5 half up); bought at 3 × 100.5 = 301.5 USD → 376875 KRW */
-	amount(t, "foreignEvaluationUsd", "680.75", res.ForeignEvaluationUsd)
-	amount(t, "foreignEvaluationKrw", "850938", res.ForeignEvaluationKrw)
-	amount(t, "foreignPurchaseKrw", "876875", res.ForeignPurchaseKrw)
-	amount(t, "foreignProfitKrw", "-25937", res.ForeignProfitKrw)
+	known(t, "foreignEvaluationUsd", "680.75", res.ForeignEvaluationUsd)
+	known(t, "foreignEvaluationKrw", "850938", res.ForeignEvaluationKrw)
+	known(t, "foreignPurchaseKrw", "876875", res.ForeignPurchaseKrw)
+	known(t, "foreignProfitKrw", "-25937", res.ForeignProfitKrw)
 	amount(t, "domesticEvaluationKrw", "15000", res.DomesticEvaluationKrw)
 	amount(t, "totalEvaluation", "865938", res.TotalEvaluation)
 	amount(t, "totalPurchase", "886875", res.TotalPurchase)
 	amount(t, "totalProfit", "-20937", res.TotalProfit)
-	amount(t, "usdKrwRate", "1250", res.UsdKrwRate)
+	known(t, "usdKrwRate", "1250", res.UsdKrwRate)
 
 	var usd Position
 	for _, p := range res.Positions {
@@ -158,9 +158,9 @@ func TestForeignManualHoldingWithoutRateIsLeftOutAndFlagged(t *testing.T) {
 	}
 	amount(t, "totalEvaluation", "15000", res.TotalEvaluation)
 	amount(t, "totalPurchase", "10000", res.TotalPurchase)
-	amount(t, "foreignEvaluationUsd", "0", res.ForeignEvaluationUsd)
-	amount(t, "foreignEvaluationKrw", "0", res.ForeignEvaluationKrw)
-	amount(t, "usdKrwRate", "0", res.UsdKrwRate)
+	known(t, "foreignEvaluationUsd", "360", res.ForeignEvaluationUsd)
+	known(t, "foreignEvaluationKrw", "null", res.ForeignEvaluationKrw)
+	known(t, "usdKrwRate", "null", res.UsdKrwRate)
 	for _, p := range res.Positions {
 		if p.Currency == "KRW" {
 			amount(t, "krw weight", "100", p.Weight)
@@ -234,14 +234,14 @@ func TestManualHoldingsKeepAllBrokersFailedAway(t *testing.T) {
 		t.Fatalf("hasKeys=%v allFailed=%v failedBrokers=%+v", res.HasKeys, res.AllFailed(), res.FailedBrokers)
 	}
 	amount(t, "totalEvaluation", "15000", res.TotalEvaluation)
-	got := string(NewHandler(svc, nil, nil).round(ctx, "u1"))
+	got := string(NewHandler(svc, nil, nil).round(ctx, "u1").events)
 	if !strings.HasPrefix(got, "event:dashboard\n") || strings.Contains(got, "event:error") ||
 		!strings.Contains(got, `"reason":"DECRYPT_FAILED"`) || !strings.Contains(got, `"reason":"API_FAILED"`) {
 		t.Fatalf("round = %q", got)
 	}
 
 	/* the same accounts without a hand-written holding do send it */
-	got = string(NewHandler(NewService(keys, clients).WithManual(fakeManual{}), nil, nil).round(ctx, "u1"))
+	got = string(NewHandler(NewService(keys, clients).WithManual(fakeManual{}), nil, nil).round(ctx, "u1").events)
 	if !strings.Contains(got, `"code":"ALL_BROKERS_FAILED"`) {
 		t.Fatalf("round without manual = %q", got)
 	}
