@@ -20,6 +20,7 @@ import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
 import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
+import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { settingsPayload } from './planSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
@@ -2327,7 +2328,10 @@ export default function App() {
   const isLoggedIn = !!accessToken;
 
   if (ssoChecking || !isLoggedIn) {
-    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
+    const goLogin = () => {
+      abandonBackEntry();
+      redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
+    };
     return <LoginRequired checking={ssoChecking} stalled={loginStalled} onLogin={goLogin} />;
   }
 

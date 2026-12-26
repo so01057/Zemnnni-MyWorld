@@ -65,6 +65,9 @@ export function removePhotos(photos, months, ids) {
   };
 }
 
+/* 보던 캘린더가 목록에서 없어졌을 때(캘린더에서 빠졌거나 지워짐). what은 하지 않은 일 */
+export const lostNotice = (what) => ({ warn: true, text: `이 캘린더를 더 이상 볼 수 없어 ${what}.` });
+
 /* 고르기를 뒤집는다. 한 번에 지울 수 있는 장수를 넘기면 그대로 둔다(같은 Set을 돌려준다) */
 export function toggleSelected(selected, id) {
   if (!selected.has(id) && selected.size >= MAX_SELECTED) return selected;
@@ -130,6 +133,15 @@ export const downloadName = (photo, type) => `photo-${photo.photoDate}.${EXTENSI
 export function initialCalendarId(calendars, remembered, visibleIds) {
   const pick = calendars.find((c) => c.id === remembered) ?? calendars.find((c) => visibleIds.includes(c.id)) ?? calendars[0];
   return pick?.id ?? null;
+}
+
+/*
+ * 지금 보일 캘린더. 캘린더 목록은 토큰이 바뀔 때도 다시 읽힌다. 보던 캘린더(shown)가 아직 있으면 그대로 두고,
+ * 창이 떠 있거나 고르는 중이면(holding) 목록에서 없어졌어도 바꾸지 않는다. 바꾸면 올리기와 지우기가 고르지 않은 캘린더로 간다.
+ */
+export function shownCalendarId(shown, holding, calendars, remembered, visibleIds) {
+  if (shown && (holding || calendars.some((c) => c.id === shown))) return shown;
+  return initialCalendarId(calendars, remembered, visibleIds);
 }
 
 export function readLastCalendar(storage) {

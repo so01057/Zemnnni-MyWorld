@@ -682,6 +682,43 @@ const PICKED_PHOTOS = () => [
   { name: 'fake-5.png', mimeType: 'image/png', buffer: solidPng([134, 46, 156]) },
 ];
 
+/* 앨범에서 한 번에 고르는 지어낸 사진: 찍은 날짜(2024-02-03)가 든 회색 JPEG, 날짜 없는 PNG, 올릴 수 없는 형식. 실제 사진이 아니다 */
+const ALBUM_PHOTOS = () => [
+  { name: 'fake-taken.jpg', mimeType: 'image/jpeg', buffer: takenJpeg('2024:02:03 10:20:30') },
+  { name: 'fake-undated.png', mimeType: 'image/png', buffer: solidPng([25, 113, 194]) },
+  { name: 'fake-other.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') },
+];
+
+/*
+ * 앨범 창이 떠 있는 동안 캘린더 목록이 다시 읽히는 순서. 첫 요청(match, method)에 401을 주면 앱이 토큰을 새로 받고, 토큰이 바뀌어 목록을 다시 읽는다.
+ * gone 이면 그때부터 그 캘린더에서 빠진 것으로 답한다: 목록에는 지어낸 다른 캘린더만 있고, 보던 캘린더로 간 요청은 403이다.
+ * 다른 캘린더로 간 요청에는 성공으로 답해, 잘못 보내면 화면에 "올렸어요"나 "지웠어요"가 보이게 한다
+ */
+const OTHER_CALENDAR = { id: '01JFAKECALENDAR00000000001', calendarName: '지어낸 다른 캘린더', color: '#e8590c' };
+const calendarsReread = (match, method, gone) => {
+  const oldTokens = new WeakMap(); /* page → 처음 토큰 */
+  const json = (route, status, body) => route.fulfill({ status, contentType: status < 400 ? 'application/json' : 'application/problem+json', body: JSON.stringify(body) });
+  return [
+    {
+      match, method,
+      respond: (route) => {
+        const page = pageOf(route);
+        if (route.request().url().includes(OTHER_CALENDAR.id)) return json(route, 200, { success: true, data: {} });
+        if (!oldTokens.has(page)) {
+          oldTokens.set(page, route.request().headers().authorization.replace('Bearer ', ''));
+          return json(route, 401, { status: 401, code: 'COMMON401' });
+        }
+        return gone ? json(route, 403, { status: 403, code: 'PLAN002', detail: '지어낸 까닭으로 볼 수 없는 캘린더입니다.' }) : route.fallback();
+      },
+    },
+    {
+      match: /\/auth\/silent$/, method: 'POST',
+      respond: async (route) => json(route, 200, { success: true, data: await api('POST', '/api/v1/auth/login', loginOf.get(oldTokens.get(pageOf(route)))) }),
+    },
+    { match: /\/plan\/calendars$/, method: 'GET', respond: (route) => (gone && oldTokens.has(pageOf(route)) ? json(route, 200, { success: true, data: [OTHER_CALENDAR] }) : route.fallback()) },
+  ];
+};
+
 /*
  * notify 화면의 지어낸 알림. 알림은 다른 서비스가 스트림에 보내야 생기므로 화면은 지어낸 응답으로 찍는다(스트림에 넣어 보는 것은 verifier).
  * id는 ULID 모양의 가짜 값이고 순서가 곧 보여 주는 순서다. 본문의 태그는 화면이 글자로만 넣는지 보려는 것이다.
@@ -765,6 +802,7 @@ const NOTIFY_NEW_BELOW_FULFILL = [
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
+ *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
  *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
@@ -869,12 +907,91 @@ const APPS = {
           { press: 'Escape' }, { focusedOn: '.album-photo' }, { css: '.album-photo' }, { css: '.photo-viewer-next' }, { focus: '.photo-viewer-slide.current:has(img.photo-viewer-img)' },
         ],
       },
+      /* 몇 장을 넘겨도 뒤로 가기 한 번에 크게 보기만 닫히고 누른 칸으로 돌아온다. 지우기 확인 창이 위에 있으면 그 창만 닫힌다 */
+      {
+        name: 'album-viewer-back', seed: 'plan-album',
+        actions: [
+          { click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { press: 'ArrowRight' }, { press: 'ArrowRight' },
+          { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { focus: '.myworld-dialog-actions .btn-danger' }, { back: true },
+          { focus: 'body:not(:has(.myworld-dialog)) .photo-viewer [aria-label="닫기"]' }, { back: true }, { focusedOn: '.album-photo' }, { focus: 'body:not(:has(.photo-viewer)) .album-photo' },
+        ],
+      },
+      /* ✕로 닫으면 기록이 남지 않는다: 다음 뒤로 가기는 앨범에 오기 전의 주간 → 월간 바꾸기를 되돌린다 */
+      {
+        name: 'album-viewer-close-back', seed: 'plan-album',
+        actions: [
+          { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { click: '앨범' }, { css: '.album-photo' }, { css: '.photo-viewer [aria-label="닫기"]' },
+          { back: true }, { click: '일정 캘린더' }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("월간")' },
+        ],
+      },
+      { name: 'album-viewer-loading', seed: 'plan-album', expectText: '사진 받는 중…', fulfill: [{ match: /\/original$/, method: 'GET', respond: () => new Promise(() => {}) }], actions: [{ click: '앨범' }, { css: '.album-photo' }] },
+      { name: 'album-viewer-failed', seed: 'plan-album', expectText: '사진을 불러오지 못했어요', noText: ['사진 받는 중…'], fulfill: [{ match: /\/original$/, method: 'GET', status: 404, problem: { code: 'PLAN045' } }], actions: [{ click: '앨범' }, { css: '.album-photo' }] },
+      /* 두 손가락 벌리기와, 커진 화면에서 한 손가락으로 끌기는 사진을 넘기지 않는다 */
+      { name: 'album-viewer-pinch', seed: 'plan-album', only: 'mobile', actions: [{ click: '앨범' }, { css: '.album-photo' }, { pinch: '.photo-viewer-stage' }, { focus: '.photo-viewer-prev[aria-disabled="true"]' }] },
+      /* 고른 칸에 키보드 포커스가 온 모습. 옆 칸은 고르기만 했다 */
+      {
+        name: 'album-selected-focus', seed: 'plan-album',
+        actions: [{ click: '앨범' }, { click: '선택' }, { css: '.album-cell:nth-child(2) .album-photo' }, { press: 'Shift' }, { focus: '.album-photo' }, { press: 'Space' }, { focusedOn: '.album-photo[aria-checked="true"]' }],
+      },
       { name: 'album-go-day', seed: 'plan-album', actions: [{ click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { css: '[aria-label="사진 메뉴"]' }, { click: '이 날로 가기' }, { focusedOn: '.day-photo-sheet .modal-close' }, { css: '.day-photo-thumb:has(img)' }, { press: 'Escape' }, { wait: 600 }] },
       {
         name: 'album-delete', seed: 'plan-album', expectText: '사진 2장을 지웠어요.',
         actions: [
           { click: '앨범' }, { click: '선택' }, { css: '.album-photo' }, { css: '.album-cell:nth-child(2) .album-photo' }, { focus: '.album-toolbar:has-text("2장 선택") .btn-danger' },
           { css: '.album-toolbar .btn-danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
+        ],
+      },
+      /* 찍은 날짜가 든 JPEG은 그날, 없는 PNG는 오늘, 형식이 다른 파일은 까닭. 아직 올리지 않은 확인 창 */
+      {
+        name: 'album-upload-confirm', seed: 'plan-upload', expectText: 'JPEG, PNG, WebP 사진만 올릴 수 있습니다.',
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] },
+          { valueIs: ['.album-upload-row:nth-child(1) .myworld-seg--year', '2024'] }, { focus: '.album-upload-row:nth-child(2):has-text("찍은 날짜 없음") .myworld-seg' },
+        ],
+      },
+      /* 여러 장 고르기 → 둘째 사진의 날짜 바꾸기 → 올리기 → 격자의 두 달에 보임 */
+      {
+        name: 'album-upload', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', expectRequest: [/\/days\/2024-02-03\/photos$/, /\/days\/2025-05-04\/photos$/],
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] },
+          { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(3)', '04'] }, { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(2)', '05'] },
+          { fill: ['.album-upload-row:nth-child(2) .myworld-seg--year', '2025'] }, { click: '올리기' },
+          { focus: '.album-month[aria-label^="2025년 5월"] .album-photo:has(img)' }, { focus: '.album-month[aria-label^="2024년 2월"] .album-photo:has(img)' },
+        ],
+      },
+      /* 올리는 중의 뒤로 가기는 묻고, 계속 올리면 창이 남아 다음 뒤로 가기에도 묻는다. 첫 장의 응답을 보류해 올리는 중으로 둔다 */
+      {
+        name: 'album-upload-back', seed: 'plan-upload', expectText: '이미 올라간 사진은 남아요.', fulfill: [{ match: /\/days\/[^/]+\/photos$/, method: 'POST', respond: () => new Promise(() => {}) }],
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { back: true }, { focus: 'body:not(:has(.myworld-dialog)) .album' },
+          { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { back: true }, { click: '계속 올리기' },
+          { focus: '.myworld-dialog:has-text("올리는 중 1/2") .btn-secondary' }, { back: true }, { focus: '.myworld-dialog:has-text("올리기를 그만둘까요?") .btn-danger' },
+        ],
+      },
+      /* 서버가 실패로 답하면 창이 남고 까닭과 "다시 시도"가 보인다 */
+      {
+        name: 'album-upload-failed', seed: 'plan-upload', expectText: '지어낸 까닭으로 올리지 못했습니다.',
+        fulfill: [{ match: /\/days\/2024-02-03\/photos$/, method: 'POST', status: 408, problem: { code: 'COMMON408', detail: '지어낸 까닭으로 올리지 못했습니다.' } }],
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { focus: '.album-upload-row button:has-text("다시 시도")' }],
+      },
+      /* 올리는 중에 그 캘린더에서 빠지면 남은 사진을 다른 캘린더로 보내지 않고 알린다 */
+      {
+        name: 'album-upload-calendar-gone', seed: 'plan-upload', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 올리지 않았어요.', noText: ['올렸어요', '다시 시도'],
+        fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', true),
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.myworld-dialog:has-text("지어낸 올리기 캘린더에 올려요.") .btn-secondary:has-text("닫기")' }],
+      },
+      /* 목록을 다시 읽었는데 캘린더가 그대로면 이어서 올라간다 */
+      {
+        name: 'album-upload-calendars-reread', seed: 'plan-upload', expectText: '사진 2장을 올렸어요.', fulfill: calendarsReread(/\/days\/[^/]+\/photos$/, 'POST', false),
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { wait: 1000 }, { focus: '.album-photo:has(img)' }],
+      },
+      /* 지우기 확인도 연 때의 캘린더에만 보낸다 */
+      {
+        name: 'album-delete-calendar-gone', seed: 'plan-album', expectText: '이 캘린더를 더 이상 볼 수 없어 사진을 지우지 않았어요.', noText: ['지웠어요'],
+        fulfill: calendarsReread(/\/plan\/calendars\/[^/]+\/photos$/, 'DELETE', true),
+        actions: [
+          { click: '앨범' }, { css: '.album-photo' }, { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
+          { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { focus: 'body:not(:has(.photo-viewer)) .album' },
         ],
       },
       { name: 'loading', mock: 'loading' },
@@ -1535,6 +1652,10 @@ const SEED = {
       if (!res.ok) throw new Error(`POST day photos → ${res.status}`);
     }
   },
+  /* 올리기 장면의 빈 캘린더. 앨범을 세는 다른 장면과 섞이지 않게 사용자를 따로 쓴다 */
+  async 'plan-upload'(token) {
+    await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 올리기', color: '#1971c2' }, token);
+  },
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {
     const points = ['메뉴: 지어낸 국수 한 그릇', '가격: 9,000원', '맛: 국물이 맑다(지어낸 포인트)', '웨이팅: 없음'];
@@ -1575,6 +1696,34 @@ async function uploadPhotos(reviewId, token, files) {
       });
       if (!res.ok) throw new Error(`POST photos → ${res.status}`);
   }
+}
+
+/* 찍은 시각(EXIF DateTimeOriginal, "2024:02:03 10:20:30")이 든 회색 48x32 JPEG. 위치 정보는 없다 */
+export function takenJpeg(taken) {
+  const u16 = (n) => [n >> 8, n & 255];
+  const segment = (marker, body) => [0xff, marker, ...u16(body.length + 2), ...body];
+  const text = (s) => [...Buffer.from(s, 'latin1')];
+  /* IFD0(8)에는 Exif IFD 자리(26)만, Exif IFD에는 찍은 시각의 자리(44)만 있다 */
+  const tiff = [
+    ...text('MM'), ...u16(42), 0, 0, 0, 8,
+    ...u16(1), ...u16(0x8769), ...u16(4), 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0,
+    ...u16(1), ...u16(0x9003), ...u16(2), 0, 0, 0, 20, 0, 0, 0, 44, 0, 0, 0, 0,
+    ...text(`${taken}\0`),
+  ];
+  const codeCounts = (...counts) => [...counts, ...Array(16 - counts.length).fill(0)];
+  /* 8x8 칸 24개. 첫 칸의 DC만 +256이고(부호 10, 값 100000000) 나머지는 앞 칸과 같다(부호 0). 칸마다 AC는 끝 표시(부호 0) 하나다 */
+  const bits = `10100000000${'0'}${'00'.repeat(23)}`;
+  const scan = bits.padEnd(Math.ceil(bits.length / 8) * 8, '1').match(/.{8}/g).map((b) => parseInt(b, 2));
+  return Buffer.from([
+    0xff, 0xd8,
+    ...segment(0xe1, [...text('Exif\0\0'), ...tiff]),
+    ...segment(0xdb, [0, ...Array(64).fill(1)]),
+    ...segment(0xc0, [8, ...u16(32), ...u16(48), 1, 1, 0x11, 0]),
+    ...segment(0xc4, [0x00, ...codeCounts(1, 1), 0, 9]),
+    ...segment(0xc4, [0x10, ...codeCounts(1), 0]),
+    ...segment(0xda, [1, 1, 0x00, 0, 63, 0]),
+    ...scan, 0xff, 0xd9,
+  ]);
 }
 
 /* 한 가지 색으로 칠한 작은 PNG(기본 48x32). 시드 사진용 */
@@ -1838,10 +1987,36 @@ async function expectNoLogin(page, silent, scene, base) {
   if (!back.startsWith(base)) throw new Error('로그인 화면에 넘긴 redirect_uri 가 이 앱의 주소가 아니다');
 }
 
+/* 두 손가락으로 벌려 화면을 키운 뒤 한 손가락으로 왼쪽으로 민다. 브라우저가 정말 확대됐는지도 본다 */
+async function pinchThenDrag(page, selector) {
+  const box = await page.locator(selector).first().boundingBox({ timeout: 5000 });
+  const cdp = await page.context().newCDPSession(page);
+  const at = (dx, id) => ({ x: Math.round(box.x + box.width / 2 + dx), y: Math.round(box.y + box.height / 2), id });
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  /* 손가락은 하나씩 닿는다 */
+  await touch('touchStart', [at(-20, 0)]);
+  await touch('touchStart', [at(-20, 0), at(20, 1)]);
+  for (let d = 30; d <= 120; d += 10) await touch('touchMove', [at(-d, 0), at(d, 1)]);
+  await touch('touchEnd', [at(-120, 0)]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(300);
+  const scale = await page.evaluate(() => window.visualViewport.scale);
+  if (scale < 1.2) throw new Error(`두 손가락으로 벌려도 화면이 커지지 않았다 (배율 ${scale})`);
+  await touch('touchStart', [at(60, 0)]);
+  for (let d = 50; d >= -60; d -= 10) await touch('touchMove', [at(d, 0)]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(400);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
+  if (a.back) {
+    await page.evaluate(() => window.history.back());
+    return page.waitForTimeout(500);
+  }
+  if (a.pinch) return pinchThenDrag(page, a.pinch);
   if (a.focused) return expectFocused(page, a.focused);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });

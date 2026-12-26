@@ -1,0 +1,68 @@
+/**
+ * @작성자 : zemnnni
+ * @파일명 : albumUpload
+ * @작성일 : 2026-12-26
+ * @설명 : 앨범에서 사진 올리기의 규칙. 고른 파일을 줄(row)로 만들기, 붙일 날짜 바꾸기, 보내는 순서, 자리가 없을 때 다시 보내기, 안내 글.
+ *        React 없이 판단만 두어 node:test로 확인한다.
+ *
+ * 줄: { id, file, day, undated, status, message }
+ *   undated  찍은 날짜를 몰라 오늘로 잡았다. 사람이 날짜를 바꾸면 풀린다
+ *   status   'ready' | 'sending' | 'done' | 'failed'(다시 시도할 수 있다) | 'invalid'(형식·크기 때문에 보내지 않는다)
+ */
+import { checkPhotoFile } from './dayPhotos.js';
+
+/* 서버의 올리기 자리가 다 찼다(503). 서버가 주는 Retry-After와 같은 값이다. 다른 출처라 화면은 그 헤더를 읽지 못한다 */
+export const BUSY_CODE = 'PLAN055';
+export const BUSY_WAIT_MS = 3000;
+const BUSY_RETRIES = 2;
+export const BUSY_MESSAGE = '지금 올리는 사람이 많아요. 잠시 뒤 다시 시도해 주세요.';
+
+/* takenDays: 파일과 같은 순서의 찍은 날짜. 모르면 null */
+export function makeRows(files, takenDays, today) {
+  return files.map((file, i) => {
+    const invalid = checkPhotoFile(file);
+    return { id: i, file, day: takenDays[i] ?? today, undated: !takenDays[i], status: invalid ? 'invalid' : 'ready', message: invalid ?? '' };
+  });
+}
+
+export const patchRow = (rows, id, patch) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r));
+
+export const canSend = (row) => row.status === 'ready' || row.status === 'failed';
+
+export const setDay = (rows, id, day) => patchRow(rows, id, { day, undated: false });
+/* 이미 올린 사진과 올릴 수 없는 사진은 그대로 둔다 */
+export const setAllDays = (rows, day) => rows.map((r) => (canSend(r) ? { ...r, day, undated: false } : r));
+
+/* 보낼 줄을 날짜별로, 같은 날은 고른 순서대로 */
+export function sendOrder(rows) {
+  return rows.filter(canSend).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
+}
+
+/*
+ * 한 장을 보낸다. 자리가 없다는 답이면 기다렸다가 같은 장을 두 번까지 다시 보낸다. 다른 실패는 다시 보내지 않는다.
+ * messageOf(e)는 실패를 사람에게 보일 글로 바꾼다.
+ * 결과: { status: 'done' | 'failed' | 'ready', message } - 'ready'는 기다리는 사이 사람이 그만두어 보내지 않은 것이다
+ */
+export async function sendPhoto(send, { wait, isStopped, messageOf }) {
+  for (let retries = 0; ; retries++) {
+    try {
+      await send();
+      return { status: 'done', message: '' };
+    } catch (e) {
+      if (e.code !== BUSY_CODE) return { status: 'failed', message: messageOf(e) };
+      if (retries === BUSY_RETRIES) return { status: 'failed', message: BUSY_MESSAGE };
+    }
+    await wait(BUSY_WAIT_MS);
+    if (isStopped()) return { status: 'ready', message: '' };
+  }
+}
+
+export const countOf = (rows, status) => rows.filter((r) => r.status === status).length;
+
+/* 창을 닫은 뒤 앨범에 보일 안내. 한 장도 올리지 않았으면 null */
+export function uploadNotice(rows) {
+  const done = countOf(rows, 'done');
+  if (done === 0) return null;
+  const left = rows.length - done;
+  return { warn: false, text: `사진 ${done}장을 올렸어요.${left > 0 ? ` ${left}장은 올리지 않았어요.` : ''}` };
+}
