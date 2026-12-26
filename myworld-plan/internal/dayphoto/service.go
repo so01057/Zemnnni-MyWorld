@@ -134,10 +134,18 @@ func (s *Service) List(ctx context.Context, calendarID string, date time.Time, u
 }
 
 // Upload checks the image, stores it with its thumbnail and adds it to the date. The first
-// photo of a date becomes its cover.
-func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time, data []byte, userID string) (PhotoResponse, error) {
+// photo of a date becomes its cover. An upload whose key (nil for none) the user has already stored
+// in this calendar adds nothing and returns the stored photo.
+func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time, data []byte, uploadKey *string, userID string) (PhotoResponse, error) {
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
+	}
+	stored, err := findUploaded(ctx, s.pool, calendarID, userID, uploadKey)
+	if err != nil {
+		return PhotoResponse{}, err
+	}
+	if stored != nil {
+		return alreadyStored(ctx, *stored), nil
 	}
 	img, err := Check(ctx, data)
 	if err != nil {
@@ -161,16 +169,34 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 			return err
 		}
 		p.CoverYn = day.NewPhotoCoverYn()
-		if err := insertPhoto(ctx, tx, p, userID); err != nil {
-			return err
+		/* The day's lock does not stop the same upload on another date; the insert does. It goes round
+		   again only when the photo that took the key was deleted before it could be read. */
+		for added := false; !added; {
+			if stored, err = findUploaded(ctx, tx, calendarID, userID, uploadKey); err != nil {
+				return err
+			}
+			if stored != nil {
+				return ErrAlreadyStored
+			}
+			if added, err = insertPhoto(ctx, tx, p, uploadKey, userID); err != nil {
+				return err
+			}
 		}
 		return insertLog(ctx, tx, p, ActionUpload, userID, p.CreateDt)
 	})
+	if errors.Is(err, ErrAlreadyStored) {
+		return alreadyStored(ctx, *stored), nil
+	}
 	if err != nil {
 		return PhotoResponse{}, err
 	}
 	slog.InfoContext(ctx, "[DayPhotoService] 사진 등록", "calendarId", calendarID, "photoId", p.ID, "cover", p.CoverYn, "operator", userID)
 	return responseOf(p), nil
+}
+
+func alreadyStored(ctx context.Context, p Photo) PhotoResponse {
+	slog.InfoContext(ctx, "[DayPhotoService] 이미 저장된 사진 올리기", "calendarId", p.CalendarID, "photoId", p.ID, "operator", p.UploaderID)
+	return responseOf(p)
 }
 
 // Replace swaps the photo's image. The new version is stored under its own key inside the

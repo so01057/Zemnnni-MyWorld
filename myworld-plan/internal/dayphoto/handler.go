@@ -32,8 +32,12 @@ func (h *Handler) Mount(r chi.Router) {
 			web.Reply(w, r, out, err)
 		}))
 		r.Post("/photos", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {
-			h.uploads.Serve(w, r, nil, func(data []byte, _ map[string]string) (any, error) {
-				return h.svc.Upload(r.Context(), web.PathID(r, "id"), date, data, web.UserID(r))
+			h.uploads.Serve(w, r, []string{UploadKeyField}, func(data []byte, form map[string]string) (any, error) {
+				key, err := UploadKey(form)
+				if err != nil {
+					return nil, err
+				}
+				return h.svc.Upload(r.Context(), web.PathID(r, "id"), date, data, key, web.UserID(r))
 			})
 		}))
 		r.Put("/cover", h.withDate(func(w http.ResponseWriter, r *http.Request, date time.Time) {

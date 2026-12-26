@@ -185,10 +185,18 @@ func (s *Service) response(ctx context.Context, g Gifticon) (Response, error) {
 }
 
 // Upload checks the image with the day photo rules, stores it with its thumbnail and adds it to
-// the box, unused.
-func (s *Service) Upload(ctx context.Context, calendarID string, d Details, data []byte, userID string) (Response, error) {
+// the box, unused. An upload whose key (nil for none) the user has already stored in this calendar
+// adds nothing and returns the stored gifticon, also when the box is full by now.
+func (s *Service) Upload(ctx context.Context, calendarID string, d Details, data []byte, uploadKey *string, userID string) (Response, error) {
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return Response{}, err
+	}
+	stored, err := findUploaded(ctx, s.pool, calendarID, userID, uploadKey)
+	if err != nil {
+		return Response{}, err
+	}
+	if stored != nil {
+		return s.alreadyStored(ctx, *stored)
 	}
 	img, err := dayphoto.Check(ctx, data)
 	if err != nil {
@@ -201,15 +209,30 @@ func (s *Service) Upload(ctx context.Context, calendarID string, d Details, data
 		if err := enter(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
+		/* The box is locked for the whole calendar, so nobody can store the key between this and the insert. */
+		if stored, err = findUploaded(ctx, tx, calendarID, userID, uploadKey); err != nil {
+			return err
+		}
+		if stored != nil {
+			return dayphoto.ErrAlreadyStored
+		}
 		if err := requireRoom(ctx, tx, calendarID); err != nil {
 			return err
 		}
-		return insert(ctx, tx, g, userID)
+		return insert(ctx, tx, g, uploadKey, userID)
 	})
+	if errors.Is(err, dayphoto.ErrAlreadyStored) {
+		return s.alreadyStored(ctx, *stored)
+	}
 	if err != nil {
 		return Response{}, err
 	}
 	slog.InfoContext(ctx, "[GifticonService] 기프티콘 등록", "calendarId", calendarID, "gifticonId", g.ID, "operator", userID)
+	return s.response(ctx, g)
+}
+
+func (s *Service) alreadyStored(ctx context.Context, g Gifticon) (Response, error) {
+	slog.InfoContext(ctx, "[GifticonService] 이미 저장된 기프티콘 올리기", "calendarId", g.CalendarID, "gifticonId", g.ID, "operator", g.UploaderID)
 	return s.response(ctx, g)
 }
 

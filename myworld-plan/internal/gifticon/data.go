@@ -44,6 +44,18 @@ func find(ctx context.Context, db platform.DB, calendarID, id string) (Gifticon,
 	return g, err
 }
 
+/* findUploaded returns the gifticon the user stored in the calendar with that upload key, nil when there is none. */
+func findUploaded(ctx context.Context, db platform.DB, calendarID, uploaderID string, uploadKey *string) (*Gifticon, error) {
+	if uploadKey == nil {
+		return nil, nil
+	}
+	rows, err := query(ctx, db, `calendar_id = $1 AND uploader_id = $2 AND upload_key = $3`, calendarID, uploaderID, *uploadKey)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
 func countUnused(ctx context.Context, db platform.DB, calendarID string) (int64, error) {
 	return platform.Count(ctx, db, `SELECT count(*) FROM pl_gifticons WHERE calendar_id = $1 AND used_yn = 'N'`, calendarID)
 }
@@ -81,11 +93,11 @@ func query(ctx context.Context, db platform.DB, where string, args ...any) ([]Gi
 	return pgx.CollectRows(rows, scan)
 }
 
-func insert(ctx context.Context, db platform.DB, g Gifticon, actor string) error {
-	_, err := db.Exec(ctx, `INSERT INTO pl_gifticons (`+columns+`, creator, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $14)`,
+func insert(ctx context.Context, db platform.DB, g Gifticon, uploadKey *string, actor string) error {
+	_, err := db.Exec(ctx, `INSERT INTO pl_gifticons (`+columns+`, creator, modifier, modify_dt, upload_key)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $14, $16)`,
 		g.ID, g.CalendarID, g.UploaderID, g.Title, g.ExpireDate, g.ContentType, g.ByteSize, g.Width, g.Height, g.ImageVersion,
-		g.UsedYn, g.UsedBy, g.UsedDt, g.CreateDt, actor)
+		g.UsedYn, g.UsedBy, g.UsedDt, g.CreateDt, actor, uploadKey)
 	return err
 }
 
