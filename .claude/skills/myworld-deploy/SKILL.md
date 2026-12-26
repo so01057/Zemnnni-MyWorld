@@ -49,7 +49,7 @@ Production deploys are hard to undo. Build and check the image, then stop right 
 
    Server manifests wait 10 seconds with `lifecycle.preStop.sleep` (most Go images have no shell or `sleep` command; needs Kubernetes 1.30 or later) and set `terminationGracePeriodSeconds`. Both reach the cluster only through an apply, not a restart, and the first rollout after that apply still ends an old pod without them, so measure from the next one.
 
-   yuunnmy sets `terminationGracePeriodSeconds` to 1800 so the old pod has time to finish the drafts it is writing. It is normal for the old pod to stay `Terminating` for up to 30 minutes. Do not force-delete it.
+   yuunnmy sets `terminationGracePeriodSeconds` to 1800 so the old pod has time to finish the drafts it is writing. It is normal for the old pod to stay `Terminating` for up to 30 minutes. Do not force-delete it. Until the code that finishes drafts (T-131) ships, drafts are cancelled right away and the old pod ends in about a minute; if it stays longer than a minute then, read the logs.
 
    A service that uses Flyway migrates its database on start. Before the first start against an older database, compare its V1 baseline with the live schema: a baseline marks V1 as applied without checking it.
 

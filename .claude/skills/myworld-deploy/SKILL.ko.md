@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:28a044e82ff6 -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:55065af1c0ba -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -50,7 +50,7 @@ disable-model-invocation: true
 
    서버 매니페스트는 `lifecycle.preStop.sleep`으로 10초 기다리고(Go 이미지 대부분에는 셸도 `sleep` 명령도 없다. Kubernetes 1.30 이상이 필요하다) `terminationGracePeriodSeconds`를 둔다. 둘 다 다시 띄우기가 아니라 apply로만 클러스터에 들어가고, apply 뒤 첫 롤아웃에서 내려가는 옛 pod에는 아직 없으므로 그다음 롤아웃부터 잰다.
 
-   yuunnmy는 옛 pod가 만들던 초안을 끝낼 시간을 주려고 `terminationGracePeriodSeconds`가 1800이다. 옛 pod가 길게는 30분 `Terminating`으로 남는 것이 정상이며 강제로 지우지 않는다.
+   yuunnmy는 옛 pod가 만들던 초안을 끝낼 시간을 주려고 `terminationGracePeriodSeconds`가 1800이다. 옛 pod가 길게는 30분 `Terminating`으로 남는 것이 정상이며 강제로 지우지 않는다. 초안을 끝까지 쓰는 코드(T-131)가 나가기 전에는 초안이 바로 취소되어 1분 안팎이면 끝난다. 그때 1분 넘게 남으면 로그를 본다.
 
    Flyway를 쓰는 서비스는 시작할 때 DB를 마이그레이션한다. 예전 DB로 처음 띄우기 전에는 V1 기준선과 실제 스키마를 비교한다. 기준선(baseline)은 V1을 확인하지 않고 적용된 것으로 기록한다.
 

@@ -30,6 +30,7 @@ spec:
         runAsNonRoot: true
       # 배포할 때 옛 pod가 만들던 초안을 끝낼 시간(30분, preStop 10초를 포함한다).
       # 옛 pod가 그동안 Terminating으로 남는 것은 정상이며 강제로 지우지 않는다
+      # T-131이 나가기 전에는 초안이 바로 취소되어 1분 안팎이면 끝난다. 그때 1분 넘게 남으면 로그를 본다
       terminationGracePeriodSeconds: 1800
       containers:
         - name: yuunnmy
