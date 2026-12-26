@@ -714,6 +714,8 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-toolbar > :first-child { margin: 0 auto 0 0; min-width: 0; }
 .album-toolbar > button { flex-shrink: 0; min-height: 40px; }
 .album-toolbar button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+/* 처리 중인 단추는 포커스를 가진 채라 흐리게 하지 않는다 */
+.myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
 .album-calendar { width: auto; max-width: 100%; min-height: 40px; }
 .album-calendar-name, .album-selected-count { font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album-months { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
@@ -729,13 +731,17 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-month-btn[aria-busy="true"] { border-color: var(--color-primary); }
 .album-month-count { color: var(--color-text-2); font-size: 0.85em; font-weight: 500; font-variant-numeric: tabular-nums; }
 .album-notice { margin: 4px 0; font-size: 0.88rem; font-weight: 600; color: var(--color-text-2); }
-.album-notice.warn { color: var(--mw-color-warning); }
 .album-notice:empty { display: none; }
+/* 실패 안내는 그날 사진 창의 .day-photo-error 모양이다. 여기서는 자리와 크기만 맞춘다 */
+.day-photo-error.album-notice { margin: 4px 0; font-size: 0.88rem; }
+.day-photo-error.album-more-failed { justify-content: center; margin: 0 0 8px; font-size: 0.88rem; }
 .album-status, .album-more { margin: 24px 0; text-align: center; color: var(--color-text-2); }
 .album-month-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; scroll-margin-top: 180px; }
 .album-month-title:focus { outline: none; }
 .album-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
 .album-cell { position: relative; aspect-ratio: 1; min-width: 0; }
+/* 칸 사이가 좁아 포커스 테두리가 옆 칸에 덮이지 않게 올린다 */
+.album-cell:focus-within { z-index: 1; }
 .album-photo {
   display: block; width: 100%; height: 100%; padding: 0; border: none; border-radius: var(--radius-sm); overflow: hidden;
   background: var(--photo-placeholder); cursor: pointer;
@@ -772,7 +778,7 @@ button.album-check:hover { color: var(--photo-on-text); }
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
 .photo-viewer-header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
-.photo-viewer-caption { flex: 1; min-width: 0; margin: 0; font-size: 0.88rem; line-height: 1.4; text-align: center; }
+.photo-viewer-caption { flex: 1; min-width: 0; margin: 0; font-size: 0.88rem; line-height: 1.4; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .photo-viewer-btn {
   flex-shrink: 0; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   border: none; border-radius: 50%; background: var(--photo-badge-bg); color: var(--viewer-text); font: inherit; font-size: 1.2rem; cursor: pointer;
@@ -791,7 +797,8 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .photo-viewer-prev { left: 8px; }
 .photo-viewer-next { right: 8px; }
 .photo-viewer-message { margin: 0; min-height: 36px; padding: 8px 16px; font-size: 0.88rem; text-align: center; }
-.photo-viewer-message.warn { color: var(--viewer-warning); }
+.photo-viewer-message p { margin: 0; }
+.day-photo-error.photo-viewer-warning { justify-content: center; margin: 0; font-size: inherit; color: var(--viewer-warning); }
 .photo-viewer-menu { position: relative; }
 .photo-viewer-menu-list {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 1; min-width: 160px; padding: 4px;

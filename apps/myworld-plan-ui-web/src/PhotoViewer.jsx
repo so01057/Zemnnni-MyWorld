@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AuthorizedImage, isTopModalLayer, trapTabIn, useModalEscape, useModalLayer } from '@myworld/ui-common';
 import { downloadName, swipeStep } from './album.js';
+import AlbumWarning from './AlbumWarning.jsx';
 import { handleMenuEscape } from './menuEscape.js';
 
 /* 끝에서 이만큼 남으면 다음 쪽을 미리 받는다 */
@@ -196,7 +197,10 @@ export default function PhotoViewer({
         <button type="button" className="photo-viewer-btn photo-viewer-prev" aria-label="앞 사진" aria-disabled={!canPrev} onClick={() => step(-1)}><Arrow points="15 18 9 12 15 6" /></button>
         <button type="button" className="photo-viewer-btn photo-viewer-next" aria-label="다음 사진" aria-disabled={!canNext} onClick={() => step(1)}><Arrow points="9 18 15 12 9 6" /></button>
       </div>
-      <p className={`photo-viewer-message${message?.warn ? ' warn' : ''}`} role="status">{message?.text ?? ''}</p>
+      <div className="photo-viewer-message">
+        <p role="status">{message?.warn ? '' : message?.text ?? ''}</p>
+        {message?.warn && <AlbumWarning className="photo-viewer-warning">{message.text}</AlbumWarning>}
+      </div>
     </div>,
     document.body,
   );

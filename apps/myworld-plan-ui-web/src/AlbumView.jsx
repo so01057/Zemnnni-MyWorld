@@ -17,6 +17,7 @@ import {
   MAX_SELECTED, albumUploader, deleteNotice, groupByMonth, initialCalendarId, monthTitle, nextAfterDelete, photoCaption, photoName, photoPath,
   readLastCalendar, rememberCalendar, toggleSelected,
 } from './album.js';
+import AlbumWarning from './AlbumWarning.jsx';
 import { gatewayImageUrl } from './dayPhotos.js';
 import { focusLost } from './eventFocus.js';
 import PhotoViewer from './PhotoViewer.jsx';
@@ -71,7 +72,7 @@ function useLongPress(onLongPress) {
   };
 }
 
-const AlbumCell = memo(function AlbumCell({ photo, dayLabel, name, url, accessToken, selecting, selected, onOpen, onToggle }) {
+const AlbumCell = memo(function AlbumCell({ photo, dayLabel, name, url, accessToken, selecting, selected, onOpen, onToggle, onFocus }) {
   const ref = useRef(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -96,6 +97,7 @@ const AlbumCell = memo(function AlbumCell({ photo, dayLabel, name, url, accessTo
         aria-label={name}
         {...(selecting ? { role: 'checkbox', 'aria-checked': selected } : {})}
         onClick={onClick}
+        onFocus={onFocus}
         {...press.handlers}
       >
         {near && <AuthorizedImage placeholder="blank" className="album-photo-img" url={url} accessToken={accessToken} alt="" />}
@@ -132,6 +134,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
   const [deleting, setDeleting] = useState(false);
   const [jump, setJump] = useState(null); /* { month, ready } */
   const rootRef = useRef(null);
+  const barRef = useRef(null);
   const sentinelRef = useRef(null);
   const selectButtonRef = useRef(null);
   const cancelButtonRef = useRef(null);
@@ -198,6 +201,14 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
     setSelected(next);
   }, []);
 
+  /* 키보드로 위로 올라가면 브라우저는 창 안에 있는 칸을 붙어 있는 줄 뒤에 그대로 둔다. 그때만 줄의 실제 아래쪽(안내가 뜨면 높아진다)까지
+     내린다. 8은 포커스 테두리(3px + 2px)가 보일 틈이다 */
+  const revealBelowBar = useCallback(({ currentTarget }) => {
+    if (!currentTarget.matches(':focus-visible')) return;
+    const hidden = barRef.current.getBoundingClientRect().bottom + 8 - currentTarget.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy({ top: -hidden, behavior: 'instant' });
+  }, []);
+
   /* 크게 보던 사진이 목록에서 사라졌으면(다른 사람이 지움) 닫는다 */
   useEffect(() => {
     if (viewingId && viewIndex < 0 && !deleting) setViewingId(null);
@@ -256,7 +267,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
 
   return (
     <div className="album" ref={rootRef} tabIndex={-1} role="region" aria-label="앨범">
-      <div className="album-bar">
+      <div className="album-bar" ref={barRef}>
         <div className="album-toolbar">
           {/* key가 없으면 React가 "선택" 단추를 같은 자리의 "지우기"로 바꿔 써서 포커스가 지우기에 남는다 */}
           {selecting ? (
@@ -287,7 +298,8 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
             ))}
           </ScrollFade>
         )}
-        <p className={`album-notice${notice?.warn ? ' warn' : ''}`} role="status">{viewingId ? '' : notice?.text ?? ''}</p>
+        <p className="album-notice" role="status">{viewingId || notice?.warn ? '' : notice?.text ?? ''}</p>
+        {!viewingId && notice?.warn && <AlbumWarning className="album-notice">{notice.text}</AlbumWarning>}
       </div>
 
       {album.status === 'loading' && <p className="album-status" role="status">사진 불러오는 중…</p>}
@@ -297,10 +309,10 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
           <button type="button" className="btn-primary" onClick={album.reload}>다시 시도</button>
         </div>
       )}
-      {album.status === 'ready' && photos.length === 0 && (
+      {album.status === 'ready' && photos.length === 0 && !cursor && (
         <div className="empty-state">
           <p>아직 사진이 없어요.</p>
-          <p>달력에서 날짜를 눌러 사진을 올릴 수 있어요</p>
+          <p>달력에서 날짜를 눌러 사진을 올릴 수 있어요.</p>
         </div>
       )}
 
@@ -311,7 +323,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
             {group.cells.map(({ photo, dayLabel }) => (
               <AlbumCell
                 key={photo.id} photo={photo} dayLabel={dayLabel} name={nameOf(photo)} url={imageUrl(photo, 'thumbnail')} accessToken={accessToken}
-                selecting={selecting} selected={selected?.has(photo.id) ?? false} onOpen={openPhoto} onToggle={toggle}
+                selecting={selecting} selected={selected?.has(photo.id) ?? false} onOpen={openPhoto} onToggle={toggle} onFocus={revealBelowBar}
               />
             ))}
           </ul>
@@ -321,7 +333,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
         <div className="album-more" ref={sentinelRef}>
           {moreFailed ? (
             <>
-              <p role="alert">사진을 더 불러오지 못했어요.</p>
+              <AlbumWarning className="album-more-failed">사진을 더 불러오지 못했어요.</AlbumWarning>
               <button type="button" className="btn-secondary" onClick={() => loadMore()}>다시 시도</button>
             </>
           ) : <p>사진을 더 불러오는 중…</p>}
@@ -342,7 +354,7 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
           actions={(
             <>
               <button type="button" className="btn-secondary" aria-disabled={deleting} onClick={() => closeConfirm?.()}>취소</button>
-              <button type="button" className="btn-danger" aria-disabled={deleting} onClick={confirmDelete}>{deleting ? '지우는 중…' : '지우기'}</button>
+              <button type="button" className="btn-danger" aria-disabled={deleting} aria-busy={deleting} onClick={confirmDelete}>{deleting ? '지우는 중…' : '지우기'}</button>
             </>
           )}
         >

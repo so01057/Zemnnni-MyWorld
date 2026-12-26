@@ -117,7 +117,8 @@ export function photoName(photo, uploader) {
 
 export function photoCaption(photo, uploader) {
   const at = formatLogTime(photo.createDt);
-  return [uploader, dayTitle(photo.photoDate), at && `${at}에 올림`].filter(Boolean).join(' · ');
+  /* 시각은 줄이 바뀔 때 "오후"와 "12:04"로 갈라지지 않게 한 덩어리로 둔다 */
+  return [uploader, dayTitle(photo.photoDate), at && `${at.replace(/\s/g, '\u00a0')}에 올림`].filter(Boolean).join(' · ');
 }
 
 export const photoPath = (calendarId, photo, kind) => `/api/v1/plan/calendars/${calendarId}/photos/${photo.id}/${kind}?v=${photo.imageVersion}`;

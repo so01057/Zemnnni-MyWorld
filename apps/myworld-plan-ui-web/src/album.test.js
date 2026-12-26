@@ -73,6 +73,7 @@ test('올린 사람: 멤버 이름, 나갔으면 "나간 멤버"이고 id는 어
   assert.equal(name, '2026년 12월 25일 사진, 올린 사람 나간 멤버');
   assert.match(caption, /^나간 멤버 · 2026년 12월 25일 · .+에 올림$/);
   assert.doesNotMatch(name + caption, /1234/);
+  assert.doesNotMatch(caption.split(' · ').at(-1).replace(/에 올림$/, ''), / /);
   assert.equal(photoName(left, ''), '2026년 12월 25일 사진');
 });
 
