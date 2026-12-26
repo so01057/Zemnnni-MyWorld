@@ -6,11 +6,13 @@
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, getSafeLocalStorage, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
 import { DayPhotoSheet } from './DayPhotoSheet.jsx';
+import AlbumView from './AlbumView.jsx';
+import { rememberCalendar } from './album.js';
 import PlanModal from './PlanModal.jsx';
 import DayDetailSheet from './DayDetailSheet.jsx';
 import { dropdownPlacement } from './dropdownPlacement.js';
@@ -1583,7 +1585,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
       } else {
         await api(`/events/${initial.id}`, { method: 'PUT', body: JSON.stringify(payload) });
       }
-      onSaved();
+      onSaved(form.calendarId);
       onClose();
     } catch (e) {
       setError(e.message);
@@ -1931,7 +1933,7 @@ export default function App() {
   /* 보고 있는 기준 날짜. 월간은 이 날의 달, 주간은 이 날이 든 주를 보인다 */
   const [cursor, setCursor] = useState(() => new Date());
   const [calendarView, setCalendarView] = useCalendarView();
-  const [activeView, setActiveView] = useState('events'); /* 'events' | 'period' - 일정 캘린더와 생리 캘린더를 완전히 분리된 화면으로 전환 */
+  const [activeView, setActiveView] = useState('events'); /* 'events' | 'album' | 'period' - 일정 캘린더, 앨범, 생리 캘린더를 완전히 분리된 화면으로 전환 */
   const [eventModal, setEventModal] = useState(null); /* { mode, initial } | null */
   const [addCalModal, setAddCalModal] = useState(null); /* null | 'create' | 'join' */
   const [showRecurrenceManager, setShowRecurrenceManager] = useState(false);
@@ -1950,6 +1952,7 @@ export default function App() {
   const [calendarsFailed, setCalendarsFailed] = useState(false);
   /* 날짜 사진: 보이는 캘린더별 photo-covers 응답({ [calendarId]: CoverResponse[] | null })과 연 시트의 날 */
   const [photoCovers, setPhotoCovers] = useState({});
+  const [coversTick, setCoversTick] = useState(0); /* 앨범에서 지운 뒤 월 칸 대표를 다시 받게 한다 */
   const [photoSheetDay, setPhotoSheetDay] = useState(null);
 
   /* 테마 포인트 컬러 - 다크모드와 무관한 별도 축. myworld-auth의 전역 개인화 설정(UserPreference)에
@@ -2112,10 +2115,11 @@ export default function App() {
       .then((covers) => [id, covers], () => [id, null])))
       .then((entries) => { if (active) setPhotoCovers(Object.fromEntries(entries)); });
     return () => { active = false; };
-  }, [accessToken, api, visibleIds, year, month]);
+  }, [accessToken, api, visibleIds, year, month, coversTick]);
 
   /* 시트에서 사진을 올리거나 대표를 바꾸거나 지운 뒤: 그 캘린더의 그날 대표만 다시 받아 월 칸을 바꾼다 */
   const refreshDayCover = useCallback((calendarId, date) => {
+    rememberCalendar(getSafeLocalStorage(), calendarId);
     const day = dateKey(date);
     api(`/calendars/${calendarId}/photo-covers?from=${day}&to=${day}`)
       .then((fresh) => setPhotoCovers((prev) => ({ ...prev, [calendarId]: replaceDayCover(prev[calendarId], day, fresh) })))
@@ -2195,7 +2199,7 @@ export default function App() {
   }, [periodDays]);
 
   const toggleVisible = (id) => setVisibleIds((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
-  const soloCalendar = (id) => setVisibleIds([id]); /* 이 캘린더만 남기고 나머지는 숨김 - "관리 화면"처럼 단독으로 보기 위함 */
+  const soloCalendar = (id) => { rememberCalendar(getSafeLocalStorage(), id); setVisibleIds([id]); }; /* 이 캘린더만 남기고 나머지는 숨김 - "관리 화면"처럼 단독으로 보기 위함 */
   const showAllCalendars = () => setVisibleIds(calendars.map((c) => c.id));
 
   /* 그리드 가장자리에 채워지는 전월말/익월초 날짜를 클릭했을 때 - 그 날짜로 새 일정을 만들지 않고 해당 월(주간이면 그 주)로 이동만 시킨다 */
@@ -2246,7 +2250,8 @@ export default function App() {
     openEditEvent(ev);
     eventReturnRef.current = { eventId: ev.id, dayKey: key };
   };
-  const refreshAfterEventChange = async () => {
+  const refreshAfterEventChange = async (calendarId) => {
+    rememberCalendar(getSafeLocalStorage(), calendarId);
     try {
       await loadEvents();
     } finally {
@@ -2261,8 +2266,25 @@ export default function App() {
   }, [eventModal, eventRefocusTick]);
 
   const openEditEvent = (ev) => {
+    rememberCalendar(getSafeLocalStorage(), ev.calendarId);
     eventReturnRef.current = null;
     setEventModal({ mode: 'edit', initial: { ...ev, assigneeUserIds: (ev.assignees ?? []).map((a) => a.userId) } });
+  };
+
+  /*
+   * 앨범의 "이 날로 가기". 달력을 먼저 그 날짜로 그리고 그 칸에 포커스를 둔 뒤 사진 창을 연다. 그래야 창을 닫으면 그 칸으로 돌아온다.
+   * 달력에서 숨긴 캘린더의 사진이면 그 캘린더를 다시 보이게 한다(사진 창은 보이는 캘린더만 담는다)
+   */
+  const goToPhotoDay = (calendarId, dayKey) => {
+    const day = stringToDate(dayKey);
+    flushSync(() => {
+      setActiveView('events');
+      setCursor(day);
+      setSelectedDay(day);
+      setVisibleIds((ids) => (ids.includes(calendarId) ? ids : [...ids, calendarId]));
+    });
+    eventReturnTarget(document, null, dayKey, FOCUSABLE)?.focus();
+    setPhotoSheetDay(day);
   };
 
   /* 푸시 알림 클릭(?eventId=...) 딥링크 - 로그인 완료 후 한 번만 해당 일정을 열어준다 */
@@ -2350,6 +2372,7 @@ export default function App() {
       <main className="plan-main">
         <div className="plan-view-tabs">
           <button type="button" className={`plan-view-tab${activeView === 'events' ? ' active' : ''}`} aria-current={activeView === 'events' ? 'true' : undefined} onClick={() => setActiveView('events')}>일정 캘린더</button>
+          <button type="button" className={`plan-view-tab${activeView === 'album' ? ' active' : ''}`} aria-current={activeView === 'album' ? 'true' : undefined} onClick={() => setActiveView('album')}>앨범</button>
           <button type="button" className={`plan-view-tab${activeView === 'period' ? ' active' : ''}`} aria-current={activeView === 'period' ? 'true' : undefined} onClick={() => setActiveView('period')}>Pink 캘린더</button>
           {compact && activeView === 'events' && viewSwitch}
         </div>
@@ -2436,6 +2459,14 @@ export default function App() {
               </div>
             )}
           </>
+        )}
+
+        {activeView === 'album' && (
+          <AlbumView
+            calendars={calendars} visibleIds={visibleIds} loading={loading} failed={calendarsFailed} onRetry={retryCalendars}
+            api={api} accessToken={accessToken} gatewayUrl={GATEWAY_URL}
+            onChanged={() => setCoversTick((n) => n + 1)} onGoToDay={goToPhotoDay}
+          />
         )}
 
         {activeView === 'period' && (

@@ -857,6 +857,26 @@ const APPS = {
       },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
       { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
+      { name: 'album-empty', expectText: '달력에서 날짜를 눌러 사진을 올릴 수 있어요', seed: true, actions: [{ click: '앨범' }] },
+      { name: 'album', seed: 'plan-album', noText: ['undefined', 'NaN', '사진을 불러오지 못했어요'], actions: [{ click: '앨범' }, { focus: '.album-photo:has(img)' }] },
+      /* 한 쪽(60장)보다 많은 사진을 끝까지 내려 이어 받는다. 다 받으면 "더 불러오는 중" 자리가 사라진다 */
+      { name: 'album-scroll', seed: 'plan-album', actions: [{ click: '앨범' }, { scroll: 'bottom' }, { wait: 1200 }, { scroll: 'bottom' }, { wait: 800 }, { focus: '.album:not(:has(.album-more))' }] },
+      {
+        name: 'album-viewer', seed: 'plan-album', expectText: '올림',
+        actions: [
+          { click: '앨범' }, { css: '.album-photo' }, { focusedOn: '.photo-viewer [aria-label="닫기"]' }, { focus: '.photo-viewer-prev[aria-disabled="true"]' },
+          { press: 'ArrowRight' }, { focus: '.photo-viewer-prev[aria-disabled="false"]' },
+          { press: 'Escape' }, { focusedOn: '.album-photo' }, { css: '.album-photo' }, { css: '.photo-viewer-next' }, { focus: '.photo-viewer-slide.current:has(img)' },
+        ],
+      },
+      { name: 'album-go-day', seed: 'plan-album', actions: [{ click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { css: '[aria-label="사진 메뉴"]' }, { click: '이 날로 가기' }, { focusedOn: '.day-photo-sheet .modal-close' }, { css: '.day-photo-thumb:has(img)' }, { press: 'Escape' }, { wait: 600 }] },
+      {
+        name: 'album-delete', seed: 'plan-album', expectText: '사진 2장을 지웠어요.',
+        actions: [
+          { click: '앨범' }, { click: '선택' }, { css: '.album-photo' }, { css: '.album-cell:nth-child(2) .album-photo' }, { focus: '.album-toolbar:has-text("2장 선택") .btn-danger' },
+          { css: '.album-toolbar .btn-danger' }, { css: '.myworld-dialog-actions .btn-danger' }, { wait: 800 },
+        ],
+      },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
@@ -1500,6 +1520,20 @@ const SEED = {
       day(3, 0, '휴가', true), day(-2, 13, '병원'),
     ];
     for (const e of events) await api('POST', '/api/v1/plan/events', e, token);
+  },
+  /* 앨범 한 쪽(60장)보다 많은 단색 사진. 오늘부터 하루 세 장씩 거슬러 올라간다. 지우기 장면이 변형마다 두 장씩 지워도 두 쪽이 남는다 */
+  async 'plan-album'(token) {
+    const { id } = await api('POST', '/api/v1/plan/calendars', { calendarName: '지어낸 앨범', color: '#0ca678' }, token);
+    const colors = [[232, 89, 12], [25, 113, 194], [47, 158, 68], [134, 46, 156], [240, 140, 0]];
+    for (let i = 0; i < 75; i++) {
+      const day = kstDateTime(-Math.floor(i / 3), 0).slice(0, 10);
+      const form = new FormData();
+      form.append('file', new Blob([solidPng(colors[i % colors.length], i % 2 ? 90 : 48, 60)], { type: 'image/png' }), `fake-${i}.png`);
+      const res = await fetch(`${gateway}/api/v1/plan/calendars/${id}/days/${day}/photos`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error(`POST day photos → ${res.status}`);
+    }
   },
   /* 지어낸 리뷰 하나 + 단색 PNG 두 장. 실제 가게·메모·사진은 넣지 않는다(공개 저장소) */
   async yuunnmy(token) {
