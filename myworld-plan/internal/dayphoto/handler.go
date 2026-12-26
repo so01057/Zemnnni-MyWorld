@@ -164,6 +164,9 @@ func ReadForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte,
 	if data == nil {
 		return nil, nil, planerr.New(planerr.DayPhotoFileRequired)
 	}
+	/* net/http notices that the client is gone, and ends the request's context, only once the body is
+	   read to its end. What follows the parts is not needed, so an error in it does not matter. */
+	_, _ = io.Copy(io.Discard, r.Body)
 	return data, values, nil
 }
 
