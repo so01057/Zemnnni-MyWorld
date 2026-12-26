@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,37 +32,53 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 
 // CreateReview adds a review.
 func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
-	points, menus, place, err := inputJSON(x)
+	points, menus, place, places, err := inputJSON(x)
 	if err != nil {
 		return err
 	}
 	at := now()
 	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
-			sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt, sponsor_template_id, sponsor_code_value)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15, $16, $17)`,
+			sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt, sponsor_template_id, sponsor_code_value,
+			post_type, places)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15, $16, $17, $18, $19)`,
 		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
-		x.SponsorCode, x.ExtraRequest, actor, at, x.SponsorTemplateID, x.SponsorCodeValue)
+		x.SponsorCode, x.ExtraRequest, actor, at, x.SponsorTemplateID, x.SponsorCodeValue, postTypeOf(x), places)
 	return err
 }
 
-/* inputJSON is the review's JSONB columns: points, menus, and the place (nil, SQL NULL, when there is none). */
-func inputJSON(x Review) (points, menus, place []byte, err error) {
+/* postTypeOf is the review's post type as its column keeps it: one made without a type is a store review. */
+func postTypeOf(x Review) string {
+	if x.PostType == "" {
+		return blocks.PostReview
+	}
+	return x.PostType
+}
+
+/* inputJSON is the review's JSONB columns: points, menus, the place (nil, SQL NULL, when there is none) and the places. */
+func inputJSON(x Review) (points, menus, place, places []byte, err error) {
 	if points, err = json.Marshal(x.Points); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	m := x.Menus
 	if m == nil {
 		m = []blocks.Menu{}
 	}
 	if menus, err = json.Marshal(m); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if x.Place != nil {
 		if place, err = json.Marshal(x.Place); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 	}
-	return points, menus, place, nil
+	ps := x.Places
+	if ps == nil {
+		ps = []blocks.Place{}
+	}
+	if places, err = json.Marshal(ps); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return points, menus, place, places, nil
 }
 
 const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.points, r.menus, r.place, r.location, r.concept_id,
@@ -70,14 +87,15 @@ const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.p
 	r.extra_request, r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
 	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'),
-	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N')`
+	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'), r.post_type, r.places`
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
-	var points, menus, place []byte
+	var points, menus, place, places []byte
 	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
 		&x.Category, &x.SponsorCode, &x.SponsorTemplateID, &x.SponsorCodeValue, &x.SponsorTemplateName,
-		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft, &x.LatestDraftAt); err != nil {
+		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft, &x.LatestDraftAt,
+		&x.PostType, &places); err != nil {
 		return x, err
 	}
 	x.SponsoredYn = sponsoredYn(x.SponsorCode)
@@ -102,6 +120,12 @@ func scanReview(row pgx.Row) (Review, error) {
 		if err := json.Unmarshal(place, x.Place); err != nil {
 			return x, err
 		}
+	}
+	if err := json.Unmarshal(places, &x.Places); err != nil {
+		return x, err
+	}
+	if x.Places == nil {
+		x.Places = []blocks.Place{}
 	}
 	return x, nil
 }
@@ -167,9 +191,10 @@ func (r *Repository) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
-// UpdateReview saves what the owner gave on a review that is not confirmed.
+// UpdateReview saves what the owner gave on a review that is not confirmed. A new post type is
+// checked under the review's lock (retype).
 func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) error {
-	points, menus, place, err := inputJSON(x)
+	points, menus, place, places, err := inputJSON(x)
 	if err != nil {
 		return err
 	}
@@ -177,17 +202,46 @@ func (r *Repository) UpdateReview(ctx context.Context, x Review, actor string) e
 		if err := lock(ctx, tx, x.ReviewID, false); err != nil {
 			return err
 		}
+		if err := retype(ctx, tx, x); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review SET store_name = $2, points = $3, menus = $4, place = $5, location = $6, concept_id = $7,
 			sponsored_yn = $8, category = $9, sponsor_code_html = $10, extra_request = $11, modifier = $12, modify_dt = $13,
-			sponsor_template_id = $14, sponsor_code_value = $15
+			sponsor_template_id = $14, sponsor_code_value = $15, post_type = $16, places = $17
 		WHERE review_id = $1`,
 			x.ReviewID, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
-			x.SponsorCode, x.ExtraRequest, actor, now(), x.SponsorTemplateID, x.SponsorCodeValue)
+			x.SponsorCode, x.ExtraRequest, actor, now(), x.SponsorTemplateID, x.SponsorCodeValue, postTypeOf(x), places)
 		if err != nil {
 			return err
 		}
 		return untagGone(ctx, tx, x, actor)
 	})
+}
+
+/*
+retype checks a new post type of the locked review x and makes room for it: a review with a draft
+(not a deleted one) or one being made keeps its type (REVIEW046), and the photo analyses made for
+the old type are forgotten. The same type changes nothing.
+*/
+func retype(ctx context.Context, tx pgx.Tx, x Review) error {
+	var was, drafting string
+	var drafted bool
+	if err := tx.QueryRow(ctx, `SELECT post_type, drafting_yn,
+			EXISTS (SELECT 1 FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N')
+		FROM yu_review r WHERE review_id = $1`, x.ReviewID).Scan(&was, &drafting, &drafted); err != nil {
+		return err
+	}
+	if was == postTypeOf(x) {
+		return nil
+	}
+	if drafting == "Y" {
+		return ErrPostTypeDrafting
+	}
+	if drafted {
+		return ErrPostTypeDrafted
+	}
+	_, err := tx.Exec(ctx, `UPDATE yu_review_photo SET analysis = NULL, analysis_at = NULL WHERE review_id = $1`, x.ReviewID)
+	return err
 }
 
 /*
@@ -222,7 +276,7 @@ type querier interface {
 
 func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) {
 	rows, err := q.Query(ctx, `SELECT photo_id, sort_order, object_key, original_name, content_type, file_size, caption, sha256, menu_tag,
-			analysis, analysis_at, kind_override, use_override
+			analysis, analysis_at, kind_override, use_override, taken_at
 		FROM yu_review_photo WHERE review_id = $1 ORDER BY sort_order`, reviewID)
 	if err != nil {
 		return nil, err
@@ -231,7 +285,7 @@ func photosOf(ctx context.Context, q querier, reviewID string) ([]Photo, error) 
 		var p Photo
 		var analysis []byte
 		if err := row.Scan(&p.PhotoID, &p.SortOrder, &p.ObjectKey, &p.OriginalName, &p.ContentType, &p.Size, &p.Caption, &p.SHA256, &p.Menu,
-			&analysis, &p.AnalysisAt, &p.Kind, &p.Use); err != nil {
+			&analysis, &p.AnalysisAt, &p.Kind, &p.Use, &p.TakenAt); err != nil {
 			return p, err
 		}
 		if analysis != nil {
@@ -279,9 +333,9 @@ func (r *Repository) AddPhotos(ctx context.Context, reviewID string, photos []Ph
 		at := now()
 		for i, p := range photos {
 			if _, err := tx.Exec(ctx, `INSERT INTO yu_review_photo (photo_id, review_id, sort_order, object_key, original_name,
-					content_type, file_size, caption, sha256, creator, create_dt, modifier, modify_dt)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11)`,
-				p.PhotoID, reviewID, last+i+1, p.ObjectKey, p.OriginalName, p.ContentType, p.Size, p.Caption, p.SHA256, actor, at); err != nil {
+					content_type, file_size, caption, sha256, creator, create_dt, modifier, modify_dt, taken_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11, $12)`,
+				p.PhotoID, reviewID, last+i+1, p.ObjectKey, p.OriginalName, p.ContentType, p.Size, p.Caption, p.SHA256, actor, at, p.TakenAt); err != nil {
 				return err
 			}
 		}
@@ -517,26 +571,27 @@ func (r *Repository) FinishDrafting(ctx context.Context, reviewID string, messag
 }
 
 /*
-FailInterrupted ends generations a stopped process left running. With notifications on, each
+FailInterrupted ends generations a stopped process started before the given time and left running. With notifications on, each
 owner is told their draft failed, in the same transaction. A notification that cannot be written
 is skipped (enqueue) and the generation is closed all the same.
 */
-func (r *Repository) FailInterrupted(ctx context.Context) (int64, error) {
+func (r *Repository) FailInterrupted(ctx context.Context, before time.Time) (int64, error) {
 	const fail = `UPDATE yu_review SET drafting_yn = 'N', draft_error = '서버가 다시 시작되어 중단됨',
-		modifier = $1, modify_dt = $2 WHERE drafting_yn = 'Y'`
+		modifier = $1, modify_dt = $2
+		WHERE drafting_yn = 'Y' AND (draft_started_at IS NULL OR draft_started_at < $3)`
 	if !r.notify {
-		tag, err := r.pool.Exec(ctx, fail, generatorActor, now())
+		tag, err := r.pool.Exec(ctx, fail, generatorActor, now(), before.In(post.KST))
 		return tag.RowsAffected(), err
 	}
 	var n int64
 	err := r.inTx(ctx, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, fail+` RETURNING review_id, owner_user_id, store_name, draft_started_at`, generatorActor, now())
+		rows, err := tx.Query(ctx, fail+` RETURNING review_id, owner_user_id, store_name, draft_started_at, post_type`, generatorActor, now(), before.In(post.KST))
 		if err != nil {
 			return err
 		}
 		failed, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (draftSubject, error) {
 			var s draftSubject
-			err := row.Scan(&s.reviewID, &s.owner, &s.storeName, &s.startedAt)
+			err := row.Scan(&s.reviewID, &s.owner, &s.storeName, &s.startedAt, &s.postType)
 			return s, err
 		})
 		if err != nil {

@@ -54,11 +54,11 @@ func (s *Service) AnalyzePhotos(ctx context.Context, a Actor, id string) ([]Phot
 		return nil, err
 	}
 	slog.InfoContext(ctx, "[Service] 사진 다시 분석 시작", "reviewId", id, "photos", r.PhotoCount)
-	menus := r.Menus
+	menus, postType := r.Menus, r.PostType
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		rep := s.analyze(s.base, id, menus, compose.MaxCalls)
+		rep := s.analyze(s.base, id, postType, menus, compose.MaxCalls)
 		slog.InfoContext(s.base, "[Service] 사진 다시 분석 끝", "reviewId", id, "analyzed", rep.Analyzed, "missing", rep.Missing, "calls", rep.Calls)
 	}()
 	return s.photos(ctx, id)
@@ -73,15 +73,15 @@ func (s *Service) lockAnalysis(id string) func() {
 }
 
 /*
-analyze reads the review's photos that have no analysis, BatchSize to a call, keeping each answer
-as it lands, then reads the menu boards among the analysed photos whose names and prices are not
+analyze reads the review's photos that have no analysis made for its post type, BatchSize to a call,
+keeping each answer as it lands, then (but for a vlog, which lists no menu) reads the menu boards among the analysed photos whose names and prices are not
 read yet. reserve is how many of today's calls must stay for what comes after (the draft): a call
 is made only while more than reserve remain. A failed call ends the run; the photos it did not
 reach stay without analysis and the report says so. It never fails: the draft goes on regardless.
 A run on a review deleted meanwhile (it runs without drafting_yn, so the delete does not wait for
 it) stops quietly before its next call; the smaller photos it made go with the photo (sized).
 */
-func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, reserve int) compose.PhotoAnalysis {
+func (s *Service) analyze(ctx context.Context, id, postType string, menus []blocks.Menu, reserve int) compose.PhotoAnalysis {
 	defer s.lockAnalysis(id)()
 	rep := compose.PhotoAnalysis{Model: s.vision.Model()}
 	photos, err := s.photos(ctx, id)
@@ -93,7 +93,7 @@ func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, r
 	rep.Total = len(photos)
 	var pending []Photo
 	for _, p := range photos {
-		if p.AnalysisAt != nil && p.Analysis != nil {
+		if p.AnalysisAt != nil && p.Analysis != nil && p.Analysis.For(postType) {
 			rep.Reused++
 		} else {
 			pending = append(pending, p)
@@ -114,7 +114,7 @@ func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, r
 			continue
 		}
 		rep.Calls++
-		got, err := s.vision.Analyze(ctx, in, menus)
+		got, err := s.vision.AnalyzeFor(ctx, postType, in, menus)
 		if err != nil {
 			rep.Note = fmt.Sprintf(AnalysisFailed, compose.Explain(err), len(pending)-start)
 			slog.WarnContext(ctx, "[Service] 사진 분석 실패, 분석 없이 진행", "reviewId", id, "err", truncate(err.Error(), 500))
@@ -133,7 +133,7 @@ func (s *Service) analyze(ctx context.Context, id string, menus []blocks.Menu, r
 			rep.Analyzed++
 		}
 	}
-	if !stopped && rep.Note == "" {
+	if !stopped && rep.Note == "" && postType != blocks.PostVlog {
 		s.readMenus(ctx, id, reserve, &rep)
 	}
 	rep.Missing = rep.Total - rep.Reused - rep.Analyzed

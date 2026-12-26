@@ -56,14 +56,12 @@ const (
 var Tables = membership.Tables{Member: "yu_service_member", Policy: "yu_access_policy", Grade: "yu_grade_master"}
 
 /*
-Prepare migrates the database and closes the collection runs, style guide runs, draft generations
-and Claude calls a stopped process left running. With notify (cfg.Notify.Enabled), the owners of
-the interrupted drafts are told they failed.
+Prepare migrates the database. What an earlier server left running is closed later, by TakeOver.
 
 It returns whether notifications are on from here: notify, unless the outbox table is missing or
 not the shape migration 00020 gave it. The service then starts as if notifications were off. Why
 they are off is logged here, once, in its own words for each reason: the setting is not Y, or the
-outbox cannot be used. Pass the answer on to New and Background.
+outbox cannot be used. Pass the answer on to New, Background and TakeOver.
 */
 func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) (bool, error) {
 	if err := platform.Migrate(ctx, pool, migrations.FS); err != nil {
@@ -74,23 +72,6 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool, notify bool) (bool, error)
 	} else if err := reviews.CheckNotifyOutbox(ctx, pool); err != nil {
 		slog.ErrorContext(ctx, "[app] yu_notify_outbox 를 쓸 수 없어 알림을 끄고 뜬다. 초안은 그대로 만들어진다", "err", err)
 		notify = false
-	}
-	for _, c := range []struct {
-		what  string
-		close func(context.Context) (int64, error)
-	}{
-		{"수집 실행", admin.NewRepository(pool).FailInterrupted},
-		{"스타일 가이드 생성", styleguide.NewRepository(pool).FailInterrupted},
-		{"리뷰 초안 생성", reviews.NewRepository(pool).Notifying(notify).FailInterrupted},
-		{"Claude 호출", llm.NewRepository(pool).FailInterrupted},
-	} {
-		n, err := c.close(ctx)
-		if err != nil {
-			return false, err
-		}
-		if n > 0 {
-			slog.WarnContext(ctx, "[app] 중단된 작업을 FAILED로 닫음", "what", c.what, "count", n)
-		}
 	}
 	return notify, nil
 }

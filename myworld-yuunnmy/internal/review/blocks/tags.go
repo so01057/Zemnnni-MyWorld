@@ -34,11 +34,25 @@ type TagFacts struct {
 	Place     *Place
 	Menus     []string
 	Board     []string
+	// Vlog is set for a vlog: StoreName is its topic and Places its places, Place unused.
+	Vlog   bool
+	Places []Place
+}
+
+/* places are the places of the post, whichever its type. */
+func (f TagFacts) places() []Place {
+	if f.Vlog {
+		return f.Places
+	}
+	if f.Place != nil {
+		return []Place{*f.Place}
+	}
+	return nil
 }
 
 // TagFacts are the brief's facts for SuggestTags.
 func (b Brief) TagFacts() TagFacts {
-	f := TagFacts{StoreName: b.StoreName, Category: b.Category, Location: b.Location, Place: b.Place}
+	f := TagFacts{StoreName: b.StoreName, Category: b.Category, Location: b.Location, Place: b.Place, Vlog: b.Vlog(), Places: b.Places}
 	for _, m := range b.Menus {
 		f.Menus = append(f.Menus, m.Name)
 	}
@@ -137,9 +151,12 @@ func SuggestTags(raw []string, f TagFacts) []string {
 FillTags are the tags the server can make from the facts alone, in this order: each region (the
 station names, then the dong, gu and si of the place's address) with the category and with
 TagMatjip, each region with each ordered dish, the store's name, and each ordered dish. Only
-ValidTag ones, each once.
+ValidTag ones, each once. A vlog has its own (vlogFillTags).
 */
 func FillTags(f TagFacts) []string {
+	if f.Vlog {
+		return vlogFillTags(f)
+	}
 	regions := Regions(f)
 	cats := tagCategories(f)
 	menus := cleanAll(f.Menus)
@@ -171,9 +188,9 @@ a floor never is one.
 func Regions(f TagFacts) []string {
 	var words []string
 	words = append(words, strings.Fields(f.Location)...)
-	if f.Place != nil {
-		words = append(words, strings.Fields(f.Place.Address)...)
-		words = append(words, strings.Fields(f.Place.RoadAddress)...)
+	for _, p := range f.places() {
+		words = append(words, strings.Fields(p.Address)...)
+		words = append(words, strings.Fields(p.RoadAddress)...)
 	}
 	var stations, dongs, gus, sis []string
 	for _, w := range words {
@@ -247,6 +264,8 @@ var detailedAddress = regexp.MustCompile(`[0-9]+(번지|번길|길|호|층)|(로
 /* tagKnowledge is TagFacts read for judging one tag, every name cleaned and in lower case. */
 type tagKnowledge struct {
 	menus, board, topics, regions, roads []string
+	/* noMatjip is set for a vlog: a tag with TagMatjip is not kept unless the owner's own words have it. */
+	noMatjip bool
 }
 
 func newTagKnowledge(f TagFacts) tagKnowledge {
@@ -264,9 +283,14 @@ func newTagKnowledge(f TagFacts) tagKnowledge {
 		}
 	}
 	k.regions = low(Regions(f))
-	k.topics = append(append(append([]string{}, k.menus...), low(tagCategories(f))...), k.regions...)
-	if f.Place != nil {
-		for _, w := range append(strings.Fields(f.Place.Address), strings.Fields(f.Place.RoadAddress)...) {
+	topics := tagCategories
+	if f.Vlog {
+		topics = vlogTopics
+		k.noMatjip = !namesMatjip(f)
+	}
+	k.topics = append(append(append([]string{}, k.menus...), low(topics(f))...), k.regions...)
+	for _, p := range f.places() {
+		for _, w := range append(strings.Fields(p.Address), strings.Fields(p.RoadAddress)...) {
 			w = strings.ToLower(CleanTag(w))
 			if regionWord.MatchString(w) {
 				continue
@@ -296,6 +320,9 @@ road or floor word; the regions are taken out first, so 종로3가역 is not one
 */
 func (k tagKnowledge) banned(t string) bool {
 	t = strings.ToLower(t)
+	if k.noMatjip && strings.Contains(t, TagMatjip) {
+		return true
+	}
 	for _, s := range Superlatives {
 		if strings.Contains(t, s) {
 			return true

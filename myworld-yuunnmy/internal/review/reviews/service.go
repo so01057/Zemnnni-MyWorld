@@ -51,6 +51,7 @@ const (
 	MaxPoints    = 15
 	MaxPoint     = 200
 	MaxMenus     = 20
+	MaxPlaces    = 10
 	MaxMenuName  = 50
 	MaxMenuPrice = 30
 	MaxCategory  = 50
@@ -80,6 +81,12 @@ var (
 		Detail: fmt.Sprintf("오늘 남은 Claude 호출 수가 사진 분석과 그 뒤 초안 한 번(%d번)에 필요한 수보다 적습니다. 내일 다시 시도해 주세요.", compose.MaxCalls)}
 	ErrUploadTooLarge = &response.Error{Status: http.StatusRequestEntityTooLarge, Code: "REVIEW043",
 		Detail: fmt.Sprintf("한 번에 사진 %d장, 합쳐 %dMB까지 올릴 수 있습니다. 나눠서 올려 주세요.", MaxUploadPhotos, maxUpload>>20)}
+	ErrPostTypeDrafted = &response.Error{Status: http.StatusConflict, Code: "REVIEW046",
+		Detail: "초안이 있는 글은 종류를 바꿀 수 없습니다. 초안을 모두 지우거나 새로 만들어 주세요."}
+	ErrPostTypeDrafting = &response.Error{Status: http.StatusConflict, Code: "REVIEW046",
+		Detail: "초안을 만드는 중에는 글 종류를 바꿀 수 없습니다."}
+	ErrTooManyPlaces = &response.Error{Status: http.StatusConflict, Code: "REVIEW047",
+		Detail: "맛집 리뷰에는 장소를 하나만 둘 수 있습니다. 장소를 하나로 줄인 뒤 글 종류를 바꿔 주세요."}
 	ErrMemo = &response.Error{Status: http.StatusBadRequest, Code: "REVIEW024", Detail: "memo는 더 받지 않습니다. 포인트(points)로 보내 주세요.",
 		Fields: map[string]string{"memo": "memo 대신 points를 보내 주세요."}}
 )
@@ -104,21 +111,25 @@ type Actor struct {
 // and where its drafts are.
 // SponsoredYn is Y exactly when it has a sponsor code: the server sets it (T-40bg).
 // ConceptID is the concept version the owner picked; ConceptName its name. A draft uses the
-// live version of that concept.
+// live version of that concept. PostType is blocks.PostReview or blocks.PostVlog (T-128): a vlog's
+// StoreName is its topic, and it has Places in the order visited and no Place; a store review's
+// Places is always empty.
 type Review struct {
-	ReviewID    string        `json:"reviewId"`
-	OwnerUserID string        `json:"ownerUserId"`
-	Status      string        `json:"status"`
-	StoreName   string        `json:"storeName"`
-	Category    *string       `json:"category"`
-	Location    *string       `json:"location"`
-	Points      []string      `json:"points"`
-	Menus       []blocks.Menu `json:"menus"`
-	Place       *blocks.Place `json:"place"`
-	ConceptID   *string       `json:"conceptId"`
-	ConceptName *string       `json:"conceptName"`
-	SponsoredYn string        `json:"sponsoredYn"`
-	SponsorCode *string       `json:"sponsorCode"`
+	ReviewID    string         `json:"reviewId"`
+	OwnerUserID string         `json:"ownerUserId"`
+	Status      string         `json:"status"`
+	PostType    string         `json:"postType"`
+	StoreName   string         `json:"storeName"`
+	Category    *string        `json:"category"`
+	Location    *string        `json:"location"`
+	Points      []string       `json:"points"`
+	Menus       []blocks.Menu  `json:"menus"`
+	Place       *blocks.Place  `json:"place"`
+	Places      []blocks.Place `json:"places"`
+	ConceptID   *string        `json:"conceptId"`
+	ConceptName *string        `json:"conceptName"`
+	SponsoredYn string         `json:"sponsoredYn"`
+	SponsorCode *string        `json:"sponsorCode"`
 	// SponsorTemplateID and SponsorCodeValue are the site template and the code value the sponsor
 	// code was merged from, nil for a pasted code or none; SponsorTemplateName is the template's name.
 	SponsorTemplateID   *string    `json:"sponsorTemplateId"`
@@ -157,6 +168,8 @@ type Photo struct {
 	ObjectKey string  `json:"-"`
 	/* SHA256 is the hex SHA-256 of the original, nil for a photo uploaded before it was kept. */
 	SHA256 *string `json:"-"`
+	/* TakenAt is when the camera says the photo was taken, by its own clock, nil when the file does not say. */
+	TakenAt *time.Time `json:"-"`
 	/* Analysis is the model's reading of the photo (vision), nil until it is analysed; AnalysisAt is when. */
 	Analysis   *vision.Analysis `json:"analysis"`
 	AnalysisAt *time.Time       `json:"analysisAt"`
@@ -317,14 +330,17 @@ func (s *Service) Wait() { s.wg.Wait() }
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
 // the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place, SponsorCode and
 // ExtraRequest are raw so a null (clear it) differs from no key (keep it). Whether a review is sponsored follows
-// its sponsor code alone: sponsoredYn, sponsorText and sponsorId keys (T-40bg) are ignored.
+// its sponsor code alone: sponsoredYn, sponsorText and sponsorId keys (T-40bg) are ignored. Places is
+// a vlog's (the whole list, null or [] for none); Place a store review's.
 type Input struct {
+	PostType    *string         `json:"postType"`
 	StoreName   *string         `json:"storeName"`
 	Category    *string         `json:"category"`
 	Location    *string         `json:"location"`
 	Points      *[]string       `json:"points"`
 	Menus       *[]blocks.Menu  `json:"menus"`
 	Place       json.RawMessage `json:"place"`
+	Places      json.RawMessage `json:"places"`
 	ConceptID   *string         `json:"conceptId"`
 	SponsorCode json.RawMessage `json:"sponsorCode"`
 	/* SponsorTemplateID and SponsorCodeValue go together, instead of SponsorCode (T-40dd). */
@@ -337,13 +353,19 @@ type Input struct {
 /*
 apply checks in and writes it over r. create requires the store name, the points, the menus and
 the concept; a concept sent on PATCH changes it but cannot clear it, and menus sent on PATCH
-replace the list but cannot empty it. A place is optional: an object sets it, null clears it.
+replace the list but cannot empty it. A place is optional: an object sets it, null clears it. The
+post type decides the rest (applyPostType, applyPlaces): a vlog needs no menu and has places instead
+of a place.
 */
 func (in Input) apply(r *Review, create bool) error {
 	if len(in.Memo) > 0 {
 		return ErrMemo
 	}
 	fields := map[string]string{}
+	changed, err := in.applyPostType(r, create, fields)
+	if err != nil {
+		return err
+	}
 	if in.StoreName != nil || create {
 		name := ""
 		if in.StoreName != nil {
@@ -351,6 +373,9 @@ func (in Input) apply(r *Review, create bool) error {
 		}
 		if name == "" || utf8.RuneCountInString(name) > MaxStoreName {
 			fields["storeName"] = fmt.Sprintf("1자부터 %d자 사이로 넣어 주세요.", MaxStoreName)
+			if r.vlog() {
+				fields["storeName"] = fmt.Sprintf("글의 주제를 1자부터 %d자 사이로 넣어 주세요.", MaxStoreName)
+			}
 		}
 		r.StoreName = name
 	}
@@ -365,24 +390,18 @@ func (in Input) apply(r *Review, create bool) error {
 		}
 		r.Points = points
 	}
-	if in.Menus != nil || create {
-		var raw []blocks.Menu
+	if in.Menus != nil || create || changed {
+		raw := r.Menus
 		if in.Menus != nil {
 			raw = *in.Menus
 		}
-		menus, msg := Menus(raw)
+		menus, msg := menusFor(r.PostType, raw)
 		if msg != "" {
 			fields["menus"] = msg
 		}
 		r.Menus = menus
 	}
-	if len(in.Place) > 0 {
-		p, msg := placeOf(in.Place)
-		if msg != "" {
-			fields["place"] = msg
-		}
-		r.Place = p
-	}
+	in.applyPlaces(r, fields)
 	if in.Location != nil {
 		r.Location = optional(*in.Location)
 		if r.Location != nil && (utf8.RuneCountInString(*r.Location) > MaxLocation || !oneLine(*r.Location)) {
@@ -472,6 +491,20 @@ func Menus(in []blocks.Menu) (menus []blocks.Menu, msg string) {
 	return menus, ""
 }
 
+/* menusFor is Menus for a post of the given type: a vlog may have none. */
+func menusFor(postType string, in []blocks.Menu) ([]blocks.Menu, string) {
+	if postType != blocks.PostVlog {
+		return Menus(in)
+	}
+	if len(in) == 0 {
+		return []blocks.Menu{}, ""
+	}
+	if len(in) > MaxMenus {
+		return in, fmt.Sprintf("메뉴는 %d개까지 넣을 수 있습니다.", MaxMenus)
+	}
+	return Menus(in)
+}
+
 /* placeOf reads the place sent: null is none, an object is checked by blocks.Place.Clean. */
 func placeOf(raw json.RawMessage) (*blocks.Place, string) {
 	if strings.TrimSpace(string(raw)) == "null" {
@@ -540,7 +573,7 @@ func optional(s string) *string {
 
 // Create starts a review in UPLOADED.
 func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error) {
-	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, DraftingYn: "N"}
+	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, PostType: blocks.PostReview, Places: []blocks.Place{}, DraftingYn: "N"}
 	if err := in.apply(&r, true); err != nil {
 		return Review{}, err
 	}
@@ -608,9 +641,11 @@ func (s *Service) Get(ctx context.Context, a Actor, id string) (Review, error) {
 	return *r, nil
 }
 
-// Update changes what the owner gave (store, category, location, points, menus, concept, sponsor
+// Update changes what the owner gave (post type, store, category, location, points, menus, concept, sponsor
 // code, extra request) before the review is confirmed. A photo tagged with a dish the new menus no
-// longer hold loses its tag in the same transaction.
+// longer hold loses its tag in the same transaction. The post type changes only while the review has
+// no draft and none is being made (409 REVIEW046); the photo analyses are then forgotten, since a
+// vlog's look for other things.
 func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Review, error) {
 	r, err := s.editable(ctx, a, id)
 	if err != nil {

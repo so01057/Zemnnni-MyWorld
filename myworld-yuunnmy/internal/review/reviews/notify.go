@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 )
 
 // NotifyOutbox is the outbox table the draft notifications are written to (migration 00020).
@@ -40,15 +42,24 @@ type draftSubject struct {
 	owner     string
 	storeName string
 	startedAt *time.Time
+	postType  string
+}
+
+/* title is a draft notification's title in the words of the post: a vlog's names it so. */
+func (s draftSubject) title(t string) string {
+	if s.postType == blocks.PostVlog {
+		return "vlog " + t
+	}
+	return t
 }
 
 /*
 draftDoneEvent tells the owner that version of the review is ready and opens it. The body is the
-store name alone (storeBody), which the owner already sees on the review; nothing of the draft goes in.
+store name (a vlog's topic) alone (storeBody), which the owner already sees on the review; nothing of the draft goes in.
 */
 func draftDoneEvent(s draftSubject, version int) notifyevent.Event {
 	return notifyevent.Event{UserID: s.owner, Service: notifyevent.ServiceYuunnmy, Type: NotifyDraftDone, Level: notifyevent.LevelInfo,
-		Title: "초안이 완성됐어요", Body: storeBody(s.storeName),
+		Title: s.title("초안이 완성됐어요"), Body: storeBody(s.storeName),
 		Path:      fmt.Sprintf("/reviews/%s/drafts/%d", url.PathEscape(s.reviewID), version),
 		DedupeKey: fmt.Sprintf("%s:%s:%d", NotifyDraftDone, s.reviewID, version)}
 }
@@ -64,7 +75,7 @@ func draftFailedEvent(s draftSubject) notifyevent.Event {
 		attempt = s.startedAt.Format("20060102T150405.000000")
 	}
 	return notifyevent.Event{UserID: s.owner, Service: notifyevent.ServiceYuunnmy, Type: NotifyDraftFailed, Level: notifyevent.LevelImportant,
-		Title: "초안을 만들지 못했어요", Body: storeBody(s.storeName),
+		Title: s.title("초안을 만들지 못했어요"), Body: storeBody(s.storeName),
 		Path:      "/reviews/" + url.PathEscape(s.reviewID),
 		DedupeKey: fmt.Sprintf("%s:%s:%s", NotifyDraftFailed, s.reviewID, attempt)}
 }
@@ -135,8 +146,8 @@ func CheckNotifyOutbox(ctx context.Context, pool *pgxpool.Pool) error {
 func subject(ctx context.Context, tx pgx.Tx, reviewID string) (*draftSubject, string, error) {
 	s := draftSubject{reviewID: reviewID}
 	var drafting string
-	err := tx.QueryRow(ctx, `SELECT owner_user_id, store_name, draft_started_at, drafting_yn FROM yu_review WHERE review_id = $1 FOR UPDATE`,
-		reviewID).Scan(&s.owner, &s.storeName, &s.startedAt, &drafting)
+	err := tx.QueryRow(ctx, `SELECT owner_user_id, store_name, draft_started_at, drafting_yn, post_type FROM yu_review WHERE review_id = $1 FOR UPDATE`,
+		reviewID).Scan(&s.owner, &s.storeName, &s.startedAt, &drafting, &s.postType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", nil
 	}

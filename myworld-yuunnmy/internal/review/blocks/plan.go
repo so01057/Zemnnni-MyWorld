@@ -83,6 +83,8 @@ type Slot struct {
 	Menu  string   `json:"menu,omitempty"`
 	Shape string   `json:"shape"`
 	Files []string `json:"files"`
+	// Time is when a vlog's slot was photographed (slotTime), empty in a store review.
+	Time string `json:"time,omitempty"`
 }
 
 // Block is the photo block the slot becomes.
@@ -198,9 +200,41 @@ photo the owner did not leave out has no analysis; the writer then places every 
     (split); a slot of more than MaxGroupPhotos is split in order
 */
 func BuildPlan(photos []Photo, menus []Menu) (*Plan, string) {
-	var cands []*candidate
-	unanalysed := 0
 	p := &Plan{Unused: []Unused{}, MenuBoard: []MenuLine{}, Fixes: []string{}}
+	cands, unanalysed := candidates(photos)
+	if unanalysed > 0 {
+		return nil, fmt.Sprintf(PlanNoAnalysis, unanalysed)
+	}
+	order := slotOrder(menus)
+	live := usable(cands)
+	keepBest(live, order)
+	for _, c := range live {
+		switch {
+		case c.forced || c.keep:
+		case c.score < PlanMinScore:
+			c.why = fmt.Sprintf(ReasonScore, c.score, PlanMinScore)
+		case c.sure < PlanMinConfidence:
+			c.why = fmt.Sprintf(ReasonSure, c.sure, PlanMinConfidence)
+		}
+	}
+	dropSame(live)
+	capPhotos(live)
+	chosen := usable(live)
+	if len(chosen) == 0 {
+		p.Unused = unused(cands)
+		return nil, PlanNoPhotos
+	}
+	p.Slots, p.MenuBoard, p.MenuBoardNote = slots(chosen, order)
+	p.ranked = rankedFiles(chosen)
+	p.Unused = unused(cands)
+	return p, ""
+}
+
+/*
+candidates are photos as a plan weighs them, the owner's OUT already left out, and how many the
+owner did not leave out have no analysis: with any, there is no plan.
+*/
+func candidates(photos []Photo) (cands []*candidate, unanalysed int) {
 	for i, ph := range photos {
 		c := &candidate{idx: i, file: ph.File, forced: ph.Use == UseIn, kind: KindOther}
 		if ph.Use == UseOut {
@@ -220,36 +254,23 @@ func BuildPlan(photos []Photo, menus []Menu) (*Plan, string) {
 		}
 		cands = append(cands, c)
 	}
-	if unanalysed > 0 {
-		return nil, fmt.Sprintf(PlanNoAnalysis, unanalysed)
-	}
-	order := slotOrder(menus)
-	live := slices.DeleteFunc(slices.Clone(cands), func(c *candidate) bool { return c.why != "" })
-	keepBest(live, order)
-	for _, c := range live {
-		switch {
-		case c.forced || c.keep:
-		case c.score < PlanMinScore:
-			c.why = fmt.Sprintf(ReasonScore, c.score, PlanMinScore)
-		case c.sure < PlanMinConfidence:
-			c.why = fmt.Sprintf(ReasonSure, c.sure, PlanMinConfidence)
-		}
-	}
-	dropSame(live)
-	capPhotos(live)
-	chosen := slices.DeleteFunc(slices.Clone(live), func(c *candidate) bool { return c.why != "" })
-	if len(chosen) == 0 {
-		p.Unused = unused(cands)
-		return nil, PlanNoPhotos
-	}
-	p.Slots, p.MenuBoard, p.MenuBoardNote = slots(chosen, order)
+	return cands, unanalysed
+}
+
+/* usable are the candidates nothing left out yet, in the same order. */
+func usable(cands []*candidate) []*candidate {
+	return slices.DeleteFunc(slices.Clone(cands), func(c *candidate) bool { return c.why != "" })
+}
+
+/* rankedFiles are the chosen photos best first. */
+func rankedFiles(chosen []*candidate) []string {
 	ranked := slices.Clone(chosen)
 	slices.SortStableFunc(ranked, better)
-	for _, c := range ranked {
-		p.ranked = append(p.ranked, c.file)
+	out := make([]string, len(ranked))
+	for i, c := range ranked {
+		out[i] = c.file
 	}
-	p.Unused = unused(cands)
-	return p, ""
+	return out
 }
 
 /* slotOrder is the place of each slot key in the plan: 외관, 내부, 메뉴판, the dishes, unknown food, 기타. */
@@ -695,8 +716,10 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 					break
 				}
 			}
-			if pos == len(out) && pos > 0 && out[pos-1].b.Type == TypePlace {
-				pos--
+			if pos == len(out) {
+				for pos > 0 && out[pos-1].b.Type == TypePlace {
+					pos--
+				}
 			}
 		}
 		out = slices.Insert(out, pos, item{slot: k})

@@ -157,6 +157,7 @@ func sponsorFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, svc Serv
 	}
 	sponsorCodeFlow(t, ctx, pool, call, owner)
 	extraRequestFlow(t, ctx, pool, call, owner)
+	vlogFlow(t, ctx, pool, call, owner)
 }
 
 /*

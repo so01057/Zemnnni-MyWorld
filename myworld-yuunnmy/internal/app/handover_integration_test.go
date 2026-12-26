@@ -1,0 +1,173 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/compose"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/reviews"
+)
+
+/* itPacing makes a server under test look at the lock often, so the tests wait little. */
+var itPacing = handoverPacing{try: 20 * time.Millisecond, check: 20 * time.Millisecond, timeout: 5 * time.Second}
+
+/* eventually waits until ok, checking often, and fails the test after 20 seconds. */
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%s never happened", what)
+		}
+	}
+}
+
+/*
+afterNow waits for the clock to move and gives the new time. The clock of Windows stands still for up
+to some milliseconds, so work just started could otherwise carry the very time it is closed "before".
+*/
+func afterNow() time.Time {
+	for was := time.Now(); ; time.Sleep(time.Millisecond) {
+		if now := time.Now(); now.Sub(was) >= time.Millisecond {
+			return now
+		}
+	}
+}
+
+/* aliveHolder is the backend pid of the session that holds aliveLock in this database, 0 when none does. */
+func aliveHolder(t *testing.T, ctx context.Context, pool *pgxpool.Pool) int {
+	t.Helper()
+	var pid int
+	if err := pool.QueryRow(ctx, `SELECT coalesce(max(pid), 0) FROM pg_locks WHERE locktype = 'advisory' AND granted
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
+/*
+TestHandoverIntegration starts a second server while a first one works, on a real Postgres with
+made-up reviews and no Claude call. While the first lives, its draft and its collection run stay
+open. When it ends its draft and goes, the owner hears only that the draft is ready, and the second
+closes what the first left behind but not the draft it started itself. When a server dies, its
+draft is closed with one failure notification. A server whose lock session breaks takes the lock
+again.
+*/
+func TestHandoverIntegration(t *testing.T) {
+	adminURL := itAdminURL(t)
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_handover_it")
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("migrate: %v, %v", on, err)
+	}
+	const owner, finishing, own, orphan = "user-handover-test", "01JITHANDOVER0000000000001", "01JITHANDOVER0000000000002", "01JITHANDOVER0000000000003"
+	repo := reviews.NewRepository(pool).Notifying(true)
+	for _, id := range []string{finishing, own, orphan} {
+		if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+			StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(id string) {
+		t.Helper()
+		if err := repo.StartDrafting(ctx, id, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drafting := func(id string) string {
+		t.Helper()
+		var yn string
+		if err := pool.QueryRow(ctx, `SELECT drafting_yn FROM yu_review WHERE review_id = $1`, id).Scan(&yn); err != nil {
+			t.Fatal(err)
+		}
+		return yn
+	}
+	run := func(want string) bool {
+		t.Helper()
+		var status string
+		if err := pool.QueryRow(ctx, `SELECT status FROM yu_review_collect_run WHERE run_id = '01JITHANDOVERRUN0000000001'`).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status == want
+	}
+
+	/* The first server drafts and collects; the second waits. */
+	first := takeOver(pool, true, itPacing)
+	eventually(t, "the first server's lock", func() bool { return aliveHolder(t, ctx, pool) != 0 })
+	start(finishing)
+	if _, err := pool.Exec(ctx, `INSERT INTO yu_review_collect_run (run_id, started_at, status) VALUES ('01JITHANDOVERRUN0000000001', $1, 'RUNNING')`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	logs := captureLogs(t)
+	afterNow()
+	second := takeOver(pool, true, itPacing)
+	eventually(t, "the second server's wait", func() bool { return strings.Contains(logs(), "앞 서버가 아직 일하고 있어") })
+	start(own)
+	if drafting(finishing) != "Y" || !run("RUNNING") {
+		t.Fatal("the work of a server that is still alive must stay open")
+	}
+
+	/* The first finishes its draft before it is told to stop, then goes: one "ready", and only what it left open is closed. */
+	if _, err := repo.SaveDraft(ctx, reviews.Draft{ReviewID: finishing, Title: "지어낸 초안",
+		Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}}, Report: &compose.Report{}}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.FinishDrafting(ctx, finishing, nil); err != nil {
+		t.Fatal(err)
+	}
+	first()
+	eventually(t, "closing the first server's run", func() bool { return run("FAILED") })
+	/* The Claude calls are closed last; the lock stays with the second server. */
+	eventually(t, "the second server's lock", func() bool { return aliveHolder(t, ctx, pool) != 0 })
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.done" || got[0].Path != "/reviews/"+finishing+"/drafts/1" {
+		t.Fatalf("a draft finished during the handover = %+v", got)
+	}
+
+	/* The second server's session breaks: it takes the lock again and closes nothing it started. */
+	before := aliveHolder(t, ctx, pool)
+	if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, before); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "taking the lock again", func() bool { pid := aliveHolder(t, ctx, pool); return pid != 0 && pid != before })
+	if drafting(own) != "Y" {
+		t.Fatal("a server must not close the draft it started itself")
+	}
+	second()
+	/* A release that cut off a query closes the connection in the background, so the lock goes a moment later. */
+	eventually(t, "the ended server giving the lock back", func() bool { return aliveHolder(t, ctx, pool) == 0 })
+	if err := repo.FinishDrafting(ctx, own, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM yu_notify_outbox`); err != nil {
+		t.Fatal(err)
+	}
+
+	/* A server dies while drafting: its connection goes, and the next one tells the owner once. */
+	dying, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := dying.Hijack()
+	var got bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext($1))`, aliveLock).Scan(&got); err != nil || !got {
+		t.Fatalf("lock = %v, %v", got, err)
+	}
+	start(orphan)
+	logs = captureLogs(t)
+	afterNow()
+	third := takeOver(pool, true, itPacing)
+	defer third()
+	eventually(t, "the third server's wait", func() bool { return strings.Contains(logs(), "앞 서버가 아직 일하고 있어") })
+	if drafting(orphan) != "Y" {
+		t.Fatal("closed before the server was gone")
+	}
+	_ = conn.PgConn().Conn().Close()
+	eventually(t, "closing the dead server's draft", func() bool { return drafting(orphan) == "N" })
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+orphan {
+		t.Fatalf("a dead server's draft = %+v", got)
+	}
+}

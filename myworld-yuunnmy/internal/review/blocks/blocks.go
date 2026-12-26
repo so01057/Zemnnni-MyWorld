@@ -16,7 +16,8 @@
 // every photo used, text next to every photo, no photos piled at the end, the body's length, the
 // ordered dishes named and each written about in two or more blocks, no address or distance in
 // the body, only the ordered dishes' prices, and
-// photos the owner tagged introduced as their dish. Pure functions, no I/O.
+// photos the owner tagged introduced as their dish. A vlog (PostVlog) has its own plan, place cards
+// and checks (vlog.go). Pure functions, no I/O.
 package blocks
 
 import (
@@ -86,6 +87,10 @@ type Block struct {
 
 // Context is what the checks need to know about the review.
 type Context struct {
+	// PostType is PostVlog for a vlog; anything else is a store review. Places are a vlog's places in
+	// the order visited; a vlog has no Place and a store review no Places.
+	PostType string
+	Places   []Place
 	// SponsorCode is the review's cleaned sponsor code, empty when it has none. A review with one is
 	// sponsored and opens with a sponsorBanner block that carries it.
 	SponsorCode string
@@ -108,6 +113,23 @@ type Context struct {
 	// PHOTO_PLAN_* checks) unless Edited or KeepPhotos is set.
 	Plan       *Plan
 	KeepPhotos bool
+	// OwnerTexts are the owner's own words about a vlog (topic, points, captions, extra request,
+	// feedback): the only source of a distance its body may give (noDistance).
+	OwnerTexts []string
+}
+
+/* vlog reports whether the review is a vlog. */
+func (c Context) vlog() bool { return c.PostType == PostVlog }
+
+/* places are the places of the review, whichever its type. */
+func (c Context) places() []Place {
+	if c.vlog() {
+		return c.Places
+	}
+	if c.Place != nil {
+		return []Place{*c.Place}
+	}
+	return nil
 }
 
 /* sponsored reports whether the review is sponsored: it has a sponsor code. */
@@ -205,7 +227,8 @@ Normalize makes a draft safe to store, whoever wrote it:
     sponsorBanner block anywhere else is dropped without a note: a model never writes one, and an
     owner who deletes or moves it gets it back on top (the sponsor rule)
   - a review with a place gets it as the last block of a written draft, and only that one (see
-    placeBlocks for the owner's edits)
+    placeBlocks for the owner's edits). A vlog's cards stand where the writer or the owner put them
+    (vlogPlaces)
 
 It returns what it changed, for the editor report. It never adds facts and never touches image
 blocks: whether they point at real photos is for Check.
@@ -270,7 +293,8 @@ func Normalize(d Document, c Context) (Document, []string) {
 		case TypeDivider:
 			out = append(out, Block{Type: TypeDivider})
 		case TypePlace:
-			out = append(out, Block{Type: TypePlace})
+			/* The name and address only tell which of a vlog's places it is; placeBlocks fills the card from the review. */
+			out = append(out, Block{Type: TypePlace, Name: oneLine(b.Name), Address: oneLine(b.Address)})
 		case TypeSponsorBanner:
 			continue
 		default:
@@ -344,6 +368,9 @@ func Check(d Document, c Context, notes []string) []Finding {
 			content.Pass = false
 			content.Issues = append(content.Issues, fmt.Sprintf("%d번 블록이 너무 깁니다.", i+1))
 		}
+	}
+	if c.vlog() {
+		return vlogChecks(d, c, []Finding{sponsor, format, images, all, content})
 	}
 	out := []Finding{sponsor, format, images, all, content, photoText(d, c), minLength(d, c), menusMentioned(d, c),
 		noAddress(d, c), photoTail(d, c), noDistance(d, c), priceSource(d, c), menuDepth(d, c)}

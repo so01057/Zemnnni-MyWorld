@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 )
 
 // Brief is everything the writer and the editor know about one review: the approved style
@@ -13,6 +14,10 @@ import (
 // facts the writer found with their source pages. Facts a photo cannot show come only from the
 // points or a web source.
 type Brief struct {
+	// PostType is PostVlog for a vlog (T-128): StoreName is then its topic, Places the places visited
+	// in order, and Place and Location stay unused. Anything else is a store review.
+	PostType     string
+	Places       []Place
 	GuideVersion int
 	Guide        string
 	Concept      Concept
@@ -75,6 +80,8 @@ type Concept struct {
 type Photo struct {
 	File    string
 	Caption string
+	// TakenAt is when the photo was taken by the camera's own clock, nil when the file did not say.
+	TakenAt *time.Time
 	// Menu is the owner's tag: an ordered dish's name, NoMenu for a photo that is no dish, or empty
 	// when the owner left it to the writer.
 	Menu string
@@ -240,13 +247,32 @@ func (b Brief) Context() Context {
 			tags[p.File] = p.Menu
 		}
 	}
-	return Context{SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
-		PhotoMenus: tags, Plan: b.Plan, KeepPhotos: b.KeepPhotos}
+	texts := append([]string{b.StoreName, b.ExtraRequest}, b.Points...)
+	texts = append(texts, b.OwnerFeedback...)
+	for _, p := range b.Photos {
+		texts = append(texts, p.Caption)
+	}
+	return Context{PostType: b.PostType, Places: b.Places, SponsorCode: b.SponsorCode, Files: files, MinChars: b.MinChars, Menus: b.Menus, Place: b.Place,
+		PhotoMenus: tags, Plan: b.Plan, KeepPhotos: b.KeepPhotos, OwnerTexts: texts}
+}
+
+// Vlog reports whether the post is a vlog.
+func (b Brief) Vlog() bool { return b.PostType == PostVlog }
+
+// BuildPlan is the photo plan of the post: BuildVlogPlan for a vlog, else BuildPlan.
+func (b Brief) BuildPlan() (*Plan, string) {
+	if b.Vlog() {
+		return BuildVlogPlan(b.Photos)
+	}
+	return BuildPlan(b.Photos, b.Menus)
 }
 
 // Searchable reports whether the writer has somewhere to look the store up: the owner's location
-// or the place picked on the map.
+// or the place picked on the map. A vlog needs a place.
 func (b Brief) Searchable() bool {
+	if b.Vlog() {
+		return len(b.Places) > 0
+	}
 	return strings.TrimSpace(b.Location) != "" || (b.Place != nil && strings.TrimSpace(b.Place.Name) != "")
 }
 

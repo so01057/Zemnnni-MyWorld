@@ -107,12 +107,12 @@ func (s *Service) UpdatePhoto(ctx context.Context, a Actor, id, photoID string, 
 }
 
 /*
-briefPhoto is a photo as the writer and the checks know it: export name, caption, tag, the owner's
+briefPhoto is a photo as the writer and the checks know it: export name, when it was taken, caption, tag, the owner's
 IN or OUT, and what the analysis saw with the owner's word over it, its confidence and a menu
 board's lines (nil Seen when the photo has no analysis).
 */
 func briefPhoto(p Photo) blocks.Photo {
-	ph := blocks.Photo{File: p.FileName}
+	ph := blocks.Photo{File: p.FileName, TakenAt: p.TakenAt}
 	if p.Caption != nil {
 		ph.Caption = *p.Caption
 	}

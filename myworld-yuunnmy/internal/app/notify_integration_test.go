@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -96,7 +97,7 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	if err := off.StartDrafting(ctx, id, owner); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := off.FailInterrupted(ctx); err != nil || n != 1 {
+	if n, err := off.FailInterrupted(ctx, afterNow()); err != nil || n != 1 {
 		t.Fatalf("interrupted = %d, %v", n, err)
 	}
 	if got := outboxRows(t, ctx, pool); len(got) != 0 {
@@ -131,7 +132,7 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	if err := on.FinishDrafting(ctx, id, &message); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := on.FailInterrupted(ctx); err != nil || n != 0 {
+	if n, err := on.FailInterrupted(ctx, time.Now()); err != nil || n != 0 {
 		t.Fatalf("nothing is drafting: %d, %v", n, err)
 	}
 	failed := outboxRows(t, ctx, pool)
@@ -148,7 +149,7 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	if err := on.StartDrafting(ctx, id, owner); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := on.FailInterrupted(ctx); err != nil || n != 1 {
+	if n, err := on.FailInterrupted(ctx, afterNow()); err != nil || n != 1 {
 		t.Fatalf("interrupted = %d, %v", n, err)
 	}
 	next := outboxRows(t, ctx, pool)
@@ -286,7 +287,7 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 		/* Interrupted: the generation is closed. */
 		logs = captureLogs(t)
 		start(id)
-		if n, err := repo.FailInterrupted(ctx); err != nil || n != 1 {
+		if n, err := repo.FailInterrupted(ctx, afterNow()); err != nil || n != 1 {
 			t.Fatalf("%s: interrupted = %d, %v", broken.what, n, err)
 		}
 		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError == "" || draftError == message {
@@ -299,6 +300,9 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 		start(id)
 		if on, err := Prepare(ctx, pool, true); err != nil || on {
 			t.Fatalf("%s: prepare = %v, %v", broken.what, on, err)
+		}
+		if err := CloseInterrupted(ctx, pool, false, afterNow()); err != nil {
+			t.Fatalf("%s: %v", broken.what, err)
 		}
 		if _, drafting, draftError, _ := state(id); drafting != "N" || draftError == "" {
 			t.Fatalf("%s: prepare left drafting %s, error %q", broken.what, drafting, draftError)
