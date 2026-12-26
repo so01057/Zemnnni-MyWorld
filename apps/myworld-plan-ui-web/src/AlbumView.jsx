@@ -23,6 +23,7 @@ import { PHOTO_ACCEPT, gatewayImageUrl } from './dayPhotos.js';
 import { focusLost } from './eventFocus.js';
 import PhotoViewer from './PhotoViewer.jsx';
 import { useAlbum } from './useAlbum.js';
+import { useBackClose } from './useBackClose.js';
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE = 10;
@@ -258,6 +259,13 @@ export default function AlbumView({ calendars, visibleIds, loading, failed, onRe
       setSelected(new Set(result.remaining));
     }
   };
+
+  /* 지우기 확인 창. 크게 보기 위에 떠 있으면 뒤로 가기는 이 창만 닫는다 */
+  useBackClose(() => {
+    if (deleting) return false;
+    setConfirming(null);
+    return true;
+  }, confirming !== null);
 
   const pickFiles = async (e) => {
     const files = [...e.target.files];

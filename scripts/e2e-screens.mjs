@@ -772,6 +772,7 @@ const NOTIFY_NEW_BELOW_FULFILL = [
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
+ *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
  *            data 는 { success: true, data } 로 감싸고, problem 은 그대로 problem+json 으로 준다. 이 화면의 오류는 세지 않는다.
@@ -876,6 +877,32 @@ const APPS = {
           { press: 'Escape' }, { focusedOn: '.album-photo' }, { css: '.album-photo' }, { css: '.photo-viewer-next' }, { focus: '.photo-viewer-slide.current:has(img.photo-viewer-img)' },
         ],
       },
+      /* 몇 장을 넘겨도 뒤로 가기 한 번에 크게 보기만 닫히고 누른 칸으로 돌아온다. 지우기 확인 창이 위에 있으면 그 창만 닫힌다 */
+      {
+        name: 'album-viewer-back', seed: 'plan-album',
+        actions: [
+          { click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { press: 'ArrowRight' }, { press: 'ArrowRight' },
+          { css: '[aria-label="사진 메뉴"]' }, { css: '.photo-viewer-menu-list .danger' }, { focus: '.myworld-dialog-actions .btn-danger' }, { back: true },
+          { focus: 'body:not(:has(.myworld-dialog)) .photo-viewer [aria-label="닫기"]' }, { back: true }, { focusedOn: '.album-photo' }, { focus: 'body:not(:has(.photo-viewer)) .album-photo' },
+        ],
+      },
+      /* ✕로 닫으면 기록이 남지 않는다: 다음 뒤로 가기는 앨범에 오기 전의 주간 → 월간 바꾸기를 되돌린다 */
+      {
+        name: 'album-viewer-close-back', seed: 'plan-album',
+        actions: [
+          { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { click: '앨범' }, { css: '.album-photo' }, { css: '.photo-viewer [aria-label="닫기"]' },
+          { back: true }, { click: '일정 캘린더' }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("월간")' },
+        ],
+      },
+      { name: 'album-viewer-loading', seed: 'plan-album', expectText: '사진 받는 중…', fulfill: [{ match: /\/original$/, method: 'GET', respond: () => new Promise(() => {}) }], actions: [{ click: '앨범' }, { css: '.album-photo' }] },
+      { name: 'album-viewer-failed', seed: 'plan-album', expectText: '사진을 불러오지 못했어요', noText: ['사진 받는 중…'], fulfill: [{ match: /\/original$/, method: 'GET', status: 404, problem: { code: 'PLAN045' } }], actions: [{ click: '앨범' }, { css: '.album-photo' }] },
+      /* 두 손가락 벌리기와, 커진 화면에서 한 손가락으로 끌기는 사진을 넘기지 않는다 */
+      { name: 'album-viewer-pinch', seed: 'plan-album', only: 'mobile', actions: [{ click: '앨범' }, { css: '.album-photo' }, { pinch: '.photo-viewer-stage' }, { focus: '.photo-viewer-prev[aria-disabled="true"]' }] },
+      /* 고른 칸에 키보드 포커스가 온 모습. 옆 칸은 고르기만 했다 */
+      {
+        name: 'album-selected-focus', seed: 'plan-album',
+        actions: [{ click: '앨범' }, { click: '선택' }, { css: '.album-cell:nth-child(2) .album-photo' }, { press: 'Shift' }, { focus: '.album-photo' }, { press: 'Space' }, { focusedOn: '.album-photo[aria-checked="true"]' }],
+      },
       { name: 'album-go-day', seed: 'plan-album', actions: [{ click: '앨범' }, { css: '.album-photo' }, { press: 'ArrowRight' }, { css: '[aria-label="사진 메뉴"]' }, { click: '이 날로 가기' }, { focusedOn: '.day-photo-sheet .modal-close' }, { css: '.day-photo-thumb:has(img)' }, { press: 'Escape' }, { wait: 600 }] },
       {
         name: 'album-delete', seed: 'plan-album', expectText: '사진 2장을 지웠어요.',
@@ -900,6 +927,15 @@ const APPS = {
           { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(3)', '04'] }, { fill: ['.album-upload-row:nth-child(2) .myworld-seg:nth-of-type(2)', '05'] },
           { fill: ['.album-upload-row:nth-child(2) .myworld-seg--year', '2025'] }, { click: '올리기' },
           { focus: '.album-month[aria-label^="2025년 5월"] .album-photo:has(img)' }, { focus: '.album-month[aria-label^="2024년 2월"] .album-photo:has(img)' },
+        ],
+      },
+      /* 올리는 중의 뒤로 가기는 묻고, 계속 올리면 창이 남아 다음 뒤로 가기에도 묻는다. 첫 장의 응답을 보류해 올리는 중으로 둔다 */
+      {
+        name: 'album-upload-back', seed: 'plan-upload', expectText: '이미 올라간 사진은 남아요.', fulfill: [{ match: /\/days\/[^/]+\/photos$/, method: 'POST', respond: () => new Promise(() => {}) }],
+        actions: [
+          { click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { back: true }, { focus: 'body:not(:has(.myworld-dialog)) .album' },
+          { files: ['.album input[type="file"]', ALBUM_PHOTOS()] }, { click: '올리기' }, { back: true }, { click: '계속 올리기' },
+          { focus: '.myworld-dialog:has-text("올리는 중 1/2") .btn-secondary' }, { back: true }, { focus: '.myworld-dialog:has-text("올리기를 그만둘까요?") .btn-danger' },
         ],
       },
       /* 서버가 실패로 답하면 창이 남고 까닭과 "다시 시도"가 보인다 */
@@ -1901,10 +1937,36 @@ async function expectNoLogin(page, silent, scene, base) {
   if (!back.startsWith(base)) throw new Error('로그인 화면에 넘긴 redirect_uri 가 이 앱의 주소가 아니다');
 }
 
+/* 두 손가락으로 벌려 화면을 키운 뒤 한 손가락으로 왼쪽으로 민다. 브라우저가 정말 확대됐는지도 본다 */
+async function pinchThenDrag(page, selector) {
+  const box = await page.locator(selector).first().boundingBox({ timeout: 5000 });
+  const cdp = await page.context().newCDPSession(page);
+  const at = (dx, id) => ({ x: Math.round(box.x + box.width / 2 + dx), y: Math.round(box.y + box.height / 2), id });
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  /* 손가락은 하나씩 닿는다 */
+  await touch('touchStart', [at(-20, 0)]);
+  await touch('touchStart', [at(-20, 0), at(20, 1)]);
+  for (let d = 30; d <= 120; d += 10) await touch('touchMove', [at(-d, 0), at(d, 1)]);
+  await touch('touchEnd', [at(-120, 0)]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(300);
+  const scale = await page.evaluate(() => window.visualViewport.scale);
+  if (scale < 1.2) throw new Error(`두 손가락으로 벌려도 화면이 커지지 않았다 (배율 ${scale})`);
+  await touch('touchStart', [at(60, 0)]);
+  for (let d = 50; d >= -60; d -= 10) await touch('touchMove', [at(d, 0)]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(400);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
+  if (a.back) {
+    await page.evaluate(() => window.history.back());
+    return page.waitForTimeout(500);
+  }
+  if (a.pinch) return pinchThenDrag(page, a.pinch);
   if (a.focused) return expectFocused(page, a.focused);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });

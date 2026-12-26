@@ -19,6 +19,7 @@ import AlbumWarning from './AlbumWarning.jsx';
 import { focusLost } from './eventFocus.js';
 import PlanModal from './PlanModal.jsx';
 import { HEAD_BYTES, takenDay } from './takenDate.js';
+import { useBackClose } from './useBackClose.js';
 import { dayKeyOf } from './weekLayout.js';
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -134,6 +135,12 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
   };
 
   const requestClose = () => { if (running) setAsking(true); else onClose(uploadNotice(rows)); };
+  /* 묻는 창이 떠 있을 때의 뒤로 가기는 그 창만 닫는다(계속 올리기) */
+  useBackClose(() => {
+    if (!running) { requestClose(); return true; }
+    if (!stopping) setAsking(!asking);
+    return false;
+  });
   const stop = () => { stopped.current = true; setStopping(true); setAsking(false); };
 
   const done = countOf(rows, 'done');
@@ -169,7 +176,7 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
       )}
       {asking && (
         <Dialog
-          title="사진을 아직 올리고 있어요" describedBy="album-upload-stop-body" onClose={() => setAsking(false)}
+          title="올리기를 그만둘까요?" describedBy="album-upload-stop-body" onClose={() => setAsking(false)}
           actions={(
             <>
               <button type="button" className="btn-secondary" onClick={() => setAsking(false)}>계속 올리기</button>
@@ -177,7 +184,7 @@ export default function AlbumUpload({ initialRows, calendar, api, onUploaded, on
             </>
           )}
         >
-          <p id="album-upload-stop-body" className="album-delete-body">그만두면 지금 보내는 한 장까지만 올리고 나머지는 올리지 않아요. 이미 올린 사진은 남아요.</p>
+          <p id="album-upload-stop-body" className="album-delete-body">이미 올라간 사진은 남아요. 지금 보내는 한 장까지 올리고 나머지는 올리지 않아요.</p>
         </Dialog>
       )}
     </>

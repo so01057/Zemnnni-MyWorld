@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : PhotoViewer
  * @작성일 : 2026-12-26
- * @설명 : 앨범 사진 크게 보기. 화면을 덮고 좌우 단추·← →·밀기로 넘긴다. 원본을 받는 동안에는 격자가 이미 받은 썸네일을 같은 자리에 깐다.
+ * @설명 : 앨범 사진 크게 보기. 화면을 덮고 좌우 단추·← →·밀기로 넘기고 뒤로 가기로도 닫는다. 원본을 받는 동안에는 격자가 이미 받은 썸네일을 같은 자리에 깐다.
  *        지금 사진의 원본을 먼저 받고, 다 받으면 앞뒤 한 장을 숨겨서 미리 그려 두므로 넘길 때 바로 보인다.
  *        body에 포털로 그려 앱 전체(헤더, 달력)를 뒤 화면으로 막는다. 닫은 뒤의 포커스는 연 쪽(AlbumView)이 돌려준다.
  *
@@ -20,9 +20,12 @@ import { AuthorizedImage, isTopModalLayer, trapTabIn, useModalEscape, useModalLa
 import { downloadName, swipeStep } from './album.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import { handleMenuEscape } from './menuEscape.js';
+import { useBackClose } from './useBackClose.js';
 
 /* 끝에서 이만큼 남으면 다음 쪽을 미리 받는다 */
 const LOAD_AHEAD = 5;
+/* 두 손가락으로 화면을 키웠는지 */
+const isZoomed = () => (window.visualViewport?.scale ?? 1) > 1.05;
 const DOWNLOAD_FAILED = '사진을 내려받지 못했어요. 잠시 후 다시 시도해 주세요.';
 
 /* 원본도 로그인한 요청으로만 받는다. 받은 파일을 이 기기에 저장할 뿐 주소를 밖에 내놓지 않는다 */
@@ -55,6 +58,8 @@ function Slide({ id, current, load, loaded, findThumbnail, url, accessToken, nam
     <div className={`photo-viewer-slide${current ? ' current' : ''}`} aria-hidden={!current} onLoadCapture={(e) => { if (e.target.classList.contains('photo-viewer-img')) onLoaded(id); }}>
       {load && <AuthorizedImage className="photo-viewer-img" url={url} accessToken={accessToken} alt={name} />}
       {thumbnail && !loaded && <img className="photo-viewer-thumb" src={thumbnail} alt="" draggable={false} />}
+      {/* 화면 읽기 도구에는 원본 자리(AuthorizedImage)가 받는 중임을 알린다. 받지 못하면 CSS가 이 표시를 숨기고 자리의 안내가 보인다 */}
+      {load && !loaded && <span className="photo-viewer-loading" aria-hidden="true">사진 받는 중…</span>}
     </div>
   );
 }
@@ -103,7 +108,7 @@ export default function PhotoViewer({
   const [error, setError] = useState('');
   /* 마지막 장에서 다음을 눌러 다음 쪽을 기다리는 사진 id. 쪽이 붙으면 넘어간다 */
   const [waitingAfter, setWaitingAfter] = useState(null);
-  const [zoomed, setZoomed] = useState(false);
+  const [zoomed, setZoomed] = useState(isZoomed); /* 앨범에서 이미 키운 채로 열 수 있다 */
   const [loadedIds, setLoadedIds] = useState(() => new Set()); /* 원본이 그려진 사진 */
   const markLoaded = useCallback((id) => setLoadedIds((ids) => new Set(ids).add(id)), []);
   const forget = useCallback((id) => setLoadedIds((ids) => (ids.has(id) ? new Set([...ids].filter((x) => x !== id)) : ids)), []);
@@ -113,6 +118,7 @@ export default function PhotoViewer({
 
   useModalLayer(overlayRef);
   useModalEscape(overlayRef, () => onClose, { capture: false, skipIf: (e) => e.defaultPrevented });
+  useBackClose(onClose);
   useEffect(() => { closeRef.current?.focus(); }, []);
 
   const step = (by) => {
@@ -156,7 +162,7 @@ export default function PhotoViewer({
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return undefined;
-    const onResize = () => setZoomed(vv.scale > 1.05);
+    const onResize = () => setZoomed(isZoomed());
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, []);
@@ -173,7 +179,7 @@ export default function PhotoViewer({
   }, []);
 
   const point = (touch) => ({ x: touch.clientX, y: touch.clientY });
-  const onTouchStart = (e) => { touchRef.current = e.touches.length === 1 && !zoomed ? point(e.touches[0]) : null; };
+  const onTouchStart = (e) => { touchRef.current = e.touches.length === 1 && !isZoomed() ? point(e.touches[0]) : null; };
   const onTouchEnd = (e) => {
     const by = touchRef.current ? swipeStep(touchRef.current, point(e.changedTouches[0])) : 0;
     touchRef.current = null;
