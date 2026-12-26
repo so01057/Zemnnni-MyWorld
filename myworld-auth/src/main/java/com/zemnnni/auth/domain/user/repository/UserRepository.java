@@ -24,6 +24,11 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, String> {
     Optional<User> findByLoginId(String loginId);
 
+    /* 대소문자만 다른 것까지 같은 아이디로 보고 센다. 가입과 아이디 중복 확인에서만 쓰고, 넘기는 값은 소문자로 맞춘 것이다.
+       전에 만든 아이디에는 대문자가 있을 수 있고 대소문자만 다른 계정이 둘 이상일 수 있어 하나를 찾지 않고 센다 */
+    @Query("select count(u) from User u where lower(u.loginId) = :lowerLoginId")
+    long countByLowerLoginId(@Param("lowerLoginId") String lowerLoginId);
+
     /* 관리자 회원 목록 검색: 로그인 ID 또는 닉네임 포함 (B-9) */
     Page<User> findByLoginIdContainingIgnoreCaseOrNicknameContainingIgnoreCase(String loginId, String nickname, Pageable pageable);
 

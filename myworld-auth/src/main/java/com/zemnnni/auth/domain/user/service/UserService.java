@@ -50,8 +50,9 @@ public class UserService {
     /* 관리자 회원 목록 페이지 크기 상한 (B-9) */
     static final int MAX_PAGE_SIZE = 100;
 
-    /* 글자 값의 길이. 아이디와 닉네임은 칸 길이와 같다 */
-    static final int LOGIN_ID_MAX_LENGTH = 50;
+    /* 글자 값의 길이. 아이디는 새로 만들 때의 길이(칸은 50자이고 전에 만든 아이디는 그대로 쓴다), 닉네임은 칸 길이와 같다 */
+    static final int LOGIN_ID_MIN_LENGTH = 4;
+    static final int LOGIN_ID_MAX_LENGTH = 30;
     static final int NICKNAME_MAX_LENGTH = 50;
     static final int PASSWORD_MAX_LENGTH = 200;
     static final int KEYWORD_MAX_LENGTH = 50;
@@ -133,23 +134,24 @@ public class UserService {
     }
 
     /**
-     * 특정 로그인 ID가 이미 시스템 데이터베이스에 가입되어 있는지 판단합니다.
+     * 특정 로그인 ID가 이미 시스템 데이터베이스에 가입되어 있는지 판단합니다. 대소문자만 다른 것도 같은 아이디로 보고,
+     * 새 아이디로 쓸 수 없는 값은 가입과 같은 오류로 거절합니다.
      *
      * @param loginId 검사 대상 로그인 ID
      * @return 가입되어 있으면 true, 존재하지 않으면 false
      */
     public boolean checkLoginIdExists(final String loginId) {
         requireText(loginId, "아이디");
-        InputText.checkIdentifier(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
-        log.debug("[UserService] 로그인 ID 중복 여부 확인 - loginId: {}", loginId);
-        return userRepository.findByLoginId(loginId).isPresent();
+        final String newLoginId = InputText.newLoginId(loginId, LOGIN_ID_MIN_LENGTH, LOGIN_ID_MAX_LENGTH);
+        log.debug("[UserService] 로그인 ID 중복 여부 확인 - loginId: {}", newLoginId);
+        return userRepository.countByLowerLoginId(newLoginId) > 0;
     }
 
 
     /**
      * 신규 회원 가입 등록 프로세스를 집행합니다.
      *
-     * @param loginId 가입 아이디
+     * @param loginId 가입 아이디 (소문자로 바꿔 저장)
      * @param password 가입 비밀번호
      * @param nickname 유저 닉네임
      * @return 가입 완료된 회원 상세 DTO 객체
@@ -159,19 +161,18 @@ public class UserService {
         requireText(loginId, "아이디");
         requireText(password, "비밀번호");
         final String savedNickname = InputText.nickname(nickname, NICKNAME_MAX_LENGTH);
-        InputText.checkIdentifier(loginId, "아이디", LOGIN_ID_MAX_LENGTH);
+        final String savedLoginId = InputText.newLoginId(loginId, LOGIN_ID_MIN_LENGTH, LOGIN_ID_MAX_LENGTH);
         InputText.check(password, "비밀번호", PASSWORD_MAX_LENGTH);
-        log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", loginId, savedNickname);
+        log.debug("[UserService] 회원 가입 처리 시작 - loginId: {}, nickname: {}", savedLoginId, savedNickname);
 
-        userRepository.findByLoginId(loginId)
-                .ifPresent(u -> { 
-                    throw new ZemnnniException(AuthErrorCode.LOGIN_ID_DUPLICATED); 
-                });
+        if (userRepository.countByLowerLoginId(savedLoginId) > 0) {
+            throw new ZemnnniException(AuthErrorCode.LOGIN_ID_DUPLICATED);
+        }
 
         /* 26자리 소문자 ULID를 직접 발행하여 엔티티에 기입 */
         User newUser = User.builder()
                 .id(UlidUtils.generate())
-                .loginId(loginId)
+                .loginId(savedLoginId)
                 .password(passwordEncoder.encode(password)) /* DelegatingPasswordEncoder 로 비밀번호 단방향 암호화 적재 */
                 .nickname(savedNickname)
                 .status("ACTIVE") /* 기본 활성 상태 */

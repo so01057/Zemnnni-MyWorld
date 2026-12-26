@@ -152,4 +152,58 @@ class InputTextTest {
         assertThat(InputText.nickname(decomposed, 50)).isEqualTo("각".repeat(50));
         assertRejected(() -> InputText.nickname("가".repeat(51), 50), AuthErrorCode.FIELD_TOO_LONG);
     }
+
+    @Test
+    @DisplayName("새 아이디는 영문 소문자, 숫자, _ . - 로 4~30자이고 대문자는 소문자로 바꾼다")
+    void newLoginIdAccepted() {
+        for (String value : new String[] {"abcd", "a".repeat(30), "0123", "t95_user.name-1", "____", "a..b"}) {
+            assertThat(InputText.newLoginId(value, 4, 30)).isEqualTo(value);
+        }
+        assertThat(InputText.newLoginId("T95-User.INI", 4, 30)).isEqualTo("t95-user.ini");
+    }
+
+    @Test
+    @DisplayName("새 아이디의 소문자 바꾸기는 서버 언어 설정을 타지 않는다")
+    void newLoginIdIgnoresDefaultLocale() {
+        java.util.Locale before = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"));
+            assertThat(InputText.newLoginId("T95INI", 4, 30)).isEqualTo("t95ini");
+        } finally {
+            java.util.Locale.setDefault(before);
+        }
+    }
+
+    @Test
+    @DisplayName("새 아이디의 길이: 3자와 31자는 받지 않고 4자와 30자는 받는다")
+    void newLoginIdLength() {
+        assertRejected(() -> InputText.newLoginId("a".repeat(3), 4, 30), AuthErrorCode.FIELD_TOO_SHORT);
+        assertThat(InputText.newLoginId("a".repeat(4), 4, 30)).hasSize(4);
+        assertThat(InputText.newLoginId("a".repeat(30), 4, 30)).hasSize(30);
+        assertRejected(() -> InputText.newLoginId("a".repeat(31), 4, 30), AuthErrorCode.FIELD_TOO_LONG);
+    }
+
+    @Test
+    @DisplayName("새 아이디는 한글, 빈칸, 전각 글자, 닮은 글자, 그 밖의 기호를 받지 않는다")
+    void newLoginIdRejectsOtherCharacters() {
+        String[] rejected = {
+                "홍길동아이디", "t95길동", " t95user", "t95user ", "t95 user", "t95user\n", "t95\tuser", "t95\u0000user",
+                "t95" + of(0xFF41) + "user", "t95" + of(0xFF11) + "user", "t95" + of(0x3000) + "user", "t95" + of(0x00A0) + "user",
+                "t95" + of(0x0430) + "user", "t95" + of(0x03BF) + "user", "t95" + of(0x212A) + "user", "t95" + of(0x0130) + "user",
+                "t95" + of(0x0131) + "user", "t95" + of(0x017F) + "user", "t95" + of(0x00E9) + "user", "t95" + of(0x0661) + "user",
+                "t95" + of(0x200B) + "user", "t95" + of(0x1F600) + "user",
+                "t95@user", "t95+user", "t95/user", "t95%user", "t95'user", "t95:user"};
+        for (String value : rejected) {
+            assertRejected(() -> InputText.newLoginId(value, 4, 30), AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
+        }
+    }
+
+    @Test
+    @DisplayName("소문자 바꾸기는 ASCII로만 된 값에만 한다")
+    void lowerCaseAsciiOnly() {
+        assertThat(InputText.lowerCaseAscii("T95-User")).isEqualTo("t95-user");
+        for (String value : new String[] {"T95길동", "T95" + of(0x212A), "T95" + of(0x0130)}) {
+            assertThat(InputText.lowerCaseAscii(value)).isEqualTo(value);
+        }
+    }
 }
