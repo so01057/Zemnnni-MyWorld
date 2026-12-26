@@ -16,10 +16,11 @@
  *        만드는 중·사진 올리는 중이면 막고 이유를 보인다. 초안 목록 줄마다 DRAFT 버전이면 "이 초안 지우기"(확인 창, 지우면 목록을 다시 읽는다).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ProgressBar } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, isLocked, lockedNotice, patchBody, resolveConceptId, reviewPath, validateForm,
+  LIMITS, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, isLocked, lockedNotice, parkedManualPlaces, patchBody, resolveConceptId, reviewPath, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -41,6 +42,7 @@ import {
 } from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
+import { usesManualText } from '../lib/place.js';
 
 const NEW_QUEUE = 'new';
 
@@ -157,7 +159,7 @@ export function SponsorField({ fid, form, setForm, errors, review, templates, re
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedLocation, review, templates }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, placeMode, setPlaceMode, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -172,8 +174,10 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, readOnly, savedL
       <fieldset className="form-grid" disabled={readOnly}>
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
-      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} nextId={fid('category')} value={form.place} readOnly={readOnly}
-                   onChange={(place) => setForm((f) => ({ ...f, place }))} />
+      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} value={form.place} readOnly={readOnly}
+                   onChange={(place) => setForm((f) => ({ ...f, place }))}
+                   mode={placeMode} onModeChange={setPlaceMode} manual={form.manualPlace} errors={errors} onErrors={setErrors}
+                   onManualChange={(manualPlace) => setForm((f) => ({ ...f, manualPlace }))} />
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
@@ -210,7 +214,7 @@ function OldLocation({ fid, saved, value, readOnly, onClear }) {
                   onClick={() => { setCleared(true); onClear(); }}>지우기</button>
         )}
       </div>
-      {!readOnly && <span className="field-hint" id={fid('location-hint')}>이제 위치는 지도 장소로 골라요. 이 글은 고칠 수 없고 지울 수만 있어요.</span>}
+      {!readOnly && <span className="field-hint" id={fid('location-hint')}>이제 위치는 장소 칸에서 골라요. 이 글은 고칠 수 없고 지울 수만 있어요.</span>}
     </div>
   );
 }
@@ -340,8 +344,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
   }), []);
   const [drafts, setDrafts] = useState(null);
-  const [form, setForm] = useState(() => formFromReview(null));
+  const [form, setForm] = useState(() => {
+    const empty = formFromReview(null);
+    return { ...empty, manualPlace: parkedManualPlaces.get(reviewId) ?? empty.manualPlace };
+  });
+  useEffect(() => { parkedManualPlaces.delete(reviewId); }, [reviewId]);
   const [errors, setErrors] = useState({});
+  const [placeMode, setPlaceMode] = useState('search'); /* 장소를 넣는 길: search | manual */
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [draftError, setDraftError] = useState(null);
@@ -362,7 +371,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const { poll, restart } = useDraftPolling(reviews, review, setReview, () => { setMessage(''); setFinished(true); });
 
   const loader = useMemo(
-    () => createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }),
+    () => createReviewLoader({
+      reviews, reviewId, setReview, setDrafts,
+      /* 서버 값으로 폼을 채울 때도 직접 넣기 칸의 글은 둔다 */
+      setForm: (next) => setForm((cur) => (typeof next === 'function' ? next(cur) : { ...next, manualPlace: cur.manualPlace })),
+    }),
     [reviews, reviewId, setReview],
   );
 
@@ -477,8 +490,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 검사. 문제가 있으면 첫 칸으로 포커스를 옮기고 false */
   const check = () => {
-    const found = validateForm(form, { concepts: concepts.list ?? [] });
+    const found = validateForm(form, { concepts: concepts.list ?? [], placeMode });
     setErrors(found);
+    /* 직접 넣기 글을 저장할 때는(고른 장소 없이 검색 길에 있어도) 그 칸이 보이게 한 뒤 포커스 */
+    if (usesManualText(form, placeMode)) flushSync(() => setPlaceMode('manual'));
     return !focusError(found);
   };
 
@@ -500,24 +515,25 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
-      const created = await reviews.create(createBody(form));
+      const created = await reviews.create(createBody(form, placeMode));
+      if (!usesManualText(form, placeMode)) parkedManualPlaces.set(created.reviewId, form.manualPlace);
       uploads.move(NEW_QUEUE, created.reviewId);
       if (thenDraft) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
       return null;
     }
-    const body = patchBody(review, form);
+    const body = patchBody(review, form, placeMode);
     if (!body) return 'same';
     const next = await reviews.update(reviewId, body);
     if (!body.menus) {
       setReview(next);
-      setForm(formFromReview(next));
+      setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
       return 'saved';
     }
     /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
     const before = review.photos ?? [];
     setReview({ ...next, photos: photosAfterMenus(before, next.menus) });
-    setForm(formFromReview(next));
+    setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
     await reloadReview();
     return clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved';
   };
@@ -629,7 +645,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         {isNew && <p className="muted small page-lead">가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.</p>}
       </section>
       <form ref={formRef} className="stack" onSubmit={(e) => e.preventDefault()} noValidate aria-label="리뷰 입력">
-        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
+        <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={setForm} errors={errors} setErrors={setErrors} placeMode={placeMode} setPlaceMode={setPlaceMode} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
         <section className="card" aria-labelledby={fid('menus-label')}>
           <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
           {!readOnly && <p className="muted small">한 줄에 메뉴 하나. 초안이 메뉴 이름을 그대로 써요. 가격은 적고 싶을 때만.</p>}

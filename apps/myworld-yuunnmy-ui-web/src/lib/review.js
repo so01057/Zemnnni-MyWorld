@@ -9,7 +9,7 @@
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
-import { cleanPlace, samePlace } from './place.js';
+import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceValue, samePlace, usesManualText } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
 
@@ -40,6 +40,7 @@ export function formFromReview(review) {
     category: review?.category ?? '',
     location: review?.location ?? '',
     place: cleanPlace(review?.place),
+    manualPlace: emptyManualPlace(),
     menus: menusFromReview(review?.menus),
     points: pointsFromReview(review?.points),
     conceptId: review?.conceptId ?? '',
@@ -48,8 +49,23 @@ export function formFromReview(review) {
   };
 }
 
+/* 보낼 장소: 화면에 보이는 것(place.js usesManualText). 직접 넣기 글을 쓸 때인데 틀리면 고른 장소를 둔다(validateForm이 먼저 막는다) */
+export function placeToSave(form, mode = 'search') {
+  if (!usesManualText(form, mode) || Object.keys(manualPlaceErrors(form.manualPlace, form.storeName)).length) return form.place;
+  return manualPlaceValue(form.manualPlace, form.storeName);
+}
+
+/* 저장 뒤의 폼: 서버 값으로 맞추되, 저장에 쓰지 않은 직접 넣기 글은 남긴다 */
+export function formAfterSave(review, current, mode) {
+  const next = formFromReview(review);
+  return usesManualText(current, mode) ? next : { ...next, manualPlace: current.manualPlace };
+}
+
+/* 새 리뷰를 만들면 화면이 새로 열린다. 저장에 쓰지 않은 직접 넣기 글을 그 리뷰 화면으로 넘긴다 */
+export const parkedManualPlaces = new Map();
+
 /* POST 본문: 폼 전체. memo·location은 보내지 않는다. 고른 컨셉·장소가 없으면 그 칸을 빼고 보낸다 */
-export function createBody(form) {
+export function createBody(form, placeMode) {
   const body = {
     storeName: form.storeName.trim(),
     category: form.category.trim(),
@@ -60,7 +76,7 @@ export function createBody(form) {
   Object.assign(body, sponsorCreateFields(form));
   const extra = cleanExtraRequest(form.extraRequest);
   if (extra) body.extraRequest = extra;
-  const place = cleanPlace(form.place);
+  const place = cleanPlace(placeToSave(form, placeMode));
   if (place) body.place = place;
   return body;
 }
@@ -69,13 +85,14 @@ export function createBody(form) {
  * PATCH 본문: 바뀐 칸만. 메뉴·포인트는 정리한 값이 바뀌면 통째로, 장소를 지우면 null을 보낸다. 바뀐 것이 없으면 null.
  * 위치는 예전 값을 지웠을 때만 빈 글자로 보낸다(서버는 빈 위치를 지우기로 받는다). 새로 적을 수는 없다
  */
-export function patchBody(original, form) {
+export function patchBody(original, form, placeMode) {
   const before = formFromReview(original);
   const body = {};
   if (form.storeName.trim() !== before.storeName) body.storeName = form.storeName.trim();
   if (form.category.trim() !== before.category) body.category = form.category.trim();
   if (before.location && !form.location.trim()) body.location = '';
-  if (!samePlace(form.place, before.place)) body.place = cleanPlace(form.place);
+  const place = placeToSave(form, placeMode);
+  if (!samePlace(place, before.place)) body.place = cleanPlace(place);
   if (!sameMenus(form.menus, before.menus)) body.menus = cleanMenus(form.menus);
   if (!samePoints(form.points, before.points)) body.points = cleanPoints(form.points);
   if (form.conceptId && form.conceptId !== before.conceptId) body.conceptId = form.conceptId;
@@ -90,10 +107,11 @@ export function patchBody(original, form) {
  * 입력 검사. 서버도 같은 한도로 다시 본다. 문제가 없으면 빈 객체.
  * concepts(고를 수 있는 ACTIVE 목록)가 하나 이상이면 그중 하나를 골라야 한다. 예전 리뷰의 컨셉이 보관됐으면 다시 고른다.
  */
-export function validateForm(form, { concepts = [] } = {}) {
+export function validateForm(form, { concepts = [], placeMode = 'search' } = {}) {
   const errors = {};
   if (!form.storeName.trim()) errors.storeName = '가게 이름을 적어 주세요.';
   else if (form.storeName.trim().length > LIMITS.storeName) errors.storeName = `가게 이름은 ${LIMITS.storeName}자까지예요.`;
+  if (usesManualText(form, placeMode)) Object.assign(errors, manualPlaceErrors(form.manualPlace, form.storeName));
   if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
   Object.assign(errors, menuErrors(form.menus));
   Object.assign(errors, pointErrors(form.points));
@@ -104,10 +122,10 @@ export function validateForm(form, { concepts = [] } = {}) {
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 직접 넣기(이름 → 주소) → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
+const FIELD_ORDER = ['storeName', 'placeName', 'placeAddress', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors) {
   const keys = Object.keys(errors ?? {});

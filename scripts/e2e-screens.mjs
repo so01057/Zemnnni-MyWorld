@@ -204,6 +204,29 @@ const SAME_STORE_FULFILL = [
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
 ];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
+const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
+const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
+/* 이름이 두 줄이라 나누지 못하는 공유 글 */
+const MANUAL_SHARE_UNSPLIT = MANUAL_SHARE.replace('지어낸 국수집', '지어낸 국수집\n별관');
+/* 직접 넣기에 주소를 적고 검색 길로 돌아온다 */
+const MANUAL_THEN_SEARCH = [
+  { click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }, { click: '검색해서 고르기' }, { wait: 300 },
+];
+const PICK_FIRST_PLACE = [{ click: '네이버에서 찾기' }, { wait: 500 }, { css: '.place-result' }, { wait: 300 }];
+/* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
+const MANUAL_PLACE_LOCKED_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
+    if (review && typeof review === 'object') {
+      review.status = 'CONFIRMED';
+      review.place = { name: '가상 국수집', category: '', address: '', roadAddress: MANUAL_ADDRESS, mapx: '', mapy: '', link: '' };
+    }
+    return route.fulfill({ response: res, json });
+  },
+}];
 const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
@@ -893,7 +916,7 @@ const NOTIFY_NEW_BELOW_FULFILL = [
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
- *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
+ *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다) | { paste: ['선택자', '글'] } (그 칸에 여러 줄 글을 붙여 넣는다)
  *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
@@ -1454,9 +1477,72 @@ const APPS = {
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
+      /*
+       * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
+       * 검색 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
+       */
+      {
+        name: 'place-no-results-to-manual', seed: true, only: 'mobile', expectText: '이 주소로 넣기',
+        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '주소 직접 넣기' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"]' }],
+      },
+      {
+        name: 'place-manual-form', seed: true, expectText: '이 주소로 넣기',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
+      },
+      {
+        name: 'place-manual-empty', seed: true, only: 'mobile', expectText: '주소를 적어 주세요.',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { click: '이 주소로 넣기' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"][aria-invalid="true"]' }],
+      },
+      /* 키보드만으로: 주소 칸에서 Enter면 카드가 되고 "고치기"에 포커스 */
+      {
+        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기', '네이버 지도에서 보기'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
+          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }],
+      },
+      /* 공유 글을 붙여 넣으면 나눠 넣었다고 보이고, 링크만 빼면 포커스는 주소 칸 */
+      {
+        name: 'place-manual-share', seed: true, expectText: '이름과 주소를 나눠 넣었어요. 지도 링크도 함께 담았어요.',
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
+          { wait: 300 }, { valueIs: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
+      },
+      {
+        name: 'place-manual-unlink', seed: true, only: 'mobile', expectText: '이름과 주소를 나눠 넣었어요.', noText: ['지도 링크 빼기', '지도 링크도 함께 담았어요.'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
+          { wait: 300 }, { click: '지도 링크 빼기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' }],
+      },
+      /* 나누지 못한 공유 글은 주소만 남기라고 알린다 */
+      {
+        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE_UNSPLIT] }, { wait: 300 }],
+      },
+      /* 화면에 보이는 것이 저장된다: 검색 길에서 저장될 글, 카드와 글이 함께 보일 때 저장되는 쪽 */
+      { name: 'place-manual-text-in-search', seed: true, only: 'mobile', expectText: `저장하면 직접 넣기에 적은 장소가 들어가요: 가상 국수집, ${MANUAL_ADDRESS}`, actions: MANUAL_THEN_SEARCH },
+      {
+        name: 'place-manual-over-card', seed: true, only: 'mobile', expectText: '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.',
+        fulfill: PLACES_FULFILL, actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { click: '직접 넣기' }, { wait: 300 }],
+      },
+      /* 검색 길에서 지우고 저장하면 전에 적은 글이 들어가지 않는다(바뀐 것이 없다고 답한다) */
+      {
+        name: 'place-cleared-in-search-save', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.', noText: ['직접 넣음', '이 주소로 넣기', '저장하면 직접 넣기에 적은 장소가'],
+        fulfill: PLACES_FULFILL,
+        actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { css: '.place-picker .place-actions button:has-text("지우기")' }, { wait: 300 }, { click: '저장' }, { wait: 500 }],
+      },
+      /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로 */
+      {
+        name: 'place-manual-name-enter', seed: true, only: 'mobile', expectText: '주소 (필수)', noText: ['주소를 적어 주세요.', '직접 넣음'],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { focus: 'input[id$="placeName"]' }, { press: 'Enter' }, { wait: 300 },
+          { focusedOn: 'input[id$="placeAddress"]:not([aria-invalid])' }],
+      },
+      {
+        name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
+        fulfill: MANUAL_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
+      },
       /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
-        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '지도 장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
+        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
         fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
@@ -2279,6 +2365,13 @@ async function act(page, a, variant) {
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
+  if (a.paste) {
+    return page.locator(a.paste[0]).first().evaluate((el, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, a.paste[1], { timeout: 5000 });
+  }
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
     return page.waitForTimeout(500);

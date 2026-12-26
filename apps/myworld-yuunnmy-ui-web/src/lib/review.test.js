@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createBody, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, isLocked, lockedNotice, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
+  createBody, formAfterSave, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, isLocked, lockedNotice, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
+import { manualAfterPlaceChange, placeSaveNotice } from './place.js';
 
 const review = {
   storeName: '가상 식당', category: '맛집', location: '', sponsoredYn: 'Y', sponsorText: null,
@@ -298,4 +299,61 @@ test('작가에게 추가 요청(T-40bi): 폼으로 옮기고, 만들 때 담고
   assert.match(validateForm({ ...form, extraRequest: '가'.repeat(1001) }).extraRequest, /1000자/);
   assert.equal(firstErrorField({ extraRequest: 'x', conceptId: 'y' }), 'conceptId');
   assert.equal(firstErrorField({ extraRequest: 'x' }), 'extraRequest');
+});
+
+const PLACELESS = { storeName: '지어낸 국수', category: '', menus: [{ name: '지어낸 국수', price: '' }], points: ['지어낸 포인트'], conceptId: '', place: null };
+const PICKED = { name: '지어낸 검색 가게', category: '', address: '', roadAddress: '지어낸로 9', mapx: '1', mapy: '1', link: '' };
+const withText = (original, address = '지어낸로 1') => {
+  const form = formFromReview(original);
+  return { ...form, manualPlace: { ...form.manualPlace, address } };
+};
+
+test('저장: 검색 길에서 고른 카드가 있으면 카드를 저장하고 적다 만 글은 남긴다', () => {
+  const original = { ...PLACELESS, place: PICKED };
+  const form = withText(original, '지어');
+  assert.equal(patchBody(original, form, 'search'), null);
+  assert.equal(createBody(form, 'search').place.name, PICKED.name);
+  assert.equal(validateForm(form, { placeMode: 'search' }).placeAddress, undefined);
+  assert.equal(formAfterSave(original, form, 'search').manualPlace.address, '지어');
+});
+
+test('저장: 직접 넣기 길에 글이 있으면 그 글을 장소로 보내고, 틀리면 그 칸 오류', () => {
+  const original = { ...PLACELESS, place: PICKED };
+  const form = withText(original);
+  assert.equal(patchBody(original, form, 'manual').place.roadAddress, '지어낸로 1');
+  assert.equal(createBody(form, 'manual').place.name, '지어낸 국수');
+  assert.equal(formAfterSave(original, form, 'manual').manualPlace.address, '');
+  const empty = { ...form, manualPlace: { ...form.manualPlace, address: '', name: '지어낸 분점' } };
+  const errors = validateForm(empty, { placeMode: 'manual' });
+  assert.equal(errors.placeAddress, '주소를 적어 주세요.');
+  assert.equal(firstErrorField(errors), 'placeAddress');
+});
+
+test('저장: 검색 길이어도 고른 장소가 없으면 적은 글을 버리지 않는다', () => {
+  const form = withText(PLACELESS);
+  assert.equal(patchBody(PLACELESS, form, 'search').place.roadAddress, '지어낸로 1');
+  assert.equal(validateForm(withText(PLACELESS, 'x'.repeat(201)), { placeMode: 'search' }).placeAddress, '주소는 200자까지예요.');
+  assert.equal(patchBody(PLACELESS, formFromReview(PLACELESS), 'search'), null);
+});
+
+test('저장 순서: 직접 넣기에 적음 → 검색에서 고름 → 지우기 → 저장이면 장소 없이 저장되고 안내도 없다', () => {
+  const original = { ...PLACELESS, place: PICKED };
+  const picked = withText(original);
+  const form = { ...picked, place: null, manualPlace: manualAfterPlaceChange(picked.manualPlace, { cleared: true, mode: 'search' }) };
+  assert.equal(placeSaveNotice(form, 'search'), '');
+  assert.deepEqual(patchBody(original, form, 'search'), { place: null });
+  assert.equal('place' in createBody(form, 'search'), false);
+  assert.equal(validateForm(form, { placeMode: 'search' }).placeAddress, undefined);
+  /* 저장 뒤에도 글은 칸에 남고 다시 저장해도 들어가지 않는다. 직접 넣기 길을 열어 글이 보이면 그 글이 저장된다 */
+  const after = formAfterSave(PLACELESS, form, 'search');
+  assert.equal(after.manualPlace.address, '지어낸로 1');
+  assert.equal(patchBody(PLACELESS, after, 'search'), null);
+  assert.equal(patchBody(PLACELESS, after, 'manual').place.roadAddress, '지어낸로 1');
+});
+
+test('저장 순서: 직접 넣기에 적음 → 검색 길로 감 → 저장이면 안내한 그 글이 저장된다', () => {
+  const form = withText(PLACELESS);
+  const { place } = patchBody(PLACELESS, form, 'search');
+  assert.equal(place.roadAddress, '지어낸로 1');
+  assert.ok(placeSaveNotice(form, 'search').endsWith(`${place.name}, ${place.roadAddress}`));
 });
