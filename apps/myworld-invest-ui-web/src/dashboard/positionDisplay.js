@@ -14,7 +14,7 @@ export const NO_VALUE = '-';
 
 export const REASON_UNSUPPORTED_BROKER = 'UNSUPPORTED_BROKER';
 
-export const MANUAL_FX_NOTICE = '환율을 받지 못해 해외 직접 입력 종목은 합계에서 빠졌어요';
+export const MANUAL_FX_NOTICE = '환율을 받지 못해 해외 종목은 합계에서 빠졌어요';
 export const STALE_NOTICE = '토스에서 일부를 받지 못해 조금 전 값을 보여 드려요.';
 export const ACCOUNT_FALLBACK_NOTICE = '저장한 계좌를 찾지 못해 첫 계좌를 보여 드려요. 계좌를 다시 골라 주세요.';
 
