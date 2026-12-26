@@ -320,11 +320,29 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 ## 로그인 세션 (`useAuthSession`, `LoginRequired`)
 
-`useAuthSession(gatewayUrl)`은 `{ accessToken, checking, isLoggedIn, loginStalled, api, refresh, expire, logout }`을 돌려준다. 토큰은 SSO silent 로그인(`/api/v1/auth/silent`, refresh 쿠키)으로 받아 메모리에만 둔다. 로그인 화면(auth-ui)은 돌려보내는 주소에 토큰을 붙이지 않는다. 옛 auth-ui와 섞여 배포되는 동안을 위해 주소에 `accessToken`이 있으면 아직 읽고 바로 지운다(없애는 때와 할 일은 `docs/explanation/jwt-security.md` 4.4).
+`useAuthSession(gatewayUrl)`은 `{ accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, refresh, expire, logout }`을 돌려준다. 토큰은 SSO silent 로그인(`/api/v1/auth/silent`, refresh 쿠키)으로 받아 메모리에만 둔다. 로그인 화면(auth-ui)은 돌려보내는 주소에 토큰을 붙이지 않는다. 옛 auth-ui와 섞여 배포되는 동안을 위해 주소에 `accessToken`이 있으면 아직 읽고 바로 지운다(없애는 때와 할 일은 `docs/explanation/jwt-security.md` 4.4).
 
 `logout()`은 서버 로그아웃(`serverLogout`)이 됐을 때만(2xx, 이미 로그아웃된 401) 토큰을 비우고 `true`를 돌려준다. 503은 `Retry-After`(없으면 1초, 길어도 5초) 뒤 한 번 다시 보낸다. 그래도 안 되거나, 네트워크 오류거나, 요청 하나가 20초 안에 응답하지 않아 끊으면 토큰을 그대로 두고 `showToast(LOGOUT_FAILED_MESSAGE, { persist: true })`("로그아웃하지 못했어요. 다시 시도해 주세요.")를 띄운 뒤 `false`를 돌려준다. 요청 중에 다시 부르면 새로 보내지 않고 같은 결과를 기다린다. 다시 시도하면 앞의 실패 안내를 치운다.
 
 `AppHeader`의 `moreActions`는 `onClick`이 돌려준 Promise가 끝날 때까지 메뉴를 연 채로 두고 그 버튼의 글자를 `pendingLabel`(로그아웃은 "로그아웃하는 중…")로 바꾼다. `disabled`가 아니라 `aria-disabled`·`aria-busy`라 포커스는 버튼에 남고, 다시 눌러도 요청은 한 번이다. 기다리는 동안 메뉴를 닫아도 요청은 이어지고, 다시 열면 진행 중으로 보인다. `false`로 끝나거나 실패하면 버튼이 풀리고 메뉴와 포커스는 그대로다. 그 밖에는 메뉴를 닫는다. 공통 헤더가 없는 화면의 버튼은 `usePendingActions()`(`pendingKeys`, `isRunning(key)`, `run(key, action)`)와 `PendingStatus`(늘 그려 두는 숨은 `role="status"` 칸)로 같은 동작을 만든다(yuunnmy `LogoutButton`). 확인은 `src/pendingActions.test.js`, `src/auth/logout.test.js`.
+
+### 로그인을 확인하지 못하면
+
+silent의 결과는 셋이고, 로그아웃으로 보는 것은 "끝남"뿐이다(`src/silentAuth.js`).
+
+| 결과 | 언제 | `refresh()` |
+|---|---|---|
+| 토큰 | 2xx와 `accessToken` | 토큰으로 풀린다 |
+| 끝남 | 401, 그리고 408과 429를 뺀 다른 4xx | `null`로 풀린다 |
+| 확인 못 함 | 408, 429, 5xx, 네트워크 오류, 10초 넘게 답 없음, 깨진 본문, 토큰 없는 2xx | `ApiError`(`code` `LOGIN_UNVERIFIED`)로 거절된다 |
+
+- 쓰던 중(토큰이 있음)에 확인하지 못하면 토큰과 화면을 그대로 둔다. 401을 받은 요청은 "로그인을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요."가 든 `ApiError`로 끝나고, 다음 요청 때 다시 확인한다. 이 오류의 `status`는 서버가 준 값이 아니라 잠깐의 실패를 뜻하는 503이다.
+- 처음 열 때 확인하지 못하면 `loginUnverified`가 `true`다. 망이 돌아오거나(`online`) 화면으로 돌아오면(`visibilitychange`) 스스로 다시 확인하고, `retryLogin()`으로도 다시 확인한다. 그동안 `loginUnverified`와 `checking`이 함께 `true`다. 로그인 없이 보는 화면(home, 블로그 글)은 이 값을 보지 않는다.
+- 스스로 다시 보내는 것은 1초, 3초, 8초 뒤(저마다 최대 30% 늘려 흩는다)이고, 첫 요청을 보낸 때부터 25초 안에만 한다. 25초가 지나면 분명한 답을 받을 때까지 부를 때마다 한 번씩만 보낸다. 429는 그 대신 `Retry-After`만큼(읽을 수 없으면 10초, 길어도 60초) 기다린다.
+- 동시에 여러 곳(API 요청, 화면 첫 확인, 실시간 연결)이 불러도 나가는 요청은 하나다.
+- 앱이 직접 여는 연결은 `refresh()`가 거절되면 연결만 끊긴 것으로 다루어 다시 붙고, `null`일 때만 멈춘다. 거절을 `null`로 바꿔 삼키지 않는다.
+
+확인은 `src/silentAuth.test.js`(분류, 재시도, 쓰던 중)와 `src/auth/loginUnverified.test.js`(처음 열 때).
 
 ### 잠깐 뜨는 안내 (`showToast`)
 
@@ -356,15 +374,19 @@ Escape는 `handleModalEscape`가 window capture 단계에서 받아 전파를 �
 
 ```jsx
 if (checking || !isLoggedIn) {
-  return <LoginRequired checking={checking} stalled={loginStalled} onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />;
+  return (
+    <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin}
+                   onLogin={() => redirectToLogin(AUTH_UI_URL, returnTo)} />
+  );
 }
 ```
 
 - `checking`: "로그인 확인 중…"(`role="status"`). silent는 보통 금방 끝나므로 0.4초 뒤에 나타난다.
 - `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
-- 둘 다 아니면 `onLogin`을 한 번 부른다.
+- `unverified`(`loginUnverified`): 로그인했는지 모른다. 로그인 화면으로 보내지 않고 "연결하지 못했어요"와 "다시 시도" 버튼(`onRetry`)을 보인다. 다시 확인하는 동안에는 안내를 둔 채 버튼만 "확인하는 중…"(`aria-disabled`)이 된다.
+- 셋 다 아니면 `onLogin`을 한 번 부른다.
 
-"막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginStalled`를 보고 자기 안내를 그린다. 문구는 `LOGIN_STALLED_TITLE`·`LOGIN_STALLED_BODY`를 같이 쓰고, 그때 `dismissToast()`를 부른다.
+"막 돌아왔다"는 `redirectToLogin`이 떠나기 전에 sessionStorage에 남기는 표시(`myworld.loginReturn`, 값 `1`. 토큰이나 사용자 정보 없음)로 안다. 표시는 한 번 읽으면 지운다. sessionStorage를 쓸 수 없으면(쿠키를 막은 브라우저) 표시가 있는 것으로 본다. 판단은 `src/auth/session.js`, 확인은 `src/auth/session.test.js`. 로그인이 필요 없는 화면(home, 블로그 글)은 `LoginRequired`를 쓰지 않고, 화면 일부만 막는 곳(블로그 운영 관리)은 `loginUnverified`와 `loginStalled`를 보고 자기 안내를 그린다. 문구는 `LOGIN_UNVERIFIED_TITLE`·`LOGIN_UNVERIFIED_BODY`와 `LOGIN_STALLED_TITLE`·`LOGIN_STALLED_BODY`를 같이 쓰고, `loginStalled` 안내를 보일 때 `dismissToast()`를 부른다.
 
 ## 그 밖의 컴포넌트
 

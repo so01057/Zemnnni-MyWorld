@@ -242,13 +242,33 @@ test('갱신한 뒤에도 401이면 멈춘다: 더 붙지 않고 상태는 stopp
   assert.equal(s.clock.pending(), 0);
 });
 
-test('갱신이 실패하면(빈 값이나 오류) 멈춘다', async () => {
+test('로그인이 끝났으면(갱신이 빈 값으로 끝남) 멈춘다', async () => {
   const empty = start([{ status: 401 }]);
   await empty.done;
   assert.deepEqual([empty.calls.length, empty.statuses.at(-1)], [1, STREAM_STATUS.STOPPED]);
-  const thrown = start([{ status: 401 }], { refresh: async () => { throw new Error('fake'); } });
-  await thrown.done;
-  assert.deepEqual([thrown.calls.length, thrown.statuses.at(-1)], [1, STREAM_STATUS.STOPPED]);
+});
+
+test('gateway가 1분 꺼졌다 켜지고 그사이 로그인을 확인하지 못해도 멈추지 않고 스스로 다시 붙는다', async () => {
+  let up = true;
+  const s = start(
+    [{}, { fail: true }, { status: 502 }, { status: 401 }, { status: 401 }, { fail: true }, { status: 401 }, {}],
+    { refresh: async () => { if (!up) throw new Error('made-up'); return 'fresh-token'; } },
+  );
+  await flush();
+  s.calls[0].send(UNREAD);
+  await flush();
+  up = false;
+  s.calls[0].drop();
+  await s.clock.advance(60000);
+  assert.equal(s.statuses.at(-1), STREAM_STATUS.RECONNECTING);
+  assert.equal(s.refreshes.length, 2);
+  up = true;
+  await s.clock.advance(30000);
+  assert.equal(s.statuses.at(-1), STREAM_STATUS.LIVE);
+  assert.ok(!s.statuses.includes(STREAM_STATUS.STOPPED));
+  assert.equal(s.calls.at(-1).headers.Authorization, 'Bearer fresh-token');
+  s.controller.abort();
+  await s.done;
 });
 
 test('한 번 붙은 뒤의 401은 다시 갱신을 거친다', async () => {

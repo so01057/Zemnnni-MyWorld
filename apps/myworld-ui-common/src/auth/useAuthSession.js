@@ -6,6 +6,8 @@
  *        그것을 먼저 쓴다. 호환용), 공용 API 클라이언트를 만들어 준다.
  *        로그인 화면에서 막 돌아왔는데 silent가 실패하면 loginStalled가 true다. 이때 앱은 로그인 화면으로
  *        다시 보내지 않고 LoginRequired 안내를 보인다(돌려보내기 → silent 실패 → 로그인으로 보내기가 되풀이되지 않게).
+ *        silent의 답을 받지 못하면(5xx, 네트워크 오류, 요청 제한 등) 로그아웃으로 보지 않는다. 처음 열 때면 loginUnverified가 true이고,
+ *        망이 돌아오거나 화면으로 돌아오거나 retryLogin을 부르면 다시 확인한다(그동안 checking도 true). 쓰던 중이면 토큰을 그대로 둔다.
  *        만료 처리(expire)는 앱마다 달랐던 것을 하나로 정했다: 401 → silent 재발급 → 재시도, 그래도 401이면
  *        토큰만 비운다(SSO 세션이 이미 끝난 상태라 서버 로그아웃은 하지 않는다). 로그인 화면 이동은
  *        토큰이 빈 것을 보고 앱이 정한다.
@@ -16,7 +18,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createApiClient } from '../api/client.js';
-import { trySilentLogin } from '../silentAuth.js';
+import { createSilentLogin } from '../silentAuth.js';
 import { dismissToast, showToast } from '../toast.js';
 import {
   LOGOUT_FAILED_MESSAGE, USER_CHANGED_MESSAGE, clearAccessTokenFromUrl, createLogout, createRefresh, readAccessTokenFromUrl,
@@ -27,6 +29,7 @@ export function useAuthSession(gatewayUrl) {
   const [accessToken, setAccessToken] = useState(readAccessTokenFromUrl);
   const [checking, setChecking] = useState(() => !accessToken);
   const [loginStalled, setLoginStalled] = useState(false);
+  const [loginUnverified, setLoginUnverified] = useState(false);
   const tokenRef = useRef(accessToken);
   tokenRef.current = accessToken;
 
@@ -34,28 +37,13 @@ export function useAuthSession(gatewayUrl) {
 
   useEffect(() => { if (takeUserChangedNotice()) showToast(USER_CHANGED_MESSAGE); }, []);
 
-  useEffect(() => {
-    const returned = returnedFromLoginOnce();
-    if (accessToken) { setChecking(false); return undefined; }
-    let cancelled = false;
-    trySilentLogin(gatewayUrl).then((token) => {
-      if (cancelled) return;
-      if (token) setAccessToken(token);
-      else if (returned) setLoginStalled(true);
-      setChecking(false);
-    });
-    return () => { cancelled = true; };
-    // 첫 진입 때 한 번만 확인한다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const expire = useCallback(() => {
     tokenRef.current = '';
     setAccessToken('');
   }, []);
 
   const refresh = useMemo(() => createRefresh({
-    requestToken: () => trySilentLogin(gatewayUrl),
+    requestToken: createSilentLogin(gatewayUrl),
     getToken: () => tokenRef.current,
     onToken: (token) => {
       tokenRef.current = token;
@@ -77,6 +65,37 @@ export function useAuthSession(gatewayUrl) {
     },
   }), [gatewayUrl, expire]);
 
+  /* 토큰 없이 연 화면의 확인. 처음과 다시 확인이 같은 길이다 */
+  const checkLogin = useCallback(() => {
+    setChecking(true);
+    refresh().then((token) => {
+      if (!token && returnedFromLoginOnce()) setLoginStalled(true);
+      setLoginUnverified(false);
+      setChecking(false);
+    }, () => {
+      setLoginUnverified(true);
+      setChecking(false);
+    });
+  }, [refresh]);
+
+  useEffect(() => {
+    returnedFromLoginOnce();
+    if (!tokenRef.current) checkLogin();
+    // 첫 진입 때 한 번만 확인한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!loginUnverified) return undefined;
+    const onVisible = () => { if (document.visibilityState === 'visible') checkLogin(); };
+    window.addEventListener('online', checkLogin);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', checkLogin);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loginUnverified, checkLogin]);
+
   /* 앱이 onClick에 그대로 넘기므로(인자로 클릭 이벤트가 온다) 인자는 받지 않는다 */
   const logout = useMemo(() => createLogout({
     request: () => {
@@ -94,5 +113,5 @@ export function useAuthSession(gatewayUrl) {
     onAuthFailed: expire,
   }), [gatewayUrl, refresh, expire]);
 
-  return { accessToken, checking, isLoggedIn: !!accessToken, loginStalled, api, refresh, expire, logout };
+  return { accessToken, checking, isLoggedIn: !!accessToken, loginStalled, loginUnverified, retryLogin: checkLogin, api, refresh, expire, logout };
 }
