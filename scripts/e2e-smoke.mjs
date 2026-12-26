@@ -228,6 +228,19 @@ await step('invest: 받은 배당은 키가 없으면 0원 요약과 빈 목록,
   return '0원, 빈 목록';
 });
 
+/* 토스 키를 등록하면 invest가 실제 토스를 부르므로, 키가 없을 때의 모양까지만 본다(T-76d) */
+await step('invest: 시장 지표는 키가 없으면 빈 목록, 로그인 없이 401, 대시보드에 장 상태가 있음', async () => {
+  const path = '/api/v1/invest/market/indicators';
+  const anonymous = await call('GET', path, undefined, { auth: false });
+  expect(anonymous.status === 401, `로그인 없음 status ${anonymous.status}`);
+  const list = await call('GET', path);
+  expect(ok(list) && Array.isArray(list.json.data) && list.json.data.length === 0, `키가 없는데 ${JSON.stringify(list.json)}`);
+  const dash = await call('GET', '/api/v1/invest/dashboard');
+  const state = dash.json?.data?.marketState;
+  expect(ok(dash) && ['KR', 'US'].every((m) => ['OPEN', 'CLOSED'].includes(state?.[m]?.state)), `장 상태 ${JSON.stringify(state)}`);
+  return `빈 목록, KR ${state.KR.state}, US ${state.US.state}`;
+});
+
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));

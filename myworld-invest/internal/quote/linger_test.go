@@ -41,14 +41,17 @@ func TestConnectionOutlivesTheLastStreamByLingerAndAStreamInTimeTakesItOver(t *t
 }
 
 func TestStreamsOpenedAndClosedOverAndOverNeverHoldTwoConnectionsOfAUser(t *testing.T) {
+	const rounds = 150
 	feed := newFakeFeed()
+	/* nobody takes the connections here: room for one a round, or Connect would wait for ever */
+	feed.conns = make(chan *fakeConn, rounds)
 	/* closing takes a while, as a goodbye over the network does */
 	feed.prepare = func(c *fakeConn) { c.closeDelay = 3 * time.Millisecond }
 	opt := fast()
 	opt.Linger = time.Millisecond
 	hub := NewHub(feed, opt)
 	defer hub.Close()
-	for i := range 150 {
+	for i := range rounds {
 		a, b := hub.Open("u1"), hub.Open("u1")
 		hub.Sync("u1", target(kr("005930")...))
 		time.Sleep(time.Duration(i%5) * time.Millisecond)

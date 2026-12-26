@@ -64,9 +64,10 @@ type manualSums struct {
 // they add. Evaluation and profit come from quantity, average price and current price, with the
 // quantity as it is (0.25 shares are a quarter of the price, not zero). A
 // holding without a price shows a null current price and adds nothing. A USD holding is
-// converted with usdKrw (the rate a broker account gave) at today's rate on both sides; with
-// no rate, or in a currency other than KRW and USD, it keeps its own-currency figures, adds
-// nothing to the KRW sums and sets fxMissing.
+// converted with usdKrw (the rate a broker account gave, or the keyless one, see withRate) at
+// today's rate on both sides; with no rate, or in a currency other than KRW and USD, it keeps its
+// own-currency figures, adds nothing to the KRW sums and sets fxMissing. Its dollars count in
+// forEvalUsd either way.
 func sumManual(list []ManualPosition, usdKrw jv.Decimal) manualSums {
 	z := jv.Zero()
 	m := manualSums{eval: z, purchase: z, profit: z, domEval: z, domPurchase: z, forEvalUsd: z, forEvalKrw: z, forPurch: z}
@@ -101,13 +102,16 @@ func sumManual(list []ManualPosition, usdKrw jv.Decimal) manualSums {
 			rate := profit.Mul(jv.FromInt(100)).MustDiv(purchase, 2)
 			p.ProfitRate = &rate
 		}
+		if h.Currency == broker.USD {
+			m.forEvalUsd = m.forEvalUsd.Add(eval)
+		}
 		if convertible {
 			evalKrw, purchaseKrw := eval, purchase
 			if domestic {
 				m.domEval, m.domPurchase = m.domEval.Add(eval), m.domPurchase.Add(purchase)
 			} else {
 				evalKrw, purchaseKrw = eval.Mul(usdKrw).SetScale(0), purchase.Mul(usdKrw).SetScale(0)
-				m.forEvalUsd, m.forEvalKrw, m.forPurch = m.forEvalUsd.Add(eval), m.forEvalKrw.Add(evalKrw), m.forPurch.Add(purchaseKrw)
+				m.forEvalKrw, m.forPurch = m.forEvalKrw.Add(evalKrw), m.forPurch.Add(purchaseKrw)
 			}
 			p.EvaluationAmountKrw = &evalKrw
 			m.eval, m.purchase = m.eval.Add(evalKrw), m.purchase.Add(purchaseKrw)

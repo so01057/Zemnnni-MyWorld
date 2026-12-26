@@ -115,6 +115,13 @@ func NewService(store Store, masters stock.MasterFinder, quotes Quoter) *Service
 	return &Service{store: store, masters: masters, prices: NewPrices(quotes)}
 }
 
+// WithLive asks the prices of the user's own Toss key first (market.Prices). Without it, and for a
+// user without a key, every price is a shared quote.
+func (s *Service) WithLive(live LivePrices) *Service {
+	s.prices.live = live
+	return s
+}
+
 func invalid(fields map[string]string) error {
 	return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.", Fields: fields}
 }
@@ -336,7 +343,8 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// Positions is dashboard.Manual: the user's holdings with the current price of each stock.
+// Positions is dashboard.Manual: the user's holdings with the current price of each stock, from
+// their Toss key when they have one that gives it.
 // A stock whose quote did not come in time shows the last price Prices still keeps, or a nil
 // price. No rows means no quote is asked.
 func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.ManualPosition, error) {
@@ -344,11 +352,11 @@ func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.Man
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	codes := make([]string, 0, len(rows))
+	want := make(map[string]string, len(rows))
 	for _, r := range rows {
-		codes = append(codes, r.StockCode)
+		want[r.StockCode] = currencyOf(r.StockCode, r.Country)
 	}
-	prices := s.prices.Get(ctx, userID, codes)
+	prices := s.prices.Get(ctx, userID, want)
 	out := make([]dashboard.ManualPosition, 0, len(rows))
 	for _, r := range rows {
 		p := prices[r.StockCode]

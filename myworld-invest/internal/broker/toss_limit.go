@@ -26,6 +26,11 @@ const (
 	groupTransaction  tossGroup = "TRANSACTION"
 	groupMarketInfo   tossGroup = "MARKET_INFO"
 	groupChart        tossGroup = "MARKET_DATA_CHART"
+	groupMarketData   tossGroup = "MARKET_DATA"
+	groupStock        tossGroup = "STOCK"
+	groupIndicator    tossGroup = "MARKET_INDICATOR"
+	/* the candles of the indicators are counted apart from their prices */
+	groupIndicatorChart tossGroup = "MARKET_INDICATOR_CHART"
 )
 
 // tossEvery is the gap kept between two calls of one group with one key: a little under the
@@ -46,6 +51,14 @@ var tossEvery = map[tossGroup]time.Duration{
 	groupMarketInfo: 500 * time.Millisecond,
 	/* MARKET_DATA_CHART: 20 a second, sent 16 a second */
 	groupChart: time.Second / 16,
+	/* MARKET_DATA: 15 a second, sent 12 a second */
+	groupMarketData: time.Second / 12,
+	/* STOCK: 5 a second, sent 4 a second */
+	groupStock: 250 * time.Millisecond,
+	/* MARKET_INDICATOR: 10 a second, sent 8 a second */
+	groupIndicator: 125 * time.Millisecond,
+	/* MARKET_INDICATOR_CHART: 5 a second, sent 4 a second */
+	groupIndicatorChart: 250 * time.Millisecond,
 }
 
 // tossEveryUnknown is the gap of a group missing from tossEvery: the slowest one.

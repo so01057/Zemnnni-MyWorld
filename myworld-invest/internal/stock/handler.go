@@ -53,12 +53,12 @@ func (h *Handler) syncAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getDetail(w http.ResponseWriter, r *http.Request) {
-	out, err := h.detail.Detail(r.Context(), httpx.PathVar(r, "stockCode"))
+	out, err := h.detail.DetailOf(r.Context(), authheader.From(r.Context()).ID, httpx.PathVar(r, "stockCode"))
 	httpx.Reply(w, r, out, err)
 }
 
 func (h *Handler) quote(w http.ResponseWriter, r *http.Request) {
-	out, err := h.detail.Quote(r.Context(), httpx.PathVar(r, "stockCode"))
+	out, err := h.detail.QuoteOf(r.Context(), authheader.From(r.Context()).ID, httpx.PathVar(r, "stockCode"))
 	httpx.Reply(w, r, out, err)
 }
 

@@ -15,29 +15,35 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
 // Response is DashboardResponse. Amounts are KRW unless the name says USD.
 type Response struct {
-	TotalEvaluation       jv.Decimal    `json:"totalEvaluation"`
-	TotalPurchase         jv.Decimal    `json:"totalPurchase"`
-	TotalProfit           jv.Decimal    `json:"totalProfit"`
-	TotalProfitRate       jv.Decimal    `json:"totalProfitRate"`
-	DomesticEvaluationKrw jv.Decimal    `json:"domesticEvaluationKrw"`
-	DomesticPurchaseKrw   jv.Decimal    `json:"domesticPurchaseKrw"`
-	DomesticProfitKrw     jv.Decimal    `json:"domesticProfitKrw"`
-	DomesticProfitRate    jv.Decimal    `json:"domesticProfitRate"`
-	ForeignEvaluationUsd  jv.Decimal    `json:"foreignEvaluationUsd"`
-	ForeignEvaluationKrw  jv.Decimal    `json:"foreignEvaluationKrw"`
-	ForeignPurchaseKrw    jv.Decimal    `json:"foreignPurchaseKrw"`
-	ForeignProfitKrw      jv.Decimal    `json:"foreignProfitKrw"`
-	ForeignProfitRate     jv.Decimal    `json:"foreignProfitRate"`
-	UsdKrwRate            jv.Decimal    `json:"usdKrwRate"`
-	Positions             []Position    `json:"positions"`
-	Transactions          []Transaction `json:"transactions"`
-	BrokerAssets          []BrokerAsset `json:"brokerAssets"`
-	HasKeys               bool          `json:"hasKeys"`
+	TotalEvaluation       jv.Decimal `json:"totalEvaluation"`
+	TotalPurchase         jv.Decimal `json:"totalPurchase"`
+	TotalProfit           jv.Decimal `json:"totalProfit"`
+	TotalProfitRate       jv.Decimal `json:"totalProfitRate"`
+	DomesticEvaluationKrw jv.Decimal `json:"domesticEvaluationKrw"`
+	DomesticPurchaseKrw   jv.Decimal `json:"domesticPurchaseKrw"`
+	DomesticProfitKrw     jv.Decimal `json:"domesticProfitKrw"`
+	DomesticProfitRate    jv.Decimal `json:"domesticProfitRate"`
+	// ForeignEvaluationUsd is what is known of the foreign stocks in dollars, nil when there are
+	// some and nothing is known of them.
+	ForeignEvaluationUsd *jv.Decimal `json:"foreignEvaluationUsd"`
+	// The foreign amounts in KRW, and the rate, are nil when foreign stocks are left out of the sums
+	// for want of an exchange rate (see ManualFxMissing), and zero when there are no foreign stocks.
+	// The totals then go without the foreign part.
+	ForeignEvaluationKrw *jv.Decimal   `json:"foreignEvaluationKrw"`
+	ForeignPurchaseKrw   *jv.Decimal   `json:"foreignPurchaseKrw"`
+	ForeignProfitKrw     *jv.Decimal   `json:"foreignProfitKrw"`
+	ForeignProfitRate    *jv.Decimal   `json:"foreignProfitRate"`
+	UsdKrwRate           *jv.Decimal   `json:"usdKrwRate"`
+	Positions            []Position    `json:"positions"`
+	Transactions         []Transaction `json:"transactions"`
+	BrokerAssets         []BrokerAsset `json:"brokerAssets"`
+	HasKeys              bool          `json:"hasKeys"`
 	// HasManual says the user has hand-written holdings (brokerCode MANUAL) in this dashboard.
 	HasManual bool `json:"hasManual"`
 	// ManualFxMissing says a holding in another currency, hand-written or of a Toss account, is
@@ -57,6 +63,9 @@ type Response struct {
 	// StaleAt is when the oldest of those last values came from the broker (UTC, to the second).
 	// Nil when nothing is stale, or when the stale part has no last value (trades left empty).
 	StaleAt *time.Time `json:"staleAt"`
+	// MarketState says whether the Korean and US markets are open as this is sent. Nil only for a
+	// service without a calendar (see WithMarket).
+	MarketState *market.States `json:"marketState"`
 }
 
 // AllFailed reports that the user has keys but not one account made it into the dashboard.
@@ -122,6 +131,7 @@ func accountName(key broker.Key) string {
 }
 
 // Position is PositionItem: amounts in the stock's currency, EvaluationAmountKrw and Weight in KRW.
+// EvaluationAmountKrw is nil for a foreign stock without an exchange rate.
 // Quantity is a JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25.
 type Position struct {
 	KeyID               string      `json:"keyId"`
@@ -235,6 +245,8 @@ type Service struct {
 	named nameCache
 	// dividends knows the yearly dividend per share of stocks; nil leaves it out.
 	dividends Dividends
+	// live is the calendar, prices and exchange rate from outside the accounts (see WithMarket).
+	live marketData
 	// txs limits and remembers the lists of Transactions.
 	txs txGate
 }
@@ -368,8 +380,9 @@ func (s *Service) build(ctx context.Context, userID string, p patience) (Respons
 	if err != nil {
 		return Response{}, nil, err
 	}
-	res := merge(got, manual)
+	res := merge(s.withRate(ctx, got, manual), manual)
 	s.fillDividends(&res)
+	res.MarketState = s.marketState()
 	return res, keys, nil
 }
 
@@ -451,12 +464,17 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 	totalEval, totalPurchase, totalProfit := jv.Zero(), jv.Zero(), jv.Zero()
 	domEval, domPurchase, forEvalUsd, forEvalKrw, forPurchase, rate := jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero(), jv.Zero()
 
+	began := time.Now()
 	answers := make([]answer, len(keys))
 	var asking sync.WaitGroup
 	for i, key := range keys {
 		asking.Go(func() { answers[i] = s.fetch(ctx, key, p) })
 	}
 	asking.Wait()
+	/* after the accounts: the trading hours share a rate limit with the exchange rate they need */
+	if key, ok := market.FirstToss(keys); ok && s.live.calendar != nil {
+		s.live.calendar.Refresh(ctx, key)
+	}
 	for i, key := range keys {
 		code := key.BrokerCode
 		bal, list, err := answers[i].bal, answers[i].txs, answers[i].err
@@ -487,17 +505,19 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 		if bal.Stale {
 			notNew(bal.StaleAt)
 		}
+		s.notePrices(userID, code, bal, began)
 		name := accountName(key)
 		assets = append(assets, BrokerAsset{KeyID: key.ID, AccountNickname: name, BrokerCode: code,
 			EvaluationAmount: jv.OrZero(bal.TotalEvaluationAmount), AccountFallback: bal.AccountFallback})
 		for _, p := range bal.Positions {
 			evalKrw := p.EvaluationAmountKrw
-			if evalKrw == nil {
-				evalKrw = p.EvaluationAmount
-			}
 			cur := broker.KRW
 			if p.Currency != nil {
 				cur = *p.Currency
+			}
+			/* a foreign stock without a rate stays nil: its dollars are not won */
+			if evalKrw == nil && cur == broker.KRW {
+				evalKrw = p.EvaluationAmount
 			}
 			positions = append(positions, Position{KeyID: key.ID, AccountNickname: name, StockCode: p.StockCode,
 				StockName: p.StockName, Market: p.Market, Currency: cur, Quantity: p.Quantity, AvgPrice: p.AvgPrice,
@@ -576,14 +596,26 @@ func merge(c collected, manual []ManualPosition) Response {
 		return profit.Mul(hundred).MustDiv(base, 2)
 	}
 	domProfit := domEval.Sub(domPurchase)
-	forProfit := forEvalKrw.Sub(forPurchase)
+	fxMissing := byHand.fxMissing || c.fxMissing
+	var evalUsd, evalKrw, purchaseKrw, profitKrw, profitRate, usdKrw *jv.Decimal
+	if !fxMissing || !forEvalUsd.IsZero() {
+		evalUsd = &forEvalUsd
+	}
+	if !fxMissing || rate.Sign() > 0 {
+		usdKrw = &rate
+	}
+	if !fxMissing {
+		forProfit := forEvalKrw.Sub(forPurchase)
+		r := rateOf(forProfit, forPurchase)
+		evalKrw, purchaseKrw, profitKrw, profitRate = &forEvalKrw, &forPurchase, &forProfit, &r
+	}
 	return Response{
-		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: byHand.fxMissing || c.fxMissing, Stale: stale, StaleAt: staleAt,
+		HasKeys: c.hasKeys, HasManual: len(manual) > 0, ManualFxMissing: fxMissing, Stale: stale, StaleAt: staleAt,
 		TotalEvaluation: totalEval, TotalPurchase: totalPurchase, TotalProfit: totalProfit,
 		TotalProfitRate: rateOf(totalProfit, totalPurchase), DomesticEvaluationKrw: domEval, DomesticPurchaseKrw: domPurchase,
-		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: forEvalUsd,
-		ForeignEvaluationKrw: forEvalKrw, ForeignPurchaseKrw: forPurchase, ForeignProfitKrw: forProfit,
-		ForeignProfitRate: rateOf(forProfit, forPurchase), UsdKrwRate: rate,
+		DomesticProfitKrw: domProfit, DomesticProfitRate: rateOf(domProfit, domPurchase), ForeignEvaluationUsd: evalUsd,
+		ForeignEvaluationKrw: evalKrw, ForeignPurchaseKrw: purchaseKrw, ForeignProfitKrw: profitKrw,
+		ForeignProfitRate: profitRate, UsdKrwRate: usdKrw,
 		Positions: nonNil(positions), Transactions: nonNil(txs), BrokerAssets: nonNil(assets), FailedBrokers: c.fails,
 	}
 }
@@ -599,7 +631,7 @@ func empty(hasKeys bool) Response {
 	z := jv.Zero()
 	return Response{HasKeys: hasKeys, TotalEvaluation: z, TotalPurchase: z, TotalProfit: z, TotalProfitRate: z,
 		DomesticEvaluationKrw: z, DomesticPurchaseKrw: z, DomesticProfitKrw: z, DomesticProfitRate: z,
-		ForeignEvaluationUsd: z, ForeignEvaluationKrw: z, ForeignPurchaseKrw: z, ForeignProfitKrw: z, ForeignProfitRate: z,
-		UsdKrwRate: z, Positions: []Position{}, Transactions: []Transaction{}, BrokerAssets: []BrokerAsset{},
+		ForeignEvaluationUsd: &z, ForeignEvaluationKrw: &z, ForeignPurchaseKrw: &z, ForeignProfitKrw: &z, ForeignProfitRate: &z,
+		UsdKrwRate: &z, Positions: []Position{}, Transactions: []Transaction{}, BrokerAssets: []BrokerAsset{},
 		FailedBrokers: []FailedBroker{}}
 }

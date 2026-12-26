@@ -76,7 +76,7 @@ func TestTossClientFlow(t *testing.T) {
 		"GET /api/v1/holdings auth=Bearer T1 acct=7 ct=application/json body=",
 		"GET /api/v1/transactions?limit=50&transactionTypes=BUY,SELL auth=Bearer T1 acct=7 ct=application/json body=",
 		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true auth=Bearer T1 acct= ct=application/json body=",
-		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true&before=2026-12-10T15:30:00+09:00 auth=Bearer T1 acct= ct=application/json body=",
+		"GET /api/v1/candles?symbol=005930&interval=1m&count=200&adjusted=true&before=2026-12-10T15:30:00%2B09:00 auth=Bearer T1 acct= ct=application/json body=",
 	}
 	if strings.Join(rec.calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s\nwant:\n%s", strings.Join(rec.calls, "\n"), strings.Join(want, "\n"))

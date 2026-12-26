@@ -24,8 +24,11 @@ import (
 // trades come as {"type":"message","topic":"trade:kr:005930","data":{...}}, and the client keeps
 // the connection alive with the bare text PING.
 const (
-	tossTrade     = "trade"
-	tossReadLimit = 1 << 20
+	tossTrade = "trade"
+	// tossReadLimit is the largest frame taken. A trade is a few hundred bytes, and the answer to a
+	// declaration names MaxStocks stocks at most, a few kilobytes. A larger frame ends the
+	// connection, and the hub makes a new one.
+	tossReadLimit = 64 << 10
 )
 
 // Why a Toss connection could not be made or ended.
