@@ -13,8 +13,9 @@ const NEW_MAIN = 'd'.repeat(40);
 const LAYOUT = {
   goModules: ['go-common', 'myworld-blog', 'myworld-yuunnmy'],
   javaModules: ['myworld-common', 'myworld-gateway', 'myworld-auth'],
-  webApps: ['myworld-plan-ui-web', 'myworld-yuunnmy-ui-web'],
+  webApps: ['myworld-notify-ui-web', 'myworld-plan-ui-web', 'myworld-yuunnmy-ui-web'],
   webCommon: ['myworld-ui-common'],
+  desktopApps: ['myworld-notify-desktop'],
   pythonApps: ['myworld-yuunnmy-autopost'],
 };
 const scope = (...files) => selectScope(files, LAYOUT);
@@ -125,6 +126,14 @@ test('PR이 전부를 고른 경우: main 의 어떤 단위 변경에도 다시 
 
 test('문서만 고친 PR: main 의 서비스 변경과 겹치지 않는다', () => {
   assert.equal(overlap(scope('docs/README.md'), scope('myworld-blog/a.go', 'apps/myworld-yuunnmy-autopost/autopost/app.py')), null);
+});
+
+test('알림 Windows 앱만 고친 PR: main 에서 그 앱이나 알림 화면이 바뀌었을 때만 다시 돈다', () => {
+  const pr = scope('apps/myworld-notify-desktop/src/main.js');
+  assert.match(overlap(pr, scope('apps/myworld-notify-desktop/package-lock.json')), /알림 Windows 앱/);
+  assert.match(overlap(pr, scope('apps/myworld-notify-ui-web/src/lib/rooms.js')), /알림 Windows 앱/);
+  assert.equal(overlap(pr, scope('apps/myworld-plan-ui-web/src/App.jsx', 'myworld-blog/a.go')), null);
+  assert.equal(overlap(scope('myworld-blog/a.go'), scope('apps/myworld-notify-desktop/src/main.js')), null);
 });
 
 /* 임시 저장소에서 main 에 커밋을 더하고, 그 사이 변경을 verify-reuse.mjs 와 같은 방법(changedSince 두 커밋 비교)으로 읽는다 */

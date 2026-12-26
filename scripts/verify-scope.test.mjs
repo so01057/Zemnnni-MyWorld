@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { selectApps } from './e2e-screens.mjs';
 import { changedSince, classify, currentScope, forcedAllReason, repoLayout, report, selectScope, shellVars } from './verify-scope.mjs';
 import { makeRepo } from './verify-testrepo.mjs';
 
@@ -13,16 +14,17 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LAYOUT = {
   goModules: ['go-common', 'myworld-blog', 'myworld-notify', 'myworld-plan', 'myworld-yuunnmy'],
   javaModules: ['myworld-common', 'myworld-gateway', 'myworld-auth'],
-  webApps: ['myworld-home-web', 'myworld-plan-ui-web', 'myworld-yuunnmy-ui-web'],
+  webApps: ['myworld-home-web', 'myworld-notify-ui-web', 'myworld-plan-ui-web', 'myworld-yuunnmy-ui-web'],
   webCommon: ['myworld-ui-common'],
+  desktopApps: ['myworld-notify-desktop'],
   pythonApps: ['myworld-yuunnmy-autopost'],
 };
 const pick = (...files) => selectScope(files, LAYOUT);
 const brief = (s) => ({
   all: s.all, java: s.java.all ? 'all' : s.java.names, go: s.go.all ? 'all' : s.go.names, web: s.web.all ? 'all' : s.web.names,
-  python: s.python, e2e: s.e2e,
+  desktop: s.desktop, python: s.python, e2e: s.e2e,
 });
-const NONE = { all: false, java: [], go: [], web: [], python: false, e2e: false };
+const NONE = { all: false, java: [], go: [], web: [], desktop: false, python: false, e2e: false };
 
 test('yuunnmy 서비스만: 그 Go 모듈과 스택', () => {
   const s = pick('myworld-yuunnmy/internal/review/blocks/plan.go', 'myworld-yuunnmy/internal/review/blocks/plan_test.go');
@@ -59,7 +61,7 @@ test('myworld-auth·myworld-gateway: 그 Gradle 모듈', () => {
 
 test('ui-common 과 루트 npm 파일: 웹 전부, 화면도 전부', () => {
   for (const f of ['apps/myworld-ui-common/src/tokens.css', 'package.json', 'package-lock.json', '.npmrc']) {
-    assert.deepEqual(brief(pick(f)), { ...NONE, web: 'all', e2e: true }, f);
+    assert.deepEqual(brief(pick(f)), { ...NONE, web: 'all', desktop: true, e2e: true }, f);
     assert.equal(classify(f, LAYOUT).screensAll, true, f);
   }
 });
@@ -72,7 +74,7 @@ test('마이그레이션: 그 서비스(Go 는 통합 테스트까지, Java 는 
 test('문서만: lint 만', () => {
   const s = pick('docs/how-to/orca-bot-team.md', 'CLAUDE.md', 'CLAUDE.ko.md', '.claude/skills/verify-myworld/SKILL.md', 'docs/reference/img/a.png');
   assert.deepEqual(brief(s), NONE);
-  assert.match(report(s, '시험'), /건너뜀 {2}java, go, web, python, e2e/);
+  assert.match(report(s, '시험'), /건너뜀 {2}java, go, web, desktop, python, e2e/);
 });
 
 test('단위 폴더 안의 문서는 그 단위로 본다', () => {
@@ -83,7 +85,7 @@ test('단위 폴더 안의 문서는 그 단위로 본다', () => {
 test('.github 와 scripts 의 검증·스택 스크립트: 전부', () => {
   for (const f of ['.github/workflows/verify.yml', '.github/CODEOWNERS', 'scripts/verify.sh', 'scripts/verify-scope.mjs', 'scripts/dev-stack.sh', 'scripts/lint/engine.mjs', 'scripts/owner-gate.mjs']) {
     const s = pick(f, 'docs/README.md');
-    assert.deepEqual(brief(s), { all: true, java: 'all', go: 'all', web: 'all', python: true, e2e: true }, f);
+    assert.deepEqual(brief(s), { all: true, java: 'all', go: 'all', web: 'all', desktop: true, python: true, e2e: true }, f);
   }
   assert.equal(classify('scripts/verify.sh', LAYOUT).screensAll, true);
   assert.equal(classify('scripts/lint/engine.mjs', LAYOUT).screensAll, false);
@@ -109,6 +111,32 @@ test('k8s 만: lint 만 (k8s-local-guard 는 lint 에 들어 있다)', () => {
 
 test('오토 포스팅 앱만: python 만, 스택은 띄우지 않는다', () => {
   assert.deepEqual(brief(pick('apps/myworld-yuunnmy-autopost/autopost/app.py')), { ...NONE, python: true });
+});
+
+test('알림 Windows 앱만: 그 앱의 시험만, 웹 빌드·스택·화면은 돌지 않는다', () => {
+  const files = ['apps/myworld-notify-desktop/src/main.js', 'apps/myworld-notify-desktop/package-lock.json', 'docs/reference/services/notify.md'];
+  assert.deepEqual(brief(pick(...files)), { ...NONE, desktop: true });
+  assert.deepEqual(selectApps(files, null, LAYOUT).apps, [], '화면 job 이 0개다');
+  assert.match(shellVars(pick(...files), '시험'), /^SCOPE_DESKTOP=1$/m);
+  assert.match(shellVars(pick('docs/README.md'), '시험'), /^SCOPE_DESKTOP=0$/m);
+});
+
+test('알림 Windows 앱 + 화면 앱: 그 화면 앱의 규칙이 그대로 더해진다', () => {
+  const files = ['apps/myworld-notify-desktop/src/main.js', 'apps/myworld-plan-ui-web/src/App.jsx'];
+  assert.deepEqual(brief(pick(...files)), { ...NONE, web: ['myworld-plan-ui-web'], desktop: true, e2e: true });
+  assert.deepEqual(selectApps(files, null, LAYOUT).apps, ['plan']);
+});
+
+test('알림 Windows 앱 + 공통 UI: 웹 전부와 화면 전부', () => {
+  const files = ['apps/myworld-notify-desktop/src/main.js', 'apps/myworld-ui-common/src/tokens.css'];
+  assert.deepEqual(brief(pick(...files)), { ...NONE, web: 'all', desktop: true, e2e: true });
+  assert.equal(selectApps(files, null, LAYOUT).all, true);
+});
+
+test('알림 화면이 바뀌면 그 제목 형식을 읽는 Windows 앱 시험도 돌고, 다른 화면이면 돌지 않는다', () => {
+  assert.deepEqual(brief(pick('apps/myworld-notify-ui-web/src/lib/rooms.js')), { ...NONE, web: ['myworld-notify-ui-web'], desktop: true, e2e: true });
+  assert.equal(pick('apps/myworld-plan-ui-web/src/App.jsx').desktop, false);
+  assert.match(readFileSync(join(root, 'apps/myworld-notify-desktop/src/lib/desktop.test.js'), 'utf8'), /myworld-notify-ui-web\/src\/lib\/rooms\.js/);
 });
 
 test('스모크·화면 e2e 스크립트: 스택은 돌고 다른 단위는 돌지 않는다', () => {
@@ -149,6 +177,7 @@ test('저장소의 서비스·앱이 빠짐없이 단위로 잡힌다', () => {
   for (const name of ['go-common', 'myworld-yuunnmy', 'myworld-blog']) assert.ok(layout.goModules.includes(name), `go.work: ${name}`);
   for (const name of ['myworld-common', 'myworld-auth', 'myworld-gateway']) assert.ok(layout.javaModules.includes(name), `settings.gradle: ${name}`);
   assert.ok(layout.webCommon.includes('myworld-ui-common'));
+  assert.deepEqual(layout.desktopApps, ['myworld-notify-desktop']);
   assert.ok(layout.pythonApps.includes('myworld-yuunnmy-autopost'));
   const dirs = (p) => readdirSync(join(root, p), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
   for (const d of dirs('.').filter((n) => n.startsWith('myworld-') || n === 'go-common')) {
@@ -187,6 +216,18 @@ function inRepo(fn) {
   }
 }
 const units = ({ java, go, web, e2e }) => ({ java, go, web, e2e });
+
+test('git: 자기 lockfile 이 없는 Windows 앱과 이름이 다른 새 앱은 웹 전부, package.json 이 없으면 전부', () => inRepo((repo, scope) => {
+  repo.write('apps/myworld-notify-desktop/package.json', '{ "devDependencies": { "electron": "1" } }\n');
+  assert.equal(scope().web, 'all', 'lockfile 이 없다');
+  repo.write('apps/myworld-notify-desktop/package-lock.json', '{}\n');
+  assert.deepEqual([scope().desktop, scope().web, scope().e2e], [true, [], false]);
+  repo.write('apps/myworld-new-desktop/package.json', '{ "devDependencies": { "electron": "1" } }\n');
+  repo.write('apps/myworld-new-desktop/package-lock.json', '{}\n');
+  assert.equal(scope().web, 'all', '이름을 정해 둔 앱만 따로 본다');
+  rmSync(join(repo.dir, 'apps/myworld-new-desktop/package.json'));
+  assert.equal(scope().all, true);
+}));
 
 test('git: 서비스 → docs 로 옮기면 옛 서비스도 고른다', () => inRepo((repo, scope) => {
   repo.git('mv', 'myworld-gateway/src/main/java/JwtFilter.java', 'docs/Moved.java.md');

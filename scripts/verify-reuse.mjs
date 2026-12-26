@@ -56,6 +56,7 @@ export function overlap(pr, main) {
     if (shared.length) return `main 에서 이 PR이 고른 ${key} 단위가 바뀌었다 (${shared.join(', ')})`;
   }
   if (main.smoke || main.screens) return 'main 에서 스모크·화면 e2e 스크립트가 바뀌었다';
+  if (main.desktop && (pr.all || pr.desktop)) return 'main 에서 이 PR이 고른 알림 Windows 앱(또는 그 시험이 읽는 알림 화면)이 바뀌었다';
   if (main.python && (pr.all || pr.python)) return 'main 에서 이 PR이 고른 오토 포스팅 앱이 바뀌었다';
   return null;
 }

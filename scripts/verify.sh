@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 작업을 끝냈다고 말하기 전에 돌리는 단일 검증 명령.
 #
-#   bash scripts/verify.sh          lint + 바뀐 단위의 java · go · web · python
+#   bash scripts/verify.sh          lint + 바뀐 단위의 java · go · web · desktop · python
 #   bash scripts/verify.sh lint     컨벤션 검사 + 웹앱 훅 순서 검사 + 로컬 운영 DB 가드 자체 검사 (몇 초)
 #   bash scripts/verify.sh java     Gradle 컴파일 + 테스트
 #   bash scripts/verify.sh go       go.work 모듈 gofmt + vet + test
 #   bash scripts/verify.sh web      vite 앱 빌드 (결과물은 임시 폴더로, 커밋된 dist/ 는 건드리지 않음) + apps/*/src 의 *.test.js
+#   bash scripts/verify.sh desktop  알림 Windows 앱의 npm ci(앱 폴더의 lockfile) + 시험
 #   bash scripts/verify.sh python   오토 포스팅 앱 pytest (임시 venv, Python 3 이 없으면 건너뜀)
 #   bash scripts/verify.sh e2e      로컬 스택 + 게이트웨이 스모크 + 화면 스크린샷 (몇 분)
 #   bash scripts/verify.sh screens  e2e 가운데 로컬 스택 + 화면 스크린샷만 (CI 의 나뉜 화면 job)
@@ -36,7 +37,7 @@ step() { printf '\n▶ %s\n' "$1"; }
 skip() { printf '\n- %s 건너뜀: %s (전부 돌리려면 VERIFY_ALL=1)\n' "$1" "$2"; }
 
 # 검증 범위. SCOPE_JAVA · SCOPE_GO · SCOPE_WEB 은 all, 빈 값(건너뜀), 또는 공백으로 나눈 이름 목록이다.
-SCOPE_ALL=1 SCOPE_JAVA=all SCOPE_GO=all SCOPE_WEB=all SCOPE_PYTHON=1 SCOPE_E2E=1
+SCOPE_ALL=1 SCOPE_JAVA=all SCOPE_GO=all SCOPE_WEB=all SCOPE_DESKTOP=1 SCOPE_PYTHON=1 SCOPE_E2E=1
 load_scope() {
   local out
   out="$(node scripts/verify-scope.mjs --shell)" || { echo "검증 범위를 정하지 못했다 (scripts/verify-scope.mjs)" >&2; return 1; }
@@ -160,16 +161,31 @@ run_web() {
     fi
   done
   node scripts/check-built-css.mjs "$out" || return 1
-  # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test). 고른 앱의 것만, 전부일 때는 공통 UI 것까지
+  # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test). 고른 앱의 것만, 전부일 때는 공통 UI 것까지.
+  # 알림 Windows 앱의 것은 run_desktop 이 돈다
   local tests srcs=() a
   if [ "$SCOPE_WEB" = all ]; then srcs=(apps/*/src); else for a in $SCOPE_WEB; do srcs+=("apps/$a/src"); done; fi
-  tests="$(find "${srcs[@]}" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null | sort)"
+  tests="$(find "${srcs[@]}" -name '*.test.js' -not -path '*/node_modules/*' -not -path 'apps/myworld-notify-desktop/*' 2>/dev/null | sort)"
   if [ -n "$tests" ]; then
     printf '  node --test (%s개) ... ' "$(echo "$tests" | wc -l | tr -d ' ')"
     # shellcheck disable=SC2086
     if node --test $tests >"$out/node-test.log" 2>&1; then echo ok; else echo FAIL; cat "$out/node-test.log" >&2; return 1; fi
   fi
   echo "✓ web 통과"
+}
+
+# 알림 Windows 앱(apps/myworld-notify-desktop). 루트 workspaces 밖이라 앱 폴더의 package-lock.json 으로 설치하고 시험을 돌린다.
+# lockfile 이 package.json 과 어긋나면 npm ci 가 실패한다. 시험은 Electron 을 띄우지 않으므로 설치 스크립트는 돌리지 않는다.
+# 설치 파일 빌드(npm run dist)는 태그를 올릴 때 notify-desktop-release.yml 이 Windows 에서 한다. lint 는 run_lint 가 저장소 전체로 본다.
+run_desktop() {
+  local app=apps/myworld-notify-desktop out
+  if [ "$SCOPE_DESKTOP" != 1 ]; then skip desktop "$app 과 그 시험이 읽는 알림 화면이 바뀌지 않았다"; return 0; fi
+  step "desktop: 알림 Windows 앱 npm ci + 시험 ($app)"
+  printf '  npm ci ... '
+  if out="$(cd "$app" && npm ci --ignore-scripts --no-audit --no-fund 2>&1)"; then echo ok; else echo FAIL; echo "$out" >&2; return 1; fi
+  printf '  npm test ... '
+  if out="$(cd "$app" && npm test 2>&1)"; then echo ok; else echo FAIL; echo "$out" >&2; return 1; fi
+  echo "✓ desktop 통과"
 }
 
 # 블로그 주인 PC에서 도는 오토 포스팅 앱(apps/myworld-yuunnmy-autopost)의 pytest.
@@ -305,8 +321,8 @@ run_screens() {
 }
 
 case "$TARGET" in
-  lint|java|go|web|python|e2e|screens|all|full) ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|screens|full]" >&2; exit 2 ;;
+  lint|java|go|web|desktop|python|e2e|screens|all|full) ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|desktop|python|all|e2e|screens|full]" >&2; exit 2 ;;
 esac
 # lint 는 늘 저장소 전체라 범위를 읽지 않는다.
 if [ "$TARGET" != lint ]; then load_scope; fi
@@ -316,10 +332,11 @@ case "$TARGET" in
   java) run_java ;;
   go) run_go ;;
   web) run_web ;;
+  desktop) run_desktop ;;
   python) run_python ;;
   e2e) run_e2e ;;
   screens) run_screens ;;
-  all) run_lint && run_java && run_go && run_web && run_python ;;
-  full) run_lint && run_java && run_go && run_web && run_python && run_e2e ;;
-  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|python|all|e2e|screens|full]" >&2; exit 2 ;;
+  all) run_lint && run_java && run_go && run_web && run_desktop && run_python ;;
+  full) run_lint && run_java && run_go && run_web && run_desktop && run_python && run_e2e ;;
+  *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|desktop|python|all|e2e|screens|full]" >&2; exit 2 ;;
 esac

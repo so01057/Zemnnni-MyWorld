@@ -62,6 +62,8 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld describe certificate <certificate>'
 
 The owner can also open the cluster in Headlamp on the PC: `powershell -ExecutionPolicy Bypass -File "$HOME\myworld-gui.ps1"` opens an SSH tunnel and uses a service account limited to the `myworld` namespace.
 
+The notify Windows app does not go to the cluster. A tag releases it on GitHub: see "데스크톱 앱 릴리스" in [`docs/reference/services/notify.md`](../../../docs/reference/services/notify.md).
+
 ## Domains
 
 | Subdomain | Service |
