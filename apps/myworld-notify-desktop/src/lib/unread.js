@@ -25,3 +25,4 @@ export function trayTooltip(count) {
   const label = badgeLabel(count);
   return label ? `${APP_TITLE} · 안 읽은 알림 ${label}개` : APP_TITLE;
 }
+/* 시험용 줄 */
