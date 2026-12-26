@@ -105,6 +105,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | 로그인 상태를 서버 세션에 두지 않는다. 세션은 소셜 로그인의 시작부터 콜백까지만 있고 로그인 정보가 없다(T-89) | auth `SecurityConfig` |
 | 쓰지 않는 본인 확인 경로는 기본으로 닫혀 있다. 켜려면 `application*.yml`이나 환경 변수로 `auth.identity-verification.enabled`를 켜야 하고, 그 전에 로그인 없이 시작한 확인을 시작한 브라우저에 묶어야 한다(T-89) | `TossVerificationController`, [`auth-gateway.md`](../reference/services/auth-gateway.md) |
 | 토큰의 발급·만료 시각을 서비스에 헤더로 넘김(`X-User-Token-Iat`, `X-User-Token-Exp`) | `JwtAuthorizationFilter`, `go-common/authheader`의 `TokenIssuedAt`·`TokenExpiresAt` |
+| 공개 인증 경로에 클라이언트 주소마다 요청 수 제한을 둔다(T-86) | `PublicAuthRateLimitFilter`, [`auth-gateway.md`](../reference/services/auth-gateway.md) |
 | 서명 키는 auth와 게이트웨이에만 있다 | `JwtUtils`, lint `jwt-verify-only-in-gateway` |
 | 백엔드 서비스는 `ClusterIP`, 외부에는 게이트웨이와 UI만 열린다 | `k8s/*.yaml` |
 
