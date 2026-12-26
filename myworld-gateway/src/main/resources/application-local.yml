@@ -17,3 +17,9 @@ myworld:
     # yuunnmy 허용 사용자 검사도 같은 이유로 로컬에서만 끈다.
     # 켜서 확인하려면 YUUNNMY_ALLOWED_CHECK_ENABLED=true, YUUNNMY_ALLOWED_USER_IDS=<ULID>[,<ULID>...]로 gateway를 띄운다.
     yuunnmy-allowed-check-enabled: ${YUUNNMY_ALLOWED_CHECK_ENABLED:false}
+    # 공개 인증 경로의 분당 요청 한도. e2e가 한 주소에서 짧은 시간에 가입·로그인·silent를 몰아 부르므로 로컬(과 CI)에서만 올린다. 운영 기본값은 AuthRateLimitProperties에 있다.
+    auth-rate-limit:
+      login-per-minute: ${AUTH_RATE_LIMIT_LOGIN_PER_MINUTE:300}
+      refresh-per-minute: ${AUTH_RATE_LIMIT_REFRESH_PER_MINUTE:1200}
+      lookup-per-minute: ${AUTH_RATE_LIMIT_LOOKUP_PER_MINUTE:300}
+      other-per-minute: ${AUTH_RATE_LIMIT_OTHER_PER_MINUTE:2400}

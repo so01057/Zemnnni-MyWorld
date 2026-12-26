@@ -110,7 +110,7 @@
   | POST | `/api/v1/auth/oauth/confirm/{token}` | `confirm/` 아래 한 마디 |
   | POST | `/api/v1/auth/oauth/register` | 정확히 이 경로 |
 
-  - 디코드한 경로가 위 모양과 정확히 같을 때만 연다. `{token}` 자리는 영문·숫자·`-`·`_` 1~128자 한 마디다. 다른 메서드, 덧붙은 마디, 끝 슬래시, `;` 매개변수, 확장자가 붙은 경로는 토큰이 없으면 401이다. 점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소").
+  - 디코드한 경로가 위 모양과 정확히 같을 때만 연다. `{token}` 자리는 영문·숫자·`-`·`_` 1~128자 한 마디다. 다른 메서드, 덧붙은 마디, 끝 슬래시, 확장자가 붙은 경로는 토큰이 없으면 401이다. 점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL, 세미콜론, 디코드 뒤에도 남는 퍼센트가 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소").
   - `/api/v1/auth/oauth/` 전체를 연 것이 아니다. `/api/v1/auth/oauth/connections`는 로그인이 필요하다.
   - 이 셋에서도 밖에서 보낸 `X-User-*` 헤더는 지워진다. 유효한 토큰이 붙어 오면 다른 공개 경로처럼 토큰의 사용자로 헤더를 붙인다.
   - 테스트: `JwtAuthorizationFilterTest`(셋의 통과, 다른 메서드, 경로 변형의 401과 400, `connections`, 헤더 지우기).
@@ -158,7 +158,7 @@
 - `SameSite=Strict`인 이유: 이 쿠키를 싣는 요청은 auth-ui(`auth.zemnnni.com`)가 gateway(`api.zemnnni.com`)로 보내는 fetch뿐이고 둘은 같은 사이트다. 쿠키는 소셜 사이트에서 돌아오는 콜백 응답이 내리는데, 최상위 이동의 응답이라 Strict여도 저장된다. 확인(2026-12-24, Chromium 153, 로컬 흉내 서버 셋: 다른 사이트 역할 `127.0.0.1`, 콜백·API 역할 `localhost`의 한 포트, 화면 역할 `localhost`의 다른 포트): 다른 사이트에서 302로 돌아올 때와 그 사이트의 문서가 이동시킬 때 모두, 화면의 `credentials: 'include'` GET·POST에 쿠키가 실렸다. 경로 밖(`/api/v1/auth/silent`) 요청, `credentials` 없는 요청, 다른 사이트 문서가 보낸 요청에는 실리지 않았다. Lax도 같은 결과여서 더 좁은 Strict를 골랐다. Firefox·Safari와 운영 도메인(https)에서는 확인하지 않았다.
 - 같은 토큰은 한 번만 쓰인다. confirm·register는 대기 정보를 "찾고 지우기"를 한 번에 하고(`OAuthPendingStore.consume`), 동시에 온 요청 가운데 하나만 지나간다. 나머지는 410 `AUTH018`이다. 조회는 지우지 않는다.
 - 저장소(`OAuthPendingStore`)는 auth 프로세스의 메모리다. 수명 10분, 만료는 읽을 때 검사하고 1분마다 청소한다(Spring 공유 스케줄러. 토큰마다 스레드를 만들지 않는다). 상한은 10,000건이고, 차면 만료된 것을 치운 뒤 가장 오래된 것부터 지운다. 운영 auth는 `replicas: 1`(`k8s/04-auth-backend.yaml`)이라 맞는다. 인스턴스를 둘 이상으로 늘리려면 저장소를 먼저 Redis 같은 공유 저장소로 옮겨야 한다(콜백을 받은 인스턴스와 조회를 받은 인스턴스가 다르면 410이 된다). auth를 다시 띄우면 진행 중이던 소셜 로그인은 처음부터 다시 해야 한다.
-- 요청 수 제한은 없다(auth에도 gateway에도). 토큰은 122비트 난수이고 쿠키까지 맞아야 해서 이 PR에서는 넣지 않았다.
+- 요청 수 제한은 gateway가 한다(아래 "공개 인증 경로의 요청 수 제한").
 - 로그: 소셜 로그인 흐름이 스스로 남기는 로그에는 내부 사용자 ID, provider, 상태만 있다. 쿠키 값, 이메일, 소셜 쪽 사용자 id는 남기지 않는다. 거절된 요청(410, 409 등)을 남기는 공통 오류 로그(`GlobalExceptionHandler`, `myworld-common`)는 주소를 가려서 적는다(T-69): 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. 그래서 대기 토큰은 이 로그에 `/api/v1/auth/oauth/pending/{redacted}`처럼 남는다. gateway가 남기는 로그의 주소도 같은 규칙으로 가린다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 짧은 id와 보통 낱말 경로는 그대로 남고, 20자를 넘는 id(ULID 등)도 함께 가려진다. 응답 본문의 `instance`는 요청한 쪽이 이미 아는 값이라 그대로다. Go 서비스의 공통 오류 로그(`go-common/response`의 `Fail`)도 같은 규칙으로 가린다(T-85): 규칙은 `go-common/redact`의 `Path`·`RequestPath` 한 곳에 있고, Java 테스트와 같은 입력 표로 결과가 같음을 본다. 화면에 보이는 이메일은 가린 값이다(`h***@example.com`. @ 앞이 한 글자이거나 @가 없으면 `***`만).
 - 같은 확인된 이메일의 가입이 동시에 오면 `auth_users.email`의 unique 제약(`uq_auth_users_email`)에서 하나만 들어간다. 대소문자나 앞뒤 공백만 다른 이메일도 같은 값으로 맞춰 저장하므로 같은 제약에 걸리고, 옛 행과 앞뒤 공백·대소문자만 달라 `lower(btrim(email))` 인덱스(`uq_auth_users_email_lower`, V9)에 걸린 경우도 같게 처리한다(T-82b). 나머지는 register가 제약 위반을 잡아 409 `AUTH044`(이미 가입된 이메일일 때와 같은 코드와 문구)로 답하고 계정을 만들지 않는다. 제약 위반 때 Hibernate가 따로 남기는 줄에는 넣으려던 이메일이 들어가므로, auth는 그 로거(`org.hibernate.engine.jdbc.spi.SqlExceptionHelper`)를 `application.yml`에서 껐다. 다른 SQL 오류도 이 줄은 남지 않고, 처리되지 않은 예외는 지금처럼 공통 오류 로그에 남는다.
 - 같은 소셜 계정(provider + provider의 사용자 id)의 가입·연동이 동시에 오면 `auth_user_oauth`의 unique 제약(`uq_user_oauth_provider_uid`)에서 하나만 들어간다(T-66b). 나머지는 register·confirm이 제약 위반을 잡아 409로 답하는데, 코드는 두 경우로 나뉜다. 소셜 쪽이 확인한 이메일이 있는 같은 소셜 계정의 동시 가입에서는 진 쪽이 계정을 넣을 때 이메일 제약(`uq_auth_users_email`)에 먼저 걸려 409 `AUTH044`다. 이메일이 없거나 확인되지 않아 저장하지 않는 경우는 `uq_user_oauth_provider_uid`에 걸려 409 `AUTH045`("이미 가입된 소셜 계정이에요. 다시 로그인해 주세요.")다. 어느 쪽이든 진 쪽의 트랜잭션이 되돌려져 계정은 하나, 연결 줄도 하나만 남는다. 전에는 500이었다. 제약 위반 문구(`Key (provider, provider_uid)=(...)`)에는 소셜 쪽 사용자 id가 들어 있어 auth는 그 예외를 로그에 남기지 않고, Hibernate의 줄은 위 로거 설정으로 남지 않는다.
@@ -249,7 +249,7 @@
 
 둘 다 `JwtAuthorizationFilter`가 JWT 검증과 로그아웃 확인 뒤에 한다. 모양이 같다.
 
-- 대상 경로: 디코드한 경로(`getURI().getPath()`)와 라우트 술어가 맞추는 경로(`;` 매개변수를 떼고 조각마다 디코드한 값) 중 하나라도 `/api/v1/invest`(또는 `/api/v1/yuunnmy`) 자신이거나 그 아래면 검사한다(fail-closed). `;x=1`, 퍼센트 인코딩된 글자, 끝 슬래시로 우회되지 않는다. `%2F`와 `//`가 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 대소문자가 다른 경로(`/API/...`)는 라우트에 맞지 않아 서비스로 가지 않는다.
+- 대상 경로: 디코드한 경로(`getURI().getPath()`)와 라우트 술어가 맞추는 경로(`;` 매개변수를 떼고 조각마다 디코드한 값) 중 하나라도 `/api/v1/invest`(또는 `/api/v1/yuunnmy`) 자신이거나 그 아래면 검사한다(fail-closed). 퍼센트 인코딩된 글자, 끝 슬래시로 우회되지 않는다. `%2F`, `//`, `;`가 든 경로는 그 전에 400이다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 대소문자가 다른 경로(`/API/...`)는 라우트에 맞지 않아 서비스로 가지 않는다.
 - 막을 때: invest는 403 `COMMON403`, yuunnmy는 서비스가 있는지도 드러나지 않게 404 `COMMON404` ProblemDetail이다(2026-12-19 주인 요청). 이것은 yuunnmy API 응답 기준이다. 공개 경로 `/yuunnmy/health`와 CORS Origin 목록의 `https://yuunnmy.zemnnni.com`은 그대로 있고, 라우트가 없는 경로의 404도 API 요청에는 같은 `COMMON404` ProblemDetail이다(아래 "게이트웨이의 오류 응답과 로그의 주소"). 로그는 `[JwtAuthorizationFilter] ... 차단 userId={} path={}`(사용자 ID와 경로만 남긴다). 토큰이 없으면 둘 다 지금처럼 401이다. `sub`가 없는 토큰도 같은 코드(invest 403, yuunnmy 404)다.
 - ADMIN 역할도 예외가 아니다. 공개 경로(`/<서비스>/health`, invest의 카카오 콜백)와 CORS preflight는 검사하지 않는다.
 - 로컬 프로필(`application-local.yml`)은 e2e가 실행마다 새 사용자를 만들므로 두 검사를 모두 끈다. 켜서 확인하려면 아래 환경변수로 gateway를 띄운다.
@@ -272,12 +272,40 @@
 - 게이트웨이 자신이 내는 오류(라우트가 없는 경로의 404, 서비스에 닿지 못한 5xx 등)는 `GatewayErrorHandler`가 쓴다. Spring Boot 기본 오류 처리기보다 먼저 돌아 기본 오류 화면(Whitelabel)은 나가지 않는다. `application.yml`은 바꾸지 않았다.
   - `Accept`에 `text/html`이 `q=0`이 아닌 값으로 있는 요청(브라우저가 주소를 직접 연 경우)에는 짧은 안내 화면("요청을 처리할 수 없어요")을 준다. `text/*`, `*/*` 같은 묶음 값만 있거나 `text/html;q=0`이면 아래 JSON이다. 요청에서 온 값과 오류 내용은 화면에 싣지 않는다.
   - 그 밖의 요청에는 필터 거절과 같은 ProblemDetail JSON(`application/problem+json`, `code`·`traceId`)을 준다. 상태 코드는 그대로다. 상태별 공통 코드가 없는 상태(502·504 등)는 `COMMON500`의 문구를 쓰고 `status`는 그 상태다.
-- 받지 않는 경로 모양: `JwtAuthorizationFilter`는 라우트에 맞은 요청의 경로를 공개 여부 판정 전에 먼저 본다(`GatewayRequestPaths`). 점 조각(`.`, `..`. `;` 매개변수를 떼고 본다), 겹친 빗금(`//`), 인코딩된 빗금·점·역빗금(`%2f`, `%2e`, `%5c`. 대소문자 모두), 역빗금, NUL(`%00`)이 든 경로는 토큰이 있든 없든 400 `COMMON400` ProblemDetail로 거절한다. 공개 여부는 이 검사를 지난 경로를 디코드한 값으로만 판정한다. 그래서 글자를 인코딩한 경로(`%70ending` 등)는 원래 경로와 같게 본다. `;` 매개변수와 그 밖의 퍼센트 인코딩(한글, 공백 등)은 받는다. 라우트에 맞지 않는 경로는 필터에 오지 않고 404다.
+- 받지 않는 경로 모양: `JwtAuthorizationFilter`는 라우트에 맞은 요청의 경로를 공개 여부 판정 전에 먼저 본다(`GatewayRequestPaths`). 점 조각(`.`, `..`), 겹친 빗금(`//`), 인코딩된 빗금·점·역빗금(`%2f`, `%2e`, `%5c`. 대소문자 모두), 역빗금, NUL(`%00`), 세미콜론(`;`, `%3b`), 디코드한 뒤에도 남는 퍼센트(`%25`)가 든 경로는 토큰이 있든 없든 400 `COMMON400` ProblemDetail로 거절한다. 공개 여부는 이 검사를 지난 경로를 디코드한 값으로만 판정한다. 그래서 글자를 인코딩한 경로(`%70ending` 등)는 원래 경로와 같게 본다. 그 밖의 퍼센트 인코딩(한글, 공백 등)은 받는다. 모든 라우트가 같으므로, 경로 조각에 `;`나 `%`가 들어가는 값(등급 코드, 글 주소 등)은 만들지 않는다. 쿼리의 값은 상관없다. 라우트에 맞지 않는 경로는 필터에 오지 않고 404다.
 - 게이트웨이가 직접 쓰는 오류 응답(필터의 400·401·403·404 거절과 위 오류)에는 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`가 실린다(`GatewayProblemWriter`). 서비스가 준 응답은 건드리지 않는다. ProblemDetail의 `instance`는 디코드하지 않은 경로다.
-- 게이트웨이가 직접 쓰는 로그에 남는 주소에서 일회용 값을 가린다(`GatewayLogPaths`). `JwtAuthorizationFilter`의 거절·차단·검증 실패 줄과 `GatewayErrorHandler`의 줄이 이 함수를 거친다. 프레임워크(Netty, Spring)가 스스로 쓰는 경고 줄은 이 함수를 거치지 않는다. 요청 줄을 해석하지 못했을 때 Netty가 남기는 경고(`HttpServerOperations`의 `Decoding failed`)가 그 예다. 규칙은 공통 오류 로그(`GlobalExceptionHandler.redactPath`, T-69)와 같다: 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. gateway는 WebFlux라 서블릿용 공통 핸들러를 쓰지 않으므로 같은 규칙의 함수를 gateway 안에 두었다. 규칙을 바꾸면 두 곳을 함께 바꾼다(`GatewayLogPathsTest`가 공통 쪽과 같은 입력 표를 쓴다).
+- 게이트웨이가 직접 쓰는 로그에 남는 주소에서 일회용 값을 가린다(`GatewayLogPaths`). `JwtAuthorizationFilter`의 거절·차단·검증 실패 줄과 `GatewayErrorHandler`의 줄이 이 함수를 거친다. 규칙은 공통 오류 로그(`GlobalExceptionHandler.redactPath`, T-69)와 같다: 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. gateway는 WebFlux라 서블릿용 공통 핸들러를 쓰지 않으므로 같은 규칙의 함수를 gateway 안에 두었다. 규칙을 바꾸면 두 곳을 함께 바꾼다(`GatewayLogPathsTest`가 공통 쪽과 같은 입력 표를 쓴다).
+- 프레임워크 로거 둘(Spring `HttpWebHandlerAdapter`, reactor-netty `HttpServerOperations`)이 WARN·ERROR로 남기는 줄도 가린다(`FrameworkLogRedactor`, logback TurboFilter. `GatewayFilterConfig`가 기동 때 붙인다). 줄을 없애지 않고 같은 로거에 같은 수준으로 바꿔 남긴다.
+  - 응답이 시작된 뒤의 오류(`HttpWebHandlerAdapter`): 메서드, `GatewayLogPaths`로 가린 경로, 이미 보낸 상태 코드, 예외 종류만 남긴다. 같은 오류에 `HttpServerOperations`의 `Error finishing response` ERROR 줄이 하나 더 남는다(전부터 두 줄이다).
+  - 해석하지 못한 요청의 경고(`Decoding failed`)와 그 밖의 `HttpServerOperations` 줄: 연결 번호와 정해진 글, 예외 종류만 남기고 요청 원문은 남기지 않는다.
+  - 예외 객체는 로거에 넘기지 않고 `GatewayErrorHandler`와 같은 방식으로 종류와 스택 프레임만 적는다.
+  - 로거 이름과 문구 모양에 기댄다. 모양을 모르는 Spring 줄은 내용을 적지 않는다. Spring이나 reactor-netty를 올리면 `FrameworkLogTest`를 다시 본다. DEBUG 이하는 다루지 않으므로 운영에서 이 로거들을 DEBUG로 낮추지 않는다.
 - `GatewayErrorHandler`는 예외 객체를 로거에 넘기지 않는다. `ResponseStatusException`이면 예외 종류만 남기고, 그 밖의 5xx는 예외와 원인들의 종류, 스택 프레임만 남긴다(예외 문구와 덧붙은 정보는 남기지 않는다. 원인 5개, 프레임 30줄까지).
 - 사용자가 본문을 올리다 끊은 요청(T-119)은 `GatewayErrorHandler`가 ERROR 대신 INFO 한 줄(`사용자가 끊은 요청 path=… reason=…`)로 남긴다. 사용자 연결과 뒤 서비스 연결은 끊길 때 같은 종류의 예외를 낼 수 있어 종류로 가르지 않는다. `ClientDisconnectFilter`가 사용자의 요청 본문을 읽다 난 연결 예외 객체를 exchange에 적어 두고, 처리기는 받은 예외나 그 원인이 바로 그 객체일 때만 INFO로 낮춘다. 뒤 서비스가 끊었거나 가를 수 없으면 ERROR다. 응답과 상태 코드는 같다. reactor-netty가 스스로 남기는 WARN(`HttpClientConnect`의 `The connection observed an error`)은 그대로 남는다.
-- 테스트: `GatewayErrorHandlerTest`(안내 화면, JSON, `Accept` 판정, 헤더, 로그의 주소와 5xx 로그의 내용, 끊긴 요청의 로그 수준), `ClientDisconnectLogTest`(게이트웨이를 띄워 사용자가 끊은 업로드는 ERROR가 없고 뒤 서비스가 끊은 요청은 ERROR가 남는지), `GatewayErrorPageTest`(게이트웨이를 띄워 라우트 없는 경로의 404를 브라우저·API 요청으로 확인하고, 서비스에 닿지 못한 5xx의 로그 출력에 가린 주소만 있는지 확인), `GatewayLogPathsTest`, `GatewayRequestPathsTest`, `JwtAuthorizationFilterTest`(받지 않는 경로 모양의 400, 차단·검증 실패 로그에 값이 없는지).
+- 테스트: `GatewayErrorHandlerTest`(안내 화면, JSON, `Accept` 판정, 헤더, 로그의 주소와 5xx 로그의 내용, 끊긴 요청의 로그 수준), `ClientDisconnectLogTest`(게이트웨이를 띄워 사용자가 끊은 업로드는 ERROR가 없고 뒤 서비스가 끊은 요청은 ERROR가 남는지), `GatewayErrorPageTest`(게이트웨이를 띄워 라우트 없는 경로의 404를 브라우저·API 요청으로 확인하고, 서비스에 닿지 못한 5xx의 로그 출력에 가린 주소만 있는지 확인), `FrameworkLogTest`(게이트웨이를 띄워 프레임워크 로거의 줄에서 쿼리·헤더 값을 가리는지), `GatewayLogPathsTest`, `GatewayRequestPathsTest`, `JwtAuthorizationFilterTest`(받지 않는 경로 모양의 400, 차단·검증 실패 로그에 값이 없는지).
+
+## 공개 인증 경로의 요청 수 제한 (T-86)
+
+`PublicAuthRateLimitFilter`가 로그인 없이 부를 수 있는 auth 경로의 요청 수를 클라이언트 주소와 묶음마다 제한한다. `JwtAuthorizationFilter` 바로 뒤에 돈다.
+
+| 묶음 | 경로 | 분당 한도(기본) | 설정(`myworld.gateway.auth-rate-limit.*`) |
+|---|---|---|---|
+| `LOGIN` | `POST /api/v1/auth/login`, `POST /api/v1/users`(가입) | 10 | `login-per-minute` |
+| `REFRESH` | `POST /api/v1/auth/silent` | 60 | `refresh-per-minute` |
+| `LOOKUP` | `oauth/pending/{token}`, `oauth/confirm/{token}`, `oauth/register`, `GET /api/v1/users/check-exists` | 30 | `lookup-per-minute` |
+| `OTHER` | 그 밖에 토큰 없이 auth로 가는 요청(로그아웃, 포털 목록, `/oauth2/**`, `/login/oauth2/**`, 아이콘 등) | 120 | `other-per-minute` |
+
+- 토큰 버킷이다. 한도만큼 한꺼번에 쓸 수 있고 1분에 걸쳐 고르게 다시 찬다. 넘으면 429 ProblemDetail(`code`는 `GATEWAY429`)과 `Retry-After`(초)다. 문구는 gateway의 `gateway-messages.properties`에 있다.
+- 세지 않는 것: 로그인한 요청(토큰을 확인해 `X-User-Id`를 붙인 요청), 다른 서비스의 API, health. 다만 `LOGIN`, `REFRESH`, `LOOKUP`은 토큰이 실려 있어도 센다. 이 경로들은 토큰을 쓰지 않으므로 빼 주면 아무 계정의 토큰 하나로 제한을 벗어난다.
+- 새 공개 auth 경로는 이름을 적지 않으면 `OTHER`로 세진다. 비밀번호 찾기 같은 경로를 만들면 `PublicAuthPathGroup`의 `LOGIN`에 넣는다.
+- 클라이언트 주소(`ClientAddress`): Traefik이 요청마다 덮어쓰는 `X-Real-Ip` 하나만 믿는다(`k8s/12-traefik-config.yaml`의 `externalTrafficPolicy: Local`로 방문자의 실제 주소가 들어간다. blog의 댓글 제한도 같은 머리를 쓴다). `X-Forwarded-For`와 `Forwarded`는 읽지 않는다. `X-Real-Ip`가 없거나 주소 하나가 아니면 연결한 상대의 주소로 센다. `ServerHttpRequest.getRemoteAddress()`는 쓰지 않는다: 쿠버네티스에서는 Spring Boot가 전달 머리 처리를 스스로 켜서 그 값이 `X-Forwarded-For`에서 올 수 있다. IPv6는 앞 64비트로 센다.
+- 이 판단은 밖에서 gateway로 오는 길이 Traefik뿐이고(운영 Service는 ClusterIP) Traefik이 바깥에서 온 전달 머리를 믿지 않는다는 데 기댄다. Traefik에 `forwardedHeaders.trustedIPs`·`insecure`를 켜거나 앞에 다른 프록시(CDN 등)를 두거나 gateway를 직접 열면 `ClientAddress`를 함께 고친다.
+- 같은 공유기나 통신사 주소를 쓰는 사람들은 한 클라이언트로 세진다.
+- 버킷은 gateway 프로세스의 메모리에 있다(최대 20,000개, `max-entries`. 다시 가득 찬 것은 치우고, 상한을 넘으면 가장 오래 쓰지 않은 것부터 지운다). 다시 띄우면 처음부터 센다. 지금은 `replicas: 1`이라 맞고, 여러 개로 늘리면 한도가 그 수만큼 늘어나므로 그때 Redis 같은 공유 저장소로 옮긴다.
+- 로그: 넘은 요청은 `요청 수 제한 client=192.0.2.* group=LOGIN`처럼 가린 주소와 묶음만, 같은 짝에 분당 한 줄이다. 경로는 적지 않는다.
+- 운영 한도는 코드의 기본값이다(`AuthRateLimitProperties`). 1보다 작은 값이면 기동하지 않는다. 로컬 프로필(`application-local.yml`, CI의 e2e도 이것을 쓴다)만 한도를 올린다. e2e가 한 주소에서 가입·로그인·silent를 몰아 부르기 때문이다. 로컬에서 운영 한도로 보려면 `AUTH_RATE_LIMIT_LOGIN_PER_MINUTE=10`(`REFRESH`, `LOOKUP`, `OTHER`도 같은 꼴)으로 gateway를 띄운다.
+- 계정마다 세는 제한은 여기 없다(auth의 일, T-113).
+- 테스트: `PublicAuthRateLimitFilterTest`(묶음별 한도, 주소별로 따로 세기, 세지 않는 요청, 429의 모양과 로그), `PublicAuthRateLimitTest`(게이트웨이를 쿠버네티스 조건으로 띄워 전달 머리를 바꿔도 같은 클라이언트로 세는지, 운영 기본값), `AuthRateLimitLocalProfileTest`(local에서만 올라가는지), `TokenBucketsTest`, `ClientAddressTest`.
 
 ## Redis (`k8s/23-redis.yaml`)
 
@@ -326,6 +354,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-26 T-86: gateway의 공개 인증 경로에 요청 수 제한을 둠(`PublicAuthRateLimitFilter`, 429 `GATEWAY429`). 세미콜론과 디코드 뒤에도 남는 퍼센트가 든 경로를 400으로 거절. 프레임워크 로거의 줄에서 쿼리와 요청 원문을 가림(`FrameworkLogRedactor`). `application-local.yml`에 로컬·CI용 한도. `application.yml`, k8s는 그대로.
 - 2026-12-26 T-119: gateway의 netty를 최신 4.1(4.1.142)로 올림. 사용자가 올리다 끊은 요청의 로그를 ERROR에서 INFO 한 줄로 낮춤(`ClientDisconnectFilter`, `GatewayErrorHandler`). 응답, `application*.yml`, k8s는 그대로.
 - 2026-12-26 T-95a: 새 아이디는 영문 소문자, 숫자, `_` `.` `-`로 4~30자만 받는다(대문자는 소문자로 바꿔 저장, 짧으면 400 `AUTH049`). 대소문자만 다른 아이디는 겹친 것으로 본다. 기존 아이디와 그 로그인은 그대로. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-26 T-101: 아이콘 정리 배치가 한 회차에 오래된 것부터 최대 500건만 지우고, 파일 삭제가 연달아 5건 실패하면 그 회차를 끝낸다. 끝 로그에 상한에 걸려 남은 것이 있는지와 멈췄는지를 적는다. 로컬 디스크 저장소의 삭제 실패 로그를 간단히 함. 대상과 유예 3일은 그대로고 마이그레이션은 없다.

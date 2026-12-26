@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @작성자 : zemnnni
  * @파일명 : GatewayRequestPathsTest
  * @작성일 : 2026-12-25
- * @설명 : 게이트웨이가 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL)을 가려내고 보통 경로는 그대로 두는지 검증
+ * @설명 : 게이트웨이가 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL, 세미콜론, 디코드 뒤에도 남는 퍼센트)을 가려내고 보통 경로는 그대로 두는지 검증
  */
 class GatewayRequestPathsTest {
 
@@ -37,8 +37,15 @@ class GatewayRequestPathsTest {
             "/a\\b",
             "/a/b%00",
             "/a/b;x=%2F",
-            "/a;x=%2e/b"})
-    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 받지 않는다")
+            "/a;x=%2e/b",
+            "/a;x=1/b",
+            "/a/b;",
+            "/a%3bx/b",
+            "/a%3Bx/b",
+            "/a%25",
+            "/a%252fb",
+            "/a%253Bb"})
+    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL, 세미콜론, 디코드 뒤에도 남는 퍼센트가 든 경로는 받지 않는다")
     void rejectsUnacceptedShapes(final String rawPath) {
         assertThat(GatewayRequestPaths.isRejected(rawPath)).as(rawPath).isTrue();
     }
@@ -54,12 +61,9 @@ class GatewayRequestPathsTest {
             "/api/v1/users/icon-files/a.b.png",
             "/api/v1/blog/posts/...",
             "/api/v1/blog/posts/..a",
-            "/api/v1/invest;x=1/dashboard",
-            "/api/v1/invest;/dashboard",
             "/api/v1/blog/%ED%95%9C%EA%B8%80",
-            "/api/v1/blog/a%20b",
-            "/api/v1/blog/a%252fb"})
-    @DisplayName("보통 경로, ; 매개변수, 다른 퍼센트 인코딩은 받는다")
+            "/api/v1/blog/a%20b"})
+    @DisplayName("보통 경로와 다른 퍼센트 인코딩은 받는다")
     void acceptsOrdinaryPaths(final String rawPath) {
         assertThat(GatewayRequestPaths.isRejected(rawPath)).as(rawPath).isFalse();
     }

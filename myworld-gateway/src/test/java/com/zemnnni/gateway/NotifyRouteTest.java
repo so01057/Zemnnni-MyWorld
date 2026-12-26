@@ -309,7 +309,7 @@ class NotifyRouteTest {
             "/api/v1/notify%2Fstream",
             "/api/v1/notif%79/stream",
             "/api/v1/notify//stream"})
-    @DisplayName("주소의 access_token만으로는 notify에 닿지 못한다(라우트에 맞는 변형은 401, 겹친 빗금은 400, 라우트에 맞지 않는 %2F 변형은 404)")
+    @DisplayName("주소의 access_token만으로는 notify에 닿지 못한다(라우트에 맞는 변형은 401, 겹친 빗금과 세미콜론은 400, 라우트에 맞지 않는 %2F 변형은 404)")
     void queryTokenIsNotAccepted(final String path) {
         String token = JwtUtils.generateToken(USER_A, "USER");
 
@@ -317,7 +317,7 @@ class NotifyRouteTest {
                 .returnResult(String.class).getStatus().value());
 
         HttpStatus expected = path.contains("%2F") ? HttpStatus.NOT_FOUND
-                : path.contains("//") ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
+                : path.contains("//") || path.contains(";") ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
         assertThat(status).as(path).isEqualTo(expected);
         assertThat(RECEIVED_PATHS).as(path).isEmpty();
     }

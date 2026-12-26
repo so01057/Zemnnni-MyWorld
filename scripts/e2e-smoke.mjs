@@ -138,6 +138,19 @@ await step('OAuth: 내 연동 현황은 비어 있고, 없는 pending token은 4
   expect(pending.status === 410, `pending status ${pending.status}`);
 });
 
+/* 로그인 전 화면이 부르는 경로라 게이트웨이가 토큰 없이 auth로 넘겨야 한다. 지어낸 토큰이라 auth가 410 AUTH018로 답한다 */
+await step('OAuth: 소셜 로그인 확인 경로 셋은 로그인 없이 auth까지 간다 (없는 토큰은 410 AUTH018)', async () => {
+  const missing = `none${Date.now().toString(36)}`;
+  for (const [method, path, body] of [
+    ['GET', `/api/v1/auth/oauth/pending/${missing}`],
+    ['POST', `/api/v1/auth/oauth/confirm/${missing}`],
+    ['POST', '/api/v1/auth/oauth/register', { token: missing, nickname: '스모크' }],
+  ]) {
+    const r = await call(method, path, body, { auth: false });
+    expect(r.status === 410 && r.json?.code === 'AUTH018', `${method} ${path} → ${r.status} ${r.json?.code ?? ''}`);
+  }
+});
+
 await step('portfolio: 정회원 가입 전에는 403', async () => {
   const r = await call('GET', '/api/v1/portfolios');
   expect(r.status === 403, `status ${r.status}`);

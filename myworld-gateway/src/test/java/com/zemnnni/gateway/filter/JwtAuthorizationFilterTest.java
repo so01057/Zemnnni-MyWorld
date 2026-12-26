@@ -255,7 +255,7 @@ class JwtAuthorizationFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET /api/v1/portfolios", "POST /api/v1/portfolios", "GET /api/v1/auth/logout",
-            "POST /api/v1/auth/logout/", "POST /api/v1/auth/logout;x=1", "POST /api/v1/auth/logout/all",
+            "POST /api/v1/auth/logout/", "POST /api/v1/auth/logout/all",
             "POST /api/v1/auth/silent", "POST /api/v1/auth/login", "GET /api/v1/blog/posts"})
     @DisplayName("로그아웃 이전에 발급된 토큰은 로그아웃 요청이 아니면 공개 경로라도 401로 차단한다")
     void blocksOtherRequests_whenTokenIssuedBeforeLogout(final String methodAndPath) {
@@ -408,7 +408,6 @@ class JwtAuthorizationFilterTest {
     @ValueSource(strings = {
             "/api/v1/invest/dashboard/stream",
             "/api/v1/invest/dashboard",
-            "/api/v1/invest;x=1/dashboard/stream",
             "/api/v1/yuunnmy/review/reviews",
             "/api/v1/notify/stream",
             "/api/v1/notify/rooms",
@@ -623,17 +622,10 @@ class JwtAuthorizationFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "/api/v1/invest;x=1/dashboard",
-            "/api/v1/invest;/admin/grades",
-            "/api/v1/invest;x=1",
-            "/api/v1;x=1/invest/dashboard",
-            "/api;x=1/v1/invest/dashboard",
-            "/api/v1/inv%65st;x=1/dashboard",
-            "/api/v1/invest;x=1/notification/kakao/callback",
-            "/api/v1/invest/dashboard;x=1",
+            "/api/v1/inv%65st/dashboard",
             "/api/v1/invest/"})
-    @DisplayName("invest 라우트로 가는 경로 매개변수(;) 변형도 주인이 아니면 403이다")
-    void blocksInvestMatrixParamVariants_forNonOwner(final String path) {
+    @DisplayName("invest 라우트로 가는 인코딩·끝 슬래시 변형도 주인이 아니면 403이다")
+    void blocksInvestPathVariants_forNonOwner(final String path) {
         /* given */
         MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "USER");
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
@@ -645,71 +637,6 @@ class JwtAuthorizationFilterTest {
         /* then */
         assertRoutesToInvest(exchange);
         assertForbidden(exchange, chain);
-    }
-
-    @Test
-    @DisplayName("주인이 아닌 ADMIN도 경로 매개변수를 붙인 invest 관리 API에서 403이다")
-    void blocksInvestMatrixParam_forNonOwnerAdmin() {
-        /* given */
-        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/admin/grades", USER_ID, "ADMIN");
-        GatewayFilterChain chain = mock(GatewayFilterChain.class);
-        stubNoLogout(USER_ID);
-
-        /* when */
-        filter.filter(exchange, chain).block();
-
-        /* then */
-        assertRoutesToInvest(exchange);
-        assertForbidden(exchange, chain);
-    }
-
-    @Test
-    @DisplayName("경로 매개변수를 붙인 invest SSE도 헤더 토큰이 주인이 아니면 403이다")
-    void blocksInvestMatrixParamSse_forNonOwnerHeaderToken() {
-        /* given */
-        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/dashboard/stream?interval=5", USER_ID, "USER");
-        GatewayFilterChain chain = mock(GatewayFilterChain.class);
-        stubNoLogout(USER_ID);
-
-        /* when */
-        filter.filter(exchange, chain).block();
-
-        /* then */
-        assertRoutesToInvest(exchange);
-        assertForbidden(exchange, chain);
-    }
-
-    @Test
-    @DisplayName("경로 매개변수를 붙인 invest API를 토큰 없이 부르면 401이다")
-    void blocksInvestMatrixParamWithoutToken() {
-        /* given */
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.method(HttpMethod.GET, URI.create("/api/v1/invest;x=1/dashboard")).build());
-        GatewayFilterChain chain = mock(GatewayFilterChain.class);
-
-        /* when */
-        filter.filter(exchange, chain).block();
-
-        /* then */
-        assertRoutesToInvest(exchange);
-        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        verify(chain, never()).filter(any());
-    }
-
-    @Test
-    @DisplayName("주인 토큰은 경로 매개변수를 붙인 invest API도 통과하고 X-User-Id를 붙인다")
-    void allowsInvestMatrixParam_forOwner() {
-        /* given */
-        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/invest;x=1/dashboard", OWNER_ID, "USER");
-        GatewayFilterChain chain = passingChain(OWNER_ID);
-
-        /* when */
-        filter.filter(exchange, chain).block();
-
-        /* then */
-        assertRoutesToInvest(exchange);
-        assertThat(exchange.getResponse().getStatusCode()).isNull();
-        verify(chain).filter(argThat(forwarded -> OWNER_ID.equals(forwarded.getRequest().getHeaders().getFirst("X-User-Id"))));
     }
 
     @ParameterizedTest
@@ -717,7 +644,7 @@ class JwtAuthorizationFilterTest {
             "/API/v1/invest/dashboard",
             "/api/v1/invest%3Bx=1/dashboard",
             "//api/v1/invest/dashboard",
-            "/api/v1/investments;x=1"})
+            "/api/v1/investments"})
     @DisplayName("invest 라우트 술어에 맞지 않는 변형은 invest로 가지 않고, investments는 비주인도 통과한다")
     void nonMatchingVariants_doNotRouteToInvest(final String path) {
         /* given */
@@ -725,7 +652,7 @@ class JwtAuthorizationFilterTest {
 
         /* then */
         assertThat(INVEST_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication())).as(path).isFalse();
-        if ("/api/v1/investments;x=1".equals(path)) {
+        if ("/api/v1/investments".equals(path)) {
             GatewayFilterChain chain = passingChain(USER_ID);
             filter.filter(exchange, chain).block();
             assertThat(exchange.getResponse().getStatusCode()).isNull();
@@ -865,15 +792,9 @@ class JwtAuthorizationFilterTest {
     @ValueSource(strings = {
             "/api/v1/yuunnmy",
             "/api/v1/yuunnmy/",
-            "/api/v1/yuunnmy;x=1/review/reviews",
-            "/api/v1/yuunnmy;/admin/policies",
-            "/api/v1/yuunnmy;x=1",
-            "/api/v1;x=1/yuunnmy/membership/join",
-            "/api;x=1/v1/yuunnmy/membership/join",
-            "/api/v1/yuunnm%79;x=1/review/reviews",
-            "/api/v1/yuunnmy/review/reviews;x=1",
+            "/api/v1/yuunnm%79/review/reviews",
             "/api/v1/yuunnmy/health"})
-    @DisplayName("yuunnmy 라우트로 가는 경로 매개변수(;)·인코딩·끝 슬래시 변형도 허용 목록에 없으면 404다")
+    @DisplayName("yuunnmy 라우트로 가는 인코딩·끝 슬래시 변형도 허용 목록에 없으면 404다")
     void blocksYuunnmyPathVariants_forNotAllowedUser(final String path) {
         /* given */
         MockServerWebExchange exchange = rawExchangeWithToken(path, USER_ID, "ADMIN");
@@ -913,22 +834,6 @@ class JwtAuthorizationFilterTest {
 
         /* then */
         assertForbidden(exchange, chain);
-    }
-
-    @Test
-    @DisplayName("허용 사용자는 경로 매개변수를 붙인 yuunnmy API도 통과한다")
-    void allowsYuunnmyMatrixParam_forAllowedUser() {
-        /* given */
-        MockServerWebExchange exchange = rawExchangeWithToken("/api/v1/yuunnmy;x=1/review/reviews", YUUNNMY_OTHER_ID, "USER");
-        GatewayFilterChain chain = passingChain(YUUNNMY_OTHER_ID);
-
-        /* when */
-        filter.filter(exchange, chain).block();
-
-        /* then */
-        assertThat(YUUNNMY_ROUTE.matches(exchange.getRequest().getPath().pathWithinApplication())).isTrue();
-        assertThat(exchange.getResponse().getStatusCode()).isNull();
-        verify(chain).filter(any());
     }
 
     @ParameterizedTest
@@ -1162,11 +1067,7 @@ class JwtAuthorizationFilterTest {
             "GET /api/v1/auth/oauth/pending/",
             "GET /api/v1/auth/oauth/pending/{t}/",
             "GET /api/v1/auth/oauth/pending/{t}/extra",
-            "GET /api/v1/auth/oauth/pending/{t};x=1",
-            "GET /api/v1/auth/oauth/pending;x=1/{t}",
-            "GET /api/v1/auth/oauth;x=1/pending/{t}",
             "GET /api/v1/auth/oauth/pending/{t}.json",
-            "GET /api/v1/auth/oauth/pending/{t}%3Bx=1",
             "GET //api/v1/auth/oauth/pending/{t}",
             "GET /API/v1/auth/oauth/pending/{t}",
             "GET /api/v1/auth/oauth/Pending/{t}",
@@ -1175,14 +1076,12 @@ class JwtAuthorizationFilterTest {
             "POST /api/v1/auth/oauth/confirm/",
             "POST /api/v1/auth/oauth/confirm/{t}/",
             "POST /api/v1/auth/oauth/confirm/{t}/extra",
-            "POST /api/v1/auth/oauth/confirm/{t};x=1",
             "POST /api/v1/auth/oauth/confirm/{t}.json",
             "POST /api/v1/auth/oauth/register/",
             "POST /api/v1/auth/oauth/register/extra",
-            "POST /api/v1/auth/oauth/register;x=1",
             "POST /api/v1/auth/oauth/register.json",
             "POST /api/v1/auth/oauth/registers"})
-    @DisplayName("소셜 로그인 확인 경로와 모양이 정확히 같지 않은 경로(덧붙은 마디, ;매개변수, 확장자)는 토큰 없이 401이다")
+    @DisplayName("소셜 로그인 확인 경로와 모양이 정확히 같지 않은 경로(덧붙은 마디, 확장자)는 토큰 없이 401이다")
     void blocksOAuthPathVariantsWithoutToken(final String request) {
         assertUnauthorizedWithoutToken(request);
     }
@@ -1225,8 +1124,35 @@ class JwtAuthorizationFilterTest {
             "GET /api/v1/invest//dashboard",
             "GET /api/v1/yuunnmy;x=%2F/review/reviews",
             "GET /api/v1/yuunnmy%2Freview/reviews",
-            "GET /api/v1/yuunnmy//review/reviews"})
-    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 토큰이 있든 없든 400이다")
+            "GET /api/v1/yuunnmy//review/reviews",
+            "GET /api/v1/invest;x=1/dashboard/stream",
+            "GET /api/v1/invest;x=1/dashboard",
+            "GET /api/v1/invest;/admin/grades",
+            "GET /api/v1/invest;x=1",
+            "GET /api/v1/inv%65st;x=1/dashboard",
+            "GET /api/v1/invest;x=1/notification/kakao/callback",
+            "GET /api/v1/invest/dashboard;x=1",
+            "GET /api/v1;x=1/invest/dashboard",
+            "GET /api;x=1/v1/invest/dashboard",
+            "GET /api/v1/yuunnmy;x=1/review/reviews",
+            "GET /api/v1/yuunnmy;/admin/policies",
+            "GET /api/v1/yuunnmy;x=1",
+            "GET /api/v1;x=1/yuunnmy/membership/join",
+            "GET /api;x=1/v1/yuunnmy/membership/join",
+            "GET /api/v1/yuunnm%79;x=1/review/reviews",
+            "GET /api/v1/yuunnmy/review/reviews;x=1",
+            "GET /api/v1/auth/oauth/pending/{t};x=1",
+            "GET /api/v1/auth/oauth/pending;x=1/{t}",
+            "GET /api/v1/auth/oauth;x=1/pending/{t}",
+            "GET /api/v1/auth/oauth/pending/{t}%3Bx=1",
+            "POST /api/v1/auth/oauth/confirm/{t};x=1",
+            "POST /api/v1/auth/oauth/register;x=1",
+            "POST /api/v1/auth/logout;x=1",
+            "GET /api/v1/blog/a%3bb",
+            "GET /api/v1/blog/a%252fb",
+            "GET /api/v1/users/icon-files/a%25",
+            "POST /api/v1/auth/login;x=1"})
+    @DisplayName("점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL, 세미콜론, 디코드 뒤에도 남는 퍼센트가 든 경로는 토큰이 있든 없든 400이다")
     void rejectsUnacceptedPathShapes(final String request) {
         /* given */
         MockServerWebExchange anonymous = MockServerWebExchange.from(oauthRequest(request).build());
@@ -1324,7 +1250,7 @@ class JwtAuthorizationFilterTest {
         /* given */
         String queryValue = UUID.randomUUID().toString().replace("-", "");
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.GET,
-                        URI.create("/api/v1/auth/oauth/confirm/" + pendingToken + ";v=" + queryValue + "?next=" + queryValue))
+                        URI.create("/api/v1/auth/oauth/confirm/" + pendingToken + "?v=" + queryValue + "&next=" + queryValue))
                 .header("Authorization", "Bearer not-a-jwt").build());
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
 

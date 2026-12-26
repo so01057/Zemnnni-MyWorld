@@ -107,7 +107,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         String logPath = GatewayLogPaths.redact(rawPath);
         String method = request.getMethod() != null ? request.getMethod().name() : "";
 
-        /* 0. 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL)은 400으로 거절한다.
+        /* 0. 받지 않는 경로 모양(점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL, 세미콜론, 디코드 뒤에도 남는 퍼센트)은 400으로 거절한다.
            아래의 공개 여부는 이 검사를 지난 경로를 디코드한 값(path)으로만 판정한다 */
         if (GatewayRequestPaths.isRejected(rawPath)) {
             log.info("[JwtAuthorizationFilter] 받지 않는 경로 모양 거절 path={}", logPath);
