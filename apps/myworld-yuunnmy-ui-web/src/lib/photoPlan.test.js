@@ -59,3 +59,8 @@ test('pickedUse', () => {
   assert.equal(pickedUse({ use: 'IN' }), 'IN');
   assert.equal(pickedUse({ use: null }), '');
 });
+
+test('vlog에는 메뉴판 사진 칸에 메뉴 줄이 없다', () => {
+  assert.ok(photoPlanView(report, photos).slots[1].menuBoard);
+  assert.ok(photoPlanView(report, photos, { vlog: true }).slots.every((slot) => slot.menuBoard === null));
+});

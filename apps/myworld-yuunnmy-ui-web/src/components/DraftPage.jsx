@@ -34,11 +34,13 @@ import { draftTags } from '../lib/draftTags.js';
 import { rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
+import { keepFocusClear } from '../lib/scrollPadding.js';
 import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
 import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
+import { DAY_WHAT, isVlog } from '../lib/vlog.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
 import { CopyToBlog } from './CopyToBlog.jsx';
@@ -244,7 +246,7 @@ const IMAGE_SET_NOTE = '콜라주·슬라이드는 서버가 묶은 사진이라
 /* 잠근 협찬 코드 블록의 안내 */
 const SPONSOR_CODE_NOTE = '협찬 코드는 맨 위에 고정이라 옮기거나 지울 수 없어요. 코드는 리뷰 화면의 "협찬 코드"에서 바꿔요.';
 
-function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, saving, saveError }) {
+function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDirty, saving, saveError }) {
   const [title, setTitle] = useState(draft.title ?? '');
   const [blocks, setBlocks] = useState(() => toEditBlocks(draft.blocks));
   const [tags, setTags] = useState(() => draftTags(draft));
@@ -289,13 +291,17 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
     if (next === blocks) return;
     const same = dir < 0 ? 'up' : 'down';
     focusKey.current = { key: blocks[index].key, what: canMove(next, index + dir, dir) ? same : (dir < 0 ? 'down' : 'up') };
-    change(next, `${BLOCK_NAMES[blocks[index].type]} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
+    change(next, `${blockName(blocks[index])} 블록을 ${index + dir + 1}번째로 옮겼어요.`);
   };
   const remove = (index) => {
     const neighbour = blocks[index + 1] ?? blocks[index - 1];
     if (neighbour) focusKey.current = { key: neighbour.key, what: 'up' };
-    change(removeBlock(blocks, index), `${BLOCK_NAMES[blocks[index].type]} 블록을 지웠어요.`);
+    change(removeBlock(blocks, index), `${blockName(blocks[index])} 블록을 지웠어요.`);
   };
+  /* vlog는 지도가 여럿이라 장소 이름을 함께 부른다 */
+  function blockName(b) {
+    return `${BLOCK_NAMES[b.type] ?? b.type}${vlog && b.type === 'place' && b.name ? `(${b.name})` : ''}`;
+  }
   const add = (type) => {
     const { list, index } = addBlock(blocks, type);
     focusKey.current = { key: list[index].key, what: 'content' };
@@ -317,7 +323,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
       </div>
       <ol className="block-edit-list">
         {blocks.map((b, i) => {
-          const label = `${i + 1}번째 ${BLOCK_NAMES[b.type] ?? b.type} 블록`;
+          const label = `${i + 1}번째 ${blockName(b)} 블록`;
           if (isSponsorBlock(b)) {
             return (
               <li key={b.key} className="block-edit" data-block-key={b.key}>
@@ -350,7 +356,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
               {b.type === 'place' && (
                 <>
                   <BlockView block={b} photos={photos} accessToken={accessToken} />
-                  <p className="muted small">지도는 리뷰에서 고른 가게로 서버가 채워요. 옮기거나 지울 수만 있어요. 지우면 다시 붙지 않아요.</p>
+                  <p className="muted small">지도는 {vlog ? '간 곳에 적은 장소로' : '리뷰에서 고른 가게로'} 서버가 채워요. 옮기거나 지울 수만 있어요. 지우면 다시 붙지 않아요.</p>
                 </>
               )}
             </li>
@@ -360,7 +366,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
       <div className="add-row" role="group" aria-label="블록 더하기">
         {ADDABLE_TYPES.map((t) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>+ {BLOCK_NAMES[t]}</button>)}
       </div>
-      <TagsField tags={tags} onChange={changeTags} error={fieldError('tags')} />
+      <TagsField vlog={vlog} tags={tags} onChange={changeTags} error={fieldError('tags')} />
       <CoverPicker blocks={blocks} photos={photos} accessToken={accessToken} cover={cover} onToggle={pickCover} error={fieldError('coverPhotoId')} notice={coverNotice} />
       <p className="visually-hidden" role="status">{status}</p>
       {saveError && (
@@ -385,7 +391,7 @@ function DraftEditor({ draft, photos, accessToken, onCancel, onSave, onDirty, sa
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
+function FeedbackForm({ vlog, reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
   const [text, setText] = useState(() => loadFeedbackDraft(reviewId));
   const [localError, setLocalError] = useState(null);
   const id = useId();
@@ -428,7 +434,7 @@ function FeedbackForm({ reviewId, version, latest, onOpenLatest, blocked, drafti
       <label className="visually-hidden" htmlFor={id}>작가에게 의견</label>
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
                 readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
-                placeholder="예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘"
+                placeholder={vlog ? '예: 둘째 문단을 줄이고 산책 이야기를 더 해 줘' : '예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘'}
                 onChange={(e) => { setText(e.target.value); saveFeedbackDraft(reviewId, e.target.value); if (localError) setLocalError(null); }} />
       <div className="feedback-foot">
         <span className={count > FEEDBACK_MAX ? 'field-error small' : 'field-count small'} id={`${id}-count`}>{count}/{FEEDBACK_MAX}자</span>
@@ -471,6 +477,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [flashed] = useState(() => peekFlash()); /* 앞 버전을 지우고 넘어왔으면 그 알림 */
   const [notice, setNotice] = useState(() => flashed?.text ?? '');
   useEffect(() => { clearFlash(); }, []);
+  /* 키보드 포커스가 위 머리에 가려지지 않게 한다. 이 화면에는 아래 고정 바가 없다 */
+  useEffect(() => keepFocusClear(null), []);
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [reviseBusy, setReviseBusy] = useState(false);
@@ -569,7 +577,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       await reviews.confirmDraft(reviewId, version);
       setConfirming(false);
       await load();
-      setNotice('이 초안으로 확정했어요. 이제 리뷰 전체(포인트·사진·초안)가 읽기 전용이에요.');
+      setNotice(`이 초안으로 확정했어요. 이제 ${isVlog(data?.review) ? `vlog 전체(${DAY_WHAT}` : '리뷰 전체(포인트'}·사진·초안)가 읽기 전용이에요.`);
     } catch (e) {
       setConfirmError(e);
     } finally {
@@ -699,16 +707,16 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         )}
       </section>
       <Report report={draft.editorReport} view={view} versions={kept} />
-      <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken}
+      <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken} vlog={isVlog(review)}
                  readOnly={reviewConfirmed} setPhotos={setPhotos} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
-        <DraftEditor draft={draft} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
+        <DraftEditor draft={draft} vlog={isVlog(review)} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
                      onSave={save} onDirty={setDirty} onCancel={() => { setEditing(false); setSaveError(null); }} />
       ) : (
         <>
           <DraftMetaView tags={draftTags(draft)} cover={draft.coverPhotoId ?? null} photos={photos} editable={editable} />
-          <CopyToBlog reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
+          <CopyToBlog vlog={isVlog(review)} reviewId={reviewId} version={version} draft={draft} photos={photos} accessToken={accessToken} />
           <article className="card blog-preview" aria-labelledby="preview-title">
             <p className="muted small">블로그에 보일 모양 미리보기</p>
             <h2 className="blog-title" id="preview-title">{draft.title}</h2>
@@ -716,7 +724,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm vlog={isVlog(review)} reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {deleting && (
@@ -737,7 +745,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
             </>
           )}
         >
-          <p>{version}번째 초안으로 확정하면 이 리뷰의 포인트·사진·초안을 더 고칠 수 없어요.</p>
+          <p>{version}번째 초안으로 확정하면 이 {isVlog(review) ? `vlog의 ${DAY_WHAT}` : '리뷰의 포인트'}·사진·초안을 더 고칠 수 없어요.</p>
           {view.missingMenus.length > 0 && <p className="inline-warning"><span aria-hidden="true">! </span>본문에 빠진 메뉴가 있어요: {view.missingMenus.join(', ')}. 그래도 확정할까요?</p>}
           {warnings.count > 0 && (
             <div className="inline-warning confirm-warning" id="confirm-warning">

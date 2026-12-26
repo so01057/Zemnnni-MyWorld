@@ -14,6 +14,8 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/editor"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/writer"
 )
@@ -308,6 +310,81 @@ func TestAnAnalysisOfTheOtherTypeIsNotUsed(t *testing.T) {
 	}
 	if strings.Contains(e.gen.first(writer.FeatureWrite).Prompt, "면이 굵음") {
 		t.Error("the store review's reading reached a vlog's writer")
+	}
+}
+
+/*
+A store review turned into a vlog keeps its category and location saved, but the vlog's screen shows
+neither, so no draft uses them: not the writer, the editor, the tags or the choice of past posts, for
+a first draft and one made from feedback. Turned back, the store review uses both again.
+*/
+func TestAVlogDoesNotUseWhatItsScreenHides(t *testing.T) {
+	const category, location = "숨은분류", "숨은동네"
+	e := newEnv(t)
+	ctx := context.Background()
+	e.store.posts = []post.Post{{LogNo: "1", CategoryNo: "다른분류"}, {LogNo: "2", CategoryNo: category}, {LogNo: "3", CategoryNo: category}}
+	r := create(t, e, "N")
+	patch := func(body string) Review {
+		t.Helper()
+		got, err := e.svc.Update(ctx, owner, r.ReviewID, bodyOf(t, body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Category == nil || *got.Category != category || got.Location == nil || *got.Location != location {
+			t.Fatalf("both stay saved: category %v, location %v", got.Category, got.Location)
+		}
+		return got
+	}
+	if _, err := e.svc.AddPhotos(ctx, owner, r.ReviewID, files(part("front.jpg", madeUpJPEG(1600, 1200)))); err != nil {
+		t.Fatal(err)
+	}
+	/* used is whether the calls made since the last look, or the draft's tags, hold the category and the location. */
+	used := func(d Draft, feature string) (cat, loc bool) {
+		t.Helper()
+		if e.gen.count(feature) == 0 || e.gen.count(editor.FeatureReview) == 0 {
+			t.Fatal("the writer and the editor must both be asked")
+		}
+		all := strings.Join(d.Tags, " ")
+		for _, q := range e.gen.reqs {
+			all += q.System + q.Prompt
+		}
+		e.gen.reqs = nil
+		return strings.Contains(all, category), strings.Contains(all, location)
+	}
+	examples := func() string { return e.gen.first(writer.FeatureWrite).Prompt }
+
+	patch(`{"postType":"VLOG","category":"` + category + `","location":"` + location + `"}`)
+	d := draftOnce(t, e, r.ReviewID)
+	if !strings.Contains(examples(), "=== 글 1 ===") {
+		t.Error("a vlog picks its past posts from every category")
+	}
+	if cat, loc := used(d, writer.FeatureWrite); cat || loc {
+		t.Errorf("a vlog's first draft uses category %v, location %v", cat, loc)
+	}
+	if _, err := e.svc.ReviseDraft(ctx, owner, r.ReviewID, 1, FeedbackInput{Feedback: "바람 이야기를 더"}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	d, err := e.svc.Draft(ctx, owner, r.ReviewID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cat, loc := used(d, writer.FeatureFeedback); cat || loc {
+		t.Errorf("a vlog's draft from feedback uses category %v, location %v", cat, loc)
+	}
+
+	for v := 1; v <= 2; v++ {
+		if _, err := e.svc.DeleteDraft(ctx, owner, r.ReviewID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	patch(`{"postType":"REVIEW"}`)
+	d = draftOnce(t, e, r.ReviewID)
+	if strings.Contains(examples(), "=== 글 1 ===") {
+		t.Error("a store review picks its past posts from its category")
+	}
+	if cat, loc := used(d, writer.FeatureWrite); !cat || !loc {
+		t.Errorf("back to a store review: category %v, location %v", cat, loc)
 	}
 }
 
