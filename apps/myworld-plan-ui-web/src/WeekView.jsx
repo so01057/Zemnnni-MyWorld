@@ -56,6 +56,32 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
   const hidden = useMemo(() => hiddenBarCounts(bars, days.length), [bars, days]);
   const blocksByDay = useMemo(() => days.map((d) => layoutDay(events, dayKeyOf(d))), [days, events]);
 
+  /* 키보드로 옮긴 블록이 붙어 있는 머리 뒤에 있으면 머리 아래로 내린다. 머리 높이는 "+n"·펼침·공휴일 이름에 따라 달라 그때그때 잰다.
+     scroll-padding은 머리 안의 단추에 포커스가 갈 때도 시간표를 움직여 쓰지 않는다. 마우스로 누를 때 움직이면 클릭이 빗나가 키보드만이다 */
+  const headRef = useRef(null);
+  const revealBelowHead = ({ currentTarget }) => {
+    if (!currentTarget.matches(':focus-visible')) return;
+    const hidden = headRef.current.getBoundingClientRect().bottom - currentTarget.getBoundingClientRect().top;
+    if (hidden > 0) scrollRef.current.scrollTop -= hidden + 4;
+  };
+
+  /* "+n"과 "접기"는 누르면 사라지므로 포커스를 짝이 되는 단추로 옮긴다. 접으면 눌렀던 날짜의 "+n"이다.
+     preventScroll: 붙어 있는 머리 안의 단추 때문에 시간표가 움직이지 않게 한다 */
+  const toggle = useRef(null);
+  const toggleBars = (next, col) => {
+    toggle.current = { col: col ?? toggle.current?.col };
+    setExpanded(next);
+  };
+  useLayoutEffect(() => {
+    if (!toggle.current) return;
+    const head = headRef.current;
+    const target = head.querySelector(`.week-more[data-col="${toggle.current.col}"]`) ?? head.querySelector('.week-more');
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    /* 8줄이 넘으면 종일 칸 안에서 스크롤되므로 "접기"가 보이게 그 칸만 내린다 */
+    if (expanded) target.parentElement.scrollTop = target.parentElement.scrollHeight;
+  }, [expanded]);
+
   /* 처음 열 때 한 번만 맞춘다. 주를 넘길 때는 보던 시간대를 그대로 둔다 */
   const openedAt = useRef({ days, now });
   useLayoutEffect(() => {
@@ -75,7 +101,7 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
     <div className="week-view" data-tour="calendar-grid" aria-busy={loading}>
       {loading && <ProgressBar label="일정 불러오는 중" />}
       <div className="week-scroll" ref={scrollRef}>
-        <div className="week-head">
+        <div className="week-head" ref={headRef}>
           <div className="week-row">
             <span className="week-axis" />
             {days.map((d) => {
@@ -135,13 +161,14 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
                   style={{ gridRow: rows, gridColumn: i + 1 }}
                   aria-expanded={false}
                   aria-label={`${dayHeading(days[i])} 종일 일정 ${n}개 더 보기`}
-                  onClick={() => setExpanded(true)}
+                  data-col={i}
+                  onClick={() => toggleBars(true, i)}
                 >
                   +{n}
                 </button>
               ))}
               {foldable && expanded && (
-                <button type="button" className="week-more" style={{ gridRow: rows, gridColumn: '1 / -1' }} aria-expanded onClick={() => setExpanded(false)}>접기</button>
+                <button type="button" className="week-more" style={{ gridRow: rows, gridColumn: '1 / -1' }} aria-expanded onClick={() => toggleBars(false)}>접기</button>
               )}
             </div>
           </div>
@@ -168,6 +195,7 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
                     aria-label={describe(ev.title, dayHeading(d), timeRange(ev), assigneeNames(ev))}
                     title={describe(ev.title, timeRange(ev), assigneeNames(ev))}
                     onClick={(e) => { e.stopPropagation(); onEventClick(ev, key); }}
+                    onFocus={revealBelowHead}
                   >
                     <span className="week-block-title">{ev.title}</span>
                     <span className="week-block-time">{timeRange(ev)}</span>

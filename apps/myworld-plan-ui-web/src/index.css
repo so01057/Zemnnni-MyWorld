@@ -464,8 +464,8 @@ body {
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-card);
 }
-/* scroll-padding: Tab으로 옮긴 블록이 붙어 있는 머리 뒤에 숨지 않게 한다 */
-.week-scroll { position: absolute; inset: 0; overflow-y: auto; scroll-padding-top: 170px; }
+/* overflow-anchor: 일정이 늦게 와 머리가 커질 때 스크롤 고정이 그만큼 더 내려 지금 시각이 머리 뒤로 가는 것을 막는다 */
+.week-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-anchor: none; }
 .week-row { display: grid; grid-template-columns: 64px repeat(7, minmax(0, 1fr)); }
 .week-axis { position: relative; font-size: 0.72rem; color: var(--color-text-2); text-align: right; padding-right: 8px; }
 .week-head { position: sticky; top: 0; z-index: 4; background: var(--color-bg-surface); border-bottom: 1px solid var(--color-border-hover); }
