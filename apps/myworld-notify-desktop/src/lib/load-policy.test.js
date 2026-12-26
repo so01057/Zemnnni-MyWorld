@@ -36,14 +36,43 @@ test('401: 알림 화면이 한 번 뜬 뒤나 로그인 화면이 안 떴을 �
   assert.equal(policy.navigated(target.url, 401), 'login');
 });
 
-test('failedAgain: 안내를 보인 채 또 실패했을 때만', () => {
+test('offlineQuery: 안내를 보인 채 또 실패했을 때만 값이 있다', () => {
   const policy = createLoadPolicy(target);
   policy.failed(target.url);
-  assert.equal(policy.failedAgain(), false);
+  assert.deepEqual(policy.offlineQuery(1), {});
   policy.navigated('file:///C:/app/offline/index.html', -1);
   policy.navigated(target.url, 503);
-  assert.equal(policy.failedAgain(), true);
+  assert.deepEqual(policy.offlineQuery(2), { failedAt: '2', manual: '0', focus: '0' });
   policy.navigated(target.url, 200);
   policy.failed(target.url);
-  assert.equal(policy.failedAgain(), false);
+  assert.deepEqual(policy.offlineQuery(3), {});
+});
+
+test('offlineQuery: 단추에 초점이 있었으면 돌려주고, 눌러서 실패한 것만 소리로 알린다', () => {
+  const policy = createLoadPolicy(target);
+  const failAgain = () => {
+    policy.failed(target.url);
+    return policy.offlineQuery(1);
+  };
+  failAgain();
+  policy.retryFocused(true);
+  assert.deepEqual(failAgain(), { failedAt: '1', manual: '0', focus: '1' });
+  assert.deepEqual(failAgain(), { failedAt: '1', manual: '0', focus: '0' }, '새 안내 페이지가 다시 알려 주지 않으면 없는 것이다');
+  policy.retried();
+  assert.deepEqual(failAgain(), { failedAt: '1', manual: '1', focus: '1' });
+  policy.retryFocused(true);
+  policy.navigated(target.url, 200);
+  failAgain();
+  assert.deepEqual(failAgain(), { failedAt: '1', manual: '0', focus: '0' }, '화면이 한 번 뜨면 앞의 초점은 잊는다');
+});
+
+test('offlineQuery: 눌러서 다시 불렀고 401 뒤 로그인 화면이 답하지 않아도 누른 것을 잊지 않는다', () => {
+  const policy = createLoadPolicy(target);
+  policy.navigated(target.url, 401);
+  policy.failed(LOGIN);
+  assert.deepEqual(policy.offlineQuery(1), {});
+  policy.retried();
+  assert.equal(policy.navigated(target.url, 401), 'login');
+  policy.failed(LOGIN);
+  assert.deepEqual(policy.offlineQuery(2), { failedAt: '2', manual: '1', focus: '1' });
 });

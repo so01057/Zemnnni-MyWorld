@@ -16,6 +16,8 @@ export function createLoadPolicy(target) {
   let sentToLogin = false;
   let offline = false;
   let failedAgain = false;
+  let byUser = false;
+  let focused = false;
 
   const failed = (url) => {
     /* 로그인 화면이 안 뜬 것은 로그인을 다녀온 것이 아니다 */
@@ -35,14 +37,30 @@ export function createLoadPolicy(target) {
         return 'login';
       }
       offline = false;
+      byUser = false;
+      focused = false;
       if (isSameOrigin(url, target.origin)) sentToLogin = false;
       return 'page';
     },
     /* 사용자가 "다시 시도"를 눌렀다. 로그인으로 다시 보내도 된다 */
     retried() {
       sentToLogin = false;
+      byUser = true;
     },
-    /* 안내를 보인 채 다시 불렀는데 또 실패했는지 */
-    failedAgain: () => failedAgain,
+    /* 안내 페이지의 "다시 시도" 단추에 초점이 있는지 */
+    retryFocused(value) {
+      focused = value;
+    },
+    /*
+     * 안내 페이지를 열 때 주소에 붙일 값. 안내를 보인 채 다시 불렀는데 또 실패했을 때만 있다.
+     * manual 은 사용자가 눌러서 다시 부른 것(실패를 소리로도 알린다), focus 는 새로 뜬 단추에 초점을 돌려줄 것.
+     */
+    offlineQuery(now) {
+      const flag = (value) => (value ? '1' : '0');
+      const query = failedAgain ? { failedAt: String(now), manual: flag(byUser), focus: flag(byUser || focused) } : {};
+      byUser = false;
+      focused = false;
+      return query;
+    },
   };
 }
