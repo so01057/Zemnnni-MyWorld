@@ -159,6 +159,7 @@ run_web() {
       return 1
     fi
   done
+  node scripts/check-built-css.mjs "$out" || return 1
   # 화면 없이 돌 수 있는 순수 모듈의 테스트(apps/*/src/**/*.test.js, node:test). 고른 앱의 것만, 전부일 때는 공통 UI 것까지
   local tests srcs=() a
   if [ "$SCOPE_WEB" = all ]; then srcs=(apps/*/src); else for a in $SCOPE_WEB; do srcs+=("apps/$a/src"); done; fi
