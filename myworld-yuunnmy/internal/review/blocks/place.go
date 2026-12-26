@@ -421,14 +421,21 @@ var nameTail = regexp.MustCompile(`^(\s*번?길|가|동|로|읍|면|리)(역|\P{
 
 /*
 gluedNumber is a number written onto the name before it: a building number on a road ("지어낸로12",
-"지어낸로12길34"), or a lot number with its hyphen on a neighbourhood ("지어낸동123-4"). A plain
-number on a neighbourhood ("역삼1동", "지어낸동2가") is part of its name.
+"지어낸로12길34", "지어낸로지하12"), or a lot number on a neighbourhood, with its hyphen
+("지어낸동123-4") or on a hill ("지어낸리산12"). A plain number on a neighbourhood ("역삼1동",
+"지어낸동2가") is part of its name. markedNumber is one written onto the 지하 or 산 that starts a word
+of its own ("지어낸로 지하12", "지어낸리 산12-3").
 */
-var gluedNumber = regexp.MustCompile(`^(.*(?:로|길))([0-9]+(?:-[0-9]+)?)|^(.*(?:동|리|가))([0-9]+-[0-9]+)`)
+var (
+	gluedNumber  = regexp.MustCompile(`^.*(?:로|길)(?:지하)?[0-9]+(?:-[0-9]+)?|^.*(?:동|리|가)(?:[0-9]+-[0-9]+|산[0-9]+(?:-[0-9]+)?)`)
+	markedNumber = regexp.MustCompile(`^(?:지하|산)[0-9]+(?:-[0-9]+)?`)
+	/* numberMark is a word that says nothing without the name before it: 지하 or 산, a number on it or not. */
+	numberMark = regexp.MustCompile(`^(?:지하|산)(?:[0-9]|$)`)
+)
 
 /*
 numberedPart is the first building or lot number of an address with the road or neighbourhood name
-before it ("지어낸로 12", "지어낸동 123-4", "지어낸로12길 34"), squashed, wherever it stands: the
+before it ("지어낸로 12", "지어낸동 123-4", "지어낸로12길 34", "지어낸로 지하12"), squashed, wherever it stands: the
 owner may type "지어낸로 12" with no city or district before it. Empty when the address has no such
 number. A number inside a name (nameTail) or one that counts floors, exits or subway lines
 (unitAfter) is none.
@@ -436,10 +443,14 @@ number. A number inside a name (nameTail) or one that counts floors, exits or su
 func numberedPart(a string) string {
 	w := strings.Fields(a)
 	for i, word := range w {
-		if m := gluedNumber.FindStringSubmatch(word); m != nil {
-			after := strings.Join(append([]string{word[len(m[0]):]}, w[i+1:]...), " ")
+		for _, number := range []*regexp.Regexp{gluedNumber, markedNumber} {
+			m := number.FindString(word)
+			if m == "" {
+				continue
+			}
+			after := strings.Join(append([]string{word[len(m):]}, w[i+1:]...), " ")
 			if !nameTail.MatchString(after) && !unitAfter(after) {
-				return named(w, i, m[0])
+				return named(w, i, m)
 			}
 		}
 		if i+1 == len(w) {
@@ -459,10 +470,11 @@ func numberedPart(a string) string {
 
 /*
 named is part, which starts at the i-th word of an address, squashed, with the words before it
-while it does not start with a name yet: "12길 34" of "지어낸로 12길 34" says nothing without its road.
+while it does not start with a name yet: "12길 34" of "지어낸로 12길 34" and "지하12" of "지어낸로
+지하12" say nothing without their road.
 */
 func named(w []string, i int, part string) string {
-	for i > 0 && (startsWithDigit(w[i]) || w[i] == "길" || w[i] == "번길") {
+	for i > 0 && (startsWithDigit(w[i]) || w[i] == "길" || w[i] == "번길" || numberMark.MatchString(w[i])) {
 		i--
 		part = w[i] + part
 	}
