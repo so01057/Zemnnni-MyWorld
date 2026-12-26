@@ -340,3 +340,4 @@ case "$TARGET" in
   full) run_lint && run_java && run_go && run_web && run_desktop && run_python && run_e2e ;;
   *) echo "사용법: bash scripts/verify.sh [lint|java|go|web|desktop|python|all|e2e|screens|full]" >&2; exit 2 ;;
 esac
+# 시험용 줄
