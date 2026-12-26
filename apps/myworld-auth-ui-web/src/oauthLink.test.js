@@ -29,7 +29,8 @@ test('잇기 요청(confirm)은 버튼을 눌렀을 때만 간다: confirm fetch
 
 test('잇기 확인 화면에는 가린 이메일과 어느 소셜인지만 보인다(닉네임은 보이지 않는다)', () => {
   const link = block('oauth-link');
-  assert.match(link, /이 계정으로 잇기/);
+  assert.match(link, /'이 계정에 잇기'/);
+  assert.doesNotMatch(link, /이 계정으로 잇기/);
   assert.match(link, /PROVIDER_LABEL\[pendingInfo\.provider\]/);
   assert.match(link, /\{pendingInfo\.email\}/);
   assert.doesNotMatch(link, /pendingInfo\.nickname/);
@@ -42,4 +43,26 @@ test('로그인 확인 화면의 "연결된 계정"은 닉네임과 가린 이�
   assert.match(confirm, /!pendingInfo\.nickname && <div className="auth-account-value">\(이메일 없음\)</);
   assert.doesNotMatch(app, /dangerouslySetInnerHTML|innerHTML/);
   assert.match(css, /\.auth-account-value--clip \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
+});
+
+test('확인이 거절되면 로그인 화면으로 돌아가고, 아니면 확인 화면에 남는다', () => {
+  const start = app.indexOf('const handleOAuthConfirm = ');
+  const body = app.slice(start, app.indexOf('\n  };', start));
+  assert.match(body, /const failed = confirmFailure\(res\.status, json, fallback\);\s*if \(failed\.next === 'login'\) returnToLogin\(failed\.message\);\s*else setError\(failed\.message\);/);
+  assert.match(body, /catch \(err\) \{ setError\(messageOf\(err, MSG\.request\)\); \}/);
+  const back = app.slice(app.indexOf('const returnToLogin = '), start);
+  for (const step of ["setPendingToken('');", 'setPendingInfo(null);', 'setError(message);', 'setFocusTitle(true);', "setView('login');"]) {
+    assert.ok(back.includes(step), `${step}가 없다`);
+  }
+});
+
+test('로그인 화면으로 돌아오면 제목이 포커스를 받고 아이디 칸은 빼앗지 않는다', () => {
+  assert.match(app, /<h1 className="auth-title" ref=\{loginTitle\} tabIndex=\{-1\}>로그인<\/h1>/);
+  assert.match(app, /if \(view !== 'login' \|\| !focusTitle\) return;\s*loginTitle\.current\?\.focus\(\);/);
+  assert.match(app, /autoFocus=\{!signedUp && !focusTitle\}/);
+});
+
+test('주소의 oauth_pending은 화면이 열릴 때 기록 항목을 바꿔치기해 지운다', () => {
+  assert.doesNotMatch(app, /pushState/);
+  assert.match(app, /window\.history\.replaceState\(\{\}, '', window\.location\.pathname \+ \(redirectUri \? `\?redirect_uri=/);
 });

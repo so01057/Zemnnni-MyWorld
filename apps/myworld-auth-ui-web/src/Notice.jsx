@@ -29,8 +29,9 @@ export function NoticeLine({ tone = 'warning', children }) {
   );
 }
 
-/* live 영역. 처음에는 비어 있고 조금 뒤에 글이 들어간다. line은 useNoticeLine이 주는 상태다 */
-export function LiveNotice({ line, className = '' }) {
+/* live 영역. 처음에는 비어 있고 조금 뒤에 글이 들어간다. line은 useNoticeLine이 주는 상태다.
+   id는 입력 칸이 aria-describedby로 이 줄을 가리킬 때 준다 */
+export function LiveNotice({ line, className = '', id }) {
   const { message, seq, focusSeq } = line;
   const tone = noticeTone(line.tone);
   const [shown, setShown] = useState('');
@@ -47,7 +48,7 @@ export function LiveNotice({ line, className = '' }) {
 
   const { role, live } = NOTICE_TONE[tone];
   return (
-    <div ref={region} className={`auth-live ${className}`.trim()} role={role} aria-live={live} aria-atomic="true" tabIndex={-1}>
+    <div ref={region} id={id} className={`auth-live ${className}`.trim()} role={role} aria-live={live} aria-atomic="true" tabIndex={-1}>
       {shown && <NoticeLine tone={tone}>{shown}</NoticeLine>}
     </div>
   );

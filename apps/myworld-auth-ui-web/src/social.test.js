@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SOCIAL_PROVIDERS, enabledProviders, fetchEnabledProviders, oauthErrorMessage, searchWithoutError } from './social.js';
+import { SOCIAL_PROVIDERS, enabledProviders, fetchEnabledProviders, noticeForProviders, oauthErrorMessage, oauthNotice, searchWithoutError } from './social.js';
 
 const AUTH = 'http://localhost:8080';
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -62,6 +62,21 @@ test('안내 코드 셋은 각자의 문구로 바뀐다', () => {
   assert.equal(oauthErrorMessage('?error=oauth_provider_unavailable'), '지금은 이 방법으로 로그인할 수 없어요.');
   assert.equal(oauthErrorMessage('?error=oauth_cancelled'), '로그인을 취소했어요.');
   assert.equal(oauthErrorMessage('?redirect_uri=http%3A%2F%2Flocalhost%3A5178&error=oauth_failed'), '소셜 로그인에 실패했어요. 다시 시도해 주세요.');
+});
+
+test('소셜 버튼이 하나도 없으면 경고 안내를 "지금은 소셜 로그인을 쓸 수 없어요."로 바꾼다', () => {
+  const notice = '지금은 소셜 로그인을 쓸 수 없어요.';
+  for (const code of ['oauth_provider_unavailable', 'oauth_failed']) {
+    const line = { ...oauthNotice(`?error=${code}`), seq: 0, focusSeq: 0 };
+    assert.deepEqual(noticeForProviders(line, []), { ...line, message: notice }, code);
+    assert.equal(noticeForProviders(line, ['kakao']), line, code);
+    assert.equal(noticeForProviders(line, null), line, code);
+  }
+  /* 스스로 취소한 안내와 빈 줄은 그대로다 */
+  const cancelled = oauthNotice('?error=oauth_cancelled');
+  assert.equal(noticeForProviders(cancelled, []), cancelled);
+  const empty = { message: '', tone: 'warning', seq: 0, focusSeq: 0 };
+  assert.equal(noticeForProviders(empty, []), empty);
 });
 
 test('모르는 값은 무시하고, 값을 문구에 옮기지 않는다', () => {

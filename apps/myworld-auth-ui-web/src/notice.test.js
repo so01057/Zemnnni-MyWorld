@@ -212,7 +212,7 @@ test('소셜 안내: 취소는 정보 톤, 나머지 둘은 경고 톤이고 모
 });
 
 test('소셜 안내 줄은 소셜 버튼 바로 위에, 버튼이 없으면 카드 위쪽에 한 번만 그린다', () => {
-  assert.match(app, /const socialNotice = providers && <LiveNotice line=\{socialLine\.line\} \/>;/);
+  assert.match(app, /const socialNotice = providers && <LiveNotice line=\{noticeForProviders\(socialLine\.line, providers\)\} \/>;/);
   const area = app.slice(app.indexOf('const social = '), app.indexOf('const Brand'));
   assert.ok(area.indexOf('auth-divider"') < area.indexOf('{socialNotice}'), '안내 줄이 구분선보다 위에 있다');
   assert.ok(area.indexOf('{socialNotice}') < area.indexOf('socialNames.map('), '안내 줄이 버튼보다 아래에 있다');
@@ -235,11 +235,28 @@ test('오류 줄은 화면마다 하나씩 있고 모두 같은 live 영역이�
   }
 });
 
-/* ── 누를 곳 높이 ── */
+test('카드 위쪽 안내 줄과 아래 칸 사이 간격은 칸 사이 간격과 같은 토큰이다', () => {
+  assert.match(css, /\.auth-field \{ margin-bottom: var\(--space-field\); \}/);
+  assert.match(css, /\.auth-top \.auth-notice \{ margin-bottom: var\(--space-field\); \}/);
+  const top = /<div className="auth-top">([\s\S]*?)<\/div>/.exec(app)[1];
+  assert.match(top, /topLine\.line/);
+  assert.match(top, /socialNotice/);
+});
+
+test('칸 아래 오류 줄: 칸에 오류가 있을 때만 그 칸이 줄을 가리킨다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, LiveNotice } = await loadComponents();
+  assert.match(render(h(LiveNotice, { id: 'made-up-id', className: 'auth-live--field', line: EMPTY_LINE })), /^<div id="made-up-id" class="auth-live auth-live--field" role="alert"/);
+  assert.match(app, /line\.message \? \{ 'aria-invalid': true, 'aria-describedby': id \} : \{\}/);
+  assert.equal([...app.matchAll(/invalidProps\(loginIdLine, 'auth-login-id-error'\)/g)].length, 1);
+  assert.equal([...app.matchAll(/invalidProps\(nicknameLine, 'auth-nickname-error'\)/g)].length, 2);
+});
+
+/* ── 누를 곳 크기 ── */
 
 test('글자 버튼과 소셜 버튼의 누를 곳은 44px 이상이고 카카오와 구글 버튼의 높이가 같다', () => {
   const ghost = /\.auth-ghost \{([^}]*)\}/.exec(css)[1];
   assert.ok(Number(/min-height: (\d+)px;/.exec(ghost)[1]) >= 44);
+  assert.ok(Number(/min-width: (\d+)px;/.exec(ghost)[1]) >= 44);
   const social = /\.auth-social \{([^}]*)\}/.exec(css)[1];
   assert.ok(Number(/min-height: (\d+)px;/.exec(social)[1]) >= 44);
   assert.match(social, /border: 1\.5px solid transparent;/);
