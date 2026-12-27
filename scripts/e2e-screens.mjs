@@ -2039,7 +2039,7 @@ const APPS = {
       /* 지운 자리에 올라온 곳은 알리고 포커스는 그 "지우기"로. vlog에 다녀와도 같고 안내는 사라진다(T-128c) */
       {
         name: 'vlog-remove-head', only: 'mobile', expectText: 'vlog에 적은 다음 장소예요.',
-        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { css: '.place-card:has-text("가상 카페")' }, { focusedOn: '.place-picker button:text-is("지우기")' }],
+        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, { css: '.place-card:has-text("가상 카페")' }],
       },
       {
         name: 'vlog-remove-all', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
