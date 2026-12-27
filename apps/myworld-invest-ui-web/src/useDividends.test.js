@@ -52,7 +52,8 @@ function browser(initial = {}) {
     const listManualHoldings = () => new Promise((resolve, reject) => {
       tab.reads.push({ answer: () => resolve(HOLDINGS), fail: () => reject(new Error('made up')) });
     });
-    const view = mountHooks(React, () => useDividends(tab.props.key, tab.props.ownKeys, listManualHoldings));
+    const Dividends = () => useDividends(tab.props.key, tab.props.ownKeys, listManualHoldings);
+    const view = mountHooks(React, Dividends);
     tab.act = async (run) => {
       active = tab;
       globalThis.window = win;
