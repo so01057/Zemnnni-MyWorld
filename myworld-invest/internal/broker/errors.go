@@ -61,6 +61,10 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("[%s] %s 실패 (%s): %s", e.Broker, e.Step, e.Kind, e.Detail)
 }
 
+// Failure is the part of the failure that may be logged: the HTTP status of the answer, 0 when
+// there was none, and the kind (see logsafe.Error).
+func (e *APIError) Failure() (status int, kind string) { return e.Status, string(e.Kind) }
+
 // UserMessage is the text the screen shows for this failure.
 func (e *APIError) UserMessage() string {
 	if e.Kind == FailAuth && e.Status == http.StatusForbidden {

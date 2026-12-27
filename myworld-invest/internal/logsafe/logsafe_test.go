@@ -43,3 +43,16 @@ func TestCountryKeepsOnlyTheKnownOnes(t *testing.T) {
 		t.Errorf("Country(nil) = %s", got)
 	}
 }
+
+func TestNumberKeepsOnlyDigits(t *testing.T) {
+	for want, raw := range map[string]string{"42": "42", "other": "zq-held-value"} {
+		if got := Number(raw); got != want {
+			t.Errorf("Number = %s, want %s", got, want)
+		}
+	}
+	for _, raw := range []string{"", "12a", "-1", "1 2", "123456789012345678901"} {
+		if got := Number(raw); got != "other" {
+			t.Errorf("Number(%q) = %s", raw, got)
+		}
+	}
+}

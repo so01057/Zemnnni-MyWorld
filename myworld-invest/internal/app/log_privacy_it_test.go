@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
@@ -91,6 +92,8 @@ func (o *logOutside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"profitLoss":{"amount":{"krw":"0"},"rate":"0"},"items":[{"symbol":"`+logKR+`","name":"`+logName+`","marketCountry":"KR",
 			"currency":"KRW","quantity":"`+quantity+`","averagePurchasePrice":"`+price+`","lastPrice":"`+price+`",
 			"marketValue":{"amount":"`+price+`","purchaseAmount":"`+price+`"},"profitLoss":{"amount":"0","rate":"0"}}]}}`)
+	case path == "/v2/api/talk/memo/default/send":
+		_, _ = io.WriteString(w, `{"result_code":0}`)
 	case path == "/api/v1/transactions":
 		_, _ = io.WriteString(w, `{"result":{"transactions":[`+
 			itDividend(logKR, "2025-04-20", "KRW", price, "0", price, false)+`],"nextCursor":null,"hasNext":false}}`)
@@ -168,8 +171,9 @@ func logMailServer(t *testing.T) (host, port string) {
 
 /*
 TestIntegrationLogsNameNoStockOrAccount calls the dashboard, the stock pages, the chart, the
-dividends, the hand-written holdings, the notifications and an order, each with an answer and
-with a failure, and reads every line logged, DEBUG too: none may hold a stock, a nickname, an
+dividends, the transactions, the stock search, the hand-written holdings, the notifications, an
+order and the two schedulers (morning brief, dividend collection), each with an answer and with a
+failure, and reads every line logged, DEBUG too: none may hold a stock, a nickname, an
 account, an address or an amount. A new line that breaks the rule fails here.
 */
 func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
@@ -213,7 +217,8 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	cfg := platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
 		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL},
 		Mail: platform.Mail{Host: mailHost, Port: mailPort, From: "noreply@example.com"}}
-	srv := httptest.NewServer(Router(ctx, guard, Build(pool, cfg, cipher, paths)))
+	services := Build(pool, cfg, cipher, paths)
+	srv := httptest.NewServer(Router(ctx, guard, services))
 	defer srv.Close()
 
 	const first, second = "01ITLOGFIRST00000000000000", "01ITLOGSECOND0000000000000"
@@ -261,6 +266,21 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 		call(userID, "POST", "/notification/settings/"+id+"/test", nil, 200)
 		call(userID, "DELETE", watch+"/nope", nil, 404)
 	}
+	/* the minute the settings of notify are due */
+	briefTime := time.Date(2026, 12, 1, 8, 30, 0, 0, time.FixedZone("KST", 9*60*60))
+	/* a Kakao connection with that stored access token, turned on in the user's settings */
+	connectKakao := func(userID, rowID, stored string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO inv_user_kakao_auth (id, create_dt, kakao_access_token, kakao_token_expires_at, user_id)
+			VALUES ($1, now(), $2, now() + interval '1 day', $3)`, rowID, stored, userID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE inv_notification_setting SET kakao_yn = 'Y' WHERE user_id = $1`, userID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended, end := context.WithCancel(ctx)
+	end()
 	for _, id := range []string{first, second} {
 		call(id, "POST", "/membership/join", nil, 200)
 	}
@@ -275,10 +295,19 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	streamRound(t, srv.URL, authheader.User{ID: first, Role: authheader.RoleUser}, 1)
 	stockPages(first, logKR)
 	stockPages(first, logUS)
+	call(first, "GET", "/transactions", nil, 200)
+	call(first, "GET", "/stocks/search?q="+logName, nil, 200)
+	services.Dividends.CollectAll(ctx)
 	call(first, "GET", "/dividends", nil, 200)
 	call(first, "GET", "/dividends/summary", nil, 200)
 	call(first, "GET", "/dividends?stockCode="+logKR, nil, 200)
 	notify(first, logMail, logKR, "KR")
+	token, err := cipher.Encrypt("made-up")
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectKakao(first, "01ITLOGKAKAOFIRST000000000", token)
+	services.Scheduler.Tick(ctx, briefTime)
 	order := map[string]any{"brokerKeyId": key, "stockCode": logKR, "orderType": "BUY", "quantity": logQuantity, "price": logPrice}
 	call(first, "POST", "/orders", order, 200)
 
@@ -291,6 +320,10 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	/* the database refuses the NUL: an error nobody planned for, on an address with the stock in it */
 	call(first, "GET", "/stocks/"+logKR+"%00/chart", nil, 500)
 	call(first, "GET", "/stocks/"+logUS+"%00/detail", nil, 500)
+	call(first, "GET", "/stocks/search?q="+logName+"%00", nil, 500)
+	call(first, "POST", "/notification/settings/"+logKR+"%00/test", nil, 500)
+	services.Scheduler.Tick(ended, briefTime)
+	services.Dividends.CollectAll(ended)
 
 	/* the other servers answer 500, then drop the connection; other stocks, so that nothing kept
 	   from above answers for them */
@@ -302,8 +335,15 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 		call(second, "GET", "/dashboard", nil, 200)
 		stockPages(second, logDownKR)
 		stockPages(second, logDownUS)
+		call(second, "GET", "/transactions", nil, 0)
+		services.Dividends.CollectAll(ctx)
 		call(second, "GET", "/dividends", nil, 200)
 		notify(second, logRefusedMail, logDownKR, "KR")
+		if mode == 1 {
+			/* a stored token that does not decrypt */
+			connectKakao(second, "01ITLOGKAKAOSECOND00000000", "not-encrypted")
+		}
+		services.Scheduler.Tick(ctx, briefTime)
 	}
 
 	out := logs.String()
@@ -318,6 +358,10 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 		"[ManualHoldingService] 직접 입력 종목 추가", "[NotificationSettingService] 알림별 종목 저장",
 		"[EmailNotificationService] 이메일 발송 완료", "[EmailNotificationService] 이메일 발송 실패",
 		"[OrderService] 주문 요청", "[InvestController] 처리하지 못한 오류",
+		"[TransactionController] 거래내역 조회", `"step":"거래내역 조회"`, `"route":"/api/v1/invest/stocks/search"`,
+		"[MorningBriefScheduler] 브리핑 발송 시작", "[MorningBriefScheduler] 대상 조회 실패",
+		"[KakaoNotificationService] 카카오톡 발송 완료", "[MorningBriefScheduler] 카카오 발송 실패", `"error":"decrypt"`,
+		"[DividendService] 배당을 모을 사용자 조회 실패", "[NotificationController] 테스트 발송 실패",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("no line %q was logged", line)

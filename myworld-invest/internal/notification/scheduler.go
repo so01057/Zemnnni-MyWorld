@@ -84,7 +84,7 @@ func (s *Scheduler) DispatchNow(ctx context.Context, userID, settingID string) e
 	if _, ok := err.(*response.Error); ok {
 		return err
 	}
-	slog.ErrorContext(ctx, "[NotificationController] 테스트 발송 실패", "userId", userID, "settingId", settingID, "error", logsafe.Error(err))
+	slog.ErrorContext(ctx, "[NotificationController] 테스트 발송 실패", "userId", userID, "settingId", logsafe.Number(settingID), "error", logsafe.Error(err))
 	return httpx.ErrNotificationSendErr
 }
 
