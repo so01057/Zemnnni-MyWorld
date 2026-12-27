@@ -70,3 +70,38 @@ test('고정 바가 없는 화면(초안)에서는 머리만 본다', () => {
   release();
   assert.equal(style.scrollPaddingTop, '');
 });
+
+test('반쯤 가린 글 칸을 누르면 통째로 보이게 내린다. 글 칸이 아니면 두고 본다', () => {
+  const { bar, doc, listeners, Observer } = screen();
+  keepFocusClear(bar, { doc, Observer });
+  let moved = 0;
+  const box = (text) => ({ matches: () => text, scrollIntoView: () => { moved += 1; } });
+  const field = box(true);
+  doc.activeElement = field;
+  listeners.get('click')({ target: field });
+  assert.equal(moved, 1);
+  listeners.get('click')({ target: box(true) });
+  const button = box(false);
+  doc.activeElement = button;
+  listeners.get('click')({ target: button });
+  assert.equal(moved, 1);
+});
+
+test('안내가 떠 높아진 바가 쓰던 칸을 덮으면 내리고, 화면 밖으로 넘겨 둔 칸은 두고 본다', () => {
+  const { bar, doc, seen, Observer } = screen();
+  bar.height = 60;
+  bar.getBoundingClientRect = () => ({ height: bar.height, top: 700 - bar.height });
+  keepFocusClear(bar, { doc, Observer });
+  let moved = 0;
+  let bottom = 630;
+  doc.activeElement = { matches: () => true, getBoundingClientRect: () => ({ bottom }), scrollIntoView: () => { moved += 1; } };
+  bar.height = 100;
+  seen.notify();
+  assert.equal(moved, 1, '640이던 바의 위가 600이 되어 630까지 있던 칸을 덮었다');
+  bar.height = 60;
+  seen.notify();
+  bottom = 900;
+  bar.height = 100;
+  seen.notify();
+  assert.equal(moved, 1);
+});

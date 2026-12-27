@@ -307,6 +307,68 @@ const VLOG_THREE_TO_REVIEW = [
   ...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 },
   ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
 ];
+/* 화면에 보이는 장소 안내 줄. 같은 글을 읽는 숨은 알림 칸(role="status")은 세지 않는다 */
+const PLACE_NOTICE = (text) => ({ css: `.place-notice:has-text("${text}")` });
+const BAR_WARNING = (text) => ({ css: `.action-bar .notice-warning:has-text("${text}")` });
+const UNPICKED_LINE = '고르지 않은 검색어는 저장되지 않아요.';
+const LOADED_LINE = '다른 곳에서 바뀐 장소를 불러왔어요.';
+const CLASH_LINE = '다른 곳에서도 장소가 바뀌었어요.';
+const REFUSED_LINE = 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.';
+const VLOG_TO_REVIEW = [{ css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { fill: [MENU_NAME(1), '가상 국수'] }];
+/*
+ * 다른 탭에서 저장된 vlog가 바뀐 것처럼 답한다(T-128d). 화면이 아직 vlog면 before, 맛집 리뷰로 바꾼 뒤에 읽으면 그때부터 after 로 리뷰를 고쳐 준다.
+ * 읽은 횟수는 StrictMode에서 달라지므로 세지 않고 화면에서 고른 종류를 본다. 시드 리뷰는 다른 장면도 쓰니 savePatch 면 저장도 지어내 답한다.
+ * savePatch 가 'vlog' 면 종류를 바꾸는 저장은 실제 서비스로 보내고(409), vlog 인 채 하는 저장만 지어낸다. 창마다 따로 기억한다
+ */
+const vlogChangedElsewhere = ({ before = (r) => r, after = (r) => r, savePatch = false }) => {
+  const tabs = new WeakMap();
+  const tabOf = (route) => {
+    const page = route.request().frame().page();
+    if (!tabs.has(page)) tabs.set(page, { last: null, turned: false, saved: false });
+    return tabs.get(page);
+  };
+  return [
+    {
+      match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+      respond: async (route) => {
+        const tab = tabOf(route);
+        tab.turned ||= await route.request().frame().locator(`${TYPE_RADIO('맛집 리뷰')}[aria-checked="true"]`).count() > 0;
+        const res = await route.fetch();
+        const json = await res.json();
+        if (!tab.saved) tab.last = (tab.turned ? after : before)(json.data);
+        return route.fulfill({ response: res, json: { ...json, data: tab.last } });
+      },
+    },
+    ...(savePatch ? [{
+      match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'PATCH',
+      respond: (route) => {
+        const body = route.request().postDataJSON();
+        if (savePatch === 'vlog' && body.postType) return route.fallback();
+        const tab = tabOf(route);
+        const next = { ...tab.last, ...body };
+        tab.last = { ...next, ...(next.postType === 'VLOG' ? { place: null } : { places: null }) };
+        tab.saved = true;
+        return route.fulfill({ json: { success: true, data: tab.last } });
+      },
+    }] : []),
+  ];
+};
+const firstPlaceOnly = (review) => ({ ...review, places: review.places.slice(0, 1) });
+/* 세 곳이 저장된 vlog를 맛집 리뷰로 바꿔 저장한다. 다시 읽으니 한 곳이라, 보내지 않고 화면의 장소를 그 한 곳으로 맞춘 뒤 알린다 */
+const SAVE_AFTER_SHRUNK = [
+  { css: OPEN_VLOG }, { wait: 800 }, { css: inPlace(3, '.place-card') }, ...VLOG_TO_REVIEW, PLACE_NOTICE(REFUSED_LINE), { click: '저장' }, { wait: 800 },
+  BAR_WARNING('아직 저장하지 않았어요. 장소 칸의 안내를 보고 다시 눌러 주세요.'), PLACE_NOTICE(LOADED_LINE),
+];
+/* 한 곳이던 vlog를 맛집 리뷰로 바꿔 저장했더니 다른 탭이 세 곳으로 늘려 둔 뒤라 거절된다(409 REVIEW047, 실제 서비스). 안내대로 vlog로 돌아간다 */
+const GROWN_THEN_BACK = (notice) => [
+  ...VLOG_TO_REVIEW, { click: '저장' }, { wait: 800 }, BAR_WARNING('저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.'), PLACE_NOTICE(REFUSED_LINE), PLACE_NOTICE(notice),
+  { css: TYPE_RADIO('vlog') }, { wait: 200 }, PLACE_NOTICE(notice),
+];
+/* 그 사이 이 화면에서도 장소를 하나 더했다 */
+const GROWN_CLASH = [
+  { css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...ADD_MANUAL_PLACE(2, '가상 빵집', '지어낸로 4'), { press: 'Enter' }, { wait: 200 },
+  ...GROWN_THEN_BACK('다른 곳에서도 장소가 바뀌었어요. 저장하면 이 화면의 장소로 바뀌어요.'), { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }, { css: 'text=2/10곳' },
+];
 const REMOVE_HEAD = [{ css: '.place-picker button:text-is("지우기")' }, { wait: 300 }];
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
@@ -2386,9 +2448,50 @@ const APPS = {
       },
       /* 지운 자리에 올라온 곳은 알리고 포커스는 그 "지우기"로. vlog에 다녀와도 같고 안내는 사라진다(T-128c) */
       {
-        name: 'vlog-remove-head', only: 'mobile', expectText: 'vlog에 적은 다음 장소예요.',
+        name: 'vlog-remove-head', only: 'mobile',
         actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, { css: '.place-card:has-text("가상 카페")' },
-          { css: '.place-notice:has-text("다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.")' }],
+          PLACE_NOTICE('vlog에 적은 다음 장소예요.'), PLACE_NOTICE('다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.')],
+      },
+      /* 검색어만 적은 칸은 종류를 바꾸거나 vlog를 저장하면 빠지고, 보이는 줄로 알린다. 사라지는 장소로는 세지 않는다(T-128d) */
+      {
+        name: 'vlog-query-turn', only: 'mobile', noText: [DROPPED_LINE],
+        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
+          { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, PLACE_NOTICE(UNPICKED_LINE), { css: '.place-card:has-text("가상 책방")' }],
+      },
+      {
+        name: 'vlog-query-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: ['4번째 장소'],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(4, 'input[id$="place-query-input"]'), '지어낸 카페'] }, { click: '저장' }, { wait: 500 },
+          { css: '.saved:has-text("바뀐 것이 없어요.")' }, PLACE_NOTICE(UNPICKED_LINE)],
+      },
+      /* 다른 탭에서 장소가 줄었으면 이번에는 저장하지 않고 앰버색으로 알리고, 다시 누르면 저장한다(T-128d) */
+      { name: 'vlog-places-shrunk', seed: 'yuunnmy-vlog', noText: [REFUSED_LINE, DROPPED_LINE, '저장했어요.'], fulfill: vlogChangedElsewhere({ after: firstPlaceOnly, savePatch: true }), actions: SAVE_AFTER_SHRUNK },
+      {
+        name: 'vlog-places-shrunk-save', only: 'mobile', seed: 'yuunnmy-vlog', noText: [DROPPED_LINE, LOADED_LINE, '아직 저장하지 않았어요'], fulfill: vlogChangedElsewhere({ after: firstPlaceOnly, savePatch: true }),
+        actions: [...SAVE_AFTER_SHRUNK, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: '.place-card:has-text("가상 책방")' }],
+      },
+      /* 늘었으면 409 REVIEW047(실제 서비스) 뒤에 늘어난 장소를 불러온다. 안내대로 vlog로 돌아가 그대로 저장해도 다른 탭의 장소가 남는다 */
+      {
+        name: 'vlog-places-grown', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [DROPPED_LINE, LOADED_LINE, CLASH_LINE], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...GROWN_THEN_BACK(LOADED_LINE), { css: inPlace(3, '.place-card') },
+          { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
+      },
+      /* 이 화면에서도 장소를 고쳤으면 화면의 것을 두고 겹쳤다고 알린다. 안내를 본 뒤 저장하면 화면의 것이, 단추를 누르면 저장된 것이 남는다 */
+      {
+        name: 'vlog-places-clash', seed: 'yuunnmy-vlog', expectText: '2/10곳', fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), actions: GROWN_CLASH,
+      },
+      {
+        name: 'vlog-places-clash-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: [CLASH_LINE], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
+        actions: [...GROWN_CLASH, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }],
+      },
+      {
+        name: 'vlog-places-clash-load', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [CLASH_LINE, '가상 빵집'], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
+        actions: [...GROWN_CLASH, { click: '저장된 장소 불러오기' }, PLACE_NOTICE(LOADED_LINE), { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
+      },
+      /* 그사이 초안이 생겼으면 종류가 vlog로 굳고, 막대는 장소가 아니라 초안을 까닭으로 든다 */
+      {
+        name: 'vlog-draft-elsewhere', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '글 종류: vlog', noText: ['장소 칸의 안내', '바꿀 수 없어요. vlog인 채로'],
+        fulfill: [...vlogChangedElsewhere({ after: (review) => ({ ...review, status: 'DRAFTED', latestDraftVersion: 1 }) }), { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [] }],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...VLOG_TO_REVIEW, { click: '저장' }, { wait: 800 }, BAR_WARNING('다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없어요.')],
       },
       /* 저장하면 버려지는 곳을 장소 칸 아래에 알린다. 한 곳뿐이면 없다(T-128c) */
       { name: 'vlog-review-drops', expectText: 'vlog에 적은 다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.', actions: VLOG_THREE_TO_REVIEW },
@@ -2422,7 +2525,8 @@ const APPS = {
       { name: 'vlog-create-0', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['번째 장소'], actions: [...NEW_VLOG, ...VLOG_BASICS, { click: '저장' }, { wait: 1200 }] },
       {
         name: 'vlog-create-1', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['2번째 장소', '이 주소로 넣기'],
-        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { click: '저장' }, { wait: 1200 }, { css: '.place-card' }],
+        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
+          { click: '저장' }, { wait: 1200 }, { css: '.place-card' }, PLACE_NOTICE(UNPICKED_LINE)],
       },
       {
         name: 'vlog-create-3', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['이 주소로 넣기'],
