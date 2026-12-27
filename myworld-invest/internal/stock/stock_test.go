@@ -247,8 +247,12 @@ func TestCodeForms(t *testing.T) {
 		{"brk-b", "BRK.B", "BRK-B"},
 		{"brk/b", "BRK.B", "BRK-B"},
 		{"KRW=X", "KRW=X", "KRW=X"},
-		/* a longer suffix is no share class: Yahoo is asked with the dot */
+		/* a longer suffix (preferred shares, units, warrants) is no share class: it stays as written */
 		{"ABC.WS", "ABC.WS", "ABC.WS"},
+		{"BAC-PB", "BAC-PB", "BAC-PB"},
+		{"bac-pb", "BAC-PB", "BAC-PB"},
+		{"FAKE-UN", "FAKE-UN", "FAKE-UN"},
+		{"FAKE-WS", "FAKE-WS", "FAKE-WS"},
 	} {
 		if got := masterCode(c.code); got != c.master {
 			t.Errorf("masterCode(%q) = %q", c.code, got)
@@ -344,14 +348,15 @@ func TestKoreanCodeWithLettersTheMasterLacksIsAskedInKorea(t *testing.T) {
 	}
 }
 
-func TestBlankNameIsPassedOver(t *testing.T) {
+func TestBlankNameIsKeptOnlyForTheStoredCode(t *testing.T) {
 	srv, _ := askedMarkets(t)
 	ctx := context.Background()
 	m := masters{
 		"AAPL":  {StockCode: "AAPL", NameKr: p(""), NameEn: p("Fake Apple"), Country: p("US"), StockType: p("STOCK")},
 		"BRK.B": {StockCode: "BRK.B", NameKr: p("  "), NameEn: p("Fake Class B"), Country: p("US"), StockType: p("STOCK")},
 	}
-	for code, want := range map[string]string{"AAPL": "Fake Apple", "aapl": "Fake Apple", "brk-b": "Fake Class B"} {
+	/* the stored code keeps the blank name: the screen shows the broker's name of the holding then */
+	for code, want := range map[string]string{"AAPL": "", "BRK.B": "  ", "aapl": "Fake Apple", "brk-b": "Fake Class B"} {
 		d, err := NewDetailService(m, srv.URL, srv.URL).Detail(ctx, code)
 		if err != nil || d.StockName == nil || *d.StockName != want {
 			t.Fatalf("%s: detail = %+v, %v", code, d, err)
@@ -368,6 +373,11 @@ func TestBlankNameIsPassedOver(t *testing.T) {
 	c, err := NewChartService(nameless, noKeys{}, noCandles{}, yahoo.URL).Get(ctx, "u1", "aapl", "1W")
 	if err != nil || c.StockName == nil || *c.StockName != "Apple" {
 		t.Fatalf("nameless chart = %+v, %v", c, err)
+	}
+	/* and the code when Yahoo has none either */
+	d, err := NewDetailService(nameless, srv.URL, srv.URL).Detail(ctx, "aapl")
+	if err != nil || d.StockName == nil || *d.StockName != "aapl" {
+		t.Fatalf("nameless detail = %+v, %v", d, err)
 	}
 }
 

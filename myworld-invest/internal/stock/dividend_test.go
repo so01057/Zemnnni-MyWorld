@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -310,6 +311,23 @@ func TestDividendIsKeptOnceHoweverTheCodeIsWritten(t *testing.T) {
 	}
 	if len(known.m) != 1 || known.m["BRK.B"] == nil {
 		t.Errorf("%d stocks remembered", len(known.m))
+	}
+}
+
+func TestDividendOfALongerSuffixIsAskedAsWritten(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	/* a broker's holding the master leaves out */
+	for _, code := range []string{"BAC-PB", "FAKE-UN"} {
+		known := NewDetailService(masters{}, srv.URL, srv.URL).Dividends()
+		if got := known.Await(context.Background(), code, dividendWait); got == nil || got.String() != "0.5" {
+			t.Fatalf("%s: dividend = %v", code, got)
+		}
+		if got := known.PerShare([]string{code}); len(got) != 1 || got[code].String() != "0.5" {
+			t.Fatalf("%s: known = %v", code, got)
+		}
+		if got, want := asked(), []string{"/v8/finance/chart/" + code}; !slices.Equal(got, want) {
+			t.Fatalf("asked %q, want %q", got, want)
+		}
 	}
 }
 

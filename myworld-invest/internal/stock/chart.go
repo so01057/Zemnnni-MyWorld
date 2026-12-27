@@ -62,11 +62,20 @@ func NewChartService(masters MasterFinder, keys market.Keys, toss Candles, yahoo
 const mozillaUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 // lookup resolves country and name from the master, or from the code when it is unknown. The
-// code is looked up as written first, then in the master's form (masterCode).
+// code is looked up as written first, then in the master's form (masterCode). A stock found only
+// in the second form has a name that is never blank: the code when the master has none, which the
+// callers replace with Yahoo's name.
 func lookup(ctx context.Context, masters MasterFinder, code string) (*Master, *string, *string, error) {
 	m, err := masters.Find(ctx, code)
 	if err == nil && m == nil && masterCode(code) != code {
 		m, err = masters.Find(ctx, masterCode(code))
+		if err == nil && m != nil {
+			name := m.filledName()
+			if name == nil {
+				name = &code
+			}
+			return m, m.Country, name, nil
+		}
 	}
 	if err != nil {
 		return nil, nil, nil, err

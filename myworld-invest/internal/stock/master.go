@@ -29,9 +29,17 @@ type Master struct {
 	SyncDt    *time.Time
 }
 
-// displayName is nameKr, else nameEn, else nil. A blank name is none: the sync stores an empty
-// string as the Korean name of a US stock.
+// displayName is nameKr, else nameEn (either may be null). The sync stores an empty string as the
+// Korean name of a US stock, and it is given as it is: the screens then show the broker's name.
 func (m *Master) displayName() *string {
+	if m.NameKr != nil {
+		return m.NameKr
+	}
+	return m.NameEn
+}
+
+// filledName is the first name that is not blank, nil without one.
+func (m *Master) filledName() *string {
 	for _, name := range []*string{m.NameKr, m.NameEn} {
 		if !jv.BlankOrNil(name) {
 			return name
@@ -75,14 +83,11 @@ func CountryOf(code string) string {
 	return "US"
 }
 
-// masterCode is the form the stock master stores: capital letters, and a dot before the share
-// class of a US ticker. A KRX code only gets the capitals.
+// masterCode is the form the stock master stores: capital letters, and a dot before the one-letter
+// share class of a US ticker. A longer suffix (BAC-PB) stays as it is written, for Yahoo is asked
+// about dividends with this form. A KRX code only gets the capitals.
 func masterCode(code string) string {
-	upper := strings.ToUpper(code)
-	if isKoreanCode(upper) {
-		return upper
-	}
-	return strings.NewReplacer("/", ".", "-", ".").Replace(upper)
+	return classCode.ReplaceAllString(strings.ToUpper(code), "$1.$2")
 }
 
 // yahooSymbol is the form Yahoo takes: capital letters, and a hyphen before the share class
