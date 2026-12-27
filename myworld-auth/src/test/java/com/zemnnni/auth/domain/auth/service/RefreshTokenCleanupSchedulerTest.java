@@ -219,14 +219,23 @@ class RefreshTokenCleanupSchedulerTest extends RefreshTokenCleanupOverlapTest {
     }
 
     @Test
-    @DisplayName("전체 끊기는 만료 직전의 토큰도 끊고, 이미 만료된 토큰은 그대로 둔다")
-    void revokeAllCoversTokensUpToExpiry() {
-        String aboutToExpire = saved(token(userId, now(), YnUtils.N));
-        String expired = saved(token(userId, now().minusSeconds(1), YnUtils.N));
+    @DisplayName("전체 끊기는 만료된 지 하루가 넘은 토큰만 건너뛴다")
+    void revokeAllSkipsOnlyLongExpired() {
+        String live = saved(token(userId, now().plusDays(1), YnUtils.N));
+        String exactlyOneDay = saved(token(userId, now().minusDays(1), YnUtils.N));
+        String overOneDay = saved(token(userId, now().minusDays(1).minusSeconds(1), YnUtils.N));
 
         refreshTokenService.revokeAllForUser(userId);
 
-        assertThat(refreshTokenRepository.findById(aboutToExpire).orElseThrow().getRevokedYn()).isEqualTo(YnUtils.Y);
-        assertThat(refreshTokenRepository.findById(expired).orElseThrow().getRevokedYn()).isEqualTo(YnUtils.N);
+        assertThat(refreshTokenRepository.findAllById(List.of(live, exactlyOneDay)))
+                .extracting(RefreshToken::getRevokedYn).containsExactly(YnUtils.Y, YnUtils.Y);
+        assertThat(refreshTokenRepository.findById(overOneDay).orElseThrow().getRevokedYn()).isEqualTo(YnUtils.N);
+    }
+
+    @Test
+    @DisplayName("전체 끊기가 건너뛰는 기준은 배치가 지우는 기준보다 짧다")
+    void revokeCutoffIsShorterThanCleanup() {
+        assertThat(RefreshTokenService.REVOKE_DAYS_AFTER_EXPIRY)
+                .isPositive().isLessThan(RefreshTokenCleanupScheduler.KEEP_DAYS_AFTER_EXPIRY);
     }
 }

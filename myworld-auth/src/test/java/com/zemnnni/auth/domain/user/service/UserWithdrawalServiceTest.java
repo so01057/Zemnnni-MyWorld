@@ -3,6 +3,8 @@ package com.zemnnni.auth.domain.user.service;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
+import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
@@ -11,10 +13,12 @@ import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.common.exception.ZemnnniException;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -37,8 +41,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * @작성자 : zemnnni
@@ -61,6 +68,8 @@ class UserWithdrawalServiceTest {
     @Mock private StringRedisTemplate stringRedisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private UserRowLock userRowLock;
+    @Mock private EntityManager entityManager;
 
     private final LoginAttemptLimiter loginAttemptLimiter = new LoginAttemptLimiter();
     private UserWithdrawalService service;
@@ -73,7 +82,8 @@ class UserWithdrawalServiceTest {
     private UserWithdrawalService serviceWithWriteLimit(final long writeLimitMs) {
         return new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
                 userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
-                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder, loginAttemptLimiter);
+                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder, loginAttemptLimiter,
+                userRowLock, entityManager);
     }
 
     @Test
@@ -152,6 +162,36 @@ class UserWithdrawalServiceTest {
         verify(tossVerificationRepository).deleteAllByUserId(USER_ID);
         verify(userAppIconRepository).orphanAllByUserId(eq(USER_ID), eq("ACTIVE"), eq("ORPHANED"), any(LocalDateTime.class));
         verify(valueOperations).set(eq("auth:logout:" + USER_ID), anyString(), any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("비밀번호를 견준 뒤 사용자 행을 잠그고, 다시 읽은 다음 지운다")
+    void locksUserRowBeforeDeleting() {
+        User user = active("hash");
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(passwordEncoder.matches("pw", "hash")).willReturn(true);
+        given(stringRedisTemplate.opsForValue()).willReturn(valueOperations);
+
+        service.withdrawSelf(USER_ID, new WithdrawalRequest("pw", "탈퇴"));
+
+        InOrder order = inOrder(passwordEncoder, userRowLock, entityManager, userRoleRepository, refreshTokenRepository);
+        order.verify(passwordEncoder).matches("pw", "hash");
+        order.verify(userRowLock).lockUser(USER_ID);
+        order.verify(entityManager).refresh(user);
+        order.verify(userRoleRepository).deleteByUserId(USER_ID);
+        order.verify(refreshTokenRepository).deleteAllByUserId(USER_ID);
+    }
+
+    @Test
+    @DisplayName("사용자 행을 잠그지 못하면 AUTH048이고 아무것도 지우지 않는다")
+    void stopsWhenUserRowIsBusy() {
+        doThrow(new UserRowLockTimeoutException(new IllegalStateException("made-up"))).when(userRowLock).lockUser(USER_ID);
+
+        assertThatThrownBy(() -> service.withdraw(USER_ID))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.SESSION_BUSY);
+
+        verifyNoInteractions(userRoleRepository, userOauthRepository, refreshTokenRepository, userPreferenceRepository,
+                userAppIconRepository, tossVerificationRepository, stringRedisTemplate);
     }
 
     @Test

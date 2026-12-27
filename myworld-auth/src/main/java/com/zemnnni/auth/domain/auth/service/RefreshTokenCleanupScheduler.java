@@ -75,7 +75,7 @@ public class RefreshTokenCleanupScheduler {
         return count == null ? 0 : count;
     }
 
-    /* 갱신, 전체 끊기와 같이 사용자 행을 먼저 잠근다. 상태는 탈퇴 트랜잭션이 커밋되어야 바뀌므로 진행 중인 탈퇴는 고르지 않는다 */
+    /* 갱신, 전체 끊기, 탈퇴와 같이 사용자 행을 먼저 잠근다. 상태는 탈퇴 트랜잭션이 커밋되어야 바뀌므로 진행 중인 탈퇴는 고르지 않는다 */
     private int deleteOfWithdrawnUsers(final int limit) {
         final List<String> userIds = refreshTokenRepository.lockUserIdsWithTokensByStatus(UserWithdrawalService.STATUS_DELETED, limit);
         return userIds.isEmpty() ? 0 : delete(refreshTokenRepository.lockIdsByUserIds(userIds, limit));

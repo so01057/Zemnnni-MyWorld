@@ -1,5 +1,8 @@
 package com.zemnnni.auth.domain.auth.service;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.UlidUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +17,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -22,6 +26,7 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +36,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * @작성자 : zemnnni
@@ -145,5 +153,43 @@ class RefreshTokenCleanupPostgresTest extends RefreshTokenCleanupOverlapTest {
         assertThat(Integer.parseInt(finished.group(1))).isEqualTo(909);
         assertThat(Long.parseLong(finished.group(2))).isLessThan(BATCH_LIMIT_MS);
         assertThat(refreshTokenRepository.count()).isEqualTo(999_091);
+    }
+
+    @Test
+    @DisplayName("사용자 행을 제한 시간 안에 잠그지 못하면 탈퇴는 AUTH048로 끝나고 아무것도 바뀌지 않는다")
+    void withdrawalGivesUpWhenUserRowIsBusy() throws Exception {
+        refreshTokenService.issue(userId);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                refreshTokenRepository.lockUser(userId);
+                held.countDown();
+                awaitUpTo30Seconds(release);
+            }));
+            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+
+            assertThatThrownBy(() -> userWithdrawalService.withdraw(userId))
+                    .isInstanceOf(UserRowLockTimeoutException.class)
+                    .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(AuthErrorCode.SESSION_BUSY);
+
+            release.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(refreshTokenRepository.count()).isEqualTo(1);
+        assertThat(userRepository.findById(userId).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        verify(logoutTimeRecorder, never()).record(userId);
+    }
+
+    private static void awaitUpTo30Seconds(final CountDownLatch latch) {
+        try {
+            latch.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

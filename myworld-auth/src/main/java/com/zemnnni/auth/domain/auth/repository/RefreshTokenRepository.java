@@ -48,7 +48,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
 
     List<TokenState> findStatesByParentId(String parentId);
 
-    /* 한 사용자의 토큰을 바꾸는 일(갱신, 전체 끊기)을 차례로 처리하려고 그 사용자 행을 트랜잭션이 끝날 때까지 잠근다 */
+    /* 한 사용자의 토큰을 바꾸는 일(갱신, 전체 끊기, 탈퇴)을 차례로 처리하려고 그 사용자 행을 트랜잭션이 끝날 때까지 잠근다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :userId")
     Optional<User> lockUser(@Param("userId") String userId);
