@@ -66,7 +66,7 @@ func TestAnnualDividendTellsNoneFromNoAnswer(t *testing.T) {
 	}
 }
 
-/* slowDividends answers after a second; fail and none are codes without an answer or a dividend */
+/* slowDividends answers after a second; FAIL and NONE are codes without an answer or a dividend */
 type slowDividends struct {
 	asked, running, peak atomic.Int32
 }
@@ -78,9 +78,9 @@ func (s *slowDividends) AnnualDividend(_ context.Context, code string) (*jv.Deci
 	time.Sleep(time.Second)
 	d := jv.FromInt(5)
 	switch code {
-	case "fail":
+	case "FAIL":
 		return nil, false
-	case "none":
+	case "NONE":
 		return nil, true
 	}
 	return &d, true
@@ -90,7 +90,7 @@ func TestDividendCacheNeverMakesTheDashboardWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ask := &slowDividends{}
 		c := NewDividendCache(ask)
-		codes := []string{"A", "fail", "none"}
+		codes := []string{"A", "FAIL", "NONE"}
 		for i := range 5 {
 			codes = append(codes, strconv.Itoa(i))
 		}
@@ -139,7 +139,7 @@ func TestAwaitTakesALateAnswerForTheNextOne(t *testing.T) {
 			t.Fatalf("%v, %d asked", got, ask.asked.Load())
 		}
 		/* a stock without a dividend and one that failed are remembered as well: no wait the second time */
-		for _, code := range []string{"none", "fail"} {
+		for _, code := range []string{"NONE", "FAIL"} {
 			c.Await(ctx, code, dividendWait)
 			again := time.Now()
 			if got := c.Await(ctx, code, dividendWait); got != nil || time.Since(again) != 0 {
