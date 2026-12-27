@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.entity.Role;
@@ -58,12 +59,14 @@ class UserServicePagingTest {
     @Mock
     private UserRoleResolver userRoleResolver;
 
+    @Mock private UserRowLock userRowLock;
+
     private UserService service;
 
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, roleRepository, userRoleRepository, userPreferenceRepository,
-                passwordEncoder, userRoleResolver);
+                passwordEncoder, userRoleResolver, userRowLock);
     }
 
     @Test

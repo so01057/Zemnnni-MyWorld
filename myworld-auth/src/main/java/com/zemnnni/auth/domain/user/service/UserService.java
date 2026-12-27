@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.entity.Role;
@@ -68,16 +69,18 @@ public class UserService {
     private final UserPreferenceRepository userPreferenceRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserRoleResolver userRoleResolver;
+    private final UserRowLock userRowLock;
 
     /* 수동 생성자 주입 강제 표준 준수 */
     public UserService(UserRepository userRepository, RoleRepository roleRepository, UserRoleRepository userRoleRepository, UserPreferenceRepository userPreferenceRepository, PasswordEncoder passwordEncoder,
-                       UserRoleResolver userRoleResolver) {
+                       UserRoleResolver userRoleResolver, UserRowLock userRowLock) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.userPreferenceRepository = userPreferenceRepository;
         this.passwordEncoder = passwordEncoder;
         this.userRoleResolver = userRoleResolver;
+        this.userRowLock = userRowLock;
     }
 
     /**
@@ -217,6 +220,7 @@ public class UserService {
      * 특정 회원의 인증서버 역할(Role)을 변경합니다 (USER ↔ ADMIN).
      * 인증서버 역할은 USER / ADMIN 두 가지만 존재하며,
      * 서비스별 등급(프리미엄 등)은 각 서비스 DB에서 별도 관리합니다.
+     * 사용자 행을 먼저 잠근다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
      *
      * @param id 회원 고유 ID (ULID)
      * @param targetRole 변환 대상 권한명 (USER, ADMIN 중 하나)
@@ -230,7 +234,7 @@ public class UserService {
             throw new ZemnnniException(AuthErrorCode.ROLE_NOT_ALLOWED, targetRole);
         }
 
-        User user = userRepository.findById(id)
+        User user = userRowLock.lockActiveUser(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
 
         /* 전사 표준 규격에 맞게 접두사를 복구하여 권한 테이블 조회 */
@@ -255,6 +259,7 @@ public class UserService {
 
     /**
      * 특정 회원의 사용여부 상태값(useYn)을 'Y' ➔ 'N', 또는 'N' ➔ 'Y'로 안전하게 반전(토글)합니다.
+     * 사용자 행을 먼저 잠그고 잠근 뒤의 값을 뒤집는다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
      *
      * @param id 회원 고유 ID (ULID)
      * @return 토글 완료된 회원 상세 DTO 객체
@@ -263,7 +268,7 @@ public class UserService {
     public UserDetailResponse toggleStatus(final String id) {
         log.debug("[UserService] 회원 계정 사용여부(useYn) 토글 반전 가동 - ID: {}", id);
 
-        User user = userRepository.findById(id)
+        User user = userRowLock.lockActiveUser(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
 
         /* 'Y' 이면 'N'으로, 'N' 또는 null 이면 'Y'로 반전 처리 */

@@ -165,7 +165,7 @@ class OAuthPendingServiceTest {
     }
 
     private void givenLinkedActiveUser() {
-        given(userRepository.findById(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("Y").build()));
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("Y").build()));
         given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1"))
                 .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("KAKAO").providerUid("kakao-1").build()));
         lenient().when(userRoleResolver.resolvePrimaryRole(USER_ID)).thenReturn("USER");
@@ -405,7 +405,7 @@ class OAuthPendingServiceTest {
     @DisplayName("저장된 연동이 다른 계정의 것이거나 없으면 확인 로그인을 거부하고 연동을 만들지 않는다")
     void confirmRequiresStoredLink() {
         Pending p = existing();
-        given(userRepository.findById(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).useYn("Y").build()));
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).useYn("Y").build()));
         given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1"))
                 .willReturn(Optional.of(UserOauth.builder().userId("01hqp15other0000000000000").provider("KAKAO").providerUid("kakao-1").build()))
                 .willReturn(Optional.empty());
@@ -421,7 +421,7 @@ class OAuthPendingServiceTest {
     @DisplayName("비활성 계정은 확인 로그인을 거부한다(ACCOUNT_DISABLED)")
     void confirmRejectsDisabledAccount() {
         Pending p = existing();
-        given(userRepository.findById(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).useYn("N").build()));
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).useYn("N").build()));
 
         assertCode(() -> service.confirm(p.token(), p.browserKey()), AuthErrorCode.ACCOUNT_DISABLED);
         verifyNoInteractions(refreshTokenService);
@@ -796,7 +796,7 @@ class OAuthPendingServiceTest {
     void loginRejectionLogsAccountIdAndReason(final CapturedOutput output) {
         Pending p = existing();
         Pending inUse = emailInUse(true);
-        given(userRepository.findById(USER_ID))
+        given(userRepository.findByIdForUpdate(USER_ID))
                 .willReturn(Optional.empty())
                 .willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("N").build()))
                 .willReturn(Optional.of(User.builder().id(USER_ID).nickname("홍길동").useYn("Y").build()));
@@ -964,7 +964,7 @@ class OAuthPendingServiceTest {
     @DisplayName("이은 뒤에는 소셜 쪽 이메일이 달라져도 이어진 소셜 계정(provider + 사용자 id)으로 로그인된다")
     void linkedAccountLogsInAfterEmailChange() {
         Pending p = pending(store.buildExisting(USER_ID, "GOOGLE", LINK_UID, "changed@example.org", false, "홍길동"));
-        given(userRepository.findById(USER_ID)).willReturn(Optional.of(verifiedAccount().build()));
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(verifiedAccount().build()));
         given(userOauthRepository.findByProviderAndProviderUid("GOOGLE", LINK_UID))
                 .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("GOOGLE").providerUid(LINK_UID).email(EMAIL).build()));
         given(userRoleResolver.resolvePrimaryRole(USER_ID)).willReturn("USER");
@@ -1041,7 +1041,7 @@ class OAuthPendingServiceTest {
     }
 
     private Pending existingWith(final User user, final String socialEmail, final boolean emailVerified) {
-        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(user));
         given(userOauthRepository.findByProviderAndProviderUid("KAKAO", "kakao-1"))
                 .willReturn(Optional.of(UserOauth.builder().userId(USER_ID).provider("KAKAO").providerUid("kakao-1").build()));
         lenient().when(userRoleResolver.resolvePrimaryRole(USER_ID)).thenReturn("USER");

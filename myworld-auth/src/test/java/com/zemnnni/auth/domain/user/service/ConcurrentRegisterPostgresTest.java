@@ -2,11 +2,13 @@ package com.zemnnni.auth.domain.user.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.controller.UserController;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.global.config.QuerydslConfig;
+import com.zemnnni.auth.support.PostgresTestDatabase;
 import com.zemnnni.common.audit.JpaAuditingAutoConfiguration;
 import com.zemnnni.common.exception.GlobalExceptionHandler;
 import com.zemnnni.common.util.UlidUtils;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -35,10 +38,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -60,6 +60,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  *        ./gradlew :myworld-auth:postgresTest 로 돌리고, AUTH_IT_ADMIN_URL(127.0.0.1의 JDBC 주소)이 없으면 실패한다.
  */
 @Tag("postgres")
+@Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 @ExtendWith(OutputCaptureExtension.class)
 @DataJpaTest(properties = {
         "spring.jpa.properties.hibernate.show_sql=false",
@@ -69,12 +70,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, ConcurrentRegisterPostgresTest.TestBeans.class})
+@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, UserRowLock.class,
+        ConcurrentRegisterPostgresTest.TestBeans.class})
 class ConcurrentRegisterPostgresTest {
 
     private static final int REQUESTS = 20;
-    private static final String LOCAL_URL = "jdbc:postgresql://127\\.0\\.0\\.1:\\d{1,5}/[a-z0-9_]+";
-    private static final String DATABASE = "myworld_auth_it_" + UlidUtils.generate().toLowerCase();
+    private static final PostgresTestDatabase DATABASE = new PostgresTestDatabase();
 
     @TestConfiguration
     static class TestBeans {
@@ -104,33 +105,12 @@ class ConcurrentRegisterPostgresTest {
 
     @DynamicPropertySource
     static void database(final DynamicPropertyRegistry registry) throws SQLException {
-        String adminUrl = adminUrl();
-        execute("CREATE DATABASE " + DATABASE);
-        String url = adminUrl.substring(0, adminUrl.lastIndexOf('/') + 1) + DATABASE;
-        registry.add("spring.datasource.url", () -> url);
-        registry.add("spring.datasource.username", () -> "postgres");
-        registry.add("spring.datasource.password", () -> "");
+        DATABASE.create(registry);
     }
 
     @AfterAll
     static void dropDatabase() throws SQLException {
-        execute("DROP DATABASE IF EXISTS " + DATABASE + " WITH (FORCE)");
-    }
-
-    /* 실수로 다른 DB에 붙지 않게 이 PC의 주소만 받는다. 주소는 오류 문구에 싣지 않는다 */
-    private static String adminUrl() {
-        String url = System.getenv("AUTH_IT_ADMIN_URL");
-        if (url == null || !url.matches(LOCAL_URL)) {
-            throw new IllegalStateException("AUTH_IT_ADMIN_URL은 jdbc:postgresql://127.0.0.1:<port>/<database> 꼴만 받는다");
-        }
-        return url;
-    }
-
-    private static void execute(final String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(adminUrl(), "postgres", "");
-             Statement statement = connection.createStatement()) {
-            statement.execute(sql);
-        }
+        DATABASE.drop();
     }
 
     @Autowired private UserService userService;

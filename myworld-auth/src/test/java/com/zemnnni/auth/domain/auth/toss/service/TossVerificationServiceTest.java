@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.auth.toss.service;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.toss.entity.TossVerification;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
@@ -35,6 +37,8 @@ class TossVerificationServiceTest {
 
     @Mock private TossVerificationRepository verificationRepository;
     @Mock private UserRepository userRepository;
+    @Mock private UserRowLock userRowLock;
+    @Mock private PlatformTransactionManager transactionManager;
 
     private TossVerificationService service;
     private String ownerId;
@@ -42,7 +46,7 @@ class TossVerificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TossVerificationService(verificationRepository, userRepository, "");
+        service = new TossVerificationService(verificationRepository, userRepository, userRowLock, transactionManager, "");
         ownerId = UlidUtils.generate();
         otherId = UlidUtils.generate();
     }

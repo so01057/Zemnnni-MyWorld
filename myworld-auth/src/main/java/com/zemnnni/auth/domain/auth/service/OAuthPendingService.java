@@ -112,7 +112,9 @@ public class OAuthPendingService {
         if (!OAuthPendingStore.STATUS_EXISTING.equals(entry.status())) {
             throw new ZemnnniException(AuthErrorCode.OAUTH_USE_REGISTER);
         }
-        User user = userRepository.findById(requireUserId(entry))
+        /* 사용자 행을 먼저 잠그고, 잠근 뒤의 값으로 본다 */
+        String userId = requireUserId(entry);
+        User user = userRowLock.withWaitLimit(() -> userRepository.findByIdForUpdate(userId))
                 .orElseThrow(() -> rejected(LOGIN_CONFIRM, entry, Reject.ACCOUNT_NOT_FOUND, AuthErrorCode.USER_NOT_FOUND));
         if (!YnUtils.Y.equals(user.getUseYn())) {
             throw rejected(LOGIN_CONFIRM, entry, Reject.ACCOUNT_DISABLED, AuthErrorCode.ACCOUNT_DISABLED);

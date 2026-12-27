@@ -1,5 +1,7 @@
 package com.zemnnni.auth;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
+import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.code.repository.AuthCodeRepository;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceResponse;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceUpdateRequest;
@@ -39,6 +41,9 @@ public class UserPreferenceServiceTest {
 
     @Mock
     private AuthCodeRepository authCodeRepository;
+
+    @Mock
+    private UserRowLock userRowLock;
 
     @InjectMocks
     private UserPreferenceService userPreferenceService;
@@ -120,6 +125,7 @@ public class UserPreferenceServiceTest {
     @DisplayName("개인화 설정이 없으면 테마 SYSTEM, darkModeYn N 기본값으로 생성")
     void getUserPreference_GenerateDefault() {
         given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.empty());
+        given(userRowLock.lockActiveUser(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).build()));
         givenSaveReturnsArgument();
 
         UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
@@ -132,6 +138,18 @@ public class UserPreferenceServiceTest {
         assertThat(response.getDarkModeYn()).isEqualTo("N");
         assertThat(response.getLanguage()).isEqualTo("ko");
         assertThat(response.getAccentColor()).isEqualTo("#3172E0");
+    }
+
+    @Test
+    @DisplayName("없거나 탈퇴한 회원의 설정은 만들지 않고 AUTH009")
+    void getUserPreference_NoActiveUser() {
+        given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.empty());
+        given(userRowLock.lockActiveUser(USER_ID)).willReturn(Optional.empty());
+
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> userPreferenceService.getUserPreference(USER_ID));
+
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.USER_NOT_FOUND);
+        verify(userPreferenceRepository, never()).save(any(UserPreference.class));
     }
 
     @Test

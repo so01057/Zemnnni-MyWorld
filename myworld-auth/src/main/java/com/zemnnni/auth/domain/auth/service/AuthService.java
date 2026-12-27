@@ -10,6 +10,7 @@ import com.zemnnni.auth.domain.auth.dto.LoginResponse;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceResponse;
@@ -54,6 +55,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final UserRowLock userRowLock;
     private volatile String placeholderPassword;
 
     /* 로그아웃 요청 하나가 사용자 행 잠금을 얻으려는 횟수(합쳐서 센다), 한 번에 기다리는 시간, 시도 사이에 쉬는 시간. 다 합쳐 15초 안이다 */
@@ -66,7 +68,7 @@ public class AuthService {
     public AuthService(UserRepository userRepository, UserPreferenceRepository userPreferenceRepository,
                         PasswordEncoder passwordEncoder, LogoutTimeRecorder logoutTimeRecorder,
                         RefreshTokenService refreshTokenService, UserRoleResolver userRoleResolver,
-                        LoginAttemptLimiter loginAttemptLimiter) {
+                        LoginAttemptLimiter loginAttemptLimiter, UserRowLock userRowLock) {
         this.userRepository = userRepository;
         this.userPreferenceRepository = userPreferenceRepository;
         this.passwordEncoder = passwordEncoder;
@@ -74,6 +76,7 @@ public class AuthService {
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.userRowLock = userRowLock;
     }
 
     /* 계정의 비밀번호 대신 견줄 값. 어느 계정의 것도 아니고 실행 때 만든다 */
@@ -110,7 +113,11 @@ public class AuthService {
         log.debug("[AuthService] 로그인 인증 프로세스 수신 - ID: {}", request.getLoginId());
 
         /* 1~2. 회원을 찾고 비밀번호를 견준다. 한 아이디로 잇달아 틀렸으면 찾지도 견주지도 않고 거절한다 */
-        final User user = authenticate(request);
+        final String userId = authenticate(request).getId();
+
+        /* 비밀번호를 견준 뒤에 사용자 행을 잠그고, 잠근 뒤의 값으로 이어 간다. 탈퇴한 회원은 없는 아이디와 같게 답한다 */
+        final User user = userRowLock.lockActiveUser(userId)
+                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.LOGIN_FAILED));
 
         /* 3. 회원 활성 사용여부 검증 (useYn VARCHAR(1) 'Y'/'N' 표준 규격) */
         if (!YnUtils.Y.equals(user.getUseYn())) {

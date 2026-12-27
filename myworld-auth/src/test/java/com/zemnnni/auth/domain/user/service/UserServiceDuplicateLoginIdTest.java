@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.RoleRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
@@ -41,12 +42,14 @@ class UserServiceDuplicateLoginIdTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private UserRoleResolver userRoleResolver;
 
+    @Mock private UserRowLock userRowLock;
+
     private UserService service;
 
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, roleRepository, userRoleRepository, userPreferenceRepository,
-                passwordEncoder, userRoleResolver);
+                passwordEncoder, userRoleResolver, userRowLock);
     }
 
     private static DataIntegrityViolationException violation(final String constraint) {

@@ -2,12 +2,13 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
+import com.zemnnni.auth.support.PostgresTestDatabase;
 import com.zemnnni.common.exception.ZemnnniException;
-import com.zemnnni.common.util.UlidUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -19,10 +20,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,45 +47,24 @@ import static org.mockito.Mockito.verify;
  *        시험용 DB를 따로 만들어 Flyway로 표를 세우고 끝나면 지운다. ./gradlew :myworld-auth:postgresTest 로 돌린다.
  */
 @Tag("postgres")
+@Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.show_sql=false")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RefreshTokenCleanupPostgresTest extends RefreshTokenCleanupOverlapTest {
 
-    private static final String LOCAL_URL = "jdbc:postgresql://127\\.0\\.0\\.1:\\d{1,5}/[a-z0-9_]+";
-    private static final String DATABASE = "myworld_auth_it_" + UlidUtils.generate().toLowerCase();
+    private static final PostgresTestDatabase DATABASE = new PostgresTestDatabase();
     private static final Pattern FINISHED = Pattern.compile("리프레시 토큰 정리 끝 - 지움: (\\d+)건, 걸린 시간: (\\d+)ms");
     private static final long BATCH_LIMIT_MS = 1_000;
 
     @DynamicPropertySource
     static void database(final DynamicPropertyRegistry registry) throws SQLException {
-        String adminUrl = adminUrl();
-        execute("CREATE DATABASE " + DATABASE);
-        String url = adminUrl.substring(0, adminUrl.lastIndexOf('/') + 1) + DATABASE;
-        registry.add("spring.datasource.url", () -> url);
-        registry.add("spring.datasource.username", () -> "postgres");
-        registry.add("spring.datasource.password", () -> "");
+        DATABASE.create(registry);
     }
 
     @AfterAll
     static void dropDatabase() throws SQLException {
-        execute("DROP DATABASE IF EXISTS " + DATABASE + " WITH (FORCE)");
-    }
-
-    /* 실수로 다른 DB에 붙지 않게 이 PC의 주소만 받는다. 주소는 오류 문구에 싣지 않는다 */
-    private static String adminUrl() {
-        String url = System.getenv("AUTH_IT_ADMIN_URL");
-        if (url == null || !url.matches(LOCAL_URL)) {
-            throw new IllegalStateException("AUTH_IT_ADMIN_URL은 jdbc:postgresql://127.0.0.1:<port>/<database> 꼴만 받는다");
-        }
-        return url;
-    }
-
-    private static void execute(final String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(adminUrl(), "postgres", "");
-             Statement statement = connection.createStatement()) {
-            statement.execute(sql);
-        }
+        DATABASE.drop();
     }
 
     @Autowired private JdbcTemplate jdbcTemplate;
