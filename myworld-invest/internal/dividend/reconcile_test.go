@@ -40,6 +40,22 @@ func (b *book) read(lines ...broker.Transaction) {
 	}
 }
 
+/* nextDay is read a day after the time before */
+func (b *book) nextDay(lines ...broker.Transaction) {
+	b.t.Helper()
+	time.Sleep(22 * time.Hour)
+	b.read(lines...)
+}
+
+/* from compares the first day the last reading asked for, "" for the whole history */
+func (b *book) from(when, want string) {
+	b.t.Helper()
+	queries := b.toss.queries()
+	if got := queries[len(queries)-1].From; got != want {
+		b.t.Errorf("%s: read from %q, want %q", when, got, want)
+	}
+}
+
 /* sunday sleeps until the next weekly reading is due */
 func (b *book) sunday() {
 	time.Sleep(time.Until(LastWeekly(time.Now()).AddDate(0, 0, 7)))
@@ -274,6 +290,7 @@ func TestTheFirstDayOfAReadingIsNotCompared(t *testing.T) {
 		edge, inside := won("12-25", "100"), won("12-26", "40")
 		b.read(edge, inside)
 		b.read()
+		/* a line is missing, so this one is from the start: the first that can miss the edge */
 		b.read()
 		b.want("missing twice", "100", "100 12-25")
 	})
@@ -363,6 +380,96 @@ func TestTheSundayReadingFillsInWhatIsMissing(t *testing.T) {
 		queries = b.toss.queries()
 		if last := queries[len(queries)-1]; last.From != "1999-12-26" {
 			b.t.Errorf("after the Sunday reading the next one starts at %q", last.From)
+		}
+	})
+}
+
+func TestAnOldLineLeftOutOnASundayIsBackOnMonday(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.want("left out on Sunday", "107", "7 12-28", "100 06-01")
+		b.nextDay(other, old)
+		b.from("Monday", "")
+		b.want("back on Monday", "107", "7 12-28", "100 06-01")
+		/* nothing is missing any more */
+		b.nextDay(other, old)
+		b.from("Tuesday", "1999-12-27")
+	})
+}
+
+func TestAnOldLineThatWasGoneIsBackDaysLater(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.nextDay(other)
+		b.want("missing twice", "7", "7 12-28")
+		for range 2 {
+			b.nextDay(other)
+			b.from("while it is gone", "")
+		}
+		b.nextDay(other, old)
+		b.want("back on Thursday", "107", "7 12-28", "100 06-01")
+		b.nextDay(other, old)
+		b.from("Friday", "1999-12-30")
+	})
+}
+
+func TestAnOldLineWithAnotherPayDateCountsTwiceForADay(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, moved := won("12-28", "7"), won("06-02", "100")
+		b.read(other, won("06-01", "100"))
+		b.sunday()
+		b.read(other, moved)
+		b.want("moved on Sunday", "207", "7 12-28", "100 06-02", "100 06-01")
+		b.nextDay(other, moved)
+		b.want("on Monday", "107", "7 12-28", "100 06-02")
+	})
+}
+
+func TestALineGoneForTwoWeeksIsLookedForOnSundaysOnly(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, gone := won("12-28", "7"), won("12-30", "100")
+		b.read(gone, other)
+		b.sunday()
+		b.read(gone, other)
+		b.nextDay(other)
+		b.from("the Monday it is first missing", "1999-12-26")
+		for range missedDays {
+			b.nextDay(other)
+			b.from("within the two weeks", "")
+		}
+		b.want("gone", "7", "7 12-28")
+		b.nextDay(gone, other)
+		b.from("after them", "2000-01-10")
+		b.want("not seen", "7", "7 12-28")
+		b.sunday()
+		b.read(gone, other)
+		b.from("Sunday", "")
+		b.want("back on Sunday", "107", "100 12-30", "7 12-28")
+	})
+}
+
+func TestALineMissingInOneAccountHasOnlyThatOneReadWhole(t *testing.T) {
+	withBook(t, func(b *book) {
+		b.store.keys = append(b.store.keys, broker.Key{ID: "key-c", UserID: alice, BrokerCode: broker.Toss, AppKey: "c", AppSecret: "s"})
+		b.toss.lines["c"] = []broker.Transaction{won("05-01", "40")}
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.want("left out in one", "147", "7 12-28", "100 06-01", "40 05-01")
+		for _, day := range []string{"1999-12-26", "1999-12-27"} {
+			calls := len(b.toss.queries())
+			b.nextDay(other)
+			if q := b.toss.queries()[calls:]; len(q) != 2 || q[0].From != "" || q[1].From != day {
+				b.t.Errorf("want the first account read whole and the second from %s: %+v", day, q)
+			}
+			b.want("gone in one", "47", "7 12-28", "40 05-01")
 		}
 	})
 }

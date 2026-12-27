@@ -1437,11 +1437,66 @@ func TestIntegrationDividendListedMigration(t *testing.T) {
 	if got, err := repo.Sums(ctx, owner, 2020); err != nil || len(got) != 1 || got[0].Net.PlainString() != "5" {
 		t.Fatalf("its sum: %+v %v", got, err)
 	}
-	if at, whole, err := repo.Since(ctx, "k", "r"); err != nil || at == nil || whole != nil {
-		t.Fatalf("last read %v, from the start %v, %v", at, whole, err)
+	if at, whole, missing, err := repo.Since(ctx, "k", "r", time.Now().UTC()); err != nil || at == nil || whole != nil || missing {
+		t.Fatalf("last read %v, from the start %v, missing %v, %v", at, whole, missing, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE inv_dividend_receipt SET gone_yn = 'X'`); err == nil {
 		t.Fatal("the table took a gone_yn that is neither Y nor N")
+	}
+}
+
+/*
+TestIntegrationDividendMissing asks Since about accounts with one made-up dividend each: only a row
+of the same user and account that was missing, and is not gone for longer than asked, is missing.
+*/
+func TestIntegrationDividendMissing(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_dividend_missing")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	const owner, stranger = "01ITDIVIDENDMISSING0000000", "01ITDIVIDENDSTRANGER000000"
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	since := now.AddDate(0, 0, -14)
+	day := func(n int) *time.Time {
+		at := now.AddDate(0, 0, -n)
+		return &at
+	}
+	repo := dividend.NewRepository(pool)
+	for i, c := range []struct {
+		name   string
+		user   string
+		missed *time.Time
+		gone   string
+		want   bool
+	}{
+		{"listed", owner, nil, "N", false},
+		{"missing once", owner, day(1), "N", true},
+		{"missing once long ago", owner, day(30), "N", true},
+		{"gone lately", owner, day(13), "Y", true},
+		{"gone at the bound", owner, day(14), "Y", true},
+		{"gone long ago", owner, day(15), "Y", false},
+		{"of another user", stranger, day(1), "N", false},
+	} {
+		n := strconv.Itoa(i)
+		ref := "ref-" + n
+		if _, err := pool.Exec(ctx, `INSERT INTO inv_dividend_receipt (id, user_id, broker_code, broker_key_id, account_ref, toss_tx_key, stock_code, pay_date,
+				currency, gross_amount, tax_amount, net_amount, cancel_yn, create_dt, missed_dt, gone_yn)
+			VALUES ($1, $2, 'TOSS', 'k', $3, $4, 'MISSED', date '2020-01-02', 'KRW', 5, 0, 5, 'N', now(), $5, $6)`,
+			"ITMISSED00000000000000000"+n, c.user, ref, "missed-"+n, c.missed, c.gone); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO inv_dividend_sync (broker_key_id, account_ref, user_id, collected_dt, whole_dt)
+			VALUES ('k', $1, $2, $3, $3)`, ref, owner, now); err != nil {
+			t.Fatal(err)
+		}
+		last, whole, missing, err := repo.Since(ctx, "k", ref, since)
+		if err != nil || last == nil || !last.Equal(now) || whole == nil || !whole.Equal(now) || missing != c.want {
+			t.Errorf("%s: last read %v, from the start %v, missing %v, %v", c.name, last, whole, missing, err)
+		}
+	}
+	if last, whole, missing, err := repo.Since(ctx, "k", "never-read", since); err != nil || last != nil || whole != nil || missing {
+		t.Errorf("never read: last read %v, from the start %v, missing %v, %v", last, whole, missing, err)
 	}
 }
 
