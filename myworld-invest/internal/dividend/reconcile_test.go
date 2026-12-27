@@ -288,12 +288,12 @@ func TestAReadingThatDoesNotEndTakesNothingAway(t *testing.T) {
 		b.read(a, c)
 		b.toss.loop = true
 		for range 3 {
-			b.read()
+			b.nextDay()
 		}
 		b.want("a cursor that goes in circles", "107", "100 12-30", "7 12-28")
 		b.toss.loop, b.toss.fail = false, &broker.APIError{Kind: broker.FailUnavailable}
 		for range 3 {
-			b.read()
+			b.nextDay()
 		}
 		b.want("an error", "107", "100 12-30", "7 12-28")
 		/* a new line an unfinished reading brought still takes the place of the old one later */
