@@ -80,13 +80,19 @@ test('찾기: 503은 키가 없는 쪽만 끄고 다른 쪽은 그대로 된다'
   assert.deepEqual(none, { kind: 'unavailable', off: { name: true, address: true } });
 });
 
-test('찾기: 502·429·네트워크는 실패이고 다른 쪽을 부르지 않는다. 다시 부르다 실패하면 앞의 빈 답을 쓴다', async () => {
+test('찾기: 502·429·네트워크는 실패이고 다른 쪽을 부르지 않는다. 앞이 0개이고 두 번째가 실패해도 실패다', async () => {
   for (const err of [off('REVIEW031', 502), off('REVIEW032', 429), new TypeError('network')]) {
     const s = server({ address: err });
     assert.equal((await findPlaces('지어낸로 1', s)).kind, 'failed');
     assert.deepEqual(ways(s), ['address']);
     assert.equal((await findPlaces('지어낸 국수집', server({ name: err }))).kind, 'failed');
-    assert.equal((await findPlaces('지어낸로 1', server({ name: err }))).text, NO_ADDRESS_TEXT);
+    for (const [query, second] of [['지어낸로 1', server({ name: err })], ['지어낸 국수집', server({ address: err })]]) {
+      const found = await findPlaces(query, second);
+      assert.deepEqual([found.kind, second.calls.length], ['failed', 2], query);
+      const { warning, status } = searchOutcome(found);
+      assert.deepEqual([warning, status], [SEARCH_FAILED_TEXT, SEARCH_FAILED_TEXT]);
+      assert.match(warning, /잠시 뒤 다시/);
+    }
   }
   /* 그사이 닫거나 골랐으면 더 부르지 않는다 */
   const s = server({});

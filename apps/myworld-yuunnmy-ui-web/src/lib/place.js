@@ -56,6 +56,7 @@ const OFF_CODE = { name: 'REVIEW030', address: 'REVIEW048' };
  * 검색 칸의 글로 찾는다. 주소처럼 보이면 주소부터, 아니면 가게 이름부터 부르고, 결과가 없거나 그쪽 키가 없으면 다른 쪽을 한 번 더 부른다
  * ("○○로 3길 카페" 같은 가게 이름을 주소로 잘못 갈라도 찾게). 가게 이름은 50자까지라 더 긴 글은 주소로만 찾는다.
  *   off: 키가 없다고 이미 아는 쪽 { name, address }. 답에 새로 안 것까지 담아 돌려준다
+ * 부른 검색이 실패하면 앞의 검색이 0개였어도 실패로 알린다. 한도에 걸린 것을 "없음"으로 보이지 않는다.
  *   isCurrent: 그사이 다른 일을 했으면 false. 더 부르지 않는다
  * 답의 kind: 'results' | 'empty' | 'failed'(502·429·네트워크) | 'unavailable'(두 키가 모두 없다)
  *   results는 way('name'|'address')와 results를, empty는 보일 글 text와 직접 넣기 단추를 둘지 manual을 함께 준다
@@ -65,16 +66,14 @@ export async function findPlaces(query, reviews, known = {}, isCurrent = () => t
   const long = [...query].length > PLACE_QUERY_MAX;
   const asAddress = long || looksLikeAddress(query);
   const ways = long ? ['address'] : asAddress ? ['address', 'name'] : ['name', 'address'];
-  let answered = false;
   for (const way of ways) {
     if (off[way] || !isCurrent()) continue;
     try {
       const results = way === 'address' ? addressResults(await reviews.placesByAddress(query)) : placeResults(await reviews.places(query));
       if (results.length) return { kind: 'results', way, results, off };
-      answered = true;
     } catch (err) {
       if (err?.code === OFF_CODE[way]) off[way] = true;
-      else if (!answered) return { kind: 'failed', off };
+      else return { kind: 'failed', off };
     }
   }
   if (off.name && off.address) return { kind: 'unavailable', off };

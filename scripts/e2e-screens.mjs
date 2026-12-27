@@ -2180,6 +2180,12 @@ const APPS = {
         name: 'place-address-none', seed: true, only: 'mobile', expectText: '이 주소를 찾지 못했어요. 도로명과 번호까지 적어 주세요.', fulfill: NO_PLACES_FULFILL,
         actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: PLACE_QUERY }, { focus: '.place-results button:has-text("주소 직접 넣기")' }],
       },
+      /* 첫 검색이 0개이고 두 번째가 한도(429)에 걸리면 "없음"이 아니라 실패로 알린다 */
+      {
+        name: 'place-second-limited', seed: true, only: 'mobile', expectText: '지금 찾을 수 없어요. 잠시 뒤 다시 찾거나', noText: ['이 주소를 찾지 못했어요.'],
+        fulfill: [{ match: PLACE_BY_ADDRESS, method: 'GET', data: [] }, { match: PLACE_BY_NAME, method: 'GET', status: 429, problem: { code: 'REVIEW032', detail: '잠시 뒤 다시 찾아 주세요.' } }],
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focus: '.place-picker button:has-text("주소 직접 넣기")' }],
+      },
       /* 주소처럼 보이는 가게 이름은 주소로 안 나오면 이름으로 한 번 더 찾는다 */
       {
         name: 'place-address-is-name', seed: true, only: 'mobile', expectText: '가상 국수집 본점', fulfill: placeSearch(FAKE_PLACES, []),
