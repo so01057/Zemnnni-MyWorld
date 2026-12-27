@@ -34,7 +34,7 @@ func TestLongNicknameAndAccountAreRefusedBeforeStoring(t *testing.T) {
 	ctx := context.Background()
 	for _, letter := range []string{"a", "가", "😀"} {
 		store := &rows{keys: map[string]Key{
-			"old": {ID: "old", UserID: "u1", BrokerCode: Kiwoom, AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
+			"old": {ID: "old", UserID: "u1", BrokerCode: "KIWOOM", AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
 		}}
 		svc := NewKeyService(store, testCipher(t), NewClients())
 		fits, long := text(strings.Repeat(letter, 100)), text(strings.Repeat(letter, 101))

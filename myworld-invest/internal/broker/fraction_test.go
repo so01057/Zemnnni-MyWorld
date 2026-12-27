@@ -84,7 +84,7 @@ func TestBalanceSaysWhenTheStoredAccountIsNotListed(t *testing.T) {
 			t.Fatal(err)
 		}
 		if b.AccountFallback != tc.fallback {
-			t.Errorf("stored %q: accountFallback = %v, want %v", strOr(tc.stored), b.AccountFallback, tc.fallback)
+			t.Errorf("stored %q: accountFallback = %v, want %v", ps(tc.stored), b.AccountFallback, tc.fallback)
 		}
 	}
 	if _, used := s.seen(); used != "5,3,3,3,3,3,3" {

@@ -3,11 +3,8 @@ package broker
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,12 +71,6 @@ func callMap(ctx context.Context, method, url string, body []byte, headers ...st
 	return object(v)
 }
 
-// jsonBody marshals a request body Java sent with Map.of.
-func jsonBody(m map[string]string) []byte {
-	b, _ := json.Marshal(m)
-	return b
-}
-
 const (
 	get  = http.MethodGet
 	post = http.MethodPost
@@ -89,14 +80,6 @@ const (
 func sub16(s string, from, to int) string {
 	u := utf16.Encode([]rune(s))
 	return string(utf16.Decode(u[from:to]))
-}
-
-// splitAccount is KIS's "8 digits + 2 digit product code" split.
-func splitAccount(accountNo string) (string, string) {
-	if jv.UTF16Len(accountNo) >= 10 {
-		return sub16(accountNo, 0, 8), sub16(accountNo, 8, 10)
-	}
-	return accountNo, "01"
 }
 
 // pairID names one registered pair of app key and secret: sha256(appKey NUL appSecret). Caches
@@ -263,52 +246,4 @@ func waited(broker string, err error) error {
 func rejected(err error) bool {
 	var api *APIError
 	return errors.As(err, &api) && api.Kind == FailAuth && api.Step != stepIssue
-}
-
-// withToken runs call with the cached token. When the broker rejects that token (someone else
-// got a new one with the same pair, which voids the old one at Toss), the token is dropped and
-// call runs once more with a fresh one. A second rejection is returned as it is.
-func withToken[T any](ctx context.Context, cache *tokenCache, id pairID, logPrefix string,
-	token func() (string, error), call func(token string) (T, error)) (T, error) {
-	t, err := token()
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	out, err := call(t)
-	if !rejected(err) {
-		return out, err
-	}
-	slog.WarnContext(ctx, logPrefix+" 토큰 거부, 다시 발급해 한 번 재시도")
-	cache.invalidate(id, t)
-	if t, err = token(); err != nil {
-		var zero T
-		return zero, err
-	}
-	return call(t)
-}
-
-// mockOrder is the answer every client gave while the real order call stayed commented out.
-func mockOrder(broker string) OrderResult {
-	return OrderResult{OrderID: str("MOCK-" + broker + "-" + millis()), Status: "MOCK", Message: "모의 주문 처리됨 (실제 거래 비활성)"}
-}
-
-func failedOrder(msg string) OrderResult { return OrderResult{Status: "FAILED", Message: msg} }
-
-func millis() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
-
-// orderSide is the order type as a caller sent it, cut to "BUY", "SELL" or "other": the caller
-// can write anything there.
-func orderSide(p *string) string {
-	if p != nil && (*p == "BUY" || *p == "SELL") {
-		return *p
-	}
-	return "other"
-}
-
-func strOr(p *string) string {
-	if p == nil {
-		return "null"
-	}
-	return *p
 }

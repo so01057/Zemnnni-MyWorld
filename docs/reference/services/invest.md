@@ -25,8 +25,8 @@
 - `[StockDetailService] Naver API 호출 실패` 줄은 `source`(`naver`)·`kind`(`http-<상태>`·`timeout`·`connect`·`canceled`·`response`)와, 상태 코드가 있으면 `status`만 남긴다. Naver가 보낸 오류 본문은 남기지 않는다. 같은 `kind`는 60초에 한 줄이고, 그 사이에 찍지 않은 건수는 다음 줄의 `repeated`에 실린다(대시보드 실패 줄과 같은 규칙).
 - 카카오 연결(`internal/notification/kakao.go`)의 로그는 값을 적지 않는다. 콜백의 `state`는 있음·없음과 길이만(`statePresent`, `stateLen`), 앱 키·시크릿·redirect URI는 설정됐는지만(`clientIdSet`, `secretSet`, `redirectUriSet`) 남긴다. 카카오가 2xx 아닌 답을 주면 로그의 `error`에는 `http-<상태>`, 오류 문구에는 `HTTP <상태>`만 남기고 본문은 남기지 않는다(본문이 보낸 값을 되풀이할 수 있다). 토큰 교환·발송·토큰 갱신·unlink 줄이 모두 같다.
 - 증권사 호출(`broker.callMap`)은 모두 `User-Agent: myworld-invest/1.0`(`httpx.UserAgent`)과 `Accept: application/json`을 싣는다. 브라우저인 척하는 값은 쓰지 않는다.
-- 증권사 호출(토스·KIS·키움의 토큰 발급과 REST)은 증권사 전용 클라이언트(`httpx.Broker`, `httpx.BrokerCall`)로 나가고 리다이렉트를 따라가지 않는다. 3xx 응답은 다른 2xx 아닌 응답처럼 실패다(`kind=RESPONSE`, `detail="HTTP 302"` 꼴). 키 없이 시세를 받는 곳(네이버·야후·KIND·나스닥)과 카카오 호출은 `httpx.Outbound`를 그대로 쓰고 동작도 그대로다.
-- 증권사 실패 로그 읽는 법: `[TossInvestClient] 증권사 호출 실패`(KIS·키움도 같음) 줄에 `step`·`kind`·`detail`이 있고, 증권사가 4xx·5xx를 줬으면 `status`(HTTP 상태), `contentType`(응답 종류), `bodyLen`(본문 바이트 수), `code`가 더 붙는다. 실패 응답 본문은 64KB(`httpx.FailBodyMax`)까지만 읽으므로 `bodyLen`은 65536을 넘지 않고, 그보다 긴 JSON은 잘려서 `non-json`이 된다. `contentType`은 파라미터를 뗀 `type/subtype` 꼴(소문자, 64자까지)일 때만 남고 헤더가 없거나 그 꼴이 아니면 `other`다. `code`는 본문 JSON의 `error`(글자열이거나 그 안의 `code`)·`code`·`errorCode`·`error_code`·`msg_cd` 중 처음 나오는 오류 코드 꼴 값이고, 본문이 JSON 객체가 아니면 `non-json`, 그런 값이 없으면 `none`이다. 오류 코드 꼴은 영문·숫자·`_`·`-`만으로 된 40자 이하이고 영문자가 하나 이상 있는 값이다. 숫자뿐인 값과 40자를 넘는 값은 `none`이고(자르지 않는다), 32자 이상이면 토큰이나 키일 수 있으므로 낱말 꼴(`_`나 `-`가 있고, 대소문자가 섞이지 않고, 16진수 글자만은 아님)일 때만 남긴다. 본문 원문·메시지 글·키·토큰·계좌번호는 남기지 않는다. 토스 값 뜻(공식 overview의 에러 표):
+- 증권사 호출(토스의 토큰 발급과 REST)은 증권사 전용 클라이언트(`httpx.Broker`, `httpx.BrokerCall`)로 나가고 리다이렉트를 따라가지 않는다. 3xx 응답은 다른 2xx 아닌 응답처럼 실패다(`kind=RESPONSE`, `detail="HTTP 302"` 꼴). 키 없이 시세를 받는 곳(네이버·야후·KIND·나스닥)과 카카오 호출은 `httpx.Outbound`를 그대로 쓰고 동작도 그대로다.
+- 증권사 실패 로그 읽는 법: `[TossInvestClient] 증권사 호출 실패` 줄에 `step`·`kind`·`detail`이 있고, 증권사가 4xx·5xx를 줬으면 `status`(HTTP 상태), `contentType`(응답 종류), `bodyLen`(본문 바이트 수), `code`가 더 붙는다. 실패 응답 본문은 64KB(`httpx.FailBodyMax`)까지만 읽으므로 `bodyLen`은 65536을 넘지 않고, 그보다 긴 JSON은 잘려서 `non-json`이 된다. `contentType`은 파라미터를 뗀 `type/subtype` 꼴(소문자, 64자까지)일 때만 남고 헤더가 없거나 그 꼴이 아니면 `other`다. `code`는 본문 JSON의 `error`(글자열이거나 그 안의 `code`)·`code`·`errorCode`·`error_code`·`msg_cd` 중 처음 나오는 오류 코드 꼴 값이고, 본문이 JSON 객체가 아니면 `non-json`, 그런 값이 없으면 `none`이다. 오류 코드 꼴은 영문·숫자·`_`·`-`만으로 된 40자 이하이고 영문자가 하나 이상 있는 값이다. 숫자뿐인 값과 40자를 넘는 값은 `none`이고(자르지 않는다), 32자 이상이면 토큰이나 키일 수 있으므로 낱말 꼴(`_`나 `-`가 있고, 대소문자가 섞이지 않고, 16진수 글자만은 아님)일 때만 남긴다. 본문 원문·메시지 글·키·토큰·계좌번호는 남기지 않는다. 토스 값 뜻(공식 overview의 에러 표):
   - 토큰 발급 401 `invalid_client`: 앱 키나 시크릿이 틀렸거나 클라이언트가 꺼져 있다. 허용 IP와는 무관하다.
   - 토큰 발급 403 `access_denied`: 호출한 공인 IP가 그 키의 허용 IP 목록에 없다(토스증권 WTS 설정 > Open API > 허용 IP 관리).
   - 토큰 발급 400 `invalid_request`: 값이 아니라 요청 모양이 틀렸다(파라미터 빠짐 등).
@@ -39,22 +39,20 @@
 - 거절된 키는 같은 앱 키·시크릿으로 다시 등록해도 최대 60초 뒤에 다시 확인된다(등록을 되풀이해 멈춤을 건너뛰지 못하게 멈춤 기록은 지우지 않는다).
 - 대시보드 쪽 실패 줄도 되풀이하지 않는다. `[DashboardService] 데이터 수집 실패`는 같은 계좌(`keyId`)·같은 `kind`(증권사 실패의 AUTH·ACCOUNT·UNAVAILABLE·RESPONSE·RATE_LIMITED·CONFIG, 그 밖의 오류는 OTHER)로 60초에 한 줄, `[DashboardController] SSE 모든 계좌 실패`는 같은 사용자로 60초에 한 줄만 남는다. 그 사이에 찍지 않은 건수는 다음 줄의 `repeated`에 실린다(0이면 칸이 없다). `kind`가 바뀌거나 한 번 성공했다가 다시 실패하면 60초를 기다리지 않고 바로 남긴다. 화면으로 가는 응답(`failedBrokers`, SSE `event:error`)은 줄이지 않고 매번 그대로 나간다. 이 기억은 프로세스 안에만 있어 다시 뜨면 처음부터 센다.
 - HTTP 403으로 거절된 인증 실패의 화면 문구는 "증권사가 요청을 거절했습니다. 키 상태와 허용 IP를 확인해 주세요."이고, 401 등 나머지 인증 실패는 "증권사 인증에 실패했습니다. 등록한 증권사 키(앱 키·시크릿)를 확인해 주세요."다(`broker.UserMessage`).
-- KIS는 만료·무효 토큰을 HTTP 200 `rt_cd=1`뿐 아니라 HTTP 5xx + `msg_cd` `EGW00123`/`EGW00121`로도 준다. 둘 다 토큰 거부(AUTH)로 보고 한 번 재발급한다(1분 재발급 간격은 그대로).
-- 증권사 토큰 캐시는 등록한 키 한 벌(앱키+시크릿)마다 따로 둔다(`internal/broker/values.go`의 `tokenCache`, 토스·KIS·키움 공통). 캐시 키는 `sha256(appKey + NUL + appSecret)`이고 앱키·시크릿·토큰 원문을 캐시 키나 로그에 넣지 않는다. 키의 앱키·시크릿을 고치거나 키를 지우면 그 한 벌의 토큰을 버린다. 앱키나 사용자로 묶는 캐시·맵을 새로 만들 때도 같은 규칙을 쓴다.
+- 증권사 토큰 캐시는 등록한 키 한 벌(앱키+시크릿)마다 따로 둔다(`internal/broker/values.go`의 `tokenCache`). 캐시 키는 `sha256(appKey + NUL + appSecret)`이고 앱키·시크릿·토큰 원문을 캐시 키나 로그에 넣지 않는다. 키의 앱키·시크릿을 고치거나 키를 지우면 그 한 벌의 토큰을 버린다. 앱키나 사용자로 묶는 캐시·맵을 새로 만들 때도 같은 규칙을 쓴다.
 - 회차 사이에 남겨 두는 것에는 앱키·시크릿 평문을 넣지 않는다. 스트림이 같이 쓰는 마지막 수집 결과(`dashboard.sharedRound`)는 키를 id와 증권사 코드로만 적고(`keyRef`), 시세 연결에 줄 키는 id(`feedKey`)만 남긴 뒤 회차를 내보낼 때마다 그 키 하나를 DB에서 다시 읽어 복호화한다(`KeyService.DecryptedKey`, 자기 것이고 쓰는 중인 키만). 키가 지워졌으면 빈 값이 나가 시세 연결이 끝난다. 더 불러오기 cursor에도 키 id와 토스 cursor만 들어간다.
 - 키가 지워지는 길은 셋이고 모두 그 키 한 벌의 토큰·계좌 목록·마지막 잔고·거래내역 캐시(`Clients.Forget`)와 그 사용자의 수집 결과(`Service.KeysChanged`)를 버린다: 키 삭제, 앱키·시크릿 고치기(`afterWrite`), 탈퇴(`app.Leave`: 줄을 지우기 전에 쓰는 중인 키를 읽어 두었다가 지운 뒤 버린다. 줄이 없어지면 어느 한 벌을 버릴지 알 수 없다). 키가 바뀌는 순간 돌고 있던 수집은 기다리던 스트림에 한 번 나간 뒤 남기지 않는다(`rounds.settle`).
 
 ## 토스증권 기반 (2026-12-25 주인 결정)
 
-증권사 키는 토스증권 것만 받는다. 다른 증권사 종목은 "직접 입력한 보유 종목"으로 적는다. 키움·KIS 클라이언트 코드와 이미 저장된 키 줄은 지우지 않았다(되돌릴 수 있게. 지우기는 따로 한다). 어느 증권사를 받는지는 `broker.Registrable` 한 곳이 정한다.
+증권사 키는 토스증권 것만 받는다. 다른 증권사 종목은 "직접 입력한 보유 종목"으로 적는다. KIS·키움 클라이언트 코드와 모의 주문 API(`POST /api/v1/invest/orders`, 오류 `INV002`·`INV004`·`INV005`, 환경 변수 `INVEST_TRADING_ENABLED`)는 T-76e에서 지웠다. 경로 표(`inv_broker_api_config`)의 KIS·키움 줄은 마이그레이션 `00011`이 지운다. 이미 저장된 옛 키 줄은 지우지 않았고 "지원하지 않음"으로만 보인다. 어느 증권사를 받는지는 `broker.Registrable` 한 곳이 정한다.
 
 - 등록(`POST /api/v1/invest/broker-keys`): `brokerCode`가 `TOSS`(대소문자 무관)가 아니면, 빠진 경우까지 400 `INV015` "지금은 토스증권 키만 등록할 수 있습니다. 다른 증권사 종목은 직접 입력해 주세요."
 - 고치기(`PUT /{id}`): 토스가 아닌 키 줄이거나 본문의 `brokerCode`가 토스가 아니면 같은 400 `INV015`. 닉네임만 고치기(`PATCH /{id}/nickname`)와 지우기(`DELETE /{id}`)는 모든 줄에 된다. 지운 키(`use_yn = 'N'`)를 고치거나 닉네임을 바꾸는 요청은 없는 키와 같은 404 `INV001`이고 줄은 그대로다(남의 키는 지웠든 아니든 403).
 - 받는 증권사를 주는 `GET /broker-keys/supported-brokers`는 T-76e에서 없앴다(부르는 곳이 없었다). 키 목록(`GET /broker-keys`)의 줄마다 `supported`가 붙고, 토스가 아닌 줄은 `false`다.
-- 옛 키(토스가 아닌 증권사의 쓰는 줄): 대시보드·스트림·차트·아침 브리핑·주문 어디서도 그 증권사를 부르지 않고, 복호화도 하지 않는다(복호화 실패 로그가 쌓이지 않는다). 대시보드의 `failedBrokers`에 사유 `UNSUPPORTED_BROKER`, 문구 "이 증권사는 더 지원하지 않습니다. 키를 지우고 종목을 직접 입력해 주세요."로 들어간다. 로그는 남기지 않는다.
+- 옛 키(토스가 아닌 증권사의 쓰는 줄): 대시보드·스트림·차트·아침 브리핑 어디서도 그 증권사를 부르지 않고, 복호화도 하지 않는다(복호화 실패 로그가 쌓이지 않는다). 대시보드의 `failedBrokers`에 사유 `UNSUPPORTED_BROKER`, 문구 "이 증권사는 더 지원하지 않습니다. 키를 지우고 종목을 직접 입력해 주세요."로 들어간다. 로그는 남기지 않는다.
   - 이 사유는 `ALL_BROKERS_FAILED` 판정에 세지 않는다. 옛 키만 있는 사용자는 합계 0인 대시보드와 `failedBrokers`만 받고 `event:error`는 받지 않는다. 토스 키가 모두 실패했으면 옛 키가 있어도 `ALL_BROKERS_FAILED`가 나간다.
   - `hasKeys`는 옛 키만 있어도 true다(키 줄이 있다는 뜻이고, 화면이 `failedBrokers`의 안내를 보이게 하려는 것).
-  - 옛 키로 낸 주문(`POST /orders`)은 모의·실제 모두 400 `INV003`이다.
 - 계좌 고르기: 토스 키의 계좌는 저장된 계좌 칸(`accountNo`)을 그대로 쓰지 않고 `GET /api/v1/accounts`가 준 목록에서 고른다. 저장된 값이 어느 계좌의 `accountSeq`(정수)와 같으면 그 계좌, 비었거나 맞는 것이 없으면(옛 키에 계좌번호가 들어 있는 경우 등) 첫 계좌를 쓴다. 저장된 값이 있는데 목록에 없어 첫 계좌로 대신한 키는 대시보드 응답의 `brokerAssets`에서 그 키 줄(`keyId`)에 `accountFallback: true`가 실린다(`broker.Balance.AccountFallback`). 계좌 칸이 빈 키와 직접 입력 묶음은 `false`다. 화면은 이 값으로 계좌를 다시 고르라고 알린다. 잔고를 받지 못한 키는 `brokerAssets`에 줄이 없으므로 이 값도 없다. 키 목록(`GET /broker-keys`)에는 싣지 않는다(토스를 부르지 않는 응답이다). 첫 계좌로 돌아간 것은 목록을 새로 받은 때에만 `[TossInvestClient] 저장된 계좌 값으로 고르지 못해 첫 계좌 사용` 줄에 `kind`(`blank`·`no-match`)와 계좌 수만 남긴다. 계좌 목록은 키 한 벌(앱키+시크릿)마다 10분 동안 다시 쓰고, 앱키·시크릿을 고치거나 키를 지우면 버린다. 계좌가 없으면 캐시하지 않고 ACCOUNT 실패다. 계좌번호 원문은 끝 네 자리만 들고 있는다.
 - `GET /api/v1/invest/broker-keys/{id}/accounts`: 자기 토스 키의 계좌 목록을 준다. 한 줄은 `accountSeq`(계좌 칸에 넣을 값), `name`(계좌 종류 이름: 종합매매·해외파생·연금저축·RIA, 모르는 종류는 "계좌"), `tail`(계좌번호 끝 네 자리)뿐이다. 없는 키·지운 키 404 `INV001`, 남의 키 403, 토스가 아닌 키 400 `INV015`, 복호화되지 않는 키 400 `INV016`, 토스가 키 자체를 거절하면 422 `INV025`, 그 밖에 토스가 계좌를 주지 못하면 502 `INV017`에 대시보드와 같은 문구(`broker.UserMessage`). 게이트웨이는 고치지 않았다(`/api/v1/invest/**`).
   - `INV025` "토스증권이 이 키를 받아들이지 않았습니다. App Key와 App Secret을 확인해 주세요."는 토큰 발급이 401 `invalid_client`일 때뿐이다(명세가 "client_id 또는 client_secret이 틀렸거나 꺼진 클라이언트"로 정한 하나뿐인 답). 401·403으로 주지 않는 것은 화면이 그 둘을 MyWorld 로그인 만료로 다루기 때문이다. 까닭이 없는 401, 400(요청 꼴), 403(허용 IP), 429, 5xx, 끊김은 키 탓인지 알 수 없어 `INV017`이다. 담아 둔 토큰이 만료돼 거절된 것은 키 거절이 아니다: 새 토큰으로 한 번 다시 부르고 그 결과로 답한다.
@@ -114,7 +112,7 @@
 
 ## 운영 사실
 
-- 운영 `INVEST_ENCRYPTION_KEY`는 2026-12-08에 새로 만들었다. 그 전에 저장된 증권사 키 2건과 카카오 토큰 1건은 복호화되지 않는다(대시보드 500). 지금 로그에서는 `error`가 `decrypt`인 줄로 찾는다(카카오는 `[MorningBriefScheduler] 카카오 발송 실패`와 `[KakaoNotificationService] 카카오 토큰 갱신 실패`, 실제 주문은 `[InvestController] 처리하지 못한 오류`). 대시보드 등에서 건너뛴 증권사 키는 `[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀` 줄이다.
+- 운영 `INVEST_ENCRYPTION_KEY`는 2026-12-08에 새로 만들었다. 그 전에 저장된 증권사 키 2건과 카카오 토큰 1건은 복호화되지 않는다(대시보드 500). 지금 로그에서는 `error`가 `decrypt`인 줄로 찾는다(카카오는 `[MorningBriefScheduler] 카카오 발송 실패`와 `[KakaoNotificationService] 카카오 토큰 갱신 실패`). 대시보드 등에서 건너뛴 증권사 키는 `[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀` 줄이다.
 - 2026-12-15 주인 결정: 옛 키는 없다. 주인이 나중에 증권사 키와 카카오 연결을 다시 등록한다. 지금은 고치지 않는다.
 - 2026-12-25 운영에서 토스 토큰 발급이 HTTP 403으로 거절됐다(T-71). 키 저장·복호화는 정상이었고, 5초마다 다시 불러 실패 줄이 77줄 넘게 쌓였다. ops가 지어낸 키로 서버와 PC에서 User-Agent 셋(curl, Go 기본, 브라우저 꼴)으로 불러 보니 여섯 번 모두 401 JSON이었으므로 User-Agent나 방화벽이 아니라 주인 키의 허용 IP·키 상태 쪽이다. T-73이 실패 줄에 `code`를 더했으니 배포 뒤 그 값으로 까닭을 가린다(`access_denied`면 허용 IP).
 - 되돌리기: Java 이미지 태그 `java-20261215`, DB 덤프 `~/myworld/backup/invest-db-20261215-before-go.dump`. 결과 문서는 deploy-plan-blog 워크스페이스의 `deploy-invest-go-result.md`.
@@ -138,7 +136,7 @@
 | `MARKET_INDICATOR` | `GET /api/v1/market-indicators/prices` | 초당 10회 | 125ms (초당 8회) |
 | `MARKET_INDICATOR_CHART` | `GET /api/v1/market-indicators/{symbol}/candles` | 초당 5회 | 250ms (초당 4회) |
 
-- 제한은 등록한 키 한 벌(앱키+시크릿, 토큰 캐시와 같은 `pairID`)마다, 묶음마다 따로 센다(`internal/broker/toss_limit.go`의 `tossLimits`, 간격 표는 `tossEvery`). 토스 클라이언트는 프로세스에 하나라서 대시보드 조회, 스트림, 브리핑, 차트, 시세 연결의 토큰 발급이 같은 제한을 같이 쓴다. KIS·키움에는 이 제한이 없다.
+- 제한은 등록한 키 한 벌(앱키+시크릿, 토큰 캐시와 같은 `pairID`)마다, 묶음마다 따로 센다(`internal/broker/toss_limit.go`의 `tossLimits`, 간격 표는 `tossEvery`). 토스 클라이언트는 프로세스에 하나라서 대시보드 조회, 스트림, 브리핑, 차트, 시세 연결의 토큰 발급이 같은 제한을 같이 쓴다.
 - 새 토스 호출을 더할 때는 `TossClient.call`로 보내고 그 API의 묶음을 `tossEvery`에 적는다. 표에 없는 묶음은 가장 느린 간격(1.25초)으로 보낸다.
 - 간격에 걸린 호출은 실패하지 않고 차례를 기다린다. 차례가 10초(`tossWaitMax`)보다 멀거나 요청의 기한(context deadline)을 넘으면 토스에 보내지 않고 실패로 낸다(`kind` `RATE_LIMITED`, `detail` `호출 한도 대기`). 요청의 기한은 아래 "증권사가 늦을 때"의 계좌별 제한이다. 이미 기한이 지난 요청은 한도가 아니라 `UNAVAILABLE`이다.
 - 429를 받으면 그 키의 그 묶음만 쉰다. `Retry-After`(초, 60초까지만 따름)가 있으면 그만큼, 없으면 1초에서 두 배씩 30초까지다(연달아 받은 횟수로 늘고 한 번 성공하면 처음으로 돌아간다). 토큰 묶음(`AUTH`)만은 `Retry-After`가 없으면 60초 쉰다. 429를 받은 GET은 쉰 뒤 한 번만 다시 보내고, 또 429면 실패다. GET이 아닌 호출(토큰 발급 POST, 앞으로의 주문)은 다시 보내지 않고 그 429가 답이다: 바꾸는 요청이 두 번 나가는 일이 없다. 무작위 간격(jitter)은 넣지 않았다(invest는 한 개만 뜬다).
@@ -196,14 +194,13 @@
 - 응답의 `quantity`는 JSON 숫자 그대로다: 대시보드 `positions[].quantity`, `transactions[].quantity`, 직접 입력 `manual-holdings`의 `quantity`. 정수 수량은 예전과 같은 모양(`3`)이고 소수는 `0.25`다. 토스가 `"3.000"`처럼 끝에 0을 붙여 줘도 `3`으로 낸다(`jv.Decimal.Trimmed`).
 - 토스 계좌의 평가금액·수익·수익률은 토스가 종목별로 준 값을 그대로 쓴다(수량으로 다시 곱하지 않는다). 그래서 예전에도 금액은 맞았고 수량만 잘려 보였다. 비중(`weight`)은 원화 평가금액으로 낸다.
 - 직접 입력 종목은 수량 × 가격으로 금액을 내므로 수량이 소수면 금액도 그만큼이다(위 "직접 입력한 보유 종목").
-- KIS·키움 클라이언트는 부르지 않는 코드라 정수로 읽던 것을 그대로 두었다. 주문(`POST /orders`, 모의)의 수량은 정수 그대로다.
 - 옛 화면(`apps/myworld-invest-ui-web/src/App.jsx`)은 수량을 `fmt`(`Math.round` 뒤 천 단위 쉼표)로 그리고 배당 계산에는 `parseFloat(p.quantity)`를 쓴다. 숫자가 소수여도 깨지지 않지만 표시는 반올림된다(0.25주는 `0`, 0.5주는 `1`, 1.5주는 `2`). 정렬과 배당 계산은 소수 그대로 된다. 소수 표시는 T-76g가 한다.
 
 ## 거래내역 (T-76a)
 
 거래내역은 두 곳에서 나가고 싣는 종류가 다르다. 대시보드의 `transactions`(체결내역)는 예전처럼 매수·매도 줄만 싣고, 더 불러오기 API(`GET /api/v1/invest/transactions`)가 매매에 더해 배당·이자·입출금·환전·수수료·입출고까지 싣는다. 코드는 `internal/broker/toss_transactions.go`(토스 읽기)와 `internal/dashboard/transactions.go`(이름 채우기, 더 불러오기).
 
-- 토스 계좌는 `GET /api/v1/transactions`(묶음 `TRANSACTION`, 경로 표의 `TOSS:TRANSACTIONS`)로 읽는다. 경로 표(`inv_broker_api_config`)의 기본 줄은 마이그레이션이 아니라 시작할 때 `Repository.SeedConfigs`가 `broker.DefaultConfigs`에서 넣으므로(`config_id`가 없을 때만), 새 줄 `01TOSSAPICONFIG0000000006`도 배포 뒤 첫 시작에 들어간다. KIS·키움 클라이언트는 그대로 자기 체결내역만 주지만, 토스가 아닌 키는 부르지 않으므로(위 "토스증권 기반") 대시보드 체결내역과 더 불러오기 모두 토스 키의 줄만 싣는다. 계좌는 보유종목과 같이 계좌 목록에서 고른다(저장된 값이 `accountSeq`와 같으면 그 계좌, 아니면 첫 계좌).
+- 토스 계좌는 `GET /api/v1/transactions`(묶음 `TRANSACTION`, 경로 표의 `TOSS:TRANSACTIONS`)로 읽는다. 경로 표(`inv_broker_api_config`)의 기본 줄은 마이그레이션이 아니라 시작할 때 `Repository.SeedConfigs`가 `broker.DefaultConfigs`에서 넣으므로(`config_id`가 없을 때만), 새 줄 `01TOSSAPICONFIG0000000006`도 배포 뒤 첫 시작에 들어간다. 토스가 아닌 키는 부르지 않으므로(위 "토스증권 기반") 대시보드 체결내역과 더 불러오기 모두 토스 키의 줄만 싣는다. 계좌는 보유종목과 같이 계좌 목록에서 고른다(저장된 값이 `accountSeq`와 같으면 그 계좌, 아니면 첫 계좌).
 - 토스가 주는 것과 주지 않는 것(명세 1.2.32):
   - 미결제 내역이 먼저, 이어서 결제 완료 내역이 오고 각각 최신순이다. `from`·`to`는 결제일(`settlementDate`) 기준이고 미결제는 예상 결제일이다. `to`를 주지 않아야 예상 결제일이 뒤인 미결제도 나온다.
   - 종목 이름은 없다(`symbol`뿐). 주문·체결 시각도 없다: 결제 완료 내역의 `transactionTime`은 결제 처리 시각이고 미결제는 `null`이다. 주문 id도 없다.
@@ -215,19 +212,19 @@
   | 칸 | 뜻 |
   |---|---|
   | `keyId`, `accountNickname`, `brokerCode`, `currency` | 그대로 |
-  | `tradeDate` | 토스: `transactionTime`의 날짜(KST), 미결제는 예상 결제일. KIS·키움: 주문일 그대로 |
+  | `tradeDate` | 토스: `transactionTime`의 날짜(KST), 미결제는 예상 결제일 |
   | `stockCode` | 종목 코드. 채권은 ISIN, 종목이 없는 줄(입출금·환전 등)은 `""` |
   | `stockName` | 증권사가 준 이름 → 지금 보유한 같은 코드의 이름 → 종목 마스터(`inv_stock_master`의 한글 이름, 없으면 영문) → 코드 순서로 채운다. 종목이 없는 줄은 `null`. 마스터에서 찾은 이름(없다는 것도)은 10분 동안 기억한다 |
   | `tradeType` | 매매면 `BUY`·`SELL`, 그 밖의 유형은 `""` |
   | `quantity` | `quantityExact`와 같은 값(소수 수량 그대로, 정수는 `3`, 소수는 `0.25`). 수량이 없는 줄은 0 |
   | `price`, `amount` | 토스가 `null`로 준 것은 `null`(미결제 매매의 단가, 입출고의 금액) |
-  | `type` | `BUY`, `SELL`, `DIVIDEND`, `INTEREST`, `DEPOSIT`, `WITHDRAWAL`, `EXCHANGE`, `FEE`, `TRANSFER_IN`, `TRANSFER_OUT`, `OTHER`. 토스의 `EXCHANGE_IN`·`EXCHANGE_OUT`은 둘 다 `EXCHANGE`(방향은 `flow`), `SECURITIES_TRANSFER_IN`·`_OUT`은 `TRANSFER_IN`·`_OUT`, 모르는 값은 `OTHER`. KIS·키움 줄은 `tradeType`에서 정한다 |
+  | `type` | `BUY`, `SELL`, `DIVIDEND`, `INTEREST`, `DEPOSIT`, `WITHDRAWAL`, `EXCHANGE`, `FEE`, `TRANSFER_IN`, `TRANSFER_OUT`, `OTHER`. 토스의 `EXCHANGE_IN`·`EXCHANGE_OUT`은 둘 다 `EXCHANGE`(방향은 `flow`), `SECURITIES_TRANSFER_IN`·`_OUT`은 `TRANSFER_IN`·`_OUT`, 모르는 값은 `OTHER`. |
   | `flow` | 돈이 들어왔으면 `IN`, 나갔으면 `OUT`, 돈이 움직이지 않았거나(입출고) 모르면 `""`. 취소 줄은 이미 뒤집은 값이다 |
   | `quantityExact` | 소수 수량까지(끝의 0은 뗀다: `"3.000"`은 `3`). 수량이 없으면 `null` |
-  | `fee`, `tax`, `netAmount` | 수수료, 세금, 수수료·세금을 반영한 정산 금액. KIS·키움은 `fee`만 준다 |
-  | `settlementDate`, `settled` | 결제일(미결제는 예상일)과 결제 완료 여부. KIS·키움은 `null`과 `true` |
+  | `fee`, `tax`, `netAmount` | 수수료, 세금, 수수료·세금을 반영한 정산 금액. |
+  | `settlementDate`, `settled` | 결제일(미결제는 예상일)과 결제 완료 여부 |
   | `cancelled` | 토스 `isCancellation` |
-  | `transactionTime` | 토스 `transactionTime` 그대로(시간대 포함, 예 `"2026-01-02T09:00:00+09:00"`). 시간대 없이 오면 명세의 KST(`+09:00`)를 붙인다. 결제를 처리한 시각이고 주문·체결 시각이 아니다. 미결제, KIS·키움은 `null` |
+  | `transactionTime` | 토스 `transactionTime` 그대로(시간대 포함, 예 `"2026-01-02T09:00:00+09:00"`). 시간대 없이 오면 명세의 KST(`+09:00`)를 붙인다. 결제를 처리한 시각이고 주문·체결 시각이 아니다. 미결제는 `null` |
   | `exchangeRate` | 토스가 그 줄에 준 환율(소수 그대로). 없으면 `null` |
 
 - 내용이 모두 같은 두 줄은 둘 다 싣는다. 같다는 이유로 지우지 않는다(같은 거래가 두 번 있었을 수 있다). 읽는 사이에 새 거래가 생기면 쪽 경계의 줄이 다음 쪽에 한 번 더 나올 수 있는데, 토스가 거래 식별자를 주지 않아 가를 수 없어 그대로 둔다.
@@ -239,7 +236,7 @@
   - 종류를 가리지 않고 모두 준다(`types`를 주지 않으면 전부). 매매 아닌 줄을 볼 수 있는 곳은 이 API뿐이다.
   - 첫 쪽은 `cursor` 없이 부른다. `types`는 위 `type` 값을 쉼표로(`OTHER`는 토스가 거를 이름이 없어 받지 않는다), `from`·`to`는 결제일(`yyyy-MM-dd`)이다. 틀리면 400 `INV022`.
   - 다음 쪽은 `nextCursor`를 `cursor`로 그대로 보낸다. 조건은 cursor 안에 있어서 이때 보낸 `types`·`from`·`to`는 읽지 않는다(조건을 바꾸려면 cursor 없이 처음부터).
-  - 사용자의 모든 계좌를 한 목록으로 잇는다. 토스 계좌는 토스 cursor로 쪽을 넘기고 조건도 토스가 거른다. KIS·키움은 쪽이 없어 받은 체결내역을 여기서 거른다(날짜는 `tradeDate`로).
+  - 사용자의 모든 계좌를 한 목록으로 잇는다. 토스 계좌는 토스 cursor로 쪽을 넘기고 조건도 토스가 거른다.
   - 줄이 50건보다 적거나 0건이어도 `hasNext`가 true일 수 있다(토스와 같은 규칙). 한 번의 요청은 계좌 수 + 2쪽까지만 토스에 묻는다.
   - cursor는 base64url로 감싼 JSON이고 계좌별로 키 id·토스 cursor·그 쪽에서 이미 보낸 줄 수를 담는다. 서명은 없다. 대신 cursor가 가리키는 키 id가 요청한 사용자의 쓰는 중인 키가 아니면 증권사를 부르기 전에 400 `INV021`이다. 남의 cursor로는 아무것도 읽지 못하고, 읽는 계좌는 언제나 그 사용자의 키와 계좌다. 읽히지 않는 cursor, 토스가 400으로 거절한 cursor도 `INV021`이고 화면은 처음부터 다시 부른다.
   - 증권사가 답하지 않으면 `INV023`이고 `detail`은 대시보드와 같은 문구다. 한도·증권사 장애는 503, 그 밖은 502.

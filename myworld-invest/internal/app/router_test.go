@@ -71,7 +71,7 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 		{true, "GET", "/api/v1/invest/stocks/search", "", 400, []string{`"code":"COMMON400"`, "필수 요청 값이 없습니다: q"}},
 		{true, "GET", "/api/v1/invest/stocks/search?q=%20", "", 200, []string{`"data":[]`}},
 		{true, "GET", "/api/v1/invest/dashboard/stream?interval=abc", "", 400, []string{"요청 값의 형식이 올바르지 않습니다."}},
-		{true, "POST", "/api/v1/invest/orders", "not json", 400, []string{"요청 본문을 읽을 수 없습니다."}},
+		{true, "POST", "/api/v1/invest/orders", `{}`, 404, nil},
 		{true, "POST", "/api/v1/invest/notification/settings", `{"notifyTime":"25:00","active":"true"}`, 400,
 			[]string{`"code":"INV010"`, "알림 시각은 HH:mm 형식(00:00~23:59)이어야 합니다: 25:00"}},
 		{true, "GET", "/api/v1/invest/notification/kakao/auth-url", "", 503, []string{`"code":"INV008"`}},

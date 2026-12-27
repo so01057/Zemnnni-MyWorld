@@ -34,7 +34,7 @@ func (k someKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key
 }
 
 func TestTossKeyIgnoresKeysThatDidNotDecrypt(t *testing.T) {
-	keys := someKeys{ok: []broker.Key{{ID: "k1", BrokerCode: broker.KIS}, {ID: "k2", BrokerCode: broker.Toss, AppKey: "a"}},
+	keys := someKeys{ok: []broker.Key{{ID: "k1", BrokerCode: "KIS"}, {ID: "k2", BrokerCode: broker.Toss, AppKey: "a"}},
 		skipped: []broker.Key{{ID: "k0", BrokerCode: broker.Toss}}}
 	if got, ok := TossKey(context.Background(), keys, "u1"); !ok || got.ID != "k2" {
 		t.Fatalf("toss key = %+v", got)

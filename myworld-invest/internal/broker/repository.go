@@ -100,7 +100,8 @@ type APIConfig struct {
 	ID, Broker, APIType, Method, Path, Description string
 }
 
-// DefaultConfigs are the paths BrokerApiConfigLoader seeded (Toss and KIS).
+// DefaultConfigs are the paths BrokerApiConfigLoader seeded, without the ones of brokers
+// that are no longer called (00011 deletes those rows).
 var DefaultConfigs = []APIConfig{
 	{"01TOSSAPICONFIG0000000001", Toss, "TOKEN", "POST", "/oauth2/token", "OAuth2 액세스 토큰 발급"},
 	{"01TOSSAPICONFIG0000000002", Toss, "ACCOUNTS", "GET", "/api/v1/accounts", "계좌 목록 조회"},
@@ -108,9 +109,6 @@ var DefaultConfigs = []APIConfig{
 	{"01TOSSAPICONFIG0000000004", Toss, "ORDERS", "GET", "/api/v1/orders", "주문(거래) 목록 조회"},
 	{"01TOSSAPICONFIG0000000005", Toss, "EXCHANGE_RATE", "GET", "/api/v1/exchange-rate", "USD/KRW 결제 기준 환율 조회"},
 	{"01TOSSAPICONFIG0000000006", Toss, "TRANSACTIONS", "GET", "/api/v1/transactions", "거래내역 조회 (매매·배당·입출금·환전)"},
-	{"01KISAPICONFIG00000000001", KIS, "TOKEN", "POST", "/oauth2/tokenP", "KIS OAuth2 토큰 발급"},
-	{"01KISAPICONFIG00000000002", KIS, "BALANCE", "GET", "/uapi/domestic-stock/v1/trading/inquire-balance", "KIS 잔고 조회"},
-	{"01KISAPICONFIG00000000003", KIS, "TRANSACTIONS", "GET", "/uapi/domestic-stock/v1/trading/inquire-daily-ccld", "KIS 거래내역 조회"},
 }
 
 // SeedConfigs inserts the default paths whose config_id is not there yet. A row with another

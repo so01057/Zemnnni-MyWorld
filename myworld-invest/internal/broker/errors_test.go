@@ -50,20 +50,7 @@ var (
 	tossToken   = reply{200, `{"access_token":"TOKEN-SECRET-3","expires_in":3600}`}
 	tossRate    = reply{200, `{"result":{"rate":"1380"}}`}
 	tossAccount = reply{200, `{"result":[{"accountSeq":7}]}`}
-	kisToken    = reply{200, `{"access_token":"TOKEN-SECRET-3","expires_in":86400}`}
-	kiwoomToken = reply{200, `{"token":"TOKEN-SECRET-3","expires_dt":"20991231235959","return_code":0}`}
 )
-
-func clientFor(code, base string) Client {
-	switch code {
-	case Toss:
-		return NewTossClient(base, tossPaths())
-	case KIS:
-		return NewKISClient(base)
-	default:
-		return NewKiwoomClient(base)
-	}
-}
 
 /* wantFail checks the error kind and that no key, token, account number, or body leaked into it */
 func wantFail(t *testing.T, err error, kind FailKind) {
@@ -86,53 +73,30 @@ func wantFail(t *testing.T, err error, kind FailKind) {
 }
 
 func TestBalanceFailuresAreErrorsNotZero(t *testing.T) {
-	acct := fullAcct
 	cases := []struct {
 		name   string
-		code   string
 		routes map[string]reply
 		kind   FailKind
 	}{
-		{"toss token 401", Toss, map[string]reply{"/oauth2/token": {401, `{"error":"body secret #4"}`}}, FailAuth},
-		{"toss token 400", Toss, map[string]reply{"/oauth2/token": {400, `{"error":"invalid_client"}`}}, FailAuth},
-		{"toss token without access_token", Toss, map[string]reply{"/oauth2/token": {200, `{}`}}, FailAuth},
-		{"toss token 503", Toss, map[string]reply{"/oauth2/token": {503, ``}}, FailUnavailable},
-		{"toss holdings 401", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		{"toss token 401", map[string]reply{"/oauth2/token": {401, `{"error":"body secret #4"}`}}, FailAuth},
+		{"toss token 400", map[string]reply{"/oauth2/token": {400, `{"error":"invalid_client"}`}}, FailAuth},
+		{"toss token without access_token", map[string]reply{"/oauth2/token": {200, `{}`}}, FailAuth},
+		{"toss token 503", map[string]reply{"/oauth2/token": {503, ``}}, FailUnavailable},
+		{"toss holdings 401", map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {401, ``}}, FailAuth},
-		{"toss holdings 500", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		{"toss holdings 500", map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {500, `body secret #4`}}, FailUnavailable},
-		{"toss holdings not json", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		{"toss holdings not json", map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {200, `<html>`}}, FailResponse},
-		{"toss holdings without result", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		{"toss holdings without result", map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": tossAccount, "/api/v1/holdings": {200, `{}`}}, FailResponse},
-		{"toss no account", Toss, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		{"toss no account", map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
 			"/api/v1/accounts": {200, `{"result":[]}`}}, FailAccount},
-		{"kis token 403", KIS, map[string]reply{"/oauth2/tokenP": {403, `{"error_code":"EGW00103"}`}}, FailAuth},
-		{"kis token rate limit", KIS, map[string]reply{"/oauth2/tokenP": {200, `{"rt_cd":"1","msg_cd":"EGW00133"}`}}, FailUnavailable},
-		{"kis balance expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
-			"/uapi/domestic-stock/v1/trading/inquire-balance": {200, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`}}, FailAuth},
-		{"kis balance 500 expired token", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
-			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"body secret #4"}`}}, FailAuth},
-		{"kis balance 500", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
-			"/uapi/domestic-stock/v1/trading/inquire-balance": {500, ``}}, FailUnavailable},
-		{"kis balance business error", KIS, map[string]reply{"/oauth2/tokenP": kisToken,
-			"/uapi/domestic-stock/v1/trading/inquire-balance": {200, `{"rt_cd":"7","msg_cd":"OPSQ0002"}`}}, FailResponse},
-		{"kiwoom token 401", Kiwoom, map[string]reply{"/oauth2/token": {401, ``}}, FailAuth},
-		{"kiwoom token refused on 200", Kiwoom, map[string]reply{"/oauth2/token": {200, `{"return_code":3,"return_msg":"앱키 오류"}`}}, FailAuth},
-		{"kiwoom balance invalid token", Kiwoom, map[string]reply{"/oauth2/token": kiwoomToken,
-			"/api/dostk/acnt": {200, `{"return_code":3,"return_msg":"Token이 유효하지 않습니다"}`}}, FailAuth},
-		{"kiwoom balance 500", Kiwoom, map[string]reply{"/oauth2/token": kiwoomToken, "/api/dostk/acnt": {500, ``}}, FailUnavailable},
-		{"kiwoom balance empty body", Kiwoom, map[string]reply{"/oauth2/token": kiwoomToken, "/api/dostk/acnt": {200, ``}}, FailResponse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := clientFor(tc.code, brokerServer(t, tc.routes))
-			/* Toss looks the account up when none is stored */
-			stored := &acct
-			if tc.code == Toss {
-				stored = nil
-			}
-			_, err := c.FetchBalance(context.Background(), probeOne, probeTwo, stored)
+			c := NewTossClient(brokerServer(t, tc.routes), tossPaths())
+			_, err := c.FetchBalance(context.Background(), probeOne, probeTwo, nil)
 			wantFail(t, err, tc.kind)
 		})
 	}
@@ -140,48 +104,26 @@ func TestBalanceFailuresAreErrorsNotZero(t *testing.T) {
 
 func TestEmptyHoldingsAreAZeroBalance(t *testing.T) {
 	acct := fullAcct
-	cases := map[string]map[string]reply{
-		Toss: {"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate, "/api/v1/accounts": tossAccount,
-			"/api/v1/holdings": {200, `{"result":{"totalPurchaseAmount":{"krw":"0"},"marketValue":{"amount":{"krw":"0"}},"items":[]}}`}},
-		KIS: {"/oauth2/tokenP": kisToken, "/uapi/domestic-stock/v1/trading/inquire-balance": {200,
-			`{"rt_cd":"0","msg_cd":"KIOK0510","output1":[],"output2":[{"scts_evlu_amt":"0","pchs_amt_smtl_amt":"0"}]}`}},
-		Kiwoom: {"/oauth2/token": kiwoomToken, "/api/dostk/acnt": {200,
-			`{"return_code":0,"return_msg":"조회 완료","tot_evlt_amt":"000000000000000","acnt_evlt_remn_indv_tot":[]}`}},
+	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": tossToken, "/api/v1/exchange-rate": tossRate,
+		"/api/v1/accounts": tossAccount,
+		"/api/v1/holdings": {200, `{"result":{"totalPurchaseAmount":{"krw":"0"},"marketValue":{"amount":{"krw":"0"}},"items":[]}}`}}), tossPaths())
+	b, err := c.FetchBalance(context.Background(), probeOne, probeTwo, &acct)
+	if err != nil {
+		t.Fatalf("empty account failed: %v", err)
 	}
-	for code, routes := range cases {
-		t.Run(code, func(t *testing.T) {
-			b, err := clientFor(code, brokerServer(t, routes)).FetchBalance(context.Background(), probeOne, probeTwo, &acct)
-			if err != nil {
-				t.Fatalf("empty account failed: %v", err)
-			}
-			if b.TotalEvaluationAmount == nil || !b.TotalEvaluationAmount.IsZero() || len(b.Positions) != 0 {
-				t.Fatalf("balance = %+v", b)
-			}
-		})
+	if b.TotalEvaluationAmount == nil || !b.TotalEvaluationAmount.IsZero() || len(b.Positions) != 0 {
+		t.Fatalf("balance = %+v", b)
 	}
 }
 
-func TestOrdersAndTransactionsStayLenient(t *testing.T) {
+/* the error only says that the (empty) trades are not a new answer */
+func TestTransactionsStayLenient(t *testing.T) {
 	acct := fullAcct
-	for _, code := range []string{Toss, KIS, Kiwoom} {
-		t.Run(code, func(t *testing.T) {
-			c := clientFor(code, brokerServer(t, map[string]reply{
-				"/oauth2/token": {401, ``}, "/oauth2/tokenP": {401, ``},
-			}))
-			txs, err := c.FetchTransactions(context.Background(), probeOne, probeTwo, &acct)
-			/* Toss says with the error that the (empty) trades are not a new answer */
-			var old *TradesNotNew
-			if code == Toss && errors.As(err, &old) && old.At.IsZero() {
-				err = nil
-			}
-			if err != nil || len(txs) != 0 {
-				t.Fatalf("transactions = %v %v", txs, err)
-			}
-			res, err := c.PlaceOrder(context.Background(), probeOne, probeTwo, &acct, nil, nil, nil, 1, nil)
-			if err != nil || res.Status != "FAILED" || res.Message != failMessages[FailAuth] || res.OrderID != nil {
-				t.Fatalf("order = %+v %v", res, err)
-			}
-		})
+	c := NewTossClient(brokerServer(t, map[string]reply{"/oauth2/token": {401, ``}}), tossPaths())
+	txs, err := c.FetchTransactions(context.Background(), probeOne, probeTwo, &acct)
+	var old *TradesNotNew
+	if !errors.As(err, &old) || !old.At.IsZero() || len(txs) != 0 {
+		t.Fatalf("transactions = %v %v", txs, err)
 	}
 }
 
@@ -196,29 +138,6 @@ func TestMissingConfigPathIsAConfigFailure(t *testing.T) {
 	c := NewTossClient(brokerServer(t, nil), &Paths{})
 	_, err := c.FetchBalance(context.Background(), probeOne, probeTwo, nil)
 	wantFail(t, err, FailConfig)
-}
-
-func TestKISReusesItsToken(t *testing.T) {
-	calls := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/oauth2/tokenP" {
-			calls++
-			_, _ = w.Write([]byte(kisToken.body))
-			return
-		}
-		_, _ = w.Write([]byte(`{"rt_cd":"0","output1":[],"output2":[]}`))
-	}))
-	defer srv.Close()
-	c := NewKISClient(srv.URL)
-	acct := fullAcct
-	for i := 0; i < 3; i++ {
-		if _, err := c.FetchBalance(context.Background(), probeOne, probeTwo, &acct); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if calls != 1 {
-		t.Fatalf("token calls = %d, want 1", calls)
-	}
 }
 
 /* captureLog sends the default logger to a buffer until the test ends */
