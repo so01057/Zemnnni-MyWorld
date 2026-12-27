@@ -389,7 +389,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
-- 2026-12-27 T-134: 답을 받지 못한 갱신을 이어 감(`RefreshTokenService`). V11(`auth_refresh_token`의 `parent_id`, `resumed_dt`, `discarded_dt`). gateway, `application*.yml`, k8s는 그대로.
+- 2026-12-27 T-134: 답을 받지 못한 갱신을 이어 감(`RefreshTokenService`). V11(`auth_refresh_token`의 `parent_id`, `resumed_dt`, `discarded_dt`). 로그인 아이디 인덱스를 더함(V11, `idx_auth_users_login_id_lower`). gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-113: 한 아이디로 로그인을 15분 안에 20번 틀리면 잠시 받지 않음(`LoginAttemptLimiter`, 429 `AUTH050`, `Retry-After`). 본인 탈퇴의 비밀번호 확인도 함께 센다. auth의 `application.yml`에서 SQL 로그를 기본으로 끔(`AUTH_SQL_LOG=true`로 켠다). 마이그레이션, gateway, k8s는 그대로.
 - 2026-12-27 T-132: gateway가 Redis 연결이 끊긴 것을 더 빨리 알아챔(`GatewayRedisConfig`). 응답, 기다리는 시간, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-111: gateway가 로그아웃 시각을 2초까지만 기다리고, 확인하지 못하면 503 `COMMON503`과 `Retry-After`로 답함. Redis 클라이언트의 제한 시간과 다시 잇는 간격을 정함(`GatewayRedisConfig`). `application.yml`의 CORS가 `Retry-After`를 내보임. auth, k8s는 그대로.
