@@ -144,8 +144,8 @@ var itPlace = map[string]string{"name": "지어낸 식당 본점", "category": "
 	"roadAddress": "지어낸시 지어낸로 2", "mapx": "1270000000", "mapy": "375000000", "link": ""}
 
 /*
-placesFlow: the store search is for members, and with no search keys (the test config has none)
-it answers 503 REVIEW030 while the rest of the review works.
+placesFlow: the store and address searches are for members, and with no keys (the test config has
+none) they answer 503 REVIEW030 and REVIEW048 while the rest of the review works.
 */
 func placesFlow(t *testing.T, call userCall, owner string) {
 	t.Helper()
@@ -155,6 +155,12 @@ func placesFlow(t *testing.T, call userCall, owner string) {
 	if !strings.Contains(call(owner, "USER", http.MethodGet, "/review/places?query=%EC%8B%9D%EB%8B%B9", nil, http.StatusServiceUnavailable),
 		"REVIEW030") {
 		t.Fatal("the search without keys must answer 503 REVIEW030")
+	}
+	call("", "", http.MethodGet, "/review/places/address?query=x", nil, http.StatusUnauthorized)
+	call("01JITNOTMEMBER000000000000", "USER", http.MethodGet, "/review/places/address?query=x", nil, http.StatusForbidden)
+	call(owner, "USER", http.MethodGet, "/review/places/address?query=", nil, http.StatusBadRequest)
+	if !strings.Contains(call(owner, "USER", http.MethodGet, "/review/places/address?query=x", nil, http.StatusServiceUnavailable), "REVIEW048") {
+		t.Fatal("the address search without keys must answer 503 REVIEW048")
 	}
 }
 

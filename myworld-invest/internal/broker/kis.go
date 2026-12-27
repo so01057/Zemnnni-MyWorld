@@ -215,8 +215,7 @@ func (c *KISClient) PlaceOrder(ctx context.Context, appKey, appSecret string, ac
 	if orderType != nil && *orderType == "BUY" {
 		trID = "TTTC0802U"
 	}
-	slog.Info("[KisInvestClient] 주문 API 호출 (모의)", "trId", trID, "stockCode", strOr(stockCode), "quantity", quantity,
-		"price", decText(price))
+	slog.Info("[KisInvestClient] 주문 API 호출 (모의)", "trId", trID)
 	return mockOrder(KIS), nil
 }
 

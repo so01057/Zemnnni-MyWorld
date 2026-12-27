@@ -799,16 +799,8 @@ func (c *TossClient) PlaceOrder(ctx context.Context, appKey, appSecret string, a
 	if _, _, err := c.accountSeq(ctx, pairOf(appKey, appSecret), token, accountNo); err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
-	slog.InfoContext(ctx, "[TossInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
-		"quantity", quantity, "price", decText(price))
+	slog.InfoContext(ctx, "[TossInvestClient] 주문 API 호출 (모의)", "orderType", orderSide(orderType))
 	return mockOrder(Toss), nil
-}
-
-func decText(d *jv.Decimal) string {
-	if d == nil {
-		return "null"
-	}
-	return d.String()
 }
 
 // ParseTossBalance reads a HoldingsOverview answer. Exported for the parsing tests.
@@ -997,10 +989,15 @@ func (c *TossClient) FetchCandles(ctx context.Context, appKey, appSecret, symbol
 		return []Candle{}
 	}
 	if err != nil {
-		slog.Warn("[TossInvestClient] 캔들 조회 실패", "symbol", symbol, "interval", interval, "err", err)
+		kind := "OTHER"
+		var api *APIError
+		if errors.As(err, &api) {
+			kind = string(api.Kind)
+		}
+		slog.Warn("[TossInvestClient] 캔들 조회 실패", "country", country, "interval", interval, "kind", kind)
 		return []Candle{}
 	}
-	slog.Info("[TossInvestClient] 캔들 조회 완료", "symbol", symbol, "interval", interval, "count", len(acc))
+	slog.Info("[TossInvestClient] 캔들 조회 완료", "country", country, "interval", interval, "count", len(acc))
 	return acc
 }
 
@@ -1040,7 +1037,7 @@ func (c *TossClient) candles(ctx context.Context, id pairID, token, symbol, inte
 				break
 			}
 			slog.WarnContext(ctx, "[TossInvestClient] 캔들 조회 실패",
-				append([]any{"symbol", symbol, "interval", interval}, failAttrs(e, err)...)...)
+				append([]any{"country", country, "interval", interval}, failAttrs(e, err)...)...)
 			break
 		}
 		page, next, ok := tossCandles(resp, zone, layout)

@@ -138,8 +138,7 @@ func (c *KiwoomClient) PlaceOrder(ctx context.Context, appKey, appSecret string,
 	if _, err := c.token(ctx, appKey, appSecret); err != nil {
 		return failedOrder(UserMessage(err)), nil
 	}
-	slog.InfoContext(ctx, "[KiwoomInvestClient] 주문 API 호출 (모의)", "stockCode", strOr(stockCode), "orderType", strOr(orderType),
-		"quantity", quantity, "price", decText(price))
+	slog.InfoContext(ctx, "[KiwoomInvestClient] 주문 API 호출 (모의)", "orderType", orderSide(orderType))
 	return mockOrder(Kiwoom), nil
 }
 
@@ -185,8 +184,7 @@ func ParseKiwoomBalance(raw map[string]any) (Balance, error) {
 			ProfitRate:          dec(jv.ToDecimal(item["prft_rt"])),
 		})
 	}
-	slog.Info("[KiwoomInvestClient] 잔고 파싱 완료", "totalEval", totalEval.String(), "profitRate", profitRate.String(),
-		"positions", len(positions))
+	slog.Info("[KiwoomInvestClient] 잔고 파싱 완료", "positions", len(positions))
 	return Balance{
 		TotalEvaluationAmount: dec(totalEval), TotalPurchaseAmount: dec(totalPurchase), TotalProfitAmount: dec(totalProfit),
 		TotalProfitRate: dec(profitRate), DomesticEvaluationKrw: dec(totalEval), DomesticPurchaseKrw: dec(totalPurchase),

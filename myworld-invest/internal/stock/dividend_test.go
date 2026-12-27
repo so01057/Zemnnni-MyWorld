@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,7 +67,7 @@ func TestAnnualDividendTellsNoneFromNoAnswer(t *testing.T) {
 	}
 }
 
-/* slowDividends answers after a second; fail and none are codes without an answer or a dividend */
+/* slowDividends answers after a second; FAIL and NONE are codes without an answer or a dividend */
 type slowDividends struct {
 	asked, running, peak atomic.Int32
 }
@@ -78,9 +79,9 @@ func (s *slowDividends) AnnualDividend(_ context.Context, code string) (*jv.Deci
 	time.Sleep(time.Second)
 	d := jv.FromInt(5)
 	switch code {
-	case "fail":
+	case "FAIL":
 		return nil, false
-	case "none":
+	case "NONE":
 		return nil, true
 	}
 	return &d, true
@@ -90,7 +91,7 @@ func TestDividendCacheNeverMakesTheDashboardWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ask := &slowDividends{}
 		c := NewDividendCache(ask)
-		codes := []string{"A", "fail", "none"}
+		codes := []string{"A", "FAIL", "NONE"}
 		for i := range 5 {
 			codes = append(codes, strconv.Itoa(i))
 		}
@@ -139,7 +140,7 @@ func TestAwaitTakesALateAnswerForTheNextOne(t *testing.T) {
 			t.Fatalf("%v, %d asked", got, ask.asked.Load())
 		}
 		/* a stock without a dividend and one that failed are remembered as well: no wait the second time */
-		for _, code := range []string{"none", "fail"} {
+		for _, code := range []string{"NONE", "FAIL"} {
 			c.Await(ctx, code, dividendWait)
 			again := time.Now()
 			if got := c.Await(ctx, code, dividendWait); got != nil || time.Since(again) != 0 {
@@ -287,6 +288,46 @@ func TestDetailOfAnOverseasCodeTheMasterDoesNotHaveLooksUpNoDividend(t *testing.
 	}
 	if asked.Load() != 0 {
 		t.Errorf("%d lookups", asked.Load())
+	}
+}
+
+func TestDividendIsKeptOnceHoweverTheCodeIsWritten(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	svc := NewDetailService(overseasMasters("BRK.B"), srv.URL, srv.URL)
+	for _, code := range []string{"BRK.B", "brk.b", "BRK-B", "brk/b"} {
+		d, err := svc.Detail(context.Background(), code)
+		if err != nil || d.StockCode != code || d.DividendPerShare == nil || d.DividendPerShare.String() != "0.5" {
+			t.Fatalf("%s: %+v, %v", code, d, err)
+		}
+	}
+	/* one price for each detail, and one dividend for all of them */
+	if n := len(asked()); n != 5 {
+		t.Errorf("%d asked", n)
+	}
+	known := svc.Dividends()
+	got := known.PerShare([]string{"brk-b", "BRK.B"})
+	if len(got) != 2 || got["brk-b"].String() != "0.5" || got["BRK.B"].String() != "0.5" {
+		t.Errorf("known = %v", got)
+	}
+	if len(known.m) != 1 || known.m["BRK.B"] == nil {
+		t.Errorf("%d stocks remembered", len(known.m))
+	}
+}
+
+func TestDividendOfALongerSuffixIsAskedAsWritten(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	/* a broker's holding the master leaves out */
+	for _, code := range []string{"BAC-PB", "FAKE-UN"} {
+		known := NewDetailService(masters{}, srv.URL, srv.URL).Dividends()
+		if got := known.Await(context.Background(), code, dividendWait); got == nil || got.String() != "0.5" {
+			t.Fatalf("%s: dividend = %v", code, got)
+		}
+		if got := known.PerShare([]string{code}); len(got) != 1 || got[code].String() != "0.5" {
+			t.Fatalf("%s: known = %v", code, got)
+		}
+		if got, want := asked(), []string{"/v8/finance/chart/" + code}; !slices.Equal(got, want) {
+			t.Fatalf("asked %q, want %q", got, want)
+		}
 	}
 }
 

@@ -92,6 +92,22 @@ func TestLoadConfigNaverSearch(t *testing.T) {
 	}
 }
 
+func TestLoadConfigNaverMap(t *testing.T) {
+	for _, k := range []string{"YUUNNMY_NAVER_MAP_BASE_URL", "YUUNNMY_NAVER_MAP_CLIENT_ID", "YUUNNMY_NAVER_MAP_CLIENT_SECRET"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID", "search-id")
+	if n := LoadConfig().NaverMap; n.BaseURL != "https://maps.apigw.ntruss.com" || n.ClientID != "" || n.ClientSecret != "" {
+		t.Fatalf("map defaults must not take the search keys: %+v", n)
+	}
+	t.Setenv("YUUNNMY_NAVER_MAP_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("YUUNNMY_NAVER_MAP_CLIENT_ID", " map-id ")
+	t.Setenv("YUUNNMY_NAVER_MAP_CLIENT_SECRET", " map-word ")
+	if n := LoadConfig().NaverMap; n.BaseURL != "http://127.0.0.1:1" || n.ClientID != "map-id" || n.ClientSecret != "map-word" {
+		t.Fatalf("map = %+v", n)
+	}
+}
+
 func TestDraftOutputCaps(t *testing.T) {
 	var logs bytes.Buffer
 	prev := slog.Default()

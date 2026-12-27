@@ -15,6 +15,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
@@ -264,7 +265,7 @@ func (s *Service) logFailure(ctx context.Context, key broker.Key, err error) {
 	if !log {
 		return
 	}
-	attrs := []any{"keyId", key.ID, "broker", key.BrokerCode, "kind", kind, "err", err}
+	attrs := []any{"keyId", key.ID, "broker", key.BrokerCode, "kind", kind, "error", logsafe.Error(err)}
 	if repeated > 0 {
 		attrs = append(attrs, "repeated", repeated)
 	}
@@ -529,7 +530,7 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 				txs = append(txs, x)
 			}
 		}
-		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "account", name, "broker", code, "positions", len(bal.Positions))
+		slog.InfoContext(ctx, "[DashboardService] 데이터 수집 완료", "keyId", key.ID, "broker", code, "positions", len(bal.Positions))
 	}
 	s.nameTxs(ctx, txs, heldNames(positions))
 	return collected{keys: refsOf(keys), hasKeys: len(keys)+len(skipped) > 0, fails: fails, stale: stale, staleAt: staleAt,

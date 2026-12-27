@@ -50,4 +50,10 @@ public interface UserRoleRepository extends JpaRepository<UserRole, String> {
     /* 해당 역할을 가진 회원 수(한 회원이 같은 역할을 두 번 가져도 한 번) */
     @Query("SELECT COUNT(DISTINCT ur.userId) FROM UserRole ur WHERE ur.roleId = :roleId")
     long countDistinctUsersByRoleId(@Param("roleId") String roleId);
+
+    /* 해당 역할을 가진 회원 가운데 그 회원을 뺀 수. 사용 여부가 useYn이고 상태가 excludedStatus가 아닌 계정만 센다 */
+    @Query("SELECT COUNT(DISTINCT u.id) FROM User u, UserRole ur WHERE ur.userId = u.id AND ur.roleId = :roleId "
+            + "AND u.id <> :userId AND u.useYn = :useYn AND u.status <> :excludedStatus")
+    long countOtherUsersByRoleId(@Param("roleId") String roleId, @Param("userId") String userId,
+                                 @Param("useYn") String useYn, @Param("excludedStatus") String excludedStatus);
 }

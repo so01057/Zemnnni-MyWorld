@@ -13,6 +13,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // SettingInput is NotificationSettingRequest. The flags are primitive booleans.
@@ -84,7 +85,7 @@ func (s *SettingService) Settings(ctx context.Context, userID string) ([]Setting
 	}
 	out := make([]SettingResponse, 0, len(list))
 	for _, x := range list {
-		stocks, err := s.WatchList(ctx, x.ID)
+		stocks, err := s.stocksOf(ctx, x.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +141,7 @@ func (s *SettingService) Update(ctx context.Context, userID, id string, in Setti
 	if err != nil {
 		return SettingResponse{}, err
 	}
-	stocks, err := s.WatchList(ctx, id)
+	stocks, err := s.stocksOf(ctx, id)
 	if err != nil {
 		return SettingResponse{}, err
 	}
@@ -179,8 +180,8 @@ func (s *SettingService) Owned(ctx context.Context, userID, id string) (*Setting
 	return x, nil
 }
 
-// WatchList lists a setting's stocks. Like the Java service it does not check the owner.
-func (s *SettingService) WatchList(ctx context.Context, settingID string) ([]WatchResponse, error) {
+// stocksOf is the stocks part of a SettingResponse. The caller has loaded the setting as the user's.
+func (s *SettingService) stocksOf(ctx context.Context, settingID string) ([]WatchResponse, error) {
 	list, err := s.repo.WatchList(ctx, settingID)
 	if err != nil {
 		return nil, err
@@ -210,7 +211,7 @@ func (s *SettingService) AddOrUpdateWatch(ctx context.Context, userID, settingID
 	if err := s.repo.UpsertWatch(ctx, *w, isNew); err != nil {
 		return WatchResponse{}, err
 	}
-	slog.InfoContext(ctx, "[NotificationSettingService] 알림별 종목 저장", "settingId", settingID, "stockCode", strOr(in.StockCode))
+	slog.InfoContext(ctx, "[NotificationSettingService] 알림별 종목 저장", "settingId", settingID, "id", w.ID, "country", logsafe.Country(in.Country))
 	return toWatchResponse(*w), nil
 }
 
@@ -316,11 +317,4 @@ func NormalizeNotifyTime(raw *string) (string, error) {
 		return "", httpx.ErrNotifyTimeInvalid(raw)
 	}
 	return fmt.Sprintf("%02d:%02d", h, mi), nil
-}
-
-func strOr(p *string) string {
-	if p == nil {
-		return "null"
-	}
-	return *p
 }

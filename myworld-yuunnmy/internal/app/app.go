@@ -169,7 +169,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 				reviews.NewHandler(owner, guard).Routes(r)
 				concepts.NewHandler(concepts.NewService(concepts.NewRepository(pool)), guard).Routes(r)
 				sponsortemplates.NewHandler(sponsortemplates.NewService(sponsortemplates.NewRepository(pool)), guard).Routes(r)
-				places.NewHandler(places.New(places.Config(cfg.NaverSearch)), guard).Routes(r)
+				places.NewHandler(places.New(places.Config(cfg.NaverSearch), places.Config(cfg.NaverMap)), guard).Routes(r)
 				desktop.NewHandler(desktop.NewService(desktop.NewRepository(pool), files, BasePath+"/review"), guard).Routes(r)
 			})
 			r.Route("/llm", llm.NewHandler(claude).Routes)

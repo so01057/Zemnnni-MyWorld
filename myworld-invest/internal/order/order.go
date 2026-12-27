@@ -99,8 +99,8 @@ func (s *Service) Place(ctx context.Context, userID string, in Request) (Respons
 	if in.Quantity <= 0 {
 		return Response{}, httpx.ErrOrderQuantity
 	}
-	slog.InfoContext(ctx, "[OrderService] 주문 요청", "userId", userID, "broker", key.BrokerCode, "stock", strOr(in.StockCode),
-		"type", *in.OrderType, "qty", in.Quantity, "price", price.String(), "tradingEnabled", s.trading)
+	slog.InfoContext(ctx, "[OrderService] 주문 요청", "userId", userID, "broker", key.BrokerCode, "keyId", key.ID,
+		"type", *in.OrderType, "tradingEnabled", s.trading)
 	out := Response{BrokerCode: key.BrokerCode, StockCode: in.StockCode, OrderType: in.OrderType, PriceType: priceType,
 		Quantity: in.Quantity, Price: price}
 	if !s.trading {
@@ -188,8 +188,7 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := authheader.From(r.Context()).ID
-	slog.InfoContext(r.Context(), "[OrderController] 주문 요청", "userId", userID, "brokerKeyId", strOr(in.BrokerKeyID),
-		"stock", strOr(in.StockCode), "type", strOr(in.OrderType))
+	slog.InfoContext(r.Context(), "[OrderController] 주문 요청", "userId", userID)
 	out, err := h.svc.Place(r.Context(), userID, in)
 	httpx.Reply(w, r, out, err)
 }

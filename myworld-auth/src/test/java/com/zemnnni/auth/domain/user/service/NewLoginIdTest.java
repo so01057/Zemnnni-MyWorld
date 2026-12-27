@@ -79,7 +79,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
 @Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LoginAttemptLimiter.class, LogoutTimeRecorder.class, UserService.class,
-        UserRoleResolver.class, UserRowLock.class, NewLoginIdTest.TestBeans.class})
+        UserRoleResolver.class, UserRowLock.class, LastAdminGuard.class, NewLoginIdTest.TestBeans.class})
 class NewLoginIdTest {
 
     @TestConfiguration

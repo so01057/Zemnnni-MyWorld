@@ -6,7 +6,10 @@
 package httpx
 
 import (
+	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,6 +19,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // INV codes with the same status and wording as InvestErrorCode and messages.properties.
@@ -101,10 +105,31 @@ func IntParam(r *http.Request, name string, def int) (int, error) {
 // Reply writes 200 with the success envelope, or the error as problem+json.
 func Reply(w http.ResponseWriter, r *http.Request, out any, err error) {
 	if err != nil {
-		response.Fail(w, r, err)
+		fail(w, r, err)
 		return
 	}
 	response.OK(w, out)
+}
+
+// fail answers as response.Fail does, but writes the line of an unexpected error itself: the
+// common line holds the request path, which has the stock code in it, and the text of the error.
+// This one holds the route pattern and the kind of the error.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if _, coded := err.(*response.Error); coded {
+		response.Fail(w, r, err)
+		return
+	}
+	route := ""
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		route = rc.RoutePattern()
+	}
+	if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+		slog.DebugContext(r.Context(), "[InvestController] 클라이언트가 요청을 취소함", "route", route)
+		w.WriteHeader(response.StatusClientClosedRequest)
+		return
+	}
+	slog.ErrorContext(r.Context(), "[InvestController] 처리하지 못한 오류", "route", route, "error", logsafe.Error(err))
+	response.Fail(w, r, response.ErrInternal)
 }
 
 // Field reports a body field that could not be coerced (Jackson's InvalidFormatException).

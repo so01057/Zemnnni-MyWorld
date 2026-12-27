@@ -14,6 +14,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 )
 
@@ -202,7 +203,7 @@ func (h *Handler) round(ctx context.Context, userID string) builtRound {
 		if ctx.Err() != nil {
 			return builtRound{}
 		}
-		slog.WarnContext(ctx, "[DashboardController] SSE 데이터 생성 실패", "userId", userID, "err", err)
+		slog.WarnContext(ctx, "[DashboardController] SSE 데이터 생성 실패", "userId", userID, "error", logsafe.Error(err))
 		return builtRound{events: Event("error", dashboardFailed), failed: true}
 	}
 	h.quotes.Sync(userID, target)
@@ -257,7 +258,7 @@ func Event(name string, data any) []byte {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(data); err != nil {
-		slog.Error("[DashboardController] SSE 직렬화 실패", "err", err)
+		slog.Error("[DashboardController] SSE 직렬화 실패", "error", logsafe.Error(err))
 	}
 	body := bytes.TrimRight(buf.Bytes(), "\n")
 	out := make([]byte, 0, len(body)+len(name)+16)

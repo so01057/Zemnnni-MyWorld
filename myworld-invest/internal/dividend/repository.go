@@ -80,14 +80,19 @@ func (r *Repository) DueUsers(ctx context.Context, before time.Time) ([]string, 
 }
 
 // Since is when this account was last read to the end with this key, and when it last was from
-// the very start. Either is nil when it never was.
-func (r *Repository) Since(ctx context.Context, keyID, accountRef string) (last, whole *time.Time, err error) {
-	err = r.pool.QueryRow(ctx, `SELECT collected_dt, whole_dt FROM inv_dividend_sync WHERE broker_key_id = $1 AND account_ref = $2`,
-		keyID, accountRef).Scan(&last, &whole)
+// the very start. Either is nil when it never was. missing says a row of the account may still
+// come back: one that was missing but is not gone, or a gone one first missing at goneSince (UTC)
+// or later.
+func (r *Repository) Since(ctx context.Context, keyID, accountRef string, goneSince time.Time) (last, whole *time.Time, missing bool, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT s.collected_dt, s.whole_dt, EXISTS (SELECT 1 FROM inv_dividend_receipt d
+			WHERE d.user_id = s.user_id AND d.account_ref = s.account_ref AND d.missed_dt IS NOT NULL
+				AND (d.gone_yn = 'N' OR d.missed_dt >= $3))
+		FROM inv_dividend_sync s WHERE s.broker_key_id = $1 AND s.account_ref = $2`,
+		keyID, accountRef, goneSince).Scan(&last, &whole, &missing)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, nil
+		return nil, nil, false, nil
 	}
-	return last, whole, err
+	return last, whole, missing, err
 }
 
 // CollectedAt is the oldest of the last collections of the user's Toss keys in use: everything

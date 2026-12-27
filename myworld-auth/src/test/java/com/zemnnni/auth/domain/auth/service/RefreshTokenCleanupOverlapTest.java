@@ -11,6 +11,7 @@ import com.zemnnni.auth.domain.user.dto.WithdrawalRequest;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
+import com.zemnnni.auth.domain.user.service.LastAdminGuard;
 import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
 import com.zemnnni.auth.global.config.QuerydslConfig;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
@@ -75,7 +76,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(OutputCaptureExtension.class)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
 @Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LoginAttemptLimiter.class, UserRowLock.class,
-        UserWithdrawalService.class, RefreshTokenCleanupScheduler.class, RefreshTokenTransactionTest.TestBeans.class,
+        UserWithdrawalService.class, LastAdminGuard.class, RefreshTokenCleanupScheduler.class, RefreshTokenTransactionTest.TestBeans.class,
         RefreshTokenCleanupOverlapTest.HookBeans.class})
 abstract class RefreshTokenCleanupOverlapTest {
 

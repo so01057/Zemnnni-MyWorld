@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -19,6 +20,9 @@ import org.springframework.http.HttpHeaders;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.Statement;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +32,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -77,7 +82,9 @@ class UserRowLockTest {
         order.verify(statement).execute(UserRowLock.SET_WAIT_LIMIT_SQL);
         order.verify(refreshTokenRepository).lockUserByTokenHash("hash");
         order.verify(statement).execute(UserRowLock.RESET_WAIT_LIMIT_SQL);
-        assertThat(UserRowLock.SET_WAIT_LIMIT_SQL).contains(UserRowLock.WAIT_LIMIT_MS + "ms");
+        assertThat(UserRowLock.SET_WAIT_LIMIT_SQL)
+                .contains("lock_timeout = '" + UserRowLock.WAIT_LIMIT_MS + "ms'")
+                .contains("statement_timeout = '" + UserRowLock.WAIT_LIMIT_MS + "ms'");
     }
 
     @Test
@@ -97,6 +104,23 @@ class UserRowLockTest {
         order.verify(statement).execute(UserRowLock.RESET_WAIT_LIMIT_SQL);
         assertThat(result).isEqualTo("locked-row");
         assertThat(UserRowLock.setWaitLimitSql(1234)).contains("1234ms");
+    }
+
+    @Test
+    @DisplayName("앞서 기다린 시간을 빼고 남은 만큼만 기다리고, 다 썼으면 가장 짧게 기다린다")
+    void remainingWaitLimit() throws Exception {
+        given(metaData.getDatabaseProductName()).willReturn("PostgreSQL");
+        given(connection.createStatement()).willReturn(statement);
+
+        userRowLock.withRemainingWaitLimit(System.nanoTime() - TimeUnit.SECONDS.toNanos(60), () -> "locked-row");
+        userRowLock.withRemainingWaitLimit(System.nanoTime() - TimeUnit.SECONDS.toNanos(3), () -> "locked-row");
+
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(statement, times(4)).execute(sent.capture());
+        assertThat(sent.getAllValues().get(0)).isEqualTo(UserRowLock.setWaitLimitSql(1));
+        Matcher limit = Pattern.compile("lock_timeout = '(\\d+)ms'").matcher(sent.getAllValues().get(2));
+        assertThat(limit.find()).isTrue();
+        assertThat(Long.parseLong(limit.group(1))).isBetween(1L, UserRowLock.WAIT_LIMIT_MS - 3000);
     }
 
     @Test

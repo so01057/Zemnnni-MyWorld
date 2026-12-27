@@ -15,6 +15,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // Tokens is what the authorization code was exchanged for.
@@ -64,7 +65,7 @@ func (k *KakaoClient) tokenForm(pairs ...string) []byte {
 // asInt is JsonNode.asInt(def) for the token answers.
 func asInt(n jv.Node, def int) int { return int(int32(n.AsLong(int64(def)))) }
 
-// plain is err as a log line and an error text may carry it. Kakao's answer to a failed call can
+// plain is err as an error text may carry it (a log line takes logsafe.Error). Kakao's answer to a failed call can
 // repeat what was sent (the authorization code), so of a StatusError only the status is kept.
 func plain(err error) string {
 	var se *httpx.StatusError
@@ -87,7 +88,7 @@ func (k *KakaoClient) ExchangeCode(ctx context.Context, code, redirectURI string
 		node, err = jv.Tree(raw)
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "[KakaoNotificationService] 코드 교환 실패", "err", plain(err))
+		slog.ErrorContext(ctx, "[KakaoNotificationService] 코드 교환 실패", "error", logsafe.Error(err))
 		return Tokens{}, errors.New("카카오 토큰 교환 실패: " + plain(err))
 	}
 	return Tokens{
@@ -122,7 +123,7 @@ func (k *KakaoClient) send(ctx context.Context, userID, token, text string) bool
 	_, err := httpx.Call(ctx, "POST", k.apiURL+"/v2/api/talk/memo/default/send", form("template_object", textTemplate(text)),
 		"Authorization", "Bearer "+token, "Content-Type", formType)
 	if err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오톡 발송 실패", "userId", userID, "err", plain(err))
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오톡 발송 실패", "userId", userID, "error", logsafe.Error(err))
 		return false
 	}
 	slog.InfoContext(ctx, "[KakaoNotificationService] 카카오톡 발송 완료", "userId", userID)
@@ -190,7 +191,7 @@ func (k *KakaoClient) refresh(ctx context.Context, auth *KakaoAuth) string {
 		return access, nil
 	}()
 	if err != nil {
-		slog.ErrorContext(ctx, "[KakaoNotificationService] 카카오 토큰 갱신 실패", "userId", auth.UserID, "err", plain(err))
+		slog.ErrorContext(ctx, "[KakaoNotificationService] 카카오 토큰 갱신 실패", "userId", auth.UserID, "error", logsafe.Error(err))
 		return ""
 	}
 	return token
@@ -201,7 +202,7 @@ func (k *KakaoClient) refresh(ctx context.Context, auth *KakaoAuth) string {
 func (k *KakaoClient) Unlink(ctx context.Context, auth *KakaoAuth) {
 	token, err := k.validToken(ctx, auth)
 	if err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", plain(err))
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "error", logsafe.Error(err))
 		return
 	}
 	if token == "" {
@@ -209,7 +210,7 @@ func (k *KakaoClient) Unlink(ctx context.Context, auth *KakaoAuth) {
 		return
 	}
 	if _, err := httpx.Call(ctx, "POST", k.apiURL+"/v1/user/unlink", nil, "Authorization", "Bearer "+token); err != nil {
-		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "err", plain(err))
+		slog.WarnContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 실패 (무시)", "error", logsafe.Error(err))
 		return
 	}
 	slog.InfoContext(ctx, "[KakaoNotificationService] 카카오 앱 unlink 완료", "userId", auth.UserID)

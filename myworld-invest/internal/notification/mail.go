@@ -11,6 +11,8 @@ import (
 	"net/smtp"
 	"strings"
 	"time"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // Mailer is EmailNotificationService: HTML mail over SMTP with STARTTLS. Failures are logged
@@ -26,10 +28,10 @@ func NewMailer(host, port, username, password, from string) *Mailer {
 
 func (m *Mailer) Send(ctx context.Context, to, subject, html string) {
 	if err := m.send(to, subject, html); err != nil {
-		slog.ErrorContext(ctx, "[EmailNotificationService] 이메일 발송 실패", "to", to, "err", err)
+		slog.ErrorContext(ctx, "[EmailNotificationService] 이메일 발송 실패", "error", logsafe.Error(err))
 		return
 	}
-	slog.InfoContext(ctx, "[EmailNotificationService] 이메일 발송 완료", "to", to, "subject", subject)
+	slog.InfoContext(ctx, "[EmailNotificationService] 이메일 발송 완료")
 }
 
 // Message builds the RFC 5322 message: UTF-8 subject, base64 HTML body.

@@ -93,20 +93,20 @@ public class UserController {
                                                       @RequestParam("role") final String role,
                                                       @AuthenticationPrincipal final AuthUser authUser) {
         if (!authUser.isAdmin()) throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
-        return ApiResponse.success(userService.changeRole(id, role));
+        return ApiResponse.success(userService.changeRole(id, role, authUser.getId()));
     }
 
     @PatchMapping("/{id}/toggle-status")
     public ApiResponse<UserDetailResponse> toggleStatus(@PathVariable("id") final String id,
                                                         @AuthenticationPrincipal final AuthUser authUser) {
         if (!authUser.isAdmin()) throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
-        return ApiResponse.success(userService.toggleStatus(id));
+        return ApiResponse.success(userService.toggleStatus(id, authUser.getId()));
     }
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteUser(@PathVariable("id") final String id, @AuthenticationPrincipal final AuthUser authUser) {
         if (!authUser.isAdmin()) throw new ZemnnniException(AuthErrorCode.ADMIN_REQUIRED);
-        userWithdrawalService.withdraw(id);
+        userWithdrawalService.withdrawByAdmin(id, authUser.getId());
         return ApiResponse.success(null);
     }
 }
