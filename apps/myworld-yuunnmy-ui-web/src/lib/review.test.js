@@ -148,13 +148,11 @@ test('올리기 전 검사: 20MB 넘으면 REVIEW014, 모르는 형식은 REVIEW
 });
 
 test('초안 기다리기 판단', () => {
-  const base = { startedAt: 0, startVersion: 1, maxMs: 1000 };
-  assert.equal(pollStep({ ...base, now: 500, review: { draftingYn: 'Y' } }), 'wait');
-  assert.equal(pollStep({ ...base, now: 1000, review: { draftingYn: 'Y' } }), 'timeout');
-  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', draftError: '실패' } }), 'failed');
-  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', latestDraftVersion: 2 } }), 'done');
-  assert.equal(pollStep({ ...base, now: 10, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'idle');
-  assert.equal(pollStep({ ...base, startVersion: null, now: 10, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'done');
+  assert.equal(pollStep({ startVersion: 1, review: { draftingYn: 'Y' } }), 'wait');
+  assert.equal(pollStep({ startVersion: 1, review: { draftingYn: 'N', draftError: '실패' } }), 'failed');
+  assert.equal(pollStep({ startVersion: 1, review: { draftingYn: 'N', latestDraftVersion: 2 } }), 'done');
+  assert.equal(pollStep({ startVersion: 1, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'idle');
+  assert.equal(pollStep({ startVersion: null, review: { draftingYn: 'N', latestDraftVersion: 1 } }), 'done');
 });
 
 test('주소 읽기', () => {

@@ -19,6 +19,7 @@ import ExpiryField from './ExpiryField.jsx';
 import { TITLE_MAX } from './gifticon.js';
 import { editRow, firstPartial, gifticonBody, gifticonOrder, makeGifticonRows, sendGifticon } from './gifticonUpload.js';
 import UploadDialog, { UploadPreview, UploadState } from './UploadDialog.jsx';
+import { createUploadCheck } from './uploadCheck.js';
 import { useUploadRun } from './useUploadRun.js';
 
 const expiryId = (rowId) => `gifticon-upload-expiry-${rowId}`;
@@ -26,7 +27,7 @@ const focusExpiry = (row) => document.getElementById(expiryId(row.id))?.querySel
 
 const UploadRow = memo(function UploadRow({ row, running, lost, onPatch, onRetry }) {
   const name = `${row.id + 1}번째 기프티콘`;
-  const disabled = running || lost || row.status === 'done';
+  const disabled = running || lost || row.status === 'done' || row.status === 'skipped';
   return (
     <li className="album-upload-row">
       <UploadPreview file={row.file} className="gifticon-upload-preview" />
@@ -52,12 +53,18 @@ const UploadRow = memo(function UploadRow({ row, running, lost, onPatch, onRetry
 
 export default function GifticonUpload({ files, calendar, lost, api, onUploaded, onClose }) {
   const [initialRows] = useState(() => makeGifticonRows(files));
+  const [check] = useState(() => createUploadCheck());
   const run = useUploadRun({
     initialRows, lost, orderOf: gifticonOrder, noticeOf: (rows) => uploadNotice(rows, '기프티콘'), onUploaded, onClose,
-    sendRow: (row, isStopped) => sendGifticon(
-      (signal) => api(`/calendars/${calendar.id}/gifticons`, { method: 'POST', body: gifticonBody(row), signal }),
-      { wait, isStopped, messageOf: errorMessage },
-    ),
+    sendRow: async (row, sending) => {
+      const path = `/calendars/${calendar.id}/gifticons`;
+      const { saved, ...result } = await check.send(row, {
+        list: (signal) => api(path, { query: { used: 'N', limit: 1 }, signal }),
+        post: (signal) => api(path, { method: 'POST', body: gifticonBody(row), signal }),
+        sender: sendGifticon, wait, messageOf: errorMessage, ...sending,
+      });
+      return result;
+    },
   });
   const { rows, running, update } = run;
   const patch = useCallback((id, values) => update((current) => editRow(current, id, values)), [update]);

@@ -35,7 +35,7 @@ import { SEEN_KEY, rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
-import { draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
+import { SLOW_DRAFT_TEXT, draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
@@ -402,10 +402,10 @@ function FeedbackForm({ accessToken, vlog, reviewId, version, latest, onOpenLate
   /* 막힌 때(생성 중은 빼고)는 칸·버튼을 접고 이유 한 줄만 보인다. 접어도 쓰던 글은 그대로 둔다 */
   const collapsed = !!blocked && !drafting;
   const [announce, setAnnounce] = useState('');
-  const timedOut = drafting && poll?.outcome === 'timeout';
+  const slow = drafting && Boolean(poll?.slow);
   useEffect(() => {
-    if (timedOut) setAnnounce('아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.');
-  }, [timedOut]);
+    if (slow) setAnnounce(SLOW_DRAFT_TEXT);
+  }, [slow]);
   const submit = async (e) => {
     e.preventDefault();
     if (disabled) return;
@@ -444,8 +444,8 @@ function FeedbackForm({ accessToken, vlog, reviewId, version, latest, onOpenLate
       {localError && <p className="field-error" id={`${id}-error`}>{localError}</p>}
       {drafting ? (
         <p className="muted" id={`${id}-lock`}>
-          {poll?.outcome === 'timeout'
-            ? '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.'
+          {slow
+            ? SLOW_DRAFT_TEXT
             : elsewhere ? '다른 곳에서 초안을 만들고 있어요. 끝나면 새 버전을 열어요.'
               : '초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.'}
         </p>
