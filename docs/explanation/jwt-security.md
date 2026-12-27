@@ -100,7 +100,7 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 | access token은 메모리에만 둔다(localStorage 미사용) | `useAuthSession` (`@myworld/ui-common`) |
 | 로그인 뒤 돌려보내는 주소에 access token을 붙이지 않는다(T-58c) | auth-ui `App.jsx`의 `goToService`, 4.4 |
 | refresh 쿠키 `HttpOnly`, `Secure`, `SameSite=Strict` | `AuthCookieWriter` |
-| refresh token 회전과 재사용 감지(30초 유예) | `RefreshTokenService` |
+| refresh token 회전과 재사용 감지(30초 유예). 답을 받지 못한 갱신은 처음 바뀐 지 10분 안이고 새 토큰이 쓰이지 않았을 때만 이어 가고, 이어 가면서 버린 토큰이 들어오면 그 사용자의 토큰을 모두 끊는다(T-134) | `RefreshTokenService` |
 | 로그아웃 시각 이전 토큰 일괄 무효화(Redis). 로그아웃과 탈퇴가 적고, 쓰기는 2초까지만 기다린다 | `JwtAuthorizationFilter`, `AuthConstants.logoutKey`, `LogoutTimeRecorder` |
 | 로그인 상태를 서버 세션에 두지 않는다. 세션은 소셜 로그인의 시작부터 콜백까지만 있고 로그인 정보가 없다(T-89) | auth `SecurityConfig` |
 | 쓰지 않는 본인 확인 경로는 기본으로 닫혀 있다. 켜려면 `application*.yml`이나 환경 변수로 `auth.identity-verification.enabled`를 켜야 하고, 그 전에 로그인 없이 시작한 확인을 시작한 브라우저에 묶어야 한다(T-89) | `TossVerificationController`, [`auth-gateway.md`](../reference/services/auth-gateway.md) |

@@ -85,6 +85,7 @@ import static org.mockito.Mockito.verify;
 class RefreshTokenTransactionTest {
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 25, 12, 0);
+    private static final long RESUME_WINDOW_SECONDS = 600;
     private static final int ROUNDS = 40;
     private static final int REUSE_CALLERS = 24;
     private static final long OTHER_USER_REFRESH_LIMIT_MS = 3000;
@@ -235,11 +236,11 @@ class RefreshTokenTransactionTest {
     }
 
     @Test
-    @DisplayName("갱신으로 바뀐 지 30초가 된 쿠키로는 아무것도 바꾸지 않는다")
-    void logoutByRotatedCookieAfterGraceChangesNothing() {
+    @DisplayName("갱신으로 바뀐 지 10분이 된 쿠키로는 아무것도 바꾸지 않는다")
+    void logoutByRotatedCookieAfterResumeWindowChangesNothing() {
         String rotated = refreshTokenService.issue(userId);
         authService.refresh(rotated);
-        clock.plusSeconds(30);
+        clock.plusSeconds(RESUME_WINDOW_SECONDS);
 
         authService.logout(null, rotated);
 
@@ -350,7 +351,7 @@ class RefreshTokenTransactionTest {
         String otherLogin = refreshTokenService.issue(userId);
         assertThat(liveTokenCount()).isEqualTo(2);
 
-        clock.plusSeconds(31);
+        clock.plusSeconds(RESUME_WINDOW_SECONDS);
         assertRefreshRejected(first, AuthErrorCode.REFRESH_TOKEN_REUSED);
 
         assertThat(liveTokenCount()).isZero();
@@ -403,7 +404,7 @@ class RefreshTokenTransactionTest {
         refreshTokenService.issue(userId);
         String otherUserId = newUser("t75-other");
         String otherRaw = refreshTokenService.issue(otherUserId);
-        clock.plusSeconds(31);
+        clock.plusSeconds(RESUME_WINDOW_SECONDS);
 
         ExecutorService callers = Executors.newFixedThreadPool(REUSE_CALLERS + 1);
         try {
